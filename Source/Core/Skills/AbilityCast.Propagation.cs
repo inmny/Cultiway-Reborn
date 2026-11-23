@@ -15,9 +15,50 @@ public sealed partial class AbilityCast
     /// <summary>本次预测开始的地面输入。</summary>
     private PropagationGround savedPropagationGround;
     /// <summary>每个已发布区域的稳定显示身份，不按显示帧建立新的缓存。</summary>
-    private Dictionary<(int Node, int X, int Y), object> propagationVisuals;
+    private Dictionary<(int Node, int X, int Y), PropagationRegion> propagationVisuals;
     /// <summary>只在收集显示时临时查找各区的完成数组，下一次收集复用清空后的表。</summary>
     private Dictionary<(int X, int Y), Vector3[]> propagationRegions;
+
+    /// <summary>波面发布区域及多出一格的相邻边沿。</summary>
+    private const int PropagationRegionSize = 16, PropagationRegionStride = PropagationRegionSize + 2;
+
+    /// <summary>原版零平面的区域与边沿由所有区域共享，只读。</summary>
+    private static readonly float[] flatRegionGround = new float[PropagationRegionSize * PropagationRegionSize],
+        flatRegionBorder = new float[PropagationRegionStride * PropagationRegionStride];
+
+    /// <summary>稳定绘制身份。地面发生变化时换用新数组，已经发布的帧仍读旧地面。</summary>
+    private sealed class PropagationRegion
+    {
+        /// <summary>上次采集的共同地表。</summary>
+        private AbilityHeightField ground;
+
+        /// <summary>区内地表以及包含外沿一格的地表。</summary>
+        internal float[] Bed { get; private set; } = flatRegionGround;
+        internal float[] BorderBed { get; private set; } = flatRegionBorder;
+
+        /// <summary>从实际世界地表采样，地面保持时直接复用已有只读数组。</summary>
+        /// <param name="surface">当次发布的地表。</param><param name="x0">区域左边。</param><param name="y0">区域下边。</param>
+        internal void Capture(AbilityHeightField surface, int x0, int y0)
+        {
+            if (ReferenceEquals(surface, ground)) return;
+            ground = surface;
+            if (surface == null)
+            {
+                Bed = flatRegionGround;
+                BorderBed = flatRegionBorder;
+                return;
+            }
+
+            const int size = PropagationRegionSize, stride = PropagationRegionStride;
+            Bed = new float[size * size];
+            BorderBed = new float[stride * stride];
+            for (int y = -1; y <= size; y++)
+            for (int x = -1; x <= size; x++)
+                BorderBed[x + 1 + (y + 1) * stride] = surface.Sample(x0 + x + .5f, y0 + y + .5f);
+            for (int y = 0; y < size; y++)
+                Array.Copy(BorderBed, 1 + (y + 1) * stride, Bed, y * size, size);
+        }
+    }
 
     /// <summary>更新本轮连通与高度，工作线程只读取这一份完整输入。</summary>
     /// <param name="value">真实地面快照。</param>
@@ -118,13 +159,14 @@ public sealed partial class AbilityCast
             AppendFoldedCells(node, wave, output);
             return;
         }
-        const int size = 16;
+        const int size = PropagationRegionSize, stride = PropagationRegionStride;
         var regions = propagationRegions ??= new();
         var owners = propagationVisuals ??= new();
         try
         {
             for (int i = wave.First; i < wave.End; i++)
             {
+                if (!wave.Reachable(i)) continue;
                 float height = wave.Height(i);
                 if (height <= .000001f) continue;
                 var cell = wave.Route[i];
@@ -136,33 +178,37 @@ public sealed partial class AbilityCast
             foreach (var pair in regions)
             {
                 var key = (node, pair.Key.X, pair.Key.Y);
-                if (!owners.TryGetValue(key, out object owner)) owners.Add(key, owner = new object());
-                var origin = new Vector2(pair.Key.X * size, pair.Key.Y * size);
-                var bed = new float[size * size];
-                int stride = size + 2;
+                if (!owners.TryGetValue(key, out PropagationRegion owner))
+                    owners.Add(key, owner = new PropagationRegion());
+                int x0 = pair.Key.X * size, y0 = pair.Key.Y * size;
+                owner.Capture(propagationGround.Terrain, x0, y0);
+
                 var border = new Vector3[stride * stride];
-                var borderBed = new float[border.Length];
-                for (int y = -1; y <= size; y++)
+                for (int y = 0; y < size; y++)
+                {
+                    Array.Copy(pair.Value, y * size, border, 1 + (y + 1) * stride, size);
+                    CopyNeighbour(-1, y);
+                    CopyNeighbour(size, y);
+                }
                 for (int x = -1; x <= size; x++)
                 {
-                    int worldX = (int)origin.x + x, worldY = (int)origin.y + y;
-                    int at = x + 1 + (y + 1) * stride;
-                    borderBed[at] = propagationGround.Height(worldX, worldY);
-                    if (x >= 0 && y >= 0 && x < size && y < size)
-                    {
-                        int cell = x + y * size;
-                        bed[cell] = borderBed[at];
-                        border[at] = pair.Value[cell];
-                    }
-                    else if (worldX >= 0 && worldY >= 0 &&
-                             regions.TryGetValue((worldX / size, worldY / size), out var neighbour))
-                        border[at] = neighbour[worldX % size + worldY % size * size];
+                    CopyNeighbour(x, -1);
+                    CopyNeighbour(x, size);
                 }
 
-                var frame = new FormLayerFrame(owner, origin, size, pair.Value, bed, border, borderBed);
+                var frame = new FormLayerFrame(owner, new Vector2(x0, y0), size, pair.Value, owner.Bed, border, owner.BorderBed);
                 output.Add(new FormVisualInstance(Plan.Nodes[node].Resource, Matrix4x4.identity,
                     surface: appearance.Surface, matterSurface: appearance.MatterSurface, matter: nodes[node].Matter,
                     dye: Plan.Nodes[node].Dye, terrain: terrain, layer: frame, followMatter: Plan.Nodes[node].FollowMatter));
+
+                /// <summary>只为外沿读相邻区域，缺少波面时保留零厚度。</summary>
+                /// <param name="x">相对横格。</param><param name="y">相对纵格。</param>
+                void CopyNeighbour(int x, int y)
+                {
+                    int worldX = x0 + x, worldY = y0 + y;
+                    if (worldX >= 0 && worldY >= 0 && regions.TryGetValue((worldX / size, worldY / size), out var neighbour))
+                        border[x + 1 + (y + 1) * stride] = neighbour[worldX % size + worldY % size * size];
+                }
             }
         }
         finally { regions.Clear(); }

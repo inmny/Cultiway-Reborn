@@ -142,10 +142,13 @@ public sealed partial class ConstructedAbilityService
         float ready = running.Cast.WorldContactReadyAt(shape.To.Node, shape.To.Shape);
         bool signal = ready <= running.Cast.Age;
         if (effects.Count == 0 && !signal) return;
-        int left = Mathf.Max(0, Mathf.FloorToInt(shape.Bounds.min.x));
-        int bottom = Mathf.Max(0, Mathf.FloorToInt(shape.Bounds.min.y));
-        int right = Mathf.Min(MapBox.width - 1, Mathf.FloorToInt(shape.Bounds.max.x));
-        int top = Mathf.Min(MapBox.height - 1, Mathf.FloorToInt(shape.Bounds.max.y));
+        Vector3 min = shape.Bounds.min, max = shape.Bounds.max;
+        // 只有地块中心可接触时，不枚举仅与外边沿相接的邻格。预估仍沿用原有预算和枚举顺序。
+        bool centres = !signal && worldQueryBudget < 0 && effects.Count == 1 && effects[0].TileCentreOnly;
+        int left = Mathf.Max(0, centres ? Mathf.CeilToInt(min.x - .5f) : Mathf.FloorToInt(min.x));
+        int bottom = Mathf.Max(0, centres ? Mathf.CeilToInt(min.y - .5f) : Mathf.FloorToInt(min.y));
+        int right = Mathf.Min(MapBox.width - 1, Mathf.FloorToInt(max.x - (centres ? .5f : 0f)));
+        int top = Mathf.Min(MapBox.height - 1, Mathf.FloorToInt(max.y - (centres ? .5f : 0f)));
         for (int y = bottom; y <= top; y++)
         for (int x = left; x <= right; x++)
         {
@@ -176,12 +179,12 @@ public sealed partial class ConstructedAbilityService
                 if (worldQueryBudget == 0) return;
                 if (worldQueryBudget > 0) worldQueryBudget--;
                 CompiledConstructionWorldEffect rule = effects[effect];
+                if (!centres && rule.TileCentreOnly &&
+                    (x + .5f < min.x || x + .5f > max.x || y + .5f < min.y || y + .5f > max.y)) continue;
+                // 真实地块不适用时无需读取接触记忆，也不采样地表。
+                if (!rule.Action.CanApply(tile)) continue;
                 float earliest = Mathf.Max(from, WorldContactFraction(running, shape.To.Node, effect, x + y * MapBox.width, rule, step, stage, from));
-                if (earliest > 1 || earliest > until) continue;
-                // 中心作用仍经过真实扫掠；粗筛先排除作用范围外的邻格，已作用过的地块也不再读取地面。
-                if (rule.TileCentreOnly && (x + .5f < shape.Bounds.min.x || x + .5f > shape.Bounds.max.x ||
-                    y + .5f < shape.Bounds.min.y || y + .5f > shape.Bounds.max.y)) continue;
-                if (!rule.Action.CanApply(tile) || !WorldOperationAllowed(running, shape.To.Node, shape.To.Shape, rule, tile)) continue;
+                if (earliest > 1 || earliest > until || !WorldOperationAllowed(running, shape.To.Node, shape.To.Shape, rule, tile)) continue;
                 AbilityCapsule surface = WorldTileShape(tile, rule.TileCentreOnly);
                 bool pulse = rule.Contact.Mode == ConstructionContactMode.Pulse;
                 // 外部跟随在本步采集时已跳到真实目标，前后形状相同。周期可在步内到点，不扫过转移空隙。

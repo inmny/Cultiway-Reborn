@@ -15,7 +15,8 @@ public sealed class PropagationGround
     /// <param name="land">连通资料。</param><param name="terrain">实际高度。</param>
     internal PropagationGround(AbilityHeightField land, AbilityHeightField terrain) { Land = land; Terrain = terrain; }
     /// <summary>地图内真实可传力地块。</summary><param name="x">横格。</param><param name="y">纵格。</param>
-    internal bool Contains(int x, int y) => x >= 0 && y >= 0 && x < Land.Width && y < Land.Height && Land.Sample(x + .5f, y + .5f) > .5f;
+    internal bool Contains(int x, int y) =>
+        x >= 0 && y >= 0 && x < Land.Width && y < Land.Height && Land.AtGridPoint(x, y) > .5f;
     /// <summary>地块中心实际高度。</summary><param name="x">横格。</param><param name="y">纵格。</param>
     internal float Height(int x, int y) => Terrain?.Sample(x + .5f, y + .5f) ?? 0f;
 }
@@ -68,6 +69,8 @@ internal sealed class AbilityPropagation
     private float savedAge;
     /// <summary>地面连通变化时重新核对本步已经到达的作用面。</summary>
     private PropagationGround ground;
+    /// <summary>开路时确认的陆地。地块类型保持时，既有路线的各格仍然在陆地上。</summary>
+    private readonly AbilityHeightField routeLand;
     /// <summary>预测前态的地面。</summary>
     private PropagationGround savedGround;
 
@@ -77,7 +80,7 @@ internal sealed class AbilityPropagation
     /// <param name="scale">输入的共同尺寸。</param><param name="force">实际余力。</param><param name="at">开始年龄。</param>
     internal AbilityPropagation(CompiledPropagation settings, PropagationGround surface, Vector3 origin, Vector3 forward, float scale, float force, float at)
     {
-        Settings = settings; ground = surface; StartedAt = at; Scale = scale;
+        Settings = settings; ground = surface; routeLand = surface?.Land; StartedAt = at; Scale = scale;
         Width = surface?.Land.Width ?? 0;
         Vector2 direction = ((Vector2)forward).normalized;
         if (settings.TiltDegrees > 0f)
@@ -180,13 +183,13 @@ internal sealed class AbilityPropagation
     internal int First => Lower(Age - Settings.Seconds);
     /// <summary>已经到达的末端，不包含本项。</summary>
     internal int End => cursor;
-    /// <summary>读取当前真实波厚，断路和已经消退的地块不显示或作用。</summary>
+    /// <summary>读取已确认连通地块的当前真实波厚。</summary><param name="i">路线位置。</param>
     /// <param name="i">路线位置。</param>
     internal float Height(int i)
     {
         Cell cell = Route[i];
         float t = (Age - cell.At) / Settings.Seconds;
-        return !Reachable(i) || t < 0f || t > 1f ? 0f :
+        return t < 0f || t > 1f ? 0f :
             Settings.Height * Scale * cell.Strength * Mathf.Max(0f, Mathf.Sin(Mathf.PI * t));
     }
     /// <summary>每格首次达到最大翻起高度的进度，也是扫掠需要取样的转折点。</summary>
@@ -209,7 +212,8 @@ internal sealed class AbilityPropagation
 
     /// <summary>当前仍由实际介质承接的路线，不以零厚度伪装断路。</summary><param name="i">路线位置。</param>
     internal bool Reachable(int i) => Route[i].Distance >= Settings.InnerRadius * Scale &&
-        !blocked.Contains(i) && ground.Contains(Route[i].X, Route[i].Y);
+        (blocked.Count == 0 || !blocked.Contains(i)) &&
+        (ReferenceEquals(ground.Land, routeLand) || ground.Contains(Route[i].X, Route[i].Y));
     /// <summary>取得真实路线处的衰减，不以人物直线距离猜测。</summary>
     /// <param name="id">地块稳定编号。</param>
     internal float Strength(int id) => index.TryGetValue(id, out int i) ? Route[i].Strength : 0f;

@@ -111,6 +111,10 @@ public sealed class AbilityHeightField
     /// <param name="index">线性格点编号。</param>
     private float Value(int index) => blocks[index / BlockSize][index % BlockSize];
 
+    /// <summary>读取指定格点，适用于按格采集并只在格中心查询的地面连通资料。</summary>
+    /// <param name="x">横向格点。</param><param name="y">纵向格点。</param>
+    internal float AtGridPoint(int x, int y) => Value(y * Width + x);
+
     /// <summary>角色、形体与原版投影共同采用格中心双线性插值。</summary>
     /// <param name="x">地图横向位置。</param>
     /// <param name="y">地图纵向位置。</param>
