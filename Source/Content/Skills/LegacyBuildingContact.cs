@@ -96,21 +96,37 @@ public sealed partial class ConstructedAbilityService
 {
     /// <summary>同一轮接触查询内，一列八格共用一份实际占地记录。</summary>
     private const int BuildingColumnHeight = 8;
-    private readonly Dictionary<int, int> buildingColumns = new();
+    private const int BuildingColumnMask = (1 << BuildingColumnHeight) - 1;
+    // 每项的低八位保存占地，其余位记录采集轮次。地图没有建筑查询时无需分配。
+    private int[] buildingColumns = Array.Empty<int>();
+    private int buildingColumnRound;
 
     /// <summary>一座建筑可占多格，同一作用面只查询一次其实际边界。</summary>
     private readonly HashSet<long> checkedLegacyBuildings = new();
 
+    private void BeginBuildingColumns()
+    {
+        buildingColumnRound = unchecked(buildingColumnRound + BuildingColumnMask + 1);
+        if (buildingColumnRound != 0) return;
+        Array.Clear(buildingColumns, 0, buildingColumns.Length);
+        buildingColumnRound = BuildingColumnMask + 1;
+    }
+
     /// <summary>各形体共用已读取的占地格；真实地块变化后，下一次查询重新采集。</summary>
     private int BuildingColumn(int x, int firstY)
     {
-        int key = firstY * MapBox.width + x;
-        if (buildingColumns.TryGetValue(key, out int occupied)) return occupied;
+        int width = MapBox.width;
+        int key = firstY / BuildingColumnHeight * width + x;
+        if (buildingColumns.Length <= key)
+            Array.Resize(ref buildingColumns, width * ((MapBox.height + BuildingColumnHeight - 1) / BuildingColumnHeight));
+        int recorded = buildingColumns[key];
+        if ((recorded & ~BuildingColumnMask) == buildingColumnRound) return recorded & BuildingColumnMask;
 
+        int occupied = 0;
         int end = Mathf.Min(MapBox.height, firstY + BuildingColumnHeight);
         for (int y = firstY; y < end; y++)
             if (World.world.GetTileSimple(x, y).building != null) occupied |= 1 << (y - firstY);
-        buildingColumns.Add(key, occupied);
+        buildingColumns[key] = buildingColumnRound | occupied;
         return occupied;
     }
 
