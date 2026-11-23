@@ -113,12 +113,11 @@ public sealed partial class ConstructedAbilityService
             running.After.Clear();
             CollectPreview(running.After, true);
             context.shapes.Clear();
-            context.previousShapes.Clear();
-            foreach (AbilityCapsule shape in running.Before)
-                context.previousShapes.Add((shape.Node, shape.Shape), shape);
-            foreach (AbilityCapsule shape in running.After)
+            bool indexed = false;
+            for (int i = 0; i < running.After.Count; i++)
             {
-                bool continuous = context.previousShapes.TryGetValue((shape.Node, shape.Shape), out var from);
+                AbilityCapsule shape = running.After[i];
+                bool continuous = context.ReadContactStart(running.Before, i, in shape, ref indexed, out var from);
                 context.shapes.Add(new ShapeMotion(running, continuous ? from : shape, shape, continuous));
             }
 

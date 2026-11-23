@@ -77,8 +77,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <summary>生成形状的每项工作比完整推进轻，使用更高门槛抵消派发的成本。</summary>
     private const int MinimumParallelContactWork = 4096;
 
-    /// <summary>单次施放前后同一部位及形状的对应关系。</summary>
-    private readonly Dictionary<(int, int), AbilityCapsule> previousShapes = new();
+    /// <summary>形状前后顺序发生变化时才登记前态的部位、形状与所在位置。</summary>
+    private readonly Dictionary<(int Node, int Shape), int> previousShapes = new();
 
     /// <summary>上轮实际采集的世界时间。</summary>
     private double sampledAt;
@@ -667,21 +667,21 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             {
                 if (!running.Practice && running.BodyControlled)
                     CollectBodyContacts(running.Body, running.Cast, running.After, true);
-                // 单一形状直接配对。多部位仍按编号找回前态，保留变形时新增和消失的部位。
-                bool indexPrevious = running.Before.Count > 1;
-                if (indexPrevious)
+                bool indexed = false, transfer = false, destinationOnly = false;
+                int currentNode = int.MinValue;
+                Matrix4x4 departure = default;
+                for (int i = 0; i < running.After.Count; i++)
                 {
-                    previousShapes.Clear();
-                    foreach (AbilityCapsule shape in running.Before) previousShapes.Add((shape.Node, shape.Shape), shape);
-                }
-                AbilityCapsule onlyPrevious = running.Before.Count == 1 ? running.Before[0] : default;
-                foreach (AbilityCapsule shape in running.After)
-                {
-                    AbilityCapsule from = onlyPrevious;
-                    bool continuous = indexPrevious
-                        ? previousShapes.TryGetValue((shape.Node, shape.Shape), out from)
-                        : running.Before.Count == 1 && onlyPrevious.Node == shape.Node && onlyPrevious.Shape == shape.Shape;
-                    if (running.Cast.TryTransferDeparture(shape.Node, out Matrix4x4 departure))
+                    AbilityCapsule shape = running.After[i];
+                    bool continuous = ReadContactStart(running.Before, i, in shape, ref indexed, out AbilityCapsule from);
+                    // 同一部位的各个形状共用转移状态。换部位时才沿附着链查找离开位置。
+                    if (currentNode != shape.Node)
+                    {
+                        currentNode = shape.Node;
+                        transfer = running.Cast.TryTransferDeparture(currentNode, out departure);
+                        destinationOnly = running.Cast.ContactAtDestination(currentNode);
+                    }
+                    if (transfer)
                     {
                         if (continuous)
                         {
@@ -697,7 +697,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                         }
                         continuous = false;
                     }
-                    if (running.Cast.ContactAtDestination(shape.Node)) continuous = false;
+                    if (destinationOnly) continuous = false;
                     if (!continuous) from = shape;
                     var motion = new ShapeMotion(running, from, shape, continuous);
                     shapes.Add(motion);
@@ -710,6 +710,43 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             if (!singleActingNode)
                 foreach (ShapeMotion shape in shapes) shapeIndex.Add(shape.Bounds);
         }
+    }
+
+    /// <summary>同位置同编号直接配对；出现或消失的形状仍按实际编号找原前态。</summary>
+    /// <param name="before">当前施放的完整前态。</param><param name="slot">后态中的位置。</param>
+    /// <param name="shape">后态的实际形状。</param><param name="indexed">是否已为本次施放登记前态。</param>
+    /// <param name="from">确实存在的前态；缺失的形状不能在出生前造成接触。</param>
+    private bool ReadContactStart(List<AbilityCapsule> before, int slot, in AbilityCapsule shape, ref bool indexed,
+        out AbilityCapsule from)
+    {
+        if (before.Count == 1) slot = 0;
+        if (slot < before.Count)
+        {
+            from = before[slot];
+            if (from.Node == shape.Node && from.Shape == shape.Shape) return true;
+        }
+
+        if (before.Count > 1)
+        {
+            if (!indexed)
+            {
+                previousShapes.Clear();
+                for (int i = 0; i < before.Count; i++)
+                {
+                    AbilityCapsule prior = before[i];
+                    previousShapes.Add((prior.Node, prior.Shape), i);
+                }
+                indexed = true;
+            }
+            if (previousShapes.TryGetValue((shape.Node, shape.Shape), out int index))
+            {
+                from = before[index];
+                return true;
+            }
+        }
+
+        from = default;
+        return false;
     }
 
     /// <summary>在主线程取得共同时间的连接及目标，之后只提交纯数值批次。</summary>
