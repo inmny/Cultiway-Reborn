@@ -511,14 +511,14 @@ public sealed partial class AbilityCast
     /// <param name="maximum">本步最大时长。</param><param name="target">本步目标位置。</param>
     private float NextStepForTarget(float maximum, Vector3 target)
     {
-        float step = Mathf.Min(maximum, 1f / 60f, Mathf.Max(0f, CastUntil - Age));
+        float step = Mathf.Min(Mathf.Min(maximum, 1f / 60f), Mathf.Max(0f, CastUntil - Age));
         Include(Plan.Lifetime);
         foreach (float interval in Plan.PulseIntervals)
             Include((Mathf.Floor((Age + .000001f) / interval) + 1f) * interval);
         for (int i = 0; i < nodes.Length; i++)
         {
             CompiledForm form = Plan.Nodes[i];
-            NodeState state = nodes[i];
+            ref readonly NodeState state = ref nodes[i];
             if (!state.Exists) continue;
             if (state.Burning.Lit && state.Burning.Fuel > 0)
                 step = Mathf.Min(step,
@@ -531,7 +531,8 @@ public sealed partial class AbilityCast
                 continue;
             }
 
-            void IncludeNode(float marker) => Include(state.StartedAt + marker);
+            float startedAt = state.StartedAt;
+            void IncludeNode(float marker) => Include(startedAt + marker);
             if (form.Correspondence != null)
             {
                 IncludeNode(form.Correspondence.ActiveFrom);
@@ -564,7 +565,7 @@ public sealed partial class AbilityCast
             if (shapeClockRuns && (!state.MotionStopped || !state.GrowthStopped) &&
                 state.HoldUsed < form.Hold.Seconds)
             {
-                if (state.ShapeAge < form.Hold.At) IncludeShape(form.Hold.At);
+                if (state.ShapeAge < form.Hold.At) IncludeShape(form.Hold.At, in state);
                 else step = Mathf.Min(step, form.Hold.Seconds - state.HoldUsed);
             }
 
@@ -613,7 +614,7 @@ public sealed partial class AbilityCast
                                  ? state.BlendAngularRate
                                  : 0f);
                 if (rate > 0f) step = Mathf.Min(step, 6f / rate);
-                if (state.Motion == null) IncludeShape(form.MotionAt);
+                if (state.Motion == null) IncludeShape(form.MotionAt, in state);
                 float time = state.Motion == null ? (state.ShapeAge - form.MotionAt) * motionSpeed : state.MotionAge;
                 if (time >= 0 && (motion.Loop || time < motion.Duration))
                 {
@@ -626,6 +627,7 @@ public sealed partial class AbilityCast
                         }
                 }
 
+                float motionAge = state.MotionAge;
                 if (state.Motion != null)
                 {
                     if (state.BlendAge < state.MotionData.Blend)
@@ -634,10 +636,7 @@ public sealed partial class AbilityCast
                     if (form.ShapeActiveUntil) IncludeMotion(state.MotionData.Until);
                 }
 
-                void IncludeMotion(float marker)
-                {
-                    Include(Age + (marker - state.MotionAge) / motionSpeed);
-                }
+                void IncludeMotion(float marker) => Include(Age + (marker - motionAge) / motionSpeed);
 
                 if (state.NextActionMarker < motion.StageMarkers.Length)
                     IncludeMotion(motion.StageMarkers[state.NextActionMarker].Value);
@@ -667,9 +666,9 @@ public sealed partial class AbilityCast
             if (state.Erosion != null && state.ErosionProgress < 1)
                 Include(state.Erosion.Pace?.NextBoundary(state.ErosionAt, Age, state.Erosion.Completion) ?? state.ErosionAt + state.Erosion.Seconds);
             if (state.Recovering) Include(state.RecoveryAt + state.Recovery.Seconds);
-            if (form.ShapeActiveFrom && state.Motion == null) IncludeShape(form.Active.x);
+            if (form.ShapeActiveFrom && state.Motion == null) IncludeShape(form.Active.x, in state);
             else IncludeNode(form.Active.x);
-            if (form.ShapeActiveUntil && state.Motion == null) IncludeShape(form.Active.y);
+            if (form.ShapeActiveUntil && state.Motion == null) IncludeShape(form.Active.y, in state);
             else IncludeNode(form.Active.y);
             if (!state.GrowthChanged)
             {
@@ -677,11 +676,11 @@ public sealed partial class AbilityCast
                 IncludeNode(form.Growth.y);
             }
 
-            void IncludeShape(float marker)
+            void IncludeShape(float marker, in NodeState current)
             {
-                if (shapeClockRuns && (!state.MotionStopped || !state.GrowthStopped) &&
-                    !(state.HoldUsed < form.Hold.Seconds && state.ShapeAge >= form.Hold.At) &&
-                    marker > state.ShapeAge && marker < state.ShapeAge + step) step = marker - state.ShapeAge;
+                if (shapeClockRuns && (!current.MotionStopped || !current.GrowthStopped) &&
+                    !(current.HoldUsed < form.Hold.Seconds && current.ShapeAge >= form.Hold.At) &&
+                    marker > current.ShapeAge && marker < current.ShapeAge + step) step = marker - current.ShapeAge;
             }
         }
 
@@ -816,37 +815,38 @@ public sealed partial class AbilityCast
         Matrix4x4 previous = state.Transform;
         state.PreviousTransform = previous;
         float growth = AdvanceGrowth(i, age, state.ShapeHeld ? 0f : shapeDelta);
-        if (gathers != null) SampleGather(i, age);
-        Vector3 localOffset = gathers == null ? form.Offset : gathers[i].Offset;
-        Quaternion localRotation = gathers == null ? form.Rotation : gathers[i].Rotation;
-        Quaternion rotation = localRotation * state.SpinOffset *
-                              Quaternion.Euler(state.Spin * Mathf.Max(0f, Age - state.SpinAt));
-        Matrix4x4 parent = state.EventPlaced ? Matrix4x4.TRS(state.EventPosition, state.EventRotation, Vector3.one) :
-            form.Parent < 0 ? origin : nodes[form.Parent].Transform;
-        if (form.AnchorSurface != null && !state.EventPlaced && !state.Free)
+        Matrix4x4 attached = default;
+        // 已经离手的部位使用自己的位置和转动。首次出现及仍附着时才读取父姿态。
+        if (!state.Free || bindInitial || began)
         {
-            if (!form.AnchorSurface.Ready(poses[form.Parent])) { EndNode(i, true); return; }
-        }
-        Matrix4x4 anchor = state.EventPlaced ? Matrix4x4.identity : AttachedAnchor(form, !state.Free);
-
-        Matrix4x4 attached = parent * anchor *
-                             Matrix4x4.TRS(localOffset, rotation, Vector3.one * form.Scale);
-        // 材料烧损只收缩本部位，子部位仍跟随真实挂点，但不凭空减少自己的材料和尺寸。
-        if (!state.Free && form.Parent >= 0 && nodes[form.Parent].MaterialRetained > 0 &&
-            nodes[form.Parent].MaterialRetained < 1)
-            attached *= Matrix4x4.Scale(Vector3.one / Mathf.Pow(nodes[form.Parent].MaterialRetained, 1f / 3f));
-        if ((bindInitial || began) && form.RemainderRoot < 0 && form.FragmentSource < 0)
-            state.Volume = form.Volume * System.Math.Abs(attached.determinant);
-        if (began)
-        {
-            previous = attached;
-            state.PreviousTransform = attached;
-            if (state.EventPlaced)
+            if (gathers != null) SampleGather(i, age);
+            Vector3 localOffset = gathers == null ? form.Offset : gathers[i].Offset;
+            Quaternion localRotation = gathers == null ? form.Rotation : gathers[i].Rotation;
+            Quaternion rotation = localRotation * state.SpinOffset *
+                                  Quaternion.Euler(state.Spin * Mathf.Max(0f, Age - state.SpinAt));
+            Matrix4x4 parent = state.EventPlaced ? Matrix4x4.TRS(state.EventPosition, state.EventRotation, Vector3.one) :
+                form.Parent < 0 ? origin : nodes[form.Parent].Transform;
+            if (form.AnchorSurface != null && !state.EventPlaced && !state.Free &&
+                !form.AnchorSurface.Ready(poses[form.Parent])) { EndNode(i, true); return; }
+            Matrix4x4 anchor = state.EventPlaced ? Matrix4x4.identity : AttachedAnchor(form, !state.Free);
+            attached = parent * anchor * Matrix4x4.TRS(localOffset, rotation, Vector3.one * form.Scale);
+            // 材料烧损只收缩本部位，子部位仍跟随真实挂点，但不凭空减少自己的材料和尺寸。
+            if (!state.Free && form.Parent >= 0 && nodes[form.Parent].MaterialRetained > 0 &&
+                nodes[form.Parent].MaterialRetained < 1)
+                attached *= Matrix4x4.Scale(Vector3.one / Mathf.Pow(nodes[form.Parent].MaterialRetained, 1f / 3f));
+            if ((bindInitial || began) && form.RemainderRoot < 0 && form.FragmentSource < 0)
+                state.Volume = form.Volume * System.Math.Abs(attached.determinant);
+            if (began)
             {
-                state.Position = attached.GetColumn(3);
-                state.Rotation = attached.rotation;
-                state.Scale = attached.lossyScale;
-                state.ReleasedAt = Age;
+                previous = attached;
+                state.PreviousTransform = attached;
+                if (state.EventPlaced)
+                {
+                    state.Position = attached.GetColumn(3);
+                    state.Rotation = attached.rotation;
+                    state.Scale = attached.lossyScale;
+                    state.ReleasedAt = Age;
+                }
             }
         }
 
@@ -1686,7 +1686,7 @@ public sealed partial class AbilityCast
         {
             CompiledForm form = Plan.Nodes[i];
             if (!BodyAllowsGroundedForm(form)) continue;
-            NodeState state = nodes[i];
+            ref readonly NodeState state = ref nodes[i];
             float age = Age - state.StartedAt;
             bool ending = includeEnd && FinalPathInPrediction(i);
             if (form.HasRay && (state.Ray == null || state.Force <= 0f)) continue;
@@ -1720,10 +1720,10 @@ public sealed partial class AbilityCast
                 if (!includeEnd || savedFlows[i].Started) continue;
             }
 
+            Matrix4x4 matrix = flowing ? flows[i].SourceTransform : state.Transform;
             for (int shape = 0; shape < form.Resource.Contacts.Length; shape++)
             {
                 FormContactBinding contact = form.Resource.Contacts[shape];
-                Matrix4x4 matrix = flowing ? flows[i].SourceTransform : state.Transform;
                 if (contact.World(poses[i], matrix, i, shape, state.Revision, state.Matter,
                         flowing ? .99999994f : 1f, out AbilityCapsule sampled)) output.Add(sampled);
             }

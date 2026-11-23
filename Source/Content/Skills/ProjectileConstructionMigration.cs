@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Components.Skill;
 using Cultiway.Core.EventSystem.Events;
+using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Core.SkillLibV3;
@@ -77,7 +78,11 @@ internal static partial class ProjectileConstructionMigration
         Vector3 targetPosition = emission.TargetPos;
         if (emission.SourceIsWorld && emission.Target is Actor actor)
             emission.TargetPos = ConstructedAbilityService.BodyFoot(actor);
-        AbilityDefinition definition = Convert(emission, out GetHitEvent damage, out Vector3 forward);
+        AbilityDefinition definition;
+        GetHitEvent damage;
+        Vector3 forward;
+        using (FrameWorkTrace.Measure("combat", "projectile.convert"))
+            definition = Convert(emission, out damage, out forward);
         if (definition == null) return SkillEmissionResult.Unhandled;
         var target = new ActiveAbilityTarget(definition.Use.Target == ActiveAbilityTargetMode.Point ? null : emission.Target,
             targetPosition, attackKingdom: emission.AttackKingdom, runtimeData: emission.RuntimeData,
@@ -89,7 +94,8 @@ internal static partial class ProjectileConstructionMigration
             sourceIsWorld: emission.SourceIsWorld, legacyArea: area,
             groundTravel: LegacyGroundTravel.From(in emission, definition.Root.ActiveFrom),
             groundContact: ConstructedAbilityService.LegacyContactElement(in emission),
-            buildingContact: LegacyBuildingContact.From(in emission))
+            // 逐发资料包含实际朝向、速度和种子，完成本次编译后由施放独自持有。
+            buildingContact: LegacyBuildingContact.From(in emission), cacheDefinition: false)
             ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;
     }
 

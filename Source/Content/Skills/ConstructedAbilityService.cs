@@ -14,6 +14,7 @@ using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.EventSystem.Events;
+using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
 using Cultiway.Core.SkillLibV3;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
@@ -239,6 +240,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <param name="cache">正式验证共用计划，创法中间资料不留长期缓存。</param>
     private static CompiledAbility ValidateDefinition(AbilityDefinition definition, bool cache = true)
     {
+        using var observation = FrameWorkTrace.Measure("combat", "compile");
         CompiledAbility plan = AbilityCompiler.Compile(definition, cache);
         foreach (string matter in plan.Matters) Composition(matter);
         if (plan.Body != null) BodyActionBinding.ValidateResources(plan.Body);
@@ -480,6 +482,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <param name="commitEffect">资料和位置通过核对后，提交必须成功的来源动作。</param>
     /// <param name="utilityTravel">原功能术的连接与行进作用，缺省使用普通构造规则。</param>
     /// <param name="reportPreview">试放窗口接收本次执行的实际存续状态。</param>
+    /// <param name="cacheDefinition">是否长期保留编译结果。逐发生成的临时资料由本次施放持有。</param>
     internal static bool StartPrepaid(ActorExtend caster, AbilityDefinition definition,
         in ActiveAbilityTarget target, Vector3? sourcePosition, SkillCastPayment payment = null,
         GetHitEvent? damage = null, Vector3? direction = null, int sourceInstance = 0, BaseSimObject spatialSource = null,
@@ -488,10 +491,10 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         string formationFamily = null, FormationAreaContact? formationArea = null, bool explicitReactionTarget = false,
         FormationTargetContact formationTarget = default, bool selectionAlreadyChecked = false,
         ArtifactAreaContact? artifactArea = null, Func<bool> commitEffect = null, LegacyUtilityTravel utilityTravel = default,
-        Action<Func<bool>> reportPreview = null)
+        Action<Func<bool>> reportPreview = null, bool cacheDefinition = true)
     {
         if (spatialSource != null && (!spatialSource.isActor() || spatialSource.isRekt())) return false;
-        CompiledAbility plan = ValidateDefinition(definition);
+        CompiledAbility plan = ValidateDefinition(definition, cacheDefinition);
         if (plan.Body?.ContactHostileBuildings == true)
             buildingContact = LegacyBuildingContact.ForWeapon(target.Object as Building, sweep: true);
         // 原发射已核对点名建筑。共同空间输入使用它的位置，建筑身份仍由本次接触规则校验。
