@@ -216,23 +216,48 @@ internal sealed class AbilityContactIndex
     internal static Bounds Swept(in AbilityCapsule from, in AbilityCapsule to) => MeasureSweep(from, to, out _);
 
     /// <summary>扫掠范围已经使用旋转路径时，保留同次计算得到的速度上界供完整路径求交。</summary>
-    internal static Bounds MeasureSweep(in AbilityCapsule from, in AbilityCapsule to, out float speed)
+    internal static Bounds MeasureSweep(in AbilityCapsule from, in AbilityCapsule to, out float speed) =>
+        MeasurePath(from, to, false, out speed, out _);
+
+    /// <summary>共用扫掠范围的端点及弧偏差，按需保留前后包围范围供同刻筛选。</summary>
+    internal static Bounds MeasurePath(in AbilityCapsule from, in AbilityCapsule to, bool retainRange,
+        out float speed, out AbilitySweepRange range)
     {
+        range = default;
         var turn = new AbilitySweepTurn(from.SweepPose, to.SweepPose);
-        if (turn.Active && from.Prism?.SharesOutline(to.Prism) == true)
-        {
-            Bounds bounds = from.Prism.SweptBounds(to.Prism, turn, out speed);
-            speed += Mathf.Abs(to.Radius - from.Radius);
-            return bounds;
-        }
         float padding = 0f;
-        speed = turn.Active ? from.TravelTo(to, turn, out padding) : float.NaN;
+        bool matchingPrism = from.Prism?.SharesOutline(to.Prism) == true;
         if (to.Prism != null)
         {
-            Bounds swept = from.Prism.Pose.Bounds();
-            swept.Encapsulate(to.Prism.Pose.Bounds());
+            Bounds swept, end;
+            if (turn.Active && matchingPrism)
+            {
+                from.Prism.MeasureEndpoints(to.Prism, turn, out swept, out end, out speed, out padding);
+                speed += Mathf.Abs(to.Radius - from.Radius);
+            }
+            else
+            {
+                speed = turn.Active ? from.TravelTo(to, turn, out padding) : float.NaN;
+                swept = from.Prism.Pose.Bounds();
+                end = to.Prism.Pose.Bounds();
+            }
+            if (retainRange && matchingPrism)
+            {
+                Vector3 startRadius = Vector3.one * from.Radius, endRadius = Vector3.one * to.Radius;
+                range = new AbilitySweepRange(swept.min - startRadius, swept.max + startRadius,
+                    end.min - endRadius, end.max + endRadius, padding, speed);
+            }
+            swept.Encapsulate(end);
             swept.Expand(2f * padding + .00004f);
             return swept;
+        }
+        speed = turn.Active ? from.TravelTo(to, turn, out padding) : float.NaN;
+        if (retainRange && from.Prism == null && from.IsBox == to.IsBox)
+        {
+            Vector3 startRadius = Vector3.one * from.Radius + from.HalfExtents,
+                endRadius = Vector3.one * to.Radius + to.HalfExtents;
+            range = new AbilitySweepRange(Vector3.Min(from.A, from.B) - startRadius, Vector3.Max(from.A, from.B) + startRadius,
+                Vector3.Min(to.A, to.B) - endRadius, Vector3.Max(to.A, to.B) + endRadius, padding, speed);
         }
         Vector3 radius = Vector3.one * (Mathf.Max(from.Radius, to.Radius) + padding + .00002f);
         radius += Vector3.Max(from.HalfExtents, to.HalfExtents);

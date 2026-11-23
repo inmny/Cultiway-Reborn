@@ -39,15 +39,16 @@ internal sealed class AbilityPrism
     }
 
     /// <summary>同一轮廓的前后顶点同时确定扫掠范围和表面速度上界。</summary>
-    internal Bounds SweptBounds(AbilityPrism to, in AbilitySweepTurn turn, out float speed)
+    internal void MeasureEndpoints(AbilityPrism to, in AbilitySweepTurn turn,
+        out Bounds startBounds, out Bounds endBounds, out float speed, out float padding)
     {
         Frame before = Pose, after = to.Pose;
         Vector3 first = before.Vertex(0), last = after.Vertex(0);
-        var startBounds = new Bounds(first, Vector3.zero);
-        var endBounds = new Bounds(last, Vector3.zero);
+        startBounds = new Bounds(first, Vector3.zero);
+        endBounds = new Bounds(last, Vector3.zero);
         turn.Measure(first, last, out float firstSpeed, out float firstPadding);
         speed = Mathf.Max(0f, firstSpeed);
-        float padding = Mathf.Max(0f, firstPadding);
+        padding = Mathf.Max(0f, firstPadding);
         for (int i = 1; i < before.VertexCount; i++)
         {
             Vector3 start = before.Vertex(i), end = after.Vertex(i);
@@ -57,9 +58,6 @@ internal sealed class AbilityPrism
             speed = Mathf.Max(speed, measured);
             padding = Mathf.Max(padding, deviation);
         }
-        startBounds.Encapsulate(endBounds);
-        startBounds.Expand(2f * padding + .00004f);
-        return startBounds;
     }
 
     internal Vector3 VelocityTo(AbilityPrism to, in AbilitySweepTurn turn, Vector3 point, float at)

@@ -46,6 +46,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
     /// <summary>共同数值步的全部生成作用形状。</summary>
     private readonly List<ShapeMotion> shapes = new();
+    private readonly List<AbilitySweepRange> shapeRanges = new();
 
     /// <summary>当前形体的空间索引，按实际路径及高度筛选。</summary>
     private readonly AbilityContactIndex shapeIndex = new(reuseCellCandidates: true);
@@ -595,6 +596,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         bodyCasts.Clear();
         actorIndex.Clear();
         shapes.Clear();
+        shapeRanges.Clear();
         shapeIndex.Clear();
         nearby.Clear();
         active.Clear();
@@ -621,6 +623,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     {
         using var observation = FrameWorkTrace.Measure("combat", "predict");
         shapes.Clear();
+        shapeRanges.Clear();
         shapeIndex.Clear();
         weaponsBefore.Clear();
         hasBodyGuardShapes = false;
@@ -692,14 +695,13 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                             var departed = new AbilityCapsule(shape.Node, departure.MultiplyPoint3x4(shape.A), departure.MultiplyPoint3x4(shape.B),
                                 shape.Radius, shape.Matter, shape.Shape, shape.Revision, shape.Material, departedHalf, .99999994f, shape.Prism?.Move(departure),
                                 shape.SweepPose?.Move(departure));
-                            shapes.Add(new ShapeMotion(running, from, departed, true));
+                            AddShapeMotion(running, from, departed, true);
                         }
                         continuous = false;
                     }
                     if (destinationOnly) continuous = false;
                     if (!continuous) from = shape;
-                    var motion = new ShapeMotion(running, from, shape, continuous);
-                    shapes.Add(motion);
+                    AddShapeMotion(running, from, shape, continuous);
                     hasBodyGuardShapes |= shape.Node < 0 && running.BodyGuardRemaining > 0f;
                 }
             }
@@ -709,6 +711,14 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             if (!singleActingNode)
                 foreach (ShapeMotion shape in shapes) shapeIndex.Add(shape.Bounds);
         }
+    }
+
+    private void AddShapeMotion(RunningCast running, in AbilityCapsule from, in AbilityCapsule to, bool continuous)
+    {
+        Bounds bounds = AbilityContactIndex.MeasurePath(from, to, continuous && to.Node >= 0,
+            out float speed, out AbilitySweepRange range);
+        shapes.Add(new ShapeMotion(running, from, to, continuous, bounds, speed));
+        shapeRanges.Add(range);
     }
 
     /// <summary>同位置同编号直接配对；出现或消失的形状仍按实际编号找原前态。</summary>
@@ -1106,6 +1116,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                         }
                         bool continuous = shape.Continuous && right.Continuous &&
                                           (reaction != ThermalReaction.Ignite || running.Cast.StartHeat(shape.To.Node) > 0);
+                        if (continuous && !requiresCorrespondence && !shapeRanges[index].MayMeet(shapeRanges[other])) continue;
                         float sweepFrom = continuous ? (requiresCorrespondence ? Mathf.Min(leftFromTime, rightFromTime) : 0f) : 1f;
                         AbilityCapsule leftFrom = !continuous ? shape.To : sweepFrom == 0f ? shape.From : Slice(shape.From, shape.To, sweepFrom),
                             rightFrom = !continuous ? right.To : sweepFrom == 0f ? right.From : Slice(right.From, right.To, sweepFrom);
@@ -2016,13 +2027,17 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         /// <param name="from">前态。</param>
         /// <param name="to">后态。</param>
         /// <param name="continuous">两端是否均有效。</param>
-        internal ShapeMotion(RunningCast running, AbilityCapsule from, AbilityCapsule to, bool continuous)
+        internal ShapeMotion(RunningCast running, AbilityCapsule from, AbilityCapsule to, bool continuous) :
+            this(running, from, to, continuous, AbilityContactIndex.MeasureSweep(from, to, out float speed), speed) { }
+
+        internal ShapeMotion(RunningCast running, AbilityCapsule from, AbilityCapsule to, bool continuous, Bounds bounds, float speed)
         {
             Running = running;
             From = from;
             To = to;
             Continuous = continuous;
-            Bounds = AbilityContactIndex.MeasureSweep(from, to, out Speed);
+            Bounds = bounds;
+            Speed = speed;
         }
 
         /// <summary>按实际轴段位移及半径变化取得接触表面速度。</summary>
