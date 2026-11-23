@@ -149,6 +149,10 @@ public sealed partial class ConstructedAbilityService
         if (!LimitLegacyBuildingHeight(shape, running.LastTargetFoot.z + running.BuildingContact.HeightAllowance,
                 ref from, ref until)) return;
         Bounds bounds = shape.Bounds;
+        Vector3 lower = bounds.min, upper = bounds.max;
+        // 原扫掠范围已经保留转动与接触容差。再为坐标换算和截段的浮点取整留出余量。
+        float paddingForRounding = .000001f * Mathf.Max(1f, Mathf.Max(Mathf.Max(Mathf.Abs(lower.x), Mathf.Abs(upper.x)),
+            Mathf.Max(Mathf.Abs(lower.y), Mathf.Abs(upper.y))));
         // 原建筑通过占地格登记，沿用原查询留给建筑中心的余量。
         const float padding = 3f;
         int minX = Mathf.Max(0, Mathf.FloorToInt(bounds.min.x - padding));
@@ -173,6 +177,7 @@ public sealed partial class ConstructedAbilityService
                 if (chosen != 0 && id != chosen || !checkedLegacyBuildings.Add(id)) continue;
                 float radius = Mathf.Max(1f, building.stats[strings.S.size]);
                 Vector2 center = building.current_position;
+                if (BuildingOutsideSweep(lower, upper, center, radius, paddingForRounding)) continue;
                 if (chain && node == 0 && chosen == 0 &&
                     Vector2.Distance(running.LastTargetFoot, center) > rule.ChainStartRadius + radius) continue;
                 // 建筑用负编号保留独立次数，仍消耗同组的总接触预算。
@@ -197,6 +202,17 @@ public sealed partial class ConstructedAbilityService
                         worldShape: target, building: building));
             }
         }
+    }
+
+    /// <summary>只排除与原扫掠范围水平分离的建筑；边缘接触仍走原求交。</summary>
+    /// <param name="lower">实际扫掠的下边界。</param><param name="upper">实际扫掠的上边界。</param>
+    /// <param name="center">建筑中心。</param><param name="radius">建筑原有碰撞半径。</param>
+    /// <param name="rounding">按实际坐标大小保留的取整余量。</param>
+    private static bool BuildingOutsideSweep(Vector3 lower, Vector3 upper, Vector2 center, float radius, float rounding)
+    {
+        double reach = (double)radius + rounding;
+        return center.x + reach < lower.x || center.x - reach > upper.x ||
+               center.y + reach < lower.y || center.y - reach > upper.y;
     }
 
     /// <summary>点名圆面沿同一实际地面边界作用于原选定建筑。</summary>
