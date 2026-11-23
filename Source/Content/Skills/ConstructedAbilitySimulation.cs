@@ -40,6 +40,10 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <summary>身体扫过范围的空间筛选，本轮采集一次。</summary>
     private readonly AbilityContactIndex actorIndex = new();
 
+    /// <summary>同一次候选查询内，各形体共用实际人物的前后受击边界。</summary>
+    private (long Evaluation, Vector3 StartFoot, Vector3 EndFoot, AbilityCapsule Start, AbilityCapsule End)[] actorBoundaries =
+        Array.Empty<(long, Vector3, Vector3, AbilityCapsule, AbilityCapsule)>();
+
     /// <summary>共同数值步的全部生成作用形状。</summary>
     private readonly List<ShapeMotion> shapes = new();
 
@@ -570,6 +574,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             pending?.Dispose();
             pending = null;
             ArtifactBellWard.Clear();
+            actorBoundaries = Array.Empty<(long, Vector3, Vector3, AbilityCapsule, AbilityCapsule)>();
         }
 
         bellWards.Clear();
@@ -955,6 +960,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         Action<ContactChoice> consider = Consider;
         Action<ContactSweep, ContactSweepTarget> queue = Queue;
         contactEvaluation++;
+        if (actorBoundaries.Length < actors.Count)
+            Array.Resize(ref actorBoundaries, Math.Max(actors.Count, actorBoundaries.Length * 2));
         CaptureBellWards(clock, step);
         FindWeaponObstacles(step, Include);
         for (int index = 0; index < shapes.Count; index++)
@@ -975,10 +982,10 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             }
             bool powered = shape.To.Node < 0 || running.Cast.ContactSweepForce(shape.To.Node) > 0f;
             bool fire = powered && shape.To.Material?.Id == "fire" && shape.To.Material.State == "energy";
-            bool ordinary = powered && form?.IgnoreFormClashes != true &&
-                            running.Cast.Role(shape.To.Node) != ConstructionContactRole.Decoration;
+            ConstructionContactRole role = running.Cast.Role(shape.To.Node);
+            bool ordinary = powered && form?.IgnoreFormClashes != true && role != ConstructionContactRole.Decoration;
             bool thermalSource = fire || shape.To.Node >= 0 && running.Cast.Burning(shape.To.Node).Heat > 0;
-            bool attack = canTouch && ordinary && running.Cast.Role(shape.To.Node) == ConstructionContactRole.Attack;
+            bool attack = canTouch && ordinary && role == ConstructionContactRole.Attack;
             if (canTouch && ordinary && running.BuildingContact != null &&
                 (shape.To.Node >= 0 || running.BuildingContact.BodyWeapon && running.Body.Weapon != null &&
                  running.WeaponConstraint?.Active != true && !(running.Connection?.Active == true && running.Connection.WeaponOnly)))
@@ -1000,21 +1007,22 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                         bool quench = fire && AbilityQuenching.Matches(shape.To.Material, right.To.Material);
                         ThermalReaction reaction = thermalSource ? ThermalPair(shape, right) : ThermalReaction.None;
                         if (!quench && reaction == ThermalReaction.None &&
-                            (other <= index || IsQuenching(shape, right) ||
-                             ThermalPair(right, shape) != ThermalReaction.None || !ordinary ||
+                            (other <= index || !ordinary || IsQuenching(shape, right) ||
+                             ThermalPair(right, shape) != ThermalReaction.None ||
                              right.Running.Cast.ContactSweepForce(right.To.Node) <= 0f ||
                              right.Running.Cast.Plan.Nodes[right.To.Node].IgnoreFormClashes ||
-                             running.Cast.Role(shape.To.Node) == ConstructionContactRole.Decoration ||
                              right.Running.Cast.Role(right.To.Node) == ConstructionContactRole.Decoration ||
-                             running.Cast.Role(shape.To.Node) == ConstructionContactRole.Barrier &&
+                             role == ConstructionContactRole.Barrier &&
                              right.Running.Cast.Role(right.To.Node) == ConstructionContactRole.Barrier)) continue;
+                        CastAuthority rightOwner = right.Running.Owner(right.To.Node);
                         bool requiresCorrespondence = !quench && reaction == ThermalReaction.None &&
-                            !owner.IsHostileTo(right.Running.Owner(right.To.Node)) &&
-                            !right.Running.Owner(right.To.Node).IsHostileTo(owner);
+                            !owner.IsHostileTo(rightOwner) && !rightOwner.IsHostileTo(owner);
                         float leftFromTime = float.PositiveInfinity, rightFromTime = float.PositiveInfinity;
                         float leftUntil = 0f, rightUntil = 0f;
                         if (requiresCorrespondence)
                         {
+                            if (form.Correspondence == null &&
+                                right.Running.Cast.Plan.Nodes[right.To.Node].Correspondence == null) continue;
                             bool rightImage = CorrespondenceRange(shape, right, out rightFromTime, out rightUntil);
                             bool leftImage = CorrespondenceRange(right, shape, out leftFromTime, out leftUntil);
                             if (!rightImage && !leftImage) continue;
@@ -1085,12 +1093,18 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 ActorMotion actor = actors[id];
                 if (actor.Actor.data?.id != actor.Id || !actor.Actor.isAlive() || !actor.Actor.hasHealth()) continue;
                 if ((form?.GroundActorsOnly ?? running.Cast.Plan.Body.GroundActorsOnly) && actor.Actor.isFlying()) continue;
-                Sample(actor, clock, out Vector3 fromFoot, out float fromHeight);
-                Sample(actor, clock + step, out Vector3 toFoot, out float toHeight);
-                var b0 = ActorHitBoundary.Create(fromFoot, fromHeight,
-                    actor.Body?.BodyControlled == true ? actor.Body.BeforeTorso : Vector3.zero);
-                var b1 = ActorHitBoundary.Create(toFoot, toHeight,
-                    actor.Body?.BodyControlled == true ? actor.Body.Cast.BodyPose.Value.Torso : Vector3.zero);
+                ref var boundary = ref actorBoundaries[id];
+                if (boundary.Evaluation != contactEvaluation)
+                {
+                    Sample(actor, clock, out Vector3 startFoot, out float fromHeight);
+                    Sample(actor, clock + step, out Vector3 endFoot, out float toHeight);
+                    bool pose = actor.Body?.BodyControlled == true;
+                    boundary = (contactEvaluation, startFoot, endFoot,
+                        ActorHitBoundary.Create(startFoot, fromHeight, pose ? actor.Body.BeforeTorso : Vector3.zero),
+                        ActorHitBoundary.Create(endFoot, toHeight, pose ? actor.Body.Cast.BodyPose.Value.Torso : Vector3.zero));
+                }
+                Vector3 fromFoot = boundary.StartFoot, toFoot = boundary.EndFoot;
+                AbilityCapsule b0 = boundary.Start, b1 = boundary.End;
                 if (shape.To.Node < 0)
                 {
                     // 双方关系仍按原整身资料选择目标，阶段覆盖只改变该次攻击作用。

@@ -44,19 +44,22 @@ internal static class AbilityPairSweep
         bool curved = a1.Prism != null || b1.Prism != null || leftTurn.Active || rightTurn.Active;
         float speed = a0.TravelTo(a1, leftTurn, out _) + b0.TravelTo(b1, rightTurn, out _);
         float at = 0f; bool found = false;
+        Vector3 a = default, b = default;
         for (int iteration = 0; iteration < 64; iteration++)
         {
-            float distance = Separation(a0, a1, b0, b1, leftTurn, rightTurn, at, out _, out _);
+            float distance = Separation(a0, a1, b0, b1, leftTurn, rightTurn, at, out a, out b);
             if (distance <= .00001f) { found = true; break; }
             if (speed <= 1e-10f) break;
             at += distance / speed;
             if (at > 1f) break;
         }
         if (!found && !curved && at <= 1f && speed > 1e-10f)
+        {
             found = a1.IsBox || b1.IsBox ? AbilityBoxSweep.Find(a0, a1, b0, b1, out at) : Roots(a0, a1, b0, b1, out at);
+            if (found) Separation(a0, a1, b0, b1, leftTurn, rightTurn, at, out a, out b);
+        }
         fraction = at; point = normal = Vector3.zero;
         if (!found) return false;
-        Separation(a0, a1, b0, b1, leftTurn, rightTurn, at, out Vector3 a, out Vector3 b);
         normal = (b - a).normalized;
         if (normal.sqrMagnitude < 1e-10f)
             normal = ((a1.A + a1.B - a0.A - a0.B) - (b1.A + b1.B - b0.A - b0.B)).normalized;
