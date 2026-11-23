@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
 using Cultiway.Content.Skills;
+using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
 using HarmonyLib;
 using UnityEngine;
@@ -245,6 +246,7 @@ internal sealed partial class WorldfallBodyObstacles
     /// <param name="area">本轮共同活动区域。</param><param name="terrain">同轮实际地表。</param>
     private void Capture(Rect area, AbilityHeightField terrain)
     {
+        using var observation = FrameWorkTrace.Measure("combat", "environment.buildings");
         // 先冻结同轮环境，再依实际建筑更新元数据，最后只发布活动范围内的摆放。
         active.Clear();
         capturedArea = area;

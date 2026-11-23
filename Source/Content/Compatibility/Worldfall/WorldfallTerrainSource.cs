@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using Cultiway.Content.Skills;
+using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
@@ -35,6 +36,8 @@ internal sealed class WorldfallTerrainSource
     private AbilityHeightField snapshot;
     /// <summary>保留影响采样的原格标记，用于识别没有改变格高的岸线变化。</summary>
     private byte[] flags;
+    /// <summary>快照已采纳的墙脚和墙顶，用于找出外部绘制期间变动的地块。</summary>
+    private float[] observedGround, observedTop;
     /// <summary>只在主线程采集障碍时读，不把外部数组交给工作线程。</summary>
     private float[] wallGround, wallTop;
 
@@ -72,6 +75,7 @@ internal sealed class WorldfallTerrainSource
         map = null;
         snapshot = null;
         flags = null;
+        observedGround = observedTop = null;
         wallGround = wallTop = null;
         version = -1;
     }
@@ -106,6 +110,7 @@ internal sealed class WorldfallTerrainSource
     /// <param name="area">实际来源、目标和活动形体所在区域。</param>
     private AbilityHeightField Capture(Rect area)
     {
+        using var observation = FrameWorkTrace.Measure("combat", "environment.ground");
         object main = root.GetValue(null); if (main == null || World.world?.tiles_map == null) return null;
         object current = samplerField.GetValue(main);
         if (!ReferenceEquals(current, sampler))
@@ -123,30 +128,43 @@ internal sealed class WorldfallTerrainSource
             x1 = Mathf.Clamp(Mathf.CeilToInt(area.xMax), 0, width);
         int y0 = Mathf.Clamp(Mathf.FloorToInt(area.yMin), 0, height),
             y1 = Mathf.Clamp(Mathf.CeilToInt(area.yMax), 0, height);
-        bool local = snapshot != null && ReferenceEquals(map, World.world.tiles_map) &&
-                     version == (int)heightsVersion.GetValue(current);
+        bool sameWorld = snapshot != null && ReferenceEquals(map, World.world.tiles_map);
+        bool local = sameWorld && version == (int)heightsVersion.GetValue(current);
         refreshTiles(x0, y0, x1, y1, true);
         object cache = cacheField.GetValue(current); byte[] actual = (byte[])flagsField.GetValue(cache);
-        if (groundField != null && heightsField != null && (wallGround == null || !ReferenceEquals(map, World.world.tiles_map)))
+        if (groundField != null && heightsField != null)
         {
             wallGround = (float[])groundField.GetValue(cache);
             wallTop = (float[])heightsField.GetValue(cache);
         }
-        bool changed = snapshot == null || !ReferenceEquals(map, World.world.tiles_map) || version != (int)heightsVersion.GetValue(current);
+        int refreshedVersion = (int)heightsVersion.GetValue(current);
+        bool changed = !sameWorld || version != refreshedVersion;
         if (!changed)
             for (int y = y0; y < y1 && !changed; y++) for (int x = x0; x < x1; x++)
                 if ((flags[y * width + x] & 91) != (actual[y * width + x] & 91)) { changed = true; break; }
         if (!changed) return snapshot;
-        if (local)
+        float outside = (float)outsideField.GetValue(cache);
+        if (sameWorld && snapshot.Outside == outside)
         {
-            // 外部洞口圆整最多影响邻近两格，平滑采样再读取邻近两格；局部变化保留四格边沿。
-            int left = Mathf.Max(0, x0 - 4), bottom = Mathf.Max(0, y0 - 4);
-            int right = Mathf.Min(width, x1 + 4), top = Mathf.Min(height, y1 + 4);
-            snapshot = snapshot.WithRegion(Rect.MinMaxRect(left, bottom, right, top), heightAt);
-            for (int y = bottom; y < top; y++)
-                Array.Copy(actual, y * width + left, flags, y * width + left, right - left);
-            version = (int)heightsVersion.GetValue(current);
-            return snapshot;
+            if (observedGround != null)
+            {
+                // 外部自行更新后在全部格点上找差异。主动刷新只会改本区及两格洞口边沿。
+                RectInt inspect = local
+                    ? ExpandedRegion(x0, y0, x1, y1, 2, width, height)
+                    : new RectInt(0, 0, width, height);
+                RectInt dirty = FindChangedTiles(actual, inspect, width);
+                if (dirty.width > 0)
+                    RefreshRegion(actual, dirty, width, height);
+                version = refreshedVersion;
+                return snapshot;
+            }
+
+            if (local)
+            {
+                RefreshRegion(actual, new RectInt(x0, y0, x1 - x0, y1 - y0), width, height);
+                version = refreshedVersion;
+                return snapshot;
+            }
         }
 
         // 常规世界每格两个采样；大地图保持最多四百万格点，避免无界纹理与数组。
@@ -155,8 +173,55 @@ internal sealed class WorldfallTerrainSource
         var values = new float[columns * rows];
         for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++)
             values[y * columns + x] = heightAt((x + .5f) * width / columns, (y + .5f) * height / rows);
-        snapshot = new AbilityHeightField(columns, rows, new Vector2(width, height), values, (float)outsideField.GetValue(cache));
-        flags = (byte[])actual.Clone(); map = World.world.tiles_map; version = (int)heightsVersion.GetValue(current);
+        snapshot = new AbilityHeightField(columns, rows, new Vector2(width, height), values, outside);
+        flags = (byte[])actual.Clone();
+        observedGround = wallGround == null ? null : (float[])wallGround.Clone();
+        observedTop = wallTop == null ? null : (float[])wallTop.Clone();
+        map = World.world.tiles_map;
+        version = refreshedVersion;
         return snapshot;
+    }
+
+    /// <summary>按整数格扩展影响范围，保留洞口及平滑采样读取的邻格。</summary>
+    private static RectInt ExpandedRegion(int x0, int y0, int x1, int y1, int padding, int width, int height)
+    {
+        int left = Math.Max(0, x0 - padding), bottom = Math.Max(0, y0 - padding);
+        return new RectInt(left, bottom, Math.Min(width, x1 + padding) - left, Math.Min(height, y1 + padding) - bottom);
+    }
+
+    /// <summary>比较外部高度函数实际读取的数值，取全部变化格的最小覆盖范围。</summary>
+    private RectInt FindChangedTiles(byte[] actual, RectInt area, int width)
+    {
+        int left = area.xMax, bottom = area.yMax, right = area.xMin, top = area.yMin;
+        for (int y = area.yMin; y < area.yMax; y++)
+        for (int x = area.xMin; x < area.xMax; x++)
+        {
+            int index = y * width + x;
+            if (((flags[index] ^ actual[index]) & 91) == 0 &&
+                observedGround[index] == wallGround[index] && observedTop[index] == wallTop[index]) continue;
+            left = Math.Min(left, x);
+            bottom = Math.Min(bottom, y);
+            right = Math.Max(right, x + 1);
+            top = Math.Max(top, y + 1);
+        }
+
+        return right <= left ? default : new RectInt(left, bottom, right - left, top - bottom);
+    }
+
+    /// <summary>更新已影响的采样及其源数据，继续共用其余只读格点。</summary>
+    private void RefreshRegion(byte[] actual, RectInt dirty, int width, int height)
+    {
+        RectInt samples = ExpandedRegion(dirty.xMin, dirty.yMin, dirty.xMax, dirty.yMax, 4, width, height);
+        snapshot = snapshot.WithRegion(Rect.MinMaxRect(samples.xMin, samples.yMin, samples.xMax, samples.yMax), heightAt);
+        // 邻格只为求采样值读取。记录仅更新核对过的变化区，下一轮仍能识别边沿外的变化。
+        RectInt observed = observedGround == null ? samples : dirty;
+        for (int y = observed.yMin; y < observed.yMax; y++)
+        {
+            int from = y * width + observed.xMin;
+            Array.Copy(actual, from, flags, from, observed.width);
+            if (observedGround == null) continue;
+            Array.Copy(wallGround, from, observedGround, from, observed.width);
+            Array.Copy(wallTop, from, observedTop, from, observed.width);
+        }
     }
 }
