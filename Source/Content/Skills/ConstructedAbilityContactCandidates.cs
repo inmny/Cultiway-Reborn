@@ -54,16 +54,18 @@ public sealed partial class ConstructedAbilityService
     /// <param name="from">可搜索的起点。</param>
     /// <param name="until">允许接触的末端。</param>
     /// <param name="exclusiveUntil">下一规则开始的时点，原规则不含该时点。</param>
+    /// <param name="leftSpeed">左侧同一完整路径测得的速度上界。</param>
+    /// <param name="rightSpeed">右侧同一完整路径测得的速度上界。</param>
     private readonly struct ContactSweep(AbilityCapsule leftStart, AbilityCapsule leftEnd,
         AbilityCapsule rightStart, AbilityCapsule rightEnd, float from, float until = 1f,
-        float exclusiveUntil = float.PositiveInfinity)
+        float exclusiveUntil = float.PositiveInfinity, float leftSpeed = float.NaN, float rightSpeed = float.NaN)
     {
         /// <summary>只用已取得的几何数据查找一个接触。</summary>
         internal ContactSweepHit? Find(float latest = 1f)
         {
             float end = latest < until ? latest : until;
-            if (!AbilityPairSweep.FindWithin(leftStart, leftEnd, rightStart, rightEnd, from, end, exclusiveUntil, out float at,
-                    out Vector3 point, out Vector3 normal)) return null;
+            if (!AbilityPairSweep.FindMeasured(leftStart, leftEnd, rightStart, rightEnd, from, end, exclusiveUntil,
+                    leftSpeed, rightSpeed, out float at, out Vector3 point, out Vector3 normal)) return null;
             float fraction = Mathf.Lerp(from, 1f, at);
             return fraction <= end && fraction < exclusiveUntil ? new ContactSweepHit(fraction, point, normal) : null;
         }

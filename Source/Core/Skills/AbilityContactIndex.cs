@@ -213,11 +213,20 @@ internal sealed class AbilityContactIndex
     /// <summary>实际双端胶囊扫过的包围范围，保留接触距离计算的微小数值容差。</summary>
     /// <param name="from">前态。</param>
     /// <param name="to">后态。</param>
-    internal static Bounds Swept(in AbilityCapsule from, in AbilityCapsule to)
+    internal static Bounds Swept(in AbilityCapsule from, in AbilityCapsule to) => MeasureSweep(from, to, out _);
+
+    /// <summary>扫掠范围已经使用旋转路径时，保留同次计算得到的速度上界供完整路径求交。</summary>
+    internal static Bounds MeasureSweep(in AbilityCapsule from, in AbilityCapsule to, out float speed)
     {
         var turn = new AbilitySweepTurn(from.SweepPose, to.SweepPose);
+        if (turn.Active && from.Prism?.SharesOutline(to.Prism) == true)
+        {
+            Bounds bounds = from.Prism.SweptBounds(to.Prism, turn, out speed);
+            speed += Mathf.Abs(to.Radius - from.Radius);
+            return bounds;
+        }
         float padding = 0f;
-        if (turn.Active) from.TravelTo(to, turn, out padding);
+        speed = turn.Active ? from.TravelTo(to, turn, out padding) : float.NaN;
         if (to.Prism != null)
         {
             Bounds swept = from.Prism.Pose.Bounds();

@@ -49,7 +49,13 @@ internal static class AbilityPairSweep
     /// <param name="fraction">在形状自身末段上的首次接触进度。</param>
     /// <param name="point">实际接触点。</param><param name="normal">实际接触方向。</param>
     internal static bool FindWithin(in AbilityCapsule a0, in AbilityCapsule a1, in AbilityCapsule b0, in AbilityCapsule b1,
-        float from, float until, float exclusiveUntil, out float fraction, out Vector3 point, out Vector3 normal)
+        float from, float until, float exclusiveUntil, out float fraction, out Vector3 point, out Vector3 normal) =>
+        FindMeasured(a0, a1, b0, b1, from, until, exclusiveUntil, float.NaN, float.NaN, out fraction, out point, out normal);
+
+    /// <summary>完整路径可共用测得的速度上界；缺省或截短的路径从实际端点重新测量。</summary>
+    internal static bool FindMeasured(in AbilityCapsule a0, in AbilityCapsule a1, in AbilityCapsule b0, in AbilityCapsule b1,
+        float from, float until, float exclusiveUntil, float leftSpeed, float rightSpeed,
+        out float fraction, out Vector3 point, out Vector3 normal)
     {
         fraction = 0f;
         point = normal = Vector3.zero;
@@ -58,7 +64,9 @@ internal static class AbilityPairSweep
         var rightTurn = new AbilitySweepTurn(b0.SweepPose, b1.SweepPose);
         bool curved = a1.Prism != null || b1.Prism != null || leftTurn.Active || rightTurn.Active;
         bool limited = until < 1f || exclusiveUntil <= 1f;
-        float speed = a0.TravelTo(a1, leftTurn, out _) + b0.TravelTo(b1, rightTurn, out _);
+        if (float.IsNaN(leftSpeed)) leftSpeed = a0.TravelTo(a1, leftTurn, out _);
+        if (float.IsNaN(rightSpeed)) rightSpeed = b0.TravelTo(b1, rightTurn, out _);
+        float speed = leftSpeed + rightSpeed;
         float at = 0f; bool found = false;
         Vector3 a = default, b = default;
         for (int iteration = 0; iteration < 64; iteration++)

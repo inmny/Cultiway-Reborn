@@ -1109,14 +1109,18 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                         float sweepFrom = continuous ? (requiresCorrespondence ? Mathf.Min(leftFromTime, rightFromTime) : 0f) : 1f;
                         AbilityCapsule leftFrom = !continuous ? shape.To : sweepFrom == 0f ? shape.From : Slice(shape.From, shape.To, sweepFrom),
                             rightFrom = !continuous ? right.To : sweepFrom == 0f ? right.From : Slice(right.From, right.To, sweepFrom);
+                        float leftSpeed = sweepFrom == 0f ? shape.Speed : float.NaN;
+                        float rightSpeed = sweepFrom == 0f ? right.Speed : float.NaN;
                         if (!requiresCorrespondence)
                         {
-                            Queue(new ContactSweep(leftFrom, shape.To, rightFrom, right.To, sweepFrom),
+                            Queue(new ContactSweep(leftFrom, shape.To, rightFrom, right.To, sweepFrom,
+                                    leftSpeed: leftSpeed, rightSpeed: rightSpeed),
                                 new ContactSweepTarget(shape, right, quenching: quench, reaction: reaction));
                             continue;
                         }
-                        if (AbilityPairSweep.FindWithin(leftFrom, shape.To, rightFrom, right.To, sweepFrom,
-                                first?.Fraction ?? 1f, float.PositiveInfinity, out float at, out Vector3 point, out Vector3 normal))
+                        if (AbilityPairSweep.FindMeasured(leftFrom, shape.To, rightFrom, right.To, sweepFrom,
+                                first?.Fraction ?? 1f, float.PositiveInfinity, leftSpeed, rightSpeed,
+                                out float at, out Vector3 point, out Vector3 normal))
                         {
                             float fraction = Mathf.Lerp(sweepFrom, 1f, at);
                             if (requiresCorrespondence && !(fraction >= leftFromTime && fraction < leftUntil) &&
@@ -1132,7 +1136,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     WorldMaterialService.QueryQuenchingWater(shape.Bounds, quenchingWater);
                     foreach (var water in quenchingWater)
                         Queue(new ContactSweep(shape.Continuous ? shape.From : shape.To, shape.To, water.Shape,
-                                water.Shape, shape.Continuous ? 0f : 1f),
+                                water.Shape, shape.Continuous ? 0f : 1f, leftSpeed: shape.Continuous ? shape.Speed : float.NaN),
                             new ContactSweepTarget(shape, quenching: true, worldRecord: water.Record, worldShape: water.Shape));
                 }
             }
@@ -2004,6 +2008,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
         /// <summary>实际扫掠范围。</summary>
         internal readonly Bounds Bounds;
+        /// <summary>扫掠范围已经取得的完整路径速度上界；未测量时为空值。</summary>
+        internal readonly float Speed;
 
         /// <summary>保存数值路径。</summary>
         /// <param name="running">本次施放。</param>
@@ -2016,7 +2022,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             From = from;
             To = to;
             Continuous = continuous;
-            Bounds = AbilityContactIndex.Swept(from, to);
+            Bounds = AbilityContactIndex.MeasureSweep(from, to, out Speed);
         }
 
         /// <summary>按实际轴段位移及半径变化取得接触表面速度。</summary>
