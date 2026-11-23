@@ -159,20 +159,23 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 ConstructedActorImpulse.ValidateBodies();
                 if (generation != worldGeneration) yield break;
                 float step = BodyFlightStep(clock, (float)(now - clock));
-                active.Clear();
-                foreach (RunningCast running in casts)
+                using (FrameWorkTrace.Measure("combat", "predict.boundary"))
                 {
-                    ValidateSource(running);
-                    UpdateSupportGrips(running, clock);
-                    if (running.Cast.Finished) continue;
-                    if (running.LastWorldTime > clock)
+                    active.Clear();
+                    foreach (RunningCast running in casts)
                     {
-                        step = Mathf.Min(step, (float)(running.LastWorldTime - clock));
-                        continue;
-                    }
+                        ValidateSource(running);
+                        UpdateSupportGrips(running, clock);
+                        if (running.Cast.Finished) continue;
+                        if (running.LastWorldTime > clock)
+                        {
+                            step = Mathf.Min(step, (float)(running.LastWorldTime - clock));
+                            continue;
+                        }
 
-                    active.Add(running);
-                    step = Mathf.Min(step, BodyConnectionStep(running, running.Cast.NextStep(step)));
+                        active.Add(running);
+                        step = Mathf.Min(step, BodyConnectionStep(running, running.Cast.NextStep(step)));
+                    }
                 }
 
                 if (active.Count == 0 && !HasBodyFlights)
@@ -194,7 +197,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 float advance = step * (hit?.Fraction ?? 1f);
                 if (hit.HasValue && hit.Value.Fraction < 1f)
                 {
-                    foreach (RunningCast running in active) running.Cast.RestoreStep();
+                    RestorePrediction();
                     AdvanceAll(clock + advance, advance);
                 }
 
@@ -631,18 +634,21 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     break;
                 }
 
-        foreach (RunningCast running in active)
+        using (FrameWorkTrace.Measure("combat", "predict.body"))
         {
-            running.BeforeTorso = running.BodyControlled ? running.Cast.BodyPose.Value.Torso : Vector3.zero;
-            running.BeforeJoint = running.BodyControlled && running.Cast.Plan.Body.Part.IsJoint ? running.Cast.BodyPose.Value.Joint : null;
-            if (running.BodyControlled && (running.Cast.Plan.Body.WeaponObstacle || running.Cast.Plan.Body.WeaponGround) && !running.Practice &&
-                !running.Body.WeaponInConstruction && running.Cast.BodyResult == null &&
-                running.Cast.Age < running.Cast.Plan.Body.ActiveUntil)
-                weaponsBefore.Add((running, running.Cast.BodyPose.Value));
-            if (running.BodyControlled && running.BodyGuardRemaining > 0f)
-                running.BeforeGuardNormal = running.Body.GuardNormal(running.Cast.BodyPose.Value);
-            running.Cast.SaveStep();
+            foreach (RunningCast running in active)
+            {
+                running.BeforeTorso = running.BodyControlled ? running.Cast.BodyPose.Value.Torso : Vector3.zero;
+                running.BeforeJoint = running.BodyControlled && running.Cast.Plan.Body.Part.IsJoint ? running.Cast.BodyPose.Value.Joint : null;
+                if (running.BodyControlled && (running.Cast.Plan.Body.WeaponObstacle || running.Cast.Plan.Body.WeaponGround) && !running.Practice &&
+                    !running.Body.WeaponInConstruction && running.Cast.BodyResult == null &&
+                    running.Cast.Age < running.Cast.Plan.Body.ActiveUntil)
+                    weaponsBefore.Add((running, running.Cast.BodyPose.Value));
+                if (running.BodyControlled && running.BodyGuardRemaining > 0f)
+                    running.BeforeGuardNormal = running.Body.GuardNormal(running.Cast.BodyPose.Value);
+            }
         }
+
         CollectGeneratedContacts(false);
         foreach (RunningCast running in active)
             if (!running.Practice && running.BodyControlled)
@@ -655,52 +661,55 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         AdvanceAll(clock + step, step);
         CaptureActingSurfaces(clock + step, false);
         CollectGeneratedContacts(true);
-        foreach (RunningCast running in active)
+        using (FrameWorkTrace.Measure("combat", "predict.paths"))
         {
-            if (!running.Practice && running.BodyControlled)
-                CollectBodyContacts(running.Body, running.Cast, running.After, true);
-            // 单一形状直接配对。多部位仍按编号找回前态，保留变形时新增和消失的部位。
-            bool indexPrevious = running.Before.Count > 1;
-            if (indexPrevious)
+            foreach (RunningCast running in active)
             {
-                previousShapes.Clear();
-                foreach (AbilityCapsule shape in running.Before) previousShapes.Add((shape.Node, shape.Shape), shape);
-            }
-            AbilityCapsule onlyPrevious = running.Before.Count == 1 ? running.Before[0] : default;
-            foreach (AbilityCapsule shape in running.After)
-            {
-                AbilityCapsule from = onlyPrevious;
-                bool continuous = indexPrevious
-                    ? previousShapes.TryGetValue((shape.Node, shape.Shape), out from)
-                    : running.Before.Count == 1 && onlyPrevious.Node == shape.Node && onlyPrevious.Shape == shape.Shape;
-                if (running.Cast.TryTransferDeparture(shape.Node, out Matrix4x4 departure))
+                if (!running.Practice && running.BodyControlled)
+                    CollectBodyContacts(running.Body, running.Cast, running.After, true);
+                // 单一形状直接配对。多部位仍按编号找回前态，保留变形时新增和消失的部位。
+                bool indexPrevious = running.Before.Count > 1;
+                if (indexPrevious)
                 {
-                    if (continuous)
-                    {
-                        Vector3 half = shape.HalfExtents;
-                        Vector3 departedHalf = new(
-                            Mathf.Abs(departure.m00) * half.x + Mathf.Abs(departure.m01) * half.y + Mathf.Abs(departure.m02) * half.z,
-                            Mathf.Abs(departure.m10) * half.x + Mathf.Abs(departure.m11) * half.y + Mathf.Abs(departure.m12) * half.z,
-                            Mathf.Abs(departure.m20) * half.x + Mathf.Abs(departure.m21) * half.y + Mathf.Abs(departure.m22) * half.z);
-                        var departed = new AbilityCapsule(shape.Node, departure.MultiplyPoint3x4(shape.A), departure.MultiplyPoint3x4(shape.B),
-                            shape.Radius, shape.Matter, shape.Shape, shape.Revision, shape.Material, departedHalf, .99999994f, shape.Prism?.Move(departure),
-                            shape.SweepPose?.Move(departure));
-                        shapes.Add(new ShapeMotion(running, from, departed, true));
-                    }
-                    continuous = false;
+                    previousShapes.Clear();
+                    foreach (AbilityCapsule shape in running.Before) previousShapes.Add((shape.Node, shape.Shape), shape);
                 }
-                if (running.Cast.ContactAtDestination(shape.Node)) continuous = false;
-                if (!continuous) from = shape;
-                var motion = new ShapeMotion(running, from, shape, continuous);
-                shapes.Add(motion);
-                hasBodyGuardShapes |= shape.Node < 0 && running.BodyGuardRemaining > 0f;
+                AbilityCapsule onlyPrevious = running.Before.Count == 1 ? running.Before[0] : default;
+                foreach (AbilityCapsule shape in running.After)
+                {
+                    AbilityCapsule from = onlyPrevious;
+                    bool continuous = indexPrevious
+                        ? previousShapes.TryGetValue((shape.Node, shape.Shape), out from)
+                        : running.Before.Count == 1 && onlyPrevious.Node == shape.Node && onlyPrevious.Shape == shape.Shape;
+                    if (running.Cast.TryTransferDeparture(shape.Node, out Matrix4x4 departure))
+                    {
+                        if (continuous)
+                        {
+                            Vector3 half = shape.HalfExtents;
+                            Vector3 departedHalf = new(
+                                Mathf.Abs(departure.m00) * half.x + Mathf.Abs(departure.m01) * half.y + Mathf.Abs(departure.m02) * half.z,
+                                Mathf.Abs(departure.m10) * half.x + Mathf.Abs(departure.m11) * half.y + Mathf.Abs(departure.m12) * half.z,
+                                Mathf.Abs(departure.m20) * half.x + Mathf.Abs(departure.m21) * half.y + Mathf.Abs(departure.m22) * half.z);
+                            var departed = new AbilityCapsule(shape.Node, departure.MultiplyPoint3x4(shape.A), departure.MultiplyPoint3x4(shape.B),
+                                shape.Radius, shape.Matter, shape.Shape, shape.Revision, shape.Material, departedHalf, .99999994f, shape.Prism?.Move(departure),
+                                shape.SweepPose?.Move(departure));
+                            shapes.Add(new ShapeMotion(running, from, departed, true));
+                        }
+                        continuous = false;
+                    }
+                    if (running.Cast.ContactAtDestination(shape.Node)) continuous = false;
+                    if (!continuous) from = shape;
+                    var motion = new ShapeMotion(running, from, shape, continuous);
+                    shapes.Add(motion);
+                    hasBodyGuardShapes |= shape.Node < 0 && running.BodyGuardRemaining > 0f;
+                }
             }
+            singleActingNode = shapes.Count > 0;
+            for (int i = 1; i < shapes.Count && singleActingNode; i++)
+                singleActingNode = shapes[i].Running == shapes[0].Running && shapes[i].To.Node == shapes[0].To.Node;
+            if (!singleActingNode)
+                foreach (ShapeMotion shape in shapes) shapeIndex.Add(shape.Bounds);
         }
-        singleActingNode = shapes.Count > 0;
-        for (int i = 1; i < shapes.Count && singleActingNode; i++)
-            singleActingNode = shapes[i].Running == shapes[0].Running && shapes[i].To.Node == shapes[0].To.Node;
-        if (!singleActingNode)
-            foreach (ShapeMotion shape in shapes) shapeIndex.Add(shape.Bounds);
     }
 
     /// <summary>在主线程取得共同时间的连接及目标，之后只提交纯数值批次。</summary>
@@ -881,11 +890,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         actor.updatePos();
     }
 
-    /// <summary>批量读取已采样的生成形状，每次施放只填自己的列表。实际身体和索引随后在主线程读取。</summary>
+    /// <summary>在同一批保存各施放的数值前态并采集生成形状。身体和索引仍由主线程读取。</summary>
     /// <param name="includeEnd">是否保留最后有效路径。</param>
     private void CollectGeneratedContacts(bool includeEnd)
     {
-        using var observation = FrameWorkTrace.Measure("combat", "predict.shapes");
+        using var observation = FrameWorkTrace.Measure("combat", includeEnd ? "predict.after" : "predict.before");
         int work = 0;
         foreach (RunningCast running in active)
             if (running.Cast.Plan.FormCount > 0) work += running.Cast.Plan.WorkSize;
@@ -900,6 +909,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         void Collect(int index)
         {
             RunningCast running = active[index];
+            if (!includeEnd) running.Cast.SaveStep();
             List<AbilityCapsule> output = includeEnd ? running.After : running.Before;
             output.Clear();
             running.Cast.AppendPredictionContacts(output, includeEnd, includeMaterials);
@@ -948,11 +958,18 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             if (!environment && !weapon) break;
             float shorter = step * candidate.Fraction;
             if (shorter >= step) break;
-            foreach (RunningCast running in active) running.Cast.RestoreStep();
+            RestorePrediction();
             step = shorter;
             Predict(clock, step);
             hit = FindFirst(clock, step);
         }
+    }
+
+    /// <summary>发生更早接触时撤回全部数值前态，尚未确认的变化不会进入世界。</summary>
+    private void RestorePrediction()
+    {
+        using var observation = FrameWorkTrace.Measure("combat", "predict.restore");
+        foreach (RunningCast running in active) running.Cast.RestoreStep();
     }
 
     /// <summary>按实际空间筛选，再比较相撞和人物接触的共同首次时点。</summary>

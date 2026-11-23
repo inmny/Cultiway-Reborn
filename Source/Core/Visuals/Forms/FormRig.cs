@@ -509,14 +509,14 @@ public sealed class FormPose
         for (int i = 0; i < Skin.Length; i++) Skin[i] = Matrix4x4.identity;
     }
 
-    /// <summary>预测及恢复时复制到已分配的缓冲，不分配顶点或新姿态。</summary>
+    /// <summary>预测及恢复时复制真实骨架，着色用的多余矩阵保持创建时的单位矩阵。</summary>
     /// <param name="destination">相同骨架的独占目标。</param>
     internal void CopyTo(FormPose destination)
     {
         Array.Copy(Positions, destination.Positions, Positions.Length);
         Array.Copy(Rotations, destination.Rotations, Rotations.Length);
         Array.Copy(World, destination.World, World.Length);
-        Array.Copy(Skin, destination.Skin, Skin.Length);
+        Array.Copy(Skin, destination.Skin, World.Length);
         destination.Bounds = Bounds;
         destination.BuildProgress = BuildProgress;
         destination.Fade = Fade;
