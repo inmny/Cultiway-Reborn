@@ -16,7 +16,7 @@ internal sealed class AbilityContactIndex
     /// <summary>回收普通格列表，步间不反复分配。</summary>
     private readonly Stack<List<int>> pool = new();
     /// <summary>每个条目的实际包围范围。</summary>
-    private readonly List<Bounds> bounds = new();
+    private readonly List<(Vector3 Min, Vector3 Max)> bounds = new();
     /// <summary>覆盖过大的条目，不插入数百万普通格。</summary>
     private readonly List<int> large = new();
     /// <summary>查询去重标记，避免每次分配集合。</summary>
@@ -42,8 +42,11 @@ internal sealed class AbilityContactIndex
     /// <param name="value">真实空间包围范围。</param>
     internal int Add(Bounds value)
     {
-        int id = bounds.Count; bounds.Add(value);
-        Insert(id, value); return id;
+        int id = bounds.Count;
+        var limits = (value.min, value.max);
+        bounds.Add(limits);
+        Insert(id, limits);
+        return id;
     }
 
     /// <summary>更新本轮已登记对象，新范围立即可查；旧格引用按当前范围过滤并在轮末回收。</summary>
@@ -51,19 +54,21 @@ internal sealed class AbilityContactIndex
     /// <param name="value">改变后的实际范围。</param>
     internal void Update(int id, Bounds value)
     {
-        Bounds previous = bounds[id];
-        if (previous.Equals(value)) return;
-        bounds[id] = value;
-        Insert(id, value, previous);
+        var previous = bounds[id];
+        var limits = (value.min, value.max);
+        if (previous.Equals(limits)) return;
+        bounds[id] = limits;
+        Insert(id, limits, previous);
     }
 
     /// <summary>将当前范围写入覆盖格，查询去重不会因同一轮多次更新而重复返回。</summary>
     /// <param name="id">稳定条目。</param>
     /// <param name="value">当前范围。</param>
     /// <param name="previous">更新前已登记的范围；第一次登记时为空。</param>
-    private void Insert(int id, Bounds value, Bounds? previous = null)
+    private void Insert(int id, (Vector3 Min, Vector3 Max) value, (Vector3 Min, Vector3 Max)? previous = null)
     {
-        minimumZ = Mathf.Min(minimumZ, value.min.z); maximumZ = Mathf.Max(maximumZ, value.max.z);
+        minimumZ = Mathf.Min(minimumZ, value.Min.z);
+        maximumZ = Mathf.Max(maximumZ, value.Max.z);
         bool regular = Cells(value, out Vector3Int min, out Vector3Int max);
         Vector3Int oldMin = default, oldMax = default;
         bool hadRegular = previous.HasValue && Cells(previous.Value, out oldMin, out oldMax);
@@ -93,7 +98,8 @@ internal sealed class AbilityContactIndex
         if (visited.Length < bounds.Count) Array.Resize(ref visited, Math.Max(bounds.Count, visited.Length * 2));
         if (stamp == int.MaxValue) { Array.Clear(visited, 0, visited.Length); stamp = 0; }
         stamp++;
-        if (!Cells(value, out Vector3Int min, out Vector3Int max))
+        var limits = (Min: value.min, Max: value.max);
+        if (!Cells(limits, out Vector3Int min, out Vector3Int max))
         { for (int id = 0; id < bounds.Count; id++) Include(id); return; }
         for (int x = min.x; x <= max.x; x++) for (int y = min.y; y <= max.y; y++) for (int z = min.z; z <= max.z; z++)
                     if (cells.TryGetValue((x, y, z), out List<int> list)) foreach (int id in list) Include(id);
@@ -103,7 +109,10 @@ internal sealed class AbilityContactIndex
         {
             if (visited[id] == stamp) return;
             visited[id] = stamp;
-            if (bounds[id].Intersects(value)) output.Add(id);
+            var candidate = bounds[id];
+            if (candidate.Min.x <= limits.Max.x && candidate.Max.x >= limits.Min.x &&
+                candidate.Min.y <= limits.Max.y && candidate.Max.y >= limits.Min.y &&
+                candidate.Min.z <= limits.Max.z && candidate.Max.z >= limits.Min.z) output.Add(id);
         }
     }
 
@@ -143,9 +152,10 @@ internal sealed class AbilityContactIndex
     /// <param name="value">实际空间范围。</param>
     /// <param name="min">最低格。</param>
     /// <param name="max">最高格。</param>
-    private bool Cells(Bounds value, out Vector3Int min, out Vector3Int max)
+    private bool Cells((Vector3 Min, Vector3 Max) value, out Vector3Int min, out Vector3Int max)
     {
-        min = Vector3Int.FloorToInt(value.min / cellSize); max = Vector3Int.FloorToInt(value.max / cellSize);
+        min = Vector3Int.FloorToInt(value.Min / cellSize);
+        max = Vector3Int.FloorToInt(value.Max / cellSize);
         return ((double)max.x - min.x + 1) * ((double)max.y - min.y + 1) * ((double)max.z - min.z + 1) <= MaxCells;
     }
 }

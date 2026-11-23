@@ -659,11 +659,20 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             if (!running.Practice && running.BodyControlled)
                 CollectBodyContacts(running.Body, running.Cast, running.After, true);
-            previousShapes.Clear();
-            foreach (AbilityCapsule shape in running.Before) previousShapes.Add((shape.Node, shape.Shape), shape);
+            // 单一形状直接配对。多部位仍按编号找回前态，保留变形时新增和消失的部位。
+            bool indexPrevious = running.Before.Count > 1;
+            if (indexPrevious)
+            {
+                previousShapes.Clear();
+                foreach (AbilityCapsule shape in running.Before) previousShapes.Add((shape.Node, shape.Shape), shape);
+            }
+            AbilityCapsule onlyPrevious = running.Before.Count == 1 ? running.Before[0] : default;
             foreach (AbilityCapsule shape in running.After)
             {
-                bool continuous = previousShapes.TryGetValue((shape.Node, shape.Shape), out AbilityCapsule from);
+                AbilityCapsule from = onlyPrevious;
+                bool continuous = indexPrevious
+                    ? previousShapes.TryGetValue((shape.Node, shape.Shape), out from)
+                    : running.Before.Count == 1 && onlyPrevious.Node == shape.Node && onlyPrevious.Shape == shape.Shape;
                 if (running.Cast.TryTransferDeparture(shape.Node, out Matrix4x4 departure))
                 {
                     if (continuous)

@@ -103,10 +103,12 @@ public sealed partial class ConstructedAbilityService
     private static ThermalReaction ThermalPair(in ShapeMotion source, in ShapeMotion target)
     {
         if (source.Running == target.Running && source.To.Node == target.To.Node) return ThermalReaction.None;
-        AbilityBurning burning = source.Running.Cast.Burning(source.To.Node);
-        if (burning.Heat > 0 && target.To.Material?.Id == "water" && target.To.Material.State == "liquid")
+        AbilityMatter material = target.To.Material;
+        if (material == null) return ThermalReaction.None;
+        if (material.Id == "water" && material.State == "liquid" &&
+            source.Running.Cast.Burning(source.To.Node).Heat > 0)
             return ThermalReaction.CoolWood;
-        if (AvailableHeat(source) > 0 && target.To.Material != null && AbilityBurning.CanBurn(target.To.Material) &&
+        if (AbilityBurning.CanBurn(material) && AvailableHeat(source) > 0 &&
             target.Running.Cast.Burning(target.To.Node).Needed(target.Running.Cast.RemainingVolume(target.To.Node)) > 0)
             return ThermalReaction.Ignite;
         return ThermalReaction.None;

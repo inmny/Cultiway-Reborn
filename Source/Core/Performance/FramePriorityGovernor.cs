@@ -88,11 +88,14 @@ internal static class FramePriorityGovernor
         return Stopwatch.GetTimestamp();
     }
 
-    public static void EndHostMeasurement(long startedAt)
+    /// <summary>保留整帧宿主用时，同时记录原版与模组各自的入口耗时。</summary>
+    /// <param name="startedAt">实际入口开始时刻。</param><param name="stage">本次宿主入口。</param>
+    public static void EndHostMeasurement(long startedAt, string stage)
     {
         double elapsed = ElapsedMilliseconds(startedAt);
         hostCpuMilliseconds += elapsed;
         FrameWorkTrace.Record("world", "host", elapsed);
+        FrameWorkTrace.Record("world", stage, elapsed);
     }
 
     public static bool CanRun(SimulationDomain domain, string phase)

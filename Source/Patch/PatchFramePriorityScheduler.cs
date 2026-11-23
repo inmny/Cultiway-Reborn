@@ -39,14 +39,15 @@ internal static class PatchFramePriorityScheduler
     [HarmonyPatch(typeof(MapBox), "Update")]
     private static void AfterMapBoxUpdate(MapBox __instance, long __state)
     {
-        FramePriorityGovernor.EndHostMeasurement(__state);
+        FramePriorityGovernor.EndHostMeasurement(__state, "vanilla.update");
         WorldTimeRateTracker.Update(__instance);
     }
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MapBox), nameof(MapBox.checkMainSimulationUpdate))]
-    private static bool TakeOverMainSimulation(MapBox __instance)
+    private static bool TakeOverMainSimulation(MapBox __instance, out FrameWorkTrace.StageScope __state)
     {
+        __state = FrameWorkTrace.Measure("world", "main.simulation");
         CooperativeSimulationRunner runner = CooperativeSimulationRunner.Instance;
         if (SmoothLoader.isLoading())
         {
@@ -84,6 +85,12 @@ internal static class PatchFramePriorityScheduler
 
         return false;
     }
+
+    /// <summary>记录实际执行的原版或协作模拟，包括原版自行推进的路径。</summary>
+    /// <param name="__state">本次模拟入口的计时。</param>
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(MapBox), nameof(MapBox.checkMainSimulationUpdate))]
+    private static void AfterMainSimulation(FrameWorkTrace.StageScope __state) => __state.Dispose();
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(AutoSaveManager), nameof(AutoSaveManager.autoSave))]

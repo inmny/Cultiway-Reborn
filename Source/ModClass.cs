@@ -151,8 +151,11 @@ namespace Cultiway
                 SubWorldManager.Update(Time.unscaledDeltaTime, Game.IsPaused());
 
                 var render_update_tick = new UpdateTick(Time.unscaledDeltaTime, Game.GetGameTime());
-                GeneralRenderSystems.Update(render_update_tick);
-                TileRenderSystems.Update(render_update_tick);
+                using (FrameWorkTrace.Measure("world", "mod.render"))
+                {
+                    GeneralRenderSystems.Update(render_update_tick);
+                    TileRenderSystems.Update(render_update_tick);
+                }
 
                 time_for_save_loggers += Time.deltaTime;
                 if (time_for_save_loggers > 60)
@@ -199,6 +202,7 @@ namespace Cultiway
                 // 读档后一帧的暂停缓存可能尚未刷新，先确认玩家暂停，避免残留步长推进逻辑。
                 else if (!Config.paused && !Game.IsPaused())
                 {
+                    using var observation = FrameWorkTrace.Measure("world", "mod.logic");
                     float logicDeltaTime = Game.GetLogicDeltaTime();
                     SimulationTime.SynchronizeFromWorld(World.world);
                     var logicUpdateTick = new UpdateTick(logicDeltaTime, SimulationTime.NowFloat);
@@ -236,7 +240,7 @@ namespace Cultiway
             }
             finally
             {
-                FramePriorityGovernor.EndHostMeasurement(hostMeasurement);
+                FramePriorityGovernor.EndHostMeasurement(hostMeasurement, "mod.update");
             }
         }
 
