@@ -38,7 +38,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     private readonly Dictionary<long, RunningCast> bodyCasts = new();
 
     /// <summary>身体扫过范围的空间筛选，本轮采集一次。</summary>
-    private readonly AbilityContactIndex actorIndex = new();
+    private readonly AbilityContactIndex actorIndex = new(reuseCellCandidates: true);
 
     /// <summary>同一次候选查询内，各形体共用实际人物的前后受击边界。</summary>
     private (long Evaluation, Vector3 StartFoot, Vector3 EndFoot, AbilityCapsule Start, AbilityCapsule End)[] actorBoundaries =
@@ -48,7 +48,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     private readonly List<ShapeMotion> shapes = new();
 
     /// <summary>当前形体的空间索引，按实际路径及高度筛选。</summary>
-    private readonly AbilityContactIndex shapeIndex = new();
+    private readonly AbilityContactIndex shapeIndex = new(reuseCellCandidates: true);
 
     /// <summary>只有同一施放的同一部位时，其各作用面不会互相敌对、淬灭或传热。</summary>
     private bool singleActingNode;

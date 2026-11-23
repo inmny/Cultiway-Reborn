@@ -27,16 +27,30 @@ internal sealed class AbilityContactIndex
     private bool movedEntries;
     /// <summary>本轮实际登记的高度范围，平面查询只覆盖真实高度，不展开任意大空区。</summary>
     private float minimumZ = float.PositiveInfinity, maximumZ = float.NegativeInfinity;
+    /// <summary>同一格范围连续查询时，共用按发现顺序去重的条目。每次仍判断实际包围范围。</summary>
+    private readonly List<int> cellCandidates;
+    private (Vector3Int Min, Vector3Int Max, int First) previousCells;
+    private bool previousCellsValid, candidatesReady;
 
     /// <summary>人物形状沿用八格，模型三角面采用更细的共同索引。</summary>
     /// <param name="cellSize">实际格边长。</param>
-    internal AbilityContactIndex(float cellSize = 8f) { this.cellSize = cellSize; }
+    internal AbilityContactIndex(float cellSize = 8f) : this(false, cellSize) { }
+
+    /// <summary>按实际格大小建立索引，可按同组格保存相邻形状查得的条目。</summary>
+    /// <param name="reuseCellCandidates">只在相邻形状常用同组空间格的索引上收集可重用条目。</param>
+    /// <param name="cellSize">实际格边长。</param>
+    internal AbilityContactIndex(bool reuseCellCandidates, float cellSize = 8f)
+    {
+        this.cellSize = cellSize;
+        if (reuseCellCandidates) cellCandidates = new();
+    }
 
     /// <summary>清除本轮索引并复用分配，不保留人物或形体对象。</summary>
     internal void Clear()
     {
         foreach (List<int> list in cells.Values) { list.Clear(); pool.Push(list); }
         cells.Clear(); bounds.Clear(); large.Clear();
+        previousCellsValid = false;
         movedEntries = false;
         minimumZ = float.PositiveInfinity; maximumZ = float.NegativeInfinity;
     }
@@ -48,6 +62,7 @@ internal sealed class AbilityContactIndex
         int id = bounds.Count;
         var limits = (value.min, value.max);
         bounds.Add(limits);
+        previousCellsValid = false;
         Insert(id, limits);
         return id;
     }
@@ -61,6 +76,7 @@ internal sealed class AbilityContactIndex
         var limits = (value.min, value.max);
         if (previous.Equals(limits)) return;
         bounds[id] = limits;
+        previousCellsValid = false;
         movedEntries = true;
         Insert(id, limits, previous);
     }
@@ -105,12 +121,38 @@ internal sealed class AbilityContactIndex
     {
         output.Clear();
         if (first >= bounds.Count) return;
+        var limits = (Min: value.min, Max: value.max);
+        bool regular = Cells(limits, out Vector3Int min, out Vector3Int max);
+        bool collectCandidates = false;
+        if (regular && cellCandidates != null)
+        {
+            if (previousCellsValid && previousCells.First == first && previousCells.Min == min && previousCells.Max == max)
+            {
+                if (candidatesReady)
+                {
+                    foreach (int id in cellCandidates) IncludeIfOverlaps(id);
+                    return;
+                }
+                // 第一次查询保持直接筛选。第二次相同格范围才收集，供后续相邻形状使用。
+                collectCandidates = candidatesReady = true;
+                cellCandidates.Clear();
+            }
+            else
+            {
+                previousCells = (min, max, first);
+                previousCellsValid = true;
+                candidatesReady = false;
+            }
+        }
+
+        if (!regular)
+        {
+            for (int id = first; id < bounds.Count; id++) IncludeIfOverlaps(id);
+            return;
+        }
         if (visited.Length < bounds.Count) Array.Resize(ref visited, Math.Max(bounds.Count, visited.Length * 2));
         if (stamp == int.MaxValue) { Array.Clear(visited, 0, visited.Length); stamp = 0; }
         stamp++;
-        var limits = (Min: value.min, Max: value.max);
-        if (!Cells(limits, out Vector3Int min, out Vector3Int max))
-        { for (int id = first; id < bounds.Count; id++) Include(id); return; }
         for (int x = min.x; x <= max.x; x++) for (int y = min.y; y <= max.y; y++) for (int z = min.z; z <= max.z; z++)
                     if (cells.TryGetValue((x, y, z), out List<int> list)) IncludeCell(list);
         IncludeCell(large);
@@ -146,6 +188,12 @@ internal sealed class AbilityContactIndex
         {
             if (visited[id] == stamp) return;
             visited[id] = stamp;
+            if (collectCandidates) cellCandidates.Add(id);
+            IncludeIfOverlaps(id);
+        }
+
+        void IncludeIfOverlaps(int id)
+        {
             var candidate = bounds[id];
             if (candidate.Min.x <= limits.Max.x && candidate.Max.x >= limits.Min.x &&
                 candidate.Min.y <= limits.Max.y && candidate.Max.y >= limits.Min.y &&
