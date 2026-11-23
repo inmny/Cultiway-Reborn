@@ -253,12 +253,7 @@ internal sealed class AbilityContactIndex
         }
         speed = turn.Active ? from.TravelTo(to, turn, out padding) : float.NaN;
         if (retainRange && from.Prism == null && from.IsBox == to.IsBox)
-        {
-            Vector3 startRadius = Vector3.one * from.Radius + from.HalfExtents,
-                endRadius = Vector3.one * to.Radius + to.HalfExtents;
-            range = new AbilitySweepRange(Vector3.Min(from.A, from.B) - startRadius, Vector3.Max(from.A, from.B) + startRadius,
-                Vector3.Min(to.A, to.B) - endRadius, Vector3.Max(to.A, to.B) + endRadius, padding, speed);
-        }
+            range = AbilitySweepRange.FromAxes(from, to, padding, speed);
         Vector3 radius = Vector3.one * (Mathf.Max(from.Radius, to.Radius) + padding + .00002f);
         radius += Vector3.Max(from.HalfExtents, to.HalfExtents);
         var value = new Bounds();

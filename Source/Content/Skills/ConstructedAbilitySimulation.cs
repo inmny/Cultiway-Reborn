@@ -41,8 +41,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     private readonly AbilityContactIndex actorIndex = new(reuseCellCandidates: true);
 
     /// <summary>同一次候选查询内，各形体共用实际人物的前后受击边界。</summary>
-    private (long Evaluation, Vector3 StartFoot, Vector3 EndFoot, AbilityCapsule Start, AbilityCapsule End)[] actorBoundaries =
-        Array.Empty<(long, Vector3, Vector3, AbilityCapsule, AbilityCapsule)>();
+    private (long Evaluation, Vector3 StartFoot, Vector3 EndFoot, AbilityCapsule Start, AbilityCapsule End, AbilitySweepRange Range)[] actorBoundaries =
+        Array.Empty<(long, Vector3, Vector3, AbilityCapsule, AbilityCapsule, AbilitySweepRange)>();
 
     /// <summary>共同数值步的全部生成作用形状。</summary>
     private readonly List<ShapeMotion> shapes = new();
@@ -581,7 +581,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             pending?.Dispose();
             pending = null;
             ArtifactBellWard.Clear();
-            actorBoundaries = Array.Empty<(long, Vector3, Vector3, AbilityCapsule, AbilityCapsule)>();
+            actorBoundaries = Array.Empty<(long, Vector3, Vector3, AbilityCapsule, AbilityCapsule, AbilitySweepRange)>();
         }
 
         bellWards.Clear();
@@ -715,7 +715,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
     private void AddShapeMotion(RunningCast running, in AbilityCapsule from, in AbilityCapsule to, bool continuous)
     {
-        Bounds bounds = AbilityContactIndex.MeasurePath(from, to, continuous && to.Node >= 0,
+        bool retainRange = to.Node >= 0 && (continuous || running.Cast.AffectsActors(to.Node));
+        Bounds bounds = AbilityContactIndex.MeasurePath(from, to, retainRange,
             out float speed, out AbilitySweepRange range);
         shapes.Add(new ShapeMotion(running, from, to, continuous, bounds, speed));
         shapeRanges.Add(range);
@@ -1218,9 +1219,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                         Sample(actor, clock, out Vector3 startFoot, out float fromHeight);
                         Sample(actor, clock + step, out Vector3 endFoot, out float toHeight);
                         bool pose = actor.Body?.BodyControlled == true;
-                        boundary = (contactEvaluation, startFoot, endFoot,
-                            ActorHitBoundary.Create(startFoot, fromHeight, pose ? actor.Body.BeforeTorso : Vector3.zero),
-                            ActorHitBoundary.Create(endFoot, toHeight, pose ? actor.Body.Cast.BodyPose.Value.Torso : Vector3.zero));
+                        AbilityCapsule start = ActorHitBoundary.Create(startFoot, fromHeight,
+                            pose ? actor.Body.BeforeTorso : Vector3.zero);
+                        AbilityCapsule end = ActorHitBoundary.Create(endFoot, toHeight,
+                            pose ? actor.Body.Cast.BodyPose.Value.Torso : Vector3.zero);
+                        boundary = (contactEvaluation, startFoot, endFoot, start, end, AbilitySweepRange.FromAxes(start, end));
                     }
                     Vector3 fromFoot = boundary.StartFoot, toFoot = boundary.EndFoot;
                     AbilityCapsule b0 = boundary.Start, b1 = boundary.End;
@@ -1241,6 +1244,14 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     bool pulse = running.Cast.Plan.ContactPolicies[running.Cast.ContactGroup(shape.To.Node)].Mode == ConstructionContactMode.Pulse;
                     if (pulse && (!shape.Continuous || endpointOnly) && earliest < 1f - .000001f) return;
                     if (!shape.Continuous || endpointOnly) earliest = 1f;
+                    BodySurfacePose buried = null;
+                    if (groundRadius <= 0f && effect.FrostCoating == null)
+                    {
+                        TryShadowBurialPose(actor.Id, out _, out buried);
+                        // 普通线性路径或一个实际取样点可共用整步范围；截短重建的转动仍精确求交。
+                        if (node >= 0 && buried == null && (pulse || earliest == 1f || float.IsNaN(shape.Speed)) &&
+                            !shapeRanges[index].MayMeetWithin(boundary.Range, earliest, pulse ? earliest : until)) return;
+                    }
                     AbilityCapsule a0 = Slice(shape.From, shape.To, earliest), target0 = Slice(b0, b1, earliest);
                     float at; Vector3 point, normal;
                     BodySurfaceBinding frost = null;
@@ -1265,7 +1276,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                                 pulse ? start : clock + step, out at, out point, out normal, out frost,
                                 out frostPose, out frostAnchor)) return;
                     }
-                    else if (TryShadowBurialPose(actor.Id, out _, out var buried))
+                    else if (buried != null)
                     {
                         if (!BodySurfacePose.Find(buried, buried, a0, pulse ? a0 : shape.To, "surface",
                                 out at, out var anchor, out normal)) return;

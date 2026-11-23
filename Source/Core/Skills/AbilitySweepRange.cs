@@ -24,10 +24,24 @@ internal readonly struct AbilitySweepRange
         valid = true;
     }
 
-    internal bool MayMeet(in AbilitySweepRange other)
+    /// <summary>从普通胶囊或箱体的真实端点建立前后范围。</summary>
+    internal static AbilitySweepRange FromAxes(in AbilityCapsule from, in AbilityCapsule to,
+        float deviation = 0f, float speed = float.NaN)
+    {
+        Vector3 startRadius = Vector3.one * from.Radius + from.HalfExtents,
+            endRadius = Vector3.one * to.Radius + to.HalfExtents;
+        return new AbilitySweepRange(Vector3.Min(from.A, from.B) - startRadius, Vector3.Max(from.A, from.B) + startRadius,
+            Vector3.Min(to.A, to.B) - endRadius, Vector3.Max(to.A, to.B) + endRadius, deviation, speed);
+    }
+
+    internal bool MayMeet(in AbilitySweepRange other) => MayMeetWithin(other, 0f, 1f);
+
+    /// <summary>在实际作用时段内做保守筛选，定时作用可以只检查一个时点。</summary>
+    internal bool MayMeetWithin(in AbilitySweepRange other, float from, float until)
     {
         if (!valid || !other.valid) return true;
-        double enter = 0d, exit = 1d;
+        double enter = from, exit = Math.Min(1d, until);
+        if (enter > exit) return false;
         for (int axis = 0; axis < 3; axis++)
         {
             if (!Clip((double)beforeMax[axis] - other.beforeMin[axis], (double)afterMax[axis] - other.afterMin[axis],
