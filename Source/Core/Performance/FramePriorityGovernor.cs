@@ -115,7 +115,9 @@ internal static class FramePriorityGovernor
         }
 
         double remaining = frameBudgetMilliseconds - simulationCpuMilliseconds;
-        if (remaining >= Math.Max(PerformanceSettings.MinimumSliceMilliseconds, estimate))
+        // 偏高的历史估时最多占用一整帧的模拟额度。这样该阶段可在新帧重试，
+        // 实际超支仍由 RunPhase 记账，并在本帧后续准入和下一帧预算中扣除。
+        if (remaining >= Math.Max(PerformanceSettings.MinimumSliceMilliseconds, Math.Min(estimate, frameBudgetMilliseconds)))
         {
             return true;
         }
