@@ -141,7 +141,7 @@ public sealed partial class AbilityCast
     /// <param name="index">准备开始的部位。</param>
     private bool CanStart(int index)
     {
-        NodeState state = nodes[index];
+        ref readonly NodeState state = ref nodes[index];
         CompiledForm form = Plan.Nodes[index];
         return state.Exists && !state.Started && state.BirthAt <= Age &&
                (form.Activation?.Target == null || state.HasTarget) &&
@@ -156,7 +156,7 @@ public sealed partial class AbilityCast
     {
         CompiledOutlet outlet = form.Outlet;
         if (outlet == null) return true;
-        NodeState parent = nodes[form.Parent];
+        ref readonly NodeState parent = ref nodes[form.Parent];
         if (!parent.Visible || Age - parent.StartedAt < outlet.After) return false;
         Vector3 forward = (parent.Transform * AttachedAnchor(form, true)).GetColumn(2);
         return -forward.normalized.z + .000001f >= outlet.Downward;
@@ -178,11 +178,11 @@ public sealed partial class AbilityCast
     private bool AnchorBuilt(int index)
     {
         CompiledForm form = Plan.Nodes[index];
-        NodeState state = nodes[index];
+        ref readonly NodeState state = ref nodes[index];
         if (Plan.NeedsRayTarget && !state.Free && !state.EventPlaced)
             for (int parent = form.Parent; parent >= 0; parent = Plan.Nodes[parent].Parent)
             {
-                NodeState ancestor = nodes[parent];
+                ref readonly NodeState ancestor = ref nodes[parent];
                 if (Plan.Nodes[parent].HasRay && (ancestor.Ray == null || ancestor.RayLength < ancestor.Ray.Span.Radius * 2f)) return false;
                 if (ancestor.Free || ancestor.EventPlaced) break;
             }

@@ -90,7 +90,7 @@ public sealed partial class AbilityCast
     /// <param name="blendAge">实际已经过渡的秒数。</param>
     private void SampleMotion(int node, float motionAge, float blendAge)
     {
-        NodeState state = nodes[node];
+        ref readonly NodeState state = ref nodes[node];
         CompiledForm form = Plan.Nodes[node];
         if (state.Motion == null) form.Resource.Rig.Sample(motionAge < 0 ? null : form.Motion, motionAge, poses[node]);
         else
@@ -109,7 +109,7 @@ public sealed partial class AbilityCast
     private bool ProcessIsActive(int node, bool includeEnd, bool afterBoundary = false)
     {
         CompiledForm form = Plan.Nodes[node];
-        NodeState state = nodes[node];
+        ref readonly NodeState state = ref nodes[node];
         if (form.BodyWindow && (!BodyContactEnabled || afterBoundary && Age >= Plan.Body.Stages[bodyStage].Until))
             return false;
         float age = NodeAge(node);

@@ -753,6 +753,11 @@ public sealed partial class AbilityCast
         RecordActionTimeline();
     }
 
+    /// <summary>没有自转时沿用零角度旋转，保留已有朝向和累计偏转。</summary>
+    /// <param name="spin">实际每秒自转角度。</param><param name="elapsed">本段内部历时。</param>
+    private static Quaternion SpinRotation(Vector3 spin, float elapsed) =>
+        spin.Equals(Vector3.zero) ? Quaternion.identity : Quaternion.Euler(spin * elapsed);
+
     /// <summary>按本分支时钟推进一个部位，保持共同姿态、显示和作用区。</summary>
     /// <param name="i">展开部位。</param>
     /// <param name="step">共同世界步长。</param>
@@ -823,7 +828,7 @@ public sealed partial class AbilityCast
             Vector3 localOffset = gathers == null ? form.Offset : gathers[i].Offset;
             Quaternion localRotation = gathers == null ? form.Rotation : gathers[i].Rotation;
             Quaternion rotation = localRotation * state.SpinOffset *
-                                  Quaternion.Euler(state.Spin * Mathf.Max(0f, Age - state.SpinAt));
+                                  SpinRotation(state.Spin, Mathf.Max(0f, Age - state.SpinAt));
             Matrix4x4 parent = state.EventPlaced ? Matrix4x4.TRS(state.EventPosition, state.EventRotation, Vector3.one) :
                 form.Parent < 0 ? origin : nodes[form.Parent].Transform;
             if (form.AnchorSurface != null && !state.EventPlaced && !state.Free &&
@@ -869,7 +874,7 @@ public sealed partial class AbilityCast
         {
             float freeStep = Mathf.Min(step, Mathf.Max(0f, Age - state.ReleasedAt));
             float flightStep = freeStep;
-            state.Rotation *= Quaternion.Euler(state.Spin * Mathf.Min(freeStep, Mathf.Max(0f, Age - state.SpinAt)));
+            state.Rotation *= SpinRotation(state.Spin, Mathf.Min(freeStep, Mathf.Max(0f, Age - state.SpinAt)));
             if (flows?[i]?.Started != true)
             {
                 if (!state.ScheduledFlightDone && form.FlyAt >= 0 && age >= form.FlyAt)
@@ -889,7 +894,7 @@ public sealed partial class AbilityCast
                     state.Velocity.z = state.PathVelocity.z = 0f;
                 }
                 Vector3 aim = SteeringAim(in state, target, flightStep);
-                if (!MoveTransfer(i, ref state, target, aim, growth) && !FinishDirectFlight(ref state, FlightAim(in state, target), flightStep))
+                if (!MoveTransfer(i, ref state, target, aim, growth) && !FinishDirectFlight(ref state, target, flightStep))
                 {
                     if (state.Flying && state.Flight.Path != null) MovePath(form, ref state, flightStep, aim);
                     else if (state.Flying && !state.FlightArrived && state.Flight.Goal?.Approach == true)

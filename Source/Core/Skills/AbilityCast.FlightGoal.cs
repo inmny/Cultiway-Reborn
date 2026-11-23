@@ -80,6 +80,7 @@ public sealed partial class AbilityCast
     private bool FinishDirectFlight(ref NodeState state, Vector3 target, float seconds)
     {
         if (!state.Flying || state.FlightArrived || state.Flight.Goal?.DirectArrival != true || seconds <= 0f) return false;
+        target = FlightAim(in state, target);
         Vector3 delta = target - state.Position;
         bool continues = state.Flight.Goal.Arrival == ConstructionFlightArrival.Continue;
         float precision = continues ? FlightGoalPrecision(in state) : 0f;

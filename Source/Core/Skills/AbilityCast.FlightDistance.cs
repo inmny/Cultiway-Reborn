@@ -9,7 +9,7 @@ public sealed partial class AbilityCast
     /// <param name="node">实际飞行来源。</param><param name="maximum">其他边界允许的最长时长。</param>
     private float FlightDistanceStep(int node, float maximum)
     {
-        NodeState state = nodes[node];
+        ref readonly NodeState state = ref nodes[node];
         float[] thresholds = Plan.Nodes[node].FlightDistanceThresholds;
         if (!state.Flying || state.MovementStopped || thresholds.Length == 0) return maximum;
         int index = NextSizeIndex(thresholds, state.FlightDistance, true);

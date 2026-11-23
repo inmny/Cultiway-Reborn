@@ -21,7 +21,9 @@ public sealed partial class AbilityCast
     /// <param name="maximum">其他共同边界允许的步长。</param>
     private float SizeThresholdStep(int node, float maximum)
     {
-        NodeState state = nodes[node]; CompiledForm form = Plan.Nodes[node]; float[] values = form.SizeThresholds;
+        ref readonly NodeState state = ref nodes[node];
+        CompiledForm form = Plan.Nodes[node];
+        float[] values = form.SizeThresholds;
         if (values.Length == 0 || state.GrowthStopped || state.GrowthChanged && (state.ShapeHeld ||
             state.HoldUsed < form.Hold.Seconds && state.ShapeAge >= form.Hold.At)) return maximum;
         float from = state.GrowthChanged ? state.GrowthFrom : 0f, target = state.GrowthChanged ? state.GrowthTarget : 1f;
@@ -51,7 +53,8 @@ public sealed partial class AbilityCast
     /// <param name="node">已经采样到共同时间的来源。</param>
     private void SignalSizeChange(int node)
     {
-        NodeState state = nodes[node]; float[] values = Plan.Nodes[node].SizeThresholds;
+        ref readonly NodeState state = ref nodes[node];
+        float[] values = Plan.Nodes[node].SizeThresholds;
         if (values.Length == 0 || state.PreviousGrowth == state.GrowthValue) return;
         bool up = state.GrowthValue > state.PreviousGrowth; int index = NextSizeIndex(values, state.PreviousGrowth, up);
         if (index < 0 || index >= values.Length || up && state.GrowthValue < values[index] || !up && state.GrowthValue > values[index]) return;

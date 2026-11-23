@@ -15,7 +15,8 @@ public sealed partial class AbilityCast
     /// <param name="maximum">其他共同边界允许的步长。</param>
     private float GroundStep(int node, float maximum)
     {
-        NodeState state = nodes[node]; CompiledForm form = Plan.Nodes[node];
+        ref readonly NodeState state = ref nodes[node];
+        CompiledForm form = Plan.Nodes[node];
         if (terrain != null && state.Flying && !state.MovementStopped && state.Flight.Ground != ConstructionGroundResponse.Ignore)
         {
             float speed = new Vector2(state.Velocity.x, state.Velocity.y).magnitude;
