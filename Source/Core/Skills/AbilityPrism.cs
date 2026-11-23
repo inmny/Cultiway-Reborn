@@ -51,7 +51,7 @@ internal sealed class AbilityPrism
     }
 
     /// <summary>同一时点的形状，距离查询只读数值并复用同一局部轮廓。</summary>
-    internal readonly struct Frame
+    internal readonly unsafe struct Frame
     {
         private readonly Vector2[] outline;
         private readonly Matrix4x4 localToWorld;
@@ -78,26 +78,37 @@ internal sealed class AbilityPrism
             return bounds;
         }
 
-        private void Face(int face, out Vector3 a, out Vector3 b, out Vector3 c)
+        private void WorldVertices(Vector3* vertices)
+        {
+            int count = outline.Length;
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 point = outline[i];
+                vertices[i] = localToWorld.MultiplyPoint3x4(new Vector3(point.x, -1f, point.y));
+                vertices[i + count] = localToWorld.MultiplyPoint3x4(new Vector3(point.x, 1f, point.y));
+            }
+        }
+
+        private void Face(Vector3* vertices, int face, out Vector3 a, out Vector3 b, out Vector3 c)
         {
             int count = outline.Length, cap = count - 2;
             if (face < 2 * cap)
             {
                 int first = face < cap ? 0 : count, offset = face % cap;
-                a = Vertex(first); b = Vertex(first + offset + 1); c = Vertex(first + offset + 2);
+                a = vertices[first]; b = vertices[first + offset + 1]; c = vertices[first + offset + 2];
                 return;
             }
             face -= 2 * cap;
             int left = face / 2, right = (left + 1) % count;
-            a = Vertex(left); c = Vertex(right + count);
-            b = Vertex((face & 1) == 0 ? right : left + count);
+            a = vertices[left]; c = vertices[right + count];
+            b = vertices[(face & 1) == 0 ? right : left + count];
         }
 
-        private void Edge(int index, out Vector3 p, out Vector3 q)
+        private void Edge(Vector3* vertices, int index, out Vector3 p, out Vector3 q)
         {
             int count = outline.Length, i = index % count, ring = index / count;
-            p = Vertex(i + (ring == 1 ? count : 0));
-            q = Vertex(ring == 2 ? i + count : (i + 1) % count + ring * count);
+            p = vertices[i + (ring == 1 ? count : 0)];
+            q = vertices[ring == 2 ? i + count : (i + 1) % count + ring * count];
         }
 
         private bool Contains(Vector3 point, Matrix4x4 inverse)
@@ -114,14 +125,21 @@ internal sealed class AbilityPrism
 
         internal float Line(Vector3 start, Vector3 end, out Vector3 solid, out Vector3 line)
         {
-            Matrix4x4 inverse = localToWorld.inverse;
+            Vector3* vertices = stackalloc Vector3[VertexCount];
+            WorldVertices(vertices);
+            return Line(vertices, localToWorld.inverse, start, end, out solid, out line);
+        }
+
+        private float Line(Vector3* vertices, in Matrix4x4 inverse, Vector3 start, Vector3 end,
+            out Vector3 solid, out Vector3 line)
+        {
             if (inverse.m33 != 0f && Contains(start, inverse)) { solid = line = start; return 0f; }
             if (inverse.m33 != 0f && Contains(end, inverse)) { solid = line = end; return 0f; }
             float best = float.PositiveInfinity;
             solid = line = default;
             for (int i = 0; i < FaceCount; i++)
             {
-                Face(i, out var a, out var b, out var c);
+                Face(vertices, i, out var a, out var b, out var c);
                 float distance = AbilityTriangleSweep.Segment(start, end, a, b, c, out var p, out var q);
                 if (distance >= best) continue;
                 best = distance; solid = q; line = p;
@@ -132,20 +150,27 @@ internal sealed class AbilityPrism
 
         internal float Distance(Frame other, out Vector3 left, out Vector3 right)
         {
+            // 两个作用面在同一时点的顶点不变，所有边共用同一份换算结果。
+            Vector3* vertices = stackalloc Vector3[VertexCount];
+            Vector3* otherVertices = stackalloc Vector3[other.VertexCount];
+            WorldVertices(vertices);
+            other.WorldVertices(otherVertices);
+            Matrix4x4 inverse = localToWorld.inverse;
             float best = float.PositiveInfinity;
             left = right = default;
             for (int i = 0; i < other.EdgeCount; i++)
             {
-                other.Edge(i, out var a, out var b);
-                float distance = Line(a, b, out var p, out var q);
+                other.Edge(otherVertices, i, out var a, out var b);
+                float distance = Line(vertices, inverse, a, b, out var p, out var q);
                 if (distance >= best) continue;
                 best = distance; left = p; right = q;
                 if (best == 0f) return best;
             }
+            Matrix4x4 otherInverse = other.localToWorld.inverse;
             for (int i = 0; i < EdgeCount; i++)
             {
-                Edge(i, out var a, out var b);
-                float distance = other.Line(a, b, out var q, out var p);
+                Edge(vertices, i, out var a, out var b);
+                float distance = other.Line(otherVertices, otherInverse, a, b, out var q, out var p);
                 if (distance >= best) continue;
                 best = distance; left = p; right = q;
                 if (best == 0f) return best;
@@ -155,14 +180,17 @@ internal sealed class AbilityPrism
 
         internal float Triangle(Vector3 a, Vector3 b, Vector3 c, out Vector3 solid, out Vector3 face)
         {
-            float best = Line(a, b, out solid, out face);
-            float next = Line(b, c, out var p, out var q);
+            Vector3* vertices = stackalloc Vector3[VertexCount];
+            WorldVertices(vertices);
+            Matrix4x4 inverse = localToWorld.inverse;
+            float best = Line(vertices, inverse, a, b, out solid, out face);
+            float next = Line(vertices, inverse, b, c, out var p, out var q);
             if (next < best) { best = next; solid = p; face = q; }
-            next = Line(c, a, out p, out q);
+            next = Line(vertices, inverse, c, a, out p, out q);
             if (next < best) { best = next; solid = p; face = q; }
             for (int i = 0; i < EdgeCount && best > 0f; i++)
             {
-                Edge(i, out var start, out var end);
+                Edge(vertices, i, out var start, out var end);
                 next = AbilityTriangleSweep.Segment(start, end, a, b, c, out p, out q);
                 if (next < best) { best = next; solid = p; face = q; }
             }
