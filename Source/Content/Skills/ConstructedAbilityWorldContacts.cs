@@ -112,13 +112,21 @@ public sealed partial class ConstructedAbilityService
         /// <summary>大范围一次性操作的已尝试地块，每一位对应一个地块。</summary>
         private uint[] tried;
 
-        /// <summary>只有正式结算才标记本次已尝试的地块。</summary>
+        /// <summary>标记已经确认的尝试，返回该格是否首次尝试。</summary>
         /// <param name="tile">按行排列的地块编号。</param>
-        internal void MarkTried(int tile)
+        internal bool MarkTried(int tile)
         {
             tried ??= new uint[(MapBox.width * MapBox.height + 31) >> 5];
-            tried[tile >> 5] |= 1u << (tile & 31);
+            int word = tile >> 5;
+            uint bit = 1u << (tile & 31);
+            bool first = (tried[word] & bit) == 0;
+            tried[word] |= bit;
+            return first;
         }
+
+        /// <summary>单格查找与顺序扫描共享同一份尝试记录。</summary>
+        /// <param name="tile">按行排列的地块编号。</param>
+        internal bool HasTried(int tile) => tried != null && (tried[tile >> 5] & (1u << (tile & 31))) != 0;
 
         /// <summary>跳过已尝试的地块，同时保留所有还可能受作用的地块。</summary>
         /// <param name="tile">本次搜索起点。</param><param name="end">当前行范围外的第一个编号。</param>
@@ -284,6 +292,8 @@ public sealed partial class ConstructedAbilityService
         running.WorldTotals.TryGetValue(key, out WorldContactTotals totals);
         if (rule.Contact.MaximumTotal > 0 && totals?.Attempts >= rule.Contact.MaximumTotal)
             return float.PositiveInfinity;
+        if (rule.Contact.Mode == ConstructionContactMode.Once && totals?.HasTried(tile) == true)
+            return float.PositiveInfinity;
         running.WorldHits.TryGetValue((node, stage, effect, tile, owner, reflection), out ContactMemory memory);
         if (memory == null && totals?.Tiles >= rule.MaximumTiles) return float.PositiveInfinity;
         if (rule.Contact.MaximumPerTarget > 0 && memory?.Count >= rule.Contact.MaximumPerTarget) return float.PositiveInfinity;
@@ -368,7 +378,7 @@ public sealed partial class ConstructedAbilityService
         CompiledConstructionWorldEffect rule = running.Cast.Impact(node).WorldEffects[effect];
         if (!rule.Action.CanApply(hit.Tile) || !WorldOperationAllowed(running, node, hit.Left.To.Shape, rule, hit.Tile)) return;
         long owner = running.Owner(node).Id;
-        ContactMemory memory = RecordWorldAttempt(running, node, effect, hit.Tile);
+        int attempts = RecordWorldAttempt(running, node, effect, hit.Tile);
         if (!TryCommitWorldAction(rule.Action,
                 new ConstructionWorldContext(hit.Tile, owner, running.Cast.Plan.Id, rule.Duration, LogicTime,
                     rule.ProcessTime),
@@ -390,7 +400,7 @@ public sealed partial class ConstructedAbilityService
         }
         WorldContactConfirmed?.Invoke(new ConstructedWorldContact(running.Id, running.SourceId, owner,
             running.Cast.Plan.Id, rule.Action.Id, node, hit.Tile.pos.x, hit.Tile.pos.y, hit.Point, hit.Normal,
-            LogicTime, running.Cast.Age, result, memory.Count, materialVolume, materialResource));
+            LogicTime, running.Cast.Age, result, attempts, materialVolume, materialResource));
     }
 
     /// <summary>共用实际地块提交。只有地表确实改变才更新共同地形，旧世界结束时不再交付结果。</summary>
@@ -432,27 +442,34 @@ public sealed partial class ConstructedAbilityService
     /// <summary>预估与正式提交共用同一接触次数、间隔和不同地块预算，不在这里改变世界。</summary>
     /// <param name="running">实际或独立预估施放。</param><param name="node">部位。</param>
     /// <param name="effect">操作序号。</param><param name="target">真实地块。</param>
-    private static ContactMemory RecordWorldAttempt(RunningCast running, int node, int effect, WorldTile target)
+    private static int RecordWorldAttempt(RunningCast running, int node, int effect, WorldTile target)
     {
         long owner = running.Owner(node).Id;
         int reflection = running.Cast.Reflections(node);
         int tile = target.pos.x + target.pos.y * MapBox.width;
         int stage = node < 0 ? running.Cast.BodyStage : -1;
-        var key = (node, stage, effect, tile, owner, reflection);
-        if (!running.WorldHits.TryGetValue(key, out ContactMemory memory))
-            running.WorldHits.Add(key, memory = new ContactMemory());
         var totalKey = (node, stage, effect, owner, reflection);
         if (!running.WorldTotals.TryGetValue(totalKey, out WorldContactTotals totals))
             running.WorldTotals.Add(totalKey, totals = new WorldContactTotals());
         if (node >= 0 && running.Cast.Impact(node).WorldEffects.Count == 1 &&
             running.Cast.Impact(node).WorldEffects[effect] is { TileCentreOnly: true } rule &&
-            UsesOrderedWorldContacts(running, rule)) totals.MarkTried(tile);
+            UsesOrderedWorldContacts(running, rule))
+        {
+            // 一次性作用只需知道这格是否尝试过。预估和正式查询都能读这份记录。
+            if (totals.MarkTried(tile)) totals.Tiles++;
+            totals.Attempts++;
+            return 1;
+        }
+
+        var key = (node, stage, effect, tile, owner, reflection);
+        if (!running.WorldHits.TryGetValue(key, out ContactMemory memory))
+            running.WorldHits.Add(key, memory = new ContactMemory());
         if (memory.Count == 0) totals.Tiles++;
         totals.Attempts++;
         memory.Count++;
         memory.Age = running.Cast.Age;
         memory.Touching = true;
-        return memory;
+        return memory.Count;
     }
 
     /// <summary>查询和实际提交均检查当前任务，前一个结果可能已经改变城市或保护条件。</summary>
