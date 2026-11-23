@@ -1027,6 +1027,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             Array.Resize(ref actorBoundaries, Math.Max(actors.Count, actorBoundaries.Length * 2));
         CaptureBellWards(clock, step);
         FindWeaponObstacles(step, Include);
+        int partEnd = 0;
         for (int index = 0; index < shapes.Count; index++)
         {
             ShapeMotion shape = shapes[index];
@@ -1063,7 +1064,16 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 {
                     // 普通交锋只从编号靠前的一侧发现。有方向的水火、传热仍查两侧。
                     if (thermalSource) shapeIndex.Query(shape.Bounds, nearby);
-                    else shapeIndex.QueryFrom(shape.Bounds, nearby, index + 1);
+                    else
+                    {
+                        int firstCandidate = index + 1;
+                        if (form.Correspondence == null)
+                        {
+                            if (index >= partEnd) partEnd = EndOfContactPart(in shape, firstCandidate);
+                            firstCandidate = partEnd;
+                        }
+                        shapeIndex.QueryFrom(shape.Bounds, nearby, firstCandidate);
+                    }
                     foreach (int other in nearby)
                     {
                         if (other == index) continue;
@@ -1153,23 +1163,12 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             if (shape.To.Node < 0 && running.Cast.Plan.Body.Construction.HasControlRelations &&
                 actorIndices.TryGetValue(running.TargetId, out int selected) && !nearby.Contains(selected))
                 nearby.Add(selected);
+            bool changed = running.Cast.ContactScopeChanged(shape.To.Node);
             foreach (int id in nearby)
             {
                 ActorMotion actor = actors[id];
                 if (actor.Actor.data?.id != actor.Id || !actor.Actor.isAlive() || !actor.Actor.hasHealth()) continue;
                 if ((form?.GroundActorsOnly ?? running.Cast.Plan.Body.GroundActorsOnly) && actor.Actor.isFlying()) continue;
-                ref var boundary = ref actorBoundaries[id];
-                if (boundary.Evaluation != contactEvaluation)
-                {
-                    Sample(actor, clock, out Vector3 startFoot, out float fromHeight);
-                    Sample(actor, clock + step, out Vector3 endFoot, out float toHeight);
-                    bool pose = actor.Body?.BodyControlled == true;
-                    boundary = (contactEvaluation, startFoot, endFoot,
-                        ActorHitBoundary.Create(startFoot, fromHeight, pose ? actor.Body.BeforeTorso : Vector3.zero),
-                        ActorHitBoundary.Create(endFoot, toHeight, pose ? actor.Body.Cast.BodyPose.Value.Torso : Vector3.zero));
-                }
-                Vector3 fromFoot = boundary.StartFoot, toFoot = boundary.EndFoot;
-                AbilityCapsule b0 = boundary.Start, b1 = boundary.End;
                 if (shape.To.Node < 0)
                 {
                     // 双方关系仍按原整身资料选择目标，阶段覆盖只改变该次攻击作用。
@@ -1178,7 +1177,6 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     if (!canTouch) continue;
                 }
 
-                bool changed = running.Cast.ContactScopeChanged(shape.To.Node);
                 if (changed) AtStage(running.Cast.PreviousBodyStage, true, false);
                 AtStage(running.Cast.BodyStage, false, changed);
 
@@ -1189,14 +1187,28 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 void AtStage(int stage, bool oldScope, bool endpointOnly)
                 {
                     CompiledConstructionImpact effect = running.Cast.ImpactAtStage(shape.To.Node, stage);
+                    if (effect.SelectedTargetOnly && owner.TargetId != actor.Id) return;
                     // 原范围法相对所有接触者提交脚下地块作用，人物收益和伤害在确认后按原关系分配。
                     bool explicitReaction = running.ExplicitReactionTarget && actor.Id == running.TargetId;
                     bool matches = running.ArtifactArea is { } area
                         ? MatchesArtifactArea(owner, actor.Actor, area)
                         : explicitReaction || running.FormationArea.HasValue || owner.Matches(effect.Targets, actor.Actor);
-                    if (effect.SelectedTargetOnly && owner.TargetId != actor.Id || !matches ||
+                    if (!matches ||
                         effect.Perception == ConstructionPerception.Observe && BlocksPerception(actor.Actor) ||
                         !running.Cast.ContactInterval(shape.To.Node, stage, out float from, out float until)) return;
+
+                    ref var boundary = ref actorBoundaries[id];
+                    if (boundary.Evaluation != contactEvaluation)
+                    {
+                        Sample(actor, clock, out Vector3 startFoot, out float fromHeight);
+                        Sample(actor, clock + step, out Vector3 endFoot, out float toHeight);
+                        bool pose = actor.Body?.BodyControlled == true;
+                        boundary = (contactEvaluation, startFoot, endFoot,
+                            ActorHitBoundary.Create(startFoot, fromHeight, pose ? actor.Body.BeforeTorso : Vector3.zero),
+                            ActorHitBoundary.Create(endFoot, toHeight, pose ? actor.Body.Cast.BodyPose.Value.Torso : Vector3.zero));
+                    }
+                    Vector3 fromFoot = boundary.StartFoot, toFoot = boundary.EndFoot;
+                    AbilityCapsule b0 = boundary.Start, b1 = boundary.End;
                     int node = shape.To.Node;
                     if (node == 0 && owner.TargetId == 0 && running.BuildingContact is { ChainStartRadius: > 0f } chain &&
                         Vector2.Distance(running.LastTargetFoot, toFoot) > chain.ChainStartRadius + b1.Radius) return;
@@ -1316,6 +1328,20 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             }
             if (!first.HasValue || ContactChoice.Compare(value, first.Value) < 0) first = value;
         }
+    }
+
+    /// <summary>同一无映照部位的同质形状归属相同，彼此既不交锋也不发生材料反应。</summary>
+    /// <param name="shape">本次查询的实际形状。</param><param name="first">后一个形状的编号。</param>
+    private int EndOfContactPart(in ShapeMotion shape, int first)
+    {
+        while (first < shapes.Count)
+        {
+            ShapeMotion next = shapes[first];
+            if (next.Running != shape.Running || next.To.Node != shape.To.Node ||
+                !ReferenceEquals(next.To.Material, shape.To.Material)) break;
+            first++;
+        }
+        return first;
     }
 
     /// <summary>共同预测已按关系标记切段：内部可扫掠，边界新开的表面只接受末端接触。</summary>
