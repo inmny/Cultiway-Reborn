@@ -131,6 +131,41 @@ public sealed class AbilityHeightField
             v - bottom);
     }
 
+    /// <summary>核对一个取样范围依赖的格点；两份快照共用的数据块可直接跳过。</summary>
+    /// <param name="other">上轮快照。</param>
+    /// <param name="minimum">取样位置的下界。</param><param name="maximum">取样位置的上界。</param>
+    internal bool SameSamples(AbilityHeightField other, Vector2 minimum, Vector2 maximum)
+    {
+        if (ReferenceEquals(this, other)) return true;
+        if (other == null || Width != other.Width || Height != other.Height || !Size.Equals(other.Size) ||
+            Outside != other.Outside) return false;
+
+        int left = Mathf.Clamp(Mathf.FloorToInt(minimum.x * Width / Size.x - .5f), 0, Width - 1);
+        int right = Mathf.Clamp(Mathf.FloorToInt(maximum.x * Width / Size.x - .5f) + 1, 0, Width - 1);
+        int bottom = Mathf.Clamp(Mathf.FloorToInt(minimum.y * Height / Size.y - .5f), 0, Height - 1);
+        int top = Mathf.Clamp(Mathf.FloorToInt(maximum.y * Height / Size.y - .5f) + 1, 0, Height - 1);
+        for (int y = bottom; y <= top; y++)
+        {
+            int row = y * Width, end = row + right;
+            for (int index = row + left; index <= end;)
+            {
+                int block = index / BlockSize, offset = index % BlockSize;
+                if (ReferenceEquals(blocks[block], other.blocks[block]))
+                {
+                    index += BlockSize - offset;
+                    continue;
+                }
+
+                int length = Math.Min(BlockSize - offset, end - index + 1);
+                for (int i = offset; i < offset + length; i++)
+                    if (blocks[block][i] != other.blocks[block][i]) return false;
+                index += length;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>核对活动范围内的真实双线性地面是否为平面，同时取得高度和坡度上界。</summary>
     /// <param name="area">本次身体扫过的水平范围。</param><param name="normal">平面方程的法线，竖向分量为一。</param>
     /// <param name="offset">平面方程常数。</param><param name="maximum">本区域实际最高地面。</param>

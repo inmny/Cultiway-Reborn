@@ -121,8 +121,14 @@ internal sealed partial class WorldfallBodyObstacles
         /// <summary>上轮实际图片。</summary>
         internal Sprite Sprite;
 
-        /// <summary>上轮地表及格子。</summary>
+        /// <summary>上轮地表，以及实际摆放时读取的位置范围。</summary>
         internal AbilityHeightField Terrain;
+
+        /// <summary>包住所有高度取样点，使用原始端点以保留浮点取样边界。</summary>
+        internal Vector2 GroundMin, GroundMax;
+
+        /// <summary>船坞朝向还依赖水域标记，地表变动时需要重新确定。</summary>
+        internal bool RecheckWater;
 
         /// <summary>上轮实际格子。</summary>
         internal WorldTile Tile;
@@ -282,11 +288,13 @@ internal sealed partial class WorldfallBodyObstacles
             bool ruin = building.isRuin(), site = building.isUnderConstruction();
             int progress = site ? building.getConstructionProgress() : -1, turn = facing(building);
             if ((entry.Model != null || entry.Fallback != null) && entry.Standing == standing &&
-                entry.Asset == building.asset &&
-                entry.Sprite == sprite && entry.Terrain == terrain &&
-                entry.Tile == building.current_tile && entry.Progress == progress && entry.Turn == turn &&
-                entry.Ruin == ruin && entry.Site == site)
+                entry.Asset == building.asset && entry.Sprite == sprite &&
+                entry.Tile == tile && entry.Progress == progress && entry.Turn == turn &&
+                entry.Ruin == ruin && entry.Site == site &&
+                (entry.Terrain == terrain || !entry.RecheckWater &&
+                    terrain.SameSamples(entry.Terrain, entry.GroundMin, entry.GroundMax)))
             {
+                entry.Terrain = terrain;
                 if (entry.Bounds.Overlaps(area)) active.Add(entry);
                 continue;
             }
@@ -294,7 +302,8 @@ internal sealed partial class WorldfallBodyObstacles
             entry.Asset = building.asset;
             entry.Sprite = sprite;
             entry.Terrain = terrain;
-            entry.Tile = building.current_tile;
+            entry.RecheckWater = false;
+            entry.Tile = tile;
             entry.Progress = progress;
             entry.Turn = turn;
             entry.Ruin = ruin;
@@ -324,7 +333,7 @@ internal sealed partial class WorldfallBodyObstacles
                 float radius = Get<float>(near, "Radius");
                 entry.X = tile.posV3.x;
                 entry.Y = y;
-                entry.Z = terrain.Sample(entry.X, y);
+                entry.Z = GroundPoint(entry, terrain, entry.X, y);
                 entry.Top = entry.Z + Get<float>(near, "Height") * visible(Get<object>(near, "Image"));
                 entry.Fallback = fallbackShape(entry.X, y, width * .47f, depth * .47f, radius, look == 3);
                 entry.Bounds = look == 3
@@ -358,25 +367,29 @@ internal sealed partial class WorldfallBodyObstacles
                     });
                     float x = building.current_tile.posV3.x, y = building.current_tile.posV3.y + offset;
                     float ground = terrain.Sample(x, y), dx = width * .4f, dy = depth * .4f;
-                    float bottom = Mathf.Min(ground,
-                        Mathf.Min(Mathf.Min(terrain.Sample(x - dx, y - dy), terrain.Sample(x + dx, y - dy)),
-                            Mathf.Min(terrain.Sample(x - dx, y + dy), terrain.Sample(x + dx, y + dy))));
+                    float bottom = BaseHeight(entry, terrain, x, y, dx, dy, ground);
                     float footing = infoFloat(sizeModel, "footing", 0);
                     float angle = heading(turn);
                     if (footing > 0)
                     {
                         Vector2 front = new Vector2(x, y) + turnPoint(new Vector2(0, -dy), turn);
-                        bottom = info(sizeModel, "kind") == "tent"
-                            ? (float)groundPitch.Invoke(null, new object[] { bottom, ground })
-                            : (float)groundBase.Invoke(null,
+                        if (info(sizeModel, "kind") == "tent")
+                            bottom = (float)groundPitch.Invoke(null, new object[] { bottom, ground });
+                        else
+                        {
+                            entry.GroundMin = Vector2.Min(entry.GroundMin, front);
+                            entry.GroundMax = Vector2.Max(entry.GroundMax, front);
+                            bottom = (float)groundBase.Invoke(null,
                                 new object[] { bottom, terrain.Sample(front.x, front.y), ground, footing, scale });
+                        }
                     }
 
                     bool dock = info(sizeModel, "kind") == "docks";
                     if (dock)
                     {
+                        entry.RecheckWater = true;
                         angle = TowardsWater(main, x, y);
-                        bottom = Mathf.Max(0, Mathf.Min(terrain.Sample(x, y), .6f));
+                        bottom = Mathf.Max(0, Mathf.Min(ground, .6f));
                     }
 
                     entry.Model = model;

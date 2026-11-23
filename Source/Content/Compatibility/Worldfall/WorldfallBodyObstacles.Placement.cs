@@ -1,6 +1,7 @@
 using System;
 using System.Linq.Expressions;
 using System.Reflection;
+using Cultiway.Core.Skills;
 using HarmonyLib;
 using UnityEngine;
 
@@ -97,7 +98,7 @@ internal sealed partial class WorldfallBodyObstacles
     /// <param name="kind">实际模型族。</param><param name="look">原有外观分类。</param>
     /// <param name="special">是否为特殊物件。</param><param name="terrain">共同实际地表。</param>
     private void PlaceNatural(Entry entry, object collector, string kind, int look, bool special,
-        Core.Skills.AbilityHeightField terrain)
+        AbilityHeightField terrain)
     {
         object near = entry.Near, model = entry.Standing;
         float x = entry.Owner.current_tile.posV3.x,
@@ -132,7 +133,7 @@ internal sealed partial class WorldfallBodyObstacles
                 ? infoFloat(model, "radius", Mathf.Max(maxOf(model).x, maxOf(model).y)) * .55f
                 : width * .3f;
             float dy = vent ? dx : depth * .3f;
-            z = BaseHeight(terrain, x, y, dx, dy) - (vent ? .1f : .05f);
+            z = BaseHeight(entry, terrain, x, y, dx, dy, terrain.Sample(x, y)) - (vent ? .1f : .05f);
             horizontal = scale;
             entry.Heading = -Mathf.PI * .5f;
         }
@@ -147,7 +148,7 @@ internal sealed partial class WorldfallBodyObstacles
             WorldTile tile = entry.Owner.current_tile;
             if (!fire) scale *= .9f + .2f * ((hash(tile.x, tile.y) >> 12) & 255) / 255f;
             horizontal = look == 0 && pictureHeight <= 15.5f ? scale * .79999995f : scale;
-            z = terrain.Sample(x, y);
+            z = GroundPoint(entry, terrain, x, y);
             entry.Heading = Get<float>(near, "Angle");
         }
 
@@ -160,13 +161,31 @@ internal sealed partial class WorldfallBodyObstacles
         entry.Mirror = false;
     }
 
-    /// <summary>同原绘制入口，取中心及四角中的最低地基。</summary>
-    /// <param name="terrain">本轮地表。</param><param name="x">中心横坐标。</param><param name="y">中心纵坐标。</param>
+    /// <summary>只有中心高度影响摆放的物件只记录一个取样点。</summary>
+    /// <param name="entry">当前摆放记录。</param><param name="terrain">本轮地表。</param>
+    /// <param name="x">中心横坐标。</param><param name="y">中心纵坐标。</param>
+    private static float GroundPoint(Entry entry, AbilityHeightField terrain, float x, float y)
+    {
+        entry.GroundMin = entry.GroundMax = new Vector2(x, y);
+        return terrain.Sample(x, y);
+    }
+
+    /// <summary>同原绘制入口，取中心及四角中的最低地基，并记录取样范围。</summary>
+    /// <param name="entry">当前摆放记录。</param><param name="terrain">本轮地表。</param>
+    /// <param name="x">中心横坐标。</param><param name="y">中心纵坐标。</param>
     /// <param name="dx">水平取样偏移。</param><param name="dy">纵深取样偏移。</param>
-    private static float BaseHeight(Core.Skills.AbilityHeightField terrain, float x, float y, float dx, float dy) =>
-        Mathf.Min(terrain.Sample(x, y), Mathf.Min(
-            Mathf.Min(terrain.Sample(x - dx, y - dy), terrain.Sample(x + dx, y - dy)),
-            Mathf.Min(terrain.Sample(x - dx, y + dy), terrain.Sample(x + dx, y + dy))));
+    /// <param name="ground">已经取得的中心高度。</param>
+    private static float BaseHeight(Entry entry, AbilityHeightField terrain, float x, float y, float dx, float dy,
+        float ground)
+    {
+        var cornerA = new Vector2(x - dx, y - dy);
+        var cornerB = new Vector2(x + dx, y + dy);
+        entry.GroundMin = Vector2.Min(cornerA, cornerB);
+        entry.GroundMax = Vector2.Max(cornerA, cornerB);
+        return Mathf.Min(ground, Mathf.Min(
+            Mathf.Min(terrain.Sample(cornerA.x, cornerA.y), terrain.Sample(cornerB.x, cornerA.y)),
+            Mathf.Min(terrain.Sample(cornerA.x, cornerB.y), terrain.Sample(cornerB.x, cornerB.y))));
+    }
 
     /// <summary>复用原有十六向水域评分，查询当前世界标记，不依赖镜头的船坞缓存。</summary>
     /// <param name="main">当前外部根。</param><param name="x">船坞中心横坐标。</param><param name="y">船坞中心纵坐标。</param>
