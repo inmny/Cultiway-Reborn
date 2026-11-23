@@ -37,11 +37,27 @@ internal static class AbilityPairSweep
     /// <param name="point">左侧实际表面接触点。</param>
     /// <param name="normal">左侧指向右侧的接触方向。</param>
     internal static bool Find(in AbilityCapsule a0, in AbilityCapsule a1, in AbilityCapsule b0, in AbilityCapsule b1,
-        out float fraction, out Vector3 point, out Vector3 normal)
+        out float fraction, out Vector3 point, out Vector3 normal) =>
+        FindWithin(a0, a1, b0, b1, 0f, 1f, float.PositiveInfinity, out fraction, out point, out normal);
+
+    /// <summary>只接收共同时间窗内的首次接触。形状仍沿原来的完整末段推进。</summary>
+    /// <param name="a0">左侧从窗口起点开始的形状。</param><param name="a1">左侧原末态。</param>
+    /// <param name="b0">右侧从窗口起点开始的形状。</param><param name="b1">右侧原末态。</param>
+    /// <param name="from">窗口起点占共同时间段的比例。</param>
+    /// <param name="until">最后仍可接收结果的共同进度，含边界。</param>
+    /// <param name="exclusiveUntil">下一规则开始的共同进度，不含边界。</param>
+    /// <param name="fraction">在形状自身末段上的首次接触进度。</param>
+    /// <param name="point">实际接触点。</param><param name="normal">实际接触方向。</param>
+    internal static bool FindWithin(in AbilityCapsule a0, in AbilityCapsule a1, in AbilityCapsule b0, in AbilityCapsule b1,
+        float from, float until, float exclusiveUntil, out float fraction, out Vector3 point, out Vector3 normal)
     {
+        fraction = 0f;
+        point = normal = Vector3.zero;
+        if (!(from <= until && from < exclusiveUntil)) return false;
         var leftTurn = new AbilitySweepTurn(a0.SweepPose, a1.SweepPose);
         var rightTurn = new AbilitySweepTurn(b0.SweepPose, b1.SweepPose);
         bool curved = a1.Prism != null || b1.Prism != null || leftTurn.Active || rightTurn.Active;
+        bool limited = until < 1f || exclusiveUntil <= 1f;
         float speed = a0.TravelTo(a1, leftTurn, out _) + b0.TravelTo(b1, rightTurn, out _);
         float at = 0f; bool found = false;
         Vector3 a = default, b = default;
@@ -52,19 +68,27 @@ internal static class AbilityPairSweep
             if (speed <= 1e-10f) break;
             at += distance / speed;
             if (at > 1f) break;
+            // 旋转与实体形状只会向前推进。直线形状仍保留原方程的求根过程。
+            if (limited && curved && OutsideWindow(at, from, until, exclusiveUntil)) break;
         }
         if (!found && !curved && at <= 1f && speed > 1e-10f)
         {
             found = a1.IsBox || b1.IsBox ? AbilityBoxSweep.Find(a0, a1, b0, b1, out at) : Roots(a0, a1, b0, b1, out at);
             if (found) Separation(a0, a1, b0, b1, leftTurn, rightTurn, at, out a, out b);
         }
-        fraction = at; point = normal = Vector3.zero;
-        if (!found) return false;
+        fraction = at;
+        if (!found || limited && OutsideWindow(at, from, until, exclusiveUntil)) return false;
         normal = (b - a).normalized;
         if (normal.sqrMagnitude < 1e-10f)
             normal = ((a1.A + a1.B - a0.A - a0.B) - (b1.A + b1.B - b0.A - b0.B)).normalized;
         point = a + normal * Mathf.Lerp(a0.Radius, a1.Radius, at);
         return true;
+    }
+
+    private static bool OutsideWindow(float at, float from, float until, float exclusiveUntil)
+    {
+        float time = Mathf.Lerp(from, 1f, at);
+        return time > until || time >= exclusiveUntil;
     }
 
     /// <summary>在同一时点求两个有限轴段之间的实际表面距离。</summary>

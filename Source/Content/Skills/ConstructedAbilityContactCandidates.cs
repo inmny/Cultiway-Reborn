@@ -22,18 +22,28 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>计算已准备的块，再按原顺序生成候选。小块不派发工作线程。</summary>
     /// <param name="step">本段预测的共同世界秒数。</param>
+    /// <param name="first">已确认可参与比较的最早普通候选。</param>
     /// <param name="include">主线程统一接收候选的入口。</param>
-    private void CollectContactSweeps(float step, Action<ContactChoice> include)
+    private void CollectContactSweeps(float step, ref ContactChoice? first, Action<ContactChoice> include)
     {
         int count = contactSweeps.Count;
-        if (count == ContactSweepBlock) AbilityBatch.RunIndependent(count, count * 4, Evaluate);
-        else for (int i = 0; i < count; i++) Evaluate(i);
-        for (int i = 0; i < count; i++)
-            if (contactSweepHits[i] is { } hit) include(contactSweepTargets[i].Resolve(hit, step));
+        float until = first?.Fraction ?? 1f;
+        if (count == ContactSweepBlock)
+        {
+            AbilityBatch.RunIndependent(count, count * 4, Evaluate);
+            for (int i = 0; i < count; i++)
+                if (contactSweepHits[i] is { } hit) include(contactSweepTargets[i].Resolve(hit, step));
+        }
+        else
+        {
+            for (int i = 0; i < count; i++)
+                if (contactSweeps[i].Find(first?.Fraction ?? 1f) is { } hit)
+                    include(contactSweepTargets[i].Resolve(hit, step));
+        }
         contactSweeps.Clear();
         contactSweepTargets.Clear();
 
-        void Evaluate(int index) => contactSweepHits[index] = contactSweeps[index].Find();
+        void Evaluate(int index) => contactSweepHits[index] = contactSweeps[index].Find(until);
     }
 
     /// <summary>滑动形状与接触时间窗口。所有内容在工作前取得。</summary>
@@ -49,12 +59,13 @@ public sealed partial class ConstructedAbilityService
         float exclusiveUntil = float.PositiveInfinity)
     {
         /// <summary>只用已取得的几何数据查找一个接触。</summary>
-        internal ContactSweepHit? Find()
+        internal ContactSweepHit? Find(float latest = 1f)
         {
-            if (!AbilityPairSweep.Find(leftStart, leftEnd, rightStart, rightEnd, out float at,
+            float end = latest < until ? latest : until;
+            if (!AbilityPairSweep.FindWithin(leftStart, leftEnd, rightStart, rightEnd, from, end, exclusiveUntil, out float at,
                     out Vector3 point, out Vector3 normal)) return null;
             float fraction = Mathf.Lerp(from, 1f, at);
-            return fraction <= until && fraction < exclusiveUntil ? new ContactSweepHit(fraction, point, normal) : null;
+            return fraction <= end && fraction < exclusiveUntil ? new ContactSweepHit(fraction, point, normal) : null;
         }
     }
 

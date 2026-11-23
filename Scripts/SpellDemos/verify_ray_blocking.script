@@ -44,7 +44,7 @@ var spentDefinition = Ray("spent"); spentDefinition.Root.Children[0].ContactRole
 var spent = new AbilityCast(AbilityCompiler.Compile(spentDefinition, false), Matrix4x4.identity,
     inputs: new AbilityInputs(Vector3.zero, new Vector3(8, 0, .4f), Vector3.right, 1), force: 10);
 typeof(AbilityCast).GetMethod("ClipRay", F).Invoke(spent, new object[] { 0, 4f });
-typeof(AbilityCast).GetMethod("ConsumeForce", F).Invoke(spent, new object[] { 0, 10f });
+typeof(AbilityCast).GetMethod("ConsumeForce", F).Invoke(spent, new object[] { 0, 10f, null, 0 });
 Check(Views(spent).Count == 1 && Shapes(spent).Count == 0, "真实耗尽清理仍附着的攻击物，只保留截断前缀显示");
 spent.Cancel();
 Actor source = Make(64), far = Make(70), near = Make(66), foe = Make(12, "wolf");

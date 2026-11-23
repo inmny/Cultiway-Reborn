@@ -136,8 +136,9 @@ public sealed partial class ConstructedAbilityService
     /// <param name="step">本次共同预测的世界时长。</param>
     /// <param name="include">加入共同接触候选。</param>
     /// <param name="touchFrom">实际身体接触时段进入当前形状的起点。</param>
+    /// <param name="latest">仍有机会参与共同接触选择的最后时点。</param>
     private void FindLegacyBuildingContacts(ShapeMotion shape, CastAuthority owner, float step,
-        Action<ContactChoice> include, float touchFrom)
+        Action<ContactChoice> include, float touchFrom, float latest)
     {
         using var observation = FrameWorkTrace.Measure("combat", "find.building");
         RunningCast running = shape.Running;
@@ -164,6 +165,8 @@ public sealed partial class ConstructedAbilityService
         from = shape.Continuous ? Mathf.Max(from, touchFrom) : 1f;
         if (!LimitLegacyBuildingHeight(shape, running.LastTargetFoot.z + running.BuildingContact.HeightAllowance,
                 ref from, ref until)) return;
+        if (latest < until) until = latest;
+        if (from > until) return;
         Bounds bounds = shape.Bounds;
         Vector3 lower = bounds.min, upper = bounds.max;
         // 原扫掠范围已经保留转动与接触容差。再为坐标换算和截段的浮点取整留出余量。
@@ -210,7 +213,8 @@ public sealed partial class ConstructedAbilityService
                 var target = new AbilityCapsule(0, new Vector3(center.x, center.y, bounds.min.z),
                     new Vector3(center.x, center.y, bounds.max.z), radius, null);
                 AbilityCapsule start = Slice(shape.From, shape.To, earliest);
-                if (!AbilityPairSweep.Find(start, shape.To, target, target, out float at, out Vector3 point, out Vector3 normal))
+                if (!AbilityPairSweep.FindWithin(start, shape.To, target, target, earliest, until, float.PositiveInfinity,
+                        out float at, out Vector3 point, out Vector3 normal))
                     continue;
                 float fraction = Mathf.Lerp(earliest, 1f, at);
                 if (fraction <= until)

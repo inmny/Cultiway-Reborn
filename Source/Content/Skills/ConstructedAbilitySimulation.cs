@@ -1053,7 +1053,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             if (canTouch && ordinary && running.BuildingContact != null &&
                 (shape.To.Node >= 0 || running.BuildingContact.BodyWeapon && running.Body.Weapon != null &&
                  running.WeaponConstraint?.Active != true && !(running.Connection?.Active == true && running.Connection.WeaponOnly)))
-                FindLegacyBuildingContacts(shape, owner, step, Include, touchFrom);
+                FindLegacyBuildingContacts(shape, owner, step, Include, touchFrom, first?.Fraction ?? 1f);
             if (shape.To.Node < 0 && attack) FindBodyCorrespondences(shape, clock, step, touchFrom, Include);
             if (attack && hasBodyGuardShapes)
                 FindBodyGuards(shape, step, touchFrom, Include);
@@ -1115,8 +1115,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                                 new ContactSweepTarget(shape, right, quenching: quench, reaction: reaction));
                             continue;
                         }
-                        if (AbilityPairSweep.Find(leftFrom, shape.To, rightFrom, right.To, out float at, out Vector3 point,
-                                out Vector3 normal))
+                        if (AbilityPairSweep.FindWithin(leftFrom, shape.To, rightFrom, right.To, sweepFrom,
+                                first?.Fraction ?? 1f, float.PositiveInfinity, out float at, out Vector3 point, out Vector3 normal))
                         {
                             float fraction = Mathf.Lerp(sweepFrom, 1f, at);
                             if (requiresCorrespondence && !(fraction >= leftFromTime && fraction < leftUntil) &&
@@ -1283,25 +1283,25 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         FindCarryingContacts(clock, step, Include);
         FindBodyFlightContacts(clock, step, Include);
         if (WorldMaterialService.HasHeat) FindWorldHeatSources(queue);
-        CollectContactSweeps(step, consider);
+        CollectContactSweeps(step, ref first, consider);
         return SelectRayContact(first);
 
         void Queue(ContactSweep sweep, ContactSweepTarget target)
         {
             if (!batchSweeps)
             {
-                if (sweep.Find() is { } hit) Consider(target.Resolve(hit, step));
+                if (sweep.Find(first?.Fraction ?? 1f) is { } hit) Consider(target.Resolve(hit, step));
                 return;
             }
             contactSweeps.Add(sweep);
             contactSweepTargets.Add(target);
-            if (contactSweeps.Count == ContactSweepBlock) CollectContactSweeps(step, consider);
+            if (contactSweeps.Count == ContactSweepBlock) CollectContactSweeps(step, ref first, consider);
         }
 
         void Include(ContactChoice value)
         {
             // 特殊形状已在主线程完成检查。先收齐它之前发现的普通候选。
-            if (contactSweeps.Count > 0) CollectContactSweeps(step, consider);
+            if (contactSweeps.Count > 0) CollectContactSweeps(step, ref first, consider);
             Consider(value);
         }
 
