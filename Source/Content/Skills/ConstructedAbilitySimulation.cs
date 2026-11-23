@@ -901,20 +901,9 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             RunningCast running = active[index];
             List<AbilityCapsule> output = includeEnd ? running.After : running.Before;
-            ReadGeneratedContacts(running.Cast, output, includeEnd, includeMaterials);
+            output.Clear();
+            running.Cast.AppendPredictionContacts(output, includeEnd, includeMaterials);
         }
-    }
-
-    /// <summary>生成形状采样由预测与单次调试共用。</summary>
-    /// <param name="cast">当前已确定姿态的施放。</param>
-    /// <param name="output">当前施放独占的结果列表。</param>
-    /// <param name="includeEnd">是否保留最后有效路径。</param>
-    /// <param name="includeMaterials">是否采样可反应而无攻击的材料。</param>
-    private static void ReadGeneratedContacts(AbilityCast cast, List<AbilityCapsule> output, bool includeEnd,
-        bool includeMaterials)
-    {
-        output.Clear();
-        cast.AppendContacts(output, includeEnd, includeMaterials);
     }
 
     /// <summary>调试显示需要相同姿态下的生成形状和实际身体。</summary>
@@ -923,7 +912,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <param name="includeEnd">是否保留最后有效路径。</param>
     private static void Collect(RunningCast running, List<AbilityCapsule> output, bool includeEnd)
     {
-        ReadGeneratedContacts(running.Cast, output, includeEnd, includeReactiveMaterials);
+        output.Clear();
+        running.Cast.AppendContacts(output, includeEnd, includeReactiveMaterials);
         if (!running.Practice && running.BodyControlled)
             CollectBodyContacts(running.Body, running.Cast, output, includeEnd);
     }

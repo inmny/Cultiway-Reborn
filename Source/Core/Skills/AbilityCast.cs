@@ -1679,7 +1679,21 @@ public sealed partial class AbilityCast
     /// <param name="output">本轮作用形状。</param>
     /// <param name="includeEnd">刚推进至结束时仍检查最后一段路径；取消不会恢复接触。</param>
     /// <param name="includeMaterials">是否同时提供无攻击力量或装饰水体，供真实材料反应使用。</param>
-    public void AppendContacts(List<AbilityCapsule> output, bool includeEnd = false, bool includeMaterials = false)
+    public void AppendContacts(List<AbilityCapsule> output, bool includeEnd = false, bool includeMaterials = false) =>
+        AppendContacts(output, includeEnd, includeMaterials, false);
+
+    /// <summary>共同预测独占施放时，复用相同输入生成的形状；公开读取不修改此缓冲。</summary>
+    /// <param name="output">本轮作用形状。</param>
+    /// <param name="includeEnd">是否保留最后有效路径。</param>
+    /// <param name="includeMaterials">是否同时检查可发生反应的材料。</param>
+    internal void AppendPredictionContacts(List<AbilityCapsule> output, bool includeEnd, bool includeMaterials) =>
+        AppendContacts(output, includeEnd, includeMaterials, true);
+
+    /// <summary>先检查各部位当前的作用资格，再按实际世界姿态生成或复用各形状。</summary>
+    /// <param name="output">本轮作用形状。</param><param name="includeEnd">是否保留最后有效路径。</param>
+    /// <param name="includeMaterials">是否同时检查可发生反应的材料。</param>
+    /// <param name="reuse">调用者是否独占本次施放的预测缓冲。</param>
+    private void AppendContacts(List<AbilityCapsule> output, bool includeEnd, bool includeMaterials, bool reuse)
     {
         if (cancelled || Finished && !includeEnd) return;
         for (int i = 0; i < nodes.Length; i++)
@@ -1720,13 +1734,17 @@ public sealed partial class AbilityCast
                 if (!includeEnd || savedFlows[i].Started) continue;
             }
 
-            Matrix4x4 matrix = flowing ? flows[i].SourceTransform : state.Transform;
-            for (int shape = 0; shape < form.Resource.Contacts.Length; shape++)
+            FormContactBinding[] contacts = form.Resource.Contacts;
+            if (reuse && !flowing && (contacts.Length > 1 || contacts.Length == 1 && contacts[0].IsPrism))
             {
-                FormContactBinding contact = form.Resource.Contacts[shape];
-                if (contact.World(poses[i], matrix, i, shape, state.Revision, state.Matter,
-                        flowing ? .99999994f : 1f, out AbilityCapsule sampled)) output.Add(sampled);
+                contactProjections ??= new ContactProjection[nodes.Length];
+                ContactProjection projection = contactProjections[i] ??=
+                    new ContactProjection(poses[i]?.World.Length ?? 0, contacts.Length);
+                projection.Append(output, contacts, i, poses[i], in state);
             }
+            else
+                AppendContactGeometry(output, contacts, i, poses[i],
+                    flowing ? flows[i].SourceTransform : state.Transform, in state, flowing ? .99999994f : 1f);
         }
     }
 
