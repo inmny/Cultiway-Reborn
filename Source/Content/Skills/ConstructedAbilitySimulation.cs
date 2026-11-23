@@ -78,9 +78,6 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <summary>生成形状的每项工作比完整推进轻，使用更高门槛抵消派发的成本。</summary>
     private const int MinimumParallelContactWork = 4096;
 
-    /// <summary>形状前后顺序发生变化时才登记前态的部位、形状与所在位置。</summary>
-    private readonly Dictionary<(int Node, int Shape), int> previousShapes = new();
-
     /// <summary>上轮实际采集的世界时间。</summary>
     private double sampledAt;
 
@@ -603,7 +600,6 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         steps.Clear();
         weaponFollowers.Clear();
         weaponsBefore.Clear();
-        previousShapes.Clear();
         actingSurfaces.Clear();
         actingSurfacesFrom = actingSurfacesTo = 0d;
         sampledAt = sampleUntil = 0d;
@@ -667,42 +663,20 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             foreach (RunningCast running in active)
             {
-                if (!running.Practice && running.BodyControlled)
-                    CollectBodyContacts(running.Body, running.Cast, running.After, true);
-                bool indexed = false, transfer = false, destinationOnly = false;
-                int currentNode = int.MinValue;
-                Matrix4x4 departure = default;
-                for (int i = 0; i < running.After.Count; i++)
+                if (running.PredictedPaths != null)
+                    foreach (AbilityPredictionPaths.Path path in running.PredictedPaths.Paths)
+                        AddShapeMotion(running, path);
+                if (running.Practice || !running.BodyControlled) continue;
+                int firstBody = running.After.Count;
+                CollectBodyContacts(running.Body, running.Cast, running.After, true);
+                bool indexed = false;
+                for (int i = firstBody; i < running.After.Count; i++)
                 {
                     AbilityCapsule shape = running.After[i];
-                    bool continuous = ReadContactStart(running.Before, i, in shape, ref indexed, out AbilityCapsule from);
-                    // 同一部位的各个形状共用转移状态。换部位时才沿附着链查找离开位置。
-                    if (currentNode != shape.Node)
-                    {
-                        currentNode = shape.Node;
-                        transfer = running.Cast.TryTransferDeparture(currentNode, out departure);
-                        destinationOnly = running.Cast.ContactAtDestination(currentNode);
-                    }
-                    if (transfer)
-                    {
-                        if (continuous)
-                        {
-                            Vector3 half = shape.HalfExtents;
-                            Vector3 departedHalf = new(
-                                Mathf.Abs(departure.m00) * half.x + Mathf.Abs(departure.m01) * half.y + Mathf.Abs(departure.m02) * half.z,
-                                Mathf.Abs(departure.m10) * half.x + Mathf.Abs(departure.m11) * half.y + Mathf.Abs(departure.m12) * half.z,
-                                Mathf.Abs(departure.m20) * half.x + Mathf.Abs(departure.m21) * half.y + Mathf.Abs(departure.m22) * half.z);
-                            var departed = new AbilityCapsule(shape.Node, departure.MultiplyPoint3x4(shape.A), departure.MultiplyPoint3x4(shape.B),
-                                shape.Radius, shape.Matter, shape.Shape, shape.Revision, shape.Material, departedHalf, .99999994f, shape.Prism?.Move(departure),
-                                shape.SweepPose?.Move(departure));
-                            AddShapeMotion(running, from, departed, true);
-                        }
-                        continuous = false;
-                    }
-                    if (destinationOnly) continuous = false;
-                    if (!continuous) from = shape;
-                    AddShapeMotion(running, from, shape, continuous);
-                    hasBodyGuardShapes |= shape.Node < 0 && running.BodyGuardRemaining > 0f;
+                    bool continuous = ReadContactStart(running.Before, i, shape, ref indexed, out AbilityCapsule from);
+                    AddShapeMotion(running, new AbilityPredictionPaths.Path(running.Cast, continuous ? from : shape,
+                        shape, continuous));
+                    hasBodyGuardShapes |= running.BodyGuardRemaining > 0f;
                 }
             }
             singleActingNode = shapes.Count > 0;
@@ -713,51 +687,15 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         }
     }
 
-    private void AddShapeMotion(RunningCast running, in AbilityCapsule from, in AbilityCapsule to, bool continuous)
+    private void AddShapeMotion(RunningCast running, in AbilityPredictionPaths.Path path)
     {
-        bool retainRange = to.Node >= 0 && (continuous || running.Cast.AffectsActors(to.Node));
-        Bounds bounds = AbilityContactIndex.MeasurePath(from, to, retainRange,
-            out float speed, out AbilitySweepRange range);
-        shapes.Add(new ShapeMotion(running, from, to, continuous, bounds, speed));
-        shapeRanges.Add(range);
+        shapes.Add(new ShapeMotion(running, path.From, path.To, path.Continuous, path.Bounds, path.Speed));
+        shapeRanges.Add(path.Range);
     }
 
-    /// <summary>同位置同编号直接配对；出现或消失的形状仍按实际编号找原前态。</summary>
-    /// <param name="before">当前施放的完整前态。</param><param name="slot">后态中的位置。</param>
-    /// <param name="shape">后态的实际形状。</param><param name="indexed">是否已为本次施放登记前态。</param>
-    /// <param name="from">确实存在的前态；缺失的形状不能在出生前造成接触。</param>
+    /// <summary>在同一姿态下配对身体或预估形状，沿用工作批次查询原编号的顺序。</summary>
     private bool ReadContactStart(List<AbilityCapsule> before, int slot, in AbilityCapsule shape, ref bool indexed,
-        out AbilityCapsule from)
-    {
-        if (before.Count == 1) slot = 0;
-        if (slot < before.Count)
-        {
-            from = before[slot];
-            if (from.Node == shape.Node && from.Shape == shape.Shape) return true;
-        }
-
-        if (before.Count > 1)
-        {
-            if (!indexed)
-            {
-                previousShapes.Clear();
-                for (int i = 0; i < before.Count; i++)
-                {
-                    AbilityCapsule prior = before[i];
-                    previousShapes.Add((prior.Node, prior.Shape), i);
-                }
-                indexed = true;
-            }
-            if (previousShapes.TryGetValue((shape.Node, shape.Shape), out int index))
-            {
-                from = before[index];
-                return true;
-            }
-        }
-
-        from = default;
-        return false;
-    }
+        out AbilityCapsule from) => AbilityPredictionPaths.ReadStart(before, slot, shape, ref indexed, out from);
 
     /// <summary>在主线程取得共同时间的连接及目标，之后只提交纯数值批次。</summary>
     /// <param name="time">共同末端时间。</param>
@@ -862,7 +800,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         void AddStep(RunningCast running, in AbilityInputs inputs, BodyFrame? body)
         {
             var item = new AbilityStep(running.Cast, inputs, body, running.LastTarget, step, refresh);
-            if (collectAfter) item = item.WithEndContacts(running.After, includeReactiveMaterials);
+            if (collectAfter)
+                item = running.Cast.Plan.FormCount > 0
+                    ? item.WithPredictionPaths(running.Before, running.After, running.PredictedPaths ??= new(),
+                        includeReactiveMaterials)
+                    : item.WithEndContacts(running.After, includeReactiveMaterials);
             steps.Add(item);
             work += item.WorkSize;
         }

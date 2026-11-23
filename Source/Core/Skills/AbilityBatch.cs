@@ -22,6 +22,8 @@ internal struct AbilityStep
     /// <summary>预测时写入本施放独占的末端形状；实际确认或重采样时为空。</summary>
     private List<AbilityCapsule> endContacts;
     private bool includeMaterials;
+    private List<AbilityCapsule> startContacts;
+    private AbilityPredictionPaths preparedPaths;
     /// <summary>本次需要处理的形体和身体数，用于避免复杂构造仍被塞进过大的任务份额。</summary>
     internal readonly int WorkSize => cast.Plan.WorkSize;
 
@@ -45,6 +47,16 @@ internal struct AbilityStep
         return step;
     }
 
+    /// <summary>在同一独占任务内将前后形状配对并计算路径范围。</summary>
+    internal readonly AbilityStep WithPredictionPaths(List<AbilityCapsule> before, List<AbilityCapsule> after,
+        AbilityPredictionPaths paths, bool materials)
+    {
+        var step = WithEndContacts(after, materials);
+        step.startContacts = before;
+        step.preparedPaths = paths;
+        return step;
+    }
+
     /// <summary>只推进独占数值，双方接触及实际伤害仍由主线程有序确认。</summary>
     internal readonly void Execute()
     {
@@ -54,6 +66,7 @@ internal struct AbilityStep
         if (endContacts == null) return;
         endContacts.Clear();
         cast.AppendPredictionContacts(endContacts, true, includeMaterials);
+        preparedPaths?.Capture(cast, startContacts, endContacts);
     }
 }
 

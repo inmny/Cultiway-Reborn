@@ -1424,6 +1424,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
 
         /// <summary>本步前后的作用形状，预测及回退时复用。</summary>
         internal readonly List<AbilityCapsule> Before = new(), After = new();
+        internal AbilityPredictionPaths PredictedPaths;
 
         /// <summary>身体上一步的实际位移，用于运动目标的共同接触。</summary>
         internal Vector3 BeforeTorso;
