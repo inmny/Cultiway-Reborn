@@ -978,6 +978,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         Action<ContactChoice> consider = Consider;
         Action<ContactSweep, ContactSweepTarget> queue = Queue;
         contactEvaluation++;
+        buildingColumns.Clear();
         if (actorBoundaries.Length < actors.Count)
             Array.Resize(ref actorBoundaries, Math.Max(actors.Count, actorBoundaries.Length * 2));
         CaptureBellWards(clock, step);

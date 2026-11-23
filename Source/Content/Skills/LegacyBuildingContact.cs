@@ -7,6 +7,7 @@ using Cultiway.Core.SkillLibV3.Components;
 using Cultiway.Core.SkillLibV3.Impacts;
 using Cultiway.Core.SkillLibV3.Settings;
 using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals;
 using Cultiway.Utils.Extension;
@@ -93,8 +94,25 @@ internal sealed class LegacyBuildingContact
 
 public sealed partial class ConstructedAbilityService
 {
+    /// <summary>同一轮接触查询内，一列八格共用一份实际占地记录。</summary>
+    private const int BuildingColumnHeight = 8;
+    private readonly Dictionary<int, int> buildingColumns = new();
+
     /// <summary>一座建筑可占多格，同一作用面只查询一次其实际边界。</summary>
     private readonly HashSet<long> checkedLegacyBuildings = new();
+
+    /// <summary>各形体共用已读取的占地格；真实地块变化后，下一次查询重新采集。</summary>
+    private int BuildingColumn(int x, int firstY)
+    {
+        int key = firstY * MapBox.width + x;
+        if (buildingColumns.TryGetValue(key, out int occupied)) return occupied;
+
+        int end = Mathf.Min(MapBox.height, firstY + BuildingColumnHeight);
+        for (int y = firstY; y < end; y++)
+            if (World.world.GetTileSimple(x, y).building != null) occupied |= 1 << (y - firstY);
+        buildingColumns.Add(key, occupied);
+        return occupied;
+    }
 
     /// <summary>沿已预测的实际部位扫掠原建筑平面边界，共同选择最早接触。</summary>
     /// <param name="shape">实际作用面的前后态。</param>
@@ -105,6 +123,7 @@ public sealed partial class ConstructedAbilityService
     private void FindLegacyBuildingContacts(ShapeMotion shape, CastAuthority owner, float step,
         Action<ContactChoice> include, float touchFrom)
     {
+        using var observation = FrameWorkTrace.Measure("combat", "find.building");
         RunningCast running = shape.Running;
         int node = shape.To.Node, stage = running.Cast.BodyStage;
         LegacyBuildingContact rule = running.BuildingContact;
@@ -140,36 +159,43 @@ public sealed partial class ConstructedAbilityService
         int reflections = running.Cast.Reflections(node);
         checkedLegacyBuildings.Clear();
         for (int x = minX; x <= maxX; x++)
-        for (int y = minY; y <= maxY; y++)
+        for (int firstY = minY / BuildingColumnHeight * BuildingColumnHeight; firstY <= maxY; firstY += BuildingColumnHeight)
         {
-            Building building = World.world.GetTileSimple(x, y).building;
-            if (!rule.Allows(building, kingdom, reflections)) continue;
-            long id = building.getID();
-            if (chosen != 0 && id != chosen || !checkedLegacyBuildings.Add(id)) continue;
-            float radius = Mathf.Max(1f, building.stats[strings.S.size]);
-            Vector2 center = building.current_position;
-            if (chain && node == 0 && chosen == 0 &&
-                Vector2.Distance(running.LastTargetFoot, center) > rule.ChainStartRadius + radius) continue;
-            // 建筑用负编号保留独立次数，仍消耗同组的总接触预算。
-            var key = running.HitKeyAtStage(node, -id, stage);
-            running.Hits.TryGetValue(key, out ContactMemory memory);
-            CompiledContactPolicy policy = running.Cast.Plan.ContactPolicies[key.Item1];
-            if (memory != null && (policy.Mode == ConstructionContactMode.Once ||
-                policy.MaximumPerTarget > 0 && memory.Count >= policy.MaximumPerTarget)) continue;
-            float earliest = from;
-            if (memory != null && policy.Mode == ConstructionContactMode.Interval)
-                earliest = Mathf.Max(from, (memory.Age + policy.Interval - (running.Cast.Age - step)) / step);
-            if (earliest > 1f || earliest > until) continue;
-            // 原建筑边界是平面的，垂直轴覆盖本段扫掠，保留真实作用面而非扩大投射本体。
-            var target = new AbilityCapsule(0, new Vector3(center.x, center.y, bounds.min.z),
-                new Vector3(center.x, center.y, bounds.max.z), radius, null);
-            AbilityCapsule start = Slice(shape.From, shape.To, earliest);
-            if (!AbilityPairSweep.Find(start, shape.To, target, target, out float at, out Vector3 point, out Vector3 normal))
-                continue;
-            float fraction = Mathf.Lerp(earliest, 1f, at);
-            if (fraction <= until)
-                include(new ContactChoice(shape, default, null, fraction, point, normal, step,
-                    worldShape: target, building: building));
+            int occupied = BuildingColumn(x, firstY);
+            if (occupied == 0) continue;
+            int end = Mathf.Min(maxY + 1, firstY + BuildingColumnHeight);
+            for (int y = Mathf.Max(minY, firstY); y < end; y++)
+            {
+                if ((occupied & (1 << (y - firstY))) == 0) continue;
+                Building building = World.world.GetTileSimple(x, y).building;
+                if (!rule.Allows(building, kingdom, reflections)) continue;
+                long id = building.getID();
+                if (chosen != 0 && id != chosen || !checkedLegacyBuildings.Add(id)) continue;
+                float radius = Mathf.Max(1f, building.stats[strings.S.size]);
+                Vector2 center = building.current_position;
+                if (chain && node == 0 && chosen == 0 &&
+                    Vector2.Distance(running.LastTargetFoot, center) > rule.ChainStartRadius + radius) continue;
+                // 建筑用负编号保留独立次数，仍消耗同组的总接触预算。
+                var key = running.HitKeyAtStage(node, -id, stage);
+                running.Hits.TryGetValue(key, out ContactMemory memory);
+                CompiledContactPolicy policy = running.Cast.Plan.ContactPolicies[key.Item1];
+                if (memory != null && (policy.Mode == ConstructionContactMode.Once ||
+                    policy.MaximumPerTarget > 0 && memory.Count >= policy.MaximumPerTarget)) continue;
+                float earliest = from;
+                if (memory != null && policy.Mode == ConstructionContactMode.Interval)
+                    earliest = Mathf.Max(from, (memory.Age + policy.Interval - (running.Cast.Age - step)) / step);
+                if (earliest > 1f || earliest > until) continue;
+                // 原建筑边界是平面的，垂直轴覆盖本段扫掠，保留真实作用面而非扩大投射本体。
+                var target = new AbilityCapsule(0, new Vector3(center.x, center.y, bounds.min.z),
+                    new Vector3(center.x, center.y, bounds.max.z), radius, null);
+                AbilityCapsule start = Slice(shape.From, shape.To, earliest);
+                if (!AbilityPairSweep.Find(start, shape.To, target, target, out float at, out Vector3 point, out Vector3 normal))
+                    continue;
+                float fraction = Mathf.Lerp(earliest, 1f, at);
+                if (fraction <= until)
+                    include(new ContactChoice(shape, default, null, fraction, point, normal, step,
+                        worldShape: target, building: building));
+            }
         }
     }
 
