@@ -269,10 +269,19 @@ public readonly struct FormContactBinding
     internal bool World(FormPose pose, Matrix4x4 world, int node, int shape, int revision, AbilityMatter material,
         float until, out AbilityCapsule result, string matter = null)
     {
+        var frame = new ContactFrame(pose, world);
+        return WorldInFrame(ref frame, node, shape, revision, material, until, out result, matter);
+    }
+
+    /// <summary>同一实际部位的形状共用世界缩放和同一刚性控制的转动姿态。</summary>
+    internal bool WorldInFrame(ref ContactFrame frame, int node, int shape, int revision, AbilityMatter material,
+        float until, out AbilityCapsule result, string matter = null)
+    {
+        FormPose pose = frame.Pose;
+        Matrix4x4 world = frame.World;
         if (!IsFormed(pose)) { result = default; return false; }
         int control = ABlend.RigidControl;
-        var sweep = new AbilitySweepPose(control >= 0 && (IsPrism || control == BBlend.RigidControl)
-            ? world * pose.Skin[control] : world);
+        AbilitySweepPose sweep = frame.Sweep(IsPrism || control == BBlend.RigidControl ? control : -1);
         if (IsPrism)
         {
             float build = BuildRange.x < 0f ? 1f : Mathf.Clamp01(((pose?.BuildProgress ?? 1f) - BuildRange.x) /
@@ -285,11 +294,46 @@ public readonly struct FormContactBinding
             return true;
         }
         if (!Sample(pose, out var a, out var b, out float radius)) { result = default; return false; }
-        Vector3 scale = world.lossyScale;
         result = new AbilityCapsule(node, world.MultiplyPoint3x4(a), world.MultiplyPoint3x4(b),
-            radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)), material?.Id ?? matter,
+            radius * frame.RadiusScale(), material?.Id ?? matter,
             shape, revision, material, until: until, sweepPose: sweep);
         return true;
+    }
+
+    /// <summary>只在一次部位采样中使用，姿态推进或回退后重新建立。</summary>
+    internal struct ContactFrame
+    {
+        internal readonly FormPose Pose;
+        internal readonly Matrix4x4 World;
+        private int previousControl;
+        private AbilitySweepPose previousSweep;
+        private float? scale;
+
+        internal ContactFrame(FormPose pose, Matrix4x4 world)
+        {
+            Pose = pose;
+            World = world;
+            previousControl = int.MinValue;
+            previousSweep = default;
+            scale = null;
+        }
+
+        internal AbilitySweepPose Sweep(int control)
+        {
+            if (control == previousControl) return previousSweep;
+            previousControl = control;
+            previousSweep = new AbilitySweepPose(control < 0 ? World : World * Pose.Skin[control]);
+            return previousSweep;
+        }
+
+        internal float RadiusScale()
+        {
+            if (scale.HasValue) return scale.Value;
+            Vector3 size = World.lossyScale;
+            float largest = Mathf.Max(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
+            scale = largest;
+            return largest;
+        }
     }
 
     /// <summary>显示、施放接触及世界材料共同采用的当前成形形状。</summary>

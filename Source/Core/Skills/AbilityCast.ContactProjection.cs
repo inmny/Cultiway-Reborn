@@ -19,8 +19,9 @@ public sealed partial class AbilityCast
     private static void AppendContactGeometry(List<AbilityCapsule> output, FormContactBinding[] contacts, int node,
         FormPose pose, Matrix4x4 matrix, in NodeState state, float until)
     {
+        var frame = new FormContactBinding.ContactFrame(pose, matrix);
         for (int shape = 0; shape < contacts.Length; shape++)
-            if (contacts[shape].World(pose, matrix, node, shape, state.Revision, state.Matter, until,
+            if (contacts[shape].WorldInFrame(ref frame, node, shape, state.Revision, state.Matter, until,
                     out AbilityCapsule sampled)) output.Add(sampled);
     }
 
