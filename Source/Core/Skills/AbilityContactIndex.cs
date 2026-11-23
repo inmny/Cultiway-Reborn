@@ -23,6 +23,8 @@ internal sealed class AbilityContactIndex
     private int[] visited = Array.Empty<int>();
     /// <summary>当前查询编号。</summary>
     private int stamp;
+    /// <summary>更新已有条目会把旧编号追加到新格，之后不能假定每一格仍按编号排列。</summary>
+    private bool movedEntries;
     /// <summary>本轮实际登记的高度范围，平面查询只覆盖真实高度，不展开任意大空区。</summary>
     private float minimumZ = float.PositiveInfinity, maximumZ = float.NegativeInfinity;
 
@@ -35,6 +37,7 @@ internal sealed class AbilityContactIndex
     {
         foreach (List<int> list in cells.Values) { list.Clear(); pool.Push(list); }
         cells.Clear(); bounds.Clear(); large.Clear();
+        movedEntries = false;
         minimumZ = float.PositiveInfinity; maximumZ = float.NegativeInfinity;
     }
 
@@ -58,6 +61,7 @@ internal sealed class AbilityContactIndex
         var limits = (value.min, value.max);
         if (previous.Equals(limits)) return;
         bounds[id] = limits;
+        movedEntries = true;
         Insert(id, limits, previous);
     }
 
@@ -92,18 +96,51 @@ internal sealed class AbilityContactIndex
     /// <summary>取得实际范围相交的候选，每个条目只返回一次。</summary>
     /// <param name="value">查询范围。</param>
     /// <param name="output">由调用方复用的结果集合。</param>
-    internal void Query(Bounds value, List<int> output)
+    internal void Query(Bounds value, List<int> output) => QueryFrom(value, output, 0);
+
+    /// <summary>只查找指定编号起的相交候选，保留普通查询的发现顺序。</summary>
+    /// <param name="value">实际查询范围。</param><param name="output">复用结果。</param>
+    /// <param name="first">第一个允许的条目编号，包含该编号。</param>
+    internal void QueryFrom(Bounds value, List<int> output, int first)
     {
         output.Clear();
+        if (first >= bounds.Count) return;
         if (visited.Length < bounds.Count) Array.Resize(ref visited, Math.Max(bounds.Count, visited.Length * 2));
         if (stamp == int.MaxValue) { Array.Clear(visited, 0, visited.Length); stamp = 0; }
         stamp++;
         var limits = (Min: value.min, Max: value.max);
         if (!Cells(limits, out Vector3Int min, out Vector3Int max))
-        { for (int id = 0; id < bounds.Count; id++) Include(id); return; }
+        { for (int id = first; id < bounds.Count; id++) Include(id); return; }
         for (int x = min.x; x <= max.x; x++) for (int y = min.y; y <= max.y; y++) for (int z = min.z; z <= max.z; z++)
-                    if (cells.TryGetValue((x, y, z), out List<int> list)) foreach (int id in list) Include(id);
-        foreach (int id in large) Include(id);
+                    if (cells.TryGetValue((x, y, z), out List<int> list)) IncludeCell(list);
+        IncludeCell(large);
+
+        void IncludeCell(List<int> ids)
+        {
+            if (first == 0)
+            {
+                foreach (int id in ids) Include(id);
+            }
+            else if (movedEntries)
+            {
+                // 发生过位置更新时，仍按原登记顺序读完整格，只跳过不符合的编号。
+                foreach (int id in ids)
+                    if (id >= first) Include(id);
+            }
+            else if (ids.Count > 0 && ids[ids.Count - 1] >= first)
+            {
+                int lo = 0, hi = ids.Count - 1;
+                if (ids[0] < first)
+                    while (lo < hi)
+                    {
+                        int mid = lo + (hi - lo) / 2;
+                        if (ids[mid] < first) lo = mid + 1;
+                        else hi = mid;
+                    }
+
+                for (int i = lo; i < ids.Count; i++) Include(ids[i]);
+            }
+        }
 
         void Include(int id)
         {

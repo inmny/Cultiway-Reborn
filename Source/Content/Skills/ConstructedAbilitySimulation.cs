@@ -1024,7 +1024,9 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             {
                 if (!singleActingNode)
                 {
-                    shapeIndex.Query(shape.Bounds, nearby);
+                    // 普通交锋只从编号靠前的一侧发现。有方向的水火、传热仍查两侧。
+                    if (thermalSource) shapeIndex.Query(shape.Bounds, nearby);
+                    else shapeIndex.QueryFrom(shape.Bounds, nearby, index + 1);
                     foreach (int other in nearby)
                     {
                         if (other == index) continue;
