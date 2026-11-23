@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Cultiway.Core.Skills;
 
 /// <summary>主线程已经采集好的一个数值步，工作过程不访问人物、器物或显示对象。</summary>
-internal readonly struct AbilityStep
+internal struct AbilityStep
 {
     /// <summary>本步独占的施放状态，同一批次不能重复放入同一个实例。</summary>
     private readonly AbilityCast cast;
@@ -19,8 +19,11 @@ internal readonly struct AbilityStep
     private readonly float seconds;
     /// <summary>只在外部输入改变后重新采样，不推进时间。</summary>
     private readonly bool refresh;
+    /// <summary>预测时写入本施放独占的末端形状；实际确认或重采样时为空。</summary>
+    private List<AbilityCapsule> endContacts;
+    private bool includeMaterials;
     /// <summary>本次需要处理的形体和身体数，用于避免复杂构造仍被塞进过大的任务份额。</summary>
-    internal int WorkSize => cast.Plan.WorkSize;
+    internal readonly int WorkSize => cast.Plan.WorkSize;
 
     /// <summary>复制已经采集的输入，工作计算不回头读取游戏。</summary>
     /// <param name="cast">独占施放。</param>
@@ -32,12 +35,25 @@ internal readonly struct AbilityStep
     internal AbilityStep(AbilityCast cast, AbilityInputs inputs, BodyFrame? body, Vector3 target, float seconds, bool refresh = false)
     { this.cast = cast; this.inputs = inputs; this.body = body; this.target = target; this.seconds = seconds; this.refresh = refresh; }
 
+    /// <summary>提交前指定本次独占的末端形状缓冲，推进后的姿态可直接采集。</summary>
+    /// <param name="output">实际预测缓冲。</param><param name="materials">是否同时采集反应所需的材料形状。</param>
+    internal readonly AbilityStep WithEndContacts(List<AbilityCapsule> output, bool materials)
+    {
+        var step = this;
+        step.endContacts = output;
+        step.includeMaterials = materials;
+        return step;
+    }
+
     /// <summary>只推进独占数值，双方接触及实际伤害仍由主线程有序确认。</summary>
-    internal void Execute()
+    internal readonly void Execute()
     {
         if (body.HasValue) cast.UpdateBody(body.Value);
         cast.UpdateInputs(in inputs);
         if (refresh) cast.Refresh(target); else cast.Advance(seconds, target);
+        if (endContacts == null) return;
+        endContacts.Clear();
+        cast.AppendPredictionContacts(endContacts, true, includeMaterials);
     }
 }
 

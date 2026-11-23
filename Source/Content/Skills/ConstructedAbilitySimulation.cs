@@ -649,7 +649,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             }
         }
 
-        CollectGeneratedContacts(false);
+        SavePredictionStarts();
         foreach (RunningCast running in active)
             if (!running.Practice && running.BodyControlled)
                 CollectBodyContacts(running.Body, running.Cast, running.Before, false);
@@ -658,9 +658,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         foreach (RunningCast running in active) RefreshReentry(running, clock);
 
         CaptureActingSurfaces(clock, true);
-        AdvanceAll(clock + step, step);
+        AdvanceAll(clock + step, step, collectAfter: true);
         CaptureActingSurfaces(clock + step, false);
-        CollectGeneratedContacts(true);
         using (FrameWorkTrace.Measure("combat", "predict.paths"))
         {
             foreach (RunningCast running in active)
@@ -753,7 +752,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <param name="time">共同末端时间。</param>
     /// <param name="step">本次真实推进量。</param>
     /// <param name="refresh">外部事实改变后只重新采样，不推进或扫过瞬移路径。</param>
-    private void AdvanceAll(double time, float step, bool refresh = false)
+    /// <param name="collectAfter">共同预测同时采集各施放独占的末端形状。</param>
+    private void AdvanceAll(double time, float step, bool refresh = false, bool collectAfter = false)
     {
         using var observation = FrameWorkTrace.Measure("combat", "advance");
         steps.Clear();
@@ -829,11 +829,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 }
 
             if (followsWeapon) weaponFollowers.Add((running, input, body.Value));
-            else
-            {
-                steps.Add(new AbilityStep(running.Cast, input, body, running.LastTarget, step, refresh));
-                work += running.Cast.Plan.WorkSize;
-            }
+            else AddStep(running, input, body);
         }
 
         AbilityBatch.Advance(steps, UseAdvanceWorkers(work));
@@ -844,15 +840,21 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             foreach (var follower in weaponFollowers)
             {
                 BodyFrame body = ApplyBodyConnection(follower.Running, follower.Body, time);
-                steps.Add(new AbilityStep(follower.Running.Cast, follower.Input, body,
-                    follower.Running.LastTarget, step, refresh));
-                work += follower.Running.Cast.Plan.WorkSize;
+                AddStep(follower.Running, follower.Input, body);
             }
             AbilityBatch.Advance(steps, UseAdvanceWorkers(work));
         }
         PredictPassiveWeapons(time);
         PredictBodyCarrying(time);
         PredictBodyFlights(time);
+
+        void AddStep(RunningCast running, in AbilityInputs inputs, BodyFrame? body)
+        {
+            var item = new AbilityStep(running.Cast, inputs, body, running.LastTarget, step, refresh);
+            if (collectAfter) item = item.WithEndContacts(running.After, includeReactiveMaterials);
+            steps.Add(item);
+            work += item.WorkSize;
+        }
     }
 
     /// <summary>中等批次需要足够多的独立施放，少量重型施放沿用原门槛。</summary>
@@ -928,10 +930,9 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     }
 
     /// <summary>在同一批保存各施放的数值前态并采集生成形状。身体和索引仍由主线程读取。</summary>
-    /// <param name="includeEnd">是否保留最后有效路径。</param>
-    private void CollectGeneratedContacts(bool includeEnd)
+    private void SavePredictionStarts()
     {
-        using var observation = FrameWorkTrace.Measure("combat", includeEnd ? "predict.after" : "predict.before");
+        using var observation = FrameWorkTrace.Measure("combat", "predict.before");
         int work = 0;
         foreach (RunningCast running in active)
             if (running.Cast.Plan.FormCount > 0) work += running.Cast.Plan.WorkSize;
@@ -946,10 +947,9 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         void Collect(int index)
         {
             RunningCast running = active[index];
-            if (!includeEnd) running.Cast.SaveStep();
-            List<AbilityCapsule> output = includeEnd ? running.After : running.Before;
-            output.Clear();
-            running.Cast.AppendPredictionContacts(output, includeEnd, includeMaterials);
+            running.Cast.SaveStep();
+            running.Before.Clear();
+            running.Cast.AppendPredictionContacts(running.Before, false, includeMaterials);
         }
     }
 
