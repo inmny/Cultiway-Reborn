@@ -68,8 +68,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <summary>存在真实火体时才为无攻击水体建立反应形状。</summary>
     private static bool includeReactiveMaterials;
 
-    /// <summary>身体及形体合计达到此工作量后复用工作池，小批保持主线程计算。</summary>
-    private const int MinimumParallelWork = 1024;
+    /// <summary>普通批次的并行下限。工作量过小或施放太少时，派发工具的开销可能超过计算本身。</summary>
+    private const int MinimumParallelWork = 256, MinimumParallelCasts = 8;
+
+    /// <summary>少数昂贵施放也可并行，例如同时推进两片大范围材料。</summary>
+    private const int HeavyParallelWork = 1024;
 
     /// <summary>生成形状的每项工作比完整推进轻，使用更高门槛抵消派发的成本。</summary>
     private const int MinimumParallelContactWork = 4096;
@@ -778,7 +781,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             }
         }
 
-        AbilityBatch.Advance(steps, work >= MinimumParallelWork);
+        AbilityBatch.Advance(steps, UseAdvanceWorkers(work));
         if (weaponFollowers.Count > 0)
         {
             steps.Clear();
@@ -790,12 +793,17 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     follower.Running.LastTarget, step, refresh));
                 work += follower.Running.Cast.Plan.WorkSize;
             }
-            AbilityBatch.Advance(steps, work >= MinimumParallelWork);
+            AbilityBatch.Advance(steps, UseAdvanceWorkers(work));
         }
         PredictPassiveWeapons(time);
         PredictBodyCarrying(time);
         PredictBodyFlights(time);
     }
+
+    /// <summary>中等批次需要足够多的独立施放，少量重型施放沿用原门槛。</summary>
+    /// <param name="work">已采集的本批总工作量。</param>
+    private bool UseAdvanceWorkers(int work) => steps.Count >= 2 &&
+        (work >= HeavyParallelWork || steps.Count >= MinimumParallelCasts && work >= MinimumParallelWork);
 
     /// <summary>按采集时间内插原版已完成的位移，新生人物以前后同一姿态参与。</summary>
     /// <param name="motion">采集到的真实人物。</param>
@@ -868,6 +876,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <param name="includeEnd">是否保留最后有效路径。</param>
     private void CollectGeneratedContacts(bool includeEnd)
     {
+        using var observation = FrameWorkTrace.Measure("combat", "predict.shapes");
         int work = 0;
         foreach (RunningCast running in active)
             if (running.Cast.Plan.FormCount > 0) work += running.Cast.Plan.WorkSize;

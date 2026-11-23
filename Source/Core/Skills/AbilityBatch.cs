@@ -52,6 +52,7 @@ internal static class AbilityBatch
     /// <param name="useWorkers">是否复用现有工作池；顺序路径用于小批及结果对照。</param>
     internal static void Advance(IReadOnlyList<AbilityStep> steps, bool useWorkers)
     {
+        using var observation = FrameWorkTrace.Measure("combat", useWorkers ? "advance.parallel" : "advance.sequential");
         if (!useWorkers)
         { for (int i = 0; i < steps.Count; i++) steps[i].Execute(); return; }
         int work = 0;
