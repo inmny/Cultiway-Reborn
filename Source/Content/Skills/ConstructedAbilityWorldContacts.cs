@@ -108,7 +108,40 @@ public sealed partial class ConstructedAbilityService
     {
         /// <summary>已经接受的不同地块及总尝试次数。</summary>
         internal int Tiles, Attempts;
+
+        /// <summary>大范围一次性操作的已尝试地块，每一位对应一个地块。</summary>
+        private uint[] tried;
+
+        /// <summary>只有正式结算才标记本次已尝试的地块。</summary>
+        /// <param name="tile">按行排列的地块编号。</param>
+        internal void MarkTried(int tile)
+        {
+            tried ??= new uint[(MapBox.width * MapBox.height + 31) >> 5];
+            tried[tile >> 5] |= 1u << (tile & 31);
+        }
+
+        /// <summary>跳过已尝试的地块，同时保留所有还可能受作用的地块。</summary>
+        /// <param name="tile">本次搜索起点。</param><param name="end">当前行范围外的第一个编号。</param>
+        internal int NextUntried(int tile, int end)
+        {
+            if (tried == null) return tile;
+            int word = tile >> 5;
+            uint available = ~tried[word] & (uint.MaxValue << (tile & 31));
+            while (available == 0)
+            {
+                if ((++word << 5) >= end) return end;
+                available = ~tried[word];
+            }
+            tile = word << 5;
+            while ((available & 1) == 0) { available >>= 1; tile++; }
+            return tile;
+        }
     }
+
+    /// <summary>小范围保留原有分块查询，大范围单次作用跳过已确认的格子。</summary>
+    /// <param name="running">当前施放。</param><param name="rule">实际世界操作。</param>
+    private static bool UsesOrderedWorldContacts(RunningCast running, CompiledConstructionWorldEffect rule) =>
+        running.TerrainOnlyProcess && rule.Contact.Mode == ConstructionContactMode.Once && rule.MaximumTiles >= 1024;
 
     /// <summary>真实地块表面薄箱，不把模型高空投影当作地面接触。</summary>
     /// <param name="tile">实际地块。</param><param name="centreOnly">是否只采样地块中心。</param>
@@ -149,9 +182,29 @@ public sealed partial class ConstructedAbilityService
         int bottom = Mathf.Max(0, centres ? Mathf.CeilToInt(min.y - .5f) : Mathf.FloorToInt(min.y));
         int right = Mathf.Min(MapBox.width - 1, Mathf.FloorToInt(max.x - (centres ? .5f : 0f)));
         int top = Mathf.Min(MapBox.height - 1, Mathf.FloorToInt(max.y - (centres ? .5f : 0f)));
+        bool orderedOnce = centres && shape.To.Node >= 0 &&
+                           UsesOrderedWorldContacts(running, effects[0]) && !running.Cast.IsRay(shape.To.Node);
+        WorldContactTotals orderedTotals = null;
+        if (orderedOnce)
+        {
+            int node = shape.To.Node;
+            running.WorldTotals.TryGetValue((node, -1, 0, running.Owner(node).Id, running.Cast.Reflections(node)),
+                out orderedTotals);
+            var rule = effects[0];
+            // 一次性规则用完容量后，没有任何地块能再次进入候选。
+            if (orderedTotals?.Tiles >= rule.MaximumTiles ||
+                rule.Contact.MaximumTotal > 0 && orderedTotals?.Attempts >= rule.Contact.MaximumTotal) return;
+        }
+
         for (int y = bottom; y <= top; y++)
         for (int x = left; x <= right; x++)
         {
+            int row = y * MapBox.width;
+            if (orderedTotals != null)
+            {
+                x = orderedTotals.NextUntried(row + x, row + right + 1) - row;
+                if (x > right) break;
+            }
             WorldTile tile = World.world.GetTileSimple(x, y);
             if (signal)
             {
@@ -183,7 +236,8 @@ public sealed partial class ConstructedAbilityService
                     (x + .5f < min.x || x + .5f > max.x || y + .5f < min.y || y + .5f > max.y)) continue;
                 // 真实地块不适用时无需读取接触记忆，也不采样地表。
                 if (!rule.Action.CanApply(tile)) continue;
-                float earliest = Mathf.Max(from, WorldContactFraction(running, shape.To.Node, effect, x + y * MapBox.width, rule, step, stage, from));
+                float earliest = orderedOnce ? from :
+                    Mathf.Max(from, WorldContactFraction(running, shape.To.Node, effect, row + x, rule, step, stage, from));
                 if (earliest > 1 || earliest > until || !WorldOperationAllowed(running, shape.To.Node, shape.To.Shape, rule, tile)) continue;
                 AbilityCapsule surface = WorldTileShape(tile, rule.TileCentreOnly);
                 bool pulse = rule.Contact.Mode == ConstructionContactMode.Pulse;
@@ -192,8 +246,18 @@ public sealed partial class ConstructedAbilityService
                 if (pulse && endpoint && earliest < 1f - .000001f) continue;
                 if (endpoint) earliest = 1;
                 AbilityCapsule start = Slice(shape.From, shape.To, earliest);
-                Submit(new ContactSweep(start, pulse ? start : shape.To, surface, surface, earliest, until, exclusive),
-                    new ContactSweepTarget(shape, tile: tile, worldEffect: effect));
+                var sweep = new ContactSweep(start, pulse ? start : shape.To, surface, surface, earliest, until, exclusive);
+                var target = new ContactSweepTarget(shape, tile: tile, worldEffect: effect);
+                if (!orderedOnce)
+                {
+                    Submit(sweep, target);
+                    continue;
+                }
+                if (sweep.Find() is not { } hit || hit.Time > shape.To.Until ||
+                    !running.Cast.CanSweepAt(shape.To.Node, hit.Time)) continue;
+                include(target.Resolve(hit, step));
+                // 同一形体按纵格、横格排序。在最早允许时点命中后，后面的格子无法抢先。
+                if (hit.Time == earliest) return;
             }
         }
 
@@ -380,6 +444,9 @@ public sealed partial class ConstructedAbilityService
         var totalKey = (node, stage, effect, owner, reflection);
         if (!running.WorldTotals.TryGetValue(totalKey, out WorldContactTotals totals))
             running.WorldTotals.Add(totalKey, totals = new WorldContactTotals());
+        if (node >= 0 && running.Cast.Impact(node).WorldEffects.Count == 1 &&
+            running.Cast.Impact(node).WorldEffects[effect] is { TileCentreOnly: true } rule &&
+            UsesOrderedWorldContacts(running, rule)) totals.MarkTried(tile);
         if (memory.Count == 0) totals.Tiles++;
         totals.Attempts++;
         memory.Count++;

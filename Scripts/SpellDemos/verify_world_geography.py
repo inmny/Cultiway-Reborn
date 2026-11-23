@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""在既有原城世界核对相隔较远的实体地貌与原版植被。"""
+"""在既有原城世界核对远隔地貌、原版植被或整图抬升。"""
 import argparse
 import json
 import os
@@ -15,7 +15,8 @@ from verify_weapon_flight_archive import world_helpers
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', type=Path, required=True, help='11.03 已通过的城市用术存档准备目录')
-    parser.add_argument('--case', nargs='+', choices=('terrain', 'ecology'), default=('terrain', 'ecology'))
+    parser.add_argument('--case', nargs='+', choices=('terrain', 'ecology', 'terrain-dense'),
+                        default=('terrain', 'ecology'))
     args = parser.parse_args()
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         parser.error('请通过独立游戏的 dev.py exec 运行')
@@ -32,9 +33,10 @@ def main():
     start = helpers.index('for (int x = 60; x <= 75; x++)')
     helpers = helpers[:start] + helpers[helpers.index('var holdStats', start):]
     script = folder / 'input.script'
-    script.write_text('using Cultiway.Const;\nusing Cultiway.Core.Components;\n' + helpers
+    script.write_text('using Cultiway.Const;\nusing Cultiway.Core.Components;\nusing HarmonyLib;\n' + helpers
                       + f'\nlong sourceId = {prepared["actor"]};\nbool testTerrain = {str("terrain" in args.case).lower()};\n'
                       + f'bool testEcology = {str("ecology" in args.case).lower()};\n'
+                      + f'bool testDenseTerrain = {str("terrain-dense" in args.case).lower()};\n'
                       + Path(__file__).with_suffix('.script').read_text())
     baseline.connect(False, validate_runtime=False)
     try:

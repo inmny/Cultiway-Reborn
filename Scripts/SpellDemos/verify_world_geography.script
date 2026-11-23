@@ -46,7 +46,7 @@ WorldTile[] Sample(int x, int y)
     return tiles.ToArray();
 }
 
-async Task<object> Verify(string tag, string action, bool terrain)
+async Task<object> Verify(string tag, string action, bool terrain, bool entireWorld = false)
 {
     var first = Sample(7, 7);
     var opposite = Sample(width - 10, height - 10);
@@ -59,16 +59,18 @@ async Task<object> Verify(string tag, string action, bool terrain)
         Offset = new[] { tile.x + 1.5f - center.x, tile.y + 1.5f - center.y, 0f },
         ActiveFrom = .18f, ActiveUntil = .26f
     };
-    edit.Draft.Root = new ConstructionNode
+    if (entireWorld) edit.Draft.Root.Scale = reach;
+    else edit.Draft.Root = new ConstructionNode
     {
         Id = "sites", Form = "pivot", Matter = "physical", ContactRole = ConstructionContactRole.Decoration,
         Children = new[] { Site("first", first[0]), Site("opposite", opposite[0]) }
     };
     edit.Draft.TargetRange = reach;
     edit.Draft.Impact.WorldEffects[0].Action = action;
-    edit.Draft.Impact.WorldEffects[0].MaximumTiles = 32;
+    edit.Draft.Impact.WorldEffects[0].MaximumTiles = entireWorld ? width * height : 32;
     var learned = access.Apply(owner, edit, false);
     currentId = learned.Id;
+    ends.Clear();
     Check(ConstructedAbilityService.Knows(owner, learned.Id), "用现有底稿另创实际可以施放的世界尺度用法", learned.Id);
 
     var main = targets.ToDictionary(tile => tile.tile_id, tile => tile.main_type.increase_to);
@@ -82,14 +84,32 @@ async Task<object> Verify(string tag, string action, bool terrain)
         "两个地块样本分属远隔地域，作用范围分别覆盖两处实地",
         new { first = first[0].tile_id, second = opposite[0].tile_id, reach, siteRadius });
 
+    if (entireWorld) DenseTerrainAudit.AbilityId = currentId;
+
     WakanResourceService.Set(owner, ref owner.GetCultisys<Xian>(), maximum);
     var handle = new ActiveAbilityHandle("content.constructed", owner.E, learned.Id);
     float before = owner.GetCultisys<Xian>().wakan;
     source.attack_timer = 0;
+    double started = Time.realtimeSinceStartupAsDouble;
     Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, center), ActiveAbilityUseOrigin.Player) &&
           before - owner.GetCultisys<Xian>().wakan == learned.Cost, "原人物通过玩家入口实际付费", new { tag, before, after = owner.GetCultisys<Xian>().wakan });
     Config.paused = false;
-    await Game.WaitUntil(() => ends.Any(end => end.AbilityId == learned.Id), 4800);
+    var intervals = new List<double>();
+    if (entireWorld)
+    {
+        double prior = started;
+        for (int frames = 0; frames < 4800 && ends.Count == 0; frames++)
+        {
+            await Game.NextFrame();
+            double now = Time.realtimeSinceStartupAsDouble;
+            intervals.Add((now - prior) * 1000d);
+            prior = now;
+        }
+        File.WriteAllText(Path.Combine(folder, "terrain-dense-frames.json"), JsonConvert.SerializeObject(intervals));
+        Check(ends.Count == 1, "整图施放已经真实结束", new { tag, frames = intervals.Count });
+    }
+    else await Game.WaitUntil(() => ends.Any(end => end.AbilityId == learned.Id), 4800);
+    double elapsed = Time.realtimeSinceStartupAsDouble - started;
     Config.paused = true;
     await Game.WaitUntil(Boundary, 1800);
 
@@ -102,11 +122,34 @@ async Task<object> Verify(string tag, string action, bool terrain)
     Check(!finished.Cancelled && finished.SourceId == sourceId &&
         (terrain ? targets.All(Done) : first.Any(Done) && opposite.Any(Done)) &&
         protectedPlot.building == protectedBuilding && protectedPlot.main_type == protectedTerrain &&
-        protectedPlot.Height == oldHeight && between.Height == betweenHeight && between.main_type == betweenTerrain &&
-        !byTile.Contains(between.tile_id), "两端产生真实且唯一的作用，中间及原建筑用地保持，施放正常结束",
+        protectedPlot.Height == oldHeight &&
+        (entireWorld || between.Height == betweenHeight && between.main_type == betweenTerrain &&
+         !byTile.Contains(between.tile_id)), "两端产生真实且唯一的作用，原建筑用地保持，施放正常结束",
         new { tag, near = first.Select(tile => Done(tile)).ToArray(), far = opposite.Select(tile => Done(tile)).ToArray(), done = confirmed.Length });
+    if (entireWorld)
+    {
+        var expected = DenseTerrainAudit.Expected;
+        int wanted = expected.Count(pair => pair.Value.Raises);
+        int[] missed = expected.Where(pair => pair.Value.Raises && !byTile.Contains(pair.Key)).Select(pair => pair.Key).ToArray();
+        int[] becameEligible = expected.Where(pair => !pair.Value.Raises && byTile.Contains(pair.Key)).Select(pair => pair.Key).ToArray();
+        int[] duplicates = byTile.Where(group => group.Count() != 1).Select(group => group.Key).ToArray();
+        var after = expected.Where(pair => pair.Value.Tile.main_type != pair.Value.After)
+            .Select(pair => new { id = pair.Key, wanted = pair.Value.After?.id, actual = pair.Value.Tile.main_type?.id }).ToArray();
+        File.WriteAllText(Path.Combine(folder, "terrain-dense-audit.json"), JsonConvert.SerializeObject(
+            new { missed, becameEligible, duplicates, after, invalidCommits = DenseTerrainAudit.InvalidCommits,
+                schedulerEnabled = PerformanceSettings.EnableFramePriorityScheduler, elapsed,
+                peakMs = intervals.DefaultIfEmpty().Max() }, Formatting.Indented));
+        Check(wanted > 0 && missed.Length == 0 && duplicates.Length == 0 && DenseTerrainAudit.InvalidCommits.Count == 0 &&
+            confirmed.Length == wanted + becameEligible.Length && finished.WorldChanges == confirmed.Length,
+            "逐格核对整图抬升及跳过规则", new { wanted, actual = confirmed.Length, afterWorldAdvanced = after.Length,
+                becameEligible, missed, duplicates, invalidCommits = DenseTerrainAudit.InvalidCommits.Take(20).ToArray() });
+        Check(confirmed.SequenceEqual(confirmed.OrderBy(receipt => receipt.WorldTime)
+            .ThenBy(receipt => receipt.Y).ThenBy(receipt => receipt.X)),
+            "同一时点保留原地块结算顺序", new { wanted, first = confirmed[0].WorldTime, last = confirmed.Last().WorldTime });
+    }
     File.WriteAllText(Path.Combine(folder, tag + "-definition.json"), JsonConvert.SerializeObject(learned, Formatting.Indented));
-    return new { tag, size = confirmed.Length, finish = finished, first = first.Where(Done).Select(tile => tile.tile_id).ToArray(),
+    return new { tag, size = confirmed.Length, finish = finished, elapsed, frames = intervals.Count,
+        maxFrameMs = intervals.DefaultIfEmpty().Max(), first = first.Where(Done).Select(tile => tile.tile_id).ToArray(),
         second = opposite.Where(Done).Select(tile => tile.tile_id).ToArray() };
 }
 
@@ -125,6 +168,15 @@ try
     Ready(source);
     if (testTerrain) results.Add(await Verify("terrain", "terrain.raise", true));
     if (testEcology) results.Add(await Verify("ecology", "nature.grow", false));
+    if (testDenseTerrain)
+    {
+        var hook = new Harmony("cultiway.verify.dense-terrain");
+        var commit = service.GetMethod("TryCommitWorldAction", F);
+        hook.Patch(commit, new HarmonyMethod(typeof(DenseTerrainAudit).GetMethod(nameof(DenseTerrainAudit.Before))),
+            new HarmonyMethod(typeof(DenseTerrainAudit).GetMethod(nameof(DenseTerrainAudit.After))));
+        try { results.Add(await Verify("terrain-dense", "terrain.raise", true, entireWorld: true)); }
+        finally { hook.Unpatch(commit, HarmonyPatchType.All, hook.Id); }
+    }
     var result = new { passed = true, process = System.Diagnostics.Process.GetCurrentProcess().Id, sourceId, width, height, reach, siteRadius, results };
     File.WriteAllText(Path.Combine(folder, "world-coverage.json"), JsonConvert.SerializeObject(result, Formatting.Indented));
     return new { passed = true, process = System.Diagnostics.Process.GetCurrentProcess().Id, sourceId, width, height, reach, siteRadius };
@@ -139,5 +191,38 @@ finally
     ConstructedAbilityService.ContactConfirmed -= Hit;
     ConstructedAbilityService.CastEnded -= Ended;
     File.WriteAllText(Path.Combine(folder, "changes.json"), JsonConvert.SerializeObject(
-        changes.Select(entry => new { entry.AbilityId, entry.X, entry.Y, entry.Result.Flags, entry.Age }), Formatting.Indented));
+        changes.Select(entry => new { entry.AbilityId, entry.X, entry.Y, entry.Result.Flags, entry.Age, entry.WorldTime }), Formatting.Indented));
+}
+
+/// <summary>记录同一次整图施放的地块原状与真实提交前后。后续原版演化另记。</summary>
+static class DenseTerrainAudit
+{
+    public static string AbilityId;
+    public static readonly Dictionary<int, (WorldTile Tile, TileType After, bool Raises)> Expected = new();
+    public static readonly List<int> InvalidCommits = new();
+
+    public static void Before(ref ConstructionWorldContext context, out TileType __state)
+    {
+        __state = null;
+        if (context.AbilityId != AbilityId) return;
+        if (Expected.Count == 0)
+            for (int y = 0; y < MapBox.height; y++)
+            for (int x = 0; x < MapBox.width; x++)
+            {
+                WorldTile tile = World.world.GetTileSimple(x, y);
+                bool raises = CanRaise(tile);
+                Expected.Add(tile.tile_id, (tile, raises ? tile.main_type.increase_to : tile.main_type, raises));
+            }
+        if (!CanRaise(context.Tile)) InvalidCommits.Add(context.Tile.tile_id);
+        __state = context.Tile.main_type?.increase_to;
+    }
+
+    public static void After(ref ConstructionWorldContext context, ref SkillEffectResult result, TileType __state)
+    {
+        if (context.AbilityId == AbilityId && (__state == null || context.Tile.main_type != __state ||
+            (result.Flags & SkillEffectOutcomeFlags.TerrainRaised) == 0)) InvalidCommits.Add(context.Tile.tile_id);
+    }
+
+    private static bool CanRaise(WorldTile tile) =>
+        !tile.hasBuilding() && !tile.Type.road && !tile.Type.lava && tile.main_type?.increase_to != null;
 }
