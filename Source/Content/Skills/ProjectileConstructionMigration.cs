@@ -95,7 +95,8 @@ internal static partial class ProjectileConstructionMigration
             groundTravel: LegacyGroundTravel.From(in emission, definition.Root.ActiveFrom),
             groundContact: ConstructedAbilityService.LegacyContactElement(in emission),
             // 逐发资料包含实际朝向、速度和种子，完成本次编译后由施放独自持有。
-            buildingContact: LegacyBuildingContact.From(in emission), cacheDefinition: false)
+            buildingContact: LegacyBuildingContact.From(in emission), cacheDefinition: false,
+            reportPreview: emission.ReportPreview)
             ? SkillEmissionResult.Accepted : SkillEmissionResult.Rejected;
     }
 
