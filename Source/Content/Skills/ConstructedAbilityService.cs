@@ -983,7 +983,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         yinTransfers.Clear();
         balancedWakan.Clear();
         lifeRepairs.Clear();
-        terrainChanges.Clear();
+        ClearTerrainChanges();
         worldUtilityVisuals.Clear();
         timeWear.Clear();
         CropGrowthPacing.Clear();

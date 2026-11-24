@@ -9,7 +9,15 @@ namespace Cultiway.Content.Skills;
 public sealed partial class ConstructedAbilityService
 {
     /// <summary>真实改地留下的短暂收势。大范围施放也只保留最近的画面。</summary>
-    private static readonly List<TerrainChange> terrainChanges = new(256);
+    private const int TerrainVisualLimit = 256;
+    private static readonly LinkedList<TerrainChange> terrainChanges = new();
+    private static readonly Dictionary<int, LinkedListNode<TerrainChange>> terrainChangesByTile = new(TerrainVisualLimit);
+
+    private static void ClearTerrainChanges()
+    {
+        terrainChanges.Clear();
+        terrainChangesByTile.Clear();
+    }
 
     /// <summary>每个地块只保留最近一次真实变化，保护地块不会绘制。</summary>
     private static bool AddTerrainChange(RunningCast running, int node, WorldTile tile, SkillEffectOutcomeFlags flags, double time)
@@ -24,30 +32,42 @@ public sealed partial class ConstructedAbilityService
         };
         if (form == null) return false;
 
-        for (int i = terrainChanges.Count - 1; i >= 0; i--)
-            if (terrainChanges[i].Tile == tile)
-            {
-                terrainChanges.RemoveAt(i);
-                break;
-            }
-        if (terrainChanges.Count == 256) terrainChanges.RemoveAt(0);
+        int tileId = tile.tile_id;
+        terrainChangesByTile.TryGetValue(tileId, out LinkedListNode<TerrainChange> previous);
+        if (previous == null && terrainChanges.Count == TerrainVisualLimit) previous = terrainChanges.First;
         var delta = new Vector2(tile.pos.x - running.LastTarget.x, tile.pos.y - running.LastTarget.y);
         float distance = Mathf.Clamp01(delta.magnitude / Mathf.Max(.1f, running.Cast.Plan.Nodes[node].Scale));
-        terrainChanges.Add(new TerrainChange(tile, running.Id, form, distance, time));
+        var change = new TerrainChange(tile, tileId, running.Id, form, distance, time);
+        if (previous == null) terrainChangesByTile.Add(tileId, terrainChanges.AddLast(change));
+        else
+        {
+            RemoveTerrainChange(previous);
+            previous.Value = change;
+            terrainChanges.AddLast(previous);
+            terrainChangesByTile.Add(tileId, previous);
+        }
         return true;
+    }
+
+    private static void RemoveTerrainChange(LinkedListNode<TerrainChange> entry)
+    {
+        terrainChangesByTile.Remove(entry.Value.TileId);
+        terrainChanges.Remove(entry);
     }
 
     /// <summary>水铺开或回卷，岩层顶起或沉入。两种视角读取同一组完成姿态。</summary>
     private void AppendTerrainChanges(double now)
     {
         bool water = false;
-        for (int i = terrainChanges.Count - 1; i >= 0; i--)
+        for (var entry = terrainChanges.Last; entry != null;)
         {
-            TerrainChange change = terrainChanges[i];
+            var current = entry;
+            entry = current.Previous;
+            TerrainChange change = current.Value;
             float phase = (float)((now - change.Time) / .78f);
             if (phase >= 1f)
             {
-                terrainChanges.RemoveAt(i);
+                RemoveTerrainChange(current);
                 continue;
             }
 
@@ -116,15 +136,17 @@ public sealed partial class ConstructedAbilityService
     private sealed class TerrainChange
     {
         internal readonly WorldTile Tile;
+        internal readonly int TileId;
         internal readonly long Cast;
         internal readonly string Form;
         internal readonly float Distance;
         internal readonly double Time;
         internal bool Liquid => Form is "terrain_water_spread" or "terrain_water_withdrawal";
 
-        internal TerrainChange(WorldTile tile, long cast, string form, float distance, double time)
+        internal TerrainChange(WorldTile tile, int tileId, long cast, string form, float distance, double time)
         {
             Tile = tile;
+            TileId = tileId;
             Cast = cast;
             Form = form;
             Distance = distance;
