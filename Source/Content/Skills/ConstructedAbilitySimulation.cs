@@ -143,6 +143,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             else CaptureActors(now);
             double clock = BodyFlightClock(now);
             foreach (RunningCast running in casts) clock = Math.Min(clock, running.LastWorldTime);
+            ShapeMotion? stationaryWorldPath = null;
+            float stationaryWorldStep = 0f;
             while (clock < now)
             {
                 // 世界效果的实际回调可能开始其他施放。先恢复身体采集，再推进它的接触。
@@ -186,17 +188,35 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 {
                     AdvanceAll(clock, 0f, true);
                     terrainNeedsRefresh = false;
+                    stationaryWorldPath = null;
                 }
 
-                PublishBarriers();
-                Predict(clock, step);
-                ContactChoice? hit = FindFirst(clock, step);
-                RefineBodyContact(clock, ref step, ref hit);
-                float advance = step * (hit?.Fraction ?? 1f);
-                if (hit.HasValue && hit.Value.Fraction < 1f)
+                ContactChoice? hit = null;
+                if (terrainOnly && stationaryWorldPath is { } path && stationaryWorldStep == step &&
+                    CanReuseStationaryWorldPath(path))
+                    hit = FindStationaryWorldContact(path, step);
+
+                float advance = 0f;
+                if (!hit.HasValue)
                 {
-                    RestorePrediction();
-                    AdvanceAll(clock + advance, advance);
+                    stationaryWorldPath = null;
+                    PublishBarriers();
+                    Predict(clock, step);
+                    hit = FindFirst(clock, step);
+                    RefineBodyContact(clock, ref step, ref hit);
+                    advance = step * (hit?.Fraction ?? 1f);
+                    if (hit.HasValue && hit.Value.Fraction < 1f)
+                    {
+                        RestorePrediction();
+                        AdvanceAll(clock + advance, advance);
+                    }
+
+                    if (terrainOnly && hit is { Fraction: 0f, Tile: not null, WorldEffect: 0 } contact &&
+                        shapes.Count == 1 && CanReuseStationaryWorldPath(contact.Left))
+                    {
+                        stationaryWorldPath = contact.Left;
+                        stationaryWorldStep = step;
+                    }
                 }
 
                 clock += advance;
@@ -301,6 +321,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 {
                     AdvanceAll(clock, 0f, true);
                     terrainNeedsRefresh = false;
+                    stationaryWorldPath = null;
                 }
 
                 foreach (RunningCast running in active)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
 using Cultiway.Core.SkillLibV3.Effects;
 using Cultiway.Core.SkillLibV3.Visuals;
@@ -150,6 +151,47 @@ public sealed partial class ConstructedAbilityService
     /// <param name="running">当前施放。</param><param name="rule">实际世界操作。</param>
     private static bool UsesOrderedWorldContacts(RunningCast running, CompiledConstructionWorldEffect rule) =>
         running.TerrainOnlyProcess && rule.Contact.Mode == ConstructionContactMode.Once && rule.MaximumTiles >= 1024;
+
+    /// <summary>在同一时点复用静止的普通地面作用面。其他参与者和地表起伏仍走共同预测。</summary>
+    private bool CanReuseStationaryWorldPath(in ShapeMotion shape)
+    {
+        RunningCast running = shape.Running;
+        if (!shape.Continuous || shape.To.Node != 0 || shape.To.Until != 1f ||
+            GroundProvider != null || terrain != null || actors.Count != 0 ||
+            casts.Count != 1 || active.Count != 1 || active[0] != running ||
+            !running.TerrainOnlyProcess || running.Replaced || running.TrackTarget != null ||
+            !running.Cast.IsCurrent(shape.From) || !running.Cast.IsCurrent(shape.To) ||
+            running.Cast.ContactSweepForce(0) > 0f || running.Cast.Plan.HasWorldContactEvents) return false;
+
+        CompiledForm form = running.Cast.Plan.Nodes[0];
+        if (!form.KeepRestPose || form.Growth.x >= 0f || form.Gather != null || form.ReleaseAt >= 0f ||
+            form.Spin.sqrMagnitude != 0f || form.Changes.Length != 0 || form.Fracture != null ||
+            form.Flow != null || form.Recovery != null || form.Residue != null ||
+            form.Conduction != null || form.EventOperations.Length != 0 || form.Resource.Contacts.Length != 1) return false;
+
+        var rules = running.Cast.Impact(0).WorldEffects;
+        if (rules.Count != 1 || !rules[0].TileCentreOnly || rules[0].MaterialVolume != 0 ||
+            !UsesOrderedWorldContacts(running, rules[0])) return false;
+
+        AbilityCapsule from = shape.From, to = shape.To;
+        return from.Prism == null && to.Prism == null &&
+               from.A.Equals(to.A) && from.B.Equals(to.B) && from.Radius == to.Radius &&
+               from.HalfExtents.Equals(to.HalfExtents) &&
+               (!from.SweepPose.HasValue || !to.SweepPose.HasValue ||
+                from.SweepPose.Value.Rotation.Equals(to.SweepPose.Value.Rotation));
+    }
+
+    /// <summary>仍在当前地图查询最早的格子；只复用形状，不复用任何地块的适用结果。</summary>
+    private ContactChoice? FindStationaryWorldContact(in ShapeMotion path, float step)
+    {
+        using var observation = FrameWorkTrace.Measure("combat", "find.world.stationary");
+        ContactChoice? first = null;
+        FindWorldContacts(path, step, contact =>
+        {
+            if (contact.Fraction == 0f) first = contact;
+        });
+        return first;
+    }
 
     /// <summary>真实地块表面薄箱，不把模型高空投影当作地面接触。</summary>
     /// <param name="tile">实际地块。</param><param name="centreOnly">是否只采样地块中心。</param>
