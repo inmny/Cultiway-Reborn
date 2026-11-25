@@ -13,7 +13,7 @@ public sealed partial class OfficialEffects : IPixelFxModule
     private enum Shape
     {
         Shard, Blade, Sword, Palm, Flame, Vapor, Wave, Wall, Shield, Growth, Lightning, Seal, Field, Whale,
-        Colossus, Orbit, Portal, Leaf, Bloom, Beam, Crack, Ring, Spark
+        Colossus, Orbit, Portal, Leaf, Bloom, Beam, Crack, Ring, Spark, PoisonStain, Binding, Frost, Bell
     }
 
     /// <summary>同种运动复用绘制结果，只为实际用到的阶段生成贴片。</summary>
@@ -30,6 +30,7 @@ public sealed partial class OfficialEffects : IPixelFxModule
         }
 
         registry.Add("cultiway:contact", input => new ContactEffect(input, Get(Shape.Shard, 0), Get(Shape.Seal, 0)));
+        RegisterSkillPainters(registry);
     }
 
     /// <summary>按作用形体选像素轮廓。精确编号允许由作者直接登记覆盖。</summary>
@@ -154,7 +155,8 @@ public sealed partial class OfficialEffects : IPixelFxModule
     /// <summary>取得一张不随实例移动而改变的像素图。</summary>
     private PixelImage Get(Shape shape, int phase, string material = null)
     {
-        if (material != "fire" && shape is Shape.Sword or Shape.Blade or Shape.Shard or Shape.Seal or Shape.Wall or Shape.Ring or Shape.Spark)
+        if (material != "fire" && shape is Shape.Sword or Shape.Blade or Shape.Shard or Shape.Seal or Shape.Wall or
+                Shape.Ring or Shape.Spark or Shape.Binding or Shape.Frost or Shape.Bell)
             phase = 0;
         var key = (shape, phase, material);
         if (images.TryGetValue(key, out PixelImage previous)) return previous;
@@ -165,6 +167,12 @@ public sealed partial class OfficialEffects : IPixelFxModule
         var bounds = new PixelRect(0, 0, width, height);
         switch (shape)
         {
+            case Shape.PoisonStain:
+            case Shape.Binding:
+            case Shape.Frost:
+            case Shape.Bell:
+                PaintSkillSilhouette(shape, surface, phase);
+                break;
             case Shape.Sword:
             case Shape.Blade:
                 if (material == "fire")

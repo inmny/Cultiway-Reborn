@@ -53,11 +53,31 @@ object Impact() => impacts.Cast<object>().SingleOrDefault(item => (bool)Field(it
     ((ArtifactAbilityVisualContext)Field(item, "Context")).artifact == bell);
 Vector3? ImpactPoint(object item) => (Vector3?)Field(Field(item, "Context"), "contact_point");
 bool AtImpact(Vector3 point) => meshes.Cast<object>().Any(item =>
-    (string)Field(Field(item, "Model"), "Name") == "spatial_spark" &&
+    (bool)Field(item, "PixelFx") && (bool)Field(item, "Additive") &&
     Vector3.Distance((Vector3)Field(item, "Position"), point) < .005f);
-object Ward() => meshes.Cast<object>().FirstOrDefault(item =>
-    ((string)Field(Field(item, "Model"), "Name")).EndsWith("_ward", StringComparison.Ordinal) &&
+object Ward() => meshes.Cast<object>().SingleOrDefault(item =>
+    (bool)Field(item, "PixelFx") && (bool)Field(item, "Billboard") &&
     (Actor)Field(item, "GroundActor") == defender);
+object WardSurface()
+{
+    object active = impacts.Cast<object>().Single(item => !(bool)Field(item, "Impact") &&
+        ((ArtifactAbilityVisualContext)Field(item, "Context")).artifact == bell);
+    object shape = Field(active, "Shape");
+    Type wardType = service.Assembly.GetType("Cultiway.Content.Artifacts.ArtifactBellWard");
+    float opening = (float)wardType.GetMethod("Opening", F)
+        .Invoke(null, new object[] { World.world.getCurWorldTime() - (double)Field(active, "Started") });
+    float scale = (float)wardType.GetMethod("OpeningScale", F).Invoke(null, new object[] { opening }) *
+        (float)Field(active, "ModelScale");
+    Vector3 center = (Vector3)Field(active, "Center");
+    Bounds bounds = (Bounds)shape.GetType().GetMethod("At", F).Invoke(shape, new object[] { center, scale });
+    object visible = Ward();
+    var size = visible == null ? Vector3.zero : (Vector3)Field(visible, "Scale");
+    Check(visible != null && Vector3.Distance((Vector3)Field(visible, "Position"), bounds.center) < .005f &&
+          Mathf.Abs(size.x - Mathf.Max(bounds.size.x, bounds.size.y)) < .005f &&
+          Mathf.Abs(size.y - bounds.size.z) < .005f,
+        "像素钟罩大小和中心取自实际生效的钟面范围");
+    return shape.GetType().GetMethod("Pose", F).Invoke(shape, new object[] { center, scale, Color.white, false, null });
+}
 float DistanceToWard(Vector3 point, object pose)
 {
     object model = Field(pose, "Model");
@@ -150,7 +170,7 @@ try
         new { before, current = Capacity(), absorbed = before - Capacity() });
     var visual = Impact();
     Vector3? firstPoint = visual == null ? null : ImpactPoint(visual);
-    float firstDistance = firstPoint.HasValue ? DistanceToWard(firstPoint.Value, Ward()) : -1f;
+    float firstDistance = firstPoint.HasValue ? DistanceToWard(firstPoint.Value, WardSurface()) : -1f;
     Check(visual != null && !(bool)Field(visual, "Broken") && firstPoint.HasValue && firstDistance < .005f &&
           firstPoint.Value.x < defender.current_position.x && AtImpact(firstPoint.Value),
         "拦截点与双视角共用钟面重合",
@@ -162,7 +182,7 @@ try
     await Advance(.40f);
     before = Capacity();
     hp = defender.data.health;
-    var fullWard = Ward();
+    var fullWard = WardSurface();
     await Strike("break", 15f, () => BodyHits("break") > 0);
     visual = Impact();
     var second = facts.Single(value => value.AbilityId == "test.bell-absorption.break");

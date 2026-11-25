@@ -77,8 +77,25 @@ Entity rootExecution = default;
 ArtifactSwordArrayExecutionState State() => rootExecution.GetComponent<ArtifactSwordArrayExecutionState>();
 bool Collapsing() => (bool)Field(State(), "collapsing");
 bool DamageOff(IEnumerable<Entity> blades) => blades.All(blade => !blade.GetComponent<ColliderConfig>().Enabled);
-int VisibleCopies(object model) => ((IEnumerable)visuals.GetValue(null)).Cast<object>()
-    .Count(mesh => ReferenceEquals(Field(mesh, "Model"), model) && (bool)Field(mesh, "DrawNative"));
+IEnumerable<object> Visible() => ((IEnumerable)visuals.GetValue(null)).Cast<object>()
+    .Where(mesh => (bool)Field(mesh, "DrawNative"));
+int VisibleCopies(object model) => Visible().Count(mesh => ReferenceEquals(Field(mesh, "Model"), model));
+object BladeDrawing(Entity blade)
+{
+    object[] query = { null };
+    if (!(bool)readSwept.Invoke(blade, query)) return null;
+    var segment = (AbilityCapsule)sweptType.GetMethod("After", F).Invoke(query[0], new object[] { 1f });
+    Vector3 axis = segment.B - segment.A, center = (segment.A + segment.B) * .5f;
+    float width = segment.Radius * 2f;
+    return Visible().FirstOrDefault(mesh =>
+    {
+        if (!(bool)Field(mesh, "PixelFx") || Vector3.Distance(Point(mesh), center) > .005f) return false;
+        Vector3 dimensions = (Vector3)Field(mesh, "Scale");
+        return Mathf.Abs(dimensions.x - (axis.magnitude + width)) < .005f &&
+               Mathf.Abs(dimensions.y - width) < .005f &&
+               Vector3.Dot((Quaternion)Field(mesh, "Rotation") * Vector3.right, axis.normalized) > .999f;
+    });
+}
 float MeanDistance(IEnumerable<Entity> entities, Vector3 to) =>
     entities.Average(blade => Vector3.Distance(Point(Projection(blade)), to));
 
@@ -139,12 +156,14 @@ try
         "原剑位置生成正式数量的剑影，成形前无伤，原件留在随身关系", new { expectedBlades, original = original.ToString() });
     await Advance(State().formation_duration + .22f);
     await Game.NextFrame();
-    object shared = Field(Projection(blades[0]), "Model");
+    object oldModel = Field(Projection(blades[0]), "Model");
+    object[] drawings = blades.Select(BladeDrawing).Where(drawing => drawing != null).ToArray();
+    object shared = drawings.Length == 0 ? null : Field(drawings[0], "Model");
     float ringDistance = MeanDistance(blades, source.GetSimPos());
     Check(State().sortie_sequence == 0 && State().blades.All(blade => blade.phase == ArtifactSwordArrayBladePhase.Arrayed) &&
-        VisibleCopies(shared) == expectedBlades && ringDistance > 2f && Held(),
-        "两视角使用同一批实际成形剑影，范围外目标未引发出剑",
-        new { expectedBlades, rendered = VisibleCopies(shared), ringDistance });
+        drawings.Length == expectedBlades && VisibleCopies(oldModel) == 0 && ringDistance > 2f && Held(),
+        "两视角共用对齐真实刃段的像素剑影，范围外目标未引发出剑",
+        new { expectedBlades, rendered = drawings.Length, old = VisibleCopies(oldModel), ringDistance });
 
     int health = target.data.health;
     Place(target, 65.55f);

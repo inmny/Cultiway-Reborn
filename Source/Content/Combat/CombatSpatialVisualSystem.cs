@@ -4,6 +4,7 @@ using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Systems.Render;
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Utils;
 using Cultiway.Core;
 using Cultiway.Core.Components;
@@ -13,6 +14,7 @@ using Cultiway.Core.Visuals;
 using Cultiway.Utils;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
+using PixelFx.Cultiway;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat;
@@ -65,17 +67,17 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         {
             int detailBudget = 384;
             BattleSpellVisualRuntime.Append(Meshes, ref detailBudget);
-            GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime(), ref detailBudget);
             ArtifactSpatialVisualRuntime.Append(Meshes, ref detailBudget);
             Meshes.AddRange(ArtifactSectManifestationSystem.Veins);
+            PixelFxCombatDraw.ReplaceRange(Meshes, 0);
+            GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime(), ref detailBudget);
             MagicShieldVfx.Append(mages, Meshes);
-            Visuals.PixelFx.PixelFxCombatDraw.ReplaceRange(Meshes, 0);
             TalismanVfxManager.Append(Meshes);
             Meshes.AddRange(Core.Systems.Render.RenderStatusAnimationSystem.Meshes);
             SampleSpriteBodies();
             SampleProjections();
             WeaponControl.WeaponControlFlight.AppendSpatial(Meshes);
-            Visuals.PixelFx.PixelFxPresentation.Append(Meshes);
+            PixelFxPresentation.Append(Meshes);
             GroundWeaponService.Append(Meshes);
             bool worldfall = Compatibility.Worldfall.WorldfallVisualBridge.IsInstalled;
             SampleArtifacts(worldfall);
@@ -100,13 +102,23 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         });
     }
 
+    /// <summary>剑阵直接用实际扫掠两端和宽度画剑影。</summary>
     private void SampleProjections()
     {
+        double now = World.world.getCurWorldTime();
         projections.ForEachEntity((ref ArtifactSpatialProjection projection, Entity entity) =>
         {
-            if (projection.Pose.Model != null && projection.Pose.Tint.a > 0f &&
-                ArtifactSwordArrayExecution.IsActiveBlade(entity))
-                Meshes.Add(projection.Pose);
+            if (projection.Pose.Tint.a <= 0f || !ArtifactSwordArrayExecution.IsActiveBlade(entity) ||
+                !entity.TryGetComponent(out ColliderSweptBody body)) return;
+            var blade = body.After(1f);
+            Vector3 axis = blade.B - blade.A;
+            float length = axis.magnitude;
+            if (length <= .001f) return;
+            float width = blade.Radius * 2f;
+            Color tint = projection.Tint;
+            tint.a = projection.Pose.Tint.a;
+            PixelFxCombatDraw.Pose(OfficialEffects.ArrayBlade, (blade.A + blade.B) * .5f, axis,
+                new Vector3(width, length + width, width), tint, now, Meshes, projection.Pose.GroundAnchor);
         });
     }
 

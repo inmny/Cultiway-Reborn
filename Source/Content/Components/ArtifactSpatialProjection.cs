@@ -1,10 +1,14 @@
 using Cultiway.Core.Visuals;
 using Friflo.Engine.ECS;
+using UnityEngine;
 
 namespace Cultiway.Content.Components;
 
-/// <summary>剑影本轮真实空间姿态，原版和 Worldfall 直接读取。</summary>
+/// <summary>剑影本轮真实姿态与来自原法宝的颜色。</summary>
 public struct ArtifactSpatialProjection : IComponent
 {
+    /// <summary>物理刃面使用的实际位置与透明度。</summary>
     internal SpatialVisualMeshInstance Pose;
+    /// <summary>实际法宝的主体颜色。</summary>
+    internal Color Tint;
 }

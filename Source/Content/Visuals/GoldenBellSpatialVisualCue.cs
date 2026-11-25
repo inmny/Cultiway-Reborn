@@ -1,25 +1,25 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Visuals;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
+using PixelFx.Cultiway;
 using UnityEngine;
 
 namespace Cultiway.Content.Visuals;
 
-/// <summary>金钟的空间表现：真实钟体、受击和收散共用现有法宝视觉生命周期。</summary>
+/// <summary>金钟活动决定像素钟罩的成形、受击和收散。</summary>
 internal sealed class GoldenBellSpatialVisualCue : IArtifactVisualCue
 {
     /// <summary>持续护罩与短时受击分别由既有循环和信号创建。</summary>
     private readonly bool impact;
     /// <summary>仍在显示的持续效果和短暂收尾。</summary>
     private static readonly List<Entry> entries = new();
-    private static readonly ConditionalWeakTable<SpatialVisualMesh, SpatialVisualMesh> shells = new();
     /// <summary>选择持续护罩或一次真实吸收的局部反馈。</summary>
     /// <param name="impact">是否为受击信号。</param>
     internal GoldenBellSpatialVisualCue(bool impact) => this.impact = impact;
@@ -66,9 +66,8 @@ internal sealed class GoldenBellSpatialVisualCue : IArtifactVisualCue
                 continue;
             }
             float fade = closing >= 0f ? 1f - closing / 0.32f : 1f;
-            int first = meshes.Count;
             if (entry.Impact)
-                DrawImpact(entry, age, meshes, ref detailBudget);
+                DrawImpact(entry, age, now, meshes, ref detailBudget);
             else
             {
                 float opening = ArtifactBellWard.Opening(age);
@@ -76,10 +75,8 @@ internal sealed class GoldenBellSpatialVisualCue : IArtifactVisualCue
                 if (closing >= 0f) scale *= 1f - 0.13f * closing / 0.32f;
                 Color color = entry.Tint;
                 color.a = (0.46f + 0.14f * Mathf.Clamp01(entry.Context.intensity)) * fade * Mathf.Max(0.3f, opening);
-                AddBody(entry, meshes, scale, color);
                 Actor actor = entry.Context.controller.GetComponent<ActorBinder>().Actor;
-                for (int n = first; n < meshes.Count; n++)
-                    if (meshes[n].GroundAnchor == (Vector2)entry.Center) meshes[n] = meshes[n].WithBodyAnchor(actor);
+                AddBody(entry, meshes, scale, color, now, actor);
             }
         }
     }
@@ -87,9 +84,9 @@ internal sealed class GoldenBellSpatialVisualCue : IArtifactVisualCue
     /// <summary>绘制方向明确的一次接触；破裂时另加少量有界碎屑。</summary>
     /// <param name="entry">已确认发生吸收的信号。</param>
     /// <param name="age">此次反馈经过的世界时间。</param>
-    /// <param name="meshes">当前模型快照。</param>
+    /// <param name="now">世界时间。</param><param name="meshes">当前像素画面。</param>
     /// <param name="detailBudget">剩余装饰数量。</param>
-    private static void DrawImpact(Entry entry, float age, List<SpatialVisualMeshInstance> meshes, ref int detailBudget)
+    private static void DrawImpact(Entry entry, float age, double now, List<SpatialVisualMeshInstance> meshes, ref int detailBudget)
     {
         float progress = Mathf.Clamp01(age / entry.Duration);
         Color color = Color.Lerp(entry.Tint, Color.white, 0.2f);
@@ -101,57 +98,42 @@ internal sealed class GoldenBellSpatialVisualCue : IArtifactVisualCue
         bool directed = physicalContact.HasValue || hasDirection;
         direction = hasDirection ? direction.normalized : Vector3.forward;
         Vector3 contact = physicalContact ?? (entry.Center + Vector3.forward * entry.Height * 0.6f + direction * entry.Radius);
-        Quaternion rotation = directed ? Quaternion.FromToRotation(Vector3.forward, direction) : Quaternion.identity;
         if (directed)
-            meshes.Add(new SpatialVisualMeshInstance(SpatialVisualGeometry.Ring, contact, rotation,
-                Vector3.one * entry.Height * (0.09f + progress * 0.35f), color, true, true, entry.Center));
+            PixelFxCombatDraw.Pose(OfficialEffects.BellImpact, contact, direction,
+                Vector3.one * entry.Height * (0.18f + progress * 0.7f), color, now, meshes, entry.Center);
         else
         {
             Color quiet = color;
             quiet.a *= 0.3f;
-            AddBody(entry, meshes, 1f + progress * 0.025f, quiet);
+            AddBody(entry, meshes, 1f + progress * 0.025f, quiet, now);
         }
         if (directed && age < 0.12f)
-            meshes.Add(new SpatialVisualMeshInstance(SpatialVisualGeometry.Spark, contact, rotation,
-                Vector3.one * entry.Height * (0.16f + entry.Context.intensity * 0.1f), color, true, true, entry.Center));
+            PixelFxCombatDraw.Pose("cultiway:shape/spark", contact, direction,
+                Vector3.one * entry.Height * (0.16f + entry.Context.intensity * 0.1f), color, now, meshes, entry.Center);
         if (!entry.Broken) return;
         color.a *= 0.65f;
-        AddBody(entry, meshes, 1f + progress * 0.2f, color);
+        AddBody(entry, meshes, 1f + progress * 0.2f, color, now);
         for (int i = 0; i < 8 && detailBudget > 0; i++, detailBudget--)
         {
             float angle = i * Mathf.PI / 4f;
             Vector3 offset = new(Mathf.Cos(angle) * entry.Radius * (1f + progress),
                 Mathf.Sin(angle) * entry.Radius * (1f + progress),
                 entry.Height * (0.4f + 0.35f * Mathf.Sin(i * 2f) + progress * 0.4f - progress * progress));
-            meshes.Add(new SpatialVisualMeshInstance(SpatialVisualGeometry.Spark, entry.Center + offset,
-                Quaternion.Euler(i * 37f, progress * 180f, i * 59f),
-                Vector3.one * entry.Height * 0.07f, color, true, true, entry.Center));
+            PixelFxCombatDraw.Pose("cultiway:shape/spark", entry.Center + offset, direction,
+                Vector3.one * entry.Height * 0.14f, color, now, meshes, entry.Center);
         }
     }
 
-    /// <summary>保留实际钟形和朝向，把其底部对齐护持者脚下。</summary>
-    /// <param name="entry">护罩显示资料。</param>
-    /// <param name="meshes">当前模型快照。</param>
-    /// <param name="scale">出现或收尾的缩放。</param>
-    /// <param name="color">此次显示的透明度。</param>
-    private static void AddBody(Entry entry, List<SpatialVisualMeshInstance> meshes, float scale, Color color)
+    /// <summary>将已确认钟罩的宽度、高度与成形进度交给像素画法。</summary>
+    /// <param name="entry">实际法宝的护持资料。</param><param name="meshes">当前像素画面。</param>
+    /// <param name="scale">本轮实际成形比例。</param><param name="color">当前透明度。</param>
+    /// <param name="now">世界时间。</param><param name="actor">还在护持的实际人物。</param>
+    private static void AddBody(Entry entry, List<SpatialVisualMeshInstance> meshes, float scale, Color color,
+        double now, Actor actor = null)
     {
-        float size = entry.ModelScale * scale;
-        meshes.Add(entry.Shape.Pose(entry.Center, size, color, entry.Impact, entry.Model));
-    }
-
-    /// <summary>原组合钟面的明暗转成金色灵光，两个视角共用原顶点、轮廓和材质分区。</summary>
-    /// <param name="model">原法宝的组合模型。</param>
-    private static SpatialVisualMesh IlluminateShell(SpatialVisualMesh model)
-    {
-        var colors = new Color32[model.Colors.Length];
-        for (int i = 0; i < colors.Length; i++)
-        {
-            Color original = model.Colors[i];
-            colors[i] = Color.Lerp(new Color(.69f, .46f, .18f), new Color(1f, .93f, .63f), original.grayscale);
-        }
-        return new SpatialVisualMesh(model.Name.EndsWith("_ward", System.StringComparison.Ordinal) ? model.Name : model.Name + "_ward",
-            model.Vertices, model.Normals, model.Triangles, colors);
+        Bounds bounds = entry.Shape.At(entry.Center, entry.ModelScale * scale);
+        PixelFxCombatDraw.Pose(OfficialEffects.BellWard, bounds.center, Vector3.right, bounds.size, color, now, meshes,
+            entry.Center, actor);
     }
 
     /// <summary>为实体钟提供短暂微振，显示变化不回写法宝位置。</summary>
@@ -184,8 +166,6 @@ internal sealed class GoldenBellSpatialVisualCue : IArtifactVisualCue
     {
         /// <summary>当前能力与配色。</summary>
         internal ArtifactAbilityVisualContext Context;
-        /// <summary>实际组合钟体，直接保留封闭表面。</summary>
-        internal SpatialVisualMesh Model;
         /// <summary>真实钟面及该次姿态。</summary>
         internal ArtifactBellWard.Shape Shape;
         /// <summary>原模型缩放到护持者体型的比例。</summary>
@@ -235,7 +215,6 @@ internal sealed class GoldenBellSpatialVisualCue : IArtifactVisualCue
         {
             Shape = ArtifactBellWard.TryShape(context.artifact, out var shell)
                 ? shell : ArtifactBellWard.Shape.Create(pose.Model, pose.Rotation);
-            Model = Impact ? Shape.Model : shells.GetValue(Shape.Model, IlluminateShell);
             Actor actor = context.controller.GetComponent<ActorBinder>().Actor;
             UpdateSize(actor);
             Tint = Color.Lerp(new Color(1f, 0.78f, 0.27f), context.theme.primary, 0.3f);
@@ -289,7 +268,6 @@ internal sealed class GoldenBellSpatialVisualCue : IArtifactVisualCue
                 if (ArtifactBellWard.TryShape(context.artifact, out var shell))
                 {
                     Shape = shell;
-                    Model = shells.GetValue(Shape.Model, IlluminateShell);
                     UpdateSize(actor);
                 }
                 Center = SpatialActorPose.Foot(actor);

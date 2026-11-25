@@ -8,7 +8,7 @@ ConstructedAbilityService.SpreadConfirmed += Spread;
 var frames = (IList)typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Systems.Render.RenderStatusAnimationSystem")
     .GetField("Meshes", F).GetValue(null);
 bool Marked(Actor actor) => frames.Cast<object>().Any(item => ReferenceEquals(Field(item, "GroundActor"), actor) &&
-    (string)Field(Field(item, "Model"), "Name") == "poison_stain" && ((Color)Field(item, "Tint")).a > .01f);
+    (bool)Field(item, "PixelFx") && (bool)Field(item, "Billboard") && ((Color)Field(item, "Tint")).a > .01f);
 bool Poisoned(Actor actor) => CombatStatusEffects.HasStatus(actor, StatusEffects.Poison, source);
 int initial = victim.data.health, sideInitial = side.data.health;
 try

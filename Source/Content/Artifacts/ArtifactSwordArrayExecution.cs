@@ -52,6 +52,7 @@ internal static class ArtifactSwordArrayExecution
         ArtifactSwordArrayBladeState[] blades = new ArtifactSwordArrayBladeState[count];
         var pose = ArtifactAppearanceRenderer.Project(in geometry, origin, Vector2.down, 0f, bladeSize, 0f);
         var body = geometry.Contact(pose);
+        Color tint = ArtifactAbilityVisuals.ResolveTheme(artifact, ArtifactAbilities.SplittingSwordArray.visual).primary;
 
         for (int i = 0; i < count; i++)
         {
@@ -59,7 +60,7 @@ internal static class ArtifactSwordArrayExecution
             bladeEntity.GetComponent<SkillContext>() = bladeContext;
             bladeEntity.GetComponent<Position>().value = origin;
             bladeEntity.GetComponent<ColliderSphere>().Radius = geometry.Radius * pose.Scale.y;
-            bladeEntity.AddComponent(new ArtifactSpatialProjection { Pose = pose });
+            bladeEntity.AddComponent(new ArtifactSpatialProjection { Pose = pose, Tint = tint });
             bladeEntity.AddComponent(body);
             if (!SkillExecutionLifecycle.TryBindSpawnedBody(execution, bladeEntity, "blade"))
             {

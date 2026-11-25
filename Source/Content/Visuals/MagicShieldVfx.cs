@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Visuals;
 using Friflo.Engine.ECS;
+using PixelFx.Cultiway;
 using UnityEngine;
 
 namespace Cultiway.Content.Visuals;
@@ -23,10 +25,10 @@ internal static class MagicShieldVfx
             Vector3 foot = SpatialActorPose.Foot(actor);
             float height = SpatialActorPose.Height(actor);
             if (!SpatialVisualEffects.IsRelevant(foot, height)) return;
-            Color color = new(.4f, .65f, 1f, .11f);
-            SpatialVisualDraw.Mesh(output, SpatialVisualGeometry.Arc, foot + Vector3.forward * height * .5f,
-                Quaternion.Euler(70f, 0f, now * 13f), Vector3.one * height * .55f, color, true, foot);
-            output[output.Count - 1] = output[output.Count - 1].WithBodyAnchor(actor);
+            float diameter = height * 1.1f;
+            PixelFxCombatDraw.Pose(OfficialEffects.StatusGuard, foot, Vector3.zero,
+                new Vector3(diameter, diameter, height), new Color32(102, 166, 255, 42), now,
+                output, actor.current_position, actor);
         });
     }
 
