@@ -31,7 +31,7 @@ public class BehCraftTalisman : BehaviourActionActor
 
         foreach (var skill in actor.all_skills)
         {
-            if (!skill.IsNull && skill.HasComponent<SkillContainer>()) return true;
+            if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) && !container.Asset.Suspended) return true;
         }
         return false;
     }
@@ -54,7 +54,7 @@ public class BehCraftTalisman : BehaviourActionActor
         using var candidates = new ListPool<Entity>();
         foreach (var skill in ae.all_skills)
         {
-            if (!skill.IsNull && skill.HasComponent<SkillContainer>()) candidates.Add(skill);
+            if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) && !container.Asset.Suspended) candidates.Add(skill);
         }
         if (!candidates.Any()) return BehResult.Stop;
         var skill_v3 = candidates.GetRandom();

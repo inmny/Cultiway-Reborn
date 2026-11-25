@@ -412,7 +412,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
     private void BuildEntityPage()
     {
         foreach (var entity in ModClass.I.SkillV3.SkillLib.list
-                     .Where(item => item.CanBeLearned && item.EditorSelectable &&
+                     .Where(item => item.AvailableInCatalog &&
                                      WanfaPavilionService.Instance.ActivePolicy.IsEntityAvailable(item.id))
                      .OrderBy(item => item.EditorSortOrder))
         {

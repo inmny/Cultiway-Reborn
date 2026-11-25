@@ -21,7 +21,7 @@ public sealed partial class ConstructedAbilityService : IConstructionEditingAcce
     {
         IEnumerable<string> ids = actor == null ? definitions.Keys :
             actor.E.TryGetComponent(out ConstructedKnowledge known) ? known.Ids : Array.Empty<string>();
-        return ids.Where(definitions.ContainsKey).Select(id => new ConstructionEntry(id, definitions[id].Name,
+        return ids.Where(IsAvailable).Select(id => new ConstructionEntry(id, definitions[id].Name,
             definitions[id].Revision, PlanFor(id).FormCount, definitions[id].ExternalCreator ? 0 : definitions[id].Creator)).ToArray();
     }
 
@@ -79,7 +79,8 @@ public sealed partial class ConstructedAbilityService : IConstructionEditingAcce
     {
         if (actor?.Base?.data == null || !actor.Base.isAlive() || !actor.Base.hasHealth())
             throw new InvalidOperationException("学习者已经失效，请重新选择人物");
-        if (edit == null || !definitions.TryGetValue(edit.SourceId, out AbilityDefinition original) || !edit.Matches(original))
+        if (edit == null || !IsAvailable(edit.SourceId) || !definitions.TryGetValue(edit.SourceId, out AbilityDefinition original) ||
+            !edit.Matches(original))
             throw new InvalidOperationException("原法术已经改变，请重新打开当前修订");
         string sourceId = edit.SourceId; AbilityDefinition draft = edit.Draft;
         if (draft == null || string.IsNullOrWhiteSpace(draft.Name) || draft.Name.Length > 128)

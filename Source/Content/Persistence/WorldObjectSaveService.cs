@@ -201,7 +201,7 @@ internal static partial class WorldObjectSaveService
         Loaded[id] = actor.E;
         RestoreKnowledge(actor, record.Knowledge);
         foreach (string skill in record.LearnedSkills ?? new List<string>())
-            Attempt(id, () => actor.LearnSkillV3(Resolve(skill)));
+            Attempt(id, () => SkillOwnershipService.Restore(actor, Resolve(skill)));
         // 状态先恢复数值，接回人物后才参与原版首次属性计算。
         Parts.Restore(actor.E, record.Parts, Report, id, section => EarlyParts.Contains(section.Id), false);
         actor.MarkCultiwayStatsDirty();

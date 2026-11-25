@@ -423,7 +423,7 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
     private void RefreshEntityIds()
     {
         _entityIds = ModClass.I.SkillV3.SkillLib.list
-            .Where(item => item.CanBeLearned && item.EditorSelectable)
+            .Where(item => item.AvailableInCatalog)
             .OrderBy(item => item.EditorSortOrder)
             .Select(item => item.id)
             .ToArray();

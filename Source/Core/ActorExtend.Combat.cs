@@ -297,7 +297,7 @@ public partial class ActorExtend
     {
         if (!GeneralSettings.EnableSkillSystems) return false;
         if (Base.stats.hasTag(ActorControlTags.Silenced)) return false;
-        if (skill.IsNull || !skill.HasComponent<SkillContainer>()) return false;
+        if (skill.IsNull || !skill.TryGetComponent(out SkillContainer container) || container.Asset.Suspended) return false;
         if (target != null && target.isRekt()) return false;
 
         return SkillCastCost.GetAffordableStepLimit(this, skill, fundingSource) > 0;

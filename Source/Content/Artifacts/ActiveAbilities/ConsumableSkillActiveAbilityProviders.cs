@@ -29,7 +29,8 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
 
         foreach (Entity item in caster.GetItems())
         {
-            if (IsAvailable(item) && TryResolvePayload(item, out _)) output.Add(new ActiveAbilityHandle(Id, item));
+            if (IsAvailable(item) && TryEnabledPayload(item, out _))
+                output.Add(new ActiveAbilityHandle(Id, item));
         }
     }
 
@@ -236,9 +237,13 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
         payload = default;
         if (!GeneralSettings.EnableSkillSystems || !CanUseCarrier(caster) || !IsAvailable(handle.Source) ||
             !ContainsItem(caster, handle.Source)) return false;
-        return TryResolvePayload(handle.Source, out payload) &&
-               !payload.Skill.IsNull && payload.Skill.HasComponent<SkillContainer>();
+        return TryEnabledPayload(handle.Source, out payload);
     }
+
+    /// <summary>只有当前可用的封存法术可以进入候选或正式释放。</summary>
+    private bool TryEnabledPayload(Entity item, out SkillPayload payload) =>
+        TryResolvePayload(item, out payload) && !payload.Skill.IsNull &&
+        payload.Skill.TryGetComponent(out SkillContainer skill) && !skill.Asset.Suspended;
 
     /// <summary>已占用、已支付或正在回收的纸张不会再出现在施法候选中。</summary>
     private static bool IsAvailable(Entity item) => !item.IsNull &&

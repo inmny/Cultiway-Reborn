@@ -20,10 +20,19 @@ public enum SkillOwnershipResult
 public static class SkillOwnershipService
 {
     public static SkillOwnershipResult Learn(ActorExtend owner, Entity container, bool clone = false)
+        => Learn(owner, container, clone, false);
+
+    /// <summary>原档允许恢复暂时停用的已学关系。</summary>
+    internal static SkillOwnershipResult Restore(ActorExtend owner, Entity container) =>
+        Learn(owner, container, false, true);
+
+    /// <summary>新授予检查是否暂停，恢复保持原来的知识记录。</summary>
+    private static SkillOwnershipResult Learn(ActorExtend owner, Entity container, bool clone, bool restoring)
     {
         if (!GeneralSettings.EnableSkillSystems) return SkillOwnershipResult.Disabled;
-        if (container.IsNull || !container.HasComponent<SkillContainer>() ||
+        if (container.IsNull || !container.TryGetComponent(out SkillContainer skill) ||
             container.HasComponent<SourceGrantedSkill>()) return SkillOwnershipResult.Invalid;
+        if (!restoring && skill.Asset.Suspended) return SkillOwnershipResult.Disabled;
 
         if (clone)
         {
@@ -60,8 +69,9 @@ public static class SkillOwnershipService
     {
         if (!GeneralSettings.EnableSkillSystems) return SkillOwnershipResult.Disabled;
         if (!owner.OwnsLearnedSkill(oldContainer)) return SkillOwnershipResult.NotOwned;
-        if (newContainer.IsNull || !newContainer.HasComponent<SkillContainer>() ||
+        if (newContainer.IsNull || !newContainer.TryGetComponent(out SkillContainer skill) ||
             newContainer.HasComponent<SourceGrantedSkill>()) return SkillOwnershipResult.Invalid;
+        if (skill.Asset.Suspended) return SkillOwnershipResult.Disabled;
 
         var signature = SkillContainerSignature.Build(newContainer);
         foreach (var owned in owner.GetLearnedSkillsInOrder())

@@ -15,6 +15,12 @@ public sealed partial class ConstructedAbilityService
     /// <param name="id">稳定能力编号。</param>
     public static bool Contains(string id) => id != null && definitions.ContainsKey(id);
 
+    /// <summary>旧官方构造只保留其存档资料，其余已登记招式可继续使用。</summary>
+    private static bool IsAvailable(string id) => Contains(id) &&
+        !id.StartsWith("Cultiway.SharedShape.", StringComparison.Ordinal) &&
+        !id.StartsWith("Cultiway.WorldUtility.", StringComparison.Ordinal) &&
+        id is not (GroundScaleConstruction.CityId or GroundScaleConstruction.WorldId);
+
     /// <summary>只读当前掌握，不创建或复制另一份定义。</summary>
     /// <param name="actor">实际生灵。</param>
     /// <param name="id">确定版本编号。</param>
@@ -33,7 +39,7 @@ public sealed partial class ConstructedAbilityService
     /// <summary>阅读前检查实际目录与掌握容量。</summary>
     /// <param name="actor">实际读者。</param>
     /// <param name="id">书中记录的能力。</param>
-    public static bool CanLearn(ActorExtend actor, string id) => Contains(id) && actor != null &&
+    public static bool CanLearn(ActorExtend actor, string id) => IsAvailable(id) && actor != null &&
                                                                  (!actor.E.TryGetComponent(
                                                                       out ConstructedKnowledge known) ||
                                                                   known.Ids.Contains(id) || known.Ids.Length < 128);
@@ -47,7 +53,7 @@ public sealed partial class ConstructedAbilityService
     /// <param name="id">已经掌握的能力。</param>
     public static Book WriteBook(Actor actor, string id)
     {
-        if (actor == null || actor.isRekt() || !Contains(id) || !Knows(actor.GetExtend(), id)) return null;
+        if (actor == null || actor.isRekt() || !IsAvailable(id) || !Knows(actor.GetExtend(), id)) return null;
         Book book = World.world.books.NewBook(actor, BookTypes.Skillbook);
         if (book == null) return null;
         book.GetExtend().E.AddComponent(new ConstructionBook { AbilityId = id });
@@ -83,7 +89,7 @@ public sealed partial class ConstructedAbilityService
         if (actor == null || actor.isRekt() || !actor.hasCity() || !actor.hasLanguage() ||
             !actor.GetExtend().E.TryGetComponent(out ConstructedKnowledge known)) return false;
         Sect sect = actor.GetExtend().sect;
-        string[] candidates = known.Ids.Where(Contains).ToArray();
+        string[] candidates = known.Ids.Where(IsAvailable).ToArray();
         if (SectScripturePolicy.CanContribute(actor, sect))
         {
             string[] missing = candidates.Where(value => CanStore(sect, value)).ToArray();

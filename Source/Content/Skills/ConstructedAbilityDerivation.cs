@@ -20,7 +20,7 @@ public sealed partial class ConstructedAbilityService
     private static AbilityDefinition CaptureCreationSource(ActorExtend actor, int seed, string sourceId)
     {
         string[] known = actor.E.TryGetComponent(out ConstructedKnowledge knowledge)
-            ? knowledge.Ids
+            ? knowledge.Ids.Where(IsAvailable).ToArray()
             : Array.Empty<string>();
         var random = new Random(unchecked(seed ^ 0x527c9a31));
         if (sourceId == null)

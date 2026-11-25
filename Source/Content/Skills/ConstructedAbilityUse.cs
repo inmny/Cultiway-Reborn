@@ -28,7 +28,7 @@ public sealed partial class ConstructedAbilityService
     {
         context = default;
         plan = null;
-        if (handle.ProviderId != ProviderId || !definitions.ContainsKey(handle.EntryId)) return false;
+        if (handle.ProviderId != ProviderId || !IsAvailable(handle.EntryId)) return false;
         plan = PlanFor(handle.EntryId);
         if (Knows(caster, handle.EntryId) && (plan.Binding?.Anchor == AbilityAnchor.Carrier
                 ? ConstructedArtifactCarrier.Equipped(caster).Contains(handle.Source) : handle.Source == caster.E))

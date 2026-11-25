@@ -83,6 +83,7 @@ public partial class SkillEntities : ExtendLibrary<SkillEntityAsset, SkillEntiti
         asset.EditorDescriptionKey = $"{asset.id}.Description";
         asset.EditorSortOrder = nextEditorSortOrder++;
         asset.EditorSelectable = true;
+        asset.Suspended = true;
         return asset;
     }
 

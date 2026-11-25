@@ -213,9 +213,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     {
         foreach (AbilityDefinition body in BodyActionCatalog.All) Register(body);
         MartialWorkConstruction.Register();
-        GroundScaleConstruction.Register();
-        WorldUtilityConstructions.Register();
-        SharedShapeConstructions.Register();
     }
 
     /// <summary>创建、编辑预览和正式登记使用同一资料及来源规则，不在界面另推支付限制。</summary>
@@ -239,7 +236,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <param name="id">稳定构造编号。</param>
     public static void Learn(ActorExtend actor, string id)
     {
-        if (!definitions.ContainsKey(id)) throw new ArgumentException("尚未登记构造：" + id, nameof(id));
+        if (!IsAvailable(id)) throw new ArgumentException("构造未开放：" + id, nameof(id));
         string[] old = actor.E.TryGetComponent(out ConstructedKnowledge known) ? known.Ids : Array.Empty<string>();
         if (old.Contains(id)) return;
         if (old.Length >= 128) throw new InvalidOperationException("此人的构造掌握已达128项");
@@ -258,7 +255,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         caster.E.TryGetComponent(out ConstructedKnowledge known);
         if (known.Ids != null)
             foreach (string id in known.Ids)
-                if (definitions.ContainsKey(id))
+                if (IsAvailable(id))
                 {
                     if (PlanFor(id).Binding?.Anchor == AbilityAnchor.Carrier)
                         foreach (Entity artifact in ConstructedArtifactCarrier.Equipped(caster))
@@ -269,7 +266,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         if (!ArtifactCastingLink.TryResolve(caster, out ArtifactCastingLink link) ||
             !link.Owner.E.TryGetComponent(out ConstructedKnowledge borrowed)) return;
         foreach (string id in borrowed.Ids)
-            if (known.Ids?.Contains(id) != true && definitions.ContainsKey(id) && AllowsArtifactCasting(PlanFor(id)))
+            if (known.Ids?.Contains(id) != true && IsAvailable(id) && AllowsArtifactCasting(PlanFor(id)))
                 output.Add(new ActiveAbilityHandle(ProviderId, link.Owner.E, id));
     }
 

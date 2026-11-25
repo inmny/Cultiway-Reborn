@@ -56,6 +56,10 @@ public class SkillEntityAsset : Asset
     public string EditorDescriptionKey;
     public int EditorSortOrder;
     public bool EditorSelectable;
+    /// <summary>旧官方法术暂时退出对局，完整模板仍可用于读回存档。</summary>
+    public bool Suspended { get; internal set; }
+    /// <summary>能作为新法术的可选入口。</summary>
+    public bool AvailableInCatalog => CanBeLearned && EditorSelectable && !Suspended;
     /// <summary>技能列表、编辑器与主动能力入口使用的独立图标。</summary>
     public Sprite Icon { get; private set; }
     /// <summary>技能在世界中结算时使用的结构化视觉配置。</summary>

@@ -160,6 +160,7 @@ public class Manager
         SkillCasterContext? frozen_context = null)
     {
         if (caster == null || plan == null || plan.Steps.Count == 0) return false;
+        if (!skill_container.TryGetComponent(out SkillContainer container) || container.Asset.Suspended) return false;
         options = SkillCastSequenceOptions.Copy(options);
         SkillCasterContext resolvedContext = frozen_context ?? SkillCasterContextService.Resolve(caster);
         if (carrier != null)
@@ -402,6 +403,7 @@ public class Manager
     internal bool EmitSkill(SkillEmission request)
     {
         if (request.RuntimeData.WorldScope != null && !request.RuntimeData.WorldScope.IsValid()) return false;
+        if (!request.SkillContainer.TryGetComponent(out SkillContainer container) || container.Asset.Suspended) return false;
         return ConstructionEmission?.Invoke(request) == SkillEmissionResult.Accepted;
     }
 

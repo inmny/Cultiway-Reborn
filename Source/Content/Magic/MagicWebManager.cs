@@ -98,8 +98,9 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     public event Action Changed;
 
     public Entity MagicWebEntity => _magicWebEntity;
-    public int Count => _entriesByEntityId.Count;
-    public int DefaultCount => _entriesByEntityId.Values.Count(entry => entry.IsDefault);
+    public int Count => _entriesByEntityId.Values.Count(entry => TryGetEntry(entry.Container, out _));
+    public int DefaultCount => _entriesByEntityId.Values.Count(entry =>
+        entry.IsDefault && TryGetEntry(entry.Container, out _));
 
     /// <summary>保存公开法术的归属与历史，查询索引不进入存档。</summary>
     /// <param name="reference">把对象转换为存档编号的方法。</param>
@@ -157,6 +158,8 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     public MagicWebPublishResult TryPublish(Entity container, ActorExtend publisher = null)
     {
         if (!EnsureReady()) return new MagicWebPublishResult(MagicWebPublishStatus.Unavailable);
+        if (!container.IsNull && container.TryGetComponent(out SkillContainer skill) && skill.Asset.Suspended)
+            return new MagicWebPublishResult(MagicWebPublishStatus.Invalid);
         var result = Register(container, false, publisher);
         if (result.Success) Changed?.Invoke();
         return result;
@@ -173,7 +176,9 @@ public sealed class MagicWebManager : ICanInit, ICanReload
             return false;
         }
 
-        return _containersBySignature.TryGetValue(signature, out container);
+        if (_containersBySignature.TryGetValue(signature, out container) && TryGetEntry(container, out _)) return true;
+        container = default;
+        return false;
     }
 
     /// <summary>
@@ -379,7 +384,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
         var added = 0;
         foreach (var asset in ModClass.I.SkillV3.SkillLib.list)
         {
-            if (!asset.CanBeLearned || !asset.EditorSelectable || asset.Animations.Count == 0) continue;
+            if (!asset.AvailableInCatalog || asset.Animations.Count == 0) continue;
 
             for (var animationIndex = 0; animationIndex < asset.Animations.Count; animationIndex++)
             {
@@ -518,7 +523,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     private bool TryGetEntry(Entity container, out Entry entry)
     {
         if (!container.IsNull && _entriesByEntityId.TryGetValue(container.Id, out entry) &&
-            entry.Container == container)
+            entry.Container == container && container.TryGetComponent(out SkillContainer skill) && !skill.Asset.Suspended)
         {
             return true;
         }

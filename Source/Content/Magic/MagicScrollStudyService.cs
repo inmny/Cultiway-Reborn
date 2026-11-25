@@ -5,6 +5,7 @@ using Cultiway.Content.Const;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.SkillLibV3.Components;
 using Cultiway.Core.SkillLibV3.Utils;
 using Friflo.Engine.ECS;
 using UnityEngine;
@@ -189,6 +190,8 @@ public static class MagicScrollStudyService
             scroll.Tags.HasAny(Tags.Get<TagPendingConsumable, TagConsumed, TagRecycle>())) return false;
 
         var skillContainer = scroll.GetComponent<MagicScroll>().SkillContainer;
+        if (skillContainer.IsNull || !skillContainer.TryGetComponent(out SkillContainer spell) || spell.Asset.Suspended)
+            return false;
         if (!SkillCastResourceResolver.UsesResource(skillContainer, SkillCastResources.Mana)) return false;
         if (!MagicAutonomyRules.IsAutonomousStudyCandidate(skillContainer)) return false;
         var profile = refreshItemLevel
