@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三招像素斗法 · 原版实录</title>
+<style>
+:root { color-scheme: dark; --paper: #e8e5d7; --muted: #bbc5b8; --line: #46544a; --base: #19231f; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--base); color: var(--paper); font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 1220px; margin: auto; padding: clamp(16px, 4vw, 48px); }
+h1 { margin: 0 0 7px; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.06em; }
+h2 { margin: 0; font-size: clamp(22px, 3vw, 31px); font-weight: 650; }
+p { margin: 0; color: var(--muted); }
+nav { margin: 22px 0 6px; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+a { color: #ebcd99; text-underline-offset: 4px; }
+section { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+section header { margin-bottom: 12px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 11px; }
+figure { margin: 0; }
+figcaption { color: var(--muted); font-size: .875em; margin-bottom: 5px; }
+canvas, video, .empty { display: block; width: 100%; aspect-ratio: 224 / 128; background: #0b1310; }
+canvas { image-rendering: pixelated; }
+video { object-fit: cover; }
+.empty { display: grid; place-items: center; }
+footer { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; color: var(--muted); font-size: .875em; }
+@media (max-width: 650px) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>三招像素斗法</h1>
+  <p>稻地原稿与 WorldBox 原版实录</p>
+  <nav aria-label="招式"><a href="#palm">寸掌葬岳</a><a href="#sword">剑冢开天</a><a href="#thunder">雷神凿世</a></nav>
+  {{CARDS}}
+</main>
+<script src="reference/assets.js"></script>
+<script src="reference/draw.js"></script>
+<script src="reference/spells.js"></script>
+<script>
+const panels = [...document.querySelectorAll("canvas[data-art]")].map(canvas => ({
+    canvas,
+    art: Spells.spells.find(art => art.id === canvas.dataset.art),
+    video: canvas.closest("section").querySelector("video"),
+}));
+function paint(now) {
+    for (const panel of panels) {
+        const elapsed = panel.video?.currentTime ?? now / 1000 % (4.2 + panel.art.stop);
+        const hit = Spells.hit;
+        const time = elapsed < hit ? elapsed : Math.max(hit, elapsed - panel.art.stop);
+        Spells.paint(panel.canvas, panel.art, Math.min(4.2, time));
+    }
+    requestAnimationFrame(paint);
+}
+Drawing.load().then(() => requestAnimationFrame(paint));
+</script>
+</body>
+</html>

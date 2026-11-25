@@ -15,6 +15,8 @@
 
 ## PixelFX 原版实录
 
+网页原稿的寸掌葬岳、剑冢开天和雷神凿世已接到原版稻地演示。用 `python3 Scripts/SpellDemos/record_rice_field_arts.py` 录制，打开 `artifacts/pixelfx/三招原版复刻/index.html` 并排对照。可按招重录，入口及判定见[三招网页原稿的实机复刻](../../Doc/PixelFX%20重构/三招网页原稿的实机复刻.md)。
+
 打开 `artifacts/pixelfx/index.html`，短片会静音循环。用右侧目录搜索或切换招式，同一招有多段原版媒体时，可在播放器下方切换。实机记录和报告可按需展开。全量原式可以通过独立游戏运行，结果沿用固定目录。
 
 ```sh

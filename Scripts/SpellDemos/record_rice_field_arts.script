@@ -1,0 +1,227 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.RiceField;
+using Cultiway.Content.Visuals.PixelFx;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string selection = "__CASE__";
+const string fixture = "__FIXTURE__";
+const string output = "__OUTPUT__";
+
+Directory.CreateDirectory(output);
+var reports = new List<object>();
+var canvases = new Dictionary<Canvas, bool>();
+bool formerHidden = Config.ui_main_hidden;
+RiceArtCast active = null;
+Actor source = null, target = null;
+string activeFolder = null;
+Vector2 cameraPoint = new Vector2(68.5f, 78.5f);
+
+Vector2 Feet(float x, float y) => new Vector2(55f + (x - 4f) / 8f, 86f - (y - 4f) / 8f);
+WorldTile Cell(Vector2 p) => World.world.GetTileSimple(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
+void Place(Actor actor, Vector2 p)
+{
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = p;
+    actor.setCurrentTile(Cell(p));
+    actor.updatePos();
+}
+
+void Frame()
+{
+    var camera = World.world.camera;
+    camera.transform.position = new Vector3(cameraPoint.x, cameraPoint.y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(9f);
+    camera.orthographicSize = 9f;
+    World.world.setZoomOrthographic(9f);
+}
+
+async System.Threading.Tasks.Task LoadField()
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int i = 0; i < 8; i++) await Game.NextFrame();
+    Config.paused = true;
+    World.world.console.Hide();
+}
+
+void Write(string path, object value) => File.WriteAllText(path, JsonConvert.SerializeObject(value, Formatting.Indented));
+
+try
+{
+    await LoadField();
+    foreach (Building building in World.world.buildings.getSimpleList().ToArray())
+    {
+        WorldTile tile = building.current_tile;
+        if (tile == null) continue;
+        float x = (tile.x - 55) * 8 + 4, y = (86 - tile.y) * 8 + 6;
+        // 高稻穗会从脚下向画面上方伸出，给锤面与剑尖留出同一块实际空地。
+        if (x >= 36 && x <= 202 && y >= 46 && y <= 128)
+            building.removeBuildingFinal();
+    }
+
+    var stats = new BaseStats();
+    stats.addTag("frozen_ai");
+    var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.RiceArts.Fixture") ??
+        Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.RiceArts.Fixture").SetStats(stats).SetDuration(10000).Build();
+    void Still(Actor actor)
+    {
+        CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+        actor.setStatsDirty();
+        actor.updateStats();
+        actor.cancelAllBeh();
+        actor.clearAttackTarget();
+        actor.attack_timer = 999f;
+    }
+
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray())
+    {
+        Still(actor);
+        Place(actor, new Vector2(12, 12));
+    }
+
+    source = World.world.units.createNewUnit("human", Cell(Feet(82, 85)), pAdultAge: true);
+    target = World.world.units.createNewUnit(Actors.Gui.id, Cell(Feet(110, 85)), pAdultAge: true);
+    if (source == null || target == null) throw new InvalidOperationException("稻地人物未创建");
+    target.addTrait("super_health");
+    Still(source);
+    Still(target);
+    void MatchReferenceScale(Actor actor, string role)
+    {
+        float scale = actor.actor_scale * 3.7f;
+        string id = "Cultiway.RiceArts.Size." + role;
+        var scaleStats = new BaseStats();
+        scaleStats["scale"] = scale - actor.stats["scale"];
+        var sample = Cultiway.ModClass.L.StatusEffectLibrary.get(id) ??
+            Cultiway.Core.Libraries.StatusEffectAsset.StartBuild(id).SetStats(scaleStats).SetDuration(10000).Build();
+        CombatStatusEffects.ApplyStatus(actor, sample, 10000, actor);
+        actor.setStatsDirty();
+        actor.updateStats();
+        actor.finishScale();
+    }
+
+    MatchReferenceScale(source, "source");
+    MatchReferenceScale(target, "target");
+    source.addAggro(target);
+    target.addAggro(source);
+
+    foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        canvases[canvas] = canvas.enabled;
+        canvas.enabled = false;
+    }
+    foreach (LoadingScreen screen in Resources.FindObjectsOfTypeAll<LoadingScreen>())
+        screen.gameObject.SetActive(false);
+    Config.ui_main_hidden = true;
+    Config.setWorldSpeed("x1", false);
+    for (int i = 0; i < 5; i++)
+    {
+        Frame();
+        await Game.NextFrame();
+    }
+
+    var cases = new[] {
+        (key: "palm", name: "寸掌葬岳", source: Feet(82,85), target: Feet(110,85)),
+        (key: "sword", name: "剑冢开天", source: Feet(52,88), target: Feet(149,86)),
+        (key: "thunder", name: "雷神凿世", source: Feet(47,89), target: Feet(174,86))
+    };
+    foreach (var row in cases)
+    foreach (bool misses in new[] { false, true })
+    {
+        string key = row.key + (misses ? "-miss" : "");
+        if (selection != "all" && selection != key && selection != row.key + "-both") continue;
+        activeFolder = Path.Combine(output, key);
+        Directory.CreateDirectory(activeFolder);
+        try
+        {
+            Config.paused = true;
+            Vector2 intended = row.target + (misses ? new Vector2(0, 2.3f) : Vector2.zero);
+            Place(source, row.source);
+            Place(target, intended);
+            source.lookTowardsPosition(intended);
+            target.lookTowardsPosition(row.source);
+            target.setHealth(Mathf.CeilToInt(target.stats["health"]));
+            source.addAggro(target);
+            target.addAggro(source);
+            Frame();
+            await Game.NextFrame();
+            float health = target.getHealth();
+            double begin = World.world.getCurWorldTime();
+            string export = PixelFxExport.Begin(row.name + (misses ? " · 范围外" : ""), 60f, 36, activeFolder,
+                new { key, expectedMiss = misses, stage = "原版稻地", layout = "网页相同地块" });
+            active = RiceArtCast.StartCast(row.key, source, true);
+            if (active == null) throw new InvalidOperationException("实机施放未受理");
+            Config.paused = false;
+            float deadline = Time.realtimeSinceStartup + 42f;
+            while (World.world.getCurWorldTime() < begin + 4.6 && Time.realtimeSinceStartup < deadline)
+            {
+                Frame();
+                await Game.NextFrame();
+            }
+            Config.paused = true;
+            PixelFxExport.End();
+            await Game.WaitUntil(() => !PixelFxExport.Recording, 1800);
+            var facts = active.Facts.ToArray();
+            var hits = facts.Where(f => f.Target == target.id).ToArray();
+            float moved = target.current_position.x - intended.x;
+            bool timing = row.key != "thunder" || misses ||
+                hits.Any() && hits[0].Time - facts.Single(f => f.Phase == "锤面凿地").Time > .19f;
+            bool expected = misses
+                ? hits.Length == 0 && Mathf.Abs(target.getHealth() - health) < 1f && Mathf.Abs(moved) < .15f
+                : hits.Length == 1 && hits[0].HealthLost > 0 && target.getHealth() < health && moved > .8f;
+            bool finished = active.Finished;
+            string video = Path.Combine(export, "battle.mp4");
+            var recorded = JObject.Parse(File.ReadAllText(Path.Combine(export, "record.json")));
+            double[] frameTimes = recorded["frameTimes"].Values<double>().ToArray();
+            bool coverage = frameTimes.Length >= 30 && frameTimes[0] <= begin + .1 &&
+                frameTimes[^1] >= begin + 4.25 &&
+                facts.All(f => f.WorldTime >= frameTimes[0] && f.WorldTime <= frameTimes[^1]);
+            bool passed = expected && timing && finished && coverage && File.Exists(video);
+            var result = new { key, passed, finished, expected, timing, coverage, frames = frameTimes.Length, export, video,
+                before = health, after = target.getHealth(), moved, error = PixelFxExport.LastError,
+                source = source.asset.id, target = target.asset.id,
+                sourceScale = source.actor_scale, targetScale = target.actor_scale, begin,
+                events = facts.Select(f => new { f.Phase, f.Time, f.WorldTime, f.Target,
+                    point = new[] { f.Point.x, f.Point.y }, f.HealthLost, f.ShieldAbsorbed }).ToArray() };
+            Write(Path.Combine(activeFolder, "check.json"), result);
+            reports.Add(result);
+            Log.Info(key + " " + (passed ? "通过" : "未通过") + " " + export);
+        }
+        catch (Exception error)
+        {
+            var result = new { key, passed = false, error = error.ToString() };
+            Write(Path.Combine(activeFolder, "check.json"), result);
+            reports.Add(result);
+            Log.Info(key + " " + error.Message);
+        }
+        finally
+        {
+            Config.paused = true;
+            if (active != null) active.Cancel();
+            active = null;
+            if (PixelFxExport.Recording) PixelFxExport.End();
+        }
+    }
+}
+finally
+{
+    Config.paused = true;
+    if (active != null) active.Cancel();
+    await LoadField();
+    Config.ui_main_hidden = formerHidden;
+    foreach (var entry in canvases)
+        if (entry.Key != null) entry.Key.enabled = entry.Value;
+    Write(Path.Combine(output, "checks.json"), reports);
+}
+
+return new { output, cases = reports.Count, sceneRestored = true };
