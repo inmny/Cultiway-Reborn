@@ -5,6 +5,7 @@ import {part,write,structure,motion,formation,forming,skin,dissolve} from './for
 import {wallPart,column} from './forms_solid_walls.mjs';
 import {waterCurve,thickSheet,curveInfluences} from './form_curve.mjs';
 import {woodSprig} from './forms_wood_detail.mjs';
+import {sizedShard} from './forms_shared_shapes.mjs';
 
 /** 发布普通动作和地面遮挡，不引入独立播放循环。 */
 function publish(id,parts,contacts,controls,clip,parameters,roles={}) {
@@ -30,7 +31,8 @@ function earth() {
     const a=j*Math.PI/5;
     return [1.09*Math.cos(a)*scale,y+.021*Math.sin(j*2.07+row),.50*Math.sin(a)*scale*(.90+.10*Math.cos(j*2.8))];
   })),10);
-  const parts=[wallPart('bed',bed,'stone_ridge',[0,0,0],'bed')];
+  const floor=wallPart('bed',bed,'stone_ridge',[0,0,0],'bed');
+  const parts=[floor],slabs=[floor],chips=[];
   for(let i=0;i<5;i++) {
     const x=(i-2)*.43,height=.78+.20*Math.cos(i*1.9),id=`slab_${i}`;
     const pivot=[x,0,0];
@@ -43,6 +45,20 @@ function earth() {
           y+.034*breakPoint*upper,Math.sin(a)*r*(1.36+.18*Math.sin(i*1.7))+.056*Math.sin(i*2)+.11*upper];
       }));
     parts.push(wallPart(id,ridgeStone(rings,8),'stone_ridge',pivot,id));
+    // 飞石底模转为竖向承力石。错开石面但保留中央的接触芯。
+    const face=sizedShard(false,[.69,.84,height+.22],[0,0,0]).body
+      .rotateX(-Math.PI/2).rotateY(.12+(i-2)*.41);
+    face.computeBoundingBox();
+    const {min,max}=face.boundingBox;
+    // 两端收在原岩床边缘内，不能看起来像能打到更远的侧线。
+    const halfWidth=i===0||i===4?.25:.34;
+    face.scale(halfWidth/Math.max(-min.x,max.x),1,1).translate(x,(height-.15)*.5,.025*Math.sin(i*1.83));
+    slabs.push(wallPart(id,face,'stone_strata',pivot,id));
+    const side=i<2?1:-1;
+    const shoulder=sizedShard(false,[.29,.32,.40],[0,0,0]).body
+      .rotateX(-Math.PI/2).rotateY(side*.72)
+      .translate(x+side*.15,.26+.075*Math.cos(i*2.34),-.26);
+    chips.push(wallPart(`ledge_${i}`,shoulder,'stone_strata',pivot,id));
     contacts.push({Id:id,Part:i+1,A:[x,.23,-.09],B:[x,height*.68,.09],Radius:.20,AControl:id,BControl:id});
   }
   const axis=new T.Vector3(1,0,0),riseOrder=[.07,.035,0,.052,.097];
@@ -65,7 +81,7 @@ function earth() {
   publish('earth_ridge',parts,contacts,controls,[travel,collapse],{width:2.18,slabs:5,duration:.9,collapse:.34});
   // 岩床提供贴地接触，避免放大后石锋的接触芯从矮小目标上方掠过。
   const bedContact={Id:'bed',Part:0,A:[-.68,-.10,0],B:[.68,-.10,0],Radius:.24,AControl:'bed',BControl:'bed'};
-  publish('earth_ridge_0',parts,[...contacts,bedContact],controls,[travel,collapse],{width:2.18,slabs:5,duration:.9,collapse:.34});
+  publish('earth_ridge_0',[...slabs,...chips],[...contacts,bedContact],controls,[travel,collapse],{width:2.18,slabs:5,duration:.9,collapse:.34});
 }
 
 /** 厚浪只翻落一次：背部托起波峰，卷唇伸出，随后压成向前摊开的水脚。 */
@@ -95,23 +111,51 @@ function water() {
     point.y+=rear*(.24*x*x+.052*Math.sin(10*x+.6))+lip*(.062*Math.sin(5*x+.7)-.13*x*x);
     point.z+=lip*(.046*crossWave-.074*x*x)+.038*x*Math.sin(Math.PI*t);
   }
-  const geometry=thickSheet(rest,{width,thickness,edgeThickness,controls:count,rows:40,columns:32,section,
-    foam:(t,x,face)=>T.MathUtils.smoothstep(t,.72,.97)*(face?.12:.45)*(.55+.45*Math.pow(Math.sin(x*8+t*11),2))});
-  // 这是已经形成的水体形变；接触与网格一同移动，不另设出现进度。
-  geometry.deleteAttribute('formBuild');
   const orient=mesh=>mesh.rotateX(-Math.PI/2).rotateY(Math.PI);
-  const patches=[],up=new T.Vector3(0,1,0);
-  const vary=value=>T.MathUtils.euclideanModulo(Math.sin(value*127.1)*43758.5453,1);
-  for(let i=0;i<32;i++) {
-    const x=(vary(i+1)*2-1)*.92,t=.81+.18*vary(i+45);
-    const tangent=rest.getTangent(t),normal=new T.Vector3(0,-tangent.z,tangent.y).normalize();
-    const surface=rest.getPoint(t).addScaledVector(normal,thickness(t)*edgeThickness(x)+.006);
-    surface.x=x*width(t);section(surface,t,x);
-    const patch=new T.SphereGeometry(.015+.022*vary(i+80),7,5).scale(1.7,.23,.73)
-      .applyQuaternion(new T.Quaternion().setFromUnitVectors(up,normal)).translate(...surface.toArray());
-    skin(patch,()=>curveInfluences(t,count));patches.push(patch);
+
+  /** 连着厚浪背的卷唇先在中间翻下，碎沫落在出水的薄面上。 */
+  function crest(point,t,x) {
+    section(point,t,x);
+    const curl=T.MathUtils.smoothstep(t,.57,.94);
+    point.y-=curl*(.038*x*x+.021*Math.sin(x*6+.6));
+    point.z+=curl*(.052*(1-x*x)-.025*Math.sin(x*5+2*t));
   }
-  const parts=[part('water_body',orient(geometry),'water'),part('surface_foam',orient(mergeGeometries(patches)),'foam')];
+
+  function waterParts(rebuilt) {
+    const surface=rebuilt?crest:section;
+    const foam=(t,x,face)=>{
+      const lip=T.MathUtils.smoothstep(t,.72,.97);
+      if(!rebuilt)return lip*(face?.12:.45)*(.55+.45*Math.pow(Math.sin(x*8+t*11),2));
+      const breaks=.58+.29*Math.sin(x*12-t*5)+.13*Math.cos(x*27+t*10);
+      return lip*(face?.26:.94)*T.MathUtils.smoothstep(breaks,.19,.77);
+    };
+    const geometry=thickSheet(rest,{width,thickness,edgeThickness,controls:count,rows:40,columns:32,section:surface,foam});
+    // 厚浪背、薄水脚和卷唇共用水幕的透光；底部位置继续使用原截面。
+    if(rebuilt) {
+      const optical=geometry.getAttribute('formSurface'),uv=geometry.getAttribute('uv');
+      for(let i=0;i<optical.count;i++){
+        const t=uv.getY(i),x=uv.getX(i)*2-1;
+        optical.setX(i,optical.getX(i)*(.68+.41*Math.sin(Math.PI*t)*Math.max(0,1-x*x)));
+      }
+    }
+    // 水体始终存在，原曲线同时带动网格、接触和卷唇上的泡沫。
+    geometry.deleteAttribute('formBuild');
+    const patches=[],up=new T.Vector3(0,1,0);
+    const vary=value=>T.MathUtils.euclideanModulo(Math.sin(value*127.1)*43758.5453,1);
+    for(let i=0;i<32;i++) {
+      const x=(vary(i+1)*2-1)*.92,t=.81+.18*vary(i+45);
+      if(rebuilt&&foam(t,x,0)<.30)continue;
+      const tangent=rest.getTangent(t),normal=new T.Vector3(0,-tangent.z,tangent.y).normalize();
+      const surfacePoint=rest.getPoint(t).addScaledVector(normal,thickness(t)*edgeThickness(x)+.006);
+      surfacePoint.x=x*width(t);surface(surfacePoint,t,x);
+      const patch=new T.SphereGeometry(.015+.022*vary(i+80),7,5)
+        .scale(rebuilt?2.25:1.7,rebuilt?.16:.23,rebuilt?.99:.73)
+        .applyQuaternion(new T.Quaternion().setFromUnitVectors(up,normal)).translate(...surfacePoint.toArray());
+      skin(patch,()=>curveInfluences(t,count));patches.push(patch);
+    }
+    return [part('water_body',orient(geometry),rebuilt?'tidal_water':'water'),
+      part('surface_foam',orient(mergeGeometries(patches)),'foam')];
+  }
   const contacts=[];
   const influences=t=>curveInfluences(t,count).map(([index,Weight])=>({Control:controls[index].Id,Weight}));
   for(let i=0;i<=10;i++) {
@@ -136,8 +180,8 @@ function water() {
   });
   const parameters={width:2.28,controls:count,duration:.9,stages,stagesAt};
   const roles={water_body:['ground.front','projectile.body','fluid.body'],surface_foam:['fluid.foam']};
-  publish('tidal_wave',parts,contacts,controls,oldTravel,parameters,roles);
-  publish('tidal_wave_0',parts,contacts,controls,[travel,ebb],parameters,roles);
+  publish('tidal_wave',waterParts(false),contacts,controls,oldTravel,parameters,roles);
+  publish('tidal_wave_0',waterParts(true),contacts,controls,[travel,ebb],parameters,roles);
 }
 
 /** 灵藤主根先探、侧根后张，细梗及叶跟随原枝；根芯只在实际长到的位置接触。 */

@@ -31,6 +31,7 @@ public sealed partial class FormResource
     private static string MaterialFamily(string surface) => surface switch
     {
         "stone_strata" or "stone_ridge" => "stone",
+        "tidal_water" => "water",
         "ice_rime" or "ice_core" or "shared_clear_ice" or "shared_ice_fracture" => "ice",
         "wood_leaf" or "wood_bark" or "wood_heartwood" => "wood",
         "furnace_melt" => "molten_iron",

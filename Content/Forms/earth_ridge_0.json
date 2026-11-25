@@ -81,7 +81,7 @@
                 "projectile.body"
             ],
             "Id": "slab_0",
-            "Surface": "stone_ridge",
+            "Surface": "stone_strata",
             "Pivot": [
                 -0.8600000143051148,
                 0.0,
@@ -101,7 +101,7 @@
                 "projectile.body"
             ],
             "Id": "slab_1",
-            "Surface": "stone_ridge",
+            "Surface": "stone_strata",
             "Pivot": [
                 -0.4300000071525574,
                 0.0,
@@ -121,7 +121,7 @@
                 "projectile.body"
             ],
             "Id": "slab_2",
-            "Surface": "stone_ridge",
+            "Surface": "stone_strata",
             "Pivot": [
                 0.0,
                 0.0,
@@ -141,7 +141,7 @@
                 "projectile.body"
             ],
             "Id": "slab_3",
-            "Surface": "stone_ridge",
+            "Surface": "stone_strata",
             "Pivot": [
                 0.4300000071525574,
                 0.0,
@@ -161,13 +161,113 @@
                 "projectile.body"
             ],
             "Id": "slab_4",
-            "Surface": "stone_ridge",
+            "Surface": "stone_strata",
             "Pivot": [
                 0.8600000143051148,
                 0.0,
                 0.0
             ],
             "MeshAsset": "Assets/Cultiway/Forms/earth_ridge_0_slab_4.asset",
+            "Control": "slab_4",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": true
+        },
+        {
+            "DetailMeshes": [],
+            "Roles": [
+                "ground.front",
+                "projectile.body"
+            ],
+            "Id": "ledge_0",
+            "Surface": "stone_strata",
+            "Pivot": [
+                -0.8600000143051148,
+                0.0,
+                0.0
+            ],
+            "MeshAsset": "Assets/Cultiway/Forms/earth_ridge_0_ledge_0.asset",
+            "Control": "slab_0",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": true
+        },
+        {
+            "DetailMeshes": [],
+            "Roles": [
+                "ground.front",
+                "projectile.body"
+            ],
+            "Id": "ledge_1",
+            "Surface": "stone_strata",
+            "Pivot": [
+                -0.4300000071525574,
+                0.0,
+                0.0
+            ],
+            "MeshAsset": "Assets/Cultiway/Forms/earth_ridge_0_ledge_1.asset",
+            "Control": "slab_1",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": true
+        },
+        {
+            "DetailMeshes": [],
+            "Roles": [
+                "ground.front",
+                "projectile.body"
+            ],
+            "Id": "ledge_2",
+            "Surface": "stone_strata",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "MeshAsset": "Assets/Cultiway/Forms/earth_ridge_0_ledge_2.asset",
+            "Control": "slab_2",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": true
+        },
+        {
+            "DetailMeshes": [],
+            "Roles": [
+                "ground.front",
+                "projectile.body"
+            ],
+            "Id": "ledge_3",
+            "Surface": "stone_strata",
+            "Pivot": [
+                0.4300000071525574,
+                0.0,
+                0.0
+            ],
+            "MeshAsset": "Assets/Cultiway/Forms/earth_ridge_0_ledge_3.asset",
+            "Control": "slab_3",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": true
+        },
+        {
+            "DetailMeshes": [],
+            "Roles": [
+                "ground.front",
+                "projectile.body"
+            ],
+            "Id": "ledge_4",
+            "Surface": "stone_strata",
+            "Pivot": [
+                0.8600000143051148,
+                0.0,
+                0.0
+            ],
+            "MeshAsset": "Assets/Cultiway/Forms/earth_ridge_0_ledge_4.asset",
             "Control": "slab_4",
             "Skin": false,
             "HasSurfaceData": false,
@@ -327,7 +427,7 @@
                 -0.10000000149011612,
                 0.0
             ],
-            "Radius": 0.23999999463558197,
+            "Radius": 0.23999999463558198,
             "HeldMatter": "",
             "AControl": "bed",
             "BControl": "bed",
@@ -376,14 +476,14 @@
                 1.0
             ],
             "Minimum": [
-                -1.1498099565505982,
-                -0.12999999523162843,
-                -0.44040000438690188
+                -1.097519040107727,
+                -0.1850000023841858,
+                -0.471109002828598
             ],
             "Maximum": [
-                -0.5063999891281128,
-                1.0140000581741334,
-                0.4844000041484833
+                -0.536657989025116,
+                1.0149999856948853,
+                0.41812899708747866
             ]
         },
         {
@@ -401,14 +501,14 @@
                 1.0
             ],
             "Minimum": [
-                -0.7297359704971314,
-                -0.12999999523162843,
-                -0.44578999280929568
+                -0.7699999809265137,
+                -0.1850000023841858,
+                -0.44425898790359499
             ],
             "Maximum": [
-                -0.06290999799966812,
-                0.7413470149040222,
-                0.5916320085525513
+                -0.10665799677371979,
+                0.7503420114517212,
+                0.4415319859981537
             ]
         },
         {
@@ -426,14 +526,14 @@
                 1.0
             ],
             "Minimum": [
-                -0.3321569859981537,
-                -0.12999999523162843,
-                -0.4633289873600006
+                -0.32152798771858218,
+                -0.1850000023841858,
+                -0.4569999873638153
             ],
             "Maximum": [
-                0.36901798844337466,
-                0.6495500206947327,
-                0.4225670099258423
+                0.3400000035762787,
+                0.6568059921264648,
+                0.3983530104160309
             ]
         },
         {
@@ -451,14 +551,14 @@
                 1.0
             ],
             "Minimum": [
-                0.07886999845504761,
-                -0.12999999523162843,
-                -0.3993859887123108
+                0.09000000357627869,
+                -0.1850000023841858,
+                -0.4968850016593933
             ],
             "Maximum": [
-                0.8002409934997559,
-                0.9809200167655945,
-                0.412092000246048
+                0.7566019892692566,
+                0.9819430112838745,
+                0.40298399329185488
             ]
         },
         {
@@ -476,14 +576,14 @@
                 1.0
             ],
             "Minimum": [
-                0.48278099298477175,
-                -0.12999999523162843,
-                -0.41119399666786196
+                0.5384719967842102,
+                -0.1850000023841858,
+                -0.44729098677635195
             ],
             "Maximum": [
-                1.1812289953231812,
-                0.8554329872131348,
-                0.5660020112991333
+                1.0756449699401856,
+                0.8652520179748535,
+                0.443325012922287
             ]
         }
     ],

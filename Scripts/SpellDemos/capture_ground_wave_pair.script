@@ -1,0 +1,49 @@
+// 两个视角在同一次施放的同一个世界时刻取景。
+async Task GroundPair(string stage, AbilityCast cast)
+{
+    if (stage == "01-rise") ControllableUnit.clear(false);
+    var views = Views(cast);
+    Check(views.Count == 1, currentAsset.id + " " + stage + " 有实际形体");
+    var form = views[0];
+    Vector3 point = form.Transform.GetColumn(3);
+    Vector2 centre = new Vector2(point.x, point.y);
+    float age = cast.Age, zoom = 3.75f;
+    string file = form.Resource.Description.Id + "-" + stage;
+    try
+    {
+        World.world.console.Hide();
+        foreach (var loading in Resources.FindObjectsOfTypeAll<LoadingScreen>()) loading.gameObject.SetActive(false);
+        Call("ViewForTest", false);
+        threeDimensional = true;
+        Call("SetGodView", true);
+        await Game.WaitUntil(() => (bool)Read(mod, "GodShown") && (float)Read(mod, "GodAlpha") >= .999f, 300);
+        timeMode.SetValue(settings, 1);
+        SetCamera(centre, zoom, 5.4f, .77f);
+        Set("_godTurn", .67f);
+        await Game.NextFrame();
+        await Capture(Path.Combine(folder, file + "-worldfall.png"), centre, zoom);
+    }
+    finally
+    {
+        Call("SetGodView", false);
+        timeMode.SetValue(settings, oldTimeMode);
+        threeDimensional = false;
+        await Game.WaitUntil(() => !(bool)Read(mod, "GodShown") && !(bool)Read(mod, "IsFirstPerson") &&
+            MapBox.isRenderGameplay(), 480);
+    }
+
+    float ground = form.Terrain?.Sample(point.x, point.y) ?? 0f;
+    Vector2 projection = centre + new Vector2(0f, .36f + point.z - ground);
+    SetCamera(projection, zoom, 5.4f, .77f);
+    typeof(WorldTilemap).GetMethod("redrawTiles", F).Invoke(World.world.tilemap, new object[] { true });
+    await Game.NextFrame();
+    await Capture(Path.Combine(folder, file + "-native.png"), projection, zoom);
+    Check(Math.Abs(cast.Age - age) < .00001f, "原版和 Worldfall 同一时刻", new
+    {
+        file, age, form = form.Resource.Description.Id, surfaces = new[] { form.SurfaceFor(0), form.SurfaceFor(1) },
+        shapes = Shapes(cast).Count, hits = contacts.Where(c => c.CastId == starts.Last().CastId).Select(c => new
+        {
+            c.Age, c.TargetId, c.Damage.HealthLost, point = new[] { c.Position.x, c.Position.y, c.Position.z }
+        }).ToArray()
+    });
+}

@@ -1,5 +1,6 @@
 // B30：原地面推进保留实际贴地、前后扫敌与一次费用。
 const string section="all";
+const bool capturePair = false;
 var manager=Cultiway.ModClass.I.SkillV3;var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var activeCasts=new List<AbilityCast>();
 var emissions=new List<object>();var damageEvents=new List<GetHitEvent>();var forceAfterHit=new List<float>();
@@ -92,6 +93,7 @@ void Pose(AbilityCast cast,string name)
     {var point=view.Transform.MultiplyPoint3x4((Vector3)sample.Invoke(vertex,new object[]{pose}));bottom=Mathf.Min(bottom,point.z-(view.Terrain?.Sample(point.x,point.y)??0));}
     Check(same&&bottom>=-.001f&&bottom<.12f,name+"同一骨架姿态驱动显示与真实接触，实际底部贴地",new{bottom,contacts=shapes.Count});
 }
+// 双视角取景助手
 ConstructedAbilityService.CastStarted+=Started;ConstructedAbilityService.ContactConfirmed+=AfterContact;
 
 var hook=new HarmonyLib.Harmony("Cultiway.Verify.GroundWaves");
@@ -133,7 +135,7 @@ try
                     Math.Abs(o.Seconds-(entry.Asset==SkillEntities.SpiritVine?rise+.9f:.9f))<.001f)&&
                 d.Root.OnContact==ConstructionContactResponse.Continue&&d.Root.Contact.Mode==ConstructionContactMode.Once&&d.Root.Contact.MaximumPerTarget==1&&
                 Math.Abs(d.Root.Impact.DamageScale-.8f)<.0001f&&Math.Abs(d.Lifetime-(rise+.9f+fade))<.0001f&&
-                Math.Abs(d.Root.ActiveUntil.Value-(rise+.9f))<.001f&&d.Root.ActiveUntil==d.Root.DisappearAt&&
+                Math.Abs(d.Root.ActiveUntil-(rise+.9f))<.001f&&d.Root.ActiveUntil==d.Root.DisappearAt&&
                 d.Root.Children.Single().ContactRole==ConstructionContactRole.Decoration&&Math.Abs(d.Root.Scale-(boost?1.4f:1f))<.0001f&&
                 Math.Abs(damage.Damage-(boost?37.44f:40f))<.001f&&damage.AttackerPowerLevel==1.25f&&damage.Element.Equals(entry.Asset.Element),
                 entry.Form+"原强度、境界、范围词条、贴地越过目标和寿命可保存编译");
@@ -149,6 +151,8 @@ try
         }
         if(section!="visuals"&&section!="tidal"&&section!="earth")Check(Convert(Build(extra:true),out _)==null,entry.Form+"未映射作用保留原入口");
         ResetPeople();
+        if (capturePair)
+            foreach (var building in World.world.buildings.getSimpleList().ToArray()) building.removeBuildingFinal();
         // 潮浪原路径会横摆，负侧对照与实测的正侧扫掠分开。
         if(section=="tidal"){Place(outside,70,67);ConstructedAbilityService.NotifyActorChanged(outside);}
         float balance=owner.GetCultisys<Xian>().wakan;int hp=target.data.health,hp2=other.data.health,outsideHp=outside.data.health;
@@ -159,20 +163,27 @@ try
             var front=Shapes(live).Last();Vector3 point=(front.A+front.B)*.5f;
             return point.z-(Views(live).Single().Terrain?.Sample(point.x,point.y)??0f);
         }
+        if (capturePair) await GroundPair("01-rise", live);
         float earlyLip=section=="tidal"?Lip():0f;
         var skin=(Matrix4x4[])Views(live).Single().Skin.Clone();Pose(live,entry.Form+"前段");if(section is not ("tidal" or "earth"))await Shot(entry.Form+"-front");
         await Advance(.18f);var later=Views(live).Single();Pose(live,entry.Form+"后段");
         Check(later.Skin.Where((m,i)=>!m.Equals(skin[i])).Any(),entry.Form+"真实推进后内部姿态连续改变");if(section is not ("tidal" or "earth"))await Shot(entry.Form+"-later");
+        if (capturePair) await GroundPair("02-front", live);
         float crestLip=section=="tidal"?Lip():0f;
         await Advance(.24f);
         if(section=="tidal")
         {
             await Advance(.16f);float fallLip=Lip();Pose(live,"潮浪水唇落下");
+            if (capturePair) await GroundPair("03-fold", live);
             await Advance(.09f);float spreadLip=Lip();
             Check(crestLip>earlyLip+.05f&&crestLip>fallLip+.2f&&spreadLip<=fallLip+.05f,
                 "正式卷唇抬起后下落，水脚没有重新反弹",new{earlyLip,crestLip,fallLip,spreadLip});
         }
-        else FollowingTargets(live);
+        else
+        {
+            FollowingTargets(live);
+            if (capturePair) await GroundPair("03-hit", live);
+        }
         if(ridge)
         {
             var settled=Views(live).Single();
@@ -189,11 +200,21 @@ try
                 Vector3.Distance(stopped,(Vector3)residue.Transform.GetColumn(3))<.01f&&
                 residue.Skin.Zip(settled.Skin,(a,b)=>Quaternion.Angle(a.rotation,b.rotation)).Max()>2f,
                 "原推进结束，碎落接在真实落点，只有画面，没有伤害",new{live.Age,point=stopped.ToString()});
+            if (capturePair) await GroundPair("04-release", live);
             int hits=damageEvents.Count;
             await Advance(.35f);
             Check(damageEvents.Count==hits,"碎落没有再结算伤害");
         }
-        else await Advance(.76f);
+        else
+        {
+            if (capturePair && section == "tidal")
+            {
+                await Advance(Mathf.Max(.025f, rise + .9f + Mathf.Min(.06f, fade * .34f) - live.Age));
+                Check(Shapes(live).Count == 0, "水脚收势已解除接触");
+                await GroundPair("04-release", live);
+            }
+            await Advance(.76f);
+        }
         var finalState=((Array)typeof(AbilityCast).GetField("nodes",F).GetValue(live)).GetValue(0);
         var finalPoint=(Vector3)Field(finalState,"Position");var finalVelocity=(Vector3)Field(finalState,"Velocity");
         if(section!="visuals")
@@ -265,6 +286,7 @@ try
 }
 finally
 {
+    // 归还场景
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in activeCasts)cast.Cancel();GroundWaveDamage.AfterDamage=null;hook.UnpatchSelf();
     Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
