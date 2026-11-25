@@ -1,5 +1,21 @@
 # 战斗主体制作与检查
 
+## 全部模型浏览
+
+在项目根目录运行：
+
+```sh
+npm ci --prefix Scripts/CombatModelStudio
+node Scripts/CombatModelStudio/forms.mjs
+node Scripts/CombatModelStudio/build_catalogue.mjs
+```
+
+直接打开生成目录的 `artifacts/combat-model-catalogue/index.html`。也可把目标目录作为最后一个命令的参数。整页可离线使用，移动时一起带上同目录的 `models/`。可以同时选流派和用途，按名称或资源编号搜索。带动作的形体支持选择动作、播放、暂停及拖动时间轴。
+
+目录以发布描述为准，从制作源恢复形体几何，从发布文件读取动作、控制和材质颜色，另载入法宝 OBJ 部件及五个早期共用模型。挂点及没有固定网格的运行时效果单列。预览的光照和材质展示与游戏画面不同，实际水流和命中仍看实机录像。
+
+## 五种早期共同模型
+
 从模组目录启动 `python3 -m http.server 9048 --bind 127.0.0.1`，在浏览器打开 `http://127.0.0.1:9048/Scripts/CombatModelStudio/`。预览所需的 Three.js 0.180.0 和旋转控制已放在 `vendor/`，无需外网。
 
 模型源程序是 `generate.mjs`。在本目录运行 `npm ci` 和 `npm run generate`，会重新生成 `Content/CombatModels/` 中五个共同模型。岩峰试作仍可由原程序重建，输出位于本地 `artifacts/combat-model-studio/peak.json`。游戏不需要安装这些制作工具。
