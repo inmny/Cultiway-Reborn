@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {ConvexGeometry} from './convex';
-import {sampleMaterial} from './sample-materials';
+import {fireBladeMaterial, iceFractureMaterial, sampleMaterial} from './sample-materials';
 
 const clamp = value => T.MathUtils.clamp(value, 0, 1);
 const ease = value => T.MathUtils.smoothstep(value, 0, 1);
@@ -11,19 +11,19 @@ const vector = values => new T.Vector3(...values);
 export const combinations = {
     shards: {
         title: '碎块 · 飞石与飞冰', seconds: 2.8, frames: [[0, '凝聚'], [.39, '出手'], [.72, '碎裂']],
-        note: '共用一套碎块轮廓。看岩石的断面和层理、冰的薄边和裂层，以及出手后的重量差异。',
+        note: '共用一套碎块轮廓。转动飞冰，可以对照透过冰体的网格、薄边倒光和冰内部的裂面。',
         samples: [
             {id: 'rock', name: '飞石', school: '土系', detail: '粗粝断层 · 翻滚砸落'},
             {id: 'ice', name: '飞冰', school: '冰系', detail: '薄边透光 · 尖端贯前'},
         ],
     },
     swords: {
-        title: '剑形 · 金、冰、火', seconds: 2.7, frames: [[0, '凝剑'], [.45, '出剑'], [.67, '收势']],
-        note: '共用剑尖、剑脊和双刃。看金属反光、冰晶厚薄和火焰贴合剑身的方式。',
+        title: '剑形 · 金、冰、火', seconds: 2.7, frames: [[0, '聚势'], [.23, '凝锋'], [.45, '出剑'], [.67, '收势']],
+        note: '共用剑尖、剑脊和双刃。播放动作，可看火焰从聚拢到伸长剑脊、收出刃口的过程。',
         samples: [
             {id: 'gold-sword', name: '凝金剑', school: '金系', detail: '打磨刃面 · 提剑横斩'},
             {id: 'ice-sword', name: '凝冰剑', school: '冰系', detail: '晶化刃面 · 沿锋直刺'},
-            {id: 'fire-sword', name: '凝火剑', school: '火系', detail: '炽热剑芯 · 回转上挑'},
+            {id: 'fire-sword', name: '凝火剑', school: '火系', detail: '聚焰成脊 · 凝锋上挑'},
         ],
     },
 };
@@ -36,6 +36,46 @@ const shardCorners = [
     [.24,-.44,.56], [.69,-.36,.36], [.65,-.43,-.03], [.26,-.63,-.33], [-.24,-.54,-.51],
     [-.61,-.31,-.51], [-.53,.15,-.66], [.26,.11,-.61],
 ];
+
+/** 两条断裂折面和少量细泡都位于外壳以内，随飞冰转动与折射。 */
+function addIceInterior(core) {
+    const folds = [
+        [
+            [[-.80,-.20,.09],[-.62,-.11,.15],[-.38,-.12,.13],[-.24,.062,.19],[-.03,.15,.13],[.32,.23,.043],[.59,.24,.015]],
+            [[-.78,-.32,.018],[-.54,-.265,-.06],[-.41,-.19,-.14],[-.20,-.08,-.12],[.02,-.012,-.13],[.30,.15,-.08],[.58,.23,-.02]],
+        ],
+        [
+            [[-.38,-.12,.13],[-.21,-.19,.14],[-.103,-.225,.12],[.095,-.20,.09],[.23,-.25,.03]],
+            [[-.32,-.11,-.09],[-.13,-.17,-.06],[-.08,-.17,-.01],[.09,-.16,-.04],[.23,-.22,-.03]],
+        ],
+    ];
+    const positions = [], uv = [];
+    for (const [ridge, fringe] of folds) {
+        for (let i = 0; i < ridge.length - 1; ++i) {
+            for (const [row, j] of [[0,i],[1,i],[0,i+1],[1,i],[1,i+1],[0,i+1]]) {
+                positions.push(...(row ? fringe[j] : ridge[j]));
+                uv.push(j / (ridge.length - 1), row);
+            }
+        }
+    }
+    const geometry = new T.BufferGeometry();
+    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+    core.add(new T.Mesh(geometry, iceFractureMaterial()));
+
+    const bubbles = [
+        [-.48,-.09,.045,.021],[-.5,-.04,.09,.012],[-.55,.006,.13,.008],
+        [-.30,-.08,.09,.012],[-.05,.10,-.043,.016],[.077,.14,-.06,.009],
+        [-.29,-.244,.08,.015],[.104,-.19,.043,.010],[-.67,.08,-.17,.013],
+    ];
+    const pearls = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1),
+        new T.MeshPhysicalMaterial({color: 0xaad8ea, roughness: .26, metalness: .08}), bubbles.length);
+    const matrix = new T.Matrix4();
+    for (const [i, [x, y, z, size]] of bubbles.entries()) {
+        pearls.setMatrixAt(i, matrix.makeScale(size, size, size).setPosition(x, y, z));
+    }
+    core.add(pearls);
+}
 
 function shardModel(ice) {
     const model = new T.Group();
@@ -50,8 +90,9 @@ function shardModel(ice) {
         }
         geometry.computeVertexNormals();
     }
-    const material = sampleMaterial(ice ? 'ice' : 'rock', time);
+    const material = sampleMaterial(ice ? 'clearIce' : 'rock', time);
     const core = new T.Mesh(geometry, material);
+    if (ice) addIceInterior(core);
     model.add(core);
     const chips = Array.from({length: 11}, (_, i) => {
         const chip = new T.Mesh(geometry, material);
@@ -97,14 +138,17 @@ const bladeSections = [
 ];
 const bladeRim = [[1,0],[.58,.68],[0,1],[-.58,.68],[-1,0],[-.58,-.68],[0,-1],[.58,-.68]];
 function bladeGeometry(kind) {
-    const positions = [], source = [], triangles = [[], []], groups = [];
+    const positions = [], source = [], triangles = [[], []], groups = [], acrossBlade = [];
     for (const [i, [x, width, depth]] of bladeSections.entries()) {
         const widest = kind === 'ice' ? [1, 1.12, 1.01, 1.09, .92, 1.02, 1.07, .92, 1][i] : 1;
         const shift = kind === 'ice' ? (i % 2 - .5) * .035 : 0;
         for (const [y, z] of bladeRim) source.push([x, width * y * widest + shift, depth * z * (kind === 'ice' ? 1.38 : 1)]);
     }
     function face(a, b, c, group) {
-        for (const index of [a, b, c]) positions.push(...source[index]);
+        for (const index of [a, b, c]) {
+            positions.push(...source[index]);
+            if (kind === 'fire') acrossBlade.push(Math.abs(bladeRim[index % 8][0]));
+        }
         groups.push(group);
     }
     for (let cross = 0; cross < 8; ++cross) {
@@ -119,6 +163,7 @@ function bladeGeometry(kind) {
     for (let i = 1; i < 7; ++i) face(0, i + 1, i, 1);
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    if (kind === 'fire') geometry.setAttribute('acrossBlade', new T.Float32BufferAttribute(acrossBlade, 1));
     geometry.computeVertexNormals();
     groups.forEach((group, i) => triangles[group].push(i * 3, i * 3 + 1, i * 3 + 2));
     geometry.setIndex(triangles.flat());
@@ -139,12 +184,13 @@ function guardGeometry() {
 
 function makeTongue() {
     const geometry = new T.LatheGeometry([
-        [0,0],[.057,.018],[.098,.063],[.092,.116],[.059,.171],[.025,.235],[0,.287],
+        [0,0],[.056,.026],[.077,.060],[.080,.108],[.060,.153],[.029,.224],[0,.287],
     ].map(point => new T.Vector2(...point)), 14);
     const positions = geometry.attributes.position;
     for (let i = 0; i < positions.count; ++i) {
         const y = positions.getY(i), t = y / .287;
-        positions.setXYZ(i, positions.getX(i) * 1.58 - .245 * t * t, y, positions.getZ(i) * (.62 - .27 * t) + .035 * Math.sin(t * 5));
+        positions.setXYZ(i, positions.getX(i) * 1.16 - .224 * t * t + .035 * Math.sin(t * 5),
+            y, positions.getZ(i) * (.74 - .26 * t) + .051 * Math.sin(t * 6));
     }
     geometry.computeVertexNormals();
     return geometry;
@@ -155,7 +201,7 @@ function swordModel(kind) {
     model.add(draw);
     const time = {value: 0};
     const gold = kind === 'gold', ice = kind === 'ice';
-    const main = sampleMaterial(gold ? 'gold' : ice ? 'ice' : 'ember', time);
+    const main = sampleMaterial(gold ? 'gold' : 'ice', time);
     const edge = gold ? sampleMaterial('bevel', time) : main;
     const grip = gold ? sampleMaterial('grip', time) : main;
     draw.add(new T.Mesh(bladeGeometry(kind), [main, edge]));
@@ -184,61 +230,107 @@ function swordModel(kind) {
             draw.add(cap);
         }
     }
-    const tongues = [];
-    const embers = [];
-    if (!gold && !ice) {
-        const flame = sampleMaterial('flame', time);
-        const lobe = makeTongue();
-        for (const [x, side, size, angle] of [
-            [-.45, 1, 1.18, .15], [-.26, -1, .58, .19], [-.08, 1, .85, .27],
-            [.34, -1, .94, .03], [.72, 1, .72, -.28], [1.02, 1, .42, .05],
-        ]) {
-            const tongue = new T.Mesh(lobe, flame);
-            tongue.position.set(x, side * (.145 - x * .064), side * .024);
-            tongue.rotation.x = side > 0 ? .21 : Math.PI - .26;
-            tongue.rotation.z = angle;
-            draw.add(tongue);
-            tongues.push({tongue, size});
-        }
-        const sparkGeometry = new T.IcosahedronGeometry(.020, 0);
-        const sparkMaterial = new T.MeshBasicMaterial({color: 0xffad42});
-        for (let i = 0; i < 12; i++) {
-            const spark = new T.Mesh(sparkGeometry, sparkMaterial);
-            draw.add(spark);
-            embers.push(spark);
-        }
-    }
     function pose(at) {
         const still = at === null;
         time.value = still ? .84 : at * 2.7;
         const gather = ease(phase(at, 0, .42));
         const strike = ease(phase(at, .45, .69));
         const finish = ease(phase(at, .65, 1));
-        const drawAngle = ice ? .34 : gold ? .94 : -.61;
-        const strikeAngle = ice ? -.14 : gold ? -1.16 : 1.31;
+        const drawAngle = ice ? .34 : .94;
+        const strikeAngle = ice ? -.14 : -1.16;
         draw.position.set(still ? 0 : lerp(-.42, .34, strike) - .26 * finish,
-            still ? 0 : .10 * gather + (ice ? -.05 : gold ? -.23 : .39) * strike - .16 * finish, 0);
+            still ? 0 : .10 * gather + (ice ? -.05 : -.23) * strike - .16 * finish, 0);
         draw.rotation.set(still ? -.11 : -.15 + .52 * gather - .49 * strike,
             still ? -.13 : -.22 + (ice ? -.11 : .74) * strike * (1 - finish),
             still ? .35 : .23 + drawAngle * gather + strikeAngle * strike);
         draw.scale.setScalar(still ? 1 : (.42 + .58 * gather) * (1 - .72 * finish));
-        tongues.forEach(({tongue, size}, i) => {
-            const pulse = Math.sin(i * 1.72 + time.value * 12);
-            tongue.scale.set(size * (1 + .21 * strike), size * (1 + pulse * .21), size);
+    }
+    return {model, pose, span: 2.92};
+}
+
+/** 聚拢火瓣，推出共用截面的剑脊，收出双刃，最后把剑形还原成散火。 */
+function fireSwordModel() {
+    const model = new T.Group(), draw = new T.Group();
+    model.add(draw);
+    const uniforms = {sampleTime: {value: 0}, reach: {value: 1}, edgeWidth: {value: 1}, fade: {value: 1}};
+    const geometry = bladeGeometry('fire');
+    const core = new T.Mesh(geometry, fireBladeMaterial(uniforms, false));
+    const outer = new T.Mesh(geometry, fireBladeMaterial(uniforms, true));
+    core.renderOrder = 1;
+    outer.renderOrder = 2;
+    draw.add(core, outer);
+
+    const flame = sampleMaterial('flame', uniforms.sampleTime);
+    const lobe = makeTongue();
+    const wisps = Array.from({length: 6}, () => {
+        const mesh = new T.Mesh(lobe, flame);
+        mesh.renderOrder = 3;
+        draw.add(mesh);
+        return mesh;
+    });
+    const emberGeometry = new T.IcosahedronGeometry(.022, 0);
+    const emberMaterial = new T.MeshBasicMaterial({color: 0xffa034, toneMapped: false});
+    const sparks = Array.from({length: 19}, () => {
+        const mesh = new T.Mesh(emberGeometry, emberMaterial);
+        draw.add(mesh);
+        return mesh;
+    });
+    const up = new T.Vector3(0, 1, 0);
+    const away = new T.Vector3();
+
+    function pose(at) {
+        const still = at === null;
+        const t = still ? .42 : at;
+        const coil = ease(phase(t, 0, .19));
+        const grow = ease(phase(t, .13, .39));
+        const edge = ease(phase(t, .23, .42));
+        const strike = ease(phase(t, .45, .69));
+        const release = ease(phase(t, .77, 1));
+        const spread = 1 - release;
+        uniforms.sampleTime.value = t * 2.7;
+        uniforms.reach.value = (.04 + .96 * grow) * (1 - .65 * release);
+        uniforms.edgeWidth.value = (.12 + .88 * edge) * (1 - .75 * release);
+        uniforms.fade.value = ease(phase(t, .13, .23)) * spread;
+        core.visible = outer.visible = uniforms.fade.value > 0;
+        draw.position.set(still ? 0 : -.15 * (1 - coil) + .32 * strike - .25 * release,
+            still ? 0 : -.17 * coil + .56 * strike - .13 * release, 0);
+        draw.rotation.set(still ? -.11 : -.15 + .34 * coil - .27 * strike,
+            still ? -.13 : -.22 + .41 * strike * spread, still ? .35 : .19 - .50 * coil + 1.24 * strike);
+
+        // 火瓣先绕向剑根，剑脊伸出后随火流往刃根和两侧倒伏。
+        wisps.forEach((mesh, i) => {
+            const side = i % 2 === 0 ? 1 : -1;
+            const angle = i * 2.4 + coil * 2.1;
+            const radius = (1 - coil) * (.62 + (i % 3) * .12);
+            const along = i < 3 ? -.50 - .044 * i : -.60 + grow * (.28 + (i - 3) * .42);
+            mesh.position.set(lerp(-.59, along, edge) + Math.cos(angle) * radius * .68,
+                Math.sin(angle) * radius + side * edge * (i < 3 ? .035 + i * .024 : .085),
+                Math.cos(angle) * radius * .46 + side * .04 * edge);
+            away.set(lerp(Math.cos(angle) * .84, -1, coil), lerp(Math.sin(angle), side * (.27 + strike * .22), coil),
+                Math.cos(angle) * .28 * (1 - coil)).normalize();
+            mesh.quaternion.setFromUnitVectors(up, away);
+            const pulse = .89 + .11 * Math.sin(t * 56 + i * 1.73);
+            const size = pulse * (.64 + (i % 3) * .12) * spread;
+            mesh.scale.set(size * (1.65 - edge * .94), size * (2.10 + edge * .32 + strike * .7), size * 1.15);
+            mesh.visible = spread > .012;
         });
-        embers.forEach((spark, i) => {
-            const age = (time.value * (1.12 + i * .022) + i * .238) % 1;
-            spark.visible = !still && at > .21 && at < .94;
-            spark.position.set(.97 - (i % 6) * .25 - age * (.40 + .28 * strike),
-                (i % 2 ? 1 : -1) * (.13 + age * .48), Math.sin(i * 2 + age * 4) * .13);
-            spark.scale.setScalar(Math.sin(age * Math.PI) * (.35 + i % 3 * .21));
+
+        sparks.forEach((spark, i) => {
+            const angle = i * 2.39996 + t * 7;
+            const scatter = phase(t, .72, 1);
+            const age = (t * (3.1 + i * .04) + i * .167) % 1;
+            const radius = ((1 - coil) * .57 + .12 + .47 * scatter) * (.49 + age * .69);
+            spark.visible = !still && t < 1;
+            spark.position.set(-.59 + grow * ((i % 7) * .27 - age * .37) + Math.cos(angle) * radius * .66 - scatter * .81,
+                Math.sin(angle) * radius + scatter * .35, Math.cos(angle) * radius * .72);
+            spark.scale.setScalar(Math.sin(age * Math.PI) * (.37 + (i % 5) * .14) * (1 - scatter));
         });
     }
     return {model, pose, span: 2.92};
 }
 
 export function sampleModel(id) {
-    const view = id.endsWith('-sword') ? swordModel(id.split('-')[0]) : shardModel(id === 'ice');
+    const view = id === 'fire-sword' ? fireSwordModel() : id.endsWith('-sword') ? swordModel(id.split('-')[0]) : shardModel(id === 'ice');
     view.axis = new T.Vector3(0, 1, 0);
     view.pose(null);
     return view;

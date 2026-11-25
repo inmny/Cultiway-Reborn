@@ -114,7 +114,7 @@ export function createComparison(root) {
                 const {card, stage} = modelCard(sample);
                 cards.append(card);
                 const viewer = createViewer(stage, {}, index === 0 ? advance : () => {}, {
-                    studio: true, onView: pose => syncView(views[index]?.viewer, pose),
+                    studio: true, refractionGrid: sample.id === 'ice', onView: pose => syncView(views[index]?.viewer, pose),
                 });
                 const model = sampleModel(sample.id);
                 viewer.showModel(model);

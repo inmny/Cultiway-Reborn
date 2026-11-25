@@ -16,7 +16,7 @@ node Scripts/CombatModelStudio/build_catalogue.mjs
 
 页面顶部的「组合样板」可对照飞石与飞冰（`#compare-shards`），以及金、冰、火三系凝剑（`#compare-swords`）。每组共用视角和时间轴，可以拖动任一模型同步旋转，也可以直接跳到动作的关键阶段。「看造型」恢复静态展示。
 
-样板制作源为 `catalogue_samples.mjs` 和 `catalogue_sample_materials.mjs`。碎块共用同一轮廓与三角面，冰通过收薄、伸尖和更换材质变形。三系剑共用剑身截面和整体结构。样板随预览页生成，使用预览专用灯光、表面与动作，游戏资源沿用发布版本。
+样板制作源为 `catalogue_samples.mjs` 和 `catalogue_sample_materials.mjs`。碎块共用同一轮廓与三角面。飞冰以清透外壳折射后方网格，裂面和细泡放在冰体内部。三系剑共用剑身截面，凝火剑从数股火焰聚成剑脊，再展开刃面，收势后散回火屑。样板随预览页生成，使用预览专用灯光、表面与动作，游戏资源沿用发布版本。
 
 ## 五种早期共同模型
 

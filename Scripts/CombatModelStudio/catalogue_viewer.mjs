@@ -149,7 +149,7 @@ function studioReflection() {
     return texture;
 }
 
-export function createViewer(stage, surfaces, onFrame, {studio = false, onView} = {}) {
+export function createViewer(stage, surfaces, onFrame, {studio = false, refractionGrid = false, onView} = {}) {
     const renderer = new T.WebGLRenderer({antialias: true, alpha: true});
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -171,10 +171,12 @@ export function createViewer(stage, surfaces, onFrame, {studio = false, onView} 
     const rim = new T.DirectionalLight(0xbcd6ff, 1.9);
     rim.position.set(-3, 3, -4);
     scene.add(hemisphere, key, rim);
-    const grid = new T.GridHelper(12, 24, 0x51616e, 0x38434c);
+    const grid = refractionGrid ? new T.GridHelper(12, 24, 0x4c6271, 0x354853)
+        : new T.GridHelper(12, 24, 0x51616e, 0x38434c);
     grid.position.y = -1.17;
-    grid.material.transparent = true;
-    grid.material.opacity = studio ? .20 : .58;
+    // 折射会读取不透明物体的图像，飞冰用较暗的实色网格作参照。
+    grid.material.transparent = !refractionGrid;
+    grid.material.opacity = refractionGrid ? 1 : studio ? .20 : .58;
     if (studio) {
         hemisphere.intensity = 1.35;
         key.intensity = 2.7;

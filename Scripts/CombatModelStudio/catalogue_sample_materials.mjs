@@ -54,6 +54,23 @@ const recipes = {
             sampleHeight = .0014 * frost + .0012 * cracks;
         `,
     },
+    clearIce: {
+        options: {roughness: .055, transmission: .98, thickness: .58, ior: 1.31,
+            clearcoat: .32, clearcoatRoughness: .05, attenuationColor: 0xb6edfb, attenuationDistance: .85},
+        pattern: `
+            vec3 p = samplePosition;
+            float frost = smoothstep(.54, .82, mineral(p * vec3(10., 34., 31.)));
+            frost *= 1. - smoothstep(-.78, -.34, p.x);
+            diffuseColor.rgb *= mix(vec3(.89, .97, 1.), vec3(1.), frost);
+            sampleRoughness = 1. + frost * 2.1;
+            sampleHeight = .00065 * frost;
+        `,
+        transmission: `
+            float thinEdge = smoothstep(-.42, 1.23, samplePosition.x);
+            material.thickness *= mix(1.15, .20, thinEdge);
+            material.transmission *= 1. - frost * .18;
+        `,
+    },
     gold: {
         options: {roughness: .29, metalness: .91, clearcoat: .29, clearcoatRoughness: .27},
         pattern: `
@@ -81,35 +98,26 @@ const recipes = {
             sampleHeight = .0018 * leather;
         `,
     },
-    ember: {
-        options: {roughness: .54, metalness: .18, emissive: 0xffffff, emissiveIntensity: 1},
-        pattern: `
-            vec3 p = samplePosition;
-            float plates = mineral(p * vec3(4., 27., 26.));
-            float flow = mineral(p * vec3(3.6, 22., 18.) - vec3(sampleTime * 1.65, 0., .19 * sampleTime));
-            float heat = smoothstep(.30,.85, .62 * flow + .23 * plates + smoothstep(-.55,1.13,p.x) * .26);
-            diffuseColor.rgb *= mix(${glslColor('#291421')}, ${glslColor('#dc4b13')}, heat);
-            sampleEmission = mix(${glslColor('#6e180c')} * .36, ${glslColor('#ffb837')} * 1.9, heat * heat);
-            sampleHeight = .0048 * plates;
-        `,
-    },
     flame: {
         unlit: true,
+        feather: true,
         options: {transparent: true, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false},
         pattern: `
             vec3 p = samplePosition;
-            float drift = mineral(p * vec3(25., 17., 34.) - vec3(sampleTime * 2.1, sampleTime * 3.8, 0.));
-            float heat = smoothstep(.06, .76, .69 * drift + .36 - p.y * 1.9);
-            vec3 flame = mix(${glslColor('#f03904')}, ${glslColor('#ffaa24')}, heat);
+            float drift = mineral(p * vec3(20., 8., 25.) - vec3(sampleTime * .93, sampleTime * 5., 0.));
+            float facing = max(0., dot(normalize(flameNormal), normalize(flameToEye)));
+            float rise = smoothstep(.003, .051, p.y) * (1. - smoothstep(.125, .286, p.y));
+            float heat = smoothstep(.16, .87, drift * .46 + .56 * facing + .16 - p.y * 1.9);
+            vec3 flame = mix(${glslColor('#e43106')}, ${glslColor('#ffbe42')}, heat);
             diffuseColor.rgb *= flame;
-            diffuseColor.a *= clamp((1.17 - p.y * 3.8) * (.30 + .66 * drift), 0., .85);
+            diffuseColor.a *= rise * smoothstep(.10, .83, facing) * (.55 + .38 * drift);
         `,
     },
 };
 
 /** 以局部三维坐标上色，旋转模型时，层理和裂纹留在材料内部。 */
 export function sampleMaterial(name, time) {
-    const {options, pattern, unlit} = recipes[name];
+    const {options, pattern, unlit, transmission, feather} = recipes[name];
     const material = unlit ? new T.MeshBasicMaterial(options) : new T.MeshPhysicalMaterial(options);
     material.customProgramCacheKey = () => 'catalogue-sample-' + name;
     material.onBeforeCompile = shader => {
@@ -119,7 +127,6 @@ export function sampleMaterial(name, time) {
         shader.fragmentShader = noise + shader.fragmentShader
             .replace('#include <color_fragment>', `#include <color_fragment>
                 float sampleHeight = 0., sampleRoughness = 1.;
-                vec3 sampleEmission = vec3(0.);
                 ${pattern}`)
             .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= sampleRoughness;')
             .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -128,8 +135,83 @@ export function sampleMaterial(name, time) {
                 float sampleDet = dot(sampleDx, sampleX);
                 vec3 slope = dFdx(sampleHeight) * sampleX + dFdy(sampleHeight) * sampleY;
                 normal = normalize(max(abs(sampleDet), 1e-8) * normal - sign(sampleDet) * slope);
-            `)
-            .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= sampleEmission;');
+            `);
+        if (feather) {
+            const varyings = 'varying vec3 flameNormal, flameToEye;\n';
+            shader.vertexShader = varyings + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+                flameNormal = normalMatrix * normal;
+                flameToEye = -mvPosition.xyz;
+            `);
+            shader.fragmentShader = varyings + shader.fragmentShader;
+        }
+        if (transmission) {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <transmission_fragment>',
+                T.ShaderChunk.transmission_fragment.replace('vec3 pos = vWorldPosition;', transmission + 'vec3 pos = vWorldPosition;'));
+        }
     };
     return material;
+}
+
+/** 冰内部的折面只在裂缝附近留下薄雾，空处保留与外壳之间的深度。 */
+export function iceFractureMaterial() {
+    const material = new T.MeshBasicMaterial({color: 0xccefff, side: T.DoubleSide, alphaToCoverage: true, alphaTest: .14});
+    material.onBeforeCompile = shader => {
+        shader.vertexShader = 'varying vec2 fractureUV;\n' + shader.vertexShader.replace(
+            '#include <begin_vertex>', '#include <begin_vertex>\nfractureUV = uv;');
+        shader.fragmentShader = 'varying vec2 fractureUV;\n' + shader.fragmentShader.replace(
+            '#include <color_fragment>', `#include <color_fragment>
+                float fold = 1. - smoothstep(.02, .98, fractureUV.y);
+                float root = smoothstep(0., .12, fractureUV.x) * (1. - smoothstep(.59, 1., fractureUV.x));
+                float grain = .68 + .32 * sin(fractureUV.x * 77. + sin(fractureUV.x * 33.));
+                diffuseColor.a *= fold * root * grain * .65;
+            `);
+    };
+    return material;
+}
+
+/** 剑身由两层流动的火构成。轴向伸展决定锋尖在哪，横向聚拢决定刃面何时出现。 */
+export function fireBladeMaterial(uniforms, outer) {
+    return new T.ShaderMaterial({
+        uniforms: {...uniforms, shell: {value: outer ? 1 : 0}},
+        transparent: true, depthWrite: false,
+        blending: outer ? T.AdditiveBlending : T.NormalBlending,
+        vertexShader: `
+            uniform float sampleTime, reach, edgeWidth, shell;
+            attribute float acrossBlade;
+            varying vec3 samplePosition;
+            varying float bladeEdge;
+            void main() {
+                samplePosition = position;
+                bladeEdge = acrossBlade;
+                vec3 p = position;
+                float along = clamp((p.x + .59) / 1.95, 0., 1.);
+                p.x = -.59 + (p.x + .59) * reach;
+                float forming = mix(edgeWidth, edgeWidth * .53, along * (1. - reach));
+                float ripple = sin(p.x * 8. - sampleTime * 15.) * sin(p.x * 13. - sampleTime * 8.);
+                float heel = mix(.49, 1., smoothstep(0., .16, along));
+                p.yz *= heel * forming * (vec2(1.) + shell * vec2(.27,.49)) * (1. + ripple * (.06 + shell * .13));
+                p.y += along * ripple * (.023 + shell * .013);
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+            }
+        `,
+        fragmentShader: noise + `
+            uniform float fade, shell;
+            varying float bladeEdge;
+            void main() {
+                vec3 p = samplePosition;
+                vec3 flow = p * vec3(3.75, 23., 28.) - vec3(sampleTime * 4.5, sampleTime * .45, 0.);
+                float stream = mineral(flow);
+                float wave = mineral(flow * vec3(.61,.81,1.) + 7.);
+                float ridge = 1. - smoothstep(.08, .94, bladeEdge + (stream - .5) * .31);
+                float heat = smoothstep(.24,1.19, ridge * .65 + stream * .68 + .09 * wave);
+                vec3 fire = mix(${glslColor('#d9340b')}, ${glslColor('#ff9f28')}, heat);
+                fire = mix(fire, ${glslColor('#fff3c2')}, smoothstep(.72,1.,heat) * .77);
+                float core = (1. - smoothstep(.71,.99,bladeEdge + (stream - .5) * .18)) * (.75 + .25 * heat);
+                float corona = (1. - smoothstep(.53,1.0,bladeEdge)) * smoothstep(.20,.72,stream) * .24;
+                gl_FragColor = vec4(fire, mix(core, corona, shell) * fade);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+            }
+        `,
+    });
 }
