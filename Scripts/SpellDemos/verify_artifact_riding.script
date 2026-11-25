@@ -36,9 +36,8 @@ var nativeMove = typeof(Actor).GetMethod("updatePossessedMovementTowards", F);
 var poseReader = typeof(ArtifactAppearanceRenderer).GetMethod("TryGetSpatialPose", F);
 var meshes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem")
     .GetField("Meshes", F).GetValue(null);
-object windModel = service.Assembly.GetType("Cultiway.Content.Visuals.ArtifactVehicleWakeGeometry")
-    .GetField("Surface", F).GetValue(null);
-object[] Wake() => meshes.Cast<object>().Where(row => ReferenceEquals(Field(row, "Model"), windModel)).ToArray();
+object[] Wake() => meshes.Cast<object>().Where(row => (bool)Field(row, "PixelFx") &&
+    (string)Field(row, "EffectId") == "cultiway:artifact/wind-wake").ToArray();
 Vector3 Pose()
 {
     object[] args = { item, null };
@@ -104,8 +103,9 @@ try
     await Game.NextFrame();
     Vector3 after = Pose();
     object[] wind = Wake();
-    bool anchored = wind.Length == 1 && Vector3.Distance((Vector3)Field(wind[0], "Position"), after) < .35f &&
-        Vector3.Dot((Quaternion)Field(wind[0], "Rotation") * Vector3.up, Vector3.right) > .85f;
+    bool anchored = wind.Length == 1 && Vector2.Distance((Vector2)Field(wind[0], "GroundAnchor"), after) < .35f &&
+        Vector3.Dot((Quaternion)Field(wind[0], "Rotation") * Vector3.up, Vector3.right) > .85f &&
+        ((Vector3)Field(wind[0], "Position")).x < after.x;
     float distance = source.current_position.x - start.x;
     float seatDistance = Vector2.Distance(passenger.current_position, source.current_position + Vector2.down * .38f);
     float seatHeight = passenger.position_height - source.position_height;

@@ -53,8 +53,8 @@ ArtifactAbilityVisualContext[] Feedback(string channel) => cues.Cast<object>()
     .Where(entry => (double)Field(entry, "Closing") < 0d)
     .Select(entry => (ArtifactAbilityVisualContext)Field(entry, "Context"))
     .Where(value => value.artifact == robe && value.asset == asset && value.channel == channel).ToArray();
-object[] Drapes() => visuals.Cast<object>().Where(item =>
-    (string)Field(Field(item, "Model"), "Name") == "heavenly_concealment_drape").ToArray();
+object[] Drapes() => visuals.Cast<object>().Where(item => (bool)Field(item, "PixelFx") &&
+    (string)Field(item, "EffectId") == "cultiway:artifact/veil" && ReferenceEquals(Field(item, "GroundActor"), source)).ToArray();
 Vector3 DrapePosition() => (Vector3)Field(Drapes().Single(), "Position");
 float Speed() => source.stats[strings.S.speed];
 bool Activate()

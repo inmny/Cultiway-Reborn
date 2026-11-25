@@ -80,6 +80,8 @@ internal readonly struct SpatialVisualMeshInstance
     internal readonly bool Billboard;
     /// <summary>来自像素图的薄片，颜色直接用于显示。</summary>
     internal readonly bool PixelFx;
+    /// <summary>提交这份画面的登记画法，供实机记录追溯。</summary>
+    internal readonly string EffectId;
 
     /// <summary>从原有执行状态生成一个只读显示快照。</summary>
     /// <param name="model">共用模型。</param>
@@ -95,7 +97,7 @@ internal readonly struct SpatialVisualMeshInstance
     /// <param name="surface">本次显示明确指定的表面；省略时采用几何的默认表面。</param>
     internal SpatialVisualMeshInstance(SpatialVisualMesh model, Vector3 position, Quaternion rotation,
         Vector3 scale, Color tint, bool drawNative = false, bool emissive = false, Vector2? groundAnchor = null, Actor groundActor = null,bool additive=true,SpatialSurface? surface=null,
-        bool absoluteHeight = false, float nativeGround = 0, bool billboard = false, bool pixelFx = false)
+        bool absoluteHeight = false, float nativeGround = 0, bool billboard = false, bool pixelFx = false, string effectId = null)
     {
         Model = model;
         Position = position;
@@ -112,17 +114,18 @@ internal readonly struct SpatialVisualMeshInstance
         NativeGround = nativeGround;
         Billboard = billboard;
         PixelFx = pixelFx;
+        EffectId = effectId;
     }
 
     /// <summary>让身体相连的部件使用同一个地面承托点，原版投影不变。</summary>
     /// <param name="anchor">人物或法宝脚下的地图位置。</param>
     internal SpatialVisualMeshInstance WithGroundAnchor(Vector2 anchor) =>
-        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, anchor, GroundActor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx);
+        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, anchor, GroundActor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId);
 
     /// <summary>身体相连的部件使用同一个承托点；二维显示保持原有位置。</summary>
     /// <param name="actor">实际身体，不能传资源所属的另一位人物。</param>
     internal SpatialVisualMeshInstance WithBodyAnchor(Actor actor) =>
-        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, actor.current_position, actor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx);
+        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, actor.current_position, actor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId);
 
     /// <summary>取得没有经过二维投影的世界顶点。</summary>
     /// <param name="point">尚未投影的局部位置。</param>

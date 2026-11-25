@@ -28,7 +28,7 @@ internal static class PixelFxMeshView
 
     /// <summary>追加完成的画面。相对地面的帧仍由 Worldfall 取承托高度。</summary>
     internal static void Append(IReadOnlyList<PixelDraw> frame, AbilityHeightField terrain,
-        List<SpatialVisualMeshInstance> output, Vector2? anchor = null, Actor actor = null)
+        List<SpatialVisualMeshInstance> output, Vector2? anchor = null, Actor actor = null, string effectId = null)
     {
         foreach (PixelDraw draw in frame)
         {
@@ -47,7 +47,7 @@ internal static class PixelFxMeshView
             float ground = draw.RelativeHeight ? 0 : terrain?.Sample(point.x, point.y) ?? 0;
             output.Add(new SpatialVisualMeshInstance(mesh, point, rotation, new Vector3(width, height, 1),
                 color, drawNative: true, emissive: true, groundAnchor: anchor, groundActor: actor, additive: draw.Light,
-                absoluteHeight: !draw.RelativeHeight, nativeGround: ground, billboard: billboard, pixelFx: true));
+                absoluteHeight: !draw.RelativeHeight, nativeGround: ground, billboard: billboard, pixelFx: true, effectId: effectId));
         }
     }
 

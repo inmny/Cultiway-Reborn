@@ -135,13 +135,12 @@ try
             .GetField("entries", F).GetValue(null);
         var meshes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem")
             .GetField("Meshes", F).GetValue(null);
-        object ghost = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Visuals.SpatialEnergyGeometry")
-            .GetField("Avatar", F).GetValue(null);
         ArtifactAbilityVisualContext[] Harvest() => visuals.Cast<object>()
             .Where(entry => (double)Field(entry, "Closing") < 0d)
             .Select(entry => (ArtifactAbilityVisualContext)Field(entry, "Context"))
             .Where(value => value.artifact == banner && value.channel == "drain").ToArray();
-        object ImageOfSoul() => meshes.Cast<object>().SingleOrDefault(item => ReferenceEquals(Field(item, "Model"), ghost));
+        object ImageOfSoul() => meshes.Cast<object>().SingleOrDefault(item => (bool)Field(item, "PixelFx") &&
+            (string)Field(item, "EffectId") == "cultiway:formation/body" && Field(item, "GroundActor") == null);
 
         Place(witness, 67.5f);
         source.addAggro(witness);

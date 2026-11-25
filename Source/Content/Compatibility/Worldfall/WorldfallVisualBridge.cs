@@ -438,17 +438,7 @@ internal static class WorldfallVisualBridge
                 Quaternion rotation = draw.Billboard
                     ? Core.PixelFx.PixelFxMeshView.Rotation(listenerRight, Vector3.forward)
                     : draw.Rotation;
-                Vector3 scale = draw.Scale;
-                if (draw.Model == SpatialVisualGeometry.Rod)
-                {
-                    Vector3 end = draw.TransformPoint(Vector3.forward) + shift;
-                    end.z += draw.GroundActor == null ? ground(end.x, end.y) : baseHeight;
-                    Vector3 delta = end - position;
-                    rotation = Quaternion.FromToRotation(Vector3.forward, delta);
-                    scale.z = delta.magnitude;
-                }
-
-                binding.Instance.Set(instance, "Basis", binding.Matrix(rotation, scale));
+                binding.Instance.Set(instance, "Basis", binding.Matrix(rotation, draw.Scale));
                 binding.Instance.Set(instance, "Multiply", Pack(draw.Tint));
                 binding.Instance.Set(instance, "Fade", draw.Tint.a);
                 bool lit = draw.Surface is SpatialSurface.Stone or SpatialSurface.Water or SpatialSurface.Ice

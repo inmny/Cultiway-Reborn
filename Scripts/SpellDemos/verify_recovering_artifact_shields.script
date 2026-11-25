@@ -49,8 +49,6 @@ async Task<ConstructedContact> Strike(string key, float damageScale)
 }
 var meshes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem")
     .GetField("Meshes", F).GetValue(null);
-var geometry = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Visuals.SpatialEnergyGeometry");
-object crystal = geometry.GetField("Crystal", F).GetValue(null);
 var renderer = typeof(ArtifactAppearanceRenderer).GetMethod("TryGetSpatialPose", F);
 
 ConstructedAbilityService.ContactConfirmed += Confirmed;
@@ -96,13 +94,12 @@ try
         Check(Mathf.Abs(before - Max()) < .003f, "原件启用原存量", before);
         object[] pose = { shield, null };
         Check((bool)renderer.Invoke(null, pose), "取得实际原件的模型");
-        object model = Field(pose[1], "Model");
-        bool Shows() => meshes.Cast<object>().Any(item => robe
-            ? (string)Field(Field(item, "Model"), "Name") == "artifact_cloud_ward"
-            : ReferenceEquals(Field(item, "Model"), model) &&
-              (bool)Field(item, "Emissive") && (float)((Color)Field(item, "Tint")).a < .98f);
+        string screen = robe ? "cultiway:artifact/folded-guard" : "cultiway:artifact/projection";
+        bool Shows() => meshes.Cast<object>().Any(item => (bool)Field(item, "PixelFx") &&
+            (string)Field(item, "EffectId") == screen && Vector2.Distance((Vector2)Field(item, "GroundAnchor"), defender.current_position) < 1.5f);
         bool ImpactAt(Vector3 where) => meshes.Cast<object>().Any(item =>
-            ReferenceEquals(Field(item, "Model"), crystal) && Vector2.Distance((Vector3)Field(item, "Position"), where) < .006f);
+            (bool)Field(item, "PixelFx") && (string)Field(item, "EffectId") == "cultiway:ward/impact" &&
+            Vector3.Distance((Vector3)Field(item, "Position"), where) < .006f);
 
         int hp = defender.data.health;
         var small = await Strike(key + "-absorb", .65f);

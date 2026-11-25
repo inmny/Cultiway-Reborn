@@ -52,13 +52,14 @@ object[] drawArgs = { items, 128 };
 bool Close(float a, float b) => Mathf.Abs(a - b) < .003f;
 bool ShowsField() => FormVisualScene.Instances.Any(view => view.Resource.Description.Id == "tower_shadow_field");
 FormVisualInstance Form() => FormVisualScene.Instances.Single(view => view.Resource.Description.Id == "tower_shadow_field");
-bool ShowsOriginalModelAtCenter()
+bool ShowsProjectionAtCenter()
 {
     items.Clear();
     drawArgs[1] = 128;
     append.Invoke(null, drawArgs);
-    return items.Cast<object>().Any(item => ReferenceEquals(Field(item, "Model"), originalModel) &&
-        Vector2.Distance((Vector3)Field(item, "Position"), center) < .02f);
+    return items.Cast<object>().Any(item => (bool)Field(item, "PixelFx") &&
+        (string)Field(item, "EffectId") == "cultiway:artifact/projection" &&
+        !ReferenceEquals(Field(item, "Model"), originalModel) && Vector2.Distance((Vector3)Field(item, "Position"), center) < .02f);
 }
 bool IsOriginalNearOwner()
 {
@@ -118,7 +119,7 @@ try
     float visibleRadius = form.Resource.Description.Contacts.Single().Sector.Radius *
         form.Transform.MultiplyVector(Vector3.right).magnitude;
     Check(Vector2.Distance((Vector3)form.Transform.GetColumn(3), center) < .02f && Close(visibleRadius, radius) &&
-          ShowsOriginalModelAtCenter(), "远端原模型投影与实际作用中心、半径一致",
+          ShowsProjectionAtCenter(), "远端像素器影对准实际中心，共用场域显示实际半径",
         new { visibleRadius, radius });
     if (shots)
     {
@@ -126,12 +127,12 @@ try
         MoveCamera.clearFocusUnitOnly();
         await Game.NextFrame();
         await CaptureArtifactViews("tower-shadow", center, radius + 2.8f,
-            () => ShowsField() && ShowsOriginalModelAtCenter(), nativeZoom: radius + 2.3f);
+            () => ShowsField() && ShowsProjectionAtCenter(), nativeZoom: radius + 2.3f);
     }
 
     owner.GetCultisys<Xian>().wakan = 0f;
     await Advance(.76f);
-    Check(!ShowsOriginalModelAtCenter() && !ShowsField() && IsOriginalNearOwner() &&
+    Check(!ShowsProjectionAtCenter() && !ShowsField() && IsOriginalNearOwner() &&
           starts.Count == 1 && shadowHits.Count == 1 && fees.Count == 2,
         "停费后远端模型和作用一起收束，原塔仍由施术者持有");
     return new { passed = true, process = System.Diagnostics.Process.GetCurrentProcess().Id };

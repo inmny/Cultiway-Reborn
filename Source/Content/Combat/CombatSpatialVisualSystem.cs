@@ -67,7 +67,6 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         {
             int detailBudget = 384;
             ArtifactSpatialVisualRuntime.Append(Meshes, ref detailBudget);
-            PixelFxCombatDraw.ReplaceRange(Meshes, 0);
             BattleSpellVisualRuntime.Append(Meshes);
             Meshes.AddRange(ArtifactSectManifestationSystem.Veins);
             GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime(), ref detailBudget);

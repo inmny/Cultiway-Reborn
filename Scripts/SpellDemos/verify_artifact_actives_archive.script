@@ -28,7 +28,7 @@ object Record(ActorExtend owner, Entity item, string id)
 }
 bool Shows(string form) => FormVisualScene.Instances.Any(view => view.Resource.Description.Id == form);
 var meshes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem").GetField("Meshes", F).GetValue(null);
-bool Veil() => meshes.Cast<object>().Any(item => (string)Field(Field(item, "Model"), "Name") == "heavenly_concealment_drape");
+bool Veil() => meshes.Cast<object>().Any(item => (bool)Field(item, "PixelFx") && (string)Field(item, "EffectId") == "cultiway:artifact/veil");
 Entity MakeItem(ActorExtend owner, ArtifactShapeAsset shape, ArtifactAbilityAsset asset, params ArtifactAtomAsset[] atoms)
 {
     var blueprint = ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest

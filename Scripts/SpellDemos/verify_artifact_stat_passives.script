@@ -19,8 +19,6 @@ var visuals = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Visuals.Ar
 var meshes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem")
     .GetField("Meshes", F).GetValue(null);
 var poseReader = typeof(ArtifactAppearanceRenderer).GetMethod("TryGetSpatialPose", F);
-object orb = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Visuals.SpatialEnergyGeometry")
-    .GetField("Orb", F).GetValue(null);
 
 bool Near(float a, float b) => Mathf.Abs(a - b) < .015f;
 foreach (bool insight in new[] { true, false })
@@ -91,12 +89,13 @@ foreach (bool insight in new[] { true, false })
 
     object[] poseArgs = { item, null };
     Check((bool)poseReader.Invoke(null, poseArgs), "取得原件真实模型姿态");
-    object model = insight ? Field(poseArgs[1], "Model") : orb;
+    string effectId = insight ? "cultiway:artifact/projection" : "cultiway:artifact/reservoir";
     object Drawn()
     {
         if (!(bool)poseReader.Invoke(null, poseArgs)) return null;
         Vector3 body = (Vector3)Field(poseArgs[1], "Position");
-        return meshes.Cast<object>().FirstOrDefault(value => ReferenceEquals(Field(value, "Model"), model) &&
+        return meshes.Cast<object>().FirstOrDefault(value => (bool)Field(value, "PixelFx") &&
+            (string)Field(value, "EffectId") == effectId &&
             (bool)Field(value, "Emissive") && ((Color)Field(value, "Tint")).a < .85f &&
             Vector3.Distance((Vector3)Field(value, "Position"), body) < .94f);
     }
@@ -114,10 +113,10 @@ foreach (bool insight in new[] { true, false })
         await Advance(.12f);
         object drawing = Drawn();
         float afterSpend = owner.GetCultisys<Xian>().wakan;
-        float afterDepth = drawing == null ? 0f : ((Vector3)Field(drawing, "Scale")).z;
-        Check(afterSpend < full * .25f && afterDepth > quiet.z * 1.6f,
+        float afterDepth = drawing == null ? 0f : ((Vector3)Field(drawing, "Scale")).y;
+        Check(afterSpend < full * .25f && afterDepth > quiet.y * 1.6f,
             "真元支付后真实剩余容量增加，器身聚灵体积随之增大",
-            new { full, afterSpend, beforeDepth = quiet.z, afterDepth });
+            new { full, afterSpend, beforeDepth = quiet.y, afterDepth });
     }
     if (shots)
         await CaptureArtifactViews(key + "-operating", actor.current_position, 1.8f, () => Shows() && Drawn() != null,
