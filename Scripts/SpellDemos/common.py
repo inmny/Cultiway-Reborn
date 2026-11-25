@@ -423,14 +423,6 @@ def encode(output, case, keep_frames):
     data = json.loads((folder / "result.json").read_text(encoding="utf-8"))
     if not data["times"]:
         raise RuntimeError(f"录像没有截图：{case['key']}")
-    lines = ["ffconcat version 1.0"]
-    for index, at in enumerate(data["times"]):
-        path = folder / "frames" / f"{index:05d}.png"
-        until = data["times"][index + 1] if index + 1 < len(data["times"]) else data["duration"]
-        lines.extend(["file '" + str(path).replace("'", "'\\''") + "'", "option framerate 1000",
-                      f"duration {max(.001, until - at):.6f}"])
-    lines.extend(["file '" + str(path).replace("'", "'\\''") + "'", "option framerate 1000"])
-    (folder / "frames.ffconcat").write_text("\n".join(lines) + "\n", encoding="utf-8")
     modifier_names = "、".join(case.get("modifierLabels", [spec["AssetId"].split(".")[-1] for spec in case["modifiers"]])) or "无额外词条"
     title = f"{case['name']} · {case['label']} · 变体 {case['variant']}\n轨迹：{case.get('trajectoryName', case['trajectory'].split('.')[-1])}　词条：{modifier_names}"
     view = {"native": "原版", "worldfall": "三维旁观", "firstperson": "第一人称"}[data.get("view", "native")]
@@ -449,19 +441,51 @@ def encode(output, case, keep_frames):
         title = f"形体资源接入验证 · {view}\n独立部件、表面坐标、材质和连续姿态；不代表战斗或美术验收"
     else:
         title = title.replace(" · " + case['label'], " · " + view + " · " + case['label'], 1)
-    (folder / "title.txt").write_text(case.get("title", title), encoding="utf-8")
-    font_arg = f":fontfile='{caption_font()}'"
-    video_filter = f"scale=1280:-2,pad=iw:ih+84:0:84:color=0x111820,drawtext=textfile='{folder / 'title.txt'}'{font_arg}:fontsize=22:fontcolor=white:x=18:y=12:line_spacing=8"
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(folder / "frames.ffconcat"),
-                    "-vf", video_filter, "-fps_mode", "vfr", "-c:v", "libx264", "-threads", "2", "-crf", "19",
-                    "-pix_fmt", "yuv420p", str(folder / "demo.mp4")], check=True)
     # 构造可能早已命中并结束，不能用空白收尾作为缩略图。
     visible = [index for index, frame in enumerate(data.get("materialFrames", [])) if frame["forms"]]
     preview = data.get("previewFrame", visible[len(visible) // 2] if visible else len(data["times"]) // 2)
-    shutil.copy2(folder / "frames" / f"{preview:05d}.png", folder / "preview.png")
+    frames = [folder / "frames" / f"{index:05d}.png" for index in range(len(data["times"]))]
+    encode_frames(folder, frames, data["times"], data["duration"], case.get("title", title), preview, keep_frames)
+    return data
+
+
+def encode_failure(output, case, data, reason, keep_frames):
+    """使用失败时留下的实机画面，不改写实际验收结果。"""
+    folder = output / case["key"]
+    frames = sorted((folder / "frames").glob("[0-9]*.png"))
+    if len(frames) < 2:
+        return False
+    times = data.get("times", [])
+    if len(times) == len(frames):
+        duration = data["duration"]
+    else:
+        fps = data.get("captureFps", 10)
+        times = [index / fps for index in range(len(frames))]
+        duration = len(frames) / fps
+    title = f"{case['name']} · 未通过\n{reason[:55]}"
+    preview = min(data.get("previewFrame", len(frames) // 2), len(frames) - 1)
+    encode_frames(folder, frames, times, duration, title, preview, keep_frames)
+    return True
+
+
+def encode_frames(folder, frames, times, duration, title, preview, keep_frames):
+    """通过和未通过的片段共用编码与封面生成。"""
+    lines = ["ffconcat version 1.0"]
+    for index, (path, at) in enumerate(zip(frames, times)):
+        until = times[index + 1] if index + 1 < len(times) else duration
+        lines.extend(["file '" + str(path).replace("'", "'\\''") + "'", "option framerate 1000",
+                      f"duration {max(.001, until - at):.6f}"])
+    lines.extend(["file '" + str(frames[-1]).replace("'", "'\\''") + "'", "option framerate 1000"])
+    (folder / "frames.ffconcat").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (folder / "title.txt").write_text(title, encoding="utf-8")
+    font_arg = f":fontfile='{caption_font()}'"
+    video_filter = f"scale=1280:-2,pad=iw:ih+84:0:84:color=0x111820,drawtext=textfile='{folder / 'title.txt'}'{font_arg}:expansion=none:fontsize=22:fontcolor=white:x=18:y=12:line_spacing=8"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(folder / "frames.ffconcat"),
+                    "-vf", video_filter, "-fps_mode", "vfr", "-c:v", "libx264", "-threads", "2", "-crf", "19",
+                    "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(folder / "demo.mp4")], check=True)
+    shutil.copy2(frames[preview], folder / "preview.png")
     if not keep_frames:
         shutil.rmtree(folder / "frames")
-    return data
 
 
 def caption_font():
@@ -486,22 +510,32 @@ def publish(output, cases, results, skipped, failures=(), batch_error=None):
             video = (output / case["key"] / "demo.mp4").resolve()
             groups.setdefault(case["group"], []).append(video)
             selected.append(video)
-    reels = [(f"{group}合集", group, f"{group}-合集.mp4", videos) for group, videos in groups.items()]
+    reels = [(f"{group}合集", f"{group}-合集.mp4", videos) for group, videos in groups.items()]
     if len(selected) > 1:
-        reels.insert(0, ("全部总览", "全部法术", "全部法术-总览.mp4", selected))
+        reels.insert(0, ("全部总览", "全部法术-总览.mp4", selected))
+    failed_videos = [output / failure["case"]["key"] / "demo.mp4" for failure in failures]
+    failed_videos = [video.resolve() for video in failed_videos if video.is_file()]
+    if failed_videos:
+        reels.append(("未通过现场合集", "未通过-合集.mp4", failed_videos))
     playlists = []
-    for label, prefix, filename, videos in reels:
-        concat = output / f"{prefix}.ffconcat"
-        lines = ["file '" + str(path).replace("'", "'\\''") + "'" for path in videos]
-        concat.write_text("ffconcat version 1.0\n" + "\n".join(lines) + "\n", encoding="utf-8")
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(concat),
-                        "-c", "copy", "-movflags", "+faststart", str(output / filename)], check=True)
+    for label, filename, videos in reels:
+        write_reel(output / filename, videos)
         playlists.append((label, filename))
     write_index(output, cases, results, skipped, failures, playlists, batch_error)
     with zipfile.ZipFile(output / "全部演示.zip", "w", compression=zipfile.ZIP_STORED) as archive:
         for file in output.rglob("*"):
             if file.is_file() and file.suffix in {".mp4", ".json", ".md", ".html", ".png"}:
                 archive.write(file, file.relative_to(output))
+
+
+def write_reel(destination, videos):
+    """依序合并同一批格式的录像。"""
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".ffconcat") as concat:
+        lines = ["file '" + str(path.resolve()).replace("'", "'\\''") + "'" for path in videos]
+        concat.write("ffconcat version 1.0\n" + "\n".join(lines) + "\n")
+        concat.flush()
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", concat.name,
+                        "-c", "copy", "-movflags", "+faststart", str(destination)], check=True)
 
 
 def main(all_spells):
@@ -740,13 +774,20 @@ def main(all_spells):
                     folder = output / old["key"]
                     if old["key"] not in current_keys and folder.exists():
                         shutil.rmtree(folder)
-                generated = ["全部演示.zip", "全部法术-总览.mp4", "index.html", INDEX_FILE, "演示目录.md"]
+                generated = ["全部演示.zip", "全部法术-总览.mp4", "未通过-合集.mp4", "index.html", INDEX_FILE, "演示目录.md"]
                 generated.extend(group + "-合集.mp4" for group in {case["group"] for case in previous["cases"]})
                 for filename in generated:
                     (output / filename).unlink(missing_ok=True)
         batch = recording_stamp(manifest)
-        cached_clips = {case["key"]: checked_clip(output, case["key"], batch) for case in cases
-                        if args.resume and (output / case["key"] / "demo.mp4").is_file()}
+        cached_clips = {}
+        if args.resume:
+            for case in cases:
+                key = case["key"]
+                if not (output / key / "demo.mp4").is_file():
+                    continue
+                checked = checked_clip(output, key, batch)
+                if json.loads((output / key / "result.json").read_text(encoding="utf-8"))["passed"]:
+                    cached_clips[key] = checked
         write_json(output / "catalog.json", catalog)
         write_json(output / "manifest.json", manifest)
         (output / "status.json").unlink(missing_ok=True)
@@ -760,8 +801,11 @@ def main(all_spells):
                     (output / case["key"] / filename).unlink(missing_ok=True)
         remaining = [case for case in cases if case["key"] not in cached_clips]
         for case in remaining:
-            for filename in ("result.json", "definition.json", "source-definition.json", "clip.json", "preview.png"):
-                (output / case["key"] / filename).unlink(missing_ok=True)
+            folder = output / case["key"]
+            for filename in ("result.json", "definition.json", "source-definition.json", "clip.json", "preview.png", "demo.mp4"):
+                (folder / filename).unlink(missing_ok=True)
+            if (folder / "frames").is_dir():
+                shutil.rmtree(folder / "frames")
         has_edits = any("construction" in case and case.get("mode") != "base" for case in cases)
         continue_on_failure = (all_spells or has_edits) and args.scene == "single" and not args.resource_probe
         request = dict(manifest, id=str(time.time_ns()), action="construction" if constructions is not None else "resources" if args.resource_probe else "record",
@@ -790,6 +834,8 @@ def main(all_spells):
                         continue
                     if not data.get("passed"):
                         reason = (data.get("error") or "").split("\n", 1)[0] or "实际结果未通过"
+                        if encode_failure(output, case, data, reason, args.keep_frames):
+                            clips[case["key"]] = clip_facts(output, case["key"], batch)
                         failures.append(dict(case=case, reason=reason))
                         results[case["key"]] = data
                         last_change = time.monotonic()

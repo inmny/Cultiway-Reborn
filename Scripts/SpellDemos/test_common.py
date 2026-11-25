@@ -47,7 +47,7 @@ class DemoIndexTests(unittest.TestCase):
             data = json.loads((output / "index.json").read_text())
             self.assertEqual(data["counts"], {"passed": 1, "failed": 1, "skipped": 1})
             self.assertEqual(set(data["entries"]["passed"][0]["files"]), {"result", "image", "video"})
-            self.assertEqual(data["entries"]["failed"][0]["files"], {"result": "failure/result.json"})
+            self.assertEqual(data["entries"]["failed"][0]["files"], {"result": "failure/result.json", "video": "failure/demo.mp4"})
             self.assertFalse(data["entries"]["skipped"][0]["files"])
             self.assertFalse(data["entries"]["skipped"][0]["parameters"])
             self.assertEqual(data["entries"]["skipped"][0]["name"], "预先跳过")
@@ -57,6 +57,7 @@ class DemoIndexTests(unittest.TestCase):
             self.assertIn("spiral", page)
             self.assertIn("steel", page)
             self.assertIn("批次没有继续", page)
+            self.assertIn('src="failure/demo.mp4"', page)
 
 
 class RegisteredConstructionTests(unittest.TestCase):

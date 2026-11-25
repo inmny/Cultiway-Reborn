@@ -41,7 +41,7 @@ def figure(item, title):
     description = f'{escape(title)} · {view}'
     if Path(item['file']).suffix == '.mp4':
         poster = f' poster="{address(item["poster"])}"' if 'poster' in item else ''
-        media = (f'<video controls preload="metadata" playsinline aria-label="{description}"{poster} src="{file}">'
+        media = (f'<video controls preload="none" playsinline aria-label="{description}"{poster} src="{file}">'
                  f'<a href="{file}">打开录像</a></video>')
     else:
         media = f'<a href="{file}"><img loading="lazy" src="{file}" alt="{description}"></a>'
@@ -82,7 +82,8 @@ def render_card(card, records):
     filenames = list(dict.fromkeys([*card.get('records', ()), *([card['checks']] if 'checks' in card else [])]))
     if filenames:
         lines.append('<div class="records">')
-        lines.extend(f'<a href="{address(file)}">{escape(Path(file).name)}</a>' for file in filenames)
+        labels = card.get('recordLabels', {})
+        lines.extend(f'<a href="{address(file)}">{escape(labels.get(file, Path(file).name))}</a>' for file in filenames)
         lines.append('</div>')
     return '\n'.join([*lines, '</article>'])
 

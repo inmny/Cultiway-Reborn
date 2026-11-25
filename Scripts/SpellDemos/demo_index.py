@@ -6,7 +6,8 @@ from string import Template
 from urllib.parse import quote
 
 STATUSES = {"passed": "通过", "failed": "失败", "skipped": "跳过"}
-FILE_LABELS = {"result": "结果", "image": "截图", "video": "视频", "definition": "实际构造", "original": "原始构造"}
+FILE_LABELS = {"result": "结果", "image": "截图", "video": "视频", "capture": "补录记录",
+               "definition": "实际构造", "original": "原始构造"}
 VIEW_LABELS = {"native": "原版", "worldfall": "三维旁观", "firstperson": "第一人称"}
 INDEX_FILE = "index.json"
 
@@ -25,9 +26,10 @@ def row(output, case, state, result=None, reason=""):
     files = {}
     if key:
         for label, name in (("result", "result.json"), ("image", "preview.png"), ("video", "demo.mp4"),
+                            ("capture", "video-source.json"),
                             ("definition", "definition.json"), ("original", "source-definition.json")):
             path = f"{key}/{name}"
-            if (label != "video" or state == "passed") and (output / path).is_file():
+            if (output / path).is_file():
                 files[label] = path
     parameters = {}
     for field, label in (("variant", "变体"), ("trajectory", "轨迹编号"), ("modifiers", "词条参数"),
@@ -41,6 +43,8 @@ def row(output, case, state, result=None, reason=""):
     variant = f"变体 {case['variant']}" if "variant" in case else ""
     facts = [label, variant, case.get("group"), case.get("trajectoryName") or case.get("trajectory"),
              VIEW_LABELS.get(result.get("view")), *case.get("modifierLabels", [])]
+    if "capture" in files:
+        facts.append("实机补录")
     name = case.get("name") or case["id"]
     detail = " · ".join(dict.fromkeys(filter(None, facts)))
     effect = (result.get("effect") or {}).get("confirmed")

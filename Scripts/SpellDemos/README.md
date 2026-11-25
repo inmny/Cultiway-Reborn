@@ -23,7 +23,7 @@ dev.py exec --timeout 2400 -- python3 Scripts/SpellDemos/demo_all.py \
   --output artifacts/pixelfx/验收/全量原式
 ```
 
-该入口枚举实际登记及其变体。需要格挡、受击、特定身体或器物触发的能力用对应场景复验。原速专项报告要写清实际触发和接触。数值形体和原法术阶段分别用 `verify_pixelfx_shapes.script` 和 `verify_pixelfx_timing.script` 核对。退出独立游戏后清理已完成的测试存档副本，验收目录留最新的报告和录像。
+该入口枚举实际登记及其变体。通过与未通过的实机画面均可播放。施放在开始录制前被拒绝时，工具会先拍下实际现场，再恢复测试世界。需要格挡、受击、特定身体或器物触发的能力用对应场景复验。原速专项报告要写清实际触发和接触。数值形体和原法术阶段分别用 `verify_pixelfx_shapes.script` 和 `verify_pixelfx_timing.script` 核对。退出独立游戏后清理已完成的测试存档副本，验收目录留最新的报告和录像。
 
 ## 使用前
 

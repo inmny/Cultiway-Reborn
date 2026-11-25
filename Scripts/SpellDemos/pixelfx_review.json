@@ -5,13 +5,24 @@
     "cards": [
       {
         "id": "full-sweep",
-        "title": "全量试放",
-        "summary": "串行试放 258 段，186 段通过。72 段未通过，另有 18 项需要专用触发。目录保留了当前录像、失败明细和复验结果。",
+        "title": "本轮全部试放录像",
+        "summary": "原批次试放 258 段，186 段通过，72 段未通过。未通过合集保留原批次实际画面，缺失片段按原设置补录并标出来源。另有 18 项需要专用触发，收在逐招目录。",
+        "scenes": [{
+          "media": [
+            {"view": "通过合集 · 186 段", "file": "验收/全量原式/全部法术-总览.mp4", "poster": "验收/全量原式/0042-EarthWall-v0-base/preview.png"},
+            {"view": "未通过现场合集 · 72 段", "file": "验收/全量原式/未通过-合集.mp4", "poster": "验收/全量原式/registered-0200/preview.png"}
+          ]
+        }],
         "records": [
           "验收/全量原式/index.html",
           "验收/遍历结果.json",
           "验收/登记/能力迁移清单.md"
-        ]
+        ],
+        "recordLabels": {
+          "验收/全量原式/index.html": "逐招播放，可搜名称与筛选结果",
+          "验收/遍历结果.json": "逐项验收记录",
+          "验收/登记/能力迁移清单.md": "技能登记清单"
+        }
       },
       {
         "id": "forms-retired",
@@ -117,7 +128,7 @@
       {
         "id": "world-edict",
         "title": "世界级息焰敕令",
-        "summary": "原版记录受理、实际付费与收尾。两次 Worldfall 录制均停在镜头准备，故此项只收录原版录像。",
+        "summary": "原版记录受理、实际付费与收尾。右侧补录了 Worldfall 镜头未就绪时的游戏现场。",
         "scenes": [
           {
             "media": [
@@ -125,6 +136,11 @@
                 "view": "原版录像",
                 "file": "验收/世界敕令/native/registered-0001/demo.mp4",
                 "poster": "验收/世界敕令/native/registered-0001/preview.png"
+              },
+              {
+                "view": "Worldfall 尝试 · 镜头未就绪",
+                "file": "验收/世界敕令/Worldfall现场/registered-0001/demo.mp4",
+                "poster": "验收/世界敕令/Worldfall现场/registered-0001/preview.png"
               }
             ]
           }
@@ -133,13 +149,21 @@
           "验收/世界敕令/native/registered-0001/result.json",
           "验收/世界敕令/native/pixelfx/index.html",
           "验收/世界敕令/镜头首次未通过.json",
-          "验收/世界敕令/镜头复验未通过.json"
+          "验收/世界敕令/镜头复验未通过.json",
+          "验收/世界敕令/Worldfall现场/registered-0001/result.json"
         ]
       },
       {
         "id": "tracking-check",
         "title": "追踪剑气回归",
         "summary": "修炼派生专项曾触发追踪剑气。实际结果没有满足只命中移动后原目标的断言。",
+        "scenes": [{
+          "media": [{
+            "view": "初轮通用试放 · 未通过",
+            "file": "验收/全量原式/0032-CoreFormation.Skill.SwordChase-v0-base/demo.mp4",
+            "poster": "验收/全量原式/0032-CoreFormation.Skill.SwordChase-v0-base/preview.png"
+          }]
+        }],
         "checks": "验收/结算/追踪剑气/checks.json",
         "records": [
           "验收/结算/追踪剑气/result.json"
@@ -148,11 +172,27 @@
       {
         "id": "pounce-check",
         "title": "伏地扑原始复验",
-        "summary": "实际狼形接受施放，随后提前中断。身体已回到地面并归还控制，仍需查清提前中断。",
+        "summary": "前一次专项试放提前中断，角色落地后已归还控制。本轮原速录像复验通过，保留了首次试放录像和两次专项记录。",
+        "scenes": [{
+          "media": [
+            {
+              "view": "初轮通用试放 · 未通过",
+              "file": "验收/全量原式/registered-0202/demo.mp4",
+              "poster": "验收/全量原式/registered-0202/preview.png"
+            },
+            {
+              "view": "原速专项补录 · 通过",
+              "file": "验收/结算/伏地扑/补录.mp4",
+              "poster": "验收/结算/伏地扑/补录.png"
+            }
+          ]
+        }],
         "checks": "验收/结算/伏地扑/checks.json",
         "records": [
           "验收/结算/伏地扑/result.json",
-          "验收/结算/伏地扑/movement.json"
+          "验收/结算/伏地扑/movement.json",
+          "验收/结算/伏地扑/补录结果.json",
+          "验收/结算/伏地扑/补录检查.json"
         ]
       }
     ]

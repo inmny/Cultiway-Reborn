@@ -1860,6 +1860,7 @@ private IEnumerator Run()
         var recording = RecordCase(item, folder, legacyScene);
         string priorExport = PixelFxExport.LastExport;
         string result = Path.Combine(folder, "result.json");
+        Exception failure = null;
         while (true)
         {
             bool more;
@@ -1869,14 +1870,32 @@ private IEnumerator Run()
             }
             catch (Exception error) when (error is not OperationCanceledException)
             {
-                WriteResult(result, new { passed = false, item, error = error.ToString(), errors });
-                if ((bool?)request["pixelExport"] == true) PixelFxExport.End();
-                if (!continueOnFailure) throw;
+                failure = error;
                 break;
             }
 
             if (!more) break;
             yield return recording.Current;
+        }
+
+        if (failure != null)
+        {
+            // 先录下被拒绝或中断的现场，随后才允许恢复夹具。
+            Config.paused = true;
+            const int captureFps = 10;
+            string frames = Path.Combine(folder, "frames");
+            int first = Directory.GetFiles(frames, "*.png").Length;
+            var screen = new ScreenFacade();
+            for (int frame = 0; frame < 8; frame++)
+            {
+                screen.Capture(Path.Combine(frames, (first + frame).ToString("D5") + ".png"));
+                float until = Time.realtimeSinceStartup + 1f / captureFps;
+                do { yield return null; } while (Time.realtimeSinceStartup < until);
+            }
+            WriteResult(result, new { passed = false, item, error = failure.ToString(), errors,
+                view = (string)request["view"], captureFps });
+            if ((bool?)request["pixelExport"] == true) PixelFxExport.End();
+            if (!continueOnFailure) throw failure;
         }
 
         if ((bool?)request["pixelExport"] == true)
