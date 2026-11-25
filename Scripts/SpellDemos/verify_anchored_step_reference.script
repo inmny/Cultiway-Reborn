@@ -1,0 +1,35 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using Cultiway.Core.Skills;
+
+var child = new ConstructionNode
+{
+    Id = "attached", Form = "earth_wall_strata_motion", Matter = "earth", Anchor = "tip",
+    Operations = new[] { new ConstructionOperation { Id = "expand", Kind = ConstructionOperationKind.Animate,
+        Seconds = .45f, Clip = "settle" } }
+};
+var definition = new AbilityDefinition
+{
+    Id = "test.pixelfx.anchored-reference", Resource = "none", Cost = 0, Lifetime = 2f,
+    Root = new ConstructionNode { Id = "main", Form = "sword", Matter = "iron", Children = new[] { child } },
+    Steps = new[] { new ConstructionStep
+    {
+        Id = "turn",
+        Operation = new ConstructionOperation { Kind = ConstructionOperationKind.Spin, Vector = new[] { 0f, 0f, 90f } },
+        Inputs = new Dictionary<string, ConstructionOutputReference>
+        {
+            ["part"] = new() { Node = "root/attached" },
+            ["after"] = new() { Node = "root/attached", Operation = "expand", Output = "animation",
+                Stage = ConstructionOutputStage.Completed }
+        }
+    } }
+};
+var plan = AbilityCompiler.Compile(definition, false);
+if (plan.FormCount != 2) throw new InvalidDataException("唯一挂点没有恢复原引用");
+child.Anchor = "*";
+bool rejected = false;
+try { AbilityCompiler.Compile(definition, false); }
+catch (InvalidDataException error) { rejected = error.Message.Contains("展开后有多份"); }
+if (!rejected) throw new InvalidDataException("多份实际部位应要求明确引用");
+return new { passed = true, direct = true, named = true, rejected, plan.FormCount };

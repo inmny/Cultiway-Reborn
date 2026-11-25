@@ -161,12 +161,14 @@ public static partial class AbilityCompiler
             CompiledConstructionStep[] producers;
             if (!string.IsNullOrWhiteSpace(reference.Node) && reference.Operation != null)
             {
-                if (!native.TryGetValue((reference.Node, reference.Operation), out var operation)) Fail(path, "不存在已命名的原部位操作：" + reference.Node + "/" + reference.Operation);
+                string owner = TryPart(reference.Node, out int index) ? nodes[index].Path : reference.Node;
+                if (!native.TryGetValue((owner, reference.Operation), out var operation))
+                    Fail(path, "不存在已命名的原部位操作：" + reference.Node + "/" + reference.Operation);
                 producers = new[] { operation };
             }
             else if (!string.IsNullOrWhiteSpace(reference.Node))
             {
-                if (!paths.TryGetValue(reference.Node, out int node)) Fail(path, "不存在实际部位：" + reference.Node);
+                if (!TryPart(reference.Node, out int node)) Fail(path, "部位不存在或展开后有多份：" + reference.Node);
                 if (reference.Stage == ConstructionOutputStage.Completed) Fail(path, "直接部位没有可等待的操作完成结果");
                 ConstructionValueKind kind = reference.Output is null or "part" ? ConstructionValueKind.Part : reference.Output == "structure" ? ConstructionValueKind.Structure : ConstructionValueKind.Relation;
                 if (reference.Output is not (null or "part" or "structure" or "connection")) Fail(path, "直接部位没有该输出：" + reference.Output);
@@ -189,6 +191,14 @@ public static partial class AbilityCompiler
                 foreach (int target in targets) values.Add(new CompiledStepInput(producer.Action.Step, target, output.Kind, completed, output.Kind == ConstructionValueKind.Relation));
             }
             return values.ToArray();
+        }
+
+        bool TryPart(string reference, out int index)
+        {
+            if (paths.TryGetValue(reference, out index)) return true;
+            // 自动创作保存声明路径。展开后只有一份时，直接引用及其命名操作仍指同一部位。
+            index = nodes.FindIndex(node => node.DeclarationPath == reference);
+            return index >= 0 && nodes.FindIndex(index + 1, node => node.DeclarationPath == reference) < 0;
         }
     }
 
