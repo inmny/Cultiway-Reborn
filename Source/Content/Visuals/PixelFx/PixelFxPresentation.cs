@@ -16,7 +16,7 @@ using UnityEngine;
 namespace Cultiway.Content.Visuals.PixelFx;
 
 /// <summary>把真实施放的姿态与已确认的结果交给像素效果，保留实际形体供玩法读取。</summary>
-public sealed class PixelFxPresentation : ICanInit
+public sealed partial class PixelFxPresentation : ICanInit
 {
     /// <summary>同一世界共用一个效果时钟。</summary>
     private static readonly EffectRuntime runtime = new();

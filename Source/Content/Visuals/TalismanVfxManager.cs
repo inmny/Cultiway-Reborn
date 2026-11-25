@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.PixelFx;
 using Cultiway.Core.Semantics;
@@ -30,12 +31,13 @@ public static class TalismanVfxManager
         if (caster == null || caster.isRekt() || !talismanEntity.TryGetComponent(out SpecialItem item)) return;
         if (item.self.IsNull) item.self = talismanEntity;
         Sprite icon = item.GetSprite();
-        if (icon == null) return;
         SkillContainer skill = skillContainer.GetComponent<SkillContainer>();
         Color color = skill.ColorPalette.GetColor(0, SkillVfxColor.GetElementColor(skill.Asset.Element));
         float height = caster.isActor() ? SpatialActorPose.Height(caster.a) : .8f;
         direction = direction.sqrMagnitude > .0001f ? direction.normalized : Vector3.right;
         Vector3 point = caster.GetSimPos() + Vector3.forward * height * .35f + direction * height * .25f;
+        PixelFxPresentation.TalismanEvent(skill.Asset.id, talismanEntity.Id, caster, point, direction, color);
+        if (icon == null) return;
         activations.Add(new Activation { Image = PixelFxMeshView.SpriteImage(icon), Position = point,
             Direction = direction, Height = height, Color = color, Started = World.world.getCurWorldTime() });
         for (int i = 0; i < 5; i++)

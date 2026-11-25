@@ -6,6 +6,7 @@ using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Compatibility.Worldfall;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Friflo.Engine.ECS;
@@ -147,6 +148,7 @@ public sealed class ArtifactAbilityVisualSystem :
 
     private void ProcessSignal(ArtifactVisualSignalRequest request, double now)
     {
+        PixelFxPresentation.ArtifactEvent(in request.context, now);
         if (!CanShow(request.context) || !HasCraftingProduct(request.crafting_product)) return;
         ArtifactAbilityVisualSignal signal = request.signal;
         ArtifactVisualKey key = ArtifactVisualKey.ForSignal(request.context, signal, ++signalSerial);
