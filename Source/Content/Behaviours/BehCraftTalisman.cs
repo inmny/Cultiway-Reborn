@@ -5,6 +5,7 @@ using Cultiway.Content.AIGC;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Artifacts.ActiveAbilities;
 using Cultiway.Content.Components;
+using Cultiway.Content.Combat.Fireball;
 using Cultiway.Content.Events;
 using Cultiway.Core;
 using Cultiway.Core.Components;
@@ -33,7 +34,7 @@ public class BehCraftTalisman : BehaviourActionActor
         {
             if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) && !container.Asset.Suspended) return true;
         }
-        return false;
+        return FireballSkills.Holds(actor, 1, 0);
     }
 
     [Hotfixable]
@@ -56,10 +57,9 @@ public class BehCraftTalisman : BehaviourActionActor
         {
             if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) && !container.Asset.Suspended) candidates.Add(skill);
         }
-        if (!candidates.Any()) return BehResult.Stop;
-        var skill_v3 = candidates.GetRandom();
-
-        skill_v3 = ConsumableSpellSnapshot.Capture(skill_v3);
+        Entity skill_v3 = candidates.Any()
+            ? ConsumableSpellSnapshot.Capture(candidates.GetRandom())
+            : FireballSeals.Create();
         WakanResourceService.Spend(ae, ref xian, wakan_to_take);
         var power_level = ae.GetPowerLevel();
         var skillContainer = skill_v3.GetComponent<SkillContainer>();

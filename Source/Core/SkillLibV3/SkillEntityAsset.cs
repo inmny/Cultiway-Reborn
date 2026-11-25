@@ -59,9 +59,11 @@ public class SkillEntityAsset : Asset
     /// <summary>旧官方法术暂时退出对局，完整模板仍可用于读回存档。</summary>
     public bool Suspended { get; internal set; }
     /// <summary>能作为新法术的可选入口。</summary>
-    public bool AvailableInCatalog => CanBeLearned && EditorSelectable && !Suspended;
+    public bool AvailableInCatalog => CanBeLearned && EditorSelectable && !Suspended && !SealedOnly;
+    /// <summary>只供封存载体使用的稳定输入格式。</summary>
+    public bool SealedOnly { get; internal set; }
     /// <summary>技能列表、编辑器与主动能力入口使用的独立图标。</summary>
-    public Sprite Icon { get; private set; }
+    public Sprite Icon { get; internal set; }
     /// <summary>技能在世界中结算时使用的结构化视觉配置。</summary>
     public SkillWorldVisualProfile WorldVisualProfile { get; private set; }
     /// <summary>该实体能否作为角色持有、改进和释放的技能容器模板。</summary>

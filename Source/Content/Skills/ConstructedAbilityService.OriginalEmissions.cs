@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.WeaponControl;
+using Cultiway.Content.Combat.Fireball;
 using Cultiway.Core.SkillLibV3;
 using Cultiway.Core.SkillLibV3.Components;
 using Friflo.Engine.ECS;
@@ -15,6 +16,7 @@ public sealed partial class ConstructedAbilityService
         var handlers = new Dictionary<SkillEntityAsset, Func<SkillEmission, SkillEmissionResult>>
         {
             { WeaponControlSkills.WeaponControl, WeaponControlSkills.Emit },
+            { FireballSeals.FireballSeal, FireballSeals.Emit },
             { SkillEntities.FoxfireBreath, FoxfireBreathConstruction.Emit },
             { SkillEntities.SealRelay, SealRelayConstruction.Emit },
             { SkillEntities.GroundSpike, GroundSpikeConstructionMigration.Emit },

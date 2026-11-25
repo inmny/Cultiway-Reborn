@@ -132,6 +132,10 @@ public sealed class SkillEntityAnimation
     public bool HasDissipation => Dissipation != null;
     public bool HasLifecycle => HasAppearance || HasDissipation;
 
+    /// <summary>给只保存施放资料的载体登记一帧预览，实际演出可由独立代码提供。</summary>
+    internal static SkillEntityAnimation CreateStill(string id, float scale) =>
+        new(new SkillEntityAnimationClip(id, 1, SkillEntityAnimationSettings.Inherit), scale);
+
     private SkillEntityAnimation(
         SkillEntityAnimationClip runtime,
         float scale,

@@ -1,0 +1,480 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Persistence;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string output = "__OUTPUT__";
+const string choice = "__CASE__";
+Directory.CreateDirectory(output);
+bool oldHidden = Config.ui_main_hidden;
+bool oldBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
+var visibility = new Dictionary<Canvas, bool>();
+var results = new List<object>();
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
+    BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+PixelWorldCast active = null;
+const string provider = "content.fireball";
+
+void Check(bool valid, string reason)
+{
+    if (!valid) throw new InvalidOperationException(reason);
+}
+
+WorldTile Tile(float x, float y) => World.world.GetTileSimple(Mathf.FloorToInt(x), Mathf.FloorToInt(y));
+
+void Place(Actor actor, float x, float y)
+{
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = new Vector2(x, y);
+    actor.setCurrentTile(Tile(x, y));
+    actor.updatePos();
+}
+
+var standing = new BaseStats();
+standing.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Fireball.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Fireball.Film").SetStats(standing).SetDuration(10000).Build();
+
+void Still(Actor actor)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+}
+
+Actor Make(float x, string species = "human")
+{
+    var actor = World.world.units.createNewUnit(species, Tile(x, 72), pAdultAge: true, pSpawnWithItems: false);
+    Still(actor);
+    return actor;
+}
+
+// __CITY_HELPER__
+
+void Study(Actor actor, int uses, int research = 0, int temper = 0)
+{
+    var owner = actor.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    owner.GetCultisys<Xian>().wakan = 10000f;
+    owner.SetPowerLevel(4f);
+    var sections = Cultiway.ModClass.I.WorldSaves.Actors;
+    var envelope = JObject.Parse(sections.Capture(owner, "fireball-test"));
+    envelope["sections"]["fireball_study"] = JObject.FromObject(new
+    {
+        version = 1,
+        data = new { Uses = uses, Remaining = 0f, Temper = temper, Research = research }
+    });
+    var report = new SaveLoadReport();
+    sections.Restore(owner, envelope.ToString(), report, "fireball-test", def => def.Id == "fireball_study", false);
+    Check(report.Skipped.Count == 0, "角色火球熟练输入无效");
+}
+
+PixelWorldCast Use(Actor actor, string key, Vector2 point, Actor enemy = null, ConstructionWorldScope scope = null)
+{
+    var owner = actor.GetExtend();
+    var handle = new ActiveAbilityHandle(provider, owner.E, "fireball." + key);
+    Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(enemy, point, worldScope: scope),
+        ActiveAbilityUseOrigin.Script), "正式能力未受理 " + key);
+    return casts.Last(c => c.Definition == "fireball." + key);
+}
+
+async System.Threading.Tasks.Task Advance(float duration)
+{
+    double until = World.world.getCurWorldTime() + duration;
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= until, 2400);
+    Config.paused = true;
+}
+
+void PlaceReflectionWard(Actor defender)
+{
+    var guard = new AbilityDefinition
+    {
+        Id = "test.fireball.real-ward", Name = "实地反射面", Cost = 0f, Resource = "none", TargetRange = 12f,
+        Lifetime = 2.5f, Power = 140f, Cooldown = 0,
+        Use = new ConstructionUse { Target = ActiveAbilityTargetMode.Point },
+        Binding = new ConstructionBinding { Anchor = AbilityAnchor.Target, Height = .30f },
+        Root = new ConstructionNode
+        {
+            Id = "ward", Form = "fireball", Scale = 1.1f, ContactRole = ConstructionContactRole.Barrier,
+            Interception = ConstructionInterception.Reflect, ReflectionLimit = 2, Strength = 100f
+        }
+    };
+    var owner = defender.GetExtend();
+    Cultiway.Content.Skills.ConstructedAbilityService.Register(guard);
+    Cultiway.Content.Skills.ConstructedAbilityService.Learn(owner, guard.Id);
+    var handle = new ActiveAbilityHandle("content.constructed", owner.E, guard.Id);
+    Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, new Vector3(68,77,0)),
+        ActiveAbilityUseOrigin.Script), "屏障正式受理");
+}
+
+void Camera(Vector2 centre, float zoom)
+{
+    Camera camera = World.world.camera;
+    camera.transform.position = new Vector3(centre.x, centre.y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+
+async System.Threading.Tasks.Task Load(string path)
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(path);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int i = 0; i < 7; i++) await Game.NextFrame();
+    Config.paused = true;
+    World.world.console.Hide();
+}
+
+void Hide()
+{
+    foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        if (!visibility.ContainsKey(canvas)) visibility[canvas] = canvas.enabled;
+        canvas.enabled = false;
+    }
+    foreach (LoadingScreen screen in Resources.FindObjectsOfTypeAll<LoadingScreen>()) screen.gameObject.SetActive(false);
+    Config.ui_main_hidden = true;
+    Config.setWorldSpeed("x1", false);
+}
+
+string Ground(WorldTile tile) => tile.main_type.id + ":" + (tile.top_type?.id ?? "") + ":" + tile.burned_stages;
+
+var specs = new[]
+{
+    (key:"basic", name:"火球术", shot:"basic", city:false, life:2.05f),
+    (key:"miss", name:"火球术 · 掠空", shot:"basic", city:false, life:1.95f),
+    (key:"shield", name:"火球术 · 反射", shot:"basic", city:false, life:2.05f),
+    (key:"water", name:"弧火 · 入水", shot:"arc", city:false, life:2.45f),
+    (key:"arc", name:"弧火", shot:"arc", city:false, life:2.45f),
+    (key:"pierce", name:"穿火", shot:"pierce", city:false, life:2.5f),
+    (key:"charged", name:"火球术 · 重蓄", shot:"charged", city:false, life:4.35f),
+    (key:"research", name:"火球术 · 束焰", shot:"charged", city:false, life:4.35f),
+    (key:"orbit", name:"环火", shot:"orbit", city:false, life:3.85f),
+    (key:"ember", name:"烬星", shot:"ember", city:true, life:5.0f),
+    (key:"rain", name:"流星火雨", shot:"rain", city:true, life:5.0f),
+    (key:"sun", name:"赤日", shot:"sun", city:true, life:6.0f)
+};
+
+try
+{
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    foreach (var row in specs.Where(r => choice == "all" || choice == r.key ||
+        choice == "duels" && !r.city && r.key != "basic" || choice == "city" && r.city))
+    {
+        string folder = Path.Combine(output, row.key);
+        Directory.CreateDirectory(folder);
+        string export = null;
+        try
+        {
+            await Load(fixture);
+            foreach (Actor unit in World.world.units.getSimpleList().ToArray())
+            {
+                Still(unit);
+                Place(unit, 12, 12);
+            }
+            int startX = row.city ? 53 : 64;
+            int endX = row.key == "sun" ? 84 : row.city ? 72 : row.key == "pierce" ? 74 : 71;
+            const int lineY = 77;
+            var aim = new Vector2(endX, lineY);
+            var source = Make(startX);
+            Place(source, startX, lineY);
+            Study(source, row.key == "basic" ? 3 : row.key == "research" ? 15 : 28,
+                research: row.key == "research" ? 1 : 0, temper: row.key == "research" ? 1 : 0);
+            var owner = source.GetExtend();
+            var opponents = new List<Actor>();
+            var houseIds = new List<long>();
+            var houseHealth = new Dictionary<long, int>();
+            var guard = new Dictionary<(int, int), string>();
+            City city = null;
+            if (row.city)
+            {
+                for (int y = 67; y <= 86; y++)
+                for (int x = 49; x <= 97; x++)
+                {
+                    var tile = Tile(x, y);
+                    if (tile.Type.liquid || tile.Type.block)
+                        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+                    if (y == 77 || x == 70 || x == 86)
+                    {
+                        if (tile.building != null) tile.building.removeBuildingFinal();
+                        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
+                    }
+                }
+
+                city = CreateFilmCity(96, 76, 69, 88);
+                source.joinLanguage(World.world.languages.newLanguage(source, true));
+                source.setCulture(World.world.cultures.newCulture(source, true));
+                World.world.kingdoms.makeNewCivKingdom(source);
+                World.world.wars.newWar(source.kingdom, city.kingdom, WarTypeLibrary.normal);
+                for (int y = 73; y <= 83; y += 4)
+                for (int x = 60; x <= 93; x += 5)
+                {
+                    var tile = Tile(x, y);
+                    if (tile.building != null) tile.building.removeBuildingFinal();
+                    var house = World.world.buildings.addBuilding("house_human_0", tile, pCheckForBuild: false);
+                    if (house == null) continue;
+                    house.setKingdom(city.kingdom);
+                    houseIds.Add(house.id);
+                    houseHealth[house.id] = house.getHealth();
+                }
+                for (int y = 68; y <= 86; y++)
+                for (int x = 53; x <= 97; x++)
+                    guard[(x,y)] = Ground(Tile(x,y));
+            }
+            else
+            {
+                for (int y = 72; y <= 82; y++)
+                for (int x = 62; x <= 77; x++)
+                {
+                    var tile = Tile(x, y);
+                    if (tile.building != null) tile.building.removeBuildingFinal();
+                    if (tile.Type.liquid || tile.Type.block) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+                }
+                if (row.key == "arc") Tile(68, 77).setTileTypes(TileLibrary.mountains, null);
+                if (row.key == "water") Tile(endX, lineY).setTileTypes(TileLibrary.shallow_waters, null);
+            }
+
+            if (row.key == "research")
+            {
+                Config.setWorldSpeed("x1", false);
+                active = Use(source, "basic", new Vector2(59f, 77f));
+                await Advance(2f);
+                Check(active.Facts.Any(f => f.Phase == "火核离手") && active.Finished, "领悟前一次真实施放完整结束");
+                active = null;
+                long id = source.id;
+                string save = Path.Combine(folder, "verify-save");
+                SaveManager.saveWorldToDirectory(save);
+                await Load(save);
+                source = World.world.units.get(id);
+                owner = source.GetExtend();
+                var state = JObject.Parse(Cultiway.ModClass.I.WorldSaves.Actors.Capture(owner, "fireball-test"))
+                    ["sections"]["fireball_study"]["data"];
+                Check((int)state["Uses"] == 16 && (int)state["Research"] == 5, "本次出手获得束焰，连同已得厚芯一起存读");
+                Still(source);
+                Place(source, 64, lineY);
+            }
+
+            Actor Enemy(float x, float y)
+            {
+                Actor other = Make(x, Actors.Gui.id);
+                other.addTrait("super_health");
+                if (city != null) other.joinCity(city);
+                Still(other);
+                Place(other, x, y);
+                source.addAggro(other);
+                other.addAggro(source);
+                opponents.Add(other);
+                return other;
+            }
+            Actor target = row.key switch
+            {
+                "miss" or "water" => Enemy(71, 81.5f),
+                "pierce" => Enemy(68.0f, 77),
+                "ember" => Enemy(77.0f, 77),
+                "orbit" => Enemy(71.3f, 77),
+                "research" => Enemy(70.7f, 77),
+                _ => Enemy(endX, lineY)
+            };
+            if (row.key == "pierce") { Enemy(70.7f, 77); Enemy(73.7f, 77); }
+            if (row.key == "rain") { Enemy(67.0f, 77); Enemy(77.8f, 77); Enemy(74, 80); }
+            if (row.key == "ember") { Enemy(69, 79); Enemy(75, 79); }
+            if (row.key == "sun") { Enemy(82f, 79); Enemy(89, 78); Enemy(94, 74); }
+            Actor along = row.key == "research" ? Enemy(72.4f, 77.2f) : null;
+            Actor side = row.key == "research" ? Enemy(69.6f, 79.6f) : null;
+            Actor outside = Enemy(row.city ? 74 : 71, row.city ? 95 : 83);
+            int safeHealth = outside.getHealth();
+            float savedWakan = owner.GetCultisys<Xian>().wakan;
+            long targetId = target.id;
+            Vector2 before = target.current_position;
+            Vector2 centre = row.city ? new Vector2(75, 81) : new Vector2(68.8f, 79);
+            float zoom = row.city ? (row.key == "ember" ? 16f : 25f) : 8.1f;
+            Hide();
+            for (int i = 0; i < 5; i++)
+            {
+                Camera(centre, zoom);
+                await Game.NextFrame();
+            }
+
+            double start = World.world.getCurWorldTime();
+            export = PixelFxExport.Begin(row.name, 55f, 30, folder, new { row.key, source = source.id, targetId });
+            if (row.key == "shield") PlaceReflectionWard(target);
+            active = Use(source, row.shot, aim);
+            Check(Math.Abs(savedWakan - owner.GetCultisys<Xian>().wakan) < .001f, "起手前已扣费");
+            bool firedOrbit = false, firedVolley = false, launchedThreat = false;
+            Config.paused = false;
+            while (World.world.getCurWorldTime() < start + row.life && PixelFxExport.Recording)
+            {
+                float age = (float)(World.world.getCurWorldTime() - start);
+                Camera(centre, zoom);
+                if (row.key == "orbit" && !launchedThreat && age > .65f)
+                {
+                    var rings = (System.Collections.IList)active.GetType().GetField("circling",
+                        BindingFlags.NonPublic | BindingFlags.Instance).GetValue(active);
+                    if (rings.Count > 0)
+                    {
+                        object ball = rings[0];
+                        var point = (Vector3)ball.GetType().GetField("Point", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(ball);
+                        Vector2 startShot = point + new Vector3(point.x - source.current_position.x,
+                            point.y - source.current_position.y, 0f).normalized * 1.2f;
+                        World.world.projectiles.spawn(target, source, "arrow", startShot,
+                            source.current_position, pTargetZ: point.z, pStartPosZ: point.z);
+                        launchedThreat = true;
+                    }
+                }
+                if (row.key == "orbit" && !firedOrbit && age > 1.24f)
+                {
+                    var handle = new ActiveAbilityHandle(provider, owner.E, "fireball.orbit_arc");
+                    var targetInput = new ActiveAbilityTarget(null, aim);
+                    firedOrbit = ActiveAbilityService.TryUse(owner, handle, targetInput, ActiveAbilityUseOrigin.Script);
+                }
+                if (row.key == "orbit" && firedOrbit && !firedVolley && age > 2.04f)
+                {
+                    var handle = new ActiveAbilityHandle(provider, owner.E, "fireball.orbit_volley");
+                    firedVolley = ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, aim),
+                        ActiveAbilityUseOrigin.Script);
+                }
+                await Game.NextFrame();
+            }
+            Config.paused = true;
+            PixelFxExport.End();
+            await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+            var facts = active.Facts.ToArray();
+            var hits = facts.Where(f => f.HealthLost > 0).Select(f => f.Target).Distinct().ToArray();
+            int changed = guard.Count(cell => Ground(Tile(cell.Key.Item1, cell.Key.Item2)) != cell.Value);
+            int fires = facts.Count(f => f.Phase == "地块起火");
+            int burnedHouses = facts.Where(f => f.Phase == "建筑受火").Select(f => f.Target).Distinct().Count();
+            var houseAfter = houseIds.ToDictionary(id => id, id =>
+            {
+                Building building = World.world.buildings.get(id);
+                return building?.isAlive() == true && !building.isRuin() ? building.getHealth() : 0;
+            });
+            int damagedHouses = houseAfter.Count(pair => pair.Value < houseHealth[pair.Key]);
+            var info = new
+            {
+                row.key, row.name, export, hits = hits.Length, changed, fires, burnedHouses, damagedHouses,
+                paid = savedWakan - owner.GetCultisys<Xian>().wakan,
+                pulled = (target.current_position - before).magnitude,
+                orbit = facts.Count(f => f.Phase == "环火牺牲一颗"), firedOrbit, firedVolley,
+                events = facts.Select(f => new { f.Phase, f.Time, f.WorldTime, f.Target, f.HealthLost, f.ShieldAbsorbed,
+                    point = new[] { f.Point.x, f.Point.y } })
+            };
+            var check = JObject.FromObject(info);
+            bool valid = hits.Length >= (row.key is "miss" or "water" ? 0 : row.key == "pierce" ? 3 : 1) &&
+                (row.key != "miss" || hits.Length == 0 && facts.Any(f => f.Phase == "火球掠空")) &&
+                outside.getHealth() == safeHealth && info.paid > 0;
+            if (row.key == "shield")
+                valid &= hits.SequenceEqual(new[] { source.id }) && facts.Any(f => f.Phase == "火球反射");
+            if (row.key == "water")
+                valid &= hits.Length == 0 && facts.Any(f => f.Phase == "水面熄灭");
+            if (row.key == "research")
+            {
+                check["savedCombinedResearch"] = true;
+                check["alongHit"] = hits.Contains(along.id);
+                check["sideHit"] = hits.Contains(side.id);
+                valid &= hits.Contains(along.id) && !hits.Contains(side.id);
+            }
+            if (row.key == "arc")
+                valid &= facts.Any(f => f.Phase is "实地触火" or "人物接触" && f.Point.x > 69f);
+            if (row.key == "orbit")
+                valid &= info.orbit == 1 && firedOrbit && firedVolley &&
+                    facts.Count(f => f.Phase == "环火射出") == 3;
+            if (row.key == "ember")
+                valid &= info.pulled > .8f && facts.Any(f => f.Phase == "烬星爆开");
+            if (row.key == "rain")
+                valid &= facts.Count(f => f.Phase == "火雨离云") >= 5;
+            if (row.city)
+                valid &= changed > 0 && fires > 0;
+            if (row.key == "sun")
+                valid &= burnedHouses > 0 && damagedHouses > 0;
+            active.Cancel();
+            active = null;
+
+            if (row.key is "basic" or "sun")
+            {
+                string save = Path.Combine(folder, "verify-save");
+                SaveManager.saveWorldToDirectory(save);
+                long ownerId = source.id;
+                var comparison = guard.Keys.Where(cell => Tile(cell.Item1, cell.Item2).burned_stages > 0)
+                    .ToDictionary(cell => cell, cell => Ground(Tile(cell.Item1, cell.Item2)));
+                await Load(save);
+                if (row.key == "basic")
+                {
+                    var reloaded = World.world.units.get(ownerId).GetExtend();
+                    var choices = new List<ActiveAbilityHandle>();
+                    ActiveAbilityService.Collect(reloaded, choices);
+                    check["savedMastery"] = choices.Any(h => h.EntryId == "fireball.arc");
+                    valid &= (bool)check["savedMastery"];
+                }
+                else
+                {
+                    int recovered = comparison.Count(pair => Ground(Tile(pair.Key.Item1, pair.Key.Item2)) == pair.Value);
+                    check["savedTerrain"] = recovered >= 1;
+                    check["scorchedBeforeLoad"] = comparison.Count;
+                    check["recoveredScorches"] = recovered;
+                    int restoredHouses = houseAfter.Count(pair =>
+                    {
+                        if (pair.Value >= houseHealth[pair.Key]) return false;
+                        var building = World.world.buildings.get(pair.Key);
+                        int health = building?.isAlive() == true && !building.isRuin() ? building.getHealth() : 0;
+                        return health <= pair.Value;
+                    });
+                    check["savedBuildings"] = restoredHouses >= 1;
+                    valid &= recovered >= 1 && restoredHouses >= 1;
+                }
+            }
+            check["passed"] = valid;
+            File.WriteAllText(Path.Combine(folder, "check.json"), check.ToString(Formatting.Indented));
+            results.Add(new { row.key, passed = valid });
+            Log.Info(row.key + (valid ? " 通过" : " 待修") + " " + export);
+        }
+        catch (Exception error)
+        {
+            if (PixelFxExport.Recording) PixelFxExport.End();
+            await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+            File.WriteAllText(Path.Combine(folder, "check.json"), JsonConvert.SerializeObject(new
+                { row.key, row.name, passed = false, export, error = error.ToString() }, Formatting.Indented));
+            results.Add(new { row.key, passed = false, error = error.Message });
+        }
+        finally
+        {
+            active?.Cancel();
+            active = null;
+        }
+    }
+}
+finally
+{
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    foreach (var pair in visibility)
+        if (pair.Key != null) pair.Key.enabled = pair.Value;
+    Config.ui_main_hidden = oldHidden;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
+    await Load(fixture);
+}
+return results;

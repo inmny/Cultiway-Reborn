@@ -3437,3 +3437,9 @@ python3 .agents/skills/develop/scripts/dev.py exec --timeout 110 -- \
 常用刃波、水体和灵弹可用 `dev.py exec --timeout 210 -- python3 Scripts/SpellDemos/verify_shared_shape_rework.py --skill WindBlade WaterArrow SpiritBolt --photos` 从原已学入口逐招复验。`--help` 列出支持的术名，`--variant` 选择已有外观，`--case miss` 检查提前到期。成形、实际接触、费用及自然结束写入结果。`--photos` 为同一次施放保留两套显示的实拍。
 
 五相换城、森罗倒生、天鲸覆城、混沌解构和两仪渡气复用上面的城区入口，可把 `native` 换为 `worldfall` 单独录制另一视角。五相同时检查交接碎块是否沿实际接手位置出现。
+
+### 新火球术
+
+在独立原版游戏启动后运行 `python3 Scripts/SpellDemos/record_fireball.py --case all`。复用已有世界，经正式主动能力录制各形态、掠空、屏障反射和入水。输出目录中的 `index.html` 自动循环当前短片，切换条目可看其余实录。每段保留真实接触、受到的伤害和改地结果。
+
+`--case rules` 检查打断、反射、纸符实际制作与释放，以及法宝实际配方、装备和扣费。用 `--case sun`、`--case shield` 或 `--case seal` 可只复验对应一段，同名输出会更新。

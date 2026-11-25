@@ -73,6 +73,7 @@ public partial class ArtifactAbilities
         ConfigureFiveEssenceOutpouring();
         ConfigureGaleFanSweep();
         ConfigureDepartingFireFan();
+        ConfigureFireballProjection();
         ConfigureCleansingWindFan();
         ConfigureTreasureTowerPrison();
         ConfigureLayeredRealmWard();

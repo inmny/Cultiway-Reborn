@@ -1,0 +1,16 @@
+{
+  "Cultiway.Fireball.basic": "Fireball",
+  "Cultiway.Fireball.arc": "Fireball · Arc",
+  "Cultiway.Fireball.pierce": "Fireball · Pierce",
+  "Cultiway.Fireball.orbit": "Orbiting Fire",
+  "Cultiway.Fireball.orbit_shot": "Orbiting Fire · Sling",
+  "Cultiway.Fireball.orbit_arc": "Orbiting Fire · Lob",
+  "Cultiway.Fireball.orbit_pierce": "Orbiting Fire · Needle",
+  "Cultiway.Fireball.orbit_volley": "Orbiting Fire · Twin Shot",
+  "Cultiway.Fireball.charged": "Fireball · Overcharge",
+  "Cultiway.Fireball.rain": "Meteor Rain",
+  "Cultiway.Fireball.ember": "Ember Star",
+  "Cultiway.Fireball.sun": "Crimson Sun",
+  "Cultiway.Fireball.artifact": "Artifact · Kindle",
+  "Cultiway.FireballSeal": "Fireball Seal"
+}

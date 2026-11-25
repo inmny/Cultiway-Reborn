@@ -14,14 +14,17 @@ public readonly struct PixelWorldCastInput
     public readonly Vector2 Target;
     public readonly bool Right;
     public readonly Kingdom Opponents;
+    /// <summary>本次定义需要的额外输入。</summary>
+    public readonly object Options;
 
     /// <summary>记录本次的世界请求。</summary>
-    public PixelWorldCastInput(Actor source, Vector2 target, bool right = true, Kingdom opponents = null)
+    public PixelWorldCastInput(Actor source, Vector2 target, bool right = true, Kingdom opponents = null, object options = null)
     {
         Source = source;
         Target = target;
         Right = right;
         Opponents = opponents;
+        Options = options;
     }
 }
 
@@ -36,6 +39,7 @@ public abstract class PixelWorldCast
     private readonly List<PixelWorldFact> facts = new();
     private double started;
     private ActorData sourceData;
+    private long sourceId;
     private bool stopped;
 
     /// <summary>专属施放的登记入口。创建函数可拒绝不支持的目标。</summary>
@@ -54,6 +58,30 @@ public abstract class PixelWorldCast
     protected MapBox Map { get; private set; }
     protected Transform Root { get; private set; }
 
+    /// <summary>当前对象仍是原来的人物并存活。</summary>
+    protected bool SourceAlive => Source?.data == sourceData && Source.isAlive();
+
+    /// <summary>独立离手的招式可自行结束；默认随来源退出。</summary>
+    protected virtual bool SurvivesSource => false;
+    /// <summary>退出世界或结束时，一同归还额外登记。</summary>
+    protected virtual void OnCancel() { }
+
+    /// <summary>查询同人物已经启动的专属招式。</summary>
+    internal static T Find<T>(Actor actor) where T : PixelWorldCast
+    {
+        foreach (var item in Active)
+            if (item is T cast && item.Source == actor && item.SourceAlive) return cast;
+        return null;
+    }
+
+    /// <summary>同一个人物的专属动作在本次运转期间保持独占。</summary>
+    internal static bool IsBusy(Actor actor)
+    {
+        foreach (var item in Active)
+            if (item.Source == actor && item.SourceAlive) return true;
+        return false;
+    }
+
     /// <summary>登记后所有专属招式从此受理并取得唯一施放编号。</summary>
     public static PixelWorldCast Start(string id, PixelWorldCastInput input)
     {
@@ -61,8 +89,7 @@ public abstract class PixelWorldCast
         MapBox map = World.world;
         if (map == null || source?.data == null || !source.isAlive() || !MapBox.isRenderGameplay() ||
             !Algorithms.TryGet(id, out var create)) return null;
-        foreach (var current in Active)
-            if (current.Source == source) return null;
+        if (IsBusy(source)) return null;
 
         var cast = create(input);
         if (cast == null) return null;
@@ -77,6 +104,7 @@ public abstract class PixelWorldCast
         cast.Definition = id;
         cast.Source = source;
         cast.sourceData = source.data;
+        cast.sourceId = source.data.id;
         cast.Map = map;
         cast.Root = host.transform;
         cast.started = map.getCurWorldTime();
@@ -127,7 +155,7 @@ public abstract class PixelWorldCast
         facts.Add(new PixelWorldFact(phase, time, now, target, point, health, shield));
         var value = new EffectEvent(kind == EffectEventKind.Marker && target != 0 ? EffectEventKind.Contact : kind,
             now, new Point(point.x, point.y, 0), new Point(direction.x, direction.y, 0), strength ?? health, -1, facts.Count,
-            Source.id, target, phase);
+            sourceId, target, phase);
         PixelFxExport.Note(Definition, Id, in value);
     }
 
@@ -144,6 +172,7 @@ public abstract class PixelWorldCast
         if (stopped) return;
         stopped = true;
         Active.Remove(this);
+        OnCancel();
         foreach (IDisposable layer in layers) layer.Dispose();
         layers.Clear();
     }
@@ -157,7 +186,7 @@ public abstract class PixelWorldCast
             foreach (var cast in Scheduled)
             {
                 if (cast.stopped) continue;
-                if (cast.Map != World.world || cast.Source?.data != cast.sourceData || !cast.Source.isAlive())
+                if (cast.Map != World.world || !cast.SourceAlive && !cast.SurvivesSource)
                 {
                     cast.Cancel();
                     continue;

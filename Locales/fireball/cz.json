@@ -1,0 +1,16 @@
+{
+  "Cultiway.Fireball.basic": "火球术",
+  "Cultiway.Fireball.arc": "火球术·弧火",
+  "Cultiway.Fireball.pierce": "火球术·穿火",
+  "Cultiway.Fireball.orbit": "环火",
+  "Cultiway.Fireball.orbit_shot": "环火·甩射",
+  "Cultiway.Fireball.orbit_arc": "环火·高抛",
+  "Cultiway.Fireball.orbit_pierce": "环火·穿火",
+  "Cultiway.Fireball.orbit_volley": "环火·双发",
+  "Cultiway.Fireball.charged": "火球术·重蓄",
+  "Cultiway.Fireball.rain": "流星火雨",
+  "Cultiway.Fireball.ember": "烬星",
+  "Cultiway.Fireball.sun": "赤日",
+  "Cultiway.Fireball.artifact": "法宝·凝火",
+  "Cultiway.FireballSeal": "火球符"
+}

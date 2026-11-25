@@ -32,7 +32,7 @@ public static class SkillOwnershipService
         if (!GeneralSettings.EnableSkillSystems) return SkillOwnershipResult.Disabled;
         if (container.IsNull || !container.TryGetComponent(out SkillContainer skill) ||
             container.HasComponent<SourceGrantedSkill>()) return SkillOwnershipResult.Invalid;
-        if (!restoring && skill.Asset.Suspended) return SkillOwnershipResult.Disabled;
+        if (!restoring && (skill.Asset.Suspended || skill.Asset.SealedOnly)) return SkillOwnershipResult.Disabled;
 
         if (clone)
         {
@@ -71,7 +71,7 @@ public static class SkillOwnershipService
         if (!owner.OwnsLearnedSkill(oldContainer)) return SkillOwnershipResult.NotOwned;
         if (newContainer.IsNull || !newContainer.TryGetComponent(out SkillContainer skill) ||
             newContainer.HasComponent<SourceGrantedSkill>()) return SkillOwnershipResult.Invalid;
-        if (skill.Asset.Suspended) return SkillOwnershipResult.Disabled;
+        if (skill.Asset.Suspended || skill.Asset.SealedOnly) return SkillOwnershipResult.Disabled;
 
         var signature = SkillContainerSignature.Build(newContainer);
         foreach (var owned in owner.GetLearnedSkillsInOrder())

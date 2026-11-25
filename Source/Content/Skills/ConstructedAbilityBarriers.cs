@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.Fireball;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.SkillLibV3;
@@ -102,7 +103,7 @@ public sealed partial class ConstructedAbilityService
         var a = new AbilityCapsule(0, start - direction * backward, start + direction * forward, radius, null);
         var b = new AbilityCapsule(0, end - direction * backward, end + direction * forward, radius, null);
         if (!FindBarrier(a, b, context.ResolveAttackKingdom(), context.SourceObj?.isActor() == true ? context.SourceId : 0, null, false, out BarrierContact wall,
-            out _, out Vector3 point)) return false;
+            out _, out Vector3 point, out _)) return false;
         entity.AddTag<TagRecycle>();
         ConsumeBarrier(wall, context.Strength, point);
         return true;
@@ -122,17 +123,56 @@ public sealed partial class ConstructedAbilityService
     internal static bool InterceptProjectile(Projectile projectile, Vector3 from, Vector3 to, out Vector3 hit)
     {
         hit = default;
-        if (barriers.Count == 0 || !projectile.canBeCollided()) return false;
+        if (barriers.Count == 0 && !FireballCast.HasOrbits || !projectile.canBeCollided()) return false;
         Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
         float radius = Mathf.Max(0f, projectile.asset.size);
         var a = new AbilityCapsule(0, start, start, radius, null);
         var b = new AbilityCapsule(0, end, end, radius, null);
-        if (!FindBarrier(a, b, projectile.kingdom, projectileSources.TryGetValue(projectile, out ProjectileSource source) ? source.ActorId : 0, null, false, out BarrierContact wall,
-            out float fraction, out Vector3 point)) return false;
+        long sourceId = projectileSources.TryGetValue(projectile, out ProjectileSource source) ? source.ActorId : 0;
+        bool hasWall = FindBarrier(a, b, projectile.kingdom, sourceId, null, false, out BarrierContact wall,
+            out float fraction, out Vector3 point, out _);
+        Vector3 stop = hasWall ? Vector3.Lerp(from, to, fraction) : to;
+        float force = Mathf.Max(1f, projectile.asset.mass * 10f);
+        if (FireballCast.InterceptOrbit(from, stop, radius, projectile.kingdom, sourceId, force, out hit)) return true;
+        if (!hasWall) return false;
         hit = Vector3.Lerp(start, end, fraction);
         hit.z -= simulation?.terrain?.Sample(hit.x, hit.y) ?? 0f;
-        ConsumeBarrier(wall, Mathf.Max(1f, projectile.asset.mass * 10f), point);
+        ConsumeBarrier(wall, force, point);
         return true;
+    }
+
+    /// <summary>火球借用真实的屏障形状及其本次反射额度。</summary>
+    internal static bool InterceptFireOrb(Vector3 from, Vector3 to, float radius, Kingdom kingdom, long actorId,
+        float force, bool canReflect, out FireBarrierHit hit, out Vector3 orbitHit)
+    {
+        hit = default;
+        orbitHit = default;
+        if (barriers.Count == 0 && !FireballCast.HasOrbits) return false;
+        Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
+        var a = new AbilityCapsule(0, start, start, radius, null);
+        var b = new AbilityCapsule(0, end, end, radius, null);
+        bool hasWall = FindBarrier(a, b, kingdom, actorId, null, false, out var wall, out float fraction,
+            out Vector3 spot, out Vector3 surface);
+        Vector3 boundary = hasWall ? Vector3.Lerp(from, to, fraction) : to;
+        if (FireballCast.InterceptOrbit(from, boundary, radius, kingdom, actorId, force, out orbitHit)) return true;
+        if (!hasWall) return false;
+        int node = wall.Shape.Node;
+        Actor defender = wall.Running.Owner(node).Actor;
+        bool reflects = canReflect && defender?.isAlive() == true &&
+            wall.Running.Cast.Plan.Nodes[node].Interception == ConstructionInterception.Reflect &&
+            wall.Running.Cast.RemainingForce(node) >= force &&
+            Vector3.Dot(end - start, surface) < -.00001f;
+        spot.z -= simulation?.terrain?.Sample(spot.x, spot.y) ?? 0f;
+        hit = new FireBarrierHit(boundary, spot, surface, reflects ? defender : null);
+        ConsumeBarrier(wall, force, BarrierWorldPoint(spot));
+        return true;
+    }
+
+    /// <summary>火球使用原地表高度与独立的反射归属。</summary>
+    internal sealed class FireBarrierHit(Vector3 centre, Vector3 point, Vector3 normal, Actor owner)
+    {
+        internal readonly Vector3 Centre = centre, Point = point, Normal = normal;
+        internal readonly Actor Owner = owner;
     }
 
     /// <summary>人物普通移动按共同实际身体查询；飞行人物不占用地面通行。</summary>
@@ -151,7 +191,7 @@ public sealed partial class ConstructedAbilityService
     {
         if (barriers.Count == 0 || actor.isFlying() || ((Vector2)(to - from)).sqrMagnitude < 1e-12f) return true;
         return !FindBarrier(ActorHitBoundary.Create(from, height, Vector3.zero), ActorHitBoundary.Create(to, height, Vector3.zero),
-            null, actor.id, actor, true, out _, out _, out _);
+            null, actor.id, actor, true, out _, out _, out _, out _);
     }
 
     /// <summary>空间筛选后以真实三维扫掠选择最近一面，不由登记先后决定拦截。</summary>
@@ -160,9 +200,9 @@ public sealed partial class ConstructedAbilityService
     /// <param name="actor">地面人物，使用真实敌我关系。</param><param name="ground">只选阻挡地面人物的屏障。</param>
     /// <param name="wall">最近屏障。</param><param name="fraction">路径接触比例。</param><param name="point">真实表面撞点。</param>
     private static bool FindBarrier(in AbilityCapsule from, in AbilityCapsule to, Kingdom kingdom, long actorId, Actor actor,
-        bool ground, out BarrierContact wall, out float fraction, out Vector3 point)
+        bool ground, out BarrierContact wall, out float fraction, out Vector3 point, out Vector3 surface)
     {
-        wall = default; fraction = float.PositiveInfinity; point = default;
+        wall = default; fraction = float.PositiveInfinity; point = default; surface = default;
         barrierIndex.Query(AbilityContactIndex.Swept(from, to), barrierCandidates);
         foreach (int candidate in barrierCandidates)
         {
@@ -177,7 +217,7 @@ public sealed partial class ConstructedAbilityService
             // 墙出现在身体边缘时仍允许向外离开，不把人永远锁在起点。
             if (ground && at <= .00001f && Vector3.Dot(to.A - from.A, normal) < -.000001f) continue;
             if (at >= fraction) continue;
-            wall = b; fraction = at; point = contact;
+            wall = b; fraction = at; point = contact; surface = -normal;
         }
         return !float.IsPositiveInfinity(fraction);
     }
