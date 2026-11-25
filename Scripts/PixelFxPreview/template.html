@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>%%TITLE%%</title>
+<link rel="stylesheet" href="src/preview.css">
+<script defer src="assets.js"></script>
+<script defer src="src/draw.js"></script>
+<script defer src="src/spells.js"></script>
+<script defer src="src/preview.js"></script>
+</head>
+<body data-spell="%%SPELL%%">
+<header class="top"><div class="shell top-inner">
+    <a class="brand" href="index.html"><span class="sigil" aria-hidden="true">修</span><span>Cultiway <small>斗法试演</small></span></a>
+    <a class="back" href="index.html">查看全部法术 ↗</a>
+    <div class="mode" role="group" aria-label="预览布局">
+        <button type="button" data-layout="single" aria-pressed="true">逐招看</button>
+        <button type="button" data-layout="compare" aria-pressed="false">并排看</button>
+    </div>
+</div></header>
+<main class="shell">
+    <section class="intro">
+        <div><h1>%%TITLE%%</h1><p>WorldBox 存档地块与 Cultiway 人物贴图</p></div>
+    </section>
+    <div class="workspace">
+        <aside class="catalogue" aria-label="法术列表"></aside>
+        <section class="theatre" aria-label="法术播放">
+            <div class="stage">
+                <div class="focused">
+                    <canvas class="main-canvas" width="224" height="128" aria-label="游戏场景中的法术预览"></canvas>
+                    <div class="stage-tag"><span class="stage-scene"></span><span class="stage-phase"></span></div>
+                </div>
+                <div class="comparison" hidden></div>
+            </div>
+            <div class="playback">
+                <div class="scrub">
+                    <input class="timeline" type="range" min="0" max="4.2" step="0.01" value="0" aria-label="播放进度">
+                    <output class="time">0.00 / 4.20 秒</output>
+                </div>
+                <div class="controls">
+                    <div class="transport">
+                        <button class="play" type="button">播放</button>
+                        <button class="replay" type="button">重播</button>
+                        <select class="speed" aria-label="播放速度">
+                            <option value="0.25">0.25×</option>
+                            <option value="0.5">0.5×</option>
+                            <option value="1" selected>1×</option>
+                        </select>
+                    </div>
+                    <label class="markers"><input type="checkbox"> 显示接触点</label>
+                </div>
+                <div class="beats" aria-label="跳至动作阶段"></div>
+            </div>
+            <div class="caption">
+                <div><h2 class="caption-name"></h2><p class="caption-note"></p></div>
+                <a class="standalone">单独打开 ↗</a>
+            </div>
+        </section>
+    </div>
+    <p class="notice" role="status">正在读取游戏贴图…</p>
+    <footer>浏览器动作演示 · 试演角色在存档地形上编排</footer>
+</main>
+</body>
+</html>
