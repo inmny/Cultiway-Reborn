@@ -58,7 +58,7 @@ internal static class SpatialSpriteMesh
     /// <param name="sprite">图集中需要读取的精灵。</param>
     /// <param name="width">该区域宽度。</param>
     /// <param name="height">该区域高度。</param>
-    private static Color32[] ReadPixels(Sprite sprite, int width, int height)
+    internal static Color32[] ReadPixels(Sprite sprite, int width, int height)
     {
         Texture2D texture = sprite.texture;
         Rect rect = sprite.textureRect;

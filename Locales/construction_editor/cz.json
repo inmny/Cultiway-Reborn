@@ -1781,5 +1781,8 @@
   "Cultiway.Construction.WeaponChamberHint": "在有效时段前段接入一件无主兵器，暂存后从实际口沿抛出。需先在部位设置显现、有效和消失时点。",
   "Cultiway.Construction.WeaponChamberRadius": "器口半径（格）",
   "Cultiway.Construction.WeaponChamberDepth": "器腹深度（格）",
-  "Cultiway.Construction.WeaponChamberSpeed": "离口速度（格每秒）"
+  "Cultiway.Construction.WeaponChamberSpeed": "离口速度（格每秒）",
+  "Cultiway.Construction.PixelPainter": "像素画法",
+  "Cultiway.Construction.PixelPainterAuto": "随实际形体",
+  "Cultiway.Construction.PreviewExport": "导出草稿预演"
 }

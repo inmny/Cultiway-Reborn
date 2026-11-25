@@ -1,12 +1,14 @@
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
 using Cultiway.Core.Components;
+using Cultiway.Core.PixelFx;
 using Cultiway.Core.Semantics;
 using Cultiway.Core.SkillLibV3.Components;
 using Cultiway.Core.SkillLibV3.Visuals;
 using Cultiway.Core.Visuals;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
+using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Visuals;
@@ -16,6 +18,7 @@ public static class TalismanVfxManager
 {
     /// <summary>当前世界短暂燃解的纸符。</summary>
     private static readonly List<Activation> activations = new();
+    private static readonly List<PixelDraw> pixels = new();
 
     /// <summary>物品正式启用后保留纸符快照，不依赖随后已被消耗的物品实体。</summary>
     /// <param name="caster">真实施放载体。</param><param name="talismanEntity">已受理的符箓。</param>
@@ -33,7 +36,7 @@ public static class TalismanVfxManager
         float height = caster.isActor() ? SpatialActorPose.Height(caster.a) : .8f;
         direction = direction.sqrMagnitude > .0001f ? direction.normalized : Vector3.right;
         Vector3 point = caster.GetSimPos() + Vector3.forward * height * .35f + direction * height * .25f;
-        activations.Add(new Activation { Model = SpatialSpriteMesh.Get(icon), Position = point,
+        activations.Add(new Activation { Image = PixelFxMeshView.SpriteImage(icon), Position = point,
             Direction = direction, Height = height, Color = color, Started = World.world.getCurWorldTime() });
         for (int i = 0; i < 5; i++)
             SpatialVisualEffects.Particle(point, direction * (.3f + i * .1f) + Vector3.forward * .4f,
@@ -45,16 +48,22 @@ public static class TalismanVfxManager
     internal static void Append(List<SpatialVisualMeshInstance> output)
     {
         double now = World.world.getCurWorldTime();
+        pixels.Clear();
         for (int i = activations.Count - 1; i >= 0; i--)
         {
             Activation item = activations[i];
             float age = (float)(now - item.Started);
             if (age >= .45f) { activations.RemoveAt(i); continue; }
-            float scale = item.Height * .38f / Mathf.Max(item.Model.Bounds.size.x, item.Model.Bounds.size.y);
+            float scale = item.Height * .38f / Mathf.Max(item.Image.Width, item.Image.Height);
             Color paper = Color.Lerp(Color.white, item.Color, age / .45f); paper.a = 1f - age / .45f;
-            SpatialVisualDraw.Mesh(output, item.Model, item.Position + Vector3.forward * age * .2f,
-                Quaternion.LookRotation(-item.Direction, Vector3.forward), Vector3.one * scale, paper, false);
+            Color32 color = paper;
+            Vector3 side = Vector3.Cross(Vector3.forward, item.Direction);
+            pixels.Add(new PixelDraw(item.Image, PixelFxMeshView.Shared(item.Position + Vector3.forward * age * .2f),
+                PixelFxMeshView.Shared(side * (item.Image.Width * scale)),
+                PixelFxMeshView.Shared(Vector3.forward * (item.Image.Height * scale)), PixelPlacement.Oriented,
+                new Rgba32(color.r, color.g, color.b, color.a), relativeHeight: true));
         }
+        PixelFxMeshView.Append(pixels, null, output);
     }
 
     /// <summary>切换世界释放纸符和快照。</summary>
@@ -64,7 +73,7 @@ public static class TalismanVfxManager
     private sealed class Activation
     {
         /// <summary>真实纸符轮廓。</summary>
-        internal SpatialVisualMesh Model;
+        internal PixelImage Image;
         /// <summary>真实作用位置与方向。</summary>
         internal Vector3 Position, Direction;
         /// <summary>身体尺度。</summary>

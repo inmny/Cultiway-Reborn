@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using Cultiway.Core.Visuals.Forms;
@@ -30,8 +31,8 @@ public sealed partial class WindowWanfaConstructionEditor
     /// <summary>只在当前草稿内播放；输入不进入草稿历史或正式存档。</summary>
     private void InitPerformancePreview(CanvasGroup canvas)
     {
-        var panel = UiWindowFrame.CreateContentSize(BackgroundTransform, "PerformancePreview", 386f, 314f);
-        var layout = UiLayout.Create(panel.Content, "PreviewBody", false, 386f, 314f, 4f).transform;
+        var panel = UiWindowFrame.CreateContentSize(BackgroundTransform, "PerformancePreview", 386f, 341f);
+        var layout = UiLayout.Create(panel.Content, "PreviewBody", false, 386f, 341f, 4f).transform;
         BindText(UiElements.CreateText(layout, "Title", T("PreviewPerformance"), 378f, 17f, 9), "PreviewPerformance");
         BindText(UiElements.CreateText(layout, "Hint", T("PreviewSimulationHint"), 378f, 27f, 7), "PreviewSimulationHint");
         var inputs = UiLayout.Create(layout, "PreviewInputs", true, 378f, 23f, 4f).transform;
@@ -58,7 +59,29 @@ public sealed partial class WindowWanfaConstructionEditor
             DrawPerformancePreview();
         });
         BindText(UiElements.CreateButton(controls, "PreviewClose", T("Close"), 76f, 23f, ClosePerformancePreview).GetComponentInChildren<Text>(), "Close");
+        BindText(UiElements.CreateButton(layout, "PreviewExport", T("PreviewExport"), 122f, 23f,
+            ExportPerformancePreview).GetComponentInChildren<Text>(), "PreviewExport");
         performanceModal = new UiModal(panel.Root.gameObject, canvas);
+    }
+
+    /// <summary>从当前草稿的第一帧开始重放，输出独立的游戏内预演画面。</summary>
+    private void ExportPerformancePreview()
+    {
+        if (performanceViewport == null || PixelFxExport.Recording) return;
+        RestartPerformancePreview();
+        if (performanceViewport == null) return;
+        var playing = performance;
+        try
+        {
+            PixelFxExport.BeginPreview(session.Draft.Name, performanceViewport.Image, () => playing.Cast.Age,
+                Mathf.Clamp(playing.Cast.Plan.Lifetime + .3f, 1f, 60f),
+                new { definition = ConstructionDefinitionLayers.Snapshot(session.Draft), target = performanceTargetId },
+                (path, error) => WorldTip.showNow(error ?? path, false, "top", 5f));
+        }
+        catch (Exception error)
+        {
+            WorldTip.showNow(error.Message, false, "top", 4f);
+        }
     }
 
     private void OpenPerformancePreview()

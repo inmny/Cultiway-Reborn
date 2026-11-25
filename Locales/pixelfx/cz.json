@@ -1,0 +1,9 @@
+{
+  "Cultiway.PixelFx.Record": "导出实机画面",
+  "Cultiway.PixelFx.RecordHint": "记录当前镜头的五秒画面并生成离线网页。",
+  "Cultiway.PixelFx.Battle": "斗法实机预览",
+  "Cultiway.PixelFx.Modules": "像素特效模块",
+  "Cultiway.PixelFx.ModulesHint": "选择并加载本地制作或信任的 C# 特效模块。",
+  "Cultiway.PixelFx.CopyModulePath": "复制模块目录路径",
+  "Cultiway.PixelFx.ModuleLoaded": "像素特效模块已加载"
+}

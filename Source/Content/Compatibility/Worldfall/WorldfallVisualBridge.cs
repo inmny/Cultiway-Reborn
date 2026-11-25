@@ -34,7 +34,7 @@ internal static class WorldfallVisualBridge
     private static bool disabled;
 
     /// <summary>共用模型到外部模型的转换缓存。</summary>
-    private static readonly Dictionary<(SpatialVisualMesh, SpatialSurface), object> models = new();
+    private static System.Runtime.CompilerServices.ConditionalWeakTable<SpatialVisualMesh, Dictionary<SpatialSurface, object>> models = new();
 
     /// <summary>复用外部实例，避免每帧重新分配模型和上传几何。</summary>
     private static readonly List<object> instances = new();
@@ -419,10 +419,11 @@ internal static class WorldfallVisualBridge
                 SpatialVisualMeshInstance draw = CombatSpatialVisualSystem.Meshes[i];
                 if (Vector2.Distance(draw.TransformPoint(draw.Model.Bounds.center), new Vector2(eyeX, eyeY)) >
                     __1 + Vector3.Scale(draw.Model.Bounds.extents, draw.Scale).magnitude) continue;
-                if (!models.TryGetValue((draw.Model, draw.Surface), out object model))
+                Dictionary<SpatialSurface, object> variants = models.GetOrCreateValue(draw.Model);
+                if (!variants.TryGetValue(draw.Surface, out object model))
                 {
-                    model = ConvertModel(draw.Model, draw.Surface);
-                    models.Add((draw.Model, draw.Surface), model);
+                    model = ConvertModel(draw.Model, draw.Surface, draw.PixelFx);
+                    variants.Add(draw.Surface, model);
                 }
 
                 if (LastMeshCount == instances.Count) instances.Add(Activator.CreateInstance(binding.Instance.Type));
@@ -431,10 +432,12 @@ internal static class WorldfallVisualBridge
                 Vector3 shift = draw.GroundActor == null
                     ? Vector3.zero
                     : ResolveBodyShift(draw.GroundActor, terrain, __4, ground);
-                float baseHeight = ground(draw.GroundAnchor.x, draw.GroundAnchor.y);
+                float baseHeight = draw.AbsoluteHeight ? 0 : ground(draw.GroundAnchor.x, draw.GroundAnchor.y);
                 Vector3 position = draw.Position + shift + Vector3.forward * baseHeight;
                 binding.Instance.Set(instance, "Position", binding.Vector(position.x, position.y, position.z));
-                Quaternion rotation = draw.Rotation;
+                Quaternion rotation = draw.Billboard
+                    ? Core.PixelFx.PixelFxMeshView.Rotation(listenerRight, Vector3.forward)
+                    : draw.Rotation;
                 Vector3 scale = draw.Scale;
                 if (draw.Model == SpatialVisualGeometry.Rod)
                 {
@@ -507,20 +510,21 @@ internal static class WorldfallVisualBridge
     /// <summary>一次转换局部顶点、面色和三角形，后续帧只更新姿态。</summary>
     /// <param name="mesh">不含外部绘制句柄的共用模型。</param>
     /// <param name="surface">本次组合选用的材料。</param>
-    private static object ConvertModel(SpatialVisualMesh mesh, SpatialSurface surface)
+    private static object ConvertModel(SpatialVisualMesh mesh, SpatialSurface surface, bool pixelFx)
     {
         Dictionary<uint, byte> palette = new();
         List<uint> orderedColors = new();
         byte[] slots = new byte[mesh.Colors.Length];
         for (int i = 0; i < slots.Length; i++)
         {
-            uint color = Pack(mesh.Colors[i]);
+            Color32 source = mesh.Colors[i];
+            uint color = Pack(source);
+            if (pixelFx) color = (color & 0xFFFFFFu) | (uint)source.a << 24;
             if (!palette.TryGetValue(color, out byte slot))
             {
-                if (palette.Count == 256) throw new InvalidOperationException("空间模型的材质色超过 Worldfall 的 256 色限制");
-                slot = (byte)palette.Count;
+                slot = orderedColors.Count < 256 ? (byte)orderedColors.Count : ClosestSlot(color, orderedColors);
+                if (orderedColors.Count < 256) orderedColors.Add(color);
                 palette.Add(color, slot);
-                orderedColors.Add(color);
             }
 
             slots[i] = slot;
@@ -561,8 +565,9 @@ internal static class WorldfallVisualBridge
             SpatialSurface.Metal => 16,
             _ => 0
         };
-        binding.Model.Set(model, "SlotKind", Enumerable.Repeat(kind, palette.Count).ToArray());
-        binding.Model.Set(model, "SlotFlags", Enumerable.Repeat(flags, palette.Count).ToArray());
+        if (pixelFx) flags = 8;
+        binding.Model.Set(model, "SlotKind", Enumerable.Repeat(kind, orderedColors.Count).ToArray());
+        binding.Model.Set(model, "SlotFlags", Enumerable.Repeat(flags, orderedColors.Count).ToArray());
         binding.Model.Set(model, "SlotColor", orderedColors.ToArray());
         Vector3 min = mesh.Vertices[0];
         Vector3 max = min;
@@ -575,6 +580,26 @@ internal static class WorldfallVisualBridge
         binding.Model.Set(model, "Min", binding.Vector(min.x, min.y, min.z));
         binding.Model.Set(model, "Max", binding.Vector(max.x, max.y, max.z));
         return model;
+    }
+
+    /// <summary>外部网格的颜色槽是一个字节，超出时保留最接近的颜色和透明度。</summary>
+    private static byte ClosestSlot(uint color, List<uint> colors)
+    {
+        int bestDistance = int.MaxValue;
+        byte best = 0;
+        for (int index = 0; index < colors.Count; index++)
+        {
+            int distance = 0;
+            for (int shift = 0; shift <= 24; shift += 8)
+            {
+                int delta = (byte)(color >> shift) - (byte)(colors[index] >> shift);
+                distance += delta * delta;
+            }
+            if (distance >= bestDistance) continue;
+            best = (byte)index;
+            bestDistance = distance;
+        }
+        return best;
     }
 
     /// <summary>将显式顶点数组展开为外部绘制所需的浮点资料。</summary>
@@ -630,7 +655,7 @@ internal static class WorldfallVisualBridge
         BodyWorldfallRenderer.Clear();
         BodyOrganWorldfall.Clear();
         OrganWorldfallRenderer.Clear();
-        models.Clear();
+        models = new();
         instances.Clear();
         bodyShifts.Clear();
         sceneTerrain = sceneSprites = null;

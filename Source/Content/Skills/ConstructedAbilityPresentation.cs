@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.WeaponControl;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 
@@ -36,7 +37,8 @@ public sealed partial class ConstructedAbilityService
         }
 
         // 两处发布都在主线程连续完成，中间不让出、不调用游戏或其他订阅者。
-        FormVisualScene.Publish(ProviderId, visuals.ToArray());
+        FormVisualInstance[] scene = visuals.ToArray();
+        FormVisualScene.Publish(ProviderId, scene, PixelFxPresentation.Publish(time, terrain, scene));
         presentation = new PresentedFrame(bodies, terrain, releasedWeapons);
         PublishBodySurfaces(time);
         PublishContactDebug();

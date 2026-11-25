@@ -358,6 +358,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
             if (!contactDebugOnlyShapes || running.Id != contactDebugCast)
             {
+                int firstVisual = visuals.Count;
                 AppendArtifactAreaVisuals(running);
                 if (running.Cast.Plan.LandscapeNodes.Length > 0) AppendLandscapeSlices(running);
                 if (running.Cast.Plan.MaterialVortexNodes.Length > 0) AppendMaterialVortices(running);
@@ -365,6 +366,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 AppendSpatialViews(running, now);
                 AppendSoulPact(running, now);
                 AppendWorldCondition(running.WorldCondition, now);
+                for (int visual = firstVisual; visual < visuals.Count; visual++)
+                    visuals[visual] = new FormVisualInstance(running.Id, visuals[visual]);
             }
             if (!running.BodyControlled) continue;
             BodyPose pose = running.Cast.BodyPose.Value;

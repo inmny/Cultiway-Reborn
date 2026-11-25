@@ -1,30 +1,10 @@
 # 战斗主体制作与检查
 
-## 全部模型浏览
+## 实机预览
 
-在项目根目录运行：
+在万法阁用「导出实机画面」记录当前镜头。开发演示可用按编号单招或全量入口，添加 `--pixel-export` 后由游戏生成离线网页和接触帧。见[技能演示](../SpellDemos/README.md)。
 
-```sh
-npm ci --prefix Scripts/CombatModelStudio
-node Scripts/CombatModelStudio/forms.mjs
-node Scripts/CombatModelStudio/build_catalogue.mjs
-```
-
-直接打开生成目录的 `artifacts/combat-model-catalogue/index.html`。也可把目标目录作为最后一个命令的参数。整页可离线使用，移动时一起带上同目录的 `models/`。可以同时选流派和用途，按名称或资源编号搜索。带动作的形体支持选择动作、播放、暂停及拖动时间轴。
-
-目录以发布描述为准，从制作源恢复形体几何，从发布文件读取动作、控制和材质颜色，另载入法宝 OBJ 部件及五个早期共用模型。挂点及没有固定网格的运行时效果单列。预览的光照和材质展示与游戏画面不同，实际水流和命中仍看实机录像。
-
-页面顶部的「组合样板」可对照飞石与飞冰（`#compare-shards`），以及金、冰、火三系凝剑（`#compare-swords`）。每组共用视角和时间轴，可以拖动任一模型同步旋转，也可以直接跳到动作的关键阶段。「看造型」恢复静态展示。
-
-样板制作源为 `catalogue_samples.mjs` 和 `catalogue_sample_materials.mjs`。碎块共用同一轮廓与三角面。飞冰以清透外壳折射后方网格，裂面和细泡放在冰体内部。三系剑共用剑身截面，凝火剑从数股火焰聚成剑脊，再展开刃面，收势后散回火屑。样板随预览页生成，使用预览专用灯光、表面与动作，游戏资源沿用发布版本。
-
-游戏正式版本从 `shared_shape_geometry.mjs` 取同一套几何，由 `forms_shared_shapes.mjs` 导出五份形体。在万法阁选飞石、飞冰、落石雨、飞冰雨，或金、冰、火三系的凝剑及剑阵。飞射与落雨复用碎块，单柄和剑阵复用各系的剑身与成形动作。游戏里的清冰走共用透明渲染，裂面仍在冰体内部。剑刃接触芯按同一成形进度展开。
-
-复验使用 `Scripts/SpellDemos/record_shared_shapes.py`，经 develop 的 `dev.py exec` 分别选择 `--view native` 和 `--view worldfall`，两次都加 `--record --output <同一目录>`。用 `--compare --output <同一目录>` 合成四段并排视频。每段保存真实生命变化、成形、飞行位置与作用形状。
-
-## 五种早期共同模型
-
-从模组目录启动 `python3 -m http.server 9048 --bind 127.0.0.1`，在浏览器打开 `http://127.0.0.1:9048/Scripts/CombatModelStudio/`。预览所需的 Three.js 0.180.0 和旋转控制已放在 `vendor/`，无需外网。
+## 形体资料生成
 
 模型源程序是 `generate.mjs`。在本目录运行 `npm ci` 和 `npm run generate`，会重新生成 `Content/CombatModels/` 中五个共同模型。岩峰试作仍可由原程序重建，输出位于本地 `artifacts/combat-model-studio/peak.json`。游戏不需要安装这些制作工具。
 

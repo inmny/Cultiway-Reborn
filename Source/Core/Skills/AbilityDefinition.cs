@@ -173,6 +173,10 @@ public sealed class ConstructionNode
     /// <summary>仅作用于显示的三个染色倍率，不改变实际材料和物态。</summary>
     public float[] Tint;
 
+    /// <summary>可选的像素画法编号。模块缺失时仍用实际形体的内置画法。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string PixelPainter;
+
     /// <summary>父体挂点名；末尾星号表示选择具有此前缀的全部挂点。</summary>
     public string Anchor;
 

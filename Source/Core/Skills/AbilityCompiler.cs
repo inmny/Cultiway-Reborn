@@ -452,6 +452,8 @@ internal sealed class CompiledForm
 
     /// <summary>共用资源。</summary>
     internal FormResource Resource;
+    /// <summary>仅用于显示的可选画法。</summary>
+    internal string PixelPainter;
 
     /// <summary>按人物地图位置结算的圆形半径，零表示仍按实体接触。</summary>
     internal float GroundCircleRadius;
@@ -1086,6 +1088,7 @@ public static partial class AbilityCompiler
             FollowMatter = node.FollowMatter,
             MediumChannel = node.MediumChannel,
             Dye = dye,
+            PixelPainter = node.PixelPainter,
             ContactKey = node.ContactGroup ?? path,
             BodyWindow = node.BodyWindow,
             GroundedBodyRequired = node.GroundedBodyRequired,

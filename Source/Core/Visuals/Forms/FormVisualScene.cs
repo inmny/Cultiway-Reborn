@@ -34,6 +34,10 @@ public readonly struct FormVisualInstance
     public readonly FormResource Resource;
     /// <summary>同一完成姿态的成形进度，绘制不自行推进。</summary>
     public readonly float BuildProgress;
+    /// <summary>持有此效果画法的实际施放；零表示没有独立施放。</summary>
+    internal readonly long CastId;
+    /// <summary>玩家为当前部位选中的画法。</summary>
+    internal readonly string PixelPainter;
     /// <summary>地图位置、朝向和尺寸。</summary>
     public readonly Matrix4x4 Transform;
     /// <summary>各部件当前控制变换；为空时均使用单位变换。</summary>
@@ -93,10 +97,13 @@ public readonly struct FormVisualInstance
     public FormVisualInstance(FormResource resource, Matrix4x4 transform, Matrix4x4[] parts = null, string surface = null,
         Color? tint = null, Vector2? groundAnchor = null, long groundActorId = 0, Matrix4x4[] skin = null, Bounds? poseBounds = null,
         string matterSurface = null, Color? dye = null, AbilityMatter matter = null, AbilityHeightField terrain = null, FormLayerFrame layer = null,
-        BodyVisualSegment bodySegment = BodyVisualSegment.None, float buildProgress = 1f, FormSurfaceFeedback feedback = default, bool followMatter = false)
+        BodyVisualSegment bodySegment = BodyVisualSegment.None, float buildProgress = 1f, FormSurfaceFeedback feedback = default,
+        bool followMatter = false, string pixelPainter = null)
     {
         Resource = resource; Transform = transform; Parts = parts; Surface = surface;
         BuildProgress = buildProgress;
+        CastId = 0;
+        PixelPainter = pixelPainter;
         Tint = tint; GroundAnchor = groundAnchor ?? (Vector2)(Vector3)transform.GetColumn(3); GroundActorId = groundActorId;
         Skin = skin; PoseBounds = poseBounds;
         MatterSurface = matterSurface; this.followMatter = followMatter; Dye = dye; Matter = matter; Terrain = terrain; Layer = layer;
@@ -114,6 +121,13 @@ public readonly struct FormVisualInstance
             terrain: terrain)
     {
         Geometry = geometry;
+    }
+
+    /// <summary>为已经完成的形体附上施放编号，不改变空间资料。</summary>
+    internal FormVisualInstance(long cast, in FormVisualInstance source)
+    {
+        this = source;
+        CastId = cast;
     }
 
     /// <summary>明确覆盖优先，其次是主体材料，握柄、眼部及泡沫保留资源自身表面。</summary>
@@ -138,43 +152,49 @@ public static class FormVisualScene
 {
     /// <summary>各实际生产者的完整状态，避免能力更新覆盖开发探针或其他来源。</summary>
     private static readonly Dictionary<string, FormVisualInstance[]> sources = new(StringComparer.Ordinal);
-    /// <summary>本轮可供两个显示方式读取的固定状态。</summary>
+    /// <summary>用于实际画出的部分，已经换成像素图的形体在此分开。</summary>
+    private static readonly Dictionary<string, FormVisualInstance[]> drawSources = new(StringComparer.Ordinal);
+
+    /// <summary>游戏和验证可读取的实际形体资料。</summary>
     public static IReadOnlyList<FormVisualInstance> Instances { get; private set; } = Array.Empty<FormVisualInstance>();
 
+    /// <summary>两个旧形体绘制入口共用的可见部分。</summary>
+    public static IReadOnlyList<FormVisualInstance> Drawable { get; private set; } = Array.Empty<FormVisualInstance>();
+
     /// <summary>发布完整状态，调用方之后不再修改数组和部件变换。</summary>
-    /// <param name="instances">已经完成更新的全部形体。</param>
     public static void Publish(FormVisualInstance[] instances) => Publish("probe", instances);
 
-    /// <summary>替换一个来源的整份状态，各来源不直接修改其他施放的状态。</summary>
-    /// <param name="source">稳定的生产者编号。</param>
-    /// <param name="instances">已经完成更新的形体。</param>
-    public static void Publish(string source, FormVisualInstance[] instances)
+    /// <summary>发布无需分开绘制的形体。</summary>
+    public static void Publish(string source, FormVisualInstance[] instances) => Publish(source, instances, instances);
+
+    /// <summary>替换一个来源的状态和仍须按原样绘制的部件。</summary>
+    public static void Publish(string source, FormVisualInstance[] instances, FormVisualInstance[] drawables)
     {
-        if (instances.Length == 0)
-        {
-            if (!sources.Remove(source)) return;
-        }
-        else sources[source] = instances;
-        switch (sources.Count)
-        {
-            case 0:
-                Instances = Array.Empty<FormVisualInstance>();
-                break;
-            case 1:
-                var only = sources.Values.GetEnumerator();
-                only.MoveNext();
-                Instances = only.Current;
-                break;
-            default:
-                Instances = new PublishedSources(sources.Values);
-                break;
-        }
+        Instances = Replace(sources, source, instances);
+        Drawable = Replace(drawSources, source, drawables);
+    }
+
+    /// <summary>保留其他来源并发布该份已经完成的数据。</summary>
+    private static IReadOnlyList<FormVisualInstance> Replace(Dictionary<string, FormVisualInstance[]> collection,
+        string source, FormVisualInstance[] instances)
+    {
+        if (instances.Length == 0) collection.Remove(source);
+        else collection[source] = instances;
+        if (collection.Count == 0) return Array.Empty<FormVisualInstance>();
+        if (collection.Count > 1) return new PublishedSources(collection.Values);
+
+        var only = collection.Values.GetEnumerator();
+        only.MoveNext();
+        return only.Current;
     }
 
     /// <summary>切换世界时清理显示引用，共用资源继续复用。</summary>
     public static void Clear()
     {
-        sources.Clear(); Instances = Array.Empty<FormVisualInstance>();
+        sources.Clear();
+        drawSources.Clear();
+        Instances = Array.Empty<FormVisualInstance>();
+        Drawable = Array.Empty<FormVisualInstance>();
     }
 
     /// <summary>固定本轮来源及顺序，直接读取各来源已经完成的形体，不复制形体资料。</summary>

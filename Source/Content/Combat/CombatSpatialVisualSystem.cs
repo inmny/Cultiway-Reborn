@@ -69,12 +69,16 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             ArtifactSpatialVisualRuntime.Append(Meshes, ref detailBudget);
             Meshes.AddRange(ArtifactSectManifestationSystem.Veins);
             MagicShieldVfx.Append(mages, Meshes);
+            Visuals.PixelFx.PixelFxCombatDraw.ReplaceRange(Meshes, 0);
             TalismanVfxManager.Append(Meshes);
             Meshes.AddRange(Core.Systems.Render.RenderStatusAnimationSystem.Meshes);
             SampleSpriteBodies();
             SampleProjections();
             WeaponControl.WeaponControlFlight.AppendSpatial(Meshes);
+            Visuals.PixelFx.PixelFxPresentation.Append(Meshes);
+            int firstFeedback = Meshes.Count;
             SpatialVisualEffects.Append(Meshes, ref detailBudget);
+            Visuals.PixelFx.PixelFxCombatDraw.ReplaceRange(Meshes, firstFeedback);
             GroundWeaponService.Append(Meshes);
             bool worldfall = Compatibility.Worldfall.WorldfallVisualBridge.IsInstalled;
             SampleArtifacts(worldfall);

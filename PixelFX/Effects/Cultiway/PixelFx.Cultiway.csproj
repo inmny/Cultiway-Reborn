@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <LangVersion>12</LangVersion>
+        <DefineConstants>$(DefineConstants);PIXELFX_LIBRARY</DefineConstants>
+        <RootNamespace>PixelFx.Cultiway</RootNamespace>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../../Runtime/PixelFx.Runtime.csproj" />
+    </ItemGroup>
+</Project>

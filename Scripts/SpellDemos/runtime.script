@@ -37,6 +37,7 @@ using Cultiway.Utils.Extension;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Core.Skills;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.YaoBeasts;
 foreach (var old in Resources.FindObjectsOfTypeAll<MonoBehaviour>()
              .Where(item => item != null && item.GetType().Name == "CultiwaySpellDemoRunner"))
@@ -948,6 +949,11 @@ private IEnumerator Guarded(IEnumerator steps)
         yield return steps.Current;
     }
 
+    if ((bool?)request["pixelExport"] == true)
+    {
+        PixelFxExport.End();
+        while (PixelFxExport.Recording) yield return null;
+    }
     decorations.Restore();
     bool sceneRestored = !fixtureLoaded;
     if (fixtureLoaded)
@@ -1460,6 +1466,7 @@ private IEnumerator RecordConstruction(JObject item)
     bodyDirection.z = 0f;
     if (jointScene && BindDemoBody(plan, caster, target, bodyDirection.normalized) == null)
         throw new InvalidOperationException("实际身体缺少资料所需的关节或承接动作：" + species + " / " + effector);
+    BeginPixelRecording(item);
     bool used = ActiveAbilityService.TryUse(owner, handle, selection, ActiveAbilityUseOrigin.Script);
     float afterPayment = Balance();
     float paid = before - afterPayment;
@@ -1837,6 +1844,7 @@ private IEnumerator Run()
 {
     int index = 0;
     bool legacyScene = false;
+    var pixelClips = new List<string>();
     bool continueOnFailure = (bool?)request["continueOnFailure"] == true;
     foreach (JObject item in (JArray)request["cases"])
     {
@@ -1849,6 +1857,7 @@ private IEnumerator Run()
         Write(Path.Combine(output, "status.json"),
             new { done = false, index = ++index, current = item["key"], stage = "准备" });
         var recording = RecordCase(item, folder, legacyScene);
+        string priorExport = PixelFxExport.LastExport;
         string result = Path.Combine(folder, "result.json");
         while (true)
         {
@@ -1860,12 +1869,25 @@ private IEnumerator Run()
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 WriteResult(result, new { passed = false, item, error = error.ToString(), errors });
+                if ((bool?)request["pixelExport"] == true) PixelFxExport.End();
                 if (!continueOnFailure) throw;
                 break;
             }
 
             if (!more) break;
             yield return recording.Current;
+        }
+
+        if ((bool?)request["pixelExport"] == true)
+        {
+            PixelFxExport.End();
+            while (PixelFxExport.Recording) yield return null;
+            string clip = PixelFxExport.LastExport;
+            if (clip != null && clip != priorExport && File.Exists(Path.Combine(clip, "index.html")))
+            {
+                pixelClips.Add(Path.GetFileName(clip));
+                PixelFxExport.WriteGallery(Path.Combine(output, "pixelfx"), "PixelFX 实机演示", pixelClips);
+            }
         }
 
         ReleaseBodyCloseCamera();
@@ -1893,6 +1915,13 @@ private IEnumerator Run()
     while (World.world.getCurWorldTime() < ending) yield return null;
     Config.paused = true;
     CleanExecutions();
+}
+
+private void BeginPixelRecording(JObject item)
+{
+    if ((bool?)request["pixelExport"] != true) return;
+    PixelFxExport.Begin((string)item["name"] + " · " + (string)item["label"], 60,
+        (int)request["fps"], Path.Combine(output, "pixelfx"), item);
 }
 
 private IEnumerator RecordCase(JObject item, string folder, bool legacyScene)
@@ -2683,6 +2712,7 @@ private IEnumerator Record(JObject item, string folder)
 
     var viewState = ConfirmViewState();
 
+    BeginPixelRecording(item);
     bool used;
     if (dedicated)
     {
@@ -3324,6 +3354,7 @@ private IEnumerator RecordBattle(JObject item, string folder)
     footprints.Clear();
     int ownerHealth = Health(caster), rivalHealth = Health(enemy);
     var viewState = ConfirmViewState();
+    BeginPixelRecording(item);
     double start = World.world.getCurWorldTime(), next = 0, interval = 1d / (int)request["fps"];
     var times = new List<double>();
     Config.paused = false;

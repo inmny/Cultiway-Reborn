@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using Cultiway.Abstract;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.SkillLibV3.Wanfa;
 using Cultiway.UI.Prefab;
 using Cultiway.Core.SkillLibV3.Blueprints;
@@ -85,6 +87,12 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
         UiTooltip.Set(_targetFilterButton.gameObject, "Cultiway.Wanfa.UI.Action.TargetFilter",
             "Cultiway.Wanfa.UI.Tooltip.TargetFilter");
         _selectedCount = UiElements.CreateText(toolbar.transform, "SelectedCount", string.Empty, 52f, 22f, 6);
+        var record = UiElements.CreateIconButton(toolbar.transform, "PixelFxExport", UiIcons.Save, 28f, 22f,
+            RecordPixelFx);
+        UiTooltip.Set(record.gameObject, "Cultiway.PixelFx.Record", "Cultiway.PixelFx.RecordHint");
+        var modules = UiElements.CreateIconButton(toolbar.transform, "PixelFxModules", UiIcons.Import, 28f, 22f,
+            ShowPixelFxModules);
+        UiTooltip.Set(modules.gameObject, "Cultiway.PixelFx.Modules", "Cultiway.PixelFx.ModulesHint");
 
         UiScrollPane catalog = UiScrollPane.CreateVertical(root.transform, "BlueprintList", 520f,
             BlueprintListHeight);
@@ -103,6 +111,62 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
             });
         RefreshVfxFilters();
         RefreshEntityIds();
+    }
+
+    /// <summary>关闭目录，记录当前镜头下实际发生的斗法。</summary>
+    private static void RecordPixelFx()
+    {
+        try
+        {
+            PixelFxExport.Begin(LocalizedTextManager.getText("Cultiway.PixelFx.Battle"), completed: (path, error) =>
+            {
+                WorldTip.showNow(error ?? path, false, "top", 5f);
+            });
+            ScrollWindow.hideAllEvent(false);
+        }
+        catch (Exception error)
+        {
+            WorldTip.showNow(error.Message, false, "top", 4f);
+        }
+    }
+
+    /// <summary>让玩家在游戏中主动选择本机的 C# 视觉模块。</summary>
+    private void ShowPixelFxModules()
+    {
+        string directory = Path.Combine(Application.persistentDataPath, "Cultiway", "PixelFx", "Modules");
+        var options = new List<UiOptionMenuOption>();
+        try
+        {
+            Directory.CreateDirectory(directory);
+            options.Add(new UiOptionMenuOption
+            {
+                Label = LocalizedTextManager.getText("Cultiway.PixelFx.CopyModulePath"),
+                Select = () => GUIUtility.systemCopyBuffer = directory
+            });
+            foreach (string file in Directory.GetFiles(directory, "*.dll"))
+            {
+                options.Add(new UiOptionMenuOption
+                {
+                    Label = Path.GetFileName(file),
+                    Select = () =>
+                    {
+                        try
+                        {
+                            PixelFxPresentation.LoadModule(file);
+                            WorldTip.showNow(LocalizedTextManager.getText("Cultiway.PixelFx.ModuleLoaded"), false, "top", 3f);
+                        }
+                        catch (Exception error) { WorldTip.showNow(error.GetBaseException().Message, false, "top", 4f); }
+                    }
+                });
+            }
+        }
+        catch (IOException error)
+        {
+            WorldTip.showNow(error.Message, false, "top", 4f);
+            return;
+        }
+
+        _optionMenu.Show(LocalizedTextManager.getText("Cultiway.PixelFx.Modules"), options.ToArray(), true);
     }
 
     /// <summary>只在窗口打开时监听目录变更，重新打开时读回最新内容。</summary>

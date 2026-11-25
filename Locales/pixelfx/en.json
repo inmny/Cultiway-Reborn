@@ -1,0 +1,9 @@
+{
+  "Cultiway.PixelFx.Record": "Export live footage",
+  "Cultiway.PixelFx.RecordHint": "Capture five seconds from the current camera and export an offline page.",
+  "Cultiway.PixelFx.Battle": "Live combat preview",
+  "Cultiway.PixelFx.Modules": "Pixel effect modules",
+  "Cultiway.PixelFx.ModulesHint": "Select a local C# effect module that you made or trust.",
+  "Cultiway.PixelFx.CopyModulePath": "Copy module folder path",
+  "Cultiway.PixelFx.ModuleLoaded": "Pixel effect module loaded"
+}

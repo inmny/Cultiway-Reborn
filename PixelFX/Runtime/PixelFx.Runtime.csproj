@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <LangVersion>12</LangVersion>
+        <DefineConstants>$(DefineConstants);PIXELFX_LIBRARY</DefineConstants>
+        <RootNamespace>PixelFx</RootNamespace>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="../Lib/PixelFx.Lib.csproj" />
+    </ItemGroup>
+</Project>

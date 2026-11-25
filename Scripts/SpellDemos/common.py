@@ -554,6 +554,7 @@ def main(all_spells):
     parser.add_argument("--zoom", type=float, default=22, help="镜头缩放；城域演示建议 38")
     parser.add_argument("--power", type=float, default=6, help="测试人物战力，默认便于观察单招")
     parser.add_argument("--keep-frames", action="store_true")
+    parser.add_argument("--pixel-export", action="store_true", help="同时由游戏内 PixelFX 导出离线网页、录像和确认事件")
     parser.add_argument("--resume", action="store_true", help="复用指定输出目录中已经完成的录像")
     parser.add_argument("--output", type=Path, help="独立输出目录")
     args = parser.parse_args()
@@ -703,7 +704,7 @@ def main(all_spells):
                         motionTrace=args.motion_trace, cases=cases, skipped=skipped, duration=args.duration,
                         fps=args.fps, power=args.power, realm=args.realm, zoom=args.zoom, view=args.view,
                         lighting=args.lighting, scene=args.scene, diagnostics=args.diagnostics,
-                        speed=args.speed, battleArtifact=battle_artifact)
+                        speed=args.speed, battleArtifact=battle_artifact, pixelExport=args.pixel_export)
         if args.scene == "battle":
             manifest.update(battleEvent=args.battle_event, battleSeed=args.battle_seed)
         if any(case["mode"] in CONSTRUCTION_ONLY for case in cases if "construction" in case):

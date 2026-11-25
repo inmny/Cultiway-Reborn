@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Utils.Extension;
@@ -200,6 +201,7 @@ public sealed partial class WindowWanfaConstructionEditor
             }).ToArray(), true));
         Row("FollowMatterHint", T("FollowMatterHintText"));
         Toggle("FollowMatter", node.FollowMatter, value => node.FollowMatter = value);
+        PixelPainterChoice(node);
         Toggle("Dye", node.Tint != null, value => node.Tint = value ? new[] { 1f, 1f, 1f } : null);
         if (node.Tint != null)
             for (int i = 0; i < 3; i++)
@@ -208,6 +210,20 @@ public sealed partial class WindowWanfaConstructionEditor
                 Number(new[] { "Red", "Green", "Blue" }[i], node.Tint[i], value => node.Tint[channel] = value);
             }
     }
+
+    /// <summary>画法与实际形体、材料及费用独立配置。</summary>
+    private void PixelPainterChoice(ConstructionNode node) =>
+        Choice("PixelPainter", node.PixelPainter ?? T("PixelPainterAuto"), () =>
+        {
+            UiOptionMenuOption Option(string id) => new()
+            {
+                Label = id ?? T("PixelPainterAuto"), Selected = node.PixelPainter == id,
+                Select = () => Change(() => node.PixelPainter = id)
+            };
+            var options = PixelFxPresentation.Painters.OrderBy(id => id, StringComparer.Ordinal).Select(Option).ToList();
+            options.Insert(0, Option(null));
+            menu.Show(T("PixelPainter"), options.ToArray(), true);
+        });
 
     /// <summary>目录读取已发布形体；缺失的原编号仍显示到换为可用资源。</summary>
     /// <param name="node">需要替换的原部位。</param>

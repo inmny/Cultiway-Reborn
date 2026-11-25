@@ -74,7 +74,7 @@ public sealed class FormNativeRenderSystem : BaseSystem
         float time = World.world == null ? 0f : (float)World.world.getCurWorldTime();
         frameResource = null;
         surfaces.Begin(time);
-        foreach (FormVisualInstance instance in FormVisualScene.Instances)
+        foreach (FormVisualInstance instance in FormVisualScene.Drawable)
         {
             frameResource ??= instance.Resource;
             // 原版跳动和抖动已经写入人物精灵平面，绑定部件使用相同平面偏移，不改玩法姿态。

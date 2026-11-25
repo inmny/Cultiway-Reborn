@@ -58,7 +58,7 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
         for (int n = 0; n < instances.Count; n++)
         {
             Vector3 center=instances[n].TransformPoint(instances[n].Model.Bounds.center);
-            order.Add((n,center.z-center.y));
+            order.Add((n,center.z-center.y-instances[n].NativeGround));
         }
         order.Sort((left,right)=>left.depth.CompareTo(right.depth));
         foreach(var draw in order)
@@ -76,7 +76,7 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
             for(int i=0;i<model.Vertices.Length;i++)
             {
                 Vector3 point=transform.MultiplyPoint3x4(model.Vertices[i]);
-                vertices.Add(new Vector3(point.x,point.y+point.z,0f));
+                vertices.Add(new Vector3(point.x,point.y+point.z-instance.NativeGround,0f));
                 float shade=instance.Emissive?1f:.62f+Mathf.Max(0f,Vector3.Dot(model.Normals[i],localLight))*.38f;
                 Color color=(Color)model.VertexColors[i]*instance.Tint;
                 if(instance.Surface==SpatialSurface.None)

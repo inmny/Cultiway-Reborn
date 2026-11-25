@@ -83,6 +83,17 @@ internal static class FormWorldfallRenderer
         outputPixels = new Vector2Int(__8, __9);
     }
 
+    /// <summary>当前是否由 Worldfall 的空间视角显示。</summary>
+    internal static bool IsSpaceView
+    {
+        get
+        {
+            object view = viewInstance?.GetValue(null);
+            return view != null && ((bool)firstPerson.GetValue(view) || (bool)godShown.GetValue(view) ||
+                                    (bool)flying.GetValue(view));
+        }
+    }
+
     /// <summary>只有真正回到原版并结束过渡后才释放旧三维帧，飞行和附身观察仍保留当前显示。</summary>
     internal static void ClearIfNative()
     {
@@ -108,7 +119,7 @@ internal static class FormWorldfallRenderer
         solids.Clear();
         transparent.Clear();
         surfaces.Begin((float)World.world.getCurWorldTime());
-        foreach (FormVisualInstance instance in FormVisualScene.Instances)
+        foreach (FormVisualInstance instance in FormVisualScene.Drawable)
         {
             float height = instance.Terrain == null && instance.Geometry == null
                 ? ground(instance.GroundAnchor.x, instance.GroundAnchor.y) : 0f;

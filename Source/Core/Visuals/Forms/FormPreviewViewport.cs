@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.PixelFx;
 using Cultiway.Core.Skills;
+using PixelFx;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -16,6 +19,13 @@ internal sealed class FormPreviewViewport : IDisposable
     private readonly List<Vector3> lines = new();
     private readonly List<int> lineIndices = new();
     private readonly Mesh outline = new() { name = "Cultiway.PreviewContacts", hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
+    private readonly Mesh pixelMesh = new() { name = "Cultiway.PreviewPixels", hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
+    private readonly List<FormVisualInstance> remaining = new();
+    private readonly List<PixelDraw> pixels = new();
+    private readonly List<SpatialVisualMeshInstance> pixelPoses = new();
+    private readonly List<Vector3> pixelVertices = new();
+    private readonly List<Color32> pixelColors = new();
+    private readonly List<int> pixelTriangles = new();
     private readonly Material wire;
     private Bounds bounds;
 
@@ -28,6 +38,7 @@ internal sealed class FormPreviewViewport : IDisposable
         wire.SetInt("_ZTest", (int)CompareFunction.Always);
         wire.SetInt("_ZWrite", 0);
         outline.MarkDynamic();
+        pixelMesh.MarkDynamic();
     }
 
     internal void Draw(IReadOnlyList<FormVisualInstance> visuals, IReadOnlyList<AbilityCapsule> contacts, float time, bool showContacts)
@@ -55,6 +66,11 @@ internal sealed class FormPreviewViewport : IDisposable
                     (corner & 2) == 0 ? -half.y : half.y, (corner & 4) == 0 ? -half.z : half.z)));
         }
 
+        pixels.Clear();
+        remaining.Clear();
+        foreach (FormVisualInstance visual in visuals)
+            if (!PixelFxPresentation.TryPaint(visual, time, pixels)) remaining.Add(visual);
+
         float size = Mathf.Max(1.2f, bounds.extents.magnitude * 1.15f);
         Vector3 eye = bounds.center + new Vector3(.28f, -.92f, .68f).normalized * (size * 3f);
         Matrix4x4 view = Matrix4x4.Scale(new Vector3(1f, 1f, -1f)) *
@@ -68,7 +84,7 @@ internal sealed class FormPreviewViewport : IDisposable
         commands.ClearRenderTarget(true, true, new Color(.055f, .069f, .081f));
         commands.SetViewProjectionMatrices(view, projection);
         FormResource transparency = null;
-        foreach (FormVisualInstance visual in visuals)
+        foreach (FormVisualInstance visual in remaining)
         for (int part = 0; part < visual.PartCount; part++)
         {
             var material = visual.Resource.Surface(visual.SurfaceFor(part), false);
@@ -78,7 +94,7 @@ internal sealed class FormPreviewViewport : IDisposable
         if (transparency != null)
         {
             FormTransparency.Begin(commands, Image.width, Image.height, Image);
-            foreach (FormVisualInstance visual in visuals)
+            foreach (FormVisualInstance visual in remaining)
             for (int part = 0; part < visual.PartCount; part++)
             {
                 var material = visual.Resource.Surface(visual.SurfaceFor(part), false);
@@ -86,6 +102,7 @@ internal sealed class FormPreviewViewport : IDisposable
             }
             FormTransparency.Resolve(commands, transparency.Generation.Transparency(), Image, Image, area);
         }
+        DrawPixels(eye);
         if (lines.Count > 0)
         {
             outline.Clear();
@@ -123,6 +140,39 @@ internal sealed class FormPreviewViewport : IDisposable
             properties.SetVector("_FormContact", visual.Feedback.Region(Vector3.zero));
             commands.DrawMesh(mesh, pose, material, 0, pass, properties);
         }
+    }
+
+    /// <summary>预演和实战共用画法，窗口只负责取自己的观察角。</summary>
+    private void DrawPixels(Vector3 eye)
+    {
+        pixelPoses.Clear();
+        PixelFxMeshView.Append(pixels, null, pixelPoses);
+        if (pixelPoses.Count == 0) return;
+        pixelVertices.Clear();
+        pixelColors.Clear();
+        pixelTriangles.Clear();
+        foreach (SpatialVisualMeshInstance part in pixelPoses)
+        {
+            int offset = pixelVertices.Count;
+            Quaternion rotation = part.Rotation;
+            if (part.Billboard)
+            {
+                Vector3 right = Vector3.Cross(Vector3.forward, eye - part.Position);
+                rotation = PixelFxMeshView.Rotation(right, Vector3.forward);
+            }
+            var transform = Matrix4x4.TRS(part.Position, rotation, part.Scale);
+            for (int index = 0; index < part.Model.Vertices.Length; index++)
+            {
+                pixelVertices.Add(transform.MultiplyPoint3x4(part.Model.Vertices[index]));
+                pixelColors.Add((Color)part.Model.VertexColors[index] * part.Tint);
+            }
+            foreach (int index in part.Model.Triangles) pixelTriangles.Add(index + offset);
+        }
+        pixelMesh.Clear();
+        pixelMesh.SetVertices(pixelVertices);
+        pixelMesh.SetColors(pixelColors);
+        pixelMesh.SetTriangles(pixelTriangles, 0);
+        commands.DrawMesh(pixelMesh, Matrix4x4.identity, WorldVisualResources.TransparentSpriteMaterial);
     }
 
     private static bool Opaque(in FormVisualInstance visual, Material material) =>
@@ -181,6 +231,7 @@ internal sealed class FormPreviewViewport : IDisposable
         Image.Release();
         UnityEngine.Object.Destroy(Image);
         UnityEngine.Object.Destroy(outline);
+        UnityEngine.Object.Destroy(pixelMesh);
         UnityEngine.Object.Destroy(wire);
     }
 }

@@ -72,6 +72,14 @@ internal readonly struct SpatialVisualMeshInstance
     internal readonly Vector2 GroundAnchor;
     /// <summary>连接身体的部件所属人物，供空间显示对齐游泳、跳起和栈桥高度；不入档。</summary>
     internal readonly Actor GroundActor;
+    /// <summary>是否已经处在绝对高度。</summary>
+    internal readonly bool AbsoluteHeight;
+    /// <summary>绝对高度投影到原版地图时所扣除的地表。</summary>
+    internal readonly float NativeGround;
+    /// <summary>是否应在三维视角朝向相机。</summary>
+    internal readonly bool Billboard;
+    /// <summary>来自像素图的薄片，颜色直接用于显示。</summary>
+    internal readonly bool PixelFx;
 
     /// <summary>从原有执行状态生成一个只读显示快照。</summary>
     /// <param name="model">共用模型。</param>
@@ -86,7 +94,8 @@ internal readonly struct SpatialVisualMeshInstance
     /// <param name="additive">发光层是否叠加亮度；实体不受此项影响。</param>
     /// <param name="surface">本次显示明确指定的表面；省略时采用几何的默认表面。</param>
     internal SpatialVisualMeshInstance(SpatialVisualMesh model, Vector3 position, Quaternion rotation,
-        Vector3 scale, Color tint, bool drawNative = false, bool emissive = false, Vector2? groundAnchor = null, Actor groundActor = null,bool additive=true,SpatialSurface? surface=null)
+        Vector3 scale, Color tint, bool drawNative = false, bool emissive = false, Vector2? groundAnchor = null, Actor groundActor = null,bool additive=true,SpatialSurface? surface=null,
+        bool absoluteHeight = false, float nativeGround = 0, bool billboard = false, bool pixelFx = false)
     {
         Model = model;
         Position = position;
@@ -99,17 +108,21 @@ internal readonly struct SpatialVisualMeshInstance
         Surface = surface ?? model.Surface;
         GroundAnchor = groundAnchor ?? (Vector2)position;
         GroundActor = groundActor;
+        AbsoluteHeight = absoluteHeight;
+        NativeGround = nativeGround;
+        Billboard = billboard;
+        PixelFx = pixelFx;
     }
 
     /// <summary>让身体相连的部件使用同一个地面承托点，原版投影不变。</summary>
     /// <param name="anchor">人物或法宝脚下的地图位置。</param>
     internal SpatialVisualMeshInstance WithGroundAnchor(Vector2 anchor) =>
-        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, anchor, GroundActor,Additive,Surface);
+        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, anchor, GroundActor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx);
 
     /// <summary>身体相连的部件使用同一个承托点；二维显示保持原有位置。</summary>
     /// <param name="actor">实际身体，不能传资源所属的另一位人物。</param>
     internal SpatialVisualMeshInstance WithBodyAnchor(Actor actor) =>
-        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, actor.current_position, actor,Additive,Surface);
+        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, actor.current_position, actor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx);
 
     /// <summary>取得没有经过二维投影的世界顶点。</summary>
     /// <param name="point">尚未投影的局部位置。</param>

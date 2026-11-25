@@ -32,7 +32,7 @@ public static partial class AbilityCompiler
                 Presence = new Vector2(0f, source.InterruptFallSeconds),
                 Hold = new CompiledConstructionHold(null, lifetime, path),
                 Surface = source.Surface, Matter = source.Matter, FollowMatter = source.FollowMatter,
-                Dye = source.Dye, ContactRole = ConstructionContactRole.Decoration,
+                Dye = source.Dye, PixelPainter = source.PixelPainter, ContactRole = ConstructionContactRole.Decoration,
                 SourceLoss = ConstructionSourceLoss.Continue, Flight = interruptedFall
             });
         }
@@ -61,7 +61,7 @@ public static partial class AbilityCompiler
                 Presence = new Vector2(0f, fracture.Seconds), Active = new Vector2(0f, fracture.Seconds),
                 Hold = new CompiledConstructionHold(null, lifetime, source.Path + "/碎片维持"),
                 Surface = source.Surface, Matter = source.Matter, FollowMatter = source.FollowMatter,
-                Dye = source.Dye, MediumChannel = source.MediumChannel,
+                Dye = source.Dye, PixelPainter = source.PixelPainter, MediumChannel = source.MediumChannel,
                 ContactKey = source.ContactKey, ContactPolicy = source.ContactPolicy,
                 Impact = active && fracture.Impact != null ? fracture.Impact : source.Impact,
                 ContactRole = !active ? ConstructionContactRole.Decoration :

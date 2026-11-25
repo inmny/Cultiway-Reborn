@@ -1789,5 +1789,8 @@
   "Cultiway.Construction.WeaponChamberHint": "Receives one unowned weapon early in the active phase, holds it, and throws it through the opening. Set when the part appears, becomes active, and disappears first.",
   "Cultiway.Construction.WeaponChamberRadius": "Mouth radius (tiles)",
   "Cultiway.Construction.WeaponChamberDepth": "Chamber depth (tiles)",
-  "Cultiway.Construction.WeaponChamberSpeed": "Exit speed (tiles per second)"
+  "Cultiway.Construction.WeaponChamberSpeed": "Exit speed (tiles per second)",
+  "Cultiway.Construction.PixelPainter": "Pixel drawing",
+  "Cultiway.Construction.PixelPainterAuto": "Follow form",
+  "Cultiway.Construction.PreviewExport": "Export draft preview"
 }
