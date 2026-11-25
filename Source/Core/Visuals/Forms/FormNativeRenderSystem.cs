@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Friflo.Engine.ECS.Systems;
 using UnityEngine;
@@ -43,6 +44,10 @@ public sealed class FormNativeRenderSystem : BaseSystem
 
     /// <summary>整帧的共享表面与默认颜色。</summary>
     private readonly FormFrameSurfaces surfaces = new(native: true);
+    /// <summary>原版动作的手、前臂、上臂及持物精灵。</summary>
+    private readonly FormNativeBodySprites bodySprites = new();
+    /// <summary>当前是否使用外部空间视角。</summary>
+    internal Func<bool> UsesSpatialView { get; set; }
 
     /// <summary>保持原版形体所在的默认相机层；独立绘制验证可使用专用层。</summary>
     internal int LayerMask { get; set; } = 1;
@@ -67,28 +72,25 @@ public sealed class FormNativeRenderSystem : BaseSystem
     /// <param name="index">有效部件索引。</param>
     internal PartView ViewAt(int index) => views[index];
 
-    /// <summary>先补齐身体的原版显示偏移，再准备姿态和边界，最后由实际相机共同绘制。</summary>
+    /// <summary>先提交动作精灵，再准备其它形体，由原版相机共同处理深度。</summary>
     protected override void OnUpdateGroup()
     {
         int index = 0;
         float time = World.world == null ? 0f : (float)World.world.getCurWorldTime();
         frameResource = null;
         surfaces.Begin(time);
+        bodySprites.Begin();
+        bool drawBodySprites = MapBox.isRenderGameplay() && UsesSpatialView?.Invoke() != true;
         foreach (FormVisualInstance instance in FormVisualScene.Drawable)
         {
-            frameResource ??= instance.Resource;
-            // 原版跳动和抖动已经写入人物精灵平面，绑定部件使用相同平面偏移，不改玩法姿态。
-            Vector2 bodyOffset = Vector2.zero;
-            if (instance.GroundActorId != 0)
+            if (instance.GroundActorId != 0 || instance.HeldSprite != null)
             {
-                Actor actor = World.world.units.get(instance.GroundActorId);
-                if (actor != null) bodyOffset = actor.move_jump_offset + actor.shake_offset;
+                if (drawBodySprites && bodySprites.Append(instance))
+                    frameResource ??= instance.Resource;
+                continue;
             }
 
-            bool anchored = instance.GroundActorId != 0 && instance.Terrain != null && !instance.DynamicGeometry &&
-                            !instance.Resource.Description.ConformToGround;
-            float anchorHeight =
-                anchored ? instance.Terrain.Sample(instance.GroundAnchor.x, instance.GroundAnchor.y) : 0f;
+            frameResource ??= instance.Resource;
             Texture2D terrainTexture = FormTerrainTextures.Get(instance.Terrain);
             Vector4 terrainSize = instance.Terrain == null ? default :
                 new Vector4(instance.Terrain.Size.x, instance.Terrain.Size.y, instance.Terrain.Outside, 0);
@@ -105,8 +107,6 @@ public sealed class FormNativeRenderSystem : BaseSystem
                 var surface = surfaces.Get(instance.Resource, instance.SurfaceFor(part), instance.IsTranslucent);
                 FormPartDescription description = view.Dynamic ? null : instance.Resource.Description.Parts[part];
                 Matrix4x4 transform = instance.PartTransform(part);
-                transform.m03 += bodyOffset.x;
-                transform.m13 += bodyOffset.y;
                 bool skinned = instance.Skin != null && description?.Skin == true;
                 view.Draw = new FormDrawItem
                 {
@@ -119,8 +119,7 @@ public sealed class FormNativeRenderSystem : BaseSystem
                     Dye = instance.Dye ?? Color.white,
                     Build = new Vector4(instance.BuildProgress, FormFormation.TipSpan,
                         description?.HasBuildData == true ? 1f : 0f, instance.Feedback.Strength),
-                    Contact = instance.Feedback.Region(new Vector3(bodyOffset.x, bodyOffset.y, 0f)),
-                    Anchor = new Vector4(anchorHeight, anchored ? 1 : 0, 0, 0),
+                    Contact = instance.Feedback.Region(Vector3.zero),
                     ClosedVolume = description?.HasSurfaceData == true,
                     Terrain = terrainTexture,
                     TerrainSize = terrainSize
@@ -128,14 +127,10 @@ public sealed class FormNativeRenderSystem : BaseSystem
                 Bounds bounds = instance.Layer != null ? ProjectBounds(instance.Layer.Bounds, Matrix4x4.identity) :
                     instance.PoseBounds.HasValue ? ProjectBounds(instance.PoseBounds.Value, instance.Transform) :
                     ProjectBounds(mesh.bounds, transform);
-                if (instance.Layer != null || instance.PoseBounds.HasValue)
-                    bounds.center += new Vector3(bodyOffset.x, bodyOffset.y, bodyOffset.y);
                 if (instance.Terrain != null)
                 {
-                    // 绑定身体的刚性部件共享脚下承托；实际流散或贴地变形仍按各顶点采样。
-                    float middle =
-                        anchored ? anchorHeight : (instance.Terrain.Minimum + instance.Terrain.Maximum) * .5f;
-                    float range = anchored ? 0f : instance.Terrain.Maximum - instance.Terrain.Minimum;
+                    float middle = (instance.Terrain.Minimum + instance.Terrain.Maximum) * .5f;
+                    float range = instance.Terrain.Maximum - instance.Terrain.Minimum;
                     bounds.center += new Vector3(0, -middle, middle);
                     bounds.Expand(new Vector3(0, range, range));
                 }
@@ -145,10 +140,11 @@ public sealed class FormNativeRenderSystem : BaseSystem
                 view.FlatNative = surface.FlatNative;
             }
         }
+        bodySprites.End();
 
         int previousCount = ViewCount;
         ViewCount = index;
-        if (index > 0 || FormNativeSpriteDeformation.HasPoses) FormNativeScenePass.Attach(World.world.camera, this);
+        if (frameResource != null || FormNativeSpriteDeformation.HasPoses) FormNativeScenePass.Attach(World.world.camera, this);
         while (index < previousCount)
         {
             PartView hidden = views[index++];
@@ -212,6 +208,7 @@ public sealed class FormNativeRenderSystem : BaseSystem
     public void ClearWorldState()
     {
         FormNativeScenePass.Clear(this);
+        bodySprites.Clear();
         frameResource = null;
         ViewCount = 0;
         FormVisualScene.Clear();

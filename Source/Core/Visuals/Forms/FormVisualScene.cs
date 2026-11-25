@@ -72,6 +72,8 @@ public readonly struct FormVisualInstance
     internal bool IsTranslucent => Tint is { a: < 1f } || Dye is { a: < 1f };
     /// <summary>相连肢段的身体语义，独立形体和器物不使用。</summary>
     public readonly BodyVisualSegment BodySegment;
+    /// <summary>动作当前借用的兵器贴图，原版绘制读取此图。</summary>
+    internal readonly Sprite HeldSprite;
     /// <summary>当前表面位置及已确认的短暂强度，默认不改变材质。</summary>
     public readonly FormSurfaceFeedback Feedback;
 
@@ -108,6 +110,7 @@ public readonly struct FormVisualInstance
         Skin = skin; PoseBounds = poseBounds;
         MatterSurface = matterSurface; this.followMatter = followMatter; Dye = dye; Matter = matter; Terrain = terrain; Layer = layer;
         BodySegment = bodySegment; Feedback = feedback; Geometry = null;
+        HeldSprite = null;
     }
 
     /// <summary>发布世界绝对坐标中的短暂自有形体。</summary>
@@ -128,6 +131,15 @@ public readonly struct FormVisualInstance
     {
         this = source;
         CastId = cast;
+    }
+
+    /// <summary>为动作中借用的兵器补上原版贴图，空间姿态继续供两个视角使用。</summary>
+    /// <param name="sprite">当前实际兵器的原版贴图。</param>
+    /// <param name="source">已完成的兵器姿态。</param>
+    internal FormVisualInstance(Sprite sprite, in FormVisualInstance source)
+    {
+        this = source;
+        HeldSprite = sprite;
     }
 
     /// <summary>明确覆盖优先，其次是主体材料，握柄、眼部及泡沫保留资源自身表面。</summary>

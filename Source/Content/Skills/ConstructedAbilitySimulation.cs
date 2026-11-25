@@ -367,7 +367,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 AppendSoulPact(running, now);
                 AppendWorldCondition(running.WorldCondition, now);
                 for (int visual = firstVisual; visual < visuals.Count; visual++)
-                    visuals[visual] = new FormVisualInstance(running.Id, visuals[visual]);
+                {
+                    var form = new FormVisualInstance(running.Id, visuals[visual]);
+                    Sprite sprite = running.Cast.Plan.UsesHeldWeapon ? running.Body?.HeldAppearance(form.Resource) : null;
+                    visuals[visual] = sprite == null ? form : new FormVisualInstance(sprite, in form);
+                }
             }
             if (!running.BodyControlled) continue;
             BodyPose pose = running.Cast.BodyPose.Value;

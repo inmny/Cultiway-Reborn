@@ -1,5 +1,6 @@
 using Cultiway.Content.Skills;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Compatibility.Worldfall;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using HarmonyLib;
@@ -34,6 +35,7 @@ internal static class PatchBodyNativeDisplay
         ActorManager manager = World.world.units;
         ActorRenderData data = manager.render_data;
         bool rotated = ConstructedAbilityService.HasNativeBodySurfaces;
+        bool spatialView = FormWorldfallRenderer.IsSpaceView;
         int count = 0;
         for (int i = 0; i < manager.visible_units.count; i++)
             if (data.has_normal_render[i])
@@ -52,7 +54,8 @@ internal static class PatchBodyNativeDisplay
                 {
                     Color actual = renderer.color; actual.a = actor.color.a; renderer.color = actual;
                     foreach (var organ in ConstructedAbilityService.GetBodyOrgans(actor.id))
-                        BodyOrganNativeDisplay.Publish(renderer, actor, organ.Binding, organ.Pose, foot);
+                        if (!spatialView || organ.Binding.Model == null)
+                            BodyOrganNativeDisplay.Publish(renderer, actor, organ.Binding, organ.Pose, foot);
                 }
                 if (rotated && ConstructedAbilityService.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
                 {

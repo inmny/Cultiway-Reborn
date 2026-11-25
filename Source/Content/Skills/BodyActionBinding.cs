@@ -66,6 +66,12 @@ internal sealed partial class BodyActionBinding
 
     /// <summary>开始时的装备资源，同一物品更换资源后解除旧绑定。</summary>
     private readonly EquipmentAsset weaponAsset;
+    /// <summary>原版动作使用的实际武器精灵。</summary>
+    private readonly Sprite weaponSprite;
+
+    /// <summary>读取本次动作所借兵器的原图，供脱手后的同一件兵器继续显示。</summary>
+    /// <param name="form">当前部件使用的形体。</param>
+    internal Sprite HeldAppearance(FormResource form) => form == weapon ? weaponSprite : null;
 
     /// <summary>开始时锁定的水平朝向，不在出手后追着目标转身。</summary>
     internal readonly Vector3 Direction;
@@ -268,6 +274,7 @@ internal sealed partial class BodyActionBinding
         Weapon = actor.getWeapon();
         weaponId = Weapon.data.id;
         weaponAsset = Weapon.getAsset();
+        weaponSprite = EquippedWeaponVisualService.ResolveSprite(actor, weaponAsset);
         weapon = FormResources.Load(action.WeaponForm);
         grip = weapon.Grip(action.Grip);
         weaponMatter = weapon.Description.Held.EquipmentIds.Length != 0 && weaponAsset.material == "stone"
@@ -651,16 +658,17 @@ internal sealed partial class BodyActionBinding
     internal void AppendVisuals(Actor actor, in BodyPose pose, List<FormVisualInstance> output,
         AbilityHeightField terrain = null)
     {
-        AppendForms(actor.id, in pose, output, terrain, armColors, SurfaceFeedback(in pose));
+        AppendForms(actor.id, in pose, output, terrain, armColors, SurfaceFeedback(in pose), weaponSprite);
     }
 
     /// <summary>生成一份共同肢体姿态，不从绘制场景回读肩点，也不另求关节。</summary>
     /// <param name="actor">实际人物编号；纯数值查询不需要显示归属。</param><param name="pose">共同姿态。</param>
     /// <param name="output">实际形体。</param><param name="terrain">共同地表。</param><param name="colors">同侧肢段实际颜色。</param>
     /// <param name="feedback">仅在正式画面中发布的局部接触反馈。</param>
+    /// <param name="heldSprite">原版用的实际持物贴图。</param>
     private void AppendForms(long actor, in BodyPose pose, List<FormVisualInstance> output,
         AbilityHeightField terrain, (Color? Upper, Color? Lower, Color? Hand) colors = default,
-        FormSurfaceFeedback feedback = default)
+        FormSurfaceFeedback feedback = default, Sprite heldSprite = null)
     {
         if (Organ?.Model != null)
         {
@@ -679,8 +687,11 @@ internal sealed partial class BodyActionBinding
             AddArm(in support, true, supportColors);
         }
         if (weapon != null && !WeaponInConstruction)
-            output.Add(new FormVisualInstance(weapon, WeaponMatrix(in pose), groundAnchor: ground,
-                groundActorId: actor, terrain: terrain, feedback: feedback));
+        {
+            var held = new FormVisualInstance(weapon, WeaponMatrix(in pose), groundAnchor: ground,
+                groundActorId: actor, terrain: terrain, feedback: feedback);
+            output.Add(new FormVisualInstance(heldSprite, in held));
+        }
 
         void AddArm(in BodyPose arm, bool left, (Color? Upper, Color? Lower, Color? Hand) paint)
         {
