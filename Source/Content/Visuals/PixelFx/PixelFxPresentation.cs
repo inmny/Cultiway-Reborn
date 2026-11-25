@@ -51,6 +51,10 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>最近一次共用画面里的像素片数。</summary>
     public static int PublishedCount => runtime.Frame.Count;
 
+    /// <summary>让游戏已构造的短时表现沿用同一个时钟与回收入口。</summary>
+    internal static void Play(EffectInstance effect) =>
+        runtime.Play(static start => (EffectInstance)start.Options, new EffectStart(default, default, 0, effect));
+
     /// <summary>让游戏侧的特效部件共用已登记的画法。</summary>
     internal static bool TryPaint(string id, in EffectPose pose, List<PixelDraw> output)
     {
@@ -114,6 +118,7 @@ public sealed partial class PixelFxPresentation : ICanInit
             if (!TryPaint(instance, time, shapes)) retained.Add(instance);
 
         terrain = ground;
+        SpatialVisualEffects.BeginFrame();
         runtime.Publish(time, shapes);
         worldBursts.Clear();
         return retained.Count == sources.Length ? sources : retained.ToArray();

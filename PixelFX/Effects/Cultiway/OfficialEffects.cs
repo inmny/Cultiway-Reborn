@@ -147,6 +147,7 @@ public sealed partial class OfficialEffects : IPixelFxModule
         if (shape is Shape.Sword or Shape.Blade && material == "fire") phase = Math.Min(11, (int)(build * 12));
 
         output.Add(new PixelDraw(Get(shape, phase, material), pose.Center, x, y, plane, tint,
+            light: shape is Shape.Spark or Shape.Beam or Shape.Lightning,
             relativeHeight: pose.RelativeHeight));
     }
 

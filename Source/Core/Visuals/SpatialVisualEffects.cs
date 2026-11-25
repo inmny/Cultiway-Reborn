@@ -1,4 +1,7 @@
 using System.Collections.Generic;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.PixelFx;
+using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Core.Visuals;
@@ -21,6 +24,9 @@ internal static class SpatialVisualEffects
 {
     /// <summary>短时装饰的存储上限；满时省略装饰，不影响任何玩法实体。</summary>
     private const int Capacity = 768;
+    /// <summary>每帧最多绘制既有数量的短时装饰。</summary>
+    private const int DrawLimit = 384;
+    private static int remaining;
     /// <summary>当前世界的短时表现。</summary>
     private static readonly List<Effect> effects = new(Capacity);
     /// <summary>本世界内递增的纯视觉种子，不消耗战斗随机数。</summary>
@@ -33,6 +39,9 @@ internal static class SpatialVisualEffects
     private static int viewFrame = -10;
     /// <summary>供验收检查回收是否完成。</summary>
     internal static int Count => effects.Count;
+
+    /// <summary>开始发布同一份像素画面。</summary>
+    internal static void BeginFrame() => remaining = DrawLimit;
 
     /// <summary>由显示边界提供当前实际视点，核心不依赖外部模组类型。</summary>
     /// <param name="position">当前视点的地图坐标。</param><param name="distance">当前收集距离。</param>
@@ -59,7 +68,7 @@ internal static class SpatialVisualEffects
         SpatialParticleMaterial material = SpatialParticleMaterial.Energy, float gravity = 0f, float hold = 0f)
     {
         if (effects.Count >= Capacity || !IsRelevant(position, size)) return;
-        effects.Add(new Effect { Kind = Kind.Particle, Material = material, Start = position, End = velocity, Color = color,
+        StartEffect(new Effect { Kind = Kind.Particle, Material = material, Start = position, End = velocity, Color = color,
             Size = size, Duration = duration, Started = World.world.getCurWorldTime(), Seed = ++serial, Gravity = gravity, Hold = hold });
     }
 
@@ -69,7 +78,7 @@ internal static class SpatialVisualEffects
     internal static void Link(Vector3 start, Vector3 end, Color color, float width, float duration)
     {
         if (effects.Count >= Capacity || !IsRelevant((start + end) * .5f, Vector3.Distance(start, end))) return;
-        effects.Add(new Effect { Kind = Kind.Link, Start = start, End = end, Color = color, Size = width,
+        StartEffect(new Effect { Kind = Kind.Link, Start = start, End = end, Color = color, Size = width,
             Duration = duration, Started = World.world.getCurWorldTime(), Seed = ++serial });
     }
 
@@ -79,67 +88,25 @@ internal static class SpatialVisualEffects
     internal static void Ring(Vector3 center, float radius, Color color, float duration, bool inward = false, float delay = 0f)
     {
         if (effects.Count >= Capacity || !IsRelevant(center, radius)) return;
-        effects.Add(new Effect { Kind = Kind.Ring, Start = center, Color = color, Size = radius, Duration = duration,
+        StartEffect(new Effect { Kind = Kind.Ring, Start = center, Color = color, Size = radius, Duration = duration,
             Started = World.world.getCurWorldTime() + delay, Inward = inward, Seed = ++serial });
     }
 
-    /// <summary>按世界时间采样，暂停和更换镜头不会推进粒子。</summary>
-    /// <param name="output">本帧共用快照。</param><param name="details">全帧装饰预算。</param>
-    internal static void Append(List<SpatialVisualMeshInstance> output, ref int details)
+    /// <summary>保持该组短时表现的上限，推进和回收统一交给 PixelFX。</summary>
+    private static void StartEffect(Effect effect)
     {
-        double now = World.world.getCurWorldTime();
-        for (int i = effects.Count - 1; i >= 0; i--)
-        {
-            Effect effect = effects[i];
-            float age = (float)(now - effect.Started);
-            if (age >= effect.Duration) { effects.RemoveAt(i); continue; }
-            if (age < 0f || !IsRelevant(effect.Start, effect.Size)) continue;
-            age = Mathf.Max(0f, age - effect.Hold);
-            float progress = age / (effect.Duration - effect.Hold);
-            Color color = effect.Color; color.a *= (1f - progress) * (1f - progress);
-            if (effect.Kind == Kind.Link)
-            {
-                // 分支形状固定在此次作用上，镜头切换不重新随机。
-                Vector3 delta = effect.End - effect.Start;
-                Vector3 side = Vector3.Cross(delta.normalized, Vector3.forward);
-                Vector3 previous = effect.Start;
-                for (int n = 1; n <= 6; n++)
-                {
-                    Vector3 next = Vector3.Lerp(effect.Start, effect.End, n / 6f);
-                    if (n < 6) next += side * Mathf.Sin(effect.Seed * 3.17f + n * 7.71f) * Mathf.Min(.12f, delta.magnitude * .025f);
-                    SpatialVisualDraw.Rod(output, previous, next, effect.Size, color, true); previous = next;
-                }
-            }
-            else if (effect.Kind == Kind.Ring)
-            {
-                if (details <= 0) continue;
-                details--;
-                float scale = effect.Inward ? 1f - progress * .9f : .1f + progress * .9f;
-                SpatialVisualDraw.Ring(output, effect.Start, effect.Size * scale, color, Quaternion.identity);
-            }
-            else if (details > 0)
-            {
-                details--;
-                Vector3 position = effect.Start + effect.End * age + Vector3.forward * effect.Gravity * age * age * .5f;
-                SpatialVisualMesh model = effect.Material switch
-                {
-                    SpatialParticleMaterial.Leaf => SpatialVisualGeometry.Leaf,
-                    SpatialParticleMaterial.Fragment => SpatialVisualGeometry.Shard,
-                    SpatialParticleMaterial.Water => SpatialVisualGeometry.Stone,
-                    _ => SpatialVisualGeometry.Spark,
-                };
-                bool energy = effect.Material == SpatialParticleMaterial.Energy;
-                Vector3 scale = Vector3.one * effect.Size * (1f - progress * .55f);
-                if (effect.Material == SpatialParticleMaterial.Water) scale.z *= 1.45f;
-                SpatialVisualDraw.Mesh(output, model, position,
-                    Quaternion.Euler(effect.Seed * 47f, age * 120f, effect.Seed * 71f), scale, color, energy,
-                    additive: energy);
-            }
-        }
+        PixelFxPresentation.Play(effect);
+        effects.Add(effect);
     }
 
     /// <summary>世界切换时释放短时资料与视点，不保留旧世界时间。</summary>
-    internal static void ClearWorldState() { effects.Clear(); serial = 0; viewFrame = -10; }
+    internal static void ClearWorldState()
+    {
+        foreach (Effect effect in effects) effect.Cancelled = true;
+        effects.Clear();
+        serial = 0;
+        viewFrame = -10;
+    }
 
     /// <summary>短时装饰的实际形式。</summary>
     private enum Kind
@@ -152,7 +119,7 @@ internal static class SpatialVisualEffects
         Ring,
     }
     /// <summary>一次作用的冻结起点和纯显示参数。</summary>
-    private sealed class Effect
+    private sealed class Effect : EffectInstance
     {
         /// <summary>实际形式。</summary>
         internal Kind Kind;
@@ -170,5 +137,61 @@ internal static class SpatialVisualEffects
         internal int Seed;
         /// <summary>波纹是否收拢。</summary>
         internal bool Inward;
+        /// <summary>换世界或正常到期后退出共同画面。</summary>
+        internal bool Cancelled;
+        private double time;
+
+        public override bool Completed => Cancelled || time - Started >= Duration;
+
+        public override void Update(double time) => this.time = time;
+
+        public override void Dispose() => effects.Remove(this);
+
+        public override void Draw(List<PixelDraw> output)
+        {
+            float age = (float)(time - Started);
+            if (age < 0f || !IsRelevant(Start, Kind == Kind.Link ? Vector3.Distance(Start, End) : Size)) return;
+            age = Mathf.Max(0f, age - Hold);
+            float progress = Mathf.Clamp01(age / Mathf.Max(.0001f, Duration - Hold));
+            Color color = Color;
+            color.a *= (1f - progress) * (1f - progress);
+            Color32 pixel = color;
+            var tint = new Rgba32(pixel.r, pixel.g, pixel.b, pixel.a);
+            if (Kind == Kind.Link)
+            {
+                Vector3 delta = End - Start;
+                DrawPose("cultiway:shape/beam", (Start + End) * .5f, delta,
+                    new Vector3(Size, delta.magnitude, Size), tint, output);
+                return;
+            }
+            if (remaining <= 0) return;
+            remaining--;
+            if (Kind == Kind.Ring)
+            {
+                float scale = Inward ? 1f - progress * .9f : .1f + progress * .9f;
+                DrawPose("cultiway:shape/ring", Start, Vector3.right, Vector3.one * (Size * scale * 2f), tint, output);
+                return;
+            }
+
+            Vector3 point = Start + End * age + Vector3.forward * (Gravity * age * age * .5f);
+            string painter = Material switch
+            {
+                SpatialParticleMaterial.Leaf => "cultiway:shape/leaf",
+                SpatialParticleMaterial.Fragment or SpatialParticleMaterial.Water => "cultiway:shape/shard",
+                _ => "cultiway:shape/spark"
+            };
+            Vector3 size = Vector3.one * (Size * (1f - progress * .55f));
+            if (Material == SpatialParticleMaterial.Water) size.z *= 1.45f;
+            float angle = Seed * 1.29f + age * 2f;
+            DrawPose(painter, point, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle)), size, tint, output);
+        }
+
+        private void DrawPose(string painter, Vector3 point, Vector3 direction, Vector3 size, Rgba32 tint,
+            List<PixelDraw> output)
+        {
+            var pose = new EffectPose(PixelFxMeshView.Shared(point), PixelFxMeshView.Shared(direction),
+                PixelFxMeshView.Shared(size), tint, 1f, time, true);
+            PixelFxPresentation.TryPaint(painter, in pose, output);
+        }
     }
 }

@@ -76,9 +76,6 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             SampleProjections();
             WeaponControl.WeaponControlFlight.AppendSpatial(Meshes);
             Visuals.PixelFx.PixelFxPresentation.Append(Meshes);
-            int firstFeedback = Meshes.Count;
-            SpatialVisualEffects.Append(Meshes, ref detailBudget);
-            Visuals.PixelFx.PixelFxCombatDraw.ReplaceRange(Meshes, firstFeedback);
             GroundWeaponService.Append(Meshes);
             bool worldfall = Compatibility.Worldfall.WorldfallVisualBridge.IsInstalled;
             SampleArtifacts(worldfall);
