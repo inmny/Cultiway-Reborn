@@ -28,6 +28,8 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static readonly Dictionary<string, string> shapeKeys = new(StringComparer.Ordinal);
     /// <summary>正式施放对应的可持续运行的作者效果。</summary>
     private static readonly Dictionary<long, long> effects = new();
+    /// <summary>内建画法保留到整个会话，供缺失或异常的模块画法回退。</summary>
+    private static IReadOnlyDictionary<string, EffectPainter> officialPainters;
     /// <summary>模块热换只改变之后受理的施放。</summary>
     private static IReadOnlyDictionary<string, EffectPainter> currentPainters;
     private static readonly Dictionary<long, IReadOnlyDictionary<string, EffectPainter>> castPainters = new();
@@ -39,8 +41,10 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static AbilityHeightField terrain;
     /// <summary>运行中替换的模块版本供导出记录。</summary>
     private static readonly List<string> modules = new();
-    /// <summary>记录过异常的画法，避免一个错误在同一世界重复写日志。</summary>
+    /// <summary>记录过异常的效果工厂。</summary>
     private static readonly HashSet<string> failed = new();
+    /// <summary>记录本轮出现异常的画法，保留同编号其他版本的执行资格。</summary>
+    private static readonly HashSet<EffectPainter> failedPainters = new();
 
     /// <summary>已装载的特效程序集及版本。</summary>
     public static IReadOnlyList<string> Modules => modules;
@@ -58,17 +62,25 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>让游戏侧的特效部件共用已登记的画法。</summary>
     internal static bool TryPaint(string id, in EffectPose pose, List<PixelDraw> output)
     {
-        if (failed.Contains(id) || !runtime.Registry.TryPainter(id, out var painter)) return false;
+        int first = output.Count;
+        return (TryDraw(currentPainters, id, in pose, output) || TryDraw(officialPainters, id, in pose, output)) &&
+               output.Count > first;
+    }
+
+    private static bool TryDraw(IReadOnlyDictionary<string, EffectPainter> painters, string id, in EffectPose pose, List<PixelDraw> output)
+    {
+        if (painters == null || !painters.TryGetValue(id, out var painter) || failedPainters.Contains(painter)) return false;
         int first = output.Count;
         try
         {
             painter(in pose, output);
-            return output.Count > first;
+            return true;
         }
         catch (Exception error)
         {
             output.RemoveRange(first, output.Count - first);
-            if (failed.Add(id)) UnityEngine.Debug.LogException(error);
+            failedPainters.Add(painter);
+            UnityEngine.Debug.LogError($"PixelFX 画法 {id} 执行失败\n{error}");
             return false;
         }
     }
@@ -77,7 +89,7 @@ public sealed partial class PixelFxPresentation : ICanInit
     public void Init()
     {
         new OfficialEffects().Register(runtime.Registry);
-        currentPainters = runtime.Registry.CapturePainters();
+        officialPainters = currentPainters = runtime.Registry.CapturePainters();
         TrackModule(typeof(OfficialEffects).Assembly);
         runtime.Error += error => UnityEngine.Debug.LogException(error);
         ConstructedAbilityService.CastStarted += Started;
@@ -99,6 +111,7 @@ public sealed partial class PixelFxPresentation : ICanInit
         currentPainters = runtime.Registry.CapturePainters();
         TrackModule(assembly);
         failed.Clear();
+        failedPainters.Clear();
         return count;
     }
 
@@ -130,54 +143,43 @@ public sealed partial class PixelFxPresentation : ICanInit
         if (instance.BodySegment != BodyVisualSegment.None || instance.GroundActorId != 0 ||
             instance.Resource.Description.Held?.Groups?.Length > 0) return false;
         string id = instance.Resource.Description.Id;
-        int start = output.Count;
-        try
-        {
-            string appearance = instance.SurfaceFor(0) ?? instance.Matter?.Id ?? id;
-            Rgba32 palette = OfficialEffects.ColorFor(appearance);
-            if ((instance.Dye ?? instance.Tint) is Color explicitTint)
-            {
-                Color32 color = explicitTint;
-                palette = Rgba32.Mix(palette, Rgba(color), .73f).WithAlpha(color.a);
-            }
 
-            if (!castPainters.TryGetValue(instance.CastId, out var painters))
-                painters = currentPainters;
-            string chosen = instance.PixelPainter ?? id;
-            if (failed.Contains(chosen) || !painters.TryGetValue(chosen, out var painter))
-            {
-                if (instance.Layer != null)
-                {
-                    PixelFxGroundLayers.Append(instance.Layer, palette, output);
-                    return true;
-                }
-                if (!shapeKeys.TryGetValue(id, out string key)) shapeKeys.Add(id, key = OfficialEffects.ShapeFor(id));
-                if (!painters.TryGetValue(key, out painter)) return false;
-            }
-
-            Matrix4x4 transform = instance.Transform;
-            Bounds bounds = instance.Layer?.Bounds ?? instance.PoseBounds ??
-                            (instance.Geometry != null ? instance.Geometry.bounds : instance.Resource.RestBounds);
-            if (bounds.size.sqrMagnitude < .000001f) return false;
-            Vector3 forward = transform.MultiplyVector(instance.Resource.Facing * Vector3.forward);
-            forward.z = 0;
-            if (forward.sqrMagnitude < .00001f) forward = Vector3.right;
-            else forward.Normalize();
-            var side = new Vector3(-forward.y, forward.x);
-            var size = new Vector3(Width(transform, bounds.size, side), Width(transform, bounds.size, forward),
-                Width(transform, bounds.size, Vector3.forward));
-            var pose = new EffectPose(PixelFxMeshView.Shared(transform.MultiplyPoint3x4(bounds.center)),
-                PixelFxMeshView.Shared(forward), PixelFxMeshView.Shared(size), palette, instance.BuildProgress, time,
-                instance.Terrain == null && instance.Geometry == null, appearance);
-            painter(in pose, output);
-            return output.Count > start;
-        }
-        catch (Exception error)
+        string appearance = instance.SurfaceFor(0) ?? instance.Matter?.Id ?? id;
+        Rgba32 palette = OfficialEffects.ColorFor(appearance);
+        if ((instance.Dye ?? instance.Tint) is Color explicitTint)
         {
-            output.RemoveRange(start, output.Count - start);
-            if (failed.Add(instance.PixelPainter ?? id)) UnityEngine.Debug.LogException(error);
-            return false;
+            Color32 color = explicitTint;
+            palette = Rgba32.Mix(palette, Rgba(color), .73f).WithAlpha(color.a);
         }
+
+        Matrix4x4 transform = instance.Transform;
+        Bounds bounds = instance.Layer?.Bounds ?? instance.PoseBounds ??
+                        (instance.Geometry != null ? instance.Geometry.bounds : instance.Resource.RestBounds);
+        if (bounds.size.sqrMagnitude < .000001f) return true;
+        Vector3 forward = transform.MultiplyVector(instance.Resource.Facing * Vector3.forward);
+        forward.z = 0;
+        if (forward.sqrMagnitude < .00001f) forward = Vector3.right;
+        else forward.Normalize();
+        var side = new Vector3(-forward.y, forward.x);
+        var size = new Vector3(Width(transform, bounds.size, side), Width(transform, bounds.size, forward),
+            Width(transform, bounds.size, Vector3.forward));
+        var pose = new EffectPose(PixelFxMeshView.Shared(transform.MultiplyPoint3x4(bounds.center)),
+            PixelFxMeshView.Shared(forward), PixelFxMeshView.Shared(size), palette, instance.BuildProgress, time,
+            instance.Terrain == null && instance.Geometry == null, appearance);
+
+        if (!castPainters.TryGetValue(instance.CastId, out var painters)) painters = currentPainters;
+        string chosen = instance.PixelPainter ?? id;
+        if (TryDraw(painters, chosen, in pose, output)) return true;
+        if (instance.Layer != null)
+        {
+            PixelFxGroundLayers.Append(instance.Layer, palette, output);
+            return true;
+        }
+
+        if (!shapeKeys.TryGetValue(id, out string key)) shapeKeys.Add(id, key = OfficialEffects.ShapeFor(id));
+        if (key != chosen && TryDraw(painters, key, in pose, output)) return true;
+        TryDraw(officialPainters, key, in pose, output);
+        return true;
     }
 
     /// <summary>形体沿指定世界方向的实际投影尺寸。</summary>
@@ -323,6 +325,7 @@ public sealed partial class PixelFxPresentation : ICanInit
         pendingDamage.Clear();
         worldBursts.Clear();
         failed.Clear();
+        failedPainters.Clear();
         terrain = null;
         PixelFxMeshView.Clear();
     }

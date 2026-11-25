@@ -1,0 +1,70 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Visuals.Forms;
+using PixelFx;
+using PixelFx.Cultiway;
+using UnityEngine;
+
+const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+var presentation = typeof(PixelFxPresentation);
+var active = presentation.GetField("currentPainters", flags);
+var original = (IReadOnlyDictionary<string, EffectPainter>)active.GetValue(null);
+var publish = presentation.GetMethod("Publish", flags);
+var paint = presentation.GetMethod("TryPaint", flags, null,
+    new[] { typeof(FormVisualInstance).MakeByRefType(), typeof(double), typeof(List<PixelDraw>) }, null);
+var form = FormResources.Load("falling_rock");
+var time = World.world.getCurWorldTime();
+var fallback = OfficialEffects.ShapeFor(form.Description.Id);
+var outputs = new List<PixelDraw>();
+var results = new List<string>();
+FormVisualInstance Figure(string id = null) => new(form, Matrix4x4.identity, pixelPainter: id);
+bool Draw(FormVisualInstance figure)
+{
+    outputs.Clear();
+    return (bool)paint.Invoke(null, new object[] { figure, time, outputs });
+}
+void Check(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+    results.Add(message);
+}
+
+var defaultFigure = Figure();
+var missingFigure = Figure("verify:missing-painter");
+Check(Draw(defaultFigure) && outputs.Count > 0, "内建像素画法绘制现有飞石形体");
+int count = outputs.Count;
+var defaultImage = outputs[0].Image;
+Check(Draw(missingFigure) && outputs.Count == count && ReferenceEquals(defaultImage, outputs[0].Image),
+    "缺失画法回到飞石的内建像素画法");
+
+var replacement = original.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+var emptyFigure = Figure("verify:empty-painter");
+var actualBody = new FormVisualInstance(form, Matrix4x4.identity, groundActorId: 17);
+replacement["verify:empty-painter"] = (in EffectPose pose, List<PixelDraw> output) => { };
+replacement[fallback] = (in EffectPose pose, List<PixelDraw> output) =>
+{
+    output.Add(default);
+    throw new InvalidOperationException("复验用的画法故障");
+};
+active.SetValue(null, replacement);
+try
+{
+    Check(Draw(defaultFigure) && outputs.Count == count && outputs.All(draw => draw.Image != null) &&
+        ReferenceEquals(defaultImage, outputs[0].Image), "画法输出一部分后抛错，清掉半成品并改用内建画法");
+    Check(Draw(emptyFigure) && outputs.Count == 0, "主动空帧保持为空");
+    var retained = (FormVisualInstance[])publish.Invoke(null, new object[]
+    {
+        time, null, new[] { defaultFigure, missingFigure, emptyFigure, actualBody }
+    });
+    Check(retained.Length == 1 && retained[0].GroundActorId == actualBody.GroundActorId,
+        "共同发布只交回实际身体，技能均走像素入口");
+}
+finally
+{
+    active.SetValue(null, original);
+}
+return new { passed = true, results };
