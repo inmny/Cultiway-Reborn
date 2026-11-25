@@ -19,6 +19,7 @@ Directory.CreateDirectory(output);
 var reports = new List<object>();
 var canvases = new Dictionary<Canvas, bool>();
 bool previousHidden = Config.ui_main_hidden;
+bool previousBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
 var center = new Vector2(76, 77);
 CityArtCast active = null;
 
@@ -84,7 +85,21 @@ void Write(string path, object data) => File.WriteAllText(path, JsonConvert.Seri
 
 // __CITY_HELPER__
 
-try
+bool Collapsed(Building building) => building == null || building.isRekt() ||
+    !building.isAlive() || building.isRuin() || building.isOnRemove();
+
+string Ground(WorldTile tile) => tile.main_type.id + ":" + (tile.top_type?.id ?? "");
+
+Dictionary<(int X, int Y), string> GroundMap()
+{
+    var tiles = new Dictionary<(int X, int Y), string>();
+    for (int y = 58; y <= 94; y++)
+    for (int x = 44; x <= 102; x++)
+        tiles[(x,y)] = Ground(Tile(x, y));
+    return tiles;
+}
+
+async System.Threading.Tasks.Task<(Actor Source, Actor[] Targets, List<Building> Houses, Building Untouched)> PrepareCity()
 {
     await LoadField();
     foreach (Actor actor in World.world.units.getSimpleList().ToArray())
@@ -106,7 +121,7 @@ try
             tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
         }
     }
-    var city = CreateFilmCity(96, 76, 69, 88);
+    CreateFilmCity(96, 76, 69, 88);
     var houses = new List<Building>();
     foreach (int y in new[] { 70, 83 })
     foreach (int x in new[] { 53, 59, 65, 75, 81, 91, 96 })
@@ -119,7 +134,19 @@ try
             houses.Add(house);
         }
     }
-    Check(houses.Count >= 10, "真实城镇建筑未布置完整");
+    foreach (var point in new[] { (x: 66, y: 78), (x: 82, y: 76), (x: 95, y: 78) })
+    {
+        var tile = Tile(point.x, point.y);
+        if (tile.building != null) tile.building.removeBuildingFinal();
+        var house = World.world.buildings.addBuilding("house_human_2", tile, pCheckForBuild: false);
+        if (house != null) houses.Add(house);
+    }
+
+    var safeTile = Tile(53, 92);
+    if (safeTile.building != null) safeTile.building.removeBuildingFinal();
+    safeTile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    var untouched = World.world.buildings.addBuilding("house_human_2", safeTile, pCheckForBuild: false);
+    Check(houses.Count >= 10 && untouched != null, "真实城镇建筑未布置完整");
 
     Randy.resetSeed(2731);
     var source = Make(53);
@@ -138,7 +165,7 @@ try
 
     foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
     {
-        canvases[canvas] = canvas.enabled;
+        if (!canvases.ContainsKey(canvas)) canvases[canvas] = canvas.enabled;
         canvas.enabled = false;
     }
     foreach (LoadingScreen screen in Resources.FindObjectsOfTypeAll<LoadingScreen>())
@@ -146,6 +173,12 @@ try
     Config.ui_main_hidden = true;
     Config.setWorldSpeed("x1", false);
 
+    return (source, hostiles, houses, untouched);
+}
+
+try
+{
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
     foreach (bool swords in new[] { true, false })
     {
         string key = swords ? "sky-blades" : "earth-ridge";
@@ -156,6 +189,11 @@ try
         string export = null;
         try
         {
+            var (source, hostiles, houses, untouched) = await PrepareCity();
+            var beforeMap = GroundMap();
+            // 倒塌后原对象可能已归还图片和数据池，事先记住它的正式编号。
+            var housesBefore = houses.Select(h => (Object: h, Id: h.id)).ToArray();
+            long spared = untouched.id;
             var points = swords
                 ? new[] { new Vector2(51, 77), new Vector2(66, 77), new Vector2(81, 77), new Vector2(96, 77) }
                 : new[] { new Vector2(49, 77), new Vector2(61, 78), new Vector2(80, 76), new Vector2(95, 77) };
@@ -173,6 +211,7 @@ try
                 await Game.NextFrame();
             }
 
+            Check(Tile(66,77).Type.road && houses.All(h => !Collapsed(h)), "起手前应当为原街道及完整房屋");
             double start = World.world.getCurWorldTime();
             export = PixelFxExport.Begin(title, 60f, 32, folder,
                 new { key, scene = "原版沿海城区", houses = houses.Count, actor = source.id });
@@ -180,7 +219,7 @@ try
             Check(active != null, "技能尚未受理");
             Config.paused = false;
             float deadline = Time.realtimeSinceStartup + 52f;
-            while (World.world.getCurWorldTime() < start + CityArtCast.Duration + .38 && Time.realtimeSinceStartup < deadline)
+            while (World.world.getCurWorldTime() < start + CityArtCast.Duration + 1.45 && Time.realtimeSinceStartup < deadline)
             {
                 Camera((float)(World.world.getCurWorldTime() - start));
                 await Game.NextFrame();
@@ -197,17 +236,38 @@ try
             float width = touched.Max(f => f.Point.x) - touched.Min(f => f.Point.x);
             bool safe = hostiles[^1].getHealth() == outsideHealth;
             bool coverage = frames.Length >= 50 && frames[0] <= start + .12 &&
-                frames[^1] > start + CityArtCast.Duration && active.Facts.All(f => f.WorldTime <= frames[^1]);
-            bool passed = active.Finished && coverage && safe && affected.Length == 4 && width >= 44f &&
-                houses.All(h => h.isAlive());
+                frames[^1] > start + CityArtCast.Duration + 1f && active.Facts.All(f => f.WorldTime <= frames[^1]);
+            var tiles = GroundMap().Where(entry => entry.Value != beforeMap[entry.Key]).ToArray();
+            long[] damaged = housesBefore.Where(h => Collapsed(h.Object)).Select(h => h.Id).ToArray();
+            bool brokenRoad = !Tile(66,77).Type.road;
+            bool unaffected = !Collapsed(untouched) && Ground(Tile(53,92)) == beforeMap[(53,92)];
+            bool finished = active.Finished;
+            var events = active.Facts.Select(f => new { f.Phase, f.Time, f.WorldTime, f.Target,
+                point = new[] { f.Point.x, f.Point.y }, f.HealthLost }).ToArray();
+
+            string saved = Path.Combine(folder, "after-world");
+            Directory.CreateDirectory(saved);
+            SaveManager.saveWorldToDirectory(saved);
+            World.world.save_manager.loadWorld(saved);
+            await Game.NextFrame();
+            await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+            Config.paused = true;
+            bool savedTerrain = tiles.All(entry => Ground(Tile(entry.Key.X, entry.Key.Y)) == entry.Value);
+            bool savedBuildings = damaged.All(id => Collapsed(World.world.buildings.get(id))) &&
+                !Collapsed(World.world.buildings.get(spared));
+
+            bool passed = finished && coverage && safe && affected.Length == 4 && width >= 44f &&
+                tiles.Length >= 24 && damaged.Length > 0 && brokenRoad && unaffected && savedTerrain && savedBuildings;
             var report = new { key, passed, export, video = Path.Combine(export, "battle.mp4"), width,
                 hits = affected.Length, damage = hits.Sum(f => f.HealthLost), count = touched.Length, safe,
-                finished = active.Finished, coverage, start, houses = houses.Count, frames = frames.Length,
-                events = active.Facts.Select(f => new { f.Phase, f.Time, f.WorldTime, f.Target,
-                    point = new[] { f.Point.x, f.Point.y }, f.HealthLost }).ToArray() };
+                finished, coverage, start, houses = houses.Count, frames = frames.Length,
+                changedTiles = tiles.Length, collapsedBuildings = damaged.Length, brokenRoad, unaffected,
+                savedTerrain, savedBuildings, buildingIds = damaged,
+                ground = tiles.Select(entry => new { x = entry.Key.X, y = entry.Key.Y,
+                    oldType = beforeMap[entry.Key], newType = entry.Value }).ToArray(), events };
             Write(Path.Combine(folder, "check.json"), report);
             reports.Add(report);
-            Log.Info($"{key} {passed}，{affected.Length} 名实际受击，跨度 {width:F1}");
+            Log.Info($"{key} {passed}，{tiles.Length} 格改变，{damaged.Length} 座房屋倒塌或成废墟");
         }
         catch (Exception error)
         {
@@ -229,6 +289,7 @@ finally
 {
     await LoadField();
     Config.ui_main_hidden = previousHidden;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, previousBuild);
     foreach (var entry in canvases)
         if (entry.Key != null) entry.Key.enabled = entry.Value;
     Write(Path.Combine(output, "checks.json"), reports);

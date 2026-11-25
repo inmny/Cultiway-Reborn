@@ -27,7 +27,8 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>巨剑在半空成形，落点阴影先收紧。刃尖触地后留下切开的土和崩飞碎刃。</summary>
-    internal static void CityBlade(RiceArtCanvas ground, RiceArtCanvas front, Vector2 point, CityArtBeat beat, float time)
+    internal static void CityBlade(RiceArtCanvas ground, RiceArtCanvas front, Vector2 point, CityArtBeat beat,
+        float time, bool land)
     {
         float age = time - beat.At;
         float build = Ease(age, -1.46f, -.68f);
@@ -64,7 +65,7 @@ internal static partial class RiceArtDrawing
             return;
         }
 
-        Fracture(ground, front, point - P(11f, 0f), age, 26f, 19f, Earth, 551 + beat.Seed);
+        if (land) Fracture(ground, front, point - P(11f, 0f), age, 26f, 19f, Earth, 551 + beat.Seed);
         float flash = 1f - Ease(age, .025f, .28f);
         Glow(front, point, radius * 1.6f, radius, "#72e7ea", flash);
         if (age < .13f)
@@ -76,7 +77,7 @@ internal static partial class RiceArtDrawing
         }
 
         Chips(ground, front, point, age, 13, 761 + beat.Seed, Steel, .82f, true);
-        Chips(ground, front, point, age - .027f, 11, 501 + beat.Seed, Earth, .61f);
+        if (land) Chips(ground, front, point, age - .027f, 11, 501 + beat.Seed, Earth, .61f);
     }
 
     /// <summary>石层沿真实地面宽度裂开，暗色断面、亮色台阶和岩屑分别升沉。</summary>

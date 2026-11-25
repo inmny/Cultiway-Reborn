@@ -14,8 +14,8 @@ from video_gallery import media_source, render_gallery
 
 OUTPUT = PROJECT / "artifacts/pixelfx/城域像素斗法"
 ARTS = {
-    "sky-blades": ("天阙剑雨", "三列巨剑悬停成形，沿四道前线依次贯穿城区。每把剑在刃尖触地时结算。", "2.64"),
-    "earth-ridge": ("地脉翻城", "暗红地裂越过横街，两路支脉推向城北与城南。岩壁分段抬起再沉回地面。", "3.18"),
+    "sky-blades": ("天阙剑雨", "巨剑分批砸过城区，触地时切断道路，留下坑地与受损房屋。", "2.64"),
+    "earth-ridge": ("地脉翻城", "裂隙沿横街向两侧分开。巨岩收势后，实际丘地和房屋废墟留在地图上。", "3.18"),
 }
 
 
@@ -37,7 +37,19 @@ def publish(capture, output):
                            check=True)
             media.append(dict(type="video", label="原版实录", src=key + "/battle.mp4", poster=poster))
             records += f' · <a href="{key}/record.json">游戏内导出记录</a>'
+            if "changedTiles" in report:
+                after = key + "/aftermath.png"
+                subprocess.run(["ffmpeg", "-y", "-v", "error", "-sseof", "-0.32", "-i", str(folder / "battle.mp4"),
+                                "-frames:v", "1", "-vf", "scale=960:-1", "-threads", "1", str(output / after)],
+                               check=True)
+                media.append(dict(type="image", label="术后地图", src=after))
+                records += f' · <a href="{after}">查看术后地图</a>'
         detail = f'{report["width"]:.0f} 格 · {report["hits"]} 名敌人受击' if "width" in report else "原版实录"
+        if "changedTiles" in report:
+            records += (f'<p>实际改变 {report["changedTiles"]} 格地形，'
+                        f'{report["collapsedBuildings"]} 座房屋倒塌或成为废墟。</p>')
+            if report.get("savedTerrain") and report.get("savedBuildings"):
+                records += "<p>术后地图已从世界存档读回核对。</p>"
         if report.get("safe"):
             records += "<p>范围外的对照角色未受击。</p>"
         if report.get("error"):
@@ -75,7 +87,7 @@ def main():
         script = run / "record.script"
         script.write_text(code)
         print(capture, flush=True)
-        result = subprocess.run(["python3", str(DEV), "run", str(script), "--timeout", "110"], cwd=PROJECT)
+        result = subprocess.run(["python3", str(DEV), "run", str(script), "--timeout", "180"], cwd=PROJECT)
         if not capture.is_dir():
             raise SystemExit(result.returncode or 1)
     if not publish(capture, output):
