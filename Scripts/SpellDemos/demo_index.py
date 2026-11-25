@@ -1,9 +1,9 @@
 """把本批已通过、失败和跳过的项目写成同一份可搜索目录。"""
 from html import escape
 import json
-from pathlib import Path
-from string import Template
 from urllib.parse import quote
+
+from video_gallery import media_source, render_gallery
 
 STATUSES = {"passed": "通过", "failed": "失败", "skipped": "跳过"}
 FILE_LABELS = {"result": "结果", "image": "截图", "video": "视频", "capture": "补录记录",
@@ -56,20 +56,29 @@ def row(output, case, state, result=None, reason=""):
                 detail=detail, summary=short_reason(reason), reason=reason, parameters=parameters, tags=tags, files=files)
 
 
-def render_card(item):
-    title, detail, summary = (escape(item[key]) for key in ("name", "detail", "summary"))
+def gallery_entry(item, group):
     parameters = json.dumps(item["parameters"], ensure_ascii=False, indent=2)
     search = " ".join([item["name"], item["id"], item["mode"], item["detail"], item["summary"], parameters, *item["tags"]])
-    links = " ".join(link(path, FILE_LABELS[label]) for label, path in item["files"].items())
+    links = " ".join(link(path, FILE_LABELS[label]) for label, path in item["files"].items() if label != "video")
     image = item["files"].get("image")
     video = item["files"].get("video")
-    preview = f'<video controls preload="none" poster="{quote(image or "")}" src="{quote(video)}"></video>' if video else ""
-    params = f"<details><summary>施放参数</summary><pre>{escape(parameters)}</pre></details>" if item["parameters"] else ""
-    explanation = f'<p class="outcome">{summary}</p>' if summary else ""
-    if item["summary"] != item["reason"] and "result" not in item["files"]:
-        explanation += f'<details><summary>完整原因</summary><p>{escape(item["reason"])}</p></details>'
-    return (f'<article data-search="{escape(search)}"><h3>{title}</h3><p class="id">{escape(item["id"])}</p>'
-            f"<p>{detail}</p>{explanation}{preview}{params}<p class=\"links\">{links}</p></article>")
+    media = []
+    if video:
+        source = dict(type="video", src=media_source(video), label="实机录像")
+        if image:
+            source["poster"] = media_source(image)
+        media.append(source)
+    elif image:
+        media.append(dict(type="image", src=media_source(image), label="实机截图"))
+    records = [f'<p>{escape(item["id"])}</p>']
+    if item["reason"]:
+        records.append(f'<p>{escape(item["reason"])}</p>')
+    if item["parameters"]:
+        records.append(f'<pre>{escape(parameters)}</pre>')
+    records.append(f'<div class="links">{links}</div>')
+    return dict(key=item["key"] or item["id"], name=item["name"], group=group, groupName=group,
+                detail=" · ".join(filter(None, (STATUSES[item["status"]], item["detail"]))),
+                summary="", status=item["status"], media=media, search=search, records="".join(records))
 
 
 def link(path, label):
@@ -106,23 +115,25 @@ def write_index(output, cases, results, skipped, failures, playlists, batch_erro
                                       if path != "演示目录.md"), ""]
     if batch_error:
         markdown.extend([f"批次中止。{short_reason(batch_error)}", ""])
-    sections = []
     for status, items in rows.items():
         if not items:
             continue
         heading = f"{STATUSES[status]}（{len(items)}）"
-        sections.append(f'<section data-status="{status}"><h2>{heading}</h2><div class="items">'
-                        + "".join(render_card(item) for item in items) + "</div></section>")
         markdown.extend([f"## {heading}", ""])
         for item in items:
             artifacts = "　".join(f"[{FILE_LABELS[key]}]({quote(path)})" for key, path in item["files"].items())
             markdown.append(f"- {item['name']} · {item['detail']}　{item['summary']}　{artifacts}".rstrip())
         markdown.append("")
     (output / "演示目录.md").write_text("\n".join(markdown) + "\n", encoding="utf-8")
-    template = Template(Path(__file__).with_name("demo_index.html").read_text(encoding="utf-8"))
-    (output / "index.html").write_text(template.substitute(
-        summary=" · ".join(f"{STATUSES[status]} {count}" for status, count in indexed["counts"].items()),
-        navigation=" ".join(link(path, label) for label, path in navigation),
-        error=f'<p class="batch-error">{escape(short_reason(batch_error))}</p>' if batch_error else "",
-        sections="".join(sections),
-    ), encoding="utf-8")
+    refresh_gallery(output, indexed, by_key)
+
+
+def refresh_gallery(output, indexed, by_key):
+    """从已发布的逐招索引重排播放器，供现有录像直接使用。"""
+    entries = [gallery_entry(item, by_key.get(item["key"], {}).get("group") or "")
+               for items in indexed["entries"].values() for item in items]
+    resources = indexed["files"]
+    navigation = " ".join(link(resources[label], label) for label in ("中文目录", "目录数据") if label in resources)
+    notice = short_reason(indexed["batchError"]) if indexed.get("batchError") else ""
+    html = render_gallery("逐招实机录像", entries, navigation, notice=notice, statuses=STATUSES)
+    (output / "index.html").write_text(html, encoding="utf-8")

@@ -6,9 +6,9 @@ from html import escape
 import json
 from pathlib import Path
 import shutil
-from string import Template
 from tempfile import TemporaryDirectory
-from urllib.parse import quote
+
+from video_gallery import media_source, render_gallery
 
 
 HERE = Path(__file__).resolve().parent
@@ -32,20 +32,7 @@ def files_for(sections):
 
 
 def address(file):
-    return escape(quote(str(file)))
-
-
-def figure(item, title):
-    file = address(item['file'])
-    view = escape(item['view'])
-    description = f'{escape(title)} · {view}'
-    if Path(item['file']).suffix == '.mp4':
-        poster = f' poster="{address(item["poster"])}"' if 'poster' in item else ''
-        media = (f'<video controls preload="none" playsinline aria-label="{description}"{poster} src="{file}">'
-                 f'<a href="{file}">打开录像</a></video>')
-    else:
-        media = f'<a href="{file}"><img loading="lazy" src="{file}" alt="{description}"></a>'
-    return f'<figure>{media}<figcaption>{view}</figcaption></figure>'
+    return escape(media_source(file))
 
 
 def review_checks(record):
@@ -57,35 +44,33 @@ def review_checks(record):
     return [{'pass': probe['passed'], 'name': name} for name in probe['results']]
 
 
-def render_card(card, records):
-    title = card['title']
-    scenes = card.get('scenes', ())
-    wide = ' class="wide"' if any(len(scene['media']) > 1 for scene in scenes) else ''
-    lines = [f'<article id="{escape(card["id"])}"{wide}>', f'<h3>{escape(title)}</h3>',
-             f'<p>{escape(card["summary"])}</p>']
-    for scene in scenes:
-        if 'label' in scene:
-            lines.append(f'<h4>{escape(scene["label"])}</h4>')
-        media = scene['media']
-        columns = 'media single' if len(media) == 1 else 'media'
-        lines.append(f'<div class="{columns}">')
-        lines.extend(figure(item, title) for item in media)
-        lines.append('</div>')
+def gallery_entry(section, card, records):
+    media, lines = [], []
+    for scene in card.get('scenes', ()):
+        for item in scene['media']:
+            label = ' · '.join(filter(None, (scene.get('label'), item['view'])))
+            source = dict(label=label, src=media_source(item['file']),
+                          type='video' if Path(item['file']).suffix == '.mp4' else 'image')
+            if 'poster' in item:
+                source['poster'] = media_source(item['poster'])
+            media.append(source)
     if 'checks' in card:
         checks = review_checks(records[Path(card['checks'])])
-        results = '实机检查通过' if all(check['pass'] for check in checks) else '有未通过的检查'
-        lines.append(f'<details><summary>{results} · 展开记录</summary><ul>')
+        lines.append('<ul>')
         for check in checks:
-            status = '<span class="pass">通过</span>' if check['pass'] else '<span class="fail">未通过</span>'
+            status = '通过' if check['pass'] else '未通过'
             lines.append(f'<li>{status} · {escape(check["name"])}</li>')
-        lines.append('</ul></details>')
+        lines.append('</ul>')
     filenames = list(dict.fromkeys([*card.get('records', ()), *([card['checks']] if 'checks' in card else [])]))
     if filenames:
-        lines.append('<div class="records">')
+        lines.append('<div class="links">')
         labels = card.get('recordLabels', {})
         lines.extend(f'<a href="{address(file)}">{escape(labels.get(file, Path(file).name))}</a>' for file in filenames)
         lines.append('</div>')
-    return '\n'.join([*lines, '</article>'])
+    return dict(key=card['id'], name=card['title'], group=section['id'], groupName=section['title'],
+                detail=section['title'], summary=card['summary'], status='',
+                media=media, records='\n'.join(lines),
+                search=' '.join([card['title'], card['summary'], section['title'], *(item['label'] for item in media)]))
 
 
 def render(root, sections, files, replacements):
@@ -96,14 +81,12 @@ def render(root, sections, files, replacements):
             raise ValueError(f'缺少可发布文件 {source}')
         if file.suffix == '.json':
             records[file] = json.loads(source.read_text(encoding='utf-8'))
-    navigation, blocks = [], []
-    for section in sections:
-        name, title = escape(section['id']), escape(section['title'])
-        navigation.append(f'<a href="#{name}">{title}</a>')
-        cards = '\n'.join(render_card(card, records) for card in section['cards'])
-        blocks.append(f'<section id="{name}"><h2>{title}</h2><div class="cards">\n{cards}\n</div></section>')
-    template = Template((HERE / 'pixelfx_review.html').read_text(encoding='utf-8'))
-    return template.substitute(navigation=''.join(navigation), sections='\n'.join(blocks))
+    entries = [gallery_entry(section, card, records) for section in sections for card in section['cards']]
+    entries.sort(key=lambda entry: (entry['key'] != 'rock-edit', not entry['media']))
+    directory = next((file for section in sections for card in section['cards'] if card['id'] == 'full-sweep'
+                      for file in card.get('records', ()) if Path(file).name == 'index.html'), None)
+    navigation = f'<a href="{address(directory)}">全量逐招录像</a>' if directory else ''
+    return render_gallery('PixelFX 实机录像', entries, navigation, preferred='rock-edit')
 
 
 def write_pages(root, html, staging):

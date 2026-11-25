@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$title</title>
+<style>
+  :root {
+    color-scheme: dark;
+    color: #ebeee8;
+    background: #161a18;
+    font: 16px/1.5 system-ui, "Noto Sans CJK SC", sans-serif;
+    --panel: #202622;
+    --edge: #36423a;
+    --muted: #abb9ae;
+    --accent: #cbdf9a;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  .wrap { width: min(100%, 90rem); margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+  .top { border-bottom: 1px solid var(--edge); }
+  .top .wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.2rem; padding-block: 1rem; }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: clamp(1.1rem, 3vw, 1.45rem); }
+  h2 { font-size: clamp(1.2rem, 3.6vw, 1.8rem); overflow-wrap: anywhere; }
+  a { color: var(--accent); text-underline-offset: .2em; }
+  nav, .links { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+  nav { font-size: .9rem; }
+  button, select, input { color: inherit; font: inherit; min-width: 0; }
+  button, select, input { border: 1px solid var(--edge); border-radius: .4rem; background: #252e27; }
+  button { cursor: pointer; }
+  button:disabled { cursor: default; opacity: .45; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 21rem); gap: 1.15rem; padding-block: 1.3rem 2.5rem; align-items: start; }
+  .player, .catalog { min-width: 0; border: 1px solid var(--edge); border-radius: .65rem; background: var(--panel); overflow: hidden; }
+  .selection { padding: .9rem 1rem; }
+  #entry-meta, #entry-summary, .status, small { color: var(--muted); }
+  #entry-meta, #entry-summary { margin-top: .3rem; font-size: .9rem; overflow-wrap: anywhere; }
+  .stage { background: #0e100f; aspect-ratio: 16 / 10; display: grid; place-items: center; }
+  .stage video, .stage img { width: 100%; height: 100%; min-height: 0; display: block; object-fit: contain; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .6rem; padding: .65rem 1rem; border-top: 1px solid var(--edge); }
+  .toolbar label { min-width: 0; flex: 1 1 11rem; }
+  .toolbar select { max-width: 100%; text-overflow: ellipsis; }
+  .toolbar button, .toolbar select { padding: .3rem .55rem; }
+  .toolbar a { font-size: .85rem; margin-left: auto; }
+  details { padding: .7rem 1rem; border-top: 1px solid var(--edge); }
+  summary { cursor: pointer; color: var(--accent); }
+  #entry-records { padding-top: .6rem; font-size: .87rem; overflow-wrap: anywhere; }
+  #entry-records ul { margin: .3rem 0 .65rem; padding-left: 1.25rem; }
+  #entry-records pre { white-space: pre-wrap; margin: .5rem 0; }
+  .filters { display: grid; gap: .55rem; padding: .75rem; border-bottom: 1px solid var(--edge); }
+  .filters input { width: 100%; padding: .55rem .6rem; }
+  .picks { display: flex; flex-wrap: wrap; gap: .45rem .7rem; }
+  .picks label { display: flex; gap: .4rem; align-items: center; font-size: .84rem; color: var(--muted); }
+  .picks select { max-width: 11rem; padding: .2rem .35rem; }
+  .recordings { display: grid; align-content: start; max-height: clamp(17rem, 58vh, 37rem); overflow: auto; }
+  .recording { display: grid; gap: .12rem; border: 0; border-bottom: 1px solid var(--edge); border-radius: 0; background: transparent; padding: .55rem .8rem; text-align: left; width: 100%; }
+  .recording[aria-current="true"] { box-shadow: inset 3px 0 var(--accent); background: #344232; }
+  .recording:hover { background: #2d372e; }
+  .recording:focus-visible { outline-offset: -3px; }
+  .recording small { font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status { font-size: .8rem; padding: .5rem .8rem; }
+  .notice { margin-top: .75rem; color: #ffc9af; }
+  @media (max-width: 51rem) {
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .recordings { max-height: 18rem; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap"><h1>$title</h1><nav aria-label="录像入口">$navigation</nav></div>
+</header>
+<div class="wrap">$notice</div>
+<main class="wrap layout">
+  <section class="player" aria-labelledby="entry-name">
+    <div class="selection">
+      <h2 id="entry-name">$name</h2>
+      <p id="entry-meta">$detail</p>
+      <p id="entry-summary"$summary_hidden>$summary</p>
+    </div>
+    <div class="stage" id="stage"$stage_hidden>
+      <video id="video" controls autoplay muted loop playsinline preload="metadata" aria-labelledby="entry-name"$video></video>
+      <img id="picture"$picture>
+    </div>
+    <div class="toolbar">
+      <button type="button" id="previous">上一条</button>
+      <button type="button" id="next">下一条</button>
+      <label id="angles" hidden>画面 <select id="angle"></select></label>
+      <a id="media-link"$open_media>打开原文件</a>
+    </div>
+    <details id="evidence"><summary>验收记录</summary><div id="entry-records">$records</div></details>
+  </section>
+  <aside class="catalog" aria-label="逐招目录">
+    <div class="filters">
+      <input id="search" type="search" aria-label="搜索录像" placeholder="搜名称、编号、词条">
+      <div class="picks">$controls</div>
+    </div>
+    <div class="recordings" id="recordings">$buttons</div>
+    <p id="count" class="status" role="status"></p>
+  </aside>
+</main>
+$details
+<script type="application/json" id="gallery-data">$data</script>
+<script>
+const byId = id => document.getElementById(id);
+const {initial, entries} = JSON.parse(byId("gallery-data").textContent);
+const buttons = [...document.querySelectorAll(".recording")];
+const video = byId("video");
+const picture = byId("picture");
+const angle = byId("angle");
+const group = byId("group");
+const status = byId("status");
+const search = byId("search");
+const previous = byId("previous");
+const next = byId("next");
+let selected = -1;
+let matches = [];
+const normalized = text => text.normalize("NFKC").toLowerCase();
+
+function showMedia(media) {
+  const moving = media?.type === "video";
+  video.hidden = !moving;
+  picture.hidden = media?.type !== "image";
+  byId("stage").hidden = !media;
+  const link = byId("media-link");
+  link.hidden = !media;
+  if (media) {
+    link.href = media.src;
+    link.textContent = moving ? "打开录像文件" : "打开截图";
+  }
+  if (moving) {
+    if (video.getAttribute("src") !== media.src) {
+      video.src = media.src;
+      video.poster = media.poster || "";
+    }
+    video.muted = true;
+    video.play().catch(() => {});
+  } else if (video.hasAttribute("src")) {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  }
+  if (!picture.hidden) {
+    picture.src = media.src;
+    picture.alt = media.label;
+  }
+}
+
+function updateArrows() {
+  const position = matches.indexOf(selected);
+  previous.disabled = position <= 0;
+  next.disabled = matches.length === 0 || position >= matches.length - 1;
+}
+
+function selectEntry(index) {
+  const entry = entries[index];
+  if (!entry || selected === index) return;
+  if (selected >= 0) buttons[selected].removeAttribute("aria-current");
+  selected = index;
+  buttons[selected].setAttribute("aria-current", "true");
+  byId("entry-name").textContent = entry.name;
+  byId("entry-meta").textContent = entry.detail;
+  const summary = byId("entry-summary");
+  summary.textContent = entry.summary;
+  summary.hidden = !entry.summary;
+  const records = byId("details-" + index).content;
+  byId("entry-records").replaceChildren(records.cloneNode(true));
+  byId("evidence").open = !entry.media.length;
+  byId("angles").hidden = entry.media.length < 2;
+  angle.replaceChildren(...entry.media.map((media, index) => new Option(media.label, index)));
+  showMedia(entry.media[0]);
+  updateArrows();
+}
+
+function filterEntries() {
+  const words = normalized(search.value).trim().split(/\s+/).filter(Boolean);
+  matches = [];
+  entries.forEach((entry, index) => {
+    const shown = (!group?.value || entry.group === group.value)
+      && (!status?.value || entry.status === status.value)
+      && words.every(word => normalized(entry.search).includes(word));
+    buttons[index].hidden = !shown;
+    if (shown) matches.push(index);
+  });
+  byId("count").textContent = matches.length ? matches.length + " 条" : "没有符合的项目";
+  updateArrows();
+}
+
+function step(direction) {
+  const index = matches[matches.indexOf(selected) + direction];
+  if (index === undefined) return;
+  selectEntry(index);
+  buttons[index].scrollIntoView({block: "nearest"});
+}
+
+buttons.forEach((button, index) => button.addEventListener("click", () => selectEntry(index)));
+search.addEventListener("input", filterEntries);
+search.addEventListener("keydown", event => {
+  if (event.key === "Enter" && matches.length) selectEntry(matches[0]);
+});
+group?.addEventListener("change", filterEntries);
+status?.addEventListener("change", filterEntries);
+previous.addEventListener("click", () => step(-1));
+next.addEventListener("click", () => step(1));
+angle.addEventListener("change", () => showMedia(entries[selected].media[angle.selectedIndex]));
+const section = location.hash.slice(1);
+if (section && group && entries.some(entry => entry.group === section)) group.value = section;
+filterEntries();
+const linked = section ? entries.findIndex(entry => entry.key === section || entry.group === section) : -1;
+selectEntry(linked >= 0 ? linked : initial);
+</script>
+</body>
+</html>

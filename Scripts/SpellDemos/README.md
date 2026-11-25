@@ -15,7 +15,7 @@
 
 ## PixelFX 旧形体验收
 
-打开 `artifacts/pixelfx/index.html` 查看实机试放、同场复验证据和正式存档报告。全量原式可以通过独立游戏运行，结果沿用固定目录。
+打开 `artifacts/pixelfx/index.html`，短片会静音循环。用右侧目录搜索或切换招式，同一招的原版与 Worldfall 在播放器下方切换。实机记录和报告可按需展开。全量原式可以通过独立游戏运行，结果沿用固定目录。
 
 ```sh
 dev.py exec --timeout 2400 -- python3 Scripts/SpellDemos/demo_all.py \

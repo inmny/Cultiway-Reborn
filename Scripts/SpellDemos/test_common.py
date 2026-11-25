@@ -57,7 +57,9 @@ class DemoIndexTests(unittest.TestCase):
             self.assertIn("spiral", page)
             self.assertIn("steel", page)
             self.assertIn("批次没有继续", page)
-            self.assertIn('src="failure/demo.mp4"', page)
+            self.assertIn('"src": "failure/demo.mp4"', page)
+            self.assertEqual(page.count("<video "), 1)
+            self.assertIn("controls autoplay muted loop playsinline", page)
 
 
 class RegisteredConstructionTests(unittest.TestCase):
