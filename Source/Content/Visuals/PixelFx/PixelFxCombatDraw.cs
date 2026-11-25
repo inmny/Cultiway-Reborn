@@ -29,11 +29,11 @@ internal static class PixelFxCombatDraw
 
     /// <summary>直接绘制指定用途，适合已知实际区域和尺寸运动的部件。</summary>
     internal static bool Pose(string key, Vector3 point, Vector3 forward, Vector3 size, Color32 color,
-        double time, List<SpatialVisualMeshInstance> output, Vector2? anchor = null, Actor actor = null)
+        double time, List<SpatialVisualMeshInstance> output, Vector2? anchor = null, Actor actor = null, float build = 1f)
     {
         pixels.Clear();
         var pose = new EffectPose(PixelFxMeshView.Shared(point), PixelFxMeshView.Shared(forward),
-            PixelFxMeshView.Shared(size), new Rgba32(color.r, color.g, color.b, color.a), 1, time, true);
+            PixelFxMeshView.Shared(size), new Rgba32(color.r, color.g, color.b, color.a), build, time, true);
         if (!PixelFxPresentation.TryPaint(key, in pose, pixels)) return false;
         int first = output.Count;
         PixelFxMeshView.Append(pixels, null, output, anchor, actor);

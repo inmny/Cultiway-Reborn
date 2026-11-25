@@ -35,9 +35,9 @@ float healthRatio = ability.GetNumber("sect_health_ratio");
 float armorBonus = ability.GetNumber("sect_armor_bonus");
 var scenes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem")
     .GetField("Meshes", F).GetValue(null);
-object vein = service.Assembly.GetType("Cultiway.Content.Visuals.ArtifactSectVeinVisual")
-    .GetField("surface", F).GetValue(null);
-object[] Veins() => scenes.Cast<object>().Where(mesh => ReferenceEquals(Field(mesh, "Model"), vein)).ToArray();
+var offerings = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Systems.Render.ArtifactSectManifestationSystem")
+    .GetField("Veins", F).GetValue(null);
+object[] Veins() => scenes.Cast<object>().Where(mesh => (bool)Field(mesh, "PixelFx") && offerings.Cast<object>().Contains(mesh)).ToArray();
 int Installations() => item.GetIncomingLinks<ArtifactSectInstallationRelation>().Entities
     .Count(entity => entity.GetComponent<SectInventoryBinder>().Sect == sect);
 (float health, float armor, float rawHealth, float rawArmor) Stats(Actor actor)

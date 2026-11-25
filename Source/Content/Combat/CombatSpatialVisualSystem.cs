@@ -66,10 +66,10 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         if (drawNative || Compatibility.Worldfall.WorldfallVisualBridge.IsInstalled)
         {
             int detailBudget = 384;
-            BattleSpellVisualRuntime.Append(Meshes, ref detailBudget);
             ArtifactSpatialVisualRuntime.Append(Meshes, ref detailBudget);
-            Meshes.AddRange(ArtifactSectManifestationSystem.Veins);
             PixelFxCombatDraw.ReplaceRange(Meshes, 0);
+            BattleSpellVisualRuntime.Append(Meshes);
+            Meshes.AddRange(ArtifactSectManifestationSystem.Veins);
             GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime(), ref detailBudget);
             MagicShieldVfx.Append(mages, Meshes);
             TalismanVfxManager.Append(Meshes);

@@ -60,6 +60,18 @@ Entity Status(Cultiway.Content.Libraries.CoreFormationResolvedEffect effect) =>
     CombatStatusEffects.TryGetStatus(ownerActor, effect.Definition.StateStatus, ownerActor, out Entity status)
         ? status : default;
 float Balance() => owner.GetCultisys<Xian>().wakan;
+var visualField = service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem").GetField("Meshes", F);
+var swordTint = new Color32(115, 194, 255, 179);
+var spiritTint = new Color32(128, 191, 255, 166);
+var bodyTint = new Color32(255, 166, 66, 92);
+var metalTint = new Color32(192, 215, 239, 180);
+var woodTint = new Color32(121, 191, 98, 180);
+bool HasAura(Color32 expected) => ((IEnumerable)visualField.GetValue(null)).Cast<object>().Any(draw =>
+{
+    var tint = (Color32)(Color)Field(draw, "Tint");
+    return (bool)Field(draw, "PixelFx") && ReferenceEquals(Field(draw, "GroundActor"), ownerActor) && tint.Equals(expected);
+});
+bool AnyAura() => new[] { swordTint, spiritTint, bodyTint, metalTint, woodTint }.Any(HasAura);
 
 int StrikeOwner()
 {
@@ -126,7 +138,7 @@ try
     }
 
     owner.GetCultisys<Xian>().wakan = 0;
-    Check(!Use(granted[0]) && Balance() == 0 && started.Count == 0, "灵气不足不受理、不出手");
+    Check(!Use(granted[0]) && Balance() == 0 && started.Count == 0 && !AnyAura(), "灵气不足不受理、不出手，也无持续法相");
     int baselineDamage = StrikeOwner();
     Check(baselineDamage > ownerActor.getMaxHealth() * .25f, "真身未生效时真实攻击超过伤害上限", baselineDamage);
     foreach (string id in chosenAssets)
@@ -158,26 +170,28 @@ try
         Check(Mathf.Abs(duration - effect.Definition.active.duration) < .01f,
             id + "实际状态保有原时长", duration);
         var data = state.GetComponent<CoreFormationEffectState>();
+        if (id.EndsWith(".SwordEmbryoAura"))
+            Check(HasAura(swordTint), "剑胎正式生效后在实际持有者位置显示像素剑");
         if (id.EndsWith(".SpiritPlatform"))
-            Check(data.charges == 4, "灵台显神出手后保有四次回响", data.charges);
+            Check(data.charges == 4 && HasAura(spiritTint), "灵台显神保有四次回响并提交像素法相", data.charges);
         if (id.EndsWith(".PrimalBody"))
         {
             int capped = StrikeOwner();
-            Check(capped > 0 && capped <= Mathf.CeilToInt(ownerActor.getMaxHealth() * .15f) &&
+            Check(HasAura(bodyTint) && capped > 0 && capped <= Mathf.CeilToInt(ownerActor.getMaxHealth() * .15f) &&
                 capped < baselineDamage, "真身镇劫实际压低扣血", new { baselineDamage, capped });
         }
         if (id.EndsWith(".FivePhase"))
         {
-            Check(data.phase == 0, "五相轮转从金相开始");
+            Check(data.phase == 0 && HasAura(metalTint) && !HasAura(woodTint), "五相轮转从金相像素剑开始");
             await Advance(2.15f);
-            Check(Status(effect).GetComponent<CoreFormationEffectState>().phase == 1,
-                "经过两秒后真实相位进入木相");
+            Check(Status(effect).GetComponent<CoreFormationEffectState>().phase == 1 && HasAura(woodTint) && !HasAura(metalTint),
+                "真实相位进入木相后切到根蔓画面，金相退出主体");
         }
         outcomes.Add(new { id, fee, cast = cast.CastId, activeAt = active[0].Fact.Age, duration });
     }
 
     await Advance(12f);
-    Check(effects.All(effect => Status(effect).IsNull), "原速度下四种持续状态均自然到期");
+    Check(effects.All(effect => Status(effect).IsNull) && !AnyAura(), "原速度下持续状态均自然到期，像素法相回收");
     Check(endings.Count == 4 && endings.All(item => !item.Fact.Cancelled) && contacts.Count == 0,
         "四种起手均自然收势且没有外部接触",
         new { endings = endings.Select(item => new { item.Fact.AbilityId, item.Fact.Cancelled, item.Fact.Age }),
@@ -191,11 +205,11 @@ try
     await Game.WaitUntil(Boundary, 1800);
     Check(Use(sword), "冷却及状态结束后可以从原入口再次施展");
     await Advance(.23f);
-    Check(!Status(effects.Single(effect => effect.Definition.active?.SkillContainer == sword.Source)).IsNull,
+    Check(HasAura(swordTint) && !Status(effects.Single(effect => effect.Definition.active?.SkillContainer == sword.Source)).IsNull,
         "再次施放真实恢复剑胎法相");
     owner.E.RemoveComponent<Yuanying>();
     await Advance(.19f);
-    Check(effects.All(effect => Status(effect).IsNull) && !Use(sword), "失去修炼来源后清除状态并拒绝原入口");
+    Check(effects.All(effect => Status(effect).IsNull) && !AnyAura() && !Use(sword), "失去修炼来源后清除状态与画面并拒绝原入口");
     return new { passed = true, outcomes, baselineDamage, checks };
 }
 finally
