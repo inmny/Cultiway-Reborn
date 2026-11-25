@@ -57,7 +57,7 @@
                 "projectile.core"
             ],
             "Id": "drop",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,
@@ -80,7 +80,7 @@
                 "projectile.core"
             ],
             "Id": "wrapped_lip",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,

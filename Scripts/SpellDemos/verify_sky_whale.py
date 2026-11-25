@@ -16,8 +16,8 @@ def main():
     parser.add_argument('--resume-save', type=Path, help='只用上次输出目录中的正式世界复验重开后改角复放')
     parser.add_argument('--city', action='store_true', help='复用原版城区及两侧水量记录')
     args = parser.parse_args()
-    if args.city and args.section != 'native':
-        parser.error('--city 只用于原版主术录像')
+    if args.city and args.section not in ('native', 'worldfall'):
+        parser.error('--city 只用于主术录像')
     section = args.section
     if args.resume_save and section != 'save':
         parser.error('--resume-save 仅用于 --section save')

@@ -16,8 +16,8 @@ def main():
     parser.add_argument('--view', choices=('native', 'worldfall'), default='worldfall')
     parser.add_argument('--city', action='store_true', help='在原版场地加城区并比较边界两侧的抓持')
     args = parser.parse_args()
-    if args.city and args.section != 'native':
-        parser.error('--city 只用于原版主术录像')
+    if args.city and args.section not in ('native', 'worldfall'):
+        parser.error('--city 只用于主术录像')
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 运行')
     import baseline_scenarios as baseline

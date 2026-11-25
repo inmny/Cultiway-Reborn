@@ -82,7 +82,7 @@
                 "structure.edge"
             ],
             "Id": "cheek",
-            "Surface": "guard_enamel",
+            "Surface": "entropy_brass",
             "Pivot": [
                 0.0,
                 0.0,
@@ -101,7 +101,7 @@
                 "structure.edge"
             ],
             "Id": "return",
-            "Surface": "guard_enamel",
+            "Surface": "entropy_joint",
             "Pivot": [
                 0.0,
                 0.0,
@@ -119,6 +119,7 @@
     "Grips": [],
     "Held": {
         "Groups": [],
+        "EquipmentIds": [],
         "Scale": 0.0
     },
     "Actions": [],
@@ -139,6 +140,7 @@
                 0.6200000047683716
             ],
             "Radius": 0.41999998688697817,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],

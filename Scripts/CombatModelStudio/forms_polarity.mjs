@@ -66,13 +66,14 @@ export function makePolarity() {
   const fins = [vane(.21, .68, .20, .11).translate(-.17, -.36, -.07),
     vane(.18, .60, .22, -.10).translate(.18, -.34, -.10).rotateY(.81),
     vane(.21, .54, -.13, -.12).translate(.065, -.26, .13).rotateY(1.15)];
-  const seed = new T.IcosahedronGeometry(.25, 2).scale(.79, 1.65, .78).translate(0, .20, .032);
-  const echo = new T.IcosahedronGeometry(.14, 1).scale(.76, 1.14, .76).translate(.055, -.26, .045);
+  // 前端厚壳抱住明芯，后段收细，转向时轮廓本身就能看出方向。
+  const seed = new T.IcosahedronGeometry(.25, 2).scale(1.14, 1.42, .91).translate(0, .27, .032);
+  const echo = new T.IcosahedronGeometry(.14, 1).scale(.61, 1.14, .65).translate(.055, -.31, .045);
   write('polarity_packet', [shell('wrapped_fins', fins, 'polarity_ink', .65),
     shell('leading_kernel', [seed], 'polarity_core', .83), shell('trailing_kernel', [echo], 'polarity_depth', .56)], [], [], [], [], false, facing,
     structure('rigid', source, entry, {length: 1},
       {wrapped_fins: ['carrier.body'], leading_kernel: ['carrier.core'], trailing_kernel: ['carrier.tail']},
-      [['wrapped_fins', 'leading_kernel', [0, .20, .032]], ['wrapped_fins', 'trailing_kernel', [.055, -.26, .045]]]));
+      [['wrapped_fins', 'leading_kernel', [0, .27, .032]], ['wrapped_fins', 'trailing_kernel', [.055, -.31, .045]]]));
 
   // 接触底印只标出实际触碰的小片区域，入账后才会生成两端和渡流。
   const rim = [], metal = [];

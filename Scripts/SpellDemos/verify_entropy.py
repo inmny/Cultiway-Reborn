@@ -16,8 +16,8 @@ def main():
     parser.add_argument('--record', choices=('native', 'worldfall'))
     parser.add_argument('--city', action='store_true', help='录制同一能力在原版城区边界的实际结算')
     args = parser.parse_args()
-    if args.city and (args.section != 'clash' or args.record != 'native'):
-        parser.error('--city 只用于原版主术录像')
+    if args.city and (args.section != 'clash' or not args.record):
+        parser.error('--city 只用于主术录像')
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise RuntimeError('请通过 develop 的 dev.py exec 运行混沌解构复验')
     baseline.connect(False, validate_runtime=False)

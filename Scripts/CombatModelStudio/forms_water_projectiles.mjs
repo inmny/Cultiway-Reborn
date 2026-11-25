@@ -40,7 +40,7 @@ function spine(rows,part=0) {
 function publish(family,index,pieces,contacts,dimensions) {
   const id=index===0?family:`${family}_${index}`;
   const controls=[{Id:'root',Position:[0,0,0],Rotation:[0,0,0,1]}];
-  const parts=pieces.map(([name,body])=>wallPart(name,body,'water',[0,0,0],'root'));
+  const parts=pieces.map(([name,body])=>wallPart(name,body,'tidal_water',[0,0,0],'root'));
   const anchors=[{Id:'root',Part:0,Position:[0,0,0],Direction:[0,0,1],Control:'root'}];
   if(family==='water_arrow') {
     let tip=[0,0,-Infinity],tipPart=0;

@@ -17,8 +17,8 @@ def main():
     parser.add_argument("--save", action="store_true", help="保存放完后仍在世界里的五相材料")
     parser.add_argument("--city", action="store_true", help="在城域现场复用本招的正式施放")
     args = parser.parse_args()
-    if args.city and (args.section != "district" or args.record != "native"):
-        parser.error("--city 只用于原版的主术录像")
+    if args.city and (args.section != "district" or not args.record):
+        parser.error("--city 只用于主术录像")
     if args.save and args.section == "editor":
         parser.error("正式存档需要实战场景")
     if args.record and args.section == "editor":

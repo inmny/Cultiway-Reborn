@@ -64,7 +64,7 @@
                 "fluid.body"
             ],
             "Id": "sheet",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,
@@ -82,6 +82,7 @@
     "Grips": [],
     "Held": {
         "Groups": [],
+        "EquipmentIds": [],
         "Scale": 0.0
     },
     "Actions": [],
@@ -102,6 +103,7 @@
                 0.6000000238418579
             ],
             "Radius": 0.23999999463558198,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],
@@ -123,6 +125,7 @@
                 1.5299999713897706
             ],
             "Radius": 0.4699999988079071,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],
@@ -144,6 +147,7 @@
                 2.200000047683716
             ],
             "Radius": 0.44999998807907107,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],

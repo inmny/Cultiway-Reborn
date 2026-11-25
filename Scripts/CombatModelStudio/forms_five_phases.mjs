@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {motion, part, structure, write} from './form_export.mjs';
+import {sizedShard} from './forms_shared_shapes.mjs';
 
 const source = 'forms_five_phases.mjs';
 const facing = {Forward: [0, 1, 0], Up: [0, 0, 1]};
@@ -112,4 +113,14 @@ function makePress() {
       [['jaw','edge',[0,.70,.88]],['jaw','mounts',[0,-.1,.74]]]));
 }
 
-export function makeFivePhases() { makeMantle(); makeRootFork(); makeKiln(); makePress(); }
+/** 两片互相扣入的短楔只标记实际交接，使用共用飞石的闭合切面。 */
+function makeHandoff() {
+  const pieces = [
+    part('outgoing', sizedShard(false, [1.16, .98, .47], [-.43, -.17, .27], -.37).body, 'five_shale'),
+    part('incoming', sizedShard(false, [1.28, 1.07, .56], [.38, .14, .37], .52).body, 'solar_gold')
+  ];
+  write('material_handoff', pieces, [], [], [], [], false, facing,
+    structure('rigid', source, 'makeHandoff', {width: 2}, {outgoing: ['joint.release'], incoming: ['joint.receive']}));
+}
+
+export function makeFivePhases() { makeMantle(); makeRootFork(); makeKiln(); makePress(); makeHandoff(); }

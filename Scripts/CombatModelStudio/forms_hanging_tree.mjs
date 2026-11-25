@@ -53,7 +53,7 @@ function makeCrown() {
   };
   const taper = t => Math.pow(1 - t, .45);
   const trunk = [[0,0,-.16],[.10,.06,.65],[-.21,.22,1.60],[-.12,.47,2.6],[.28,.66,3.03]];
-  add('trunk', bark(pathOf(trunk), .74, taper, .2), 'wood', trunk[0], 'branch.trunk');
+  add('trunk', bark(pathOf(trunk), .74, taper, .2), 'hanging_bark', trunk[0], 'branch.trunk');
   const branches = [
     [[-.07,.14,1.15],[-.87,.35,1.70],[-1.9,.49,2.33],[-3.04,.76,2.58]],
     [[-.08,.26,1.62],[.91,.57,2.09],[1.85,1.45,2.57],[2.91,2.04,2.78]],
@@ -63,7 +63,7 @@ function makeCrown() {
   ];
   branches.forEach((points, i) => {
     const name = `bough_${i}`;
-    add(name, bark(pathOf(points), .34 - i * .024, taper, i * 1.43, 30, 13), 'wood', points[0], 'branch.lateral', 'trunk');
+    add(name, bark(pathOf(points), .34 - i * .024, taper, i * 1.43, 30, 13), 'hanging_bark', points[0], 'branch.lateral', 'trunk');
     const end = v(points.at(-1));
     const shoulder = v(points[2]);
     for (let j = 0; j < 3; j++) {
@@ -71,9 +71,9 @@ function makeCrown() {
       centre.x += Math.cos(i * 2.48 + j * 2.16) * .59;
       centre.y += Math.sin(i * 2.48 + j * 2.16) * .63;
       centre.z += .16 + .24 * (j % 2);
-      const size = j === 1 ? [1.47, 1.1, .52] : [1.18, .90, .42];
+      const size = j === 1 ? [1.37, 1.04, .50] : j === 2 ? [1.10, .73, .40] : [1.12, .86, .47];
       add(`${name}_crown_${j}`, foliage(centre.toArray(), size, i + j * 2),
-        j === 1 ? 'wood_leaf' : 'wood_leaf_shadow', centre.toArray(), 'branch.foliage', name);
+        j === 1 ? 'hanging_leaf_lit' : 'hanging_leaf_inner', centre.toArray(), 'branch.foliage', name);
     }
   });
   const sockets = [[-.25,.03,.17],[-.60,.16,.35],[.52,-.12,.29]];
@@ -91,12 +91,12 @@ function makeCrown() {
 function makeRoot(id, points, radius, twigs) {
   const path = pathOf(points), role = {root: ['branch.trunk']};
   const taper = t => Math.pow(Math.max(0, 1 - t), .62);
-  const parts = [part('root', bark(path, radius, taper, 1.1), 'wood', points[0])], links = [];
+  const parts = [part('root', bark(path, radius, taper, 1.1), 'hanging_bark', points[0])], links = [];
   twigs.forEach(([at, delta], i) => {
     const base = path.getPointAt(at), end = v(delta);
     const route = pathOf([base.toArray(), base.clone().addScaledVector(end, .46).toArray(), base.clone().add(end).toArray()]);
     const name = `fibres_${i}`;
-    parts.push(part(name, bark(route, .084 - .012 * i, taper, i, 20, 9), 'wood', base.toArray()));
+    parts.push(part(name, bark(route, .084 - .012 * i, taper, i, 20, 9), 'hanging_root_tips', base.toArray()));
     role[name] = ['branch.lateral']; links.push(['root', name, base.toArray(), false]);
   });
   const contact = [];
@@ -120,13 +120,13 @@ function makeGrip() {
     const path = pathOf(points), slot = parts.length;
     branches.push(points);
     controls.push({Id:name, Parent:null, Position:[0,0,0], Rotation:[0,0,0,1]});
-    parts.push(part(name, bark(path, .39, taper, side + 1.8, 40, 15), 'wood', points[0], name));
+    parts.push(part(name, bark(path, .39, taper, side + 1.8, 40, 15), 'hanging_bark', points[0], name));
     roles[name] = ['branch.lateral'];
     const offshoot = path.getPointAt(.51);
     const twigName = `${name}_offshoot`;
     const twig = [offshoot.toArray(), offshoot.clone().add(v([.40, side*.20, .14])).toArray(),
       offshoot.clone().add(v([.81, side*.06, .10])).toArray()];
-    parts.push(part(twigName, bark(pathOf(twig), .11, taper, side + 1, 18, 10), 'wood', twig[0], name));
+    parts.push(part(twigName, bark(pathOf(twig), .11, taper, side + 1, 18, 10), 'hanging_root_tips', twig[0], name));
     roles[twigName] = ['branch.lateral']; links.push([name, twigName, twig[0], false]);
     const spans = [.07,.24,.43,.63,.79,.91,.98];
     for (let i = 0; i < spans.length - 1; i++) {

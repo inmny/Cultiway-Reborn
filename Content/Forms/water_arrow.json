@@ -57,7 +57,7 @@
                 "piercing.core"
             ],
             "Id": "water_shaft",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,
@@ -80,7 +80,7 @@
                 "piercing.core"
             ],
             "Id": "flow_vanes",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,

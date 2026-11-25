@@ -358,7 +358,7 @@
                 "branch.trunk"
             ],
             "Id": "trunk",
-            "Surface": "wood",
+            "Surface": "hanging_bark",
             "Pivot": [
                 0.0,
                 0.0,
@@ -380,7 +380,7 @@
                 "branch.lateral"
             ],
             "Id": "bough_0",
-            "Surface": "wood",
+            "Surface": "hanging_bark",
             "Pivot": [
                 -0.07000000029802323,
                 0.14000000059604646,
@@ -399,7 +399,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_0_crown_0",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 -1.6634000539779664,
                 0.5737000107765198,
@@ -418,7 +418,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_0_crown_1",
-            "Surface": "wood_leaf",
+            "Surface": "hanging_leaf_lit",
             "Pivot": [
                 -2.91186261177063,
                 1.1757715940475464,
@@ -437,7 +437,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_0_crown_2",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 -3.140214204788208,
                 0.14818115532398225,
@@ -459,7 +459,7 @@
                 "branch.lateral"
             ],
             "Id": "bough_1",
-            "Surface": "wood",
+            "Surface": "hanging_bark",
             "Pivot": [
                 -0.07999999821186066,
                 0.25999999046325686,
@@ -478,7 +478,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_1_crown_0",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 1.7130812406539918,
                 2.01995587348938,
@@ -497,7 +497,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_1_crown_1",
-            "Surface": "wood_leaf",
+            "Surface": "hanging_leaf_lit",
             "Pivot": [
                 2.4433279037475588,
                 1.175649881362915,
@@ -516,7 +516,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_1_crown_2",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 3.306344509124756,
                 2.286391496658325,
@@ -538,7 +538,7 @@
                 "branch.lateral"
             ],
             "Id": "bough_2",
-            "Surface": "wood",
+            "Surface": "hanging_bark",
             "Pivot": [
                 -0.09000000357627869,
                 0.18000000715255738,
@@ -557,7 +557,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_2_crown_0",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 0.8921022415161133,
                 -2.381385326385498,
@@ -576,7 +576,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_2_crown_1",
-            "Surface": "wood_leaf",
+            "Surface": "hanging_leaf_lit",
             "Pivot": [
                 1.2152005434036255,
                 -1.668216586112976,
@@ -595,7 +595,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_2_crown_2",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 0.30867260694503786,
                 -2.410508155822754,
@@ -617,7 +617,7 @@
                 "branch.lateral"
             ],
             "Id": "bough_3",
-            "Surface": "wood",
+            "Surface": "hanging_bark",
             "Pivot": [
                 -0.1899999976158142,
                 0.30000001192092898,
@@ -636,7 +636,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_3_crown_0",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 -0.8152679204940796,
                 2.6371817588806154,
@@ -655,7 +655,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_3_crown_1",
-            "Surface": "wood_leaf",
+            "Surface": "hanging_leaf_lit",
             "Pivot": [
                 -1.7669658660888672,
                 2.19417405128479,
@@ -674,7 +674,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_3_crown_2",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 -0.911047637462616,
                 2.092878580093384,
@@ -696,7 +696,7 @@
                 "branch.lateral"
             ],
             "Id": "bough_4",
-            "Surface": "wood",
+            "Surface": "hanging_bark",
             "Pivot": [
                 -0.019999999552965165,
                 0.3700000047683716,
@@ -715,7 +715,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_4_crown_0",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 1.310280680656433,
                 -0.1323930323123932,
@@ -734,7 +734,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_4_crown_1",
-            "Surface": "wood_leaf",
+            "Surface": "hanging_leaf_lit",
             "Pivot": [
                 2.5655806064605715,
                 -0.2144749015569687,
@@ -753,7 +753,7 @@
                 "branch.foliage"
             ],
             "Id": "bough_4_crown_2",
-            "Surface": "wood_leaf_shadow",
+            "Surface": "hanging_leaf_inner",
             "Pivot": [
                 2.198035478591919,
                 0.6196719408035278,
@@ -823,6 +823,7 @@
     "Grips": [],
     "Held": {
         "Groups": [],
+        "EquipmentIds": [],
         "Scale": 0.0
     },
     "Actions": [],
@@ -843,14 +844,14 @@
                 1.0
             ],
             "Minimum": [
-                -4.5252509117126469,
-                -3.337183952331543,
+                -4.431350231170654,
+                -3.294703960418701,
                 -0.27489399909973147
             ],
             "Maximum": [
-                4.514651775360107,
-                3.5483109951019289,
-                4.42277717590332
+                4.432733058929443,
+                3.5078160762786867,
+                4.399712085723877
             ]
         }
     ],

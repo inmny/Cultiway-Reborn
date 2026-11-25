@@ -16,8 +16,8 @@ def main():
     parser.add_argument('--record', choices=('native', 'worldfall'))
     parser.add_argument('--city', action='store_true', help='录制同一能力在原版城区边界的实际结算')
     args = parser.parse_args()
-    if args.city and (args.section != 'balance' or args.record != 'native'):
-        parser.error('--city 只用于原版主术录像')
+    if args.city and (args.section != 'balance' or not args.record):
+        parser.error('--city 只用于主术录像')
     section, view = args.section, args.record
     if view and section != 'balance':
         parser.error('只录制完整双端渡气')

@@ -96,8 +96,8 @@ function makeClashForms() {
       {mantle: ['entropy.surface'], exposure: ['erosion.mark']}, [['mantle', 'exposure', [0, .6, .8]]]));
   const ward = [
     panel('seat', [fold(0, 0, .32, .94, .19, 2.72, .08, .76, .05, .48)], 'bronze'),
-    panel('cheek', [fold(0, 0, .73, 1.06, .08, 1.34, .21, .70, .21, .43)], 'guard_enamel'),
-    panel('return', [fold(0, 0, .83, .92, 1.6, 1.43, -.18, .63, .29, .31)], 'guard_enamel')
+    panel('cheek', [fold(0, 0, .73, 1.06, .08, 1.34, .21, .70, .21, .56)], 'entropy_brass'),
+    panel('return', [fold(0, 0, .83, .92, 1.6, 1.43, -.18, .63, .29, .46)], 'entropy_joint')
   ];
   const wardContact = {Id: 'bearing', Part: 0, A: [-.4, .33, .62], B: [.4, .33, .62], Radius: .42};
   write('entropy_guard', ward, [], [wardContact], [], [], false, facing,

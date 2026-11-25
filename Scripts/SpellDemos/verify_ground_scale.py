@@ -77,6 +77,7 @@ def verify_catalog(world, cases, mode, film=False):
                                   'contacts.Add(contact);')
         fragment = (Path(__file__).with_suffix('.script').read_text()
                     .replace('GROUND_SCALE_CASE', case).replace('GROUND_SCALE_CATALOG', 'yes')
+                    .replace('GROUND_SCALE_NATIVE', 'yes' if mode == 'native' else 'no')
                     .replace('GROUND_SCALE_FIRSTPERSON', 'yes' if mode == 'firstperson' else 'no'))
         if film:
             fragment = catalog_film(fragment, folder, case, mode)

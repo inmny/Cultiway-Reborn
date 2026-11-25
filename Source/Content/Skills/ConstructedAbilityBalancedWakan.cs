@@ -96,7 +96,7 @@ public sealed partial class ConstructedAbilityService
             float envelope = Mathf.SmoothStep(0f, 1f, Mathf.Min(travel, 1f - travel) * 5f);
             float length = Mathf.Min(2.8f, distance * .42f) * (.75f + .25f * envelope);
             var motion = Matrix4x4.TRS(point, Quaternion.FromToRotation(Vector3.up, forward),
-                new Vector3(strength * .8f, length, strength * .8f));
+                new Vector3(strength * 1.25f, length, strength * 1.04f));
             visuals.Add(new FormVisualInstance(packet, motion, dye: new Color(1f, 1f, 1f, envelope), terrain: terrain));
         }
     }

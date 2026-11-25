@@ -56,7 +56,7 @@
                 "projectile.core"
             ],
             "Id": "current_0",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,
@@ -79,7 +79,7 @@
                 "projectile.core"
             ],
             "Id": "current_1",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,
@@ -102,7 +102,7 @@
                 "projectile.core"
             ],
             "Id": "current_2",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,
@@ -125,7 +125,7 @@
                 "projectile.core"
             ],
             "Id": "current_3",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,

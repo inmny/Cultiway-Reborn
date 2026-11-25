@@ -3452,3 +3452,7 @@ python3 .agents/skills/develop/scripts/dev.py exec --timeout 110 -- \
 冰墙与灵盾的成形对照使用 `dev.py exec --timeout 210 -- python3 Scripts/SpellDemos/verify_barrier_formation.py`。可用 `--case ice` 或 `--case spirit` 只复验一个术。脚本从原已学入口施放，在同一世界时刻拍原版和 Worldfall 实际画面，沿同一路径检查成形前后的撞点、容量及自然结束后的通行。
 
 土脊和潮浪的形体复验在独立游戏中使用 `dev.py exec --timeout 210 -- python3 Scripts/SpellDemos/verify_ground_waves.py --section earth --pair`，将 `earth` 换为 `tidal` 可单独复验潮浪。两段沿用原已学入口和旧场景，记录正面与侧外的实际结算、接触解除和自然结束。`--pair` 在当前施放暂停取样，输出四个时点的原版和 Worldfall 原图。
+
+常用刃波、水体和灵弹可用 `dev.py exec --timeout 210 -- python3 Scripts/SpellDemos/verify_shared_shape_rework.py --skill WindBlade WaterArrow SpiritBolt --photos` 从原已学入口逐招复验。`--help` 列出支持的术名，`--variant` 选择已有外观，`--case miss` 检查提前到期。成形、实际接触、费用及自然结束写入结果。`--photos` 为同一次施放保留两套显示的实拍。
+
+五相换城、森罗倒生、天鲸覆城、混沌解构和两仪渡气复用上面的城区入口，可把 `native` 换为 `worldfall` 单独录制另一视角。五相同时检查交接碎块是否沿实际接手位置出现。

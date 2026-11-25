@@ -114,7 +114,7 @@
                 "branch.trunk"
             ],
             "Id": "root",
-            "Surface": "wood",
+            "Surface": "hanging_bark",
             "Pivot": [
                 0.0,
                 0.0,
@@ -136,7 +136,7 @@
                 "branch.lateral"
             ],
             "Id": "fibres_0",
-            "Surface": "wood",
+            "Surface": "hanging_root_tips",
             "Pivot": [
                 -1.6360994577407838,
                 0.3991604149341583,
@@ -158,7 +158,7 @@
                 "branch.lateral"
             ],
             "Id": "fibres_1",
-            "Surface": "wood",
+            "Surface": "hanging_root_tips",
             "Pivot": [
                 -2.129850387573242,
                 0.348948210477829,
@@ -180,7 +180,7 @@
                 "branch.lateral"
             ],
             "Id": "fibres_2",
-            "Surface": "wood",
+            "Surface": "hanging_root_tips",
             "Pivot": [
                 -2.5146145820617677,
                 0.272113561630249,
@@ -216,6 +216,7 @@
     "Grips": [],
     "Held": {
         "Groups": [],
+        "EquipmentIds": [],
         "Scale": 0.0
     },
     "Actions": [],
@@ -236,6 +237,7 @@
                 -0.9938100576400757
             ],
             "Radius": 0.3937990963459015,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],
@@ -257,6 +259,7 @@
                 -2.0965795516967775
             ],
             "Radius": 0.3466143012046814,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],
@@ -278,6 +281,7 @@
                 -3.2100987434387209
             ],
             "Radius": 0.2951004207134247,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],
@@ -299,6 +303,7 @@
                 -4.201080799102783
             ],
             "Radius": 0.24499818682670594,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],
@@ -320,6 +325,7 @@
                 -5.339725971221924
             ],
             "Radius": 0.18306633830070496,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],
@@ -341,6 +347,7 @@
                 -6.217880725860596
             ],
             "Radius": 0.1277865320444107,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],
@@ -362,6 +369,7 @@
                 -6.8756232261657719
             ],
             "Radius": 0.07399647682905197,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],
@@ -383,6 +391,7 @@
                 -7.27607536315918
             ],
             "Radius": 0.054999999701976779,
+            "HeldMatter": "",
             "AControl": "",
             "BControl": "",
             "AInfluences": [],

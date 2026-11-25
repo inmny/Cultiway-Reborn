@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""用原已学入口复验第一批重做，并在同一施放姿态下拍摄两个视角。"""
+"""用原已学入口复验重做的外观，并在同一施放姿态下拍摄两个视角。"""
 import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,6 +9,8 @@ from verify_legacy_variants import run
 SKILLS = (
     "RockProjectile", "IceShard", "StoneCone", "IceLance", "FallingRock", "Icefall", "FlyingSword",
 )
+BLADES = ("SwordQi", "WindBlade", "WaterBlade", "FireBlade", "YinBlade")
+BOLTS = ("WaterArrow", "WaterOrb", "SpiritBolt", "YinBolt", "YangBolt", "ChaosOrb")
 
 
 def verify(skills, case, variant, photos):
@@ -19,7 +21,7 @@ def verify(skills, case, variant, photos):
         recording = (directory / "record_shared_shapes.script").read_text()
         camera = recording.split("Type external =", 1)[1].split("/// <summary>命中胶囊", 1)[0]
         camera = "Type external =" + camera
-        camera = camera.replace("var reports = new List<object>();", "")
+        camera = camera.replace("var reports = new List<object>();", "").replace(">= version + 2, 1200", ">= version + 2, 320")
         pair = '''
 async Task SharedPhoto(string name, FormVisualInstance form, bool sky)
 {
@@ -60,7 +62,9 @@ async Task SharedPhoto(string name, FormVisualInstance form, bool sky)
         body = "bool threeDimensional = false;\n" + camera + pair + "\n" + body
         body = body.replace(
             "    if (cancelled)\n    {\n        cast.Cancel();",
-            '    if (model is "rock_projectile" or "ice_shard" or "flying_sword" or "flying_sword_1" or "icefall_rain")\n'
+            '    if (model is "rock_projectile" or "ice_shard" or "flying_sword" or "flying_sword_1" or "icefall_rain" ||\n'
+            '        new[] { "sword_qi", "wind_blade", "water_blade", "fire_blade", "yin_blade", "water_arrow", "water_orb",\n'
+            '                "spirit_bolt", "yin_bolt", "yang_bolt", "chaos_orb" }.Any(model.StartsWith))\n'
             '        await SharedPhoto(model, Views(cast).Single(v => v.Resource.Description.Id == model), sky);\n'
             "    if (cancelled)\n    {\n        cast.Cancel();",
             1)
@@ -84,7 +88,7 @@ async Task SharedPhoto(string name, FormVisualInstance form, bool sky)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--skill", choices=SKILLS, nargs="+", default=SKILLS)
+    parser.add_argument("--skill", choices=SKILLS + BLADES + BOLTS, nargs="+", default=SKILLS)
     parser.add_argument("--variant", type=int, choices=(0, 1, 2), default=0)
     parser.add_argument("--case", choices=("hit", "miss", "landing"), default="hit")
     parser.add_argument("--photos", action="store_true")

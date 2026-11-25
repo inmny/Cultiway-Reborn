@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {dissolve, motion, round, structure, write} from './form_export.mjs';
 import {column, wallPart} from './forms_solid_walls.mjs';
+import {sizedShard} from './forms_shared_shapes.mjs';
 
 const origin=[0,0,0], rotation=[0,0,0,1], forward=[0,0,1], up=[0,1,0];
 const root={Id:'root',Position:origin,Rotation:rotation};
@@ -46,9 +47,9 @@ function bolt(id,pieces,shape,appearance) {
 }
 
 function spirit() {
-  const pearl=new T.SphereGeometry(.335,24,16).scale(1,.94,1.08);
-  const cold=foldedBand(-.76,2.91,.33,.137,[-.055,.023,-.054]);
-  const warm=foldedBand(2.09,2.60,.309,.113,[.025,-.033,-.070]);
+  const pearl=new T.SphereGeometry(.335,24,16).scale(.94,.94,1.16);
+  const cold=foldedBand(-.76,2.79,.33,.151,[-.055,.023,-.054]);
+  const warm=foldedBand(2.09,2.60,.309,.132,[.025,-.033,-.070]);
   bolt('spirit_bolt_0',[
     ['pearl',pearl,'spirit_core'],
     ['cool_fold',cold,'spirit_pearl',[.09,.05,-.24],.48],
@@ -57,9 +58,9 @@ function spirit() {
 }
 
 function yin() {
-  const core=new T.SphereGeometry(.29,24,16).scale(1,.65,1);
-  const near=foldedBand(-1.13,4.55,.303,.158,[.013,.009,-.045]);
-  const far=foldedBand(2.83,3.43,.272,.111,[-.045,.073,.034]);
+  const core=new T.SphereGeometry(.29,24,16).scale(.97,.63,1.10).rotateX(.24);
+  const near=foldedBand(-1.13,4.30,.319,.166,[.013,.009,-.045]);
+  const far=foldedBand(2.83,3.18,.265,.115,[-.045,.073,.034]);
   bolt('yin_bolt_0',[
     ['void',core,'yin_depth'],
     ['wide_outer_fold',near,'yin_wrap',[.17,-.05,-.09],.69],
@@ -69,7 +70,7 @@ function yin() {
 
 /** 四道厚日瓣沿前后左右张开，表面向明亮中心收形。 */
 function yang() {
-  const core=new T.DodecahedronGeometry(.30).scale(1,.95,1);
+  const core=new T.DodecahedronGeometry(.30).scale(.95,.95,1.14);
   const sides=6;
   const profile=[[.08,.11,.063],[.24,.191,.128],[.40,.134,.083],[.52,.051,.047],[.59,.005,.006]];
   const petal=column(profile.map(([z,x,y])=>Array.from({length:sides},(_,i)=>{
@@ -79,7 +80,7 @@ function yang() {
   const pieces=[['seed',core,'aegis_solar']];
   for(let i=0;i<4;i++) {
     const angle=i*Math.PI/2+.14;
-    pieces.push([`sun_petal_${i}`,petal.clone().rotateY(angle),i%2===0?'solar_gold':'solar_light',
+    pieces.push([`sun_petal_${i}`,petal.clone().rotateX(i%2?.30:-.15).rotateY(angle),i%2===0?'solar_gold':'solar_light',
       [.18*Math.sin(angle),.035,.18*Math.cos(angle)],i%2===0?.35:-.34]);
   }
   bolt('yang_bolt_0',pieces,capsule(origin,origin,.28),{core:.30,petals:4});
@@ -92,8 +93,8 @@ function chaos() {
   const pieces=[['dense_center',core,'entropy_depth']];
   for(const [i,angle] of angles.entries()) {
     const axis=new T.Vector3(Math.cos(angle),0,Math.sin(angle));
-    const face=new T.DodecahedronGeometry(.264+.014*(i%3)).scale(1.23,.85,1.03)
-      .rotateX(.64*i).rotateY(.51+angle).translate(axis.x*.221,.074*Math.cos(i*2.3),axis.z*.237);
+    const face=sizedShard(false,[.60+.04*(i%3),.43,.48],[0,0,0]).body
+      .rotateX(.54*i).rotateY(.51+angle).translate(axis.x*.218,.074*Math.cos(i*2.3),axis.z*.229);
     pieces.push([`region_${i}`,face,pigments[i],[.28*axis.x,.09*Math.cos(i*2.7),.28*axis.z],.43-.22*i]);
   }
   bolt('chaos_orb_0',pieces,capsule([0,0,-.05],[0,0,.05],.30),{regions:4,core:.325});

@@ -96,7 +96,7 @@
                 "branch.lateral"
             ],
             "Id": "claw_inner",
-            "Surface": "wood",
+            "Surface": "hanging_bark",
             "Pivot": [
                 0.0,
                 0.0,
@@ -118,7 +118,7 @@
                 "branch.lateral"
             ],
             "Id": "claw_inner_offshoot",
-            "Surface": "wood",
+            "Surface": "hanging_root_tips",
             "Pivot": [
                 1.5406385660171509,
                 -1.165922999382019,
@@ -140,7 +140,7 @@
                 "branch.lateral"
             ],
             "Id": "claw_outer",
-            "Surface": "wood",
+            "Surface": "hanging_bark",
             "Pivot": [
                 0.0,
                 0.0,
@@ -162,7 +162,7 @@
                 "branch.lateral"
             ],
             "Id": "claw_outer_offshoot",
-            "Surface": "wood",
+            "Surface": "hanging_root_tips",
             "Pivot": [
                 1.5406385660171509,
                 1.165922999382019,
@@ -180,6 +180,7 @@
     "Grips": [],
     "Held": {
         "Groups": [],
+        "EquipmentIds": [],
         "Scale": 0.0
     },
     "Actions": [],
@@ -200,6 +201,7 @@
                 0.3410111367702484
             ],
             "Radius": 0.31642112135887148,
+            "HeldMatter": "",
             "AControl": "claw_inner",
             "BControl": "claw_inner",
             "AInfluences": [],
@@ -221,6 +223,7 @@
                 0.5923998355865479
             ],
             "Radius": 0.2685655951499939,
+            "HeldMatter": "",
             "AControl": "claw_inner",
             "BControl": "claw_inner",
             "AInfluences": [],
@@ -242,6 +245,7 @@
                 0.7092705368995667
             ],
             "Radius": 0.20993106067180634,
+            "HeldMatter": "",
             "AControl": "claw_inner",
             "BControl": "claw_inner",
             "AInfluences": [],
@@ -263,6 +267,7 @@
                 0.7110497951507568
             ],
             "Radius": 0.15200810134410859,
+            "HeldMatter": "",
             "AControl": "claw_inner",
             "BControl": "claw_inner",
             "AInfluences": [],
@@ -284,6 +289,7 @@
                 0.6675857901573181
             ],
             "Radius": 0.09378209710121155,
+            "HeldMatter": "",
             "AControl": "claw_inner",
             "BControl": "claw_inner",
             "AInfluences": [],
@@ -305,6 +311,7 @@
                 0.62955641746521
             ],
             "Radius": 0.03979136422276497,
+            "HeldMatter": "",
             "AControl": "claw_inner",
             "BControl": "claw_inner",
             "AInfluences": [],
@@ -326,6 +333,7 @@
                 0.3410111367702484
             ],
             "Radius": 0.31642112135887148,
+            "HeldMatter": "",
             "AControl": "claw_outer",
             "BControl": "claw_outer",
             "AInfluences": [],
@@ -347,6 +355,7 @@
                 0.5923998355865479
             ],
             "Radius": 0.2685655951499939,
+            "HeldMatter": "",
             "AControl": "claw_outer",
             "BControl": "claw_outer",
             "AInfluences": [],
@@ -368,6 +377,7 @@
                 0.7092705368995667
             ],
             "Radius": 0.20993106067180634,
+            "HeldMatter": "",
             "AControl": "claw_outer",
             "BControl": "claw_outer",
             "AInfluences": [],
@@ -389,6 +399,7 @@
                 0.7110497951507568
             ],
             "Radius": 0.15200810134410859,
+            "HeldMatter": "",
             "AControl": "claw_outer",
             "BControl": "claw_outer",
             "AInfluences": [],
@@ -410,6 +421,7 @@
                 0.6675857901573181
             ],
             "Radius": 0.09378209710121155,
+            "HeldMatter": "",
             "AControl": "claw_outer",
             "BControl": "claw_outer",
             "AInfluences": [],
@@ -431,6 +443,7 @@
                 0.62955641746521
             ],
             "Radius": 0.03979136422276497,
+            "HeldMatter": "",
             "AControl": "claw_outer",
             "BControl": "claw_outer",
             "AInfluences": [],

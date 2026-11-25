@@ -153,7 +153,7 @@ function bellySpill() {
     return [x,y+Math.sin(along*Math.PI)*.13,p.x];
   });
   const contact=(Id,z0,z1,Radius)=>({Id,Part:0,A:[0,.09,z0],B:[0,.09,z1],Radius});
-  write('water_whale_spill',[part('sheet',surfaceData(mesh,point=>.12+.30*Math.sin(point.z/2.57*Math.PI)),'water')],[],[
+  write('water_whale_spill',[part('sheet',surfaceData(mesh,point=>.12+.30*Math.sin(point.z/2.57*Math.PI)),'tidal_water')],[],[
     contact('neck',.20,.60,.24),contact('body',.82,1.53,.47),contact('lip',1.78,2.20,.45)],[],[],false,
     {Forward:[0,0,1],Up:[0,1,0],HideBelowGround:true},
     structure('surface','forms_whale.mjs','makeWhale',{profile},{sheet:['fluid.body']}));

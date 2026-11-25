@@ -5,15 +5,15 @@ import {wallPart,column} from './forms_solid_walls.mjs';
 
 /** 横向弯曲的封闭刃面，末端连续收尖；宽度与厚度不是贴图或拖尾。 */
 function ribbon(point,depth,height,count=40) {
+  // 窄锋在前，厚面接入下压的脊背。各术还由自己的曲线和厚度分别定形。
+  const section=[[1,0],[.76,-.37],[.22,-.92],[-.48,-1],[-.99,-.45],[-.99,.38],
+    [-.54,.89],[.22,.96],[.76,.36]];
   const rings=[];
   for(let i=0;i<=count;i++) {
     const u=-1+2*i/count,p=point(u),taper=Math.max(.018,Math.pow(1-u*u,.6));
-    rings.push(Array.from({length:8},(_,side)=>{
-      const a=side*Math.PI/4;
-      return [p[0],(p[1]??0)-Math.sin(a)*height*taper,p[2]+Math.cos(a)*depth*taper];
-    }));
+    rings.push(section.map(([edge,face])=>[p[0],(p[1]??0)+face*height*taper,p[2]+edge*depth*taper]));
   }
-  return column(rings,8);
+  return column(rings,section.length);
 }
 
 /** 接触只沿宽面中心逐段连接，不把弯曲主体外的空隙填成隐藏伤害球。 */

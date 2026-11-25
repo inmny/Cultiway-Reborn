@@ -145,6 +145,7 @@ try
     var capsules = new List<AbilityCapsule>();
     var fired = new HashSet<int>();
     var handoffDistances = new List<float>();
+    var visibleHandoffs = new HashSet<string>();
     float maxWidth = 0f, missX = float.PositiveInfinity, earthX = 0f;
     bool wet = false, carrierHeld = false, flankPassed = false;
     AbilityCast flank = null;
@@ -176,6 +177,13 @@ try
             int node = nodes[name];
             var surface = capsules.Where(shape => shape.Node == node).ToArray();
             if (surface.Length == 0 || cast.Matter(node).Id != name || cast.RemainingForce(node) <= 0f) continue;
+            if (stage > 0 && cast.NodeAge(node) < .28f)
+            {
+                Vector3 site = (Vector3)Field(stateRows.GetValue(node), "EventPosition");
+                int wedges = views.Count(view => view.Resource.Description.Id.StartsWith("material_handoff:", StringComparison.Ordinal) &&
+                    Vector3.Distance(site, PositionOf(view.Transform)) < 2f);
+                if (wedges == 2) visibleHandoffs.Add(name);
+            }
             if (!entries.ContainsKey(name))
             {
                 entries.Add(name, (cast.RemainingVolume(node), cast.RemainingForce(node), cast.RemainingResource(node), PosFor(node), cast.Age));
@@ -235,7 +243,7 @@ try
         .Select(hit => hit.Node + ":" + hit.Damage.HealthLost));
     var details = new
     {
-        actualOrder, handoffDistances, bearing, maxWidth, missX = float.IsInfinity(missX) ? (float?)null : missX,
+        actualOrder, handoffDistances, visibleHandoffs, bearing, maxWidth, missX = float.IsInfinity(missX) ? (float?)null : missX,
         wet, seenForms, touches, deposits,
         entries = entries.ToDictionary(pair => pair.Key, pair => new { pair.Value.Volume, pair.Value.Force,
             pair.Value.Paid, start = pair.Value.Start.ToString(), pair.Value.Age })
@@ -245,6 +253,7 @@ try
           authoredForms.All(form => seenForms.TryGetValue(form.Key, out string activeForm) && activeForm == form.Value),
           "岩壳跨城街，五相按真实次序替换并出现贴地水层", details);
     Check(fromCarrier || film || flankPassed, "绕过宽岩壳的一击仍带着力量，已飞过岩壳位置", details);
+    Check(order.Skip(1).All(visibleHandoffs.Contains), "四次异材接替均在实际位置显示双楔", details);
     Check(order.Select(name => nodes[name]).SequenceEqual(bearing.Select(hit => hit.node)) && bearing.All(hit => hit.spent > 0f && hit.remaining > 0f),
           "五个不同作用面都确实消耗来势，各相交锋只发生一次", details);
     Check(handoffDistances.Count == 4 && handoffDistances.All(distance => distance < .006f) &&

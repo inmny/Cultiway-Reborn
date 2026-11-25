@@ -57,7 +57,7 @@
                 "projectile.core"
             ],
             "Id": "inner_cistern",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,
@@ -80,7 +80,7 @@
                 "projectile.core"
             ],
             "Id": "rolled_ring",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,

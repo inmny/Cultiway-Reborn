@@ -21,7 +21,7 @@
                 "Child": "leading_kernel",
                 "Position": [
                     0.0,
-                    0.20000000298023225,
+                    0.27000001072883608,
                     0.03200000151991844
                 ],
                 "Detachable": true
@@ -32,7 +32,7 @@
                 "Child": "trailing_kernel",
                 "Position": [
                     0.054999999701976779,
-                    -0.25999999046325686,
+                    -0.3100000023841858,
                     0.04500000178813934
                 ],
                 "Detachable": true
@@ -122,6 +122,7 @@
     "Grips": [],
     "Held": {
         "Groups": [],
+        "EquipmentIds": [],
         "Scale": 0.0
     },
     "Actions": [],

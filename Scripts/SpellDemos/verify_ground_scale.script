@@ -152,6 +152,13 @@ void QuietBody()
 }
 Type external = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("FirstPerson.WorldBoxMod", false)).FirstOrDefault(t => t != null);
 object mod = external?.GetProperty("Instance", F).GetValue(null);
+if ("GROUND_SCALE_NATIVE" == "yes" && mod != null)
+{
+    external.GetMethod("SetGodView", F).Invoke(mod, new object[] { false });
+    await Game.WaitUntil(() => !(bool)external.GetProperty("GodShown", F).GetValue(mod) &&
+        !(bool)external.GetProperty("IsFirstPerson", F).GetValue(mod) && MapBox.isRenderGameplay(), 1800);
+    mod = null;
+}
 if (firstPersonFilm && mod == null) throw new InvalidOperationException("第一人称录像需要 Worldfall");
 string actualView = firstPersonFilm ? "firstperson" : mod == null ? "native" : "worldfall";
 bool? oldMouseLook = null;

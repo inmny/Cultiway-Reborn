@@ -56,7 +56,7 @@ internal static class GroundScaleConstruction
             Id = "front",
             Form = "fracture_slab",
             Matter = "physical",
-            Surface = "stone",
+            Surface = "ground_pulse_stone",
             Activation = new ConstructionActivation
             {
                 Source = "body",

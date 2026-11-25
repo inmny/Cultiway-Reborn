@@ -274,10 +274,24 @@ Shader "Cultiway/FormSurface"
                 float3 q = i.material;
                 float grain = volumeNoise(q*float3(5,9,15));
                 float strata = volumeNoise(q*float3(1.4,1.4,5));
-                base *= (.64+.22*grain+.13*strata) * (.32*ambient+diffuse*.65*direct);
+                if (_Kind > 1.125)
+                {
+                    // 曝光的皮纹同时受暖光和林冠反光，背面也能读出主根和细梢。
+                    base *= (.62+.29*grain+.17*strata)*(.58*ambient+.42*diffuse*direct);
+                    base += tint.rgb*float3(.34,.26,.17)*(.25+.75*strata);
+                }
+                else base *= (.64+.22*grain+.13*strata) * (.32*ambient+diffuse*.65*direct);
             }
-            else if(_Kind < 2.5)
+            else if(_Kind < 2.125)
                 base *= (.34*ambient+diffuse*.6*direct) * (.65+detail*.5);
+            else if(_Kind < 2.5)
+            {
+                // 树冠有向光叶片和内冠，较低频的明暗保留小尺度轮廓。
+                float cluster = volumeNoise(i.material * float3(2.4,2.4,3.2));
+                float leaf = smoothstep(.23,.83,cluster);
+                base *= (.62*ambient+.38*diffuse*direct)*(.73+.47*leaf);
+                base += tint.rgb*float3(.31,.34,.11)*leaf;
+            }
             else if(_Kind < 3.5 && formClosed(i) > .5)
             {
                 // 封闭厚水体直接按曲面法向和真实截面受光，水纹只在材料内流动。
@@ -320,10 +334,12 @@ Shader "Cultiway/FormSurface"
                     float foamCuts = lerp(waterNoise(b*2.7+1.3),waterNoise(a*2.7+1.3),blend);
                     float detail = resolvedDetail(ddx(p*2.7),ddy(p*2.7));
                     float pattern = lerp(.5,foamCuts,detail);
-                    h = .74*broad + .35*pattern;
+                    // 宽波面跟实际流向走，涨流时出现交错水肩，静水仍透出地面。
+                    float shoulders = lerp(waterNoise(a*1.7+float2(.4,1.7)),waterNoise(b*1.7+float2(.4,1.7)),1-blend);
+                    h = .70*broad + .40*pattern + .22*shoulders;
                     wet = smoothstep(i.current.z,8*i.current.z,i.surface.x);
-                    movingLight = smoothstep(.28,.83,broad) * smoothstep(.25,3.5,speed) * wet;
-                    front = i.current.w*smoothstep(.33,.68,pattern)*.86;
+                    movingLight = smoothstep(.33,.79,.66*broad+.34*shoulders) * smoothstep(.16,2.8,speed) * wet;
+                    front = i.current.w*smoothstep(.36,.78,.61*pattern+.39*shoulders)*.96;
                 }
                 else
                 {
@@ -337,7 +353,7 @@ Shader "Cultiway/FormSurface"
                 float3 across = cross(dy,n), along = cross(n,dx);
                 float determinant = dot(dx,across);
                 float3 slope = (ddx(h)*across+ddy(h)*along) / max(abs(determinant),.00001) * sign(determinant);
-                n = normalize(n - clamp(slope,-.4,.4)*.035);
+                n = normalize(n - clamp(slope,-.4,.4)*(i.current.z > 0 ? .063 : .035));
                 facing = saturate(dot(n,eye)); diffuse = saturate(dot(n,light));
                 float fresnel = .035 + .965*pow(1-facing,5);
                 float3 reflected = reflect(-eye,n);
@@ -353,12 +369,25 @@ Shader "Cultiway/FormSurface"
                 float3 deep = base*float3(.25,.65,.8);
                 base = lerp(shallow,deep,depth)*(.58*ambient+.38*diffuse*direct);
                 base = lerp(base,environment*environmentLight,fresnel*.45) + (broad*.04 + shine*.25)*direct;
-                base = lerp(base,environment*environmentLight,movingLight*.37);
+                base = lerp(base,environment*environmentLight,movingLight*.49);
                 alpha = saturate(alpha*(.28+.67*depth)+fresnel*.35+movingLight*.18);
                 // 泡沫随材料位置连起来，展开坐标翻边时不会换一块纹理。
                 float foam = saturate(i.surface.y*(.45+.7*volumeNoise(i.material*float3(9,9,6))));
                 foam = max(foam,front);
                 base = lerp(base,float3(.72,.91,.92)*(.75*ambient+.2*diffuse*direct),foam);
+                if (i.current.z > 0)
+                {
+                    // 由实际深度读出积水、浅边和波肩，不把整片余水涂成同一个颜色。
+                    float pool = 1-exp(-i.surface.x*5.4);
+                    float waveShoulder = smoothstep(.35,.94,h);
+                    float3 poolColor = lerp(float3(.15,.44,.42),float3(.045,.24,.35),pool);
+                    base = lerp(base,poolColor * environmentLight,.68);
+                    base += float3(.11,.24,.23)*waveShoulder*(.42+.58*movingLight)*environmentLight;
+                    float wetEdge = (1-smoothstep(3*i.current.z,18*i.current.z,i.surface.x))*wet;
+                    foam = max(foam,wetEdge*(.13+.48*waveShoulder)*(1-.55*pool));
+                    base = lerp(base,float3(.64,.83,.80)*environmentLight,foam*.62);
+                    alpha = saturate(.17+.49*pool+.16*waveShoulder+.16*movingLight);
+                }
                 alpha = lerp(alpha,.94,foam)*wet;
             }
             else if(_Kind < 4.5)
@@ -564,6 +593,17 @@ Shader "Cultiway/FormSurface"
                 base *= (.54+.62*density)*max(float3(.78,.76,.82),.49*ambient+.54*direct);
                 base += tint.rgb*(.14+.29*diffuse)*density;
                 alpha *= i.surface.y*(.48+.52*density)*(.29+.71*chord);
+            }
+            else if (_Kind > 34.5)
+            {
+                // 地脉本身继续走原波面，贴到三维视眼时让出近处画面。
+                float height = smoothstep(.06,1.85,i.surface.x);
+                float grain = volumeNoise(i.material * float3(4.3,4.3,1.7));
+                float rim = pow(1-facing,2);
+                base *= (.68+.37*grain)*(.53*ambient+.48*diffuse*direct);
+                base += float3(.27,.18,.095)*(.58*height+.32*rim)*environmentLight;
+                float clearance = worldfall ? smoothstep(.45,2.75,length(i.eye)) : 1;
+                alpha *= (.53+.38*height) * lerp(.085,1,clearance);
             }
             else if (_Kind > 30.5)
             {

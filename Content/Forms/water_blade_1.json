@@ -63,7 +63,7 @@
                 "projectile.edge"
             ],
             "Id": "cutting_water",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,
@@ -86,7 +86,7 @@
                 "projectile.edge"
             ],
             "Id": "rolled_lip",
-            "Surface": "water",
+            "Surface": "tidal_water",
             "Pivot": [
                 0.0,
                 0.0,

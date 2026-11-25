@@ -175,6 +175,10 @@ public sealed partial class AbilityCast
                 values[cell.X % size + cell.Y % size * size].x = height;
             }
             var appearance = MatterAppearance(node);
+            FormResource resource = Plan.Nodes[node].Resource;
+            // 旧存档中的普通岩波随当前表面绘制，既有材料和地表结果继续按原定义运行。
+            string surface = resource.Description.Id == "fracture_slab" && appearance.Surface == "stone"
+                ? "ground_pulse_stone" : appearance.Surface;
             foreach (var pair in regions)
             {
                 var key = (node, pair.Key.X, pair.Key.Y);
@@ -197,8 +201,8 @@ public sealed partial class AbilityCast
                 }
 
                 var frame = new FormLayerFrame(owner, new Vector2(x0, y0), size, pair.Value, owner.Bed, border, owner.BorderBed);
-                output.Add(new FormVisualInstance(Plan.Nodes[node].Resource, Matrix4x4.identity,
-                    surface: appearance.Surface, matterSurface: appearance.MatterSurface, matter: nodes[node].Matter,
+                output.Add(new FormVisualInstance(resource, Matrix4x4.identity,
+                    surface: surface, matterSurface: appearance.MatterSurface, matter: nodes[node].Matter,
                     dye: Plan.Nodes[node].Dye, terrain: terrain, layer: frame, followMatter: Plan.Nodes[node].FollowMatter));
 
                 /// <summary>只为外沿读相邻区域，缺少波面时保留零厚度。</summary>

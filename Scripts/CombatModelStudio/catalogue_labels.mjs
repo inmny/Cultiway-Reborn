@@ -1,6 +1,6 @@
 // 按常用流派归类，混合用途仍可分别筛选。
 const schools = [
-    ['五相', /^five_phase_/],
+    ['五相', /^(five_phase_|material_handoff$)/],
     ['金系', /^(sword_(?:qi|grave|curtain)|flying_sword|golden_needle|gold_shared_sword)/],
     ['木系', /^(wood_|hanging_|creeping_vine|spirit_vine|root_network|branch$|falling_timber)/],
     ['水系', /^(water_|tidal_wave)/],
@@ -30,7 +30,7 @@ const names = {
     fox_breath: '狐火吐息', frost_flower: '霜花葬形 · 冰瓣', guard_seal: '守护印', hanging_grip: '扣合细根',
     haste_vanes: '疾行翼片', healing_seed: '疗愈种核', horn_evilspotter: '辨邪角', horn_thunder: '雷角',
     ice_shell: '冰壳', ice_wall: '冰墙', ice_wall_clear: '结晶冰墙', icefall_impact: '冰落爆发', icefall_rain: '冰落晶雨',
-    life_tissue_join: '护生修复 · 组织', life_wood_graft: '护生修复 · 活木', lightning_charge: '蓄雷',
+    material_handoff: '余力交接 · 双楔', life_tissue_join: '护生修复 · 组织', life_wood_graft: '护生修复 · 活木', lightning_charge: '蓄雷',
     lightning_contact: '雷击接触', lightning_strike_focused: '聚束落雷', lightning_strike_impact: '落雷冲击',
     poison_mist: '毒雾', poison_pit: '凝毒坑', poison_pool: '毒潭', polarity_packet: '渡气载体',
     polarity_receiver: '两仪 · 承接端', polarity_seal: '两仪印', polarity_sender: '两仪 · 送出端',

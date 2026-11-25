@@ -33,7 +33,8 @@ public sealed partial class FormResource
         "stone_strata" or "stone_ridge" => "stone",
         "tidal_water" => "water",
         "ice_rime" or "ice_core" or "shared_clear_ice" or "shared_ice_fracture" => "ice",
-        "wood_leaf" or "wood_bark" or "wood_heartwood" => "wood",
+        "wood_leaf" or "wood_bark" or "wood_heartwood" or "hanging_bark" or "hanging_root_tips" or
+            "hanging_leaf_lit" or "hanging_leaf_inner" => "wood",
         "furnace_melt" => "molten_iron",
         "wind_open" or "wind_pressure" or "wind_shear" or "wind_fold_dark" => "wind",
         "meteor_heat" or "meteor_crown" or "meteor_crust" or "flame_body" or "flame_cast" or "fireball_white" or "fireball_copper" or "fireball_gold" or
