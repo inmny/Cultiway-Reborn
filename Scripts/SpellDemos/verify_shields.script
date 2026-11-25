@@ -36,7 +36,7 @@ try
             Check(d.Root.Form==entry.Form&&d.Root.Matter==entry.Matter&&d.Root.State=="energy"&&
                 d.Binding.Anchor==AbilityAnchor.Source&&d.Binding.Follow&&d.Binding.ContactAtDestination&&
                 !d.Root.BlocksGroundActors&&d.Root.Impact==null&&restored.Root.SourceLoss==ConstructionSourceLoss.End&&
-                d.Root.Strength==3&&Math.Abs(d.Root.ActiveFrom-appearance)<.001f&&
+                d.Root.Strength==3&&d.Root.ActiveFrom==0f&&
                 Math.Abs(d.Root.ActiveUntil-appearance-3f)<.001f&&Math.Abs(d.Lifetime-d.Root.ActiveUntil-recovery)<.001f&&
                 d.ConcurrentLimit==1&&plan.HasBarrier&&plan.ContactDamageScale==0&&
                 Math.Abs(damage.Damage-(boost?52:40))<.001f&&damage.AttackerPowerLevel==1.25f,

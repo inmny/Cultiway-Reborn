@@ -3448,3 +3448,5 @@ python3 .agents/skills/develop/scripts/dev.py exec --timeout 110 -- \
 ### 第一人称地脉传力（16.08）
 
 在加载了 Worldfall 的独立游戏中，把 11.20 的`--worldfall`换成`--firstperson`，保留`--catalog --film --archive`。分别指定`--case city`或`--case world`，沿用同一份 4.32 世界目录。镜头从实际附体到术后一直核对是原施术者，帧文件旁保留世界时间、实际作用范围、扣血和控制归还。
+
+冰墙与灵盾的成形对照使用 `dev.py exec --timeout 210 -- python3 Scripts/SpellDemos/verify_barrier_formation.py`。可用 `--case ice` 或 `--case spirit` 只复验一个术。脚本从原已学入口施放，在同一世界时刻拍原版和 Worldfall 实际画面，沿同一路径检查成形前后的撞点、容量及自然结束后的通行。

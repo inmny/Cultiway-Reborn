@@ -74,7 +74,7 @@ def main():
             shared = shared.replace('string signature=SkillContainerSignature.Build(e);',
                                     'if(!contactEnabled)e.AddComponent(new SkillSettings{AreaMultiplier=1,PowerMultiplier=1,ContactEnabled=false});string signature=SkillContainerSignature.Build(e);')
         if section in ('solid-walls', 'water-curtain'):
-            sources = ('new[]{(Asset:SkillEntities.IceWall,Form:"ice_wall",Matter:"ice",State:"solid"),'
+            sources = ('new[]{(Asset:SkillEntities.IceWall,Form:"ice_wall_clear",Matter:"ice",State:"solid"),'
                        '(Asset:SkillEntities.WoodWall,Form:"wood_wall",Matter:"wood",State:"solid")}'
                        if section == 'solid-walls' else
                        'new[]{(Asset:SkillEntities.WaterCurtain,Form:"water_curtain",Matter:"water",State:"liquid")}')

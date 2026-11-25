@@ -32,7 +32,7 @@ var catalog = new[]
     (Asset: SkillEntities.TidalWave, Form: "tidal_wave_0", Count: 1),
     (Asset: SkillEntities.SpiritVine, Form: "creeping_vine_0", Count: 1),
     (Asset: SkillEntities.EarthWall, Form: "earth_wall_strata_motion", Count: 1),
-    (Asset: SkillEntities.IceWall, Form: "ice_wall", Count: 1),
+    (Asset: SkillEntities.IceWall, Form: "ice_wall_clear", Count: 1),
     (Asset: SkillEntities.WoodWall, Form: "wood_wall", Count: 1),
     (Asset: SkillEntities.FireWall, Form: "fire_wall", Count: 1),
     (Asset: SkillEntities.WindWall, Form: "wind_wall", Count: 1),
@@ -396,12 +396,12 @@ async Task PlayShield(SkillEntityAsset asset, string form, int index)
     var live = casts.Last();
     var cast = live.Value;
     var forming = Views(cast).Single();
-    Check(forming.Resource.Description.Id == model && (appearance > 0f
-            ? ShapeCount(cast) == 0 && cast.Age < appearance && forming.Transform.lossyScale.x < .95f
-            : ShapeCount(cast) > 0),
-        "旧零号先成形，旧一号直接防御", new { model, appearance, cast.Age, shapes = ShapeCount(cast) });
+    Check(forming.Resource.Description.Id == model && ShapeCount(cast) > 0,
+        "可见护罩已按当时尺寸拦截", new { model, appearance, cast.Age, shapes = ShapeCount(cast) });
     await Stage(cast, appearance + .045f);
     var protectedView = Views(cast).Single();
+    Check(appearance <= 0f || forming.Transform.lossyScale.x < protectedView.Transform.lossyScale.x,
+        "有成形阶段的护罩从小壳展开到满尺寸", model);
     Vector3 center = protectedView.Transform.GetColumn(3);
     Check(Vector2.Distance(center, source.current_position) < .025f && ShapeCount(cast) > 0 &&
           Math.Abs(cast.RemainingForce(0) - 300f) < .001f && Math.Abs(cast.Plan.Lifetime - activeEnd - recovery) < .001f,

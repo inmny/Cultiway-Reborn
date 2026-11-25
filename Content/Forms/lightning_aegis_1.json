@@ -75,7 +75,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/lightning_aegis_1_panel_0.asset",
             "Control": "panel_0",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -95,7 +95,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/lightning_aegis_1_panel_1.asset",
             "Control": "panel_1",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -115,7 +115,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/lightning_aegis_1_panel_2.asset",
             "Control": "panel_2",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -135,7 +135,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/lightning_aegis_1_panel_3.asset",
             "Control": "panel_3",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -155,7 +155,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/lightning_aegis_1_panel_4.asset",
             "Control": "panel_4",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -175,7 +175,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/lightning_aegis_1_panel_5.asset",
             "Control": "panel_5",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -195,7 +195,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/lightning_aegis_1_panel_6.asset",
             "Control": "panel_6",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -215,7 +215,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/lightning_aegis_1_panel_7.asset",
             "Control": "panel_7",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         }

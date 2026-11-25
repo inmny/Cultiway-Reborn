@@ -60,7 +60,10 @@
     ],
     "Parts": [
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/solar_aegis_panel_0_mid.asset",
+                "Assets/Cultiway/Forms/solar_aegis_panel_0_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "sun.wheel"
@@ -75,12 +78,15 @@
             "MeshAsset": "Assets/Cultiway/Forms/solar_aegis_panel_0.asset",
             "Control": "panel_0",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/solar_aegis_panel_1_mid.asset",
+                "Assets/Cultiway/Forms/solar_aegis_panel_1_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "sun.wheel"
@@ -95,12 +101,15 @@
             "MeshAsset": "Assets/Cultiway/Forms/solar_aegis_panel_1.asset",
             "Control": "panel_1",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/solar_aegis_panel_2_mid.asset",
+                "Assets/Cultiway/Forms/solar_aegis_panel_2_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "sun.wheel"
@@ -115,12 +124,15 @@
             "MeshAsset": "Assets/Cultiway/Forms/solar_aegis_panel_2.asset",
             "Control": "panel_2",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/solar_aegis_panel_3_mid.asset",
+                "Assets/Cultiway/Forms/solar_aegis_panel_3_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "sun.wheel"
@@ -135,12 +147,15 @@
             "MeshAsset": "Assets/Cultiway/Forms/solar_aegis_panel_3.asset",
             "Control": "panel_3",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/solar_aegis_panel_4_mid.asset",
+                "Assets/Cultiway/Forms/solar_aegis_panel_4_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "sun.wheel"
@@ -155,12 +170,15 @@
             "MeshAsset": "Assets/Cultiway/Forms/solar_aegis_panel_4.asset",
             "Control": "panel_4",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/solar_aegis_panel_5_mid.asset",
+                "Assets/Cultiway/Forms/solar_aegis_panel_5_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "sun.wheel"
@@ -175,12 +193,15 @@
             "MeshAsset": "Assets/Cultiway/Forms/solar_aegis_panel_5.asset",
             "Control": "panel_5",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/solar_aegis_panel_6_mid.asset",
+                "Assets/Cultiway/Forms/solar_aegis_panel_6_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "sun.wheel"
@@ -195,12 +216,15 @@
             "MeshAsset": "Assets/Cultiway/Forms/solar_aegis_panel_6.asset",
             "Control": "panel_6",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/solar_aegis_panel_7_mid.asset",
+                "Assets/Cultiway/Forms/solar_aegis_panel_7_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "sun.wheel"
@@ -215,7 +239,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/solar_aegis_panel_7.asset",
             "Control": "panel_7",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -374,6 +398,7 @@
     "Grips": [],
     "Held": {
         "Groups": [],
+        "EquipmentIds": [],
         "Scale": 0.0
     },
     "Actions": [],
@@ -394,6 +419,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -415,6 +441,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -436,6 +463,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -457,6 +485,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -478,6 +507,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -499,6 +529,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -520,6 +551,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -541,6 +573,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -562,6 +595,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -583,6 +617,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -604,6 +639,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -625,6 +661,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -646,6 +683,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -667,6 +705,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -688,6 +727,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -709,6 +749,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -730,6 +771,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -751,6 +793,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -772,6 +815,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -793,6 +837,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -814,6 +859,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -835,6 +881,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -856,6 +903,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -877,6 +925,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -898,6 +947,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -919,6 +969,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -940,6 +991,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -961,6 +1013,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -982,6 +1035,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -1003,6 +1057,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_0",
             "BControl": "panel_0",
             "AInfluences": [],
@@ -1024,6 +1079,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1045,6 +1101,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1066,6 +1123,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1087,6 +1145,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1108,6 +1167,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1129,6 +1189,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1150,6 +1211,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1171,6 +1233,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1192,6 +1255,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1213,6 +1277,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1234,6 +1299,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1255,6 +1321,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1276,6 +1343,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1297,6 +1365,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1318,6 +1387,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1339,6 +1409,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1360,6 +1431,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1381,6 +1453,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1402,6 +1475,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1423,6 +1497,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1444,6 +1519,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1465,6 +1541,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1486,6 +1563,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1507,6 +1585,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1528,6 +1607,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1549,6 +1629,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1570,6 +1651,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1591,6 +1673,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1612,6 +1695,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1633,6 +1717,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_1",
             "BControl": "panel_1",
             "AInfluences": [],
@@ -1654,6 +1739,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1675,6 +1761,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1696,6 +1783,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1717,6 +1805,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1738,6 +1827,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1759,6 +1849,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1780,6 +1871,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1801,6 +1893,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1822,6 +1915,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1843,6 +1937,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1864,6 +1959,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1885,6 +1981,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1906,6 +2003,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1927,6 +2025,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1948,6 +2047,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1969,6 +2069,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -1990,6 +2091,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2011,6 +2113,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2032,6 +2135,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2053,6 +2157,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2074,6 +2179,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2095,6 +2201,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2116,6 +2223,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2137,6 +2245,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2158,6 +2267,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2179,6 +2289,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2200,6 +2311,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2221,6 +2333,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2242,6 +2355,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2263,6 +2377,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_2",
             "BControl": "panel_2",
             "AInfluences": [],
@@ -2284,6 +2399,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2305,6 +2421,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2326,6 +2443,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2347,6 +2465,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2368,6 +2487,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2389,6 +2509,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2410,6 +2531,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2431,6 +2553,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2452,6 +2575,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2473,6 +2597,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2494,6 +2619,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2515,6 +2641,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2536,6 +2663,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2557,6 +2685,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2578,6 +2707,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2599,6 +2729,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2620,6 +2751,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2641,6 +2773,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2662,6 +2795,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2683,6 +2817,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2704,6 +2839,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2725,6 +2861,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2746,6 +2883,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2767,6 +2905,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2788,6 +2927,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2809,6 +2949,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2830,6 +2971,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2851,6 +2993,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2872,6 +3015,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2893,6 +3037,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_3",
             "BControl": "panel_3",
             "AInfluences": [],
@@ -2914,6 +3059,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -2935,6 +3081,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -2956,6 +3103,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -2977,6 +3125,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -2998,6 +3147,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3019,6 +3169,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3040,6 +3191,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3061,6 +3213,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3082,6 +3235,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3103,6 +3257,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3124,6 +3279,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3145,6 +3301,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3166,6 +3323,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3187,6 +3345,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3208,6 +3367,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3229,6 +3389,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3250,6 +3411,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3271,6 +3433,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3292,6 +3455,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3313,6 +3477,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3334,6 +3499,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3355,6 +3521,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3376,6 +3543,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3397,6 +3565,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3418,6 +3587,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3439,6 +3609,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3460,6 +3631,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3481,6 +3653,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3502,6 +3675,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3523,6 +3697,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_4",
             "BControl": "panel_4",
             "AInfluences": [],
@@ -3544,6 +3719,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3565,6 +3741,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3586,6 +3763,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3607,6 +3785,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3628,6 +3807,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3649,6 +3829,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3670,6 +3851,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3691,6 +3873,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3712,6 +3895,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3733,6 +3917,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3754,6 +3939,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3775,6 +3961,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3796,6 +3983,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3817,6 +4005,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3838,6 +4027,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3859,6 +4049,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3880,6 +4071,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3901,6 +4093,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3922,6 +4115,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3943,6 +4137,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3964,6 +4159,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -3985,6 +4181,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -4006,6 +4203,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -4027,6 +4225,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -4048,6 +4247,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -4069,6 +4269,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -4090,6 +4291,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -4111,6 +4313,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -4132,6 +4335,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -4153,6 +4357,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_5",
             "BControl": "panel_5",
             "AInfluences": [],
@@ -4174,6 +4379,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4195,6 +4401,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4216,6 +4423,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4237,6 +4445,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4258,6 +4467,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4279,6 +4489,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4300,6 +4511,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4321,6 +4533,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4342,6 +4555,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4363,6 +4577,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4384,6 +4599,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4405,6 +4621,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4426,6 +4643,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4447,6 +4665,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4468,6 +4687,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4489,6 +4709,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4510,6 +4731,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4531,6 +4753,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4552,6 +4775,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4573,6 +4797,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4594,6 +4819,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4615,6 +4841,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4636,6 +4863,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4657,6 +4885,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4678,6 +4907,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4699,6 +4929,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4720,6 +4951,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4741,6 +4973,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4762,6 +4995,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4783,6 +5017,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_6",
             "BControl": "panel_6",
             "AInfluences": [],
@@ -4804,6 +5039,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -4825,6 +5061,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -4846,6 +5083,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -4867,6 +5105,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -4888,6 +5127,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -4909,6 +5149,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -4930,6 +5171,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -4951,6 +5193,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -4972,6 +5215,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -4993,6 +5237,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5014,6 +5259,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5035,6 +5281,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5056,6 +5303,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5077,6 +5325,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5098,6 +5347,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5119,6 +5369,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5140,6 +5391,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5161,6 +5413,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5182,6 +5435,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5203,6 +5457,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5224,6 +5479,7 @@
                 2.0309340953826906
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5245,6 +5501,7 @@
                 1.824692726135254
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5266,6 +5523,7 @@
                 1.5034642219543458
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5287,6 +5545,7 @@
                 1.0986926555633546
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5308,6 +5567,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5329,6 +5589,7 @@
                 0.20130732655525208
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5350,6 +5611,7 @@
                 -0.20346418023109437
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5371,6 +5633,7 @@
                 -0.5246926546096802
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5392,6 +5655,7 @@
                 -0.7309340834617615
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5413,6 +5677,7 @@
                 -0.8019999861717224
             ],
             "Radius": 0.23000000417232514,
+            "HeldMatter": "",
             "AControl": "panel_7",
             "BControl": "panel_7",
             "AInfluences": [],
@@ -5434,6 +5699,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5455,6 +5721,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5476,6 +5743,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5497,6 +5765,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5518,6 +5787,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5539,6 +5809,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5560,6 +5831,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5581,6 +5853,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5602,6 +5875,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5623,6 +5897,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5644,6 +5919,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5665,6 +5941,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5686,6 +5963,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5707,6 +5985,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5728,6 +6007,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5749,6 +6029,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5770,6 +6051,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5791,6 +6073,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5812,6 +6095,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5833,6 +6117,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5854,6 +6139,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5875,6 +6161,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5896,6 +6183,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5917,6 +6205,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5938,6 +6227,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5959,6 +6249,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -5980,6 +6271,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6001,6 +6293,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6022,6 +6315,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6043,6 +6337,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6064,6 +6359,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6085,6 +6381,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6106,6 +6403,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6127,6 +6425,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6148,6 +6447,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6169,6 +6469,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6190,6 +6491,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6211,6 +6513,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6232,6 +6535,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6253,6 +6557,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6274,6 +6579,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6295,6 +6601,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6316,6 +6623,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6337,6 +6645,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6358,6 +6667,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6379,6 +6689,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6400,6 +6711,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],
@@ -6421,6 +6733,7 @@
                 0.6499999761581421
             ],
             "Radius": 0.15000000596046449,
+            "HeldMatter": "",
             "AControl": "sun_wheel",
             "BControl": "sun_wheel",
             "AInfluences": [],

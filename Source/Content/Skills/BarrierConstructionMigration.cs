@@ -54,7 +54,7 @@ internal static class BarrierConstructionMigration
     /// <summary>已完整映射的原墙与护盾分别提供自身形体和实际材料。</summary>
     /// <param name="asset">原来源登记。</param>
     private static string Form(SkillEntityAsset asset) => asset == SkillEntities.EarthWall ? "earth_wall_strata_motion" :
-        asset == SkillEntities.IceWall ? "ice_wall" : asset == SkillEntities.WoodWall ? "wood_wall" :
+        asset == SkillEntities.IceWall ? "ice_wall_clear" : asset == SkillEntities.WoodWall ? "wood_wall" :
         asset == SkillEntities.FireWall ? "fire_wall" : asset == SkillEntities.WindWall ? "wind_wall" :
         asset == SkillEntities.SwordCurtain ? "sword_curtain" :
         asset == SkillEntities.WaterCurtain ? "water_curtain" :
@@ -127,7 +127,7 @@ internal static class BarrierConstructionMigration
             SlideSeconds = tuning.ContactForce != 0f ? profile.RepeatHitInterval : 0f,
             Origin = ConstructionForceOrigin.Shape
         } : null;
-        string matter = form switch { "ice_wall" => "ice", "wood_wall" => "wood", "fire_wall" => "fire",
+        string matter = form switch { "ice_wall_clear" => "ice", "wood_wall" => "wood", "fire_wall" => "fire",
             "wind_wall" or "wind_aegis" => "wind", "sword_curtain" => "iron", "flame_aegis" => "fire",
             "water_curtain" => "water", "earth_wall_strata_motion" => "earth",
             "spirit_aegis" => "spirit", "lightning_aegis" => "lightning", "solar_aegis" => "yang", _ => "physical" };
@@ -156,6 +156,18 @@ internal static class BarrierConstructionMigration
             }
         };
         if (container.Asset == SkillEntities.EarthWall) SetEarthWallMotion(definition, lifetime, scale);
+        else if (container.Asset == SkillEntities.IceWall)
+        {
+            definition.Root.AnimateWhileHeld = true;
+            definition.Root.Operations = new[]
+            {
+                FollowGround(),
+                new ConstructionOperation
+                {
+                    Kind = ConstructionOperationKind.Animate, Clip = "form", Seconds = Mathf.Min(lifetime, .48f)
+                }
+            };
+        }
         else if (container.Asset == SkillEntities.SwordCurtain) SetSwordCurtainMotion(definition, lifetime, scale);
         else if (container.Asset == SkillEntities.WoodWall) SetWoodWallMotion(definition, lifetime);
         else if (shield && !SetShieldLifecycle(definition, container)) return null;
@@ -169,7 +181,7 @@ internal static class BarrierConstructionMigration
             contactForceScale: emission.RuntimeData.ResolveEffectScale(), caster: emission.Source.a.GetExtend(), runtimeData: emission.RuntimeData);
     }
 
-    /// <summary>先保留原成形，再使用完整的原防御时长，最后只在真实结束点显示收势。</summary>
+    /// <summary>成形时显示与防御共用缩放，保留完整的满尺寸防御时长，真实结束后才显示收势。</summary>
     /// <param name="definition">原护盾展开后的构造。</param>
     /// <param name="container">本次实际使用的旧变体。</param>
     private static bool SetShieldLifecycle(AbilityDefinition definition, SkillContainer container)
@@ -185,7 +197,6 @@ internal static class BarrierConstructionMigration
         shield.Operations = appearance > 0f
             ? new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Grow, Seconds = appearance }, motion }
             : new[] { motion };
-        shield.ActiveFrom = appearance;
         definition.Lifetime = activeEnd + release;
         if (release <= 0f) return true;
         shield.DisappearAt = shield.ActiveUntil = activeEnd;

@@ -1,6 +1,6 @@
 /** 随身护盾采用中空厚壳；形体与实际接触共同运动，不复用手持兵器盾。 */
 import * as T from 'three';
-import {write, structure, motion, dissolve} from './form_export.mjs';
+import {write, structure, motion, dissolve, surfaceData} from './form_export.mjs';
 import {wallPart} from './forms_solid_walls.mjs';
 
 /** 五种原来源各自有明确主体；这里只共享封闭壳面的制作与接触规则。 */
@@ -29,6 +29,7 @@ function point(radius,theta,phi,kind) {
 /** 封闭厚壳片，包含内外表面与四侧收口，内部不被填成伤害球。 */
 function shell(kind,thetaStart,thetaEnd,phiStart,phiEnd,rows,columns) {
   const positions=[],uv=[],triangles=[];
+  const inner=(t,p)=>1.40+.08*Math.sin(Math.PI*t)*Math.sin(Math.PI*p);
   const vertex=(r,t,p)=>point(r,thetaStart+(thetaEnd-thetaStart)*t,phiStart+(phiEnd-phiStart)*p,kind);
   const quad=(points,coords)=>{
     const at=positions.length/3;
@@ -39,7 +40,7 @@ function shell(kind,thetaStart,thetaEnd,phiStart,phiEnd,rows,columns) {
     const a=i/rows,b=(i+1)/rows,c=j/columns,d=(j+1)/columns;
     // 球面纬向再经向为外法线；内表面反向。
     quad([vertex(1.90,a,c),vertex(1.90,b,c),vertex(1.90,b,d),vertex(1.90,a,d)],[[c,a],[c,b],[d,b],[d,a]]);
-    quad([vertex(1.40,a,c),vertex(1.40,a,d),vertex(1.40,b,d),vertex(1.40,b,c)],[[c,a],[d,a],[d,b],[c,b]]);
+    quad([vertex(inner(a,c),a,c),vertex(inner(a,d),a,d),vertex(inner(b,d),b,d),vertex(inner(b,c),b,c)],[[c,a],[d,a],[d,b],[c,b]]);
   }
   for(let i=0;i<rows;i++) {
     const a=i/rows,b=(i+1)/rows;
@@ -53,6 +54,10 @@ function shell(kind,thetaStart,thetaEnd,phiStart,phiEnd,rows,columns) {
   }
   const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geometry.setIndex(triangles);
+  // 封闭壳面中部较透，向上下边缘逐渐加厚。
+  const uvAttr=geometry.getAttribute('uv');
+  surfaceData(geometry,(_,i)=>.32+.18*Math.pow(Math.abs(uvAttr.getY(i)*2-1),1.7));
+  geometry.userData.smoothSeams=kind!=='facets'&&kind!=='pairs';
   return geometry;
 }
 

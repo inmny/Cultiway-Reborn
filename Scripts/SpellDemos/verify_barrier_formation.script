@@ -1,0 +1,180 @@
+// 同一正式施放暂停取景。弹丸沿直线路径走原版一步更新，真实拦截读取容量与撞点。
+ConstructedCastStarted started = default;
+AbilityCast current = null;
+var position = typeof(Projectile).GetField("_current_position_3d", F);
+var velocity = typeof(Projectile).GetField("_velocity", F);
+var step = typeof(Projectile).GetMethod("updateVelocity", F);
+var projectileAsset = AssetManager.projectiles.get("freeze_orb");
+var hitCosts = Mathf.Max(1f, projectileAsset.mass * 10f);
+var result = new List<object>();
+var scene = new List<object>();
+
+void Started(ConstructedCastStarted fact)
+{
+    if (fact.AbilityId == asset.id && fact.SourceId == source.id) started = fact;
+}
+
+void Probe(string label, Vector2 centre, Vector2 attackDirection, float width, bool expected)
+{
+    float before = current.RemainingForce(0);
+    Vector2 edge = centre + new Vector2(-attackDirection.y, attackDirection.x) * width;
+    Vector3 from = edge - attackDirection * 4.85f, until = edge + attackDirection * 5f;
+    from.z = until.z = .65f;
+    var projectile = World.world.projectiles.spawn(target, source, "freeze_orb", from, until, from.z, until.z);
+    position.SetValue(projectile, from);
+    float dt = .25f;
+    velocity.SetValue(projectile, (until - from) / dt + Vector3.forward * (SimGlobals.m.gravity * dt));
+    step.Invoke(projectile, new object[] { dt });
+    var to = (Vector3)position.GetValue(projectile);
+    float spent = before - current.RemainingForce(0);
+    bool stopped = Math.Abs(spent - hitCosts) < .001f;
+    var detail = new { stage = label, age = current.Age, expected, stopped, spent, width, charge = hitCosts,
+        from = new[] { from.x, from.y, from.z }, end = new[] { to.x, to.y, to.z } };
+    scene.Add(detail);
+    // Use the normal impact route to retire any through shot before advancing the fixture again.
+    if (!projectile.isTargetReached()) projectile.getCollided(to);
+    Check(expected ? stopped && Vector2.Distance(to, from) > .01f && Vector2.Distance(to, until) > .01f :
+            Math.Abs(spent) < .001f && Vector2.Distance(to, until) < .03f,
+        asset.id + " " + label, detail);
+}
+
+async Task CapturePhase(string prefix, string stage, Vector2 centre, float viewSize)
+{
+    var frames = Views(current);
+    var primary = frames.FirstOrDefault();
+    float age = current.Age;
+    float build = frames.Count == 0 ? 0f : primary.BuildProgress;
+    float scale = frames.Count == 0 ? 0f : primary.Transform.lossyScale.magnitude / Mathf.Sqrt(3f);
+    string file = prefix + "-" + stage;
+    var pose = new { stage, age, build, scale, contacts = Shapes(current).Count, image = file };
+    scene.Add(pose);
+    File.WriteAllText(Path.Combine(folder, "current-phase.json"), JsonConvert.SerializeObject(pose));
+    threeDimensional = true;
+    try
+    {
+        Call("ViewForTest", false);
+        Call("SetGodView", true);
+        await Game.WaitUntil(() => (bool)Read(mod, "GodShown") && (float)Read(mod, "GodAlpha") >= .999f, 240);
+        timeMode.SetValue(settings, 1);
+        SetCamera(centre, viewSize, 5.9f, .80f);
+        Set("_godTurn", .54f);
+        await Game.NextFrame();
+        await Capture(Path.Combine(folder, file + "-worldfall.png"), centre, viewSize);
+    }
+    finally
+    {
+        Call("SetGodView", false);
+        timeMode.SetValue(settings, oldTimeMode);
+        threeDimensional = false;
+        await Game.WaitUntil(() => !(bool)Read(mod, "GodShown") && !(bool)Read(mod, "IsFirstPerson") &&
+            MapBox.isRenderGameplay(), 360);
+    }
+    Vector2 projection = centre + new Vector2(0, asset == SkillEntities.IceWall ? 2.4f : 1.25f);
+    SetCamera(projection, viewSize, 5.9f, .67f);
+    typeof(WorldTilemap).GetMethod("redrawTiles", F).Invoke(World.world.tilemap, new object[] { true });
+    await Capture(Path.Combine(folder, file + "-native.png"), projection, viewSize);
+    Check(Math.Abs(current.Age - age) < .00001f, "两个画面来自同一世界时刻", new { file, age });
+}
+
+async Task At(float age)
+{
+    while (!current.Finished && current.Age < age)
+        await Advance(Mathf.Max(.013f, age - current.Age));
+}
+
+try
+{
+    foreach (var building in World.world.buildings.getSimpleList().ToArray()) building.removeBuildingFinal();
+    World.world.console.Hide();
+    MoveCamera.clearFocusUnitOnly();
+    foreach (var loading in Resources.FindObjectsOfTypeAll<LoadingScreen>()) loading.gameObject.SetActive(false);
+    Call("ViewForTest", false);
+    Call("SetGodView", false);
+    await Game.WaitUntil(() => !(bool)Read(mod, "GodShown") && !(bool)Read(mod, "IsFirstPerson") &&
+        MapBox.isRenderGameplay(), 1800);
+    await Advance(.2f);
+    source.addAggro(target);
+    target.addAggro(source);
+    ConstructedAbilityService.CastStarted += Started;
+
+    foreach (bool shield in new[] { false, true })
+    {
+        asset = shield ? SkillEntities.SpiritShield : SkillEntities.IceWall;
+        if (!chosenAssets.Contains(asset.id)) continue;
+        scene.Clear();
+        started = default;
+        var skill = Build();
+        Ready(source);
+        Place(source, 70);
+        Place(target, 64, shield ? 72 : 69);
+        foreach (var actor in new[] { source, target }) ConstructedAbilityService.NotifyActorChanged(actor);
+        owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .8f;
+        source.attack_timer = 0;
+        Check(Use(skill), asset.id + " 原已学入口受理");
+        for (int i = 0; started.CastId == 0 && i < 100; i++) await Advance(.014f);
+        Check(started.CastId != 0, asset.id + " 正式屏障已发射");
+        ControllableUnit.clear(false);
+        current = ((IEnumerable)service.GetField("casts", F).GetValue(null)).Cast<object>()
+            .Where(item => (long)Field(item, "Id") == started.CastId).Select(item => (AbilityCast)Field(item, "Cast")).Single();
+        var definition = FormResources.Load(shield ? "spirit_aegis" : "ice_wall_clear");
+        var container = skill.GetComponent<SkillContainer>();
+        var appearance = asset.GetAnimation(0).Appearance;
+        float duration = shield ? appearance.Frames.Length * appearance.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval) : .48f;
+        Vector2 centre = shield ? source.current_position : Vector2.Lerp(source.current_position, target.current_position, .6f);
+        Vector2 attackDirection = (source.current_position - target.current_position).normalized;
+        float zoom = shield ? 6.45f : 7.55f;
+        string name = shield ? "spirit" : "ice";
+
+        await At(duration * .25f);
+        await CapturePhase(name, "01-start", centre, zoom);
+        await At(duration * .44f);
+        var early = Views(current).Single();
+        Check(early.Resource == definition && early.SurfaceFor(0) == (shield ? "aegis_jade" : "shared_clear_ice"),
+            asset.id + " 使用已发布的厚面与材料", new { early.BuildProgress, current.Age, duration });
+        float fullScale = early.Transform.lossyScale.x;
+        if (shield) fullScale /= Mathf.SmoothStep(0f, 1f, current.Age / duration);
+        float edge = fullScale * (shield ? 1.37f : 2.20f);
+        float outside = fullScale * (shield ? 2.50f : 2.90f);
+        await CapturePhase(name, "02-forming", centre, zoom);
+        Probe("成形中段端外或缺口", centre, attackDirection, edge, false);
+        Probe("成形中段已经立起的中央", centre, attackDirection, 0f, true);
+
+        await At(duration + .07f);
+        await CapturePhase(name, "03-sealed", centre, zoom);
+        Probe("完全成形后同一侧边", centre, attackDirection, edge, true);
+        Probe("完全成形后实际范围外", centre, attackDirection, outside, false);
+        var dissipation = asset.GetAnimation(0).Dissipation;
+        float release = shield && dissipation != null
+            ? dissipation.Frames.Length * dissipation.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval)
+            : 0f;
+        if (release > 0f)
+        {
+            await At(current.Plan.Lifetime - release * .62f);
+            await CapturePhase(name, "04-withdraw", centre, zoom);
+            Check(Views(current).Count > 0 && Shapes(current).Count == 0, "灵盾的残光不再具有阻挡");
+            Probe("收势中的中央路线", centre, attackDirection, 0f, false);
+        }
+        await At(current.Plan.Lifetime + .07f);
+        await CapturePhase(name, "05-ended", centre, zoom);
+        Check(current.Finished && Views(current).Count == 0 && Shapes(current).Count == 0, asset.id + " 自然结束后形体与阻挡一同清理");
+        Probe("结束后同一中央路线", centre, attackDirection, 0f, false);
+        result.Add(new { asset = asset.id, started.CastId, duration, scene = scene.ToArray() });
+        File.WriteAllText(Path.Combine(folder, name + "-timeline.json"), JsonConvert.SerializeObject(scene, Formatting.Indented));
+    }
+    return new { passed = true, process = System.Diagnostics.Process.GetCurrentProcess().Id, result };
+}
+finally
+{
+    if (current != null && !current.Finished) current.Cancel();
+    File.WriteAllText(Path.Combine(folder, "last-timeline.json"), JsonConvert.SerializeObject(scene, Formatting.Indented));
+    ConstructedAbilityService.CastStarted -= Started;
+    ConstructedAbilityService.CastEnded -= Ended;
+    Call("SetGodView", false);
+    timeMode.SetValue(settings, oldTimeMode);
+    camera.transform.position = originalPosition;
+    camera.orthographicSize = originalZoom;
+    viewport.Release();
+    UnityEngine.Object.Destroy(viewport);
+    UnityEngine.Object.Destroy(pixels);
+    Config.paused = true;
+}

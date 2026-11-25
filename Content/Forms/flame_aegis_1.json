@@ -60,7 +60,10 @@
     ],
     "Parts": [
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/flame_aegis_1_panel_0_mid.asset",
+                "Assets/Cultiway/Forms/flame_aegis_1_panel_0_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "fire.body"
@@ -75,12 +78,15 @@
             "MeshAsset": "Assets/Cultiway/Forms/flame_aegis_1_panel_0.asset",
             "Control": "panel_0",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/flame_aegis_1_panel_1_mid.asset",
+                "Assets/Cultiway/Forms/flame_aegis_1_panel_1_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "fire.body"
@@ -95,7 +101,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/flame_aegis_1_panel_1.asset",
             "Control": "panel_1",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -115,7 +121,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/flame_aegis_1_panel_2.asset",
             "Control": "panel_2",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
@@ -135,12 +141,15 @@
             "MeshAsset": "Assets/Cultiway/Forms/flame_aegis_1_panel_3.asset",
             "Control": "panel_3",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         },
         {
-            "DetailMeshes": [],
+            "DetailMeshes": [
+                "Assets/Cultiway/Forms/flame_aegis_1_panel_4_mid.asset",
+                "Assets/Cultiway/Forms/flame_aegis_1_panel_4_far.asset"
+            ],
             "Roles": [
                 "barrier.face",
                 "fire.body"
@@ -155,7 +164,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/flame_aegis_1_panel_4.asset",
             "Control": "panel_4",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": false
         }

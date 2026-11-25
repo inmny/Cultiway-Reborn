@@ -1,6 +1,6 @@
 /** 独立冰晶墙和盘根木壁：每块实体与自身接触共用地表控制，保留封闭体积。 */
 import * as T from 'three';
-import {part, write, structure, skin, motion, forming, round} from './form_export.mjs';
+import {part, write, structure, skin, motion, forming, round, surfaceData} from './form_export.mjs';
 import {woodSprig} from './forms_wood_detail.mjs';
 
 /** Three.js 的朝外几何转为 Unity 正面顺序。 */
@@ -38,7 +38,7 @@ export function column(rings,sides) {
 
 /** 冰晶有宽厚基座、连续受力芯和错落尖冠，晶面与木根使用完全不同的截面。 */
 export function makeIceWall() {
-  const count=11,spacing=.44,controls=[],parts=[],contacts=[];
+  const count=11,spacing=.44,controls=[],parts=[],contacts=[],clear=[],growing=[];
   for(let i=0;i<count;i++) {
     const x=(i-(count-1)/2)*spacing,height=1.92+.26*Math.sin(i*2.1+.3),id=`crystal_${i}`;
     controls.push({Id:id,Position:[x,0,0],Rotation:[0,0,0,1]});
@@ -49,14 +49,40 @@ export function makeIceWall() {
     }));
     const body=wallPart(id,column(rings,8),'ice',[x,0,0],id);parts.push(body);
     // 接触留在晶体受力芯中；尖冠上方保留实际可通过空间。
-    contacts.push({Id:id,Part:i,A:[x+.01,0,.25],B:[x+.045*height*Math.sin(i*1.7),0,height*.66],Radius:.265,AControl:id,BControl:id});
+    const contact={Id:id,Part:i,A:[x+.01,0,.25],B:[x+.045*height*Math.sin(i*1.7),0,height*.66],Radius:.265,AControl:id,BControl:id};
+    contacts.push(contact);
+
+    // 每段晶体与它的拦截体沿同一段成形进度向上生长。
+    const start=.05+Math.abs(i-5)*.092, span=.96-start;
+    const front=.80-.18*start;
+    const steps=rings.slice(0,-1).flatMap((ring,j)=>Array.from({length:7},(_,step)=>
+      ring.map((point,side)=>point.map((v,axis)=>T.MathUtils.lerp(v,rings[j+1][side][axis],step/7)))));
+    const geometry=skin(column([...steps,rings.at(-1)],8),()=>[[i,1]]);
+    surfaceData(geometry,p=>.13+.34*(1-T.MathUtils.smoothstep(p.z,.24,height)));
+    geometry.userData.smoothSeams=false;
+    const data=[],positions=geometry.getAttribute('position');
+    for(let vertex=0;vertex<positions.count;vertex++) {
+      const z=positions.getZ(vertex), t=T.MathUtils.clamp((z-contact.A[2])/(contact.B[2]-contact.A[2]),0,1);
+      // 透明尖冠比承力部分稍晚结晶，保留同一倾斜方向。
+      const phase=T.MathUtils.lerp(t*front,1,T.MathUtils.smoothstep(z,contact.B[2],height));
+      const build=start+span*phase;
+      data.push(T.MathUtils.lerp(contact.A[0],contact.B[0],t),0,z,build);
+    }
+    geometry.setAttribute('formBuild',new T.Float32BufferAttribute(data,4));
+    clear.push(wallPart(id,geometry,'shared_clear_ice',[x,0,0]));
+    growing.push({...contact,BuildRange:[start,start+span*front+.04],BuildAlong:true});
   }
   const anchors=[{Id:'left',Part:0,Position:[-2.2,0,0],Direction:[0,0,1],Control:controls[0].Id},
     {Id:'right',Part:count-1,Position:[2.2,0,0],Direction:[0,0,1],Control:controls[count-1].Id},
     {Id:'crest',Part:5,Position:[0,0,2.1],Direction:[0,0,1],Control:controls[5].Id}];
-  write('ice_wall',parts,anchors,contacts,controls,[],true,{Forward:[0,1,0],Up:[0,0,1],HideBelowGround:true},
-    structure('surface','forms_solid_walls.mjs','makeIceWall',{count,spacing,sides:8},
-      Object.fromEntries(parts.map(p=>[p.Id,['terrain.wall','barrier.face','crystal.body']])),[]));
+  const facing={Forward:[0,1,0],Up:[0,0,1],HideBelowGround:true};
+  const layout=structure('surface','forms_solid_walls.mjs','makeIceWall',{count,spacing,sides:8},
+    Object.fromEntries(parts.map(p=>[p.Id,['terrain.wall','barrier.face','crystal.body']])),[]);
+  write('ice_wall',parts,anchors,contacts,controls,[],true,facing,layout);
+  const finish=.48;
+  const form=forming(motion('form',finish,false,controls,32,()=>({}),[{Id:'ready',At:finish}]),
+    p=>T.MathUtils.smoothstep(p,0,1));
+  write('ice_wall_clear',clear,anchors,growing,controls,[form],true,facing,layout);
 }
 
 /** 粗根从地面抬起，交错横枝扎入根干；实际接触只取会承力的根芯。 */

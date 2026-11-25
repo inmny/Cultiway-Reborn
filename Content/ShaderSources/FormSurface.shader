@@ -461,7 +461,7 @@ Shader "Cultiway/FormSurface"
                 base+=tint.rgb*pow(1-facing,2)*.18*environmentLight;
                 alpha*=.68+.25*broad;
             }
-            else if (_Kind < 14.5)
+            else if (_Kind < 14.125)
             {
                 // 护盾通过宽面明暗和侧缘光泽呈现能量厚度，不借用水波或画满细线。
                 float energy=.5+.5*sin(i.material.z*2.4+sin(i.material.x*1.7)*.6-_WorldTime*2.5);
@@ -469,6 +469,18 @@ Shader "Cultiway/FormSurface"
                 base*=.56*ambient+(.25+.15*energy)*direct;
                 base+=tint.rgb*(edge*.26+energy*.10)*environmentLight;
                 alpha*=.55+.30*edge+.15*energy;
+            }
+            else if (_Kind < 14.5)
+            {
+                // 护罩厚壳按入射角与制作厚度透光，暗部仍透出内侧人物。
+                float3 q=i.material;
+                float cloud=volumeNoise(q*2.2-float3(.03,.02,.22)*_WorldTime);
+                float depth=1-exp(-max(.04,i.surface.x)/max(.28,facing));
+                float edge=pow(1-facing,3);
+                float polish=pow(saturate(dot(n,normalize(light+eye))),30);
+                base*=lerp(1.10,.68,depth)*(.68*ambient+.38*diffuse*direct);
+                base+=tint.rgb*(edge*.30+cloud*.16)*environmentLight + polish*.16*direct;
+                alpha*=saturate(.35+.44*depth+.34*edge+.14*cloud);
             }
             else if (_Kind < 15.5)
             {
