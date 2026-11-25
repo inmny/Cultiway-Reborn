@@ -348,14 +348,19 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>绘制只读取已经确认的维持图片，不采样、不创建关系。</summary>
     /// <param name="id">实际人物。</param>
-    internal static Sprite PinnedNativeSprite(long id) => presentedSurfaces.TryGetValue(id, out var value) && (value.Binding.IsPinned || DrivesNativeBody(id) || Array.Exists(value.Pose.Parts, part => part.HasColors))
+    internal static Sprite PinnedNativeSprite(long id, bool spatialView) =>
+        presentedSurfaces.TryGetValue(id, out var value) && ShowsPinnedPicture(id, value.Binding, value.Pose, spatialView)
         ? value.Binding.PinnedSprite(NativeDisplayBody(id, value.Pose)) : null;
 
     /// <summary>原版准备完成后提交实际固定表面，不让后来的动画帧覆盖它。</summary>
     /// <param name="id">实际人物。</param><param name="data">本轮绘制资料。</param><param name="index">实际顺序。</param>
-    internal static bool PresentPinnedNative(long id, ActorRenderData data, int index) =>
-        presentedSurfaces.TryGetValue(id, out var value) && (value.Binding.IsPinned || DrivesNativeBody(id) || Array.Exists(value.Pose.Parts, part => part.HasColors)) &&
+    internal static bool PresentPinnedNative(long id, ActorRenderData data, int index, bool spatialView) =>
+        presentedSurfaces.TryGetValue(id, out var value) && ShowsPinnedPicture(id, value.Binding, value.Pose, spatialView) &&
         value.Binding.PresentPinned(NativeDisplayBody(id, value.Pose), data, index);
+
+    /// <summary>锁定被抓人物的原图；空间视角的旧模型入口只供外部场景使用。</summary>
+    private static bool ShowsPinnedPicture(long id, BodySurfaceBinding binding, BodySurfacePose pose, bool spatialView) =>
+        binding.IsPinned || spatialView && (DrivesNativeBody(id) || Array.Exists(pose.Parts, part => part.HasColors));
 
     /// <summary>正常动作分别绘制身体和借出的器官，完整固定关系继续原完整表面。</summary>
     /// <param name="id">实际身体。</param><param name="pose">完整物理表面。</param>
@@ -371,15 +376,12 @@ public sealed partial class ConstructedAbilityService
         return false;
     }
 
-    /// <summary>原版旋转图片或完整模型表面，绘制不读取运行中的关系或推进时间。</summary>
+    /// <summary>原版被抓持和离手的身体采用同一轮的实际脚下和转动。</summary>
     /// <param name="id">实际人物。</param><param name="pose">已经发布的共同表面。</param>
     internal static bool TryGetNativeBodySurface(long id, out BodySurfacePose pose)
     {
-        if (presentedSurfaces.TryGetValue(id, out var value) &&
-            (DrivesNativeBody(id) || value.Binding.IsPinned && (passiveWeaponBodies.ContainsKey(id) || value.Pose.HasDeformation || value.Pose.RigidBasis != null && value.Pose.RigidTransform.Rotation != Quaternion.identity) ||
-             Array.Exists(value.Pose.Parts, part => part.HasColors)) &&
-            value.Binding.PinnedSprite(NativeDisplayBody(id, value.Pose)) != null)
-        { pose = NativeDisplayBody(id, value.Pose); return true; }
+        if (presentedSurfaces.TryGetValue(id, out var value) && value.Binding.IsPinned)
+        { pose = value.Pose; return true; }
         pose = null;
         return false;
     }

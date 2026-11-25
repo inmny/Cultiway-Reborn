@@ -45,60 +45,38 @@ async Task VerifyRotatedCarry(Actor source, Actor target, ConstructedBodyConnect
             parts = parts.Cast<object>().Select(piece => new { id = Field(piece, "Id"), attachment = Field(piece, "Attachment"), faces = ((int[])Field(piece, "Triangles")).Length }).Where(piece => piece.attachment != null).ToArray(),
             data = Enumerable.Range(0, World.world.units.visible_units.count).Where(i => World.world.units.visible_units.array[i] == target).Select(i => new { i, body = World.world.units.render_data.has_normal_render[i], item = World.world.units.render_data.has_item[i], image = World.world.units.render_data.item_sprites[i]?.name }).ToArray()
         });
+    var pass = World.world.camera.GetComponent<FormNativeScenePass>();
+    var scene = ((IEnumerable)Field(pass, "objects")).Cast<object>().ToArray();
     foreach (DictionaryEntry drawn in pictures)
     {
-    object raster = drawn.Value;
-    var mesh = (Mesh)Field(raster, "Mesh");
-    var matrix = (Matrix4x4)Field(raster, "Matrix");
-    var originals = (Vector3[])Field(raster, "surfacePoints");
-    var move = (Matrix4x4)motion.GetType().GetProperty("Matrix", F).GetValue(motion);
-    Vector3[] actual = mesh.vertices;
-    float error = 0f;
-    for (int i = 0; i < actual.Length; i++)
-    {
-        Vector3 world = move.MultiplyPoint3x4(originals[i]), projected = matrix.MultiplyPoint3x4(actual[i]);
-        error = Mathf.Max(error, Vector2.Distance(projected, new Vector2(world.x, world.y + world.z)));
-    }
-    Check(actual.Length > 0 && error < .0001f, "原版绘制完整旋转表面而非近似平面图片", new { vertices = actual.Length, error });
-    if (worldfall != null)
-    {
+        object raster = drawn.Value;
+        var mesh = (Mesh)Field(raster, "Mesh");
+        var matrix = (Matrix4x4)Field(raster, "Matrix");
         var properties = (MaterialPropertyBlock)Field(raster, "Properties");
-        Check((bool)Field(raster, "rasterColored") && properties.GetTexture("_MainTex") == Texture2D.whiteTexture &&
-              mesh.colors32.Any(color => color.r != 255 || color.g != 255 || color.b != 255) &&
-              mesh.colors32.All(color => color.a > 0),
-            "Worldfall平面显示采用实际模型面色，不采样旧直立图片", new { colors = mesh.colors32.Distinct().Count() });
-    }
-    var pass = World.world.camera.GetComponent<FormNativeScenePass>();
-    Check(((IEnumerable)Field(pass, "objects")).Cast<object>().Any(entry => ReferenceEquals(Field(entry, "Deformation"), raster)),
-        "真实相机的当前绘制批次采用了旋转目标网格");
+        bool item = (bool)Field(raster, "SurfaceItem");
+        Check(mesh.vertexCount == 4 && properties.GetTexture("_MainTex") is Texture2D image &&
+              image.name == "Cultiway.PixelBody" && image.filterMode == FilterMode.Point,
+            "原版实际转动的人物及持物由二维像素画布绘制");
+        if (!item)
+        {
+            Vector3 foot = (Vector3)Field(pose, "Foot");
+            float relative = foot.z - (float)Field(raster, "SurfaceGround");
+            var expected = new Vector3(foot.x, foot.y + relative, relative);
+            Check(Vector3.Distance(matrix.GetColumn(3), expected) < .0001f,
+                "被抓人物的画布脚下与实际身体一致");
+        }
+        Check(scene.Any(entry => ReferenceEquals(Field(entry, "Deformation"), raster)),
+            "真实相机提交该旋转角色的像素画布");
     }
     if (worldfall != null)
     {
-        object[] published = { source.id, null, null };
-        Check((bool)service.GetMethod("TryGetBodySurface", F).Invoke(null, published), "出招者共同身体已发布");
-        object raster = poses.Values.Cast<object>().Single(value => ReferenceEquals(Field(value, "SurfacePose"), published[2]));
-        object anchors = Field(raster, "surfaceAnchors");
+        object raster = poses.Values.Cast<object>().Single(value => Field(value, "Body") is BodyPose);
         var sourceMesh = (Mesh)Field(raster, "Mesh");
         await Advance(.02f);
         for (int frame = 0; frame < 6; frame++) await Game.NextFrame();
-        published = new object[] { source.id, null, null };
-        Check((bool)service.GetMethod("TryGetBodySurface", F).Invoke(null, published), "继续出招后仍使用共同身体");
-        Check(ReferenceEquals(Field(raster, "surfaceAnchors"), anchors) &&
-              ReferenceEquals(Field(raster, "Mesh"), sourceMesh) && ReferenceEquals(Field(raster, "SurfacePose"), published[2]),
-            "连续动作复用模型网格与面内索引，不每帧重新制作几何");
-        var pointAnchors = (Array)anchors;
-        MethodInfo surfacePoint = pointAnchors.GetValue(0).GetType().GetMethod("Point", F);
-        var sourceMatrix = (Matrix4x4)Field(raster, "Matrix");
-        float sourceError = 0f;
-        Vector3[] drawnPoints = sourceMesh.vertices;
-        for (int i = 0; i < drawnPoints.Length; i++)
-        {
-            Vector3 actual = sourceMatrix.MultiplyPoint3x4(drawnPoints[i]);
-            var expected = (Vector3)surfacePoint.Invoke(pointAnchors.GetValue(i), new[] { published[2] });
-            sourceError = Mathf.Max(sourceError, Vector2.Distance(actual, new Vector2(expected.x, expected.y + expected.z)));
-        }
-        Check(sourceError < .0001f && (bool)Field(raster, "rasterColored"),
-            "出招者与目标都按实际模型尺度投影，没有巨人与小贴图混用", new { vertices = drawnPoints.Length, sourceError });
+        Check(ReferenceEquals(Field(raster, "Mesh"), sourceMesh) && sourceMesh.vertexCount == 4 &&
+              Field(raster, "Body") is BodyPose next && Mathf.Abs(next.Foot.x - source.current_position.x) < .01f,
+            "出招者继续使用同一像素画布，脚下位置跟随本轮确认姿态");
     }
     await CaptureRotatedNative(source, target);
 

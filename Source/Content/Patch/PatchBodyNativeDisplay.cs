@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Patch;
 
-/// <summary>在原版人物图片池完成更新后，将共同上身动作交给图片变形绘制。</summary>
+/// <summary>在原版图片池完成后，提交整身像素动作或同轮被控制的人物姿态。</summary>
 internal static class PatchBodyNativeDisplay
 {
     /// <summary>身体和持物图片共用一轮姿态寿命，避免持物在身体发布结束时被提前回收。</summary>
@@ -34,7 +34,6 @@ internal static class PatchBodyNativeDisplay
     {
         ActorManager manager = World.world.units;
         ActorRenderData data = manager.render_data;
-        bool rotated = ConstructedAbilityService.HasNativeBodySurfaces;
         bool spatialView = FormWorldfallRenderer.IsSpaceView;
         int count = 0;
         for (int i = 0; i < manager.visible_units.count; i++)
@@ -49,41 +48,35 @@ internal static class PatchBodyNativeDisplay
                 if (!data.has_normal_render[i]) continue;
                 SpriteRenderer renderer = pictures[index++].sprite_renderer;
                 Actor actor = manager.visible_units.array[i];
+                if (renderer.sprite == null) continue;
                 bool hasBody = ConstructedAbilityService.TryGetBodyRoot(actor.id, out BodyPose pose, out Vector3 foot);
-                if (renderer.sprite != null && hasBody)
+                if (hasBody)
                 {
                     Color actual = renderer.color; actual.a = actor.color.a; renderer.color = actual;
                     foreach (var organ in ConstructedAbilityService.GetBodyOrgans(actor.id))
                         if (!spatialView || organ.Binding.Model == null)
                             BodyOrganNativeDisplay.Publish(renderer, actor, organ.Binding, organ.Pose, foot);
                 }
-                if (rotated && ConstructedAbilityService.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
+                if (spatialView) continue;
+                if (ConstructedAbilityService.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
                 {
                     Color tint = renderer.color;
                     tint.a = actor.color.a;
                     renderer.color = tint;
                     FormNativeSpriteDeformation.SetSurface(renderer, surface,
-                        ConstructedAbilityService.NativeBodyGround(surface.Foot), false);
+                        ConstructedAbilityService.NativeBodyGround(surface.Foot), false,
+                        Mathf.Abs(actor.current_scale.y), actor.flip);
                     continue;
                 }
-                if (renderer.sprite == null || !hasBody)
-                    continue;
-                // 原版图片池只比较红绿蓝；接管身体时也同步实际透明度，避免画面仍不透明而接触已透过。
-                Color color = renderer.color;
-                if (color.a != actor.color.a)
-                {
-                    color.a = actor.color.a;
-                    renderer.color = color;
-                }
-
+                if (!hasBody) continue;
                 bool stance = ConstructedAbilityService.TryGetBodyPose(actor.id, BodyOccupancy.Stance, out _);
                 Vector2 offset = actor.move_jump_offset + actor.shake_offset;
                 var root = new Vector3(foot.x + offset.x, foot.y + foot.z + offset.y, foot.z);
                 float scale = pose.Height * Mathf.Max(.03f, actor.actor_scale) / SpatialActorPose.Height(actor);
-                FormNativeSpriteDeformation.SetPose(renderer,
+                FormNativeSpriteDeformation.SetAction(renderer,
                     stance ? pose.Torso : Vector3.zero,
                     pose.Height * .62f, root, scale,
-                    pose.LeftLeg.HasValue || pose.Head.HasValue || pose.Organ.HasValue ? pose : null);
+                    pose, ConstructedAbilityService.NativeBodyAccent(actor.id));
             }
         }
 
@@ -94,7 +87,7 @@ internal static class PatchBodyNativeDisplay
     [HarmonyPostfix, HarmonyPatch(typeof(QuantumSpriteLibrary), "drawUnitItems")]
     private static void Items(QuantumSpriteAsset __0)
     {
-        if (!ConstructedAbilityService.HasNativeBodySurfaces) return;
+        if (FormWorldfallRenderer.IsSpaceView || !ConstructedAbilityService.HasNativeBodySurfaces) return;
         ActorManager manager = World.world.units;
         ActorRenderData data = manager.render_data;
         int count = 0;
@@ -106,10 +99,11 @@ internal static class PatchBodyNativeDisplay
         {
             if (!data.has_item[i]) continue;
             SpriteRenderer renderer = pictures[index++].sprite_renderer;
-            if (ConstructedAbilityService.TryGetNativeBodySurface(manager.visible_units.array[i].id,
-                    out BodySurfacePose surface))
+            if (renderer.sprite != null && ConstructedAbilityService.TryGetNativeBodySurface(
+                    manager.visible_units.array[i].id, out BodySurfacePose surface))
                 FormNativeSpriteDeformation.SetSurface(renderer, surface,
-                    ConstructedAbilityService.NativeBodyGround(surface.Foot), true);
+                    ConstructedAbilityService.NativeBodyGround(surface.Foot), true,
+                    Mathf.Abs(data.item_scale[i].y), false);
         }
     }
 }

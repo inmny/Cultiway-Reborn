@@ -131,7 +131,10 @@ try
     var states = (IDictionary)typeof(FormNativeSpriteDeformation).GetField("poses", F).GetValue(null);
     object pose = states[renderer];
     var mesh = (Mesh)pose.GetType().GetField("Mesh", F).GetValue(pose);
-    Check(mesh.vertexCount == 30 && mesh.triangles.Length == 96, "复用三十个图片点及原贴图坐标，未复制贴图或生成序列帧");
+    var props = (MaterialPropertyBlock)pose.GetType().GetField("Properties", F).GetValue(pose);
+    Check(mesh.vertexCount == 4 && mesh.triangles.Length == 6 &&
+          props.GetTexture("_MainTex") is Texture2D art && art.name == "Cultiway.PixelBody" && art.filterMode == FilterMode.Point,
+        "原版使用一张点采样像素画布和一个二维矩形");
     renderer.flipX = true;
     Draw("flip");
     Check(Sample(new Vector2(.35f, .85f)).b > .7f, "人物左右翻转后上身仍沿正确世界方向偏移");

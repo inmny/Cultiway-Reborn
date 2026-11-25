@@ -2596,6 +2596,8 @@ python3 Scripts/SpellDemos/demo_all.py --construction Doc/技能系统全面重�
 
 `--case archive` 修改压摔撞伤倍率并保存副本。新进程用 `--case cold --archive <新输出目录>` 读回并施展改造版，核对实际碰撞的倍率。录制两招时，给 `--case throw` 或 `--case press` 附加 `--view native` 或 `--view worldfall`。
 
+仅复验普通抓投时可省略 `--archive`，直接用现有对练场。原版录像额外检查抓住时双方都提交了像素画布、结束后都恢复了原图。
+
 `--case archive-view --archive <新输出目录>` 可重新打开已保存的副本并截取中英文窗口。每次复验的记录、截图或录像路径由脚本返回。9.48 的验收文件汇总于 `~/.local/state/cultiway-dev/evidence/grappling-948/delivery.json`。
 
 ### 非人身体战技（9.49）

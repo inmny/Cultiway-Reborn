@@ -917,31 +917,15 @@ foreach (var sample in (targetParts ? targetSamples : sourceSamples).Where(s =>
         Type projection = typeof(FormNativeRenderSystem).Assembly.GetType("Cultiway.Core.Visuals.Forms.FormNativeSpriteDeformation");
         var raster = ((IDictionary)projection.GetField("poses", F).GetValue(null)).Values.Cast<object>()
             .Single(value => ReferenceEquals(Field(value, "SurfacePose"), pose) && !(bool)Field(value, "SurfaceItem"));
-        var anchors = (Array)Field(raster, "surfaceAnchors");
         var mesh = (Mesh)Field(raster, "Mesh");
-        Color32[] colors = mesh.colors32;
-        var parts = (Array)Field(pose, "Parts");
+        var properties = (MaterialPropertyBlock)Field(raster, "Properties");
         var transform = (Matrix4x4)Field(raster, "Matrix");
-        Vector3[] drawn = mesh.vertices;
-        float error = 0f;
-        bool sameColors = true;
-        for (int i = 0; i < anchors.Length; i++)
-        {
-            object anchor = anchors.GetValue(i), piece = parts.GetValue((int)Field(anchor, "Part"));
-            int face = (int)Field(anchor, "Triangle");
-            var vertices = (Color32[])Field(piece, "VertexColors");
-            var weights = (Vector3)Field(anchor, "Weights");
-            int[] indices = (int[])Field(piece, "Triangles");
-            Color32 expected = vertices == null ? ((Color32[])Field(piece, "FaceColors"))[face / 3] :
-                (Color32)((Color)vertices[indices[face]] * weights.x + (Color)vertices[indices[face + 1]] * weights.y +
-                          (Color)vertices[indices[face + 2]] * weights.z);
-            sameColors &= colors[i].Equals(expected);
-            var point = (Vector3)anchor.GetType().GetMethod("Point", F).Invoke(anchor, new[] { pose });
-            Vector3 actual = transform.MultiplyPoint3x4(drawn[i]);
-            error = Mathf.Max(error, Vector2.Distance(actual, new Vector2(point.x, point.y + point.z)));
-        }
-        Check(sameColors && error < .0001f && anchors.Length > 0,
-            label + "平面实际网格与模型表面及逐顶点配色一致", new { vertices = anchors.Length, error });
+        Vector3 foot = (Vector3)Field(pose, "Foot");
+        float height = foot.z - (float)Field(raster, "SurfaceGround");
+        float error = Vector3.Distance(transform.GetColumn(3), new Vector3(foot.x, foot.y + height, height));
+        Check(mesh.vertexCount == 4 && properties.GetTexture("_MainTex") is Texture2D picture &&
+              picture.name == "Cultiway.PixelBody" && picture.filterMode == FilterMode.Point && error < .0001f,
+            label + "原版实际画布采用像素贴图并对齐当前脚下", new { error });
     }
     if (targetMotion == "moving")
     {

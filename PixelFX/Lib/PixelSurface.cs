@@ -80,6 +80,10 @@ public sealed class PixelSurface
         if ((uint)x < Width && (uint)y < Height) pixels[y * Width + x] = color;
     }
 
+    /// <summary>读回画布内一格，可直接上传当前画面而无需复制画布。</summary>
+    /// <param name="x">左起像素位置。</param><param name="y">下起像素位置。</param>
+    public Rgba32 Get(int x, int y) => pixels[y * Width + x];
+
     /// <summary>整块使用一种颜色。</summary>
     public void Fill(PixelRect bounds, Rgba32 color)
     {

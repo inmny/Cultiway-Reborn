@@ -4,6 +4,7 @@ using Cultiway.Content.WeaponControl;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
+using PixelFx.Cultiway;
 
 namespace Cultiway.Content.Skills;
 
@@ -80,6 +81,16 @@ public sealed partial class ConstructedAbilityService
     /// <param name="foot">共同姿态的承托位置。</param>
     internal static float NativeBodyGround(UnityEngine.Vector3 foot) =>
         presentation.Terrain?.Sample(foot.x, foot.y) ?? 0f;
+
+    /// <summary>像素身体从已发布的出手时点取样全身动作幅度。</summary>
+    /// <param name="actor">真实人物编号。</param>
+    internal static UnityEngine.Vector2 NativeBodyAccent(long actor)
+    {
+        if (!presentation.Bodies.TryGetValue(actor, out PresentedBody body)) return default;
+        var style = MartialBodyArt.Strike(body.Pose.WorldAge, body.Action.ReleaseAt,
+            body.Action.ActiveUntil, body.Action.Duration);
+        return new UnityEngine.Vector2(style.X, style.Y);
+    }
 
     /// <summary>一次读取同一轮的姿态与接管部位，避免遮蔽部位与显示手臂来自不同轮次。</summary>
     /// <param name="actor">真实身体编号。</param>
@@ -213,6 +224,9 @@ public sealed partial class ConstructedAbilityService
         /// <summary>全身动作的姿态；只有局部动作时采用首个动作供既有观察入口读取。</summary>
         internal readonly BodyPose Pose;
 
+        /// <summary>主身体姿态对应的实际招式时段。</summary>
+        internal readonly CompiledBodyAction Action;
+
         /// <summary>右侧实际显示姿态。</summary>
         internal readonly BodyPose Right;
 
@@ -244,7 +258,9 @@ public sealed partial class ConstructedAbilityService
             BodyOrganBinding organ)
         {
             bool left = action.Part.Left;
-            Pose = previous.Pose.Height == 0f || action.ControlsStance || action.Part.IsHead ? pose : previous.Pose;
+            bool leads = previous.Action == null || action.ControlsStance || action.Part.IsHead;
+            Pose = leads ? pose : previous.Pose;
+            Action = leads ? action : previous.Action;
             Right = !action.Part.IsArm || left ? previous.Right : pose;
             Left = pose.SupportingGrip.HasValue ? pose.SupportArm() : action.Part.IsArm && left ? pose : previous.Left;
             Head = action.Part.IsHead ? pose : previous.Head;

@@ -1,172 +1,87 @@
-using System;
-using System.Collections.Generic;
 using Cultiway.Core.Skills;
+using PixelFx.Cultiway;
+using PixelPoint = System.Numerics.Vector2;
 using UnityEngine;
 
 namespace Cultiway.Core.Visuals.Forms;
 
-/// <summary>被抓持身体沿真实像素表面绘制，三维旋转也不退回近似平面摆放。</summary>
 public static partial class FormNativeSpriteDeformation
 {
-    /// <summary>原版图片池完成后，只发布已经确认的整身表面。</summary>
-    /// <param name="renderer">实际身体或持物图片。</param><param name="surface">共同表面。</param>
-    /// <param name="ground">原版平面需要减去的同轮地表高度。</param>
-    /// <param name="item">是否只绘制实际持物。</param>
-    internal static void SetSurface(SpriteRenderer renderer, BodySurfacePose surface, float ground, bool item)
-    {
-        if (!poses.TryGetValue(renderer, out Pose pose)) poses.Add(renderer, pose = new Pose());
-        pose.Active = true;
-        pose.SurfacePose = surface;
-        pose.SurfaceItem = item;
-        pose.SurfaceGround = ground;
-    }
-
-    /// <summary>图片姿态复用原纹理，只在抓住的新表面换版时建立可见几何。</summary>
     internal sealed partial class Pose
     {
-        /// <summary>这一帧已经确认的实际表面。</summary>
+        /// <summary>只取已经确认的落脚、抓点及转动，立体表面的颜色和几何不进入像素画布。</summary>
         internal BodySurfacePose SurfacePose;
-
-        /// <summary>当前图片是否属于持物。</summary>
+        /// <summary>这一张是人物手里的物品。</summary>
         internal bool SurfaceItem;
-
-        /// <summary>同轮身体承托的地表高度，原版投影只呈现离地部分。</summary>
+        /// <summary>同一帧的地表高度。</summary>
         internal float SurfaceGround;
+        /// <summary>原版人物的站立方向。</summary>
+        internal bool SurfaceFlip;
 
-        /// <summary>本次固定表面的原姿态，几何裁切与纹理坐标只制作一次。</summary>
-        private BodySurfacePose rasterBasis;
-
-        /// <summary>已经裁切的原世界顶点，资源和已有姿态不变。</summary>
-        private Vector3[] surfacePoints, projectedPoints;
-
-        /// <summary>会继续动作的模型沿原三角面更新位置，不每帧重新制作网格和配色。</summary>
-        private BodySurfaceAnchor[] surfaceAnchors;
-
-        /// <summary>缓存对应身体或持物图片。</summary>
-        private bool rasterItem;
-
-        /// <summary>模型面色直接绘制，贴图身体继续采样原图片。</summary>
-        private bool rasterColored;
-
-        /// <summary>返回普通动作时，让原图片变形重新准备自己的网格。</summary>
-        internal void ResetSurface()
+        /// <summary>取到当前抓点和脚下之间的二维方向，再用实际转动表现翻摔。</summary>
+        private void SurfaceFrame(SpriteRenderer renderer, Sprite sprite, ref Vector3 root, ref float unit,
+            out Vector2 axis, out Vector2 originalAxis, out float stretch, out Vector2 style)
         {
-            SurfacePose = null;
-            rasterBasis = null;
-            source = null;
-        }
-
-        /// <summary>先复用可见几何，再作同一刚性运动和原版投影，最后提交共享深度材质。</summary>
-        /// <param name="renderer">原版当前实际图片。</param>
-        private void PrepareSurface(SpriteRenderer renderer)
-        {
-            BodySurfacePose basis = SurfacePose.RigidBasis ?? SurfacePose;
-            bool updateModel = rasterColored && rasterBasis?.Parts == basis.Parts && SurfacePose.RigidBasis == null;
-            if ((!updateModel && rasterBasis != basis) || source != renderer.sprite || rasterItem != SurfaceItem)
-                RebuildSurface(basis, renderer.sprite);
-            else if (updateModel)
-                for (int i = 0; i < surfacePoints.Length; i++) surfacePoints[i] = surfaceAnchors[i].Point(basis);
-            Vector3 foot = SurfacePose.Foot;
-            float height = foot.z - SurfaceGround;
-            var root = new Vector3(foot.x, foot.y + height, height);
-            Matrix = Matrix4x4.Translate(root);
-            Matrix4x4 motion = SurfacePose.RigidBasis == null ? Matrix4x4.identity : SurfacePose.RigidTransform.Matrix;
-            HasVertexGround = true;
-            MinimumDepth = float.PositiveInfinity;
-            MaximumDepth = float.NegativeInfinity;
-            for (int i = 0; i < surfacePoints.Length; i++)
+            axis = originalAxis = Vector2.up;
+            stretch = 1f;
+            style = Vector2.zero;
+            if (SurfaceItem)
             {
-                Vector3 point = motion.MultiplyPoint3x4(surfacePoints[i]);
-                projectedPoints[i] = new Vector3(point.x - root.x, point.y + point.z - foot.y - foot.z, point.y - foot.y);
-                float depth = point.y - (point.z - SurfaceGround);
-                MinimumDepth = Mathf.Min(MinimumDepth, depth);
-                MaximumDepth = Mathf.Max(MaximumDepth, depth);
-            }
-            Mesh.vertices = projectedPoints;
-            Mesh.RecalculateBounds();
-            Bounds = new Bounds(Mesh.bounds.center + root, Mesh.bounds.size);
-            Properties.Clear();
-            renderer.GetPropertyBlock(Properties);
-            Properties.SetFloat("_NativeVertexGround", 1f);
-            Properties.SetTexture("_MainTex", rasterColored ? Texture2D.whiteTexture : source.texture);
-            Properties.SetColor("_RendererColor", renderer.color);
-            Properties.SetVector("_Flip", Vector4.one);
-            Texture2D alpha = rasterColored ? null : source.associatedAlphaSplitTexture;
-            Properties.SetFloat("_EnableExternalAlpha", alpha == null ? 0 : 1);
-            if (alpha != null) Properties.SetTexture("_AlphaTex", alpha);
-        }
-
-        /// <summary>保留真实可见三角面和原图坐标，裁切片段不换用变形后的纹理位置。</summary>
-        /// <param name="basis">建立时的完整表面。</param><param name="sprite">原版实际合成图或持物图。</param>
-        private void RebuildSurface(BodySurfacePose basis, Sprite sprite)
-        {
-            rasterBasis = basis;
-            rasterItem = SurfaceItem;
-            rasterColored = Array.Exists(basis.Parts, part => part.HasColors) &&
-                            !Array.Exists(basis.Parts, part => part.ImageCoordinates != null);
-            source = sprite;
-            var points = new List<Vector3>();
-            var coordinates = new List<Vector2>();
-            var indices = new List<int>();
-            var colors = new List<Color32>();
-            var anchors = new List<BodySurfaceAnchor>();
-            Vector2[] spritePoints = sprite.vertices, spriteUv = sprite.uv;
-            int third = 2;
-            while (third < spritePoints.Length && Mathf.Abs(Cross(spritePoints[1] - spritePoints[0],
-                       spritePoints[third] - spritePoints[0])) < 1e-12f) third++;
-            Vector2 x = spritePoints[1] - spritePoints[0], y = spritePoints[third] - spritePoints[0];
-            float area = Cross(x, y);
-            for (int part = 0; part < basis.Parts.Length; part++)
-            {
-                BodySurfacePart piece = basis.Parts[part];
-                if ((piece.Attachment == "item") != SurfaceItem || rasterColored && !piece.HasColors) continue;
-                // 自主出招的替换手臂仍由现有形体绘制器提交，完整模型不再重复绘制。
-                int transform = piece.TransformIndex < 0 ? part : piece.TransformIndex;
-                Matrix4x4 matrix = basis.Matrices[transform];
-                Vector3[] actual = basis.Vertices(part);
-                for (int face = 0; face < piece.Triangles.Length; face += 3)
+                for (int i = 0; i < SurfacePose.Parts.Length; i++)
                 {
-                    int a = piece.Triangles[face], b = piece.Triangles[face + 1], c = piece.Triangles[face + 2];
-                    foreach (Vector3[] polygon in basis.Fragments(part, face))
-                    {
-                        int start = points.Count;
-                        foreach (Vector3 point in polygon)
-                        {
-                            var anchor = new BodySurfaceAnchor(part, face, point, matrix.MultiplyPoint3x4(actual[a]),
-                                matrix.MultiplyPoint3x4(actual[b]), matrix.MultiplyPoint3x4(actual[c]));
-                            Vector3 local = piece.Vertices[a] * anchor.Weights.x + piece.Vertices[b] * anchor.Weights.y +
-                                            piece.Vertices[c] * anchor.Weights.z;
-                            Vector2 uvPoint = (piece.ImageCoordinates == null ? new Vector2(local.x, local.y + local.z) :
-                                piece.ImageCoordinates[a] * anchor.Weights.x + piece.ImageCoordinates[b] * anchor.Weights.y +
-                                piece.ImageCoordinates[c] * anchor.Weights.z) - spritePoints[0];
-                            float u = Cross(uvPoint, y) / area, v = Cross(x, uvPoint) / area;
-                            coordinates.Add(spriteUv[0] + u * (spriteUv[1] - spriteUv[0]) +
-                                            v * (spriteUv[third] - spriteUv[0]));
-                            points.Add(point);
-                            anchors.Add(anchor);
-                            colors.Add(!rasterColored ? (Color32)Color.white : piece.VertexColors == null
-                                ? piece.FaceColors[face / 3]
-                                : (Color32)((Color)piece.VertexColors[a] * anchor.Weights.x +
-                                            (Color)piece.VertexColors[b] * anchor.Weights.y +
-                                            (Color)piece.VertexColors[c] * anchor.Weights.z));
-                        }
-                        for (int i = 1; i + 1 < polygon.Length; i++)
-                        { indices.Add(start); indices.Add(start + i); indices.Add(start + i + 1); }
-                    }
+                    BodySurfacePart part = SurfacePose.Parts[i];
+                    if (part.Attachment != "item") continue;
+                    Matrix4x4 placement = SurfacePose.Matrices[part.TransformIndex < 0 ? i : part.TransformIndex];
+                    Vector3 origin = placement.GetColumn(3);
+                    root = ProjectRoot(origin, SurfaceGround);
+                    Vector2 up = Project(placement.MultiplyVector(Vector3.forward));
+                    if (up.sqrMagnitude > 1e-8f) axis = up.normalized;
+                    // 装备投影直接使用当前握持比例，图片像素仍是实际物品自己的图。
+                    float size = placement.MultiplyVector(Vector3.right).magnitude;
+                    if (size > .001f && part.ImageCoordinates != null) unit = size / sprite.pixelsPerUnit;
+                    return;
                 }
+                root = renderer.transform.position;
+                return;
             }
-            surfacePoints = points.ToArray();
-            surfaceAnchors = anchors.ToArray();
-            projectedPoints = new Vector3[surfacePoints.Length];
-            Mesh.Clear();
-            Mesh.vertices = projectedPoints;
-            Mesh.SetUVs(0, coordinates);
-            Mesh.SetTriangles(indices, 0);
-            Mesh.SetColors(colors);
+
+            root = ProjectRoot(SurfacePose.Foot, SurfaceGround);
+            BodySurfaceTransform motion = SurfacePose.RigidTransform;
+            Quaternion turn = motion.Rotation;
+            if (turn.x == 0f && turn.y == 0f && turn.z == 0f && turn.w == 0f) return;
+            Vector3 oldFoot = SurfacePose.RigidBasis?.Foot ?? motion.Matrix.inverse.MultiplyPoint3x4(SurfacePose.Foot);
+            Vector2 from = Project(motion.Pivot - oldFoot);
+            Vector2 to = Project(motion.Point - SurfacePose.Foot);
+            Vector2 tilted = Project(turn * Vector3.forward);
+            if (from.sqrMagnitude > 1e-6f && to.sqrMagnitude > 1e-6f)
+            {
+                originalAxis = from.normalized;
+                axis = to.normalized;
+                stretch = Mathf.Max(.18f, to.magnitude / from.magnitude);
+            }
+            else if (tilted.sqrMagnitude > 1e-6f) axis = tilted.normalized;
+
+            // 画中沿抓点轴保持真实距离，轴两侧的轮廓可以随翻摔舒展。
+            PixelPoint curl = MartialBodyArt.Tumble(Mathf.Clamp01(Quaternion.Angle(Quaternion.identity, turn) / 95f));
+            style = new Vector2(curl.X, curl.Y);
         }
 
-        /// <summary>图集中任意三个实际顶点确定原图坐标，允许旋转或紧密打包。</summary>
-        /// <param name="a">第一平面向量。</param><param name="b">第二平面向量。</param>
-        private static float Cross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
+        /// <summary>在二维画布中围绕抓点轴翻转，脚底和实际抓点附近保持贴合。</summary>
+        private Vector2 SurfacePoint(Vector2 point, Vector2 axis, Vector2 originalAxis, float stretch,
+            Vector2 style, float height)
+        {
+            if (SurfaceFlip) point.x = -point.x;
+            Vector2 originalSide = new(originalAxis.y, -originalAxis.x);
+            Vector2 side = new(axis.y, -axis.x);
+            float along = Vector2.Dot(point, originalAxis);
+            float across = Vector2.Dot(point, originalSide);
+            float tuck = Mathf.Sin(Mathf.PI * height);
+            return axis * (along * stretch + across * style.x * tuck) +
+                   side * (across * (1f + style.y * tuck));
+        }
+
+        /// <summary>原版脚下平面加上实际离地高度。</summary>
+        private static Vector3 ProjectRoot(Vector3 point, float ground) =>
+            new(point.x, point.y + point.z - ground, point.z - ground);
     }
 }

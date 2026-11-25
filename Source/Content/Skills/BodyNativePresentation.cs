@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cultiway.Content.Combat;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
@@ -8,7 +9,7 @@ namespace Cultiway.Content.Skills;
 /// <summary>原版的被抓持目标按共同表面固定图片和位置，不继续显示下一帧的翅膀。</summary>
 internal abstract partial class BodySurfaceBinding
 {
-    /// <summary>模型投影借用原图片池入口，实际绘制采用模型面色。</summary>
+    /// <summary>模型身体被抓时使用已固定的原版人物图。</summary>
     private Sprite nativeModelPicture;
 
     /// <summary>图片池只在模型布局换版时更新入口，不随自然动画切帧。</summary>
@@ -33,13 +34,15 @@ internal abstract partial class BodySurfaceBinding
         data.rotations[index] = Vector3.zero;
         data.flip_x_states[index] = false;
         data.main_sprite_colored[index] = nativeModelPicture;
-        data.has_item[index] = Array.Exists(pose.Parts, part => part.Attachment == "item" && part.Triangles.Length > 0);
-        if (data.has_item[index])
+        Sprite item = Actor.getWeapon()?.getAsset() is EquipmentAsset asset &&
+                      Array.Exists(pose.Parts, part => part.Attachment == "item" && part.Triangles.Length > 0)
+            ? EquippedWeaponVisualService.ResolveSprite(Actor, asset) : null;
+        data.has_item[index] = item != null;
+        if (item != null)
         {
-            // 这里只借用图片池的绘制入口，持物的形状和颜色均来自同一实际模型。
             data.item_pos[index] = root;
-            data.item_scale[index] = Vector3.one;
-            data.item_sprites[index] = nativeModelPicture;
+            data.item_scale[index] = Actor.current_scale;
+            data.item_sprites[index] = item;
         }
         return true;
     }

@@ -67,6 +67,9 @@ public sealed class BodyJointPose
 {
     /// <summary>真实关节和承重点。</summary>
     public readonly Vector3 Pivot, Center, Point;
+
+    /// <summary>共同支撑下、关节局部转动前的实际接触中心，供二维身体绘制。</summary>
+    internal readonly Vector3 RestPoint;
     /// <summary>同轮实际关节方向。</summary>
     public readonly Quaternion Rotation;
     /// <summary>实际身体、真实作用面和当前承托。</summary>
@@ -107,6 +110,9 @@ public sealed class BodyJointPose
         Center = frame.Skeleton.Center(Surface);
         Contact = new BodySurfacePose(frame.Contact.Parts, Surface.Matrices, Surface.Foot, Surface.Height, Surface.Heading);
         // 抓点坐标系沿原足面固定位置转动，不能随旋转后的包围盒中心漂移。
-        Point = (Surface.Matrices[matrix] * frame.Body.Matrices[matrix].inverse).MultiplyPoint3x4(frame.Contact.Bounds().center);
+        Vector3 contact = frame.Contact.Bounds().center;
+        Matrix4x4 inverse = frame.Body.Matrices[matrix].inverse;
+        RestPoint = (body.Matrices[matrix] * inverse).MultiplyPoint3x4(contact);
+        Point = (Surface.Matrices[matrix] * inverse).MultiplyPoint3x4(contact);
     }
 }

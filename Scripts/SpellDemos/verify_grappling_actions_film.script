@@ -1,6 +1,36 @@
+    // 留下原版抓住时双方都进入像素画面，以及收势后交回人物图的证据。
+    Action confirmPixelBodies = null;
+    if (view == "native")
+    {
+        var capture = captureFrame;
+        bool bothPixelBodies = false;
+        int activeCards = 0;
+        captureFrame = async ability =>
+        {
+            await capture(ability);
+            var pass = camera.GetComponent<FormNativeScenePass>();
+            activeCards = 0;
+            if (pass == null) return;
+            var drawn = ((IEnumerable)Field(pass, "objects")).Cast<object>()
+                .Select(row => Field(row, "Deformation")).Where(pose => pose != null).ToArray();
+            var bodies = drawn.Where(pose => !(bool)Field(pose, "SurfaceItem") &&
+                ((Mesh)Field(pose, "Mesh")).vertexCount == 4 &&
+                ((MaterialPropertyBlock)Field(pose, "Properties")).GetTexture("_MainTex")?.name == "Cultiway.PixelBody")
+                .ToArray();
+            activeCards = bodies.Length;
+            bothPixelBodies |= activeCards == 2 && bodies.Count(pose => Field(pose, "SurfacePose") != null) == 1;
+        };
+        confirmPixelBodies = () =>
+        {
+            Check(bothPixelBodies, "原版抓持中双方实际画出像素身体");
+            Check(activeCards == 0, "双方都结束后恢复原版人物图片");
+        };
+    }
+
     // 只有正式抓投通过碰撞和归还检查后，才登记这段常速录像。
     Action<string, int, float> saveFilm = (ability, count, cost) =>
     {
+        confirmPixelBodies?.Invoke();
         string name = selection == "press" ? "沉身压摔 · 握持触地" : "揽身翻投 · 离手后落地";
         recordings.Add(new { view, ability, name, rate = 1, first = 0, last = rows.Count - 1,
             contacts = count, duration = World.world.getCurWorldTime() - firstFrameAt.Value, paid = cost });

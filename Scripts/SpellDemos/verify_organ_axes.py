@@ -7,20 +7,26 @@ from common import PROJECT, write_json
 
 
 def main():
-    """只验证本次自动部位和共存，沿现有独立安装，不创建身体或装备矩阵。"""
-    install = PROJECT / 'artifacts/skill_rebuild/performance-baseline/cultiway'
-    os.environ['CULTIWAY_BASELINE_ROOT'] = str(install)
-    os.environ['CULTIWAY_BASELINE_GAME'] = str(install / 'game/worldbox')
+    """复用实际尾部和对练场，检查像素投影与接触。"""
+    isolated = bool(os.environ.get('CULTIWAY_DEV_ACTIVE'))
+    if not isolated:
+        install = PROJECT / 'artifacts/skill_rebuild/performance-baseline/cultiway'
+        os.environ['CULTIWAY_BASELINE_ROOT'] = str(install)
+        os.environ['CULTIWAY_BASELINE_GAME'] = str(install / 'game/worldbox')
     import baseline_scenarios as baseline
-    folder = PROJECT / 'artifacts/skill_rebuild/organ-axes'
+    output = Path(os.environ['CULTIWAY_DEV_OUTPUT']) if isolated else PROJECT / 'artifacts/skill_rebuild'
+    folder = output / 'organ-axes'
     folder.mkdir(parents=True, exist_ok=True)
-    baseline.connect(True, validate_runtime=False)
-    started = json.loads((baseline.ROOT / 'process.json').read_text())['started']
-    if any(p.stat().st_mtime > started for p in (PROJECT / 'Source').rglob('*.cs')):
-        raise RuntimeError('代码晚于本游戏，请先退出这一独立进程')
+    baseline.connect(not isolated, validate_runtime=False)
+    if not isolated:
+        started = json.loads((baseline.ROOT / 'process.json').read_text())['started']
+        if any(p.stat().st_mtime > started for p in (PROJECT / 'Source').rglob('*.cs')):
+            raise RuntimeError('代码晚于本游戏，请先退出这一独立进程')
     helpers = Path(__file__).with_name('verify_body_organs.script').read_text().split('var editor =', 1)[0]
-    helpers = helpers.replace('artifacts/skill_rebuild/body-organs', str(folder.relative_to(PROJECT)))
-    helpers = helpers.replace('if (contact.AbilityId.StartsWith("test.body-footwork.")) contacts.Add(contact);', 'contacts.Add(contact);')
+    helpers = helpers.replace('Path.Combine(root, "artifacts/skill_rebuild/body-organs")', json.dumps(str(folder)))
+    helpers = helpers.replace('Path.Combine(root, "Scripts/WorldSaveTests/Fixtures/world-format-1")',
+                              json.dumps(str(PROJECT / 'Scripts/WorldSaveTests/Fixtures/world-format-1')))
+    helpers = helpers.replace('if (contact.AbilityId.StartsWith("test.body-organs.")) contacts.Add(contact);', 'contacts.Add(contact);')
     helpers = helpers.replace('if (fact.AbilityId.StartsWith("test.body-footwork."))\n        endings.Add', 'endings.Add')
     script = folder / 'input.script'
     fragment = Path(__file__).with_suffix('.script').read_text()

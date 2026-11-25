@@ -65,13 +65,33 @@ try
     Check(JToken.DeepEquals(empty, conversion.Apply((JObject)empty.DeepClone())), "没有身体的旧来源和空资源快照正常转换，不影响其他创法资料");
 
     Place(target, point.x, point.y); Ready(source); Config.paused = true;
-    await Fire(definition, source, target); await Advance(.58f);
+    await Fire(definition, source, target);
+    // 退出临时操控座，明确在原版相机里核对同一次正式动作。
+    ControllableUnit.remove(source);
+    source.finishStatusEffect("possessed");
+    source.setPossessedMovement(false);
+    var external = AppDomain.CurrentDomain.GetAssemblies()
+        .Select(a => a.GetType("FirstPerson.WorldBoxMod", false)).FirstOrDefault(t => t != null);
+    if (external != null)
+    {
+        object view = external.GetProperty("Instance", F).GetValue(null);
+        external.GetMethod("ViewForTest", F).Invoke(view, new object[] { false });
+        external.GetMethod("SetGodView", F).Invoke(view, new object[] { false });
+        await Game.WaitUntil(() => !(bool)external.GetProperty("IsFirstPerson", F).GetValue(view) &&
+                                  !(bool)external.GetProperty("GodShown", F).GetValue(view) &&
+                                  (bool)external.GetProperty("DiveDone", F).GetValue(view) &&
+                                  World.world.camera.cullingMask != 0, 1800);
+    }
+    Vector3 cameraPoint = World.world.camera.transform.position;
+    World.world.camera.transform.position = new Vector3(source.current_position.x, source.current_position.y, cameraPoint.z);
+    MoveCamera.instance.forceZoom(4f);
+    await Advance(.58f);
     await Game.NextFrame(); await Game.NextFrame();
     var pictures = Resources.FindObjectsOfTypeAll<SpriteRenderer>().Where(r => r.name == "Cultiway.BodyOrgan" && r.enabled && r.gameObject.activeInHierarchy).ToArray();
     Check(pictures.Length == 1, "真实器官只绘制一次，没有另一份替代器官");
     var poseArgs = new object[] { pictures[0], null };
     Check((bool)typeof(FormNativeSpriteDeformation).GetMethod("TryGet", F).Invoke(null, poseArgs) &&
-        Field(poseArgs[1], "SurfacePose") != null, "原版实际绘制已读取完整三维像素表面");
+        (bool)Field(poseArgs[1], "Attached"), "原版实际绘制读取器官贴图的两个投影轴");
     // 沿现有录像的相机取样方式记录实绘，不修改本轮数值姿态。
     Camera camera = Camera.main; RenderTexture previous = camera.targetTexture, active = RenderTexture.active;
     float zoom = camera.orthographicSize; Vector3 centre = camera.transform.position;
@@ -82,18 +102,19 @@ try
         camera.transform.position = new Vector3(source.current_position.x, source.current_position.y + peak.Height * .5f, centre.z);
         camera.Render(); RenderTexture.active = texture; pixels.ReadPixels(new Rect(0, 0, 960, 540), 0, 0); pixels.Apply();
         File.WriteAllBytes(Path.Combine(folder, "native-axes.png"), pixels.EncodeToPNG());
-        object displayed = poseArgs[1], surface = Field(displayed, "SurfacePose");
-        var mesh = (Mesh)Field(displayed, "Mesh"); var points = (Vector3[])Field(displayed, "surfacePoints");
-        Matrix4x4 drawn = (Matrix4x4)Field(displayed, "Matrix");
-        object transform = surface.GetType().GetProperty("RigidTransform", F).GetValue(surface);
-        Matrix4x4 motion = (Matrix4x4)transform.GetType().GetProperty("Matrix", F).GetValue(transform);
-        float error = 0f; Vector3[] vertices = mesh.vertices;
-        for (int i = 0; i < vertices.Length; i++)
-        {
-            Vector3 worldPoint = motion.MultiplyPoint3x4(points[i]), actual = drawn.MultiplyPoint3x4(vertices[i]);
-            error = Mathf.Max(error, Vector2.Distance(actual, new Vector2(worldPoint.x, worldPoint.y + worldPoint.z)));
-        }
-        Check(points.Length > 0 && error < .0001f, "面外旋转后的实际绘制顶点与同一物理表面投影一致", new { error });
+        object displayed = poseArgs[1];
+        var mesh = (Mesh)Field(displayed, "Mesh");
+        var properties = (MaterialPropertyBlock)Field(displayed, "Properties");
+        Check(ConstructedAbilityService.TryGetBodyPose(source.id, out BodyPose pose) && pose.Organ.HasValue,
+            "读取同一轮实际器官位置");
+        BodyOrganPose current = pose.Organ.Value;
+        float density = pictures[0].sprite.pixelsPerUnit;
+        float xError = Vector2.Distance((Vector2)Field(displayed, "AttachedX"),
+            new Vector2(current.X.x, current.X.y + current.X.z) * density);
+        float yError = Vector2.Distance((Vector2)Field(displayed, "AttachedY"),
+            new Vector2(current.Y.x, current.Y.y + current.Y.z) * density);
+        Check(mesh.vertexCount == 4 && properties.GetTexture("_MainTex")?.name == "Cultiway.PixelBody" &&
+              xError + yError < .0001f, "器官的二维像素画布跟随实际两轴", new { xError, yError });
     }
     finally
     {

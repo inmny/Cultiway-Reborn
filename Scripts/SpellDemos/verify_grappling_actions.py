@@ -6,20 +6,22 @@ import os
 from pathlib import Path
 import tempfile
 
-from common import write_json
+from common import PROJECT, write_json
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--case', choices=('throw', 'press', 'miss', 'interrupt', 'archive', 'archive-view', 'cold'),
                         required=True)
-    parser.add_argument('--archive', type=Path, required=True, help='正式对练存档目录')
+    parser.add_argument('--archive', type=Path, help='正式对练存档目录。省略时，普通抓投验证使用仓库对练场')
     parser.add_argument('--view', choices=('native', 'worldfall'), help='录制实际抓投过程')
     args = parser.parse_args()
     if args.view and args.case not in ('throw', 'press'):
         parser.error('录像请选择 throw 或 press')
-    archive = args.archive.resolve()
-    if not all((archive / name).is_file() for name in ('archive/map.wbox', 'expected.json')):
+    archive = args.archive.resolve() if args.archive else None
+    if archive is None and args.case in ('archive', 'archive-view', 'cold'):
+        parser.error('正式存读与已编辑招式需要 --archive')
+    if archive is not None and not all((archive / name).is_file() for name in ('archive/map.wbox', 'expected.json')):
         parser.error(f'缺少正式对练档或人物资料：{archive}')
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 运行')
@@ -32,18 +34,20 @@ def main():
     footwork = (scripts / 'verify_body_footwork.script').read_text()
     prefix = footwork.split('var bindingType =', 1)[0]
     prefix = prefix.replace('Path.Combine(root, "artifacts/skill_rebuild/body-footwork")', json.dumps(str(folder)))
+    fixture = archive / 'archive' if archive else PROJECT / 'Scripts/WorldSaveTests/Fixtures/world-format-1'
     prefix = prefix.replace('Path.Combine(root, "Scripts/WorldSaveTests/Fixtures/world-format-1")',
-                            json.dumps(str(archive / 'archive')))
+                            json.dumps(str(fixture)))
     prefix = prefix.replace('StartsWith("test.body-footwork.")', 'StartsWith("Cultiway.Body.")')
     prefix = prefix.replace('var hold = Cultiway.ModClass.L.StatusEffectLibrary.StartBuild',
                             'var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ?? '
                             'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')
-    expected = json.loads((archive / 'expected.json').read_text())
     fighters = (scripts / 'verify_short_weapons.script').read_text().split('var bindingType =', 1)[0]
-    fighters = fighters.replace('Make(64.35f)', f'World.world.units.get({int(expected["source"])}L)')
-    fighters = fighters.replace('Make(65.2f)', f'World.world.units.get({int(expected["target"])}L)')
+    if archive is not None:
+        expected = json.loads((archive / 'expected.json').read_text())
+        fighters = fighters.replace('Make(64.35f)', f'World.world.units.get({int(expected["source"])}L)')
+        fighters = fighters.replace('Make(65.2f)', f'World.world.units.get({int(expected["target"])}L)')
     imports = 'using Friflo.Engine.ECS;\n'
-    setup = f'const string selection = "{args.case}";\nconst string archived = {json.dumps(str(archive))};\n'
+    setup = f'const string selection = "{args.case}";\nconst string archived = {json.dumps(str(archive or ""))};\n'
     if args.case in ('archive', 'archive-view'):
         imports += 'using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\nusing UnityEngine.EventSystems;\n'
         editor = (scripts / 'verify_unarmed_hand_editor.script').read_text().split('\ntry\n', 1)[0]

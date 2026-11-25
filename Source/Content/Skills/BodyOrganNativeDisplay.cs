@@ -37,8 +37,9 @@ internal static class BodyOrganNativeDisplay
 
         SpriteRenderer renderer = pictures[count++];
         BodyOrganPose organ = pose.Organ.Value;
-        Vector3 point = organ.NativeMatrix(binding.Sprite.pixelsPerUnit, binding.Sprite.pivot - binding.Mount)
-            .GetColumn(3);
+        float resolution = binding.Sprite.pixelsPerUnit;
+        Matrix4x4 picture = organ.NativeMatrix(resolution, binding.Sprite.pivot - binding.Mount);
+        Vector3 point = picture.GetColumn(3);
         point.z -= pose.Foot.z - foot.z;
         Vector2 offset = actor.move_jump_offset + actor.shake_offset;
         renderer.transform.SetPositionAndRotation(
@@ -53,8 +54,9 @@ internal static class BodyOrganNativeDisplay
         renderer.color = source.color;
         renderer.sprite = binding.Sprite;
         renderer.enabled = source.enabled;
-        FormNativeSpriteDeformation.SetSurface(renderer, binding.NativeSurface(in pose),
-            ConstructedAbilityService.NativeBodyGround(pose.Foot), false);
+        Vector3 x = picture.GetColumn(0), y = picture.GetColumn(2);
+        FormNativeSpriteDeformation.SetAttachedPicture(renderer, new Vector2(x.x, x.y + x.z),
+            new Vector2(y.x, y.y + y.z));
     }
 
     /// <summary>关闭本轮未使用的池对象，动作结束后不遗留第二个器官。</summary>

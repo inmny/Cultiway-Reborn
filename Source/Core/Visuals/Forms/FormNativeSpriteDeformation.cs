@@ -1,22 +1,25 @@
 using System.Collections.Generic;
+using Cultiway.Core.PixelFx;
 using Cultiway.Core.Skills;
+using PixelFx;
+using PixelFx.Cultiway;
 using UnityEngine;
+using PixelPoint = System.Numerics.Vector2;
 
 namespace Cultiway.Core.Visuals.Forms;
 
-/// <summary>原版图片的连续变形；沿用原贴图与深度材质，只改变本次绘制的顶点。</summary>
+/// <summary>在原版人物层用 PixelFX 重画受控人物和持物，战斗表面只提供数值姿态。</summary>
 public static partial class FormNativeSpriteDeformation
 {
-    /// <summary>本帧实际需要变形的图片，完成后移除已不再使用的实例。</summary>
+    /// <summary>当前原版图片池中的接管状态。</summary>
     private static readonly Dictionary<SpriteRenderer, Pose> poses = new();
-
-    /// <summary>回收上一帧已经结束的图片，不在遍历时修改字典。</summary>
+    /// <summary>准备归还的图片池位置。</summary>
     private static readonly List<SpriteRenderer> released = new();
 
-    /// <summary>独立身体动作也需要显示共同姿态，不依赖另一个生成形体恰好可见。</summary>
+    /// <summary>有独立人物动作时也启动原版共同绘制。</summary>
     internal static bool HasPoses => poses.Count != 0;
 
-    /// <summary>只让当前相机真正看得见的身体启动原版绘制，三维隐藏后不接管其过渡画面。</summary>
+    /// <summary>当前相机是否能收集实际接管的图片。</summary>
     /// <param name="mask">当前相机的可见图层。</param>
     internal static bool HasVisiblePoses(int mask)
     {
@@ -27,32 +30,82 @@ public static partial class FormNativeSpriteDeformation
         return false;
     }
 
-    /// <summary>原版图片池完成更新后，先标记上一批，再发布当前姿态。</summary>
+    /// <summary>准备接收当前一轮原版人物和装备。</summary>
     public static void BeginFrame()
     {
         foreach (Pose pose in poses.Values) pose.Active = false;
     }
 
-    /// <summary>只有完成的显示姿态能够进入这里，不推进人物或技能。</summary>
-    /// <param name="renderer">原版当前实际图片。</param><param name="displacement">共同空间中的上身偏移。</param>
-    /// <param name="shoulderHeight">从脚底到肩点的世界距离。</param>
-    /// <param name="root">同轮脚下投影及只用于显示的跳动。</param>
-    /// <param name="scale">该姿态对应的原图片尺寸。</param>
-    /// <param name="body">腿部动作的共同已完成姿态，空值沿用原上身变形。</param>
+    /// <summary>只提交已经算完的姿态及双方共用的脚下位置。</summary>
+    /// <param name="renderer">当前实际原版人物图片。</param><param name="displacement">躯干偏移。</param>
+    /// <param name="shoulderHeight">真实肩部高度。</param><param name="root">脚下二维落点及离地高度。</param>
+    /// <param name="scale">当前身体比例。</param><param name="body">同轮真实战技姿态。</param>
     public static void SetPose(SpriteRenderer renderer, Vector3 displacement, float shoulderHeight, Vector3 root,
-        float scale, BodyPose? body = null)
+        float scale, BodyPose? body = null) =>
+        SetAction(renderer, displacement, shoulderHeight, root, scale, body, Vector2.zero);
+
+    /// <summary>原版动作另外提供这一帧的收身、伸展幅度。</summary>
+    /// <param name="renderer">原版人物图片。</param><param name="displacement">躯干偏移。</param>
+    /// <param name="shoulderHeight">肩部高度。</param><param name="root">脚下二维落点与高度。</param>
+    /// <param name="scale">实际图片比例。</param><param name="body">同轮身体位置。</param>
+    /// <param name="accent">由 PixelFX 决定的视觉伸展。</param>
+    internal static void SetAction(SpriteRenderer renderer, Vector3 displacement, float shoulderHeight, Vector3 root,
+        float scale, BodyPose? body, Vector2 accent)
     {
-        if (!poses.TryGetValue(renderer, out Pose pose)) poses.Add(renderer, pose = new Pose());
-        if (pose.SurfacePose != null) pose.ResetSurface();
-        pose.Active = true;
+        Pose pose = Activate(renderer);
+        pose.SurfacePose = null;
+        pose.SurfaceItem = false;
         pose.Displacement = displacement;
         pose.ShoulderHeight = shoulderHeight;
         pose.Root = root;
         pose.Scale = scale;
         pose.Body = body;
+        pose.Accent = accent;
     }
 
-    /// <summary>姿态结束或图片池换人时立即回收，不让旧变形落到下一个人物身上。</summary>
+    /// <summary>抓持与离手只使用共同表面的脚下和实际转动来画原人物图片。</summary>
+    /// <param name="renderer">人物或持用装备的原版图片。</param><param name="surface">同轮战斗姿态。</param>
+    /// <param name="ground">脚下的地表高度。</param><param name="item">是否绘制持物。</param>
+    /// <param name="scale">原版图片比例。</param><param name="flip">原版人物朝向。</param>
+    internal static void SetSurface(SpriteRenderer renderer, BodySurfacePose surface, float ground, bool item,
+        float scale, bool flip)
+    {
+        Pose pose = Activate(renderer);
+        pose.SurfacePose = surface;
+        pose.SurfaceItem = item;
+        pose.SurfaceGround = ground;
+        pose.Scale = scale;
+        pose.SurfaceFlip = flip;
+        pose.Body = null;
+    }
+
+    /// <summary>按实际器官的两个轴摆放原图，保留转向、大小和原版遮挡。</summary>
+    /// <param name="renderer">实际器官贴图。</param><param name="x">已投影的横轴。</param>
+    /// <param name="y">已投影的竖轴。</param>
+    internal static void SetAttachedPicture(SpriteRenderer renderer, Vector2 x, Vector2 y)
+    {
+        Pose pose = Activate(renderer);
+        pose.Root = renderer.transform.position;
+        pose.Attached = true;
+        pose.AttachedX = x;
+        pose.AttachedY = y;
+        pose.Scale = 1f;
+        pose.SurfacePose = null;
+        pose.Body = null;
+    }
+
+    /// <summary>同一原版图片位置在接管期间复用画布。</summary>
+    /// <param name="renderer">原版已经准备的图片。</param>
+    private static Pose Activate(SpriteRenderer renderer)
+    {
+        if (!poses.TryGetValue(renderer, out Pose pose)) poses.Add(renderer, pose = new Pose());
+        pose.Active = true;
+        pose.Attached = false;
+        pose.Invalidate();
+        return pose;
+    }
+
+    /// <summary>不在本轮的图片立即交还原版流程。</summary>
     public static void EndFrame()
     {
         released.Clear();
@@ -62,16 +115,15 @@ public static partial class FormNativeSpriteDeformation
                 entry.Value.Dispose();
                 released.Add(entry.Key);
             }
-
         foreach (SpriteRenderer renderer in released) poses.Remove(renderer);
         released.Clear();
     }
 
-    /// <summary>主相机与检查相机都从同一份图片姿态构造绘制。</summary>
-    /// <param name="renderer">实际原版图片。</param><param name="pose">该图片已经发布的变形。</param>
+    /// <summary>读取已经准备的二维人物画面。</summary>
+    /// <param name="renderer">本次真正绘制的图片。</param><param name="pose">已发布的接管状态。</param>
     internal static bool TryGet(SpriteRenderer renderer, out Pose pose) => poses.TryGetValue(renderer, out pose);
 
-    /// <summary>切换世界时释放本次全部临时网格。</summary>
+    /// <summary>换世界时释放所有临时人物画布。</summary>
     internal static void Clear()
     {
         foreach (Pose pose in poses.Values) pose.Dispose();
@@ -79,186 +131,214 @@ public static partial class FormNativeSpriteDeformation
         released.Clear();
     }
 
-    /// <summary>一个当前图片实例复用的小网格和材质参数；没有复制贴图。</summary>
+    /// <summary>当前人物的像素画布和用来提交这张画布的二维矩形。</summary>
     internal sealed partial class Pose
     {
-        /// <summary>是否仍属于当前这批原版人物。</summary>
+        /// <summary>为像素轮廓保留少量斜边余量，每个源像素最多细分为四个像素。</summary>
+        private const int Sampling = 2;
+        /// <summary>本轮是否接管这一张图。</summary>
         internal bool Active;
-
-        /// <summary>共同空间中的上身偏移。</summary>
+        /// <summary>实际躯干偏移。</summary>
         internal Vector3 Displacement;
-
-        /// <summary>当前腿部动作，两个足点和膝点都来自已完成的同一姿态。</summary>
+        /// <summary>受控足、头、手及器官所在的同一帧。</summary>
         internal BodyPose? Body;
-
-        /// <summary>共同脚底至肩点距离。</summary>
+        /// <summary>从脚底到肩的距离。</summary>
         internal float ShoulderHeight;
-
-        /// <summary>同轮脚下在原版中的投影，包含原有受击及跳动显示。</summary>
+        /// <summary>原版落脚位置。</summary>
         internal Vector3 Root;
-
-        /// <summary>已确认体型对应的图片缩放，不读取未来人物尺寸。</summary>
+        /// <summary>当前实际显示比例。</summary>
         internal float Scale;
-
-        /// <summary>本次绘制采用的共同脚下与尺寸，不修改原版精灵池的缓存。</summary>
+        /// <summary>PixelFX 取样得到的二维伸展。</summary>
+        internal Vector2 Accent;
+        /// <summary>按实际挂点的二维坐标绘制一张器官贴图。</summary>
+        internal bool Attached;
+        /// <summary>器官贴图投影后的横轴和纵轴。</summary>
+        internal Vector2 AttachedX, AttachedY;
+        /// <summary>最终画布的二维矩形变换。</summary>
         internal Matrix4x4 Matrix;
-
-        /// <summary>按本次真实绘制变换计算的边界，供近处裁剪及深度排序使用。</summary>
+        /// <summary>实际像素轮廓的可见范围。</summary>
         internal Bounds Bounds;
-
-        /// <summary>三维安装引起的逐顶点地面偏移，以及相同几何的深度边界。</summary>
-        internal bool HasVertexGround;
-
-        /// <summary>变形后的最近和最远实际深度。</summary>
-        internal float MinimumDepth, MaximumDepth;
-
-        /// <summary>本实例复用的变形网格。</summary>
-        internal readonly Mesh Mesh = new() { name = "Cultiway.NativeBody", hideFlags = HideFlags.DontSave };
-
-        /// <summary>本次原版图片的完整纹理、颜色和翻转资料。</summary>
+        /// <summary>单个平面矩形用来提交像素贴图。</summary>
+        internal readonly Mesh Mesh = new() { name = "Cultiway.PixelBodyCard", hideFlags = HideFlags.DontSave };
+        /// <summary>共享原版精灵材质的参数。</summary>
         internal readonly MaterialPropertyBlock Properties = new();
 
-        /// <summary>最近取得原始几何的图片；换动画帧时重新取样。</summary>
-        private Sprite source;
+        /// <summary>复用当前接管位置的像素画布及贴图。</summary>
+        private PixelSurface canvas;
+        /// <summary>画布只在尺寸变化时重建。</summary>
+        private Texture2D texture;
+        /// <summary>将画布交给 Unity 的复用数组。</summary>
+        private Color32[] pixels;
+        /// <summary>原图每条横线的左侧、中心和右侧二维位置。</summary>
+        private PixelPoint[] rows;
+        /// <summary>提交画布用的四个角，每次只更换位置。</summary>
+        private readonly Vector3[] corners = new Vector3[4];
+        /// <summary>同一帧内多个观察相机共用同一份像素结果。</summary>
+        private int preparedFrame = -1;
 
-        /// <summary>细分后尚未变形的图片点。</summary>
-        private Vector3[] original;
+        /// <summary>同一帧重新发布后，观察相机读本次发布。</summary>
+        internal void Invalidate() => preparedFrame = -1;
 
-        /// <summary>当前姿态复用的变形结果。</summary>
-        private Vector3[] vertices;
-
-        /// <summary>先在图片变化时细分，再按共同偏移变形，最后沿用原图片颜色与纹理。</summary>
-        /// <param name="renderer">原版图片本次的实际变换。</param>
+        /// <summary>将真实挂点映射到二维关键姿态，逐像素取样已有皮肤和衣装，再提交一张画布。</summary>
+        /// <param name="renderer">这个人物当前实际使用的精灵。</param>
         internal void Prepare(SpriteRenderer renderer)
         {
+            if (preparedFrame == Time.frameCount) return;
+            preparedFrame = Time.frameCount;
+            Sprite sprite = renderer.sprite;
+            PixelImage image = PixelFxMeshView.SpriteImage(sprite);
+            Vector2 pivot = sprite.pivot - sprite.textureRectOffset;
+            float unit = Mathf.Max(.0001f, Scale) / sprite.pixelsPerUnit;
+            int strips = Body?.Joint != null ? Mathf.Min(4, image.Width) :
+                Body?.LeftLeg.HasValue == true && Body?.RightLeg.HasValue == true ? Mathf.Min(2, image.Width) : 1;
+            int columns = strips + 1;
+            if (rows == null || rows.Length < (image.Height + 1) * columns)
+                rows = new PixelPoint[(image.Height + 1) * columns];
+
+            Vector3 root = Root;
+            Vector2 axis = Vector2.up, fixedDirection = Vector2.up;
+            float stretch = 1f;
+            Vector2 style = Accent;
+            if (Attached)
+                unit *= Mathf.Max(.02f, Mathf.Max(AttachedX.magnitude, AttachedY.magnitude));
             if (SurfacePose != null)
-            {
-                PrepareSurface(renderer);
-                return;
-            }
-            if (source != renderer.sprite) Rebuild(renderer.sprite);
-            Matrix = renderer.localToWorldMatrix;
-            float ratio = Scale / Mathf.Abs(renderer.transform.lossyScale.y);
-            for (int column = 0; column < 2; column++) Matrix.SetColumn(column, Matrix.GetColumn(column) * ratio);
-            if (Body?.Organ is BodyOrganPose organ)
-            {
-                // 整个受控身体沿用同轮锁定方向，不能让控制器临时转身改变图片而不改变接触。
-                float angle = organ.BodyAngle * Mathf.Deg2Rad;
-                float sx = organ.PixelScale.x * source.pixelsPerUnit, sy = organ.PixelScale.y * source.pixelsPerUnit;
-                Matrix.SetColumn(0, new Vector4(Mathf.Cos(angle) * sx, Mathf.Sin(angle) * sx, 0f, 0f));
-                Matrix.SetColumn(1, new Vector4(-Mathf.Sin(angle) * sy, Mathf.Cos(angle) * sy, 0f, 0f));
-                Matrix.SetColumn(2, new Vector4(0f, 0f, 1f, 0f));
-            }
+                SurfaceFrame(renderer, sprite, ref root, ref unit, out axis, out fixedDirection, out stretch, out style);
 
-            Matrix.SetColumn(3, new Vector4(Root.x, Root.y, Root.z, 1f));
-            // 器官姿态的图片轴已包含锁定翻转；不能再叠加原图片池的即时翻转。
-            Vector3 flip = Body?.Organ.HasValue == true
-                ? Vector3.one
-                : new Vector3(renderer.flipX ? -1f : 1f, renderer.flipY ? -1f : 1f, 1f);
-            float foot = renderer.flipY ? -source.bounds.max.y : source.bounds.min.y;
-            float scale = Scale;
-            Matrix4x4 inverse = Matrix.inverse;
-            HasVertexGround = Body?.Organ?.Model.HasValue == true;
-            MinimumDepth = float.PositiveInfinity;
-            MaximumDepth = float.NegativeInfinity;
-            for (int i = 0; i < vertices.Length; i++)
+            Vector2 min = Vector2.one * float.PositiveInfinity, max = Vector2.one * float.NegativeInfinity;
+            for (int y = 0; y <= image.Height; y++)
+            for (int column = 0; column < columns; column++)
             {
-                float depthShift = 0f;
-                float height = (original[i].y * flip.y - foot) * scale;
-                Vector3 bodyMove = BodySpriteWarp.Displacement(original[i].x * flip.x * scale, height,
-                    source.bounds.center.x * scale, source.bounds.size.x * scale, ShoulderHeight, Displacement, Body,
-                    renderer.flipX);
-                Vector2 movement = new(bodyMove.x, bodyMove.y + bodyMove.z);
-                if (Body?.Organ is BodyOrganPose attached && attached.Model.HasValue)
-                {
-                    Vector3 shift = attached.Pivot - attached.NativePivot;
-                    float weightAtMount = original[i].y * flip.y * source.pixelsPerUnit * attached.PixelScale.y /
-                                          attached.NativeHeight;
-                    movement += new Vector2(shift.x, shift.y + shift.z) * weightAtMount;
-                    depthShift = shift.y * weightAtMount;
-                }
-
-                Vector3 delta = inverse.MultiplyVector(new Vector3(movement.x, movement.y, depthShift));
-                vertices[i] = original[i] + Vector3.Scale(delta, flip);
-                Vector3 world = Matrix.MultiplyPoint3x4(Vector3.Scale(vertices[i], flip));
-                float ground = Root.y - Root.z + (HasVertexGround ? world.z - Root.z : 0f);
-                float depth = 2f * ground - world.y;
-                MinimumDepth = Mathf.Min(MinimumDepth, depth);
-                MaximumDepth = Mathf.Max(MaximumDepth, depth);
+                float x = column * image.Width / strips;
+                Vector2 point = new((x - pivot.x) * unit, (y - pivot.y) * unit);
+                if (Attached)
+                    point = (AttachedX * (x - pivot.x) + AttachedY * (y - pivot.y)) / sprite.pixelsPerUnit;
+                else if (SurfacePose != null)
+                    point = SurfacePoint(point, axis, fixedDirection, stretch, style, y / (float)image.Height);
+                else point = ActionPoint(point, sprite, renderer.flipX, y, image.Height, unit, style);
+                rows[y * columns + column] = new PixelPoint(point.x, point.y);
+                min = Vector2.Min(min, point);
+                max = Vector2.Max(max, point);
             }
 
-            Mesh.vertices = vertices;
-            Mesh.RecalculateBounds();
-            Bounds local = Mesh.bounds;
-            Vector3 x = Matrix.MultiplyVector(Vector3.right * local.extents.x),
-                y = Matrix.MultiplyVector(Vector3.up * local.extents.y),
-                z = Matrix.MultiplyVector(Vector3.forward * local.extents.z);
-            Bounds = new Bounds(Matrix.MultiplyPoint3x4(local.center), new Vector3(
-                Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
-                Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
-                Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z)) * 2f);
+            float density = Sampling / unit;
+            var origin = new Vector2(Mathf.Floor(min.x * density) - 1f, Mathf.Floor(min.y * density) - 1f);
+            int width = RoundSize(Mathf.CeilToInt(max.x * density - origin.x + 1f));
+            int height = RoundSize(Mathf.CeilToInt(max.y * density - origin.y + 1f));
+            PrepareCanvas(width, height);
+            var start = new PixelPoint(origin.x, origin.y);
+            for (int i = 0; i < (image.Height + 1) * columns; i++) rows[i] = rows[i] * density - start;
+            for (int y = 0; y < image.Height; y++)
+            for (int strip = 0; strip < strips; strip++)
+            {
+                int row = y * columns + strip;
+                int first = strip * image.Width / strips, last = (strip + 1) * image.Width / strips;
+                MartialBodyArt.Strip(image, canvas, first, y, last - first,
+                    rows[row], rows[row + 1], rows[row + columns], rows[row + columns + 1]);
+            }
+
+            for (int y = 0; y < canvas.Height; y++)
+            for (int x = 0; x < canvas.Width; x++)
+            {
+                Rgba32 color = canvas.Get(x, y);
+                pixels[y * canvas.Width + x] = new Color32(color.R, color.G, color.B, color.A);
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            // 把原版深度基点留在脚下，画布偏移只进入平面矩形。
+            Matrix = Matrix4x4.Translate(root);
+            corners[0] = origin / density;
+            corners[1] = (origin + new Vector2(width, 0)) / density;
+            corners[2] = (origin + new Vector2(0, height)) / density;
+            corners[3] = (origin + new Vector2(width, height)) / density;
+            Mesh.SetVertices(corners);
+            Bounds = new Bounds(root + (Vector3)((min + max) * .5f), max - min);
             Properties.Clear();
             renderer.GetPropertyBlock(Properties);
-            Properties.SetFloat("_NativeVertexGround", HasVertexGround ? 1f : 0f);
-            Properties.SetTexture("_MainTex", source.texture);
+            Properties.SetFloat("_NativeVertexGround", 0f);
+            Properties.SetTexture("_MainTex", texture);
             Properties.SetColor("_RendererColor", renderer.color);
-            Properties.SetVector("_Flip", new Vector4(flip.x, flip.y, 1, 1));
-            Texture2D alpha = source.associatedAlphaSplitTexture;
-            Properties.SetFloat("_EnableExternalAlpha", alpha == null ? 0 : 1);
-            if (alpha != null) Properties.SetTexture("_AlphaTex", alpha);
+            Properties.SetVector("_Flip", Vector4.one);
+            Properties.SetFloat("_EnableExternalAlpha", 0f);
         }
 
-        /// <summary>每个原三角形细分为十六块，保留原轮廓和逐点贴图坐标，腰部可弯而脚底不滑动。</summary>
-        /// <param name="sprite">本次真正使用的动画帧。</param>
-        private void Rebuild(Sprite sprite)
+        /// <summary>保持脚、肩及实际头部接触清楚，同时夸张两点之间的像素轮廓。</summary>
+        private Vector2 ActionPoint(Vector2 point, Sprite sprite, bool flip, int row, int height, float unit, Vector2 style)
         {
-            source = sprite;
-            Vector2[] points = sprite.vertices, uv = sprite.uv;
-            ushort[] triangles = sprite.triangles;
-            var positions = new List<Vector3>();
-            var coordinates = new List<Vector2>();
-            var indices = new List<int>();
-            for (int face = 0; face < triangles.Length; face += 3)
+            point.x *= flip ? -1f : 1f;
+            float above = row * unit;
+            Vector3 motion = BodySpriteWarp.Displacement(point.x, above, sprite.bounds.center.x * Scale,
+                sprite.bounds.size.x * Scale, ShoulderHeight, Displacement, Body, flip);
+            if (Body?.Organ is BodyOrganPose organ)
             {
-                int a = triangles[face], b = triangles[face + 1], c = triangles[face + 2];
-                int start = positions.Count;
-                for (int row = 0; row <= 4; row++)
-                for (int column = 0; column <= 4 - row; column++)
-                {
-                    float v = row * .25f, u = column * .25f, w = 1 - u - v;
-                    positions.Add(points[a] * w + points[b] * u + points[c] * v);
-                    coordinates.Add(uv[a] * w + uv[b] * u + uv[c] * v);
-                }
-
-                for (int row = 0; row < 4; row++)
-                for (int column = 0; column < 4 - row; column++)
-                {
-                    int here = start + row * 5 - row * (row - 1) / 2 + column;
-                    int next = here + 5 - row;
-                    indices.Add(here);
-                    indices.Add(here + 1);
-                    indices.Add(next);
-                    if (column < 3 - row)
-                    {
-                        indices.Add(here + 1);
-                        indices.Add(next + 1);
-                        indices.Add(next);
-                    }
-                }
+                float angle = organ.BodyAngle * Mathf.Deg2Rad;
+                Vector2 source = new(point.x * (flip ? -1f : 1f) * Mathf.Sign(organ.PixelScale.x), point.y);
+                point = new Vector2(source.x * Mathf.Cos(angle) - source.y * Mathf.Sin(angle),
+                    source.x * Mathf.Sin(angle) + source.y * Mathf.Cos(angle));
+                if (organ.Model.HasValue) motion += (organ.Pivot - organ.NativePivot) * (row / (float)height);
             }
 
-            original = positions.ToArray();
-            vertices = new Vector3[original.Length];
-            Mesh.Clear();
-            Mesh.vertices = original;
-            Mesh.uv = coordinates.ToArray();
-            Mesh.SetTriangles(indices, 0);
-            var colours = new Color32[original.Length];
-            for (int i = 0; i < colours.Length; i++) colours[i] = Color.white;
-            Mesh.colors32 = colours;
+            float normalized = row / (float)height;
+            float anchor = Mathf.Clamp(ShoulderHeight / (height * unit), .32f, .8f);
+            float flex = normalized < anchor
+                ? Mathf.Sin(normalized / anchor * Mathf.PI)
+                : Mathf.Sin(Mathf.InverseLerp(anchor, 1.16f, normalized) * Mathf.PI) * .45f;
+            float direction = Body?.Forward.x ?? (flip ? -1f : 1f);
+            // 参与接触的头、角或脚直接使用已经算好的挂点。
+            if (Body?.Head.HasValue == true || Body?.Organ.HasValue == true) flex *= 1f - normalized;
+            point += Project(motion);
+            if (Body?.Joint is BodyJointPose joint)
+            {
+                BodyPose body = Body.Value;
+                Vector2 from = Project(joint.RestPoint - body.Foot);
+                float reach = Mathf.Max(unit, body.Height * .24f);
+                float weight = Mathf.SmoothStep(1f, 0f, Vector2.Distance(point, from) / reach);
+                point += Project(joint.Point - joint.RestPoint) * weight;
+                flex *= 1f - weight;
+            }
+            point.x += direction * style.x * flex * height * unit;
+            point.y += style.y * flex * height * unit;
+            return point;
         }
 
-        /// <summary>只释放自己的临时网格，原图片和贴图仍由原版持有。</summary>
-        internal void Dispose() => Object.Destroy(Mesh);
+        /// <summary>只为同尺寸的新像素换内容，图尺寸改变时再调整画布。</summary>
+        private void PrepareCanvas(int width, int height)
+        {
+            if (canvas?.Width == width && canvas.Height == height)
+            {
+                canvas.Clear();
+                return;
+            }
+
+            if (canvas == null)
+            {
+                Mesh.vertices = new Vector3[4];
+                Mesh.uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one };
+                Mesh.colors32 = new Color32[] { Color.white, Color.white, Color.white, Color.white };
+                Mesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+            }
+            else Object.Destroy(texture);
+            canvas = new PixelSurface(width, height);
+            pixels = new Color32[width * height];
+            texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                name = "Cultiway.PixelBody",
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                hideFlags = HideFlags.DontSave
+            };
+        }
+
+        /// <summary>小幅动作复用同一大小的贴图。</summary>
+        private static int RoundSize(int size) => (Mathf.Max(1, size) + 7) & ~7;
+
+        /// <summary>地图平面和高度只在原版显示时合并。</summary>
+        private static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z);
+
+        /// <summary>回收画布和显示用的矩形。</summary>
+        internal void Dispose()
+        {
+            Object.Destroy(Mesh);
+            if (texture != null) Object.Destroy(texture);
+        }
     }
 }
