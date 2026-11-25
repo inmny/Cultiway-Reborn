@@ -6,111 +6,96 @@ using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.SkillLibV3.Effects;
-using Cultiway.Patch;
 using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.RiceField;
 
 /// <summary>原版城域样板。每处地面接触由同一份位置和时间驱动绘制与伤害。</summary>
-public sealed class CityArtCast : MonoBehaviour
+public sealed class CityArtCast : PixelWorldCast
 {
     private const int Width = 384, Height = 260;
     private const float Density = 4f;
-    /// <summary>含起势、全城接触和余势的实际世界秒数。</summary>
+    /// <summary>使用世界时间，结束后建筑和地形由原版继续维护。</summary>
     public const float Duration = 5.7f;
 
-    private static readonly List<CityArtCast> Active = new();
-    private static bool registered;
-    private readonly List<RiceArtFact> facts = new();
+    /// <summary>城市招式分别贡献波次、画法和实际改地图的算法。</summary>
+    private sealed class Art(Func<IEnumerable<CityArtBeat>> beats, string contact, ElementComposition element,
+        bool swordFocus, CityBeatPainter draw, Func<MapBox, Vector2, float, HashSet<WorldTile>, CityGroundResult> edit)
+    {
+        internal readonly Func<IEnumerable<CityArtBeat>> Beats = beats;
+        internal readonly string Contact = contact;
+        internal readonly ElementComposition Element = element;
+        internal readonly bool SwordFocus = swordFocus;
+        internal readonly CityBeatPainter Draw = draw;
+        internal readonly Func<MapBox, Vector2, float, HashSet<WorldTile>, CityGroundResult> Edit = edit;
+    }
+    private delegate void CityBeatPainter(PixelWorldCanvas floor, PixelWorldCanvas front, Vector2 point, CityArtBeat beat,
+        float time, bool land);
+
+    private readonly Art art;
     private readonly HashSet<long> struck = new();
-    /// <summary>本次已真实改动的地块，交叠处沿用先前落点。</summary>
     private readonly HashSet<WorldTile> affectedGround = new();
     private CityArtBeat[] beats;
-    /// <summary>各段落点的实际地面结果，供后续余势选用对应画法。</summary>
     private bool[] landContacts;
-    private Actor source;
-    private MapBox world;
     private Vector2 center;
-    private RiceArtCanvas floor, front;
-    private double started;
+    private PixelWorldCanvas floor, front;
     private float previous = -1f;
-    private bool swords;
 
-    /// <summary>原版地图上已经确认的落点和真实扣血。</summary>
-    public IReadOnlyList<RiceArtFact> Facts => facts;
-    /// <summary>是否自然结束。</summary>
-    public bool Finished { get; private set; }
+    private CityArtCast(Art art) => this.art = art;
 
-    /// <summary>在真实地图上启动一次城域样板。</summary>
-    /// <param name="actor">施术人物。</param><param name="center">当前选中的城区中心。</param>
-    /// <param name="swords">使用剑雨或地脉。</param>
-    public static CityArtCast StartCast(Actor actor, Vector2 center, bool swords)
+    /// <summary>各登记一套时点、修改方法和后续画法。</summary>
+    internal static void Register()
     {
-        if (actor == null || !actor.isAlive() || !MapBox.isRenderGameplay() ||
-            (actor.current_position - center).sqrMagnitude > 48f * 48f ||
-            Active.Any(cast => cast.source == actor)) return null;
-        if (!registered)
-        {
-            PatchMapBox.RegisterActionOnClearWorld(() =>
+        Register("city.sky-blades", new Art(CityArtBeat.SwordRain, "巨剑着地", ElementComposition.Static.Iron, true,
+            RiceArtDrawing.CityBlade, CityArtTerrain.Cut));
+        Register("city.earth-ridge", new Art(CityArtBeat.EarthFront, "岩层抬起", ElementComposition.Static.Earth, false,
+            (floor, front, point, beat, time, land) =>
             {
-                foreach (CityArtCast cast in Active.ToArray()) cast.Cancel();
-            });
-            registered = true;
-        }
+                if (time < beat.At || land) RiceArtDrawing.CityRidge(floor, front, point, beat, time);
+            }, CityArtTerrain.Raise));
+    }
 
-        var node = new GameObject("Cultiway.CityArt");
-        node.transform.SetParent(World.world.transform, false);
-        var result = node.AddComponent<CityArtCast>();
-        result.source = actor;
-        result.world = World.world;
-        result.center = center;
-        result.swords = swords;
-        result.beats = (swords ? CityArtBeat.SwordRain() : CityArtBeat.EarthFront()).ToArray();
-        result.landContacts = new bool[result.beats.Length];
-        result.floor = new RiceArtCanvas(node.transform, "City Ground", RenderSortingLayerNames.Objects_4, -100, Width, Height, Density);
-        result.front = new RiceArtCanvas(node.transform, "City Silhouettes", RenderSortingLayerNames.EffectsTop_5, 1, Width, Height, Density);
-        result.floor.Place(center + Vector2.up * 7f, false);
-        result.front.Place(center + Vector2.up * 7f, false);
-        result.started = result.world.getCurWorldTime();
-        actor.stopMovement();
-        actor.lookTowardsPosition(center);
-        Active.Add(result);
-        return result;
+    /// <summary>城区中心仍要在这套招式的实际施放距离内。</summary>
+    private static void Register(string id, Art art) => Algorithms.Register(id, input =>
+        (input.Source.current_position - input.Target).sqrMagnitude <= 48f * 48f ? new CityArtCast(art) : null);
+
+    /// <summary>围绕选定城区布置地面和前景画布。</summary>
+    protected override void Begin(PixelWorldCastInput input)
+    {
+        center = input.Target;
+        beats = art.Beats().OrderBy(beat => beat.At).ToArray();
+        landContacts = new bool[beats.Length];
+        floor = Own(new PixelWorldCanvas(Root, "City Ground", RenderSortingLayerNames.Objects_4, -100, Width, Height, Density));
+        front = Own(new PixelWorldCanvas(Root, "City Silhouettes", RenderSortingLayerNames.EffectsTop_5, 1, Width, Height, Density));
+        floor.Place(center + Vector2.up * 7f, false);
+        front.Place(center + Vector2.up * 7f, false);
+        Source.stopMovement();
+        Source.lookTowardsPosition(center);
     }
 
     /// <summary>随世界时间推进接触。绘制扫过各段当前状态。</summary>
-    private void LateUpdate()
+    protected override void Advance(float time)
     {
-        if (World.world != world || source == null || !source.isAlive())
-        {
-            Cancel();
-            return;
-        }
-
-        float time = (float)(world.getCurWorldTime() - started);
         if (time == previous) return;
-        if (time >= Duration)
-        {
-            Finished = true;
-            Cancel();
-            return;
-        }
-
         for (int i = 0; i < beats.Length; i++)
             if (previous < beats[i].At && time >= beats[i].At)
                 landContacts[i] = Contact(beats[i], time);
+        if (time >= Duration)
+        {
+            Complete();
+            return;
+        }
 
         floor.Clear();
         front.Clear();
         Vector2 Offset(Vector2 map) => new(Width * .5f + map.x * Density, Height * .5f + (7f - map.y) * Density);
-        RiceArtDrawing.CityFocus(floor, front, Offset(source.current_position - center), time, swords);
+        RiceArtDrawing.CityFocus(floor, front, Offset(Source.current_position - center), time, art.SwordFocus);
         for (int i = 0; i < beats.Length; i++)
         {
             CityArtBeat beat = beats[i];
             Vector2 point = Offset(beat.Offset);
-            if (swords) RiceArtDrawing.CityBlade(floor, front, point, beat, time, landContacts[i]);
-            else if (time < beat.At || landContacts[i]) RiceArtDrawing.CityRidge(floor, front, point, beat, time);
+            art.Draw(floor, front, point, beat, time, landContacts[i]);
         }
 
         floor.Publish();
@@ -122,48 +107,23 @@ public sealed class CityArtCast : MonoBehaviour
     private bool Contact(CityArtBeat beat, float time)
     {
         Vector2 point = center + beat.Offset;
-        string phase = swords ? "巨剑着地" : "岩层抬起";
-        Fact(phase, point, time, 0, 0, 0f);
-        foreach (Actor target in world.units.getSimpleList().ToArray())
+        Report(art.Contact, point, time, Vector2.right);
+        foreach (Actor target in Map.units.getSimpleList().ToArray())
         {
             if (struck.Contains(target.id) || (target.current_position - point).sqrMagnitude > beat.Radius * beat.Radius ||
-                target.position_height > 1f || !SkillTargetRelationResolver.IsHostile(source, target)) continue;
+                target.position_height > 1f || !SkillTargetRelationResolver.IsHostile(Source, target)) continue;
             struck.Add(target.id);
-            var hit = CombatDamageEffects.PrepareDamage(source, 64f,
-                swords ? ElementComposition.Static.Iron : ElementComposition.Static.Earth, attackType: AttackType.Other);
+            var hit = CombatDamageEffects.PrepareDamage(Source, 64f, art.Element, attackType: AttackType.Other);
             hit.TargetID = target.id;
             hit.ContactPoint = new Vector3(point.x, point.y, 0f);
             var outcome = GetHitEventSystem.Resolve(hit);
-            Fact("受击", target.current_position, time, target.id, outcome.HealthLost, outcome.ShieldAbsorbed);
+            Report("受击", target.current_position, time, Vector2.right, target.id, outcome.HealthLost, outcome.ShieldAbsorbed);
         }
 
-        return CityArtTerrain.Apply(world, point, beat.Radius, swords, affectedGround);
-    }
-
-    /// <summary>将效果出现的位置和实际伤害一起留在实录中。</summary>
-    private void Fact(string phase, Vector2 point, float time, long target, int health, float shield)
-    {
-        double now = world.getCurWorldTime();
-        facts.Add(new RiceArtFact(phase, time, now, target, point, health, shield));
-        var value = new EffectEvent(target == 0 ? EffectEventKind.Marker : EffectEventKind.Contact, now,
-            new System.Numerics.Vector3(point.x, point.y, 0), System.Numerics.Vector3.UnitX,
-            health, -1, facts.Count, source.id, target, phase);
-        PixelFxExport.Note(swords ? "city.sky-blades" : "city.earth-ridge", source.id, in value);
-    }
-
-    /// <summary>恢复原版场景并归还当前效果画布。</summary>
-    public void Cancel()
-    {
-        Active.Remove(this);
-        enabled = false;
-        Destroy(gameObject);
-    }
-
-    private void OnDestroy()
-    {
-        Active.Remove(this);
-        floor?.Dispose();
-        front?.Dispose();
+        CityGroundResult result = art.Edit(Map, point, beat.Radius, affectedGround);
+        if (result.Changed > 0)
+            Report("地块改变", point, time, Vector2.right, kind: EffectEventKind.WorldResult, strength: result.Changed);
+        return result.Land;
     }
 }
 

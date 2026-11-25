@@ -1,0 +1,177 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Cultiway;
+using Cultiway.Const;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills;
+using Cultiway.Core;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using PixelFx;
+using UnityEngine;
+
+var output = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+var fixture = "__FIXTURE__";
+var checks = new List<string>();
+bool skillsWereEnabled = GeneralSettings.EnableSkillSystems;
+void Check(bool passed, string detail)
+{
+    if (!passed) throw new InvalidOperationException(detail);
+    checks.Add(detail);
+}
+
+async System.Threading.Tasks.Task Load(string path)
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(path);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+    for (int i = 0; i < 8; i++) await Game.NextFrame();
+    Config.paused = true;
+}
+
+try
+{
+    await Load(fixture);
+    var source = World.world.units.createNewUnit("human", World.world.GetTileSimple(64, 72), pAdultAge: true, pSpawnWithItems: false);
+    var owner = source.GetExtend();
+    owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 2;
+    owner.MarkCultiwayStatsDirty();
+    source.setStatsDirty();
+    source.updateStats();
+    for (int i = 0; i < 8; i++) await Game.NextFrame();
+    long sourceId = source.id;
+    var catalog = PixelFxPresentation.CreationAlgorithms;
+    string suffix = Guid.NewGuid().ToString("N").Substring(0, 8);
+    string added = "test.honeycomb." + suffix + ".v1";
+    int samples = 0;
+    catalog.Register(added, new PixelAlgorithm(PixelAlgorithmRole.Detail, (canvas, input) =>
+    {
+        samples++;
+        for (int y = 10; y < 24; y++)
+        for (int x = 8; x < 24; x++)
+            if (canvas.Get(x, y).A > 0 && (x + y * 2 + input.Phase) % 4 == 0)
+                canvas.Set(x, y, new Rgba32(255, 90, 202));
+    }));
+    try
+    {
+        catalog.Register(added, new PixelAlgorithm(PixelAlgorithmRole.Detail, (canvas, input) => { }));
+        throw new Exception("重复算法意外覆盖");
+    }
+    catch (ArgumentException) { checks.Add("运行时重复编号拒绝覆盖"); }
+
+    var basis = new AbilityDefinition
+    {
+        Id = "test.pixel.creation.basis", Name = "试炼飞晶", Resource = "none", Cost = 0,
+        TargetRange = 24, Lifetime = 1.5f, Cooldown = 1f,
+        Use = new ConstructionUse { Target = ActiveAbilityTargetMode.Point },
+        Root = new ConstructionNode
+        {
+            Id = "main", Form = "sword", Matter = "iron",
+            Operations = new[]
+            {
+                new ConstructionOperation { Kind = ConstructionOperationKind.Fly, Vector = new[] { 0f, 0f, 4f } }
+            }
+        }
+    };
+    ConstructedAbilityService.Register(basis);
+    ConstructedAbilityService.Learn(owner, basis.Id);
+    var service = typeof(ConstructedAbilityService);
+    const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+    var inspiration = ConstructedAbilityService.ReadInspiration(owner);
+    int seed = -1;
+    int opportunity = 0;
+    AbilityDefinition previous = null;
+    for (int sequence = 1; sequence <= 4096; sequence++)
+    {
+        var trigger = new System.Random(unchecked((int)sourceId * 73856093 ^ sequence * 19349663));
+        if (trigger.NextDouble() >= .015d) continue;
+        int i = trigger.Next();
+        if (new System.Random(unchecked(i ^ 0x527c9a31)).NextDouble() >= .65d) continue;
+        if (!catalog.Compose(unchecked(i ^ 0x172e9501)).Contains(added)) continue;
+        try
+        {
+            var candidate = ConstructedAbilityService.Generate(owner, i, inspiration, basis);
+            if (candidate.Root?.Operations.Any(op => op.Kind == ConstructionOperationKind.Fly) != true ||
+                candidate.Root.Form == basis.Root.Form && candidate.Root.Matter == basis.Root.Matter &&
+                candidate.Root.Operations.Length == basis.Root.Operations.Length) continue;
+            previous = candidate;
+            seed = i;
+            opportunity = sequence;
+            break;
+        }
+        catch (Exception error) when (error is InvalidDataException || error is ArgumentException) { }
+    }
+    Check(seed >= 0, "现有飞行原术可以派生可用的新招式");
+    owner.AddComponent(new ConstructedCreationState { Sequence = opportunity - 1 });
+    var cultivation = new CultivationTriggerContext(owner, CultivationTriggerKind.ActiveTick,
+        CultivationActivityKind.Meditation, 1);
+    Check(CultivateMethods.TryDispatch(in cultivation), "真实修炼活动触发创法机会");
+    var pending = owner.GetComponent<ConstructedCreationState>();
+    Check(pending.Pending && pending.Seed == seed && pending.Source?.Id == basis.Id &&
+        pending.Origin == ConstructionCreationOrigin.Cultivation, "修士通过修炼自然受理创法，原术和种子由角色决定");
+    string definition = pending.Resources.PixelDefinition;
+    Check(definition.Contains(added) && samples == 0, "新算法参加创作，受理阶段只冻结编号和种子");
+    var predicted = ConstructedAbilityService.Generate(owner, seed, pending.Inspiration, pending.Source, pending.Resources);
+    Check(predicted.Root.PixelPainter == definition && previous.Root.PixelPainter == null &&
+        previous.Cost == predicted.Cost && JToken.DeepEquals(JArray.FromObject(previous.Root.Operations), JArray.FromObject(predicted.Root.Operations)),
+        "合成新画法沿用定型招式的费用与飞行操作");
+
+    string pendingSave = Path.Combine(output, "pixel-creation-pending");
+    SaveManager.saveWorldToDirectory(pendingSave);
+    catalog.Register("test.after-accept." + suffix + ".v1", new PixelAlgorithm(PixelAlgorithmRole.Detail, (canvas, input) => { }));
+    var artInput = new PixelWorldCastInput(source, source.current_position);
+    var leaving = PixelWorldCast.Start("rice-field.palm", artInput);
+    Check(leaving != null && PixelWorldCast.Start("rice-field.palm", artInput) == null,
+        "专属施放受理后拒绝同一人物的重复动作");
+    // 原版载入最后几帧可能运行逻辑。先保留等待请求以直接观察其保存资料。
+    GeneralSettings.SwitchSkillSystems(false);
+    await Load(pendingSave);
+    Check(!leaving.Finished && leaving.Facts.Count == 0 &&
+        GameObject.Find("Cultiway.PixelFx.World") == null, "换世界会取消动作并回收整个画布根");
+    source = World.world.units.get(sourceId);
+    owner = source.GetExtend();
+    var loaded = owner.GetComponent<ConstructedCreationState>();
+    Check(loaded.Pending && loaded.Resources?.PixelDefinition == definition,
+        "新算法登记后，读回的等待请求仍使用原组合 " + string.Join("；", Cultiway.ModClass.I.WorldSaves.LastReport.Skipped));
+    GeneralSettings.SwitchSkillSystems(true);
+    service.GetMethod("ProcessCreation", flags).Invoke(null, null);
+    var complete = owner.GetComponent<ConstructedCreationState>();
+    var made = complete.LastAbility == null ? null : ConstructionEditing.Access.Read(complete.LastAbility);
+    Check(!complete.Pending && made?.Root?.PixelPainter == definition, "创法队列只授予实际保存的算法组合");
+    Check(ConstructedAbilityService.Knows(owner, made.Id), "新成品出现在同一人物的已学目录");
+    owner.GetCultisys<Xian>().wakan = 10000f;
+    var handle = new ActiveAbilityHandle("content.constructed", owner.E, made.Id);
+    var target = new ActiveAbilityTarget(null, new Vector3(67, 72, 0));
+    Check(ActiveAbilityService.TryUse(owner, handle, target, ActiveAbilityUseOrigin.Script), "新术由正式主动能力入口施放");
+    Config.paused = false;
+    await Game.WaitUntil(() => samples > 0, 1200);
+    Config.paused = true;
+    Check(samples > 0 && PixelFxPresentation.PublishedCount > 0, "实机绘制调用运行时新增的算法并提交像素");
+
+    string learnedSave = Path.Combine(output, "pixel-creation-learned");
+    SaveManager.saveWorldToDirectory(learnedSave);
+    await Load(learnedSave);
+    owner = World.world.units.get(sourceId).GetExtend();
+    Check(ConstructedAbilityService.Knows(owner, made.Id) &&
+        ConstructionEditing.Access.Read(made.Id).Root.PixelPainter == definition, "正式存档重读保留已学招式和画法");
+    return new { passed = true, seed, definition, samples, checks };
+}
+catch (Exception error)
+{
+    return new { passed = false, error = error.ToString(), checks };
+}
+finally
+{
+    GeneralSettings.SwitchSkillSystems(skillsWereEnabled);
+    Config.paused = true;
+}

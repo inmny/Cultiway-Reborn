@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using System;
 using UnityEngine;
 using static UnityEngine.Mathf;
@@ -49,14 +50,14 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>地面的宽影和较深的中心压住物体。</summary>
-    private static void Shade(RiceArtCanvas canvas, Vector2 at, float width, float depth, float strength)
+    private static void Shade(PixelWorldCanvas canvas, Vector2 at, float width, float depth, float strength)
     {
         canvas.Disc(at, width, depth, "#0f1816", .35f * strength);
         canvas.Disc(at, width * .77f, Max(1f, depth * .65f), "#0e1412", .23f * strength);
     }
 
     /// <summary>一圈薄光收在主体外，中心仍由实体色块作画。</summary>
-    private static void Glow(RiceArtCanvas canvas, Vector2 at, float rx, float ry, string color, float strength)
+    private static void Glow(PixelWorldCanvas canvas, Vector2 at, float rx, float ry, string color, float strength)
     {
         float alpha = .12f * Clamp01(strength);
         canvas.Disc(at, rx, ry, color, alpha);
@@ -65,14 +66,14 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>撞击锋芒的四角和实体中心。</summary>
-    private static void Spark(RiceArtCanvas canvas, Vector2 at, float radius, string color)
+    private static void Spark(PixelWorldCanvas canvas, Vector2 at, float radius, string color)
     {
         canvas.Poly(color, 1f, at + P(-radius, 0), at + P(-1, -1), at + P(0, -radius),
             at + P(1, -1), at + P(radius, 0), at + P(1, 1), at + P(0, radius), at + P(-1, 1));
     }
 
     /// <summary>不规则破面在旋转时保留三个实色侧面。</summary>
-    private static void Stone(RiceArtCanvas canvas, Vector2 at, float size, float angle,
+    private static void Stone(PixelWorldCanvas canvas, Vector2 at, float size, float angle,
         string[] colors, int seed, float alpha = 1f)
     {
         float c = Cos(angle), s = Sin(angle);
@@ -91,7 +92,7 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>岩屑先离地、拖慢、弹一下，再缩回地面。</summary>
-    private static void Chips(RiceArtCanvas ground, RiceArtCanvas front, Vector2 at, float age, int count,
+    private static void Chips(PixelWorldCanvas ground, PixelWorldCanvas front, Vector2 at, float age, int count,
         int seed, string[] colors, float strength = 1f, bool metal = false)
     {
         if (age < 0f || age > 1.7f) return;
@@ -128,7 +129,7 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>裂面按起点到远端依次打开，石块和裂口各自收回。</summary>
-    private static void Fracture(RiceArtCanvas ground, RiceArtCanvas front, Vector2 origin, float age, float length,
+    private static void Fracture(PixelWorldCanvas ground, PixelWorldCanvas front, Vector2 origin, float age, float length,
         float width, string[] colors, int seed)
     {
         if (age < 0f || age > 2.22f) return;

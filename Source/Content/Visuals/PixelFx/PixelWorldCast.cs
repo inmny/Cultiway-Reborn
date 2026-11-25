@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using PixelFx;
+using UnityEngine;
+using Point = System.Numerics.Vector3;
+
+namespace Cultiway.Content.Visuals.PixelFx;
+
+/// <summary>供原版实机招式读取的施放要求。</summary>
+public readonly struct PixelWorldCastInput
+{
+    /// <summary>来源、目标地面、出招朝哪一侧，以及可选的目标阵营。</summary>
+    public readonly Actor Source;
+    public readonly Vector2 Target;
+    public readonly bool Right;
+    public readonly Kingdom Opponents;
+
+    /// <summary>记录本次的世界请求。</summary>
+    public PixelWorldCastInput(Actor source, Vector2 target, bool right = true, Kingdom opponents = null)
+    {
+        Source = source;
+        Target = target;
+        Right = right;
+        Opponents = opponents;
+    }
+}
+
+/// <summary>同世界的专属 C# 招式共用时钟、生命周期、图层和观测。</summary>
+public abstract class PixelWorldCast
+{
+    private static readonly List<PixelWorldCast> Active = new();
+    private static readonly List<PixelWorldCast> Scheduled = new();
+    private static PixelWorldCastHost host;
+    private static long nextId;
+    private readonly List<IDisposable> layers = new();
+    private readonly List<PixelWorldFact> facts = new();
+    private double started;
+    private ActorData sourceData;
+    private bool stopped;
+
+    /// <summary>专属施放的登记入口。创建函数可拒绝不支持的目标。</summary>
+    public static AlgorithmCatalog<Func<PixelWorldCastInput, PixelWorldCast>> Algorithms { get; } = new();
+
+    /// <summary>本次施放的独立编号与定义编号。</summary>
+    public long Id { get; private set; }
+    public string Definition { get; private set; }
+
+    /// <summary>已经发生的实机事实与自然结束状态。</summary>
+    public IReadOnlyList<PixelWorldFact> Facts => facts;
+    public bool Finished { get; private set; }
+
+    /// <summary>实际来源、所属世界和当前画布根。</summary>
+    protected Actor Source { get; private set; }
+    protected MapBox Map { get; private set; }
+    protected Transform Root { get; private set; }
+
+    /// <summary>登记后所有专属招式从此受理并取得唯一施放编号。</summary>
+    public static PixelWorldCast Start(string id, PixelWorldCastInput input)
+    {
+        Actor source = input.Source;
+        MapBox map = World.world;
+        if (map == null || source?.data == null || !source.isAlive() || !MapBox.isRenderGameplay() ||
+            !Algorithms.TryGet(id, out var create)) return null;
+        foreach (var current in Active)
+            if (current.Source == source) return null;
+
+        var cast = create(input);
+        if (cast == null) return null;
+        if (host == null)
+        {
+            var node = new GameObject("Cultiway.PixelFx.World");
+            node.transform.SetParent(map.transform, false);
+            host = node.AddComponent<PixelWorldCastHost>();
+        }
+
+        cast.Id = --nextId;
+        cast.Definition = id;
+        cast.Source = source;
+        cast.sourceData = source.data;
+        cast.Map = map;
+        cast.Root = host.transform;
+        cast.started = map.getCurWorldTime();
+        try
+        {
+            cast.Begin(input);
+            Active.Add(cast);
+            return cast;
+        }
+        catch
+        {
+            cast.Cancel();
+            throw;
+        }
+    }
+
+    /// <summary>初始化本招专属坐标和画层。</summary>
+    protected abstract void Begin(PixelWorldCastInput input);
+
+    /// <summary>推进已经过去的实际世界秒数。</summary>
+    protected abstract void Advance(float elapsed);
+
+    /// <summary>默认沿用原版人物绘制。</summary>
+    protected virtual bool Paint(Actor actor, SpriteRenderer renderer) => false;
+
+    /// <summary>从共用的原版回调交付当前整身姿态，施术者动作优先于他招余势。</summary>
+    internal static bool PaintBody(Actor actor, SpriteRenderer renderer)
+    {
+        foreach (var cast in Active)
+            if (cast.Source == actor && cast.Paint(actor, renderer)) return true;
+        foreach (var cast in Active)
+            if (cast.Source != actor && cast.Paint(actor, renderer)) return true;
+        return false;
+    }
+
+    /// <summary>把本招持有的资源挂到同一个回收入口。</summary>
+    protected T Own<T>(T layer) where T : IDisposable
+    {
+        layers.Add(layer);
+        return layer;
+    }
+
+    /// <summary>记录真实接触及其后续结算，游戏内导出与回放共用编号。</summary>
+    protected void Report(string phase, Vector2 point, float time, Vector2 direction, long target = 0,
+        int health = 0, float shield = 0, EffectEventKind kind = EffectEventKind.Marker, float? strength = null)
+    {
+        double now = Map.getCurWorldTime();
+        facts.Add(new PixelWorldFact(phase, time, now, target, point, health, shield));
+        var value = new EffectEvent(kind == EffectEventKind.Marker && target != 0 ? EffectEventKind.Contact : kind,
+            now, new Point(point.x, point.y, 0), new Point(direction.x, direction.y, 0), strength ?? health, -1, facts.Count,
+            Source.id, target, phase);
+        PixelFxExport.Note(Definition, Id, in value);
+    }
+
+    /// <summary>自然完成后结束绘制与控制。</summary>
+    protected void Complete()
+    {
+        Finished = true;
+        Cancel();
+    }
+
+    /// <summary>立即退出本次施放。</summary>
+    public void Cancel()
+    {
+        if (stopped) return;
+        stopped = true;
+        Active.Remove(this);
+        foreach (IDisposable layer in layers) layer.Dispose();
+        layers.Clear();
+    }
+
+    /// <summary>世界时间只从一个原版回调推进。</summary>
+    internal static void Tick()
+    {
+        Scheduled.AddRange(Active);
+        try
+        {
+            foreach (var cast in Scheduled)
+            {
+                if (cast.stopped) continue;
+                if (cast.Map != World.world || cast.Source?.data != cast.sourceData || !cast.Source.isAlive())
+                {
+                    cast.Cancel();
+                    continue;
+                }
+
+                try { cast.Advance((float)(cast.Map.getCurWorldTime() - cast.started)); }
+                catch (Exception error)
+                {
+                    cast.Cancel();
+                    UnityEngine.Debug.LogException(error);
+                }
+            }
+        }
+        finally { Scheduled.Clear(); }
+    }
+
+    /// <summary>换世界时立即清掉当前施放和展示物件。</summary>
+    internal static void Clear()
+    {
+        while (Active.Count > 0) Active[Active.Count - 1].Cancel();
+        if (host != null) UnityEngine.Object.Destroy(host.gameObject);
+        host = null;
+    }
+}
+
+/// <summary>专属招式的唯一原版帧回调。</summary>
+internal sealed class PixelWorldCastHost : MonoBehaviour
+{
+    private void LateUpdate() => PixelWorldCast.Tick();
+}
+
+/// <summary>实机观察到的一次接触、出手或地图结果。</summary>
+public readonly struct PixelWorldFact
+{
+    public readonly string Phase;
+    public readonly float Time;
+    public readonly double WorldTime;
+    public readonly long Target;
+    public readonly Vector2 Point;
+    public readonly int HealthLost;
+    public readonly float ShieldAbsorbed;
+
+    internal PixelWorldFact(string phase, float time, double worldTime, long target, Vector2 point,
+        int healthLost, float shieldAbsorbed)
+    {
+        Phase = phase;
+        Time = time;
+        WorldTime = worldTime;
+        Target = target;
+        Point = point;
+        HealthLost = healthLost;
+        ShieldAbsorbed = shieldAbsorbed;
+    }
+}

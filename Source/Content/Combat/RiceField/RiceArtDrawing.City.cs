@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -8,7 +9,7 @@ internal static partial class RiceArtDrawing
     private static readonly string[] RidgeStone = { "#272830", "#584355", "#887064", "#c5a678" };
 
     /// <summary>由同一位人物起势。细粒先收向施术点，亮核随发力松开。</summary>
-    internal static void CityFocus(RiceArtCanvas ground, RiceArtCanvas front, Vector2 point, float time, bool swords)
+    internal static void CityFocus(PixelWorldCanvas ground, PixelWorldCanvas front, Vector2 point, float time, bool swords)
     {
         if (time > 1.8f) return;
         float charge = Ease(time, .1f, 1.05f) * (1f - Ease(time, 1.28f, 1.78f));
@@ -27,7 +28,7 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>巨剑在半空成形，落点阴影先收紧。刃尖触地后留下切开的土和崩飞碎刃。</summary>
-    internal static void CityBlade(RiceArtCanvas ground, RiceArtCanvas front, Vector2 point, CityArtBeat beat,
+    internal static void CityBlade(PixelWorldCanvas ground, PixelWorldCanvas front, Vector2 point, CityArtBeat beat,
         float time, bool land)
     {
         float age = time - beat.At;
@@ -81,7 +82,7 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>石层沿真实地面宽度裂开，暗色断面、亮色台阶和岩屑分别升沉。</summary>
-    internal static void CityRidge(RiceArtCanvas ground, RiceArtCanvas front, Vector2 point, CityArtBeat beat, float time)
+    internal static void CityRidge(PixelWorldCanvas ground, PixelWorldCanvas front, Vector2 point, CityArtBeat beat, float time)
     {
         float age = time - beat.At;
         if (age < -.48f || age >= 2.35f) return;

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Skills;
@@ -14,7 +15,12 @@ public sealed partial class ConstructedAbilityService
     /// <summary>模型数值继续共享采集，人物只独立保存本次已选的完整身体动作。</summary>
     /// <param name="actor">机会受理时的真实创造者。</param><param name="seed">本次固定种子。</param>
     /// <param name="inspiration">已经固定的生成规则与倾向。</param>
-    private static SynthesisResources CaptureCreationResources(ActorExtend actor, int seed, ConstructionInspiration inspiration)
+    private static SynthesisResources CaptureCreationResources(ActorExtend actor, int seed, ConstructionInspiration inspiration) =>
+        CaptureCreationResourcesWithPixels(actor, seed, inspiration, null);
+
+    /// <summary>把已选像素组合与其他固定输入放进同一记录。</summary>
+    private static SynthesisResources CaptureCreationResourcesWithPixels(ActorExtend actor, int seed,
+        ConstructionInspiration inspiration, string pixelDefinition)
     {
         SynthesisResources common = CaptureSynthesisResources(true);
         if (inspiration.Rules < 23)
@@ -44,7 +50,7 @@ public sealed partial class ConstructedAbilityService
             // 从实际能接管的腿链生成触地动作；接管失败继续使用已有真实部位选择。
             AbilityDefinition foot = CaptureGroundBody(actor, random);
             if (foot != null) return new SynthesisResources(forms, new[] { foot }, resource, worldActions,
-                inspiration.Rules >= 24 ? common.DeformationForms : null, materials, erosion, repairSlots, martial);
+                inspiration.Rules >= 24 ? common.DeformationForms : null, materials, erosion, repairSlots, martial, pixelDefinition);
         }
         AbilityDefinition[] bodies = Array.Empty<AbilityDefinition>();
         if (palms + choices.Effectors.Length > 0)
@@ -68,8 +74,13 @@ public sealed partial class ConstructedAbilityService
             bodies = new[] { body };
         }
         return new SynthesisResources(forms, bodies, resource, worldActions,
-            inspiration.Rules >= 24 ? common.DeformationForms : null, materials, erosion, repairSlots, martial);
+            inspiration.Rules >= 24 ? common.DeformationForms : null, materials, erosion, repairSlots, martial, pixelDefinition);
     }
+
+    /// <summary>新请求先冻结整份画法；重放历史请求只用其保存资料。</summary>
+    private static SynthesisResources CaptureNewCreationResources(ActorExtend actor, int seed, ConstructionInspiration inspiration) =>
+        CaptureCreationResourcesWithPixels(actor, seed, inspiration,
+            PixelFxPresentation.CreationAlgorithms.Compose(unchecked(seed ^ 0x172e9501)));
 }
 
 /// <summary>旧请求保留原生成规则和两份完整掌法，仅补记原本使用的灵力通道。</summary>

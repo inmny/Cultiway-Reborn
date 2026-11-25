@@ -42,6 +42,14 @@ public sealed partial class ConstructedAbilityService
         if (actor?.Base?.data == null) throw new ArgumentException("缺少真实创造者", nameof(actor));
         inspiration ??= ReadInspiration(actor);
         AbilityDefinition definition = GenerateDraft(actor, seed, inspiration, source, resources);
+        if (resources?.PixelDefinition != null)
+        {
+            // 自主画法用于可独立投送的部位。阵地、领域、已指定的演出保留各自语义。
+            var paintable = DerivationNodes(definition.Root).FirstOrDefault(node => node.PixelPainter == null &&
+                node.Operations.Any(op => op.Kind == ConstructionOperationKind.Fly) &&
+                node.Operations.All(op => op.Ray == null) && node.Distribution == null);
+            if (paintable != null) paintable.PixelPainter = resources.PixelDefinition;
+        }
         var plan = ValidateDefinition(definition, cache: false);
         definition.Name = inspiration.Rules >= ConstructionPricing.DailyUseRules
             ? DailyUseName(plan) ?? ConstructionPresentation.Name(definition, plan)

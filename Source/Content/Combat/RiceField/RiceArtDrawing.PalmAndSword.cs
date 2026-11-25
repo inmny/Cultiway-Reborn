@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -25,7 +26,7 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>掌劲紧贴人物前缘，击中才从确认位置推出裂土。</summary>
-    internal static void Palm(RiceArtCanvas ground, RiceArtCanvas front, float t, bool hit)
+    internal static void Palm(PixelWorldCanvas ground, PixelWorldCanvas front, float t, bool hit)
     {
         float age = t - Impact;
         var body = PalmBody(t);
@@ -85,7 +86,7 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>同一柄剑的暗面、剑脊和护手随挥动转向。</summary>
-    private static void Blade(RiceArtCanvas canvas, Vector2 grip, float angle, float size, float alpha)
+    private static void Blade(PixelWorldCanvas canvas, Vector2 grip, float angle, float size, float alpha)
     {
         float c = Cos(angle), s = Sin(angle);
         void Shape(string color, params Vector2[] outline)
@@ -111,7 +112,7 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>小剑从地上回拢，主刃才下压并把余力留在落点。</summary>
-    internal static void Sword(RiceArtCanvas ground, RiceArtCanvas front, float t)
+    internal static void Sword(PixelWorldCanvas ground, PixelWorldCanvas front, float t)
     {
         float age = t - Impact;
         float gather = Ease(t, .57f, 1.18f);

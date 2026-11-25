@@ -204,6 +204,8 @@ public interface IPixelFxModule
 /// <summary>稳定编号所对应的当前绘制函数与构造函数。</summary>
 public sealed class EffectRegistry
 {
+    /// <summary>作者公开给游戏内创作的 C# 算法，包括运行中加载的模块。</summary>
+    public PixelComposition Compositions { get; private set; } = new();
     /// <summary>当前可用的工厂。</summary>
     private Dictionary<string, Func<EffectStart, EffectInstance>> factories = new(StringComparer.Ordinal);
     /// <summary>当前可用的连续画法。</summary>
@@ -240,7 +242,8 @@ public sealed class EffectRegistry
         var candidate = new EffectRegistry
         {
             factories = new(factories, StringComparer.Ordinal),
-            painters = new(painters, StringComparer.Ordinal)
+            painters = new(painters, StringComparer.Ordinal),
+            Compositions = Compositions.Copy()
         };
         int loaded = 0;
         foreach (Type type in assembly.GetExportedTypes())
@@ -253,6 +256,7 @@ public sealed class EffectRegistry
         if (loaded == 0) throw new InvalidOperationException("程序集没有公开的 PixelFX 登记类");
         factories = candidate.factories;
         painters = candidate.painters;
+        Compositions = candidate.Compositions;
         return loaded;
     }
 }

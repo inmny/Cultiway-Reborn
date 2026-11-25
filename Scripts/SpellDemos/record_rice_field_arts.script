@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using Cultiway.Content;
 using Cultiway.Content.Combat;
-using Cultiway.Content.Combat.RiceField;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using Newtonsoft.Json;
@@ -21,7 +20,7 @@ Directory.CreateDirectory(output);
 var reports = new List<object>();
 var canvases = new Dictionary<Canvas, bool>();
 bool formerHidden = Config.ui_main_hidden;
-RiceArtCast active = null;
+PixelWorldCast active = null;
 Actor source = null, target = null;
 string activeFolder = null;
 Vector2 cameraPoint = new Vector2(68.5f, 78.5f);
@@ -192,7 +191,7 @@ try
             double begin = World.world.getCurWorldTime();
             string export = PixelFxExport.Begin(row.name + (misses ? " · 范围外" : ""), 60f, 36, activeFolder,
                 new { key, right, expectedMiss = misses, stage = "原版稻地", layout = "网页相同地块" });
-            active = RiceArtCast.StartCast(row.key, source, right);
+            active = PixelWorldCast.Start("rice-field." + row.key, new PixelWorldCastInput(source, source.current_position, right));
             if (active == null) throw new InvalidOperationException("实机施放未受理");
             Config.paused = false;
             float deadline = Time.realtimeSinceStartup + 42f;

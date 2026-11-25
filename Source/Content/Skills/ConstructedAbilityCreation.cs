@@ -197,7 +197,7 @@ public sealed partial class ConstructedAbilityService
                 ? ConstructionPricing.MartialStudyRules : ConstructionPricing.KnightStudyRules);
             AbilityDefinition source = practiced != null
                 ? ConstructionEditing.Copy(practiced) : CaptureCreationSource(actor, state.Seed, null);
-            SynthesisResources resources = inspiration.Rules >= 7 || source == null ? CaptureCreationResources(actor, state.Seed, inspiration) : null;
+            SynthesisResources resources = inspiration.Rules >= 7 || source == null ? CaptureNewCreationResources(actor, state.Seed, inspiration) : null;
             state.Pending = EnqueueCreation(actor.Base.id);
             if (state.Pending)
             {
@@ -223,7 +223,7 @@ public sealed partial class ConstructedAbilityService
         if (state.Pending) return false;
         ConstructionInspiration inspiration = ReadInspiration(actor);
         AbilityDefinition source = CaptureCreationSource(actor, seed, sourceId);
-        SynthesisResources resources = inspiration.Rules >= 7 || source == null ? CaptureCreationResources(actor, seed, inspiration) : null;
+        SynthesisResources resources = inspiration.Rules >= 7 || source == null ? CaptureNewCreationResources(actor, seed, inspiration) : null;
         if (!EnqueueCreation(actor.Base.id)) return false;
         state.Pending = true;
         state.Seed = seed;

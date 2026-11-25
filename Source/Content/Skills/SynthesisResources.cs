@@ -4,6 +4,7 @@ using System.Linq;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Core.Skills;
 using Newtonsoft.Json;
+using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;
@@ -51,6 +52,10 @@ public sealed class SynthesisResources
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public readonly AbilityDefinition MartialBody;
 
+    /// <summary>受理时完成的像素算法组合。历史请求保持原来的空值。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public readonly string PixelDefinition;
+
     /// <summary>只为当前输入建立的查找，不保存运行时对象。</summary>
     private readonly Dictionary<string, SynthesisForm> forms;
 
@@ -64,10 +69,12 @@ public sealed class SynthesisResources
     /// <param name="erosionMaterials">受理时可接受侵蚀的材料目录。</param>
     /// <param name="repairSlots">当时可研究的实际装备栏。</param>
     /// <param name="martialBody">本次固定的完整近身动作。</param>
+    /// <param name="pixelDefinition">本次预先选好的稳定算法编号与种子。</param>
     [JsonConstructor]
     public SynthesisResources(SynthesisForm[] forms, AbilityDefinition[] bodies, string resource = "wakan",
         SynthesisWorldAction[] worldActions = null, SynthesisForm[] deformationForms = null, SynthesisInventoryMaterial[] inventoryMaterials = null,
-        SynthesisErosionMaterial[] erosionMaterials = null, EquipmentType[] repairSlots = null, AbilityDefinition martialBody = null)
+        SynthesisErosionMaterial[] erosionMaterials = null, EquipmentType[] repairSlots = null,
+        AbilityDefinition martialBody = null, string pixelDefinition = null)
     {
         if (forms == null || forms.Length > 16 || forms.Any(form => form == null) ||
             forms.Select(form => form.Id).Distinct(StringComparer.Ordinal).Count() != forms.Length ||
@@ -97,6 +104,9 @@ public sealed class SynthesisResources
         if (martialBody != null && (martialBody.Body == null || martialBody.Root != null || martialBody.Resource != "stamina"))
             throw new ArgumentException("创作近身动作需要独立身体资料和真实体力通道");
         MartialBody = martialBody;
+        if (pixelDefinition != null && !PixelComposition.IsDefinition(pixelDefinition))
+            throw new ArgumentException("创法像素组合格式无效", nameof(pixelDefinition));
+        PixelDefinition = pixelDefinition;
         RepairSlots = repairSlots;
         ErosionMaterials = erosionMaterials;
         DeformationForms = deformationForms;
@@ -117,7 +127,7 @@ public sealed class SynthesisResources
         DeformationForms?.Select(CopyForm).ToArray(),
         InventoryMaterials?.Select(material => new SynthesisInventoryMaterial(material.Shape, material.Count)).ToArray(),
         ErosionMaterials?.Select(material => new SynthesisErosionMaterial(material.Matter, material.State)).ToArray(),
-        RepairSlots?.ToArray(), MartialBody == null ? null : ConstructionEditing.Copy(MartialBody));
+        RepairSlots?.ToArray(), MartialBody == null ? null : ConstructionEditing.Copy(MartialBody), PixelDefinition);
 
     /// <summary>两类模型输入共用逐数组复制，避免请求之间共享可编辑控制名称。</summary>
     /// <param name="form">已检查的冻结资料。</param>

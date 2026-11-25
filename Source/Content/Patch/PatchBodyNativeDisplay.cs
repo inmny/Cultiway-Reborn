@@ -1,6 +1,6 @@
 using Cultiway.Content.Skills;
 using Cultiway.Content.Combat;
-using Cultiway.Content.Combat.RiceField;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using HarmonyLib;
@@ -45,7 +45,7 @@ internal static class PatchBodyNativeDisplay
                 if (!data.has_normal_render[i]) continue;
                 SpriteRenderer renderer = pictures[index++].sprite_renderer;
                 Actor actor = manager.visible_units.array[i];
-                if (renderer.sprite == null || RiceArtCast.PaintBody(actor, renderer)) continue;
+                if (renderer.sprite == null || PixelWorldCast.PaintBody(actor, renderer)) continue;
                 bool hasBody = ConstructedAbilityService.TryGetBodyRoot(actor.id, out BodyPose pose, out Vector3 foot);
                 if (hasBody)
                 {

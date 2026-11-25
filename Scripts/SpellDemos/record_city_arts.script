@@ -21,7 +21,7 @@ var canvases = new Dictionary<Canvas, bool>();
 bool previousHidden = Config.ui_main_hidden;
 bool previousBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
 var center = new Vector2(76, 77);
-CityArtCast active = null;
+PixelWorldCast active = null;
 
 WorldTile Tile(float x, float y) => World.world.GetTileSimple(Mathf.FloorToInt(x), Mathf.FloorToInt(y));
 void Place(Actor actor, float x, float y)
@@ -215,7 +215,7 @@ try
             double start = World.world.getCurWorldTime();
             export = PixelFxExport.Begin(title, 60f, 32, folder,
                 new { key, scene = "原版沿海城区", houses = houses.Count, actor = source.id });
-            active = CityArtCast.StartCast(source, center, swords);
+            active = PixelWorldCast.Start("city." + key, new PixelWorldCastInput(source, center));
             Check(active != null, "技能尚未受理");
             Config.paused = false;
             float deadline = Time.realtimeSinceStartup + 52f;
@@ -232,7 +232,7 @@ try
             double[] frames = record["frameTimes"].Values<double>().ToArray();
             var hits = active.Facts.Where(f => f.HealthLost > 0).ToArray();
             var affected = hits.Select(f => f.Target).Distinct().ToArray();
-            var touched = active.Facts.Where(f => f.Target == 0).ToArray();
+            var touched = active.Facts.Where(f => f.Target == 0 && f.Phase != "地块改变").ToArray();
             float width = touched.Max(f => f.Point.x) - touched.Min(f => f.Point.x);
             bool safe = hostiles[^1].getHealth() == outsideHealth;
             bool coverage = frames.Length >= 50 && frames[0] <= start + .12 &&

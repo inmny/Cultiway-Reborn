@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using Cultiway.Abstract;
+using Cultiway.Content.Combat.RiceField;
 using Cultiway.Content.Skills;
 using Cultiway.Core.PixelFx;
 using Cultiway.Core.Skills;
@@ -33,6 +34,8 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>模块热换只改变之后受理的施放。</summary>
     private static IReadOnlyDictionary<string, EffectPainter> currentPainters;
     private static readonly Dictionary<long, IReadOnlyDictionary<string, EffectPainter>> castPainters = new();
+    /// <summary>自主画法从本次受理时点开始推进。</summary>
+    private static readonly Dictionary<long, double> castStarts = new();
     /// <summary>延迟伤害回到原始的接触位置。</summary>
     private static readonly Dictionary<(long, int, long, int), Vector3> pendingDamage = new();
     /// <summary>同一次世界推进合并邻近地块的视觉余势。</summary>
@@ -54,6 +57,9 @@ public sealed partial class PixelFxPresentation : ICanInit
 
     /// <summary>最近一次共用画面里的像素片数。</summary>
     public static int PublishedCount => runtime.Frame.Count;
+
+    /// <summary>运行时贡献新算法，并供修士在后续请求中选用。</summary>
+    public static PixelComposition CreationAlgorithms => runtime.Registry.Compositions;
 
     /// <summary>让游戏已构造的短时表现沿用同一个时钟与回收入口。</summary>
     internal static void Play(EffectInstance effect) =>
@@ -88,6 +94,9 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>从实际技能事件登记显示，绘制不改变游戏结果。</summary>
     public void Init()
     {
+        RiceArtCast.Register();
+        CityArtCast.Register();
+        PixelFxCreationDraw.Init(CreationAlgorithms);
         new OfficialEffects().Register(runtime.Registry);
         officialPainters = currentPainters = runtime.Registry.CapturePainters();
         TrackModule(typeof(OfficialEffects).Assembly);
@@ -169,6 +178,8 @@ public sealed partial class PixelFxPresentation : ICanInit
 
         if (!castPainters.TryGetValue(instance.CastId, out var painters)) painters = currentPainters;
         string chosen = instance.PixelPainter ?? id;
+        double age = castStarts.TryGetValue(instance.CastId, out double started) ? time - started : time;
+        if (PixelFxCreationDraw.Draw(CreationAlgorithms, chosen, age, in pose, output)) return true;
         if (TryDraw(painters, chosen, in pose, output)) return true;
         if (instance.Layer != null)
         {
@@ -195,6 +206,7 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static void Started(ConstructedCastStarted value)
     {
         castPainters[value.CastId] = currentPainters;
+        castStarts[value.CastId] = value.WorldTime;
         string key = "cast:" + value.AbilityId;
         Actor source = World.world.units.get(value.SourceId);
         Vector3 point = source == null ? default : Combat.SpatialActorPose.Foot(source);
@@ -285,6 +297,7 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static void Ended(ConstructedCastEnded value)
     {
         castPainters.Remove(value.CastId);
+        castStarts.Remove(value.CastId);
         var input = new EffectEvent(EffectEventKind.Ended, value.WorldTime, default, default, value.Cancelled ? 0 : 1);
         PixelFxExport.Note(value.AbilityId, value.CastId, in input);
         if (!effects.TryGetValue(value.CastId, out long effect)) return;
@@ -316,12 +329,15 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>切换世界时丢掉全部状态和等待确认的旧结果。</summary>
     private static void Clear()
     {
+        PixelWorldCast.Clear();
+        PixelFxCreationDraw.Clear();
         PixelFxExport.Clear();
         runtime.Clear();
         shapes.Clear();
         retained.Clear();
         effects.Clear();
         castPainters.Clear();
+        castStarts.Clear();
         pendingDamage.Clear();
         worldBursts.Clear();
         failed.Clear();

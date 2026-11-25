@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
@@ -13,7 +14,7 @@ internal static partial class RiceArtDrawing
     internal static float CurrentFront(float time) => Clamp((time - Impact - CurrentDelay) * CurrentSpeed, 0, 51);
 
     /// <summary>锤面有厚重的冷灰暗面，凿向地面的边沿接住最亮的一拍。</summary>
-    private static void Hammer(RiceArtCanvas canvas, Vector2 grip, Vector2 face, float alpha)
+    private static void Hammer(PixelWorldCanvas canvas, Vector2 grip, Vector2 face, float alpha)
     {
         Vector2 direction = (face - grip).normalized;
         Vector2 At(float x, float y) => face + P(direction.x * x - direction.y * y, direction.y * x + direction.x * y);
@@ -30,7 +31,7 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>一条曲折电芯，粗暗底与细亮芯在同一位置抖动。</summary>
-    private static void Bolt(RiceArtCanvas canvas, Vector2 a, Vector2 b, int seed, string color, float alpha = 1f)
+    private static void Bolt(PixelWorldCanvas canvas, Vector2 a, Vector2 b, int seed, string color, float alpha = 1f)
     {
         if (alpha <= 0f) return;
         int parts = Max(1, CeilToInt(Vector2.Distance(a, b) / 6f));
@@ -46,7 +47,7 @@ internal static partial class RiceArtDrawing
     }
 
     /// <summary>石像在两脚之间卸力，锤面和地面雷路分两次出现。</summary>
-    internal static void Thunder(RiceArtCanvas ground, RiceArtCanvas front, float t)
+    internal static void Thunder(PixelWorldCanvas ground, PixelWorldCanvas front, float t)
     {
         float age = t - Impact;
         float build = Ease(t, .14f, .84f);
