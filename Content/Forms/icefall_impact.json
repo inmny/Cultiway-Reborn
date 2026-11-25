@@ -54,7 +54,7 @@
                 "impact.volume"
             ],
             "Id": "fracture_base",
-            "Surface": "ice",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -63,7 +63,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_impact_fracture_base.asset",
             "Control": "root",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -73,7 +73,7 @@
                 "impact.volume"
             ],
             "Id": "shard_0",
-            "Surface": "ice_core",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -82,7 +82,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_impact_shard_0.asset",
             "Control": "shard_0",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -101,7 +101,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_impact_shard_1.asset",
             "Control": "shard_1",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -120,7 +120,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_impact_shard_2.asset",
             "Control": "shard_2",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -130,7 +130,7 @@
                 "impact.volume"
             ],
             "Id": "shard_3",
-            "Surface": "ice_core",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -139,7 +139,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_impact_shard_3.asset",
             "Control": "shard_3",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -158,7 +158,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_impact_shard_4.asset",
             "Control": "shard_4",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -177,7 +177,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_impact_shard_5.asset",
             "Control": "shard_5",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         }
@@ -248,14 +248,14 @@
                 1.0
             ],
             "Minimum": [
-                -0.852105975151062,
-                -0.852105975151062,
-                -0.388278990983963
+                -0.8677440285682678,
+                -0.8137180209159851,
+                -0.3779999911785126
             ],
             "Maximum": [
-                0.852105975151062,
-                0.852105975151062,
-                0.24227899312973023
+                0.9258210062980652,
+                0.9410750269889832,
+                0.23199999332427979
             ]
         },
         {
@@ -273,14 +273,14 @@
                 1.0
             ],
             "Minimum": [
-                0.20695799589157105,
-                -0.06819599866867066,
-                -0.3276529908180237
+                0.19640499353408814,
+                -0.08448900282382965,
+                -0.3747889995574951
             ],
             "Maximum": [
-                0.6702550053596497,
-                0.20979399979114533,
-                -0.04295700043439865
+                0.6802430152893066,
+                0.2160249948501587,
+                -0.07676800340414047
             ]
         },
         {
@@ -298,14 +298,14 @@
                 1.0
             ],
             "Minimum": [
-                0.015658000484108926,
-                0.13114599883556367,
-                -0.33963900804519656
+                0.0029529999010264875,
+                0.12560400366783143,
+                -0.38859298825263979
             ],
             "Maximum": [
-                0.33090099692344668,
-                0.6111800074577332,
-                -0.05494299903512001
+                0.34185901284217837,
+                0.6313210129737854,
+                -0.08496200293302536
             ]
         },
         {
@@ -323,14 +323,14 @@
                 1.0
             ],
             "Minimum": [
-                -0.3210870027542114,
-                0.08375799655914307,
-                -0.351624995470047
+                -0.32834500074386599,
+                0.0705450028181076,
+                -0.40239599347114565
             ],
             "Maximum": [
-                0.0008459999808110297,
-                0.6116570234298706,
-                -0.06692899763584137
+                0.02187200076878071,
+                0.6166049838066101,
+                -0.09315700083971024
             ]
         },
         {
@@ -348,14 +348,14 @@
                 1.0
             ],
             "Minimum": [
-                -0.681102991104126,
-                -0.12268500030040741,
-                -0.3276529908180237
+                -0.6952800154685974,
+                -0.13657599687576295,
+                -0.3747889995574951
             ],
             "Maximum": [
-                -0.21030700206756593,
-                0.13808399438858033,
-                -0.04295700043439865
+                -0.2054480016231537,
+                0.15228700637817384,
+                -0.07676800340414047
             ]
         },
         {
@@ -373,14 +373,14 @@
                 1.0
             ],
             "Minimum": [
-                -0.28090399503707888,
-                -0.642287015914917,
-                -0.33963900804519656
+                -0.27674299478530886,
+                -0.6613150238990784,
+                -0.38859298825263979
             ],
             "Maximum": [
-                0.0226879995316267,
-                -0.14248700439929963,
-                -0.05494299903512001
+                0.03597100079059601,
+                -0.1354839950799942,
+                -0.08496200293302536
             ]
         },
         {
@@ -398,14 +398,14 @@
                 1.0
             ],
             "Minimum": [
-                0.0313510000705719,
-                -0.5721030235290527,
-                -0.351624995470047
+                0.011773999780416489,
+                -0.578095018863678,
+                -0.40239599347114565
             ],
             "Maximum": [
-                0.3745430111885071,
-                -0.0737140029668808,
-                -0.06692899763584137
+                0.3960700035095215,
+                -0.058302998542785647,
+                -0.09315700083971024
             ]
         }
     ],

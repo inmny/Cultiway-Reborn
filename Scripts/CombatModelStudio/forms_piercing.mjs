@@ -2,6 +2,7 @@
 import * as T from 'three';
 import {write, structure, surfaceData, dissolve} from './form_export.mjs';
 import {wallPart, column} from './forms_solid_walls.mjs';
+import {sizedShard} from './forms_shared_shapes.mjs';
 
 /** 沿制作前向Z连接完整截面；可独立声明厚薄、棱面及不规则岩质。 */
 function loft(profile, sides, flat=1, rough=0) {
@@ -51,21 +52,20 @@ export function makePiercingForms() {
   ],poisonCore,{poison,sides:16},true);
 
   const stone=[[-.06,.37],[.16,.48],[.58,.43],[1.10,.30],[1.52,.15],[1.96,.008]];
-  const shoulder=loft([[.04,.056],[.26,.25],[.56,.21],[.88,.11],[1.26,.01]],5,.58,.16)
-    .rotateY(-.35).translate(.27,.05,.027);
-  const split=loft([[.08,.025],[.30,.14],[.66,.16],[1.04,.075],[1.38,.01]],5,.59,.13)
-    .rotateY(-.27).translate(.22,0,.02).rotateZ(2.47);
+  const shoulder=sizedShard(false,[.59,.31,1.08],[.12,.05,.60],.46).body;
+  const split=sizedShard(false,[.33,.30,1.20],[-.05,.04,.70],2.47).body;
   publish('stone_cone',[
-    ['rock_core',loft(stone,7,1,.12),'stone'],['shoulder',shoulder,'stone_strata'],['split',split,'stone_ridge']
+    ['rock_core',loft(stone,7,1,.12),'stone_strata'],['shoulder',shoulder,'stone'],['split',split,'stone_ridge']
   ],[[.20,.52,.30],[.52,.96,.24],[.96,1.30,.14],[1.30,1.68,.055]],{stone,sides:7},true);
 
   const ice=[[-.03,.08],[.20,.15],[1.30,.18],[1.68,.27],[1.98,.23],[2.60,.002]];
-  const ridge=loft([[.12,.016],[.41,.061],[1.20,.077],[1.72,.073],[2.16,.062],[2.46,.004]],5,.82)
-    .translate(.089,0,0);
+  const lanceBody=surfaceData(loft(ice,6,.8),point=>.06+.28*(1-T.MathUtils.smoothstep(point.z,1.4,2.6)));
+  lanceBody.userData.smoothSeams = false;
+  const ridge=sizedShard(true,[.18,.143,1.38],[.028,0,1.66],.12);
   publish('ice_lance',[
-    ['prismatic_lance',loft(ice,6,.8),'ice_core'],
-    ['white_ridge',ridge,'ice_rime'],
-    ['ice_ridge',ridge.clone().scale(.82,.9,.94).rotateZ(2.64),'ice']
+    ['prismatic_lance',lanceBody,'shared_clear_ice'],
+    ['white_ridge',ridge.fracture(),'shared_ice_fracture'],
+    ['ice_ridge',ridge.body.scale(.54,.83,.96).rotateZ(2.64),'shared_clear_ice']
   ],[[.18,1.30,.10],[1.35,1.88,.14],[1.90,2.32,.045]],{ice,sides:6},true);
 
   const lightning=[[-.04,.045],[.18,.15],[.90,.13],[1.15,.30],[1.42,.18],[1.65,.36],[1.98,.23],[2.46,.003]];

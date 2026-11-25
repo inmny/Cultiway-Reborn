@@ -49,7 +49,7 @@
                 "projectile.core"
             ],
             "Id": "core",
-            "Surface": "ice_core",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -58,7 +58,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_rain_core.asset",
             "Control": "root",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -69,7 +69,7 @@
                 "projectile.core"
             ],
             "Id": "shard_0",
-            "Surface": "ice_rime",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -78,7 +78,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_rain_shard_0.asset",
             "Control": "root",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -89,7 +89,7 @@
                 "projectile.core"
             ],
             "Id": "shard_1",
-            "Surface": "ice",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -98,7 +98,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_rain_shard_1.asset",
             "Control": "root",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -109,7 +109,7 @@
                 "projectile.core"
             ],
             "Id": "shard_2",
-            "Surface": "ice_rime",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -118,7 +118,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_rain_shard_2.asset",
             "Control": "root",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -129,7 +129,7 @@
                 "projectile.core"
             ],
             "Id": "shard_3",
-            "Surface": "ice",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -138,7 +138,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/icefall_rain_shard_3.asset",
             "Control": "root",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         }
@@ -209,13 +209,13 @@
                 1.0
             ],
             "Minimum": [
-                -0.6040239930152893,
-                -0.6170819997787476,
-                -2.5075950622558595
+                -0.6643919944763184,
+                -0.657039999961853,
+                -2.5152900218963625
             ],
             "Maximum": [
-                0.5036720037460327,
-                0.6595680117607117,
+                0.5591790080070496,
+                0.7084519863128662,
                 0.0
             ]
         }

@@ -616,11 +616,7 @@ try
         }
         WakanResourceService.RegisterMutationCommitted(Balance);
         string visualForm = null;
-        FormVisualInstance[] Presented()
-        {
-            object frame = service.GetField("presentation", F).GetValue(null);
-            return (FormVisualInstance[])Field(frame, "Forms");
-        }
+        FormVisualInstance[] Presented() => FormVisualScene.Instances.ToArray();
         Vector3 FlyingPosition() => Presented().Single(view => view.Resource.Description.Id == visualForm).Transform.GetColumn(3);
 
         async Task<ConstructedCastStarted> StartFlight(string name, string model)

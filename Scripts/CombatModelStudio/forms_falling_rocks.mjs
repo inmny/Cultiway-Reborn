@@ -2,6 +2,9 @@
 import * as T from 'three';
 import {dissolve, motion, round, structure, write} from './form_export.mjs';
 import {wallPart} from './forms_solid_walls.mjs';
+import {sizedShard} from './forms_shared_shapes.mjs';
+
+const stone = (size, centre, roll) => sizedShard(false, size, centre, roll).body;
 
 const origin=[0,0,0], identity=[0,0,0,1];
 const root={Id:'root',Position:origin,Rotation:identity};
@@ -33,12 +36,12 @@ function impact() {
     {x:.37,y:.42,radius:.078,depth:.47,drift:.16,loft:.14,turn:.78},
   ];
   const controls=[root,...fragments.map(({x,y},i)=>({Id:`fragment_${i}`,Parent:'root',Position:[x,y,-.025],Rotation:identity}))];
-  const base=new T.DodecahedronGeometry(.40).scale(1.30,.74,.26).rotateZ(-.39).translate(-.04,.02,-.069);
+  const base=stone([.899,.652,.194],[-.04,.02,-.069],-.39);
   const parts=[wallPart('crushed_core',base,'stone_strata',origin,'root')];
   for(const [i,fragment] of fragments.entries()) {
     const {Id:id,Position:pivot}=controls[i+1];
-    const plate=new T.DodecahedronGeometry(fragment.radius).scale(1.18,.87,fragment.depth)
-      .rotateX(i%2===0?.19:-.12).rotateZ(fragment.turn).translate(...pivot);
+    const plate=stone([2.15*fragment.radius,1.57*fragment.radius,1.94*fragment.radius*fragment.depth],
+      pivot,fragment.turn);
     parts.push(wallPart(id,plate,i%3===0?'stone_ridge':i%3===1?'stone':'stone_strata',pivot,id));
   }
   const clip=motion('spread',duration,false,controls,24,(index,phase,control)=>{
@@ -60,19 +63,19 @@ function impact() {
 
 export function makeFallingRockForms() {
   fallingRock('falling_rock_0',[
-    ['body',new T.DodecahedronGeometry(.67).scale(.87,.79,1).rotateY(.24).translate(0,0,-.69),'stone'],
-    ['lower_layer',new T.IcosahedronGeometry(.45).scale(1.22,.89,.40).rotateZ(.47).translate(-.1,-.1,-.44),'stone_ridge'],
-    ['upper_layer',new T.DodecahedronGeometry(.43).scale(1.20,1.04,.55).rotateZ(-.38).translate(.11,.15,-.99),'stone_strata']
+    ['body',stone([1.17,.99,1.21],[0,0,-.69],.17),'stone_strata'],
+    ['lower_layer',stone([.83,.87,.306],[-.1,-.1,-.44],.47),'stone_ridge'],
+    ['upper_layer',stone([.89,.91,.442],[.11,.15,-.99],-.38),'stone']
   ],.46,true);
   fallingRock('falling_rock_1',[
-    ['dark_face',new T.DodecahedronGeometry(.5).scale(.88,.64,1.0).rotateX(-.41).rotateZ(.74).translate(0,0,-.51),'stone_strata'],
-    ['split_face',new T.IcosahedronGeometry(.29).scale(.72,.58,1.07).rotateY(.49).translate(.19,.10,-.48),'stone']
+    ['dark_face',stone([.76,.76,.95],[0,0,-.51],.74),'stone_strata'],
+    ['split_face',stone([.47,.29,.47],[.19,.10,-.48],.21),'stone']
   ],.30);
   fallingRock('falling_rock_2',[
-    ['body',new T.IcosahedronGeometry(.57).scale(.86,.82,1.0).rotateY(.37).translate(0,0,-.58),'stone'],
-    ['outer_left',new T.DodecahedronGeometry(.33).scale(.85,.66,1.24).rotateX(.36).translate(-.35,.11,-.73),'stone_strata'],
-    ['outer_right',new T.IcosahedronGeometry(.38).scale(.76,.85,1.13).rotateZ(.78).translate(.41,-.07,-.62),'stone_ridge'],
-    ['outer_cap',new T.DodecahedronGeometry(.28).scale(.89,.93,1.20).rotateY(.46).translate(-.06,-.37,-.91),'stone']
+    ['body',stone([.994,.80,.90],[0,0,-.58],.22),'stone'],
+    ['outer_left',stone([.524,.414,.77],[-.35,.11,-.73],-.24),'stone_strata'],
+    ['outer_right',stone([.602,.604,.73],[.41,-.07,-.62],.78),'stone_ridge'],
+    ['outer_cap',stone([.524,.486,.562],[-.06,-.37,-.91],.46),'stone_strata']
   ],.41);
   impact();
 }

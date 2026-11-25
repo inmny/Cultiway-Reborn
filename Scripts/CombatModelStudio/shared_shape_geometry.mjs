@@ -57,9 +57,9 @@ export const bladeSections = [
     [.46,.182,.068], [.76,.153,.057], [.99,.126,.045], [1.17,.078,.03], [1.36,0,0],
 ];
 const bladeRim = [[1,0],[.58,.68],[0,1],[-.58,.68],[-1,0],[-.58,-.68],[0,-1],[.58,-.68]];
-export function bladeGeometry(kind) {
+export function bladeGeometry(kind, sections = bladeSections) {
     const positions = [], source = [], triangles = [[], []], groups = [], acrossBlade = [];
-    for (const [i, [x, width, depth]] of bladeSections.entries()) {
+    for (const [i, [x, width, depth]] of sections.entries()) {
         const widest = kind === 'ice' ? [1, 1.12, 1.01, 1.09, .92, 1.02, 1.07, .92, 1][i] : 1;
         const shift = kind === 'ice' ? (i % 2 - .5) * .035 : 0;
         for (const [y, z] of bladeRim) source.push([x, width * y * widest + shift, depth * z * (kind === 'ice' ? 1.38 : 1)]);
@@ -74,13 +74,17 @@ export function bladeGeometry(kind) {
     for (let cross = 0; cross < 8; ++cross) {
         const next = (cross + 1) % 8;
         const group = cross % 4 === 0 || cross % 4 === 3 ? 1 : 0;
-        for (let row = 0; row < bladeSections.length - 1; ++row) {
+        for (let row = 0; row < sections.length - 1; ++row) {
             const a = row * 8 + cross, b = row * 8 + next;
             face(a, b, a + 8, group);
-            if (row < bladeSections.length - 2) face(b, b + 8, a + 8, group);
+            if (row < sections.length - 2 || sections.at(-1)[1] > 0) face(b, b + 8, a + 8, group);
         }
     }
     for (let i = 1; i < 7; ++i) face(0, i + 1, i, 1);
+    if (sections.at(-1)[1] > 0) {
+        const end = (sections.length - 1) * 8;
+        for (let i = 1; i < 7; ++i) face(end, end + i, end + i + 1, 1);
+    }
     const geometry = new T.BufferGeometry();
     geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
     if (kind === 'fire') geometry.setAttribute('acrossBlade', new T.Float32BufferAttribute(acrossBlade, 1));

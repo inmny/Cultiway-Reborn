@@ -169,7 +169,7 @@ const swordForm=write('sword', [part('blade', blade, 'metal'), part('guard', gua
   [{Id:'grip',Anchor:'grip',Up:[0,1,0],Diameter:.13,Scale:[.2,.6]},
     {Id:'choke',Anchor:'choke',Up:[0,1,0],Diameter:.12,Scale:[.2,.6]}], [], {Groups:['sword'],Scale:.42});
 
-makeFlyingSwords(swordForm,blade,guard,grip,pommel);
+makeFlyingSwords(swordForm,levels,guard,grip,pommel);
 
 const curtainGrip = new T.CylinderGeometry(.055, .065, .55, 12, 6).rotateX(Math.PI / 2).translate(0, 0, -.35);
 makeSwordCurtain(swordForm, part('grip', curtainGrip, 'leather'));

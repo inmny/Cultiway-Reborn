@@ -59,7 +59,7 @@
                 "piercing.core"
             ],
             "Id": "prismatic_lance",
-            "Surface": "ice_core",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -68,7 +68,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/ice_lance_prismatic_lance.asset",
             "Control": "root",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -79,7 +79,7 @@
                 "piercing.core"
             ],
             "Id": "white_ridge",
-            "Surface": "ice_rime",
+            "Surface": "shared_ice_fracture",
             "Pivot": [
                 0.0,
                 0.0,
@@ -99,7 +99,7 @@
                 "piercing.core"
             ],
             "Id": "ice_ridge",
-            "Surface": "ice",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -108,7 +108,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/ice_lance_ice_ridge.asset",
             "Control": "root",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         }

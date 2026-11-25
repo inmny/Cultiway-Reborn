@@ -5,6 +5,7 @@ import {wallPart,column} from './forms_solid_walls.mjs';
 import {makeLightningStrikeForms} from './forms_lightning_strikes.mjs';
 import {makeIcefallForms} from './forms_icefall.mjs';
 import {makeFallingRockForms} from './forms_falling_rocks.mjs';
+import {sizedShard} from './forms_shared_shapes.mjs';
 import {makeWoodProjectileForms} from './forms_wood_projectiles.mjs';
 
 /** 封闭的分层长体；局部正Z是前方，尖端与内部接触共同朝向实际运动。 */
@@ -242,9 +243,8 @@ function falling() {
     ['back',shaft([[-1.55,.012],[-1.05,.31],[-.5,.43]],10),'flame']],
     [[[0,0,-.28],[0,0,.36],.42]],{profile:'elongated_flame'});
   fallingMeteor();
-  const rock=new T.IcosahedronGeometry(.80,1),p=rock.getAttribute('position');
-  for(let i=0;i<p.count;i++)p.setXYZ(i,p.getX(i)*(1+.13*Math.sin(p.getY(i)*12)),p.getY(i)*.86,p.getZ(i)*1.28);
-  publish('falling_rock',[['boulder',rock,'stone']],[[[0,0,-.25],[0,0,.28],.51]],{profile:'faceted_boulder'});
+  const rock=sizedShard(false,[1.6,1.376,2.048],[0,0,0],-.28).body;
+  publish('falling_rock',[['boulder',rock,'stone_strata']],[[[0,0,-.25],[0,0,.28],.51]],{profile:'shared_shard'});
   const trunk=shaft([[-1.05,.30,-.03],[-.63,.37],[.40,.32,.04],[1.18,.20,.02]],12);
   const branch=shaft([[0,.13],[.52,.10],[.86,.025]],8).rotateY(.9).translate(.13,0,-.29);
   publish('falling_timber',[['trunk',trunk,'wood'],['broken_branch',branch,'wood']],[[[0,0,-.75],[.025,0,.82],.19]],{profile:'broken_trunk'});
@@ -252,10 +252,11 @@ function falling() {
   const pieces=[],contacts=[];
   for(let i=0;i<4;i++) {
     const a=i*Math.PI/2,x=Math.cos(a)*.23,y=Math.sin(a)*.23,length=1.05+.24*Math.sin(i*2);
-    pieces.push([`crystal_${i}`,shaft([[-.67,.15],[.34,.22],[length,.004]],5).translate(x,y,0),'ice']);
+    const body=sizedShard(true,[.43,.44,length+.67],[x,y,(length-.67)*.5],a*.6).body;
+    pieces.push([`crystal_${i}`,body,'shared_clear_ice']);
     contacts.push([[x,y,-.44],[x,y,.61],.10,i]);
   }
-  publish('icefall',pieces,contacts,{profile:'crystal_cluster',crystals:4});
+  publish('icefall',pieces,contacts,{profile:'shared_ice_cluster',crystals:4});
 }
 
 /** 火石接触芯的前端固定在原点，厚火舌沿暗色碎面向后翻。 */

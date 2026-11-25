@@ -10,7 +10,7 @@ const source = 'forms_shared_shapes.mjs';
 const progress = (value, start, end) => T.MathUtils.smoothstep(value, start, end);
 
 /** 顺着预览的剑尖方向置为游戏前向，并给需要材质细节的面保留表面坐标。 */
-function orient(geometry, shift = 0) {
+export function orient(geometry, shift = 0) {
     geometry.applyMatrix4(axes).translate(0, 0, shift);
     if (geometry.getAttribute('uv')) return geometry;
     const positions = geometry.getAttribute('position');
@@ -20,6 +20,29 @@ function orient(geometry, shift = 0) {
     }
     geometry.setAttribute('uv', new T.Float32BufferAttribute(coords, 2));
     return geometry;
+}
+
+/** 碎块沿指定尺寸制作；壳和内裂面使用完全相同的变换。 */
+export function sizedShard(ice, size, centre, roll = 0) {
+    const body = orient(shardGeometry(ice));
+    body.computeBoundingBox();
+    const box = body.boundingBox;
+    const middle = box.getCenter(new T.Vector3());
+    const extent = box.getSize(new T.Vector3());
+    const scale = new T.Vector3(...size).divide(extent);
+    function fit(geometry) {
+        geometry.userData.keepWinding = true;
+        return geometry.translate(-middle.x, -middle.y, -middle.z)
+            .scale(scale.x, scale.y, scale.z).rotateZ(roll).translate(...centre);
+    }
+    fit(body);
+    if (ice) {
+        const depth = Math.min(size[0], size[1]);
+        surfaceData(body, point => T.MathUtils.lerp(depth * .76, depth * .10,
+            progress((point.z - centre[2]) / size[2], -.23, .48)));
+        body.userData.smoothSeams = false;
+    }
+    return {body, fracture: () => fit(orient(iceFractureGeometry()))};
 }
 
 function publishShard(ice) {

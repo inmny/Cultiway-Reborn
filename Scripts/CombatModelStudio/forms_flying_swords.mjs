@@ -1,9 +1,13 @@
 /** 已学飞剑单独发布。原握持兵器继续使用原剑形。 */
 import * as T from 'three';
 import {part,write,structure,dissolve} from './form_export.mjs';
+import {bladeGeometry,guardGeometry} from './shared_shape_geometry.mjs';
+import {orient} from './forms_shared_shapes.mjs';
 
 /** 两种剑身的挂点、刃口和尖端沿用各自实体的尺寸。 */
-export function makeFlyingSwords(original, blade, guard, grip, pommel) {
+export function makeFlyingSwords(original, sections, guard, grip, pommel) {
+  // 保留旧刃口每一段的站位，使用凝剑样板的八面截面与中脊。
+  const blade=orient(bladeGeometry('gold',sections));
   const controls=[{Id:'root',Position:[0,0,0],Rotation:[0,0,0,1]}];
   const roles={blade:['blade.edge','blade.spine'],guard:['weapon.guard'],
     grip:['weapon.grip'],pommel:['weapon.pommel']};
@@ -25,7 +29,7 @@ export function makeFlyingSwords(original, blade, guard, grip, pommel) {
     {variant:0,bladeLength:2.5,guardSpan:.96},roles));
 
   const width=1.19,length=.60,gripLength=.63;
-  const collar=new T.BoxGeometry(.35,.133,.137).translate(0,0,-.024);
+  const collar=orient(guardGeometry(),.59).scale(.49,.65,.63).translate(0,0,-.036);
   const shortParts=[
     part('blade',blade.clone().scale(width,1.25,length),'metal',[0,0,0],'root'),
     {...part('guard',collar,'gold',[0,0,0],'root'),UseMatterSurface:false},

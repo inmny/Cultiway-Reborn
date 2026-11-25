@@ -6,6 +6,8 @@ import {woodSprig} from './forms_wood_detail.mjs';
 /** Three.js 的朝外几何转为 Unity 正面顺序。 */
 export function wallPart(...args) {
   const body=part(...args);
+  // 由共用凸形工具生成的部件已经按外表面排列。
+  if(args[1].userData.keepWinding)return body;
   for(let i=0;i<body.Triangles.length;i+=3)
     [body.Triangles[i],body.Triangles[i+2]]=[body.Triangles[i+2],body.Triangles[i]];
   return body;

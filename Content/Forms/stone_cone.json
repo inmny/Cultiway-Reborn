@@ -59,7 +59,7 @@
                 "piercing.core"
             ],
             "Id": "rock_core",
-            "Surface": "stone",
+            "Surface": "stone_strata",
             "Pivot": [
                 0.0,
                 0.0,
@@ -79,7 +79,7 @@
                 "piercing.core"
             ],
             "Id": "shoulder",
-            "Surface": "stone_strata",
+            "Surface": "stone",
             "Pivot": [
                 0.0,
                 0.0,

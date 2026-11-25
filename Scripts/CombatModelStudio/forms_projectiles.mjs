@@ -3,6 +3,7 @@ import * as T from 'three';
 import {write, structure, dissolve} from './form_export.mjs';
 import {wallPart, column} from './forms_solid_walls.mjs';
 import {makeEnergyBoltForms} from './forms_energy_bolts.mjs';
+import {sizedShard} from './forms_shared_shapes.mjs';
 
 /** 生成各自的表面、实际核心和共同控制，所有运动继续由普通投射构造提供。 */
 function publish(id, pieces, contacts, parameters, ending=false) {
@@ -60,11 +61,11 @@ function wind() {
 
 /** 飞石保持不规则分面与厚重体积，外轮廓不做成另一根岩锥。 */
 function rock() {
-  const g=new T.DodecahedronGeometry(.52).scale(1.06,.82,1.14).rotateZ(.29).rotateY(.33);
-  const shoulder=new T.IcosahedronGeometry(.31).scale(1.14,.54,1.27).rotateZ(.24).translate(.07,.27,-.045);
-  const underside=new T.DodecahedronGeometry(.28).scale(.81,.66,1.45).rotateY(-.48).translate(-.16,-.24,.09);
+  const g=sizedShard(false,[1.07,.88,1.08],[0,0,0],.22).body;
+  const shoulder=sizedShard(false,[.58,.36,.67],[.07,.27,-.045],.24).body;
+  const underside=sizedShard(false,[.51,.35,.67],[-.16,-.24,.09],-.38).body;
   publish('rock_projectile',[
-    ['boulder',g,'stone'],['shoulder',shoulder,'stone_ridge'],['underside',underside,'stone_strata']
+    ['boulder',g,'stone_strata'],['shoulder',shoulder,'stone_ridge'],['underside',underside,'stone']
   ],[[[0,0,-.08],[0,0,.08],.34]],{radius:.52,slabs:3},true);
 }
 
@@ -87,20 +88,12 @@ function yang() {
   publish('yang_bolt',pieces,[[[0,0,0],[0,0,0],.28]],{petals:6,radius:.56});
 }
 
-/** 冰片为偏斜三棱晶体，有宽中段和不等长尖端，与六棱长冰枪保留明显区别。 */
+/** 飞冰共用碎块外形，内部折面沿同一尺寸调整。实际芯保持原有位置。 */
 function ice() {
-  const profile=[[-.48,.04,-.10],[-.18,.34,0],[.27,.31,.07],[.94,.004,.17]];
-  const rings=profile.map(([z,r,shift])=>Array.from({length:3},(_,i)=>{
-    const a=i*Math.PI*2/3;return [Math.cos(a)*r+shift,Math.sin(a)*r*.72,z];
-  }));
-  const enamel=column([
-    [[-.09,-.06,-.35],[.04,-.15,-.35],[.12,-.06,-.35]],
-    [[-.18,-.11,-.12],[.10,-.23,-.12],[.20,-.065,-.12]],
-    [[-.13,-.09,.27],[.16,-.20,.27],[.22,-.05,.27]],
-    [[.10,-.035,.74],[.16,-.08,.74],[.17,-.026,.74]]
-  ],3);
-  publish('ice_shard',[['shard',column(rings,3),'ice_core'],['ice_edge',enamel,'ice_rime']],
-    [[[0,0,-.12],[.05,0,.22],.10],[[.08,0,.25],[.13,0,.62],.04]],{profile,sides:3},true);
+  const size=[.59,.46,1.42], centre=[.0825,0,.23];
+  const shard=sizedShard(true,size,centre,-.13);
+  publish('ice_shard',[['shard',shard.body,'shared_clear_ice'],['ice_edge',shard.fracture(),'shared_ice_fracture']],
+    [[[0,0,-.12],[.05,0,.22],.10],[[.08,0,.25],[.13,0,.62],.04]],{size,centre},true);
 }
 
 /** 一次发布本组独立普通投射。 */

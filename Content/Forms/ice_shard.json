@@ -7,26 +7,19 @@
             "Entry": "makeProjectileForms",
             "Parameters": [
                 {
-                    "Id": "profile",
+                    "Id": "size",
                     "Values": [
-                        -0.47999998927116396,
-                        0.03999999910593033,
-                        -0.10000000149011612,
-                        -0.18000000715255738,
-                        0.3400000035762787,
-                        0.0,
-                        0.27000001072883608,
-                        0.3100000023841858,
-                        0.07000000029802323,
-                        0.9399999976158142,
-                        0.004000000189989805,
-                        0.17000000178813935
+                        0.5899999737739563,
+                        0.46000000834465029,
+                        1.4199999570846558
                     ]
                 },
                 {
-                    "Id": "sides",
+                    "Id": "centre",
                     "Values": [
-                        3.0
+                        0.08250000327825546,
+                        0.0,
+                        0.23000000417232514
                     ]
                 }
             ]
@@ -59,7 +52,7 @@
                 "projectile.core"
             ],
             "Id": "shard",
-            "Surface": "ice_core",
+            "Surface": "shared_clear_ice",
             "Pivot": [
                 0.0,
                 0.0,
@@ -68,7 +61,7 @@
             "MeshAsset": "Assets/Cultiway/Forms/ice_shard_shard.asset",
             "Control": "root",
             "Skin": false,
-            "HasSurfaceData": false,
+            "HasSurfaceData": true,
             "HasBuildData": false,
             "UseMatterSurface": true
         },
@@ -79,7 +72,7 @@
                 "projectile.core"
             ],
             "Id": "ice_edge",
-            "Surface": "ice_rime",
+            "Surface": "shared_ice_fracture",
             "Pivot": [
                 0.0,
                 0.0,
@@ -181,13 +174,13 @@
                 1.0
             ],
             "Minimum": [
-                -0.18000000715255738,
-                -0.23000000417232514,
+                -0.20384299755096436,
+                -0.23372599482536317,
                 -0.47999998927116396
             ],
             "Maximum": [
-                0.3799999952316284,
-                0.21200299263000489,
+                0.3574639856815338,
+                0.22548599541187287,
                 0.9399999976158142
             ]
         }

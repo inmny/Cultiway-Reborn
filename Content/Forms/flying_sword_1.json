@@ -47,10 +47,7 @@
     ],
     "Parts": [
         {
-            "DetailMeshes": [
-                "Assets/Cultiway/Forms/flying_sword_1_blade_mid.asset",
-                "Assets/Cultiway/Forms/flying_sword_1_blade_far.asset"
-            ],
+            "DetailMeshes": [],
             "Roles": [
                 "blade.edge",
                 "blade.spine"
