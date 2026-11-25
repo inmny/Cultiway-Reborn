@@ -398,10 +398,25 @@ public sealed partial class FormResource
     public readonly bool Builds;
 
     /// <summary>实际具有可改变结构的控制，刚性器物和空支点不接受内部形变。</summary>
-    public bool Deformable => Rig.Count > 0 && Meshes.Length > 0 && Structure.Kind is not ("rigid" or "anchor");
+    public bool Deformable => Rig.Count > 0 && PartCount > 0 && Structure.Kind is not ("rigid" or "anchor");
 
-    /// <summary>完整保留表面坐标和法向的共享网格。</summary>
+    /// <summary>实际角色、器物或运行中建立的空间显示网格。</summary>
     public readonly Mesh[] Meshes;
+
+    /// <summary>实际部位数量，像素形体和原有器身使用相同的规则。</summary>
+    public int PartCount => Description.Parts.Length;
+
+    /// <summary>绑定位姿的各部位表面取样数据。</summary>
+    private readonly FormPartGeometry[] geometry;
+
+    /// <summary>取得部位的实际局部范围。</summary>
+    /// <param name="part">实际部位索引。</param>
+    public Bounds BoundsForPart(int part) => geometry[part]?.Bounds ?? Meshes[part].bounds;
+
+    /// <summary>取得用于表面取样和分件的数值。</summary>
+    /// <param name="part">实际部位索引。</param>
+    internal FormPartGeometry GeometryForPart(int part) =>
+        geometry[part] ??= new FormPartGeometry(Description.Parts[part], Meshes[part]);
 
     /// <summary>只用于显示的中远景几何，实际作用始终使用原完整资料。</summary>
     private readonly Mesh[][] detailMeshes;
@@ -486,9 +501,10 @@ public sealed partial class FormResource
 
     /// <summary>绑定已读取的描述和几何。</summary>
     /// <param name="description">已检查的形体说明。</param>
-    /// <param name="meshes">与部件一一对应的网格。</param>
+    /// <param name="meshes">实际器身的显示网格。</param>
     /// <param name="generation">拥有本次几何和表面的完整资源组。</param>
-    internal FormResource(FormDescription description, Mesh[] meshes, FormResourceGeneration generation)
+    /// <param name="geometry">已经发布的实际部位范围和表面数值。</param>
+    internal FormResource(FormDescription description, Mesh[] meshes, FormResourceGeneration generation, FormPartGeometry[] geometry = null)
     {
         Generation = generation;
         ContactVolume = generation.ContactVolume;
@@ -497,21 +513,22 @@ public sealed partial class FormResource
         HasMatterParts = description.Parts.Any(part => part.UseMatterSurface);
         Facing = ReadFacing(description.Forward, description.Up, description.Id);
         Meshes = meshes;
+        this.geometry = geometry ?? new FormPartGeometry[PartCount];
         Bounds? fixedBounds = null;
-        for (int i = 0; i < meshes.Length; i++)
+        for (int i = 0; i < PartCount; i++)
             if (!description.Parts[i].Skin && string.IsNullOrEmpty(description.Parts[i].Control))
             {
                 if (fixedBounds.HasValue)
                 {
                     Bounds bounds = fixedBounds.Value;
-                    bounds.Encapsulate(meshes[i].bounds);
+                    bounds.Encapsulate(BoundsForPart(i));
                     fixedBounds = bounds;
                 }
-                else fixedBounds = meshes[i].bounds;
+                else fixedBounds = BoundsForPart(i);
             }
 
         Rig = new FormRig(description, fixedBounds);
-        PartControls = new int[meshes.Length];
+        PartControls = new int[PartCount];
         FormPose rest = Rig.CreatePose();
         if (rest == null) RestSize = fixedBounds?.size.magnitude ?? 0f;
         else
@@ -527,10 +544,11 @@ public sealed partial class FormResource
                                                 !part.Skin && string.IsNullOrEmpty(part.Control))))
             throw new InvalidDataException(description.Id + "：贴地资源需要为所有部件绑定骨架或控制点");
         detailMeshes = new Mesh[meshes.Length][];
-        for (int i = 0; i < meshes.Length; i++)
+        for (int i = 0; i < PartCount; i++)
         {
             FormPartDescription part = description.Parts[i];
             PartControls[i] = Rig.Control(part.Control);
+            if (meshes.Length == 0) continue;
             string[] paths = part.DetailMeshes ?? Array.Empty<string>();
             if (paths.Length != 0 && paths.Length != 2)
                 throw new InvalidDataException(description.Id + "/" + part.Id + "：显示细节需要同时提供中景和远景网格");
@@ -563,7 +581,7 @@ public sealed partial class FormResource
         var contacts = new List<FormContactBinding>(description.Contacts.Length);
         foreach (FormContactDescription contact in description.Contacts)
         {
-            if (contact.Part < -1 || contact.Part >= meshes.Length || contact.A?.Length != 3 ||
+            if (contact.Part < -1 || contact.Part >= PartCount || contact.A?.Length != 3 ||
                 (contact.Sector == null && contact.Path == null && contact.Footprint == null && (contact.HalfExtents == null
                     ? contact.B?.Length != 3 || !FormRig.Finite(contact.Radius) || contact.Radius <= 0f
                     : contact.HalfExtents.Length != 3 || contact.B != null || contact.Radius != 0f ||
@@ -719,6 +737,13 @@ internal sealed partial class FormResourceGeneration
     /// <summary>已经完整读取，此后不能混入磁盘上的其他版本。</summary>
     private bool complete;
 
+    /// <summary>尚未分配到各个形体的数值表面。</summary>
+    private Dictionary<string, FormPartGeometry[]> geometry;
+
+    /// <summary>预读本版本的可取样表面和形体范围。</summary>
+    /// <param name="directory">数值形体资料所在目录。</param>
+    internal void LoadGeometry(string directory) => geometry = FormPartGeometry.ReadArchive(Path.Combine(directory, "surfaces.bin.gz"));
+
     /// <summary>读取一个已构建形体，资源边界出错时给出具体路径。</summary>
     /// <param name="id">形体资源文件名，不带路径和扩展名。</param>
     internal FormResource Load(string id)
@@ -726,29 +751,34 @@ internal sealed partial class FormResourceGeneration
         if (forms.TryGetValue(id, out FormResource found)) return found;
         if (complete) throw new InvalidDataException("当前资源版本没有形体：" + id + "；可用形体：" + string.Join("、", Ids));
         if (id != Path.GetFileName(id)) throw new ArgumentException("形体编号不能包含路径", nameof(id));
-        string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "Forms", id + ".json");
+        string path = FormResources.DescriptionPath(ModClass.I.GetDeclaration().FolderPath, id, out bool numerical);
         FormDescription data = JsonConvert.DeserializeObject<FormDescription>(File.ReadAllText(path));
         if (data?.Version != FormDescription.FormatVersion || data.Id != id || data.Parts == null ||
             data.Anchors == null || data.Contacts == null)
             throw new InvalidDataException("不支持或不完整的形体说明：" + path);
         EnsureBaseAssets();
-        var meshes = new Mesh[data.Parts.Length];
+        if (!geometry.TryGetValue(id, out FormPartGeometry[] parts) || parts.Length != data.Parts.Length)
+            throw new InvalidDataException("部位取样资料不完整：" + path);
+        geometry.Remove(id);
+        var meshes = numerical ? Array.Empty<Mesh>() : new Mesh[data.Parts.Length];
         var ids = new HashSet<string>(StringComparer.Ordinal);
-        for (int i = 0; i < meshes.Length; i++)
+        for (int i = 0; i < parts.Length; i++)
         {
             FormPartDescription part = data.Parts[i];
-            if (!ids.Add(part.Id) || part.Pivot?.Length != 3)
+            if (!ids.Add(part.Id) || part.Pivot?.Length != 3 || part.Id != parts[i].Id ||
+                part.Skin != (parts[i].Weights != null) || part.HasBuildData != (parts[i].Builds != null))
                 throw new InvalidDataException("重复部位或缺少三维枢轴：" + path + "/" + part.Id);
+            if (numerical) continue;
             meshes[i] = LoadOwned<Mesh>(part.MeshAsset);
             if (meshes[i] == null || meshes[i].uv.Length != meshes[i].vertexCount)
                 throw new InvalidDataException("网格缺失或表面坐标不完整：" + part.MeshAsset);
         }
 
         foreach (FormAnchorDescription anchor in data.Anchors)
-            if (anchor.Part < 0 || anchor.Part >= meshes.Length || anchor.Position?.Length != 3 ||
+            if (anchor.Part < 0 || anchor.Part >= parts.Length || anchor.Position?.Length != 3 ||
                 anchor.Direction?.Length != 3)
                 throw new InvalidDataException("挂点部位或位置无效：" + path + "/" + anchor.Id);
-        found = new FormResource(data, meshes, this);
+        found = new FormResource(data, meshes, this, parts);
         forms.Add(id, found);
         references.Add(new WeakReference<FormResource>(found));
         return found;

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "generate": "node generate.mjs"
+    "generate": "node forms.mjs"
   },
   "dependencies": {
     "meshoptimizer": "1.3.0",

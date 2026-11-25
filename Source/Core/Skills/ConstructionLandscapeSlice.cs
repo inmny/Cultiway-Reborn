@@ -43,7 +43,7 @@ internal sealed class CompiledLandscapeSlice
             !(source.Thickness >= .15f && source.Thickness <= 3f) ||
             !(source.EdgeWidth >= .06f && source.EdgeWidth <= .6f) ||
             !(source.EdgeHeight >= .15f && source.EdgeHeight <= 4f) ||
-            resource.Meshes.Length != 0 || resource.Contacts.Length != 0)
+            resource.PartCount != 0 || resource.Contacts.Length != 0)
             throw new InvalidDataException(path + "：分景断面需要空支点、有限取景格数和实际刃口尺寸");
         Width = source.Width;
         Length = source.Length;

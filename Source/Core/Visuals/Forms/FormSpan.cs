@@ -23,7 +23,7 @@ public sealed class FormSpan
             !FormRig.Finite(length[0]) || !FormRig.Finite(radius[0]) || radius[0] <= 0f || length[0] <= radius[0] * 2f)
             throw new InvalidDataException(resource.Description.Id + "：伸展能力需要明确的制作长度及端部厚度");
         Length = length[0]; Radius = radius[0]; Control = resource.Rig.Control("extent");
-        if (Control < 0 || resource.Meshes.Length == 0 || resource.Builds || resource.Description.Motions.Length != 0)
+        if (Control < 0 || resource.PartCount == 0 || resource.Builds || resource.Description.Motions.Length != 0)
             throw new InvalidDataException(resource.Description.Id + "：伸展需要真实静态蒙皮及extent末端控制");
         Axis = new Vector3(resource.Description.Forward[0], resource.Description.Forward[1], resource.Description.Forward[2]).normalized;
     }

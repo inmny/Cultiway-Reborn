@@ -152,7 +152,11 @@ public readonly struct FormVisualInstance
         (Skin != null && Resource.PartControls[part] >= 0 ? Skin[Resource.PartControls[part]] : Matrix4x4.identity);
 
     /// <summary>动态形体只提供一个共用部件。</summary>
-    public int PartCount => DynamicGeometry ? 1 : Resource.Meshes.Length;
+    public int PartCount => DynamicGeometry ? 1 : Resource.PartCount;
+
+    /// <summary>读取此帧局部范围，像素形体直接使用实际数值。</summary>
+    /// <param name="part">实际部位索引。</param>
+    public Bounds BoundsForPart(int part) => Layer?.Bounds ?? PoseBounds ?? (Geometry == null ? Resource.BoundsForPart(part) : Geometry.bounds);
     /// <summary>两端显示共用同一份已发布几何。</summary>
     /// <param name="part">实际部件。</param>
     /// <param name="level">已经按实际视点确定的显示等级。</param>

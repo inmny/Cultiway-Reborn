@@ -43,7 +43,7 @@ float Formation(Entity skill)
 {
     var container = skill.GetComponent<SkillContainer>();
     var clip = container.Asset.GetAnimation(container.AnimationIndex).Appearance;
-    return clip.Frames.Length * clip.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
+    return clip.FrameCount * clip.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
 }
 
 void Emit(Entity skill, long correlation, Vector3 point, BaseSimObject target = null, bool world = false)

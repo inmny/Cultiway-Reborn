@@ -101,7 +101,7 @@ public sealed partial class WindowWanfaConstructionEditor
     /// <param name="kind">双门类型。</param><param name="form">候选部位。</param>
     private bool MappingSubject(ConstructionOperationKind kind, CompiledForm form) => kind switch
     {
-        ConstructionOperationKind.MapSpace => !form.BodyWindow && form.Resource.Meshes.Length > 0,
+        ConstructionOperationKind.MapSpace => !form.BodyWindow && form.Resource.PartCount > 0,
         ConstructionOperationKind.MapActor => !form.BodyWindow && form.AffectsActors && form.Resource.Contacts.Length > 0,
         ConstructionOperationKind.MapArtifact => form.Path == "root" && session.Draft.Binding is { Anchor: AbilityAnchor.Carrier, Follow: true },
         _ => false

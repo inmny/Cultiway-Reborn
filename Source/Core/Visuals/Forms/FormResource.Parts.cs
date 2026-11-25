@@ -23,7 +23,7 @@ public sealed partial class FormResource
     /// <param name="part">已经核对的原部件索引。</param>
     internal FormResource Part(int part)
     {
-        pieces ??= new FormResource[Meshes.Length];
+        pieces ??= new FormResource[PartCount];
         return pieces[part] ??= new FormResource(this, part);
     }
 
@@ -97,23 +97,24 @@ public sealed partial class FormResource
                 BuildAt = original.Anchors[i].BuildAt
             }).ToArray()
         };
-        Meshes = new[] { source.Meshes[part] };
-        detailMeshes = new[] { source.detailMeshes[part] };
+        geometry = new[] { source.GeometryForPart(part) };
+        Meshes = source.Meshes.Length == 0 ? Array.Empty<Mesh>() : new[] { source.Meshes[part] };
+        detailMeshes = Meshes.Length == 0 ? Array.Empty<Mesh[]>() : new[] { source.detailMeshes[part] };
         PartControls = new[] { source.PartControls[part] };
         Contacts = source.Contacts.Where(contact => contact.Part == part).ToArray();
         Anchors = anchors.Select(i => source.Anchors[i]).ToArray();
         LoadGrips();
         Structure = new FormStructure(Description);
-        pieceBounds = Meshes[0].bounds;
+        pieceBounds = geometry[0].Bounds;
         RestBounds = pieceBounds;
         RestSize = pieceBounds.size.magnitude;
         Centre = pieceBounds.center;
         centreControl = PartControls[0];
         if (!original.Parts[part].Skin) return;
-        var controls = new List<Vector4>(); var weights = new List<Vector4>();
-        Meshes[0].GetUVs(1, controls); Meshes[0].GetUVs(2, weights);
+        var controls = geometry[0].Controls;
+        var weights = geometry[0].Weights;
         var sums = new float[Rig.Count];
-        for (int vertex = 0; vertex < controls.Count; vertex++)
+        for (int vertex = 0; vertex < controls.Length; vertex++)
             for (int entry = 0; entry < 4; entry++) sums[(int)controls[vertex][entry]] += weights[vertex][entry];
         centreControl = Array.IndexOf(sums, sums.Max());
     }

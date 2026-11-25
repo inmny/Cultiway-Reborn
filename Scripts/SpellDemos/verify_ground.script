@@ -24,10 +24,25 @@ AbilityDefinition Basic(string form="water_flow")=>new AbilityDefinition{Id="tes
 AbilityCast Cast(AbilityDefinition d,AbilityHeightField field)=>new(AbilityCompiler.Compile(d),Matrix4x4.identity,inputs:new AbilityInputs(new Vector3(32,32,field?.Sample(32,32)??0),new Vector3(48,32,field?.Sample(48,32)??0),Vector3.right,1),force:20,terrain:field);
 List<FormVisualInstance> Views(AbilityCast c){var list=new List<FormVisualInstance>();c.AppendVisuals(list);return list;}
 List<AbilityCapsule> Shapes(AbilityCast c){var list=new List<AbilityCapsule>();c.AppendContacts(list);return list;}
-var resource=FormResources.Load("water_flow");Check(resource.Description.ConformToGround&&resource.Rig.Count==30&&resource.Meshes.Length==2&&resource.Contacts.Length==68,"真正发布低水层包含三十控制、闭合水体、薄沫及六十八作用胶囊");
+var resource=FormResources.Load("water_flow");Check(resource.Description.ConformToGround&&resource.Rig.Count==30&&resource.PartCount==2&&resource.Contacts.Length==68,"真正发布低水层包含三十控制、闭合水体、薄沫及六十八作用胶囊");
 var c=Cast(Basic(),slope);float maximumGroundError=0;foreach(var shape in Shapes(c))foreach(var p in new[]{shape.A,shape.B})maximumGroundError=Mathf.Max(maximumGroundError,Mathf.Abs(p.z-shape.Radius-slope.Sample(p.x,p.y)));Check(maximumGroundError<.04f,"水层作用端点沿横纵坡面共同贴地");
 var initial=Views(c)[0];Check(ReferenceEquals(initial.Terrain,slope),"显示实例与作用区持有同一不可变地表");var frozenSkin=(Matrix4x4[])initial.Skin.Clone();c.Advance(.7f,Vector3.zero);var moved=Views(c)[0];Check(Mathf.Abs(moved.Transform.m03-initial.Transform.m03-2.1f)<.0001f&&Mathf.Abs(moved.Transform.m23-initial.Transform.m23-.21f)<.0001f,"沿坡推进保留水平速度并按真实底部抬升");Check(initial.Skin.SequenceEqual(frozenSkin),"后续推进不会改写已发布地表姿态");
-float maximumOutside=0;for(int part=0;part<resource.Meshes.Length;part++){var mesh=resource.Meshes[part];var indices=new List<Vector4>();var weights=new List<Vector4>();mesh.GetUVs(1,indices);mesh.GetUVs(2,weights);var vertices=mesh.vertices;for(int i=0;i<vertices.Length;i++){var p=Vector3.zero;for(int j=0;j<4;j++)p+=moved.Skin[(int)indices[i][j]].MultiplyPoint3x4(vertices[i])*weights[i][j];maximumOutside=Mathf.Max(maximumOutside,Vector3.Distance(p,moved.PoseBounds.Value.ClosestPoint(p)));}}Check(maximumOutside<.00002f,"重新计算的挠曲边界包住真正发布的全部水体和薄沫顶点");
+float maximumOutside=0;
+var geometryForPart=typeof(FormResource).GetMethod("GeometryForPart",Flags);
+for(int part=0;part<resource.PartCount;part++)
+{
+    object surface=geometryForPart.Invoke(resource,new object[]{part});
+    var indices=(Vector4[])surface.GetType().GetField("Controls",Flags).GetValue(surface);
+    var weights=(Vector4[])surface.GetType().GetField("Weights",Flags).GetValue(surface);
+    var vertices=(Vector3[])surface.GetType().GetField("Positions",Flags).GetValue(surface);
+    for(int i=0;i<vertices.Length;i++)
+    {
+        var point=Vector3.zero;
+        for(int j=0;j<4;j++)point+=moved.Skin[(int)indices[i][j]].MultiplyPoint3x4(vertices[i])*weights[i][j];
+        maximumOutside=Mathf.Max(maximumOutside,Vector3.Distance(point,moved.PoseBounds.Value.ClosestPoint(point)));
+    }
+}
+Check(maximumOutside<.00002f,"重新计算的挠曲边界包住真正发布的全部水体和薄沫顶点");
 var save=typeof(AbilityCast).GetMethod("SaveStep",Flags);var restore=typeof(AbilityCast).GetMethod("RestoreStep",Flags);save.Invoke(c,null);c.Advance(.3f,Vector3.zero);var expected=Views(c)[0];var expectedShapes=Shapes(c);restore.Invoke(c,null);c.Advance(.3f,Vector3.zero);Check(Views(c)[0].Transform==expected.Transform&&Views(c)[0].Skin.SequenceEqual(expected.Skin)&&Shapes(c).Select(s=>s.A).SequenceEqual(expectedShapes.Select(s=>s.A)),"预测回退恢复基姿态，重跑不累加坡面偏移");
 var freeze=Basic();freeze.Root.Operations=freeze.Root.Operations.Concat(new[]{new ConstructionOperation{Kind=ConstructionOperationKind.Animate,Clip="run"},new ConstructionOperation{Kind=ConstructionOperationKind.ConvertMatter,Matter="ice",At=.3f},new ConstructionOperation{Kind=ConstructionOperationKind.ConvertMatter,Matter="water",At=.8f}}).ToArray();c=Cast(freeze,slope);c.Advance(.4f,Vector3.zero);var ice=Views(c)[0];c.Advance(.2f,Vector3.zero);Check(c.IsShapeHeld(0)&&Views(c)[0].Skin.SequenceEqual(ice.Skin),"冻结的坡面水层保持实际形状，之后按刚性底部承托");c.Advance(.4f,Vector3.zero);Check(!c.IsShapeHeld(0)&&!Views(c)[0].Skin.SequenceEqual(ice.Skin),"解冻后重新按当前地表和动作挠曲");
 var rigid=Basic("branch");c=Cast(rigid,slope);c.Advance(.4f,Vector3.zero);Check(Views(c)[0].Skin==null||Views(c)[0].Skin.All(m=>m==Matrix4x4.identity),"刚性枝体只按真实底部承托，不随地形拉弯");

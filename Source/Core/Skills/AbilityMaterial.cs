@@ -562,7 +562,7 @@ public sealed partial class AbilityMaterial
         }
         Bounds local = form.Description.Id.Contains(":")
             ? form.PosedBounds(pose)
-            : pose?.Bounds ?? form.Meshes[0].bounds;
+            : pose?.Bounds ?? form.BoundsForPart(0);
         Bounds world = default;
         for (int i = 0; i < 8; i++)
         {

@@ -28,12 +28,12 @@ public sealed partial class WindowWanfaConstructionEditor
                 }.Where(kind => kind != ConstructionOperationKind.Leave || !node.Operations.Any(o => o.Kind == kind))
                 .Where(kind => kind != ConstructionOperationKind.Ray ||
                     Cultiway.Core.Visuals.Forms.FormResources.Load(node.Form).Span != null && !node.Operations.Any(o => o.Ray != null))
-                .Where(kind => kind != ConstructionOperationKind.RetimeErosion || Cultiway.Core.Visuals.Forms.FormResources.Load(node.Form).Meshes.Length > 0)
+                .Where(kind => kind != ConstructionOperationKind.RetimeErosion || Cultiway.Core.Visuals.Forms.FormResources.Load(node.Form).PartCount > 0)
                 .Where(kind => kind != ConstructionOperationKind.PassRemainder || node.ContactRole != ConstructionContactRole.Decoration &&
-                    Cultiway.Core.Visuals.Forms.FormResources.Load(node.Form).Meshes.Length > 0)
+                    Cultiway.Core.Visuals.Forms.FormResources.Load(node.Form).PartCount > 0)
                 .Where(kind => kind != ConstructionOperationKind.Gather || part > 0).Where(kind =>
                     kind != ConstructionOperationKind.Fracture ||
-                    Cultiway.Core.Visuals.Forms.FormResources.Load(node.Form).Meshes.Length > 1 &&
+                    Cultiway.Core.Visuals.Forms.FormResources.Load(node.Form).PartCount > 1 &&
                     !node.Operations.Any(o => o.Kind == kind))
                 .Where(kind => kind != ConstructionOperationKind.Deform || Cultiway.Core.Visuals.Forms.FormResources.Load(node.Form).Deformable).Select(kind => new UiOptionMenuOption
                 {

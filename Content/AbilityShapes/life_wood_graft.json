@@ -1,0 +1,274 @@
+{
+    "Structure": {
+        "Kind": "volume",
+        "UnitInTiles": 1.0,
+        "Generation": {
+            "Source": "Scripts/CombatModelStudio/forms_support.mjs",
+            "Entry": "makeLifeWood",
+            "Parameters": [
+                {
+                    "Id": "branches",
+                    "Values": [
+                        4.0
+                    ]
+                },
+                {
+                    "Id": "height",
+                    "Values": [
+                        1.100000023841858
+                    ]
+                }
+            ]
+        },
+        "Connections": [],
+        "Changes": [
+            "transform"
+        ]
+    },
+    "ConformToGround": false,
+    "Version": 8,
+    "Id": "life_wood_graft",
+    "Forward": [
+        0.0,
+        1.0,
+        0.0
+    ],
+    "Up": [
+        0.0,
+        0.0,
+        1.0
+    ],
+    "Parts": [
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "stock",
+            "Surface": "living_bark",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "branch_0",
+            "Surface": "living_bark",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "leaf_0_0",
+            "Surface": "restoration_jade",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "leaf_0_1",
+            "Surface": "living_sap",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "branch_1",
+            "Surface": "living_bark",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "leaf_1_0",
+            "Surface": "restoration_jade",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "leaf_1_1",
+            "Surface": "living_sap",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "branch_2",
+            "Surface": "living_bark",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "leaf_2_0",
+            "Surface": "restoration_jade",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "leaf_2_1",
+            "Surface": "living_sap",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "branch_3",
+            "Surface": "living_bark",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "leaf_3_0",
+            "Surface": "restoration_jade",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "leaf_3_1",
+            "Surface": "living_sap",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        }
+    ],
+    "Anchors": [],
+    "Grips": [],
+    "Held": {
+        "Groups": [],
+        "Scale": 0.0
+    },
+    "Actions": [],
+    "Contacts": [],
+    "Controls": [],
+    "Motions": []
+}

@@ -28,7 +28,7 @@ public static partial class AbilityCompiler
         for (int i = 0; i < sources.Length; i++) Visit(i);
         foreach (var node in nodes.Where(node => node.FlowSettings != null))
         {
-            if (node.Resource.Meshes.Length == 0) Fail(node.Path, "流散需要真实生成几何");
+            if (node.Resource.PartCount == 0) Fail(node.Path, "流散需要真实生成几何");
             foreach (var flight in node.EventOperations.Select(op => op.Flight).Append(node.FlowAt < 0 || node.FlyAt > node.FlowAt ? node.Flight : null).Where(flight => flight != null))
                 if (flight.Path != null || flight.Velocity.z != 0 || flight.Acceleration.z != 0) Fail(node.Path, "浅层流散只支持水平投送，不能以三维路径代替真实水格");
         }
@@ -96,7 +96,7 @@ public static partial class AbilityCompiler
                     Fail(path, "聚合需要仍存在的父连接，已脱落碎片的重新连接继续按后续动作实现");
                 if (node.EventOperations.Length >= ConstructionBudget.MaximumEventOperations || sorted.Count >= ConstructionBudget.MaximumSteps) Fail(path, "单部位操作超过16项或展开步骤超过128项");
                 if ((operation.Kind is ConstructionOperationKind.Recover or ConstructionOperationKind.Leave or ConstructionOperationKind.Conduct ||
-                     operation.WorldMatter != null) && node.Resource.Meshes.Length == 0 &&
+                     operation.WorldMatter != null) && node.Resource.PartCount == 0 &&
                     (node.MaterialVortex == null || operation.Kind != ConstructionOperationKind.Erode))
                     Fail(path, "世界操作需要实际生成主体，空支点不能制造材料或回能");
                 if (operation.WorldMatter != null && operation.Kind == ConstructionOperationKind.ConvertMatter && AbilityMatters.Resolve(operation.Matter, operation.State, path).State is not ("liquid" or "solid"))

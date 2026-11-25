@@ -6,11 +6,7 @@
 
 ## 形体资料生成
 
-模型源程序是 `generate.mjs`。在本目录运行 `npm ci` 和 `npm run generate`，会重新生成 `Content/CombatModels/` 中五个共同模型。岩峰试作仍可由原程序重建，输出位于本地 `artifacts/combat-model-studio/peak.json`。游戏不需要安装这些制作工具。
-
-导出坐标依次为横向、纵深、高度。模型包含完整位置、法向、三角形和基础颜色，表面材料可由招式组合覆盖。真身右臂在游戏内按真实掌击动作添加；制作预览中的身体因此只包含左臂。模型文件是发布资源，不属于长期世界存档。
-
-预览用于检查形体与质感，实机视频用于确认最终战斗画面。预览材质与游戏材质分别运行，不能用预览截图代替实机验证。
+在本目录运行 `npm ci` 和 `npm run generate` 生成制作资料。技能的阶段、挂点、碰撞及表面取样资料由资源构建工具写入 `Content/AbilityShapes/`，实机效果由 PixelFX 绘制。角色部位、妖兽器官和实物装备的显示资源继续发布在 `Content/Forms/` 和多平台资源包中。运行游戏不需要安装制作工具。
 
 新的共同形体使用 `forms.mjs`，水鲸的连续几何和游动动作为 `forms_whale.mjs`，导出通道集中在 `form_export.mjs`。运行 `node Scripts/CombatModelStudio/forms.mjs`，得到 `artifacts/skill_rebuild/form_sources/` 的制作交换资料；其中保留部件、材质分区、法向、表面坐标、三角形、每顶点四项权重、有序骨架及完整局部动作。刚性剑、枝、肢段和手掌也由同一入口生成。
 

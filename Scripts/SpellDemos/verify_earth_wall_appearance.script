@@ -47,6 +47,9 @@ try
     live = ((IEnumerable)service.GetField("casts", F).GetValue(null)).Cast<object>()
         .Where(run => starts.Count != 0 && (long)Field(run, "Id") == starts.Last().CastId)
         .Select(run => (AbilityCast)Field(run, "Cast")).SingleOrDefault();
+    int oldWalls = Cultiway.ModClass.I.W.Query<SkillEntity>().Entities.Count(entity =>
+        !entity.Tags.Has<TagPrefab>() && !entity.Tags.Has<TagRecycle>() &&
+        entity.GetComponent<SkillEntity>().Asset == SkillEntities.EarthWall);
     Check(live != null && oldWalls == 0 && Views(live).Single().Resource.Description.Id == "earth_wall_strata_motion" &&
           Views(live).Single().SurfaceFor(0) == "stone_strata" && Shapes(live).Count == 11,
         "原入口实际使用新岩壁和分层石面，且沿用原 11 段阻挡");

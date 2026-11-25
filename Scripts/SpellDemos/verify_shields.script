@@ -31,8 +31,8 @@ try
             var plan=AbilityCompiler.Compile(restored,cache:false);
             var animation=entry.Asset.GetAnimation(0);
             float interval=skill.GetComponent<SkillContainer>().MotionProfile.FrameInterval;
-            float appearance=animation.Appearance.Frames.Length*animation.Appearance.Settings.ResolveFrameInterval(interval);
-            float recovery=animation.Dissipation.Frames.Length*animation.Dissipation.Settings.ResolveFrameInterval(interval);
+            float appearance=animation.Appearance.FrameCount*animation.Appearance.Settings.ResolveFrameInterval(interval);
+            float recovery=animation.Dissipation.FrameCount*animation.Dissipation.Settings.ResolveFrameInterval(interval);
             Check(d.Root.Form==entry.Form&&d.Root.Matter==entry.Matter&&d.Root.State=="energy"&&
                 d.Binding.Anchor==AbilityAnchor.Source&&d.Binding.Follow&&d.Binding.ContactAtDestination&&
                 !d.Root.BlocksGroundActors&&d.Root.Impact==null&&restored.Root.SourceLoss==ConstructionSourceLoss.End&&

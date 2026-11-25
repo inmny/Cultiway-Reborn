@@ -1,0 +1,125 @@
+{
+    "Structure": {
+        "Kind": "volume",
+        "UnitInTiles": 1.0,
+        "Generation": {
+            "Source": "Scripts/CombatModelStudio/forms_polarity.mjs",
+            "Entry": "makePolarity",
+            "Parameters": [
+                {
+                    "Id": "angles",
+                    "Values": [
+                        0.4537859857082367,
+                        2.199115037918091,
+                        3.839724063873291,
+                        5.4803338050842289
+                    ]
+                }
+            ]
+        },
+        "Connections": [
+            {
+                "Id": "outer_wall/folded_lining",
+                "Parent": "outer_wall",
+                "Child": "folded_lining",
+                "Position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "Detachable": true
+            },
+            {
+                "Id": "folded_lining/settled_seed",
+                "Parent": "folded_lining",
+                "Child": "settled_seed",
+                "Position": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "Detachable": true
+            }
+        ],
+        "Changes": [
+            "transform",
+            "separate"
+        ]
+    },
+    "ConformToGround": false,
+    "Version": 8,
+    "Id": "polarity_receiver",
+    "Forward": [
+        0.0,
+        1.0,
+        0.0
+    ],
+    "Up": [
+        0.0,
+        0.0,
+        1.0
+    ],
+    "Parts": [
+        {
+            "Roles": [
+                "aura.body"
+            ],
+            "Id": "outer_wall",
+            "Surface": "polarity_pearl",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": true,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "aura.fold"
+            ],
+            "Id": "folded_lining",
+            "Surface": "polarity_gold",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": true,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "aura.core"
+            ],
+            "Id": "settled_seed",
+            "Surface": "polarity_core",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": true,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        }
+    ],
+    "Anchors": [],
+    "Grips": [],
+    "Held": {
+        "Groups": [],
+        "Scale": 0.0
+    },
+    "Actions": [],
+    "Contacts": [],
+    "Controls": [],
+    "Motions": []
+}

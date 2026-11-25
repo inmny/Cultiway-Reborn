@@ -43,7 +43,7 @@ Check(Draw(missingFigure) && outputs.Count == count && ReferenceEquals(defaultIm
 
 var replacement = original.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 var emptyFigure = Figure("verify:empty-painter");
-var actualBody = new FormVisualInstance(form, Matrix4x4.identity, groundActorId: 17);
+var actualBody = new FormVisualInstance(FormResources.Load("hand"), Matrix4x4.identity, groundActorId: 17);
 replacement["verify:empty-painter"] = (in EffectPose pose, List<PixelDraw> output) => { };
 replacement[fallback] = (in EffectPose pose, List<PixelDraw> output) =>
 {

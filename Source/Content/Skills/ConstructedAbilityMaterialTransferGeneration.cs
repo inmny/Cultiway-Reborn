@@ -28,7 +28,7 @@ public sealed partial class ConstructedAbilityService
         .Where(part => part.Index >= 0 && part.Node.Activation == null &&
             plan.Nodes.Count(node => node.DeclarationPath == plan.Nodes[part.Index].DeclarationPath) == 1 &&
             !plan.Nodes[part.Index].BodyWindow && plan.Nodes[part.Index].FragmentSource < 0 && plan.Nodes[part.Index].RemainderRoot < 0 &&
-            plan.Nodes[part.Index].Resource.Meshes.Length > 0 && plan.Nodes[part.Index].Resource.Contacts.Length > 0 &&
+            plan.Nodes[part.Index].Resource.PartCount > 0 && plan.Nodes[part.Index].Resource.Contacts.Length > 0 &&
             part.Node.ContactRole != ConstructionContactRole.Decoration)
         .Select(part => (part.Node, Impact: part.Node.Impact ?? definition.Impact,
             Volume: plan.Nodes[part.Index].Volume * Math.Pow(part.Scale, 3), Cells: plan.Nodes[part.Index].FlowSettings?.Cells ?? 1))

@@ -122,7 +122,7 @@ try
         currentAsset=entry.Asset;starts.Clear();accepted.Clear();contacts.Clear();damageEvents.Clear();forceAfterHit.Clear();
         var normal=Build();
         var container=normal.GetComponent<SkillContainer>();var animation=entry.Asset.GetAnimation(container.AnimationIndex);
-        float PhaseSeconds(SkillEntityAnimationClip clip)=>clip.Frames.Length*clip.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
+        float PhaseSeconds(SkillEntityAnimationClip clip)=>clip.FrameCount*clip.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
         float rise=PhaseSeconds(animation.Appearance),fade=PhaseSeconds(animation.Dissipation);
         if(section!="visuals")foreach(var skill in section is "tidal" or "earth"?new[]{normal}:new[]{normal,Build(true)})
         {

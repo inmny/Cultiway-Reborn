@@ -58,7 +58,7 @@ internal sealed class FormPreviewViewport : IDisposable
         foreach (FormVisualInstance visual in visuals)
         for (int part = 0; part < visual.PartCount; part++)
         {
-            Bounds model = visual.Layer?.Bounds ?? visual.PoseBounds ?? visual.MeshFor(part).bounds;
+            Bounds model = visual.BoundsForPart(part);
             Matrix4x4 pose = visual.PartTransform(part);
             Vector3 half = model.extents;
             for (int corner = 0; corner < 8; corner++)

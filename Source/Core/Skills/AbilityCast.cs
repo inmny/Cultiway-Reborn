@@ -1485,7 +1485,7 @@ public sealed partial class AbilityCast
 
     /// <summary>空支点只在自己还负责指定送达时有独立作用。</summary>
     /// <param name="node">实际编译部位。</param>
-    private bool HasOwnWork(int node) => Plan.Nodes[node].Resource.Meshes.Length != 0 ||
+    private bool HasOwnWork(int node) => Plan.Nodes[node].Resource.PartCount != 0 ||
                                          Plan.Nodes[node].LandscapeSlice != null ||
                                          Plan.Nodes[node].MaterialVortex != null ||
                                          Plan.Nodes[node].WeaponChamber != null ||
@@ -1627,7 +1627,7 @@ public sealed partial class AbilityCast
             if (Plan.Nodes[i].RadialMotion is { ChannelLength: > 0f }) AppendWindChannel(i, output);
             if (Plan.Nodes[i].WeaponChamber != null) AppendWeaponChamber(i, output);
             if (Plan.Nodes[i].AbsorbedForceOutlet >= 0) AppendSolarReservoir(i, output);
-            if (nodes[i].Visible && (!Plan.Nodes[i].HasRay || nodes[i].Ray != null) && NodeAge(i) < Plan.Nodes[i].Presence.y && Plan.Nodes[i].Resource.Meshes.Length > 0)
+            if (nodes[i].Visible && (!Plan.Nodes[i].HasRay || nodes[i].Ray != null) && NodeAge(i) < Plan.Nodes[i].Presence.y && Plan.Nodes[i].Resource.PartCount > 0)
             {
                 if (propagations?[i] is AbilityPropagation wave)
                 {

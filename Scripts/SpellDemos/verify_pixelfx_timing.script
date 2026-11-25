@@ -1,0 +1,50 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using Cultiway.Core.SkillLibV3;
+using Newtonsoft.Json;
+using Cultiway.Core.Components;
+
+var skills = Cultiway.ModClass.I.SkillV3.SkillLib.list.Select(asset => new
+{
+    id = asset.id,
+    phases = asset.Animations.Select(animation => new
+    {
+        animation.Scale, appearance = Brief(animation.Appearance), runtime = Brief(animation.Runtime),
+        dissipation = Brief(animation.Dissipation), gameplay = (int)animation.AppearanceGameplay
+    }).ToArray()
+}).ToArray();
+object Brief(SkillEntityAnimationClip clip) => clip == null ? null : new
+{
+    path = clip.EffectPath, frames = clip.FrameCount, interval = clip.Settings.FrameIntervalOverride, loop = clip.Settings.LoopOverride
+};
+// 退役前由实机读取的变体、阶段及成形规则摘要。
+const string expected = "af1eedb2fb2f9a1d2d44a3ae1ff9d02e36d258b68133c65804c12403a295de64";
+using var hash = SHA256.Create();
+byte[] data = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(skills, Formatting.Indented));
+string digest = BitConverter.ToString(hash.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+if (digest != expected) throw new InvalidDataException("原法术变体或阶段资料不符：" + digest);
+Type renderer = typeof(AnimData).Assembly.GetType("Cultiway.Core.Components.AnimBindRenderer", true);
+var components = typeof(Friflo.Engine.ECS.Entity).GetMethods().Single(method =>
+    method.Name == "HasComponent" && method.IsGenericMethodDefinition && method.GetGenericArguments().Length == 1);
+int thumbnails = 0;
+foreach (var asset in Cultiway.ModClass.I.SkillV3.SkillLib.list)
+{
+    if (asset.Animations.Count == 0) continue;
+    if (asset.PrefabEntity.HasComponent<AnimData>() ||
+        (bool)components.MakeGenericMethod(renderer).Invoke(asset.PrefabEntity, null))
+        throw new InvalidDataException(asset.id + " 仍装配旧动画");
+    for (int variant = 0; variant < asset.Animations.Count; variant++)
+    {
+        if (asset.ResolveIcon(variant) == null)
+            throw new InvalidDataException(asset.id + " 缺少变体图标 " + variant);
+        thumbnails++;
+    }
+}
+var result = new { passed = true, skills = skills.Length, variants = skills.Sum(skill => skill.phases.Length),
+    thumbnails, sha256 = digest };
+File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "pixelfx-timing.json"),
+    JsonConvert.SerializeObject(result, Formatting.Indented));
+return result;

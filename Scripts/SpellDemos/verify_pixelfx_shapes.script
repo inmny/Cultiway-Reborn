@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Visuals.Forms;
+using Newtonsoft.Json;
+using PixelFx;
+using UnityEngine;
+
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+string root = Cultiway.ModClass.I.GetDeclaration().FolderPath;
+string content = Path.Combine(root, "Content");
+string shapes = Path.Combine(content, "AbilityShapes");
+string models = Path.Combine(content, "Forms");
+var numericalIds = new HashSet<string>(Directory.GetFiles(shapes, "*.json").Select(Path.GetFileNameWithoutExtension));
+string[] files = Directory.GetFiles(models, "*.json").Select(Path.GetFileNameWithoutExtension)
+    .Concat(numericalIds).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+var geometryForPart = typeof(FormResource).GetMethod("GeometryForPart", flags);
+var paint = typeof(PixelFxPresentation).GetMethod("TryPaint", flags, null,
+    new[] { typeof(FormVisualInstance).MakeByRefType(), typeof(double), typeof(List<PixelDraw>) }, null);
+var pixels = new List<PixelDraw>();
+var records = new List<object>();
+byte[] expected;
+using (var raw = File.OpenRead(Path.Combine(shapes, "surfaces.bin.gz")))
+using (var gzip = new GZipStream(raw, CompressionMode.Decompress))
+using (var hash = SHA256.Create()) expected = hash.ComputeHash(gzip);
+using var stream = new MemoryStream();
+using var writer = new BinaryWriter(stream);
+writer.Write(0x31504643);
+writer.Write(files.Length);
+foreach (string id in files)
+{
+    FormResource resource = FormResources.Load(id);
+    bool isShape = numericalIds.Contains(id);
+    if (resource.Meshes.Length != (isShape ? 0 : resource.PartCount))
+        throw new InvalidDataException(id + " 的显示网格用途不符");
+    writer.Write(id);
+    writer.Write(resource.PartCount);
+    for (int part = 0; part < resource.PartCount; part++)
+    {
+        object geometry = geometryForPart.Invoke(resource, new object[] { part });
+        object Read(string name) => geometry.GetType().GetField(name, flags).GetValue(geometry);
+        Bounds bounds = resource.BoundsForPart(part);
+        writer.Write((string)Read("Id"));
+        Point(bounds.center);
+        Point(bounds.size);
+        var positions = (Vector3[])Read("Positions");
+        var triangles = (int[])Read("Triangles");
+        writer.Write(positions.Length);
+        foreach (Vector3 position in positions) Point(position);
+        writer.Write(triangles.Length);
+        foreach (int triangle in triangles) writer.Write(triangle);
+        var controls = (Vector4[])Read("Controls");
+        writer.Write(controls != null);
+        if (controls != null) { Values(controls); Values((Vector4[])Read("Weights")); }
+        var builds = (Vector4[])Read("Builds");
+        writer.Write(builds != null);
+        if (builds != null) Values(builds);
+    }
+    if (!isShape || resource.PartCount == 0) continue;
+    pixels.Clear();
+    var instance = new FormVisualInstance(resource, Matrix4x4.identity);
+    if (!(bool)paint.Invoke(null, new object[] { instance, 1d, pixels }) || !pixels.Any(item => item.Image != null))
+        throw new InvalidDataException(id + " 未提交像素画面");
+    records.Add(new { id, parts = resource.PartCount, contacts = resource.Contacts.Length, anchors = resource.Anchors.Length });
+}
+writer.Flush();
+stream.Position = 0;
+using var verify = SHA256.Create();
+if (!expected.SequenceEqual(verify.ComputeHash(stream))) throw new InvalidDataException("实际读取的部位数值与发布输入不同");
+string output = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+File.WriteAllText(Path.Combine(output, "pixelfx-shapes.json"), JsonConvert.SerializeObject(records, Formatting.Indented));
+return new { passed = true, numeric = numericalIds.Count, painted = records.Count, retained = files.Length - numericalIds.Count,
+    archive = BitConverter.ToString(expected).Replace("-", "").ToLowerInvariant() };
+
+void Point(Vector3 value) { writer.Write(value.x); writer.Write(value.y); writer.Write(value.z); }
+void Values(Vector4[] values)
+{
+    foreach (Vector4 value in values) { Point(value); writer.Write(value.w); }
+}

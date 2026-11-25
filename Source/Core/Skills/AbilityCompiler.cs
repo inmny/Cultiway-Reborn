@@ -1009,7 +1009,7 @@ public static partial class AbilityCompiler
             node.Operations.Any(operation => operation?.Kind is not (ConstructionOperationKind.Detach or ConstructionOperationKind.Fly))))
             Fail(path + "/LandscapeSlice", "景物带以实体呈现，部位运动只用脱离和飞行曲线");
         if (node.InterruptFall != 0f && (!Finite(node.InterruptFall) || node.InterruptFall < 0f ||
-            node.InterruptFall > lifetime || resource.Meshes.Length == 0 || resource.Contacts.Length == 0 || matter.State != "solid"))
+            node.InterruptFall > lifetime || resource.PartCount == 0 || resource.Contacts.Length == 0 || matter.State != "solid"))
             Fail(path + "/InterruptFall", "中断落下需要有真实形状的固体，存在秒数不能超过整次上限");
         if (node.Correspondence != null && node.ContactRole == ConstructionContactRole.Decoration)
             Fail(path + "/Correspondence", "装饰部位没有真实交锋形状，不能传递映像作用");
@@ -1147,7 +1147,7 @@ public static partial class AbilityCompiler
             Vector3 vector = ReadVector(operation.Vector, operationPath + "/Vector");
             if (operation.WorldMatter != null)
             {
-                if (resource.Meshes.Length == 0 &&
+                if (resource.PartCount == 0 &&
                     (compiled.MaterialVortex == null || operation.Kind != ConstructionOperationKind.Erode))
                     Fail(path, "世界材料选择需要生成主体或带实际范围的深口侵蚀");
                 if (operation.Kind == ConstructionOperationKind.ConvertMatter && AbilityMatters.Resolve(operation.Matter, operation.State, path).State is not ("liquid" or "solid"))
@@ -1156,14 +1156,14 @@ public static partial class AbilityCompiler
 
             if (operation.Kind == ConstructionOperationKind.Leave)
             {
-                if (resource.Meshes.Length == 0) Fail(operationPath, "留置需要实际生成主体");
+                if (resource.PartCount == 0) Fail(operationPath, "留置需要实际生成主体");
                 compiled.Residue = new CompiledResidue(operation.Residue, operationPath);
                 if (operation.When == null) compiled.LeaveAt = operation.At;
             }
 
-            if (operation.Kind == ConstructionOperationKind.Conduct && resource.Meshes.Length == 0)
+            if (operation.Kind == ConstructionOperationKind.Conduct && resource.PartCount == 0)
                 Fail(path, "导电需要真实生成部位选择触水入口");
-            if (operation.Kind == ConstructionOperationKind.Recover && resource.Meshes.Length == 0)
+            if (operation.Kind == ConstructionOperationKind.Recover && resource.PartCount == 0)
                 Fail(path, "收束需要实际生成主体，空连接点与借用身体不能回能");
             if (operation.Kind == ConstructionOperationKind.Fracture)
             {
@@ -1276,7 +1276,7 @@ public static partial class AbilityCompiler
             Fail(path + "/Flow/Cooling", "冷却当前用于有边界、不蒸散的液态铁；整层不能直接转换或留存为一种材料");
         if (compiled.FlowSettings != null)
         {
-            if (resource.Meshes.Length == 0) Fail(path, "流散需要可用形体和表面");
+            if (resource.PartCount == 0) Fail(path, "流散需要可用形体和表面");
             // 立即脱离并投送必先于自身触地；触地启动流散时会清除空中的投送。
             bool launchBeforeGroundFlow = compiled.FlowAt < 0 && compiled.ReleaseAt == 0 &&
                 compiled.EventOperations.Where(operation => operation.Flow != null).All(operation =>

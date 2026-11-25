@@ -28,7 +28,7 @@ public sealed partial class ConstructedAbilityService
         {
             CompiledForm node = plan.Nodes.FirstOrDefault(actual => actual.DeclarationPath == part.Path);
             if (node == null || node.Path != part.Path || plan.Nodes.Count(actual => actual.DeclarationPath == part.Path) != 1 ||
-                node.Resource.Meshes.Length == 0 || part.Node.Operations.Length >= ConstructionBudget.MaximumNodeOperations ||
+                node.Resource.PartCount == 0 || part.Node.Operations.Length >= ConstructionBudget.MaximumNodeOperations ||
                 node.EventOperations.Length >= ConstructionBudget.MaximumEventOperations ||
                 plan.Budget.Steps >= ConstructionBudget.MaximumSteps) continue;
             string[] materials = new[] { "ice", "iron", "wood" }

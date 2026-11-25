@@ -16,7 +16,7 @@ internal sealed class BodyFist
     /// <param name="hand">已有完整掌面及指节网格。</param>
     internal BodyFist(FormResource hand)
     {
-        Fingers = new Matrix4x4[hand.Meshes.Length];
+        Fingers = new Matrix4x4[hand.PartCount];
         Fingers[0] = Matrix4x4.identity;
         for (int finger = 0; finger < 5; finger++)
         {

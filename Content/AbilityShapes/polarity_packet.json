@@ -1,0 +1,123 @@
+{
+    "Structure": {
+        "Kind": "rigid",
+        "UnitInTiles": 1.0,
+        "Generation": {
+            "Source": "Scripts/CombatModelStudio/forms_polarity.mjs",
+            "Entry": "makePolarity",
+            "Parameters": [
+                {
+                    "Id": "length",
+                    "Values": [
+                        1.0
+                    ]
+                }
+            ]
+        },
+        "Connections": [
+            {
+                "Id": "wrapped_fins/leading_kernel",
+                "Parent": "wrapped_fins",
+                "Child": "leading_kernel",
+                "Position": [
+                    0.0,
+                    0.27000001072883608,
+                    0.03200000151991844
+                ],
+                "Detachable": true
+            },
+            {
+                "Id": "wrapped_fins/trailing_kernel",
+                "Parent": "wrapped_fins",
+                "Child": "trailing_kernel",
+                "Position": [
+                    0.054999999701976779,
+                    -0.3100000023841858,
+                    0.04500000178813934
+                ],
+                "Detachable": true
+            }
+        ],
+        "Changes": [
+            "transform",
+            "separate"
+        ]
+    },
+    "ConformToGround": false,
+    "Version": 8,
+    "Id": "polarity_packet",
+    "Forward": [
+        0.0,
+        1.0,
+        0.0
+    ],
+    "Up": [
+        0.0,
+        0.0,
+        1.0
+    ],
+    "Parts": [
+        {
+            "Roles": [
+                "carrier.body"
+            ],
+            "Id": "wrapped_fins",
+            "Surface": "polarity_ink",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": true,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "carrier.core"
+            ],
+            "Id": "leading_kernel",
+            "Surface": "polarity_core",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": true,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "carrier.tail"
+            ],
+            "Id": "trailing_kernel",
+            "Surface": "polarity_depth",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": true,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        }
+    ],
+    "Anchors": [],
+    "Grips": [],
+    "Held": {
+        "Groups": [],
+        "EquipmentIds": [],
+        "Scale": 0.0
+    },
+    "Actions": [],
+    "Contacts": [],
+    "Controls": [],
+    "Motions": []
+}

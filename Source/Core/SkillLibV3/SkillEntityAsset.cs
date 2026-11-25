@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.Components;
+using Cultiway.Core.PixelFx;
 using Cultiway.Core.SkillLibV3.Components;
 using Cultiway.Core.SkillLibV3.Modifiers;
 using Cultiway.Core.SkillLibV3.Impacts;
@@ -101,13 +102,12 @@ public class SkillEntityAsset : Asset
         return this;
     }
 
-    /// <summary>解析指定动画变体的 UI 图标；旧技能未声明图标时回退到运行时首帧。</summary>
+    /// <summary>解析指定变体图标，未单独提供时从像素画法生成。</summary>
     public Sprite ResolveIcon(int animationIndex)
     {
         if (Icon != null) return Icon;
         if (!IsAnimationIndexValid(animationIndex)) return null;
-        Sprite[] frames = GetAnimation(animationIndex).Runtime.Frames;
-        return frames.Length > 0 ? frames[0] : null;
+        return PixelFxSkillSprites.Resolve(GetAnimation(animationIndex).Runtime.EffectPath);
     }
 
     /// <summary>声明技能只能由指定类型的人物载体执行。</summary>
@@ -256,12 +256,6 @@ public class SkillEntityAsset : Asset
         return this;
     }
 
-    public static Sprite[] LoadOrderedFrames(string effect_path)
-    {
-        var frames = SpriteTextureLoader.getSpriteList(effect_path);
-        return frames?.OrderBy(sprite => sprite.name, StringComparer.Ordinal).ToArray() ?? Array.Empty<Sprite>();
-    }
-
     public SkillEntityAsset SetupCommonPrefab(string effect_path, float scale = 0.1f, bool anim_loop = true)
     {
         return SetupCommonPrefab(effect_path, scale, anim_loop, SkillEntityAnimationSettings.Inherit);
@@ -293,19 +287,6 @@ public class SkillEntityAsset : Asset
             new Position(),
             new Rotation(Vector3.right),
             new Scale(animation.Scale),
-            new AnimBindRenderer(),
-            new AnimController()
-            {
-                meta = new ()
-                {
-                    frame_interval = DefaultAnimationFrameInterval,
-                    loop = DefaultAnimationLoop
-                }
-            },
-            new AnimData()
-            {
-                frames = Array.Empty<Sprite>()
-            },
             new AliveTimer()
             {
                 value = 0f  
@@ -396,13 +377,6 @@ public class SkillEntityAsset : Asset
         if (animation == null) throw new ArgumentNullException(nameof(animation));
 
         _animations.Add(animation);
-        if (_animations.Count == 1)
-        {
-            PrefabEntity.GetComponent<AnimData>().frames = animation.Runtime.Frames;
-            PrefabEntity.GetComponent<Scale>().value = Vector3.one * animation.Scale;
-            ref var controller = ref PrefabEntity.GetComponent<AnimController>();
-            animation.Runtime.Settings.Apply(ref controller.meta);
-        }
         return this;
     }
 
@@ -413,7 +387,7 @@ public class SkillEntityAsset : Asset
     /// </summary>
     public SkillEntityAsset AddAnimation(string effectPath, float scale, float targetCycleSeconds)
     {
-        var frame_count = LoadOrderedFrames(effectPath).Length;
+        var frame_count = SkillEntityAnimation.FrameCount(effectPath);
         var settings = targetCycleSeconds > 0f && frame_count > 0
             ? SkillEntityAnimationSettings.Inherit
                 .WithFrameInterval(Mathf.Clamp(targetCycleSeconds / frame_count, 0.02f, 0.12f))
@@ -447,9 +421,6 @@ public class SkillEntityAsset : Asset
         {
             ModClass.I.CommandBuffer.RemoveTag<TagPrefab>(e.Id);
         }
-
-        if (entity.HasComponent<AnimData>())
-            entity.GetComponent<AnimData>().frame_timer = 0f;
 
         SetupRuntimeFx(entity);
 

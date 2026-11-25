@@ -13,7 +13,7 @@ public sealed partial class AbilityCast
     {
         if (volume == 0) return true;
         if (cancelled || node < 0 || !nodes[node].Exists || nodes[node].Recovering || nodes[node].Leaving ||
-            Plan.Nodes[node].Resource.Meshes.Length == 0) return false;
+            Plan.Nodes[node].Resource.PartCount == 0) return false;
         var flow = flows?[node];
         double available = nodes[node].Volume;
         float represented = nodes[node].MaterialRetained;

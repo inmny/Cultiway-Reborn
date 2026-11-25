@@ -64,7 +64,7 @@ float BladeDuration(Entity skill)
     var container=skill.GetComponent<SkillContainer>();
     var animation=container.Asset.GetAnimation(container.AnimationIndex);
     float Seconds(SkillEntityAnimationClip clip)=>clip==null?0f:
-        clip.Frames.Length*clip.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
+        clip.FrameCount*clip.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
     return .75f+Seconds(animation.Appearance)+Seconds(animation.Dissipation);
 }
 ConstructedAbilityService.CastStarted+=Started;ConstructedAbilityService.ContactConfirmed+=AfterContact;

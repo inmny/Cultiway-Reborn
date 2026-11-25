@@ -334,7 +334,7 @@ internal static partial class ProjectileConstructionMigration
     /// <param name="clip">原出现或消散片段。</param>
     /// <param name="inheritedInterval">原运动配置提供的帧间隔。</param>
     internal static float ClipSeconds(SkillEntityAnimationClip clip, float inheritedInterval) =>
-        clip == null ? 0f : clip.Frames.Length * clip.Settings.ResolveFrameInterval(inheritedInterval);
+        clip == null ? 0f : clip.FrameCount * clip.Settings.ResolveFrameInterval(inheritedInterval);
 
     /// <summary>保留基准生成高度；按真实主体底部抬高出生点，不让放大后的尖端出生即穿地。</summary>
     /// <param name="form">实际主体资源。</param>

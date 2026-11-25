@@ -149,7 +149,7 @@ int ShapeCount(AbilityCast cast)
 }
 
 float Seconds(SkillEntityAnimationClip clip, float inherited) =>
-    clip == null ? 0f : clip.Frames.Length * clip.Settings.ResolveFrameInterval(inherited);
+    clip == null ? 0f : clip.FrameCount * clip.Settings.ResolveFrameInterval(inherited);
 
 async Task Stage(AbilityCast cast, float until)
 {

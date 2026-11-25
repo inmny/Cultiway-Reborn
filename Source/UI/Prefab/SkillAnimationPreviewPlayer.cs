@@ -1,11 +1,12 @@
 using System;
+using Cultiway.Core.PixelFx;
 using Cultiway.Core.SkillLibV3;
 using UnityEngine;
 
 namespace Cultiway.UI.Prefab;
 
 /// <summary>
-/// 法术 UI 共用的三阶段动画预览状态机。
+/// 法术界面按同一阶段时间显示像素小图。
 /// </summary>
 internal sealed class SkillAnimationPreviewPlayer
 {
@@ -16,7 +17,18 @@ internal sealed class SkillAnimationPreviewPlayer
     private float _frameTimer;
     private int _frameIndex;
 
-    public Sprite CurrentSprite => _clip == null ? null : _clip.Frames[_frameIndex];
+    public Sprite CurrentSprite
+    {
+        get
+        {
+            if (_clip == null) return null;
+            float progress = _frameIndex / Mathf.Max(1f, _clip.FrameCount - 1f);
+            if (_phase == PreviewPhase.Dissipation) progress = 1f - progress;
+            if (_phase == PreviewPhase.Runtime) progress = 1f;
+            return PixelFxSkillSprites.Resolve(_animation.Runtime.EffectPath, _frameIndex * ResolveFrameInterval(),
+                Mathf.Round(progress * 8f) / 8f);
+        }
+    }
 
     public void Configure(SkillEntityAnimation animation, float baseFrameInterval)
     {
@@ -60,7 +72,7 @@ internal sealed class SkillAnimationPreviewPlayer
         {
             _frameTimer -= frameInterval;
             changed = true;
-            if (_frameIndex < _clip.Frames.Length - 1)
+            if (_frameIndex < _clip.FrameCount - 1)
             {
                 _frameIndex++;
                 continue;

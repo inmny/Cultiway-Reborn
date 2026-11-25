@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using Newtonsoft.Json;
 using UnityEngine;
 
 namespace Cultiway.Core.SkillLibV3;
@@ -83,26 +86,21 @@ public sealed class SkillEntityAnimationSettings
         return LoopOverride ?? inheritedValue;
     }
 
-    internal void Apply(ref AnimControllerMeta meta)
-    {
-        if (FrameIntervalOverride.HasValue) meta.frame_interval = ResolveFrameInterval(meta.frame_interval);
-        if (LoopOverride.HasValue) meta.loop = LoopOverride.Value;
-    }
 }
 
 /// <summary>
-/// 法术动画生命周期中的一个独立动画片段。
+/// 法术变体中一个阶段的原编号和时间输入。
 /// </summary>
 public sealed class SkillEntityAnimationClip
 {
     public string EffectPath { get; }
-    public Sprite[] Frames { get; }
+    public int FrameCount { get; }
     public SkillEntityAnimationSettings Settings { get; }
 
-    internal SkillEntityAnimationClip(string effectPath, Sprite[] frames, SkillEntityAnimationSettings settings)
+    internal SkillEntityAnimationClip(string effectPath, int frameCount, SkillEntityAnimationSettings settings)
     {
         EffectPath = effectPath;
-        Frames = frames;
+        FrameCount = frameCount;
         Settings = settings;
     }
 }
@@ -112,6 +110,19 @@ public sealed class SkillEntityAnimationClip
 /// </summary>
 public sealed class SkillEntityAnimation
 {
+    /// <summary>由已发布变体取出的时间参数，键保留旧变体路径。</summary>
+    private static Dictionary<string, int> frameCounts;
+
+    /// <summary>读取原变体的阶段长度输入。</summary>
+    /// <param name="id">阶段的稳定编号。</param>
+    internal static int FrameCount(string id)
+    {
+        frameCounts ??= JsonConvert.DeserializeObject<Dictionary<string, int>>(File.ReadAllText(
+            Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "SkillTiming.json")));
+        if (!frameCounts.TryGetValue(id, out int count) || count <= 0)
+            throw new InvalidDataException("法术阶段缺少时间资料：" + id);
+        return count;
+    }
     public SkillEntityAnimationClip Appearance { get; }
     public SkillEntityAnimationClip Runtime { get; }
     public SkillEntityAnimationClip Dissipation { get; }
@@ -187,15 +198,9 @@ public sealed class SkillEntityAnimation
             throw new ArgumentException("法术动画片段必须提供资源路径", nameof(effectPath));
         }
 
-        Sprite[] frames = SkillEntityAsset.LoadOrderedFrames(effectPath);
-        if (frames.Length == 0)
-        {
-            throw new InvalidOperationException($"法术动画片段未加载到任何帧: {effectPath}");
-        }
-
         return new SkillEntityAnimationClip(
             effectPath,
-            frames,
+            FrameCount(effectPath),
             settings ?? SkillEntityAnimationSettings.Inherit);
     }
 

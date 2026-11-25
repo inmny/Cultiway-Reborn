@@ -15,7 +15,7 @@ public static class ConstructionPresentation
     public static string Name(AbilityDefinition definition, CompiledAbility plan)
     {
         CompiledForm subject = plan.Nodes.FirstOrDefault(node => node.FragmentSource < 0 &&
-                                                                 node.Resource.Meshes.Length > 0 &&
+                                                                 node.Resource.PartCount > 0 &&
                                                                  node.ContactRole !=
                                                                  ConstructionContactRole.Decoration);
         string material = subject?.Matter.Id switch
@@ -137,9 +137,9 @@ public static class ConstructionPresentation
         var lines = new List<string>
         {
             F("Basics", plan.Cost, ResourceNames(plan), plan.Lifetime, plan.Cooldown),
-            plan.Nodes.Any(n => n.Resource.Meshes.Length > 0)
-                ? F("Forms", plan.Nodes.Count(n => n.Resource.Meshes.Length > 0),
-                    string.Join("、", plan.Nodes.Where(n => n.Resource.Meshes.Length > 0)
+            plan.Nodes.Any(n => n.Resource.PartCount > 0)
+                ? F("Forms", plan.Nodes.Count(n => n.Resource.PartCount > 0),
+                    string.Join("、", plan.Nodes.Where(n => n.Resource.PartCount > 0)
                         .Select(n => Material(n.Matter) + " " + Form(n.Resource.Description.Id)).Distinct()))
                 : T("BodyOnly")
         };

@@ -28,7 +28,7 @@ public sealed partial class ConstructedAbilityService
         return ConstructionContactEdits.Parts(definition.Root).Select(part =>
                 (part.Node, part.Path, part.Scale, Index: Array.FindIndex(plan.Nodes, actual => actual.DeclarationPath == part.Path)))
             .Where(part => part.Index >= 0 && plan.Nodes.Count(actual => actual.DeclarationPath == part.Path) == 1 &&
-                part.Node.Children.Length == 0 && part.Node.Activation == null && plan.Nodes[part.Index].Resource.Meshes.Length > 0 &&
+                part.Node.Children.Length == 0 && part.Node.Activation == null && plan.Nodes[part.Index].Resource.PartCount > 0 &&
                 !plan.Nodes[part.Index].HasRay && plan.Nodes[part.Index].Hold.Seconds == 0 &&
                 plan.Nodes[part.Index].Presence.y - plan.Nodes[part.Index].Presence.x >= 1 &&
                 plan.Nodes[part.Index].Recovery == null && plan.Nodes[part.Index].Residue == null &&

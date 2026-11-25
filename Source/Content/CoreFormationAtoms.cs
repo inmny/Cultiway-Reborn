@@ -255,8 +255,8 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             CoreFormationEffectTrigger.DamageDealt | CoreFormationEffectTrigger.FinalDamageIncoming,
             0.25f, 0.4f, 1f, CoreFormationEffectHandlers.Earth,
             CoreFormationSkills.EarthWard,
-            statusAnimationPath: "cultiway/effect/core_formation/earth_ward_loop",
-            statusAnimationScale: 0.09f,
+
+            statusVisualScale: 0.09f,
             finalStage: FinalDamageStage.Shield));
         SetEffects(ElementYin, Effect(ElementYin, CoreFormationEffectFamilies.Yin, "yin", 1,
             CoreFormationEffectTrigger.DamageDealt, 0.18f, 0.3f, 3f, CoreFormationEffectHandlers.Yin,
@@ -277,8 +277,8 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             "condensed", 1, CoreFormationEffectTrigger.SkillCastCompleted | CoreFormationEffectTrigger.DamageDealt,
             0.25f, 0.4f, 3f, CoreFormationEffectHandlers.Condensed,
             CoreFormationSkills.CondensedRelease,
-            statusAnimationPath: "cultiway/effect/core_formation/reservoir_orb_loop",
-            statusAnimationScale: 0.075f));
+
+            statusVisualScale: 0.075f));
         SetEffects(StructureVital, Effect(StructureVital, CoreFormationEffectFamilies.Vital, "vital", 1,
             CoreFormationEffectTrigger.DamageTaken | CoreFormationEffectTrigger.Tick,
             1f, 1f, 0f, CoreFormationEffectHandlers.Vital));
@@ -300,8 +300,8 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             finalStage: FinalDamageStage.Avoidance));
         SetEffects(PathReservoir, Effect(PathReservoir, CoreFormationEffectFamilies.Reservoir, "reservoir", 1,
             CoreFormationEffectTrigger.Tick, 1f, 1f, 0f, CoreFormationEffectHandlers.Reservoir,
-            statusAnimationPath: "cultiway/effect/core_formation/reservoir_orb_loop",
-            statusAnimationScale: 0.075f));
+
+            statusVisualScale: 0.075f));
         SetEffects(ThemeDragon, Effect(ThemeDragon, CoreFormationEffectFamilies.Dragon, "dragon", 1,
             CoreFormationEffectTrigger.DamageDealt | CoreFormationEffectTrigger.DamageTaken,
             0.3f, 0.45f, 8f, CoreFormationEffectHandlers.Dragon,
@@ -316,8 +316,8 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             "sword_embryo", 2, CoreFormationEffectTrigger.DamageDealt,
             0.2f, 0.35f, 2f, CoreFormationEffectHandlers.Sword,
             CoreFormationSkills.SwordEmbryoStrike,
-            statusAnimationPath: "cultiway/effect/core_formation/sword_embryo_aura_loop",
-            statusAnimationScale: 0.1f,
+
+            statusVisualScale: 0.1f,
             active: Active("sword_embryo", "cultiway/icons/element_root/iron", 6f, 15f,
                 0f, 0f, ActiveAbilityTargetMode.Self, 28, CoreFormationSkills.SwordEmbryoAura,
                 CoreFormationEffectHandlers.PrepareCombatBuff)));
@@ -333,8 +333,8 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             "spirit_platform", 2, CoreFormationEffectTrigger.SkillCastCompleted,
             0.2f, 0.35f, 5f, CoreFormationEffectHandlers.Spiritual,
             CoreFormationSkills.SpiritEcho,
-            statusAnimationPath: "cultiway/effect/core_formation/spirit_platform_loop",
-            statusAnimationScale: 0.11f,
+
+            statusVisualScale: 0.11f,
             active: Active("spirit_platform", "cultiway/icons/iconWakan", 8f, 20f,
                 0f, 0f, ActiveAbilityTargetMode.Self, 26, CoreFormationSkills.SpiritPlatform,
                 CoreFormationEffectHandlers.PrepareCombatBuff)));
@@ -343,8 +343,8 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             CoreFormationEffectTrigger.DamageTaken | CoreFormationEffectTrigger.FinalDamageIncoming,
             0.25f, 0.4f, 4f, CoreFormationEffectHandlers.Body,
             CoreFormationSkills.PrimalBodyCounter,
-            statusAnimationPath: "cultiway/effect/core_formation/primal_body_loop",
-            statusAnimationScale: 0.1f,
+
+            statusVisualScale: 0.1f,
             finalStage: FinalDamageStage.Cap,
             active: Active("primal_body", "cultiway/icons/element_root/earth", 8f, 20f,
                 0f, 0f, ActiveAbilityTargetMode.Self, 30, CoreFormationSkills.PrimalBody,
@@ -356,8 +356,8 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             CoreFormationEffectTrigger.Tick,
             1f, 1f, 0f, CoreFormationEffectHandlers.FivePhase,
             CoreFormationSkills.FivePhaseStrike,
-            statusAnimationPath: "cultiway/effect/core_formation/five_phase_loop",
-            statusAnimationScale: 0.12f,
+
+            statusVisualScale: 0.12f,
             finalStage: FinalDamageStage.Adaptation,
             active: Active("five_phase", "cultiway/icons/element_root/entropy", 10f, 18f,
                 0f, 0f, ActiveAbilityTargetMode.Self, 30, CoreFormationSkills.FivePhase,
@@ -407,8 +407,7 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
         CoreFormationEffectHandler handler,
         Entity triggerSkill = default,
         Entity cooldownSkill = default,
-        string statusAnimationPath = null,
-        float statusAnimationScale = 0.1f,
+        float statusVisualScale = 0f,
         FinalDamageStage finalStage = FinalDamageStage.Adaptation,
         CoreFormationActiveProfile active = null)
     {
@@ -433,8 +432,7 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             key,
             definition,
             active,
-            statusAnimationPath,
-            statusAnimationScale);
+            statusVisualScale);
         return definition;
     }
 

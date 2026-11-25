@@ -94,8 +94,8 @@ try
         {
             var animation=entry.Asset.GetAnimation(0);
             float interval=normal.GetComponent<SkillContainer>().MotionProfile.FrameInterval;
-            duration+=animation.Appearance.Frames.Length*animation.Appearance.Settings.ResolveFrameInterval(interval)+
-                animation.Dissipation.Frames.Length*animation.Dissipation.Settings.ResolveFrameInterval(interval);
+            duration+=animation.Appearance.FrameCount*animation.Appearance.Settings.ResolveFrameInterval(interval)+
+                animation.Dissipation.FrameCount*animation.Dissipation.Settings.ResolveFrameInterval(interval);
         }
         foreach(var skill in new[]{normal,boosted})
         {

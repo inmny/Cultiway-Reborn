@@ -15,8 +15,7 @@ internal static class CoreFormationStatusFactory
         string key,
         CoreFormationEffectDefinition definition,
         CoreFormationActiveProfile active,
-        string animationPath = null,
-        float animationScale = 0.1f)
+        float visualScale = 0f)
     {
         StatusEffectAsset.Builder builder = StatusEffectAsset
             .StartBuild($"CoreFormationState_{key}")
@@ -32,7 +31,7 @@ internal static class CoreFormationStatusFactory
                 [BaseStatses.KnockbackReduction.id] = 8f
             });
         }
-        if (!string.IsNullOrWhiteSpace(animationPath))
+        if (visualScale > 0f)
         {
             Color color = definition.family_id switch
             {
@@ -44,7 +43,7 @@ internal static class CoreFormationStatusFactory
             builder.SetSpatialVisual(new StatusSpatialSettings
             {
                 Color = color,
-                RadiusRatio = animationScale * 6f,
+                RadiusRatio = visualScale * 6f,
                 Form = definition.family_id == CoreFormationEffectFamilies.Reservoir
                     ? StatusSpatialForm.Reserve : StatusSpatialForm.Guard,
             });

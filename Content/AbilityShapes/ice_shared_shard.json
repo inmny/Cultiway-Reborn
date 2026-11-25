@@ -1,0 +1,174 @@
+{
+    "HideBelowGround": true,
+    "Structure": {
+        "Kind": "rigid",
+        "UnitInTiles": 1.0,
+        "Generation": {
+            "Source": "Scripts/CombatModelStudio/forms_shared_shapes.mjs",
+            "Entry": "publishShard",
+            "Parameters": [
+                {
+                    "Id": "ice",
+                    "Values": [
+                        1.0
+                    ]
+                }
+            ]
+        },
+        "Connections": [],
+        "Changes": [
+            "transform",
+            "material"
+        ]
+    },
+    "ConformToGround": false,
+    "Version": 8,
+    "Id": "ice_shared_shard",
+    "Forward": [
+        0.0,
+        0.0,
+        1.0
+    ],
+    "Up": [
+        0.0,
+        1.0,
+        0.0
+    ],
+    "Parts": [
+        {
+            "Roles": [
+                "projectile.body",
+                "projectile.core"
+            ],
+            "Id": "core",
+            "Surface": "shared_clear_ice",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "root",
+            "Skin": false,
+            "HasSurfaceData": true,
+            "HasBuildData": false,
+            "UseMatterSurface": true
+        },
+        {
+            "Roles": [
+                "decoration"
+            ],
+            "Id": "fractures",
+            "Surface": "shared_ice_fracture",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "root",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        }
+    ],
+    "Anchors": [
+        {
+            "BuildAt": 0.0,
+            "Id": "root",
+            "Part": 0,
+            "Position": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Direction": [
+                0.0,
+                0.0,
+                1.0
+            ],
+            "Control": "root",
+            "Influences": []
+        }
+    ],
+    "Grips": [],
+    "Held": {
+        "Groups": [],
+        "EquipmentIds": [],
+        "Scale": 0.0
+    },
+    "Actions": [],
+    "Contacts": [
+        {
+            "BuildRange": [],
+            "BuildAlong": false,
+            "Id": "core_0",
+            "Part": 0,
+            "A": [
+                0.0,
+                0.0,
+                -0.6100000143051148
+            ],
+            "B": [
+                0.010999999940395356,
+                0.0,
+                0.3199999928474426
+            ],
+            "Radius": 0.22699999809265138,
+            "HeldMatter": "",
+            "AControl": "root",
+            "BControl": "root",
+            "AInfluences": [],
+            "BInfluences": []
+        },
+        {
+            "BuildRange": [],
+            "BuildAlong": false,
+            "Id": "core_1",
+            "Part": 0,
+            "A": [
+                0.010999999940395356,
+                0.0,
+                0.28999999165534975
+            ],
+            "B": [
+                0.08500000089406967,
+                0.0,
+                0.9399999976158142
+            ],
+            "Radius": 0.12099999934434891,
+            "HeldMatter": "",
+            "AControl": "root",
+            "BControl": "root",
+            "AInfluences": [],
+            "BInfluences": []
+        }
+    ],
+    "Controls": [
+        {
+            "Id": "root",
+            "Parent": "",
+            "Position": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Rotation": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+            ],
+            "Minimum": [
+                -0.5841159820556641,
+                -0.5153160095214844,
+                -1.0367000102996827
+            ],
+            "Maximum": [
+                0.5504189729690552,
+                0.4296700060367584,
+                1.3532999753952027
+            ]
+        }
+    ],
+    "Motions": []
+}

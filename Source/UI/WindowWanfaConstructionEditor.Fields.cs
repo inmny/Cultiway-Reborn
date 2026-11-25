@@ -234,7 +234,7 @@ public sealed partial class WindowWanfaConstructionEditor
     /// <param name="title">目录标题。</param><param name="selected">当前建议的形体。</param>
     /// <param name="select">选中实际形体后的改造。</param>
     private void ShowFormChoices(string title, string selected, Action<string> select) =>
-        menu.Show(T(title), FormResources.Ids.Where(id => FormResources.Load(id).Meshes.Length > 0).Select(id =>
+        menu.Show(T(title), FormResources.Ids.Where(id => FormResources.Load(id).PartCount > 0).Select(id =>
             new UiOptionMenuOption
             {
                 Label = FormLabel(id), SearchText = FormLabel(id) + " " + id,

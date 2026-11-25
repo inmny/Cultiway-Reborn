@@ -52,7 +52,7 @@ try
     var shapes = new List<AbilityCapsule>();
     cast.AppendVisuals(views); cast.AppendContacts(shapes);
     Check(views.Single().BuildProgress > 0f && shapes.Count == 0, "原地先长出根，准备时没有接触");
-    await Advance(appearance.Frames.Length * appearance.Settings.ResolveFrameInterval(setup.MotionProfile.FrameInterval));
+    await Advance(appearance.FrameCount * appearance.Settings.ResolveFrameInterval(setup.MotionProfile.FrameInterval));
 
     (float Build, int Count, bool MainFirst, float Reach) Sample(string phase)
     {

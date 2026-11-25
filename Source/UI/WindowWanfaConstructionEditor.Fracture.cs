@@ -13,7 +13,7 @@ public sealed partial class WindowWanfaConstructionEditor
     /// <param name="node">当前草稿主体。</param>
     private void InitialFractureRows(ConstructionNode node)
     {
-        if (FormResources.Load(node.Form).Meshes.Length < 2) return;
+        if (FormResources.Load(node.Form).PartCount < 2) return;
         ConstructionOperation operation = node.Operations.FirstOrDefault(o => o.Kind == ConstructionOperationKind.Fracture);
         if (operation?.When != null) return;
         Toggle("FractureEnabled", operation != null, value => node.Operations = value ? node.Operations.Concat(new[]

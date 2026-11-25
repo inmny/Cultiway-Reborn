@@ -112,8 +112,11 @@ internal sealed partial class GroundWeaponService
     /// <param name="form">已存在的完整形体。</param>
     private static BodySurfacePose FormAppearance(FormResource form)
     {
-        BodySurfacePart[] parts = form.Description.Parts.Select((part, i) => new BodySurfacePart("part:" + part.Id,
-            form.Meshes[i].vertices, form.Meshes[i].triangles, "item")).ToArray();
+        BodySurfacePart[] parts = form.Description.Parts.Select((part, i) =>
+        {
+            FormPartGeometry geometry = form.GeometryForPart(i);
+            return new BodySurfacePart("part:" + part.Id, geometry.Positions, geometry.Triangles, "item");
+        }).ToArray();
         return new BodySurfacePose(parts, parts.Select(_ => Matrix4x4.identity).ToArray(), Vector3.zero, 1f, 0f);
     }
 

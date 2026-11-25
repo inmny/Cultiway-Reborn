@@ -227,7 +227,7 @@ ROUTES["utility"] = dict(LEARNED,
     action=at("按原功能资料建立共同区域；不相容的资料在受理时拒绝。", NEW + "UtilityConstructionMigration.cs"),
     effect=CONSTRUCTION["effect"],
     display=at("实际地形、植被、麦田和云由原版显示，局部反馈来自确实变化的位置。",
-               NEW + "UtilityConstructionMigration.cs", "Content/Forms/world_domain.json"),
+               NEW + "UtilityConstructionMigration.cs", "Content/AbilityShapes/world_domain.json"),
     persistence=at("原已学容器仍按 objects 蓝图恢复；转换定义不写入已学目录。原版地块及 constructed_weather 保存独立天气。",
                    OLD_SAVE, NEW + "ConstructedRainClouds.cs::constructed_weather"))
 

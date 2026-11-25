@@ -90,9 +90,9 @@ async Task Play(int index, string trajectory = null)
     float runtime = asset.ImpactProfile.Lifetime * asset.ImpactTuning.LifetimeMultiplier;
     var old = asset.GetAnimation(index);
     float rise = old.Appearance == null ? 0f :
-        old.Appearance.Frames.Length * old.Appearance.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
+        old.Appearance.FrameCount * old.Appearance.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
     float fade = old.Dissipation == null ? 0f :
-        old.Dissipation.Frames.Length * old.Dissipation.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
+        old.Dissipation.FrameCount * old.Dissipation.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval);
     var firstView = Views(cast).Single();
     Vector3 first = firstView.Transform.GetColumn(3);
     Check(firstView.Resource.Description.Id == forms[index] && Math.Abs(cast.Plan.Lifetime - runtime - rise - fade) < .001f,

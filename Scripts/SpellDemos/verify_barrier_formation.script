@@ -119,7 +119,7 @@ try
         var definition = FormResources.Load(shield ? "spirit_aegis" : "ice_wall_clear");
         var container = skill.GetComponent<SkillContainer>();
         var appearance = asset.GetAnimation(0).Appearance;
-        float duration = shield ? appearance.Frames.Length * appearance.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval) : .48f;
+        float duration = shield ? appearance.FrameCount * appearance.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval) : .48f;
         Vector2 centre = shield ? source.current_position : Vector2.Lerp(source.current_position, target.current_position, .6f);
         Vector2 attackDirection = (source.current_position - target.current_position).normalized;
         float zoom = shield ? 6.45f : 7.55f;
@@ -145,7 +145,7 @@ try
         Probe("完全成形后实际范围外", centre, attackDirection, outside, false);
         var dissipation = asset.GetAnimation(0).Dissipation;
         float release = shield && dissipation != null
-            ? dissipation.Frames.Length * dissipation.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval)
+            ? dissipation.FrameCount * dissipation.Settings.ResolveFrameInterval(container.MotionProfile.FrameInterval)
             : 0f;
         if (release > 0f)
         {

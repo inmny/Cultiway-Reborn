@@ -37,7 +37,7 @@ public sealed partial class ConstructedAbilityService
                     operation.Residue.ErosionSeconds >= .08f)
                     timed.Add((operation, operation.Residue.ErosionSeconds));
             }
-            if (form.Resource.Meshes.Length > 0 && form.Volume > 0 && !form.BodyWindow && form.FragmentSource < 0 &&
+            if (form.Resource.PartCount > 0 && form.Volume > 0 && !form.BodyWindow && form.FragmentSource < 0 &&
                 form.EventOperations.Length < ConstructionBudget.MaximumEventOperations &&
                 plan.Nodes.Count(node => node.DeclarationPath == part.Path) == 1 &&
                 plan.Steps.Count(step => step.Node == index && step.OperationId == null) + form.EventOperations.Length <

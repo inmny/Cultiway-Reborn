@@ -1016,7 +1016,7 @@ private IEnumerator Guarded(IEnumerator steps)
     busy = false;
 }
 
-/// <summary>复用正式资源和两个绘制入口验证模型接入；没有伤害或自主创法验收含义。</summary>
+/// <summary>复用正式形体和像素入口验证实际显示提交。</summary>
 private IEnumerator ProbeFormResources()
 {
     var loading = LoadScene();
@@ -1044,6 +1044,7 @@ private IEnumerator ProbeFormResources()
     string folder = Path.Combine(output, (string)item["key"]);
     Directory.CreateDirectory(Path.Combine(folder, "frames"));
     FormResource sword = FormResources.Load("sword"), branch = FormResources.Load("branch");
+    var paint = typeof(PixelFxPresentation).GetMethod("Publish", Flags);
     var resources = new[] { sword, branch, sword, branch };
     var surfaces = new[] { null, null, "water", "ice" };
     var times = new List<double>();
@@ -1060,7 +1061,7 @@ private IEnumerator ProbeFormResources()
             Matrix4x4 transform = Matrix4x4.TRS(new Vector3(58 + index * 6, 71, 1.5f),
                 Quaternion.Euler(Mathf.Sin(phase + index) * 14f, Mathf.Cos(phase * .8f) * 20f,
                     Mathf.Sin(phase * .6f) * 18f), Vector3.one * 2.5f);
-            var parts = new Matrix4x4[resources[index].Meshes.Length];
+            var parts = new Matrix4x4[resources[index].PartCount];
             for (int part = 0; part < parts.Length; part++)
             {
                 float[] p = resources[index].Description.Parts[part].Pivot;
@@ -1074,7 +1075,8 @@ private IEnumerator ProbeFormResources()
             instances[index] = new FormVisualInstance(resources[index], transform, parts, surfaces[index]);
         }
 
-        FormVisualScene.Publish(instances);
+        var retained = (FormVisualInstance[])paint.Invoke(null, new object[] { World.world.getCurWorldTime(), null, instances });
+        if (retained.Length != 0) throw new InvalidOperationException("能力形体仍在使用旧显示");
         Camera();
         if (elapsed >= next)
         {
@@ -1092,8 +1094,8 @@ private IEnumerator ProbeFormResources()
     Config.paused = true;
     Type bridge =
         typeof(Cultiway.ModClass).Assembly.GetType(
-            "Cultiway.Content.Compatibility.Worldfall.FormWorldfallRenderer", true);
-    int submitted = (int)bridge.GetProperty("LastDrawCount", Flags).GetValue(null);
+            "Cultiway.Content.Compatibility.Worldfall.WorldfallVisualBridge", true);
+    int submitted = (int)bridge.GetProperty("LastMeshCount", Flags).GetValue(null);
     WriteResult(Path.Combine(folder, "result.json"), new
     {
         passed = times.Count > 0 && errors.Count == 0 && (externalView == null || submitted > 0),
@@ -1103,8 +1105,7 @@ private IEnumerator ProbeFormResources()
         resources = new[] { sword, branch }.Select(form => new
         {
             id = form.Description.Id,
-            parts = form.Meshes.Select(mesh => new
-                { mesh.name, mesh.vertexCount, uv = mesh.uv.Length, normals = mesh.normals.Length }).ToArray(),
+            parts = form.Description.Parts.Select(part => part.Id).ToArray(),
             anchors = form.Description.Anchors.Select(anchor => anchor.Id).ToArray(),
             contacts = form.Description.Contacts.Select(contact => contact.Id).ToArray()
         }).ToArray(),

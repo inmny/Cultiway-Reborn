@@ -15,7 +15,7 @@ public sealed partial class AbilityCast
             (cast, action, _) => cast.PassRemainder(action), immediate: _ => true,
             validate: (form, _, path) =>
             {
-                if (form.BodyWindow || form.ContactRole == ConstructionContactRole.Decoration || form.Resource.Meshes.Length == 0)
+                if (form.BodyWindow || form.ContactRole == ConstructionContactRole.Decoration || form.Resource.PartCount == 0)
                     throw new InvalidDataException(path + "：交接需要有作用量的生成部位");
             });
         ConstructionOperations.Register(ConstructionOperationKind.SendSignal,
@@ -42,7 +42,7 @@ public sealed partial class AbilityCast
             (cast, action, radius) => cast.MapSpace(action, radius), immediate: _ => true,
             validate: (form, _, path) =>
             {
-                if (form.BodyWindow || form.Resource.Meshes.Length == 0)
+                if (form.BodyWindow || form.Resource.PartCount == 0)
                     throw new InvalidDataException(path + "：空间转移需要实际生成形体");
             });
         ConstructionOperations.Register(ConstructionOperationKind.Erode,
@@ -52,7 +52,7 @@ public sealed partial class AbilityCast
             validate: (form, settings, path) =>
             {
                 if (form.BodyWindow || settings.World == null && form.FlowSettings != null ||
-                    form.Resource.Meshes.Length == 0 && (settings.World == null || form.MaterialVortex == null))
+                    form.Resource.PartCount == 0 && (settings.World == null || form.MaterialVortex == null))
                     throw new InvalidDataException(path + "：侵蚀需要生成实体或深口的实际材料范围");
             });
         ConstructionOperations.Register(ConstructionOperationKind.RetimeErosion,
@@ -60,7 +60,7 @@ public sealed partial class AbilityCast
             (cast, action, _) => { cast.operations[action.Index].WorldRequested = true; return true; },
             validate: (form, _, path) =>
             {
-                if (form.BodyWindow || form.Resource.Meshes.Length == 0)
+                if (form.BodyWindow || form.Resource.PartCount == 0)
                     throw new InvalidDataException(path + "：调整侵蚀需要实际选择形体");
             });
         ConstructionOperations.Register(ConstructionOperationKind.ConsumeInventory,

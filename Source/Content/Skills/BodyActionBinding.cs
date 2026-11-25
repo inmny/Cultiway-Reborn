@@ -279,7 +279,7 @@ internal sealed partial class BodyActionBinding
         grip = weapon.Grip(action.Grip);
         weaponMatter = weapon.Description.Held.EquipmentIds.Length != 0 && weaponAsset.material == "stone"
             ? "earth" : "iron";
-        fingers = new Matrix4x4[hand.Meshes.Length];
+        fingers = new Matrix4x4[hand.PartCount];
         fingers[0] = Matrix4x4.identity;
         for (int finger = 0; finger < 5; finger++)
         {
@@ -612,7 +612,7 @@ internal sealed partial class BodyActionBinding
         {
             var parts = new List<BodySurfacePart>();
             foreach (FormVisualInstance form in surfaceForms)
-                for (int i = 0; i < form.Resource.Meshes.Length; i++)
+                for (int i = 0; i < form.Resource.PartCount; i++)
                 {
                     string role = form.BodySegment switch
                     {
@@ -643,7 +643,7 @@ internal sealed partial class BodyActionBinding
         var matrices = new Matrix4x4[actionSurfaceParts.Length];
         int at = 0;
         foreach (FormVisualInstance form in surfaceForms)
-            for (int i = 0; i < form.Resource.Meshes.Length; i++)
+            for (int i = 0; i < form.Resource.PartCount; i++)
                 matrices[at++] = form.PartTransform(i);
         float heading = Mathf.Atan2(pose.Forward.y, pose.Forward.x);
         return new BodySurfacePose(actionSurfaceParts, matrices, pose.Foot, pose.Height, heading)

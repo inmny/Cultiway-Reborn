@@ -1,0 +1,149 @@
+{
+    "Structure": {
+        "Kind": "volume",
+        "UnitInTiles": 1.0,
+        "Generation": {
+            "Source": "Scripts/CombatModelStudio/forms_support.mjs",
+            "Entry": "makeLifeTissue",
+            "Parameters": [
+                {
+                    "Id": "height",
+                    "Values": [
+                        0.8500000238418579
+                    ]
+                }
+            ]
+        },
+        "Connections": [],
+        "Changes": [
+            "transform"
+        ]
+    },
+    "ConformToGround": false,
+    "Version": 8,
+    "Id": "life_tissue_join",
+    "Forward": [
+        0.0,
+        1.0,
+        0.0
+    ],
+    "Up": [
+        0.0,
+        0.0,
+        1.0
+    ],
+    "Parts": [
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "fibre_0",
+            "Surface": "living_sap",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "fibre_1",
+            "Surface": "living_tissue",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "fibre_2",
+            "Surface": "living_sap",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "fibre_3",
+            "Surface": "living_tissue",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "fibre_4",
+            "Surface": "living_sap",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "Roles": [
+                "support.surface"
+            ],
+            "Id": "stitch",
+            "Surface": "living_sap",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Control": "",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        }
+    ],
+    "Anchors": [],
+    "Grips": [],
+    "Held": {
+        "Groups": [],
+        "Scale": 0.0
+    },
+    "Actions": [],
+    "Contacts": [],
+    "Controls": [],
+    "Motions": []
+}

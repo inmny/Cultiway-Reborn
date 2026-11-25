@@ -54,15 +54,27 @@ public static class FormResources
         generation.CreateReactionForms();
         generation.CreatePulseForms();
         generation.CreateSpiritHostGate();
-        foreach (string id in Directory
-                     .GetFiles(Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "Forms"), "*.json")
-                     .Select(Path.GetFileNameWithoutExtension).OrderBy(id => id, StringComparer.Ordinal))
+        string content = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content");
+        string shapes = Path.Combine(content, "AbilityShapes");
+        generation.LoadGeometry(shapes);
+        var files = Directory.EnumerateFiles(shapes, "*.json").Concat(Directory.EnumerateFiles(Path.Combine(content, "Forms"), "*.json"));
+        foreach (string id in files.Select(Path.GetFileNameWithoutExtension).OrderBy(id => id, StringComparer.Ordinal))
         {
             FormResource resource = generation.Load(id);
             foreach (FormPartDescription part in resource.Description.Parts)
             { generation.Surface(part.Surface, true); generation.Surface(part.Surface, false); }
         }
         generation.Complete();
+    }
+
+    /// <summary>按稳定编号定位像素能力资料或保留的实际器身资料。</summary>
+    /// <param name="root">模组资源根目录。</param><param name="id">原有稳定编号。</param>
+    /// <param name="numerical">该形体是否只包含数值和像素显示资料。</param>
+    internal static string DescriptionPath(string root, string id, out bool numerical)
+    {
+        string shape = Path.Combine(root, "Content", "AbilityShapes", id + ".json");
+        numerical = File.Exists(shape);
+        return numerical ? shape : Path.Combine(root, "Content", "Forms", id + ".json");
     }
 
     /// <summary>取得当前版本的共用资源。</summary>

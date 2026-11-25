@@ -57,14 +57,14 @@ public sealed partial class FormResource
     private FormSurfaceVertex[] groundPoints;
 
     /// <summary>主线程一次采集实际制作、成形及骨架资料；运行只读纯数值。</summary>
-    internal FormSurfaceVertex[] GroundPoints() => groundPoints ??= Enumerable.Range(0, Meshes.Length)
+    internal FormSurfaceVertex[] GroundPoints() => groundPoints ??= Enumerable.Range(0, PartCount)
         .SelectMany(part => SurfaceMesh(part).Vertices()).Distinct().ToArray();
 
     /// <summary>同一部件只读取一次原网格及数值通道。</summary>
     /// <param name="part">已核对的部件索引。</param>
     internal FormSurfaceMesh SurfaceMesh(int part)
     {
-        surfaces ??= new FormSurfaceMesh[Meshes.Length];
+        surfaces ??= new FormSurfaceMesh[PartCount];
         return surfaces[part] ??= new FormSurfaceMesh(this, part);
     }
 }
@@ -93,15 +93,16 @@ internal sealed class FormSurfaceMesh
     /// <param name="resource">所属完整版本。</param><param name="part">真实部件。</param>
     internal FormSurfaceMesh(FormResource resource, int part)
     {
-        this.part = part; Mesh mesh = resource.Meshes[part];
+        this.part = part;
+        FormPartGeometry geometry = resource.GeometryForPart(part);
         FormPartDescription description = resource.Description.Parts[part];
         string path = resource.Description.Id + "/" + description.Id + "/Surface";
-        positions = mesh.vertices; triangles = mesh.triangles;
+        positions = geometry.Positions;
+        triangles = geometry.Triangles;
         rigid = resource.PartControls[part]; skin = description.Skin;
-        /// <summary>只在当前资源边界复制一个制作通道。</summary><param name="channel">原网格通道。</param>
-        Vector4[] Read(int channel) { var result = new List<Vector4>(); mesh.GetUVs(channel, result); return result.ToArray(); }
-        controls = skin ? Read(1) : null; weights = skin ? Read(2) : null;
-        builds = description.HasBuildData ? Read(4) : null;
+        controls = geometry.Controls;
+        weights = geometry.Weights;
+        builds = geometry.Builds;
         if (triangles.Length % 3 != 0 || triangles.Any(i => i < 0 || i >= positions.Length) ||
             skin && (controls.Length != positions.Length || weights.Length != positions.Length) ||
             builds != null && builds.Length != positions.Length)

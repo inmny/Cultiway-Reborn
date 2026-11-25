@@ -34,7 +34,7 @@ public sealed partial class WindowWanfaConstructionEditor
                 Select = () => Change(() => node.Distribution = null)
             } }.Concat(Enum.GetValues(typeof(ConstructionDistributionSource)).Cast<ConstructionDistributionSource>()
                 .Where(source => source != ConstructionDistributionSource.Anchors || resource.Anchors.Length > 0)
-                .Where(source => source is not (ConstructionDistributionSource.Parts or ConstructionDistributionSource.Surface) || resource.Meshes.Length > 0)
+                .Where(source => source is not (ConstructionDistributionSource.Parts or ConstructionDistributionSource.Surface) || resource.PartCount > 0)
                 .Select(source => new UiOptionMenuOption
                 {
                     Label = T("DistributionSource." + source), Selected = distribution?.Source == source,

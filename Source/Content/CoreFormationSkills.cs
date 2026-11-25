@@ -350,9 +350,7 @@ internal sealed class CoreFormationSkills : ICanInit
         string folder,
         float effectRadius = 0f)
     {
-        int frameCount = SkillEntityAsset
-            .LoadOrderedFrames($"cultiway/effect/core_formation/{folder}")
-            .Length;
+        int frameCount = SkillEntityAnimation.FrameCount($"cultiway/effect/core_formation/{folder}");
         return new SkillImpactProfileAsset
         {
             id = $"{SkillAssetIdPrefix}{id}.Impact",

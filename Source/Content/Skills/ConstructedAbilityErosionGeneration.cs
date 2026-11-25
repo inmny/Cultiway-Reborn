@@ -51,7 +51,7 @@ public sealed partial class ConstructedAbilityService
         var sites = ConstructionContactEdits.Parts(definition.Root)
             .Select(part => (part.Node, part.Path, Index: Array.FindIndex(plan.Nodes, node => node.DeclarationPath == part.Path)))
             .Where(part => part.Index >= 0 && plan.Nodes.Count(node => node.DeclarationPath == part.Path) == 1 &&
-                plan.Nodes[part.Index].Resource.Meshes.Length > 0 && plan.Nodes[part.Index].Volume > 0 &&
+                plan.Nodes[part.Index].Resource.PartCount > 0 && plan.Nodes[part.Index].Volume > 0 &&
                 plan.Nodes[part.Index].FlowSettings == null && plan.Nodes[part.Index].FragmentSource < 0 &&
                 plan.Nodes[part.Index].RemainderRoot < 0 && !plan.Nodes[part.Index].BodyWindow &&
                 plan.Nodes[part.Index].Presence.y - plan.Nodes[part.Index].Presence.x > .05f &&

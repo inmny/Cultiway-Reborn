@@ -153,7 +153,7 @@ public sealed class ConstructionMeasure
                 RadialMotionWork += Math.PI * chamber.Radius * chamber.Radius *
                     (node.Active.y - node.Active.x) * .15d + chamber.Depth * chamber.ReleaseSpeed * .12d;
             bool material = node.FragmentSource < 0 && node.RemainderRoot < 0 &&
-                            (node.Resource.Meshes.Length > 0 || node.LandscapeSlice != null);
+                            (node.Resource.PartCount > 0 || node.LandscapeSlice != null);
             double volume = material ? node.Volume * scales[i] : 0d;
             if (material) Materials++;
             Volume += volume;
@@ -175,7 +175,7 @@ public sealed class ConstructionMeasure
                 ErosionWork += ErosionDemand(residue, volume);
                 ProcessTimeWork += ErosionTimeDemand(residue, volume, node.Residue.Lifetime > 0 ? node.Residue.Lifetime : double.PositiveInfinity);
             }
-            if (node.Resource.Meshes.Length == 0 && node.Resource.Contacts.Length == 0 && node.LandscapeSlice == null) continue;
+            if (node.Resource.PartCount == 0 && node.Resource.Contacts.Length == 0 && node.LandscapeSlice == null) continue;
             double area = 0;
             if (node.LandscapeSlice is { } landscape)
             {
@@ -184,7 +184,7 @@ public sealed class ConstructionMeasure
                 Area += area;
                 work += area * (.1d + span * .025d);
             }
-            else if (node.Resource.Meshes.Length == 0)
+            else if (node.Resource.PartCount == 0)
             {
                 var minimum = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
                 var maximum = new Vector2(float.NegativeInfinity, float.NegativeInfinity);

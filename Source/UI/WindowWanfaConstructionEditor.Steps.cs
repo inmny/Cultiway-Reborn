@@ -101,11 +101,11 @@ public sealed partial class WindowWanfaConstructionEditor
         => menu.Show(T("OperationKind"), ConstructionOperations.All.Where(contract =>
             !IsMapping(contract.Kind) &&
             (contract.Kind != ConstructionOperationKind.ConsumeInventory || session.Draft.Inventory?.Length > 0) &&
-            (contract.Kind != ConstructionOperationKind.RetimeErosion || FormResources.Load(node.Form).Meshes.Length > 0) &&
+            (contract.Kind != ConstructionOperationKind.RetimeErosion || FormResources.Load(node.Form).PartCount > 0) &&
             (contract.Kind != ConstructionOperationKind.Animate || FormResources.Load(node.Form).Description.Motions.Length > 0) &&
             (contract.Kind != ConstructionOperationKind.Deform || FormResources.Load(node.Form).Deformable) &&
             (contract.Kind != ConstructionOperationKind.Ray || FormResources.Load(node.Form).Span != null) &&
-            (contract.Kind != ConstructionOperationKind.Fracture || FormResources.Load(node.Form).Meshes.Length > 1))
+            (contract.Kind != ConstructionOperationKind.Fracture || FormResources.Load(node.Form).PartCount > 1))
             .Select(contract => new UiOptionMenuOption { Label = T("MotionKind." + contract.Kind), Select = () => select(contract.Kind) }).ToArray());
 
     /// <summary>统一编辑开始时点、附加真实条件和原有全部参数。</summary>
