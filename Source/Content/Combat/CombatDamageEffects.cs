@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
@@ -38,6 +39,17 @@ public static class CombatDamageEffects
         GetHitEvent evt = PrepareDamage(source, damage, composition, ignoreDamageReduction, attackerPowerLevel, damageOrigin, attackType);
         evt.TargetID = target.data.id;
         EventSystemHub.Publish(evt);
+    }
+
+    /// <summary>提交已经确认的接触，等标准伤害系统交回扣血及护盾结果。</summary>
+    internal static bool QueueContact(GetHitEvent hit, long target, Vector3 point, float scale,
+        Action<DamageSettlement> settled)
+    {
+        hit.TargetID = target;
+        hit.ContactPoint = point;
+        hit.Damage *= scale;
+        hit.Observation = new DamageObservation(hit.AttackerID, target, settled) { Pending = true };
+        return EventSystemHub.TryPublish(hit);
     }
 
     /// <summary>主线程确定实际来源、身份归属及缩放，构造交锋和后续受击共用同一作用量。</summary>

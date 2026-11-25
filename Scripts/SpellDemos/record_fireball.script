@@ -95,10 +95,12 @@ void Study(Actor actor, int uses, int research = 0, int temper = 0)
 PixelWorldCast Use(Actor actor, string key, Vector2 point, Actor enemy = null, ConstructionWorldScope scope = null)
 {
     var owner = actor.GetExtend();
-    var handle = new ActiveAbilityHandle(provider, owner.E, "fireball." + key);
+    string definition = key == "ember" ? "ember_star" : "fireball." + key;
+    string providerId = key == "ember" ? "content.ember_star" : provider;
+    var handle = new ActiveAbilityHandle(providerId, owner.E, definition);
     Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(enemy, point, worldScope: scope),
         ActiveAbilityUseOrigin.Script), "正式能力未受理 " + key);
-    return casts.Last(c => c.Definition == "fireball." + key);
+    return casts.Last(c => c.Definition == definition);
 }
 
 async System.Threading.Tasks.Task Advance(float duration)
@@ -184,7 +186,9 @@ var specs = new[]
 try
 {
     DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    string[] focus = { "basic", "pierce", "ember", "sun" };
     foreach (var row in specs.Where(r => choice == "all" || choice == r.key ||
+        choice == "focus" && focus.Contains(r.key) || choice == "rest" && !focus.Contains(r.key) ||
         choice == "duels" && !r.city && r.key != "basic" || choice == "city" && r.city))
     {
         string folder = Path.Combine(output, row.key);
@@ -405,7 +409,8 @@ try
                 valid &= info.orbit == 1 && firedOrbit && firedVolley &&
                     facts.Count(f => f.Phase == "环火射出") == 3;
             if (row.key == "ember")
-                valid &= info.pulled > .8f && facts.Any(f => f.Phase == "烬星爆开");
+                valid &= info.pulled > .8f && facts.Any(f => f.Phase == "烬星爆开") &&
+                    facts.Any(f => f.Phase == "烬星牵引");
             if (row.key == "rain")
                 valid &= facts.Count(f => f.Phase == "火雨离云") >= 5;
             if (row.city)

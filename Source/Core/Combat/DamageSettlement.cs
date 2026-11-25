@@ -35,7 +35,7 @@ public readonly struct DamageSettlement
             first.ShieldAbsorbed + second.ShieldAbsorbed);
 }
 
-/// <summary>让一次原版近身攻击沿原有结算顺序交回自己的真实受击结果。</summary>
+/// <summary>让一次已确认的命中沿共同结算顺序交回自己的真实受击结果。</summary>
 internal sealed class DamageObservation
 {
     /// <summary>观察这一次原版攻击的双方稳定身份。</summary>

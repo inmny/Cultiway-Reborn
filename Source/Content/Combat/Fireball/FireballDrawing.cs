@@ -27,7 +27,7 @@ internal sealed class FireballDrawing : IDisposable
         baseCentre = (source + aim) * .5f + Vector2.up * (spec.Broad ? 3f : 1.6f);
         broadSun = spec.Path == FireballPath.Sun;
         density = spec.Broad ? 8f : 12f;
-        float margin = spec.Broad ? 23f : spec.Path == FireballPath.Ember ? 13f : 9f;
+        float margin = spec.Broad ? 23f : 9f;
         float dx = Abs(aim.x - source.x), dy = Abs(aim.y - source.y);
         width = CeilToInt((Max(18f, dx) + margin * 2f) * density);
         height = CeilToInt((Max(12f, dy) + margin * 2f) * density);
@@ -168,47 +168,11 @@ internal sealed class FireballDrawing : IDisposable
     {
         Vector2 p = Pixel(point);
         float r = radius * density;
-        FireballFootprint shape = new(new Vector2(forward.x, -forward.y), width);
+        CombatFootprint shape = new(new Vector2(forward.x, -forward.y), width);
         GroundArea(p, r, shape, "#bb441b", .22f * (1f - lead) + .15f);
         GroundArea(p, r * .79f, shape, "#702a1f", .36f);
         GroundArea(p, Max(2f, r * .27f), shape, "#f98d30", .20f + .32f * (1f - lead));
         ground.Box(p.x - 1, p.y - 1, 3f, 3f, "#ffbb64", .85f);
-    }
-
-    /// <summary>烬星先向内收，再化为厚壳浮核。</summary>
-    internal void Ember(Vector2 foot, float age, float stage)
-    {
-        Vector2 p = Pixel(foot);
-        float held = Smooth(.17f, .83f, stage);
-        float r = density * Lerp(.18f, 2.08f, held);
-        float lift = density * Lerp(.1f, 2.37f, held);
-        Glow(ground, p, density * 6.35f, density * 6.35f, .22f * Smooth(0f, .23f, age));
-        for (int i = 0; i < 48; i++)
-        {
-            float a = i * 2.399f + age * (1.25f + Noise(i, 24) * 2.4f);
-            float travel = (age * (.53f + Noise(i, 21) * .41f) + Noise(i, 120)) % 1f;
-            float distance = density * (5.98f - 5.83f * travel);
-            Vector2 spot = p + new Vector2(Cos(a), Sin(a)) * distance;
-            float rise = Smooth(.67f, 1f, travel) * lift;
-            var layer = rise > 0f ? front : ground;
-            int size = i % 4 == 0 ? 4 : 2;
-            layer.Box(spot.x, spot.y - rise, size, size, i % 4 == 0 ? "#66413a" : "#f58139",
-                (.30f + .62f * Smooth(.05f, .37f, stage)) * (1f - travel * .48f));
-        }
-        Vector2 core = p - Vector2.up * lift;
-        ground.Disc(p, r * 1.28f, r * .68f, "#39211d", .60f);
-        front.Disc(core, r * 1.10f, r, "#6c2d21", .90f);
-        front.Disc(core + Vector2.up * (r * .14f), r, r * .89f, "#271a20", 1f);
-        for (int j = 0; j < 9; j++)
-        {
-            float a = j * 2.399f - age * .9f;
-            var side = new Vector2(Cos(a), Sin(a));
-            var turn = new Vector2(-side.y, side.x);
-            var middle = core + side * r * (.32f + Noise(j, 101) * .60f);
-            front.Poly(j % 3 == 0 ? "#ffb342" : "#ee4e25", .92f,
-                middle - turn * r * .31f, middle + turn * r * .2f + side * r * .20f,
-                middle + turn * r * .36f - side * r * .10f, middle - side * r * .11f);
-        }
     }
 
     /// <summary>向外真实扩张后的收势形态。热区只在还有效时继续亮。</summary>
@@ -225,26 +189,14 @@ internal sealed class FireballDrawing : IDisposable
 
         float fade = 1f - Smooth(.092f, .40f, age);
         float area = limit * density;
-        FireballFootprint shape = new(new Vector2(forward.x, -forward.y), width);
+        CombatFootprint shape = new(new Vector2(forward.x, -forward.y), width);
         if (hot > age)
             GroundGlow(foot, r * .86f, shape, .25f * (1f - age / hot), "#cc572d");
         if (fade > 0f)
         {
             GroundGlow(foot, Max(1f, area), shape, .66f * fade, "#ff962a");
-            if (broadSun) SunBreak(p, foot, forward, r, area, fade, age, seed);
-            else for (int i = 0; i < 12; i++)
-            {
-                float angle = i * PI * 2f / 12f + seed * .07f;
-                Vector2 ray = shape.Project(new Vector2(Cos(angle), Sin(angle)));
-                float reach = area * (.36f + Noise(i, seed) * .28f);
-                float timing = Smooth(0f, .11f, age + Noise(i, seed + 3) * .045f);
-                Vector2 body = p + ray * reach;
-                float roll = r * (.17f + Noise(i, seed + 7) * .14f);
-                body.y -= roll * timing * (.22f + Noise(i, seed + 4) * .75f);
-                front.Disc(body, roll * 1.2f * timing, roll * .9f * timing, "#ad3420", fade * .90f);
-                front.Disc(body + ray * roll * .12f, roll * .84f * timing, roll * .69f * timing, "#ff6d21", fade);
-                front.Disc(body - ray * roll * .13f, roll * .61f * timing, roll * .55f * timing, "#ffb842", fade * .90f);
-            }
+            if (broadSun) SunBreak(p, foot, forward, r, area, age, seed);
+            else ContactBreak(p, foot, forward, shape, r, area, age, seed);
         }
         float flash = 1f - Smooth(.025f, .109f, age);
         if (flash > 0f)
@@ -267,14 +219,14 @@ internal sealed class FireballDrawing : IDisposable
         }
     }
 
-    private void GroundGlow(Vector2 centre, float radius, in FireballFootprint shape, float alpha, string color)
+    private void GroundGlow(Vector2 centre, float radius, in CombatFootprint shape, float alpha, string color)
     {
         GroundArea(centre, radius, shape, color, alpha * .36f);
         GroundArea(centre, radius * .76f, shape, color, alpha * .53f);
         GroundArea(centre, radius * .47f, shape, "#ffc14d", alpha * .64f);
     }
 
-    private void GroundArea(Vector2 centre, float radius, in FireballFootprint shape, string color, float alpha)
+    private void GroundArea(Vector2 centre, float radius, in CombatFootprint shape, string color, float alpha)
     {
         if (shape.Width == 1f)
         {
@@ -289,46 +241,96 @@ internal sealed class FireballDrawing : IDisposable
         ground.Poly(color, alpha, outline);
     }
 
-    /// <summary>赤日先贴着巷道向外推火，再由焰根升起一整片不规则火冠。</summary>
-    private void SunBreak(Vector2 p, Vector2 foot, Vector2 forward, float r, float frontEdge, float fade, float age, int seed)
+    /// <summary>普通接触先压出低处亮核，火焰沿来势卷出去再被碎屑带散。</summary>
+    private void ContactBreak(Vector2 p, Vector2 foot, Vector2 forward, in CombatFootprint shape, float radius,
+        float area, float age, int seed)
     {
-        Vector2 axis = new(forward.x, -forward.y);
-        for (int i = 0; i < 18; i++)
+        Vector2 axis = new Vector2(forward.x, -forward.y).normalized;
+        Vector2 side = new(-axis.y, axis.x);
+        float flare = Smooth(.008f, .067f, age);
+        float split = Smooth(.06f, .21f, age);
+        float fade = 1f - Smooth(.13f, .37f, age);
+        float lean = .32f + .54f * split;
+        for (int i = 0; i < 8; i++)
         {
-            float a = i * PI * 2f / 18f;
+            float angle = i * 2.39996f + seed * .071f;
+            Vector2 spray = new(Cos(angle), Sin(angle));
+            Vector2 ray = shape.Project((spray * .76f + axis * .25f).normalized);
+            float j = Noise(i, seed + 13);
+            float reach = area * (.19f + .66f * split) * (.52f + j * .48f);
+            Vector2 root = Vector2.Lerp(p, foot, split * .34f) + ray * reach;
+            Vector2 tip = ray * (radius * (.41f + j * .23f) * flare) +
+                axis * (radius * lean * .22f) - Vector2.up * (radius * (.20f + j * .44f) * flare);
+            float width = radius * (.14f + .11f * j) * (1f - .49f * split) * flare;
+            FlameFold(front, root, tip, width, time: age * 14f + i * 1.73f,
+                alpha: fade * (.77f + j * .23f), warm: 1f - split);
+        }
+        float contact = 1f - Smooth(.025f, .105f, age);
+        if (contact <= 0f) return;
+        float spread = radius * (.22f + flare * .25f);
+        front.Poly("#fff0bc", contact, p + axis * spread, p + side * radius * .16f,
+            p - axis * spread * .87f, p - side * radius * .19f);
+    }
+
+    /// <summary>赤日的火先扫过街面，再分成宽厚的翻卷。真实余火接过画面以后，高处迅速回暗。</summary>
+    private void SunBreak(Vector2 p, Vector2 foot, Vector2 forward, float radius, float frontEdge, float age, int seed)
+    {
+        Vector2 axis = new Vector2(forward.x, -forward.y).normalized;
+        float fade = 1f - Smooth(.095f, .38f, age);
+        for (int i = 0; i < 26; i++)
+        {
+            float a = i * PI * 2f / 26f;
             Vector2 ray = new(Cos(a), Sin(a));
             Vector2 tangent = new(-ray.y, ray.x);
-            float push = .71f + .24f * Noise(i, seed);
-            Vector2 rim = foot + ray * (frontEdge * push);
-            float span = frontEdge * (.11f + .08f * Noise(i, seed + 1));
-            ground.Poly(i % 3 == 0 ? "#ffd06b" : "#f77a29", fade * (.33f + .18f * Max(0f, Vector2.Dot(ray, axis))),
-                rim - tangent * span - ray * span * .8f, rim - tangent * span * .32f,
-                rim + tangent * span * .48f + ray * span * .25f, rim + tangent * span,
-                rim + tangent * span * .54f - ray * span * 1.25f);
+            float ripple = Noise(i, seed + 14);
+            Vector2 rim = foot + ray * (frontEdge * (.76f + .18f * ripple));
+            float span = frontEdge * (.075f + .10f * ripple);
+            ground.Poly(i % 4 == 0 ? "#ffd495" : "#ef742a", fade * (.36f + .22f * Max(0f, Vector2.Dot(ray, axis))),
+                rim - tangent * span - ray * span, rim - tangent * span * .25f,
+                rim + tangent * span * .42f + ray * span * .36f, rim + tangent * span,
+                rim + tangent * span * .53f - ray * span * 1.24f);
         }
 
-        float up = Smooth(.025f, .165f, age);
-        float split = Smooth(.12f, .30f, age);
-        for (int i = 0; i < 11; i++)
+        // 每条火带的扩散、升起和撕开错时发生，相邻火带有共享的暗色根部。
+        for (int i = 0; i < 22; i++)
         {
-            float lane = (i - 5) / 5f;
-            float core = 1f - Abs(lane);
-            float pull = Noise(i, seed + 10);
-            float length = r * (.23f + .57f * core + .55f * pull) * up;
-            float width = r * (.093f + .102f * Noise(i, seed + 12));
-            Vector2 root = p + new Vector2(lane * frontEdge * .66f, r * (.09f - pull * .16f));
-            float bend = r * ((pull - .5f) * .46f + lane * split * .25f);
-            Vector2 P(float x, float y) => root + new Vector2(x * width + bend * y, -y * length);
-            front.Poly("#be3d24", fade * .97f,
-                P(-1.05f, 0), P(-.93f, .26f), P(-.43f, .51f), P(-.64f, .79f), P(-.16f, 1.06f),
-                P(.41f, .99f), P(.61f, .80f), P(.37f, .6f), P(.88f, .44f), P(1.13f, .09f), P(.64f, -.11f));
-            front.Poly(i % 3 == 1 ? "#ffa332" : "#ff7628", fade,
-                P(-.83f, .04f), P(-.63f, .34f), P(-.16f, .55f), P(-.32f, .77f),
-                P(.12f, .92f), P(.35f, .77f), P(.21f, .51f), P(.67f, .36f), P(.89f, .02f));
-            front.Poly(i % 3 == 2 ? "#ffb74d" : "#ffe197", fade * (1f - split * .50f),
-                P(-.64f, .02f), P(-.3f, .34f), P(.06f, .48f), P(.12f, .7f),
-                P(.29f, .42f), P(.60f, .18f), P(.56f, .00f));
+            float delay = Noise(i, seed + 16) * .10f;
+            float local = age - delay;
+            if (local < 0f) continue;
+            float rise = Smooth(.006f, .139f, local);
+            float separation = Smooth(.053f, .31f, local);
+            float strength = (1f - Smooth(.115f, .34f, local)) * Smooth(0f, .035f, local);
+            float spread = Noise(i, seed + 44);
+            float track = Noise(i, seed + 22) * 2f - 1f;
+            float depth = (i / 22f - .55f) * .46f;
+            Vector2 root = p + new Vector2(track * frontEdge * (.35f + separation * .43f), depth * frontEdge);
+            root += axis * (frontEdge * spread * separation * .12f);
+            float height = radius * (.30f + spread * .55f) * rise * (1f - Abs(track) * .29f);
+            Vector2 tip = new(radius * (track * .36f + (spread - .5f) * .46f) * rise, -height);
+            float width = radius * (.09f + .14f * Noise(i, seed + 5)) * (1f - separation * .46f) * rise;
+            FlameFold(front, root, tip, width, local * 14f + i * 2.4f, strength, 1f - separation);
         }
+    }
+
+    /// <summary>沿同一弯曲骨架填实心火面，让亮心随翻卷移动，外缘在高处变薄。</summary>
+    private static void FlameFold(PixelWorldCanvas canvas, Vector2 root, Vector2 tip, float width,
+        float time, float alpha, float warm)
+    {
+        if (width < .25f || alpha <= .015f) return;
+        Vector2 normal = new Vector2(-tip.y, tip.x).normalized;
+        float twist = Sin(time) * width;
+        Vector2 Edge(float t, float x) => root + tip * t +
+            normal * (x * width + twist * t * t + Sin(t * 5f - time) * width * .28f);
+        canvas.Poly("#9d3a22", alpha,
+            Edge(-.04f, -.87f), Edge(.22f, -1.12f), Edge(.47f, -.73f), Edge(.66f, -.84f),
+            Edge(.79f, -.56f), Edge(1.04f, -.31f), Edge(.95f, .19f), Edge(.78f, .28f),
+            Edge(.63f, .62f), Edge(.34f, .77f), Edge(.12f, 1.10f), Edge(-.03f, .38f));
+        canvas.Poly("#f4742d", alpha,
+            Edge(-.01f, -.70f), Edge(.24f, -.84f), Edge(.45f, -.53f), Edge(.75f, -.50f),
+            Edge(.92f, -.25f), Edge(.74f, .20f), Edge(.55f, .43f), Edge(.27f, .65f), Edge(.05f, .78f));
+        canvas.Poly(warm > .62f ? "#ffd79a" : "#ffae54", alpha * (.72f + warm * .28f),
+            Edge(.00f, -.46f), Edge(.20f, -.55f), Edge(.37f, -.30f), Edge(.62f, -.47f),
+            Edge(.74f, -.24f), Edge(.53f, .09f), Edge(.32f, .43f), Edge(.09f, .47f));
     }
 
     private void OtherImpact(Vector2 p, Vector2 foot, Vector2 forward, float r, float age, int seed,

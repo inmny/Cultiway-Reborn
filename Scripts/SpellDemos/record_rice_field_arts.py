@@ -49,12 +49,14 @@ def encode(export, final, record):
     return True
 
 
-def collect(capture, output):
+def collect(capture, output, *, cases=None):
     """覆盖对应原版短片，保留真实失败现场和检查结论。"""
     reports = []
     for check in sorted(capture.glob("*/check.json")):
         report = json.loads(check.read_text())
         key = report["key"]
+        if cases is not None and key not in cases:
+            continue
         case = output / key
         case.mkdir(parents=True, exist_ok=True)
         export = Path(report["export"]) if "export" in report else None

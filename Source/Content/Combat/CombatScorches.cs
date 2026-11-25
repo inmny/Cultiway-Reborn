@@ -2,10 +2,10 @@ using System.Collections.Generic;
 using System.IO;
 using Cultiway.Core.Persistence;
 
-namespace Cultiway.Content.Combat.Fireball;
+namespace Cultiway.Content.Combat;
 
-/// <summary>记录火球造成的焦痕。着火和消退仍由原版处理。</summary>
-internal static class FireballScorches
+/// <summary>随世界保存正式战斗造成的焦痕，沿用原版的消退。</summary>
+internal static class CombatScorches
 {
     private static readonly HashSet<WorldTile> Tiles = new();
 

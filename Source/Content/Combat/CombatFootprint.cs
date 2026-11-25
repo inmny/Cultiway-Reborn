@@ -1,9 +1,9 @@
 using UnityEngine;
 
-namespace Cultiway.Content.Combat.Fireball;
+namespace Cultiway.Content.Combat;
 
 /// <summary>画法和结算共用同一片地面，束焰压窄来势两侧。</summary>
-internal readonly struct FireballFootprint(Vector2 forward, float width)
+internal readonly struct CombatFootprint(Vector2 forward, float width)
 {
     internal readonly float Width = width;
     private readonly Vector2 side = new(-forward.y, forward.x);

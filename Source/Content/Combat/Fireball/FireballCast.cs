@@ -18,16 +18,15 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
     private readonly List<Orb> circling = new();
     private readonly List<Burst> bursts = new();
     private readonly List<Landing> landings = new();
-    private readonly HashSet<WorldTile> changed = new();
-    private readonly HashSet<long> burnedHouses = new();
-    private readonly HashSet<long> pulled = new();
+    private readonly CombustionHistory combustion = new();
+    private readonly List<CombatTargeting.TargetBody> candidateBodies = new();
     private Vector2 target, direction, stance;
     private Vector3 origin;
     private Kingdom kingdom;
     private long casterId, namedTarget;
-    private bool fueled, released, interrupted, sourceLost, armed;
+    private bool fueled, released, interrupted, sourceLost;
     private bool advancedOrbit;
-    private int nextLanding;
+    private int nextLanding, pendingDamage;
     private float time, fadeAt, readyShot, finishAfter, size;
     private FireballDrawing drawing;
     private float Windup => order.Prepaid ? .12f : spec.Windup * (spec.Broad ? 1f :
@@ -35,7 +34,7 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
     private float Radius => spec.Radius * (order.Temper == 2 ? 1.12f : 1f);
 
     /// <summary>离手的火球及爆心能够自行收势。</summary>
-    protected override bool SurvivesSource => flights.Count != 0 || bursts.Count != 0 || circling.Count != 0;
+    protected override bool SurvivesSource => flights.Count != 0 || bursts.Count != 0 || circling.Count != 0 || pendingDamage != 0;
 
     /// <summary>环火已实际成环并且还留有可射出的火核。</summary>
     internal bool CanShootOrbit => SourceAlive && circling.Count > 0 && time >= readyShot;
@@ -60,12 +59,6 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
         if (order.Has(FireballResearch.DenseCore) &&
             spec.Path is FireballPath.Straight or FireballPath.Arc or FireballPath.Pierce or FireballPath.Charged)
             size *= 1.19f;
-        if (!order.Origin.HasValue)
-        {
-            Source.stopMovement();
-            Source.lookTowardsPosition(stance + direction);
-            Source.updateFlipRotation(.3f);
-        }
         drawing = Own(new FireballDrawing(Root, spec, stance, target));
         if (spec.Path == FireballPath.Rain) PlanRain();
         Report("凝火", stance, 0f, direction, kind: EffectEventKind.Preparing);
@@ -77,7 +70,7 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
         if (interrupted || released) return;
         interrupted = true;
         fadeAt = time;
-        Report("凝火中断", spec.Path == FireballPath.Ember ? target : stance, time, direction,
+        Report("凝火中断", stance, time, direction,
             kind: EffectEventKind.Interrupted);
     }
 
@@ -106,7 +99,7 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
         }
 
         Render();
-        if (flights.Count == 0 && circling.Count == 0 && bursts.Count == 0 &&
+        if (flights.Count == 0 && circling.Count == 0 && bursts.Count == 0 && pendingDamage == 0 &&
             (interrupted ? time >= fadeAt + .38f : released && time >= finishAfter))
             Complete();
     }
@@ -118,7 +111,6 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
         {
             switch (spec.Path)
             {
-                case FireballPath.Ember: PrepareEmber(delta); break;
                 case FireballPath.Rain: ReleaseRain(); break;
                 default:
                     if (!released && time >= Windup) Release();
@@ -154,11 +146,7 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
         if (!Fuel()) return;
         released = true;
         finishAfter = time + .24f;
-        if (SourceAlive && !order.Origin.HasValue)
-        {
-            TryMove(Source, Source.current_position + direction * .23f);
-            origin = LaunchPoint();
-        }
+        origin = LaunchPoint();
         Report("火核离手", origin, time, direction, kind: EffectEventKind.Released);
         if (spec.Path == FireballPath.Orbit)
         {
@@ -232,37 +220,6 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
         released = true;
     }
 
-    /// <summary>牵引只在实际火核蓄势期间生效；被打断后松手。</summary>
-    private void PrepareEmber(float delta)
-    {
-        if (released || time < .43f || !Fuel()) return;
-        float progress = Mathf.InverseLerp(.43f, Windup, time);
-        if (!armed)
-        {
-            armed = true;
-            Report("烬星开始牵引", target, time, direction, kind: EffectEventKind.Active);
-        }
-        if (time < Windup)
-        {
-            foreach (Actor unit in Nearby(target, 6.4f))
-            {
-                if (!Enemy(unit, casterId, kingdom, namedTarget) || unit.isFlying() ||
-                    unit.isImmovable()) continue;
-                Vector2 pull = target - unit.current_position;
-                if (pull.sqrMagnitude <= .72f * .72f || pull.sqrMagnitude > 6.4f * 6.4f) continue;
-                float speed = Mathf.Lerp(2.0f, 5.8f, progress) * Mathf.Clamp01(1.25f - pull.magnitude / 7.5f);
-                if (!TryMove(unit, unit.current_position + pull.normalized * (speed * delta))) continue;
-                if (pulled.Add(unit.id)) Report("烬星牵引", unit.current_position, time, direction, unit.id);
-            }
-            GroundWeaponService.ApplyAirflow(new Vector3(target.x, target.y, 0f), 5f, -6f, 4);
-            return;
-        }
-        released = true;
-        finishAfter = time + .3f;
-        var star = MakeOrb(new Vector3(target.x, target.y, 1.5f), direction, spec.Path, 2.15f, Radius, spec.Damage);
-        Explode(star, new Vector3(target.x, target.y, .2f), "烬星爆开");
-    }
-
     /// <summary>绕身的每一颗都有自己的位置、接触体与剩余强度。</summary>
     private void Orbit(float delta)
     {
@@ -334,15 +291,13 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
         drawing.Begin(spec.Self && SourceAlive ? Source.current_position : null);
         if (!interrupted && SourceAlive)
         {
-            if (spec.Path == FireballPath.Ember && !released)
-                drawing.Ember(target, time, Mathf.InverseLerp(.43f, Windup, time));
-            else if (spec.Path == FireballPath.Rain && nextLanding < landings.Count)
+            if (spec.Path == FireballPath.Rain && nextLanding < landings.Count)
                 drawing.Gather(origin, direction, size, Mathf.Clamp01(time / spec.Windup), time);
             else if (!released)
                 drawing.Gather(LaunchPoint(), direction, size, Mathf.Clamp01(time / Windup), time);
         }
         else if (interrupted && time < fadeAt + .38f)
-            drawing.Dissolve(spec.Path == FireballPath.Ember ? target : origin, time - fadeAt, size);
+            drawing.Dissolve(origin, time - fadeAt, size);
         if (!interrupted && spec.Path == FireballPath.Rain)
             for (int i = nextLanding; i < landings.Count; i++)
                 drawing.Warn(landings[i].Point, Radius, Mathf.Clamp01((landings[i].At - time) / .9f));

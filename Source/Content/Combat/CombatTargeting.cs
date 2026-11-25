@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Cultiway.Core.Skills;
 using Cultiway.Core.SkillLibV3.Effects;
 using UnityEngine;
 
@@ -7,6 +9,74 @@ namespace Cultiway.Content.Combat;
 /// <summary>内容系统共用的目标枚举与空间筛选原语。</summary>
 public static class CombatTargeting
 {
+    /// <summary>用当前敌意选敌，来源离场后只沿用冻结的敌国及已指定目标。</summary>
+    internal readonly struct CastEnemies(long source, Kingdom kingdom, long named = 0)
+    {
+        internal bool Matches(Actor target)
+        {
+            if (target == null || target.isRekt() || !target.isAlive() || target.id == source) return false;
+            Actor actor = World.world.units.get(source);
+            if (actor?.isAlive() == true) return SkillTargetRelationResolver.IsHostile(actor, target, kingdom);
+            return (target.id == named || kingdom?.isEnemy(target.kingdom) == true) &&
+                target.asset.can_be_killed_by_stuff && !target.isInsideSomething() && !target.isInMagnet() &&
+                target.ai.action?.special_prevent_can_be_attacked != true;
+        }
+    }
+
+    /// <summary>按统一圆形范围与敌我规则取得原版候选。调用后先采集，再执行有副作用的工作。</summary>
+    internal static IEnumerable<Actor> EnemiesAround(Vector2 centre, float radius, CastEnemies enemies)
+    {
+        float squared = radius * radius;
+        foreach (Actor target in CandidateChunks(centre, radius))
+            if (enemies.Matches(target) && (target.current_position - centre).sqrMagnitude <= squared)
+                yield return target;
+    }
+
+    /// <summary>按地块索引取候选。碰撞查询保留体型较大且中心在作用范围外的人物。</summary>
+    private static IEnumerable<Actor> CandidateChunks(Vector2 centre, float radius)
+    {
+        WorldTile tile = World.world.GetTileSimple(Mathf.FloorToInt(centre.x), Mathf.FloorToInt(centre.y));
+        return tile == null ? Array.Empty<Actor>() : Finder.getUnitsFromChunk(tile, 1 + Mathf.CeilToInt(radius / 16f));
+    }
+
+    /// <summary>已经采集的人物编号、体高与碰撞范围。空间计算不再读取人物对象。</summary>
+    internal readonly struct TargetBody(long id, float height, AbilityCapsule boundary)
+    {
+        internal readonly long Id = id;
+        internal readonly float Height = height;
+        internal readonly AbilityCapsule Boundary = boundary;
+    }
+
+    /// <summary>按实际空间和敌我关系采集能够参与飞行物扫掠的人物。</summary>
+    internal static void CaptureBodies(Vector2 centre, float radius, CastEnemies enemies,
+        HashSet<long> excluded, List<TargetBody> result)
+    {
+        result.Clear();
+        foreach (Actor actor in CandidateChunks(centre, radius))
+        {
+            if (!enemies.Matches(actor) || excluded.Contains(actor.id)) continue;
+            float height = SpatialActorPose.Height(actor);
+            Vector2 pos = actor.current_position;
+            result.Add(new TargetBody(actor.id, height,
+                ActorHitBoundary.Create(new Vector3(pos.x, pos.y, actor.position_height), height, Vector3.zero)));
+        }
+    }
+
+    /// <summary>只用已采集的数字求最早碰触，同点按人物编号固定顺序。</summary>
+    internal static TargetBody FirstContact(in AbilityCapsule from, in AbilityCapsule to,
+        IReadOnlyList<TargetBody> targets, out float closest)
+    {
+        closest = 1f;
+        TargetBody winner = default;
+        foreach (TargetBody target in targets)
+        {
+            if (!AbilityPairSweep.Find(from, to, target.Boundary, target.Boundary, out float at, out _, out _) ||
+                at > closest || at == closest && winner.Id != 0 && target.Id >= winner.Id) continue;
+            winner = target;
+            closest = at;
+        }
+        return winner;
+    }
     /// <summary>相对于能力来源的目标阵营关系。</summary>
     public enum TargetDisposition
     {

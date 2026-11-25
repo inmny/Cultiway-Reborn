@@ -3440,6 +3440,6 @@ python3 .agents/skills/develop/scripts/dev.py exec --timeout 110 -- \
 
 ### 新火球术
 
-在独立原版游戏启动后运行 `python3 Scripts/SpellDemos/record_fireball.py --case all`。复用已有世界，经正式主动能力录制各形态、掠空、屏障反射和入水。输出目录中的 `index.html` 自动循环当前短片，切换条目可看其余实录。每段保留真实接触、受到的伤害和改地结果。
+在独立原版游戏启动后运行 `python3 Scripts/SpellDemos/record_fireball.py --case all`。复用已有世界，经正式主动能力录制各形态、掠空、屏障反射和入水。火球和烬星各有自动循环的 `index.html`。每段保留真实接触、受到的伤害和改地结果。
 
-`--case rules` 检查打断、反射、纸符实际制作与释放，以及法宝实际配方、装备和扣费。用 `--case sun`、`--case shield` 或 `--case seal` 可只复验对应一段，同名输出会更新。
+`--case focus` 核对本轮主要改动，录制基础火球、穿火、烬星和赤日。`--case rest` 重录其余变体。`--case rules` 检查打断、反射、纸符实际制作与释放，以及法宝实际配方、装备和扣费。用 `--case sun`、`--case ember` 或 `--case seal` 可只复验对应一段，同名输出会更新。

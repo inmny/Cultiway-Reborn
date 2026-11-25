@@ -21,7 +21,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.Fireball;
 
 /// <summary>火核由何处成形及如何推进。</summary>
-internal enum FireballPath { Straight, Arc, Pierce, Rain, Ember, Orbit, Charged, Sun }
+internal enum FireballPath { Straight, Arc, Pierce, Rain, Orbit, Charged, Sun }
 
 /// <summary>从实战中领悟的局部改造，可以组合成同一个人的火球。</summary>
 [Flags]
@@ -86,7 +86,6 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
         new("orbit", FireballPath.Orbit, 7, 0, 12f, .52f, 0f, 2.1f, 23f, 4f, 0f, false),
         new("charged", FireballPath.Charged, 12, 1, 15f, .7f, 14f, 3.2f, 38f, 3f, 2.8f, false),
         new("rain", FireballPath.Rain, 14, 1, 24f, .68f, 24f, 2.6f, 30f, 5f, 1.8f, true),
-        new("ember", FireballPath.Ember, 14, 1, 27f, 1.83f, 19f, 5.1f, 62f, 5f, 3.3f, true),
         new("sun", FireballPath.Sun, 28, 3, 58f, 1.35f, 37f, 11f, 100f, 9f, 4.2f, true)
     };
     private static readonly Dictionary<string, FireballSpec> ById = Styles.ToDictionary(style => style.Id, StringComparer.Ordinal);
@@ -100,7 +99,6 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
             PixelWorldCast.Algorithms.Register(spec.Id, input => input.Options is FireballRequest order ? new FireballCast(spec, order) : null);
         ActiveAbilityService.Register(this);
         ActorExtend.HealthLossConfirmed += Interrupt;
-        FireballScorches.Initialize();
         ModClass.I.WorldSaves.Actors.Register(new SaveSection<ActorExtend, StudySave>("fireball_study", "火球术掌握", 1,
             actor => actor.TryGetComponent(out FireballStudy state)
                 ? new StudySave { Uses = state.Uses, Temper = state.Temper, Research = state.Research,
@@ -182,7 +180,9 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
         string key = shot ? "Cultiway.Fireball." + handle.EntryId.Substring("fireball.".Length) : spec.Locale;
         return new ActiveAbilityDescriptor(key.Localize(), FireballDrawing.Icon, ActiveAbilityChannel.Combat,
             spec.Self ? ActiveAbilityTargetMode.Self : ActiveAbilityTargetMode.ObjectOrPoint,
-            ActiveAbilityActivationMode.Instant, targetRelation: spec.Self ? SkillUseTargetRelation.Self : SkillUseTargetRelation.Hostile,
+            ActiveAbilityActivationMode.Instant, castMobility: !shot && !spec.Self
+                ? ActiveAbilityCastMobility.BriefStop : ActiveAbilityCastMobility.Mobile,
+            targetRelation: spec.Self ? SkillUseTargetRelation.Self : SkillUseTargetRelation.Hostile,
             canCastConcurrently: shot);
     }
 
@@ -237,7 +237,6 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
             FireballPath.Orbit => distance is > 2f and <= 10f ? 11 : 0,
             FireballPath.Sun => distance > 17f ? 14 : 0,
             FireballPath.Rain => distance > 11f ? 17 : 9,
-            FireballPath.Ember => distance > 6f ? 15 : 4,
             _ => 20
         };
     }
@@ -246,7 +245,7 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
     {
         FireballSpec spec = IsShot(handle.EntryId) ? Basis : ById[handle.EntryId];
         return new ActiveAbilityTacticalProfile(spec.Self ? 0f : spec.Damage / 24f,
-            spec.Self ? 2.5f : 0f, 0f, spec.Path == FireballPath.Ember ? 2f : 0f,
+            spec.Self ? 2.5f : 0f, 0f, 0f,
             spec.Damage / 24f, spec.Cost, spec.Broad ? 4f : spec.Self ? 1f : 2f);
     }
 

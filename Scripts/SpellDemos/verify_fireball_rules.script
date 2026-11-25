@@ -1,5 +1,5 @@
 // 复用火球录制的原版地图及人物准备，单独核对支付、交锋和载体。
-var cases = new[] { "interrupt", "reflection", "seal", "artifact", "hard-orbit" };
+var cases = new[] { "interrupt", "reflection", "seal", "artifact", "hard-orbit", "ember-save" };
 var checks = new List<object>();
 foreach (string key in cases.Where(key => choice == "rules" || choice == key))
 {
@@ -49,6 +49,10 @@ foreach (string key in cases.Where(key => choice == "rules" || choice == key))
 
             Study(subject, 18);
             Place(enemy, 72, 77);
+            var available = new List<ActiveAbilityHandle>();
+            ActiveAbilityService.Collect(owner, available);
+            Check(available.Any(h => h.ProviderId == "content.ember_star" && h.EntryId == "ember_star") &&
+                available.All(h => h.EntryId != "fireball.ember"), "原本达到门槛的修士可独立施放烬星");
             active = Use(subject, "ember", new Vector2(68, 77));
             await Advance(.85f);
             Check(active.Facts.Any(f => f.Phase == "烬星牵引"), "烬星真的进入牵引");
@@ -103,6 +107,29 @@ foreach (string key in cases.Where(key => choice == "rules" || choice == key))
             await Advance(1.12f);
             Check(active.Facts.Any(f => f.HealthLost > 0) &&
                 Mathf.Abs(before - owner.GetCultisys<Xian>().wakan) < .001f, "纸符调用真实火球并且免于再次扣费");
+        }
+        else if (key == "ember-save")
+        {
+            active = Use(subject, "ember", aim);
+            await Advance(.65f);
+            Check(active.Facts.Any(f => f.Phase == "烬星开始牵引"), "烬星正式进入付费阶段");
+            active.Cancel();
+            active = null;
+            var handle = new ActiveAbilityHandle("content.ember_star", owner.E, "ember_star");
+            var state = ActiveAbilityService.ResolveControlState(owner, handle);
+            Check(state.BlockReason == ActiveAbilityControlBlockReason.Cooldown, "烬星使用独立恢复状态");
+            long id = subject.id;
+            string save = Path.Combine(output, "verify-ember-save");
+            SaveManager.saveWorldToDirectory(save);
+            await Load(save);
+            var reloaded = World.world.units.get(id).GetExtend();
+            handle = new ActiveAbilityHandle("content.ember_star", reloaded.E, "ember_star");
+            var loaded = ActiveAbilityService.ResolveControlState(reloaded, handle);
+            Check(loaded.BlockReason == ActiveAbilityControlBlockReason.Cooldown &&
+                Mathf.Abs(loaded.CooldownRemaining - state.CooldownRemaining) < .15f &&
+                ActiveAbilityService.ResolveControlState(reloaded,
+                    new ActiveAbilityHandle(provider, reloaded.E, "fireball.basic")).CanUse,
+                "读档后只恢复烬星的剩余冷却，普通火球仍可用");
         }
         else if (key == "hard-orbit")
         {
@@ -169,4 +196,6 @@ foreach (string key in cases.Where(key => choice == "rules" || choice == key))
 }
 File.WriteAllText(Path.Combine(output, "rules.json"), JsonConvert.SerializeObject(checks, Formatting.Indented));
 await Load(fixture);
+string verifiedSave = Path.Combine(output, "verify-ember-save");
+if (Directory.Exists(verifiedSave)) Directory.Delete(verifiedSave, true);
 return checks;

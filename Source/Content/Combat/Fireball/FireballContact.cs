@@ -2,10 +2,9 @@ using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
+using Cultiway.Core.EventSystem;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.Effects;
 using Cultiway.Utils.Extension;
 using PixelFx;
 using UnityEngine;
@@ -42,6 +41,20 @@ internal sealed partial class FireballCast
     /// <summary>本步查找最近碰撞，尊重真实高度、拦截和联动。</summary>
     private bool AdvanceOrb(Orb orb, float delta)
     {
+        if (orb.AwaitingDamage) return false;
+        if (orb.PierceResult is DamageSettlement settlement)
+        {
+            orb.PierceResult = null;
+            if (settlement.HealthLost <= 0)
+            {
+                Explode(orb, orb.Point, "人物接触");
+                return true;
+            }
+            orb.Passes--;
+            orb.Energy *= .67f;
+            orb.Size *= .79f;
+            Fade(orb.Point, orb.Direction, orb.Size, "火芯穿过", BurstKind.Glance);
+        }
         orb.Previous = orb.Point;
         orb.Age = Mathf.Min(orb.Duration, orb.Age + delta);
         float progress = Mathf.Clamp01(orb.Age / orb.Duration);
@@ -55,26 +68,12 @@ internal sealed partial class FireballCast
         }
         else next = orb.Point + orb.Velocity * delta;
 
-        float nearest = 1f;
-        Actor actorHit = null;
         WorldTile ground = null;
         var previous = Ball(orb.Previous, orb.Size);
         var current = Ball(next, orb.Size);
         float search = Vector2.Distance(orb.Previous, next) * .5f + orb.Size + 2.5f;
-        foreach (Actor actor in Nearby((orb.Previous + next) * .5f, search))
-        {
-            if (orb.Touched.Contains(actor.id) || !Enemy(actor, orb.Owner, orb.Kingdom, orb.Target)) continue;
-            float height = SpatialActorPose.Height(actor);
-            Vector2 xy = actor.current_position;
-            var shape = ActorHitBoundary.Create(new Vector3(xy.x, xy.y, actor.position_height), height, Vector3.zero);
-            if (!AbilityPairSweep.Find(previous, current, shape, shape, out float at, out _, out _) || at > nearest)
-                continue;
-            if (actorHit == null || at < nearest || actor.id < actorHit.id)
-            {
-                actorHit = actor;
-                nearest = at;
-            }
-        }
+        CombatTargeting.CaptureBodies((orb.Previous + next) * .5f, search, Enemies(orb), orb.Touched, candidateBodies);
+        CombatTargeting.TargetBody actorHit = CombatTargeting.FirstContact(previous, current, candidateBodies, out float nearest);
 
         // 地块按实际扫过的路径找最早碰触；头顶高度由真实离地状态判断。
         int segments = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(orb.Point, next) * 6f));
@@ -96,7 +95,7 @@ internal sealed partial class FireballCast
                 !(tile.building?.isAlive() == true && tile.building.isBurnable() &&
                   sampling.z - orb.Size * .4f <= 1.18f && orb.Path != FireballPath.Sun)) continue;
             ground = tile;
-            actorHit = null;
+            actorHit = default;
             nearest = at;
             break;
         }
@@ -131,19 +130,20 @@ internal sealed partial class FireballCast
         }
 
         orb.Point = point;
-        if (actorHit != null)
+        if (actorHit.Id != 0)
         {
-            orb.Touched.Add(actorHit.id);
-            DamageSettlement damage = Touch(orb, actorHit, point, orb.Energy);
-            if (orb.Passes > 0 && orb.Path == FireballPath.Pierce && damage.HealthLost > 0 &&
-                SpatialActorPose.Height(actorHit) <= 2.6f)
+            orb.Touched.Add(actorHit.Id);
+            if (orb.Passes > 0 && orb.Path == FireballPath.Pierce && actorHit.Height <= 2.6f)
             {
-                orb.Passes--;
-                orb.Energy *= .67f;
-                orb.Size *= .79f;
-                Fade(point, orb.Direction, orb.Size, "火芯穿过", BurstKind.Glance);
+                orb.AwaitingDamage = Touch(orb, actorHit.Id, point, orb.Energy, result =>
+                {
+                    orb.AwaitingDamage = false;
+                    orb.PierceResult = result;
+                });
+                if (!orb.AwaitingDamage) orb.PierceResult = default(DamageSettlement);
                 return false;
             }
+            Touch(orb, actorHit.Id, point, orb.Energy);
             Explode(orb, point, "人物接触");
             return true;
         }
@@ -159,16 +159,20 @@ internal sealed partial class FireballCast
     }
 
     /// <summary>人物受击沿用原版减伤、阵营、护体和死亡。</summary>
-    private DamageSettlement Touch(Orb orb, Actor unit, Vector3 point, float force)
+    private bool Touch(Orb orb, long target, Vector3 point, float force, System.Action<DamageSettlement> confirm = null)
     {
-        GetHitEvent hit = orb.Payload;
-        hit.Damage *= Mathf.Max(0f, force);
-        hit.TargetID = unit.id;
-        hit.ContactPoint = point;
-        var result = GetHitEventSystem.Resolve(hit);
-        Report("实际受击", point, time, orb.Direction, unit.data?.id ?? hit.TargetID, result.HealthLost,
-            result.ShieldAbsorbed, EffectEventKind.Damage);
-        return result;
+        float contactTime = time;
+        Vector2 directionAtContact = orb.Direction;
+        bool accepted = CombatDamageEffects.QueueContact(orb.Payload, target, point, force, result =>
+        {
+            pendingDamage--;
+            if (result.SettledCount > 0)
+                Report("实际受击", point, contactTime, directionAtContact, target, result.HealthLost,
+                    result.ShieldAbsorbed, EffectEventKind.Damage);
+            confirm?.Invoke(result);
+        });
+        if (accepted) pendingDamage++;
+        return accepted;
     }
 
     /// <summary>爆心只开始一次，各个实际爆区独立去重。</summary>
@@ -198,15 +202,14 @@ internal sealed partial class FireballCast
         if (burst.Front < burst.Radius)
         {
             float front = Mathf.Min(burst.Radius, burst.Radius * Mathf.Max(.13f, age / .10f));
-            foreach (Actor unit in Nearby(burst.Point, front))
+            foreach (Actor unit in CombatTargeting.EnemiesAround(burst.Point, front, Enemies(orb)))
             {
-                if (!Enemy(unit, orb.Owner, orb.Kingdom, orb.Target) ||
-                    Mathf.Abs(unit.position_height + .28f - burst.Point.z) > 1.4f ||
+                if (Mathf.Abs(unit.position_height + .28f - burst.Point.z) > 1.4f ||
                     burst.Footprint.DistanceSquared(unit.current_position - (Vector2)burst.Point) > front * front ||
                     !orb.Touched.Add(unit.id)) continue;
                 float relative = Mathf.Sqrt(burst.Footprint.DistanceSquared(unit.current_position - (Vector2)burst.Point)) /
                     burst.Radius;
-                Touch(orb, unit, new Vector3(unit.current_position.x, unit.current_position.y, burst.Point.z),
+                Touch(orb, unit.id, new Vector3(unit.current_position.x, unit.current_position.y, burst.Point.z),
                     orb.Energy * Mathf.Lerp(.82f, .46f, relative));
             }
             if (spec.Burns && burst.Hot > 0f) BurnLand(burst, front);
@@ -216,77 +219,28 @@ internal sealed partial class FireballCast
         {
             burst.NextHeat = age + .46f;
             float radius = burst.Radius * .86f;
-            foreach (Actor unit in Nearby(burst.Point, radius))
+            foreach (Actor unit in CombatTargeting.EnemiesAround(burst.Point, radius, Enemies(orb)))
             {
-                if (!Enemy(unit, orb.Owner, orb.Kingdom, orb.Target) || unit.position_height > .25f ||
+                if (unit.position_height > .25f ||
                     Tile(unit.current_position)?.Type.liquid != false ||
                     burst.Footprint.DistanceSquared(unit.current_position - (Vector2)burst.Point) > radius * radius) continue;
-                Touch(orb, unit, unit.current_position, .13f);
+                Touch(orb, unit.id, unit.current_position, .13f);
             }
         }
         return false;
     }
 
-    /// <summary>只改动真正落在落点区域、适合燃烧并获本次作用授权的地块。</summary>
+    /// <summary>将实际爆区交给统一地图效果处理，只有确认的地块与建筑进入事实记录。</summary>
     private void BurnLand(Burst burst, float front)
     {
-        Vector2 centre = burst.Point;
-        float extent = front * .86f;
-        int count = 0;
-        for (int y = Mathf.FloorToInt(centre.y - extent); y <= Mathf.FloorToInt(centre.y + extent); y++)
-        for (int x = Mathf.FloorToInt(centre.x - extent); x <= Mathf.FloorToInt(centre.x + extent); x++)
-        {
-            Vector2 cell = new(x + .5f, y + .5f);
-            if (burst.Footprint.DistanceSquared(cell - centre) > extent * extent) continue;
-            WorldTile tile = Map.GetTileSimple(x, y);
-            if (tile == null || tile.Type.liquid || tile.Type.lava || tile.Type.block ||
-                order.Scope?.Allows("fireball.ignite", tile) == false || changed.Contains(tile)) continue;
-            Building house = tile.building;
-            if (house?.isAlive() == true &&
-                (!house.isBurnable() || burst.Orb.Kingdom?.isEnemy(house.kingdom) != true)) continue;
-            if (!tile.Type.burnable && house?.isBurnable() != true) continue;
-            changed.Add(tile);
-            if (!tile.startFire(true)) continue;
-            FireballScorches.Mark(tile);
-            if (house?.isAlive() == true && spec.Broad && burnedHouses.Add(house.id))
-            {
-                long houseId = house.id;
-                house.getHit(burst.Orb.Damage * .30f, pAttackType: AttackType.Fire, pAttacker: SourceAlive ? Source : null);
-                Report("建筑受火", cell, time, burst.Direction, houseId, kind: EffectEventKind.WorldResult);
-            }
-            count++;
-        }
-        if (count > 0) Report("地块起火", centre, time, burst.Direction, kind: EffectEventKind.WorldResult, strength: count);
+        float at = time;
+        EventSystemHub.Publish(new CombatIgnition(burst.Orb.Owner, burst.Orb.Kingdom, burst.Point,
+            burst.Footprint, front * .86f, spec.Broad ? burst.Orb.Damage * .30f : 0f, order.Scope, combustion,
+            (cell, id) => Report("建筑受火", cell, at, burst.Direction, id, kind: EffectEventKind.WorldResult),
+            count => Report("地块起火", burst.Point, at, burst.Direction, kind: EffectEventKind.WorldResult, strength: count)));
     }
 
-    private IEnumerable<Actor> Nearby(Vector2 location, float extent)
-    {
-        WorldTile tile = Tile(location);
-        return tile == null ? System.Array.Empty<Actor>() : Finder.getUnitsFromChunk(tile, 1 + Mathf.CeilToInt(extent / 16f));
-    }
-
-    private static bool Enemy(Actor unit, long owner, Kingdom side, long target)
-    {
-        if (unit == null || unit.isRekt() || !unit.isAlive() || unit.id == owner) return false;
-        Actor source = World.world.units.get(owner);
-        if (source?.isAlive() == true)
-            return SkillTargetRelationResolver.IsHostile(source, unit, side);
-        return (unit.id == target || side?.isEnemy(unit.kingdom) == true) &&
-               unit.asset.can_be_killed_by_stuff && !unit.isInsideSomething() && !unit.isInMagnet();
-    }
-
-    private bool TryMove(Actor actor, Vector2 next)
-    {
-        WorldTile tile = Tile(next);
-        if (tile == null || tile.Type.liquid || tile.Type.block || tile.Type.lava || tile.top_type?.wall == true ||
-            !ConstructedAbilityService.GroundMovementAllowed(actor, actor.current_position, next, SpatialActorPose.Height(actor)))
-            return false;
-        actor.stopMovement();
-        actor.current_position = next;
-        if (actor.current_tile != tile) actor.setCurrentTile(tile);
-        actor.updatePos();
-        return true;
-    }
+    private static CombatTargeting.CastEnemies Enemies(Orb orb) => new(orb.Owner, orb.Kingdom, orb.Target);
 
     /// <summary>围绕人物的实际火球参加同一段来袭路径的最早接触。</summary>
     internal static bool InterceptOrbit(Vector3 from, Vector3 to, float radius, Kingdom side, long owner,
@@ -326,7 +280,8 @@ internal sealed partial class FireballCast
     }
 
     private bool EnemyProjectile(long owner, Kingdom side) =>
-        owner != casterId && ((owner > 0 && Enemy(Map.units.get(owner), casterId, kingdom, namedTarget)) ||
+        owner != casterId && ((owner > 0 && new CombatTargeting.CastEnemies(casterId, kingdom, namedTarget)
+                                   .Matches(Map.units.get(owner))) ||
                                side != null && kingdom?.isEnemy(side) == true);
 
     private static AbilityCapsule Ball(Vector3 point, float radius) => new(0, point, point, radius, null);
@@ -339,6 +294,8 @@ internal sealed partial class FireballCast
         internal Vector2? Goal;
         internal float Age, Duration, Lift, Size, Radius, Damage, Energy, Angle, Resistance, BlastWidth = 1f;
         internal bool InOrbit;
+        internal bool AwaitingDamage;
+        internal DamageSettlement? PierceResult;
         internal int Seed, Passes, Reflections;
         internal FireballPath Path;
         internal GetHitEvent Payload;
@@ -358,7 +315,7 @@ internal sealed partial class FireballCast
         internal int Seed => Orb.Seed;
         internal readonly float At = time, Radius = radius, Hot = hot;
         internal readonly BurstKind Kind = kind;
-        internal readonly FireballFootprint Footprint = new(orb.Direction, orb.BlastWidth);
+        internal readonly CombatFootprint Footprint = new(orb.Direction, orb.BlastWidth);
         internal float Front, NextHeat = .20f;
     }
 }

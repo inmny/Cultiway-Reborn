@@ -143,6 +143,9 @@ internal class Manager
         ModClass.I.LogicEventProcessSystemGroup.Add(new CultibookImprovedEventSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new MagicSpellCastCompletedEventSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new CultivationDamageResolvedEventSystem());
+        ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatIgnitionSystem());
+        ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatGroundPullSystem());
+        Combat.CombatScorches.Initialize();
         
         CultivateMethodTriggers.Init();
         SkavenEvolution.Init();

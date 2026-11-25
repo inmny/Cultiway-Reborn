@@ -8,12 +8,13 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import mkdtemp
+from urllib.parse import quote
 
 from record_rice_field_arts import DEV, FIXTURE, PROJECT, SCRIPTS, collect
 from video_gallery import render_gallery
 
 OUTPUT = PROJECT / "artifacts/pixelfx/新火球术"
-RULES = ("rules", "interrupt", "reflection", "seal", "artifact", "hard-orbit")
+RULES = ("rules", "interrupt", "reflection", "seal", "artifact", "hard-orbit", "ember-save")
 ARTS = {
     "basic": ("火球术", "整身沉力、凝火、推出和真实接触。"),
     "miss": ("掠空", "沿出手方向飞行，射程末端回暗。"),
@@ -24,17 +25,15 @@ ARTS = {
     "charged": ("重蓄", "长一拍蓄力，爆心后留下确实生效的灼热范围。"),
     "research": ("厚芯束焰", "修士把厚芯和束焰组合在一起。热区沿来势伸展，侧面的对手可避开。"),
     "orbit": ("环火", "来袭箭矢耗掉一颗火球，随后高抛一颗，再双发。"),
-    "ember": ("烬星", "先牵引，随后升核并在中心起爆。"),
     "rain": ("流星火雨", "地面先后预告，火核分波落到一个个实际接触点。"),
     "sun": ("赤日", "跨过屋顶的一颗大火核，起火地面和建筑延续到术后。"),
 }
+EMBER = {"ember": ("烬星", "地表先向暗核收拢，随后坍缩，碎屑沿地面掀开。")}
 
 
-def publish(capture, output):
-    """逐段覆盖本轮证据，失败片段仍保留画面。"""
-    reports = collect(capture, output)
+def write_gallery(output, arts, title, supplemental):
     entries = []
-    for key, (name, summary) in ARTS.items():
+    for key, (name, summary) in arts.items():
         case = output / key
         if not (case / "check.json").is_file():
             continue
@@ -51,16 +50,35 @@ def publish(capture, output):
             detail += f' · {row["changed"]} 格地块变化'
         entries.append(dict(key=key, name=name, group="", groupName="", detail=detail, summary=summary,
                             status="" if row["passed"] else "待复验", search=name, media=media, records=records))
-    supplemental = '<a href="rules.json">打断、交锋与载体验证</a>' if (output / "rules.json").is_file() else ""
-    (output / "index.html").write_text(render_gallery("新火球术 · 原版实机", entries, supplemental, preferred="basic"),
+    (output / "index.html").write_text(render_gallery(title, entries, supplemental, preferred=next(iter(arts))),
                                        encoding="utf-8")
     print(output / "index.html", flush=True)
+
+
+def publish(capture, output):
+    """分别更新火球和烬星的原版实录，保留当前失败片段。"""
+    ember = output.parent / "烬星" if output == OUTPUT else output / "ember-star"
+    reports = collect(capture, output, cases=ARTS)
+    ember_reports = collect(capture, ember, cases=EMBER)
+    if ember_reports:
+        write_gallery(ember, EMBER, "烬星 · 原版实机", "")
+        old_case = output / "ember"
+        if old_case.is_dir():
+            shutil.rmtree(old_case)
+    links = []
+    if (output / "rules.json").is_file():
+        links.append('<a href="rules.json">打断、交锋与载体验证</a>')
+    if (ember / "index.html").is_file():
+        relative = "../" + quote(ember.name) if ember.parent == output.parent else quote(ember.name)
+        links.append(f'<a href="{relative}/index.html">独立法术烬星</a>')
+    write_gallery(output, ARTS, "新火球术 · 原版实机", " ".join(links))
+    reports += ember_reports
     return bool(reports) and all(row["passed"] for row in reports)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=("all", "duels", "city", *ARTS, *RULES), default="all")
+    parser.add_argument("--case", choices=("all", "duels", "city", "focus", "rest", *ARTS, *EMBER, *RULES), default="all")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--capture", type=Path)
     args = parser.parse_args()
