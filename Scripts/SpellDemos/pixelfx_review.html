@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PixelFX 实机预览</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font-family: system-ui, "Noto Sans CJK SC", sans-serif;
+    color: #f3f4e9;
+    background: #171b18;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; line-height: 1.55; }
+  header { background: #21291f; border-bottom: 1px solid #414d3d; }
+  .wrap { max-width: 1180px; margin: auto; padding: 0 clamp(16px, 4vw, 44px); }
+  .header-content { padding-block: 28px 20px; }
+  h1 { font-size: clamp(1.9rem, 5vw, 3rem); margin: 0 0 6px; letter-spacing: -.03em; }
+  header p { margin: 0; color: #c3cdbd; }
+  .navigation { display: flex; flex-wrap: wrap; gap: 8px 22px; padding-block: 14px; }
+  nav { border-top: 1px solid #414d3d; }
+  a { color: #d8dba4; text-underline-offset: .2em; }
+  nav a { text-decoration: none; font-weight: 600; }
+  a:hover, nav a:hover { text-decoration: underline; }
+  :focus-visible { outline: 2px solid #f1d98c; outline-offset: 4px; }
+  main.wrap { padding-block: 28px 48px; }
+  section + section { margin-top: 42px; }
+  h2 { margin: 0 0 12px; font-size: 1.43rem; }
+  .cards, .media { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  article {
+    padding: 16px;
+    border: 1px solid #3c463a;
+    border-radius: 10px;
+    min-width: 0;
+    background: #222822;
+    scroll-margin-block: 12px;
+  }
+  .wide { grid-column: 1 / -1; }
+  h3 { font-size: 1.25rem; margin: 0; }
+  h4 { color: #c7d7bf; font-size: .95rem; margin: 16px 0 6px; }
+  article p { color: #c4cec0; margin: 6px 0 14px; }
+  figure { min-width: 0; margin: 0; }
+  .media.single { grid-template-columns: minmax(0, 1fr); }
+  figure a { display: block; }
+  img, video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    background: #111512;
+    border-radius: 6px;
+  }
+  figcaption { margin-top: 4px; color: #d0d9ca; font-size: .86rem; }
+  details, .records { margin-top: 12px; border-top: 1px solid #3c463a; padding-top: 9px; }
+  summary { cursor: pointer; font-weight: 600; color: #e1e2b6; }
+  ul { padding-inline-start: 1.3em; margin: 6px 0; }
+  li { padding-block: 2px; }
+  .pass { color: #a4d1a0; }
+  .fail { color: #f5ad97; }
+  .records { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .86rem; }
+  @media (max-width: 640px) { .cards, .media { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap header-content">
+    <h1>PixelFX 实机预览</h1>
+    <p>实机录像、原版与 Worldfall 对照，以及可展开的检查记录。</p>
+  </div>
+  <nav aria-label="预览分类"><div class="wrap navigation">$navigation</div></nav>
+</header>
+<main class="wrap">
+$sections
+</main>
+</body>
+</html>

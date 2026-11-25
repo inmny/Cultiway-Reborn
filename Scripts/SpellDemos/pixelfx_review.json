@@ -1,0 +1,108 @@
+[
+  {
+    "id": "migration",
+    "title": "本次迁移",
+    "cards": [
+      {
+        "id": "poison", "title": "毒息", "summary": "毒斑在确认接触后出现。毒云散去后，毒斑随实际状态存续，到期才消失。",
+        "scenes": [{"media": [{"view": "原版录像", "file": "技能旧绘制迁移/毒息/demo.mp4", "poster": "技能旧绘制迁移/毒息/preview.png"}]}],
+        "checks": "技能旧绘制迁移/毒息/checks.json", "records": ["技能旧绘制迁移/毒息/result.json"]
+      },
+      {
+        "id": "sword-array", "title": "分光剑阵", "summary": "80 道像素剑影沿真实刃段摆放。实机核对了成形、一次真实命中与收阵。",
+        "checks": "技能旧绘制迁移/分光剑阵/checks.json", "records": ["技能旧绘制迁移/分光剑阵/result.json"]
+      },
+      {
+        "id": "bell", "title": "金钟护界", "summary": "满盾时吸收来袭伤害，破盾后的余力继续命中人物。Worldfall 截图为远景。",
+        "scenes": [
+          {"label": "吸收来伤", "media": [{"view": "原版", "file": "技能旧绘制迁移/金钟护界/absorption-native.png"}, {"view": "Worldfall", "file": "技能旧绘制迁移/金钟护界/absorption-worldfall.png"}]},
+          {"label": "破盾与余伤", "media": [{"view": "原版", "file": "技能旧绘制迁移/金钟护界/broken-native.png"}, {"view": "Worldfall", "file": "技能旧绘制迁移/金钟护界/broken-worldfall.png"}]}
+        ],
+        "checks": "技能旧绘制迁移/金钟护界/checks.json", "records": ["技能旧绘制迁移/金钟护界/result.json"]
+      },
+      {
+        "id": "tower", "title": "塔影投界", "summary": "像素器影对齐远端作用中心，原塔留在持有者身边。",
+        "scenes": [{"media": [{"view": "原版", "file": "技能旧绘制迁移/塔影投界/tower-shadow-native.png"}, {"view": "Worldfall", "file": "技能旧绘制迁移/塔影投界/tower-shadow-worldfall.png"}]}],
+        "checks": "技能旧绘制迁移/塔影投界/checks.json", "records": ["技能旧绘制迁移/塔影投界/result.json"]
+      },
+      {
+        "id": "robe", "title": "遁形天衣", "summary": "披帛跟随实际穿戴者，破隐或维持费耗尽后收尾。",
+        "scenes": [
+          {"label": "披帛跟随", "media": [{"view": "原版", "file": "技能旧绘制迁移/遁形天衣/robe-native.png"}, {"view": "Worldfall", "file": "技能旧绘制迁移/遁形天衣/robe-worldfall.png"}]},
+          {"label": "实际受击", "media": [{"view": "原版", "file": "技能旧绘制迁移/遁形天衣/veil-guard-native.png"}, {"view": "Worldfall", "file": "技能旧绘制迁移/遁形天衣/veil-guard-worldfall.png"}]}
+        ],
+        "checks": "技能旧绘制迁移/遁形天衣/checks.json", "records": ["技能旧绘制迁移/遁形天衣/result.json"]
+      },
+      {
+        "id": "riding", "title": "御器载行", "summary": "风面从实际载具朝行进反方向展开，停下和落地后收起。",
+        "scenes": [{"media": [{"view": "原版", "file": "技能旧绘制迁移/御器载行/riding-flight-native.png"}, {"view": "Worldfall", "file": "技能旧绘制迁移/御器载行/riding-flight-worldfall.png"}]}],
+        "checks": "技能旧绘制迁移/御器载行/checks.json", "records": ["技能旧绘制迁移/御器载行/result.json"]
+      },
+      {
+        "id": "sect", "title": "镇宗宝脉", "summary": "原印实际供奉时，地脉贴着大殿出现。取回原印时，画面和成员加成一起退出。",
+        "scenes": [{"media": [{"view": "原版", "file": "技能旧绘制迁移/镇宗宝脉/sect-vein-installed-native.png"}, {"view": "Worldfall", "file": "技能旧绘制迁移/镇宗宝脉/sect-vein-installed-worldfall.png"}]}],
+        "checks": "技能旧绘制迁移/镇宗宝脉/checks.json", "records": ["技能旧绘制迁移/镇宗宝脉/result.json"]
+      },
+      {
+        "id": "formation", "title": "持续法相", "summary": "实机检查剑胎、灵台、真身和五相的生效与收尾。真实相位从金转木时，主体换为根蔓。",
+        "checks": "技能旧绘制迁移/持续法相/checks.json", "records": ["技能旧绘制迁移/持续法相/result.json"]
+      },
+      {
+        "id": "painter", "title": "像素画法回退", "summary": "画法缺失或异常时使用内建像素图，主动空帧保持为空。",
+        "checks": "技能旧绘制迁移/画法回退.json", "records": ["技能旧绘制迁移/画法回退.json"]
+      }
+    ]
+  },
+  {
+    "id": "martial",
+    "title": "已确认战技",
+    "cards": [
+      {
+        "id": "palm", "title": "原地掌击", "summary": "原版使用确认后的整身贴图。两个视角分别记录命中和收势。",
+        "scenes": [{"media": [{"view": "原版录像", "file": "全身像素战技/palm-native/battle.mp4"}, {"view": "Worldfall 录像", "file": "实机预览/martial-worldfall/battle.mp4"}]}],
+        "records": ["全身像素战技/palm-native/verified-cast.json", "全身像素战技/palm-native/record.json", "实机预览/martial-worldfall/record.json"]
+      },
+      {
+        "id": "throw", "title": "揽身翻投", "summary": "实际抓持、离手、着地和归还控制。",
+        "scenes": [{"media": [{"view": "原版录像", "file": "全身像素战技/throw-native/battle.mp4"}, {"view": "Worldfall 录像", "file": "全身像素战技/throw-worldfall/battle.mp4"}]}],
+        "checks": "全身像素战技/throw-native/checks.json", "records": ["全身像素战技/throw-native/record.json", "全身像素战技/throw-worldfall/checks.json", "全身像素战技/throw-worldfall/record.json"]
+      },
+      {
+        "id": "tail", "title": "尾扫", "summary": "整身贴图保留尾巴，尾扫沿正式接触路径结算。",
+        "scenes": [{"media": [{"view": "原版", "file": "全身像素战技/tail-check/native-axes.png"}]}],
+        "checks": "全身像素战技/tail-check/checks.json", "records": ["全身像素战技/tail-check/result.json"]
+      }
+    ]
+  },
+  {
+    "id": "cases",
+    "title": "场景与预演",
+    "cards": [
+      {
+        "id": "whale", "title": "天鲸覆城", "summary": "城区场景记录施放与落水的实际画面。",
+        "scenes": [{"media": [{"view": "原版录像", "file": "实机预览/天鲸覆城-原版城区.mp4"}]}],
+        "records": ["实机预览/验证记录.json"]
+      },
+      {
+        "id": "cleanse", "title": "镇域净土", "summary": "实机确认一处受污染地块被清理。",
+        "scenes": [{"media": [{"view": "原版录像", "file": "实机预览/city/battle.mp4"}]}],
+        "records": ["实机预览/city/record.json"]
+      },
+      {
+        "id": "switch-view", "title": "冰壳换镜", "summary": "暂停后切换视角，两个视角读取同一次施放的同一时点。",
+        "scenes": [{"media": [{"view": "原版", "file": "同次施放换镜/native.png"}, {"view": "Worldfall", "file": "同次施放换镜/worldfall.png"}]}],
+        "checks": "同次施放换镜/checks.json"
+      },
+      {
+        "id": "blessing", "title": "守护祝福", "summary": "暂停换镜、自然消散和换档回收。",
+        "scenes": [{"media": [{"view": "原版", "file": "地表粒子回收/surface-paused-native.png"}, {"view": "Worldfall", "file": "地表粒子回收/surface-paused-worldfall.png"}]}],
+        "checks": "地表粒子回收/checks.json"
+      },
+      {
+        "id": "draft", "title": "飞石草稿", "summary": "在游戏内把飞石的画法改成火焰，沿用现有作用形体和费用。",
+        "scenes": [{"media": [{"view": "游戏内草稿预演", "file": "实机预览/draft/battle.mp4"}]}],
+        "records": ["实机预览/draft/record.json"]
+      }
+    ]
+  }
+]
