@@ -1,5 +1,163 @@
 [
   {
+    "id": "acceptance",
+    "title": "旧形体退役验收",
+    "cards": [
+      {
+        "id": "full-sweep",
+        "title": "全量试放",
+        "summary": "串行试放 258 段，186 段通过。72 段未通过，另有 18 项需要专用触发。目录保留了当前录像、失败明细和复验结果。",
+        "records": [
+          "验收/全量原式/index.html",
+          "验收/遍历结果.json",
+          "验收/登记/能力迁移清单.md"
+        ]
+      },
+      {
+        "id": "forms-retired",
+        "title": "形体与旧阶段",
+        "summary": "技能外观由像素绘制。实机读回 234 份技能形体的逻辑资料及 174 个旧法术变体。",
+        "records": [
+          "验收/形体/实机读回.json",
+          "验收/形体/旧法术时序.json",
+          "验收/形体/可见形体.json",
+          "验收/形体/模块装载.json"
+        ]
+      },
+      {
+        "id": "save-verify",
+        "title": "正式存档读回",
+        "summary": "正式旧档、当前档和含坏记录的样板均通过。过时测试副本已清理。",
+        "records": [
+          "验收/正式存档/legacy.json",
+          "验收/正式存档/current.json",
+          "验收/正式存档/partial.json",
+          "验收/正式存档/全世界读回.json",
+          "验收/正式存档/临时存档清理.json"
+        ]
+      },
+      {
+        "id": "barrier-walk",
+        "title": "土墙步行",
+        "summary": "实际人物在墙正面和端部内侧停下，可以绕过端部外缘。墙和碎块退出后恢复通行。",
+        "checks": "验收/结算/土墙步行/checks.json",
+        "records": [
+          "验收/结算/土墙步行/result.json",
+          "验收/结算/土墙旧检查未通过.json"
+        ]
+      },
+      {
+        "id": "seal-recheck",
+        "title": "连印走符",
+        "summary": "通过实际符箓消耗入口施放。第一次接触留下印记，后续传递由实际条件触发。",
+        "scenes": [
+          {
+            "media": [
+              {
+                "view": "原版录像",
+                "file": "验收/结算/连印走符/demo.mp4",
+                "poster": "验收/结算/连印走符/preview.png"
+              }
+            ]
+          }
+        ],
+        "checks": "验收/结算/连印走符/checks.json",
+        "records": [
+          "验收/结算/连印走符/result.json"
+        ]
+      },
+      {
+        "id": "module-reload",
+        "title": "运行中更换画法",
+        "summary": "同一场景装载两个 C# 模块版本。已开始的招式沿用首版，新招式使用第二版。登记失败时继续用已发布画法。",
+        "checks": "验收/模块换版/checks.json",
+        "records": [
+          "验收/模块换版/result.json"
+        ]
+      },
+      {
+        "id": "fracture-physics",
+        "title": "碎解与实际交锋",
+        "summary": "两种碎解效果通过实际施放、碰撞、付费及收尾检查。自主创法的组合冲突另有原始记录。",
+        "records": [
+          "验收/结算/fracture.json",
+          "验收/结算/挂点引用.json",
+          "验收/结算/自主创法射线冲突.json"
+        ]
+      },
+      {
+        "id": "shared-recheck",
+        "title": "碎块、落雨、单剑和剑阵",
+        "summary": "原版原速复验十种共同形体。Worldfall 复验飞石、飞冰和凝火剑。各段记录了实际成形、作用和结束。",
+        "records": [
+          "验收/共用形体/native/result.json",
+          "验收/共用形体/worldfall/result.json"
+        ]
+      },
+      {
+        "id": "rock-edit",
+        "title": "飞石改词条和轨迹",
+        "summary": "从正式入口施放增大 1.8 倍、采用波形轨迹的飞石。实机记录实际接触，并导出离线页面。",
+        "scenes": [
+          {
+            "media": [
+              {
+                "view": "原版录像",
+                "file": "验收/飞石改造/0001-RockProjectile-v0-combined/demo.mp4",
+                "poster": "验收/飞石改造/0001-RockProjectile-v0-combined/preview.png"
+              }
+            ]
+          }
+        ],
+        "records": [
+          "验收/飞石改造/0001-RockProjectile-v0-combined/result.json",
+          "验收/飞石改造/pixelfx/index.html"
+        ]
+      },
+      {
+        "id": "world-edict",
+        "title": "世界级息焰敕令",
+        "summary": "原版记录受理、实际付费与收尾。两次 Worldfall 录制均停在镜头准备，故此项只收录原版录像。",
+        "scenes": [
+          {
+            "media": [
+              {
+                "view": "原版录像",
+                "file": "验收/世界敕令/native/registered-0001/demo.mp4",
+                "poster": "验收/世界敕令/native/registered-0001/preview.png"
+              }
+            ]
+          }
+        ],
+        "records": [
+          "验收/世界敕令/native/registered-0001/result.json",
+          "验收/世界敕令/native/pixelfx/index.html",
+          "验收/世界敕令/镜头首次未通过.json",
+          "验收/世界敕令/镜头复验未通过.json"
+        ]
+      },
+      {
+        "id": "tracking-check",
+        "title": "追踪剑气回归",
+        "summary": "修炼派生专项曾触发追踪剑气。实际结果没有满足只命中移动后原目标的断言。",
+        "checks": "验收/结算/追踪剑气/checks.json",
+        "records": [
+          "验收/结算/追踪剑气/result.json"
+        ]
+      },
+      {
+        "id": "pounce-check",
+        "title": "伏地扑原始复验",
+        "summary": "实际狼形接受施放，随后提前中断。身体已回到地面并归还控制，仍需查清提前中断。",
+        "checks": "验收/结算/伏地扑/checks.json",
+        "records": [
+          "验收/结算/伏地扑/result.json",
+          "验收/结算/伏地扑/movement.json"
+        ]
+      }
+    ]
+  },
+  {
     "id": "migration",
     "title": "本次迁移",
     "cards": [
@@ -79,9 +237,12 @@
     "title": "场景与预演",
     "cards": [
       {
-        "id": "whale", "title": "天鲸覆城", "summary": "城区场景记录施放与落水的实际画面。",
-        "scenes": [{"media": [{"view": "原版录像", "file": "实机预览/天鲸覆城-原版城区.mp4"}]}],
-        "records": ["实机预览/验证记录.json"]
+        "id": "whale", "title": "天鲸覆城", "summary": "同一城区样板记录施放、落水和城内外水量。左侧保留已验收的原版录像，新版三维实录在右侧。",
+        "scenes": [{"media": [
+          {"view": "原版既有录像", "file": "实机预览/天鲸覆城-原版城区.mp4"},
+          {"view": "Worldfall 最新录像", "file": "实机预览/天鲸覆城/worldfall.mp4", "poster": "实机预览/天鲸覆城/worldfall.png"}
+        ]}],
+        "records": ["实机预览/验证记录.json", "实机预览/天鲸覆城/worldfall.json", "实机预览/天鲸覆城/worldfall-checks.json"]
       },
       {
         "id": "cleanse", "title": "镇域净土", "summary": "实机确认一处受污染地块被清理。",
@@ -91,7 +252,7 @@
       {
         "id": "switch-view", "title": "冰壳换镜", "summary": "暂停后切换视角，两个视角读取同一次施放的同一时点。",
         "scenes": [{"media": [{"view": "原版", "file": "同次施放换镜/native.png"}, {"view": "Worldfall", "file": "同次施放换镜/worldfall.png"}]}],
-        "checks": "同次施放换镜/checks.json"
+        "checks": "同次施放换镜/checks.json", "records": ["同次施放换镜/result.json"]
       },
       {
         "id": "blessing", "title": "守护祝福", "summary": "暂停换镜、自然消散和换档回收。",

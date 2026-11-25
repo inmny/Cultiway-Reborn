@@ -13,6 +13,18 @@
 
 连锁雷体外观用 `dev.py exec --timeout 210 -- python3 Scripts/SpellDemos/verify_chain.py --section appearance` 复验。检查一次实际短链、下一跳的触发与无伤旁观者，保存原版近远图；直接运行 `verify_chain.py` 仍执行原完整来源检查。
 
+## PixelFX 旧形体验收
+
+打开 `artifacts/pixelfx/index.html` 查看实机试放、同场复验证据和正式存档报告。全量原式可以通过独立游戏运行，结果沿用固定目录。
+
+```sh
+dev.py exec --timeout 2400 -- python3 Scripts/SpellDemos/demo_all.py \
+  --scope all --cases base --variants all --realm 4 --duration 3 --fps 8 --speed 5 \
+  --output artifacts/pixelfx/验收/全量原式
+```
+
+该入口枚举实际登记及其变体。需要格挡、受击、特定身体或器物触发的能力用对应场景复验。原速专项报告要写清实际触发和接触。数值形体和原法术阶段分别用 `verify_pixelfx_shapes.script` 和 `verify_pixelfx_timing.script` 核对。退出独立游戏后清理已完成的测试存档副本，验收目录留最新的报告和录像。
+
 ## 使用前
 
 - 本机需要 Python 3.11 以上、ffmpeg，以及 WorldBox/NML 和已启用的 DebugToolbox。
