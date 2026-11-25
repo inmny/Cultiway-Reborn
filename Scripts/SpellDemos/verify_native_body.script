@@ -260,7 +260,21 @@ foreach (object entry in submitted)
     if (deformation != null) drawn = true;
 }
 
-Check(drawn, "真实主相机已提交原版身体变形网格，未只登记未绘制的姿态");
+Check(drawn, "真实主相机已提交正在出掌的全身像素画布");
+var bodyDraws = activeStates.Keys.Cast<SpriteRenderer>().Where(picture =>
+    activeStates[picture].GetType().GetField("Body", F).GetValue(activeStates[picture]) is BodyPose pose &&
+    Vector3.Distance(pose.Foot, actual.Foot) < .0001f).ToArray();
+int activeIndex = Enumerable.Range(0, World.world.units.visible_units.count)
+    .Single(i => World.world.units.visible_units.array[i] == actor);
+Sprite nativeImage = World.world.units.render_data.main_sprites[activeIndex];
+Sprite original = actor.asset.need_colored_sprite ? actor.calculateColoredSprite(nativeImage) : nativeImage;
+var appearance = typeof(Cultiway.Content.CreatureCompositions.Visuals.CreatureAppearanceService);
+object complete = appearance.GetMethod("ComposeActorFrame", F)
+    .Invoke(null, new object[] { actor, original, nativeImage, null, BodyOccupancy.None });
+Sprite completeSprite = complete == null ? original : (Sprite)complete.GetType().GetField("Sprite", F).GetValue(complete);
+Check(bodyDraws.Length == 1 && bodyDraws[0].sprite == completeSprite &&
+      !Resources.FindObjectsOfTypeAll<SpriteRenderer>().Any(p => p.name == "Cultiway.MartialSprite" && p.enabled),
+    "原版掌击只使用包含手臂的完整角色贴图");
 Screen.Capture(Path.Combine(folder, "real-native.png"));
 Config.paused = false;
 end = World.world.getCurWorldTime() + 2f;

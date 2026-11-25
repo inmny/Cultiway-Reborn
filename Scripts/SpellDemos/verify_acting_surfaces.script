@@ -264,8 +264,6 @@ foreach (string sample in new[]
 
     Park();
     bool isOrgan = organSamples.TryGetValue(sample, out var organSample);
-    bool isBackground = isOrgan && Cultiway.Content.Libraries.Manager.CreatureVisualLayerLibrary.get(organSample.Layer).Depth ==
-        Cultiway.Content.CreatureCompositions.Libraries.CreatureLayerDepth.BehindBody;
     string organSelection = isOrgan ? "organ:" + organSample.Organ : null;
     Actor source = New(sample.EndsWith("mirror", StringComparison.Ordinal) ? 68 : 64),
         target = isOrgan ? Make(66, organSample.Species) : New(66);
@@ -454,149 +452,40 @@ foreach (string sample in new[]
         World.world.console.Hide();
         Tooltip.hideTooltipNow();
         for (int frameIndex = 0; frameIndex < 10; frameIndex++) await Game.NextFrame();
-        object actingBinding = Field(owner, "Body"),
-            nativeOrgan = actingBinding.GetType().GetProperty("Organ", F).GetValue(actingBinding);
-        Sprite organSprite = (Sprite)Field(nativeOrgan, "Sprite");
-        var organPictures = ((IEnumerable)service.Assembly
-            .GetType("Cultiway.Content.Skills.BodyOrganNativeDisplay")
-            .GetField("pictures", F).GetValue(null)).Cast<SpriteRenderer>().Where(r => r.enabled).ToArray();
-        Check(organPictures.Length == 1 && organPictures[0].sprite == organSprite,
-            "原版出招器官只发布一份真实图片");
-        SpriteRenderer drawnOrgan = organPictures[0];
-        Vector2 drawOffset = target.move_jump_offset + target.shake_offset;
-        object[] rootArgs = { target.id, null, null };
-        Check((bool)service.GetMethod("TryGetBodyRoot", F).Invoke(null, rootArgs),
-            "原版主动器官已发布共同身体根点");
-        BodyPose drawnPose = (BodyPose)rootArgs[1];
-        Vector3 drawnFoot = (Vector3)rootArgs[2];
-        float groundShift = drawnPose.Foot.z - drawnFoot.z;
+
+        Check(!Resources.FindObjectsOfTypeAll<SpriteRenderer>().Any(r => r.name == "Cultiway.BodyOrgan" &&
+              r.enabled && r.gameObject.activeInHierarchy), "原版器官随完整人物显示");
+        Check(ConstructedAbilityService.TryGetBodyPose(target.id, out BodyPose drawnPose) &&
+              drawnPose.Organ.HasValue, "参与接触的器官仍有正式姿态");
         for (int partIndex = 0; partIndex < parts.Length; partIndex++)
         {
-            object selected = parts.GetValue(partIndex);
-            if ((string)Field(selected, "Id") != organSelection) continue;
-            int transform = (int)Field(selected, "TransformIndex");
+            if ((string)Field(parts.GetValue(partIndex), "Id") != organSelection) continue;
             seen.Add(partIndex);
-            foreach (Vector3 local in Points(actual, partIndex))
-            {
-                Vector3 numeric = matrices[transform].MultiplyPoint3x4(local);
-                Vector3 drawn =
-                    drawnOrgan.transform.TransformPoint(new Vector3(local.x, local.y + local.z, 0f));
-                error = Mathf.Max(error, Vector2.Distance(
-                    new Vector2(numeric.x, numeric.y + numeric.z - groundShift) +
-                    drawOffset, drawn));
-                vertices++;
-            }
+            vertices += Points(actual, partIndex).Length;
         }
 
-        Check(vertices > 0 && seen.Count == 1 && parts.Cast<object>().Count(p =>
-                (bool)p.GetType().GetMethod("Matches", F)
-                    .Invoke(p, new object[] { organSelection })) == 1,
-            "原版出招器官的实际不透明轮廓加入目标表面，旧合成图未残留第二份器官");
-        var bodyDeformations =
-            (IDictionary)typeof(FormNativeSpriteDeformation).GetField("poses", F).GetValue(null);
-        SpriteRenderer bodyPicture = bodyDeformations.Keys.Cast<SpriteRenderer>().Single(picture =>
-            Field(bodyDeformations[picture], "Body") is BodyPose activeBody && activeBody.Organ.HasValue);
-        object bodyDrawing = bodyDeformations[bodyPicture];
-        Check(drawnOrgan.sortingLayerID == bodyPicture.sortingLayerID &&
-              drawnOrgan.sortingOrder == bodyPicture.sortingOrder + (isBackground ? -1 : 1) &&
-              drawnOrgan.color == bodyPicture.color && drawnOrgan.sharedMaterial == bodyPicture.sharedMaterial,
-            sample + "独立器官沿用实际身体层级、颜色和材质");
-        Matrix4x4 actualBodyMatrix = (Matrix4x4)Field(bodyDrawing, "Matrix");
-        Color32[] bodyPicturePixels = (Color32[])typeof(CreatureAppearanceService).GetMethod("ReadPixels", F)
-            .Invoke(null, new object[] { bodyPicture.sprite });
-        int bodyPictureWidth = Mathf.RoundToInt(bodyPicture.sprite.rect.width),
-            bodyPictureHeight = Mathf.RoundToInt(bodyPicture.sprite.rect.height);
-
-        bool ShownPixel(Vector2 center)
-        {
-            if (!isBackground || bodyPicture.color.a < 1f) return true;
-            Vector3 local = new((center.x - organSprite.pivot.x) / organSprite.pixelsPerUnit,
-                (center.y - organSprite.pivot.y) / organSprite.pixelsPerUnit, 0f);
-            Vector3 drawing = drawnOrgan.transform.TransformPoint(local);
-            Vector3 inBody = actualBodyMatrix.inverse.MultiplyPoint3x4(drawing);
-            Vector2 pixel = (Vector2)inBody * bodyPicture.sprite.pixelsPerUnit + bodyPicture.sprite.pivot;
-            int x = Mathf.FloorToInt(pixel.x), y = Mathf.FloorToInt(pixel.y);
-            return x < 0 || x >= bodyPictureWidth || y < 0 || y >= bodyPictureHeight ||
-                   bodyPicturePixels[y * bodyPictureWidth + x].a != 255;
-        }
-
-        // 从实际图片的一处不透明像素沿投影不变方向扫入，独立核对真实接触和面内固定点。
-        Color32[] organPixels = (Color32[])typeof(CreatureAppearanceService).GetMethod("ReadPixels", F)
-            .Invoke(null, new object[] { organSprite });
-        int organWidth = Mathf.RoundToInt(organSprite.rect.width);
-        int paintedPixel = Enumerable.Range(0, organPixels.Length).Last(i => organPixels[i].a != 0 &&
-            ShownPixel(new Vector2(i % organWidth + .5f, i / organWidth + .5f)));
-        Vector2 paintedCenter = new(paintedPixel % organWidth + .5f, paintedPixel / organWidth + .5f);
-        Vector2 organMount = (Vector2)Field(nativeOrgan, "Mount");
-        Vector3 paintedWorld = drawnPose.Organ.Value.Point(paintedCenter - organMount);
+        object actingBinding = Field(owner, "Body");
+        object nativeOrgan = actingBinding.GetType().GetProperty("Organ", F).GetValue(actingBinding);
+        Sprite image = (Sprite)Field(nativeOrgan, "Sprite");
+        Vector2 mount = (Vector2)Field(nativeOrgan, "Mount");
+        Color32[] pixels = (Color32[])typeof(CreatureAppearanceService).GetMethod("ReadPixels", F)
+            .Invoke(null, new object[] { image });
+        int width = Mathf.RoundToInt(image.rect.width);
         Vector3 ray = new(0f, -2f, 2f);
-        object rayStart = Sphere(paintedWorld + ray, paintedWorld + ray, .0001f),
-            rayEnd = Sphere(paintedWorld - ray, paintedWorld - ray, .0001f);
-        object[] pixelContact =
-            { actual, actual, rayStart, rayEnd, organSelection, 0f, null, Vector3.zero };
-        Check((bool)surfaceType.GetMethod("Find", F).Invoke(null, pixelContact),
-            sample + "真实可见器官像素可被连续接触查询碰到");
-        Vector3 fixedPoint = (Vector3)pixelContact[6].GetType().GetMethod("Point", F)
-            .Invoke(pixelContact[6], new[] { actual });
-        Vector3 fixedImage = drawnOrgan.transform.InverseTransformPoint(new Vector3(
-            fixedPoint.x + drawOffset.x, fixedPoint.y + fixedPoint.z - groundShift + drawOffset.y,
-            drawnOrgan.transform.position.z));
-        Vector2 fixedPixel = (Vector2)fixedImage * organSprite.pixelsPerUnit + organSprite.pivot;
-        // 有半径的探针接触点不等于球心；应落在真正被扫描的不透明像素内。
-        Check(Mathf.FloorToInt(fixedPixel.x) == paintedPixel % organWidth &&
-              Mathf.FloorToInt(fixedPixel.y) == paintedPixel / organWidth,
-            sample + "接触固定点仍落在实际绘制像素，没有换成旧角位置",
-            new { paintedPixel, fixedPixelX = fixedPixel.x, fixedPixelY = fixedPixel.y });
-        Vector3 emptyWorld = drawnPose.Organ.Value.Point(new Vector2(-2f, -2f) - organMount);
-        rayStart = Sphere(emptyWorld + ray, emptyWorld + ray, .0001f);
-        rayEnd = Sphere(emptyWorld - ray, emptyWorld - ray, .0001f);
-        pixelContact = new object[]
-            { actual, actual, rayStart, rayEnd, organSelection, 0f, null, Vector3.zero };
-        Check(!(bool)surfaceType.GetMethod("Find", F).Invoke(null, pixelContact),
-            sample + "旋转后的图片空白处仍然落空，未用整体器官包络冒充像素");
-        if (isBackground)
+        bool Find(Vector2 pixel)
         {
-            int coveredPixel = Enumerable.Range(0, organPixels.Length).First(i => organPixels[i].a != 0 &&
-                !ShownPixel(new Vector2(i % organWidth + .5f, i / organWidth + .5f)));
-            Vector3 coveredWorld = drawnPose.Organ.Value.Point(new Vector2(coveredPixel % organWidth + .5f,
-                coveredPixel / organWidth + .5f) - organMount);
-            object[] hiddenContact =
-            {
-                actual, actual, Sphere(coveredWorld + ray, coveredWorld + ray, .0001f),
-                Sphere(coveredWorld - ray, coveredWorld - ray, .0001f), organSelection, 0f, null, Vector3.zero
-            };
-            Check(!(bool)surfaceType.GetMethod("Find", F).Invoke(null, hiddenContact),
-                sample + "实际身体图片盖住的器官像素不能接触", new { coveredPixel });
+            Vector3 point = drawnPose.Organ.Value.Point(pixel - mount);
+            object[] query = { actual, actual, Sphere(point + ray, point + ray, .0001f),
+                Sphere(point - ray, point - ray, .0001f), organSelection, 0f, null, Vector3.zero };
+            return (bool)surfaceType.GetMethod("Find", F).Invoke(null, query);
         }
-
-        Matrix4x4 bodyDrawMatrix = (Matrix4x4)Field(bodyDrawing, "Matrix");
-        Vector4 bodyFlip = ((MaterialPropertyBlock)Field(bodyDrawing, "Properties")).GetVector("_Flip");
-        Check(bodyFlip.x == 1f && bodyFlip.y == 1f,
-            sample + "身体图片已由共同轴锁定翻转，未再叠加图片池的即时翻转");
-        float nativeBodyError = 0f;
-        int bodyPoints = 0;
-        for (int partIndex = 0; partIndex < parts.Length; partIndex++)
-        {
-            if (seen.Contains(partIndex)) continue;
-            object selected = parts.GetValue(partIndex);
-            int transform = (int)Field(selected, "TransformIndex");
-            foreach (Vector3 local in Points(actual, partIndex))
-            {
-                Vector3 numeric = matrices[transform].MultiplyPoint3x4(local);
-                Vector3 drawn = bodyDrawMatrix.MultiplyPoint3x4(new Vector3(local.x, local.y + local.z, 0f));
-                nativeBodyError = Mathf.Max(nativeBodyError, Vector2.Distance(
-                    new Vector2(numeric.x, numeric.y + numeric.z - groundShift) + drawOffset, drawn));
-                bodyPoints++;
-            }
-        }
-
-        Check(bodyPoints > 0 && nativeBodyError < .0001f,
-            sample + "剩余身体及其余器官沿实际身体矩阵显示，未随出招器官一起转动",
-            new { bodyPoints, nativeBodyError });
+        Check(vertices > 0 && seen.Count == 1 && Enumerable.Range(0, pixels.Length).Any(i => pixels[i].a != 0 &&
+              Find(new Vector2(i % width + .5f, i / width + .5f))),
+            sample + "实际作用面允许接触真实器官像素");
+        Check(!Find(new Vector2(-2f, -2f)), sample + "器官图片外的空处仍然落空");
         string imageFolder = Path.Combine(folder, "movies", "acting-" + sample, "native");
         Directory.CreateDirectory(imageFolder);
         Screen.Capture(Path.Combine(imageFolder, "00000.png"));
-        for (int frameIndex = 0; frameIndex < 4; frameIndex++) await Game.NextFrame();
     }
 
     Check((sample == "head" || vertices > 0 && (isOrgan || limbs == 2)) && error < .0001f,
@@ -728,7 +617,6 @@ foreach (string sample in new[]
             Check(!parts.Cast<object>().Any(piece => (int)Field(piece, "TransformIndex") < baseTransforms &&
                       Taken((string)Field(piece, "Id"))),
                 sample + "共同接触面不残留被接管的旧自然臂链或其甲片");
-            Sprite baseline = (Sprite)Field(state[1], "sprite"), nativeFrame = (Sprite)Field(state[1], "nativeFrame");
             object[] bodyRoot = { target.id, null, Vector3.zero };
             service.GetMethod("TryGetBodyRoot", F).Invoke(null, bodyRoot);
             Vector3 nativeFoot = (Vector3)bodyRoot[2];
@@ -738,48 +626,14 @@ foreach (string sample in new[]
             var drawings = (IDictionary)typeof(FormNativeSpriteDeformation).GetField("poses", F).GetValue(null);
             SpriteRenderer picture = drawings.Keys.Cast<SpriteRenderer>().Single(p =>
                 Vector3.Distance((Vector3)Field(drawings[p], "Root"), expectedRoot) < .0001f);
-            var readPixels = typeof(CreatureAppearanceService).GetMethod("ReadPixels", F);
-            Color32[] beforePixels = (Color32[])readPixels.Invoke(null, new object[] { baseline }),
-                drawnPixels = (Color32[])readPixels.Invoke(null, new object[] { picture.sprite });
-            var map = JObject.Parse(File.ReadAllText(Path.Combine(root, "Content/BodyVisuals/humanoid-regions.json")));
-            string profile = (string)map["Variants"][target.asset.id + "/" + nativeFrame.texture.name]?[nativeFrame.name] ?? nativeFrame.name;
-            Check(map["Frames"][profile] != null, sample + "接触快照有实际部位制作帧",
-                new { frame = nativeFrame.name, displayed = picture.sprite.name, baseline = baseline.name });
-            string[] rows = map["Frames"][profile].ToObject<string[]>();
-            int width = (int)baseline.rect.width, nativeWidth = (int)nativeFrame.rect.width,
-                nativeHeight = (int)nativeFrame.rect.height,
-                dx = Mathf.RoundToInt(baseline.pivot.x - nativeFrame.pivot.x),
-                dy = Mathf.RoundToInt(baseline.pivot.y - nativeFrame.pivot.y), removed = 0, kept = 0, wrong = 0;
-            var pixelDifferences = new List<object>();
-            for (int y = 0; y < nativeHeight; y++)
-            for (int x = 0; x < nativeWidth; x++)
-            {
-                int pixel = (y + dy) * width + x + dx;
-                if (beforePixels[pixel].a == 0) continue;
-                string role = (string)map["Roles"][rows[nativeHeight - 1 - y][x].ToString()];
-                if (Taken(role))
-                {
-                    removed++;
-                    if (drawnPixels[pixel].a != 0) wrong++;
-                }
-                else
-                {
-                    kept++;
-                    if (!drawnPixels[pixel].Equals(beforePixels[pixel]))
-                    {
-                        wrong++;
-                        if (pixelDifferences.Count < 3)
-                            pixelDifferences.Add(new { x, y,
-                                before = new[] { (int)beforePixels[pixel].r, beforePixels[pixel].g, beforePixels[pixel].b, beforePixels[pixel].a },
-                                after = new[] { (int)drawnPixels[pixel].r, drawnPixels[pixel].g, drawnPixels[pixel].b, drawnPixels[pixel].a } });
-                    }
-                }
-            }
-            Check(removed > 0 && kept > 0 && wrong == 0,
-                sample + "实际绘制同步移除旧臂链，未接管的身体保持原像素", new
-                { removed, kept, wrong, baseline = baseline.name, displayed = picture.sprite.name,
-                    frame = nativeFrame.name, colorSpace = QualitySettings.activeColorSpace.ToString(),
-                    baseReadable = baseline.texture.isReadable, displayedReadable = picture.sprite.texture.isReadable, pixelDifferences });
+            var compose = typeof(CreatureAppearanceService).GetMethod("ComposeActorFrame", F);
+            int index = Enumerable.Range(0, World.world.units.visible_units.count)
+                .Single(i => World.world.units.visible_units.array[i] == target);
+            Sprite native = World.world.units.render_data.main_sprites[index];
+            Sprite colored = target.asset.need_colored_sprite ? target.calculateColoredSprite(native) : native;
+            object complete = compose.Invoke(null, new object[] { target, colored, native, null, BodyOccupancy.None });
+            Check(picture.sprite == (complete == null ? colored : (Sprite)Field(complete, "Sprite")),
+                sample + "人物保持原版完整贴图，接触使用已接管的实际臂链");
         }
     }
 
@@ -793,73 +647,43 @@ foreach (string sample in new[]
     if (sample == "tail" && worldfall == null)
     {
         Color originalColor = target.color;
-
-        async Task CheckBodyOpacity(float alpha, bool hidden)
+        var pixelMethod = typeof(CreatureAppearanceService).GetMethod("ReadPixels", F);
+        object organ = Field(owner, "Body").GetType().GetProperty("Organ", F).GetValue(Field(owner, "Body"));
+        Sprite image = (Sprite)Field(organ, "Sprite");
+        Vector2 mount = (Vector2)Field(organ, "Mount");
+        Color32[] pixels = (Color32[])pixelMethod.Invoke(null, new object[] { image });
+        int width = Mathf.RoundToInt(image.rect.width);
+        async Task<HashSet<int>> Reachable(float alpha)
         {
             Color color = originalColor;
             color.a = alpha;
             target.color = color;
             await Advance(.06f);
-            var drawingTable =
-                (IDictionary)typeof(FormNativeSpriteDeformation).GetField("poses", F).GetValue(null);
-            SpriteRenderer picture = drawingTable.Keys.Cast<SpriteRenderer>().Single(p =>
-                Field(drawingTable[p], "Body") is BodyPose activeBody && activeBody.Organ.HasValue);
-            Matrix4x4 bodyMatrix = (Matrix4x4)Field(drawingTable[picture], "Matrix");
-            Color32[] frontPixels = (Color32[])typeof(CreatureAppearanceService).GetMethod("ReadPixels", F)
-                .Invoke(null, new object[] { picture.sprite });
-            object organ = Field(owner, "Body").GetType().GetProperty("Organ", F)
-                .GetValue(Field(owner, "Body"));
-            Sprite image = (Sprite)Field(organ, "Sprite");
-            Vector2 mount = (Vector2)Field(organ, "Mount");
-            Color32[] backPixels = (Color32[])typeof(CreatureAppearanceService).GetMethod("ReadPixels", F)
-                .Invoke(null, new object[] { image });
-            Check(ConstructedAbilityService.TryGetBodyPose(target.id, out BodyPose currentPose),
-                "切换透明度时原尾部动作仍在正式运行");
-            int width = Mathf.RoundToInt(image.rect.width),
-                frontWidth = Mathf.RoundToInt(picture.sprite.rect.width),
-                frontHeight = Mathf.RoundToInt(picture.sprite.rect.height);
-            SpriteRenderer backPicture = ((IEnumerable)service.Assembly
-                    .GetType("Cultiway.Content.Skills.BodyOrganNativeDisplay").GetField("pictures", F)
-                    .GetValue(null))
-                .Cast<SpriteRenderer>().Single(p => p.enabled);
-            Vector3 painted = default;
-            int selectedPixel = -1;
-            for (int pixel = 0; pixel < backPixels.Length; pixel++)
-            {
-                if (backPixels[pixel].a == 0) continue;
-                Vector2 center = new(pixel % width + .5f, pixel / width + .5f);
-                Vector3 drawn = backPicture.transform.TransformPoint(new Vector3(
-                    (center.x - image.pivot.x) / image.pixelsPerUnit,
-                    (center.y - image.pivot.y) / image.pixelsPerUnit, 0f));
-                Vector3 local = bodyMatrix.inverse.MultiplyPoint3x4(drawn);
-                Vector2 front = (Vector2)local * picture.sprite.pixelsPerUnit + picture.sprite.pivot;
-                int x = Mathf.FloorToInt(front.x), y = Mathf.FloorToInt(front.y);
-                if (x < 0 || x >= frontWidth || y < 0 || y >= frontHeight ||
-                    frontPixels[y * frontWidth + x].a != 255)
-                    continue;
-                selectedPixel = pixel;
-                painted = currentPose.Organ.Value.Point(center - mount);
-                break;
-            }
-
-            Check(selectedPixel >= 0 && (hidden ? picture.color.a == 1f : picture.color.a < 1f),
-                "透明度验证使用实际身体图片仍覆盖的尾部像素", new { alpha, actualAlpha = picture.color.a, selectedPixel });
-            double currentTime = (double)service.GetProperty("ConfirmedWorldTime", F).GetValue(null);
-            object surface = currentMethod.Invoke(null, new object[] { target.id, currentTime });
+            var drawings = (IDictionary)typeof(FormNativeSpriteDeformation).GetField("poses", F).GetValue(null);
+            SpriteRenderer picture = drawings.Keys.Cast<SpriteRenderer>().Single(p =>
+                Field(drawings[p], "Body") is BodyPose activeBody && activeBody.Organ.HasValue);
+            Check(ConstructedAbilityService.TryGetBodyPose(target.id, out BodyPose pose) && pose.Organ.HasValue &&
+                  picture.color.a == alpha, "整身透明度变化时实际尾部仍在出招");
+            double time = (double)service.GetProperty("ConfirmedWorldTime", F).GetValue(null);
+            object surface = currentMethod.Invoke(null, new object[] { target.id, time });
+            var hit = new HashSet<int>();
             Vector3 ray = new(0f, -2f, 2f);
-            object[] query =
+            for (int i = 0; i < pixels.Length; i++)
             {
-                surface, surface, Sphere(painted + ray, painted + ray, .0001f),
-                Sphere(painted - ray, painted - ray, .0001f), organSelection, 0f, null, Vector3.zero
-            };
-            bool found = (bool)surfaceType.GetMethod("Find", F).Invoke(null, query);
-            Check(found != hidden, hidden ? "恢复不透明后真实身体重新遮住尾部" : "半透明身体透出的真实尾部仍可接触");
+                if (pixels[i].a == 0) continue;
+                Vector3 point = pose.Organ.Value.Point(new Vector2(i % width + .5f, i / width + .5f) - mount);
+                object[] query = { surface, surface, Sphere(point + ray, point + ray, .0001f),
+                    Sphere(point - ray, point - ray, .0001f), organSelection, 0f, null, Vector3.zero };
+                if ((bool)surfaceType.GetMethod("Find", F).Invoke(null, query)) hit.Add(i);
+            }
+            return hit;
         }
 
         try
         {
-            await CheckBodyOpacity(.5f, false);
-            await CheckBodyOpacity(1f, true);
+            var transparent = await Reachable(.5f);
+            var opaque = await Reachable(1f);
+            Check(transparent.Except(opaque).Any(), "半透明时露出的实际尾部在不透明时重新受到遮挡");
         }
         finally
         {

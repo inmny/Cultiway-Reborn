@@ -348,15 +348,28 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>绘制只读取已经确认的维持图片，不采样、不创建关系。</summary>
     /// <param name="id">实际人物。</param>
-    internal static Sprite PinnedNativeSprite(long id, bool spatialView) =>
-        presentedSurfaces.TryGetValue(id, out var value) && ShowsPinnedPicture(id, value.Binding, value.Pose, spatialView)
-        ? value.Binding.PinnedSprite(NativeDisplayBody(id, value.Pose)) : null;
+    /// <param name="spatialView">是否正在使用空间视角。</param>
+    internal static Sprite PinnedNativeSprite(long id, bool spatialView)
+    {
+        if (!presentedSurfaces.TryGetValue(id, out var value) ||
+            !ShowsPinnedPicture(id, value.Binding, value.Pose, spatialView)) return null;
+        BodySurfacePose pose = NativeDisplayBody(id, value.Pose);
+        return spatialView ? value.Binding.PinnedSprite(pose) : value.Binding.PinnedFullSprite(pose);
+    }
 
     /// <summary>原版准备完成后提交实际固定表面，不让后来的动画帧覆盖它。</summary>
     /// <param name="id">实际人物。</param><param name="data">本轮绘制资料。</param><param name="index">实际顺序。</param>
-    internal static bool PresentPinnedNative(long id, ActorRenderData data, int index, bool spatialView) =>
-        presentedSurfaces.TryGetValue(id, out var value) && ShowsPinnedPicture(id, value.Binding, value.Pose, spatialView) &&
-        value.Binding.PresentPinned(NativeDisplayBody(id, value.Pose), data, index);
+    /// <param name="spatialView">是否正在使用空间视角。</param>
+    internal static bool PresentPinnedNative(long id, ActorRenderData data, int index, bool spatialView)
+    {
+        if (!presentedSurfaces.TryGetValue(id, out var value) ||
+            !ShowsPinnedPicture(id, value.Binding, value.Pose, spatialView)) return false;
+        BodySurfacePose pose = NativeDisplayBody(id, value.Pose);
+        if (!value.Binding.PresentPinned(pose, data, index)) return false;
+        if (!spatialView && data.has_normal_render[index] && value.Binding.PinnedFullSprite(pose) is Sprite full)
+            data.main_sprite_colored[index] = full;
+        return true;
+    }
 
     /// <summary>锁定被抓人物的原图；空间视角的旧模型入口只供外部场景使用。</summary>
     private static bool ShowsPinnedPicture(long id, BodySurfaceBinding binding, BodySurfacePose pose, bool spatialView) =>

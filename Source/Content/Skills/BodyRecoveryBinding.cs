@@ -31,7 +31,8 @@ internal abstract partial class BodySurfaceBinding
             if (left.HasValue) original[0] = new[] { left.Value.Shoulder, left.Value.Elbow, left.Value.Hand };
             if (right.HasValue) original[1] = new[] { right.Value.Shoulder, right.Value.Elbow, right.Value.Hand };
             var rig = new BodyRecoveryRig(RecoveryColors(basis), original, rest, true);
-            nativeFrames[rig.Parts] = nativeFrames.TryGetValue(basis.Parts, out var frame) ? frame : (sprite, heldSprite);
+            nativeFrames[rig.Parts] = nativeFrames.TryGetValue(basis.Parts, out var frame) ? frame :
+                (sprite, heldSprite, fullSprite);
             return rig;
         }
 

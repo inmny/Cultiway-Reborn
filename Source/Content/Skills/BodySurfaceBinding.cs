@@ -34,6 +34,10 @@ internal abstract partial class BodySurfaceBinding
     /// <param name="pose">已经发布的实际表面。</param>
     internal virtual Sprite PinnedSprite(BodySurfacePose pose) => nativeModelPicture;
 
+    /// <summary>原版全身画布取固定时的完整外观。</summary>
+    /// <param name="pose">已经发布的实际表面。</param>
+    internal virtual Sprite PinnedFullSprite(BodySurfacePose pose) => nativeModelFullPicture ?? PinnedSprite(pose);
+
     /// <summary>在原版完成并行准备后提交同一固定表面的实际显示。</summary>
     /// <param name="pose">维持中的表面。</param><param name="data">原版本轮绘制资料。</param><param name="index">人物顺序。</param>
     internal virtual bool PresentPinned(BodySurfacePose pose, ActorRenderData data, int index) =>
@@ -303,6 +307,9 @@ internal abstract partial class BodySurfaceBinding
         /// <summary>上次实际图片及其几何。</summary>
         private Sprite sprite;
 
+        /// <summary>同一帧保留完整器官的外观，供原版固定身体显示。</summary>
+        private Sprite fullSprite;
+
         /// <summary>同一次像素采集对应的原动画帧。</summary>
         private Sprite nativeFrame;
 
@@ -362,8 +369,11 @@ internal abstract partial class BodySurfaceBinding
             var excluded = ConstructedAbilityService.BodyOrganLayersAt(Actor.id, time);
             if (excludedOrganLayer != null && !excluded.Contains(excludedOrganLayer))
                 excluded = excluded.Append(excludedOrganLayer).ToArray();
+            Sprite full = excluded.Count == 0 ? null :
+                CreatureAppearanceService.ComposeActorFrame(Actor, current, native)?.Sprite ?? current;
             CreatureAppearanceFrame composed = CreatureAppearanceService.ComposeActorFrame(Actor, current, native, excluded);
             if (composed != null) current = composed.Sprite;
+            fullSprite = full ?? current;
 
             bool hasHeld = HeldAsset(Actor) != null && Actor.checkHasRenderedItem();
             bool needsOpaque = hasHeld || BodyOrganBinding.VisibleLayers(Actor)
@@ -466,7 +476,7 @@ internal abstract partial class BodySurfaceBinding
             }
 
             if (hasHeld) result = AppendHeld(result, rotation);
-            nativeFrames[result.Parts] = (sprite, hasHeld ? heldSprite : null);
+            nativeFrames[result.Parts] = (sprite, hasHeld ? heldSprite : null, fullSprite);
             return result;
         }
 

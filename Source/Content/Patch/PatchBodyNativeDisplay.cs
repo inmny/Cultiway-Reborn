@@ -53,11 +53,15 @@ internal static class PatchBodyNativeDisplay
                 if (hasBody)
                 {
                     Color actual = renderer.color; actual.a = actor.color.a; renderer.color = actual;
-                    foreach (var organ in ConstructedAbilityService.GetBodyOrgans(actor.id))
-                        if (!spatialView || organ.Binding.Model == null)
-                            BodyOrganNativeDisplay.Publish(renderer, actor, organ.Binding, organ.Pose, foot);
                 }
-                if (spatialView) continue;
+                if (spatialView)
+                {
+                    if (hasBody)
+                        foreach (var organ in ConstructedAbilityService.GetBodyOrgans(actor.id))
+                            if (organ.Binding.Model == null)
+                                BodyOrganNativeDisplay.Publish(renderer, actor, organ.Binding, organ.Pose, foot);
+                    continue;
+                }
                 if (ConstructedAbilityService.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
                 {
                     Color tint = renderer.color;

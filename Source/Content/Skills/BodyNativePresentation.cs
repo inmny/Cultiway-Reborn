@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
+using Cultiway.Content.CreatureCompositions.Visuals;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
@@ -11,6 +12,9 @@ internal abstract partial class BodySurfaceBinding
 {
     /// <summary>模型身体被抓时使用已固定的原版人物图。</summary>
     private Sprite nativeModelPicture;
+
+    /// <summary>使用模型判定的身体在原版仍显示完整的自然外观。</summary>
+    private Sprite nativeModelFullPicture;
 
     /// <summary>图片池只在模型布局换版时更新入口，不随自然动画切帧。</summary>
     private BodySurfacePart[] nativeModelParts;
@@ -25,6 +29,8 @@ internal abstract partial class BodySurfaceBinding
         {
             nativeModelParts = pose.Parts;
             nativeModelPicture = data.main_sprite_colored[index];
+            Sprite native = data.main_sprites[index] ?? Actor.calculateMainSprite();
+            nativeModelFullPicture = CreatureAppearanceService.ComposeActorFrame(Actor, nativeModelPicture, native)?.Sprite;
         }
         float height = pose.Foot.z - ConstructedAbilityService.NativeBodyGround(pose.Foot);
         Vector3 root = new(pose.Foot.x, pose.Foot.y + height, height);
@@ -51,12 +57,17 @@ internal abstract partial class BodySurfaceBinding
     private sealed partial class Native
     {
         /// <summary>一个绑定期间保留实际出现的图片布局，随绑定释放，不成为全局图片缓存。</summary>
-        private readonly Dictionary<BodySurfacePart[], (Sprite Body, Sprite Item)> nativeFrames = new();
+        private readonly Dictionary<BodySurfacePart[], (Sprite Body, Sprite Item, Sprite FullBody)> nativeFrames = new();
 
         /// <summary>取得固定表面对应的最终合成图，不借用后来切换的动画帧。</summary>
         /// <param name="pose">实际被抓住的表面。</param>
         internal override Sprite PinnedSprite(BodySurfacePose pose) => nativeFrames.TryGetValue(pose.Parts, out var frame)
             ? frame.Body : PinsWholeBody && (pose.HasDeformation || Array.Exists(pose.Parts, part => part.HasColors)) ? sprite : null;
+
+        /// <summary>固定身体在原版仍显示该帧自身的所有器官。</summary>
+        /// <param name="pose">实际被抓住的表面。</param>
+        internal override Sprite PinnedFullSprite(BodySurfacePose pose) => nativeFrames.TryGetValue(pose.Parts, out var frame)
+            ? frame.FullBody : PinnedSprite(pose) == null ? null : fullSprite;
 
         /// <summary>普通绘制和接触沿同一平面变换；原版并行准备已经结束。</summary>
         /// <param name="pose">真实固定表面。</param><param name="data">本轮原版绘制资料。</param><param name="index">实际人物顺序。</param>
@@ -66,7 +77,7 @@ internal abstract partial class BodySurfaceBinding
             if (!nativeFrames.TryGetValue(pose.Parts, out var frame))
             {
                 if (!PinsWholeBody || !pose.HasDeformation) return false;
-                frame = (sprite, heldSprite);
+                frame = (sprite, heldSprite, fullSprite);
             }
             int body = Array.FindIndex(pose.Parts, part => part.Attachment != "item");
             data.has_normal_render[index] = body >= 0;

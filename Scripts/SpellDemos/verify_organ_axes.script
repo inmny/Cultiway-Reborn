@@ -23,7 +23,14 @@ try
     var plan = AbilityCompiler.Compile(definition, false);
     Check(definition.Body.Keys.All(k => k.PartRotation?.Length == 3 && k.Hand.All(v => v == 0f) && k.Torso.All(v => v == 0f)) &&
         definition.Body.Keys[2].PartRotation.All(v => v != 0f), "共用生成使用真实器官三轴，不生成手路、躯干或人形支撑资料");
-    var actualBinding = Binding(source, plan); Check(actualBinding != null, "现有单尾绑定实际器官与制作根点");
+    source.checkAnimationContainer();
+    object actualBinding = Binding(source, plan);
+    for (int frame = 0; frame < 12 && actualBinding == null; frame++)
+    {
+        await Game.NextFrame();
+        actualBinding = Binding(source, plan);
+    }
+    Check(actualBinding != null, "现有单尾绑定实际器官与制作根点", new { frame = source.calculateMainSprite()?.name });
     var actualFrame = Frame(actualBinding, source);
     var numeric = new AbilityCast(plan, Matrix4x4.identity, actualFrame); numeric.Advance(definition.Body.Keys[2].At, Vector3.right);
     BodyPose peak = numeric.BodyPose.Value;
@@ -87,11 +94,26 @@ try
     MoveCamera.instance.forceZoom(4f);
     await Advance(.58f);
     await Game.NextFrame(); await Game.NextFrame();
-    var pictures = Resources.FindObjectsOfTypeAll<SpriteRenderer>().Where(r => r.name == "Cultiway.BodyOrgan" && r.enabled && r.gameObject.activeInHierarchy).ToArray();
-    Check(pictures.Length == 1, "真实器官只绘制一次，没有另一份替代器官");
-    var poseArgs = new object[] { pictures[0], null };
-    Check((bool)typeof(FormNativeSpriteDeformation).GetMethod("TryGet", F).Invoke(null, poseArgs) &&
-        (bool)Field(poseArgs[1], "Attached"), "原版实际绘制读取器官贴图的两个投影轴");
+    Check(!Resources.FindObjectsOfTypeAll<SpriteRenderer>().Any(r => r.name == "Cultiway.BodyOrgan" &&
+          r.enabled && r.gameObject.activeInHierarchy), "原版尾扫没有另画一张尾巴");
+    var drawings = (IDictionary)typeof(FormNativeSpriteDeformation).GetField("poses", F).GetValue(null);
+    SpriteRenderer body = drawings.Keys.Cast<SpriteRenderer>().Single(picture =>
+        Field(drawings[picture], "Body") is BodyPose active && active.Organ.HasValue);
+    int entry = Enumerable.Range(0, World.world.units.visible_units.count)
+        .Single(i => World.world.units.visible_units.array[i] == source);
+    Sprite nativeImage = World.world.units.render_data.main_sprites[entry];
+    Sprite original = source.asset.need_colored_sprite ? source.calculateColoredSprite(nativeImage) : nativeImage;
+    var compose = typeof(CreatureAppearanceService).GetMethod("ComposeActorFrame", F);
+    object complete = compose.Invoke(null, new object[] { source, original, nativeImage, null, BodyOccupancy.None });
+    string layer = (string)organ.GetType().GetProperty("LayerKey", F).GetValue(organ);
+    var alpha = (byte[])Field(complete, "Alpha");
+    var owners = (int[])Field(complete, "Owners");
+    var layers = (string[][])Field(complete, "Layers");
+    Sprite composed = (Sprite)Field(complete, "Sprite");
+    bool ContainsTail(string key) => key == layer || key?.StartsWith(layer + "/", StringComparison.Ordinal) == true;
+    Check(body.sprite == composed && Enumerable.Range(0, alpha.Length).Any(i => alpha[i] != 0 &&
+          layers[owners[i]].Any(ContainsTail)), "实际整身画布保留了有尾巴的完整角色贴图",
+        new { layer, drawn = body.sprite?.name, expected = composed?.name, layers = layers.SelectMany(x => x).Distinct() });
     // 沿现有录像的相机取样方式记录实绘，不修改本轮数值姿态。
     Camera camera = Camera.main; RenderTexture previous = camera.targetTexture, active = RenderTexture.active;
     float zoom = camera.orthographicSize; Vector3 centre = camera.transform.position;
@@ -102,19 +124,12 @@ try
         camera.transform.position = new Vector3(source.current_position.x, source.current_position.y + peak.Height * .5f, centre.z);
         camera.Render(); RenderTexture.active = texture; pixels.ReadPixels(new Rect(0, 0, 960, 540), 0, 0); pixels.Apply();
         File.WriteAllBytes(Path.Combine(folder, "native-axes.png"), pixels.EncodeToPNG());
-        object displayed = poseArgs[1];
+        object displayed = drawings[body];
         var mesh = (Mesh)Field(displayed, "Mesh");
         var properties = (MaterialPropertyBlock)Field(displayed, "Properties");
-        Check(ConstructedAbilityService.TryGetBodyPose(source.id, out BodyPose pose) && pose.Organ.HasValue,
-            "读取同一轮实际器官位置");
-        BodyOrganPose current = pose.Organ.Value;
-        float density = pictures[0].sprite.pixelsPerUnit;
-        float xError = Vector2.Distance((Vector2)Field(displayed, "AttachedX"),
-            new Vector2(current.X.x, current.X.y + current.X.z) * density);
-        float yError = Vector2.Distance((Vector2)Field(displayed, "AttachedY"),
-            new Vector2(current.Y.x, current.Y.y + current.Y.z) * density);
         Check(mesh.vertexCount == 4 && properties.GetTexture("_MainTex")?.name == "Cultiway.PixelBody" &&
-              xError + yError < .0001f, "器官的二维像素画布跟随实际两轴", new { xError, yError });
+              ConstructedAbilityService.TryGetBodyPose(source.id, out BodyPose pose) && pose.Organ.HasValue,
+            "完整角色贴图实际提交为一张像素画布，器官仍参与动作计算");
     }
     finally
     {
@@ -125,6 +140,6 @@ try
     Check(contacts.Any(c => c.AbilityId == definition.Id && c.TargetId == target.id) && !BodyControlState.IsBusy(source.id), "三轴尾扫发生真实接触，按原动作结束并归还控制");
     File.WriteAllText(Path.Combine(folder, "definition.json"), JsonConvert.SerializeObject(definition, Formatting.Indented));
     File.WriteAllText(Path.Combine(folder, "contacts.json"), JsonConvert.SerializeObject(contacts.Select(c => new { c.AbilityId, c.SourceId, c.TargetId, c.Node, c.Age, c.Result }), Formatting.Indented));
-    return new { passed = true, closed = "器官三轴生成、实际像素空间投影、接触、旧格式转换及归还" };
+    return new { passed = true, closed = "器官三轴生成、完整人物画布、接触、旧格式转换及归还" };
 }
 finally { ConstructedAbilityService.CastEnded -= Ended; ConstructedAbilityService.ContactConfirmed -= Hit; ControllableUnit.clear(false); }

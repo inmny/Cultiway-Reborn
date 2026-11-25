@@ -44,8 +44,8 @@ public sealed class FormNativeRenderSystem : BaseSystem
 
     /// <summary>整帧的共享表面与默认颜色。</summary>
     private readonly FormFrameSurfaces surfaces = new(native: true);
-    /// <summary>原版动作的手、前臂、上臂及持物精灵。</summary>
-    private readonly FormNativeBodySprites bodySprites = new();
+    /// <summary>原版战技借用或发出的实际兵器。</summary>
+    private readonly FormNativeHeldWeapons heldWeapons = new();
     /// <summary>当前是否使用外部空间视角。</summary>
     internal Func<bool> UsesSpatialView { get; set; }
 
@@ -72,23 +72,24 @@ public sealed class FormNativeRenderSystem : BaseSystem
     /// <param name="index">有效部件索引。</param>
     internal PartView ViewAt(int index) => views[index];
 
-    /// <summary>先提交动作精灵，再准备其它形体，由原版相机共同处理深度。</summary>
+    /// <summary>原版分别提交实际兵器和独立特效，由相机共同处理深度。</summary>
     protected override void OnUpdateGroup()
     {
         int index = 0;
         float time = World.world == null ? 0f : (float)World.world.getCurWorldTime();
         frameResource = null;
         surfaces.Begin(time);
-        bodySprites.Begin();
-        bool drawBodySprites = MapBox.isRenderGameplay() && UsesSpatialView?.Invoke() != true;
+        heldWeapons.Begin();
+        bool drawHeldWeapons = MapBox.isRenderGameplay() && UsesSpatialView?.Invoke() != true;
         foreach (FormVisualInstance instance in FormVisualScene.Drawable)
         {
-            if (instance.GroundActorId != 0 || instance.HeldSprite != null)
+            if (instance.HeldSprite != null)
             {
-                if (drawBodySprites && bodySprites.Append(instance))
+                if (drawHeldWeapons && heldWeapons.Append(instance))
                     frameResource ??= instance.Resource;
                 continue;
             }
+            if (instance.GroundActorId != 0 || instance.BodySegment != BodyVisualSegment.None) continue;
 
             frameResource ??= instance.Resource;
             Texture2D terrainTexture = FormTerrainTextures.Get(instance.Terrain);
@@ -140,7 +141,7 @@ public sealed class FormNativeRenderSystem : BaseSystem
                 view.FlatNative = surface.FlatNative;
             }
         }
-        bodySprites.End();
+        heldWeapons.End();
 
         int previousCount = ViewCount;
         ViewCount = index;
@@ -208,7 +209,7 @@ public sealed class FormNativeRenderSystem : BaseSystem
     public void ClearWorldState()
     {
         FormNativeScenePass.Clear(this);
-        bodySprites.Clear();
+        heldWeapons.Clear();
         frameResource = null;
         ViewCount = 0;
         FormVisualScene.Clear();
