@@ -1,0 +1,237 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using Cultiway.Content.Combat.RiceField;
+using Cultiway.Content.Visuals.PixelFx;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string output = "__OUTPUT__";
+const string selected = "__CASE__";
+Directory.CreateDirectory(output);
+var reports = new List<object>();
+var canvases = new Dictionary<Canvas, bool>();
+bool previousHidden = Config.ui_main_hidden;
+var center = new Vector2(76, 77);
+CityArtCast active = null;
+
+WorldTile Tile(float x, float y) => World.world.GetTileSimple(Mathf.FloorToInt(x), Mathf.FloorToInt(y));
+void Place(Actor actor, float x, float y)
+{
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = new Vector2(x, y);
+    actor.setCurrentTile(Tile(x, y));
+    actor.updatePos();
+}
+
+var stayStats = new BaseStats();
+stayStats.addTag("frozen_ai");
+var stay = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.CityArts.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.CityArts.Film").SetStats(stayStats).SetDuration(10000).Build();
+
+void Check(bool valid, string message)
+{
+    if (!valid) throw new InvalidOperationException(message);
+}
+
+Actor Make(float x, string species = "human")
+{
+    var actor = World.world.units.createNewUnit(species, Tile(x, 72), pAdultAge: true);
+    Still(actor);
+    return actor;
+}
+
+void Still(Actor actor)
+{
+    CombatStatusEffects.ApplyStatus(actor, stay, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+}
+
+async System.Threading.Tasks.Task LoadField()
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int i = 0; i < 9; i++) await Game.NextFrame();
+    Config.paused = true;
+    World.world.console.Hide();
+}
+
+void Camera(float time)
+{
+    var camera = World.world.camera;
+    float zoom = Mathf.Lerp(24f, 29f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.8f, 1.8f, time)));
+    camera.transform.position = new Vector3(center.x - 2f, center.y + 5f, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+
+void Write(string path, object data) => File.WriteAllText(path, JsonConvert.SerializeObject(data, Formatting.Indented));
+
+// __CITY_HELPER__
+
+try
+{
+    await LoadField();
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray())
+    {
+        Still(actor);
+        Place(actor, 12, 12);
+    }
+
+    // 复用既有的建城入口，在海岸内侧补两排真实街屋，保留城外植被和海岸线。
+    for (int y = 67; y <= 86; y++)
+    for (int x = 49; x <= 97; x++)
+    {
+        WorldTile tile = Tile(x, y);
+        if (tile.Type.liquid || tile.Type.block)
+            tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+        if (y == 77 || x == 70 || x == 86)
+        {
+            if (tile.building != null) tile.building.removeBuildingFinal();
+            tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
+        }
+    }
+    var city = CreateFilmCity(96, 76, 69, 88);
+    var houses = new List<Building>();
+    foreach (int y in new[] { 70, 83 })
+    foreach (int x in new[] { 53, 59, 65, 75, 81, 91, 96 })
+    {
+        var tile = Tile(x, y);
+        if (tile.building != null) tile.building.removeBuildingFinal();
+        var house = World.world.buildings.addBuilding(x % 2 == 0 ? "house_human_2" : "house_human_0", tile, pCheckForBuild: false);
+        if (house != null)
+        {
+            houses.Add(house);
+        }
+    }
+    Check(houses.Count >= 10, "真实城镇建筑未布置完整");
+
+    Randy.resetSeed(2731);
+    var source = Make(53);
+    Place(source, 51, 75);
+    source.lookTowardsPosition(center);
+    source.updateFlipRotation(.3f);
+    source.GetExtend().SetPowerLevel(6f);
+    var hostiles = new Actor[5];
+    for (int i = 0; i < hostiles.Length; i++)
+    {
+        hostiles[i] = Make(60 + i, Actors.Gui.id);
+        hostiles[i].addTrait("super_health");
+        Still(hostiles[i]);
+        source.addAggro(hostiles[i]);
+    }
+
+    foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        canvases[canvas] = canvas.enabled;
+        canvas.enabled = false;
+    }
+    foreach (LoadingScreen screen in Resources.FindObjectsOfTypeAll<LoadingScreen>())
+        screen.gameObject.SetActive(false);
+    Config.ui_main_hidden = true;
+    Config.setWorldSpeed("x1", false);
+
+    foreach (bool swords in new[] { true, false })
+    {
+        string key = swords ? "sky-blades" : "earth-ridge";
+        if (selected != "all" && selected != key) continue;
+        string title = swords ? "天阙剑雨" : "地脉翻城";
+        string folder = Path.Combine(output, key);
+        Directory.CreateDirectory(folder);
+        string export = null;
+        try
+        {
+            var points = swords
+                ? new[] { new Vector2(51, 77), new Vector2(66, 77), new Vector2(81, 77), new Vector2(96, 77) }
+                : new[] { new Vector2(49, 77), new Vector2(61, 78), new Vector2(80, 76), new Vector2(95, 77) };
+            for (int i = 0; i < hostiles.Length; i++)
+            {
+                var point = i < points.Length ? points[i] : new Vector2(53, 90);
+                Place(hostiles[i], point.x, point.y);
+                hostiles[i].setHealth(Mathf.CeilToInt(hostiles[i].stats["health"]));
+                source.addAggro(hostiles[i]);
+            }
+            int outsideHealth = hostiles[^1].getHealth();
+            for (int frame = 0; frame < 5; frame++)
+            {
+                Camera(0f);
+                await Game.NextFrame();
+            }
+
+            double start = World.world.getCurWorldTime();
+            export = PixelFxExport.Begin(title, 60f, 32, folder,
+                new { key, scene = "原版沿海城区", houses = houses.Count, actor = source.id });
+            active = CityArtCast.StartCast(source, center, swords);
+            Check(active != null, "技能尚未受理");
+            Config.paused = false;
+            float deadline = Time.realtimeSinceStartup + 52f;
+            while (World.world.getCurWorldTime() < start + CityArtCast.Duration + .38 && Time.realtimeSinceStartup < deadline)
+            {
+                Camera((float)(World.world.getCurWorldTime() - start));
+                await Game.NextFrame();
+            }
+
+            Config.paused = true;
+            PixelFxExport.End();
+            await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+            var record = JObject.Parse(File.ReadAllText(Path.Combine(export, "record.json")));
+            double[] frames = record["frameTimes"].Values<double>().ToArray();
+            var hits = active.Facts.Where(f => f.HealthLost > 0).ToArray();
+            var affected = hits.Select(f => f.Target).Distinct().ToArray();
+            var touched = active.Facts.Where(f => f.Target == 0).ToArray();
+            float width = touched.Max(f => f.Point.x) - touched.Min(f => f.Point.x);
+            bool safe = hostiles[^1].getHealth() == outsideHealth;
+            bool coverage = frames.Length >= 50 && frames[0] <= start + .12 &&
+                frames[^1] > start + CityArtCast.Duration && active.Facts.All(f => f.WorldTime <= frames[^1]);
+            bool passed = active.Finished && coverage && safe && affected.Length == 4 && width >= 44f &&
+                houses.All(h => h.isAlive());
+            var report = new { key, passed, export, video = Path.Combine(export, "battle.mp4"), width,
+                hits = affected.Length, damage = hits.Sum(f => f.HealthLost), count = touched.Length, safe,
+                finished = active.Finished, coverage, start, houses = houses.Count, frames = frames.Length,
+                events = active.Facts.Select(f => new { f.Phase, f.Time, f.WorldTime, f.Target,
+                    point = new[] { f.Point.x, f.Point.y }, f.HealthLost }).ToArray() };
+            Write(Path.Combine(folder, "check.json"), report);
+            reports.Add(report);
+            Log.Info($"{key} {passed}，{affected.Length} 名实际受击，跨度 {width:F1}");
+        }
+        catch (Exception error)
+        {
+            var report = new { key, passed = false, export, error = error.ToString() };
+            Write(Path.Combine(folder, "check.json"), report);
+            reports.Add(report);
+            Log.Info(key + " " + error.Message);
+        }
+        finally
+        {
+            Config.paused = true;
+            if (active != null) active.Cancel();
+            active = null;
+            if (PixelFxExport.Recording) PixelFxExport.End();
+        }
+    }
+}
+finally
+{
+    await LoadField();
+    Config.ui_main_hidden = previousHidden;
+    foreach (var entry in canvases)
+        if (entry.Key != null) entry.Key.enabled = entry.Value;
+    Write(Path.Combine(output, "checks.json"), reports);
+}
+
+return new { output, restored = true, recordings = reports.Count };

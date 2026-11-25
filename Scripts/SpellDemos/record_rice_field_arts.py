@@ -122,7 +122,10 @@ def render(output, reference):
 </section>''')
 
     template = (SCRIPTS / "rice_field_review.html").read_text(encoding="utf-8")
-    (output / "index.html").write_text(template.replace("{{CARDS}}", "".join(cards)), encoding="utf-8")
+    city = output.parent / "城域像素斗法" / "index.html"
+    related = '<a href="../城域像素斗法/index.html">城域样板</a>' if city.is_file() else ""
+    page = template.replace("{{CARDS}}", "".join(cards)).replace("{{RELATED}}", related)
+    (output / "index.html").write_text(page, encoding="utf-8")
 
 
 def main():

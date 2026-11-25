@@ -9,20 +9,27 @@ internal sealed class RiceArtCanvas : IDisposable
 {
     internal const int Width = 224, Height = 128;
     private static readonly Dictionary<string, Color32> Colors = new();
-    private readonly Color32[] pixels = new Color32[Width * Height];
+    private readonly Color32[] pixels;
+    private readonly int pixelWidth, pixelHeight;
     private readonly float[] edges = new float[128];
     private readonly Texture2D texture;
     private readonly Sprite sprite;
     private readonly SpriteRenderer renderer;
 
     /// <summary>同一个画层可连续重画，寿命与施放一致。</summary>
-    internal RiceArtCanvas(Transform parent, string name, string layer, int order)
+    internal RiceArtCanvas(Transform parent, string name, string layer, int order,
+        int width = Width, int height = Height, float pixelsPerTile = 8f)
     {
-        texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false)
+        pixelWidth = width;
+        pixelHeight = height;
+        pixels = new Color32[width * height];
+        texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
         {
-            name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp
+            name = name,
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
         };
-        sprite = Sprite.Create(texture, new Rect(0, 0, Width, Height), new Vector2(.5f, .5f), 8f,
+        sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(.5f, .5f), pixelsPerTile,
             0, SpriteMeshType.FullRect);
         var node = new GameObject(name);
         node.transform.SetParent(parent, false);
@@ -32,7 +39,7 @@ internal sealed class RiceArtCanvas : IDisposable
         renderer.sortingOrder = order;
     }
 
-    /// <summary>地图一格对应原稿画布的八个像素。</summary>
+    /// <summary>将画布中心固定在本次实际施放的地图位置。</summary>
     internal void Place(Vector2 center, bool mirror)
     {
         renderer.transform.position = new Vector3(center.x, center.y, 0f);
@@ -61,7 +68,7 @@ internal sealed class RiceArtCanvas : IDisposable
     {
         int left = Mathf.RoundToInt(x), top = Mathf.RoundToInt(y);
         Color32 shade = ColorOf(color, alpha);
-        int bottom = Mathf.Min(Height, top + Mathf.Max(1, Mathf.RoundToInt(height)));
+        int bottom = Mathf.Min(pixelHeight, top + Mathf.Max(1, Mathf.RoundToInt(height)));
         int right = left + Mathf.Max(1, Mathf.RoundToInt(width));
         for (int row = Mathf.Max(0, top); row < bottom; row++) Span(row, left, right, shade);
     }
@@ -77,7 +84,7 @@ internal sealed class RiceArtCanvas : IDisposable
         }
 
         Color32 shade = ColorOf(color, alpha);
-        for (int y = Mathf.Max(0, Mathf.FloorToInt(top)); y < Mathf.Min(Height, Mathf.CeilToInt(bottom)); y++)
+        for (int y = Mathf.Max(0, Mathf.FloorToInt(top)); y < Mathf.Min(pixelHeight, Mathf.CeilToInt(bottom)); y++)
         {
             int count = 0;
             float scan = y + .5f;
@@ -105,7 +112,7 @@ internal sealed class RiceArtCanvas : IDisposable
     internal void Disc(Vector2 at, float rx, float ry, string color, float alpha)
     {
         Color32 shade = ColorOf(color, alpha);
-        for (int y = Mathf.Max(0, Mathf.CeilToInt(at.y - ry)); y < Height && y <= at.y + ry; y++)
+        for (int y = Mathf.Max(0, Mathf.CeilToInt(at.y - ry)); y < pixelHeight && y <= at.y + ry; y++)
         {
             float offset = (y - at.y) / Mathf.Max(1f, ry);
             float half = rx * Mathf.Sqrt(Mathf.Max(0f, 1f - offset * offset));
@@ -117,8 +124,8 @@ internal sealed class RiceArtCanvas : IDisposable
     private void Span(int y, int left, int right, Color32 color)
     {
         if (color.a == 0) return;
-        int row = (Height - 1 - y) * Width;
-        for (int x = Mathf.Max(0, left); x < Mathf.Min(Width, right); x++)
+        int row = (pixelHeight - 1 - y) * pixelWidth;
+        for (int x = Mathf.Max(0, left); x < Mathf.Min(pixelWidth, right); x++)
         {
             ref Color32 back = ref pixels[row + x];
             if (color.a == 255 || back.a == 0)
