@@ -49,8 +49,9 @@ public static partial class FormNativeSpriteDeformation
     /// <param name="shoulderHeight">肩部高度。</param><param name="root">脚下二维落点与高度。</param>
     /// <param name="scale">实际图片比例。</param><param name="body">同轮身体位置。</param>
     /// <param name="accent">由 PixelFX 决定的视觉伸展。</param>
+    /// <param name="flipX">动作明确给出的整身朝向。为空时沿用原图片的翻转设置。</param>
     internal static void SetAction(SpriteRenderer renderer, Vector3 displacement, float shoulderHeight, Vector3 root,
-        float scale, BodyPose? body, Vector2 accent)
+        float scale, BodyPose? body, Vector2 accent, bool? flipX = null)
     {
         Pose pose = Activate(renderer);
         pose.SurfacePose = null;
@@ -61,6 +62,7 @@ public static partial class FormNativeSpriteDeformation
         pose.Scale = scale;
         pose.Body = body;
         pose.Accent = accent;
+        pose.FlipX = flipX;
     }
 
     /// <summary>抓持与离手只使用共同表面的脚下和实际转动来画原人物图片。</summary>
@@ -101,6 +103,7 @@ public static partial class FormNativeSpriteDeformation
         if (!poses.TryGetValue(renderer, out Pose pose)) poses.Add(renderer, pose = new Pose());
         pose.Active = true;
         pose.Attached = false;
+        pose.FlipX = null;
         pose.Invalidate();
         return pose;
     }
@@ -150,6 +153,8 @@ public static partial class FormNativeSpriteDeformation
         internal float Scale;
         /// <summary>PixelFX 取样得到的二维伸展。</summary>
         internal Vector2 Accent;
+        /// <summary>整身动作明确指定的朝向，独立于图片池对象的翻转开关。</summary>
+        internal bool? FlipX;
         /// <summary>按实际挂点的二维坐标绘制一张器官贴图。</summary>
         internal bool Attached;
         /// <summary>器官贴图投影后的横轴和纵轴。</summary>
@@ -206,19 +211,19 @@ public static partial class FormNativeSpriteDeformation
 
             Vector2 min = Vector2.one * float.PositiveInfinity, max = Vector2.one * float.NegativeInfinity;
             for (int y = 0; y <= image.Height; y++)
-            for (int column = 0; column < columns; column++)
-            {
-                float x = column * image.Width / strips;
-                Vector2 point = new((x - pivot.x) * unit, (y - pivot.y) * unit);
-                if (Attached)
-                    point = (AttachedX * (x - pivot.x) + AttachedY * (y - pivot.y)) / sprite.pixelsPerUnit;
-                else if (SurfacePose != null)
-                    point = SurfacePoint(point, axis, fixedDirection, stretch, style, y / (float)image.Height);
-                else point = ActionPoint(point, sprite, renderer.flipX, y, image.Height, unit, style);
-                rows[y * columns + column] = new PixelPoint(point.x, point.y);
-                min = Vector2.Min(min, point);
-                max = Vector2.Max(max, point);
-            }
+                for (int column = 0; column < columns; column++)
+                {
+                    float x = column * image.Width / strips;
+                    Vector2 point = new((x - pivot.x) * unit, (y - pivot.y) * unit);
+                    if (Attached)
+                        point = (AttachedX * (x - pivot.x) + AttachedY * (y - pivot.y)) / sprite.pixelsPerUnit;
+                    else if (SurfacePose != null)
+                        point = SurfacePoint(point, axis, fixedDirection, stretch, style, y / (float)image.Height);
+                    else point = ActionPoint(point, sprite, FlipX ?? renderer.flipX, y, image.Height, unit, style);
+                    rows[y * columns + column] = new PixelPoint(point.x, point.y);
+                    min = Vector2.Min(min, point);
+                    max = Vector2.Max(max, point);
+                }
 
             float density = Sampling / unit;
             var origin = new Vector2(Mathf.Floor(min.x * density) - 1f, Mathf.Floor(min.y * density) - 1f);
@@ -228,20 +233,20 @@ public static partial class FormNativeSpriteDeformation
             var start = new PixelPoint(origin.x, origin.y);
             for (int i = 0; i < (image.Height + 1) * columns; i++) rows[i] = rows[i] * density - start;
             for (int y = 0; y < image.Height; y++)
-            for (int strip = 0; strip < strips; strip++)
-            {
-                int row = y * columns + strip;
-                int first = strip * image.Width / strips, last = (strip + 1) * image.Width / strips;
-                MartialBodyArt.Strip(image, canvas, first, y, last - first,
-                    rows[row], rows[row + 1], rows[row + columns], rows[row + columns + 1]);
-            }
+                for (int strip = 0; strip < strips; strip++)
+                {
+                    int row = y * columns + strip;
+                    int first = strip * image.Width / strips, last = (strip + 1) * image.Width / strips;
+                    MartialBodyArt.Strip(image, canvas, first, y, last - first,
+                        rows[row], rows[row + 1], rows[row + columns], rows[row + columns + 1]);
+                }
 
             for (int y = 0; y < canvas.Height; y++)
-            for (int x = 0; x < canvas.Width; x++)
-            {
-                Rgba32 color = canvas.Get(x, y);
-                pixels[y * canvas.Width + x] = new Color32(color.R, color.G, color.B, color.A);
-            }
+                for (int x = 0; x < canvas.Width; x++)
+                {
+                    Rgba32 color = canvas.Get(x, y);
+                    pixels[y * canvas.Width + x] = new Color32(color.R, color.G, color.B, color.A);
+                }
             texture.SetPixels32(pixels);
             texture.Apply(false);
             // 把原版深度基点留在脚下，画布偏移只进入平面矩形。

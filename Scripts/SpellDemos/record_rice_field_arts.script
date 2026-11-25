@@ -1,11 +1,14 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using Cultiway.Content;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.RiceField;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Visuals.Forms;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -22,6 +25,8 @@ RiceArtCast active = null;
 Actor source = null, target = null;
 string activeFolder = null;
 Vector2 cameraPoint = new Vector2(68.5f, 78.5f);
+const BindingFlags flags = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic;
+var characterPictures = (IDictionary)typeof(FormNativeSpriteDeformation).GetField("poses", flags).GetValue(null);
 
 Vector2 Feet(float x, float y) => new Vector2(55f + (x - 4f) / 8f, 86f - (y - 4f) / 8f);
 WorldTile Cell(Vector2 p) => World.world.GetTileSimple(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
@@ -33,6 +38,29 @@ void Place(Actor actor, Vector2 p)
     actor.current_position = p;
     actor.setCurrentTile(Cell(p));
     actor.updatePos();
+}
+
+void Face(Actor actor, Vector2 point)
+{
+    actor.lookTowardsPosition(point);
+    actor.updateFlipRotation(.3f);
+    actor.updateRotation();
+}
+
+bool NativeFacing(Actor actor, bool right) =>
+    Mathf.Abs(Mathf.DeltaAngle(actor.updateRotation().y, right ? 180f : 0f)) < .5f;
+
+bool? PixelFacing(Actor actor)
+{
+    foreach (DictionaryEntry row in characterPictures)
+    {
+        var renderer = (SpriteRenderer)row.Key;
+        if (((Vector2)renderer.transform.position - (Vector2)actor.cur_transform_position).sqrMagnitude > .12f)
+            continue;
+        return (bool?)row.Value.GetType().GetField("FlipX", flags).GetValue(row.Value);
+    }
+
+    return null;
 }
 
 void Frame()
@@ -136,39 +164,47 @@ try
         (key: "thunder", name: "雷神凿世", source: Feet(47,89), target: Feet(174,86))
     };
     foreach (var row in cases)
-    foreach (bool misses in new[] { false, true })
+    foreach (string suffix in row.key == "palm" ? new[] { "", "-miss", "-left" } : new[] { "", "-miss" })
     {
-        string key = row.key + (misses ? "-miss" : "");
-        if (selection != "all" && selection != key && selection != row.key + "-both") continue;
+        string key = row.key + suffix;
+        if (selection != "all" && selection != key && (selection != row.key + "-both" || suffix == "-left")) continue;
+        bool misses = suffix == "-miss", right = suffix != "-left";
+        Vector2 At(Vector2 point) => right ? point : new Vector2(2 * cameraPoint.x - point.x, point.y);
         activeFolder = Path.Combine(output, key);
         Directory.CreateDirectory(activeFolder);
         try
         {
             Config.paused = true;
-            Vector2 intended = row.target + (misses ? new Vector2(0, 2.3f) : Vector2.zero);
-            Place(source, row.source);
+            Vector2 origin = At(row.source);
+            Vector2 intended = At(row.target) + (misses ? new Vector2(0, 2.3f) : Vector2.zero);
+            Place(source, origin);
             Place(target, intended);
-            source.lookTowardsPosition(intended);
-            target.lookTowardsPosition(row.source);
+            Face(source, intended);
+            Face(target, origin);
             target.setHealth(Mathf.CeilToInt(target.stats["health"]));
             source.addAggro(target);
             target.addAggro(source);
             Frame();
             await Game.NextFrame();
             float health = target.getHealth();
+            bool startFacing = NativeFacing(source, right) && NativeFacing(target, !right);
+            bool? casterPixels = null, receiverPixels = null;
             double begin = World.world.getCurWorldTime();
             string export = PixelFxExport.Begin(row.name + (misses ? " · 范围外" : ""), 60f, 36, activeFolder,
-                new { key, expectedMiss = misses, stage = "原版稻地", layout = "网页相同地块" });
-            active = RiceArtCast.StartCast(row.key, source, true);
+                new { key, right, expectedMiss = misses, stage = "原版稻地", layout = "网页相同地块" });
+            active = RiceArtCast.StartCast(row.key, source, right);
             if (active == null) throw new InvalidOperationException("实机施放未受理");
             Config.paused = false;
             float deadline = Time.realtimeSinceStartup + 42f;
             while (World.world.getCurWorldTime() < begin + 4.6 && Time.realtimeSinceStartup < deadline)
             {
                 Frame();
+                casterPixels ??= PixelFacing(source);
+                receiverPixels ??= PixelFacing(target);
                 await Game.NextFrame();
             }
             Config.paused = true;
+            bool endFacing = NativeFacing(source, right) && NativeFacing(target, !right);
             PixelFxExport.End();
             await Game.WaitUntil(() => !PixelFxExport.Recording, 1800);
             var facts = active.Facts.ToArray();
@@ -178,7 +214,7 @@ try
                 hits.Any() && hits[0].Time - facts.Single(f => f.Phase == "锤面凿地").Time > .19f;
             bool expected = misses
                 ? hits.Length == 0 && Mathf.Abs(target.getHealth() - health) < 1f && Mathf.Abs(moved) < .15f
-                : hits.Length == 1 && hits[0].HealthLost > 0 && target.getHealth() < health && moved > .8f;
+                : hits.Length == 1 && hits[0].HealthLost > 0 && target.getHealth() < health && moved * (right ? 1f : -1f) > .8f;
             bool finished = active.Finished;
             string video = Path.Combine(export, "battle.mp4");
             var recorded = JObject.Parse(File.ReadAllText(Path.Combine(export, "record.json")));
@@ -186,8 +222,11 @@ try
             bool coverage = frameTimes.Length >= 30 && frameTimes[0] <= begin + .1 &&
                 frameTimes[^1] >= begin + 4.25 &&
                 facts.All(f => f.WorldTime >= frameTimes[0] && f.WorldTime <= frameTimes[^1]);
-            bool passed = expected && timing && finished && coverage && File.Exists(video);
+            bool facing = startFacing && endFacing && casterPixels == right &&
+                (misses ? receiverPixels == null : receiverPixels == !right);
+            bool passed = expected && timing && facing && finished && coverage && File.Exists(video);
             var result = new { key, passed, finished, expected, timing, coverage, frames = frameTimes.Length, export, video,
+                facing = new { passed = facing, right, startFacing, endFacing, casterPixels, receiverPixels },
                 before = health, after = target.getHealth(), moved, error = PixelFxExport.LastError,
                 source = source.asset.id, target = target.asset.id,
                 sourceScale = source.actor_scale, targetScale = target.actor_scale, begin,

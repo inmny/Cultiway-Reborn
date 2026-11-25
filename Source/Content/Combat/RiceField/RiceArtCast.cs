@@ -81,6 +81,7 @@ public sealed class RiceArtCast : MonoBehaviour
         front.Place(center, side < 0f);
         source.stopMovement();
         source.lookTowardsPosition(start + new Vector2(direction, 0));
+        source.updateFlipRotation(.3f);
     }
 
     /// <summary>先推进真实动作和伤害，再从同一时刻画当前像素。</summary>
@@ -209,34 +210,34 @@ public sealed class RiceArtCast : MonoBehaviour
                 owned.art == "sword" ? .27f * Brace(owned.time) : -.17f * Collect(owned.time);
             float crouch = owned.art == "palm" ? palm.Crouch : owned.art == "thunder" ? 1.5f * Collect(owned.time) : 0f;
             if (Mathf.Abs(lean) + Mathf.Abs(crouch) < .01f) return false;
-            Pose(renderer, actor, lean * owned.direction, crouch, 0f);
+            Pose(renderer, owned.direction > 0f, lean * owned.direction, crouch, 0f);
             return true;
         }
 
         foreach (RiceArtCast cast in running.Values)
-        foreach (Reaction reaction in cast.reactions)
-        {
-            if (reaction.Target != actor) continue;
-            float age = cast.time - reaction.At;
-            if (age < 0 || age >= .88f) continue;
-            float recovery = 1f - Ease(age, .25f, .88f);
-            float lean = .47f * Ease(age, 0, .12f) * recovery * cast.direction;
-            float lift = Mathf.Max(0, (18 - age * 38) * age) * (reaction.Travel / 2.5f);
-            Pose(renderer, actor, lean, 3f * Out(age / .53f) * recovery, lift / 8f);
-            return true;
-        }
+            foreach (Reaction reaction in cast.reactions)
+            {
+                if (reaction.Target != actor) continue;
+                float age = cast.time - reaction.At;
+                if (age < 0 || age >= .88f) continue;
+                float recovery = 1f - Ease(age, .25f, .88f);
+                float lean = .47f * Ease(age, 0, .12f) * recovery * cast.direction;
+                float lift = Mathf.Max(0, (18 - age * 38) * age) * (reaction.Travel / 2.5f);
+                Pose(renderer, reaction.FacingRight, lean, 3f * Out(age / .53f) * recovery, lift / 8f);
+                return true;
+            }
 
         return false;
     }
 
     /// <summary>复用原版整身图片的显示接入口。</summary>
-    private static void Pose(SpriteRenderer renderer, Actor actor, float lean, float crouch, float lift)
+    private static void Pose(SpriteRenderer renderer, bool facingRight, float lean, float crouch, float lift)
     {
         Vector3 root = renderer.transform.position + Vector3.up * lift;
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean, 0, -crouch / 8f),
-            shoulder, root, scale, null, Vector2.zero);
+            shoulder, root, scale, null, Vector2.zero, flipX: facingRight);
     }
 
     /// <summary>真实落脚点仍须是地图上的可站地面。</summary>
@@ -301,12 +302,15 @@ public sealed class RiceArtCast : MonoBehaviour
     private readonly struct Reaction
     {
         internal readonly Actor Target;
+        /// <summary>受击时人物的实际朝向，退步过程中按这一面绘制。</summary>
+        internal readonly bool FacingRight;
         internal readonly float At, Travel;
         internal readonly Vector2 Foot;
 
         internal Reaction(Actor target, float at, Vector2 foot, float travel)
         {
             Target = target;
+            FacingRight = target.flip;
             At = at;
             Foot = foot;
             Travel = travel;

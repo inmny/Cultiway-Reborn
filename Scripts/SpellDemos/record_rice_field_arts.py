@@ -109,6 +109,8 @@ def render(output, reference):
             video = '<div class="empty">等待实机录像</div>'
         check = f'<a href="{key}/check.json">命中记录</a>' if (case / "check.json").is_file() else ""
         miss = f'<a href="{key}-miss/battle.mp4">范围外录像</a>' if (output / (key + "-miss") / "battle.mp4").is_file() else ""
+        reverse = '<a href="palm-left/battle.mp4">左向掌击</a>' if (
+            key == "palm" and (output / "palm-left/battle.mp4").is_file()) else ""
         cards.append(f'''
 <section id="{key}">
   <header><h2>{title}</h2><p>{detail}</p></header>
@@ -116,7 +118,7 @@ def render(output, reference):
     <figure><figcaption>HTML 原稿</figcaption><canvas data-art="{key}" width="224" height="128" aria-label="{title} HTML 原稿"></canvas></figure>
     <figure><figcaption>原版实录</figcaption>{video}</figure>
   </div>
-  <footer><span>{escape(report_line(output, key))}</span>{check}{miss}</footer>
+  <footer><span>{escape(report_line(output, key))}</span>{check}{miss}{reverse}</footer>
 </section>''')
 
     template = (SCRIPTS / "rice_field_review.html").read_text(encoding="utf-8")
@@ -125,7 +127,7 @@ def render(output, reference):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    choices = ("all", *ARTS, *(key + "-both" for key in ARTS), *(key + "-miss" for key in ARTS))
+    choices = ("all", "palm-left", *ARTS, *(key + "-both" for key in ARTS), *(key + "-miss" for key in ARTS))
     parser.add_argument("--case", choices=choices, default="all")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--reference", type=Path, default=REFERENCE)
