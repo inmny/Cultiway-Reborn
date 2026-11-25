@@ -21,8 +21,6 @@ internal sealed partial class GroundWeaponService : BaseSystem
     private static readonly HashSet<long> retained = new();
     /// <summary>等原版物品和人物全部恢复后，再接回同一件物品。</summary>
     private static Archive pending;
-    /// <summary>外部模型可从实际物品资料重建，不把网格或图片写入存档。</summary>
-    internal static Func<Item, BodySurfacePose> AppearanceProvider;
 
     /// <summary>同一件物品的完整事实，显示只读这里。</summary>
     internal sealed class Entry
@@ -67,7 +65,7 @@ internal sealed partial class GroundWeaponService : BaseSystem
         public int Durability;
         /// <summary>已经接触地面，不靠显示进度猜测落地。</summary>
         public bool Resting;
-        /// <summary>实际外观来源：形体、原版图片、Worldfall原模型或旧版物品重建。</summary>
+        /// <summary>实际外观来源。旧档的 worldfall 值保留为读取标记，加载时会用物品图片重建。</summary>
         public string AppearanceSource;
         /// <summary>主动动作实际借用的稳定形体编号，普通持物为空。</summary>
         public string Form;

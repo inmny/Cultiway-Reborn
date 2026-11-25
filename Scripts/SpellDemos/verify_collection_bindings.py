@@ -6,14 +6,13 @@ from pathlib import Path
 
 from common import PROJECT, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 import verify_output_bindings
 
 
 def main():
     """在同一私有游戏完成集合专项与原单项、操作和正式资料回归。"""
-    private_installation("cultiway", root=view.ROOT / "environment",
-                         worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    private_installation("cultiway", root=view.ROOT / "environment")
     connection = view.baseline.connect(True)
     folder = PROJECT / "artifacts/skill_rebuild/collection-bindings"
     folder.mkdir(parents=True, exist_ok=True)

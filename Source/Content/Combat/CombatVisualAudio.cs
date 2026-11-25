@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
-using Cultiway.Content.Compatibility.Worldfall;
 using FMOD;
 using FMODUnity;
 using UnityEngine;
@@ -39,7 +38,6 @@ internal static class CombatVisualAudio
         if (!MusicBox.sounds_on || disabled || now - lastBellAt < 0.055d) return;
         Vector3 listener = World.world.camera.transform.position;
         Vector3 right = Vector3.right;
-        WorldfallVisualBridge.TryGetListener(ref listener, ref right);
         Vector3 offset = position - listener;
         offset.z = 0f;
         float distance = offset.magnitude;

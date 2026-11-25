@@ -72,7 +72,6 @@ private string output;
 private string currentCase;
 
 /// <summary>当前构造是否握持真实铁剑。</summary>
-private bool heldSwordDemo;
 
 /// <summary>是否正在录制。</summary>
 private bool busy;
@@ -177,9 +176,6 @@ private float barrierBefore, barrierLowest;
 
 /// <summary>本段已经受理的构造屏障，只从真实交锋读取其容量损耗。</summary>
 private readonly HashSet<long> observedBarriers = new();
-private Type externalView;
-private object externalViewInstance;
-private bool? previousTerrainMouseLookOff;
 
 /// <summary>本招法宝或战技的正式能力句柄。</summary>
 private ActiveAbilityHandle ability;
@@ -861,11 +857,7 @@ private void WriteMigrationInventory(List<object> demoRows)
             game = Application.version, unity = Application.unityVersion,
             system = SystemInfo.operatingSystem, cpu = SystemInfo.processorType,
             graphics = SystemInfo.graphicsDeviceName,
-            memoryMb = SystemInfo.systemMemorySize, processors = SystemInfo.processorCount,
-            worldfall = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(item => item.GetType("FirstPerson.WorldBoxMod", false) != null)?.GetName()
-                .Version
-                ?.ToString()
+            memoryMb = SystemInfo.systemMemorySize, processors = SystemInfo.processorCount
         },
         entries, references,
         sourceEntrances = providers
@@ -937,6 +929,8 @@ private IEnumerator Guarded(IEnumerator steps)
         bool more;
         try
         {
+            if (((string)request["view"] ?? "native") != "native")
+                throw new InvalidOperationException("演示只接受原版地图视角");
             more = steps.MoveNext();
         }
         catch (Exception error)
@@ -960,9 +954,6 @@ private IEnumerator Guarded(IEnumerator steps)
     {
         Config.paused = true;
         CleanExecutions();
-        ReleaseBodyCloseCamera();
-        heldSwordDemo = false;
-        RestoreTerrainFirstPersonLook();
         ControllableUnit.clear(false);
         // 每批结束、失败或取消都回到现成夹具。
         var restoring = LoadFixture();
@@ -1034,12 +1025,6 @@ private IEnumerator ProbeFormResources()
     }
 
     Camera();
-    if (externalView != null)
-    {
-        var entering = EnterView();
-        while (entering.MoveNext()) yield return entering.Current;
-    }
-
     currentCase = (string)item["id"];
     string folder = Path.Combine(output, (string)item["key"]);
     Directory.CreateDirectory(Path.Combine(folder, "frames"));
@@ -1048,6 +1033,7 @@ private IEnumerator ProbeFormResources()
     var resources = new[] { sword, branch, sword, branch };
     var surfaces = new[] { null, null, "water", "ice" };
     var times = new List<double>();
+    int submitted = 0;
     double start = World.world.getCurWorldTime(), duration = (double)request["duration"], next = 0;
     Config.paused = false;
     while (World.world.getCurWorldTime() - start < duration)
@@ -1076,6 +1062,7 @@ private IEnumerator ProbeFormResources()
         }
 
         var retained = (FormVisualInstance[])paint.Invoke(null, new object[] { World.world.getCurWorldTime(), null, instances });
+        submitted = Math.Max(submitted, PixelFxPresentation.PublishedCount);
         if (retained.Length != 0) throw new InvalidOperationException("能力形体仍在使用旧显示");
         Camera();
         if (elapsed >= next)
@@ -1092,16 +1079,12 @@ private IEnumerator ProbeFormResources()
     }
 
     Config.paused = true;
-    Type bridge =
-        typeof(Cultiway.ModClass).Assembly.GetType(
-            "Cultiway.Content.Compatibility.Worldfall.WorldfallVisualBridge", true);
-    int submitted = (int)bridge.GetProperty("LastMeshCount", Flags).GetValue(null);
     WriteResult(Path.Combine(folder, "result.json"), new
     {
-        passed = times.Count > 0 && errors.Count == 0 && (externalView == null || submitted > 0),
+        passed = times.Count > 0 && errors.Count == 0 && submitted > 0,
         scene = "resources", validation = "仅验证资源读取及绘制提交，实际作用和美术需分别验收", item,
         frames = times.Count, times, duration, view = (string)request["view"],
-        lighting = (string)request["lighting"] ?? "day", lightingState = LightingState(), submitted,
+        submitted,
         resources = new[] { sword, branch }.Select(form => new
         {
             id = form.Description.Id,
@@ -1190,7 +1173,6 @@ private IEnumerator RecordConstruction(JObject item)
     double settledAt = World.world.getCurWorldTime() + 1d;
     while (World.world.getCurWorldTime() < settledAt) yield return null;
     Config.paused = true;
-    heldSwordDemo = definition.Body?.WeaponForm == "sword";
     ConstructedAbilityService.Register(definition);
     var owner = caster.GetExtend();
     ConstructedAbilityService.Learn(owner, definition.Id);
@@ -1231,19 +1213,12 @@ private IEnumerator RecordConstruction(JObject item)
     ActiveAbilityService.Collect(owner, handles);
     var handle = handles.Single(value =>
         value.ProviderId == "content.constructed" && value.EntryId == definition.Id);
-    if (externalView != null)
-    {
-        var entering = EnterView();
-        while (entering.MoveNext()) yield return entering.Current;
-        Place(caster, definition.Body == null ? 60 : 66, 72);
-    }
-
     if (definition.Body != null)
     {
         foreach (Entity status in owner.GetStatuses().ToArray())
             if (status.GetComponent<StatusComponent>().Type.id == "Cultiway.SpellDemo.Hold")
                 owner.RemoveSharedStatus(status);
-        if ((organScene || jointScene) && externalView == null)
+        if (organScene || jointScene)
         {
             // 场地重载可能撤掉原附体状态。用原版附体阻止脚步干扰独立器官的原地出手。
             ControllableUnit.setControllableCreatureAndSelected(caster);
@@ -1349,23 +1324,6 @@ private IEnumerator RecordConstruction(JObject item)
     }
 
     Vector2 targetStart = target.current_position;
-    bool terrainFirstPerson = (string)request["view"] == "firstperson" &&
-        ((float?)request["terrainSlope"] ?? 0f) != 0f;
-    if (terrainFirstPerson)
-    {
-        if (!ControllableUnit.isControllingUnit(caster))
-            throw new InvalidOperationException("坡面录像未实际附身到施法者");
-        // 从实际施法位置朝向已经对位的目标。录制期间不接收桌面的鼠标转向。
-        Vector2 direction = (Vector2)aim - casterStart;
-        AimFirstPerson(Mathf.Atan2(direction.y, direction.x), -8f);
-        var mouseLookOff = externalView.GetField("MouseLookOff", Flags);
-        if (mouseLookOff != null)
-        {
-            previousTerrainMouseLookOff = (bool)mouseLookOff.GetValue(externalViewInstance);
-            mouseLookOff.SetValue(externalViewInstance, true);
-        }
-    }
-
     AbilityDefinition opponent = request["opponentConstruction"]?.ToObject<AbilityDefinition>();
     bool opponentUsed = false;
     float opponentPaid = 0f;
@@ -1739,7 +1697,6 @@ private IEnumerator RecordConstruction(JObject item)
         casterWalk = walk, walked = Vector2.Distance(casterStart, caster.current_position),
         times, frames = times.Count, duration, view = (string)request["view"], viewState,
         finalViewState = ConfirmViewState(),
-        lighting = (string)request["lighting"] ?? "day", lightingState = LightingState(),
         scriptCasts = scriptCasts.Length, actualContacts, recoveredResource, recoveryLog, transferredMaterials,
         decorationCapture = new { hidden = hideDecorations, peakHiddenDecorations },
         body = definition.Body == null ? null : new { poseFrames = bodyPoseFrames, footTravel, released = bodyReleased },
@@ -1910,9 +1867,6 @@ private IEnumerator Run()
             }
         }
 
-        ReleaseBodyCloseCamera();
-        heldSwordDemo = false;
-        RestoreTerrainFirstPersonLook();
         legacyScene = item["construction"] is not JObject;
         var recorded = JObject.Parse(File.ReadAllText(result));
         if ((bool?)recorded["passed"] != true && (bool?)recorded["skipped"] != true)
@@ -1989,13 +1943,6 @@ private IEnumerator RecordCase(JObject item, string folder, bool legacyScene)
         Config.paused = false;
         for (int frame = 0; frame < 4; frame++) yield return null;
         Config.paused = true;
-    }
-
-    if (externalView != null && (WantsBodyCloseView() ||
-        !(bool)externalView.GetProperty("GodShown", Flags).GetValue(externalViewInstance)))
-    {
-        var enter = EnterView();
-        while (enter.MoveNext()) yield return enter.Current;
     }
 
     var record = (string)request["scene"] == "battle" ? RecordBattle(item, folder) : Record(item, folder);
@@ -2095,17 +2042,6 @@ private IEnumerator LoadFixture()
     Config.paused = true;
     Time.timeScale = 1;
     ControllableUnit.clear(false);
-    // 已载入 Worldfall 时先恢复普通视角，避免录像标签与实际镜头不符。
-    var external = AppDomain.CurrentDomain.GetAssemblies()
-        .Select(assembly => assembly.GetType("FirstPerson.WorldBoxMod", false))
-        .FirstOrDefault(type => type != null);
-    if (external != null)
-    {
-        object view = external.GetProperty("Instance", Flags).GetValue(null);
-        external.GetMethod("SetGodView", Flags).Invoke(view, new object[] { false });
-        external.GetMethod("ViewForTest", Flags).Invoke(view, new object[] { false });
-    }
-
     World.world.save_manager.loadWorld(fixture);
     yield return null;
     while (SmoothLoader.isLoading()) yield return null;
@@ -2122,10 +2058,6 @@ private IEnumerator LoadScene(string species = "human")
     isolated.Clear();
     bool battle = (string)request["scene"] == "battle";
     if (battle && (int?)request["battleSeed"] is int seed) Randy.resetSeed(seed);
-    var external = AppDomain.CurrentDomain.GetAssemblies()
-        .Select(assembly => assembly.GetType("FirstPerson.WorldBoxMod", false))
-        .FirstOrDefault(type => type != null);
-
     float slope = (float?)request["terrainSlope"] ?? 0f;
     if (slope != 0f)
         for (int y = 60; y <= 84; y++)
@@ -2155,24 +2087,6 @@ private IEnumerator LoadScene(string species = "human")
     foreach (var actor in new[] { caster, friend }.Concat(enemies)) actor.addTrait("super_health");
     // 控制施法者避免自主追加其他法术；不修改全局战斗设置。
     if (!battle) ControllableUnit.setControllableCreatureAndSelected(caster);
-    if (external != null)
-    {
-        object view = external.GetProperty("Instance", Flags).GetValue(null);
-        external.GetMethod("SetGodView", Flags).Invoke(view, new object[] { false });
-        external.GetMethod("ViewForTest", Flags).Invoke(view, new object[] { false });
-        bool ready = false;
-        for (int frame = 0; frame < 300; frame++)
-        {
-            ready = !(bool)external.GetProperty("IsFirstPerson", Flags).GetValue(view) &&
-                    !(bool)external.GetProperty("GodShown", Flags).GetValue(view) &&
-                    (bool)external.GetProperty("DiveDone", Flags).GetValue(view);
-            if (ready) break;
-            yield return null;
-        }
-
-        if (!ready) throw new InvalidOperationException("Worldfall 尚未恢复普通观察视角");
-    }
-
     Config.ui_main_hidden = true;
     foreach (var canvas in Resources.FindObjectsOfTypeAll<Canvas>())
     {
@@ -2182,170 +2096,7 @@ private IEnumerator LoadScene(string species = "human")
 
     PossessionUI.instance.gameObject.SetActive(false);
     Config.setWorldSpeed("x" + ((int?)request["speed"] ?? 1), false);
-    if ((string)request["view"] is "worldfall" or "firstperson")
-    {
-        if (external == null) throw new InvalidOperationException("Worldfall 未加载，不能录为三维演示");
-        externalView = external;
-        externalViewInstance = external.GetProperty("Instance", Flags).GetValue(null);
-    }
-
     yield return null;
-}
-
-/// <summary>记录实际外部昼夜设置及最后绘制的光色，避免只靠录像标签判断受光。</summary>
-private object LightingState()
-{
-    if (externalView == null) return new { mode = -1 };
-    object settings = externalView.GetField("Settings", Flags).GetValue(externalViewInstance);
-    Vector4 direct = Shader.GetGlobalVector("_FP_LightCol"), ambient = Shader.GetGlobalVector("_FP_AmbCol");
-    return new
-    {
-        mode = (int)settings.GetType().GetField("TimeMode", Flags).GetValue(settings),
-        direct = new[] { direct.x, direct.y, direct.z }, ambient = new[] { ambient.x, ambient.y, ambient.z }
-    };
-}
-
-/// <summary>场地准备完成后再进入三维，避免外部模组提前缓存旧地形。</summary>
-private IEnumerator EnterView()
-{
-    // 原版在运行帧处理建筑移除队列；先结清，再让三维端重建地形及对象缓存。
-    Config.paused = false;
-    for (int frame = 0; frame < 3; frame++) yield return null;
-    Config.paused = true;
-    object lighting = externalView.GetField("Settings", Flags).GetValue(externalViewInstance);
-    lighting.GetType().GetField("TimeMode", Flags)
-        .SetValue(lighting, (string)request["lighting"] == "night" ? 3 : 1);
-    object sampler = externalView.GetField("_sampler", Flags).GetValue(externalViewInstance);
-    sampler.GetType().GetMethod("Invalidate", Flags).Invoke(sampler, null);
-    sampler.GetType().GetMethod("EnsureWorld", Flags).Invoke(sampler, null);
-    object scene = externalView.GetProperty("SceneForTest", Flags).GetValue(externalViewInstance);
-    scene.GetType().GetMethod("Reset", Flags).Invoke(scene, null);
-    if ((string)request["view"] == "firstperson")
-    {
-        externalView.GetMethod("SetGodView", Flags).Invoke(externalViewInstance, new object[] { false });
-        externalView.GetMethod("ViewForTest", Flags).Invoke(externalViewInstance, new object[] { true });
-        ControllableUnit.setControllableCreatureAndSelected(caster);
-        bool entered = false;
-        for (int frame = 0; frame < 300; frame++)
-        {
-            entered = (bool)externalView.GetProperty("IsFirstPerson", Flags).GetValue(externalViewInstance) &&
-                      (bool)externalView.GetProperty("DiveDone", Flags).GetValue(externalViewInstance);
-            if (entered) break;
-            yield return null;
-        }
-
-        if (!entered) throw new InvalidOperationException("实际附身第一人称镜头未就绪");
-        float yaw = 0f, pitch = 0f;
-        if (currentCase == "Cultiway.PalmStrike")
-        {
-            // 正对近身目标只看见胸口，向出掌侧稍转并低头，保留掌面和目标边缘。
-            yaw = -.34f;
-            pitch = -43f;
-        }
-        else if (heldSwordDemo)
-        {
-            // 低头偏向持剑手，让柄和刃同时入画。
-            Vector2 direction = enemies[0].current_position - caster.current_position;
-            yaw = Mathf.Atan2(direction.y, direction.x) - .22f;
-            pitch = -40f;
-        }
-        else if (currentCase is "Cultiway.FlyingSword" or "Cultiway.GroundSpike")
-        {
-            Vector2 direction = enemies[0].current_position - caster.current_position;
-            yaw = Mathf.Atan2(direction.y, direction.x);
-            pitch = -4f;
-        }
-        AimFirstPerson(yaw, pitch);
-        for (int frame = 0; frame < 4; frame++) yield return null;
-        yield break;
-    }
-
-    externalView.GetMethod("SetGodView", Flags).Invoke(externalViewInstance, new object[] { true });
-    externalView.GetMethod("ViewForTest", Flags).Invoke(externalViewInstance, new object[] { false });
-    ControllableUnit.clear(false);
-    bool ready = false;
-    for (int frame = 0; frame < 300; frame++)
-    {
-        ready = (bool)externalView.GetProperty("GodShown", Flags).GetValue(externalViewInstance) &&
-                (float)externalView.GetProperty("GodAlpha", Flags).GetValue(externalViewInstance) >= .99f;
-        if (ready) break;
-        yield return null;
-    }
-
-    if (!ready) throw new InvalidOperationException("三维镜头未就绪");
-    if (request["construction"] is JObject && request["construction"]["Body"] is not JObject)
-    {
-        // 使用外部模组自身的倾斜观察，避免俯视时看不出浪唇、腹部等真实厚度。
-        externalView.GetField("_godTip", Flags).SetValue(externalViewInstance, .55f);
-        externalView.GetField("_godTipRate", Flags).SetValue(externalViewInstance, 0f);
-    }
-
-    if (WantsBodyCloseView())
-    {
-        // 沿用已经验证的相机锁人路径，不等待普通地图相机追上三维相机。
-        void Set(string field, object value) => externalView.GetField(field, Flags).SetValue(externalViewInstance, value);
-        Set("_godLock", caster);
-        Set("_godFollow", caster.current_position);
-        Set("_godFollowVel", Vector2.zero);
-        Set("_godClose", (float)request["zoom"]);
-        Set("_godCloseTarget", (float)request["zoom"]);
-        Set("_godPull", 1f);
-        Set("_godTurn", -.25f);
-        Set("_godTurnRate", 0f);
-        Set("_godTip", .2f);
-        Set("_godTipRate", 0f);
-        object cache = sampler.GetType().GetField("Cache", Flags).GetValue(sampler);
-        var sample = cache.GetType().GetMethod("SampleHeight", new[] { typeof(float), typeof(float) });
-        Vector2 point = caster.current_position;
-        float z = (float)sample.Invoke(cache, new object[] { point.x, point.y });
-        Vector4 focus = new Vector4(point.x, point.y, z + .4f, 1f);
-        Vector2 screen = Vector2.zero;
-        float span = 0f;
-        for (int frame = 0; frame < 180; frame++)
-        {
-            // 实际投影中能看到施法者，并且一格明显占画面宽度，才是确实拉近。
-            Matrix4x4 projection = Shader.GetGlobalMatrix("_FP_VP");
-            Vector4 centre = projection * focus;
-            Vector4 step = projection * (focus + new Vector4(1f, 0f, 0f, 0f));
-            if (centre.w > 0f && step.w > 0f)
-            {
-                screen = new Vector2(centre.x, centre.y) / centre.w;
-                span = Vector2.Distance(screen, new Vector2(step.x, step.y) / step.w);
-                if (frame >= 8 && Mathf.Abs(screen.x) < .8f && Mathf.Abs(screen.y) < .8f && span > .16f)
-                    yield break;
-            }
-            yield return null;
-        }
-        throw new InvalidOperationException($"三维近身镜头没有实际绘制到施法者：画面位置{screen}，一格跨度{span:F2}");
-    }
-
-    if ((float?)request["zoom"] < 10f && request["construction"]?["Body"] is JObject)
-    {
-        // 使用Worldfall本身的贴近人物观察，避免把原版近景冒充三维近景。
-        Place(caster, 66, 72);
-        typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.Performance.PresentationInterpolator", true)
-            .GetMethod("Reset", Flags).Invoke(null, null);
-        scene.GetType().GetMethod("Reset", Flags).Invoke(scene, null);
-        Vector3 mapCamera = World.world.camera.transform.position;
-        World.world.camera.transform.position =
-            new Vector3(caster.current_position.x, caster.current_position.y, mapCamera.z);
-        externalView.GetMethod("GodFollowAfterDive", Flags)
-            .Invoke(externalViewInstance, new object[] { caster });
-        externalView.GetField("_godClose", Flags).SetValue(externalViewInstance, (float)request["zoom"]);
-        externalView.GetField("_godCloseTarget", Flags).SetValue(externalViewInstance, (float)request["zoom"]);
-        externalView.GetField("_godPull", Flags).SetValue(externalViewInstance, 1f);
-        bool centred = false;
-        for (int frame = 0; frame < 180; frame++)
-        {
-            Vector2 follow = (Vector2)externalView.GetField("_godFollow", Flags).GetValue(externalViewInstance);
-            centred = Vector2.Distance(follow, caster.current_position) < .02f &&
-                      Vector2.Distance(World.world.camera.transform.position, caster.current_position) < .03f;
-            if (centred && frame >= 20) break;
-            yield return null;
-        }
-
-        if (!centred) throw new InvalidOperationException("三维近景尚未对准实际施法者");
-    }
 }
 
 /// <summary>清理上一招，并建立对本招有效的敌军、友军或地形条件。</summary>
@@ -2738,7 +2489,7 @@ private IEnumerator Record(JObject item, string folder)
     {
         if (id == "Cultiway.PalmStrike")
         {
-            // 换镜中的避让可能改动实际坐标，等镜头稳定后在正式调用的同一帧放回原位。
+            // 在实际调用的同一帧恢复人物对位，避免准备时的原版避让改变距离。
             PositionPalmTarget();
             var handles = new List<ActiveAbilityHandle>();
             ActiveAbilityService.Collect(owner, handles);
@@ -2752,15 +2503,9 @@ private IEnumerator Record(JObject item, string folder)
         if (descriptor.TargetMode == ActiveAbilityTargetMode.Self) target = caster;
         if (id == "Cultiway.PalmStrike")
         {
-            var external = AppDomain.CurrentDomain.GetAssemblies()
-                .Select(assembly => assembly.GetType("FirstPerson.WorldBoxMod", false)).FirstOrDefault(type => type != null);
-            object view = external?.GetProperty("Instance", Flags).GetValue(null);
             var entry = new
             {
                 source = caster.asset.id, opponent = target.a.asset.id, sourceId = caster.id, targetId = target.a.id,
-                worldfallLoaded = view != null,
-                firstPerson = (bool?)external?.GetProperty("IsFirstPerson", Flags).GetValue(view) ?? false,
-                godView = (bool?)external?.GetProperty("GodShown", Flags).GetValue(view) ?? false,
                 distance = Vector2.Distance(caster.current_position, target.current_position),
                 range = ActiveAbilityService.ResolveRange(owner, ability, target),
                 casterHeight = caster.position_height, targetHeight = target.a.position_height,
@@ -2901,8 +2646,7 @@ private IEnumerator Record(JObject item, string folder)
             lost = palmDamage.Sum(hit => (int?)hit["lost"] ?? 0), released = palmReleased,
             end = palmEnd?.WorldTime, age = palmEnd?.Age } : null,
         view = (string)request["view"], viewState, finalViewState = ConfirmViewState(),
-        lighting = (string)request["lighting"] ?? "day",
-        lightingState = LightingState(), scene = (string)request["scene"], executionLog, contactsLog,
+        scene = (string)request["scene"], executionLog, contactsLog,
         worldContactsLog, queuedDamageLog, committedPayments,
         clashesLog, footprints = footprints.Values.ToArray(), yellowObjects,
         assembly = typeof(Cultiway.ModClass).Assembly.ManifestModule.ModuleVersionId.ToString(),
@@ -2921,14 +2665,6 @@ private IEnumerator Record(JObject item, string folder)
 private object ReadMotionFrame(string id, double time)
 {
     float[] Point(Vector3 value) => new[] { value.x, value.y, value.z };
-    bool inspectPalmView = id == "Cultiway.PalmStrike" && (string)request["view"] == "firstperson";
-    Matrix4x4 viewProjection = inspectPalmView ? Shader.GetGlobalMatrix("_FP_VP") : default;
-    object Project(Vector3 value)
-    {
-        Vector4 clip = viewProjection * new Vector4(value.x, value.y, value.z, 1f);
-        return new { x = clip.w > 0f ? clip.x / clip.w : 0f, y = clip.w > 0f ? clip.y / clip.w : 0f,
-            depth = clip.w };
-    }
     var live = (IEnumerable)typeof(ConstructedAbilityService).GetField("casts", Flags).GetValue(null);
     var views = new List<FormVisualInstance>();
     var samples = new List<object>();
@@ -2946,8 +2682,7 @@ private object ReadMotionFrame(string id, double time)
             cast = (long)type.GetField("Id", Flags).GetValue(running), cast.Age,
             velocity = views.Count == 0 ? null : Point(cast.Velocity(0)),
             body = pose.HasValue ? new { pose.Value.ActionAge, hip = Point(pose.Value.CenterOfMass),
-                palm = Point(pose.Value.Hand), elbow = Point(pose.Value.Elbow), turn = pose.Value.Turn,
-                palmView = inspectPalmView ? Project(pose.Value.Hand) : null } : null,
+                palm = Point(pose.Value.Hand), elbow = Point(pose.Value.Elbow), turn = pose.Value.Turn } : null,
             forms = views.Select(form =>
             {
                 float[] forward = form.Resource.Description.Forward;
@@ -3459,8 +3194,7 @@ private IEnumerator RecordBattle(JObject item, string folder)
         duration = World.world.getCurWorldTime() - start, spawned = casts.Length, distinct, together,
         rivalCasts = rivalCasts.Length, artifactUsed, artifactDetails,
         view = (string)request["view"], viewState, finalViewState = ConfirmViewState(),
-        lighting = (string)request["lighting"] ?? "day",
-        lightingState = LightingState(), scene = "battle", executionLog, committedPayments, contactsLog,
+        scene = "battle", executionLog, committedPayments, contactsLog,
         queuedDamageLog,
         deliveredSignals = signals.Where(value => leftIds.Contains(value.CastId) || rightIds.Contains(value.CastId))
             .Select(SignalFact).ToArray(),
@@ -3529,67 +3263,21 @@ private void TeachBattleSide(ActorExtend participant, JArray choices)
     participant.Base.setStamina(participant.Base.getMaxStamina());
 }
 
-/// <summary>通过外部模组自身的第一人称镜头设定朝向。</summary>
-private void AimFirstPerson(float yaw, float pitch)
-{
-    externalView.GetMethod("SetYaw", Flags).Invoke(externalViewInstance, new object[] { yaw });
-    externalView.GetMethod("SetPitchDegrees", Flags).Invoke(externalViewInstance, new object[] { pitch });
-}
-
-/// <summary>恢复坡面录像开始前的鼠标转向状态。</summary>
-private void RestoreTerrainFirstPersonLook()
-{
-    if (!previousTerrainMouseLookOff.HasValue) return;
-    externalView.GetField("MouseLookOff", Flags).SetValue(externalViewInstance, previousTerrainMouseLookOff.Value);
-    previousTerrainMouseLookOff = null;
-}
-
-/// <summary>原地掌击和持剑在三维使用外部模组的贴近人物相机。</summary>
-private bool WantsBodyCloseView() => (string)request["view"] == "worldfall" &&
-    (currentCase == "Cultiway.PalmStrike" || heldSwordDemo) && (float?)request["zoom"] < 10f;
-
-/// <summary>当前段结束或中止时解除脚本设置的锁人，不干预用户自己的观察目标。</summary>
-private void ReleaseBodyCloseCamera()
-{
-    if (externalView == null || !WantsBodyCloseView()) return;
-    var locked = externalView.GetField("_godLock", Flags);
-    if (caster == null || !ReferenceEquals(locked.GetValue(externalViewInstance), caster)) return;
-    locked.SetValue(externalViewInstance, null);
-    externalView.GetField("_godPull", Flags).SetValue(externalViewInstance, 0f);
-}
-
 /// <summary>按实机镜头和附身状态验收视角，并记录真实地图镜头位置和缩放。</summary>
 private object ConfirmViewState()
 {
-    Type viewType = externalView ?? AppDomain.CurrentDomain.GetAssemblies()
-        .Select(assembly => assembly.GetType("FirstPerson.WorldBoxMod", false)).FirstOrDefault(type => type != null);
-    object observer = externalViewInstance ?? viewType?.GetProperty("Instance", Flags).GetValue(null);
-    bool firstPerson = (bool?)viewType?.GetProperty("IsFirstPerson", Flags).GetValue(observer) ?? false;
-    bool attached = ControllableUnit.isControllingUnit(caster);
-    bool godView = (bool?)viewType?.GetProperty("GodShown", Flags).GetValue(observer) ?? false;
-    float godAlpha = (float?)viewType?.GetProperty("GodAlpha", Flags).GetValue(observer) ?? 0f;
-    string view = (string)request["view"];
-    bool ready = view switch
-    {
-        "firstperson" => firstPerson && attached,
-        "worldfall" => godView && godAlpha >= .99f && !firstPerson,
-        _ => !godView && !firstPerson
-    };
-    if (!ready) throw new InvalidOperationException("实际镜头与所选视角不一致：" + view);
     var camera = World.world.camera;
     Vector3 position = camera.transform.position;
-    return new { firstPerson, attached, godView, godAlpha,
+    if (!camera.orthographic)
+        throw new InvalidOperationException("录像需要原版地图的正交镜头");
+    return new { attached = ControllableUnit.isControllingUnit(caster),
         mapPosition = new[] { position.x, position.y, position.z }, mapZoom = camera.orthographicSize };
 }
 
 /// <summary>固定普通观察视角，所有法术使用同一尺度便于比较。</summary>
 private void Camera()
 {
-    if (externalView != null && (string)request["view"] == "firstperson" &&
-        (bool)externalView.GetProperty("IsFirstPerson", Flags).GetValue(externalViewInstance)) return;
     bool body = request["construction"]?["Body"] is JObject;
-    if (externalView != null && (WantsBodyCloseView() || body && (float?)request["zoom"] < 10f) &&
-        (bool)externalView.GetProperty("GodShown", Flags).GetValue(externalViewInstance)) return;
     bool placement = request["construction"] is JObject && request["targetOffset"] is JArray;
     float zoom = (float?)request["zoom"] ?? 22;
     if (currentCase == "Cultiway.PalmStrike")

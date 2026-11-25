@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 from common import PROJECT, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 
 ROOT = PROJECT / "artifacts/skill_rebuild/multiresource"
 
@@ -38,7 +38,7 @@ def main():
         legacy.mkdir()
         with zipfile.ZipFile(PROJECT / "Scripts/WorldSaveTests/Fixtures/resource-channels-v1-materials-v4.zip") as archive:
             archive.extractall(legacy)
-    private_installation("cultiway", root=view.ROOT / "environment", worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    private_installation("cultiway", root=view.ROOT / "environment")
     connection = view.baseline.connect(True)
     version, _ = version_stamp()
     write_json(ROOT / (args.phase + "-metadata.json"), dict(version=version, connection=connection))

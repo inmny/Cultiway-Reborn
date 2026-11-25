@@ -5,13 +5,12 @@ from pathlib import Path
 
 from common import PROJECT, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 
 
 def main():
     """复用独立游戏，核对真实发布资料，再回归原有网格与动作。"""
-    private_installation("cultiway", root=view.ROOT / "environment",
-                         worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    private_installation("cultiway", root=view.ROOT / "environment")
     connected = view.baseline.connect(True)
     folder = PROJECT / "artifacts/skill_rebuild/form-structure"
     folder.mkdir(parents=True, exist_ok=True)

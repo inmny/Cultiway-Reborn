@@ -7,14 +7,13 @@ from pathlib import Path
 
 from common import PROJECT, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 import verify_world_material_inputs
 
 
 def main():
     """先验证实际转换和历史档，再重启恢复本次第五版世界。"""
-    private_installation("cultiway", root=view.ROOT / "environment",
-                         worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    private_installation("cultiway", root=view.ROOT / "environment")
     folder = PROJECT / "artifacts/skill_rebuild/world-material-identity"
     folder.mkdir(parents=True, exist_ok=True)
     connection = view.baseline.connect(True)
@@ -33,7 +32,7 @@ def main():
     if not result["passed"]:
         raise RuntimeError("材料身份检查未通过：" + str(folder / "checks.json"))
     verify_world_material_inputs.main()
-    subprocess.run(["python3", str(Path(__file__).with_name("verify_view_switch.py")), "--quit"], check=True)
+    subprocess.run(["python3", str(Path(__file__).with_name("native_verification.py")), "--quit"], check=True)
     restarted = view.baseline.connect(True)
     write_json(folder / "restart-metadata.json", dict(version=version, connection=restarted))
     result = view.baseline.call("run", str(Path(__file__).with_name(Path(__file__).stem + "_restart.script")), "120000")

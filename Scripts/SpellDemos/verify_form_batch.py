@@ -8,7 +8,7 @@ from pathlib import Path
 
 from common import PROJECT, caption_font, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 
 
 def main():
@@ -17,8 +17,7 @@ def main():
     parser.add_argument("--record", action="store_true", help="录制原版和三维中的多实例独立动作")
     parser.add_argument("--check-exit", action="store_true", help="验证资源重载、换世界，最后退出本脚本的独立游戏检查释放")
     args = parser.parse_args()
-    private_installation("cultiway", root=view.ROOT / "environment",
-                         worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    private_installation("cultiway", root=view.ROOT / "environment")
     connection = view.baseline.connect(True)
     folder = PROJECT / "artifacts/skill_rebuild/form-batch"
     folder.mkdir(parents=True, exist_ok=True)
@@ -46,7 +45,7 @@ def main():
         (folder / "exit-checks.json").unlink(missing_ok=True)
         shutil.copyfile(lifetime, folder / "input-lifetime.script")
         print(json.dumps(view.baseline.call("run", str(lifetime), "180000"), ensure_ascii=False), flush=True)
-        subprocess.run(["python3", str(Path(__file__).with_name("verify_view_switch.py")), "--quit"], check=True)
+        subprocess.run(["python3", str(Path(__file__).with_name("native_verification.py")), "--quit"], check=True)
         exit_report = json.loads((folder / "exit-checks.json").read_text())
         if not exit_report["passed"] or exit_report["process"] != connection["pid"]:
             raise RuntimeError("退出后仍持有绘制缓冲：" + str(exit_report))

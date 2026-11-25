@@ -63,9 +63,8 @@ def main():
     if args.appearance:
         appearance(args.appearance)
         return
-    import verify_view_switch as view
-    private_installation("cultiway", root=view.ROOT / "environment",
-                         worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    import native_verification as view
+    private_installation("cultiway", root=view.ROOT / "environment")
     connection = view.baseline.connect(True)
     folder = PROJECT / "artifacts/skill_rebuild/form-detail"
     folder.mkdir(parents=True, exist_ok=True)

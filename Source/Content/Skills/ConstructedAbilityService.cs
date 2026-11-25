@@ -987,7 +987,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         simulation.terrain = null;
         simulation.terrainNeedsRefresh = false;
         PropagationGroundMap.Clear();
-        BodyOrganNativeDisplay.ClearWorldState();
         BodyOrganBinding.ClearWorldState();
         presentation = default;
         foreach (RunningCast running in casts) ReleaseMaterialReservation(running);

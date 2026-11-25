@@ -8,7 +8,6 @@ using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading.Tasks;
-using Cultiway.Content.Compatibility.Worldfall;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using PixelFx;
@@ -42,7 +41,7 @@ public static class PixelFxExport
         Action<string, string> completed, RenderTexture preview, Func<double> clock)
     {
         if (active != null) throw new InvalidOperationException("已有正在导出的画面");
-        if (World.world == null || !MapBox.isRenderGameplay() && !FormWorldfallRenderer.IsSpaceView)
+        if (World.world == null || !MapBox.isRenderGameplay())
             throw new InvalidOperationException("进入世界后才能导出画面");
         if (float.IsNaN(seconds) || seconds <= 0 || seconds > 60 || fps < 1 || fps > 60)
             throw new ArgumentOutOfRangeException(nameof(seconds), "录像时长为 0 至 60 秒，帧率为 1 至 60");
@@ -235,7 +234,7 @@ internal sealed class PixelFxRecorder : MonoBehaviour
 
     private double TimePoint() => clock?.Invoke() ?? World.world.getCurWorldTime();
 
-    private string ViewName() => clock != null ? "草稿预演" : FormWorldfallRenderer.IsSpaceView ? "Worldfall" : "原版";
+    private string ViewName() => clock != null ? "草稿预演" : "原版";
 
     /// <summary>固定一个机器可读的帧名。</summary>
     private static string FramePath(int frame) => "frames/frame_" + frame.ToString("D5", CultureInfo.InvariantCulture) + ".png";

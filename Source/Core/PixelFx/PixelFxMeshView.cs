@@ -8,7 +8,7 @@ using Point = System.Numerics.Vector3;
 
 namespace Cultiway.Core.PixelFx;
 
-/// <summary>把同一张像素图交给现有的原版和 Worldfall 场景绘制。</summary>
+/// <summary>把像素图交给原版场景绘制。</summary>
 internal static class PixelFxMeshView
 {
     /// <summary>只按图像复用像素片，大小、方向与颜色由实例决定。</summary>
@@ -26,7 +26,7 @@ internal static class PixelFxMeshView
         internal ImageMesh(SpatialVisualMesh mesh) => Mesh = mesh;
     }
 
-    /// <summary>追加完成的画面。相对地面的帧仍由 Worldfall 取承托高度。</summary>
+    /// <summary>追加已经绘制完成的像素画面。</summary>
     internal static void Append(IReadOnlyList<PixelDraw> frame, AbilityHeightField terrain,
         List<SpatialVisualMeshInstance> output, Vector2? anchor = null, Actor actor = null, string effectId = null)
     {

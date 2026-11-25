@@ -57,13 +57,12 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     /// <summary>先采样原有状态，再绘制需要替换旧整张动画的主体。</summary>
     protected override void OnUpdateGroup()
     {
-        Compatibility.Worldfall.WorldfallVisualBridge.InstallIfNeeded();
         CombatVisualAudio.UpdateVolume();
         NativeFireGlow.Ensure();
         Meshes.Clear();
         NativeProjectileFlights.Prune();
         bool drawNative = MapBox.isRenderGameplay();
-        if (drawNative || Compatibility.Worldfall.WorldfallVisualBridge.IsInstalled)
+        if (drawNative)
         {
             int detailBudget = 384;
             ArtifactSpatialVisualRuntime.Append(Meshes, ref detailBudget);
@@ -78,9 +77,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             WeaponControl.WeaponControlFlight.AppendSpatial(Meshes);
             PixelFxPresentation.Append(Meshes);
             GroundWeaponService.Append(Meshes);
-            bool worldfall = Compatibility.Worldfall.WorldfallVisualBridge.IsInstalled;
-            SampleArtifacts(worldfall);
-            if (worldfall) NativeProjectileFlights.AppendSpatial(Meshes);
+            SampleArtifacts();
         }
         nativeBatch.Clear();
         foreach (SpatialVisualMeshInstance instance in Meshes)
@@ -122,19 +119,19 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     }
 
     /// <summary>复用组合模型和材质；原有显化系统仍负责位置、大小与控制状态。</summary>
-    private void SampleArtifacts(bool worldfall)
+    private void SampleArtifacts()
     {
         artifacts.ForEachEntity((ref Position position, ref Rotation rotation, ref ArtifactAppearance _,
             ref ArtifactManifestation manifestation, Entity entity) =>
         {
-            if ((!worldfall && !ArtifactAppearanceRenderer.UsesSpatialPresentation(entity)) ||
+            if (!ArtifactAppearanceRenderer.UsesSpatialPresentation(entity) ||
                 (!manifestation.visible && !HasSpatialController(entity)) || entity.Tags.Has<TagRecycle>() ||
                 !ArtifactAppearanceRenderer.TryGetSpatialPose(entity, out SpatialVisualMeshInstance pose)) return;
             Meshes.Add(pose);
         });
     }
 
-    /// <summary>原版的可见标记包含镜头裁剪；三维仍需显示实际装备或独立运动的法宝。</summary>
+    /// <summary>实际装备或独立运动也参与法宝显示。</summary>
     /// <param name="artifact">当前显化的法宝。</param>
     private static bool HasSpatialController(Entity artifact)
     {
@@ -181,7 +178,6 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         ArtifactSpatialVisualRuntime.ClearWorldState();
         TalismanVfxManager.ClearWorldState();
         CombatVisualAudio.ClearWorldState();
-        Compatibility.Worldfall.WorldfallVisualBridge.ClearWorldState();
         if (view != null) Object.Destroy(view.gameObject);
         view = null;
         nativeBatch.Clear();

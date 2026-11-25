@@ -13,9 +13,9 @@
 
 连锁雷体外观用 `dev.py exec --timeout 210 -- python3 Scripts/SpellDemos/verify_chain.py --section appearance` 复验。检查一次实际短链、下一跳的触发与无伤旁观者，保存原版近远图；直接运行 `verify_chain.py` 仍执行原完整来源检查。
 
-## PixelFX 旧形体验收
+## PixelFX 原版实录
 
-打开 `artifacts/pixelfx/index.html`，短片会静音循环。用右侧目录搜索或切换招式，同一招的原版与 Worldfall 在播放器下方切换。实机记录和报告可按需展开。全量原式可以通过独立游戏运行，结果沿用固定目录。
+打开 `artifacts/pixelfx/index.html`，短片会静音循环。用右侧目录搜索或切换招式，同一招有多段原版媒体时，可在播放器下方切换。实机记录和报告可按需展开。全量原式可以通过独立游戏运行，结果沿用固定目录。
 
 ```sh
 dev.py exec --timeout 2400 -- python3 Scripts/SpellDemos/demo_all.py \
@@ -24,6 +24,8 @@ dev.py exec --timeout 2400 -- python3 Scripts/SpellDemos/demo_all.py \
 ```
 
 该入口枚举实际登记及其变体。通过与未通过的实机画面均可播放。施放在开始录制前被拒绝时，工具会先拍下实际现场，再恢复测试世界。需要格挡、受击、特定身体或器物触发的能力用对应场景复验。原速专项报告要写清实际触发和接触。数值形体和原法术阶段分别用 `verify_pixelfx_shapes.script` 和 `verify_pixelfx_timing.script` 核对。退出独立游戏后清理已完成的测试存档副本，验收目录留最新的报告和录像。
+
+当前录制入口只支持原版地图。`--view native` 可省略。后文带 Worldfall 的旧专项说明是历史记录，运行旧版才能复现。
 
 ## 使用前
 
@@ -92,13 +94,9 @@ python3 Scripts/SpellDemos/demo_all.py --output artifacts/spell_demo/latest
 
 默认每段三世界秒，最多每世界秒截二十帧；分别录制原始效果、添加词条、改变轨迹。默认词条从当前兼容项中选取巨大、齐射、急速，最多两个；巨大使用 1.8 倍。替代轨迹优先展示曲线、螺旋、群落坠击或追踪等与原始轨迹不同的效果。不兼容的变化列入 `manifest.json` 的 `skipped`，不会通过绕过检查制造录像。
 
-默认录像为普通观察视角的无声实机画面；`--view worldfall` 切换为已加载 Worldfall 的三维观察，并固定日光以便对比动作和材质；设置只写入演示使用的游戏配置。缺少该模组或镜头未就绪时会明确失败。一次正式施放可以包含技能原有的连发或被动追击。每招前还原地形、原版及模组状态，隔离背景单位；施肥、排水、净土等分别准备未成熟麦田、水域或火焰，保证展示实际作用条件。
+录像使用原版俯视的无声实机画面。一招可以包含原有连发或被动追击。每招前还原地形和模组状态，隔离背景单位。施肥、排水、净土等分别准备未成熟麦田、水域或火焰，便于看到实际作用。
 
-`--lighting night` 可配合 `--view worldfall` 或 `firstperson` 固定夜景，默认 `day` 保持日光对照。结果与清单记录请求条件、实际外部昼夜模式及主光／环境光颜色；原版视角不接受此夜景选项。
-
-`--view firstperson` 使用 Worldfall 真实附身镜头，单招报告的 `viewState` 记录是否实际附身到施法者。原地掌击用 `--view worldfall --zoom 2.2` 可锁定施法者录近景；原版近景仅覆盖本次开发测试相机。附身掌击开启 `--motion-trace` 时额外记录 `palmView`，可用它定位接触帧上的掌面。沿坡构造的附身录制固定向实际目标取景，退出时恢复鼠标转向。
-
-单招、构造演示和自主交战都在 `viewState` 与 `finalViewState` 记录首尾的真实视角及原版地图镜头位置。常用距离可用 `--zoom 22`，城域远景和全图的连续取景沿用 `verify_ground_scale.py --catalog --film`。[三个视角与各距离复验](../../Doc/技能系统全面重构/演示入口与能力目录.md#镜头与观察距离1407)
+单招、构造演示和自主交战都在 `viewState` 与 `finalViewState` 记录首尾的真实视角及原版地图镜头位置。常用距离可用 `--zoom 22`，城域远景和全图的连续取景沿用 `verify_ground_scale.py --catalog --film`。[原版地图的显示与导出](../../Doc/PixelFX%20重构/原版地图的显示与导出.md)
 
 普通录像和 `--motion-trace` 的原地掌击使用同一人形对靶。`palm-entry.json` 记录调用正式入口前的实际视角、距离、高度和出手条件；`result.json` 只有记录到一次真实掌面接触、对应扣血以及自然收势才算通过。建议至少录两世界秒，同时看出手和归还控制。
 
@@ -158,9 +156,6 @@ python3 Scripts/SpellDemos/demo_all.py --filter 灵盾,炎盾,雷盾,风盾,土�
 python3 Scripts/SpellDemos/demo_all.py --filter Fireball,TidalWave,SpiritVine,LightningStrike \
   --cases base --scene battle --realm 4 --power 18 --zoom 32 --duration 12
 
-# 同一场景切换三维；必须安装并启用用户自己的 Worldfall
-python3 Scripts/SpellDemos/demo_spell.py 沧浪 --cases base --view worldfall --realm 4 --zoom 32
-
 # 精确边界检查，加载独立夹具后核对圆内/圆外、墙长轴和护盾边缘
 # 先构建 DebugToolbox 客户端，并确保游戏已就绪
 dotnet ../DebugToolbox/Client/bin/Debug/net10.0/DebugToolbox.Client.dll run Scripts/SpellDemos/verify_geometry.script 90000
@@ -201,7 +196,6 @@ python3 Scripts/SpellDemos/build_ability_inventory.py artifacts/skill_rebuild/ba
 
 # 独立形体、材质和共同姿态的接入录像；没有战斗验收含义
 python3 Scripts/SpellDemos/demo_all.py --resource-probe --view native --duration 6 --keep-frames
-python3 Scripts/SpellDemos/demo_all.py --resource-probe --view worldfall --duration 6 --keep-frames
 ```
 
 盘点导出 `inventory.json` 与 `能力迁移清单.md`，包括未列入140项演示的内部技能、被动法宝、器官及状态。第二版还逐项读取修炼形成原子及主动/被动效果、四类妖丹、39项元神命令、丹药效果原子和实际来源关系。法宝被动的事件回调也保留到具体方法。
@@ -935,18 +929,9 @@ python3 Scripts/SpellDemos/benchmark_baselines.py
 
 先结束已有WorldBox。入口使用私有游戏/加载器配置，依次测量Cultiway四种场景和只加载调试工具的原版对照，每项预热4秒、采样20秒、重复2次。`--seconds`、`--warmup`、`--repeat`可调整时长与次数。每轮重载同一正式世界，实际尺寸为1280×720，解除帧上限；数值和逐帧原始数据保存在`artifacts/skill_rebuild/performance-baseline/runs/`。计数、内存和结论边界见[性能基线](../../Doc/技能系统全面重构/性能基线.md)。
 
-## 视角切换与共同遮挡
+## 原版遮挡
 
-`verify_native_projection.py`检查纯原版显示的真实深度、透明及位置，缺少固定世界时自动准备。退出该独立游戏后，再运行三视角检查：
-
-```bash
-python3 Scripts/SpellDemos/verify_view_switch.py --worldfall /data/Downloads/S3COND2_WORLDFALL
-python3 Scripts/SpellDemos/verify_view_switch.py --quit
-```
-
-使用`artifacts/skill_rebuild/view-switch/environment/`的私有游戏、配置和调试连接，只加载Cultiway、DebugToolbox及给定的Worldfall原DLL。下载包附带的译文包装源码会重入补丁，测试副本直接采用原DLL的NML入口；下载目录和玩家安装均不修改。当前下载包声明0.9.8，实际程序集版本1.0.0.0。
-
-同一暂停世界重复往返原版、三维与附身第一人称，检查发布姿态、地面高度、实际像素位置、前后遮挡、透明、近裁剪、画面渐变及退出清理。结果、实际来源和12帧/秒的技术录像放在`artifacts/skill_rebuild/view-switch/views/`。会显式关闭测试世界残留的加载画面与控制台，等待原版近景渐变和真实人物、树木显示就绪，再开始原版录制。这是显示正确性检查，不能替代战斗、美术或规模性能验收；范围见[视角切换与共同遮挡](../../Doc/技能系统全面重构/视角切换与共同遮挡.md)。
+`verify_native_projection.py` 检查原版显示的实际深度、透明和位置。旧的三视角联合检查已退役。复用原版私有安装的专项可以用 `native_verification.py --quit` 退出所属游戏。
 
 ## 构造编译的按范围验证
 
@@ -964,26 +949,26 @@ python3 Scripts/SpellDemos/verify_compilation.py
 
 版本场景只修改测试目录中的形体说明副本，调用实际资源重载，检查旧施放保留、真实作用高度变化、同编号定义更新和失败回退；正式资源文件保持原样。需要自己的结果目录时使用`--output artifacts/skill_rebuild/compilation-checks/新的目录名`，已有目录会被拒绝。
 
-复用既有Worldfall私有游戏，结束后用`python3 Scripts/SpellDemos/verify_view_switch.py --quit`退出该配置。具体覆盖及固定输入见[编译验证与固定输入](../../Doc/技能系统全面重构/编译验证与固定输入.md)。
+复用原版私有游戏，结束后用`python3 Scripts/SpellDemos/native_verification.py --quit`退出该配置。具体覆盖及固定输入见[编译验证与固定输入](../../Doc/技能系统全面重构/编译验证与固定输入.md)。
 
 ## 启动支付与真实本金
 
-`python3 Scripts/SpellDemos/verify_cast_payments.py`验证报价只冻结一次、实际扣费、任选与全部、共享余额、启动失败撤销和正式开始后的结束规则；随后顺序运行支付回收、世界输出和旧功能来源检查。复用上面的独立游戏配置，结果在`artifacts/skill_rebuild/cast-payments/`，结束后仍用`verify_view_switch.py --quit`退出。范围及未完成内容见[启动支付与真实本金](../../Doc/技能系统全面重构/启动支付与真实本金.md)。
+`python3 Scripts/SpellDemos/verify_cast_payments.py`验证报价只冻结一次、实际扣费、任选与全部、共享余额、启动失败撤销和正式开始后的结束规则；随后顺序运行支付回收、世界输出和旧功能来源检查。复用上面的独立游戏配置，结果在`artifacts/skill_rebuild/cast-payments/`，结束后仍用`native_verification.py --quit`退出。范围及未完成内容见[启动支付与真实本金](../../Doc/技能系统全面重构/启动支付与真实本金.md)。
 
 多资源与存档使用两个阶段，真正退出后再恢复：
 
 ```bash
 python3 Scripts/SpellDemos/verify_multiresource.py prepare
-python3 Scripts/SpellDemos/verify_view_switch.py --quit
+python3 Scripts/SpellDemos/native_verification.py --quit
 python3 Scripts/SpellDemos/verify_multiresource.py restart
-python3 Scripts/SpellDemos/verify_view_switch.py --quit
+python3 Scripts/SpellDemos/native_verification.py --quit
 ```
 
 第一阶段从仓库内固定历史压缩包恢复原资源世界，再检查当前支付和多资源材料；第二阶段恢复原通道世界、部分收束的多资源材料，以及不同资源配比的共同水层。逐项报告在`artifacts/skill_rebuild/multiresource/`，具体金额及升级规则见[多资源本金与存档转换](../../Doc/技能系统全面重构/多资源本金与存档转换.md)。
 
 ## 实际序列受理与封存物品
 
-`python3 Scripts/SpellDemos/verify_sequence_admission.py`检查开始拒绝、预付和逐发支付、等待和跳过、取消、明确拒绝、发射入口异常时退费、完成通知顺序、符箓及卷轴消费、排队输入和正常游戏推进，再运行相关支付、构造及功能法术检查。结果在`artifacts/skill_rebuild/sequence-admission/`，结束后使用上面的`verify_view_switch.py --quit`退出独立游戏。覆盖边界见[实际发射与序列受理](../../Doc/技能系统全面重构/实际发射与序列受理.md)。
+`python3 Scripts/SpellDemos/verify_sequence_admission.py`检查开始拒绝、预付和逐发支付、等待和跳过、取消、明确拒绝、发射入口异常时退费、完成通知顺序、符箓及卷轴消费、排队输入和正常游戏推进，再运行相关支付、构造及功能法术检查。结果在`artifacts/skill_rebuild/sequence-admission/`，结束后使用上面的`native_verification.py --quit`退出独立游戏。覆盖边界见[实际发射与序列受理](../../Doc/技能系统全面重构/实际发射与序列受理.md)。
 
 ## 身体关系的并行占用专项
 
@@ -1013,7 +998,7 @@ python3 Scripts/SpellDemos/record_body_connections.py --native
 # 退出独立原版，再运行Worldfall五段
 CULTIWAY_BASELINE_ROOT="$PWD/artifacts/skill_rebuild/performance-baseline/cultiway" CULTIWAY_BASELINE_GAME="$PWD/artifacts/skill_rebuild/performance-baseline/cultiway/game/worldbox" python3 Scripts/SpellDemos/baseline_scenarios.py quit
 python3 Scripts/SpellDemos/record_body_connections.py
-python3 Scripts/SpellDemos/verify_view_switch.py --quit
+python3 Scripts/SpellDemos/native_verification.py --quit
 
 # 只补录受影响的一段，或只重新编码已有真实帧
 python3 Scripts/SpellDemos/record_body_connections.py --case flying
@@ -3330,16 +3315,10 @@ python3 .agents/skills/develop/scripts/dev.py exec --timeout 130 -- python3 Scri
 
 第一段检查不断移动时的候选与去重、多层分布及静止或变形骨架；后两段检查碎解的余力、归属和回退重放。实际战斗用原有 `verify_sword_grave.py --section fracture` 与 `verify_contact_candidates.py --section ordered`。
 
-### 原版和三维绘制提交（13.10）
+### 原版绘制提交（13.10）
 
-```sh
-python3 .agents/skills/develop/scripts/dev.py exec --timeout 140 -- python3 Scripts/SpellDemos/verify_render_submission.py --section pixels
-python3 .agents/skills/develop/scripts/dev.py exec --timeout 140 -- python3 Scripts/SpellDemos/verify_render_submission.py --section views
-```
+在独立原版游戏运行 `verify_render_submission.py --section pixels`，从实际绘制目标读取像素。旧视角、远近网格对照及过渡测试属于原批次。
 
-像素段从真实绘制目标读取单件、实例、材质和透明结果，不依赖外部模组。视角段需要启动实际安装了 Worldfall 的环境，复用原版及三维的遮挡场景，附加屏幕边缘和离屏实例的提交记录。传播波面实机继续用 `verify_construction_allocation.py`。
-
-`--section detail` 和 `--section fade` 可单补远近网格及过渡。用 `--fixture` 指定前后相同的旧测试世界；旧过渡绝对断言的结果仍原样保留。两版画面都取到后，用 `--section compare --before <旧输出目录> --after <新输出目录>` 比较，复验程序不启动游戏。
 
 ### 六类战斗负载（13.12）
 
@@ -3377,8 +3356,6 @@ python3 .agents/skills/develop/scripts/dev.py exec --timeout 500 -- \
   --case groups --case solo --case moving
 ```
 
-三维飞剑段在另一个已加载 Worldfall 的独立环境运行，使用 `--profile --case moving --view worldfall`。结果里的 `profile` 按实际显示帧保存调度阶段、工作池耗时和绘制命令。嵌套阶段和多线程时间可分别查看。
-
 Linux 上追加 `--measure-allocations` 可另测 Mono 报告的托管对象尺寸。入口使用本机 C 编译器在本次输出目录编译计数器，校准通过后开始取样，结束时解除订阅。将这一轮留给分配分析，整帧时间使用未开启对象计数的对应轮次。
 
 ### 常用场景帧率（13.15）
@@ -3390,23 +3367,9 @@ python3 .agents/skills/develop/scripts/dev.py exec --timeout 500 -- \
 
 原版默认跑八人混战和十六人四线交战。用同一存档在 Worldfall 独立环境追加 `--view worldfall --case ordinary`，即可复测普通混战。各场默认独立运行两次，单补一轮用 `--repeat 1 --seed <原种子>`。结果含逐帧间隔和达标标记，以及实际施放、命中、范围及主体与装饰数量。
 
-### 长期运行与状态切换（13.16）
+### 连续战斗与收尾（历史）
 
-在硬件渲染且加载了 Worldfall 的独立游戏内运行。默认连续采样 300 实际秒，再做四轮暂停、原版与三维往返和换世界，最后直接重载同一战场。
-
-```sh
-python3 .agents/skills/develop/scripts/dev.py exec --timeout 660 -- \
-  python3 Scripts/SpellDemos/verify_runtime_stability.py --world "$WORLD_FIXTURE"
-```
-
-程序另存正式战场及人物编号，输出逐帧结果、资源快照与切换记录。结束时测试游戏仍有真实部件，使用 `dev.py stop` 正常退出并核对 `exit.json`。确认原进程退出后，用新进程接续冷读。
-
-```sh
-python3 .agents/skills/develop/scripts/dev.py exec --timeout 95 -- \
-  python3 Scripts/SpellDemos/verify_runtime_stability.py --cold-run "$RUN_OUTPUT"
-```
-
-短轮可用 `--seconds 16 --cycles 1` 检查入口。长期判定使用默认时长及四轮切换的结果。长跑已完整保存时，可追加 `--transitions-from "$RUN_OUTPUT"` 补测后段，程序核对模组和两份世界的内容后复用原战场。
+旧长跑包含三维往返，脚本已退役。纯原版交战负载仍使用 `benchmark_combat_load.py`。
 
 ### 身体接触批量实测（13.18）
 

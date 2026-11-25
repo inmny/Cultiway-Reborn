@@ -6,7 +6,7 @@ from pathlib import Path
 
 from common import PROJECT, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 
 
 def cold_restart():
@@ -34,8 +34,7 @@ def cold_restart():
 
 def main():
     """共用独立游戏检查计算、明确选择和旧创法请求。"""
-    private_installation("cultiway", root=view.ROOT / "environment",
-                         worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    private_installation("cultiway", root=view.ROOT / "environment")
     connection = view.baseline.connect(True)
     folder = PROJECT / "artifacts/skill_rebuild/construction-pricing"
     folder.mkdir(parents=True, exist_ok=True)

@@ -61,9 +61,6 @@ public sealed partial class WorldMaterialService
         return result;
     }
 
-    /// <summary>Worldfall 在主线程提供实际水面承托；非水面或已露出海面的地形返回空值。</summary>
-    internal static Func<int, int, float?> NativeWaterBottom;
-
     /// <summary>原版地块没有体积资料时只建立零厚接触面，不创造水量或资源。</summary>
     /// <param name="x">原版横格。</param><param name="y">原版纵格。</param><param name="column">实际原版水面或海水柱。</param>
     private static bool NativeColumn(int x, int y, out ConductingWater column)
@@ -72,9 +69,7 @@ public sealed partial class WorldMaterialService
         var tile = World.world.GetTileSimple(x, y);
         if (tile?.Type is not
             { liquid: true, ocean: true, lava: false, can_be_unfrozen: false, forever_frozen: false }) return false;
-        float? bottom = NativeWaterBottom == null ? 0 : NativeWaterBottom(x, y);
-        if (!bottom.HasValue || bottom.Value > 0) return false;
-        column = new ConductingWater(x, y, bottom.Value, -bottom.Value, new Rect(x, y, 1, 1), -1, 0);
+        column = new ConductingWater(x, y, 0f, 0f, new Rect(x, y, 1, 1), -1, 0);
         return true;
     }
 

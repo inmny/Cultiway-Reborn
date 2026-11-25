@@ -8,7 +8,7 @@ from pathlib import Path
 
 from common import PROJECT, caption_font, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 
 
 def main():
@@ -16,8 +16,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--record", action="store_true", help="录制原版和三维中的根、藤、浪面与流路")
     args = parser.parse_args()
-    private_installation("cultiway", root=view.ROOT / "environment",
-                         worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    private_installation("cultiway", root=view.ROOT / "environment")
     connection = view.baseline.connect(True)
     folder = PROJECT / "artifacts/skill_rebuild/form-formation"
     folder.mkdir(parents=True, exist_ok=True)

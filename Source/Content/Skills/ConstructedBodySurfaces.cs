@@ -348,32 +348,26 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>绘制只读取已经确认的维持图片，不采样、不创建关系。</summary>
     /// <param name="id">实际人物。</param>
-    /// <param name="spatialView">是否正在使用空间视角。</param>
-    internal static Sprite PinnedNativeSprite(long id, bool spatialView)
+    internal static Sprite PinnedNativeSprite(long id)
     {
         if (!presentedSurfaces.TryGetValue(id, out var value) ||
-            !ShowsPinnedPicture(id, value.Binding, value.Pose, spatialView)) return null;
+            !value.Binding.IsPinned) return null;
         BodySurfacePose pose = NativeDisplayBody(id, value.Pose);
-        return spatialView ? value.Binding.PinnedSprite(pose) : value.Binding.PinnedFullSprite(pose);
+        return value.Binding.PinnedFullSprite(pose);
     }
 
     /// <summary>原版准备完成后提交实际固定表面，不让后来的动画帧覆盖它。</summary>
     /// <param name="id">实际人物。</param><param name="data">本轮绘制资料。</param><param name="index">实际顺序。</param>
-    /// <param name="spatialView">是否正在使用空间视角。</param>
-    internal static bool PresentPinnedNative(long id, ActorRenderData data, int index, bool spatialView)
+    internal static bool PresentPinnedNative(long id, ActorRenderData data, int index)
     {
         if (!presentedSurfaces.TryGetValue(id, out var value) ||
-            !ShowsPinnedPicture(id, value.Binding, value.Pose, spatialView)) return false;
+            !value.Binding.IsPinned) return false;
         BodySurfacePose pose = NativeDisplayBody(id, value.Pose);
         if (!value.Binding.PresentPinned(pose, data, index)) return false;
-        if (!spatialView && data.has_normal_render[index] && value.Binding.PinnedFullSprite(pose) is Sprite full)
+        if (data.has_normal_render[index] && value.Binding.PinnedFullSprite(pose) is Sprite full)
             data.main_sprite_colored[index] = full;
         return true;
     }
-
-    /// <summary>锁定被抓人物的原图；空间视角的旧模型入口只供外部场景使用。</summary>
-    private static bool ShowsPinnedPicture(long id, BodySurfaceBinding binding, BodySurfacePose pose, bool spatialView) =>
-        binding.IsPinned || spatialView && (DrivesNativeBody(id) || Array.Exists(pose.Parts, part => part.HasColors));
 
     /// <summary>正常动作分别绘制身体和借出的器官，完整固定关系继续原完整表面。</summary>
     /// <param name="id">实际身体。</param><param name="pose">完整物理表面。</param>

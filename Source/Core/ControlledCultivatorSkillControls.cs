@@ -17,9 +17,6 @@ internal static class ControlledCultivatorSkillControls
 {
     private static readonly Dictionary<long, ActiveAbilityHandle> SelectedAbilities = new();
 
-    /// <summary>现有可选视角提供实际准星。第一人称没有落点时不能继续使用俯视光标。</summary>
-    internal static Func<Actor, (bool Active, Vector3? Point, BaseSimObject Target)> ReadFirstPersonAim;
-
     internal static bool CastSelectedSkill()
     {
         return CastSelectedSkill(SkillTargetSelectionArea.Inactive);
@@ -44,9 +41,9 @@ internal static class ControlledCultivatorSkillControls
         }
 
         ActiveAbilityDescriptor descriptor = ActiveAbilityService.Describe(actor.GetExtend(), ability);
-        ControlledSkillAim? aim = ResolveAim(actor, descriptor);
+        ControlledSkillAim aim = ResolveAim(actor, descriptor);
         var attackKingdom = World.world.kingdoms_wild.get("possessed");
-        if (aim.HasValue && TryCastSelectedSkill(actor, ability, descriptor, aim.Value, attackKingdom, selectionArea))
+        if (TryCastSelectedSkill(actor, ability, descriptor, aim, attackKingdom, selectionArea))
             return true;
 
         ShowTip("暂时无法释放主动能力");
@@ -273,7 +270,7 @@ internal static class ControlledCultivatorSkillControls
                 targetPos = selectionArea.Center;
             }
             else if ((target == null || target.isRekt() || !IsWithinAbilityRange(caster, ability, target))
-                && !aim.FirstPerson && manualTargets is { Count: > 0 })
+                && manualTargets is { Count: > 0 })
             {
                 target = manualTargets[0];
                 targetPos = target.GetSimPos();
@@ -308,19 +305,15 @@ internal static class ControlledCultivatorSkillControls
         return true;
     }
 
-    private static ControlledSkillAim? ResolveAim(Actor actor, ActiveAbilityDescriptor descriptor)
+    private static ControlledSkillAim ResolveAim(Actor actor, ActiveAbilityDescriptor descriptor)
     {
         if (descriptor.TargetMode == ActiveAbilityTargetMode.Self)
             return new ControlledSkillAim(actor, actor.GetSimPos());
 
-        var aim = ReadPointer(actor);
-        if (!aim.Point.HasValue) return null;
-        Vector3 mousePos = aim.Point.Value;
+        Vector3 mousePos = World.world.getMousePos();
         if (descriptor.TargetMode == ActiveAbilityTargetMode.Point ||
             descriptor.TargetRelation == SkillUseTargetRelation.WorldTile)
-            return new ControlledSkillAim(null, mousePos, aim.Active);
-        if (aim.Active)
-            return new ControlledSkillAim(aim.Target, mousePos, firstPerson: true);
+            return new ControlledSkillAim(null, mousePos);
 
         BaseSimObject target = GetActorTargetRaycast(actor, mousePos, descriptor.TargetRelation);
         target ??= GetActorTargetNearCursor(actor, descriptor.TargetRelation);
@@ -330,18 +323,6 @@ internal static class ControlledCultivatorSkillControls
             if (MatchesTargetRelation(actor, building, descriptor.TargetRelation)) target ??= building;
         }
         return new ControlledSkillAim(target, target == null ? mousePos : target.GetSimPos());
-    }
-
-    /// <summary>选择预览、松键及普通施放共用同一个视点和实际地图位置。</summary>
-    internal static (bool Active, Vector3? Point, BaseSimObject Target) ReadPointer(Actor actor)
-    {
-        if (ReadFirstPersonAim != null)
-        {
-            var aim = ReadFirstPersonAim(actor);
-            if (aim.Active) return aim;
-        }
-
-        return (false, (Vector3)World.world.getMousePos(), null);
     }
 
     internal static List<BaseSimObject> CollectManualTargets(Actor actor, SkillTargetSelectionArea area,
@@ -566,13 +547,11 @@ internal static class ControlledCultivatorSkillControls
     {
         public readonly BaseSimObject Target;
         public readonly Vector3 TargetPos;
-        public readonly bool FirstPerson;
 
-        public ControlledSkillAim(BaseSimObject target, Vector3 targetPos, bool firstPerson = false)
+        public ControlledSkillAim(BaseSimObject target, Vector3 targetPos)
         {
             Target = target;
             TargetPos = targetPos;
-            FirstPerson = firstPerson;
         }
     }
 }

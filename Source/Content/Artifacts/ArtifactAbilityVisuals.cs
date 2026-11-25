@@ -210,13 +210,12 @@ public static class ArtifactAbilityVisuals
         return Mathf.Max(actor.stats[S.scale], 0.1f) * 10f;
     }
 
-    internal static bool IsVisible(ArtifactAbilityVisualContext context, bool ignoreNativeCamera = false)
+    internal static bool IsVisible(ArtifactAbilityVisualContext context)
     {
         if (!context.artifact.IsAvailable()) return false;
         if (context.controller.IsNull || !context.controller.HasComponent<ActorBinder>()) return false;
         Actor actor = context.controller.GetComponent<ActorBinder>().Actor;
         if (actor == null || !actor.isAlive()) return false;
-        if (ignoreNativeCamera) return true;
         if (!actor.is_visible) return false;
         return !context.artifact.TryGetComponent(out ArtifactManifestation manifestation) || manifestation.visible;
     }

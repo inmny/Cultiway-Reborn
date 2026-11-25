@@ -171,7 +171,7 @@ def main():
         os.environ["CULTIWAY_BASELINE_GAME"] = str(game)
         import baseline_scenarios as baseline
     else:
-        import verify_view_switch as view
+        import native_verification as view
         baseline = view.baseline
     name = ("body-carrying" if args.carrying else "body-natural-surfaces" if args.natural_surfaces else "body-swimming-surfaces" if args.swimming_surfaces else "body-airborne-surfaces" if args.airborne_surfaces else "body-model-registry" if args.body_registry else "body-organ-registry" if args.organ_registry else "body-acting-surfaces" if args.acting_surfaces else "body-moving-connections" if args.moving_connections else "body-held-connections" if args.held_connections else "body-connection-lifecycle" if args.connection_lifecycle else "body-target-parts" if args.target_parts else "body-connection-parts" if args.connection_parts else "body-equipment-occlusion" if args.equipment_occlusion else "body-equipment" if args.equipment else "body-connections" if args.connections else "body-force-routing" if args.force_routing else "body-exertions" if args.exertions else "body-weapons" if args.weapons else "body-slopes" if args.slopes else "body-footwork-native" if args.native else "body-terrain" if args.terrain else
             "body-placements" if args.placements else "body-surface-save" if args.surface_save else

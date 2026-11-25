@@ -4,7 +4,6 @@ using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
-using Cultiway.Content.Compatibility.Worldfall;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -50,7 +49,7 @@ public sealed class ArtifactAbilityVisualSystem :
     protected override void OnUpdate()
     {
         double now = World.world.getCurWorldTime();
-        if (!GeneralSettings.EnableArtifactSystems || (!MapBox.isRenderGameplay() || MapBox.isRenderMiniMap()) && !WorldfallVisualBridge.IsInstalled)
+        if (!GeneralSettings.EnableArtifactSystems || !MapBox.isRenderGameplay() || MapBox.isRenderMiniMap())
         {
             ArtifactAbilityVisuals.DrainSignals(signals);
             EndAll();
@@ -207,13 +206,11 @@ public sealed class ArtifactAbilityVisualSystem :
     private static bool HasCraftingProduct(Entity? item) =>
         !item.HasValue || !item.Value.IsNull && !item.Value.Tags.Has<TagRecycle>() && item.Value.HasComponent<CraftSession>();
 
-    /// <summary>空间档案使用独立视角，其余档案仍按原版镜头和可见标记显示。</summary>
+    /// <summary>按原版镜头和可见标记显示法宝。</summary>
     /// <param name="context">当前显示上下文。</param>
     private static bool CanShow(ArtifactAbilityVisualContext context)
     {
-        bool external = context.asset.visual.spatial && WorldfallVisualBridge.IsInstalled;
-        if (!external && (!MapBox.isRenderGameplay() || MapBox.isRenderMiniMap())) return false;
-        return ArtifactAbilityVisuals.IsVisible(context, external);
+        return MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap() && ArtifactAbilityVisuals.IsVisible(context);
     }
 
     private void EndAll()

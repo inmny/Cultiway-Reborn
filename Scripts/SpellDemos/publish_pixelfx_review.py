@@ -82,11 +82,11 @@ def render(root, sections, files, replacements):
         if file.suffix == '.json':
             records[file] = json.loads(source.read_text(encoding='utf-8'))
     entries = [gallery_entry(section, card, records) for section in sections for card in section['cards']]
-    entries.sort(key=lambda entry: (entry['key'] != 'rock-edit', not entry['media']))
+    entries.sort(key=lambda entry: (entry['key'] != 'native-cleanup', not entry['media']))
     directory = next((file for section in sections for card in section['cards'] if card['id'] == 'full-sweep'
                       for file in card.get('records', ()) if Path(file).name == 'index.html'), None)
     navigation = f'<a href="{address(directory)}">全量逐招录像</a>' if directory else ''
-    return render_gallery('PixelFX 实机录像', entries, navigation, preferred='rock-edit')
+    return render_gallery('PixelFX 实机录像', entries, navigation, preferred='native-cleanup')
 
 
 def write_pages(root, html, staging):

@@ -573,8 +573,7 @@ def main(all_spells):
     parser.add_argument("--hide-decorations", action="store_true", help="构造单招只在录制中隐藏粒子、拖尾及线条")
     parser.add_argument("--motion-trace", action="store_true", help="随单招原帧记录真实外形、方向、身体姿态和阻挡")
     parser.add_argument("--diagnostics", action="store_true", help="记录大块黄色精灵及粒子的材质来源")
-    parser.add_argument("--view", choices=["native", "worldfall", "firstperson"], default="native", help="原版俯视、Worldfall 三维观察或实际附身第一人称")
-    parser.add_argument("--lighting", choices=["day", "night"], default="day", help="Worldfall固定昼夜条件，用于材质和自发光对照")
+    parser.add_argument("--view", choices=["native"], default="native", help="原版地图视角")
     parser.add_argument("--scene", choices=["single", "shield", "battle"], default="single", help="单招、护盾迎击或真正自主交战")
     parser.add_argument("--shield-break", action="store_true", help="迎击录像先挡住小石弹，再用真实重击打穿")
     parser.add_argument("--realm", type=int, default=2, choices=range(5), help="修炼境界 0～4")
@@ -600,8 +599,8 @@ def main(all_spells):
         parser.error("--opponent-construction 需要同时指定 --construction")
     if (args.battle_opponent or args.battle_event or args.battle_seed is not None) and args.scene != "battle":
         parser.error("交战对手、事件和种子参数只用于 --scene battle")
-    if args.scene == "battle" and (args.view == "firstperson" or args.cases != "base"):
-        parser.error("自主交战请用 --cases base 和原版或三维旁观镜头")
+    if args.scene == "battle" and args.cases != "base":
+        parser.error("自主交战请用 --cases base ")
     if args.battle_opponent and args.opponent_construction:
         parser.error("请从登记或构造文件中选择一种对手来源")
     if (args.caster_walk or args.isolate_target) and not args.construction:
@@ -625,8 +624,6 @@ def main(all_spells):
         parser.error("测试地形坡度须为 -4 至 4 的有限数")
     if not math.isfinite(args.caster_walk) or abs(args.caster_walk) > 20 or (args.target_offset and any(not math.isfinite(v) or abs(v) > 20 for v in args.target_offset)):
         parser.error("行走和目标偏移须为有限数，范围为 -20 至 20 格")
-    if args.lighting == "night" and args.view == "native":
-        parser.error("--lighting night 需要 --view worldfall 或 firstperson")
     CONTROL.mkdir(parents=True, exist_ok=True)
     recording_requested = False
     try:
@@ -737,7 +734,7 @@ def main(all_spells):
         manifest = dict(version=version, runtime=runtime, recordingTools=tools, fixture=str(fixture),
                         motionTrace=args.motion_trace, cases=cases, skipped=skipped, duration=args.duration,
                         fps=args.fps, power=args.power, realm=args.realm, zoom=args.zoom, view=args.view,
-                        lighting=args.lighting, scene=args.scene, diagnostics=args.diagnostics,
+                        scene=args.scene, diagnostics=args.diagnostics,
                         speed=args.speed, battleArtifact=battle_artifact, pixelExport=args.pixel_export)
         if args.scene == "battle":
             manifest.update(battleEvent=args.battle_event, battleSeed=args.battle_seed)

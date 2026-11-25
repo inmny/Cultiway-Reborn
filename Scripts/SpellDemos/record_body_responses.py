@@ -42,8 +42,8 @@ def main():
             os.environ["CULTIWAY_BASELINE_GAME"] = str(install / "game/worldbox")
             import baseline_scenarios as baseline
         else:
-            import verify_view_switch
-            baseline = verify_view_switch.baseline
+            import native_verification
+            baseline = native_verification.baseline
         connected = baseline.connect(True, validate_runtime=False)
         started = json.loads((baseline.ROOT / "process.json").read_text())["started"]
         if any(p.stat().st_mtime > started for p in (PROJECT / "Source").rglob("*.cs")):

@@ -118,7 +118,7 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static void TrackModule(Assembly assembly) =>
         modules.Add(assembly.FullName + " / " + assembly.ManifestModule.ModuleVersionId);
 
-    /// <summary>原版和 Worldfall 共同取得同一份完成的画面。</summary>
+    /// <summary>将已完成的像素画面提交给原版绘制。</summary>
     internal static void Append(List<SpatialVisualMeshInstance> output) =>
         PixelFxMeshView.Append(runtime.Frame, terrain, output);
 

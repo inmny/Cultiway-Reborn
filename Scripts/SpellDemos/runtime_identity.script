@@ -3,8 +3,6 @@ public static class CultiwayDemoRuntime
 {
     public static object Loaded()
     {
-        var worldfall = System.Array.Find(System.AppDomain.CurrentDomain.GetAssemblies(),
-            assembly => assembly.GetType("FirstPerson.WorldBoxMod", false) != null);
         var mod = typeof(Cultiway.ModClass);
         return new
         {
@@ -13,8 +11,7 @@ public static class CultiwayDemoRuntime
             game = Module(typeof(Actor).Assembly),
             cultiway = Module(mod.Assembly),
             loader = Module(mod.BaseType.Assembly),
-            debugToolbox = Module(typeof(DebugToolbox.Runtime.Scripting.ScreenFacade).Assembly),
-            worldfall = Module(worldfall)
+            debugToolbox = Module(typeof(DebugToolbox.Runtime.Scripting.ScreenFacade).Assembly)
         };
     }
 

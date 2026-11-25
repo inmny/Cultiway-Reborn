@@ -137,7 +137,6 @@ internal class Manager
         ModClass.I.GeneralRenderSystems.Add(new ArtifactWorldRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new ArtifactAbilityVisualSystem());
         ModClass.I.GeneralRenderSystems.Add(new Combat.CombatSpatialVisualSystem(ModClass.I.W));
-        Compatibility.Worldfall.WorldfallVisualBridge.Initialize();
         ModClass.I.LogicEventProcessSystemGroup.Add(new GeoRegionsReadyGenerateSpiritVeinsEventSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new StableTerrainChangesSpiritVeinEventSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new CultibookGeneratedEventSystem());

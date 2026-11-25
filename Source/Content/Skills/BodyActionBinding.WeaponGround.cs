@@ -17,7 +17,7 @@ internal sealed partial class BodyActionBinding
     /// <summary>沿持物手的实际转动，找整件器物首次压到地面的点。</summary>
     /// <param name="before">上一段已确认的身体。</param>
     /// <param name="after">本段预测的身体。</param>
-    /// <param name="terrain">共用的原版或 Worldfall 地表。</param>
+    /// <param name="terrain">实际地表。</param>
     /// <param name="hit">实际器物和地面的接触位置。</param>
     internal bool FindWeaponGround(in BodyPose before, in BodyPose after, AbilityHeightField terrain, out BodySurfaceHit hit)
     {

@@ -2,7 +2,7 @@
 """复用已准备的独立Worldfall安装，验证真实三维器官与共同接触。"""
 import json
 from pathlib import Path
-import verify_view_switch as view
+import native_verification as view
 from common import PROJECT, version_stamp, write_json
 
 

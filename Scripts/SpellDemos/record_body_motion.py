@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 from common import PROJECT, caption_font, version_stamp, write_json
-import verify_view_switch as view
+import native_verification as view
 
 
 def encode(folder, data, mode):

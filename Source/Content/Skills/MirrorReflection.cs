@@ -35,7 +35,7 @@ internal sealed class MirrorReflection : IDisposable
         ActorId = actor.id;
     }
 
-    /// <summary>更新本轮镜中姿态；原版和 Worldfall 读取同一份几何。</summary>
+    /// <summary>更新本轮镜中姿态，供原版绘制读取。</summary>
     /// <param name="mirror">当前完整镜口的地图姿态。</param><param name="rule">编译后的镜口。</param>
     /// <param name="time">共同确认时点。</param><param name="sharedPose">已经确认的受力或出招姿态。</param>
     internal bool Update(Matrix4x4 mirror, CompiledMirrorImage rule, double time, BodySurfacePose sharedPose)

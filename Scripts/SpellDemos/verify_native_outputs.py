@@ -6,14 +6,13 @@ from pathlib import Path
 
 from common import PROJECT, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 import verify_world_material_inputs
 
 
 def main():
     """同一私有游戏验证数值、真实修士和原有相关回归。"""
-    private_installation("cultiway", root=view.ROOT / "environment",
-                         worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    private_installation("cultiway", root=view.ROOT / "environment")
     connection = view.baseline.connect(True)
     folder = PROJECT / "artifacts/skill_rebuild/native-outputs"
     folder.mkdir(parents=True, exist_ok=True)

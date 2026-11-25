@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from common import PROJECT, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 
 
 def main():
@@ -15,7 +15,7 @@ def main():
     folder = PROJECT / "artifacts/skill_rebuild/operation-program"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "mode.txt").write_text("record" if args.record_baseline else "verify")
-    private_installation("cultiway", root=view.ROOT / "environment", worldfall=Path("/data/Downloads/S3COND2_WORLDFALL"))
+    private_installation("cultiway", root=view.ROOT / "environment")
     connection = view.baseline.connect(True)
     version, _ = version_stamp()
     write_json(folder / ("before-metadata.json" if args.record_baseline else "after-metadata.json"), dict(version=version, connection=connection))

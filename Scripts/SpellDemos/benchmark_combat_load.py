@@ -32,7 +32,7 @@ def main():
     parser.add_argument("--seed", type=int, default=1312, help="首轮随机种子，复测逐轮加一")
     parser.add_argument("--profile", action="store_true", help="同时采集阶段时间、线程、分配和提交")
     parser.add_argument("--measure-allocations", action="store_true", help="另测 Linux 游戏的托管对象分配")
-    parser.add_argument("--view", choices=("native", "worldfall"), default="native")
+    parser.add_argument("--view", choices=("native",), default="native")
     args = parser.parse_args()
     if not os.environ.get("CULTIWAY_DEV_ACTIVE"):
         parser.error("请从 develop 的独立游戏入口执行")
@@ -48,8 +48,6 @@ def main():
         parser.error("常用帧率检查使用普通混战和四线交战，关闭帧率上限和逐阶段采集")
     if args.measure_allocations and (not args.profile or not sys.platform.startswith("linux")):
         parser.error("托管对象计数需要 Linux 和 --profile")
-    if args.view == "worldfall" and not (args.profile or args.fps_check):
-        parser.error("三维负载使用 --profile 或 --fps-check 核对实际视角和绘制")
     world = args.world.resolve()
     world_hash = hashlib.sha256((world / "map.wbox").read_bytes()).hexdigest()
     output = Path(os.environ["CULTIWAY_DEV_OUTPUT"]) / datetime.now(timezone.utc).strftime("combat-%Y%m%dT%H%M%S.%fZ")
@@ -67,8 +65,6 @@ def main():
         bindings = (SCRIPTS / "combat_mono_allocations.script").read_text()
         source = source.replace("// MONO_ALLOCATION_COUNTER", bindings.replace(
             "__ALLOCATION_LIBRARY__", json.dumps(str(library))))
-    if args.view == "worldfall":
-        source = source.replace("// COMBAT_VIEW_SETUP", (SCRIPTS / "combat_worldfall_profile.script").read_text())
     source = source.replace("// COMBAT_MEASUREMENT_HELPER", (SCRIPTS / "frame_measurement.script").read_text())
     failed = []
     for case, repeat in product(cases, range(repeats)):

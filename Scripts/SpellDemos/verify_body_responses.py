@@ -21,8 +21,8 @@ def main():
         os.environ["CULTIWAY_BASELINE_GAME"] = str(install / "game/worldbox")
         import baseline_scenarios as baseline
     else:
-        import verify_view_switch
-        baseline = verify_view_switch.baseline
+        import native_verification
+        baseline = native_verification.baseline
     folder = PROJECT / "artifacts/skill_rebuild" / ("body-responses-native" if args.native else "body-responses")
     if args.case:
         folder /= "cases-" + "-".join(args.case)

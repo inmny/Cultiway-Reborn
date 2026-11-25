@@ -3,7 +3,7 @@
 import argparse
 import json
 from pathlib import Path
-import verify_view_switch as view
+import native_verification as view
 from common import PROJECT, version_stamp, write_json
 
 

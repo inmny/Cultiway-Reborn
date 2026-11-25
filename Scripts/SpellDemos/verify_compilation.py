@@ -9,7 +9,7 @@ import shutil
 
 from common import PROJECT, version_stamp, write_json
 from benchmark_baselines import private_installation
-import verify_view_switch as view
+import native_verification as view
 
 # 每个脚本只运行一次；顺序固定，资源发布检查最后执行。
 SUITES = {
@@ -66,7 +66,6 @@ def main():
     parser.add_argument("--suite", nargs="+", choices=tuple(SUITES), help="仅运行所选范围；缺省运行四类")
     parser.add_argument("--list", action="store_true", help="只列出范围，不启动游戏")
     parser.add_argument("--output", type=Path, help="项目内尚不存在的结果目录")
-    parser.add_argument("--worldfall", type=Path, default=Path("/data/Downloads/S3COND2_WORLDFALL"))
     args = parser.parse_args()
     if args.list:
         for key, (label, scripts) in SUITES.items():
@@ -89,7 +88,7 @@ def main():
     results = []
     summary = dict(passed=False, selected=selected, results=results, checks=0)
     try:
-        private_installation("cultiway", root=view.ROOT / "environment", worldfall=args.worldfall.resolve())
+        private_installation("cultiway", root=view.ROOT / "environment")
         metadata["connection"] = view.baseline.connect(True)
         write_json(folder / "metadata.json", metadata)
         for suite, name, previous in planned:

@@ -717,7 +717,7 @@ internal sealed partial class FormResourceGeneration
     /// <summary>共用形体缓存。</summary>
     private readonly Dictionary<string, FormResource> forms = new(StringComparer.Ordinal);
 
-    /// <summary>原版与 Worldfall 使用各自的材质实例。</summary>
+    /// <summary>原版地图和编辑器预览使用各自的材质实例。</summary>
     private readonly Dictionary<(string, bool, bool), Material> materials = new();
 
     /// <summary>同一资源版本持有透明合成入口，不创建逐实例材质。</summary>
@@ -974,7 +974,7 @@ internal sealed partial class FormResourceGeneration
         EnsureBaseAssets();
         found = new Material(shader)
         {
-            name = "Cultiway_Form_" + surface + (native ? "_Native" : "_Worldfall") +
+            name = "Cultiway_Form_" + surface + (native ? "_Native" : "_Preview") +
                    (transparent ? "_Transparent" : ""),
             hideFlags = HideFlags.DontSave, enableInstancing = true
         };

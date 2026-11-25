@@ -28,12 +28,9 @@ var aim = new ActiveAbilityTarget(target, target.GetSimPos());
 var flights = service.Assembly.GetType("Cultiway.Content.Combat.NativeProjectileFlights");
 var active = (HashSet<Projectile>)flights.GetField("Active", F).GetValue(null);
 var runtime = service.Assembly.GetType("Cultiway.Content.WeaponControl.WeaponControlRuntimeService");
-var worldfall = service.Assembly.GetType("Cultiway.Content.Compatibility.Worldfall.WorldfallVisualBridge");
-var visuals = service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem").GetField("Meshes", F);
 var current = typeof(Projectile).GetField("_current_position_3d", F);
 var velocity = typeof(Projectile).GetField("_velocity", F);
 bool Casting() => (bool)runtime.GetMethod("IsCasting", F).Invoke(null, new object[] { owner });
-bool Spatial(Projectile shot) => (bool)flights.GetMethod("UsesSpatialVisual", F).Invoke(null, new object[] { shot });
 Vector3 Where(Projectile shot) => (Vector3)current.GetValue(shot);
 var payments = new List<float>();
 int emitted = 0;
@@ -87,17 +84,11 @@ try
     MoveCamera.instance.forceZoom(16f);
     await Game.NextFrame();
     await Game.NextFrame();
-    var spatial = ((IEnumerable)visuals.GetValue(null)).Cast<object>();
     Vector3 position = Where(first);
     Vector3 speed = (Vector3)velocity.GetValue(first);
-    var rendered = spatial.Where(mesh => Vector3.Distance((Vector3)Field(mesh, "Position"), position) < .01f &&
-        !(bool)Field(mesh, "DrawNative")).ToArray();
-    Check(Spatial(first) && rendered.Any(mesh => Vector3.Dot((Quaternion)Field(mesh, "Rotation") * Vector3.right,
-              speed.normalized) > .999f), "共同三维场景读取同一实际弹丸位置和方向，原版保留其既有绘制",
-        new { position = position.ToString(), speed = speed.ToString(), meshes = rendered.Length });
-    object[] draw = { first, false };
-    Check(!(bool)worldfall.GetMethod("BeforeDrawThrown", F).Invoke(null, draw) && (bool)draw[1],
-        "Worldfall 只接替这枚已有空间模型的代理");
+    Check(active.Contains(first) && first.asset.frames?.Length > 0 && speed.sqrMagnitude > 0f,
+        "在飞代理携带原版绘制帧和实际运动方向",
+        new { position = position.ToString(), speed = speed.ToString() });
 
     var sword = World.world.items.generateItem(AssetManager.items.get("sword_iron"), pActor: source);
     source.equipment.weapon.takeAwayItem();
@@ -109,9 +100,9 @@ try
         "换下原弓结束后续付费及发射，已经发出的弹丸沿原轨道继续");
     double deadline = World.world.getCurWorldTime() + 10d;
     while (active.Count != 0 && World.world.getCurWorldTime() < deadline) await Advance(.24f);
-    Check(active.Count == 0 && paidFlight.All(shot => !Spatial(shot)) &&
+    Check(active.Count == 0 &&
           paidFlight.All(shot => !shot.isAlive() || shot.isFinished()),
-        "原版飞行结束后退出容量和空间采样");
+        "原版飞行结束后退出飞行容量");
 
     Projectile reused = World.world.projectiles.spawn(source, target, proxy, source.current_position,
         target.current_position, target.getHeight(), .5f, pForcedKingdom: source.kingdom);
@@ -120,10 +111,8 @@ try
     typeof(Projectile).GetMethod("reset", F).Invoke(reused, null);
     start.Invoke(reused, new object[] { source, target, (Vector3)source.current_position, (Vector3)target.current_position,
         nativeId, target.getHeight(), .5f, 1f, null, source.kingdom });
-    draw = new object[] { reused, false };
-    Check(reused.asset.id == nativeId && !active.Contains(reused) && !Spatial(reused) &&
-          (bool)worldfall.GetMethod("BeforeDrawThrown", F).Invoke(null, draw) && !(bool)draw[1],
-        "同一个原版对象重新启动为普通箭，立即退出御器登记，三维恢复普通弹丸入口");
+    Check(reused.asset.id == nativeId && !active.Contains(reused),
+        "同一个原版对象重新启动为普通箭，立即退出御器登记");
 
     World.world.projectiles.spawn(source, target, proxy, source.current_position, target.current_position,
         target.getHeight(), .5f, pForcedKingdom: source.kingdom);
@@ -132,7 +121,7 @@ try
     await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
     Config.paused = true;
     await Game.WaitUntil(Boundary, 1800);
-    Check(active.Count == 0 && !Spatial(reused), "换世界只留下当前世界的实际投射物");
+    Check(active.Count == 0, "换世界只留下当前世界的实际投射物");
     return new { passed = true, proxy, nativeId, emitted, process = System.Diagnostics.Process.GetCurrentProcess().Id };
 }
 finally

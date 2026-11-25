@@ -94,7 +94,7 @@ internal sealed partial class GroundWeaponService
     /// <param name="form">主动形体编号。</param>
     private static void CaptureAppearance(Record record, BodySurfacePose surface, string form)
     {
-        record.AppearanceSource = form != null ? "form" : AppearanceProvider == null ? "native" : "worldfall";
+        record.AppearanceSource = form != null ? "form" : "native";
         record.Form = form;
         int[] parts = Enumerable.Range(0, surface.Parts.Length).Where(p => surface.Parts[p].Attachment == "item" &&
             surface.Parts[p].Triangles.Length > 0).ToArray();
@@ -129,8 +129,8 @@ internal sealed partial class GroundWeaponService
         try
         {
             FormResource form = record.Form == null ? null : FormResources.Load(record.Form);
-            BodySurfacePose surface = form != null ? FormAppearance(form) : AppearanceProvider?.Invoke(item) ?? NativeAppearance(image, record.ImageHeight);
-            string currentSource = form != null ? "form" : AppearanceProvider == null ? "native" : "worldfall";
+            BodySurfacePose surface = form != null ? FormAppearance(form) : NativeAppearance(image, record.ImageHeight);
+            string currentSource = form != null ? "form" : "native";
             int[] parts = Enumerable.Range(0, surface.Parts.Length).Where(p => surface.Parts[p].Attachment == "item" &&
                 surface.Parts[p].Triangles.Length > 0).ToArray();
             if (record.PartTransforms != null && record.AppearanceSource == currentSource)
@@ -156,7 +156,7 @@ internal sealed partial class GroundWeaponService
         {
             ModClass.I.WorldSaves.LastReport.Skip("地面兵器", record.ItemId.ToString(), "外观资料未恢复：" + error.Message);
             record.Form = null; record.AppearanceSource = "item"; record.PartIds = null; record.PartTransforms = null; record.FaceColors = null;
-            BodySurfacePose surface = AppearanceProvider?.Invoke(item) ?? NativeAppearance(image, record.ImageHeight);
+            BodySurfacePose surface = NativeAppearance(image, record.ImageHeight);
             SpatialVisualMesh rebuilt = Bake(surface, image, out _, out _);
             scale = record.Length / rebuilt.Bounds.size.z;
             return rebuilt;

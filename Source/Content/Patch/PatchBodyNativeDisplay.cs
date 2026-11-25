@@ -1,6 +1,5 @@
 using Cultiway.Content.Skills;
 using Cultiway.Content.Combat;
-using Cultiway.Content.Compatibility.Worldfall;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using HarmonyLib;
@@ -16,7 +15,6 @@ internal static class PatchBodyNativeDisplay
     private static void Begin()
     {
         FormNativeSpriteDeformation.BeginFrame();
-        BodyOrganNativeDisplay.BeginFrame();
     }
 
     /// <summary>全部原版图片发布完成后才归还已经结束的网格。</summary>
@@ -24,7 +22,6 @@ internal static class PatchBodyNativeDisplay
     private static void End()
     {
         FormNativeSpriteDeformation.EndFrame();
-        BodyOrganNativeDisplay.EndFrame();
     }
 
     /// <summary>只遍历本次真正可见的原版人物，图片池换人后不会遗留上一人的姿态。</summary>
@@ -34,7 +31,6 @@ internal static class PatchBodyNativeDisplay
     {
         ActorManager manager = World.world.units;
         ActorRenderData data = manager.render_data;
-        bool spatialView = FormWorldfallRenderer.IsSpaceView;
         int count = 0;
         for (int i = 0; i < manager.visible_units.count; i++)
             if (data.has_normal_render[i])
@@ -53,14 +49,6 @@ internal static class PatchBodyNativeDisplay
                 if (hasBody)
                 {
                     Color actual = renderer.color; actual.a = actor.color.a; renderer.color = actual;
-                }
-                if (spatialView)
-                {
-                    if (hasBody)
-                        foreach (var organ in ConstructedAbilityService.GetBodyOrgans(actor.id))
-                            if (organ.Binding.Model == null)
-                                BodyOrganNativeDisplay.Publish(renderer, actor, organ.Binding, organ.Pose, foot);
-                    continue;
                 }
                 if (ConstructedAbilityService.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
                 {
@@ -91,7 +79,7 @@ internal static class PatchBodyNativeDisplay
     [HarmonyPostfix, HarmonyPatch(typeof(QuantumSpriteLibrary), "drawUnitItems")]
     private static void Items(QuantumSpriteAsset __0)
     {
-        if (FormWorldfallRenderer.IsSpaceView || !ConstructedAbilityService.HasNativeBodySurfaces) return;
+        if (!ConstructedAbilityService.HasNativeBodySurfaces) return;
         ActorManager manager = World.world.units;
         ActorRenderData data = manager.render_data;
         int count = 0;

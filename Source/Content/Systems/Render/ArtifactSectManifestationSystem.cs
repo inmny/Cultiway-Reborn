@@ -21,7 +21,7 @@ public sealed class ArtifactSectManifestationSystem : QuerySystem<SectInventoryB
     private readonly List<Entity> artifacts = new();
     private readonly HashSet<Entity> guardians = new();
 
-    /// <summary>由同一轮供奉位置生成，原版和 Worldfall 共用。</summary>
+    /// <summary>由同一轮供奉位置生成。</summary>
     internal static readonly List<SpatialVisualMeshInstance> Veins = new();
 
     public ArtifactSectManifestationSystem()

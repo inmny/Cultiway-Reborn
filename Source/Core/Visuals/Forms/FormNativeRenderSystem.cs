@@ -46,8 +46,6 @@ public sealed class FormNativeRenderSystem : BaseSystem
     private readonly FormFrameSurfaces surfaces = new(native: true);
     /// <summary>原版战技借用或发出的实际兵器。</summary>
     private readonly FormNativeHeldWeapons heldWeapons = new();
-    /// <summary>当前是否使用外部空间视角。</summary>
-    internal Func<bool> UsesSpatialView { get; set; }
 
     /// <summary>保持原版形体所在的默认相机层；独立绘制验证可使用专用层。</summary>
     internal int LayerMask { get; set; } = 1;
@@ -80,7 +78,7 @@ public sealed class FormNativeRenderSystem : BaseSystem
         frameResource = null;
         surfaces.Begin(time);
         heldWeapons.Begin();
-        bool drawHeldWeapons = MapBox.isRenderGameplay() && UsesSpatialView?.Invoke() != true;
+        bool drawHeldWeapons = MapBox.isRenderGameplay();
         foreach (FormVisualInstance instance in FormVisualScene.Drawable)
         {
             if (instance.HeldSprite != null)

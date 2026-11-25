@@ -412,17 +412,12 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
     private void UpdateCircle(Actor actor, ActiveAbilityDescriptor descriptor, float effectRadius)
     {
         if (_circle == null) return;
-        Vector3? point = descriptor.TargetMode == ActiveAbilityTargetMode.Self
+        Vector3 point = descriptor.TargetMode == ActiveAbilityTargetMode.Self
             ? actor.GetSimPos()
-            : ControlledCultivatorSkillControls.ReadPointer(actor).Point;
-        if (!point.HasValue)
-        {
-            HideCircle();
-            return;
-        }
+            : (Vector3)World.world.getMousePos();
 
         var caster = actor.GetExtend();
-        _center = ControlledCultivatorSkillControls.ClampTargetPos(caster, _preparingAbility, point.Value);
+        _center = ControlledCultivatorSkillControls.ClampTargetPos(caster, _preparingAbility, point);
         _displayRadius = effectRadius > 0f ? effectRadius : _radius;
         var area = new SkillTargetSelectionArea(true, _center, _displayRadius);
         var targets = ControlledCultivatorSkillControls.CollectManualTargets(actor, area,
