@@ -99,8 +99,13 @@ const modules = {
     orbit: text(join(studio, 'vendor/OrbitControls.js')),
     obj: text(join(studio, 'node_modules/three/examples/jsm/loaders/OBJLoader.js')),
     mtl: text(join(studio, 'node_modules/three/examples/jsm/loaders/MTLLoader.js')),
+    hull: text(join(studio, 'node_modules/three/examples/jsm/math/ConvexHull.js')),
+    convex: text(join(studio, 'node_modules/three/examples/jsm/geometries/ConvexGeometry.js')),
     viewer: text(join(studio, 'catalogue_viewer.mjs')),
     app: text(join(studio, 'catalogue_app.mjs')),
+    sampleMaterials: text(join(studio, 'catalogue_sample_materials.mjs')),
+    samples: text(join(studio, 'catalogue_samples.mjs')),
+    compare: text(join(studio, 'catalogue_compare.mjs')),
 };
 const page = text(join(studio, 'catalogue.html'))
     .replace('<!-- CATALOGUE_STYLES -->', () => '<style>' + text(join(studio, 'catalogue.css')) + '</style>')

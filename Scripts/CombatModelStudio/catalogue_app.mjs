@@ -1,4 +1,5 @@
 import {createViewer} from './viewer';
+import {createComparison} from './compare';
 
 const {entries, surfaces, version} = JSON.parse(document.getElementById('catalogue-data').textContent);
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -250,8 +251,29 @@ try {
     ui.reset.addEventListener('click', viewer.reset);
     ui.zoomIn.addEventListener('click', () => viewer.zoom(true));
     ui.zoomOut.addEventListener('click', () => viewer.zoom(false));
-    const requestedModel = entries.find(entry => encodeURIComponent(entry.key) === location.hash.slice(1));
-    select(requestedModel ?? byKey.get('water_whale') ?? entries.find(entry => entry.file));
+    const comparison = createComparison(ui.compare);
+    let currentGroup;
+    function openPage() {
+        const page = location.hash.slice(1);
+        const group = page === 'compare-shards' ? 'shards' : page === 'compare-swords' ? 'swords' : null;
+        ui.workbench.hidden = Boolean(group);
+        ui.compare.hidden = !group;
+        if (group) {
+            ui.modelsNav.removeAttribute('aria-current');
+            ui.compareNav.setAttribute('aria-current', 'page');
+            if (currentGroup !== group) comparison.open(group);
+            currentGroup = group;
+        } else {
+            if (currentGroup) comparison.close();
+            currentGroup = null;
+            ui.compareNav.removeAttribute('aria-current');
+            ui.modelsNav.setAttribute('aria-current', 'page');
+            const requested = entries.find(entry => encodeURIComponent(entry.key) === page);
+            select(requested ?? selected ?? byKey.get('water_whale') ?? entries.find(entry => entry.file));
+        }
+    }
+    window.addEventListener('hashchange', openPage);
+    openPage();
 } catch (error) {
     ui.message.textContent = '无法启动三维预览，请使用支持 WebGL 的浏览器。';
 }

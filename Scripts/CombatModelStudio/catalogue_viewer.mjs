@@ -129,7 +129,27 @@ function artifactModel(data) {
     return {model: loader.parse(data.object), axis: up};
 }
 
-export function createViewer(stage, surfaces, onFrame) {
+function studioReflection() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 128;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#3a404b';
+    context.fillRect(0, 0, 256, 128);
+    for (const [x, y, width, height, color] of [
+        [42, 20, 76, 26, '#fff3df'], [144, 30, 41, 63, '#d5e7ff'],
+        [203, 13, 37, 34, '#eeeeee'], [20, 82, 90, 10, '#c7b497'],
+    ]) {
+        context.fillStyle = color;
+        context.fillRect(x, y, width, height);
+    }
+    const texture = new T.CanvasTexture(canvas);
+    texture.colorSpace = T.SRGBColorSpace;
+    texture.mapping = T.EquirectangularReflectionMapping;
+    return texture;
+}
+
+export function createViewer(stage, surfaces, onFrame, {studio = false, onView} = {}) {
     const renderer = new T.WebGLRenderer({antialias: true, alpha: true});
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -140,6 +160,9 @@ export function createViewer(stage, surfaces, onFrame) {
     const camera = new T.PerspectiveCamera(39, 1, 0.02, 90);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
+    if (onView) controls.addEventListener('change', () => onView({
+        position: camera.position, target: controls.target,
+    }));
     controls.minDistance = 1.6;
     controls.maxDistance = 13;
     const hemisphere = new T.HemisphereLight(0xfff4e5, 0x48515e, 2.6);
@@ -151,7 +174,15 @@ export function createViewer(stage, surfaces, onFrame) {
     const grid = new T.GridHelper(12, 24, 0x51616e, 0x38434c);
     grid.position.y = -1.17;
     grid.material.transparent = true;
-    grid.material.opacity = 0.58;
+    grid.material.opacity = studio ? .20 : .58;
+    if (studio) {
+        hemisphere.intensity = 1.35;
+        key.intensity = 2.7;
+        rim.intensity = 2.1;
+        scene.background = new T.Color(0x252e39);
+        scene.environment = studioReflection();
+        scene.environmentIntensity = 1.25;
+    }
     scene.add(grid);
     const holder = new T.Group();
     scene.add(holder);
@@ -163,10 +194,12 @@ export function createViewer(stage, surfaces, onFrame) {
         camera.updateProjectionMatrix();
         renderer.setSize(stage.clientWidth, stage.clientHeight, false);
     }
-    new ResizeObserver(resize).observe(stage);
+    const observer = new ResizeObserver(resize);
+    observer.observe(stage);
     function reset() {
-        const distance = 4.75 * Math.max(1, 0.88 / camera.aspect);
-        camera.position.set(0.62 * distance, 0.36 * distance, 0.69 * distance);
+        const distance = (studio ? 4.20 : 4.75) * Math.max(1, 0.88 / camera.aspect);
+        if (studio) camera.position.set(.19 * distance, .29 * distance, .94 * distance);
+        else camera.position.set(0.62 * distance, 0.36 * distance, 0.69 * distance);
         controls.target.set(0, -0.02, 0);
         controls.update();
     }
@@ -175,29 +208,29 @@ export function createViewer(stage, surfaces, onFrame) {
         const disposed = new Set();
         current.model.traverse(object => {
             if (!object.geometry) return;
-            object.geometry.dispose();
-            for (const material of [object.material].flat()) {
-                if (!material || disposed.has(material)) continue;
-                disposed.add(material);
-                material.dispose();
-            }
+            disposed.add(object.geometry);
+            for (const material of [object.material].flat()) disposed.add(material);
         });
+        for (const resource of disposed) resource.dispose();
         current.skeleton?.dispose();
         holder.clear();
         current = null;
     }
     function show(entry, payload) {
+        showModel(!payload ? null : entry.type === '形体' ? formModel(payload, surfaces)
+            : entry.type === '法宝外观部件' ? artifactModel(payload) : classicModel(payload, entry.key.slice(8)));
+    }
+    function showModel(view) {
         clear();
-        if (!payload) return;
-        current = entry.type === '形体' ? formModel(payload, surfaces)
-            : entry.type === '法宝外观部件' ? artifactModel(payload) : classicModel(payload, entry.key.slice(8));
+        if (!view) return;
+        current = view;
         const mount = new T.Group();
         mount.add(current.model);
         mount.quaternion.setFromUnitVectors(current.axis, up);
         // 装台只调整查看尺度，原模型各部件和姿态仍在同一坐标内。
         const bounds = new T.Box3().setFromObject(mount);
-        const center = bounds.getCenter(new T.Vector3());
-        const max = Math.max(...bounds.getSize(new T.Vector3()).toArray());
+        const center = current.span ? new T.Vector3() : bounds.getCenter(new T.Vector3());
+        const max = current.span ?? Math.max(...bounds.getSize(new T.Vector3()).toArray());
         const scale = 2.25 / (max || 1);
         mount.scale.setScalar(scale);
         mount.position.copy(center).multiplyScalar(-scale);
@@ -211,12 +244,30 @@ export function createViewer(stage, surfaces, onFrame) {
         camera.position.copy(controls.target).add(offset.setLength(distance));
         controls.update();
     }
+    function setView({position, target}) {
+        camera.position.copy(position);
+        controls.target.copy(target);
+        controls.update();
+    }
+    function dispose() {
+        renderer.setAnimationLoop(null);
+        observer.disconnect();
+        controls.dispose();
+        clear();
+        grid.geometry.dispose();
+        grid.material.dispose();
+        scene.environment?.dispose();
+        renderer.dispose();
+        renderer.forceContextLoss();
+        renderer.domElement.remove();
+    }
     resize();
     reset();
     renderer.setAnimationLoop(time => {
+        if (!stage.clientWidth) return;
         onFrame(time);
         controls.update();
         renderer.render(scene, camera);
     });
-    return {show, reset, zoom, pose: (clip, time) => current?.pose?.(clip, time)};
+    return {show, showModel, reset, zoom, setView, dispose, pose: (clip, time) => current?.pose?.(clip, time)};
 }

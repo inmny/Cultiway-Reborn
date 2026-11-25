@@ -14,6 +14,10 @@ node Scripts/CombatModelStudio/build_catalogue.mjs
 
 目录以发布描述为准，从制作源恢复形体几何，从发布文件读取动作、控制和材质颜色，另载入法宝 OBJ 部件及五个早期共用模型。挂点及没有固定网格的运行时效果单列。预览的光照和材质展示与游戏画面不同，实际水流和命中仍看实机录像。
 
+页面顶部的「组合样板」可对照飞石与飞冰（`#compare-shards`），以及金、冰、火三系凝剑（`#compare-swords`）。每组共用视角和时间轴，可以拖动任一模型同步旋转，也可以直接跳到动作的关键阶段。「看造型」恢复静态展示。
+
+样板制作源为 `catalogue_samples.mjs` 和 `catalogue_sample_materials.mjs`。碎块共用同一轮廓与三角面，冰通过收薄、伸尖和更换材质变形。三系剑共用剑身截面和整体结构。样板随预览页生成，使用预览专用灯光、表面与动作，游戏资源沿用发布版本。
+
 ## 五种早期共同模型
 
 从模组目录启动 `python3 -m http.server 9048 --bind 127.0.0.1`，在浏览器打开 `http://127.0.0.1:9048/Scripts/CombatModelStudio/`。预览所需的 Three.js 0.180.0 和旋转控制已放在 `vendor/`，无需外网。

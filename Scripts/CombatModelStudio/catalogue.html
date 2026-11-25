@@ -9,9 +9,14 @@
 <body>
 <header class="topbar">
     <div class="brand"><span>Cultiway</span><span class="brand-divider"></span><h1>三维形体图鉴</h1></div>
+    <nav class="catalogue-nav" aria-label="预览页">
+        <a id="modelsNav" href="#catalogue">模型目录</a>
+        <a id="compareNav" href="#compare-shards">组合样板</a>
+    </nav>
     <span class="version">发布版 <span id="version"></span></span>
 </header>
-<main class="workbench">
+<main>
+<div id="workbench" class="workbench">
     <aside class="catalogue" aria-label="模型目录">
         <div class="filters">
             <label class="search-label" for="search">搜索模型</label>
@@ -49,6 +54,36 @@
         </div>
         <p class="preview-note">模型使用制作资料与发布版动作。光照、水流和命中特效以实机为准。</p>
     </section>
+</div>
+<section id="compare" class="comparison" aria-label="组合样板" hidden>
+    <nav class="comparison-tabs" aria-label="样板组">
+        <a href="#compare-shards" data-comparison="shards">飞石与飞冰</a>
+        <a href="#compare-swords" data-comparison="swords">金、冰、火剑</a>
+    </nav>
+    <header class="comparison-heading">
+        <div>
+            <h2></h2>
+            <p class="comparison-note"></p>
+        </div>
+        <div class="comparison-camera" aria-label="同步视角">
+            <button id="compareZoomIn" type="button" aria-label="同步放大" title="同步放大">＋</button>
+            <button id="compareZoomOut" type="button" aria-label="同步缩小" title="同步缩小">−</button>
+            <button id="compareReset" type="button">重置视角</button>
+        </div>
+    </header>
+    <p class="comparison-status" role="status" hidden></p>
+    <div class="comparison-playback">
+        <button id="comparePlay" type="button">播放动作</button>
+        <button id="compareInspect" type="button" aria-pressed="true">看造型</button>
+        <div class="comparison-track">
+            <input id="compareTime" type="range" min="0" step="0.001" value="0" aria-label="同步动作时间">
+            <div id="comparePhases" class="comparison-phases" aria-label="动作关键阶段"></div>
+        </div>
+        <output id="comparePosition" for="compareTime"></output>
+    </div>
+    <div class="comparison-cards"></div>
+    <p class="preview-note comparison-foot">拖动任一模型可同步旋转，滚轮或双指同步缩放。样板使用预览灯光与动作。</p>
+</section>
 </main>
 <script type="application/json" id="catalogue-data"><!-- CATALOGUE_DATA --></script>
 <script>
@@ -67,7 +102,12 @@
     const obj = asModule(modules.obj, {three});
     const mtl = asModule(modules.mtl, {three});
     const viewer = asModule(modules.viewer, {three, './orbit': orbit, './obj': obj, './mtl': mtl});
-    import(asModule(modules.app, {'./viewer': viewer})).catch(error => {
+    const hull = asModule(modules.hull, {three});
+    const convex = asModule(modules.convex, {three, '../math/ConvexHull.js': hull});
+    const sampleMaterials = asModule(modules.sampleMaterials, {three});
+    const samples = asModule(modules.samples, {three, './convex': convex, './sample-materials': sampleMaterials});
+    const compare = asModule(modules.compare, {'./samples': samples, './viewer': viewer});
+    import(asModule(modules.app, {'./viewer': viewer, './compare': compare})).catch(error => {
         document.getElementById('message').textContent = '预览页加载失败：' + error.message;
     });
 </script>
