@@ -31,12 +31,13 @@ public sealed partial class FormResource
     private static string MaterialFamily(string surface) => surface switch
     {
         "stone_strata" or "stone_ridge" => "stone",
-        "ice_rime" or "ice_core" => "ice",
+        "ice_rime" or "ice_core" or "shared_clear_ice" or "shared_ice_fracture" => "ice",
         "wood_leaf" or "wood_bark" or "wood_heartwood" => "wood",
         "furnace_melt" => "molten_iron",
         "wind_open" or "wind_pressure" or "wind_shear" or "wind_fold_dark" => "wind",
         "meteor_heat" or "meteor_crown" or "meteor_crust" or "flame_body" or "flame_cast" or "fireball_white" or "fireball_copper" or "fireball_gold" or
-            "fireball_blue" or "fireball_ice" or "fireball_green" or "fireball_rose" or "fireball_red" => "flame",
+            "fireball_blue" or "fireball_ice" or "fireball_green" or "fireball_rose" or "fireball_red" or
+            "shared_fire_blade" or "shared_fire_wisp" => "flame",
         "aegis_jade" or "spirit_core" or "spirit_warm" or "spirit_beam_edge" or "spirit_beam_core" => "spirit_pearl",
         "aegis_solar" or "solar_gold" or "solar_beam_edge" or "solar_beam_flank" or "solar_beam_core" => "solar_light",
         "aegis_lightning" or "thunder_amber" or "thunder_cyan" or "thunder_green" or "thunder_rose" or "thunder_core" or "thunder_body" or "thunder_corona" or "thunder_arc" or "thunder_arc_fork" => "lightning_dense",

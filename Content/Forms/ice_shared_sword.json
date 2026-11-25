@@ -1,0 +1,755 @@
+{
+    "Structure": {
+        "Kind": "rigid",
+        "UnitInTiles": 1.0,
+        "Generation": {
+            "Source": "Scripts/CombatModelStudio/forms_shared_shapes.mjs",
+            "Entry": "publishSword",
+            "Parameters": [
+                {
+                    "Id": "bladeLength",
+                    "Values": [
+                        1.9500000476837159
+                    ]
+                },
+                {
+                    "Id": "seconds",
+                    "Values": [
+                        0.5699999928474426
+                    ]
+                }
+            ]
+        },
+        "Connections": [],
+        "Changes": [
+            "transform",
+            "material",
+            "motion",
+            "build"
+        ]
+    },
+    "ConformToGround": false,
+    "Version": 8,
+    "Id": "ice_shared_sword",
+    "Forward": [
+        0.0,
+        0.0,
+        1.0
+    ],
+    "Up": [
+        0.0,
+        1.0,
+        0.0
+    ],
+    "Parts": [
+        {
+            "DetailMeshes": [],
+            "Roles": [
+                "blade.edge",
+                "blade.spine"
+            ],
+            "Id": "blade",
+            "Surface": "shared_clear_ice",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "MeshAsset": "Assets/Cultiway/Forms/ice_shared_sword_blade.asset",
+            "Control": "",
+            "Skin": true,
+            "HasSurfaceData": true,
+            "HasBuildData": true,
+            "UseMatterSurface": true
+        },
+        {
+            "DetailMeshes": [],
+            "Roles": [
+                "weapon.guard"
+            ],
+            "Id": "guard",
+            "Surface": "shared_clear_ice",
+            "Pivot": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "MeshAsset": "Assets/Cultiway/Forms/ice_shared_sword_guard.asset",
+            "Control": "root",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        },
+        {
+            "DetailMeshes": [],
+            "Roles": [
+                "weapon.grip"
+            ],
+            "Id": "grip",
+            "Surface": "ice",
+            "Pivot": [
+                0.0,
+                0.0,
+                -0.30000001192092898
+            ],
+            "MeshAsset": "Assets/Cultiway/Forms/ice_shared_sword_grip.asset",
+            "Control": "root",
+            "Skin": false,
+            "HasSurfaceData": false,
+            "HasBuildData": false,
+            "UseMatterSurface": false
+        }
+    ],
+    "Anchors": [
+        {
+            "BuildAt": 0.0,
+            "Id": "root",
+            "Part": 0,
+            "Position": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Direction": [
+                0.0,
+                0.0,
+                1.0
+            ],
+            "Control": "root",
+            "Influences": []
+        },
+        {
+            "BuildAt": 0.9599999785423279,
+            "Id": "tip",
+            "Part": 0,
+            "Position": [
+                0.0,
+                0.0,
+                1.9500000476837159
+            ],
+            "Direction": [
+                0.0,
+                0.0,
+                1.0
+            ],
+            "Control": "root",
+            "Influences": []
+        }
+    ],
+    "Grips": [],
+    "Held": {
+        "Groups": [],
+        "EquipmentIds": [],
+        "Scale": 0.0
+    },
+    "Actions": [],
+    "Contacts": [
+        {
+            "BuildRange": [
+                0.014769230969250203,
+                0.2861538529396057
+            ],
+            "BuildAlong": true,
+            "Id": "edge_0",
+            "Part": 0,
+            "A": [
+                0.0,
+                0.0,
+                0.029999999329447748
+            ],
+            "B": [
+                0.0,
+                0.0,
+                0.5
+            ],
+            "Radius": 0.07599999755620957,
+            "HeldMatter": "",
+            "AControl": "root",
+            "BControl": "root",
+            "AInfluences": [],
+            "BInfluences": []
+        },
+        {
+            "BuildRange": [
+                0.2461538463830948,
+                0.5372307896614075
+            ],
+            "BuildAlong": true,
+            "Id": "edge_1",
+            "Part": 0,
+            "A": [
+                0.0,
+                0.0,
+                0.5
+            ],
+            "B": [
+                0.0,
+                0.0,
+                1.0099999904632569
+            ],
+            "Radius": 0.07100000232458115,
+            "HeldMatter": "",
+            "AControl": "root",
+            "BControl": "root",
+            "AInfluences": [],
+            "BInfluences": []
+        },
+        {
+            "BuildRange": [
+                0.49723076820373537,
+                0.7833846211433411
+            ],
+            "BuildAlong": true,
+            "Id": "edge_2",
+            "Part": 0,
+            "A": [
+                0.0,
+                0.0,
+                1.0099999904632569
+            ],
+            "B": [
+                0.0,
+                0.0,
+                1.5099999904632569
+            ],
+            "Radius": 0.05999999865889549,
+            "HeldMatter": "",
+            "AControl": "root",
+            "BControl": "root",
+            "AInfluences": [],
+            "BInfluences": []
+        },
+        {
+            "BuildRange": [
+                0.743384599685669,
+                1.0
+            ],
+            "BuildAlong": true,
+            "Id": "edge_3",
+            "Part": 0,
+            "A": [
+                0.0,
+                0.0,
+                1.5099999904632569
+            ],
+            "B": [
+                0.0,
+                0.0,
+                1.9500000476837159
+            ],
+            "Radius": 0.032999999821186069,
+            "HeldMatter": "",
+            "AControl": "root",
+            "BControl": "root",
+            "AInfluences": [],
+            "BInfluences": []
+        }
+    ],
+    "Controls": [
+        {
+            "Id": "root",
+            "Parent": "",
+            "Position": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "Rotation": [
+                0.0,
+                0.0,
+                0.0,
+                1.0
+            ],
+            "Minimum": [
+                -0.36000001430511477,
+                -0.12144000083208084,
+                -0.5600000023841858
+            ],
+            "Maximum": [
+                0.36000001430511477,
+                0.12144000083208084,
+                1.9500000476837159
+            ]
+        }
+    ],
+    "Motions": [
+        {
+            "Id": "form",
+            "Duration": 0.5699999928474426,
+            "Loop": false,
+            "Keys": [
+                {
+                    "Build": 0.0,
+                    "Fade": 0.0,
+                    "At": 0.0,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.0,
+                    "Fade": 0.0,
+                    "At": 0.020356999710202218,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.0004400000034365803,
+                    "Fade": 0.0,
+                    "At": 0.040713999420404437,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.0072929998859763149,
+                    "Fade": 0.0,
+                    "At": 0.0610710009932518,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.021940000355243684,
+                    "Fade": 0.0,
+                    "At": 0.08142899721860886,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.043719999492168429,
+                    "Fade": 0.0,
+                    "At": 0.10178600251674652,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.07197599858045578,
+                    "Fade": 0.0,
+                    "At": 0.12214300036430359,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.1060509979724884,
+                    "Fade": 0.0,
+                    "At": 0.14249999821186067,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.1452849954366684,
+                    "Fade": 0.0,
+                    "At": 0.16285699605941773,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.1890210062265396,
+                    "Fade": 0.0,
+                    "At": 0.1832139939069748,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.23659999668598176,
+                    "Fade": 0.0,
+                    "At": 0.20357100665569306,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.28736698627471926,
+                    "Fade": 0.0,
+                    "At": 0.2239290028810501,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.3406589925289154,
+                    "Fade": 0.0,
+                    "At": 0.24428600072860719,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.3958199918270111,
+                    "Fade": 0.0,
+                    "At": 0.26464301347732546,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.4521929919719696,
+                    "Fade": 0.0,
+                    "At": 0.2849999964237213,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.5091180205345154,
+                    "Fade": 0.0,
+                    "At": 0.3053570091724396,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.5659369826316834,
+                    "Fade": 0.0,
+                    "At": 0.32571399211883547,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.6219940185546875,
+                    "Fade": 0.0,
+                    "At": 0.3460710048675537,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.676630973815918,
+                    "Fade": 0.0,
+                    "At": 0.36642900109291079,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.7291859984397888,
+                    "Fade": 0.0,
+                    "At": 0.38678601384162905,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.7790030241012573,
+                    "Fade": 0.0,
+                    "At": 0.4071429967880249,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.8254240155220032,
+                    "Fade": 0.0,
+                    "At": 0.42750000953674319,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.8677909970283508,
+                    "Fade": 0.0,
+                    "At": 0.44785699248313906,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.9054459929466248,
+                    "Fade": 0.0,
+                    "At": 0.4682140052318573,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.9377300143241882,
+                    "Fade": 0.0,
+                    "At": 0.4885709881782532,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.9639869928359985,
+                    "Fade": 0.0,
+                    "At": 0.5089290142059326,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.983555018901825,
+                    "Fade": 0.0,
+                    "At": 0.5292860269546509,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 0.9957789778709412,
+                    "Fade": 0.0,
+                    "At": 0.5496429800987244,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                },
+                {
+                    "Build": 1.0,
+                    "Fade": 0.0,
+                    "At": 0.5699999928474426,
+                    "Positions": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "Rotations": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
+                }
+            ],
+            "Markers": [
+                {
+                    "Id": "ready",
+                    "At": 0.5699999928474426
+                }
+            ]
+        }
+    ]
+}

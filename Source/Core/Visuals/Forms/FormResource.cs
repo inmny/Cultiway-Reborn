@@ -926,6 +926,10 @@ internal sealed partial class FormResourceGeneration
             "ice_rime" => (4f, new Color(.80f, .93f, .98f, .79f), .34f),
             "ice_core" => (4f, new Color(.30f, .57f, .79f, .90f), .12f),
             "ice" => (4f, new Color(.48f, .79f, .88f, .73f), .16f),
+            "shared_clear_ice" => (31f, new Color(.56f, .84f, .94f, .48f), .075f),
+            "shared_ice_fracture" => (32f, new Color(.78f, .94f, 1f, .37f), .24f),
+            "shared_fire_blade" => (33f, new Color(1f, .35f, .045f, .95f), .39f),
+            "shared_fire_wisp" => (34f, new Color(1f, .29f, .027f, .64f), .58f),
             "ground_frost" => (29f, new Color(.81f, .92f, .98f, .94f), .91f),
             _ => throw new InvalidDataException("形体未提供显示表面：" + surface)
         };

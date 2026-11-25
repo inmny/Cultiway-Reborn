@@ -1,11 +1,11 @@
 // 按常用流派归类，混合用途仍可分别筛选。
 const schools = [
     ['五相', /^five_phase_/],
-    ['金系', /^(sword_(?:qi|grave|curtain)|flying_sword|golden_needle)/],
+    ['金系', /^(sword_(?:qi|grave|curtain)|flying_sword|golden_needle|gold_shared_sword)/],
     ['木系', /^(wood_|hanging_|creeping_vine|spirit_vine|root_network|branch$|falling_timber)/],
     ['水系', /^(water_|tidal_wave)/],
     ['火系', /^(fire|flame|sky_furnace)/],
-    ['土系', /^(earth_|stone_cone|rock_projectile|falling_rock|bowing_mountain|terrain_|fracture_slab)/],
+    ['土系', /^(earth_|stone_cone|rock_projectile|rock_shared_shard|falling_rock|bowing_mountain|terrain_|fracture_slab)/],
     ['冰系', /^(ice|frost_flower)/],
     ['雷系', /^(thunder_|lightning_|yao_tribulation_ground)/],
     ['风与煞风', /^(wind_|baleful_wind)/],

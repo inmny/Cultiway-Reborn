@@ -105,7 +105,8 @@
     const hull = asModule(modules.hull, {three});
     const convex = asModule(modules.convex, {three, '../math/ConvexHull.js': hull});
     const sampleMaterials = asModule(modules.sampleMaterials, {three});
-    const samples = asModule(modules.samples, {three, './convex': convex, './sample-materials': sampleMaterials});
+    const sharedGeometry = asModule(modules.sharedShapeGeometry, {three, 'three/addons/geometries/ConvexGeometry.js': convex});
+    const samples = asModule(modules.samples, {three, './shared-shape-geometry': sharedGeometry, './sample-materials': sampleMaterials});
     const compare = asModule(modules.compare, {'./samples': samples, './viewer': viewer});
     import(asModule(modules.app, {'./viewer': viewer, './compare': compare})).catch(error => {
         document.getElementById('message').textContent = '预览页加载失败：' + error.message;

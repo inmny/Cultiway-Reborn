@@ -18,6 +18,10 @@ node Scripts/CombatModelStudio/build_catalogue.mjs
 
 样板制作源为 `catalogue_samples.mjs` 和 `catalogue_sample_materials.mjs`。碎块共用同一轮廓与三角面。飞冰以清透外壳折射后方网格，裂面和细泡放在冰体内部。三系剑共用剑身截面，凝火剑从数股火焰聚成剑脊，再展开刃面，收势后散回火屑。样板随预览页生成，使用预览专用灯光、表面与动作，游戏资源沿用发布版本。
 
+游戏正式版本从 `shared_shape_geometry.mjs` 取同一套几何，由 `forms_shared_shapes.mjs` 导出五份形体。在万法阁选飞石、飞冰、落石雨、飞冰雨，或金、冰、火三系的凝剑及剑阵。飞射与落雨复用碎块，单柄和剑阵复用各系的剑身与成形动作。游戏里的清冰走共用透明渲染，裂面仍在冰体内部。剑刃接触芯按同一成形进度展开。
+
+复验使用 `Scripts/SpellDemos/record_shared_shapes.py`，经 develop 的 `dev.py exec` 分别选择 `--view native` 和 `--view worldfall`，两次都加 `--record --output <同一目录>`。用 `--compare --output <同一目录>` 合成四段并排视频。每段保存真实生命变化、成形、飞行位置与作用形状。
+
 ## 五种早期共同模型
 
 从模组目录启动 `python3 -m http.server 9048 --bind 127.0.0.1`，在浏览器打开 `http://127.0.0.1:9048/Scripts/CombatModelStudio/`。预览所需的 Three.js 0.180.0 和旋转控制已放在 `vendor/`，无需外网。

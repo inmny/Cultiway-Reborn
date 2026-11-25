@@ -1,0 +1,312 @@
+// 真实登记、同一场地、共同世界时钟与两种实际画面。
+string[] examples = EXAMPLES;
+bool threeDimensional = VIEW_WORLDFALL;
+bool record = RECORD_VIDEO;
+string view = threeDimensional ? "worldfall" : "native";
+var definitions = (Dictionary<string, AbilityDefinition>)service.GetField("definitions", F).GetValue(null);
+
+foreach (Building building in World.world.buildings.getSimpleList().ToArray()) building.removeBuildingFinal();
+Actor source = Make(64), target = Make(69, "wolf"), outside = Make(69, "wolf");
+var owner = source.GetExtend();
+owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 3;
+owner.MarkCultiwayStatsDirty();
+source.setStatsDirty();
+source.updateStats();
+source.addAggro(target);
+source.addAggro(outside);
+target.addAggro(source);
+outside.addAggro(source);
+
+Type external = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("FirstPerson.WorldBoxMod", false)).FirstOrDefault(t => t != null);
+object mod = external?.GetProperty("Instance", F).GetValue(null);
+Check(mod != null, "使用装有 Worldfall 的独立环境，核对实际取景入口");
+object Read(object obj, string key) => obj.GetType().GetProperty(key, F)?.GetValue(obj) ?? Field(obj, key);
+object Call(string key, params object[] args) => external.GetMethod(key, F).Invoke(mod, args);
+void Set(string key, object value) => external.GetField(key, F).SetValue(mod, value);
+
+var settings = Read(mod, "Settings");
+var timeMode = settings.GetType().GetField("TimeMode", F);
+object oldTimeMode = timeMode.GetValue(settings);
+var camera = World.world.camera;
+Vector3 originalPosition = camera.transform.position;
+float originalZoom = camera.orthographicSize;
+var viewport = new RenderTexture(960, 540, 24, RenderTextureFormat.ARGB32);
+viewport.Create();
+var pixels = new Texture2D(960, 540, TextureFormat.RGBA32, false);
+var reports = new List<object>();
+
+/// <summary>固定同一场地。原版取游戏相机，三维取模组实际发布画面。</summary>
+void SetCamera(Vector2 centre, float zoom, float distance, float tip)
+{
+    camera.transform.position = new Vector3(centre.x, centre.y + .16f, originalPosition.z);
+    MoveCamera.instance.forceZoom(zoom);
+    if (!threeDimensional) return;
+    Set("_godCamWas", camera.transform.position);
+    Set("_godCamSet", true);
+    Set("_godLock", null);
+    Set("_godFollow", centre);
+    Set("_godFollowVel", Vector2.zero);
+    Set("_godClose", distance);
+    Set("_godCloseTarget", distance);
+    Set("_godPull", 1f);
+    Set("_godTurn", .03f);
+    Set("_godTurnRate", 0f);
+    Set("_godTip", tip);
+    Set("_godTipRate", 0f);
+    Set("_godHoming", false);
+}
+
+/// <summary>等待世界姿态传到实际显示，然后读取当前帧。</summary>
+async Task Capture(string path, Vector2 centre, float zoom)
+{
+    if (threeDimensional)
+    {
+        int version = (int)Field(mod, "_godGpuApplied");
+        await Game.WaitUntil(() => (int)Field(mod, "_godGpuApplied") >= version + 2, 1200);
+    }
+    else await Game.NextFrame();
+    var prior = RenderTexture.active;
+    var priorTarget = camera.targetTexture;
+    Vector3 priorPosition = camera.transform.position;
+    float priorZoom = camera.orthographicSize;
+    try
+    {
+        if (threeDimensional)
+        {
+            var output = (RenderTexture)Read(Read(mod, "GpuRendererForTest"), "Output");
+            Graphics.Blit(output, viewport);
+        }
+        else
+        {
+            camera.transform.position = new Vector3(centre.x, centre.y + .16f, originalPosition.z);
+            camera.orthographicSize = zoom;
+            camera.targetTexture = viewport;
+            camera.Render();
+        }
+        RenderTexture.active = viewport;
+        pixels.ReadPixels(new Rect(0, 0, viewport.width, viewport.height), 0, 0);
+        pixels.Apply();
+        File.WriteAllBytes(path, pixels.EncodeToPNG());
+    }
+    finally
+    {
+        RenderTexture.active = prior;
+        camera.targetTexture = priorTarget;
+        camera.transform.position = priorPosition;
+        camera.orthographicSize = priorZoom;
+    }
+}
+
+/// <summary>命中胶囊须来自同帧主体。剑刃的最远点随已成形部分前进。</summary>
+bool Fits(AbilityCapsule shape, FormVisualInstance visual, bool blade)
+{
+    Matrix4x4 local = visual.Transform.inverse;
+    Vector3 a = local.MultiplyPoint3x4(shape.A), b = local.MultiplyPoint3x4(shape.B);
+    float r = shape.Radius / visual.Transform.lossyScale.z;
+    if (!blade)
+        return Mathf.Abs(a.x) < .16f && Mathf.Abs(a.y) < .09f && Mathf.Abs(b.x) < .16f && Mathf.Abs(b.y) < .09f &&
+               Mathf.Min(a.z, b.z) - r >= -1.04f && Mathf.Max(a.z, b.z) + r <= 1.25f;
+    return Mathf.Abs(a.x) < .04f && Mathf.Abs(a.y) < .04f && Mathf.Abs(b.x) < .04f && Mathf.Abs(b.y) < .04f &&
+           r < .082f && visual.BuildProgress > 0f &&
+           Mathf.Max(a.z, b.z) + r <= 1.95f * Mathf.Min(1f, visual.BuildProgress / .96f) + .085f;
+}
+
+async Task RunExample(string example)
+{
+    AbilityDefinition definition = definitions["Cultiway.SharedShape." + example];
+    bool rain = example.EndsWith(".Rain"), array = example.EndsWith(".Array");
+    bool blade = array || example.EndsWith(".Sword");
+    int copies = rain ? 7 : array ? 5 : 1;
+    var part = definition.Root.Children.FirstOrDefault() ?? definition.Root;
+    string path = Path.Combine(folder, example);
+    string images = Path.Combine(path, "frames");
+    Directory.CreateDirectory(images);
+    File.WriteAllText(Path.Combine(path, "definition.json"), JsonConvert.SerializeObject(definition, Formatting.Indented));
+
+    Place(source, 64, 72);
+    Place(target, rain ? 68.25f : 68.85f, 72);
+    Place(outside, target.current_position.x, rain ? 75.0f : 75.30f);
+    target.data.health = target.getMaxHealth();
+    outside.data.health = outside.getMaxHealth();
+    int targetHealth = target.data.health, outsideHealth = outside.data.health;
+    Vector2 centre = rain ? new Vector2(67.6f, 72) : new Vector2(66.45f, 72.04f);
+    float zoom = rain ? 5.35f : array ? 4.60f : 3.40f;
+    SetCamera(centre, zoom, rain ? 7.4f : array ? 6.8f : 6.15f, rain ? .66f : .55f);
+    if (threeDimensional) await Game.NextFrame();
+    source.addAggro(target);
+    source.addAggro(outside);
+    owner.GetCultisys<Xian>().wakan = source.stats[BaseStatses.MaxWakan.id] * .80f;
+    long castId = 0;
+    bool finished = false, cancelled = false;
+    double start = -1;
+    var events = new List<object>();
+    var confirmations = new List<ConstructedContact>();
+    var frames = new List<object>();
+    var visuals = new List<FormVisualInstance>();
+    var shapes = new List<AbilityCapsule>();
+    var counts = new List<int>();
+    var surfaces = new HashSet<string>();
+    string authoredSurface = FormResources.Load(part.Form).Description.Parts[0].Surface;
+    bool geometry = true, unformed = false, partial = false, complete = false;
+    bool high = false, low = false;
+
+    void Started(ConstructedCastStarted fact)
+    {
+        if (fact.SourceId != source.id || fact.AbilityId != definition.Id) return;
+        castId = fact.CastId;
+        start = fact.WorldTime;
+        events.Add(new { kind = "cast", fact.WorldTime, fact.CastId });
+    }
+    void EndedExample(ConstructedCastEnded fact)
+    {
+        if (castId == 0 || fact.CastId != castId) return;
+        finished = true;
+        cancelled = fact.Cancelled;
+        events.Add(new { kind = "end", fact.WorldTime, fact.Age, fact.Cancelled });
+    }
+    void Confirmed(ConstructedContact fact)
+    {
+        if (castId == 0 || fact.CastId != castId) return;
+        confirmations.Add(fact);
+        events.Add(new
+        {
+            kind = "contact", fact.WorldTime, fact.Age, fact.Node, fact.TargetId, fact.Damage.HealthLost,
+            point = new[] { fact.Position.x, fact.Position.y, fact.Position.z }
+        });
+    }
+
+    AbilityCast Live()
+    {
+        foreach (object current in (IEnumerable)service.GetField("casts", F).GetValue(null))
+            if ((long)Field(current, "Id") == castId) return (AbilityCast)Field(current, "Cast");
+        return null;
+    }
+
+    async Task Sample(string stage = null)
+    {
+        visuals.Clear();
+        shapes.Clear();
+        var live = Live();
+        live?.AppendVisuals(visuals);
+        live?.AppendContacts(shapes);
+        visuals.RemoveAll(v => v.Resource.Description.Id != part.Form);
+        counts.Add(visuals.Count);
+        foreach (var visual in visuals) surfaces.Add(visual.SurfaceFor(0));
+        geometry &= shapes.All(shape => visuals.Any(visual => Fits(shape, visual, blade)));
+        unformed |= blade && live != null && live.Age <= .10f && (!example.StartsWith("Fire.") || visuals.Count > 0) &&
+            visuals.All(v => v.BuildProgress <= .012f) && shapes.Count == 0;
+        partial |= blade && visuals.Any(v => v.BuildProgress > .08f && v.BuildProgress < .86f) && shapes.Count > 0;
+        complete |= blade && visuals.Any(v => v.BuildProgress >= .99f) && shapes.Count >= 4;
+        if (rain && visuals.Count > 0)
+        {
+            var terrain = visuals[0].Terrain;
+            high |= visuals.Count > 1 && visuals.Max(v =>
+                v.Transform.m23 - terrain.Sample(v.Transform.m03, v.Transform.m13)) > 2.7f;
+            low |= shapes.Any(s => Mathf.Min(s.A.z - terrain.Sample(s.A.x, s.A.y),
+                s.B.z - terrain.Sample(s.B.x, s.B.y)) - s.Radius < .65f);
+        }
+        double at = World.world.getCurWorldTime();
+        string phase = stage ?? (finished ? "收势" : blade && visuals.Any(v => v.BuildProgress < .97f) ? "逐段凝锋" :
+            confirmations.Count > 0 ? "已实际命中" : rain ? "分批下落" : array ? "结阵与出剑" : "出手");
+        if (record) await Capture(Path.Combine(images, frames.Count.ToString("00000") + ".png"), centre, zoom);
+        frames.Add(new
+        {
+            frame = frames.Count, time = at, stage = phase, age = live?.Age, build = visuals.Select(v => v.BuildProgress).ToArray(),
+            health = target.data.health, outerHealth = outside.data.health,
+            positions = visuals.Select(v => new[] { v.Transform.m03, v.Transform.m13, v.Transform.m23 }).ToArray(),
+            shapes = shapes.Select(s => new { s.Node, s.Radius, a = new[] { s.A.x, s.A.y, s.A.z }, b = new[] { s.B.x, s.B.y, s.B.z } }).ToArray()
+        });
+    }
+
+    ConstructedAbilityService.CastStarted += Started;
+    ConstructedAbilityService.CastEnded += EndedExample;
+    ConstructedAbilityService.ContactConfirmed += Confirmed;
+    try
+    {
+        await Sample("施放前");
+        await Advance(.09f);
+        CombatStatusEffects.RemoveStatus(source, hold);
+        source.updateStats();
+        float before = owner.GetCultisys<Xian>().wakan;
+        await Fire(definition, source, target, aim: new Vector3(target.current_position.x, target.current_position.y, 0), aggro: false);
+        bool paid = Math.Abs((before - owner.GetCultisys<Xian>().wakan) - definition.Cost) < .15f;
+        owner.E.RemoveComponent<ConstructedKnowledge>();
+        CombatStatusEffects.ApplyStatus(source, hold, 10000, source);
+        await Sample();
+        int step = 0;
+        do
+        {
+            await Advance(.061f);
+            await Sample();
+        } while (!finished && ++step <= 50);
+        await Advance(.18f);
+        await Sample("全部结束");
+
+        bool damage = confirmations.Any(c => c.TargetId == target.id && c.Damage.HealthLost > 0);
+        bool clear = confirmations.All(c => c.TargetId != outside.id) && outside.data.health == outsideHealth;
+        bool timing = !blade || unformed && partial && complete;
+        bool material = surfaces.SetEquals(new[] { authoredSurface });
+        bool passed = castId != 0 && paid && damage && clear && geometry && timing && material && (!rain || high && low)
+            && counts.Max() == copies && finished && !cancelled && Live() == null;
+        var report = new
+        {
+            passed, example, definition.Name, definition.Id, form = part.Form, view, castId, start,
+            paid, damage, clear, geometry, unformed, partial, complete, high, low, material, surfaces, authoredSurface,
+            copies, peakCopies = counts.Max(), finished, cancelled, targetHealth, health = target.data.health,
+            outsideHealth, outsideAfter = outside.data.health, frames = frames.Count, contactCount = confirmations.Count
+        };
+        reports.Add(report);
+        File.WriteAllText(Path.Combine(path, "result.json"), JsonConvert.SerializeObject(report, Formatting.Indented));
+    }
+    finally
+    {
+        ConstructedAbilityService.CastStarted -= Started;
+        ConstructedAbilityService.CastEnded -= EndedExample;
+        ConstructedAbilityService.ContactConfirmed -= Confirmed;
+        File.WriteAllText(Path.Combine(path, "recording.json"), JsonConvert.SerializeObject(new { view, frames, events }, Formatting.Indented));
+    }
+}
+
+try
+{
+    ControllableUnit.clear(false);
+    MoveCamera.clearFocusUnitOnly();
+    World.world.console.Hide();
+    Tooltip.hideTooltipNow();
+    foreach (var loading in Resources.FindObjectsOfTypeAll<LoadingScreen>()) loading.gameObject.SetActive(false);
+    Call("ViewForTest", false);
+    Call("SetGodView", threeDimensional);
+    await Game.WaitUntil(() => threeDimensional ? (bool)Read(mod, "GodShown") && (float)Read(mod, "GodAlpha") >= .999f :
+        !(bool)Read(mod, "GodShown") && !(bool)Read(mod, "IsFirstPerson") && MapBox.isRenderGameplay(), 1800);
+    if (threeDimensional) timeMode.SetValue(settings, 1);
+    typeof(WorldTilemap).GetMethod("redrawTiles", F).Invoke(World.world.tilemap, new object[] { true });
+    await Advance(.18f);
+    foreach (string example in examples)
+    {
+        try { await RunExample(example); }
+        catch (Exception e)
+        {
+            var failure = new { passed = false, example, view, error = e.ToString() };
+            reports.Add(failure);
+            File.WriteAllText(Path.Combine(folder, example + "-error.json"), JsonConvert.SerializeObject(failure, Formatting.Indented));
+            owner.E.RemoveComponent<ConstructedKnowledge>();
+            CombatStatusEffects.ApplyStatus(source, hold, 10000, source);
+            await Advance(2.8f);
+        }
+    }
+    return new { passed = reports.All(item => (bool)Read(item, "passed")), view, reports };
+}
+finally
+{
+    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ConstructedAbilityService.CastEnded -= Ended;
+    Call("SetGodView", false);
+    timeMode.SetValue(settings, oldTimeMode);
+    camera.transform.position = originalPosition;
+    MoveCamera.instance.forceZoom(originalZoom);
+    UnityEngine.Object.Destroy(pixels);
+    viewport.Release();
+    UnityEngine.Object.Destroy(viewport);
+    Config.paused = true;
+}

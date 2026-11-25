@@ -553,6 +553,44 @@ Shader "Cultiway/FormSurface"
                 base += tint.rgb*(.14+.29*diffuse)*density;
                 alpha *= i.surface.y*(.48+.52*density)*(.29+.71*chord);
             }
+            else if (_Kind > 30.5)
+            {
+                float3 q = i.material;
+                if (_Kind < 31.5)
+                {
+                    // 厚冰把颜色留在材料内部，薄边通过共同透明通道透出实景。
+                    float thickness = max(.021,i.surface.x)/max(.22,facing);
+                    float depth = 1-exp(-thickness*.83);
+                    float fresnel = .048+.952*pow(1-facing,4);
+                    float sky = smoothstep(-.15,.8,reflect(-eye,n).z);
+                    float3 reflected = lerp(float3(.10,.23,.28),float3(.71,.88,.98),sky);
+                    base = lerp(base*float3(.66,.88,.98)*(.61*ambient+.39*diffuse*direct),
+                        reflected*environmentLight,fresnel*.72);
+                    base += specular*float3(.43,.54,.65)*direct;
+                    alpha = saturate(.041+.57*depth+.38*fresnel+.12*specular);
+                }
+                else if (_Kind < 32.5)
+                {
+                    // 裂面来自冰体内部折开的网格，边缘逐渐透明。
+                    float fold = 1-smoothstep(.03,.88,uv.y);
+                    float ends = smoothstep(0,.14,uv.x)*(1-smoothstep(.65,1,uv.x));
+                    float grain = volumeNoise(q*float3(19,25,13));
+                    base *= .71*ambient+.23*diffuse*direct;
+                    alpha *= fold*ends*smoothstep(.19,.71,grain)*(.56+.44*facing);
+                }
+                else
+                {
+                    // 明芯和刃缘同在成形面上随火向前流动，外层火瓣仍有自己的厚度与起伏。
+                    float3 breath = q*float3(17,14,3.2)-float3(.49,.37,5.1)*_WorldTime;
+                    float stream = volumeNoise(breath);
+                    float fold = volumeNoise(breath*float3(.73,1.2,.63)+7.3);
+                    float edge = _Kind < 33.5 ? saturate(uv.x) : rim;
+                    float heat = smoothstep(.18,1.11,.69*(1-edge)+.57*stream+.15*fold);
+                    base = lerp(float3(.79,.058,.006),float3(1.48,.69,.066),heat);
+                    base = lerp(base,float3(1.69,1.26,.58),smoothstep(.70,1,heat)*.81) * dye.rgb;
+                    alpha *= (1-smoothstep(.65,1.04,edge+(.5-stream)*.21))*(.50+.50*heat);
+                }
+            }
             else if (_Kind > 29.5)
             {
                 // 飞行火焰由厚体表面连续起伏。热点随形体局部前向卷动，允许不同火焰本身的配色。

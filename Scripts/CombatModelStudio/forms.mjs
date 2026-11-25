@@ -46,6 +46,7 @@ import {makeSupport} from './forms_support.mjs';
 import {makeTerrainChanges} from './forms_terrain_changes.mjs';
 import {makeWorldUtility} from './forms_world_utility.mjs';
 import {makePolarity} from './forms_polarity.mjs';
+import {makeSharedShapes} from './forms_shared_shapes.mjs';
 
 makeHorn();
 makeOrganForms();
@@ -90,6 +91,7 @@ makeAegises();
 makeWaterCurtain();
 makePiercingForms();
 makeProjectileForms();
+makeSharedShapes();
 makeBladeForms();
 makeWaterProjectileForms();
 makeImpactForms();
