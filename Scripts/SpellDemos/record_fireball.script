@@ -308,10 +308,12 @@ try
             if (row.key == "pierce") { Enemy(70.7f, 77); Enemy(73.7f, 77); }
             if (row.key == "rain") { Enemy(67.0f, 77); Enemy(77.8f, 77); Enemy(74, 80); }
             if (row.key == "ember") { Enemy(69, 79); Enemy(75, 79); }
-            if (row.key == "sun") { Enemy(82f, 79); Enemy(89, 78); Enemy(94, 74); }
+            Actor[] around = row.key == "sun"
+                ? new[] { Enemy(87.8f, 78), Enemy(80.5f, 84), Enemy(75.5f, 73), Enemy(80.5f, 70.5f) }
+                : Array.Empty<Actor>();
             Actor along = row.key == "research" ? Enemy(72.4f, 77.2f) : null;
             Actor side = row.key == "research" ? Enemy(69.6f, 79.6f) : null;
-            Actor outside = Enemy(row.city ? 74 : 71, row.city ? 95 : 83);
+            Actor outside = row.key == "sun" ? Enemy(96, 77) : Enemy(row.city ? 74 : 71, row.city ? 95 : 83);
             int safeHealth = outside.getHealth();
             float savedWakan = owner.GetCultisys<Xian>().wakan;
             long targetId = target.id;
@@ -389,9 +391,10 @@ try
                     point = new[] { f.Point.x, f.Point.y } })
             };
             var check = JObject.FromObject(info);
+            bool outsideUnhurt = row.key == "sun" ? outside.isAlive() && !hits.Contains(outside.id) : outside.getHealth() == safeHealth;
             bool valid = hits.Length >= (row.key is "miss" or "water" ? 0 : row.key == "pierce" ? 3 : 1) &&
                 (row.key != "miss" || hits.Length == 0 && facts.Any(f => f.Phase == "火球掠空")) &&
-                outside.getHealth() == safeHealth && info.paid > 0;
+                outsideUnhurt && info.paid > 0;
             if (row.key == "shield")
                 valid &= hits.SequenceEqual(new[] { source.id }) && facts.Any(f => f.Phase == "火球反射");
             if (row.key == "water")
@@ -416,7 +419,15 @@ try
             if (row.city)
                 valid &= changed > 0 && fires > 0;
             if (row.key == "sun")
-                valid &= burnedHouses > 0 && damagedHouses > 0;
+            {
+                var contact = facts.First(f => f.Phase is "人物接触" or "实地触火");
+                bool[] sides = around.Select(actor => facts.Any(f => f.Target == actor.id &&
+                    f.HealthLost > 0 && f.Time <= contact.Time + .32f)).ToArray();
+                check["blastSides"] = JObject.FromObject(new { east = sides[0], north = sides[1], west = sides[2], south = sides[3] });
+                check["outsideUnhurt"] = outsideUnhurt;
+                valid &= Vector2.Distance(outside.current_position, contact.Point) > 11f &&
+                    sides.All(value => value) && burnedHouses > 0 && damagedHouses > 0;
+            }
             active.Cancel();
             active = null;
 

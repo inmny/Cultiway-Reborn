@@ -46,6 +46,9 @@ internal sealed class PixelWorldCanvas : IDisposable
     /// <summary>开启新一帧的透明画布。</summary>
     internal void Clear() => raster.Clear();
 
+    /// <summary>供逐像素画法写入当前画层，顺序与像素画布一致，从底行开始。</summary>
+    internal uint[] Pixels => raster.Pixels;
+
     /// <summary>提交成品像素，保留透明与阶梯边缘。</summary>
     internal void Publish()
     {

@@ -177,7 +177,7 @@ internal sealed class FireballDrawing : IDisposable
 
     /// <summary>向外真实扩张后的收势形态。热区只在还有效时继续亮。</summary>
     internal void Impact(Vector3 at, Vector2 forward, float radius, float limit, float age, int seed,
-        FireballCast.BurstKind kind, float hot, float width)
+        FireballCast.BurstKind kind, float hot, float footprintWidth)
     {
         Vector2 p = Air(at), foot = Pixel(at);
         float r = Max(2f, radius * density);
@@ -186,17 +186,21 @@ internal sealed class FireballDrawing : IDisposable
             OtherImpact(p, foot, forward, r, age, seed, kind);
             return;
         }
+        if (broadSun)
+        {
+            CrimsonSunFire.Draw(ground, front, width, height, foot, r, limit * density, age, hot, seed);
+            return;
+        }
 
         float fade = 1f - Smooth(.092f, .40f, age);
         float area = limit * density;
-        CombatFootprint shape = new(new Vector2(forward.x, -forward.y), width);
+        CombatFootprint shape = new(new Vector2(forward.x, -forward.y), footprintWidth);
         if (hot > age)
             GroundGlow(foot, r * .86f, shape, .25f * (1f - age / hot), "#cc572d");
         if (fade > 0f)
         {
             GroundGlow(foot, Max(1f, area), shape, .66f * fade, "#ff962a");
-            if (broadSun) SunBreak(p, foot, forward, r, area, age, seed);
-            else ContactBreak(p, foot, forward, shape, r, area, age, seed);
+            ContactBreak(p, foot, forward, shape, r, area, age, seed);
         }
         float flash = 1f - Smooth(.025f, .109f, age);
         if (flash > 0f)
@@ -270,46 +274,6 @@ internal sealed class FireballDrawing : IDisposable
         float spread = radius * (.22f + flare * .25f);
         front.Poly("#fff0bc", contact, p + axis * spread, p + side * radius * .16f,
             p - axis * spread * .87f, p - side * radius * .19f);
-    }
-
-    /// <summary>赤日的火先扫过街面，再分成宽厚的翻卷。真实余火接过画面以后，高处迅速回暗。</summary>
-    private void SunBreak(Vector2 p, Vector2 foot, Vector2 forward, float radius, float frontEdge, float age, int seed)
-    {
-        Vector2 axis = new Vector2(forward.x, -forward.y).normalized;
-        float fade = 1f - Smooth(.095f, .38f, age);
-        for (int i = 0; i < 26; i++)
-        {
-            float a = i * PI * 2f / 26f;
-            Vector2 ray = new(Cos(a), Sin(a));
-            Vector2 tangent = new(-ray.y, ray.x);
-            float ripple = Noise(i, seed + 14);
-            Vector2 rim = foot + ray * (frontEdge * (.76f + .18f * ripple));
-            float span = frontEdge * (.075f + .10f * ripple);
-            ground.Poly(i % 4 == 0 ? "#ffd495" : "#ef742a", fade * (.36f + .22f * Max(0f, Vector2.Dot(ray, axis))),
-                rim - tangent * span - ray * span, rim - tangent * span * .25f,
-                rim + tangent * span * .42f + ray * span * .36f, rim + tangent * span,
-                rim + tangent * span * .53f - ray * span * 1.24f);
-        }
-
-        // 每条火带的扩散、升起和撕开错时发生，相邻火带有共享的暗色根部。
-        for (int i = 0; i < 22; i++)
-        {
-            float delay = Noise(i, seed + 16) * .10f;
-            float local = age - delay;
-            if (local < 0f) continue;
-            float rise = Smooth(.006f, .139f, local);
-            float separation = Smooth(.053f, .31f, local);
-            float strength = (1f - Smooth(.115f, .34f, local)) * Smooth(0f, .035f, local);
-            float spread = Noise(i, seed + 44);
-            float track = Noise(i, seed + 22) * 2f - 1f;
-            float depth = (i / 22f - .55f) * .46f;
-            Vector2 root = p + new Vector2(track * frontEdge * (.35f + separation * .43f), depth * frontEdge);
-            root += axis * (frontEdge * spread * separation * .12f);
-            float height = radius * (.30f + spread * .55f) * rise * (1f - Abs(track) * .29f);
-            Vector2 tip = new(radius * (track * .36f + (spread - .5f) * .46f) * rise, -height);
-            float width = radius * (.09f + .14f * Noise(i, seed + 5)) * (1f - separation * .46f) * rise;
-            FlameFold(front, root, tip, width, local * 14f + i * 2.4f, strength, 1f - separation);
-        }
     }
 
     /// <summary>沿同一弯曲骨架填实心火面，让亮心随翻卷移动，外缘在高处变薄。</summary>
