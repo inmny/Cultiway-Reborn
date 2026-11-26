@@ -65,12 +65,17 @@ internal sealed class FireballRequest
     internal FireballResearch Research;
 
     internal bool Has(FireballResearch option) => (Research & option) != 0;
+
+    /// <summary>选中的爆炸后地面词条，未选时维持普通火球。</summary>
+    internal GroundHazardAffix GroundAffix;
 }
 
 /// <summary>把正式火球登记到主动技能、原版演出和正式人物存档。</summary>
 internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
 {
     public const string ProviderId = "content.fireball";
+    /// <summary>基础火球附加燃烧后在主动能力栏中的编号。</summary>
+    internal const string BurningId = "fireball.basic.burning";
     private const string Shoot = "fireball.orbit_shot", High = "fireball.orbit_arc", Needle = "fireball.orbit_pierce";
     private const string Volley = "fireball.orbit_volley";
     private static readonly string[] OrbitLaunches = [Shoot, High, Needle];
@@ -88,7 +93,8 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
         new("rain", FireballPath.Rain, 14, 1, 24f, .68f, 24f, 2.6f, 30f, 5f, 1.8f, true),
         new("sun", FireballPath.Sun, 28, 3, 58f, 1.35f, 37f, 11f, 100f, 9f, 4.2f, true)
     };
-    private static readonly Dictionary<string, FireballSpec> ById = Styles.ToDictionary(style => style.Id, StringComparer.Ordinal);
+    private static readonly Dictionary<string, FireballSpec> ById = Styles.Select(style => (style.Id, Style: style))
+        .Append((Id: BurningId, Style: Basis)).ToDictionary(entry => entry.Id, entry => entry.Style, StringComparer.Ordinal);
 
     public string Id => ProviderId;
 
@@ -162,6 +168,7 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
         if (!Holds(caster, 0, 0)) return;
         foreach (FireballSpec spec in Styles)
             if (Holds(caster, spec.Uses, spec.Realm)) output.Add(new ActiveAbilityHandle(Id, caster.E, spec.Id));
+        if (Holds(caster, GroundHazardAffix.RequiredUses, 0)) output.Add(new ActiveAbilityHandle(Id, caster.E, BurningId));
         var orbit = PixelWorldCast.Find<FireballCast>(caster.Base);
         if (orbit?.CanShootOrbit != true) return;
         foreach (string id in OrbitLaunches) output.Add(new ActiveAbilityHandle(Id, caster.E, id));
@@ -177,7 +184,8 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
     {
         bool shot = IsShot(handle.EntryId);
         FireballSpec spec = shot ? Basis : ById[handle.EntryId];
-        string key = shot ? "Cultiway.Fireball." + handle.EntryId.Substring("fireball.".Length) : spec.Locale;
+        string key = handle.EntryId == BurningId ? "Cultiway.Fireball.burning" :
+            shot ? "Cultiway.Fireball." + handle.EntryId.Substring("fireball.".Length) : spec.Locale;
         return new ActiveAbilityDescriptor(key.Localize(), FireballDrawing.Icon, ActiveAbilityChannel.Combat,
             spec.Self ? ActiveAbilityTargetMode.Self : ActiveAbilityTargetMode.ObjectOrPoint,
             ActiveAbilityActivationMode.Instant, castMobility: !shot && !spec.Self
@@ -198,11 +206,12 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
             return ready ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.Unavailable);
         }
         if (!ById.TryGetValue(handle.EntryId, out FireballSpec spec) || !Holds(caster, spec.Uses, spec.Realm) ||
+            handle.EntryId == BurningId && !Holds(caster, GroundHazardAffix.RequiredUses, 0) ||
             PixelWorldCast.IsBusy(caster.Base) || BodyControlState.IsBusy(caster.Base.id))
             return new(ActiveAbilityControlBlockReason.Unavailable);
         if (caster.TryGetComponent(out FireballStudy state) && state.Ready > Clock)
             return new(ActiveAbilityControlBlockReason.Cooldown, (float)(state.Ready - Clock));
-        return ConstructionResources.CanPay(caster, "wakan", spec.Cost)
+        return ConstructionResources.CanPay(caster, "wakan", spec.Cost + (Affix(handle)?.Cost ?? 0f))
             ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.InsufficientResource);
     }
 
@@ -211,6 +220,10 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
         (target == null || IsSelf(handle) || SkillTargetRelationResolver.Matches(SkillUseTargetRelation.Hostile, caster.Base, target));
 
     private static bool IsSelf(ActiveAbilityHandle handle) => ById.TryGetValue(handle.EntryId, out var spec) && spec.Self;
+
+    /// <summary>从能力选择冻结本次附加词条。</summary>
+    private static GroundHazardAffix Affix(ActiveAbilityHandle handle) =>
+        handle.EntryId == BurningId ? GroundHazardAffix.Burning : null;
 
     public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)
     {
@@ -246,7 +259,7 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
         FireballSpec spec = IsShot(handle.EntryId) ? Basis : ById[handle.EntryId];
         return new ActiveAbilityTacticalProfile(spec.Self ? 0f : spec.Damage / 24f,
             spec.Self ? 2.5f : 0f, 0f, 0f,
-            spec.Damage / 24f, spec.Cost, spec.Broad ? 4f : spec.Self ? 1f : 2f);
+            spec.Damage / 24f, spec.Cost + (Affix(handle)?.Cost ?? 0f), spec.Broad ? 4f : spec.Self ? 1f : 2f);
     }
 
     public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target = null) =>
@@ -271,7 +284,8 @@ internal sealed class FireballSkills : ICanInit, IActiveAbilityProvider
         var request = new FireballRequest
         {
             Owner = caster, Chosen = target.Object as Actor, Scope = target.WorldScope,
-            Power = target.RuntimeData.ResolveEffectScale(), Temper = state.Temper, Research = state.Research
+            Power = target.RuntimeData.ResolveEffectScale(), Temper = state.Temper, Research = state.Research,
+            GroundAffix = Affix(handle)
         };
         return Start(spec, spec.Self ? caster.Base.current_position : point, target.AttackKingdom, request) != null;
     }

@@ -171,6 +171,8 @@ PixelWorldCast Use(Actor caster, string form, Vector2 point, Actor target = null
 var specs = new[]
 {
     (key:"basic", name:"落雷", form:"basic", cost:6f, duration:1.58f),
+    (key:"charged", name:"落雷 · 雷区", form:"basic.charged", cost:9f, duration:4.65f),
+    (key:"charged_ward", name:"雷区 · 顶向防护", form:"basic.charged", cost:9f, duration:1.75f),
     (key:"miss", name:"落雷 · 走出范围", form:"basic", cost:6f, duration:1.58f),
     (key:"ward", name:"落雷 · 顶向防护", form:"basic", cost:6f, duration:1.58f),
     (key:"broken", name:"落雷 · 破盾接地", form:"basic", cost:6f, duration:1.58f),
@@ -184,13 +186,16 @@ var specs = new[]
 try
 {
     DebugConfig.setOption(DebugOption.SystemBuildTick, false);
-    foreach (var row in specs.Where(row => choice == "all" || row.key == choice || choice == "rest" && row.key != "basic"))
+    foreach (var row in specs.Where(row => choice == "all" || row.key == choice ||
+        choice == "ground-affixes" && row.form == "basic.charged" || choice == "rest" && row.key != "basic"))
     {
         string folder = Path.Combine(output, row.key);
         Directory.CreateDirectory(folder);
         string export = null;
         try
         {
+            bool charged = row.form == "basic.charged";
+            bool blocked = row.key is "ward" or "charged_ward";
             await Load(fixture);
             foreach (Actor unit in World.world.units.getSimpleList().ToArray())
             {
@@ -212,7 +217,7 @@ try
                     tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
                 if (city && (yy == y || xx is 70 or 78 or 86))
                     tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
-                if (row.key == "basic" && yy == y && xx >= (int)aim.x - 4 && xx <= (int)aim.x + 4)
+                if ((row.key == "basic" || charged) && yy == y && xx >= (int)aim.x - 4 && xx <= (int)aim.x + 4)
                     tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
             }
             if (water)
@@ -229,6 +234,13 @@ try
             Place(source, city ? 61.5f : 65f, aim.y);
             Train(source, water ? 22 : city ? 16 : 4, row.key == "city_water");
             var owner = source.GetExtend();
+            if (charged)
+            {
+                var choices = new List<ActiveAbilityHandle>();
+                ActiveAbilityService.Collect(owner, choices);
+                Check(choices.Any(h => h.EntryId == "lightning.basic") &&
+                    choices.Any(h => h.EntryId == "lightning.basic.charged"), "基础和雷区都出现在能力栏来源");
+            }
             City testCity = null;
             var houses = new Dictionary<long, int>();
             if (city)
@@ -300,7 +312,7 @@ try
             {
                 double start = World.world.getCurWorldTime();
                 export = PixelFxExport.Begin(row.name, 35f, 36, folder, new { row.key, source = source.id, target = target.id });
-                if (row.key is "ward" or "broken") CastConstructed(target, aim, Ward(target, row.key, row.key == "ward" ? 180f : 7f));
+                if (blocked || row.key == "broken") CastConstructed(target, aim, Ward(target, row.key, blocked ? 180f : 7f));
                 if (row.key == "interrupt") CastConstructed(target, source.current_position, Windup());
                 first = active = Use(source, row.form, aim, row.key == "miss" ? target : null);
                 Check(Mathf.Abs(wakan - owner.GetCultisys<Xian>().wakan) < .001f, "预告阶段未扣灵力");
@@ -347,12 +359,12 @@ try
                 .All(f => contact.Any(c => Mathf.Abs(c.Time - f.Time) < .0001f));
             bool valid = active.Finished && Mathf.Abs(paid - row.cost) < .025f && safe.getHealth() == safeBefore &&
                 flash.Length == (city ? 5 : 1) && exact &&
-                (row.key == "ward" ? contact.Length == 0 : contact.Length == flash.Length);
+                (blocked ? contact.Length == 0 : contact.Length == flash.Length);
             bool targetHit = hits.Count(f => f.Target == target.id) == 1 && target.getHealth() < targetBefore;
-            valid &= row.key is "miss" or "ward" ? !targetHit && target.getHealth() == targetBefore : targetHit;
+            valid &= row.key == "miss" || blocked ? !targetHit && target.getHealth() == targetBefore : targetHit;
             if (rim != null) valid &= hits.Count(f => f.Target == rim.id) == 1;
-            if (row.key is "miss" or "ward") valid &= hits.Length == 0;
-            if (row.key is "ward" or "broken") valid &= guards.Length == 1 && guards[0].ShieldAbsorbed > 0f && guards[0].Height > .3f;
+            if (row.key == "miss" || blocked) valid &= hits.Length == 0;
+            if (blocked || row.key == "broken") valid &= guards.Length == 1 && guards[0].ShieldAbsorbed > 0f && guards[0].Height > .3f;
             if (row.key == "broken") valid &= guards.Length == 1 && Mathf.Abs(guards[0].ShieldAbsorbed - 7f) < .05f;
             if (row.key == "cancel")
                 valid &= Mathf.Abs(beforeRetry - wakan) < .001f && first.Facts.Any(f => f.Phase == "引雷中断") &&
@@ -389,7 +401,7 @@ try
                 });
             valid &= scarsMatch && buildingsMatch;
             valid &= city ? damagedBuildings > 0 && scars.Count > 15 :
-                scars.Count == (row.key is "water" or "ward" ? 0 : 1);
+                scars.Count == (water || blocked ? 0 : 1);
             if (row.key == "cancel") valid &= first.Facts.All(f => f.Phase != "地块灼痕");
 
             var check = JObject.FromObject(new
@@ -453,6 +465,23 @@ try
                 check["readOldScorch"] = savedOldScorch;
                 check["clearedScorchPicture"] = cleared;
                 valid &= saved && savedScars && restoredPicture && savedOldScorch && cleared;
+            }
+            if (charged)
+            {
+                var effects = (JArray)JObject.Parse(File.ReadAllText(Path.Combine(export, "record.json")))["events"];
+                var residue = effects.Where(e => ((string)e["Marker"])?.StartsWith("雷区") == true).ToArray();
+                var standingHits = residue.Where(e => (string)e["Marker"] == "雷区受击" && (long)e["Target"] == target.id).ToArray();
+                var ground = GameObject.Find("Cultiway.GroundHazards");
+                check["hazardEvents"] = residue.Length;
+                check["hazardHits"] = standingHits.Length;
+                check["hazardExpired"] = ground == null || ground.transform.childCount == 0;
+                valid &= (bool)check["hazardExpired"];
+                if (blocked)
+                    valid &= residue.Length == 0;
+                else
+                    valid &= residue.Count(e => (string)e["Marker"] == "雷区开始") == 1 && contact.Length == 1 &&
+                        standingHits.Length >= 2 && standingHits.All(e => (double)e["Time"] >= contact[0].WorldTime + .52) &&
+                        residue.All(e => (long)e["Target"] != safe.id);
             }
             check["passed"] = valid;
             File.WriteAllText(Path.Combine(folder, "check.json"), check.ToString(Formatting.Indented));

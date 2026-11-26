@@ -214,6 +214,10 @@ internal sealed partial class FireballCast
             }
             if (spec.Burns && burst.Hot > 0f) BurnLand(burst, front);
             burst.Front = front;
+            if (front >= burst.Radius && order.GroundAffix is { } affix && burst.Point.z <= 1.6f)
+                EventSystemHub.Publish(new CombatGroundHazard(affix, Map, Definition, Id, orb.Owner, orb.Kingdom,
+                    orb.Target, burst.Point, orb.Direction, burst.Footprint, front, orb.Payload, orb.Energy, orb.Seed,
+                    order.Scope, "fireball.ignite"));
         }
         if (burst.Hot > 0f && age >= burst.NextHeat && age < burst.Hot)
         {

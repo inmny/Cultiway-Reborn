@@ -17,6 +17,8 @@ OUTPUT = PROJECT / "artifacts/pixelfx/新火球术"
 RULES = ("rules", "interrupt", "reflection", "seal", "artifact", "hard-orbit", "ember-save")
 ARTS = {
     "basic": ("火球术", "暖白火芯裹着透光火舌，接触时短闪，随后向外翻卷。"),
+    "burning": ("火球术·燃烧", "爆炸后留下贴地余火，站在有效地块上的敌人持续受灼伤。"),
+    "burning_miss": ("燃烧·掠空", "火核掠空熄灭，地面没有余火或灼伤。"),
     "miss": ("掠空", "沿出手方向飞行，射程末端回暗。"),
     "shield": ("屏障反射", "护盾改变真实飞行方向，术者被自己的火球击中。"),
     "water": ("弧火入水", "火核实际触到水面时熄灭，只在落点腾起短促蒸汽。"),
@@ -46,6 +48,8 @@ def write_gallery(output, arts, title, supplemental):
         if row.get("error"):
             records += f'<p>{escape(row["error"])}</p>'
         detail = f'{row.get("hits", 0)} 名目标受击'
+        if row.get("hazardHits", 0):
+            detail += f' · {row["hazardHits"]} 次余火受击'
         if row.get("changed", 0):
             detail += f' · {row["changed"]} 格地块变化'
         entries.append(dict(key=key, name=name, group="", groupName="", detail=detail, summary=summary,
@@ -78,13 +82,14 @@ def publish(capture, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=("all", "duels", "city", "focus", "rest", *ARTS, *EMBER, *RULES), default="all")
+    parser.add_argument("--case", choices=("all", "duels", "city", "focus", "rest", "ground-affixes", *ARTS, *EMBER, *RULES), default="all")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--capture", type=Path)
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     capture = args.capture
+    run = None
     if capture is None:
         run = Path(mkdtemp(prefix="cultiway-new-fireball-"))
         capture = run / "capture"
@@ -120,6 +125,8 @@ def main():
         return
     if not publish(capture, output):
         raise SystemExit(1)
+    if run is not None:
+        shutil.rmtree(run)
 
 
 if __name__ == "__main__":

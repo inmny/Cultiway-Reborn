@@ -131,7 +131,7 @@ internal sealed partial class FireballCast(FireballSpec spec, FireballRequest or
         if (!SourceAlive) return false;
         if (!order.Prepaid)
         {
-            using var payment = ConstructionResources.TryBegin(order.Owner, "wakan", spec.Cost);
+            using var payment = ConstructionResources.TryBegin(order.Owner, "wakan", spec.Cost + (order.GroundAffix?.Cost ?? 0f));
             if (payment == null) { Interrupt(); return false; }
             payment.Commit();
             FireballSkills.RecordRelease(order.Owner, spec);

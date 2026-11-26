@@ -33,7 +33,7 @@ internal sealed class LightningPoint(Vector2 centre, float at, int seed, Lightni
 }
 
 /// <summary>把定点接通、逐格传导和各落点的确认结果交给同一游戏时间轴。</summary>
-internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget order) : PixelWorldCast
+internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget order, GroundHazardAffix groundAffix = null) : PixelWorldCast
 {
     private const string Operation = "lightning.strike";
     private const float WaveGap = .37f, GroundHeight = .28f;
@@ -47,6 +47,7 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
     private GetHitEvent damage;
     private Vector2 aim, direction;
     private Kingdom kingdom;
+    private long namedTarget;
     /// <summary>只在天鼓使用的上空云层。</summary>
     private LightningStormDrawing storm;
     private long sourceId;
@@ -65,7 +66,8 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
         if (direction.sqrMagnitude < .5f) direction = Source.flip ? Vector2.right : Vector2.left;
         kingdom = input.Opponents ?? Source.kingdom;
         sourceId = Source.id;
-        enemies = new CombatTargeting.CastEnemies(sourceId, kingdom, order.Object?.getID() ?? 0);
+        namedTarget = order.Object?.getID() ?? 0;
+        enemies = new CombatTargeting.CastEnemies(sourceId, kingdom, namedTarget);
         Vector2 side = new(-direction.y, direction.x);
         for (int i = 0; i < spec.Points; i++)
         {
@@ -100,7 +102,7 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
 
         if (fade < 0f && !released && time >= spec.Windup)
         {
-            if (points.Count == 0 || !LightningSkills.Release(Source.GetExtend(), spec)) Interrupt();
+            if (points.Count == 0 || !LightningSkills.Release(Source.GetExtend(), spec, groundAffix?.Cost ?? 0f)) Interrupt();
             else
             {
                 released = true;
@@ -156,6 +158,11 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
         Report("雷击接地", point.Centre, time, direction, kind: EffectEventKind.Contact, strength: spec.Radius);
         foreach (Actor target in CombatTargeting.EnemiesAround(point.Centre, spec.Radius, enemies))
             if (Grounded(target)) Strike(target, point.GroundFraction);
+
+        if (groundAffix != null)
+            EventSystemHub.Publish(new CombatGroundHazard(groundAffix, Map, Definition, Id, sourceId, kingdom,
+                namedTarget, point.Centre, direction, new CombatFootprint(direction, 1f), spec.Radius, damage,
+                point.GroundFraction, point.Seed, order.WorldScope, Operation));
 
         point.Water?.Start();
         bool broad = spec.Points > 1;

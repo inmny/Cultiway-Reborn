@@ -34,6 +34,8 @@ internal sealed class LightningSpec(string name, int uses, int realm, float radi
 internal sealed class LightningSkills : ICanInit, IActiveAbilityProvider
 {
     internal const string Provider = "content.lightning";
+    /// <summary>基础落雷附加雷区后在主动能力栏中的编号。</summary>
+    internal const string ChargedId = "lightning.basic.charged";
     private static readonly LightningSpec[] Forms =
     [
         new("basic", 0, 0, 2f, .45f, 31f, 6f, 1.8f),
@@ -43,7 +45,8 @@ internal sealed class LightningSkills : ICanInit, IActiveAbilityProvider
         new("city_water", 22, 3, 3.1f, 1.25f, 78f, 13f, 9f, points: 5, water: true)
     ];
 
-    private static readonly Dictionary<string, LightningSpec> ById = Forms.ToDictionary(form => form.Id);
+    private static readonly Dictionary<string, LightningSpec> ById = Forms.Select(form => (form.Id, Form: form))
+        .Append((Id: ChargedId, Form: Forms[0])).ToDictionary(entry => entry.Id, entry => entry.Form);
     private static double Now => World.world.getCurWorldTime();
 
     public string Id => Provider;
@@ -55,6 +58,8 @@ internal sealed class LightningSkills : ICanInit, IActiveAbilityProvider
         foreach (LightningSpec form in Forms)
             PixelWorldCast.Algorithms.Register(form.Id,
                 input => input.Options is ActiveAbilityTarget target ? new LightningCast(form, target) : null);
+        PixelWorldCast.Algorithms.Register(ChargedId, input => input.Options is ActiveAbilityTarget target
+            ? new LightningCast(Forms[0], target, GroundHazardAffix.Charged) : null);
 
         ActorExtend.HealthLossConfirmed += (actor, _, lost, _) =>
         {
@@ -86,23 +91,34 @@ internal sealed class LightningSkills : ICanInit, IActiveAbilityProvider
     {
         foreach (LightningSpec form in Forms)
             if (Learns(caster, form)) output.Add(new ActiveAbilityHandle(Id, caster.E, form.Id));
+        if (LearnsCharged(caster)) output.Add(new ActiveAbilityHandle(Id, caster.E, ChargedId));
     }
+
+    /// <summary>沿用正式掌握记录，达到门槛时显示雷区选项。</summary>
+    private static bool LearnsCharged(ActorExtend caster) => Learns(caster, Forms[0]) &&
+        caster.TryGetComponent(out Study state) && state.Uses >= GroundHazardAffix.RequiredUses;
+
+    /// <summary>雷区加收的灵力与主闪在一次受理内付清。</summary>
+    private static float ExtraCost(ActiveAbilityHandle handle) =>
+        handle.EntryId == ChargedId ? GroundHazardAffix.Charged.Cost : 0f;
 
     public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle) => ActiveAbilityChannel.Combat;
 
     public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle) =>
-        new(ById[handle.EntryId].Label.Localize(), LightningDrawing.Icon, ActiveAbilityChannel.Combat,
+        new((handle.EntryId == ChargedId ? "Cultiway.Lightning.charged" : ById[handle.EntryId].Label).Localize(),
+            LightningDrawing.Icon, ActiveAbilityChannel.Combat,
             ActiveAbilityTargetMode.ObjectOrPoint, ActiveAbilityActivationMode.Instant,
             castMobility: ActiveAbilityCastMobility.StationaryDuringRecovery, targetRelation: SkillUseTargetRelation.Hostile);
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)
     {
         if (handle.Source != caster.E || !ById.TryGetValue(handle.EntryId, out var form) || !Learns(caster, form) ||
+            handle.EntryId == ChargedId && !LearnsCharged(caster) ||
             PixelWorldCast.IsBusy(caster.Base) || BodyControlState.IsBusy(caster.Base.id))
             return new(ActiveAbilityControlBlockReason.Unavailable);
         if (caster.TryGetComponent(out Study state) && state.Ready > Now)
             return new(ActiveAbilityControlBlockReason.Cooldown, (float)(state.Ready - Now));
-        return ConstructionResources.CanPay(caster, "wakan", form.Cost * form.Points)
+        return ConstructionResources.CanPay(caster, "wakan", form.Cost * form.Points + ExtraCost(handle))
             ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.InsufficientResource);
     }
 
@@ -143,13 +159,13 @@ internal sealed class LightningSkills : ICanInit, IActiveAbilityProvider
     public ActiveAbilityTacticalProfile ResolveTacticalProfile(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target)
     {
         var form = ById[handle.EntryId];
-        return new(form.Radius, 0f, 0f, 0f, 0f, form.Cost * form.Points, form.Windup);
+        return new(form.Radius, 0f, 0f, 0f, 0f, form.Cost * form.Points + ExtraCost(handle), form.Windup);
     }
 
     /// <summary>第一波确认时一次结账，掌握只计已经受理的出手。</summary>
-    internal static bool Release(ActorExtend caster, LightningSpec form)
+    internal static bool Release(ActorExtend caster, LightningSpec form, float extraCost)
     {
-        using var payment = ConstructionResources.TryBegin(caster, "wakan", form.Cost * form.Points);
+        using var payment = ConstructionResources.TryBegin(caster, "wakan", form.Cost * form.Points + extraCost);
         if (payment == null) return false;
         payment.Commit();
         caster.TryGetComponent(out Study state);

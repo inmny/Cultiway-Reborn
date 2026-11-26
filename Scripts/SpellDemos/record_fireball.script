@@ -100,7 +100,7 @@ PixelWorldCast Use(Actor actor, string key, Vector2 point, Actor enemy = null, C
     var handle = new ActiveAbilityHandle(providerId, owner.E, definition);
     Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(enemy, point, worldScope: scope),
         ActiveAbilityUseOrigin.Script), "正式能力未受理 " + key);
-    return casts.Last(c => c.Definition == definition);
+    return casts.Last(c => c.Definition == (key == "basic.burning" ? "fireball.basic" : definition));
 }
 
 async System.Threading.Tasks.Task Advance(float duration)
@@ -170,6 +170,8 @@ string Ground(WorldTile tile) => tile.main_type.id + ":" + (tile.top_type?.id ??
 var specs = new[]
 {
     (key:"basic", name:"火球术", shot:"basic", city:false, life:2.05f),
+    (key:"burning", name:"火球术 · 燃烧", shot:"basic.burning", city:false, life:4.65f),
+    (key:"burning_miss", name:"燃烧 · 掠空", shot:"basic.burning", city:false, life:2.2f),
     (key:"miss", name:"火球术 · 掠空", shot:"basic", city:false, life:1.95f),
     (key:"shield", name:"火球术 · 反射", shot:"basic", city:false, life:2.05f),
     (key:"water", name:"弧火 · 入水", shot:"arc", city:false, life:2.45f),
@@ -188,6 +190,7 @@ try
     DebugConfig.setOption(DebugOption.SystemBuildTick, false);
     string[] focus = { "basic", "pierce", "ember", "sun" };
     foreach (var row in specs.Where(r => choice == "all" || choice == r.key ||
+        choice == "ground-affixes" && r.shot == "basic.burning" ||
         choice == "focus" && focus.Contains(r.key) || choice == "rest" && !focus.Contains(r.key) ||
         choice == "duels" && !r.city && r.key != "basic" || choice == "city" && r.city))
     {
@@ -196,6 +199,8 @@ try
         string export = null;
         try
         {
+            bool burning = row.shot == "basic.burning";
+            bool missed = row.key is "miss" or "burning_miss";
             await Load(fixture);
             foreach (Actor unit in World.world.units.getSimpleList().ToArray())
             {
@@ -208,9 +213,16 @@ try
             var aim = new Vector2(endX, lineY);
             var source = Make(startX);
             Place(source, startX, lineY);
-            Study(source, row.key == "basic" ? 3 : row.key == "research" ? 15 : 28,
+            Study(source, row.key == "basic" ? 3 : burning ? 4 : row.key == "research" ? 15 : 28,
                 research: row.key == "research" ? 1 : 0, temper: row.key == "research" ? 1 : 0);
             var owner = source.GetExtend();
+            if (burning)
+            {
+                var choices = new List<ActiveAbilityHandle>();
+                ActiveAbilityService.Collect(owner, choices);
+                Check(choices.Any(h => h.EntryId == "fireball.basic") &&
+                    choices.Any(h => h.EntryId == "fireball.basic.burning"), "基础和燃烧都出现在能力栏来源");
+            }
             var opponents = new List<Actor>();
             var houseIds = new List<long>();
             var houseHealth = new Dictionary<long, int>();
@@ -258,7 +270,7 @@ try
                 {
                     var tile = Tile(x, y);
                     if (tile.building != null) tile.building.removeBuildingFinal();
-                    if (tile.Type.liquid || tile.Type.block) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+                    if (burning || tile.Type.liquid || tile.Type.block) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
                 }
                 if (row.key == "arc") Tile(68, 77).setTileTypes(TileLibrary.mountains, null);
                 if (row.key == "water")
@@ -303,7 +315,7 @@ try
             }
             Actor target = row.key switch
             {
-                "miss" or "water" => Enemy(71, 81.5f),
+                "miss" or "burning_miss" or "water" => Enemy(71, 81.5f),
                 "pierce" => Enemy(68.0f, 77),
                 "ember" => Enemy(77.0f, 77),
                 "orbit" => Enemy(71.3f, 77),
@@ -404,9 +416,30 @@ try
             };
             var check = JObject.FromObject(info);
             bool outsideUnhurt = row.key == "sun" ? outside.isAlive() && !hits.Contains(outside.id) : outside.getHealth() == safeHealth;
-            bool valid = hits.Length >= (row.key is "miss" or "water" ? 0 : row.key == "pierce" ? 3 : 1) &&
-                (row.key != "miss" || hits.Length == 0 && facts.Any(f => f.Phase == "火球掠空")) &&
+            bool valid = hits.Length >= (missed || row.key == "water" ? 0 : row.key == "pierce" ? 3 : 1) &&
+                (!missed || hits.Length == 0 && facts.Any(f => f.Phase == "火球掠空")) &&
                 outsideUnhurt && info.paid > 0;
+            if (burning)
+            {
+                var effects = (JArray)JObject.Parse(File.ReadAllText(Path.Combine(export, "record.json")))["events"];
+                var residue = effects.Where(e => ((string)e["Marker"])?.StartsWith("燃烧") == true).ToArray();
+                var standingHits = residue.Where(e => (string)e["Marker"] == "燃烧受击" && (long)e["Target"] == targetId).ToArray();
+                var ground = GameObject.Find("Cultiway.GroundHazards");
+                check["hazardEvents"] = residue.Length;
+                check["hazardHits"] = standingHits.Length;
+                check["hazardExpired"] = ground == null || ground.transform.childCount == 0;
+                valid &= Mathf.Abs(info.paid - 6f) < .025f && active.Finished && (bool)check["hazardExpired"];
+                if (missed)
+                    valid &= residue.Length == 0;
+                else
+                {
+                    double contact = facts.First(f => f.Phase == "人物接触").WorldTime;
+                    check["scorched"] = Tile(endX, lineY).burned_stages > 0;
+                    valid &= residue.Count(e => (string)e["Marker"] == "燃烧开始") == 1 &&
+                        standingHits.Length >= 2 && standingHits.Any(e => (double)e["Time"] > contact + .9) &&
+                        residue.All(e => (long)e["Target"] != outside.id) && (bool)check["scorched"];
+                }
+            }
             if (row.key == "shield")
                 valid &= hits.SequenceEqual(new[] { source.id }) && facts.Any(f => f.Phase == "火球反射");
             if (row.key == "water")
@@ -448,6 +481,18 @@ try
             }
             active.Cancel();
             active = null;
+
+            if (row.key == "burning")
+            {
+                Place(target, endX, lineY);
+                active = Use(source, row.shot, aim);
+                await Advance(1.45f);
+                var ground = GameObject.Find("Cultiway.GroundHazards");
+                bool beforeLoad = ground != null && ground.transform.childCount > 0;
+                await Load(fixture);
+                check["clearedOnLoad"] = beforeLoad && GameObject.Find("Cultiway.GroundHazards") == null;
+                valid &= (bool)check["clearedOnLoad"];
+            }
 
             if (row.key is "basic" or "sun")
             {

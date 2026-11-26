@@ -1,5 +1,39 @@
 [
   {
+    "id": "ground-affixes",
+    "title": "地面词条",
+    "cards": [
+      {
+        "id": "burning-ground",
+        "title": "火球术·燃烧",
+        "summary": "火核爆开后，余火沿实际受影响的地块持续燃烧。圈外敌人避开灼伤，掠空时地面没有余火。",
+        "scenes": [
+          {"media": [{"view": "爆炸后燃烧", "file": "新火球术/burning/battle.mp4"}]},
+          {"media": [{"view": "掠空对照", "file": "新火球术/burning_miss/battle.mp4"}]}
+        ],
+        "records": ["新火球术/burning/check.json", "新火球术/burning_miss/check.json"],
+        "recordLabels": {
+          "新火球术/burning/check.json": "燃烧与换图检查",
+          "新火球术/burning_miss/check.json": "掠空检查"
+        }
+      },
+      {
+        "id": "charged-ground",
+        "title": "落雷·雷区",
+        "summary": "接地后，地面残电间歇成弧，只伤及站在有效地块上的敌人。顶向防护挡住整道雷时，雷区也取消。",
+        "scenes": [
+          {"media": [{"view": "接地后放电", "file": "落雷/charged/battle.mp4"}]},
+          {"media": [{"view": "完全拦截对照", "file": "落雷/charged_ward/battle.mp4"}]}
+        ],
+        "records": ["落雷/charged/check.json", "落雷/charged_ward/check.json"],
+        "recordLabels": {
+          "落雷/charged/check.json": "放电与退场检查",
+          "落雷/charged_ward/check.json": "完全拦截检查"
+        }
+      }
+    ]
+  },
+  {
     "id": "acceptance",
     "title": "旧形体退役验收",
     "cards": [
