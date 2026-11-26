@@ -17,7 +17,7 @@ internal sealed class PixelWorldCanvas : IDisposable
 
     /// <summary>同一个画层可连续重画，寿命与施放一致。</summary>
     internal PixelWorldCanvas(Transform parent, string name, string layer, int order,
-        int width = Width, int height = Height, float pixelsPerTile = 8f)
+        int width = Width, int height = Height, float pixelsPerTile = 8f, Material material = null)
     {
         raster = new PixelRaster(width, height);
         texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
@@ -32,6 +32,7 @@ internal sealed class PixelWorldCanvas : IDisposable
         node.transform.SetParent(parent, false);
         renderer = node.AddComponent<SpriteRenderer>();
         renderer.sprite = sprite;
+        if (material != null) renderer.sharedMaterial = material;
         renderer.sortingLayerName = layer;
         renderer.sortingOrder = order;
     }

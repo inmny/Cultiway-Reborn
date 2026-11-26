@@ -15,7 +15,10 @@ internal sealed class LightningStormDrawing : IDisposable
     private readonly PixelWorldCanvas sky;
     private readonly IReadOnlyList<LightningPoint> points;
     private readonly Vector2[] outlets;
-    private readonly Vector2[] silhouette = new Vector2[24];
+    /// <summary>只计算一次的云体厚度和云层高低，放电时照亮其中一部分。</summary>
+    private readonly float[] density;
+    private readonly float[] relief;
+    private readonly float[] outletsLight;
     private readonly Vector2 centre, first, second;
     private readonly Vector2Int size;
     private readonly float firstAt;
@@ -61,98 +64,131 @@ internal sealed class LightningStormDrawing : IDisposable
             CeilToInt((high.y - low.y + 12f) * Density));
         sky = new PixelWorldCanvas(parent, "天鼓 · 云底", RenderSortingLayerNames.EffectsTop_5, 0, size.x, size.y, Density);
         sky.Place(centre, false);
+        density = new float[size.x * size.y];
+        relief = new float[density.Length];
+        outletsLight = new float[points.Count];
+        BakeCloud();
     }
 
-    /// <summary>第一波照亮云底，间拍冷下去并压向另两个上空出口，第二波放开后整片退去。</summary>
+    /// <summary>以连续厚度生成云层。较大的起伏勾出剪影，较小的变化让透光边缘断开。</summary>
+    private void BakeCloud()
+    {
+        Vector2 top = new(0f, 1.85f);
+        float reach = size.x / Density * .42f;
+        for (int y = 0; y < size.y; y++)
+        for (int x = 0; x < size.x; x++)
+        {
+            Vector2 p = new((x + .5f - size.x * .5f) / Density, (size.y * .5f - y - .5f) / Density);
+            float billow = Noise(p.x * .45f, p.y * .47f, seed);
+            float folds = Noise(p.x * 1.06f + billow, p.y * 1.10f, seed + 71);
+            float fringe = Noise(p.x * 3.2f, p.y * 2.78f, seed + 11);
+            Vector2 warp = p + new Vector2((billow - .5f) * 3f, (folds - .5f) * 1.4f);
+            float mainX = (warp.x - top.x) / reach, mainY = (warp.y - top.y) / 3.42f;
+            float margin = 1f - Sqrt(mainX * mainX + mainY * mainY);
+
+            // 云底从上层下垂到开口，开口之间仍从同一片云身取厚度。
+            foreach (Vector2 outlet in outlets)
+            {
+                Vector2 tip = outlet - centre + Vector2.up * .35f;
+                Vector2 shoulder = new(tip.x * .68f, top.y);
+                float fromTip = Clamp01(Vector2.Dot(warp - tip, shoulder - tip) / Max(.001f, (shoulder - tip).sqrMagnitude));
+                Vector2 offset = warp - Vector2.Lerp(tip, shoulder, fromTip);
+                float coneX = offset.x / Lerp(2.22f, 3.52f, fromTip);
+                float coneY = offset.y / Lerp(1.05f, 2.24f, fromTip);
+                margin = Max(margin, .81f - Sqrt(coneX * coneX + coneY * coneY));
+            }
+
+            int index = y * size.x + x;
+            float roughness = (billow - .5f) * .36f + (folds - .5f) * .27f + (fringe - .5f) * .11f;
+            density[index] = Ease(.018f, .50f, margin + roughness);
+            relief[index] = .40f * billow + .40f * folds + .20f * fringe;
+        }
+    }
+
+    /// <summary>首波从云内照出厚薄，间拍内光压向第二波出口，最后随云身淡去。</summary>
     internal void Draw(float time, float interruptedAt)
     {
         float form = Ease(firstAt - .76f, firstAt - .32f, time);
         if (form <= 0f) return;
         float firstFlash = float.PositiveInfinity, secondFlash = float.PositiveInfinity;
-        foreach (LightningPoint point in points)
-        {
-            if (point.Flashed < 0f || point.GroundFraction <= 0f && point.Shields.Count == 0) continue;
-            if (point.At > firstAt) secondFlash = Min(secondFlash, point.Flashed);
-            else firstFlash = Min(firstFlash, point.Flashed);
-        }
-
-        float opened = Pulse(time - firstFlash, .045f, .16f);
-        float released = Pulse(time - secondFlash, .066f, .24f);
-        float passing = SecondAt > firstAt ? Ease(firstAt + .085f, SecondAt - .07f, time) : 0f;
-        float compress = passing * (1f - Ease(SecondAt, SecondAt + .12f, time));
-        float gone = interruptedAt >= 0f ? Ease(interruptedAt, interruptedAt + .17f, time)
-            : Ease(SecondAt + .15f, SecondAt + .42f, time);
-        float mass = form * (1f - gone);
-        sky.Clear();
-
-        // 连成一片的上缘留在高处，底部的亮面和起伏随两波之间的聚压移动。
-        Vector2 roll = Vector2.Lerp(first, second, passing);
-        Vector2 lid = centre + Vector2.up * (1.55f + released * .38f);
-        float reach = size.x * .37f;
-        Vector2 top = Pixel(lid);
-        Bank(top, reach, 2.18f * Density, "#283049", mass * .89f, seed);
-        for (int i = 0; i < 5; i++)
-        {
-            float spread = reach * .27f;
-            Vector2 crest = top + new Vector2((i - 2f) * reach * .37f, -Density * (.63f + PixelMotion.Noise(seed, i + 16) * .9f));
-            Bank(crest, spread, Density * (1.2f + PixelMotion.Noise(seed, i + 31) * .8f),
-                "#414b66", mass * .79f, seed + i * 13 + 11);
-            Bank(crest - new Vector2(spread * .18f, Density * .58f), spread * .65f, Density * .77f,
-                "#5a637b", mass * .45f, seed + i * 13 + 12);
-        }
-
+        float dy = time - firstAt;
+        float passing = SecondAt > firstAt ? Ease(firstAt + .082f, SecondAt - .068f, time) : 0f;
+        float pressure = passing * (1f - Ease(SecondAt, SecondAt + .095f, time));
         for (int i = 0; i < points.Count; i++)
         {
             LightningPoint point = points[i];
-            bool later = point.At > firstAt;
-            float pressure = later ? Lerp(.82f, 1.17f, compress) : Lerp(1f, .84f, passing);
-            float scatter = later ? released : opened;
-            float drift = (PixelMotion.Noise(seed, i + 78) - .5f) * (2f + scatter * 10f);
-            Vector2 cloud = Pixel(outlets[i]) + new Vector2(drift, -Density * .48f - scatter * 2.5f);
-            float spread = (3.8f + scatter * .65f) * Density * pressure;
-            float depth = (1.48f + scatter * .34f) * Density * pressure;
-            Vector2 shoulder = Vector2.Lerp(cloud, top, .43f);
-            Bank(shoulder, spread * 1.16f, depth * 1.35f, "#39435d", mass * .83f, point.Seed + 14);
-            Bank(cloud, spread, depth, "#2c354f", mass * .93f, point.Seed);
-            Bank(cloud - new Vector2(spread * .18f, depth * .40f), spread * .79f, depth * .75f,
-                "#4a5670", mass * .76f, point.Seed + 8);
+            bool secondWave = point.At > firstAt;
+            bool connected = point.Flashed >= 0f && (point.GroundFraction > 0f || point.Shields.Count != 0);
+            if (connected)
+            {
+                if (secondWave) secondFlash = Min(secondFlash, point.Flashed);
+                else firstFlash = Min(firstFlash, point.Flashed);
+            }
 
-            float charge = later ? compress * .91f : Ease(firstAt - .23f, firstAt, time) * (1f - passing) * .32f;
-            float flash = point.Flashed < 0f || point.GroundFraction <= 0f && point.Shields.Count == 0 ? 0f
-                : Pulse(time - point.Flashed, .05f, .20f);
-            Vector2 lip = Pixel(outlets[i]) + new Vector2(0f, depth * .27f - flash * 3f);
-            Bank(lip, spread * (.67f + flash * .17f), depth * (.28f + flash * .28f),
-                "#7880c6", mass * (.42f * charge + .66f * flash), point.Seed + 17);
-            Bank(lip - new Vector2(spread * .12f, depth * .15f), spread * .47f, depth * .29f,
-                "#d1dcff", mass * (.44f * charge + .83f * flash), point.Seed + 43);
+            float prime = point.Flashed >= 0f ? 0f
+                : secondWave ? pressure * .38f : Ease(-.20f, 0f, dy) * .14f;
+            outletsLight[i] = prime + (connected ? Pulse(time - point.Flashed, .044f, .19f) * .86f : 0f);
         }
 
-        float glow = .77f * opened + .52f * compress + .86f * released;
-        Vector2 under = Pixel(roll + Vector2.up * .42f);
-        Bank(under, reach * Lerp(.57f, .31f, compress), Density * (1f + opened * .49f + released * .5f),
-            "#8790d1", mass * glow * .47f, seed + 79);
-        Bank(under - Vector2.right * Density * .8f, reach * Lerp(.38f, .19f, compress), Density * .52f,
-            "#dbe1ff", mass * glow * .65f, seed + 97);
+        float opened = Pulse(time - firstFlash, .035f, .162f);
+        float released = Pulse(time - secondFlash, .044f, .25f);
+        float gone = interruptedAt >= 0f ? Ease(interruptedAt, interruptedAt + .17f, time)
+            : Ease(SecondAt + .15f, SecondAt + .42f, time);
+        float mass = form * (1f - gone);
+        Vector2 roll = Vector2.Lerp(first, second, passing) - centre;
+        float surge = .50f * opened + .31f * pressure + .68f * released;
+        uint[] pixels = sky.Pixels;
+        for (int y = 0; y < size.y; y++)
+        {
+            float worldY = (size.y * .5f - y - .5f) / Density;
+            int slide = RoundToInt((time - firstAt) * 2.6f + Sin(worldY * .32f - time * 2.1f) * 2.5f * form);
+            int row = (size.y - 1 - y) * size.x;
+            for (int x = 0; x < size.x; x++)
+            {
+                int column = Clamp(x - slide, 0, size.x - 1);
+                int sample = y * size.x + column;
+                float thickness = density[sample];
+                if (thickness * mass < .01f)
+                {
+                    pixels[row + x] = 0;
+                    continue;
+                }
+
+                float worldX = (x + .5f - size.x * .5f) / Density;
+                float tone = relief[sample];
+                Vector2 p = new(worldX, worldY);
+                float edge = thickness - density[Max(0, y - 3) * size.x + Max(0, column - 2)];
+                float baseLight = Clamp01(.60f * tone + .22f * Ease(-1.7f, 5f, worldY) + edge * .36f);
+                Vector2 scatter = p - roll;
+                float light = surge * (1f - Ease(.02f, 1f, scatter.x * scatter.x / 47f + scatter.y * scatter.y / 12f));
+                for (int i = 0; i < outlets.Length; i++)
+                {
+                    if (outletsLight[i] < .01f) continue;
+                    Vector2 away = p - (outlets[i] - centre + Vector2.up * .7f);
+                    light += outletsLight[i] * (1f - Ease(.02f, 1f, away.x * away.x / 25f + away.y * away.y / 6.8f));
+                }
+
+                light = Clamp01(light * Lerp(.54f, 1.04f, tone) * Lerp(.75f, 1f, thickness));
+                float opacity = (1f - Pow(1f - thickness, 2f)) * mass * .86f;
+                pixels[row + x] = new Rgba32((byte)Lerp(32f + baseLight * 51f, 222f, light),
+                    (byte)Lerp(40f + baseLight * 53f, 232f, light),
+                    (byte)Lerp(52f + baseLight * 60f, 246f, light), (byte)(255f * opacity)).Packed;
+            }
+        }
+
         sky.Publish();
     }
 
-    /// <summary>三道厚薄不一的封闭轮廓叠出云身，实色段保留像素边缘。</summary>
-    private void Bank(Vector2 at, float width, float depth, string color, float opacity, int shapeSeed)
+    /// <summary>同一种子上的连续纹理，用于云块之间的自然过渡。</summary>
+    private static float Noise(float x, float y, int seed)
     {
-        if (opacity <= .01f) return;
-        for (int i = 0; i < silhouette.Length; i++)
-        {
-            float t = 2f * PI * i / silhouette.Length;
-            float bulge = Lerp(.70f, 1.23f, PixelMotion.Noise(shapeSeed, i / 2));
-            float edge = Lerp(.89f, 1.14f, PixelMotion.Noise(shapeSeed + 100, i));
-            silhouette[i] = at + new Vector2(Cos(t) * width * edge, Sin(t) * depth * bulge * edge);
-        }
-
-        sky.Poly(color, opacity, silhouette);
+        int cellX = FloorToInt(x), cellY = FloorToInt(y);
+        float t = Ease(0f, 1f, x - cellX);
+        float u = Ease(0f, 1f, y - cellY);
+        int firstCell = cellX + cellY * 157;
+        return Lerp(Lerp(PixelMotion.Noise(seed, firstCell), PixelMotion.Noise(seed, firstCell + 1), t),
+            Lerp(PixelMotion.Noise(seed, firstCell + 157), PixelMotion.Noise(seed, firstCell + 158), t), u);
     }
-
-    /// <summary>把上空的世界位置换到本次云层的像素格。</summary>
-    private Vector2 Pixel(Vector2 p) => new(size.x * .5f + (p.x - centre.x) * Density, size.y * .5f - (p.y - centre.y) * Density);
 
     private static float Pulse(float age, float hold, float end) => age < 0f ? 0f : 1f - Ease(hold, end, age);
 

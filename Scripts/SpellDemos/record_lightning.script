@@ -212,6 +212,8 @@ try
                     tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
                 if (city && (yy == y || xx is 70 or 78 or 86))
                     tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
+                if (row.key == "basic" && yy == y && xx >= (int)aim.x - 4 && xx <= (int)aim.x + 4)
+                    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
             }
             if (water)
             {

@@ -150,6 +150,7 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
         if (remaining <= 0f) return;
 
         point.GroundFraction = Mathf.Clamp01(remaining / power);
+        point.Drawing.CaptureSurface(Map, spec.Radius, order.WorldScope);
         Report("雷击接地", point.Centre, time, direction, kind: EffectEventKind.Contact, strength: spec.Radius);
         foreach (Actor target in CombatTargeting.EnemiesAround(point.Centre, spec.Radius, enemies))
             if (Grounded(target)) Strike(target, point.GroundFraction);

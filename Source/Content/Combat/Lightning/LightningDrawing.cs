@@ -1,6 +1,7 @@
 using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Visuals;
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
@@ -8,7 +9,7 @@ using static UnityEngine.Mathf;
 namespace Cultiway.Content.Combat.Lightning;
 
 /// <summary>一处落点的地面受光和空中主闪分别提交到原版画层。</summary>
-internal sealed class LightningDrawing : IDisposable
+internal sealed partial class LightningDrawing : IDisposable
 {
     private const float Density = 12f;
     private readonly PixelWorldCanvas ground, air;
@@ -16,10 +17,8 @@ internal sealed class LightningDrawing : IDisposable
     private readonly Vector2 anchor;
     private readonly float height;
     private readonly int width, rows;
-    /// <summary>竖向电柱各截面的中心、左右宽度和可直接填充的外形。</summary>
-    private readonly Vector2[] joints = new Vector2[13];
-    private readonly Vector2[] widths = new Vector2[13];
-    private readonly Vector2[] ribbon = new Vector2[26];
+    /// <summary>接通后的稳定放电路径，在同一通道上改变亮度。</summary>
+    private readonly Vector2[] joints = new Vector2[25];
     private static Sprite icon;
 
     internal static Sprite Icon => icon ??= CreateIcon();
@@ -33,7 +32,7 @@ internal sealed class LightningDrawing : IDisposable
         anchor = centre + Vector2.up * ((sky - reach) * .5f);
         width = CeilToInt(reach * 2f * Density);
         rows = CeilToInt((reach + sky) * Density);
-        ground = new PixelWorldCanvas(parent, "落雷 · 地表", RenderSortingLayerNames.Objects_4, -108, width, rows, Density);
+        ground = new PixelWorldCanvas(parent, "落雷 · 地表", RenderSortingLayerNames.Objects_4, -108, width, rows, Density, WorldVisualResources.AdditiveEnergyMaterial);
         air = new PixelWorldCanvas(parent, "落雷 · 放电", RenderSortingLayerNames.EffectsTop_5, 1, width, rows, Density);
         ground.Place(anchor, false);
         air.Place(anchor, false);
@@ -92,180 +91,91 @@ internal sealed class LightningDrawing : IDisposable
         ground.Disc(at, 2f + seedLight * 2f, 1.5f, "#dceefe", seedLight * strength * .59f);
     }
 
-    /// <summary>接通时先填满不对称的电柱，亮芯退去后只留撕开的薄边。</summary>
+    /// <summary>先铺出分岔，随后短促照亮同一条主通道，原来的接触点保持稳定。</summary>
     private void DrawChannel(Vector2 end, float length, float radius, float age, int seed, bool finalWave)
     {
-        if (age >= .23f || length <= .5f) return;
-        float peak = 1f - Smooth(.04f, .098f, age);
-        float body = 1f - Smooth(.045f, .17f, age);
-        float fringe = 1f - Smooth(.09f, .23f, age);
-        float retreat = 1f - .48f * Smooth(.10f, .22f, age);
-        float size = Sqrt(radius / 2f) * (finalWave ? 1.22f : 1f);
-        for (int i = 0; i < joints.Length; i++)
+        if (age >= .19f || length <= .5f) return;
+        float peak = 1f - Smooth(.032f, .079f, age);
+        float remnant = 1f - Smooth(.062f, .19f, age);
+        float size = Sqrt(radius / 2f) * (finalWave ? 1.13f : 1f);
+        joints[0] = end;
+        for (int i = 1; i < joints.Length; i++)
         {
-            float t = i / (float)(joints.Length - 1);
-            float bend = i == 0 || i == joints.Length - 1 ? 0f
-                : (Noise(seed, i / 2 + 7) - .5f) * 31f + (Noise(seed, i + 61) - .5f) * 18f;
-            float squash = Lerp(.33f, 1f, Smooth(0f, .18f, t));
-            joints[i] = end + new Vector2(bend * squash * size, -length * t * retreat);
-            float opening = Lerp(.65f, 1f, body);
-            float waist = Lerp(4.4f, 11.8f, Noise(seed, i + 13)) * size * opening * squash;
-            float swell = 3.4f * Sin(PI * Clamp01(t + .09f)) * body * size;
-            widths[i] = new Vector2(waist + swell, waist * Lerp(.48f, 1.51f, Noise(seed, i + 37)));
+            float along = i / (float)(joints.Length - 1);
+            float bend = (Lerp(Noise(seed, i / 4 + 8), Noise(seed, i / 4 + 9), i % 4 * .25f) - .5f) * 37f +
+                (Noise(seed, i + 47) - .5f) * 19f + (Noise(seed, i + 71) - .5f) * 7f;
+            joints[i] = end + new Vector2(bend * size * Sin(PI * along), -length * along);
         }
 
-        FillChannel(1.38f, -.12f, "#4643af", fringe * .39f);
-        FillChannel(1f, 0f, "#7568de", fringe * .70f);
-        FillChannel(.71f, -.10f, "#9eb8ff", body * .90f);
-        FillChannel(.46f, .16f, "#d7e9ff", peak * .97f);
-        FillChannel(.19f, .20f, "#fbfdff", peak);
-        if (fringe <= .01f) return;
-
-        // 只从三个转折翻出薄片，留下大块高对比主体。
-        for (int i = 2; i <= 9; i += 3)
+        // 亮芯附近有较宽的透光过渡，暗下去时不会保留一条均匀的描边。
+        for (int i = 1; i < joints.Length; i++)
         {
-            Vector2 root = joints[i];
-            float side = Noise(seed, i + 22) < .5f ? -1f : 1f;
-            float reach = Lerp(15f, 33f, Noise(seed, i + 47)) * size;
-            Vector2 shoulder = root + new Vector2(side * reach * .56f, -length * .047f);
-            Vector2 tip = shoulder + new Vector2(side * reach * .44f, length * .08f);
-            air.Poly("#7668d7", fringe * .78f, root + new Vector2(0f, -5f), shoulder + new Vector2(0f, -2f),
-                tip, shoulder + new Vector2(0f, 2f), root + new Vector2(0f, 5f));
-            air.Poly("#c5d8ff", body * .84f, root + new Vector2(0f, -2f), shoulder, tip,
-                shoulder + new Vector2(0f, 1.5f), root + new Vector2(0f, 2.5f));
-
-            Vector2 split = shoulder + new Vector2(side * reach * .36f, -length * .035f);
-            air.Poly("#9885e8", fringe * .68f, shoulder - new Vector2(0f, 1.5f), split, shoulder + new Vector2(2f * side, 2f));
-        }
-    }
-
-    /// <summary>逐截面填满一层电光，保留偏向一侧的亮面与错开的边缘。</summary>
-    private void FillChannel(float spread, float bias, string color, float opacity)
-    {
-        if (opacity <= .01f) return;
-        for (int i = 0; i < joints.Length; i++)
-        {
-            Vector2 width = widths[i];
-            Vector2 joint = joints[i] + Vector2.right * (width.x + width.y) * bias;
-            ribbon[i] = joint - Vector2.right * width.x * spread;
-            ribbon[ribbon.Length - 1 - i] = joint + Vector2.right * width.y * spread;
+            float section = Lerp(1.34f, 3.22f, Noise(seed, i + 17)) * size;
+            float light = peak * Lerp(.79f, 1f, Noise(seed, i + 99)) + remnant * .17f;
+            Trace(air, joints[i - 1], joints[i], section, light);
         }
 
-        air.Poly(color, opacity, ribbon);
-    }
-
-    /// <summary>接地同一拍照遍真实半径，亮面随即拉到边缘并断成低伏的余电。</summary>
-    private void GroundContact(Vector2 at, float span, float age, float strength, int seed)
-    {
-        float white = strength * (1f - Smooth(.025f, .105f, age));
-        float lit = strength * (1f - Smooth(.075f, .25f, age));
-        float after = strength * (1f - Smooth(.16f, .38f, age));
-        float sweep = Lerp(.30f, .96f, 1f - Pow(1f - Clamp01(age / .10f), 3f));
-        float inv = 1f / span;
-        for (int y = Max(0, FloorToInt(at.y - span)); y < Min(rows, CeilToInt(at.y + span)); y++)
+        for (int i = 3; i < 23; i += 4)
         {
-            float v = (y + .5f - at.y) * inv;
-            int row = (rows - 1 - y) * width;
-            for (int x = Max(0, FloorToInt(at.x - span)); x < Min(width, CeilToInt(at.x + span)); x++)
+            Vector2 start = joints[i];
+            float side = Noise(seed, i + 58) < .5f ? -1f : 1f;
+            float span = Lerp(14f, 39f, Noise(seed, i + 63)) * size;
+            float depth = length * Lerp(.065f, .22f, Noise(seed, i + 82)) * (i % 8 == 3 ? 1f : -.52f);
+            for (int j = 1; j <= 6; j++)
             {
-                float u = (x + .5f - at.x) * inv;
-                float distance = Sqrt(u * u + v * v);
-                if (distance >= 1f) continue;
-
-                float sector = Noise(seed, FloorToInt(Atan2(v, u) * 2.2f) + 83);
-                float facets = Noise(seed, x / 3 + y / 3 * 197);
-                float core = 1f - Smooth(.06f, .55f, distance);
-                float band = 1f - Smooth(.07f, .24f, Abs(distance - sweep + (sector - .5f) * .14f));
-                float strips = Smooth(.31f, .84f, sector * .57f + facets * .43f);
-                float edge = 1f - Smooth(.965f, 1f, distance);
-                float alpha = edge * Clamp01(lit * (.31f + band * (.30f + strips * .31f)) +
-                    white * (.13f + .32f * core) + after * strips * .10f);
-                float heat = Clamp01(white * (.32f + core * .64f) + lit * band * (.20f + strips * .48f));
-                var color = new Rgba32((byte)Lerp(116f, 245f, heat), (byte)Lerp(137f, 252f, heat),
-                    255, (byte)(alpha * 255f));
-                ground.Pixels[row + x] = color.Packed;
-            }
-        }
-
-        // 接触点迸开的低电冠留在地表附近，让冲力从竖向转为横向。
-        float kick = 1f - Smooth(.045f, .15f, age);
-        float spread = span * Lerp(.34f, .72f, Smooth(0f, .085f, age));
-        air.Disc(at, spread * .57f, spread * .19f, "#abbaff", kick * strength * .80f);
-        for (int i = 0; i < 8; i++)
-        {
-            float angle = i * 2.3999f + Noise(seed, i + 107) * .9f;
-            Vector2 direction = new(Cos(angle), Sin(angle) * .47f);
-            float distance = spread * Lerp(.48f, 1f, Noise(seed, i + 20));
-            Vector2 tip = at + direction * distance;
-            Vector2 root = at + direction * distance * .28f;
-            Vector2 wing = at + direction * distance * .68f - Vector2.up * span * Lerp(.09f, .24f, Noise(seed, i + 71));
-            air.Poly("#b7cbff", kick * strength * .73f, root + Vector2.up * 2f, wing, tip, root - Vector2.up * 2f);
-            air.Poly("#f1fbff", white * .85f, root + Vector2.up, wing, root - Vector2.up * 1.6f);
-        }
-
-        air.Disc(at, span * .19f, span * .108f, "#fbffff", white);
-    }
-
-    /// <summary>以真实圆面裁切明暗色块，让地面纹理透过照明层。</summary>
-    private void WarningSurface(Vector2 at, float span, float light, int seed)
-    {
-        float inv = 1f / span;
-        for (int y = Max(0, FloorToInt(at.y - span)); y < Min(rows, CeilToInt(at.y + span)); y++)
-        {
-            float v = (y + .5f - at.y) * inv;
-            int row = (rows - 1 - y) * width;
-            for (int x = Max(0, FloorToInt(at.x - span)); x < Min(width, CeilToInt(at.x + span)); x++)
-            {
-                float u = (x + .5f - at.x) * inv;
-                float distance = Sqrt(u * u + v * v);
-                if (distance >= 1f) continue;
-                float block = Noise(seed, x / 3 + (y / 3) * 191);
-                float edge = 1f - Smooth(.96f, 1f, distance);
-                bool rim = distance > .86f + (block > .66f ? .022f : 0f);
-                float inner = 1f - Smooth(0f, .75f, distance);
-                float alpha = light * edge * (rim ? .89f : .22f + inner * .60f + (block > .60f ? .19f : 0f));
-                var color = rim
-                    ? new Rgba32(117, 157, 255, (byte)(255f * alpha))
-                    : new Rgba32((byte)(142 + 97f * inner), (byte)(153 + 90f * inner), 255, (byte)(255f * alpha));
-                ground.Pixels[row + x] = color.Packed;
+                float t = j / 6f;
+                Vector2 next = joints[i] + new Vector2(side * span * t + (Noise(seed, 113 + i * 7 + j) - .5f) * 10f,
+                    depth * t + (Noise(seed, 175 + i * 7 + j) - .5f) * 6f);
+                float light = (peak * .64f + remnant * .11f) * (1f - t * .68f);
+                Trace(air, start, next, size * Lerp(1.18f, .44f, t), light);
+                if (j == 3)
+                    Trace(air, next, next + new Vector2(side * span * .31f, -depth * .26f), .58f, light * .64f);
+                start = next;
             }
         }
     }
 
-    /// <summary>上方防护的银紫接触随真实高度摆放。</summary>
+    /// <summary>像素中心的光强随电弧距离降低，交接处保留较亮的一段。</summary>
+    private void Trace(PixelWorldCanvas canvas, Vector2 a, Vector2 b, float core, float intensity)
+    {
+        if (intensity < .012f) return;
+        float halo = core * 3.8f + 1f;
+        Vector2 delta = b - a;
+        float inverse = 1f / Max(.01f, delta.sqrMagnitude);
+        int left = Max(0, FloorToInt(Min(a.x, b.x) - halo)), right = Min(width, CeilToInt(Max(a.x, b.x) + halo));
+        int top = Max(0, FloorToInt(Min(a.y, b.y) - halo)), bottom = Min(rows, CeilToInt(Max(a.y, b.y) + halo));
+        uint[] pixels = canvas.Pixels;
+        for (int y = top; y < bottom; y++)
+        {
+            int row = (rows - 1 - y) * width;
+            for (int x = left; x < right; x++)
+            {
+                Vector2 offset = new(x + .5f - a.x, y + .5f - a.y);
+                float fraction = Clamp01(Vector2.Dot(offset, delta) * inverse);
+                float d2 = (offset - delta * fraction).sqrMagnitude;
+                if (d2 >= halo * halo) continue;
+                float distance = Sqrt(d2);
+                float hot = 1f - Smooth(core * .43f, core * 1.22f, distance);
+                float near = 1f - Smooth(0f, halo, distance);
+                float opacity = Clamp01(intensity * (hot * .91f + near * near * .40f));
+                byte alpha = (byte)(255f * opacity);
+                if (alpha <= pixels[row + x] >> 24) continue;
+                pixels[row + x] = new Rgba32((byte)Lerp(154f, 255f, hot), (byte)Lerp(182f, 254f, hot),
+                    (byte)Lerp(217f, 255f, hot), alpha).Packed;
+            }
+        }
+    }
+
+    /// <summary>盾面接触只在确认的高度局部回闪。</summary>
     private void ShieldLight(Vector2 at, float age, int seed)
     {
-        float flash = 1f - Smooth(.05f, .18f, age);
-        float reach = Lerp(2f, 11f, Smooth(0f, .16f, age));
-        air.Disc(at, reach * .65f, 3f + reach * .25f, "#6aa9fc", flash * .44f);
-        air.Disc(at, 3.5f, 2.5f, "#fefbff", flash);
+        float flash = 1f - Smooth(.035f, .16f, age);
+        float reach = Lerp(2f, 12f, Smooth(0f, .095f, age));
         for (int i = -1; i <= 1; i += 2)
         {
-            Vector2 crest = at + new Vector2(i * reach * .61f, -3f + Noise(seed, i + 4));
-            air.Bar(at, crest, 1.1f, "#e2d2ff", flash);
-            air.Bar(crest, at + new Vector2(i * reach, 0f), .68f, "#a986fa", flash * .72f);
-        }
-    }
-
-    /// <summary>水面照明来自预告格子或真实推进的格子，水岸保持可读。</summary>
-    private void WaterLight(LightningWater water, float time, float strength, bool active)
-    {
-        if (water == null) return;
-        bool energized = active && water.VisibleStep >= 0;
-        var locations = energized ? water.Visible : water.Preview;
-        foreach (var part in locations)
-        {
-            float opacity = energized
-                ? .88f * (1f - Smooth(.033f, .19f, time - LightningWater.Delay - part.Step * LightningWater.Interval))
-                : .30f;
-            if (opacity <= .01f) continue;
-            Vector2 p = Pixel(new Vector2(part.Cell.x + .5f, part.Cell.y + .5f));
-            float texture = Noise(part.Cell.x, part.Cell.y);
-            ground.Box(p.x - Density * .48f, p.y - Density * .49f, Density * .96f, Density * .95f, "#687bc6", opacity * strength * .51f);
-            ground.Poly("#a4bbff", opacity * strength * .82f, p + new Vector2(-5f, -3.8f + texture * 2f),
-                p + new Vector2(5f, -1.5f - texture * 2f), p + new Vector2(1.8f + texture, 2.5f), p + new Vector2(-4f, 1f));
-            ground.Box(p.x - 3f + texture * 4f, p.y - 3f + texture * 2f, 5f, 1f, "#e0f1ff", opacity * strength);
-            ground.Box(p.x - 1.9f, p.y + 2f + texture * 2f, 5f, 1f, "#9dbbff", opacity * strength * .6f);
+            Vector2 crest = at + new Vector2(i * reach * .59f, -1f - Noise(seed, i + 4) * 3f);
+            Trace(air, at, crest, 1.6f, flash);
+            Trace(air, crest, at + new Vector2(i * reach, 0f), .64f, flash * .72f);
         }
     }
 
