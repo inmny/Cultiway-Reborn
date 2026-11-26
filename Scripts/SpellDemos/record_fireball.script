@@ -261,7 +261,12 @@ try
                     if (tile.Type.liquid || tile.Type.block) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
                 }
                 if (row.key == "arc") Tile(68, 77).setTileTypes(TileLibrary.mountains, null);
-                if (row.key == "water") Tile(endX, lineY).setTileTypes(TileLibrary.shallow_waters, null);
+                if (row.key == "water")
+                {
+                    for (int y = lineY - 1; y <= lineY + 1; y++)
+                    for (int x = endX - 1; x <= endX + 1; x++)
+                        Tile(x, y).setTileTypes(TileLibrary.shallow_waters, null);
+                }
             }
 
             if (row.key == "research")
@@ -318,8 +323,15 @@ try
             float savedWakan = owner.GetCultisys<Xian>().wakan;
             long targetId = target.id;
             Vector2 before = target.current_position;
-            Vector2 centre = row.city ? new Vector2(75, 81) : new Vector2(68.8f, 79);
-            float zoom = row.city ? (row.key == "ember" ? 16f : 25f) : 8.1f;
+            Vector2 centre = row.key == "rain" ? new Vector2(71, 80) :
+                row.city ? new Vector2(75, 81) : new Vector2(68.8f, 79);
+            float zoom = row.key switch
+            {
+                "ember" => 16f,
+                "rain" => 17f,
+                "sun" => 25f,
+                _ => 8.1f
+            };
             Hide();
             for (int i = 0; i < 5; i++)
             {
@@ -415,7 +427,13 @@ try
                 valid &= info.pulled > .8f && facts.Any(f => f.Phase == "烬星爆开") &&
                     facts.Any(f => f.Phase == "烬星牵引");
             if (row.key == "rain")
-                valid &= facts.Count(f => f.Phase == "火雨离云") >= 5;
+            {
+                int released = facts.Count(f => f.Phase == "火雨离云");
+                int impacts = facts.Count(f => f.Phase is "实地触火" or "人物接触");
+                check["rainReleased"] = released;
+                check["rainImpacts"] = impacts;
+                valid &= released == 9 && impacts == released;
+            }
             if (row.city)
                 valid &= changed > 0 && fires > 0;
             if (row.key == "sun")

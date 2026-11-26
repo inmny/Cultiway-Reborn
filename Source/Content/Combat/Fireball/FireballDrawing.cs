@@ -8,13 +8,14 @@ using static UnityEngine.Mathf;
 namespace Cultiway.Content.Combat.Fireball;
 
 /// <summary>火系原版画法。实体、亮芯、阴影和撞击分别掌握明暗重心。</summary>
-internal sealed class FireballDrawing : IDisposable
+internal sealed partial class FireballDrawing : IDisposable
 {
     private readonly PixelWorldCanvas ground, behind, front;
     private readonly int width, height;
     private readonly float density;
     private readonly Vector2 baseCentre;
-    private readonly bool broadSun;
+    private readonly FireballPath style;
+    private bool IsSun => style == FireballPath.Sun;
     private readonly Vector2[] outline = new Vector2[24];
     private Vector2 centre;
     private static Sprite icon;
@@ -25,7 +26,7 @@ internal sealed class FireballDrawing : IDisposable
     internal FireballDrawing(Transform parent, FireballSpec spec, Vector2 source, Vector2 aim)
     {
         baseCentre = (source + aim) * .5f + Vector2.up * (spec.Broad ? 3f : 1.6f);
-        broadSun = spec.Path == FireballPath.Sun;
+        style = spec.Path;
         density = spec.Broad ? 8f : 12f;
         float margin = spec.Broad ? 23f : 9f;
         float dx = Abs(aim.x - source.x), dy = Abs(aim.y - source.y);
@@ -93,8 +94,11 @@ internal sealed class FireballDrawing : IDisposable
         if (progress < .22f) return;
         float compact = Smooth(.50f, 1f, progress);
         float r = Max(1f, radius * density * Lerp(.22f, 1f, compact));
-        Flame(front, centrePixel, facing, r, time, 3557, Lerp(.72f, .59f, compact), 1f,
-            Clamp01(progress * 2f), FireballPath.Straight);
+        float opacity = Clamp01(progress * 2f);
+        if (IsSun)
+            SunCore(front, centrePixel, facing, r, time, 3557, Lerp(.72f, .59f, compact), 1f, opacity);
+        else
+            PaintFireCore(front, centrePixel, facing, r, time, 3557, Lerp(.90f, .74f, compact), 0f, opacity);
         Glow(ground, Pixel(at), radius * density * 1.6f, radius * density * .7f, .17f * progress);
     }
 
@@ -113,23 +117,29 @@ internal sealed class FireballDrawing : IDisposable
         float roll = Min(1f, age * 9f);
         float stretch = path == FireballPath.Orbit ? .94f : Lerp(.70f, 1.18f, roll);
         Vector2 p = Air(at);
-        if (path != FireballPath.Orbit)
-            for (int i = 6; i >= 1; i--)
-            {
-                float fade = 1f - i / 7f;
-                Vector2 side = new(-axis.y, axis.x);
-                float twist = Sin(i * 1.7f - age * 12f + seed) * r * .27f * i / 4f;
-                Vector2 tail = p - axis * r * (.52f + i * .51f) + side * twist;
-                canvas.Disc(tail, Max(1f, r * (.16f + fade * .49f)), Max(1f, r * (.16f + fade * .29f)),
-                    i < 3 ? "#fb7b2d" : "#a53326", .57f * fade * roll);
-            }
+        if (!IsSun)
+        {
+            float trail = path == FireballPath.Orbit ? 0f : (path == FireballPath.Rain ? 1.34f : 1f) * roll;
+            PaintFireCore(canvas, p, axis, r, age, seed, stretch, trail, rear ? .73f : 1f);
+            return;
+        }
 
-        Flame(canvas, p, axis, r, age, seed, stretch, path == FireballPath.Orbit ? .78f : 1.0f, rear ? .73f : 1f, path);
+        for (int i = 6; i >= 1; i--)
+        {
+            float fade = 1f - i / 7f;
+            Vector2 side = new(-axis.y, axis.x);
+            float twist = Sin(i * 1.7f - age * 12f + seed) * r * .27f * i / 4f;
+            Vector2 tail = p - axis * r * (.52f + i * .51f) + side * twist;
+            canvas.Disc(tail, Max(1f, r * (.16f + fade * .49f)), Max(1f, r * (.16f + fade * .29f)),
+                i < 3 ? "#fb7b2d" : "#a53326", .57f * fade * roll);
+        }
+
+        SunCore(canvas, p, axis, r, age, seed, stretch, 1f, 1f);
     }
 
-    /// <summary>在同一批厚片中画亮面和阴面，保留卷动时的饱满剪影。</summary>
-    private static void Flame(PixelWorldCanvas canvas, Vector2 at, Vector2 axis, float r, float age, int seed,
-        float stretch, float tail, float alpha, FireballPath path)
+    /// <summary>赤日已验收的聚火和飞行火核。</summary>
+    private static void SunCore(PixelWorldCanvas canvas, Vector2 at, Vector2 axis, float r, float age, int seed,
+        float stretch, float tail, float alpha)
     {
         Vector2 side = new(-axis.y, axis.x);
         if (axis.sqrMagnitude < .5f) { axis = Vector2.right; side = Vector2.up; }
@@ -148,7 +158,7 @@ internal sealed class FireballDrawing : IDisposable
         canvas.Poly("#ffad39", alpha,
             P(-.93f * tail, -.42f), P(-.27f, -.37f), P(.12f, -.62f), P(.62f, -.54f), P(.92f, -.23f),
             P(.91f, .16f), P(.49f, .53f), P(-.06f, .52f), P(-.68f, .33f), P(-.33f, .04f));
-        canvas.Poly(path == FireballPath.Pierce ? "#ffffe3" : "#ffe298", alpha,
+        canvas.Poly("#ffe298", alpha,
             P(-.42f + roll * .17f, -.12f), P(.13f, -.47f), P(.54f, -.36f), P(.78f, -.15f),
             P(.71f, .11f), P(.31f, .38f), P(-.07f, .28f));
         canvas.Poly("#fff6ce", alpha,
@@ -186,48 +196,20 @@ internal sealed class FireballDrawing : IDisposable
             OtherImpact(p, foot, forward, r, age, seed, kind);
             return;
         }
-        if (broadSun)
+        if (IsSun)
         {
             CrimsonSunFire.Draw(ground, front, width, height, foot, r, limit * density, age, hot, seed);
             return;
         }
 
-        float fade = 1f - Smooth(.092f, .40f, age);
         float area = limit * density;
-        CombatFootprint shape = new(new Vector2(forward.x, -forward.y), footprintWidth);
-        if (hot > age)
-            GroundGlow(foot, r * .86f, shape, .25f * (1f - age / hot), "#cc572d");
-        if (fade > 0f)
-        {
-            GroundGlow(foot, Max(1f, area), shape, .66f * fade, "#ff962a");
-            ContactBreak(p, foot, forward, shape, r, area, age, seed);
-        }
-        float flash = 1f - Smooth(.025f, .109f, age);
-        if (flash > 0f)
-        {
-            front.Disc(p, r * .42f * flash, r * .32f * flash, "#ffcf68", flash);
-            front.Disc(p, r * .27f * flash, r * .20f * flash, "#fff6ce", flash);
-        }
-        for (int i = 0; i < 27; i++)
-        {
-            float progress = Clamp01(age / (.32f + Noise(i, seed + 5) * .33f));
-            if (progress >= 1f) continue;
-            float a = i * 2.399f + seed * .074f;
-            Vector2 ray = new(Cos(a), Sin(a));
-            float push = (.34f + Noise(i, seed) * .72f) * r * Pow(progress, .6f);
-            float loft = Sin(progress * PI) * (.14f + Noise(i, seed + 9) * .31f) * r;
-            Vector2 chip = p + ray * push - Vector2.up * loft;
-            float scale = Max(1f, r * (.045f + Noise(i, seed + 12) * .063f) * (1f - progress * .65f));
-            front.Box(chip.x, chip.y, scale * 1.35f, scale,
-                progress < .3f ? "#ffcf76" : progress < .61f ? "#db6028" : "#7b3028", 1f - progress);
-        }
-    }
-
-    private void GroundGlow(Vector2 centre, float radius, in CombatFootprint shape, float alpha, string color)
-    {
-        GroundArea(centre, radius, shape, color, alpha * .36f);
-        GroundArea(centre, radius * .76f, shape, color, alpha * .53f);
-        GroundArea(centre, radius * .47f, shape, "#ffc14d", alpha * .64f);
+        Vector2 axis = ScreenAxis(new Vector2(forward.x, -forward.y));
+        var shape = new CombatFootprint(axis, footprintWidth);
+        PaintImpactLight(foot, shape, r, area, age, hot, seed);
+        if (style == FireballPath.Rain)
+            PaintMeteorImpact(p, axis, r, area, age, seed, at.z <= .24f);
+        else
+            PaintContactFire(p, axis, shape, r, area, age, seed);
     }
 
     private void GroundArea(Vector2 centre, float radius, in CombatFootprint shape, string color, float alpha)
@@ -243,58 +225,6 @@ internal sealed class FireballDrawing : IDisposable
             outline[i] = centre + shape.Project(new Vector2(Cos(a), Sin(a)) * radius);
         }
         ground.Poly(color, alpha, outline);
-    }
-
-    /// <summary>普通接触先压出低处亮核，火焰沿来势卷出去再被碎屑带散。</summary>
-    private void ContactBreak(Vector2 p, Vector2 foot, Vector2 forward, in CombatFootprint shape, float radius,
-        float area, float age, int seed)
-    {
-        Vector2 axis = new Vector2(forward.x, -forward.y).normalized;
-        Vector2 side = new(-axis.y, axis.x);
-        float flare = Smooth(.008f, .067f, age);
-        float split = Smooth(.06f, .21f, age);
-        float fade = 1f - Smooth(.13f, .37f, age);
-        float lean = .32f + .54f * split;
-        for (int i = 0; i < 8; i++)
-        {
-            float angle = i * 2.39996f + seed * .071f;
-            Vector2 spray = new(Cos(angle), Sin(angle));
-            Vector2 ray = shape.Project((spray * .76f + axis * .25f).normalized);
-            float j = Noise(i, seed + 13);
-            float reach = area * (.19f + .66f * split) * (.52f + j * .48f);
-            Vector2 root = Vector2.Lerp(p, foot, split * .34f) + ray * reach;
-            Vector2 tip = ray * (radius * (.41f + j * .23f) * flare) +
-                axis * (radius * lean * .22f) - Vector2.up * (radius * (.20f + j * .44f) * flare);
-            float width = radius * (.14f + .11f * j) * (1f - .49f * split) * flare;
-            FlameFold(front, root, tip, width, time: age * 14f + i * 1.73f,
-                alpha: fade * (.77f + j * .23f), warm: 1f - split);
-        }
-        float contact = 1f - Smooth(.025f, .105f, age);
-        if (contact <= 0f) return;
-        float spread = radius * (.22f + flare * .25f);
-        front.Poly("#fff0bc", contact, p + axis * spread, p + side * radius * .16f,
-            p - axis * spread * .87f, p - side * radius * .19f);
-    }
-
-    /// <summary>沿同一弯曲骨架填实心火面，让亮心随翻卷移动，外缘在高处变薄。</summary>
-    private static void FlameFold(PixelWorldCanvas canvas, Vector2 root, Vector2 tip, float width,
-        float time, float alpha, float warm)
-    {
-        if (width < .25f || alpha <= .015f) return;
-        Vector2 normal = new Vector2(-tip.y, tip.x).normalized;
-        float twist = Sin(time) * width;
-        Vector2 Edge(float t, float x) => root + tip * t +
-            normal * (x * width + twist * t * t + Sin(t * 5f - time) * width * .28f);
-        canvas.Poly("#9d3a22", alpha,
-            Edge(-.04f, -.87f), Edge(.22f, -1.12f), Edge(.47f, -.73f), Edge(.66f, -.84f),
-            Edge(.79f, -.56f), Edge(1.04f, -.31f), Edge(.95f, .19f), Edge(.78f, .28f),
-            Edge(.63f, .62f), Edge(.34f, .77f), Edge(.12f, 1.10f), Edge(-.03f, .38f));
-        canvas.Poly("#f4742d", alpha,
-            Edge(-.01f, -.70f), Edge(.24f, -.84f), Edge(.45f, -.53f), Edge(.75f, -.50f),
-            Edge(.92f, -.25f), Edge(.74f, .20f), Edge(.55f, .43f), Edge(.27f, .65f), Edge(.05f, .78f));
-        canvas.Poly(warm > .62f ? "#ffd79a" : "#ffae54", alpha * (.72f + warm * .28f),
-            Edge(.00f, -.46f), Edge(.20f, -.55f), Edge(.37f, -.30f), Edge(.62f, -.47f),
-            Edge(.74f, -.24f), Edge(.53f, .09f), Edge(.32f, .43f), Edge(.09f, .47f));
     }
 
     private void OtherImpact(Vector2 p, Vector2 foot, Vector2 forward, float r, float age, int seed,
