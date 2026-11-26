@@ -261,7 +261,8 @@ try
             }
 
             Actor target = Enemy(aim);
-            Actor safe = Enemy(aim + new Vector2(0f, city ? 4.7f : 2.65f));
+            Actor rim = row.key == "basic" ? Enemy(aim + new Vector2(0f, -1.8f)) : null;
+            Actor safe = Enemy(aim + new Vector2(0f, city ? 4.7f : row.key == "basic" ? 2.22f : 2.65f));
             int safeBefore = safe.getHealth(), targetBefore = target.getHealth();
             Actor wet = water ? Enemy(aim + Vector2.right * 4f) : null;
             Actor separate = water ? Enemy(aim + Vector2.right * 7f) : null;
@@ -341,6 +342,7 @@ try
                 (row.key == "ward" ? contact.Length == 0 : contact.Length == flash.Length);
             bool targetHit = hits.Count(f => f.Target == target.id) == 1 && target.getHealth() < targetBefore;
             valid &= row.key is "miss" or "ward" ? !targetHit && target.getHealth() == targetBefore : targetHit;
+            if (rim != null) valid &= hits.Count(f => f.Target == rim.id) == 1;
             if (row.key is "miss" or "ward") valid &= hits.Length == 0;
             if (row.key is "ward" or "broken") valid &= guards.Length == 1 && guards[0].ShieldAbsorbed > 0f && guards[0].Height > .3f;
             if (row.key == "broken") valid &= guards.Length == 1 && Mathf.Abs(guards[0].ShieldAbsorbed - 7f) < .05f;

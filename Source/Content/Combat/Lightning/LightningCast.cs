@@ -45,6 +45,8 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
     private GetHitEvent damage;
     private Vector2 aim, direction;
     private Kingdom kingdom;
+    /// <summary>只在天鼓使用的上空云层。</summary>
+    private LightningStormDrawing storm;
     private long sourceId;
     private float time = -1f, fade = -1f;
     private bool released;
@@ -74,6 +76,9 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
             points.Add(new LightningPoint(at, spec.Windup + delay, unchecked((int)(Id * 53) + i * 719), drawing, water));
             Report("落点锁定", at, 0f, direction, kind: EffectEventKind.Preparing, strength: spec.Radius);
         }
+
+        if (spec.Points > 1 && points.Count > 0)
+            storm = Own(new LightningStormDrawing(Root, points, spec.Height, spec.Windup));
     }
 
     /// <summary>蓄势期间因受击或其它失败撤销预告。</summary>
@@ -115,8 +120,10 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
             if (water?.Advancing == true && !water.Done)
                 while (!water.Done && age >= water.NextAge) Conduct(point, water);
 
-            point.Drawing.Draw(point, time, spec.Radius, fade);
+            point.Drawing.Draw(point, time, spec.Radius, fade, point.At > spec.Windup);
         }
+
+        storm?.Draw(time, fade);
 
         float end = spec.Windup + (spec.Points > 1 ? WaveGap : 0f) + (spec.Water ? .73f : .44f);
         if (fade >= 0f && time - fade >= .17f || released && time >= end && pending == 0 &&
@@ -207,11 +214,14 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
         if (actor != Source || !SourceAlive || renderer.sprite == null) return false;
-        float finish = fade >= 0f ? fade : spec.Windup;
+        float second = storm?.SecondAt ?? spec.Windup;
+        bool gathersAgain = fade < 0f && second > spec.Windup && time >= spec.Windup + .13f;
+        float finish = fade >= 0f ? fade : gathersAgain ? second : spec.Windup;
         float recovery = 1f - Mathf.Clamp01((time - finish) / .22f);
         if (recovery <= 0f) return false;
-        float load = Mathf.Sin(Mathf.Clamp01(time / spec.Windup) * Mathf.PI);
-        float strike = fade < 0f ? Mathf.InverseLerp(spec.Windup - .06f, spec.Windup, time) : 0f;
+        float gathering = gathersAgain ? Mathf.InverseLerp(spec.Windup + .13f, second, time) : Mathf.Clamp01(time / spec.Windup);
+        float load = Mathf.Sin(gathering * Mathf.PI);
+        float strike = fade < 0f ? Mathf.InverseLerp(finish - .06f, finish, time) : 0f;
         bool right = Mathf.Abs(direction.x) > .01f ? direction.x > 0f : Source.flip;
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float bodyHeight = renderer.sprite.bounds.size.y * scale;
