@@ -22,11 +22,13 @@
 | 有状态的蓄势、分裂或余势 | `EffectRegistry.Add` 登记 `EffectInstance` 工厂。用 `OnEvent` 接事、`Update` 推进、`Draw` 作画并报告 `Completed`。用 `EffectStart.Playback.Spawn` 启动后续效果，明确哪些余势可独立结束。 |
 | 修士可选的主体或细节算法 | 在 `IPixelFxModule.Register` 内调用 `registry.Compositions.Register`，提供稳定编号与版本。生成时固定选中的算法、参数和种子，存档恢复已选结果及原有代价。 |
 
-同接口的 C# 模块引用 `PixelFx.Lib` 和 `PixelFx.Runtime`。正式能力实例可按 `cast:<能力编号>` 登记，独立事件可按 `event:<能力或法术编号>` 接收实际动作。
+同接口的 C# 模块引用 `PixelFx.Lib` 和 `PixelFx.Runtime`，通过 `IPixelFxModule.Register` 向宿主登记。正式能力实例按 `cast:<能力编号>` 绑定，独立事件按 `event:<能力或法术编号>` 接收实际动作。已登记的实例由宿主统一推进，`Update` 接收当前世界时间，`Draw` 提交这一时刻的绘制指令。需要施放结束后继续播放时，用 `KeepAfterEnd` 保留实例，由 `Completed` 结束余势并经 `Dispose` 回收。[C# 运行时接口](../../../../PixelFX/Runtime/EffectRuntime.cs)
+
+直接管理专属原版画布时，由 `PixelWorldCast.Begin` 建立画层，以 `Own` 交给施放生命周期管理。`Advance` 使用施放后经过的世界秒数，`Report` 记录确认后的事件，`Complete` 收回本次画层和姿态。[原版专属施放](../../../../Source/Content/Visuals/PixelFx/PixelWorldCast.cs)
 
 ## 录给用户看之前
 
 - 复用现成世界、人物和录制入口。改外观时看正常速度的完整动作和收尾，再对照真实时点和边界。改规则时加入一个受影响的失败或反制情况，并检查结束后的恢复。多波效果逐波对照各自的时点、落点和边缘。
 - 涉及地表或建筑时，将实录里的冲击和最终痕迹对照实际改动的格子、建筑编号及扣血。确认影响区外和被完全拦下的位置维持原状态。改动存档时，核对读回的状态及画面，再确认清除原状态后附加显示随之消失。画面和数据分别检查，两者都要能反映同一次施放。
-- 游戏内录制保留原版比例、人物、地面和实际事件。有单段入口时优先补录改动波及的片段。用仓内独立游戏环境，在游戏退出后再改 `Source/`。[原版地图的显示与导出](../../../../Doc/PixelFX%20重构/原版地图的显示与导出.md)
+- 从原版游戏用 `PixelFxExport.Begin` 开始录制并保留实际事件，使用 `End` 结束采集，等录制结束后核查视频和 `record.json`。分别标明实战和游戏内试演。有单段入口时优先补录改动波及的片段。用仓内独立游戏环境，在游戏退出后再改 `Source/`。[游戏内导出接口](../../../../Source/Content/Visuals/PixelFx/PixelFxExport.cs)
 - 更新同一个可离线打开、默认自动循环的 HTML 预览，带真实游戏视频。标出当前失败或待确认的片段，仍交付已经录到的视频。覆盖过时演示，清理本轮产生的多余帧和临时验证存档。只有受改动影响的片段需要补录。

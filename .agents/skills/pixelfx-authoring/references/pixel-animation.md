@@ -1,4 +1,4 @@
-# 像素动画
+# C# 像素动画
 
 ## 先看手感，再选画法
 
@@ -19,6 +19,8 @@
 | 冲击 | 先让实际接触处短促压亮，再把余势沿来向或受力方向传开。飞屑靠近真正接触的表面，用起落和速度体现重量。涉及破损的碎屑从已确认受损的部位起动。 |
 | 留痕 | 招式确实改变世界时，痕迹按实际变化的格子或物件落位，深浅和寿命跟当前状态走。接触闪光退尽后，再看留痕的位置和可读性。 |
 
-绘制时可用 `PixelSurface` 生成只读图样，用 `PixelRaster` 更新透明画布，用 `PixelMotion` 处理时间和种子。`PixelWorldCanvas` 用于提交原版画层。受光可在已有画面上叠加，实体保留材料的遮挡，暗色痕迹用透明混色保留原有纹理。[接入与验收](integration.md)
+## 选择 C# 画布与输出
 
-分开控制颜色与光、把动作演完再修、按实际尺寸看片，这些做法沿用 PixelFX 的思路，落到本仓的 C# 与游戏内导出入口。[PixelFX 的制作指南](https://github.com/patch-gg/pixelfx/blob/main/skills/pixelfx/SKILL.md)
+- **可复用的图样**用 `PixelSurface` 的 `Fill`、`Shade`、`Polygon` 或逐像素写入生成，再用 `Capture()` 固定成 `PixelImage`。`PixelDraw` 提供实际位置、两个方向和尺寸、染色、摆放方式及高度基准，颜色层和光层可分别提交，发光指令设置 `Light`。同一张图样需要改位置、方向、尺寸或染色时，调整绘制指令即可。[PixelSurface 与 PixelImage](../../../../PixelFX/Lib/PixelSurface.cs) · [PixelDraw](../../../../PixelFX/Lib/PixelMotion.cs)
+- **轮廓随时间变化的图层**用 `PixelRaster` 重画。Cultiway 的专属原版画层由 `PixelWorldCanvas` 持有，创建时确定每地块像素数和画层，`Place` 放到实际世界点。每次重绘先 `Clear`，再用形状方法或写像素缓冲，最后在游戏线程 `Publish`。`PixelRaster` 的绘图坐标向下，连续像素缓冲从底行起算。直接写缓冲时先核对行序，再用 `Rgba32.Packed` 写入颜色。[PixelRaster](../../../../PixelFX/Lib/PixelRaster.cs) · [原版画布](../../../../Source/Content/Visuals/PixelFx/PixelWorldCanvas.cs)
+- **时间、形变和碎片**用本次真实阶段的经过时间取样。`PixelMotion.EaseOut` 可用于快速启动后减速，`Noise` 用实例种子和稳定序号得到可重现的细节，`Ballistic` 按时间求碎片轨迹。主体遮挡、加光和暗色痕迹各按自己的寿命与透明度绘制。画法需要已有图元之外的材料或轮廓时，可以直接用 C# 按像素计算覆盖和颜色。[时间与运动](../../../../PixelFX/Lib/PixelMotion.cs) · [接入与验收](integration.md)
