@@ -1058,6 +1058,24 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             cancelled, running.WorldChanges));
     }
 
+    /// <summary>只选同一人物还没有离手的蓄势，保留已出手的事物。</summary>
+    private static RunningCast Preparing(Actor actor) => actor == null ? null : casts.Find(running =>
+        running.SourceId == actor.id && running.Source == actor && !running.Replaced &&
+        running.Cast.Phase == AbilityCastPhase.Preparing);
+
+    /// <summary>读当前能否打断一次构造技能的蓄势。</summary>
+    internal static bool IsPreparing(Actor actor) => Preparing(actor) != null;
+
+    /// <summary>受击已经确认后中断仍在蓄势的技能，并交回身体。</summary>
+    internal static bool InterruptPreparing(Actor actor)
+    {
+        RunningCast running = Preparing(actor);
+        if (running == null) return false;
+        running.Cast.Cancel();
+        ReleaseBody(running);
+        return true;
+    }
+
     /// <summary>新施放成功受理后，按同人、同能力、同来源替换最老实例；标记不随预测回退撤销。</summary>
     /// <param name="accepted">已经成功受理的本次施放。</param>
     private static void ReplaceExcessInstances(RunningCast accepted)

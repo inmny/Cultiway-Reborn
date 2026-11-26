@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""录制正式落雷术并覆盖对应的原版循环预览。"""
+
+import argparse
+import json
+from html import escape
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import mkdtemp
+
+from record_rice_field_arts import DEV, FIXTURE, PROJECT, SCRIPTS, collect
+from video_gallery import render_gallery
+
+OUTPUT = PROJECT / "artifacts/pixelfx/落雷"
+CASES = {
+    "basic": ("落雷", "地面预告锁定，主闪接通与实际作用同拍。"),
+    "interrupt": ("截势", "确认受伤后中断实际蓄势。"),
+    "water": ("渡雷", "接地后的电沿已经预告过的相连浅水推进。"),
+    "city": ("天鼓", "街区五处定点，分两波接通。"),
+    "city_water": ("天鼓 · 渡雷", "只有真实接到浅水的落点会再向外传导。"),
+    "miss": ("走出范围", "雷留在原处，及时离开的敌人避开一击。"),
+    "ward": ("顶向防护", "雷止于盾面，地面放电取消。"),
+    "broken": ("破盾接地", "先耗掉盾面抗力，剩余雷力才抵达地面。"),
+    "cancel": ("蓄势中断与恢复", "实际受伤取消本次预告，恢复后重新落雷。"),
+}
+
+
+def publish(capture, output):
+    reports = collect(capture, output, cases=CASES)
+    entries = []
+    for key, (name, summary) in CASES.items():
+        case = output / key
+        check = case / "check.json"
+        if not check.is_file():
+            continue
+        result = json.loads(check.read_text())
+        records = f'<a href="{key}/check.json">真实作用记录</a>'
+        media = []
+        if (case / "battle.mp4").is_file():
+            media.append(dict(type="video", label="原版实机", src=f"{key}/battle.mp4"))
+            records += f' · <a href="{key}/record.json">游戏内导出</a>'
+        if result.get("error"):
+            records += f'<p>{escape(result["error"])}</p>'
+        entries.append(dict(
+            key=key, name=name, summary=summary, group="", groupName="", search=name, media=media,
+            detail=f'{result.get("hits", 0)} 名目标受击，{result.get("damagedBuildings", 0)} 座建筑受损',
+            records=records, status="" if result["passed"] else "待复验",
+        ))
+    (output / "index.html").write_text(render_gallery("落雷 · 原版实机", entries, "", preferred="basic"),
+                                      encoding="utf-8")
+    print(output / "index.html", flush=True)
+    return bool(reports) and all(row["passed"] for row in reports)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case", choices=("all", "rest", *CASES), default="all")
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--capture", type=Path, help="用已录好的游戏导出重新生成预览")
+    args = parser.parse_args()
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    capture = args.capture
+    run = None
+    if capture is None:
+        run = Path(mkdtemp(prefix="cultiway-lightning-"))
+        capture = run / "capture"
+        code = (SCRIPTS / "record_lightning.script").read_text(encoding="utf-8")
+        for key, value in {"CASE": args.case, "FIXTURE": FIXTURE, "OUTPUT": capture}.items():
+            code = code.replace(f'"__{key}__"', json.dumps(str(value), ensure_ascii=False))
+        code = code.replace("// __CITY_HELPER__", (SCRIPTS / "city_film_scene.script").read_text())
+        script = run / "record.script"
+        script.write_text(code, encoding="utf-8")
+        print(capture, flush=True)
+        result = subprocess.run([sys.executable, str(DEV), "run", str(script), "--timeout", "520"], cwd=PROJECT)
+        if not capture.is_dir():
+            raise SystemExit(result.returncode or 1)
+    passed = publish(capture, output)
+    if passed and run is not None:
+        shutil.rmtree(run)
+    if not passed:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

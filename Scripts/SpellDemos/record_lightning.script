@@ -1,0 +1,428 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Persistence;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string output = "__OUTPUT__";
+const string choice = "__CASE__";
+Directory.CreateDirectory(output);
+bool oldHidden = Config.ui_main_hidden;
+bool oldBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
+var visibility = new Dictionary<Canvas, bool>();
+var results = new List<object>();
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
+    BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+PixelWorldCast active = null;
+const string provider = "content.lightning";
+
+void Check(bool valid, string reason)
+{
+    if (!valid) throw new InvalidOperationException(reason);
+}
+
+WorldTile Tile(float x, float y) => World.world.GetTileSimple(Mathf.FloorToInt(x), Mathf.FloorToInt(y));
+
+void Place(Actor actor, float x, float y)
+{
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = new Vector2(x, y);
+    actor.setCurrentTile(Tile(x, y));
+    actor.updatePos();
+}
+
+var standing = new BaseStats();
+standing.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Lightning.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Lightning.Film").SetStats(standing).SetDuration(10000).Build();
+
+void Still(Actor actor)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+}
+
+Actor Make(float x, string species = "human")
+{
+    var actor = World.world.units.createNewUnit(species, Tile(x, 72), pAdultAge: true, pSpawnWithItems: false);
+    Still(actor);
+    return actor;
+}
+
+// __CITY_HELPER__
+
+void Camera(Vector2 centre, float zoom)
+{
+    Camera camera = World.world.camera;
+    camera.transform.position = new Vector3(centre.x, centre.y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+
+async System.Threading.Tasks.Task Load(string path)
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(path);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int i = 0; i < 7; i++) await Game.NextFrame();
+    Config.paused = true;
+    World.world.console.Hide();
+}
+
+void Hide()
+{
+    foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        if (!visibility.ContainsKey(canvas)) visibility[canvas] = canvas.enabled;
+        canvas.enabled = false;
+    }
+    foreach (LoadingScreen screen in Resources.FindObjectsOfTypeAll<LoadingScreen>()) screen.gameObject.SetActive(false);
+    Config.ui_main_hidden = true;
+    Config.setWorldSpeed("x1", false);
+}
+
+void Train(Actor actor, int uses, bool water = false)
+{
+    var owner = actor.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    owner.GetCultisys<Xian>().wakan = 10000f;
+    owner.SetPowerLevel(4f);
+    var sections = Cultiway.ModClass.I.WorldSaves.Actors;
+    var payload = JObject.Parse(sections.Capture(owner, "lightning-test"));
+    payload["sections"]["lightning_study"] = JObject.FromObject(new
+    {
+        version = 1,
+        data = new { Uses = uses, Remaining = 0f, WaterResearch = water }
+    });
+    var report = new SaveLoadReport();
+    sections.Restore(owner, payload.ToString(), report, "lightning-test", def => def.Id == "lightning_study", false);
+    Check(report.Skipped.Count == 0, "落雷掌握资料");
+}
+
+void CastConstructed(Actor caster, Vector2 point, AbilityDefinition definition)
+{
+    var owner = caster.GetExtend();
+    Cultiway.Content.Skills.ConstructedAbilityService.Register(definition);
+    Cultiway.Content.Skills.ConstructedAbilityService.Learn(owner, definition.Id);
+    var entry = new ActiveAbilityHandle("content.constructed", owner.E, definition.Id);
+    Check(ActiveAbilityService.TryUse(owner, entry, new ActiveAbilityTarget(null, point),
+        ActiveAbilityUseOrigin.Script), "正式构造受理 " + definition.Id);
+}
+
+AbilityDefinition Ward(Actor defender, string key, float capacity) => new()
+{
+    Id = "test.lightning." + key, Name = "实地挡雷", Cost = 0f, Resource = "none",
+    TargetRange = 12f, Lifetime = 2.5f, Power = capacity / defender.stats["damage"],
+    Use = new ConstructionUse { Target = ActiveAbilityTargetMode.Point },
+    Binding = new ConstructionBinding { Anchor = AbilityAnchor.Target, Height = 1.5f },
+    Root = new ConstructionNode
+    {
+        Id = "ward", Form = "fireball", Scale = 1.1f, ContactRole = ConstructionContactRole.Barrier,
+        Interception = ConstructionInterception.Absorb
+    }
+};
+
+AbilityDefinition Windup() => new()
+{
+    Id = "test.lightning.long-windup", Name = "延时出手", Cost = 0f, Resource = "none",
+    TargetRange = 24f, Lifetime = 1.4f, Power = 12f,
+    Use = new ConstructionUse { Target = ActiveAbilityTargetMode.Point },
+    Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source },
+    Root = new ConstructionNode { Id = "shape", Form = "fireball", Scale = 1f, ActiveFrom = 1.05f }
+};
+
+PixelWorldCast Use(Actor caster, string form, Vector2 point, Actor target = null)
+{
+    string id = "lightning." + form;
+    var owner = caster.GetExtend();
+    var entry = new ActiveAbilityHandle(provider, owner.E, id);
+    Check(ActiveAbilityService.TryUse(owner, entry, new ActiveAbilityTarget(target, point),
+        ActiveAbilityUseOrigin.Script), "正式落雷受理 " + id);
+    return casts.Last(c => c.Definition == id);
+}
+
+var specs = new[]
+{
+    (key:"basic", name:"落雷", form:"basic", cost:6f, duration:1.58f),
+    (key:"miss", name:"落雷 · 走出范围", form:"basic", cost:6f, duration:1.58f),
+    (key:"ward", name:"落雷 · 顶向防护", form:"basic", cost:6f, duration:1.58f),
+    (key:"broken", name:"落雷 · 破盾接地", form:"basic", cost:6f, duration:1.58f),
+    (key:"cancel", name:"落雷 · 打断与恢复", form:"basic", cost:6f, duration:2.25f),
+    (key:"interrupt", name:"截势", form:"interrupt", cost:9f, duration:1.56f),
+    (key:"water", name:"渡雷", form:"water", cost:14f, duration:2.15f),
+    (key:"city", name:"天鼓", form:"city", cost:50f, duration:2.95f),
+    (key:"city_water", name:"天鼓 · 渡雷", form:"city_water", cost:65f, duration:3.10f)
+};
+
+try
+{
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    foreach (var row in specs.Where(row => choice == "all" || row.key == choice || choice == "rest" && row.key != "basic"))
+    {
+        string folder = Path.Combine(output, row.key);
+        Directory.CreateDirectory(folder);
+        string export = null;
+        try
+        {
+            await Load(fixture);
+            foreach (Actor unit in World.world.units.getSimpleList().ToArray())
+            {
+                Still(unit);
+                Place(unit, 12, 12);
+            }
+
+            bool city = row.key is "city" or "city_water";
+            bool water = row.key is "water" or "city_water";
+            const int y = 77;
+            var aim = new Vector2(city ? 78.5f : 71.5f, y + .5f);
+            int left = city ? 53 : 63, right = city ? 98 : 84, low = city ? 65 : 72, high = city ? 93 : 85;
+            for (int yy = low; yy <= high; yy++)
+            for (int xx = left; xx <= right; xx++)
+            {
+                WorldTile tile = Tile(xx, yy);
+                if (tile.building != null) tile.building.removeBuildingFinal();
+                if (tile.Type.liquid || tile.Type.block)
+                    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+                if (city && (yy == y || xx is 70 or 78 or 86))
+                    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
+            }
+            if (water)
+            {
+                for (int yy = y - 1; yy <= y + 1; yy++)
+                for (int xx = (int)aim.x; xx <= (int)aim.x + 5; xx++)
+                    Tile(xx, yy).setTileTypes(TileLibrary.shallow_waters, null);
+                for (int yy = y - 1; yy <= y + 1; yy++)
+                for (int xx = (int)aim.x + 7; xx <= (int)aim.x + 8; xx++)
+                    Tile(xx, yy).setTileTypes(TileLibrary.shallow_waters, null);
+            }
+
+            Actor source = Make(left + 1);
+            Place(source, city ? 61.5f : 65f, aim.y);
+            Train(source, water ? 22 : city ? 16 : 4, row.key == "city_water");
+            var owner = source.GetExtend();
+            City testCity = null;
+            var houses = new Dictionary<long, int>();
+            if (city)
+            {
+                testCity = CreateFilmCity(96, 76, 69, 88);
+                source.joinLanguage(World.world.languages.newLanguage(source, true));
+                source.setCulture(World.world.cultures.newCulture(source, true));
+                World.world.kingdoms.makeNewCivKingdom(source);
+                World.world.wars.newWar(source.kingdom, testCity.kingdom, WarTypeLibrary.normal);
+                for (int yy = 68; yy <= 90; yy += 4)
+                for (int xx = 64; xx <= 95; xx += 5)
+                {
+                    WorldTile tile = Tile(xx, yy);
+                    if (tile.Type.liquid || tile.building != null) continue;
+                    Building house = World.world.buildings.addBuilding("house_human_0", tile, pCheckForBuild: false);
+                    if (house == null) continue;
+                    house.setKingdom(testCity.kingdom);
+                    houses[house.id] = house.getHealth();
+                }
+            }
+
+            Actor Enemy(Vector2 at)
+            {
+                Actor enemy = Make(at.x, Actors.Gui.id);
+                enemy.addTrait("super_health");
+                if (testCity != null) enemy.joinCity(testCity);
+                Still(enemy);
+                Place(enemy, at.x, at.y);
+                source.addAggro(enemy);
+                enemy.addAggro(source);
+                return enemy;
+            }
+
+            Actor target = Enemy(aim);
+            Actor safe = Enemy(aim + new Vector2(0f, city ? 4.7f : 2.65f));
+            int safeBefore = safe.getHealth(), targetBefore = target.getHealth();
+            Actor wet = water ? Enemy(aim + Vector2.right * 4f) : null;
+            Actor separate = water ? Enemy(aim + Vector2.right * 7f) : null;
+            int separatedBefore = separate?.getHealth() ?? 0;
+            if (city)
+            {
+                Enemy(aim + new Vector2(-8f, 4.5f));
+                Enemy(aim + new Vector2(7.5f, -4.5f));
+                Enemy(aim + new Vector2(-3.5f, 9f));
+                Enemy(aim + new Vector2(5f, -9f));
+            }
+
+            Vector2 camera = city ? new Vector2(77f, 81f) : new Vector2(water ? 71.9f : 68.9f, 80.2f);
+            float zoom = city ? 17f : 8.7f;
+            Hide();
+            for (int i = 0; i < 5; i++) { Camera(camera, zoom); await Game.NextFrame(); }
+
+            var cut = new List<ConstructedCastEnded>();
+            void Ended(ConstructedCastEnded value)
+            {
+                if (value.SourceId == target.id) cut.Add(value);
+            }
+            Cultiway.Content.Skills.ConstructedAbilityService.CastEnded += Ended;
+            PixelWorldCast first = null;
+            float wakan = owner.GetCultisys<Xian>().wakan;
+            float beforeRetry = float.NaN;
+            try
+            {
+                double start = World.world.getCurWorldTime();
+                export = PixelFxExport.Begin(row.name, 35f, 36, folder, new { row.key, source = source.id, target = target.id });
+                if (row.key is "ward" or "broken") CastConstructed(target, aim, Ward(target, row.key, row.key == "ward" ? 180f : 7f));
+                if (row.key == "interrupt") CastConstructed(target, source.current_position, Windup());
+                first = active = Use(source, row.form, aim, row.key == "miss" ? target : null);
+                Check(Mathf.Abs(wakan - owner.GetCultisys<Xian>().wakan) < .001f, "预告阶段未扣灵力");
+
+                bool acted = false, retried = false;
+                Config.paused = false;
+                while (World.world.getCurWorldTime() < start + row.duration)
+                {
+                    float age = (float)(World.world.getCurWorldTime() - start);
+                    Camera(camera, zoom);
+                    if (!acted && age > .13f)
+                    {
+                        if (row.key == "miss") Place(target, aim.x, aim.y + 2.9f);
+                        if (row.key == "cancel")
+                            CombatDamageEffects.DealDamage(target, source, 25f, ElementComposition.Static.Lightning,
+                                ignoreDamageReduction: true, attackerPowerLevel: 4f);
+                        acted = true;
+                    }
+                    if (!retried && row.key == "cancel" && age > .80f && first.Finished)
+                    {
+                        beforeRetry = owner.GetCultisys<Xian>().wakan;
+                        active = Use(source, "basic", aim);
+                        retried = true;
+                    }
+                    await Game.NextFrame();
+                }
+
+                Config.paused = true;
+                PixelFxExport.End();
+                await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+            }
+            finally { Cultiway.Content.Skills.ConstructedAbilityService.CastEnded -= Ended; }
+
+            var events = active.Facts.ToArray();
+            var flash = events.Where(f => f.Phase == "主闪接通").ToArray();
+            var contact = events.Where(f => f.Phase == "雷击接地").ToArray();
+            var hits = events.Where(f => f.Phase == "实际受击").ToArray();
+            var guards = events.Where(f => f.Phase == "顶向挡雷").ToArray();
+            var waterEvents = events.Where(f => f.Phase == "浅水导通").ToArray();
+            var buildingEvents = events.Where(f => f.Phase == "建筑受雷").ToArray();
+            float paid = wakan - owner.GetCultisys<Xian>().wakan;
+            bool exact = hits.Where(f => wet == null || f.Target != wet.id)
+                .All(f => contact.Any(c => Mathf.Abs(c.Time - f.Time) < .0001f));
+            bool valid = active.Finished && Mathf.Abs(paid - row.cost) < .025f && safe.getHealth() == safeBefore &&
+                flash.Length == (city ? 5 : 1) && exact &&
+                (row.key == "ward" ? contact.Length == 0 : contact.Length == flash.Length);
+            bool targetHit = hits.Count(f => f.Target == target.id) == 1 && target.getHealth() < targetBefore;
+            valid &= row.key is "miss" or "ward" ? !targetHit && target.getHealth() == targetBefore : targetHit;
+            if (row.key is "miss" or "ward") valid &= hits.Length == 0;
+            if (row.key is "ward" or "broken") valid &= guards.Length == 1 && guards[0].ShieldAbsorbed > 0f && guards[0].Height > .3f;
+            if (row.key == "broken") valid &= guards.Length == 1 && Mathf.Abs(guards[0].ShieldAbsorbed - 7f) < .05f;
+            if (row.key == "cancel")
+                valid &= Mathf.Abs(beforeRetry - wakan) < .001f && first.Facts.Any(f => f.Phase == "引雷中断") &&
+                    first.Facts.All(f => f.Phase != "主闪接通");
+            if (row.key == "interrupt")
+                valid &= cut.Any(f => f.Cancelled) && events.Any(f => f.Phase == "截断蓄势" && f.Target == target.id);
+            if (water)
+                valid &= waterEvents.Length >= 4 && separate.getHealth() == separatedBefore &&
+                    hits.Count(f => f.Target == wet.id && f.Time > contact[0].Time) == 1;
+            if (city)
+                valid &= flash.Count(f => f.Time == flash[0].Time) == 3 && flash.Length == 5 &&
+                    flash[4].Time > flash[0].Time + .29f && buildingEvents.Length > 0;
+
+            int damagedBuildings = houses.Count(pair =>
+            {
+                Building b = World.world.buildings.get(pair.Key);
+                return b?.isAlive() != true || b.getHealth() < pair.Value;
+            });
+            if (city) valid &= damagedBuildings > 0;
+
+            var check = JObject.FromObject(new
+            {
+                row.key, row.name, export, hits = hits.Length, paid, exact, safe = safe.getHealth() == safeBefore,
+                finished = active.Finished, damagedBuildings, targetHit, cut = cut.Any(f => f.Cancelled),
+                beforeRetry = float.IsNaN(beforeRetry) ? (float?)null : beforeRetry,
+                waterSteps = waterEvents.Length,
+                events = events.Select(f => new { f.Phase, f.Time, f.WorldTime, f.Target, f.HealthLost, f.ShieldAbsorbed,
+                    point = new[] { f.Point.x, f.Point.y, f.Height } })
+            });
+            if (row.key == "water")
+            {
+                string save = Path.Combine(folder, "verify-save");
+                long id = source.id;
+                SaveManager.saveWorldToDirectory(save);
+                await Load(save);
+                var savedOwner = World.world.units.get(id).GetExtend();
+                var list = new List<ActiveAbilityHandle>();
+                ActiveAbilityService.Collect(savedOwner, list);
+                bool researched = list.Any(h => h.EntryId == "lightning.city_water");
+                check["savedResearch"] = researched;
+                valid &= researched;
+            }
+            if (row.key == "city" && damagedBuildings > 0)
+            {
+                string save = Path.Combine(folder, "verify-save");
+                var damaged = buildingEvents.Select(f => f.Target).Distinct().ToDictionary(id => id,
+                    id => World.world.buildings.get(id)?.getHealth() ?? 0);
+                SaveManager.saveWorldToDirectory(save);
+                await Load(save);
+                bool saved = damaged.All(pair => (World.world.buildings.get(pair.Key)?.getHealth() ?? 0) <= pair.Value);
+                check["savedBuildings"] = saved;
+                valid &= saved;
+            }
+            check["passed"] = valid;
+            File.WriteAllText(Path.Combine(folder, "check.json"), check.ToString(Formatting.Indented));
+            results.Add(new { row.key, passed = valid });
+            Log.Info(row.key + (valid ? " 通过 " : " 待修 ") + export);
+        }
+        catch (Exception error)
+        {
+            if (PixelFxExport.Recording) PixelFxExport.End();
+            await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+            File.WriteAllText(Path.Combine(folder, "check.json"), JsonConvert.SerializeObject(new
+                { row.key, row.name, passed = false, export, error = error.ToString() }, Formatting.Indented));
+            results.Add(new { row.key, passed = false, error = error.Message });
+        }
+        finally
+        {
+            active?.Cancel();
+            active = null;
+        }
+    }
+}
+finally
+{
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    foreach (var pair in visibility)
+        if (pair.Key != null) pair.Key.enabled = pair.Value;
+    Config.ui_main_hidden = oldHidden;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
+    await Load(fixture);
+}
+return results;

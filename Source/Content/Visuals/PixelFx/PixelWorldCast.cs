@@ -149,12 +149,13 @@ public abstract class PixelWorldCast
 
     /// <summary>记录真实接触及其后续结算，游戏内导出与回放共用编号。</summary>
     protected void Report(string phase, Vector2 point, float time, Vector2 direction, long target = 0,
-        int health = 0, float shield = 0, EffectEventKind kind = EffectEventKind.Marker, float? strength = null)
+        int health = 0, float shield = 0, EffectEventKind kind = EffectEventKind.Marker, float? strength = null,
+        float height = 0f)
     {
         double now = Map.getCurWorldTime();
-        facts.Add(new PixelWorldFact(phase, time, now, target, point, health, shield));
+        facts.Add(new PixelWorldFact(phase, time, now, target, point, health, shield, height));
         var value = new EffectEvent(kind == EffectEventKind.Marker && target != 0 ? EffectEventKind.Contact : kind,
-            now, new Point(point.x, point.y, 0), new Point(direction.x, direction.y, 0), strength ?? health, -1, facts.Count,
+            now, new Point(point.x, point.y, height), new Point(direction.x, direction.y, 0), strength ?? health, -1, facts.Count,
             sourceId, target, phase);
         PixelFxExport.Note(Definition, Id, in value);
     }
@@ -228,9 +229,11 @@ public readonly struct PixelWorldFact
     public readonly Vector2 Point;
     public readonly int HealthLost;
     public readonly float ShieldAbsorbed;
+    /// <summary>高于实际地表的接触高度，默认位于地面。</summary>
+    public readonly float Height;
 
     internal PixelWorldFact(string phase, float time, double worldTime, long target, Vector2 point,
-        int healthLost, float shieldAbsorbed)
+        int healthLost, float shieldAbsorbed, float height)
     {
         Phase = phase;
         Time = time;
@@ -239,5 +242,6 @@ public readonly struct PixelWorldFact
         Point = point;
         HealthLost = healthLost;
         ShieldAbsorbed = shieldAbsorbed;
+        Height = height;
     }
 }

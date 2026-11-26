@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat;
@@ -173,6 +174,27 @@ public sealed partial class ConstructedAbilityService
     {
         internal readonly Vector3 Centre = centre, Point = point, Normal = normal;
         internal readonly Actor Owner = owner;
+    }
+
+    /// <summary>定点放电检查垂直通路上的屏障，返回实际抵达地面的剩余作用量。</summary>
+    internal static float ConductOverhead(Vector2 centre, float height, Kingdom kingdom, long actorId,
+        float force, Action<Vector3, float> contact)
+    {
+        Vector3 top = BarrierWorldPoint(new Vector3(centre.x, centre.y, height));
+        Vector3 ground = BarrierWorldPoint(centre);
+        var start = new AbilityCapsule(0, top, top, 0f, null);
+        var end = new AbilityCapsule(0, ground, ground, 0f, null);
+        while (force > 0f && FindBarrier(start, end, kingdom, actorId, null, false, out BarrierContact wall,
+                   out _, out Vector3 point, out _))
+        {
+            float absorbed = Mathf.Min(force, wall.Running.Cast.RemainingForce(wall.Shape.Node));
+            ConsumeBarrier(wall, absorbed, point);
+            force -= absorbed;
+            point.z -= ground.z;
+            contact(point, absorbed);
+        }
+
+        return force;
     }
 
     /// <summary>人物普通移动按共同实际身体查询；飞行人物不占用地面通行。</summary>
