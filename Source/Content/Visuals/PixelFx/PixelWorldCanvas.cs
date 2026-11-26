@@ -60,8 +60,11 @@ internal sealed class PixelWorldCanvas : IDisposable
     /// <summary>回收本次实际创建的图片。</summary>
     public void Dispose()
     {
-        renderer.enabled = false;
-        UnityEngine.Object.Destroy(renderer.gameObject);
+        if (renderer != null)
+        {
+            renderer.enabled = false;
+            UnityEngine.Object.Destroy(renderer.gameObject);
+        }
         UnityEngine.Object.Destroy(sprite);
         UnityEngine.Object.Destroy(texture);
     }

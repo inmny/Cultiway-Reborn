@@ -15,11 +15,11 @@ from video_gallery import render_gallery
 
 OUTPUT = PROJECT / "artifacts/pixelfx/落雷"
 CASES = {
-    "basic": ("落雷", "接地瞬间，道路和草地以不同的质感受光。边内目标受击，边外目标避开。"),
+    "basic": ("落雷", "落点甩出少量焦粒，路上留下可消退的真实灼痕。"),
     "interrupt": ("截势", "确认受伤后中断实际蓄势。"),
     "water": ("渡雷", "接地后连通水面沿水纹反光，亮处随真实水路推进。"),
-    "city": ("天鼓", "第一波从云内透出电光，间拍压暗，再向第二波的两个开口聚拢。"),
-    "city_water": ("天鼓 · 渡雷", "两波共用同一片云。真实接到浅水的落点才继续传导。"),
+    "city": ("天鼓", "两波实际接地后留下成片焦痕，只有受损建筑会弹出瓦屑。"),
+    "city_water": ("天鼓 · 渡雷", "干地留下焦痕。接到浅水的落点沿水面传导。"),
     "miss": ("走出范围", "雷留在原处，及时离开的敌人避开一击。"),
     "ward": ("顶向防护", "雷止于盾面，地面放电取消。"),
     "broken": ("破盾接地", "先耗掉盾面抗力，剩余雷力才抵达地面。"),
@@ -45,7 +45,8 @@ def publish(capture, output):
             records += f'<p>{escape(result["error"])}</p>'
         entries.append(dict(
             key=key, name=name, summary=summary, group="", groupName="", search=name, media=media,
-            detail=f'{result.get("hits", 0)} 名目标受击，{result.get("damagedBuildings", 0)} 座建筑受损',
+            detail=(f'{result.get("hits", 0)} 名目标受击，{result.get("scarredTiles", 0)} 格灼痕，'
+                    f'{result.get("damagedBuildings", 0)} 座建筑受损'),
             records=records, status="" if result["passed"] else "待复验",
         ))
     (output / "index.html").write_text(render_gallery("落雷 · 原版实机", entries, "", preferred="basic"),

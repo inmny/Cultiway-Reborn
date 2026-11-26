@@ -25,7 +25,9 @@ internal sealed class LightningPoint(Vector2 centre, float at, int seed, Lightni
     internal readonly LightningWater Water = water;
     /// <summary>各盾面的实际接触，以及真正被波及的建筑位置。</summary>
     internal readonly List<Vector3> Shields = new();
-    internal readonly List<Vector2> DamagedBuildings = new();
+    /// <summary>原版地块改动和建筑受伤的回执，以及接收回执的时点。</summary>
+    internal readonly List<(SurfaceScorch Result, float At)> Scorches = new();
+    internal readonly List<(BuildingStrikeResult Result, float At)> DamagedBuildings = new();
     /// <summary>主闪实际接通的时点和真正抵达地面的作用比例。</summary>
     internal float Flashed = -1f, GroundFraction;
 }
@@ -156,13 +158,19 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
             if (Grounded(target)) Strike(target, point.GroundFraction);
 
         point.Water?.Start();
-        if (spec.Points > 1)
-            EventSystemHub.Publish(new CombatBuildingStrike(Map, sourceId, kingdom, point.Centre, spec.Radius,
-                remaining * .6f, order.WorldScope, Operation, (cell, building, lost) =>
-                {
-                    point.DamagedBuildings.Add(cell);
-                    Report("建筑受雷", cell, point.Flashed, direction, building, health: lost, kind: EffectEventKind.WorldResult);
-                }));
+        bool broad = spec.Points > 1;
+        EventSystemHub.Publish(new CombatSurfaceStrike(Map, sourceId, kingdom, point.Centre, spec.Radius,
+            broad ? remaining * .6f : 0f, point.GroundFraction, broad, point.Seed, order.WorldScope, Operation,
+            scorch =>
+            {
+                point.Scorches.Add((scorch, time));
+                Report("地块灼痕", scorch.Cell, time, direction, kind: EffectEventKind.WorldResult, strength: scorch.Stage);
+            },
+            hit =>
+            {
+                point.DamagedBuildings.Add((hit, time));
+                Report("建筑受雷", hit.Contact, time, direction, hit.Id, health: hit.Lost, kind: EffectEventKind.WorldResult);
+            }));
     }
 
     /// <summary>沿已经进入范围的浅水取本拍受击，亮面使用同批格子。</summary>

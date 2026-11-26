@@ -66,8 +66,8 @@ internal sealed partial class LightningDrawing : IDisposable
                 float impact = Sqrt(point.GroundFraction);
                 if (age < .38f) GroundContact(foot, radius * Density, age, impact, point.Seed);
                 if (point.Water?.Advancing == true) WaterLight(point.Water, age, impact, true);
-                foreach (Vector2 location in point.DamagedBuildings)
-                    BrokenEdge(Pixel(location), age, point.Seed);
+                foreach (var mark in point.Scorches) ScorchGrit(mark.Result, time - mark.At, point.Seed);
+                foreach (var hit in point.DamagedBuildings) BuildingImpact(hit.Result, time - hit.At, point.Seed);
             }
         }
 
@@ -176,17 +176,6 @@ internal sealed partial class LightningDrawing : IDisposable
             Vector2 crest = at + new Vector2(i * reach * .59f, -1f - Noise(seed, i + 4) * 3f);
             Trace(air, at, crest, 1.6f, flash);
             Trace(air, crest, at + new Vector2(i * reach, 0f), .64f, flash * .72f);
-        }
-    }
-
-    /// <summary>只在真正受损的建筑位置给少量落屑。</summary>
-    private void BrokenEdge(Vector2 at, float age, int seed)
-    {
-        if (age > .42f) return;
-        for (int i = 0; i < 6; i++)
-        {
-            Vector2 p = at + new Vector2((Noise(seed, i) - .5f) * age * 48f, -Sin(age / .42f * PI) * (3f + (i % 3) * 3f));
-            air.Box(p.x, p.y, 2f + i % 3, 2f, i % 2 == 0 ? "#bfc8d0" : "#66627f", 1f - age / .42f);
         }
     }
 
