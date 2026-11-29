@@ -1,0 +1,30 @@
+{
+  "batch_steady_step": {
+    "groundPushes": [
+      { "actor": "target", "velocity": [0.8, 0], "duration": 0.9 },
+      { "actor": "witness", "velocity": [0.8, 0], "duration": 0.9 }
+    ],
+    "events": { "扶稳触脚": 2, "扶稳止滑": 2, "扶稳收尽": 2 }
+  },
+  "series_steady_step_reverse_pillar": {
+    "groundPushes": [
+      { "actor": "target", "velocity": [0.8, 0], "duration": 0.9 }
+    ],
+    "events": { "扶稳止滑": 1, "炎柱起焰": 1 }
+  },
+  "series_steady_step_quench_lane": {
+    "terrain": [ { "at": [1, -2], "size": [10, 5], "ground": "dry" } ],
+    "groundPushes": [
+      { "actor": "target", "velocity": [0.8, 0], "duration": 0.9 }
+    ],
+    "spellEmbers": [ { "at": [7.5, 0] } ],
+    "events": { "扶稳止滑": 1, "水熄余火": 1 }
+  },
+  "series_steady_step_crosswind_crown": {
+    "groundPushes": [
+      { "actor": "target", "velocity": [0.8, 0], "duration": 0.9 },
+      { "actor": "witness", "velocity": [0.8, 0], "duration": 0.9 },
+      { "actor": "middle", "velocity": [0.8, 0], "duration": 1.3 }
+    ]
+  }
+}

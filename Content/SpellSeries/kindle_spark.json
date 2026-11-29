@@ -1,0 +1,154 @@
+{
+  "spell": "basic.kindle_spark",
+  "name": "引火",
+  "summary": "火星只点可燃地块。可横向分点、沿狭路传余星、借火头拔柱，或用向两翼打开的双尾巨星隔水点燃干地。",
+  "branches": [
+    {
+      "use": "batch_kindle_spark",
+      "description": "三枚火星沿同一排从一侧依次点向另一侧，可以同时照顾分开的三处干地。每处各自重查地表，画面能看清亮斑横向逐格出现。",
+      "film": {
+        "scene": "kindle-spark",
+        "aim": [4.0, 0.0],
+        "parts": 3,
+        "stage": "引火地块点着",
+        "stageCount": 3,
+        "events": { "引火地块点着": 3 },
+        "terrain": [{ "at": [4.0, -2.0], "size": [1, 5], "ground": "dry" }],
+        "camera": [2.6, 0.65],
+        "zoom": 7,
+        "setup": "角色东侧四格铺一列草地，镜头同收三条火星飞线和一排火头。失败对照将正对施术者的一格改成浅水，查看两翼是否仍各自点着。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_kindle_spark_live_ember",
+        "name": "引火 · 余星越格",
+        "spell": "basic.kindle_spark",
+        "scale": 2
+      },
+      "description": "先点住狭路入口，再从仍在烧的格心跃出余星，尝试点着来向前方的一格。适合沿窄道纵深点燃，首火熄灭、前格湿了或在射程外时，火线止于首格。",
+      "film": {
+        "scene": "kindle-spark",
+        "aim": [3.0, 0.0],
+        "parts": 1,
+        "stage": "引火余星点着",
+        "events": { "引火余星跳出": 1, "引火地块点着": 2 },
+        "terrain": [
+          { "at": [2.0, -1.0], "size": [4, 3], "ground": "shallow" },
+          { "at": [3.0, 0.0], "size": [2, 1], "ground": "dry" }
+        ],
+        "camera": [2.5, 0.6],
+        "zoom": 6.5,
+        "setup": "用浅水围住东侧相连的两格草地，从较近一端开始点。关注第一格亮起后短暂停顿、余星从火苗里跳出和第二处着火。失败对照把前格改回浅水，首格应当保留火头，第二格不会着火。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_kindle_spark_flame_gate",
+        "name": "引火 · 火头拔柱",
+        "spell": "basic.kindle_spark",
+        "triggers": [
+          { "result": "GroundContact", "recipe": "growth_part_pillar", "group": "Cast", "minimum": 1, "delay": 0.25, "payOnStart": true }
+        ]
+      },
+      "description": "火星确认点着草地后才从火头拔起炎柱，把一格引火变成短时区域攻击。若触地时地块不可点着，火柱和后招扣费都不会发生。",
+      "film": {
+        "scene": "kindle-spark",
+        "aim": [4.0, 0.0],
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "events": { "引火地块点着": 1, "炎柱喷发": 1 },
+        "terrain": [{ "at": [3.0, -1.0], "size": [3, 3], "ground": "dry" }],
+        "actors": [{ "reuse": "witness", "at": [4.0, 0.75], "relation": "enemy" }],
+        "camera": [2.65, 1.25],
+        "zoom": 7,
+        "until": 2.2,
+        "setup": "在开阔干地瞄一格草地，让敌人紧靠格边，画面留出柱身上方空间。失败对照等火星离手后把落点改成浅水，核对只有触地和未点着，没有柱也没有后招扣费。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_kindle_spark_skip_wet_and_lit",
+        "name": "引火 · 择地分星",
+        "spell": "basic.kindle_spark",
+        "layout": "Across",
+        "count": 4,
+        "spacing": 2.2,
+        "order": "Forward",
+        "interval": 0.24,
+        "prelude": true
+      },
+      "description": "横列四个候选格。阵势留下两端未着火的草地，各送一枚火星；中间的旧火和浅水跳过，火星也不改投邻格。所有候选都失效时，施放不会受理。",
+      "film": {
+        "scene": "kindle-spark",
+        "aim": [3.75, 0.0],
+        "parts": 2,
+        "stage": "引火地块点着",
+        "stageCount": 2,
+        "events": {
+          "法阵分位起手": 2,
+          "引火出星": 2,
+          "引火触地": 2,
+          "引火地块点着": 2,
+          "引火未点着": 0,
+          "引火结束": 2
+        },
+        "terrain": [
+          { "at": [2.75, -4.3], "size": [3, 9], "ground": "shallow" },
+          { "at": [3.75, -3.3], "ground": "dry" },
+          { "at": [3.75, -1.1], "ground": "fire" },
+          { "at": [3.75, 3.3], "ground": "dry" }
+        ],
+        "camera": [2.5, 0.45],
+        "zoom": 8,
+        "setup": "开场拍到南侧内位已有火，北侧内位是浅水；两端的干草各被一枚火星点着，中间两处无出手也无触地。对照把两端改成浅水，整阵应在扣费前被拒；也可把北侧内位改回干草，应新增一个阵位和一次点火。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_kindle_spark_ember_crown",
+        "name": "引火 · 双尾火冠",
+        "spell": "basic.kindle_spark",
+        "layout": "Arc",
+        "count": 5,
+        "spacing": 2.65,
+        "width": 3.8,
+        "order": "Outward",
+        "interval": 0.20,
+        "prelude": true,
+        "primary": [3],
+        "visualScale": 6.4,
+        "primaryVisualScale": 1.35,
+        "visualGrowth": 0.48
+      },
+      "description": "五个弧位由中心向两翼排拍，只有可以点着的格子才出星。主位亮芯更大，各星拖着双尾飞到独立格心，贴地卷开之后从火头翻出多舌火冠。",
+      "film": {
+        "scene": "kindle-spark",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [0.0, 1.6],
+        "parts": 4,
+        "stage": "引火地块点着",
+        "stageCount": 4,
+        "events": {
+          "法阵分位起手": 4,
+          "引火触地": 4,
+          "引火地块点着": 4,
+          "引火未点着": 0,
+          "引火结束": 4
+        },
+        "terrain": [
+          { "at": [-6.0, 1.0], "size": [13, 7], "ground": "shallow" },
+          { "at": [-5.3, 1.6], "ground": "dry" },
+          { "at": [0.0, 5.4], "ground": "dry" },
+          { "at": [2.65, 4.45], "ground": "dry" },
+          { "at": [5.3, 1.6], "ground": "dry" }
+        ],
+        "until": 2.7,
+        "setup": "固定远景拍火星从南岸人物身侧出发，先飞向池心，再向东西两岸打开。两端的火冠同拍翻起，火势横过整个水池，西侧内位仍留空。核对卷边掠过浅水时水格没有点着，四处高冠都退回格心原版小火。两片采用同一阵形、地块和机位，对照原大小。另可把主位换为浅水，核对主星跳过、其余干地仍按各自拍次点着。"
+      }
+    }
+  ]
+}

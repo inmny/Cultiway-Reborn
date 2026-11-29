@@ -322,6 +322,28 @@ public static partial class CombatStatusEffects
         });
     }
 
+    /// <summary>实际扣血留下附身余焰。弱火延长时间，强火接管余焰，原来的下一跳照常发生。</summary>
+    internal static bool RefreshContactBurn(Actor target, Actor source, Cultiway.Core.EventSystem.Events.GetHitEvent hit)
+    {
+        const float duration = 3.6f, ratioPerSecond = .28f;
+        float strength = hit.Damage * ratioPerSecond;
+        var status = ApplyConfiguredStatus(target, StatusEffects.Burn, duration, source, (entity, remaining) =>
+        {
+            ref StatusTickState tick = ref entity.GetComponent<StatusTickState>();
+            if (tick.Value > strength)
+            {
+                entity.GetComponent<AliveTimeLimit>().value = remaining;
+                entity.GetComponent<AliveTimer>().value = 0f;
+                return;
+            }
+            ConfigureStatusHeader(entity, remaining, source);
+            entity.GetComponent<StatusComponent>().SourcePowerLevel = hit.AttackerPowerLevel;
+            tick.Value = strength;
+            tick.Element = hit.Element;
+        }, sourcePowerLevel: hit.AttackerPowerLevel, keepLonger: true, matchAnySource: true);
+        return !status.IsNull;
+    }
+
     /// <summary>判断目标是否已经持有强度不低于给定值的同类全局状态。</summary>
     public static bool HasEqualOrStrongerStatus(Actor target, StatusEffectAsset effect, float potency)
     {

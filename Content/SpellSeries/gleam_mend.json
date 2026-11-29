@@ -1,0 +1,253 @@
+{
+  "spell": "basic.gleam_mend",
+  "name": "萤合",
+  "summary": "保留光萤近程触身救伤，可分救三人、分拍照料一人，或在完成救治后向友人前方拔柱断后，也可用巨翼三路分救。",
+  "support": [
+    {
+      "id": "series_gleam_mend_cover_pillar",
+      "name": "萤合接续 · 断后炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_gleam_mend",
+      "description": "三只光萤沿三条路分头救人，主阵位照顾伤势较重的一侧。画面看中路和两侧先后聚翼，分别在各自的友人身边亮起触点。",
+      "film": {
+        "scene": "gleam-mend",
+        "aim": [
+          3.13,
+          0
+        ],
+        "parts": 3,
+        "stage": "萤合实际回血",
+        "stageCount": 3,
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.13,
+              0
+            ],
+            "relation": "ally",
+            "health": 0.5
+          },
+          {
+            "at": [
+              3.13,
+              -1.9
+            ],
+            "relation": "ally",
+            "health": 0.5
+          },
+          {
+            "at": [
+              3.13,
+              1.9
+            ],
+            "relation": "ally",
+            "health": 0.5
+          }
+        ],
+        "setup": "三名受伤友人沿瞄点纵向排开。失败对照为一侧友人施放前满血，该侧应无光萤，其余两侧照常救治。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_gleam_mend_watch",
+        "name": "萤合 · 两拍守伤",
+        "spell": "basic.gleam_mend",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 0.4,
+        "selection": "Focus",
+        "targetRadius": 0.8,
+        "order": "Forward",
+        "interval": 0.85,
+        "phase": "Release"
+      },
+      "description": "两只光萤沿同一路线错开出手，第一只飞尽后第二只再照料同一人。第二拍在友人仍有伤且光萤真正触身时才生效扣费，适合在安全位置照料重伤者。",
+      "film": {
+        "scene": "gleam-mend",
+        "aim": [
+          3.13,
+          0
+        ],
+        "parts": 2,
+        "stage": "萤合实际回血",
+        "stageCount": 2,
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.13,
+              0
+            ],
+            "relation": "ally",
+            "health": 0.45
+          }
+        ],
+        "setup": "只在瞄点放一名至少缺十九点生命的友人，固定镜头核对同一人物两次触身回血。失败对照将初始伤量降至两点，第一拍补满后第二拍不再回血或扣费。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_gleam_mend_rearguard",
+        "name": "萤合 · 回身断后",
+        "spell": "basic.gleam_mend",
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_gleam_mend_cover_pillar",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 1.8,
+            "delay": 0.16,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "一只光萤先救治撤退友人，确认回复生命后才沿光萤来向继续向前拔柱，截住身后追兵。柱脚须是可用干地，镜头同时保留回血的光点和远处柱脚。",
+      "film": {
+        "scene": "gleam-mend",
+        "aim": [
+          3.13,
+          0
+        ],
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.13,
+              0
+            ],
+            "relation": "ally",
+            "health": 0.55
+          },
+          {
+            "at": [
+              4.8,
+              0
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "terrain": [
+          {
+            "at": [
+              2.1,
+              -1
+            ],
+            "size": [
+              5,
+              3
+            ],
+            "ground": "dry"
+          }
+        ],
+        "setup": "受伤友人在中线，追兵在友人更远处的干地，核对实际回血先于炎柱喷发。失败对照只将预期柱脚及其紧邻格改为浅水，友人仍应回血，炎柱无法起手。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_gleam_mend_lantern_flight",
+        "name": "萤合 · 三路鸣翅",
+        "spell": "basic.gleam_mend",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 2.45,
+        "selection": "Distinct",
+        "targetRadius": 0.9,
+        "order": "Outward",
+        "interval": 0.31,
+        "phase": "Release",
+        "visualScale": 4,
+        "visualGrowth": 0.29,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_gleam_mend_cover_pillar",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 1.8,
+            "delay": 0.72,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "从掌侧先送出中路光萤，再依次照顾两翼伤员。每处实际回血的脚边伸出近灯和高灯，地面灯脉回连触点，三列打开后由外向内落回。首个确认回血的位置可稍晚向前拔柱截住追兵。",
+      "film": {
+        "scene": "gleam-mend",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [
+          3.13,
+          0
+        ],
+        "parts": 3,
+        "stage": "萤合实际回血",
+        "stageCount": 3,
+        "events": {
+          "萤合离手": 3,
+          "萤合实际回血": 3,
+          "炎柱喷发": 1,
+          "萤合散尽": 3
+        },
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.13,
+              0
+            ],
+            "relation": "ally",
+            "health": 0.5
+          },
+          {
+            "at": [
+              3.13,
+              -2.45
+            ],
+            "relation": "ally",
+            "health": 0.5
+          },
+          {
+            "at": [
+              3.13,
+              2.45
+            ],
+            "relation": "ally",
+            "health": 0.5
+          },
+          {
+            "at": [
+              4.8,
+              0
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -4
+            ],
+            "size": [
+              8,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "setup": "固定远景从掌侧送萤拍到三名伤员分别撑开灯列。核对贴地支线、前后错开的高低灯、外灯先落和炎柱随后起手。失败对照把中路友人提前补满，察看中路无灯、其余实际回血点仍能展开灯列。"
+      }
+    }
+  ]
+}

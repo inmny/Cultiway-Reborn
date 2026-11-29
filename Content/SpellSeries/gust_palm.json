@@ -1,0 +1,223 @@
+{
+  "spell": "basic.gust_palm",
+  "name": "排空掌",
+  "summary": "站稳出掌，贴地推敌。可拨开两翼、沿窄口接力推退、在敌人停下的位置起炎柱，也可先开正面、再翻起两翼巨浪。",
+  "branches": [
+    {
+      "use": "batch_gust_palm",
+      "description": "左右两掌各自清开一侧，适合迎住分两路逼近的敌人。两次扇面从同一脚点向两边打开，中间留空。",
+      "film": {
+        "scene": "gust-palm",
+        "aim": [2.9, 0],
+        "parts": 2,
+        "stage": "排空掌推开",
+        "stageCount": 2,
+        "events": { "排空掌出手": 2, "排空掌推开": 2 },
+        "terrain": [
+          { "at": [-1, -4], "size": [8, 9], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.65, -1.65], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.65, 1.65], "relation": "enemy" }
+        ],
+        "setup": "镜头同时保留两翼的停点，核对两名敌人各向斜外退出一次。对照把上翼敌人移到正中线，核对两掌都出手，中线敌人原地未动。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_gust_palm_lane",
+        "name": "排空掌 · 双拍逐退",
+        "spell": "basic.gust_palm",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 1.2,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.06
+      },
+      "description": "等第一掌的推力结束后朝同一条路补掌，逐次把贴近的敌人往路口外送。两个停点沿同一轴向排开，首掌已把敌人推出扇面时，后掌会扫空。",
+      "film": {
+        "scene": "gust-palm",
+        "aim": [2.4, 0],
+        "parts": 2,
+        "stage": "排空掌推开",
+        "stageCount": 2,
+        "events": { "排空掌出手": 2, "排空掌推开": 2 },
+        "terrain": [
+          { "at": [-1, -3], "size": [8, 7], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [1.35, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.3, -2.5], "relation": "ally" }
+        ],
+        "setup": "固定机位，按目标编号核对同一人两次停住，第二次从第一次的停点开始。对照将敌人放在正前方三点四格，第一推越过四格后核对第二掌只出手、没有二次接触。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_gust_palm_stop_pillar",
+        "name": "排空掌 · 止处起炎",
+        "spell": "basic.gust_palm",
+        "triggers": [
+          { "result": "Arrived", "recipe": "growth_part_pillar", "group": "Cast", "minimum": 0.35, "delay": 0.18, "payOnStart": true }
+        ]
+      },
+      "description": "只出一掌，把敌人推到下一个交战位置，随后在首次满足推距的真实停点拔柱。看贴地滑动先收住，柱脚才亮；推不开或实际推距不足零点三五格便不接炎。",
+      "film": {
+        "scene": "gust-palm",
+        "aim": [3.8, 0],
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "events": { "排空掌出手": 1, "排空掌推开": 1, "炎柱喷发": 1 },
+        "terrain": [
+          { "at": [-1, -4], "size": [9, 9], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.65, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.65, -2.5], "relation": "ally" }
+        ],
+        "setup": "拍到敌人的脚点、第一次停点与后起的柱脚，核对柱心与停点一致。对照将敌人的起点放到山格近侧约零点二格，核对风掌接触并受阻，柱脚不起。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_gust_palm_three_crests",
+        "name": "排空掌 · 三折风堤",
+        "spell": "basic.gust_palm",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 2.3,
+        "order": "Outward",
+        "phase": "Release",
+        "interval": 0.08,
+        "prelude": true,
+        "scale": 2,
+        "primary": [2],
+        "visualScale": 3.2,
+        "primaryVisualScale": 1.4,
+        "visualGrowth": 0.12,
+        "overlap": "Once"
+      },
+      "description": "正面起一道厚风堤，两翼接着张开，各掌能推开八格扇面内的敌人；同一名敌人实际被推开后，后掌会让过他。图中先见贴地风脊撑开，随后分段向上卷起，最后折成碎边。",
+      "film": {
+        "scene": "gust-palm",
+        "aim": [4.5, -2.4],
+        "parts": 3,
+        "stage": "排空掌推开",
+        "stageCount": 4,
+        "events": { "排空掌出手": 3, "排空掌推开": 4, "排空掌散尽": 3 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "terrain": [
+          { "at": [-1, -6], "size": [12, 15], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "caster", "at": [4.5, -5] },
+          { "reuse": "target", "at": [4.5, 0.8], "relation": "enemy" },
+          { "reuse": "witness", "at": [9.75, -2], "relation": "enemy" },
+          { "at": [-0.75, -2], "relation": "enemy" },
+          { "at": [8.2, -0.2], "relation": "enemy" }
+        ],
+        "setup": "同一固定远景录普通单掌和三折风堤。施术者站在草场南侧中央向北开掌，正面风堤从西至东铺过约十二格宽的战场，再向两翼转开。正面、两翼各放一人，第四人站正面和东翼交界。四人均在普通四格扇面外，第四人的停点仍在东翼后掌范围内。核对四人各退一次，三处余气各自散掉。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_gust_palm_seek_split",
+        "name": "排空掌 · 近位分敌",
+        "spell": "basic.gust_palm",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.1,
+        "order": "Forward",
+        "interval": 0.16,
+        "targetRadius": 0.9,
+        "selection": "Distinct"
+      },
+      "description": "每个瞄准点只在零点九格内找能推动的敌人。首位先取最近的敌人，次位跳过已分给首位的敌人，转向另一人。",
+      "film": {
+        "scene": "gust-palm",
+        "aim": [2.75, 0],
+        "parts": 2,
+        "stage": "排空掌推开",
+        "events": { "法阵分位起手": 2, "排空掌推开": 2 },
+        "terrain": [
+          { "at": [-1, -3], "size": [8, 7], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.75, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.1, 1.05], "relation": "enemy" },
+          { "at": [2.75, -0.55], "relation": "ally" }
+        ],
+        "setup": "同一草地上以两阵位中点瞄准。中线敌人离两阵位都最近，下阵位脚下另站一名友军。核对第一掌对中线敌人出手，第二掌转向上侧敌人，两名敌人各退一次，友军不动。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_gust_palm_seek_focus",
+        "name": "排空掌 · 近位合推",
+        "spell": "basic.gust_palm",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.1,
+        "order": "Forward",
+        "interval": 0.16,
+        "targetRadius": 0.9,
+        "selection": "Focus"
+      },
+      "description": "允许两阵位选中同一名近敌，把两次出掌用在同一个人身上。后掌从实际停点重新取瞄准方向，仍按原术的四格瞄准上限检查。",
+      "film": {
+        "scene": "gust-palm",
+        "aim": [2.75, 0],
+        "parts": 2,
+        "stage": "排空掌推开",
+        "events": { "法阵分位起手": 2, "排空掌推开": 2 },
+        "terrain": [
+          { "at": [-1, -3], "size": [8, 7], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.75, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.1, 1.05], "relation": "enemy" },
+          { "at": [2.75, -0.55], "relation": "ally" }
+        ],
+        "setup": "与近位分敌使用同样站位。核对两掌都对着中线敌人出手，他在同一直线上两次停住，侧面敌人和下阵位的友军均不动。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_gust_palm_seek_lost",
+        "name": "排空掌 · 三路逐推",
+        "spell": "basic.gust_palm",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.2,
+        "order": "Forward",
+        "interval": 0.16,
+        "targetRadius": 0.9,
+        "selection": "Distinct"
+      },
+      "description": "三个阵位分别寻敌，依次从一翼推向中线和另一翼。末位的目标若提前退过瞄准上限，该阵位失效，前两掌的推退保留。",
+      "film": {
+        "scene": "gust-palm",
+        "aim": [2.75, 0],
+        "parts": 3,
+        "stage": "法阵位置失效",
+        "events": { "法阵分位起手": 2, "法阵位置失效": 1, "排空掌推开": 2 },
+        "terrain": [
+          { "at": [-1, -3], "size": [8, 7], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.75, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.4, 1.25], "relation": "enemy" },
+          { "at": [2.4, -1.25], "relation": "enemy" },
+          { "at": [2.75, -1.2], "relation": "ally" }
+        ],
+        "actions": [
+          { "actor": "witness", "after": "排空掌推开", "at": [4.5, 1.9] }
+        ],
+        "setup": "在两翼和中线各放一名敌人，下翼阵位旁另放友军。首名敌人被推开后，让上侧敌人退到四格外。检查下翼及中线各推开一次，末位失效一次，友军留在原地。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "spell": "basic.venom_mist",
+  "name": "蚀雾",
+  "summary": "保留贴地雾缘向外卷过的一次毒伤，可在窄战线叠伤、撑开巨雾扫过外圈、交替压制两侧敌人，或由第一次实际扣血接出炎柱。",
+  "support": [
+    {
+      "id": "series_venom_mist_part_pillar",
+      "name": "蚀雾接续 · 雾中炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "growth_mist_overlap",
+      "description": "让三处低雾横排展开，在交叠处由三道前缘各自结算，适合夹击挤在狭窄通道里的敌人，靠边的敌人只会碰到一两道前缘。",
+      "film": {
+        "scene": "venom-mist",
+        "aim": [5.0, 0.0],
+        "parts": 3,
+        "stage": "蚀雾受伤",
+        "wide": true,
+        "setup": "让施术者朝右，定住三名高生命敌人。第一名放在相对雾阵中心向右约一格、向上约零点二格处，第二名放在最上雾心外侧一格，第三名放在最上雾心外侧三点五格。核对三团前缘各自涌开，三人依次应有三次、一次和零次毒伤，薄雾随后散尽。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_venom_mist_wide_bank",
+        "name": "蚀雾 · 蔽野",
+        "spell": "basic.venom_mist",
+        "scale": 1.65,
+        "visualScale": 3.0,
+        "visualGrowth": 0.8
+      },
+      "description": "一圈雾前缘扫到四点九五格，能波及普通蚀雾够不到的外圈敌人，同一人仍只结算一次。远景中地面薄雾随前缘铺开，上方的卷层逐级抬升。",
+      "film": {
+        "scene": "venom-mist",
+        "aim": [6.0, 0.0],
+        "parts": 1,
+        "stage": "蚀雾巨相展开",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "setup": "选平坦草地，固定远景并收进雾层顶缘。把两个停在原地的高生命敌人放在距雾心约四格和六格处。前者被雾缘卷伤一次，后者即使处在抬起的雾影中也不扣血。录像保留地面预警、雾层升高和最终散尽。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_venom_mist_ember_contact",
+        "name": "蚀雾 · 伤处拔炎",
+        "spell": "basic.venom_mist",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_venom_mist_part_pillar",
+            "group": "Cast",
+            "limit": 1,
+            "delay": 0.2
+          }
+        ]
+      },
+      "description": "第一处实际毒伤在敌人碰到前缘的脚点引出一根炎柱，用于追击先踏进雾缘的敌人。完全被护盾吸收的接触不会接出炎柱。",
+      "film": {
+        "scene": "venom-mist",
+        "aim": [5.0, 0.0],
+        "parts": 1,
+        "stage": "蚀雾受伤",
+        "setup": "在干燥草地让一个高生命敌人停在雾心右侧约一点六格处，保留雾缘触脚的卷亮、同一脚点的炎柱预警与喷发。失败对照给同一敌人加上足以完全抵消此次毒伤的盾，确认只出现蚀雾护盾吸收而无接续锁点，两次都拍到雾散尽。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_venom_mist_flank_watch",
+        "name": "蚀雾 · 交替封翼",
+        "spell": "basic.venom_mist",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 4.6,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.72,
+        "prelude": true,
+        "targetRadius": 0.75,
+        "selection": "Distinct"
+      },
+      "description": "向两翼各寻找一名靠近阵位的敌人，先封一翼，再以第二阵锁定敌人的当前脚点。空出一翼时省去该阵位。",
+      "film": {
+        "scene": "venom-mist",
+        "aim": [5.0, 0.0],
+        "parts": 2,
+        "stage": "蚀雾受伤",
+        "events": {
+          "蚀雾外扩": 2,
+          "蚀雾受伤": 2,
+          "蚀雾散尽": 2
+        },
+        "actors": [
+          { "reuse": "target", "at": [5.4, -2.3], "relation": "enemy" },
+          { "reuse": "witness", "at": [5.4, 2.3], "relation": "enemy" }
+        ],
+        "setup": "在平草地朝右，先拍两翼阵位预警，再核对雾心各自对准沾边敌人的脚点，间隔约零点七二秒扩散。失败对照把北翼敌人向东移两格，另起一次只应登记南翼单阵。"
+      }
+    }
+  ]
+}

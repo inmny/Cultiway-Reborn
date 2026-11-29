@@ -1,0 +1,153 @@
+{
+  "spell": "basic.swim_slap",
+  "name": "泼潮",
+  "summary": "从浅水取浪，只对点中的泳敌施力。可排浪推开数人，叠浪追推一人，或回卷拿人。三幕合湾由两翼先起水幕，中央回卷后在近岸拔出炎柱。",
+  "support": [
+    {
+      "id": "series_swim_slap_bank_pillars",
+      "name": "泼潮接续 · 岸线起炎",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "count": 3,
+      "layout": "Across",
+      "spacing": 1.25,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_swim_slap",
+      "description": "三道短浪各找一名泳敌，适合同时腾开宽水面。没有泳敌的阵位会空下，画面中每处触点都只推开自己点中的人。",
+      "film": {
+        "scene": "swim-slap",
+        "aim": [2.04, 0],
+        "camera": [1.5, 0],
+        "zoom": 5,
+        "actors": [
+          { "reuse": "target", "at": [2.04, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.04, -1.3], "relation": "enemy" },
+          { "at": [2.04, 1.3], "relation": "enemy" }
+        ],
+        "parts": 3,
+        "stage": "泼潮推开",
+        "stageCount": 3,
+        "setup": "对照时把一侧的泳敌移到干岸，预览剩两位，画面只显示两处推开。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_swim_slap_double_pressure",
+        "name": "泼潮 · 叠浪赶水",
+        "spell": "basic.swim_slap",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 0.5,
+        "order": "Forward",
+        "interval": 0.85,
+        "selection": "Focus",
+        "targetRadius": 0.4,
+        "phase": "Release"
+      },
+      "description": "两拍都盯住同一名泳敌，等首浪推开后沿实际身位补第二手，适合把一人逼离近岸。目标上岸或超出原术点选距离，后浪会失效。",
+      "film": {
+        "scene": "swim-slap",
+        "aim": [2.04, 0],
+        "camera": [1.5, 0],
+        "zoom": 5,
+        "actors": [
+          { "reuse": "target", "at": [2.04, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [0, 1], "relation": "ally" }
+        ],
+        "parts": 2,
+        "stage": "泼潮推开",
+        "stageCount": 2,
+        "setup": "首拍收势和第二次聚水之间保留完整间隔。对照将目标初始距离改为 2.75 格并相应移动瞄点，使第一拍把泳敌推出三格施法距离，第二拍应报告阵位失效。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_swim_slap_backwash",
+        "name": "泼潮 · 近岸回卷",
+        "spell": "basic.swim_slap",
+        "primary": [1]
+      },
+      "description": "主浪翻向泳敌，触身后沿来路将其卷向己方近岸。两股白沫顺着人物实际移动的水面收拢，回卷到水线即停。",
+      "film": {
+        "scene": "swim-slap",
+        "aim": [1.32, 0],
+        "camera": [1.15, 0],
+        "zoom": 4,
+        "actors": [
+          { "reuse": "target", "at": [1.32, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [0, 1], "relation": "ally" }
+        ],
+        "parts": 1,
+        "stage": "泼潮回卷",
+        "stageCount": 1,
+        "setup": "同框拍近岸和回卷后的游泳身位。对照再把敌人贴近浅水西沿，观察回卷受阻且人物仍在水里。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_swim_slap_grand_bay",
+        "name": "泼潮 · 三幕合湾",
+        "spell": "basic.swim_slap",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 2.5,
+        "width": 0.36,
+        "order": "Inward",
+        "interval": 0.44,
+        "selection": "Distinct",
+        "targetRadius": 0.32,
+        "phase": "Release",
+        "prelude": true,
+        "primary": [2],
+        "visualScale": 12,
+        "primaryVisualScale": 1.3,
+        "visualGrowth": 0.24,
+        "triggers": [
+          {
+            "result": "WaterReached",
+            "recipe": "series_swim_slap_bank_pillars",
+            "origin": "DryBank",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 0.18,
+            "delay": 0.84
+          }
+        ]
+      },
+      "description": "两翼先推开各自点中的泳敌，后起的中央高浪回卷主目标。只有中央把泳敌确实卷动并停在近岸浅水，干岸上才会起三柱火。",
+      "film": {
+        "scene": "swim-slap",
+        "aim": [1.35, 0],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "terrain": [
+          { "at": [-1, -11], "size": [19, 23], "ground": "shallow" },
+          { "at": [-5, -8], "size": [8, 17], "ground": "shallow" },
+          { "at": [2, -14], "size": [13, 29], "ground": "shallow" },
+          { "at": [-4, -1], "size": [5, 3], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [1.71, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.35, -2.5], "relation": "enemy" },
+          { "at": [1.35, 2.5], "relation": "enemy" }
+        ],
+        "parts": 3,
+        "stage": "泼潮回卷",
+        "events": {
+          "泼潮推开": 2,
+          "泼潮回卷": 1,
+          "接续起手": 1,
+          "炎柱喷发": 3,
+          "泼潮散尽": 3
+        },
+        "setup": "同场同机位对照原大小。开场看三处阵位和浅湾深色水脚，两翼展开厚白浪棱，中央高幕触身回卷后显出两道扩散的碎白沫。等水幕压平、碎沫退尽，再看干岸炎柱。失败对照把中央目标撤走或换成不会被推的泳敌，应只见两翼推移且岸上无炎柱。"
+      }
+    }
+  ]
+}

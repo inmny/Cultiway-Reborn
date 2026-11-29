@@ -1,0 +1,31 @@
+{
+  "series_tailwind_head_sand": {
+    "terrain": [{ "at": [-2, -9], "size": [31, 19], "ground": "dry" }],
+    "actors": [
+      { "at": [5.5, 1.2], "relation": "enemy" },
+      { "at": [7.4, -1.3], "relation": "enemy" }
+    ],
+    "actions": [{ "actor": "caster", "time": -0.28, "walkTo": [5, 0] }],
+    "events": { "顺风疾行": 1, "顺风疾行到位": 1, "接续起手": 1, "砂展触敌": 2 },
+    "until": 3.2
+  },
+  "series_tailwind_rear_pillar": {
+    "terrain": [{ "at": [-6, -3], "size": [14, 7], "ground": "dry" }],
+    "actors": [{ "at": [-2.65, 0], "relation": "enemy" }],
+    "actions": [{ "actor": "caster", "time": -0.28, "walkTo": [5, 0] }],
+    "camera": [-1, 0],
+    "events": { "顺风疾行": 1, "顺风疾行到位": 1, "接续起手": 1, "炎柱起焰": 1, "炎柱触敌": 1 },
+    "until": 3.2
+  },
+  "series_tailwind_arched_windbreak": {
+    "terrain": [{ "at": [-6, -11], "size": [28, 23], "ground": "dry" }],
+    "actors": [
+      { "at": [4, -6.5], "relation": "ally" },
+      { "at": [5.875, -3.25], "relation": "ally" },
+      { "at": [6.5, 0], "relation": "ally" },
+      { "at": [5.875, 3.25], "relation": "ally" },
+      { "at": [4, 6.5], "relation": "ally" }
+    ],
+    "events": { "顺风疾行": 5, "顺风风脊翻开": 5, "顺风收势": 5 }
+  }
+}

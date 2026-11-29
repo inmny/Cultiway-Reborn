@@ -1,0 +1,138 @@
+{
+  "spell": "basic.restore_gait",
+  "name": "续步",
+  "summary": "暖金折带贴跟去除旧伤，可沿同一战线救护、扶一名伤员疾退、为复伤留一拍，或用四席巨相护住撤离人群并在确认去伤后铺渠隔火。",
+  "support": [
+    {
+      "id": "series_restore_gait_retreat_channel",
+      "name": "续步接续 · 归路隔火",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "scale": 0.8,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_restore_gait",
+      "description": "在并排的三名伤员脚下展开折带，优先稳住中位，随后两翼合带。三处各自看旧伤和距离，无效的一处不会花费灵力。",
+      "film": {
+        "scene": "restore-gait",
+        "aim": [2.65, 0],
+        "parts": 3,
+        "stage": "续步去旧伤",
+        "stageCount": 3,
+        "actors": [
+          { "reuse": "target", "at": [2.65, 0], "relation": "ally" },
+          { "reuse": "witness", "at": [2.65, -1.75], "relation": "ally", "traits": ["crippled"] },
+          { "at": [2.65, 1.75], "relation": "ally", "traits": ["crippled"] }
+        ],
+        "setup": "中央沿用原版已带旧伤的友方，两侧布置同样受伤的友方。三人脚跟同时入镜，核对中位先合带、两翼再合，各自扣四点灵力。对照让一翼没有旧伤，该位不展开，另一翼和中位照常结算。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_restore_gait_quick_exit",
+        "name": "续步 · 扶足疾退",
+        "spell": "basic.restore_gait",
+        "primary": [1],
+        "targetRadius": 0.65,
+        "phase": "Effect"
+      },
+      "description": "集中照顾一名需要赶快撤离的伤员，合带去掉旧伤后接约两秒疾行。脚尖闪过两道短折光时才有新的提速，原有疾行会照常保留。",
+      "film": {
+        "scene": "restore-gait",
+        "aim": [2.65, 0],
+        "parts": 1,
+        "stage": "续步疾行",
+        "until": 2.6,
+        "setup": "沿用原版带旧伤且无疾行的友方，近摄折带触跟、脚尖亮起折光，核对疾行状态和其到期后的步速。对照在起手前已为同一伤员施加疾行，确认这次仍去旧伤、原疾行期限照常走，而且没有新折光。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_restore_gait_second_binding",
+        "name": "续步 · 留带再接",
+        "spell": "basic.restore_gait",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 0.6,
+        "selection": "Focus",
+        "targetRadius": 0.55,
+        "order": "Forward",
+        "interval": 1.2,
+        "phase": "Effect"
+      },
+      "description": "两拍都瞄准同一名容易再次伤腿的友方。第一拍合带后留一段间隔，第二拍为重新带伤时再合带，只有实际去伤的拍次会付费。",
+      "film": {
+        "scene": "restore-gait",
+        "aim": [2.65, 0],
+        "parts": 2,
+        "stage": "续步去旧伤",
+        "stageCount": 2,
+        "events": { "续步触跟": 2, "续步去旧伤": 2, "续步收尽": 2, "法阵位置失效": 0 },
+        "actions": [
+          { "actor": "target", "after": "续步收尽", "occurrence": 1, "time": 0.14, "traits": ["crippled"] }
+        ],
+        "setup": "只让原版伤员站在瞄点，留至少八点灵力。首拍收尽后约 0.14 秒给同一伤员重新加上原版旧伤，核对同一脚跟两次合带、两次去伤及两次付款。对照省略再伤，核对第二阵位失效、仅支付一次。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_restore_gait_fourfold_bands",
+        "name": "续步 · 四席归阵",
+        "spell": "basic.restore_gait",
+        "layout": "Grid",
+        "count": 4,
+        "spacing": 2.6,
+        "acrossSpacing": 2.9,
+        "selection": "Distinct",
+        "order": "Forward",
+        "interval": 0.17,
+        "phase": "Effect",
+        "targetRadius": 0.7,
+        "primary": [4],
+        "prelude": true,
+        "visualScale": 7.6,
+        "primaryVisualScale": 1.12,
+        "visualGrowth": 0.28,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_restore_gait_retreat_channel",
+            "origin": "Reverse",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 1,
+            "advance": 11,
+            "delay": 0.25,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "四席由近及远、各选一名伤员。暖金长带在脚边铺出暗底、逐节立起再压向脚跟。最后一席确实去伤后才会沿来路反向铺渠，可隔开后方余火。",
+      "film": {
+        "scene": "restore-gait",
+        "aim": [2.4, 0],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "parts": 4,
+        "stage": "续步去旧伤",
+        "stageCount": 4,
+        "events": { "续步收尽": 4, "接续起手": 1, "水渠铺开": 1 },
+        "terrain": [
+          { "at": [-16, -10], "size": [27, 20], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [1.1, -1.45], "relation": "ally" },
+          { "reuse": "witness", "at": [1.1, 1.45], "relation": "ally", "traits": ["crippled"] },
+          { "at": [3.7, -1.45], "relation": "ally", "traits": ["crippled"] },
+          { "at": [3.7, 1.45], "relation": "ally", "traits": ["crippled"] }
+        ],
+        "setup": "用固定远景让施术者、矩形四席与后方渠心同框。看阵位前兆、暖金长带的贴地暗底和立起分节、四双脚依次碰亮、后方浅渠与长带逐节收尽。同机位以相同四席的原大小配方对照。失败对照让第四席没有旧伤，前三席仍可去伤，后方不铺渠。"
+      }
+    }
+  ]
+}

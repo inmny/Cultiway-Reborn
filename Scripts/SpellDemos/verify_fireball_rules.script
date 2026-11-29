@@ -77,6 +77,22 @@ foreach (string key in cases.Where(key => choice == "rules" || choice == key))
                 active.Facts.Any(f => f.Phase is "实地触火" or "人物接触") &&
                 Mathf.Abs(before - owner.GetCultisys<Xian>().wakan - 24f) < .001f,
                 "火雨保留已离手的第一颗并且取消未离手的波次");
+            active.Cancel();
+
+            Study(subject, 28);
+            active = Use(subject, "rain", new Vector2(77, 77));
+            Config.paused = false;
+            await Game.WaitUntil(() => active.Facts.Any(f => f.Phase == "火雨离云"), 600);
+            Config.paused = true;
+            Check(active.Facts.Count(f => f.Phase == "火雨离云") == 1, "城区火雨首颗刚离云");
+            CombatDamageEffects.DealDamage(enemy, subject, 6f, Cultiway.Core.ElementComposition.Static.Iron,
+                ignoreDamageReduction: true, attackerPowerLevel: 4f);
+            await Advance(4f);
+            Check(active.Facts.Any(f => f.Phase == "凝火中断") &&
+                active.Facts.Count(f => f.Phase == "火雨离云") == 1 &&
+                active.Facts.Count(f => f.Phase is "实地触火" or "人物接触") == 1 && active.Finished &&
+                Mathf.Abs(before - owner.GetCultisys<Xian>().wakan - 24f) < .001f,
+                "城区火雨遭打断后，首颗正常触地且其余波次撤回");
         }
         else if (key == "reflection")
         {

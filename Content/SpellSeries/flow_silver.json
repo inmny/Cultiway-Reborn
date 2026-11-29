@@ -1,0 +1,203 @@
+{
+  "spell": "basic.flow_silver",
+  "name": "流银",
+  "summary": "银带从脚边贴地滑行，在第一个触点收住。既能按地面方向出手，也能寻敌分路或错拍集火，另有叩墙起炎与五道巨相银褶。",
+  "support": [
+    {
+      "id": "series_flow_silver_wall_pillar",
+      "name": "流银接续 · 墙前炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_flow_silver_hit_pillar",
+      "name": "流银接续 · 银下炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_flow_silver",
+      "description": "两条细银带同时从脚边分向两路，适合同时拦分列敌人。各路只认自己的第一个触点，画面看两道亮沿分别在两人的脚边折下。",
+      "film": {
+        "scene": "flow-silver",
+        "aim": [4, 0],
+        "parts": 2,
+        "stage": "流银触足",
+        "stageCount": 2,
+        "events": { "流银触足": 2 },
+        "camera": [2.6, 0.5],
+        "terrain": [{ "at": [0, -2], "size": [8, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.8, -1.05], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.8, 1.05], "relation": "enemy" }
+        ],
+        "setup": "在平坦干地上左右各摆一名地面敌人。把其中一人再往外挪两格作为反例，其所在一路应力尽，另一边仍然收在目标脚边。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flow_silver_short_spread",
+        "name": "流银 · 铺银拦脚",
+        "spell": "basic.flow_silver",
+        "scale": 2
+      },
+      "description": "银带横向铺开，能碰到从前方斜穿的脚边目标，但滑不到原术的远端。画面看宽亮面贴地打开，擦到侧边目标后向内扣合。",
+      "film": {
+        "scene": "flow-silver",
+        "aim": [4, 0],
+        "parts": 1,
+        "stage": "流银触足",
+        "events": { "流银触足": 1 },
+        "camera": [3.3, 0.5],
+        "terrain": [{ "at": [0, -2], "size": [8, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.2, -0.76], "relation": "enemy" },
+          { "reuse": "witness", "at": [6.3, 0], "relation": "enemy" }
+        ],
+        "setup": "一名敌人放在前方偏侧的宽沿附近，另一名在正前方远处。同机位拍原术滑过侧边敌人后抵达远处，再拍宽带触足。把侧敌移到两格外作为反例，宽带应提前力尽，远敌仍站在原地。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flow_silver_wall_kiln",
+        "name": "流银 · 叩墙起炎",
+        "spell": "basic.flow_silver",
+        "triggers": [
+          { "result": "GroundContact", "recipe": "series_flow_silver_wall_pillar", "group": "Cast", "delay": 0.2 }
+        ]
+      },
+      "description": "银带撞墙后，如果挡面外半格有可用干地，就在银屑回落的一侧起炎封口。碰水、先碰到人或走完全程都不会起炎。",
+      "film": {
+        "scene": "flow-silver-blocked",
+        "aim": [6, 0],
+        "parts": 1,
+        "stage": "流银墙前落点",
+        "events": { "流银撞墙": 1, "流银触足": 0, "接续起手": 1 },
+        "wide": true,
+        "until": 3,
+        "setup": "沿用铁墙横截来路的布置，让墙前半格保持干地，敌人留在墙后。远景容纳银带撞墙、银屑返回和墙前柱脚。换用止于水岸的场景作为反例，应只有遇水回屑，无墙前落点或炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flow_silver_grand_pleated_tide",
+        "name": "流银 · 五脊银潮",
+        "spell": "basic.flow_silver",
+        "count": 5,
+        "layout": "Arc",
+        "spacing": 1.8,
+        "width": 0.65,
+        "order": "Outward",
+        "interval": 0.36,
+        "phase": "Release",
+        "prelude": true,
+        "overlap": "Once",
+        "primary": [3],
+        "visualScale": 8,
+        "primaryVisualScale": 1.25,
+        "visualGrowth": 0.4,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_flow_silver_hit_pillar",
+            "group": "Target",
+            "limit": 2,
+            "delay": 1.45
+          }
+        ]
+      },
+      "description": "中路先从脚边翻起厚脊，两对翼路随后扫开。每路只取首个可作用的敌人，已经由本阵受理的目标会让给其余路线，前两处实际扣血的触点各接一柱火。",
+      "film": {
+        "scene": "flow-silver",
+        "aim": [4.8, 0],
+        "parts": 5,
+        "stage": "流银受伤",
+        "stageCount": 5,
+        "events": { "流银触足": 5, "流银受伤": 5, "流银收尽": 5, "接续起手": 2, "炎柱喷发": 2 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "until": 4,
+        "terrain": [{ "at": [-1, -5], "size": [11, 11], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [6.1, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [5.82, -1.98], "relation": "enemy" },
+          { "at": [5.82, 1.98], "relation": "enemy" },
+          { "at": [5, -3.75], "relation": "enemy" },
+          { "at": [5, 3.75], "relation": "enemy" }
+        ],
+        "setup": "用固定远景从同一脚点对照原术。全阵前兆后，观察中路银面的长尾向来路展开，随后两对翼路分拍翻出更宽的银褶。最后一对卷脊收回实际触点后，再观察炎柱从扣血处拔起。反例将两名外翼目标移离对应路线，空路应力尽，火柱数始终只取通过扣血确认的前两处。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flow_silver_seek_split",
+        "name": "流银 · 分脚巡线",
+        "spell": "basic.flow_silver",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.6,
+        "selection": "Distinct",
+        "targetRadius": 0.85,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.24,
+        "prelude": true
+      },
+      "description": "横排三处各在八成半格内找一名不同的地面敌人。中路只有友军时空一位，两翼改朝实际脚点先后送出银带。有墙或水挡在中间时，银带仍在挡面停住。",
+      "film": {
+        "scene": "flow-silver",
+        "aim": [4.4, 0],
+        "camera": [3.1, 0.3],
+        "parts": 2,
+        "stage": "流银受伤",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "流银触足": 2, "流银受伤": 2, "流银收尽": 2 },
+        "terrain": [{ "at": [-1, -4], "size": [10, 9], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.5, -2.19], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.5, 2.19], "relation": "enemy" },
+          { "at": [4.4, 0], "relation": "ally" }
+        ],
+        "setup": "两名敌人站在阵位外侧，正中阵位只站一名友军。预览应只受理两翼，实录两路各扣血一次，友军无触足。把一翼敌人再向外移一格时只剩一位。两翼敌人都移远时没有可受理阵位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flow_silver_seek_focus",
+        "name": "流银 · 双折盯脚",
+        "spell": "basic.flow_silver",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 0.9,
+        "selection": "Focus",
+        "targetRadius": 0.75,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.95
+      },
+      "description": "两个近邻阵位可以认准同一名敌人。第一条银带收完后，第二条再朝敌人当时的脚点出手。若敌人失去合法脚点，第二阵位作废。",
+      "film": {
+        "scene": "flow-silver",
+        "aim": [4.4, 0],
+        "camera": [3.2, 0.2],
+        "parts": 2,
+        "stage": "流银受伤",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "流银触足": 2, "流银受伤": 2, "流银收尽": 2 },
+        "terrain": [{ "at": [-1, -3], "size": [10, 7], "ground": "dry" }],
+        "actors": [
+          { "id": "focus", "reuse": "target", "at": [4.65, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [5.8, 1.7], "relation": "enemy" },
+          { "at": [4.4, -0.45], "relation": "ally" }
+        ],
+        "actions": [{ "actor": "focus", "after": "流银受伤", "time": 0.1, "at": [4.65, 0.83] }],
+        "setup": "两个阵位都选中射程内同一敌人。第一条银带扣血后，把该敌人向北摆开，第二条改朝新脚点并再次扣血。反例把第二个脚点挪到七格外，第二位应在出手前作废，无第二次触足。"
+      }
+    }
+  ]
+}

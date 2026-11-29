@@ -1,0 +1,43 @@
+{
+  "series_sea_skim_two_channels": {
+    "terrain": [{ "at": [-2, -4], "size": [9, 9], "ground": "shallow" }],
+    "actors": [
+      { "reuse": "target", "at": [2.8, -1.0], "relation": "enemy", "height": 0 },
+      { "reuse": "witness", "at": [2.8, 1.0], "relation": "enemy", "height": 0 }
+    ],
+    "stageCount": 2,
+    "events": { "割沫出梭": 2, "割沫水伤": 2, "割沫散尽": 2 }
+  },
+  "series_sea_skim_first_swimmer": {
+    "terrain": [{ "at": [-2, -4], "size": [9, 9], "ground": "shallow" }],
+    "actors": [
+      { "reuse": "target", "id": "firstSwimmer", "at": [2.35, -1.074], "relation": "enemy", "height": 0 },
+      { "reuse": "witness", "id": "rearSwimmer", "at": [3.4, -1.55], "relation": "enemy", "height": 0 },
+      { "id": "alliedSwimmer", "at": [1.2, -0.55], "relation": "ally", "height": 0 },
+      { "id": "airborneEnemy", "species": "fairy", "at": [2.45, 1.12], "relation": "enemy", "height": 0.7 }
+    ],
+    "stageCount": 1,
+    "events": { "法阵分位起手": 2, "割沫出梭": 2, "割沫触泳身": 1, "割沫水伤": 1, "割沫收梭": 1, "割沫散尽": 2 }
+  },
+  "series_sea_skim_grand_tidal_ridges": {
+    "terrain": [
+      { "at": [-2, -5], "size": [10, 11], "ground": "shallow" },
+      { "at": [4, 1], "size": [4, 1], "ground": "dry" }
+    ],
+    "actors": [
+      { "reuse": "target", "id": "lowerWingSwimmer", "at": [3.2, -1.7], "relation": "enemy", "height": 0 },
+      { "reuse": "witness", "id": "upperWingSwimmer", "at": [3.1, 1.647], "relation": "enemy", "height": 0 },
+      { "id": "bankSwimmer", "at": [3.94, 0], "relation": "enemy", "height": 0 }
+    ],
+    "stageCount": 3,
+    "events": {
+      "割沫出梭": 3,
+      "割沫触泳身": 3,
+      "割沫水伤": 3,
+      "割沫破岸": 0,
+      "割沫伤后拍岸": 1,
+      "炎柱喷发": 1,
+      "割沫散尽": 3
+    }
+  }
+}

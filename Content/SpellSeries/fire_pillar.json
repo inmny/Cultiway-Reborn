@@ -1,0 +1,208 @@
+{
+  "spell": "basic.fire_pillar",
+  "name": "炎柱",
+  "summary": "炎柱先在地上划出预警圈，再冲焰打击。可沿两侧逐段封路、给近身敌人留下灼烧，或从伤点引雷打到柱圈外。",
+  "support": [
+    {
+      "id": "series_fire_pillar_contact_lightning",
+      "name": "炎柱接续 · 伤点落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "district_fire_pillar",
+      "description": "七处预警沿开阔地两侧交错排开，由近及远逐根喷发，末端主柱压住退路。柱与柱之间留有空隙，贴着空隙横穿能避过喷发。",
+      "film": {
+        "scene": "fire-pillar",
+        "aim": [14, 0],
+        "wide": true,
+        "normalSizeBaseline": true,
+        "parts": 7,
+        "stage": "炎柱喷发",
+        "stageCount": 7,
+        "terrain": [
+          { "at": [-5, -7], "size": [39, 15], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.9, 4.38], "relation": "enemy" },
+          { "reuse": "witness", "at": [19.55, 1.70], "relation": "enemy" },
+          { "at": [30.65, -2.47], "relation": "enemy" }
+        ],
+        "setup": "固定远景同时保留七个柱脚，拍清近处起柱、地下热缝向远处推进、末端主柱收拢。失败对照把一名敌人放在两根柱的间隙，核对两柱仍喷发但他没有受伤。"
+      }
+    },
+    {
+      "use": "district_contact_scorch",
+      "description": "在一个干地落点打中敌人，实际扣血后留下持续灼烧。适合用一次喷发继续压迫伤者，护盾挡尽火伤时不会留下灼烧。",
+      "film": {
+        "scene": "fire-pillar",
+        "aim": [4.8, 0],
+        "camera": [4.1, 1.55],
+        "zoom": 8,
+        "parts": 1,
+        "stage": "炎柱附身灼烧",
+        "events": { "炎柱喷发": 1, "炎柱附身灼烧": 1 },
+        "until": 4.8,
+        "terrain": [
+          { "at": [2, -3], "size": [8, 7], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [5.55, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [5.55, 2.6], "relation": "enemy" }
+        ],
+        "setup": "镜头留住柱内伤者和外侧对照者，柱身散尽后继续拍满灼烧余时。失败对照给柱内敌人足量护盾，核对只出现吸收回报，没有附身灼烧。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fire_pillar_wound_thunder",
+        "name": "炎柱 · 伤点引雷",
+        "spell": "basic.fire_pillar",
+        "delivery": "District",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_fire_pillar_contact_lightning",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.24,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "用柱圈边缘擦伤敌人，随后从首个扣血脚点落雷，能波及原柱圈够不到的近邻。无实际扣血时不会引雷，已经锁定的雷点也可在落雷前避开。",
+      "film": {
+        "scene": "fire-pillar",
+        "aim": [4.8, 0],
+        "camera": [5.9, 2.2],
+        "zoom": 10,
+        "parts": 1,
+        "stage": "雷击接地",
+        "events": { "炎柱受伤": 1, "雷击接地": 1, "实际受击": 2 },
+        "until": 3.8,
+        "terrain": [
+          { "at": [2, -3], "size": [9, 7], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [5.75, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [7.35, 0.3], "relation": "enemy" }
+        ],
+        "setup": "在同一镜头留出雷从上落下的空间，拍清外侧敌人避过第一圈，随后被伤点落雷波及。失败对照让两人都待在柱圈外，核对只有一次炎柱喷发，未锁定雷点也未支付后招费用。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fire_pillar_five_hearths",
+        "name": "炎柱 · 五炉归心",
+        "spell": "basic.fire_pillar",
+        "delivery": "District",
+        "layout": "Grid",
+        "count": 5,
+        "spacing": 8,
+        "order": "Inward",
+        "interval": 0.43,
+        "prelude": true,
+        "scale": 1.14,
+        "primary": [2],
+        "primaryScale": 1.10,
+        "primaryPower": 1.25,
+        "visualScale": 3.55,
+        "primaryVisualScale": 1.22,
+        "visualGrowth": 0.67,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_fire_pillar_contact_lightning",
+            "group": "Target",
+            "limit": 2,
+            "primaryOnly": true,
+            "minimum": 1,
+            "delay": 0.26,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "外侧两炉先起，斜前方两炉压近，最后拔起主柱。只挑主柱实际伤到的敌人，从他们各自的脚点引雷，最多引两道。先躲出主柱圈，便可避开这次引雷。",
+      "film": {
+        "scene": "fire-pillar",
+        "aim": [13, 0],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "parts": 5,
+        "stage": "炎柱巨相展幅",
+        "stageCount": 15,
+        "events": {
+          "炎柱喷发": 5,
+          "炎柱散尽": 5,
+          "炎柱受伤": 3,
+          "接续起手": 1,
+          "雷击接地": 1,
+          "接续收势": 1
+        },
+        "terrain": [
+          { "at": [5, -11], "size": [16, 23], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [9.7, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [9.5, -7.6], "relation": "enemy" },
+          { "at": [17.3, 4.3], "relation": "enemy" },
+          { "at": [11.5, 0], "relation": "enemy" }
+        ],
+        "setup": "在同一固定远景用同一组干地和人物录普通尺寸对照。看五个柱脚先定点，两外炉翻卷，内侧两炉接上，主柱把火冠冲到最高；照地热面从脚边铺开，焰内细纹向上翻，最后先收火冠、再灭柱脚。镜头核对只有主柱伤点引雷，柱外近邻可被雷波及。反例只把主柱圈内的敌人移开，五柱仍喷发并收尽，外炉仍能伤人，但没有后续落雷。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fire_pillar_dry_crossings",
+        "name": "炎柱 · 择岸三炉",
+        "spell": "basic.fire_pillar",
+        "delivery": "District",
+        "layout": "Across",
+        "count": 5,
+        "spacing": 3,
+        "order": "Forward",
+        "interval": 0.23,
+        "prelude": true,
+        "scorchOnHit": true
+      },
+      "description": "横向排出五个候选落点，只保留可用的干地。跳过浅水和铁墙后按原拍次起柱，火柱只在喷发当拍伤及圈内敌人，实际扣血后才留下灼烧。",
+      "film": {
+        "scene": "fire-pillar",
+        "aim": [5, 0],
+        "camera": [4.4, 1.1],
+        "zoom": 12,
+        "parts": 3,
+        "stage": "炎柱附身灼烧",
+        "stageCount": 2,
+        "events": {
+          "炎柱锁点": 3,
+          "炎柱喷发": 3,
+          "炎柱触敌": 2,
+          "炎柱受伤": 2,
+          "炎柱附身灼烧": 2,
+          "炎柱落空": 1,
+          "炎柱散尽": 3
+        },
+        "until": 5.6,
+        "terrain": [
+          { "at": [2, -8], "size": [7, 17], "ground": "dry" },
+          { "at": [4, -4], "size": [3, 3], "ground": "shallow" },
+          { "at": [4, 3], "size": [3, 1], "ground": "wall" }
+        ],
+        "actors": [
+          { "id": "south_enemy", "reuse": "target", "at": [5.2, -6], "relation": "enemy" },
+          { "id": "middle_ally", "reuse": "witness", "at": [5, 0], "relation": "ally" },
+          { "id": "north_enemy", "at": [5.2, 6], "relation": "enemy" },
+          { "id": "shallow_enemy", "at": [5.2, -3], "relation": "enemy" },
+          { "id": "wall_enemy", "at": [5.2, 3.55], "relation": "enemy" }
+        ],
+        "setup": "朝东瞄准，五个候选自南向北在横排上。镜头核对浅水和墙顶无锁点，三处干地仍按原顺序喷发。中间是友军，只有两端的干地敌人实际受伤并获得灼烧。三处受理预计共付三十三点灵力。失败对照把三处干地候选也换成浅水，检查预览无可用阵位、正式入口拒绝且不扣灵力。"
+      }
+    }
+  ]
+}

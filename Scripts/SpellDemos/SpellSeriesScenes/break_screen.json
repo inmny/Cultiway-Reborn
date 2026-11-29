@@ -1,0 +1,27 @@
+{
+  "batch_break_screen": {
+    "wards": [{ "at": [3, -2.5] }, { "at": [3, 0] }, { "at": [3, 2.5] }]
+  },
+  "series_break_screen_under_eaves": {
+    "wards": [
+      { "at": [3, 0], "height": 2.65 },
+      { "at": [3, 0], "height": 0.85 }
+    ]
+  },
+  "series_break_screen_sparks_below": {
+    "wards": [{ "at": [3, 0] }]
+  },
+  "series_break_screen_crossing_slots": {
+    "wards": [
+      { "at": [3, -3], "height": 0.85 },
+      { "at": [3, 1], "height": 4.15 }
+    ]
+  },
+  "series_break_screen_folding_rampart": {
+    "wards": [
+      { "at": [4.012, -2.036], "height": 0.85 },
+      { "at": [1.988, 4.036], "height": 0.85 },
+      { "at": [4.376, 1.459], "height": 4.25 }
+    ]
+  }
+}

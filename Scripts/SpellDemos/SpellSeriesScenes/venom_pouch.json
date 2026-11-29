@@ -1,0 +1,79 @@
+{
+  "series_venom_pouch_five_lobes": {
+    "actors": [
+      {
+        "reuse": "target",
+        "at": [
+          0.377,
+          2.038
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          3.908,
+          0.673
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          -3.408,
+          2.027
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          2.175,
+          1.528
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          -1.483,
+          2.205
+        ],
+        "relation": "enemy"
+      },
+      {
+        "reuse": "witness",
+        "at": [
+          -2,
+          -3
+        ],
+        "relation": "enemy"
+      },
+      {
+        "reuse": "other",
+        "at": [
+          -4,
+          -3
+        ],
+        "relation": "enemy"
+      }
+    ],
+    "terrain": [
+      {
+        "at": [
+          -5,
+          -2
+        ],
+        "size": [
+          12,
+          8
+        ],
+        "ground": "dry"
+      }
+    ],
+    "events": {
+      "毒囊触地": 5,
+      "毒囊中毒": 5,
+      "毒囊散尽": 5,
+      "接续采用结果": 1,
+      "接续起手": 1,
+      "炎柱散尽": 1
+    }
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "spell": "basic.dampen_ray",
+  "name": "折锋",
+  "summary": "短光签实际触敌才削弱普攻。可沿敌列逐个削锋、留拍再压一人、确认削弱后拔炎柱，或以巨相金页从敌列两翼向中线合折。",
+  "support": [
+    {
+      "id": "series_dampen_ray_contact_pillar",
+      "name": "折锋接续 · 贴身炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_dampen_ray",
+      "description": "三枚光签依次压低不同敌人的普攻，适合拦一列同时逼近的敌人。各自受墙面拦挡，能从三处依次闪起的贴身亮片分辨谁被削弱。",
+      "film": {
+        "scene": "dampen-ray",
+        "aim": [2.35, 0],
+        "parts": 3,
+        "stage": "折锋衰弱生效",
+        "stageCount": 3,
+        "events": { "折锋离手": 3, "折锋收尽": 3 },
+        "camera": [1.5, 0],
+        "zoom": 6,
+        "terrain": [{ "at": [-1, -3], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.75, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.35, -1.05], "relation": "enemy" },
+          { "at": [2.35, 1.05], "relation": "enemy" }
+        ],
+        "setup": "正面拍三名敌人，核对三道光先后离手和三次不同人物的削弱。对照在中路距施术者一格半处放铁墙，核对中签折断，左右两人照常被削弱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dampen_ray_hold_one",
+        "name": "折锋 · 留拍压阵",
+        "spell": "basic.dampen_ray",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 0.4,
+        "targetRadius": 0.45,
+        "selection": "Focus",
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 1.5
+      },
+      "description": "花两签的灵力盯住一名敌人，等首轮衰弱退去，再沿此人当前所在的方向出第二签。两轮之间仍有空档，目标离距也会使第二签失效；镜头看同一人物两次独立亮起的贴身余片。",
+      "film": {
+        "scene": "dampen-ray",
+        "aim": [2.7, 0],
+        "parts": 2,
+        "stage": "折锋衰弱生效",
+        "stageCount": 2,
+        "events": { "折锋离手": 2, "折锋收尽": 2 },
+        "camera": [1.4, 0],
+        "zoom": 6,
+        "terrain": [{ "at": [-1, -3], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.7, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.8, 2.2], "relation": "enemy" }
+        ],
+        "setup": "让唯一近签敌人留在射程内，记录两次削弱都落在同一人物以及两次之间的停顿。对照在首签生效后把此人移到射程外，核对第二阵位失效。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dampen_ray_raise_pillar",
+        "name": "折锋 · 折锋拔焰",
+        "spell": "basic.dampen_ray",
+        "targetRadius": 0.55,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_dampen_ray_contact_pillar",
+            "delay": 0.16,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先让贴身亮片确认削弱，再在触点另付灵力拔起炎柱，适合打守在窄口的敌人。炎柱留在原触点，敌人可以离开柱脚，挡住光签也能阻断整段接续。",
+      "film": {
+        "scene": "dampen-ray",
+        "aim": [2.65, 0],
+        "parts": 1,
+        "stage": "折锋衰弱生效",
+        "events": { "折锋衰弱生效": 1, "炎柱喷发": 1, "炎柱受伤": 1 },
+        "camera": [1.55, 0],
+        "zoom": 6,
+        "terrain": [{ "at": [-1, -3], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.65, 0], "relation": "enemy", "health": 1 },
+          { "reuse": "witness", "at": [2.65, 3], "relation": "enemy" }
+        ],
+        "setup": "同一镜头收进送签动作、敌人身上的亮片和实际触点的柱脚，核对先削弱后起柱。对照在施术者和目标之间加铁墙，核对只有折锋墙挡，炎柱不出手。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dampen_ray_gold_folds",
+        "name": "折锋 · 金页合阵",
+        "spell": "basic.dampen_ray",
+        "count": 5,
+        "layout": "Across",
+        "spacing": 1.17,
+        "targetRadius": 0.58,
+        "selection": "Distinct",
+        "order": "Inward",
+        "interval": 0.23,
+        "phase": "Release",
+        "visualScale": 12,
+        "visualGrowth": 0.16
+      },
+      "description": "两翼先起，内翼跟进，最后压住中阵。每枚光签带起三道错开的厚金折刃，确认削弱后从触点分成两道回卷的断锋，落低消散。每签仍只认自己选中的敌人，并受墙面与屏障阻挡。",
+      "film": {
+        "scene": "dampen-ray",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [2.15, 0],
+        "parts": 5,
+        "stage": "折锋衰弱生效",
+        "stageCount": 5,
+        "events": { "折锋离手": 5, "折锋衰弱生效": 5, "折锋收尽": 5, "折锋墙挡": 0 },
+        "terrain": [{ "at": [-3, -4], "size": [10, 10], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.15, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.15, -1.17], "relation": "enemy" },
+          { "at": [2.15, 1.17], "relation": "enemy" },
+          { "at": [2.15, -2.34], "relation": "enemy" },
+          { "at": [2.15, 2.34], "relation": "enemy" }
+        ],
+        "setup": "固定远景，以同样的五人布阵和原大小光签作同机位对照。先看两翼、内翼、中线三拍能否沿各自的厚金弧面找到触点，再看五处断锋各自转向、回卷和落低。对照可在一条外侧射线放铁墙，核对该侧只在墙前倒折，其余射线照常。"
+      }
+    }
+  ]
+}

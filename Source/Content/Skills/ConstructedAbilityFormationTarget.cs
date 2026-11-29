@@ -134,7 +134,7 @@ public sealed partial class ConstructedAbilityService
     private static ConstructedTargetResponse ResolveFormationReactionDamage(CastAuthority owner, Actor target, float amount,
         ElementComposition element, DamageSettlement settled)
     {
-        var damage = CombatDamageEffects.PrepareDamage(owner.Actor, amount, element,
+        var damage = CombatDamageEffects.PrepareEffect(owner.Actor, amount, element,
             attackerPowerLevel: owner.Damage.AttackerPowerLevel, damageOrigin: DamageOrigin.Reaction);
         damage.TargetID = target.id;
         var result = GetHitEventSystem.Resolve(damage);

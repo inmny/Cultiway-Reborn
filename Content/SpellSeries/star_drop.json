@@ -1,0 +1,113 @@
+{
+  "spell": "basic.star_drop",
+  "name": "碎星",
+  "summary": "碎星落地当拍结算混沌伤害。横列封住多条走线，巨星扩大单次落区。三峰坠阵按阵位选敌，在两翼和中路先后展棱落地，还能从伤点拔出炎柱。",
+  "support": [
+    {
+      "id": "series_star_drop_pillar",
+      "name": "碎星 · 伤点炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_star_drop",
+      "description": "两翼先落，中心随后重击，适合封住并排的三条路线。敌人仍可在触地前横移出圈或腾空，画面看两翼先裂、中心后闪。",
+      "film": {
+        "scene": "star-drop",
+        "aim": [5.0, 0.0],
+        "parts": 3,
+        "stage": "碎星触地",
+        "wide": true,
+        "setup": "固定远景。朝正东点五格，在点选处及其南北各四点二格放三名敌人，拍两端同拍触地和中央晚约零点二四世界秒触地。反例让中间敌人在中央触地时腾空超过零点五五格，该人应无伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_star_drop_wide_crater",
+        "name": "碎星 · 巨相坠地",
+        "spell": "basic.star_drop",
+        "scale": 1.65,
+        "visualScale": 1.65
+      },
+      "description": "用一颗巨星一次压住散开的敌群，原半径两点二格扩大到三点六三格。单人伤害和脚点高度门槛沿用原术，画面看更高处落下的宽星体与真实扩开的地面断面。",
+      "film": {
+        "scene": "star-drop",
+        "aim": [5.0, 0.0],
+        "parts": 1,
+        "stage": "碎星触地",
+        "wide": true,
+        "setup": "固定远景从预警起同时容纳高处星体和完整落击环。瞄点南北各三格放两名贴地敌人，均在原圈外且应于同拍受伤。另将一名敌人放在同侧四格处作为失败对照，应无伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_star_drop_scorched_footing",
+        "name": "碎星 · 伤点拔炎",
+        "spell": "basic.star_drop",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_star_drop_pillar",
+            "group": "Cast",
+            "limit": 1,
+            "delay": 0.16
+          }
+        ]
+      },
+      "description": "先以普通碎星逼敌走位，首个确认扣血的脚点随后起炎柱，适合拦住已被击中的近处路线。需备足后续的灵力，炎柱仍检查落点且敌人能离开，画面看伤点先散紫屑、再立火柱。",
+      "film": {
+        "scene": "star-drop",
+        "aim": [5.0, 0.0],
+        "parts": 1,
+        "stage": "碎星受伤",
+        "wide": true,
+        "setup": "固定远景。平坦干地仅放一名敌人，站在瞄点北侧约一格，拍清碎星撞击中心与独立的扣血脚点，核对延时后炎柱从脚点而非星体中心起。反例将敌人移至落击圆外，仍应触地散屑且没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_star_drop_three_ridges",
+        "name": "碎星 · 三峰坠阵",
+        "spell": "basic.star_drop",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 7.2,
+        "order": "Inward",
+        "interval": 0.22,
+        "phase": "Effect",
+        "selection": "Distinct",
+        "targetRadius": 1.8,
+        "scale": 1.65,
+        "visualScale": 2.8,
+        "visualGrowth": 0.3,
+        "primary": [2],
+        "primaryVisualScale": 1.25,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_star_drop_pillar",
+            "primaryOnly": true,
+            "group": "Cast",
+            "limit": 1,
+            "delay": 0.16
+          }
+        ]
+      },
+      "description": "三条走线各取一名敌人，每个阵位起手时锁住敌人脚下。两翼先落，中央大星后到，只有中央实际扣血才在伤点起炎柱。敌人离开落区或腾空可以躲过，空阵位省略。",
+      "film": {
+        "scene": "star-drop",
+        "aim": [5.0, 0.0],
+        "parts": 3,
+        "stage": "碎星触地",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "setup": "固定远景，和原式同场同机位。三名敌人分别在施术者东四点二格南七点二格、东五点八格北零点四格、东六格北七点二格。看法阵预警标出三条走线，落圈卡住敌人脚下，前两星翻出两翼断棱，中心星从更高处落下并长开三峰，触地裂层分拍推向圈外缘，最后在中路伤点拔柱。撤掉中央敌人时只应有两翼坠落且没有炎柱。"
+      }
+    }
+  ]
+}

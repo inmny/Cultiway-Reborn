@@ -1,0 +1,189 @@
+{
+  "spell": "basic.ice_lance",
+  "name": "冰棱",
+  "summary": "冰棱直飞，碰到首个敌人即碎。系列可分射、集火、清前排后补射、从伤点接炎，或在远景中由中及翼展开三路晶脊。",
+  "branches": [
+    {
+      "use": "batch_ice_lance",
+      "description": "三次凝棱依次照顾左右和中线，可逐条截住散开的敌人。每发仍只打到自己那条线的第一人，镜头可看清三条预警线和三个碎冰点。",
+      "film": {
+        "scene": "ice-lance",
+        "aim": [8.0, 0.0],
+        "parts": 3,
+        "stage": "冰棱受击结算",
+        "stageCount": 3,
+        "events": { "冰棱离手": 3, "冰棱碰撞": 3, "冰棱受击结算": 3 },
+        "actors": [
+          { "reuse": "target", "at": [6.4, -1.76], "relation": "enemy" },
+          { "reuse": "witness", "at": [6.4, 0.0], "relation": "enemy" },
+          { "at": [6.4, 1.76], "relation": "enemy" }
+        ],
+        "camera": [4.5, 0.9],
+        "zoom": 7.5,
+        "setup": "把三名敌人摆在三条射线上，固定机位拍三次凝晶和三处碎冰。对照移走北侧敌人，核对该路只掠空，另外两路仍命中。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ice_lance_clear_lane",
+        "name": "冰棱 · 清前再射",
+        "spell": "basic.ice_lance",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 0.8,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.85
+      },
+      "description": "沿窄路同向发两棱，首棱击倒挡路的残血前排，后棱才有机会飞到后排。看冰片先在近处炸开，下一发越过同一点后在深处碎裂。",
+      "film": {
+        "scene": "ice-lance",
+        "aim": [8.0, 0.0],
+        "parts": 2,
+        "stage": "冰棱受击结算",
+        "stageCount": 2,
+        "events": { "冰棱离手": 2, "冰棱碰撞": 2 },
+        "actors": [
+          { "reuse": "target", "at": [4.0, 0.0], "relation": "enemy", "health": 0.0 },
+          { "reuse": "witness", "at": [7.6, 0.0], "relation": "enemy" }
+        ],
+        "camera": [4.5, 0.9],
+        "zoom": 7.5,
+        "setup": "前排压至一点生命，后排留足血量，核对两次碰撞的对象编号不同且第二个碎冰点更远。失败对照把前排生命补足，核对两棱都被前排截住。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ice_lance_break_to_fire",
+        "name": "冰棱 · 碎点越排起炎",
+        "spell": "basic.ice_lance",
+        "triggers": [
+          { "result": "Damage", "recipe": "growth_part_pillar", "group": "Cast", "minimum": 1, "advance": 2.7, "delay": 0.2, "payOnStart": true }
+        ]
+      },
+      "description": "只出一枚冰棱，当前排确实掉血时，从碎点沿原射向越过前排拔一根炎柱。可以打到被前排挡住的敌人，冰屑在近、柱脚在远。掠空或伤害全被吸收时无炎柱。",
+      "film": {
+        "scene": "ice-lance",
+        "aim": [8.0, 0.0],
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "events": { "冰棱碰撞": 1, "冰棱受击结算": 1, "接续采用结果": 1, "炎柱喷发": 1 },
+        "terrain": [
+          { "at": [3.0, -2.0], "size": [7, 5], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [4.5, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [6.85, 0.0], "relation": "enemy" }
+        ],
+        "camera": [4.7, 1.2],
+        "zoom": 7.5,
+        "setup": "沿同一条路摆前后两名敌人。镜头同框保留冰棱碎点和较远的炎柱，核对冰棱只碰前排，柱火波及后排。失败对照给前排足额护盾，保留碎冰和盾吸收，柱脚不起。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ice_lance_grand_ridges",
+        "name": "冰棱 · 三脊裂阵",
+        "spell": "basic.ice_lance",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 5.5,
+        "order": "Outward",
+        "phase": "Release",
+        "interval": 0.25,
+        "primary": [2],
+        "visualScale": 6,
+        "primaryVisualScale": 1.33,
+        "visualGrowth": 0.45
+      },
+      "description": "中线先凝起一枚高棱，两翼随后同出。地面冰楔和空中多节晶脊沿三条真实射线向前，遇敌时在各自碎点翻开，碎晶向两翼落下。",
+      "film": {
+        "scene": "ice-lance",
+        "aim": [8.0, 0.0],
+        "parts": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "stage": "冰棱受击结算",
+        "stageCount": 3,
+        "events": {
+          "冰棱离手": 3,
+          "冰棱碰撞": 3,
+          "冰棱受击结算": 3,
+          "冰棱散尽": 3
+        },
+        "actors": [
+          { "reuse": "target", "at": [7.85, -5.4], "relation": "enemy" },
+          { "reuse": "witness", "at": [9.1, 0.0], "relation": "enemy" },
+          { "at": [7.85, 5.4], "relation": "enemy" },
+          { "at": [9.85, 0.0], "relation": "enemy" }
+        ],
+        "setup": "统一远景固定拍掌前起势、中央先飞和两翼继起，看三条冰楔尽头各自碎开及高棱落回地面。把后排摆在中轴，核对中线实际只击中前排。对照用相同阵位和镜头拍原大小。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ice_lance_distinct_pick",
+        "name": "冰棱 · 分敌取线",
+        "spell": "basic.ice_lance",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.0,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.8,
+        "targetRadius": 1.1,
+        "selection": "Distinct"
+      },
+      "description": "两阵各取附近合法敌人，第一阵选过的人留给这一棱，第二阵改取侧翼。更靠近候选点的友军仍可安全站位。",
+      "film": {
+        "scene": "ice-lance",
+        "aim": [7.0, 0.0],
+        "parts": 2,
+        "stage": "冰棱受击结算",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "冰棱碰撞": 2, "冰棱受击结算": 2 },
+        "actors": [
+          { "reuse": "target", "at": [7.0, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [7.0, 1.4], "relation": "enemy" },
+          { "at": [7.0, -0.5], "relation": "ally" }
+        ],
+        "camera": [4.3, 1.05],
+        "zoom": 7.5,
+        "setup": "保留三人的脚点，核对中线、侧翼各碎一次，受击对象编号不同，友军无受击。失败对照把侧翼敌人横移至三格处，预览只余一阵，施放只出一棱。两敌都移出搜寻圈时不能受理。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ice_lance_focus_pick",
+        "name": "冰棱 · 两拍集锋",
+        "spell": "basic.ice_lance",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.0,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.8,
+        "targetRadius": 1.1,
+        "selection": "Focus"
+      },
+      "description": "两阵都取各自最近的合法敌人。在同样站位下，两棱依次打中线同一人，侧翼仍可留在原地。",
+      "film": {
+        "scene": "ice-lance",
+        "aim": [7.0, 0.0],
+        "parts": 2,
+        "stage": "冰棱受击结算",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "冰棱碰撞": 2, "冰棱受击结算": 2 },
+        "actors": [
+          { "reuse": "target", "at": [7.0, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [7.0, 1.4], "relation": "enemy" },
+          { "at": [7.0, -0.5], "relation": "ally" }
+        ],
+        "camera": [4.3, 1.05],
+        "zoom": 7.5,
+        "setup": "与分敌取线同场同机位，中线留足血量，核对同一编号两次受击，侧翼及友军无受击。失败对照把中线敌人的生命压到一点，首发击倒后，后阵起手重查应失效。"
+      }
+    }
+  ]
+}

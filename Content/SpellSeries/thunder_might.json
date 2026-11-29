@@ -1,0 +1,147 @@
+{
+  "spell": "basic.thunder_might",
+  "name": "雷励",
+  "summary": "雷励能增强自己或一列友军的普攻。站定可护住阵脚，迈步则可向前叩雷，折雷授阵从实伤处再接一雷。",
+  "support": [
+    {
+      "id": "series_thunder_might_brace_pillars",
+      "name": "雷励接续 · 三脚炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "count": 3,
+      "layout": "Ring",
+      "spacing": 4.5,
+      "hidden": true
+    },
+    {
+      "id": "series_thunder_might_advance_strike",
+      "name": "雷励接续 · 向前落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_thunder_might_crown_pillars",
+      "name": "雷励接续 · 折雷阵脚",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "count": 3,
+      "layout": "Ring",
+      "spacing": 4.5,
+      "hidden": true,
+      "triggers": [
+        {
+          "result": "Damage",
+          "recipe": "series_thunder_might_advance_strike",
+          "delay": 0.24
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_thunder_might",
+      "description": "身侧电弧折亮后，抓住短时战意打出更重的普攻，适合已贴近一个敌人时直接出手；已有战意时无法叠加。",
+      "film": {
+        "scene": "thunder-might",
+        "parts": 1,
+        "stage": "雷励普攻加成",
+        "setup": "在平地放一名近身敌人，起手后在战意未结束前打一记普攻，拍身侧电弧、战意生效和到期恢复。反例先为施术者施加战意祝福，确认再次施放被拒且剩余时间继续倒数。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thunder_might_hold_ring",
+        "name": "雷励 · 立足围炎",
+        "spell": "basic.thunder_might",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_thunder_might_brace_pillars",
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "聚势时在干地站稳，战意生效后从当时的脚点向周围立起三处炎柱，适合守住一个据点；先见脚边电光，随后三处柱脚预警同时出现，柱与柱之间可绕行。",
+      "film": {
+        "scene": "thunder-might",
+        "parts": 1,
+        "stage": "雷励立足",
+        "setup": "预留后续灵力，在平坦干地面对右方停步，按脚点四周约二点六格的三角柱位布置近敌，固定机位把人物和三处柱脚收进画面。失败对照从起手就向右走，聚势期间走出至少零点三五格，确认仍获得战意且没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thunder_might_press_thunder",
+        "name": "雷励 · 进步叩雷",
+        "spell": "basic.thunder_might",
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_thunder_might_advance_strike",
+            "advance": 5.0,
+            "delay": 0.13
+          }
+        ]
+      },
+      "description": "沿干地踏向交战方向，聚势中前移至少零点三五格后，战意生效并在实际步向前方五格预警落雷，压住前方一点同时为自己的近身普攻蓄力。",
+      "film": {
+        "scene": "thunder-might",
+        "parts": 1,
+        "stage": "雷励进步",
+        "setup": "预留后续灵力，在开阔干地先下达向右移动命令，持续迈步时施放，预先在预计结算脚点右侧五格放敌人。镜头保留移动的身侧电弧、定点预警和落雷。失败对照让施术者全程停在原地，确认仍获得战意但没有落雷。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thunder_might_crown_line",
+        "name": "雷励 · 折雷授阵",
+        "spell": "basic.thunder_might",
+        "transfer": true,
+        "targetRadius": 0.75,
+        "count": 3,
+        "layout": "Across",
+        "spacing": 5.4,
+        "order": "Outward",
+        "interval": 0.36,
+        "phase": "Effect",
+        "primary": [
+          2
+        ],
+        "primaryPower": 1.4,
+        "visualScale": 3.7,
+        "primaryVisualScale": 1.25,
+        "visualGrowth": 0.24,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_thunder_might_crown_pillars",
+            "primaryOnly": true,
+            "delay": 0.22
+          }
+        ]
+      },
+      "description": "战意从站稳的中位先发，再交给两翼友军。折电先从脚下铺开，随后竖成高低错落的雷冠。中位立足后围起三处炎柱，首个真正扣血的伤点才会接出定点雷击。",
+      "film": {
+        "scene": "thunder-might",
+        "aim": [
+          5,
+          0
+        ],
+        "parts": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "stage": "雷励生效",
+        "stageCount": 3,
+        "events": {
+          "雷励收势": 3,
+          "炎柱喷发": 3,
+          "雷击接地": 1
+        },
+        "setup": "施术者从场地南侧向北瞄准七格外的中位。三名站定友军在场地东西向横排，两翼各距中位五点四格，近敌放在中位两侧的柱脚一线。固定远景拍中位先起、两翼后起，跟住雷根横跨场地、叉脊拔高、炎柱伤点落雷和各层退尽。对照保持相同机位与阵形，使用原大小配方。失败对照移走柱脚的敌人，核对仍有战意和火柱，未扣血便没有落雷。"
+      }
+    }
+  ]
+}

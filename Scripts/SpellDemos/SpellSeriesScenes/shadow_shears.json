@@ -1,0 +1,19 @@
+{
+  "batch_shadow_shears": {
+    "actors": [
+      { "reuse": "target", "at": [2.85, -0.675], "relation": "enemy" },
+      { "at": [2.85, 0.675], "relation": "enemy", "modStatus": ["HasteBlessing"] }
+    ],
+    "events": { "影剪剪除疾行": 2, "影剪收尽": 2 }
+  },
+  "series_shadow_shears_rampart": {
+    "terrain": [{ "at": [0, -4], "size": [9, 9], "ground": "dry" }],
+    "actors": [
+      { "reuse": "target", "at": [2.7, 0], "relation": "enemy" },
+      { "at": [2.7, -1.65], "relation": "enemy", "modStatus": ["HasteBlessing"] },
+      { "at": [2.7, 1.65], "relation": "enemy", "modStatus": ["HasteBlessing"] },
+      { "at": [2.55, 1.8], "relation": "enemy" }
+    ],
+    "events": { "影剪剪除疾行": 3, "影剪收尽": 3, "接续采用结果": 3, "炎柱喷发": 3 }
+  }
+}

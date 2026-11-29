@@ -62,15 +62,62 @@
   .recording small { font-size: .76rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .status { font-size: .8rem; padding: .5rem .8rem; }
   .notice { margin-top: .75rem; color: #ffc9af; }
+  #browse { order: 2; gap: .5rem; }
+  .spell-overview #archive-links { order: 3; flex-basis: 100%; }
+  #browse a { padding: .35rem .7rem; border-radius: .35rem; color: var(--muted); text-decoration: none; }
+  #browse a[aria-current] { color: var(--accent); background: #344232; }
+  .spell-overview .layout { grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); }
+  .spell-overview .catalog { position: sticky; top: 1rem; }
+  .spell-overview .recordings { max-height: clamp(17rem, 63vh, 43rem); }
+  .spell-overview .selection { padding: 1.1rem clamp(1rem, 2.8vw, 1.65rem) 1rem; }
+  .spell-overview #entry-name { font-size: clamp(1.45rem, 4vw, 2.25rem); }
+  .spell-overview #entry-meta { color: var(--accent); }
+  .spell-overview #entry-summary { font-size: 1rem; color: var(--muted); }
+  .spell-overview .stage { aspect-ratio: 16 / 9; max-height: 64vh; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+  .recording-group {
+    display: flex; justify-content: space-between; align-items: baseline; gap: .6rem;
+    margin: 0; padding: .65rem .8rem .35rem; font-size: .84rem; color: var(--accent); background: #19201b;
+    border-block: 1px solid var(--edge);
+  }
+  .recording-group small { font-size: .78rem; font-weight: normal; }
+  .variant-view { border-top: 1px solid var(--edge); padding: .8rem clamp(1rem, 2.8vw, 1.65rem); }
+  .mode-buttons, .branch-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .mode-buttons button, .branch-buttons button { text-align: left; padding: .4rem .7rem; }
+  .mode-buttons button[aria-pressed="true"], .branch-buttons button[aria-pressed="true"] {
+    color: #182014; background: var(--accent); border-color: var(--accent);
+  }
+  #branch-picker { margin-top: .65rem; font-size: .88rem; }
+  #branch-purpose, #film-note { margin-top: .6rem; color: var(--muted); }
+  #branch-purpose { overflow-wrap: anywhere; }
+  #branch-picker #angles { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem; margin-top: .65rem; }
+  #branch-picker select { max-width: 100%; padding: .25rem .45rem; }
+  #affix-notes { padding: .55rem .7rem; border: 1px solid var(--edge); border-radius: .4rem; margin-top: .65rem; }
+  #affix-notes summary { line-height: 1.8; }
+  #affix-tags { display: inline-flex; flex-wrap: wrap; gap: .25rem; align-items: center; margin-inline: .35rem; }
+  .affix-tag { display: inline-block; padding: 0 .4rem; border: 1px solid var(--edge); border-radius: .28rem; font-size: .75rem; }
+  .affix-tag[data-kind^="实际"], .affix-tag[data-kind="命中与结算"], .affix-tag[data-kind="外观及实际范围"] { color: #ffd3a3; }
+  .affix-tag[data-kind="接招"] { color: #b7dff6; }
+  .affix-tag[data-kind^="仅外观"], .affix-tag[data-kind="外观及时序"] { color: #d0c9f4; }
+  .affix-list { display: grid; gap: .55rem; list-style: none; padding: 0; margin: .55rem 0 .1rem; }
+  .affix-list li { min-width: 0; padding-top: .55rem; border-top: 1px solid var(--edge); }
+  .affix-list b { margin-inline: .45rem; }
+  .affix-list p { margin-top: .15rem; color: var(--muted); overflow-wrap: anywhere; }
+  .affix-list details { margin: .4rem 0 0 .1rem; border: 0; border-left: 2px solid var(--edge); padding: .1rem 0 .3rem .6rem; }
+  .purpose-label { margin: .85rem 0 0; color: var(--accent); font-size: .83rem; font-weight: 650; }
   @media (max-width: 51rem) {
-    .layout { grid-template-columns: minmax(0, 1fr); }
+    .layout, .spell-overview .layout { grid-template-columns: minmax(0, 1fr); }
     .recordings { max-height: 18rem; }
+    .spell-overview .catalog { position: static; }
+    .spell-overview .recordings { max-height: 12rem; }
   }
 </style>
 </head>
-<body>
+<body class="$page_class">
 <header class="top">
-  <div class="wrap"><h1>$title</h1><nav aria-label="录像入口">$navigation</nav></div>
+  <div class="wrap">
+    <h1>$title</h1>$browse
+    <nav id="archive-links" aria-label="相关录像与资料">$navigation</nav>
+  </div>
 </header>
 <div class="wrap">$notice</div>
 <main class="wrap layout">
@@ -78,7 +125,23 @@
     <div class="selection">
       <h2 id="entry-name">$name</h2>
       <p id="entry-meta">$detail</p>
+      <h3 id="purpose-label" class="purpose-label" hidden>实际作用</h3>
       <p id="entry-summary"$summary_hidden>$summary</p>
+    </div>
+    <div class="variant-view" id="variant-view" hidden>
+      <div class="mode-buttons" role="group" aria-label="录像类型">
+        <button type="button" id="original-button" aria-pressed="true">原始法术</button>
+        <button type="button" id="combination-button" aria-pressed="false">组合强化</button>
+      </div>
+      <div id="branch-picker" hidden>
+        <div id="branch-buttons" class="branch-buttons" role="group" aria-label="强化分支"></div>
+        <p id="branch-purpose"></p>
+        <details id="affix-notes">
+          <summary><span id="affix-title">使用的词条</span> <span id="affix-tags"></span></summary>
+          <div id="affix-list"></div>
+        </details>
+      </div>
+      <p id="film-note" hidden></p>
     </div>
     <div class="stage" id="stage"$stage_hidden>
       <video id="video" controls autoplay muted loop playsinline preload="metadata" aria-labelledby="entry-name"$video></video>
@@ -105,25 +168,42 @@ $details
 <script type="application/json" id="gallery-data">$data</script>
 <script>
 const byId = id => document.getElementById(id);
-const {initial, entries} = JSON.parse(byId("gallery-data").textContent);
+const {initial, entries, spellCatalog} = JSON.parse(byId("gallery-data").textContent);
 const buttons = [...document.querySelectorAll(".recording")];
+const headings = [...document.querySelectorAll(".recording-group")];
 const video = byId("video");
 const picture = byId("picture");
+const stage = byId("stage");
+const angles = byId("angles");
 const angle = byId("angle");
 const group = byId("group");
 const status = byId("status");
 const search = byId("search");
 const previous = byId("previous");
 const next = byId("next");
+const player = document.querySelector(".player");
+const originalButton = byId("original-button");
+const combinationButton = byId("combination-button");
+const branchButtons = byId("branch-buttons");
+const affixNotes = byId("affix-notes");
+const affixTags = byId("affix-tags");
+const archiveInitial = entries.findIndex(entry => entry.key === "native-cleanup");
 let selected = -1;
 let matches = [];
+let currentMedia = [];
+let browsingSpells = spellCatalog;
+let activeBranch = 0;
 const normalized = text => text.normalize("NFKC").toLowerCase();
+const searchText = entries.map(entry => normalized(entry.search));
+
+if (spellCatalog) player.before(document.querySelector(".catalog"));
 
 function showMedia(media) {
   const moving = media?.type === "video";
   video.hidden = !moving;
   picture.hidden = media?.type !== "image";
-  byId("stage").hidden = !media;
+  stage.hidden = !media;
+  if (!moving) stage.style.aspectRatio = "";
   const link = byId("media-link");
   link.hidden = !media;
   if (media) {
@@ -154,6 +234,73 @@ function updateArrows() {
   next.disabled = matches.length === 0 || position >= matches.length - 1;
 }
 
+function chooseMedia(media) {
+  currentMedia = media;
+  angles.hidden = media.length < 2;
+  angle.replaceChildren(...media.map((item, index) => new Option(item.label, index)));
+  showMedia(media[0]);
+}
+
+function makeAffixTag(kind, text = kind) {
+  const tag = document.createElement("span");
+  tag.className = "affix-tag";
+  tag.dataset.kind = kind;
+  tag.textContent = text;
+  return tag;
+}
+
+function makeAffixList(affixes) {
+  const list = document.createElement("ul");
+  list.className = "affix-list";
+  for (const affix of affixes) {
+    const row = document.createElement("li");
+    const name = document.createElement("b");
+    name.textContent = affix.name;
+    const text = document.createElement("p");
+    text.textContent = affix.text;
+    row.append(makeAffixTag(affix.kind), name, text);
+    if (affix.child?.length) {
+      const child = document.createElement("details");
+      const label = document.createElement("summary");
+      label.textContent = "后招自己的词条";
+      child.append(label, makeAffixList(affix.child));
+      row.append(child);
+    }
+    list.append(row);
+  }
+  return list;
+}
+
+function showSpell(combined) {
+  const entry = entries[selected];
+  const {original, branches} = entry.spell;
+  const branch = combined ? branches[activeBranch] : null;
+  originalButton.setAttribute("aria-pressed", String(!combined));
+  combinationButton.setAttribute("aria-pressed", String(combined));
+  byId("branch-picker").hidden = !branch;
+  const filmNote = byId("film-note");
+  filmNote.hidden = combined || original !== null;
+  filmNote.textContent = "暂无通过检查的原始录像。";
+  if (branch) {
+    [...branchButtons.children].forEach((button, index) =>
+      button.setAttribute("aria-pressed", String(index === activeBranch)));
+    byId("branch-purpose").textContent = branch.purpose;
+    affixNotes.hidden = !branch.affixes?.length;
+    if (!affixNotes.hidden) {
+      byId("affix-title").textContent = "使用的词条（" + branch.affixes.length + "）";
+      const tags = new Map();
+      for (const affix of branch.affixes) {
+        const label = affix.kind === "接招" || affix.kind === "命中与结算" ? affix.name : affix.kind;
+        tags.set(label, affix.kind);
+      }
+      affixTags.replaceChildren(...Array.from(tags, ([label, kind]) => makeAffixTag(kind, label)));
+      byId("affix-list").replaceChildren(makeAffixList(branch.affixes));
+    }
+  }
+  const indices = branch ? branch.media : original === null ? [] : [original];
+  chooseMedia(indices.map(index => entry.media[index]));
+}
+
 function selectEntry(index) {
   const entry = entries[index];
   if (!entry || selected === index) return;
@@ -168,48 +315,130 @@ function selectEntry(index) {
   const records = byId("details-" + index).content;
   byId("entry-records").replaceChildren(records.cloneNode(true));
   byId("evidence").open = !entry.media.length;
-  byId("angles").hidden = entry.media.length < 2;
-  angle.replaceChildren(...entry.media.map((media, index) => new Option(media.label, index)));
-  showMedia(entry.media[0]);
+  byId("purpose-label").hidden = !entry.spell;
+  byId("variant-view").hidden = !entry.spell;
+  if (spellCatalog) {
+    if (entry.spell) byId("branch-picker").append(angles);
+    else byId("media-link").before(angles);
+  }
+  if (entry.spell) {
+    activeBranch = 0;
+    affixNotes.open = false;
+    const branches = entry.spell.branches;
+    combinationButton.textContent = "组合强化（" + branches.length + "）";
+    combinationButton.disabled = !branches.length;
+    branchButtons.replaceChildren(...branches.map((branch, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = branch.name;
+      button.addEventListener("click", () => {
+        activeBranch = index;
+        showSpell(true);
+      });
+      return button;
+    }));
+    showSpell(false);
+  } else {
+    chooseMedia(entry.media);
+  }
   updateArrows();
 }
 
 function filterEntries() {
   const words = normalized(search.value).trim().split(/\s+/).filter(Boolean);
   matches = [];
+  const counts = new Map();
   entries.forEach((entry, index) => {
-    const shown = (!group?.value || entry.group === group.value)
+    const shown = (!spellCatalog || Boolean(entry.spell) === browsingSpells)
+      && (!group?.value || entry.group === group.value)
       && (!status?.value || entry.status === status.value)
-      && words.every(word => normalized(entry.search).includes(word));
+      && words.every(word => searchText[index].includes(word));
     buttons[index].hidden = !shown;
-    if (shown) matches.push(index);
+    if (shown) {
+      matches.push(index);
+      counts.set(entry.group, (counts.get(entry.group) || 0) + 1);
+    }
   });
-  byId("count").textContent = matches.length ? matches.length + " 条" : "没有符合的项目";
+  headings.forEach(heading => {
+    const count = counts.get(heading.dataset.group);
+    heading.hidden = !count;
+    heading.lastElementChild.textContent = count || "";
+  });
+  const unit = browsingSpells ? " 种法术" : " 条录像";
+  byId("count").textContent = matches.length ? matches.length + unit : "没有符合的项目";
   updateArrows();
+}
+
+function pickEntry(index) {
+  selectEntry(index);
+  if (spellCatalog) history.replaceState(null, "", "#" + entries[index].key);
 }
 
 function step(direction) {
   const index = matches[matches.indexOf(selected) + direction];
   if (index === undefined) return;
-  selectEntry(index);
+  pickEntry(index);
   buttons[index].scrollIntoView({block: "nearest"});
 }
 
-buttons.forEach((button, index) => button.addEventListener("click", () => selectEntry(index)));
+buttons.forEach((button, index) => button.addEventListener("click", () => {
+  pickEntry(index);
+  if (spellCatalog && matchMedia("(max-width: 51rem)").matches) player.scrollIntoView({block: "start"});
+}));
 search.addEventListener("input", filterEntries);
 search.addEventListener("keydown", event => {
-  if (event.key === "Enter" && matches.length) selectEntry(matches[0]);
+  if (event.key === "Enter" && matches.length) pickEntry(matches[0]);
 });
-group?.addEventListener("change", filterEntries);
+group?.addEventListener("change", () => {
+  filterEntries();
+  if (spellCatalog && matches.length && !matches.includes(selected)) pickEntry(matches[0]);
+  byId("recordings").scrollTop = 0;
+});
 status?.addEventListener("change", filterEntries);
 previous.addEventListener("click", () => step(-1));
 next.addEventListener("click", () => step(1));
-angle.addEventListener("change", () => showMedia(entries[selected].media[angle.selectedIndex]));
-const section = location.hash.slice(1);
-if (section && group && entries.some(entry => entry.group === section)) group.value = section;
-filterEntries();
-const linked = section ? entries.findIndex(entry => entry.key === section || entry.group === section) : -1;
-selectEntry(linked >= 0 ? linked : initial);
+angle.addEventListener("change", () => showMedia(currentMedia[angle.selectedIndex]));
+video.addEventListener("loadedmetadata", () => {
+  if (spellCatalog) stage.style.aspectRatio = video.videoWidth + " / " + video.videoHeight;
+});
+originalButton.addEventListener("click", () => showSpell(false));
+combinationButton.addEventListener("click", () => showSpell(true));
+
+function openLinkedEntry() {
+  const section = location.hash.slice(1);
+  const linked = section ? entries.findIndex(entry => entry.key === section || entry.group === section) : -1;
+  const fallback = section === "experiments" && archiveInitial >= 0 ? archiveInitial : initial;
+  const target = linked >= 0 ? linked : fallback;
+  if (spellCatalog) {
+    browsingSpells = Boolean(entries[target]?.spell);
+    byId("archive-links").hidden = browsingSpells;
+    byId(browsingSpells ? "catalog-link" : "experiments-link").setAttribute("aria-current", "page");
+    byId(browsingSpells ? "experiments-link" : "catalog-link").removeAttribute("aria-current");
+    search.placeholder = browsingSpells ? "搜法术、用途或组合" : "搜实验录像";
+    const shownGroups = new Set(entries.filter(entry => Boolean(entry.spell) === browsingSpells).map(entry => entry.group));
+    for (const option of group.options) {
+      option.hidden = Boolean(option.value) && !shownGroups.has(option.value);
+    }
+  }
+  if (group) group.value = entries[linked]?.group === section ? section : "";
+  if (spellCatalog || linked >= 0) {
+    search.value = "";
+    if (status) status.value = "";
+  }
+  filterEntries();
+  selectEntry(target);
+  if (spellCatalog) {
+    const list = byId("recordings");
+    list.scrollTop = 0;
+    const button = buttons[target];
+    if (button.getBoundingClientRect().bottom > list.getBoundingClientRect().bottom) {
+      list.scrollTop = button.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    }
+  }
+}
+
+window.addEventListener("hashchange", openLinkedEntry);
+openLinkedEntry();
 </script>
 </body>
 </html>

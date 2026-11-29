@@ -1,0 +1,126 @@
+{
+  "spell": "basic.sand_spray",
+  "name": "扬砂",
+  "summary": "保留收身低抛、砂扇贴地展开和遇墙截断，可分打两翼、铺开近身宽扇、从实际伤点续出炎柱，或三拍卷起层层砂脊。",
+  "support": [
+    {
+      "id": "series_sand_spray_part_pillar",
+      "name": "扬砂接续 · 伤点炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_sand_spray",
+      "description": "两把砂先后抛向不同侧翼，适合分别迎击从两侧靠近的敌人；第一把散完才轮到第二把，贴墙一翼仍会被截断。",
+      "film": {
+        "scene": "sand-spray",
+        "aim": [3.1, 0],
+        "parts": 2,
+        "stage": "扬砂主层到达",
+        "events": { "扬砂受伤": 2 },
+        "actors": [
+          { "reuse": "target", "at": [2.8, -2.1], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.8, 2.1], "relation": "enemy" }
+        ],
+        "setup": "在开阔地把两名敌人摆在施术者右方约 2.8 格、分别向上和向下偏约 2.1 格，保持两个目标和脚点同框，录到两次收身、低抛与回正。对照在其中一条射线上紧挨该敌人的前方加铁墙，核对墙后没有接触，同场另一翼照常扣血。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_sand_spray_close_fan",
+        "name": "扬砂 · 近身铺扇",
+        "spell": "basic.sand_spray",
+        "scale": 1.6
+      },
+      "description": "收身后把砂低抛向脚前两侧，一拍覆盖斜前方的敌人，但正前方的砂落得比原术近；墙仍会在宽扇里切出空缺。",
+      "film": {
+        "scene": "sand-spray",
+        "aim": [3.8, 0],
+        "parts": 1,
+        "stage": "扬砂受伤",
+        "events": { "扬砂受伤": 2 },
+        "actors": [
+          { "reuse": "target", "at": [2, -2.1], "relation": "enemy" },
+          { "reuse": "witness", "at": [2, 2.1], "relation": "enemy" },
+          { "at": [3.6, 0], "relation": "enemy" }
+        ],
+        "setup": "把两名敌人摆在右方 2 格、上下各偏 2.1 格，另把一名敌人放在正前方约 3.6 格。用同机位先录原术再录宽扇，核对原术只伤正前目标，宽扇一拍扫到两翼，正前目标保持原血量。受阻对照在一翼敌人的砂路上加铁墙，观察宽砂片在墙边截断，墙后目标保持原血量。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_sand_spray_wound_pillar",
+        "name": "扬砂 · 触伤立炎",
+        "spell": "basic.sand_spray",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_sand_spray_part_pillar",
+            "group": "Cast",
+            "minimum": 0.01,
+            "delay": 0.24
+          }
+        ]
+      },
+      "description": "用砂扇先打出实际伤势，再从第一个伤点竖起炎柱，给伤点旁的敌人留出闪避时间；只有碰壁或护盾吸收时，砂扇会自行散尽。",
+      "film": {
+        "scene": "sand-spray",
+        "parts": 1,
+        "stage": "扬砂受伤",
+        "wide": true,
+        "setup": "沿用原版扬砂命中布置，保持施术者、伤点和炎柱顶部同框，录到砂扇收完后伤点的地面预警和炎柱。对照在同一个目标前加铁墙并移走其他敌人，核对记录只有碰壁及回正、没有砂伤或起柱。也可保留原站位并让护盾完全吸收砂伤，核对吸收后无炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_sand_spray_dune_crests",
+        "name": "扬砂 · 三叠卷砂",
+        "spell": "basic.sand_spray",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 2.2,
+        "order": "Forward",
+        "interval": 0.07,
+        "phase": "Release",
+        "targetRadius": 0.7,
+        "selection": "Distinct",
+        "scale": 0.6,
+        "primary": [2],
+        "visualScale": 3,
+        "primaryVisualScale": 1.4,
+        "visualGrowth": 0.16
+      },
+      "description": "三把窄砂分别朝三处敌人脚下逐拍低抛，贴地推得更远，随抛势翻出折顶厚砂，最后一段段塌落；正中一把卷得最高，空阵位不会起砂。",
+      "film": {
+        "scene": "sand-spray",
+        "aim": [3, 0],
+        "parts": 3,
+        "stage": "扬砂受伤",
+        "stageCount": 4,
+        "events": {
+          "扬砂受伤": 4,
+          "扬砂出手": 3,
+          "扬砂回正": 3,
+          "扬砂散尽": 3
+        },
+        "actors": [
+          { "at": [3, -2.2], "relation": "enemy" },
+          { "reuse": "target", "at": [3, 0], "relation": "enemy" },
+          { "at": [3, 2.2], "relation": "enemy" },
+          { "reuse": "witness", "at": [15, 0], "relation": "enemy" }
+        ],
+        "terrain": [
+          { "at": [10, -3], "size": [9, 7], "ground": "dry" }
+        ],
+        "until": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "setup": "固定原版远景，把三名敌人摆在右三格、中线及上下各 2.2 格，另在清出的中路十五格处摆远端目标。从人物收身拍到三道砂扇相继横扫场地，见中央厚砂脊卷起、折回和砂块落尽。原术用同一机位和人物布置。失败对照移走一侧目标，预览和出手都应少一位；再用单面铁墙挡住中央远端目标，核对墙后无伤和砂脊缺段。"
+      }
+    }
+  ]
+}

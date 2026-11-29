@@ -1,0 +1,194 @@
+{
+  "spell": "basic.iron_hammer",
+  "name": "铁槌",
+  "summary": "保留举槌、向前砸下和触地结算，可转向逐个应敌、用厚槌同时拦住两人，或确认打伤近敌后在更远处起炎。",
+  "support": [
+    {
+      "id": "series_iron_hammer_followup_pillar",
+      "name": "铁槌接续 · 槌前炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_iron_hammer",
+      "description": "两槌分向砸两翼，第一槌收势后才转身出第二槌，可分别追打左右来敌。两次落击之间有空当，镜头同时留住左右落点和转身的动作。",
+      "film": {
+        "scene": "iron-hammer",
+        "aim": [2.3, 0.0],
+        "camera": [1.35, 0.4],
+        "zoom": 6.5,
+        "parts": 2,
+        "stage": "铁槌受伤",
+        "stageCount": 2,
+        "events": { "铁槌触地": 2, "铁槌受伤": 2, "铁槌回身": 2 },
+        "actors": [
+          { "reuse": "target", "at": [1.7, -0.6], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.7, 0.6], "relation": "enemy" }
+        ],
+        "setup": "让两个敌人守在左右槌脚中心。对照把北侧敌人移到东侧三格处，北侧一槌仍触地并落空，南侧照常命中。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_iron_hammer_broad_foot",
+        "name": "铁槌 · 阔头压阵",
+        "spell": "basic.iron_hammer",
+        "scale": 1.8
+      },
+      "description": "一次下砸同时压住两名分站侧翼的近敌。槌面、槌背和脚下椭圆一起加厚展宽，打击仍发生在脚下同一个落点，够不到浮空或已经退远的人。",
+      "film": {
+        "scene": "iron-hammer",
+        "aim": [2.3, 0.0],
+        "camera": [1.35, 0.4],
+        "zoom": 6.5,
+        "parts": 1,
+        "stage": "铁槌受伤",
+        "stageCount": 2,
+        "events": { "铁槌触地": 1, "铁槌受伤": 2 },
+        "actors": [
+          { "reuse": "target", "at": [1.8, -1.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.8, 1.0], "relation": "enemy" }
+        ],
+        "setup": "固定机位，同框录像看举起的厚槌和两侧同时受击。在同样站位改用普通铁槌，两名敌人都应处于槌脚外。再把北侧敌人往外移半格，阔头只应打中南侧。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_iron_hammer_break_then_flare",
+        "name": "铁槌 · 压前焚后",
+        "spell": "basic.iron_hammer",
+        "triggers": [
+          { "result": "Damage", "recipe": "series_iron_hammer_followup_pillar", "group": "Cast", "minimum": 1, "advance": 1.5, "delay": 0.2, "payOnStart": true }
+        ]
+      },
+      "description": "槌伤确实扣血后，沿下砸方向越过受击者，在一格半外接起炎柱来打后排。挥空或伤害被完全挡下就没有后续，镜头里先亮近处钢脚，再见远处拔火。",
+      "film": {
+        "scene": "iron-hammer",
+        "aim": [2.3, 0.0],
+        "camera": [2.0, 0.85],
+        "zoom": 6.5,
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "events": { "铁槌触地": 1, "铁槌受伤": 1, "接续采用结果": 1, "炎柱喷发": 1, "炎柱受伤": 1 },
+        "terrain": [
+          { "at": [-1.0, -2.0], "size": [7, 5], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [1.8, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.3, 0.0], "relation": "enemy" }
+        ],
+        "setup": "干地沿一条线摆前后两敌，前排只承受铁伤，后排站在柱脚处。同框看近处触地与远处火柱。对照移开前排，空槌后远端不应起火。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_iron_hammer_forge_gate",
+        "name": "铁槌 · 双砧叠锻",
+        "spell": "basic.iron_hammer",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 2.0,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.28,
+        "scale": 2.0,
+        "visualScale": 11.0,
+        "visualGrowth": 0.7,
+        "overlap": "Once"
+      },
+      "description": "两翼依次升起带厚肩和铆钉的高槌，翻正后隔拍压实各自的槌脚。两圈相交用来封住中路，已经受击的敌人会从后一槌的目标里排除。",
+      "film": {
+        "scene": "iron-hammer",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [2.1, 0.0],
+        "parts": 2,
+        "stage": "铁槌巨相合模",
+        "stageCount": 2,
+        "events": { "铁槌巨相合模": 2, "铁槌下砸": 2, "铁槌触地": 2, "铁槌受伤": 3, "铁槌散尽": 2 },
+        "terrain": [
+          { "at": [-2.0, -4.0], "size": [8, 9], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [1.7, -0.85], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.7, 0.85], "relation": "enemy" },
+          { "at": [1.8, 0.0], "relation": "enemy" }
+        ],
+        "setup": "固定远景同框看施术者手边起铁、槌体逐层展肩、两边先后翻下以及落地余屑散尽。南北两翼各一名敌人，中路两圈交叠处再放一名，中路只扣血一次。原大小对照保留相同阵位、靶位与镜头。失败对照将北翼敌人移出北槌脚范围，北槌仍成形落地，北翼不受伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_iron_hammer_split_targets",
+        "name": "铁槌 · 分敌落砧",
+        "spell": "basic.iron_hammer",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 0.44,
+        "scale": 0.65,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.34,
+        "targetRadius": 0.6,
+        "selection": "Distinct"
+      },
+      "description": "两处阵位的搜敌圈相交。第一槌取中路最近的一名敌人，第二槌跳过已分给第一位的敌人，转向北侧次近的敌人。紧贴北阵位的友军不会被选中，也不承受槌伤。",
+      "film": {
+        "scene": "iron-hammer",
+        "aim": [1.83, 0.0],
+        "camera": [1.35, 0.4],
+        "zoom": 6.5,
+        "parts": 2,
+        "stage": "铁槌受伤",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "铁槌触地": 2, "铁槌触敌": 2, "铁槌受伤": 2, "法阵位置失效": 0 },
+        "actors": [
+          { "reuse": "target", "at": [1.55, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.68, 0.65], "relation": "enemy" },
+          { "at": [1.83, 0.22], "relation": "ally" }
+        ],
+        "setup": "让中路敌人离两个阵位都比北侧敌人更近，友军直接站在北阵位。核对两次起手记录和两次伤害的人物编号依次为中路、北侧，友军无伤。移走北侧敌人重拍时，只受理一个阵位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_iron_hammer_focus_escape",
+        "name": "铁槌 · 盯敌二落",
+        "spell": "basic.iron_hammer",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 0.44,
+        "scale": 0.65,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.34,
+        "targetRadius": 0.6,
+        "selection": "Focus"
+      },
+      "description": "两处阵位都可锁住同一名近敌，准备两次落槌。目标趁首槌回身逃出射程时，第二位复查失败。镜头能看到北侧仍有敌人站着，已锁定的第二位没有改向。",
+      "film": {
+        "scene": "iron-hammer",
+        "aim": [1.83, 0.0],
+        "camera": [1.55, 0.4],
+        "zoom": 6.5,
+        "parts": 2,
+        "stage": "法阵位置失效",
+        "events": { "法阵分位起手": 1, "铁槌触地": 1, "铁槌受伤": 1, "法阵位置失效": 1, "法阵收势": 1 },
+        "actors": [
+          { "reuse": "target", "at": [1.55, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.68, 0.65], "relation": "enemy" },
+          { "at": [1.83, 0.22], "relation": "ally" }
+        ],
+        "actions": [
+          { "after": "铁槌回身", "actor": "target", "at": [3.15, -0.25] }
+        ],
+        "setup": "第一槌确认伤到中路敌人，再把此人移到射程外。需恰好一槌触地、一次伤害、一次阵位失效并自然收势。撤掉移位动作时，同一名敌人可吃到两槌。"
+      }
+    }
+  ]
+}

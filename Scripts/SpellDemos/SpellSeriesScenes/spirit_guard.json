@@ -1,0 +1,56 @@
+{
+  "batch_spirit_guard": {
+    "actors": [{ "reuse": "other", "at": [-1.9, 0.25], "relation": "enemy" }],
+    "actions": [
+      { "actor": "witness", "after": "护身罡成盾", "time": 0.20, "hit": { "amount": 36, "contact": [0.42, 0] } },
+      { "actor": "other", "after": "护身罡成盾", "occurrence": 2, "time": 0.28, "hit": { "amount": 14, "contact": [-0.42, 0] } }
+    ],
+    "events": { "护身罡吸收": 2, "护身罡破盾": 1, "护身罡到期": 1 }
+  },
+  "series_spirit_guard_front_plate": {
+    "actors": [
+      { "reuse": "witness", "at": [1.9, 0.25] },
+      { "reuse": "other", "at": [-1.9, 0.25] }
+    ],
+    "actions": [
+      { "actor": "witness", "after": "护身罡成盾", "time": 0.25, "hit": { "amount": 36, "contact": [0.42, 0] } },
+      { "actor": "other", "after": "护身罡成盾", "time": 0.60, "hit": { "amount": 36, "contact": [-0.42, 0] } }
+    ],
+    "events": { "护身罡吸收": 1, "护身罡侧后漏击": 1, "护身罡破盾": 0 }
+  },
+  "series_spirit_guard_shard_flare": {
+    "terrain": [{ "at": [0, -1], "size": [3, 3], "ground": "dry" }],
+    "actors": [{ "reuse": "witness", "at": [2.6, 0.1] }],
+    "actions": [
+      { "actor": "witness", "after": "护身罡成盾", "time": 0.36, "hit": { "amount": 36, "contact": [0.42, 0] } }
+    ],
+    "events": { "护身罡碎片落地": 1, "接续采用结果": 1, "炎柱喷发": 1 }
+  },
+  "series_spirit_guard_bastion": {
+    "terrain": [{ "at": [5, -8], "size": [8, 17], "ground": "dry" }],
+    "actors": [
+      { "reuse": "witness", "at": [8.42, -3.0] },
+      { "reuse": "other", "at": [-3.5, 0] }
+    ],
+    "actions": [
+      { "actor": "witness", "after": "护身罡成盾", "time": 0.45, "hit": { "amount": 14, "contact": [0.42, 0] } },
+      { "actor": "witness", "after": "护身罡成盾", "time": 0.86, "hit": { "amount": 36, "contact": [0.42, 0] } },
+      { "actor": "other", "after": "护身罡成盾", "occurrence": 2, "time": 0.58, "hit": { "amount": 14, "contact": [-0.42, 0] } }
+    ],
+    "events": { "护身罡成盾": 2, "护身罡吸收": 3, "护身罡破盾": 1, "接续采用结果": 1, "炎柱喷发": 5 }
+  },
+  "series_spirit_guard_counter_search": {
+    "terrain": [{ "at": [-1, -6], "size": [16, 13], "ground": "dry" }],
+    "actors": [
+      { "id": "guard_search_striker", "at": [2.4, 0] },
+      { "id": "guard_search_lower", "at": [7.95, -3.35], "relation": "enemy" },
+      { "id": "guard_search_upper", "at": [7.12, 3.58], "relation": "enemy" },
+      { "at": [9.92, 0], "relation": "ally" },
+      { "at": [12.4, 0], "relation": "enemy" }
+    ],
+    "actions": [
+      { "actor": "guard_search_striker", "after": "护身罡成盾", "time": 0.36, "hit": { "amount": 14, "contact": [0.42, 0] } }
+    ],
+    "events": { "护身罡吸收": 1, "接续采用结果": 1, "接续起手": 1, "落点锁定": 2, "雷击接地": 2, "实际受击": 2 }
+  }
+}

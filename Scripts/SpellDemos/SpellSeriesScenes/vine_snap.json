@@ -1,0 +1,26 @@
+{
+  "batch_vine_snap": {
+    "actors": [
+      { "reuse": "target", "at": [5, 0], "relation": "enemy", "height": 0 },
+      { "reuse": "witness", "at": [5, -1.7], "relation": "enemy", "height": 0 },
+      { "at": [5, 1.7], "relation": "enemy", "height": 0 }
+    ],
+    "stageCount": 3,
+    "events": { "伏藤扫击": 3, "伏藤受伤": 3, "伏藤收尽": 3 }
+  },
+  "series_vine_snap_grand_root_canopy": {
+    "terrain": [
+      { "at": [-1, -5], "size": [8, 11], "ground": "dry" },
+      { "at": [1, -7], "size": [5, 15], "ground": "dry" },
+      { "at": [6, -3], "size": [2, 7], "ground": "dry" }
+    ],
+    "actors": [
+      { "reuse": "target", "at": [4.62, 0], "relation": "enemy", "height": 0 },
+      { "reuse": "witness", "at": [4.25, -3.95], "relation": "enemy", "height": 0 },
+      { "at": [3.96, 4.14], "relation": "enemy", "height": 0 },
+      { "at": [4.25, 3.9], "relation": "ally", "height": 0 }
+    ],
+    "stageCount": 3,
+    "events": { "伏藤扫击": 3, "伏藤受伤": 3, "伏藤收尽": 3 }
+  }
+}

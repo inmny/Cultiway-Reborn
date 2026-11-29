@@ -1,0 +1,671 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.Affixes;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string only = "__ONLY__";
+const bool record = __RECORD__;
+const bool closeGrowth = "__VIEW__" == "near";
+const string renderMode = "__RENDER__";
+bool measuring = renderMode == "gpu";
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "district-spells",
+    Guid.NewGuid().ToString("N").Substring(0, 8));
+Directory.CreateDirectory(output);
+var sourceConfig = Path.Combine(Cultiway.ModClass.I.GetDeclaration().FolderPath, "Content", "SpellPatterns.json");
+var recipes = JsonConvert.DeserializeObject<SpellPattern[]>(File.ReadAllText(sourceConfig))
+    .Where(recipe => recipe.Delivery == SpellPatternDelivery.District && !recipe.Hidden).ToArray();
+var active = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
+    BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+var checks = new List<object>();
+var canvases = new Dictionary<Canvas, bool>();
+bool oldHidden = Config.ui_main_hidden;
+bool oldBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
+var stats = new BaseStats();
+stats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.DistrictTest.Hold") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.DistrictTest.Hold").SetStats(stats)
+        .SetDuration(10000).Build();
+var sharedLayers = typeof(PixelWorldCast).Assembly.GetType("Cultiway.Content.Visuals.PixelFx.PixelWorldSharedLayers");
+var submission = sharedLayers.GetProperty("Submission", BindingFlags.NonPublic | BindingFlags.Static);
+int priorVsync = QualitySettings.vSyncCount, priorFrameLimit = Application.targetFrameRate;
+
+void Assert(bool valid, string problem)
+{
+    if (!valid) throw new InvalidOperationException(problem);
+}
+
+Assert(!SpellPatternAbilities.TryRegister(new SpellPattern
+{
+    Id = "district_bad_origin", Name = "无效展翼", Spell = "basic.dune_fan", Delivery = SpellPatternDelivery.District,
+    Front = SpellPatternFront.Radial, Origin = SpellPatternOrigin.Flanks
+}, out string invalidReason) && invalidReason.Contains("投射"), "无法投射的前沿术受理了展翼词条");
+
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+void Wall(int x, int y)
+{
+    var tile = Tile(new Vector2(x, y));
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron);
+}
+
+Actor Spawn(Vector2 point, Actor enemyOf = null)
+{
+    var actor = World.world.units.createNewUnit("human", Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+    if (enemyOf != null)
+    {
+        enemyOf.addAggro(actor);
+        actor.addAggro(enemyOf);
+    }
+    return actor;
+}
+
+async System.Threading.Tasks.Task PrepareCity()
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    Config.paused = true;
+    Config.setWorldSpeed("x1", false);
+    World.world.console.Hide();
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray())
+    {
+        actor.current_position = new Vector2(14.5f, 14.5f);
+        actor.setCurrentTile(Tile(actor.current_position));
+        actor.updatePos();
+    }
+
+    for (int x = 47; x <= 114; x++)
+    for (int y = 50; y <= 108; y++)
+    {
+        WorldTile tile = Tile(new Vector2(x, y));
+        if (tile.building != null) tile.building.removeBuildingFinal();
+        if (tile.isTemporaryFrozen()) tile.unfreeze(tile.health);
+        bool plaza = x is >= 94 and <= 103 && y is >= 75 and <= 83;
+        bool road = y == 79 || x >= 64 && x <= 107 && (y == 67 || y == 73 || y == 85 || y == 91) ||
+            y >= 63 && y <= 94 && (x == 65 || x == 74 || x == 85 || x == 97 || x == 105) || plaza;
+        tile.setTileTypes(TileLibrary.soil_low, road ? TopTileLibrary.road : TopTileLibrary.grass_low);
+        tile.removeBurn();
+    }
+    for (int y = 65; y <= 94; y++)
+        if (y is not (>= 72 and <= 74) && y is not (>= 78 and <= 80) && y is not (>= 84 and <= 86))
+            Wall(69, y);
+    for (int x = 74; x <= 105; x += 4)
+    for (int y = 65; y <= 94; y += 5)
+    {
+        WorldTile tile = Tile(new Vector2(x, y));
+        if (tile.top_type == TopTileLibrary.road || tile.building != null) continue;
+        Building house = World.world.buildings.addBuilding((x + y) % 3 == 0 ? "house_human_1" : "house_human_0", tile,
+            pCheckForBuild: false);
+        house?.completeConstruction();
+    }
+}
+
+void SetCamera(bool growth = false)
+{
+    var view = World.world.camera;
+    float zoom = growth ? (closeGrowth ? 12.5f : 38f) : 27.8f;
+    var centre = growth && closeGrowth ? new Vector2(83.5f, 89.5f) : new Vector2(81.5f, growth ? 89.5f : 81.5f);
+    view.transform.position = new Vector3(centre.x, centre.y, view.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    view.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+
+object[] ReadFacts(IEnumerable<PixelWorldFact> values) => values.Select(fact => (object)new
+{
+    fact.Phase, fact.WorldTime, fact.Time, X = fact.Point.x, Y = fact.Point.y, fact.Target, fact.HealthLost, fact.ShieldAbsorbed
+}).ToArray();
+
+List<PixelWorldFact> Gather(PixelWorldCast cast)
+{
+    if (cast == null) return new List<PixelWorldFact>();
+    var children = cast.GetType().GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)
+        ?.GetValue(cast) as System.Collections.IEnumerable;
+    return cast.Facts.Concat(children?.Cast<object>().SelectMany(child =>
+        Gather(child as PixelWorldCast ?? (PixelWorldCast)child.GetType()
+            .GetField("Cast", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(child))) ??
+        Enumerable.Empty<PixelWorldFact>())
+        .OrderBy(fact => fact.WorldTime).ToList();
+}
+
+async System.Threading.Tasks.Task TestChain(SpellPattern recipe, bool control)
+{
+    string id = recipe.Id + (control ? "_control" : "");
+    string name = recipe.Name + (control ? " · 对照" : "");
+    string export = null;
+    PixelWorldCast cast = null;
+    try
+    {
+        await PrepareCity();
+        bool ring = recipe.Id == "district_chain_ring", hook = recipe.Id == "district_chain_hook";
+        bool water = recipe.Id == "district_chain_lightning";
+        var start = new Vector2(57.5f, 79.5f);
+        var point = new Vector2(ring ? 64.5f : hook ? 85.5f : water ? 74.5f : 80.5f, 79.5f);
+        var actor = Spawn(start);
+        var owner = actor.GetExtend();
+        if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+        owner.GetCultisys<Xian>().level = 4;
+        owner.SetPowerLevel(4f);
+        owner.GetCultisys<Xian>().wakan = 10000f;
+        var aim = new ActiveAbilityTarget(null, point);
+        var preview = SpellPatternAbilities.Preview(owner, recipe, aim);
+        Assert(preview.Error == null && preview.Slots.Length == recipe.Count, preview.Error ?? "主招缺少阵位");
+        var targets = new List<Actor>();
+        var positions = new Dictionary<long, Vector2>();
+        if (ring)
+        {
+            targets.Add(Spawn(new Vector2(75.5f, control ? 71.5f : 73.5f), actor));
+            if (!control) targets.Add(Spawn(new Vector2(75.5f, 88.5f), actor));
+            else for (int y = 49; y <= 102; y++) Wall(82, y);
+        }
+        else if (hook)
+        {
+            foreach (var slot in preview.Slots) targets.Add(Spawn(slot.Point, actor));
+            if (control)
+                for (int x = 70; x <= 101; x++) Wall(x, 85);
+        }
+        else if (water)
+        {
+            for (int x = 74; x <= 86; x++)
+            {
+                var site = Tile(new Vector2(x, 79));
+                site.setTileTypes(x == 80 && control ? TileLibrary.soil_low : TileLibrary.shallow_waters,
+                    x == 80 && control ? TopTileLibrary.road : null);
+            }
+            targets.Add(Spawn(new Vector2(100.5f, 76.5f), actor));
+            targets.Add(Spawn(new Vector2(100.5f, 82.5f), actor));
+        }
+        else if (!control)
+        {
+            foreach (var target in new[] { new Vector2(83.5f, 77.5f), new Vector2(84.5f, 84.5f),
+                         new Vector2(92.5f, 79.5f), new Vector2(92.5f, 85.5f), new Vector2(86.5f, 72.5f) })
+                targets.Add(Spawn(target, actor));
+        }
+        foreach (var target in targets) positions.Add(target.id, target.current_position);
+        var life = targets.ToDictionary(target => target.id, target => target.getHealth());
+        var bar = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner, bar);
+        Assert(!bar.Any(entry => entry.EntryId.StartsWith("chain_part_", StringComparison.Ordinal)), "子配方出现在技能栏");
+        var handle = bar.Single(entry => entry.ProviderId == SpellPatternAbilities.Provider && entry.EntryId == recipe.Id);
+        var invalid = new SpellPattern
+        {
+            Id = "bad_chain_cycle", Name = "循环测试", Spell = recipe.Spell, Delivery = SpellPatternDelivery.District,
+            Origin = recipe.Origin, Front = recipe.Front, Conduct = recipe.Conduct,
+            Triggers = new[] { new SpellTrigger { Recipe = "bad_chain_cycle" } }
+        };
+        Assert(!SpellPatternAbilities.TryRegister(invalid, out string reason) && reason.Contains("循环"),
+            "循环接续未在登记时拒绝");
+
+        double indexed = World.world.getCurWorldTime() + .22d;
+        Config.paused = false;
+        await Game.WaitUntil(() => World.world.getCurWorldTime() >= indexed, 2400);
+        Config.paused = true;
+        if (record)
+        {
+            foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+            {
+                if (!canvases.ContainsKey(canvas)) canvases[canvas] = canvas.enabled;
+                canvas.enabled = false;
+            }
+            Config.ui_main_hidden = true;
+            for (int frame = 0; frame < 3; frame++) { SetCamera(); await Game.NextFrame(); }
+            export = PixelFxExport.Begin(name, 45f, 24, Path.Combine(output, id));
+            double lead = World.world.getCurWorldTime() + .44d;
+            Config.paused = false;
+            while (World.world.getCurWorldTime() < lead) { SetCamera(); await Game.NextFrame(); }
+            Config.paused = true;
+        }
+
+        float before = owner.GetCultisys<Xian>().wakan;
+        Assert(ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script), "接续配方未受理");
+        cast = active.Single(entry => entry.Definition == "affix." + recipe.Id);
+        float paid = before - owner.GetCultisys<Xian>().wakan;
+        Assert(Math.Abs(paid - preview.Cost) < .08f, "预览费用与实际支付不同");
+        Assert(!ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script), "接续期间重复起术");
+        double begin = World.world.getCurWorldTime();
+        Config.paused = false;
+        while (World.world.getCurWorldTime() < begin + (water ? 7.1d : 6.5d))
+        {
+            if (record) SetCamera();
+            await Game.NextFrame();
+        }
+        Config.paused = true;
+        if (export != null)
+        {
+            PixelFxExport.End();
+            await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+            Assert(File.Exists(Path.Combine(export, "battle.mp4")), PixelFxExport.LastError ?? "找不到录像");
+        }
+        var facts = Gather(cast);
+        Assert(cast.Finished && !active.Contains(cast), "接续没有收势归还");
+        Assert(Math.Abs(before - owner.GetCultisys<Xian>().wakan - paid) < .08f, "后续额外支付");
+        var results = facts.Where(fact => fact.Phase == "接续采用结果").ToArray();
+        var releases = facts.Where(fact => fact.Phase == "接续起手").ToArray();
+        var peaks = facts.Where(fact => fact.Phase == "炎柱喷发").ToArray();
+        var waves = facts.Where(fact => fact.Phase == "砂展推开").ToArray();
+        if (ring)
+        {
+            int expected = control ? 1 : 2;
+            var arrivals = facts.Where(fact => fact.Phase == "前沿抵柱脚").ToArray();
+            Assert(releases.Length == expected && peaks.Length == (control ? 2 : 6) &&
+                arrivals.Length == peaks.Length &&
+                results.All(result => facts.Any(hit => hit.Phase == "焰环受伤" && hit.HealthLost > 0 &&
+                    result.Target == hit.Target && result.Point == hit.Point && result.WorldTime > hit.WorldTime &&
+                    arrivals.Any(arrival => Vector2.Distance(arrival.Point, hit.Point) < .05f &&
+                        arrival.WorldTime - hit.WorldTime is > 0d and < .20d))) &&
+                peaks.All(peak => arrivals.Any(arrival => arrival.Point == peak.Point &&
+                    peak.WorldTime - arrival.WorldTime is > 0d and < .35d)) &&
+                (!control || peaks.All(peak => peak.Point.x < 82f)) &&
+                facts.Any(fact => fact.Phase == "炎柱受伤" && fact.HealthLost > 0),
+                $"火潮接柱组数或触发点不符，后续 {releases.Length} 组，喷发 {peaks.Length} 根");
+        }
+        else if (hook)
+        {
+            Assert(releases.Length == (control ? 1 : 2) && releases.Length == waves.Length &&
+                results.All(result => facts.Any(stop => stop.Phase == "铜钩拉近" && result.Target == stop.Target &&
+                    result.Point == stop.Point && result.WorldTime - stop.WorldTime is > 0d and < .09d &&
+                    waves.Any(wave => wave.Point == stop.Point &&
+                        wave.WorldTime - stop.WorldTime is > 0d and < .34d))) &&
+                (!control || facts.Any(fact => fact.Phase == "铜钩撞墙")),
+                $"收索与砂展的实际停点不符，后续 {releases.Length} 组，起浪 {waves.Length} 道");
+        }
+        else if (water)
+        {
+            var fire = facts.Where(fact => fact.Phase == "火核离手").ToArray();
+            Assert(control ? results.Length == 0 && fire.Length == 0 && facts.Any(fact => fact.Phase == "浅水导通") :
+                results.Length == 1 && releases.Length == 1 && fire.Length == 2 &&
+                results[0].Point.x > 85f && releases[0].Point.x > 86f &&
+                Vector2.Distance(results[0].Point, releases[0].Point) < 1.01f &&
+                fire.All(launch => launch.WorldTime - results[0].WorldTime is > 0d and < .28d) &&
+                facts.Count(fact => fact.Point.x > releases[0].Point.x + 9f &&
+                    fact.Phase is "实地触火" or "人物接触") >= 2 &&
+                targets.Any(target => target.getHealth() < life[target.id]),
+                $"抵岸后续不符，后续 {releases.Length} 组，火核 {fire.Length} 枚");
+        }
+        else
+        {
+            var spread = facts.Where(fact => fact.Phase == "焰环上折").ToArray();
+            var impacts = facts.Where(fact => fact.Phase == "实地触火").ToArray();
+            var hits = facts.Where(fact => fact.Phase == "焰环受伤" && fact.HealthLost > 0).ToArray();
+            var pillarTriggers = releases.Where(release => release.Target != 0).ToArray();
+            Assert(spread.Length == 3 && spread.Select(wave => wave.Point).Distinct().Count() == 3 &&
+                peaks.Length == (control ? 0 : 3) && releases.Length == spread.Length + peaks.Length &&
+                pillarTriggers.Select(trigger => trigger.Target).Distinct().Count() == peaks.Length &&
+                peaks.Select(peak => peak.Point).Distinct().Count() == peaks.Length &&
+                spread.All(wave => impacts.Any(impact => impact.Point == wave.Point &&
+                    wave.WorldTime - impact.WorldTime is > 0d and < .34d)) &&
+                peaks.All(peak => hits.Any(hit => hit.Point == peak.Point &&
+                    peak.WorldTime - hit.WorldTime is > 0d and < .46d)),
+                $"逐个落点起环或贴着火沿拔柱不符，环 {spread.Length} 道，炎柱 {peaks.Length} 根");
+        }
+        int damaged = targets.Count(target => target.getHealth() < life[target.id]);
+        int shifted = targets.Count(target => Vector2.Distance(positions[target.id], target.current_position) > 1.5f);
+        checks.Add(new {id, name, passed = true, control, paid, damaged, shifted, triggered = releases.Length, export,
+            facts = ReadFacts(facts)});
+    }
+    catch (Exception error)
+    {
+        checks.Add(new {id, name, passed = false, control, error = error.Message, export, facts = ReadFacts(Gather(cast))});
+    }
+    finally
+    {
+        Config.paused = true;
+        if (PixelFxExport.Recording)
+        {
+            PixelFxExport.End();
+            await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+        }
+        File.WriteAllText(Path.Combine(output, "check.json"), JsonConvert.SerializeObject(checks, Formatting.Indented));
+    }
+}
+
+try
+{
+    if (measuring)
+    {
+        Assert(!record, "请在关闭录像时测量帧耗时");
+        QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = -1;
+    }
+    var choices = only.Split(',');
+    foreach (var recipe in recipes.Where(recipe => recipe.Id.StartsWith("district_chain_", StringComparison.Ordinal)))
+    {
+        if (only == "chains" || choices.Contains(recipe.Id)) await TestChain(recipe, false);
+        if (only == "chains" || choices.Contains(recipe.Id + "_control")) await TestChain(recipe, true);
+    }
+    foreach (var recipe in recipes.Where(recipe => !recipe.Id.StartsWith("district_chain_", StringComparison.Ordinal) &&
+                 (only == "all" || choices.Contains(recipe.Id))))
+    {
+        bool growth = recipe.Id.StartsWith("district_growth_", StringComparison.Ordinal);
+        string id = recipe.Id + (growth && closeGrowth ? "_near" : "");
+        string name = recipe.Name + (growth ? (closeGrowth ? " · 近景" : " · 远景") : "");
+        string export = null;
+        PixelWorldCast cast = null;
+        try
+        {
+            await PrepareCity();
+            bool mix = recipe.Id.StartsWith("district_mix_", StringComparison.Ordinal);
+            bool fire = recipe.Spell == "fireball.basic", lightning = recipe.Spell == "lightning.basic";
+            bool hook = recipe.Spell == "basic.copper_hook", sand = recipe.Spell == "basic.dune_fan";
+            bool pillar = recipe.Spell == "basic.fire_pillar", ring = recipe.Spell == "basic.flame_ring";
+            bool radial = recipe.Front == SpellPatternFront.Radial;
+            bool film = record && (only != "all" || mix);
+            var start = new Vector2(radial ? 81.5f : hook && mix ? 72.5f : 57.5f, 79.5f);
+            var point = new Vector2(radial ? start.x : fire ? (mix ? 87.5f : 100.5f) :
+                sand ? 94.5f : hook ? (mix ? 92.5f : 85.5f) : ring ? 64.5f : 83.5f, start.y);
+            Actor source = Spawn(start);
+            var owner = source.GetExtend();
+            if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+            owner.GetCultisys<Xian>().level = 4;
+            owner.SetPowerLevel(4f);
+            owner.GetCultisys<Xian>().wakan = 10000f;
+
+            var aim = new ActiveAbilityTarget(null, point);
+            var preview = SpellPatternAbilities.Preview(owner, recipe, aim);
+            Assert(preview.Error == null && preview.Slots.Length == recipe.Count, preview.Error ??
+                $"预览只有 {preview.Slots.Length}/{recipe.Count} 个阵位");
+            var witnesses = new List<Actor>();
+            var protectedUnits = new List<Actor>();
+            Actor waterWitness = null;
+            Actor overlapWitness = null;
+            if (hook)
+            {
+                foreach (var slot in preview.Slots) witnesses.Add(Spawn(slot.Point, source));
+                var first = Vector2.Lerp(preview.Slots[0].Origin, preview.Slots[0].Point, .6f);
+                int wallX = Mathf.FloorToInt(first.x), wallY = Mathf.FloorToInt(first.y);
+                for (int delta = mix ? 0 : -1; delta <= (mix ? 0 : 1); delta++) Wall(wallX + delta, wallY);
+            }
+            else if (lightning)
+            {
+                var wet = preview.Slots.Single(slot => slot.Primary).Point;
+                for (int x = Mathf.FloorToInt(wet.x) - (mix ? 14 : 3); x <= Mathf.FloorToInt(wet.x) + (mix ? 8 : 14); x++)
+                for (int y = Mathf.FloorToInt(wet.y) - 1; y <= Mathf.FloorToInt(wet.y) + 1; y++)
+                {
+                    WorldTile site = Tile(new Vector2(x, y));
+                    if (site.building != null) site.building.removeBuildingFinal();
+                    site.setTileTypes(TileLibrary.shallow_waters, null);
+                }
+                foreach (var slot in preview.Slots.Where(slot => !slot.Primary)) witnesses.Add(Spawn(slot.Point, source));
+                waterWitness = Spawn(wet + Vector2.right * (mix ? -9f : 9f), source);
+                witnesses.Add(waterWitness);
+                if (mix)
+                {
+                    overlapWitness = Spawn(wet + Vector2.right * 3.5f, source);
+                    witnesses.Add(overlapWitness);
+                }
+            }
+            else if (sand && !radial || ring && !radial)
+            {
+                var sites = ring
+                    ? new[] {new Vector2(75.5f,73.5f),new Vector2(75.5f,85.5f),new Vector2(79.5f,79.5f),
+                        new Vector2(86.5f,81.5f)}
+                    : new[] {new Vector2(65.5f,79.5f),new Vector2(76.5f,73.5f),new Vector2(83.5f,85.5f),
+                        new Vector2(92.5f,80.5f)};
+                foreach (Vector2 at in sites)
+                    witnesses.Add(Spawn(at, source));
+                for (int x = 83; x <= 87; x++) { Wall(x, 89); Wall(x, 94); }
+                for (int y = 90; y < 94; y++) { Wall(83, y); Wall(87, y); }
+                protectedUnits.Add(Spawn(new Vector2(85.5f, 92.5f), source));
+            }
+            else if (radial)
+            {
+                foreach (Vector2 at in new[] {start + new Vector2(6,1),start + new Vector2(13,1),
+                    start + new Vector2(19,6),start + new Vector2(-3,11)})
+                    witnesses.Add(Spawn(at, source));
+                if (mix)
+                {
+                    witnesses.Add(Spawn(start + new Vector2(-7, -7), source));
+                    witnesses.Add(Spawn(start + new Vector2(0, -12), source));
+                }
+                for (int y = 72; y <= 78; y++) Wall(87, y);
+                protectedUnits.Add(Spawn(start + new Vector2(1,1), source));
+                protectedUnits.Add(Spawn(new Vector2(92.5f, 74.5f), source));
+            }
+            else
+            {
+                foreach (var slot in preview.Slots)
+                {
+                    var tile = Tile(slot.Point);
+                    if (tile.building != null) tile.building.removeBuildingFinal();
+                    witnesses.Add(Spawn(slot.Point, source));
+                }
+                if (fire)
+                    protectedUnits.Add(Spawn(point + new Vector2(-4f, 16f), source));
+                if (growth && pillar)
+                    protectedUnits.Add(Spawn(point + new Vector2(2.8f, -.2f), source));
+            }
+            var positions = witnesses.ToDictionary(actor => actor.id, actor => (Vector2)actor.current_position);
+            var life = witnesses.Concat(protectedUnits).ToDictionary(actor => actor.id, actor => actor.getHealth());
+            var bar = new List<ActiveAbilityHandle>();
+            ActiveAbilityService.Collect(owner, bar);
+            var handle = bar.Single(entry => entry.ProviderId == SpellPatternAbilities.Provider && entry.EntryId == recipe.Id);
+            double indexed = World.world.getCurWorldTime() + .22d;
+            Config.paused = false;
+            await Game.WaitUntil(() => World.world.getCurWorldTime() >= indexed, 2400);
+            Config.paused = true;
+            float before = owner.GetCultisys<Xian>().wakan;
+            if (!radial)
+                Assert(!ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, new Vector2(-1f, -1f)),
+                    ActiveAbilityUseOrigin.Script) && owner.GetCultisys<Xian>().wakan == before, "越界受理或扣费");
+
+            if (film)
+            {
+                foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+                {
+                    if (!canvases.ContainsKey(canvas)) canvases[canvas] = canvas.enabled;
+                    canvas.enabled = false;
+                }
+                Config.ui_main_hidden = true;
+                for (int frame = 0; frame < 3; frame++) { SetCamera(growth); await Game.NextFrame(); }
+                export = PixelFxExport.Begin(name, growth ? 55f : 36f, 24, Path.Combine(output, id));
+                double lead = World.world.getCurWorldTime() + .43d;
+                Config.paused = false;
+                while (World.world.getCurWorldTime() < lead) { SetCamera(growth); await Game.NextFrame(); }
+                Config.paused = true;
+            }
+
+            Assert(ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script), "城区配方未受理");
+            cast = active.Single(entry => entry.Definition == "affix." + recipe.Id);
+            float paid = before - owner.GetCultisys<Xian>().wakan;
+            Assert(Math.Abs(paid - preview.Cost) < .08f, "预览费用与实际支付不同");
+            Assert(!ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script), "同一人物可在施放期间重复起术");
+            double startAt = World.world.getCurWorldTime();
+            double duration = fire ? 6.6d : ring || sand ? 6.0d : lightning && mix ? 6.2d : 4.7d;
+            var frameMs = new List<double>();
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            double previousFrame = 0d;
+            int layers = 0, meshBytes = 0;
+            Config.paused = false;
+            while (World.world.getCurWorldTime() < startAt + duration)
+            {
+                if (film || measuring) SetCamera(growth);
+                await Game.NextFrame();
+                if (!measuring || cast.Finished) continue;
+                double now = timer.Elapsed.TotalMilliseconds;
+                if (previousFrame > 0d) frameMs.Add(now - previousFrame);
+                previousFrame = now;
+                var sample = ((int BatchCount, int MeshBytes))submission.GetValue(null);
+                layers = Math.Max(layers, sample.BatchCount);
+                meshBytes = Math.Max(meshBytes, sample.MeshBytes);
+            }
+            Config.paused = true;
+            if (export != null)
+            {
+                PixelFxExport.End();
+                await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+                Assert(File.Exists(Path.Combine(export, "battle.mp4")), PixelFxExport.LastError ?? "找不到录像");
+            }
+            var facts = Gather(cast);
+            Assert(cast.Finished && !active.Contains(cast), "未正常结束并归还技能入口");
+            Assert(Math.Abs(before - owner.GetCultisys<Xian>().wakan - paid) < .08f, "施放过程中重复付费");
+            Assert(protectedUnits.All(actor => actor.getHealth() == life[actor.id]), "墙影、空心或作用区外人物受伤");
+            int damaged = witnesses.Count(actor => actor.getHealth() < life[actor.id]);
+            int shifted = witnesses.Count(actor => ((Vector2)actor.current_position - positions[actor.id]).magnitude > 2f);
+            if (fire)
+            {
+                var launches = facts.Where(fact => fact.Phase == "火核离手").ToArray();
+                var hits = facts.Where(fact => fact.Phase == "实地触火" || fact.Phase == "人物接触").ToArray();
+                bool shape = mix
+                    ? launches.Min(hit => hit.Point.y) < start.y - 10f && launches.Max(hit => hit.Point.y) > start.y + 10f &&
+                      launches.Last().WorldTime - launches.First().WorldTime > .5d
+                    : hits.Length > 0 && hits.Max(hit => hit.Point.x) - launches[0].Point.x > 32f;
+                Assert(launches.Length == 5 && hits.Length >= 4 && shape &&
+                    hits.Max(hit => hit.WorldTime) - hits.Min(hit => hit.WorldTime) > .45d && damaged >= 2,
+                    $"横飞、先后爆发或实际伤害不足，火核 {launches.Length}，爆点 {hits.Length}，受伤 {damaged}");
+            }
+            if (lightning)
+            {
+                var strikes = facts.Where(fact => fact.Phase == "雷击接地").ToArray();
+                Assert(strikes.Length == recipe.Count &&
+                    facts.Count(fact => fact.Phase == "浅水导通") >= 9 &&
+                    facts.Any(fact => fact.Phase == "实际受击" && fact.Target == waterWitness.id && fact.HealthLost > 0),
+                    $"实际接地、传播或水路受击不足，水路受伤 {life[waterWitness.id] - waterWitness.getHealth()}");
+                if (overlapWitness != null)
+                    Assert(facts.Count(fact => fact.Phase == "实际受击" && fact.Target == overlapWitness.id &&
+                        fact.HealthLost > 0) == 2, "同一人物未分别受到两处落雷的导水伤害");
+                if (mix && film)
+                {
+                    var markers = JObject.Parse(File.ReadAllText(Path.Combine(export, "record.json")))["events"];
+                    float expected = preview.Slots.Max(slot => slot.EffectAt.Value) -
+                        preview.Slots.Min(slot => slot.EffectAt.Value);
+                    Assert(expected >= .25f && Math.Abs(strikes.Last().WorldTime - strikes.First().WorldTime - expected) < .085d &&
+                        markers.Any(marker => (string)marker["Marker"] == "燃烧开始") &&
+                        markers.Any(marker => (string)marker["Marker"] == "燃烧受击"),
+                        "回雷未分拍接地，或干地余火没有实际烧到目标");
+                }
+            }
+            if (hook)
+            {
+                var pulls = facts.Where(fact => fact.Phase == "铜钩拽动").ToArray();
+                var throws = facts.Where(fact => fact.Phase == "铜钩甩出").ToArray();
+                bool timing = mix
+                    ? throws.Length == recipe.Count && throws.Last().WorldTime - throws.First().WorldTime > .6d &&
+                      throws.Min(fact => fact.Point.y) < start.y - 7f && throws.Max(fact => fact.Point.y) > start.y + 7f &&
+                      pulls.Length > 1 && pulls.Last().WorldTime - pulls.First().WorldTime > .22d
+                    : pulls.Length > 0 && pulls.Last().WorldTime - pulls.First().WorldTime < .085d;
+                Assert(pulls.Length >= (mix ? 3 : 4) && shifted >= (mix ? 3 : 4) &&
+                    facts.Any(fact => fact.Phase == "铜钩撞墙") && timing,
+                    $"横街钩阵未完成同拍拉动和撞墙，收线 {pulls.Length}，实际位移 {shifted}");
+            }
+            if (sand || ring)
+            {
+                string advance = sand ? "砂展前沿推进" : "焰环前沿推进";
+                var wave = facts.Where(fact => fact.Phase == advance).ToArray();
+                var hurts = facts.Where(fact => fact.HealthLost > 0).ToArray();
+                Assert(wave.Length >= 6 && damaged >= 3 &&
+                    hurts.GroupBy(hit => hit.Target).All(hits => hits.Count() <= recipe.Count) &&
+                    hurts.Last().WorldTime - hurts.First().WorldTime > .55d,
+                    $"连续前沿、实际命中或单道命中次数不符，推进 {wave.Length}，受伤 {damaged}");
+                if (mix && radial)
+                    Assert(wave.Any(fact => fact.Point.x < start.x - 7f) && wave.Any(fact => fact.Point.x > start.x + 7f) &&
+                        witnesses.Skip(4).All(actor => actor.getHealth() < life[actor.id]), "沙环没有往多侧实际推进");
+                if (mix && ring)
+                {
+                    var releases = facts.Where(fact => fact.Phase == "焰环上折").ToArray();
+                    Assert(releases.Length == 2 && releases[1].WorldTime - releases[0].WorldTime > .45d &&
+                        releases.All(fact => fact.Point.x < 69f) &&
+                        hurts.Count(fact => fact.Target == witnesses[2].id) == 2, "双门火潮没有分拍或交汇处未分别受击");
+                }
+            }
+            if (pillar)
+            {
+                var peaks = facts.Where(fact => fact.Phase == "炎柱喷发").ToArray();
+                Assert(growth ? peaks.Length == 1 && peaks[0].Point == point && damaged == 1 :
+                    peaks.Length == 7 && peaks.Last().Point.x - peaks.First().Point.x > 30f && damaged >= 5,
+                    $"炎柱未逐处喷发或伤害不足，喷发 {peaks.Length}，受伤 {damaged}");
+            }
+            float[] sizes = null;
+            float[] spans = null;
+            if (growth && film)
+            {
+                var events = JObject.Parse(File.ReadAllText(Path.Combine(export, "record.json")))["events"];
+                string marker = pillar ? "炎柱巨相" : "砂展巨相";
+                sizes = events.Where(value => (string)value["Marker"] == marker + "生长")
+                    .Select(value => (float)value["Strength"]).ToArray();
+                spans = events.Where(value => (string)value["Marker"] == marker + "展幅")
+                    .Select(value => (float)value["Strength"]).ToArray();
+                Assert(sizes.Length >= 4 && sizes[0] < 1.08f && sizes[0] >= 1f &&
+                    Math.Abs(sizes.Last() - recipe.VisualScale) < .02f &&
+                    sizes.Zip(sizes.Skip(1), (first, later) => later > first).All(increases => increases),
+                    $"巨相没有持续长到目标，记录倍率 {string.Join(", ", sizes)}");
+                Assert(spans.Length == sizes.Length && spans.Last() > spans[0] * 1.7f &&
+                    spans.Zip(spans.Skip(1), (first, later) => later > first).All(increases => increases),
+                    $"巨相的横向轮廓没有随倍率扩大，记录展幅 {string.Join(", ", spans)}");
+            }
+            frameMs.Sort();
+            double Pct(double fraction) => frameMs.Count == 0 ? 0d :
+                frameMs[Math.Max(0, (int)Math.Ceiling(frameMs.Count * fraction) - 1)];
+            var render = measuring ? new
+            {
+                mode = renderMode, frames = frameMs.Count, layers, meshBytes,
+                p95 = Pct(.95d), p99 = Pct(.99d)
+            } : null;
+            if (measuring)
+                Assert(layers > 0 && meshBytes > 0,
+                    $"共用画层没有提交形状，画层 {layers}，形状 {meshBytes} 字节");
+            checks.Add(new {id, name, passed = true, paid, damaged, shifted, export, sizes, spans,
+                render,
+                facts = ReadFacts(facts), range = preview.Slots.Select(slot => new {slot.Index, X = slot.Point.x,
+                    Y = slot.Point.y, OriginX = slot.Origin.x, OriginY = slot.Origin.y, slot.ReleaseAt, slot.EffectAt,
+                    slot.Primary, slot.Radius}).ToArray()});
+        }
+        catch (Exception error)
+        {
+            checks.Add(new {id, name, passed = false, error = error.Message,
+                export, facts = ReadFacts(Gather(cast))});
+        }
+        finally
+        {
+            Config.paused = true;
+            if (PixelFxExport.Recording)
+            {
+                PixelFxExport.End();
+                await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+            }
+            File.WriteAllText(Path.Combine(output, "check.json"), JsonConvert.SerializeObject(checks, Formatting.Indented));
+        }
+    }
+}
+finally
+{
+    QualitySettings.vSyncCount = priorVsync;
+    Application.targetFrameRate = priorFrameLimit;
+    Config.paused = true;
+    Config.ui_main_hidden = oldHidden;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
+    foreach (var pair in canvases)
+        if (pair.Key != null) pair.Key.enabled = pair.Value;
+}
+
+return new {output, cases = checks.Count, gpu = SystemInfo.graphicsDeviceName,
+    width = UnityEngine.Screen.width, height = UnityEngine.Screen.height};

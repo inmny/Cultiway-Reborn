@@ -1,0 +1,189 @@
+{
+  "spell": "basic.hopping_coal",
+  "name": "跳炭",
+  "summary": "炭块贴地起跳，触到干地才起作用。可分两侧各伤一人、借空地起炎封口，或先打伤前排再向纵深落雷。近处可让双炭分选两人，也可先跳主炭再张开两翼的巨相。",
+  "support": [
+    {
+      "id": "series_hopping_coal_depth_bolt",
+      "name": "跳炭接续 · 越肩落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_hopping_coal",
+      "description": "两颗炭等前一颗收势后依次跳到左右两个脚点，分别打两名横向散开的敌人。中缝不会吃到炭伤，两次落点的碎炭都能看清。",
+      "film": {
+        "scene": "hopping-coal",
+        "aim": [3.0, 0.0],
+        "parts": 2,
+        "stage": "跳炭火伤",
+        "stageCount": 2,
+        "events": { "跳炭落地": 2 },
+        "terrain": [{ "at": [0, -2], "size": [6, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.0, -0.75], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.0, 0.75], "relation": "enemy" }
+        ],
+        "camera": [2.2, 0.55],
+        "zoom": 6.5,
+        "setup": "同框拍两次送炭和正前方左右各一处落地火伤。失败对照把两人移到中缝，仍应有两次落地但没有火伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_hopping_coal_dry_gate",
+        "name": "跳炭 · 空地立焰",
+        "spell": "basic.hopping_coal",
+        "triggers": [
+          { "result": "GroundContact", "recipe": "growth_part_pillar", "group": "Cast", "delay": 0.22, "payOnStart": true }
+        ]
+      },
+      "description": "炭块真正落到干地后在原处拔起炎柱，哪怕炭圈无人也能烧到外围过路的敌人。撞墙或落点在途中积水时，碎炭后不会起柱。",
+      "film": {
+        "scene": "hopping-coal",
+        "aim": [3.0, 0.0],
+        "parts": 1,
+        "stage": "炎柱受伤",
+        "events": { "跳炭落地": 1, "跳炭火伤": 0, "炎柱喷发": 1 },
+        "terrain": [{ "at": [0, -2], "size": [6, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.0, 0.95], "relation": "enemy" },
+          { "reuse": "witness", "at": [5.4, -1.5], "relation": "enemy" }
+        ],
+        "camera": [2.1, 1.1],
+        "zoom": 7,
+        "setup": "把敌人留在离炭点约一格的干地，同时拍低跳、碎炭和炎柱全高。失败对照在炭块离手后把落点改成浅水，核对炭灭而且没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_hopping_coal_over_shoulder",
+        "name": "跳炭 · 越肩落雷",
+        "spell": "basic.hopping_coal",
+        "triggers": [
+          { "result": "Damage", "recipe": "series_hopping_coal_depth_bolt", "group": "Cast", "minimum": 1, "advance": 2.6, "delay": 0.23, "payOnStart": true }
+        ]
+      },
+      "description": "跳炭真正伤到前排后，从伤点沿出手方向往前落雷，追打炭块射程以外的后排。前排闪开或用护盾吸收全部火伤时，纵深不会落雷。",
+      "film": {
+        "scene": "hopping-coal",
+        "aim": [3.0, 0.0],
+        "parts": 1,
+        "stage": "雷击接地",
+        "events": { "跳炭火伤": 1, "雷击接地": 1 },
+        "terrain": [{ "at": [0, -2], "size": [8, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.0, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [5.6, 0.0], "relation": "enemy" }
+        ],
+        "camera": [3.2, 1.3],
+        "zoom": 8,
+        "setup": "让前后两敌沿出手方向站成纵列，画面保留前方炭伤和更远处的垂直雷光。失败对照给前敌足额护盾，核对只有炭块触脚与护盾回执，后排不落雷。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_hopping_coal_split_targets",
+        "name": "跳炭 · 两炭分敌",
+        "spell": "basic.hopping_coal",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 0.4,
+        "order": "Forward",
+        "interval": 0.1,
+        "overlap": "Once"
+      },
+      "description": "两跳交叠时，第二颗会跳过本阵已经伤到的敌人，从其余接地敌人里挑最近的一个。前一击只打到护盾时，第二颗仍可尝试伤他。",
+      "film": {
+        "scene": "hopping-coal",
+        "aim": [3, 0],
+        "parts": 2,
+        "stage": "跳炭火伤",
+        "stageCount": 2,
+        "events": { "跳炭落地": 2, "跳炭火伤": 2 },
+        "terrain": [{ "at": [0, -2], "size": [6, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3, -0.04], "relation": "enemy" },
+          { "reuse": "witness", "at": [3, 0.47], "relation": "enemy" }
+        ],
+        "camera": [2.2, 0.6],
+        "zoom": 6.5,
+        "setup": "让中间敌人离两处落点都最近，在北侧第二颗炭圈里留另一人。核对首颗和次颗扣血回执分别指向两人。对照移开北侧敌人，第二颗仍落地但只有首颗伤人。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_hopping_coal_three_kilns",
+        "name": "跳炭 · 三窑崩火",
+        "spell": "basic.hopping_coal",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 2.8,
+        "width": 1.2,
+        "order": "Outward",
+        "interval": 0.04,
+        "prelude": true,
+        "primary": [2],
+        "visualScale": 15,
+        "primaryVisualScale": 1.5,
+        "visualGrowth": 0.28
+      },
+      "description": "主炭先跃到弧阵尖端，再依次向两翼送炭。起手三道焦纹从施术者脚边张开，地面先展开窑口，巨大的焦壳沿同一跳弧滚过地影，最后砸入窑口，沿来向压出横跨场地的焦底，红缝一路亮到边缘，焦壳碎片向上翻。前一拍的贴地余火会在下一拍刚起时收净。火伤只取三个真实落点附近的接地敌人。",
+      "film": {
+        "scene": "hopping-coal",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [2.2, 0],
+        "parts": 3,
+        "stage": "跳炭火伤",
+        "stageCount": 3,
+        "events": { "跳炭离手": 3, "跳炭落地": 3, "跳炭火伤": 3, "跳炭散尽": 3 },
+        "terrain": [{ "at": [-1, -9], "size": [14, 19], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.4, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.2, -2.8], "relation": "enemy" },
+          { "at": [2.2, 2.8], "relation": "enemy" }
+        ],
+        "setup": "同一固定远景对照普通跳炭和三窑崩火。机位保留施术者脚边的焦纹和送炭位置、往弧阵前点和两翼铺开的窑口、离地窑冠、落地的红缝和从碎口飞起的炭壳。核对前点先落、两翼随后各伤一人、三处余火各自收尽。把正面敌人移离实际炭圈但留在火纹里时，主炭仍落地且不伤该敌。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_hopping_coal_focus_crossing",
+        "name": "跳炭 · 三跳点守",
+        "spell": "basic.hopping_coal",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 0.4,
+        "order": "Forward",
+        "interval": 0.15,
+        "overlap": "Independent"
+      },
+      "description": "按干地落点排三跳，每颗炭各自挑最近的合法敌人。重叠处的前敌可以连续中两颗，留守第三个落点的友军不会顶替及时退开的敌人。",
+      "film": {
+        "scene": "hopping-coal",
+        "aim": [3, 0],
+        "parts": 3,
+        "stage": "跳炭火伤",
+        "stageCount": 2,
+        "events": { "跳炭落地": 3, "跳炭触脚": 2, "跳炭火伤": 2, "跳炭散尽": 3 },
+        "terrain": [{ "at": [0, -2], "size": [7, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3, -0.26], "relation": "enemy" },
+          { "reuse": "witness", "at": [3, 0.35], "relation": "enemy" },
+          { "reuse": "other", "at": [3.12, 0.55], "relation": "ally" }
+        ],
+        "actions": [
+          { "after": "跳炭火伤", "occurrence": 2, "time": 0.1, "actor": "witness", "at": [4.6, 1.35] }
+        ],
+        "camera": [2.4, 0.6],
+        "zoom": 6.5,
+        "setup": "前两处炭圈交叠，前敌在两圈内且每次都最近，第二名敌人原在第三个落点边上。拍前敌被两次扣血、第二名敌人退走，以及第三颗落在友军附近却不伤人。查两条火伤的目标编号相同。正向对照撤掉退场动作，第三颗应命中第二名敌人。水面或铁墙作为初始目标时不接受该点。"
+      }
+    }
+  ]
+}

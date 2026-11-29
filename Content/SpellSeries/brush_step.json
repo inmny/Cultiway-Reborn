@@ -1,0 +1,146 @@
+{
+  "spell": "basic.brush_step",
+  "name": "扫履",
+  "summary": "贴地浅风只结束选中时的那次原版减速。它能同时解开并肩友军、先救远端再接应近端、解缓后落雷阻追，也能从两翼向队首逐拍翻起宽风。",
+  "support": [
+    {
+      "id": "series_brush_step_rearguard_lightning",
+      "name": "扫履接续 · 断追落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_brush_step",
+      "description": "三片风同时扫过并肩的友军，让三人一起恢复走速。各风只追原来选到的一人，旁边无减速或减速已换的人不会被卷进来。",
+      "film": {
+        "scene": "brush-step",
+        "aim": [2.35, 0],
+        "parts": 3,
+        "stage": "扫履解缓",
+        "stageCount": 3,
+        "events": { "扫履触足": 3, "扫履解缓": 3, "扫履收尽": 3 },
+        "terrain": [{ "at": [-1, -3], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.35, 0], "relation": "ally", "status": ["slowness"] },
+          { "reuse": "witness", "at": [2.35, -1.55], "relation": "ally", "status": ["slowness"] },
+          { "at": [2.35, 1.55], "relation": "ally", "status": ["slowness"] }
+        ],
+        "camera": [1.55, 0.35],
+        "zoom": 5.8,
+        "setup": "固定拍三双脚同时翻边。对照移除北翼的原版减速，北翼应留空，另外两人仍能解缓。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_brush_step_far_then_near",
+        "name": "扫履 · 回线接应",
+        "spell": "basic.brush_step",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 1.9,
+        "order": "Reverse",
+        "phase": "Effect",
+        "interval": 0.85,
+        "targetRadius": 0.55
+      },
+      "description": "沿狭窄退路先向较远的友军送风，让他先脱离追兵，再解开靠近施术者的接应者。两拍之间有空档，近处的人要在足以接到第二片风的位置等候。",
+      "film": {
+        "scene": "brush-step",
+        "aim": [2.2, 0],
+        "parts": 2,
+        "stage": "扫履解缓",
+        "stageCount": 2,
+        "events": { "扫履解缓": 2, "扫履收尽": 2 },
+        "terrain": [{ "at": [-1, -2], "size": [7, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.15, 0], "relation": "ally", "status": ["slowness"] },
+          { "reuse": "witness", "at": [1.25, 0], "relation": "ally", "status": ["slowness"] }
+        ],
+        "camera": [1.75, 0.4],
+        "zoom": 5.8,
+        "setup": "让两人沿同一直线站定，拍远端的长风先到并收尽，近端的短风随后翻边。对照在首拍后把近端者移到射程之外，第二处不得解缓。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_brush_step_escape_cover",
+        "name": "扫履 · 解缓断追",
+        "spell": "basic.brush_step",
+        "targetRadius": 0.65,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_brush_step_rearguard_lightning",
+            "group": "Cast",
+            "advance": 2.4,
+            "delay": 0.10,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "给身前一名逃离追兵的友军解缓，成功后才沿送风方向在他身后落雷。雷留在确认时算出的地面位置，追兵仍可避开，落雷需要额外灵力。",
+      "film": {
+        "scene": "brush-step",
+        "aim": [2.65, 0],
+        "parts": 1,
+        "stage": "雷击接地",
+        "events": { "扫履解缓": 1, "接续起手": 1, "雷击接地": 1, "扫履收尽": 1 },
+        "terrain": [{ "at": [-1, -3], "size": [9, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.65, 0], "relation": "ally", "status": ["slowness"] },
+          { "reuse": "witness", "at": [5.05, 0], "relation": "enemy" }
+        ],
+        "camera": [2.85, 0.9],
+        "zoom": 7.6,
+        "setup": "让友军站在施术者和追兵之间，先看友方脚侧翻边，再看远处追路落雷。对照在送风后、翻边前让原版减速结束，应见空收且不引雷。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_brush_step_five_ridges",
+        "name": "扫履 · 五扇还步",
+        "spell": "basic.brush_step",
+        "layout": "Arc",
+        "count": 5,
+        "spacing": 0.95,
+        "width": 1.02,
+        "order": "Inward",
+        "phase": "Effect",
+        "interval": 0.32,
+        "targetRadius": 0.46,
+        "selection": "Distinct",
+        "prelude": true,
+        "visualScale": 6.2,
+        "visualGrowth": 0.24,
+        "primary": [3],
+        "primaryVisualScale": 1.28
+      },
+      "description": "两翼先解缓，内翼随后，最靠敌阵的队首最后。每片风沿本位受术者脚边翻起高棱，再按原路压低收尽。风幅再大也只解除选中的原版减速。",
+      "film": {
+        "scene": "brush-step",
+        "aim": [2.35, 0],
+        "parts": 5,
+        "stage": "扫履解缓",
+        "stageCount": 5,
+        "events": { "法阵分位起手": 5, "扫履送风": 5, "扫履触足": 5, "扫履解缓": 5, "扫履收尽": 5, "法阵收势": 1 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "until": 2.7,
+        "terrain": [{ "at": [-1, -4], "size": [8, 9], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.37, 0], "relation": "ally", "status": ["slowness"] },
+          { "reuse": "witness", "at": [2.35, -1.9], "relation": "ally", "status": ["slowness"] },
+          { "at": [2.35, 1.9], "relation": "ally", "status": ["slowness"] },
+          { "at": [3.115, -0.95], "relation": "ally", "status": ["slowness"] },
+          { "at": [3.115, 0.95], "relation": "ally", "status": ["slowness"] }
+        ],
+        "setup": "固定远景并排看同阵原大小和巨相。先认施术者脚下暗风，再看相隔四格的两翼起卷，两道内翼跟上，最后看正中的高棱掀起又压回实际脚点。收势后地表应恢复。失败对照让队首的原减速在前两拍后自然结束，队首不应被解除或被替人，其他四人照常生效。"
+      }
+    }
+  ]
+}

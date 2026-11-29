@@ -85,7 +85,7 @@ public sealed partial class ConstructedAbilityService
             InterruptBodyConnections(actor);
         }
         // 恢复自身不追加碰撞伤害，原攻击的伤害和传力仍在正式入口各结算一次。
-        GetHitEvent damage = CombatDamageEffects.PrepareDamage(actor, 0f, ElementComposition.Static.empty);
+        GetHitEvent damage = CombatDamageEffects.PrepareEffect(actor, 0f, ElementComposition.Static.empty);
         var impact = new BodyImpactSource(cast, actor.id, actor.id, worldGeneration, damage, actor.stats["mass"], 0f);
         Vector3 centerVelocity = motion.Arc.Velocity - Vector3.Cross(angular,
             pose.Matrix.MultiplyPoint3x4(basis.Foot) - pose.Matrix.MultiplyPoint3x4(geometry.Center));

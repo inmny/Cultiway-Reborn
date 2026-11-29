@@ -1,0 +1,548 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.Affixes;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json;
+using UnityEngine;
+
+// 启动脚本填入测试存档和要执行的配方编号。
+string fixture = "__FIXTURE__";
+string only = "__ONLY__";
+
+const string water = "growth_water_orb", mist = "growth_mist_overlap", once = "growth_mist_once",
+    ice = "growth_ice_screen";
+const float pointTolerance = .06f;
+var start = new Vector2(65.5f, 77.5f);
+var recipeFile = Path.Combine(Cultiway.ModClass.I.GetDeclaration().FolderPath, "Content", "SpellPatterns.json");
+var recipes = JsonConvert.DeserializeObject<SpellPattern[]>(File.ReadAllText(recipeFile)).ToDictionary(recipe => recipe.Id);
+var active = (List<PixelWorldCast>)typeof(PixelWorldCast)
+    .GetField("Active", BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+var tests = new[]
+{
+    (Id: water, Recipe: water, Control: false),
+    (Id: water + "_blocked", Recipe: water, Control: true),
+    (Id: mist, Recipe: mist, Control: false),
+    (Id: once, Recipe: once, Control: true),
+    (Id: ice, Recipe: ice, Control: false),
+    (Id: ice + "_wet", Recipe: ice, Control: true)
+};
+var selected = only.Split(',');
+var cases = tests.Where(test => only == "__ON" + "LY__" || only == "all" ||
+    selected.Contains(test.Id) || selected.Contains(test.Recipe)).ToArray();
+Check(cases.Length > 0, "没有匹配的验收场景");
+Check(File.Exists(Path.Combine(fixture, "map.wbox")), "缺少验收存档 " + fixture);
+
+string outputRoot = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+string output = string.IsNullOrWhiteSpace(outputRoot) ? null :
+    Path.Combine(outputRoot, "spell-growth-combat", Guid.NewGuid().ToString("N").Substring(0, 8), "check.json");
+if (output != null) Directory.CreateDirectory(Path.GetDirectoryName(output));
+var results = new List<(string Id, bool Passed, string Error, Dictionary<string, object> Evidence)>();
+bool oldBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
+var stats = new BaseStats();
+stats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SpellGrowthCombat.Hold") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SpellGrowthCombat.Hold").SetStats(stats)
+        .SetDuration(10000).Build();
+
+/// <summary>以具体现象标出本场第一个失败的条件。</summary>
+void Check(bool condition, string reason)
+{
+    if (!condition) throw new InvalidOperationException(reason);
+}
+
+/// <summary>把实际坐标换算成原版格子。</summary>
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+/// <summary>沿用基础试演的原版人物，固定脚下位置和攻击意图。</summary>
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+/// <summary>准备真正在世界里存活并可受击的原版人物。</summary>
+Actor Spawn(Vector2 point, Actor enemy = null)
+{
+    Actor actor = World.world.units.createNewUnit("human", Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    Place(actor, point);
+    actor.setHealth(actor.getMaxHealth());
+    if (enemy != null)
+    {
+        enemy.addAggro(actor);
+        actor.addAggro(enemy);
+    }
+    return actor;
+}
+
+/// <summary>重读共用存档，清出各场验收使用的同一片干地。</summary>
+async Task Prepare()
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    Config.paused = true;
+    Config.setWorldSpeed("x1", false);
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, new Vector2(18.5f, 18.5f));
+    for (int y = 65; y <= 90; y++)
+    for (int x = 59; x <= 83; x++)
+    {
+        var tile = Tile(new Vector2(x, y));
+        if (tile.building != null) tile.building.removeBuildingFinal();
+        if (tile.isTemporaryFrozen()) tile.unfreeze(tile.health);
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+        tile.removeBurn();
+    }
+}
+
+/// <summary>让新人物进入范围索引后，再记起施前的真实生命。</summary>
+async Task IndexActors()
+{
+    double readyAt = World.world.getCurWorldTime() + .22d;
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= readyAt, 2400);
+    Config.paused = true;
+}
+
+/// <summary>读普通阵的子术和接续阵的各组子术，保留各次施放编号。</summary>
+IEnumerable<PixelWorldCast> CastTree(PixelWorldCast cast)
+{
+    yield return cast;
+    var children = cast.GetType().GetField("parts", BindingFlags.NonPublic | BindingFlags.Instance)
+        ?.GetValue(cast) as System.Collections.IEnumerable;
+    if (children == null) yield break;
+    foreach (object entry in children)
+    {
+        var child = entry as PixelWorldCast ?? (PixelWorldCast)entry.GetType()
+            .GetField("Cast", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(entry);
+        foreach (var descendant in CastTree(child)) yield return descendant;
+    }
+}
+
+/// <summary>查找该类基础术的每一份实际施放。</summary>
+PixelWorldCast[] Parts(PixelWorldCast cast, string spell) =>
+    CastTree(cast).Where(part => part.Definition == spell).ToArray();
+
+/// <summary>预览只输出可核对的坐标、范围、时点和费用。</summary>
+object ReadPreview(SpellPatternPreview preview) => new
+{
+    preview.Cost, preview.Error, preview.Warnings,
+    Slots = preview.Slots.Select(slot => new { slot.Index, X = slot.Point.x, Y = slot.Point.y,
+        NormalX = slot.Normal.x, NormalY = slot.Normal.y, slot.HalfLength, slot.HalfWidth, slot.Radius,
+        slot.ReleaseAt, slot.EffectAt }).ToArray()
+};
+
+/// <summary>核对每个预览位置恰好有一条相应实机记录。</summary>
+void CheckPoints(PixelWorldFact[] facts, IEnumerable<Vector2> points, string phase)
+{
+    var expected = points.ToArray();
+    Check(facts.Length == expected.Length &&
+        expected.All(point => facts.Count(fact => Vector2.Distance(fact.Point, point) < pointTolerance) == 1),
+        $"{phase}应在每个对应位置发生一次，预期 {expected.Length} 次，实有 {facts.Length} 次");
+}
+
+/// <summary>等待自然收势。超时保留已有记录，供定位未退出的子术。</summary>
+async Task Finish(PixelWorldCast cast, double seconds, bool allowBlockedOrb)
+{
+    double deadline = World.world.getCurWorldTime() + seconds;
+    Config.paused = false;
+    await Game.WaitUntil(() => !active.Contains(cast) || World.world.getCurWorldTime() >= deadline, 2400);
+    Config.paused = true;
+    var ended = typeof(PixelWorldCast).GetProperty("Ended", BindingFlags.NonPublic | BindingFlags.Instance);
+    Check(cast.Finished && CastTree(cast).All(part => !active.Contains(part) && (bool)ended.GetValue(part) &&
+        (part.Finished || allowBlockedOrb && part.Definition == "basic.water_orb" &&
+            part.Facts.Any(fact => fact.Phase == "水弹受阻"))), "整阵及各份子术应按本场结果退出");
+}
+
+/// <summary>核对水弹各自离手。中间一枚撞墙时，只有真正落地的两枚接出炎柱。</summary>
+void CheckWater(PixelWorldCast cast, SpellPatternPreviewSlot[] slots, bool blocked, double requestedAt,
+    Actor[] witnesses, Dictionary<Actor, int> life)
+{
+    var orbs = Parts(cast, "basic.water_orb");
+    var pillars = Parts(cast, "basic.fire_pillar");
+    var facts = orbs.SelectMany(orb => orb.Facts).ToArray();
+    Check(orbs.Length == slots.Length && orbs.All(orb => orb.Facts.Count(fact => fact.Phase == "水弹离手") == 1),
+        "三枚水弹应各自离手");
+    var stops = facts.Where(fact => fact.Phase == "水弹受阻").ToArray();
+    Check(stops.Length == (blocked ? 1 : 0), "只有中间一路在挡墙场景撞墙");
+    if (blocked)
+    {
+        var stopped = orbs.Single(orb => orb.Facts.Any(fact => fact.Phase == "水弹受阻"));
+        var contact = stops[0];
+        Check(stopped.Facts.Any(fact => fact.Phase == "水弹锁点" &&
+            Vector2.Distance(fact.Point, slots[1].Point) < pointTolerance) &&
+            stopped.Facts.All(fact => fact.Phase is not ("水弹触地" or "水弹受伤")) &&
+            contact.WorldTime > stopped.Facts.Single(fact => fact.Phase == "水弹离手").WorldTime &&
+            Vector2.Distance(contact.Point, slots[1].Point) < 1f &&
+            contact.Height is > .05f and <= 1.4f, "中路水弹应在真实挡面收住，且没有触地和水伤");
+    }
+    var clear = slots.Where(slot => !blocked || slot.Index != slots[1].Index).ToArray();
+    var landings = facts.Where(fact => fact.Phase == "水弹触地").ToArray();
+    CheckPoints(landings, clear.Select(slot => slot.Point), "水弹触地");
+    CheckPoints(facts.Where(fact => fact.Phase == "水弹散尽").ToArray(), clear.Select(slot => slot.Point), "水弹散尽");
+    if (!blocked)
+        CheckPoints(facts.Where(fact => fact.Phase == "水弹落空").ToArray(), new[] { slots[0].Point }, "无敌人的水弹落空");
+    Check(clear.All(slot => slot.EffectAt.HasValue && landings.Any(land =>
+        Vector2.Distance(land.Point, slot.Point) < pointTolerance &&
+        Math.Abs(land.WorldTime - requestedAt - slot.EffectAt.Value) < .18d)), "水弹触地时点应与预览相符");
+
+    var adopted = cast.Facts.Where(fact => fact.Phase == "接续采用结果").ToArray();
+    var releases = cast.Facts.Where(fact => fact.Phase == "接续起手").ToArray();
+    var peaks = pillars.SelectMany(pillar => pillar.Facts.Where(fact => fact.Phase == "炎柱喷发")).ToArray();
+    var ends = pillars.SelectMany(pillar => pillar.Facts.Where(fact => fact.Phase == "炎柱散尽")).ToArray();
+    CheckPoints(adopted, landings.Select(land => land.Point), "采用触地结果");
+    CheckPoints(releases, landings.Select(land => land.Point), "炎柱接续起手");
+    CheckPoints(peaks, landings.Select(land => land.Point), "炎柱喷发");
+    CheckPoints(ends, landings.Select(land => land.Point), "炎柱散尽");
+    foreach (var land in landings)
+    {
+        bool Here(PixelWorldFact fact) => Vector2.Distance(fact.Point, land.Point) < pointTolerance;
+        double confirmed = adopted.Single(Here).WorldTime;
+        double released = releases.Single(Here).WorldTime;
+        Check(confirmed > land.WorldTime && released >= confirmed && peaks.Single(Here).WorldTime > released,
+            "应先真实触地，再采用结果、起手和喷发");
+    }
+    for (int i = 0; i < witnesses.Length; i++)
+    {
+        Actor actor = witnesses[i];
+        bool expected = i != (blocked ? 1 : 0);
+        bool waterHit = facts.Any(fact => fact.Phase == "水弹受伤" && fact.Target == actor.id && fact.HealthLost > 0);
+        bool fireHit = pillars.Any(pillar => pillar.Facts.Any(fact => fact.Phase == "炎柱受伤" &&
+            fact.Target == actor.id && fact.HealthLost > 0));
+        Check(waterHit == expected && fireHit == expected &&
+            (expected ? actor.getHealth() < life[actor] : actor.getHealth() == life[actor]),
+            $"第 {i + 1} 路见证人的水伤、接续火伤及真实生命应与该路触地结果相符");
+    }
+}
+
+/// <summary>雾前缘只能波及真实范围内的敌人，整阵去重只改变重叠区伤害次数。</summary>
+void CheckMist(PixelWorldCast cast, SpellPatternPreviewSlot[] slots, bool onceOnly,
+    Dictionary<Actor, int> life, Actor overlap, Actor edge, Actor outside)
+{
+    var clouds = Parts(cast, "basic.venom_mist");
+    Check(clouds.Length == slots.Length && clouds.All(cloud => cloud.Facts.Count(fact => fact.Phase == "蚀雾外扩") == 1 &&
+        cloud.Facts.Count(fact => fact.Phase == "蚀雾散尽") == 1), "三个雾团都应扩散和消退");
+    var facts = clouds.SelectMany(cloud => cloud.Facts).ToArray();
+    CheckPoints(facts.Where(fact => fact.Phase == "蚀雾外扩").ToArray(), slots.Select(slot => slot.Point), "蚀雾外扩");
+    foreach (var witness in new[] { (Actor: overlap, Count: onceOnly ? 1 : 3), (Actor: edge, Count: 1), (Actor: outside, Count: 0) })
+    {
+        var hits = facts.Where(fact => fact.Phase == "蚀雾受伤" && fact.Target == witness.Actor.id && fact.HealthLost > 0).ToArray();
+        int touches = facts.Count(fact => fact.Phase == "蚀雾触敌" && fact.Target == witness.Actor.id);
+        int lost = life[witness.Actor] - witness.Actor.getHealth();
+        Check(hits.Length == witness.Count && touches == witness.Count && (witness.Count == 0 ? lost == 0 : lost > 0),
+            $"雾区见证人 {witness.Actor.id} 预期 {witness.Count} 次，实际接触 {touches} 次、扣血 {hits.Length} 次，净失血 {lost}");
+    }
+}
+
+/// <summary>从每段幕心沿实际法线发射原版低空箭，避开施术者脚边。</summary>
+Projectile Shoot(SpellPatternPreviewSlot slot, Actor shooter)
+{
+    Vector2 tangent = new(-slot.Normal.y, slot.Normal.x);
+    Vector2 lane = slot.Point + tangent * Mathf.Min(.45f, slot.HalfLength * .5f);
+    return World.world.projectiles.spawn(shooter, null, "arrow", lane + slot.Normal * 2.6f,
+        lane - slot.Normal * 2.4f, pTargetZ: .45f, pStartPosZ: .45f);
+}
+
+/// <summary>三段屏各挡两箭或自然消融，辨认挡点并在收势后重走同样的箭路。</summary>
+async Task CheckIce(PixelWorldCast cast, SpellPatternPreviewSlot[] slots, bool melt, Actor shooter, double requestedAt,
+    Dictionary<string, object> evidence)
+{
+    var bridge = typeof(Cultiway.Core.SkillLibV3.Manager).GetField("Barriers", BindingFlags.NonPublic | BindingFlags.Static)
+        .GetValue(null);
+    var restrictGround = bridge.GetType().GetMethods(BindingFlags.NonPublic | BindingFlags.Instance)
+        .Single(method => method.Name.EndsWith(".RestrictGroundActor", StringComparison.Ordinal));
+    var fired = new int[slots.Length];
+    var crossedOnFoot = new bool[slots.Length];
+    double deadline = World.world.getCurWorldTime() + 5d;
+    Config.paused = false;
+    for (int frame = 0; frame < 2400 && active.Contains(cast) && World.world.getCurWorldTime() < deadline; frame++)
+    {
+        var screens = Parts(cast, "basic.ice_screen");
+        for (int i = 0; i < slots.Length; i++)
+        {
+            var slot = slots[i];
+            var screen = screens.SingleOrDefault(part => part.Facts.Any(fact => fact.Phase == "冰屏成形" &&
+                Vector2.Distance(fact.Point, slot.Point) < pointTolerance));
+            if (screen == null || screen.Facts.Any(fact => fact.Phase is "冰屏融散" or "冰屏耗尽")) continue;
+            if (!crossedOnFoot[i])
+            {
+                Vector2 from = slot.Point + slot.Normal, to = slot.Point - slot.Normal;
+                crossedOnFoot[i] = (Vector2)restrictGround.Invoke(bridge, new object[] { shooter, from, to }) == to;
+            }
+            if (melt || fired[i] >= 2 || fired[i] > screen.Facts.Count(fact => fact.Phase == "冰屏挡击")) continue;
+            Check(Shoot(slot, shooter) != null, "原版箭生成失败");
+            fired[i]++;
+        }
+        await Game.NextFrame();
+    }
+    Config.paused = true;
+    evidence["shotsDuring"] = fired;
+    evidence["groundPassable"] = crossedOnFoot;
+    Check(!active.Contains(cast) && CastTree(cast).All(part => part.Finished), "冰屏阵及三段冰屏应自然收势");
+    var parts = Parts(cast, "basic.ice_screen");
+    Check(parts.Length == slots.Length, "每个有效阵位应有一段真实冰屏");
+    var formed = parts.SelectMany(part => part.Facts.Where(fact => fact.Phase == "冰屏成形")).ToArray();
+    CheckPoints(formed, slots.Select(slot => slot.Point), "冰屏成形");
+    Check(slots.All(slot => slot.EffectAt.HasValue && formed.Any(fact =>
+        Vector2.Distance(fact.Point, slot.Point) < pointTolerance &&
+        Math.Abs(fact.WorldTime - requestedAt - slot.EffectAt.Value) < .18d)), "成屏时点应与预览相符");
+    CheckPoints(parts.SelectMany(part => part.Facts.Where(fact => fact.Phase == "冰屏散尽")).ToArray(),
+        slots.Select(slot => slot.Point), "冰屏散尽");
+    Check(crossedOnFoot.All(value => value), "三段冰屏在场时应允许人物通过");
+    for (int i = 0; i < slots.Length; i++)
+    {
+        var slot = slots[i];
+        var screen = parts.Single(part => part.Facts.Any(fact => fact.Phase == "冰屏成形" &&
+            Vector2.Distance(fact.Point, slot.Point) < pointTolerance));
+        var hits = screen.Facts.Where(fact => fact.Phase == "冰屏挡击").ToArray();
+        Check(fired[i] == (melt ? 0 : 2) && hits.Length == fired[i] &&
+            screen.Facts.Count(fact => fact.Phase == (melt ? "冰屏融散" : "冰屏耗尽")) == 1 &&
+            screen.Facts.All(fact => fact.Phase != (melt ? "冰屏耗尽" : "冰屏融散")),
+            $"冰屏第 {slot.Index} 段的挡击次数或退场原因不符");
+        Check(hits.All(hit =>
+        {
+            Vector2 offset = hit.Point - slot.Point;
+            Vector2 along = new(-slot.Normal.y, slot.Normal.x);
+            return Mathf.Abs(Vector2.Dot(offset, slot.Normal)) <= slot.HalfWidth + .35f &&
+                Mathf.Abs(Vector2.Dot(offset, along)) <= slot.HalfLength + .15f &&
+                hit.Height is > .25f and < 1f;
+        }), $"冰屏第 {slot.Index} 段挡点应在预览幕边内，且在原版箭的实际离地高度");
+    }
+
+    var passing = slots.Select(slot => Shoot(slot, shooter)).ToArray();
+    Check(passing.All(arrow => arrow != null), "冰屏退场后的原版箭生成失败");
+    var passed = new bool[slots.Length];
+    double passDeadline = World.world.getCurWorldTime() + 1d;
+    Config.paused = false;
+    for (int frame = 0; frame < 1200 && World.world.getCurWorldTime() < passDeadline; frame++)
+    {
+        for (int i = 0; i < slots.Length; i++)
+        {
+            Vector2 offset = passing[i].getCurrentPosition() - slots[i].Point;
+            passed[i] |= Vector2.Dot(offset, slots[i].Normal) is > -2.65f and < -.55f &&
+                Mathf.Abs(offset.x * slots[i].Normal.y - offset.y * slots[i].Normal.x) < 1f;
+        }
+        if (passed.All(value => value)) break;
+        await Game.NextFrame();
+    }
+    Config.paused = true;
+    evidence["shotsPassedAfter"] = passed;
+    Check(passed.All(value => value), "冰屏退场后，三条原版箭路应全部恢复");
+}
+
+try
+{
+    foreach (var test in cases)
+    {
+        var evidence = new Dictionary<string, object>();
+        PixelWorldCast cast = null;
+        string error = null;
+        try
+        {
+            Check(recipes.TryGetValue(test.Recipe, out var recipe), "缺少正式配方 " + test.Recipe);
+            string spell = test.Recipe == water ? "basic.water_orb" : test.Recipe == ice ? "basic.ice_screen" : "basic.venom_mist";
+            Check(recipe.Spell == spell && recipe.Count == 3 && recipe.Layout == SpellPatternLayout.Across && !recipe.Hidden,
+                "应有三个横排阵位，且配方可以从技能栏选择");
+            SpellTrigger waterFollowup = null;
+            if (test.Recipe == water)
+            {
+                waterFollowup = recipe.Triggers?.SingleOrDefault(rule => rule.Result == SpellResultKind.GroundContact &&
+                    rule.Group == SpellTriggerGroup.Slot && rule.Limit == 3);
+                Check(waterFollowup?.Recipe == "growth_part_pillar" &&
+                    recipes.TryGetValue(waterFollowup.Recipe, out var pillarRecipe) &&
+                    pillarRecipe.Spell == "basic.fire_pillar" && pillarRecipe.Hidden &&
+                    pillarRecipe.VisualScale == 1f && pillarRecipe.VisualGrowth == 0f,
+                    "三处实际触地须分别接续隐藏的炎柱配方");
+            }
+            else if (test.Recipe == ice)
+                Check(Math.Abs(recipe.Spacing - 2.8f) < .01f, "三段冰屏的间距应为 2.8 格");
+            else
+                Check(Math.Abs(recipe.Spacing - 2.5f) < .01f &&
+                    recipe.Overlap == (test.Recipe == once ? SpellPatternOverlap.Once : SpellPatternOverlap.Independent),
+                    "两种蚀雾应同为 2.5 格间距，分别使用独立结算与整阵去重");
+
+            await Prepare();
+            Actor source = Spawn(start);
+            var owner = source.GetExtend();
+            if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+            owner.GetCultisys<Xian>().level = 4;
+            owner.MarkCultiwayStatsDirty();
+            source.setStatsDirty();
+            source.updateStats();
+            owner.SetPowerLevel(4f);
+            owner.GetCultisys<Xian>().wakan = 10000f;
+            var bar = new List<ActiveAbilityHandle>();
+            ActiveAbilityService.Collect(owner, bar);
+            if (waterFollowup != null)
+                Check(!bar.Any(entry => entry.ProviderId == SpellPatternAbilities.Provider &&
+                    entry.EntryId == waterFollowup.Recipe), "接续专用炎柱不应单列在技能栏");
+            var handle = bar.Single(entry => entry.ProviderId == SpellPatternAbilities.Provider && entry.EntryId == test.Recipe);
+            Vector2 point = start + Vector2.right * (test.Recipe == ice ? 2.5f : 5f);
+            var aim = new ActiveAbilityTarget(null, point);
+            float before = owner.GetCultisys<Xian>().wakan;
+            var preview = SpellPatternAbilities.Preview(owner, recipe, aim);
+            evidence["preview"] = ReadPreview(preview);
+            Check(preview.Error == null && preview.Slots.Length == 3 && preview.Cost > 0f,
+                preview.Error ?? "干地预览应有三个阵位和支付额度");
+            var slots = preview.Slots.OrderBy(slot => slot.Point.y).ToArray();
+            Check(owner.GetCultisys<Xian>().wakan == before &&
+                Mathf.Abs(slots[1].Point.y - slots[0].Point.y - recipe.Spacing) < pointTolerance &&
+                Mathf.Abs(slots[2].Point.y - slots[1].Point.y - recipe.Spacing) < pointTolerance &&
+                slots.All(slot => Mathf.Abs(slot.Point.x - point.x) < pointTolerance),
+                "预览应显示真正的横排位置，且不扣灵力");
+
+            Actor overlap = null, edge = null, outside = null, shooter = null;
+            var witnesses = new List<Actor>();
+            if (test.Recipe == water)
+            {
+                if (test.Control)
+                {
+                    WorldTile wall = Tile(slots[1].Point);
+                    wall.setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron);
+                    Check(wall.top_type.wall, "中路落点应有实际可挡水弹的原版墙");
+                    var wallPreview = SpellPatternAbilities.Preview(owner, recipe, aim);
+                    evidence["wallPreview"] = ReadPreview(wallPreview);
+                    Check(wallPreview.Error == null && wallPreview.Slots.Length == 3 &&
+                        wallPreview.Slots.All(slot => slots.Any(drySlot =>
+                            Vector2.Distance(slot.Point, drySlot.Point) < pointTolerance)),
+                        "可瞄准墙边，实际飞行再由碰撞决定是否触地");
+                }
+                for (int i = 0; i < slots.Length; i++)
+                {
+                    float offset = !test.Control && i == 0 ? 2.45f : .70f;
+                    witnesses.Add(Spawn(slots[i].Point + Vector2.right * offset, source));
+                }
+            }
+            else if (test.Recipe == ice)
+            {
+                Check(slots.All(slot => slot.HalfLength > 0f && slot.HalfWidth > 0f &&
+                    Vector2.Dot(slot.Normal, Vector2.right) > .995f), "冰屏预览应给出三段实体边界和共同朝向");
+                shooter = Spawn(point + Vector2.right * 5f, source);
+                witnesses.Add(source);
+                if (test.Control)
+                {
+                    Tile(slots[1].Point).setTileTypes(TileLibrary.deep_ocean, null);
+                    var partial = SpellPatternAbilities.Preview(owner, recipe, aim);
+                    evidence["partialPreview"] = ReadPreview(partial);
+                    Check(partial.Error == null && partial.Slots.Length == 2 && partial.Cost < preview.Cost &&
+                        partial.Slots.All(slot => slot.Index != slots[1].Index), "单处湿地应只使中间一段空缺");
+                    foreach (var slot in slots) Tile(slot.Point).setTileTypes(TileLibrary.deep_ocean, null);
+                    var denied = SpellPatternAbilities.Preview(owner, recipe, aim);
+                    evidence["wetPreview"] = ReadPreview(denied);
+                    Check(denied.Error != null && denied.Slots.Length == 0 &&
+                        !ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script) &&
+                        owner.GetCultisys<Xian>().wakan == before &&
+                        !active.Any(entry => entry.Definition == "affix." + test.Recipe),
+                        "三处湿地都应拒绝成屏，不支付也不留下施放");
+                    foreach (var slot in slots) Tile(slot.Point).setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+                }
+            }
+            else
+            {
+                Vector2 sharedPoint = point + new Vector2(.75f, .12f);
+                Vector2 edgePoint = slots[2].Point + Vector2.up * (slots[2].Radius * .65f);
+                Vector2 safePoint = point + Vector2.right * (slots.Max(slot => slot.Radius) + 1f);
+                Check(slots.All(slot => Vector2.Distance(slot.Point, sharedPoint) < slot.Radius - .08f) &&
+                    slots.Count(slot => Vector2.Distance(slot.Point, edgePoint) < slot.Radius - .08f) == 1 &&
+                    slots.All(slot => Vector2.Distance(slot.Point, safePoint) > slot.Radius + .08f),
+                    "蚀雾见证站位应分别落在三重区、单雾区和雾外");
+                overlap = Spawn(sharedPoint, source);
+                edge = Spawn(edgePoint, source);
+                outside = Spawn(safePoint, source);
+                witnesses.AddRange(new[] { overlap, edge, outside });
+                evidence["mistWitnesses"] = new { overlap = overlap.id, edge = edge.id, outside = outside.id };
+            }
+            await IndexActors();
+
+            var life = witnesses.ToDictionary(actor => actor, actor => actor.getHealth());
+            evidence["lifeBefore"] = witnesses.Select(actor => new { target = actor.id, health = life[actor] }).ToArray();
+            before = owner.GetCultisys<Xian>().wakan;
+            var outsideMap = new ActiveAbilityTarget(null, new Vector2(-2f, -2f));
+            Check(!ActiveAbilityService.TryUse(owner, handle, outsideMap, ActiveAbilityUseOrigin.Script) &&
+                owner.GetCultisys<Xian>().wakan == before, "越界点选应拒绝且不收费");
+            double requestedAt = World.world.getCurWorldTime();
+            Check(ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script), "正式技能栏施放未获受理");
+            cast = active.Single(entry => entry.Definition == "affix." + test.Recipe);
+            float after = owner.GetCultisys<Xian>().wakan;
+            evidence["paid"] = before - after;
+            evidence["requestedAt"] = requestedAt;
+            Check(Math.Abs(before - after - preview.Cost) < .08f, "实际一次支付应与预览一致");
+            Check(!ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script) &&
+                owner.GetCultisys<Xian>().wakan == after, "在场时应拒绝同一人重复起术，不追加支付");
+
+            if (test.Recipe == ice)
+            {
+                await CheckIce(cast, slots, test.Control, shooter, requestedAt, evidence);
+                Check(source.getHealth() == life[source], "冰屏试验的施术者应保持原有生命");
+            }
+            else
+            {
+                await Finish(cast, 6d, test.Recipe == water && test.Control);
+                if (test.Recipe == water) CheckWater(cast, slots, test.Control, requestedAt, witnesses.ToArray(), life);
+                else CheckMist(cast, slots, test.Recipe == once, life, overlap, edge, outside);
+            }
+            evidence["life"] = life.Select(entry => new { target = entry.Key.id, before = entry.Value,
+                after = entry.Key.getHealth() }).ToArray();
+            Check(owner.GetCultisys<Xian>().wakan >= after - .08f, "后续作用不应再次扣除灵力");
+            Check(ActiveAbilityService.ResolveControlState(owner, handle).CanUse &&
+                ActiveAbilityService.CanUse(owner, handle, aim), "结束后原施术者应可再次起术");
+        }
+        catch (Exception fault)
+        {
+            error = fault.Message;
+        }
+        finally
+        {
+            Config.paused = true;
+            if (cast != null)
+            {
+                evidence["facts"] = CastTree(cast).SelectMany(part => part.Facts.Select(fact => new
+                {
+                    cast = part.Id, spell = part.Definition, fact.Phase, fact.Time, fact.WorldTime, fact.Target,
+                    X = fact.Point.x, Y = fact.Point.y, fact.Height, fact.HealthLost, fact.ShieldAbsorbed
+                })).OrderBy(fact => fact.WorldTime).ToArray();
+                if (active.Contains(cast)) cast.Cancel();
+            }
+            results.Add((test.Id, error == null, error, evidence));
+            if (output != null)
+                File.WriteAllText(output, JsonConvert.SerializeObject(results.Select(row => new
+                {
+                    id = row.Id, passed = row.Passed, error = row.Error, evidence = row.Evidence
+                }), Formatting.Indented));
+        }
+    }
+}
+finally
+{
+    Config.paused = true;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
+}
+
+return new
+{
+    passed = results.All(row => row.Passed), output,
+    checks = results.Select(row => new { id = row.Id, passed = row.Passed, error = row.Error,
+        evidence = output == null ? row.Evidence : null }).ToArray()
+};

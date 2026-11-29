@@ -59,7 +59,8 @@ def collect(capture, output, *, cases=None):
             continue
         case = output / key
         case.mkdir(parents=True, exist_ok=True)
-        export = Path(report["export"]) if "export" in report else None
+        export_name = report.get("export")
+        export = Path(export_name) if export_name else None
         published = False
         if export is not None and (export / "record.json").is_file():
             shutil.copyfile(export / "record.json", case / "record.json")

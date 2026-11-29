@@ -1,0 +1,174 @@
+{
+  "spell": "basic.reed_spark",
+  "name": "芦火",
+  "summary": "低飞火籽碰到选中的活植被才会点燃，可分点两株、拔柱、铺浅渠，也能让两处真火各抽出一片巨穗。",
+  "support": [
+    {
+      "id": "series_reed_spark_pillar",
+      "name": "芦火接续 · 照隘炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_reed_spark_water_lane",
+      "name": "芦火接续 · 林前浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_reed_spark",
+      "description": "先后点燃两株并排植被，适合在两个分开的落点各留一簇火，且每颗火籽单独受墙阻挡。镜头可看清两次出籽和各自起火的枝叶。",
+      "film": {
+        "scene": "reed-spark",
+        "aim": [4, 0.95],
+        "parts": 2,
+        "stage": "芦火植被点着",
+        "stageCount": 2,
+        "camera": [2.5, 1],
+        "setup": "用原版东边的树和它北边两格的浆果丛，保持两条飞线开阔。另拍途中插墙的对照，只拦一条飞线，确认另一株仍可点燃。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_reed_spark_light_the_pass",
+        "name": "芦火 · 照隘",
+        "spell": "basic.reed_spark",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_reed_spark_pillar",
+            "minimum": 1,
+            "advance": 1.5,
+            "delay": 0.25
+          }
+        ]
+      },
+      "description": "把树当作点火位置，在火籽来路的延长线上截住经过的敌人。树须确实被点燃且柱脚可用，镜头从贴地火籽跟到树后的竖焰。",
+      "film": {
+        "scene": "reed-spark",
+        "aim": [4, 0],
+        "parts": 1,
+        "stage": "芦火植被点着",
+        "camera": [3.5, 1],
+        "zoom": 9,
+        "terrain": [{ "at": [5, -2], "size": [4, 5], "ground": "dry" }],
+        "setup": "瞄准原版东边的树。确认先有树上燃烧，再在树后约一格半出现柱脚和竖焰。用新墙拦住火籽作失败对照，确认树和树后的敌人都未受到本次后续影响。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_reed_spark_mark_the_channel",
+        "name": "芦火 · 标渠",
+        "spell": "basic.reed_spark",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_reed_spark_water_lane",
+            "minimum": 1,
+            "advance": 3,
+            "delay": 0.15
+          }
+        ]
+      },
+      "description": "用林沿的点火标记来路，在树前方三格开浅渠，为开阔地留下水带。渠从合规的裸地向连通地块铺开，镜头同时保留树上的火与地上的水。",
+      "film": {
+        "scene": "reed-spark",
+        "aim": [4, 0],
+        "parts": 1,
+        "stage": "芦火植被点着",
+        "wide": true,
+        "terrain": [{ "at": [5, -3], "size": [11, 7], "ground": "dry" }],
+        "setup": "沿用东边的树，在它以东清出干地。确认先点燃树，再看水渠聚势与水渠铺开，核对树占的格子没有被铺水。失败对照把树前方三格的渠心换成铁墙，仍可点着树，但渠心不合规，应无水渠。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_reed_spark_burning_reedbed",
+        "name": "芦火 · 双汊燎原",
+        "spell": "basic.reed_spark",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 6,
+        "order": "Forward",
+        "interval": 0.48,
+        "prelude": true,
+        "visualScale": 4.4,
+        "visualGrowth": 0.63,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_reed_spark_pillar",
+            "group": "Cell",
+            "limit": 2,
+            "minimum": 1,
+            "advance": 4,
+            "delay": 2.4
+          }
+        ]
+      },
+      "description": "分两拍向六格宽的两处植被送出低飞火翼。两处确认点火的位置各长出四散的火根和错高的火穗，主形收尽后再向外拔柱。某一株已着火或途中被拦时，该路不会长出巨穗。",
+      "film": {
+        "scene": "reed-spark",
+        "aim": [3, 0],
+        "parts": 2,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "stage": "芦火植被点着",
+        "stageCount": 2,
+        "events": { "芦火出籽": 2, "芦火植被点着": 2, "芦火巨穗起枝": 2, "芦火巨穗收束": 2, "接续起手": 2, "炎柱喷发": 2 },
+        "terrain": [{ "at": [1, -7], "size": [12, 15], "ground": "dry" }],
+        "buildings": [
+          { "at": [3, -3], "asset": "tree_green_1", "replace": true },
+          { "at": [3, 3], "asset": "fruit_bush", "replace": true }
+        ],
+        "until": 4.5,
+        "setup": "在施术者东三格、南北各三格布置树和浆果丛，保留两条斜飞路线。固定远景核对两张低翼、两处点火、向地面四散的火根、逐批抽生并向外散开的火穗。两路芒尖回落后，再看远处两根炎柱。原大小对照保留同一阵位、时序与接续。失败对照预先点燃或挡住其中一株，只留另一路的巨穗和炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_reed_spark_wood_and_brush",
+        "name": "芦火 · 拣枝",
+        "spell": "basic.reed_spark",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 1,
+        "order": "Forward",
+        "interval": 0.42,
+        "prelude": true
+      },
+      "description": "对准树和浆果丛之间的铁墙，三处横列跳过中央墙格，分别点选两侧植被。若较晚出手的一株在火籽飞行途中已被点燃，后发火籽仍到原格并空收。",
+      "film": {
+        "scene": "reed-spark",
+        "aim": [4, 1],
+        "parts": 2,
+        "stage": "芦火植被点着",
+        "terrain": [{ "at": [4, 1], "ground": "wall" }],
+        "buildings": [
+          { "at": [4, 0], "asset": "tree_green_1", "replace": true },
+          { "at": [4, 2], "asset": "fruit_bush", "replace": true }
+        ],
+        "events": {
+          "法阵分位起手": 2,
+          "芦火出籽": 2,
+          "芦火触地": 2,
+          "芦火挡住空收": 0,
+          "芦火植被点着": 1,
+          "芦火触地空收": 1,
+          "法阵收势": 1
+        },
+        "actions": [
+          { "after": "芦火出籽", "occurrence": 2, "ignite": { "at": [4, 2], "building": true } }
+        ],
+        "camera": [2.5, 1],
+        "setup": "东边放树，北两格放浆果丛，中间格设铁墙，树和浆果丛的飞行路径从墙两侧经过。核对预览只受理首尾两格并仅收两份灵力。第二颗火籽离手后由场景先点燃浆果丛，第一颗确实点燃树，第二颗触到已着火的原目标后空收。全拒绝对照将铁墙扩到三个阵位，正式入口应拒绝且不扣灵力。"
+      }
+    }
+  ]
+}

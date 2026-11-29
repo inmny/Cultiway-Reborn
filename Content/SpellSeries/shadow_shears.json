@@ -1,0 +1,123 @@
+{
+  "spell": "basic.shadow_shears",
+  "name": "影剪",
+  "summary": "保留两片影钩贴地剪除原有疾行，可以同时拦两路、收窄过隘口、剪中后在追兵后方立炎，或让三对巨影从中央向两翼依次合口。",
+  "support": [
+    {
+      "id": "series_shadow_shears_rear_pillar",
+      "name": "影剪接续 · 后路炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_shadow_shears_rampart_embers",
+      "name": "影剪接续 · 三门余炎",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "scale": 0.5,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_shadow_shears",
+      "description": "两对影钩分别合向路口两翼的疾行敌人，能同拍拦下分开的追兵，没有疾行的一翼留空。",
+      "film": {
+        "scene": "shadow-shears",
+        "aim": [2.85, 0.0],
+        "parts": 2,
+        "stage": "影剪剪除疾行",
+        "setup": "开阔干地上在相对脚点 (2.85, -0.675) 与 (2.85, 0.675) 放两名接地静止敌人，均加五秒疾行，瞄两人中间。固定机位看两对影钩同拍送出并在各自脚边打出断痕。反例取消一人的疾行，检查此人前方无影钩，另一人照常被剪。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_shadow_shears_narrow_cut",
+        "name": "影剪 · 夹道快剪",
+        "spell": "basic.shadow_shears",
+        "scale": 0.5,
+        "targetRadius": 0.55
+      },
+      "description": "两片压窄，能沿仅一格宽的直道更快扣合，代价是脚点容差更小，目标横移就更容易避开剪口。",
+      "film": {
+        "scene": "shadow-shears",
+        "aim": [2.85, 0.0],
+        "parts": 1,
+        "stage": "影剪剪除疾行",
+        "setup": "沿干地格中心线放施术者和距其约 2.85 格的疾行敌人，通道横向只留一格，靠中间段在两侧各摆铁墙。固定俯视机位对照普通影剪的刃尖被侧墙截住、窄剪从格线内通过。失败对照在放出后、合口前把目标横移约 0.3 格并停下，仍留在通道内，核对影剪空收且疾行保留。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_shadow_shears_cutoff_fire",
+        "name": "影剪 · 剪疾封后",
+        "spell": "basic.shadow_shears",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_shadow_shears_rear_pillar",
+            "minimum": 1,
+            "advance": 2.5,
+            "delay": 0.16,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "贴地合口确实剪掉疾行后，沿送影方向在触点后方约两格半的干地立一根炎柱，适合挡第二排，后续需要开阔落点和额外灵力。",
+      "film": {
+        "scene": "shadow-shears",
+        "aim": [2.85, 0.0],
+        "parts": 1,
+        "stage": "影剪剪除疾行",
+        "wide": true,
+        "setup": "沿用干地疾行敌人，在其后约两格半安排第二名耐打敌人并留足后续灵力。远景收进首名敌人脚下断痕、后方柱脚和炎柱全高。失败对照改用 shadow-shears-expired 的短疾行，检查只有空收且后方无炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_shadow_shears_rampart",
+        "name": "影剪 · 三门垂铰",
+        "spell": "basic.shadow_shears",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.65,
+        "targetRadius": 0.48,
+        "selection": "Distinct",
+        "order": "Outward",
+        "interval": 0.34,
+        "phase": "Release",
+        "visualScale": 4.4,
+        "visualGrowth": 0.23,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_shadow_shears_rampart_embers",
+            "group": "Slot",
+            "limit": 3,
+            "minimum": 1,
+            "advance": 3.2,
+            "delay": 0.62,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "三对折刃先剪正面、再齐剪两翼。每一对都只剪各自敌人原有的疾行，实际剪除后才在这一条追兵来路上立炎。横铺的刃根、翻起的三段折棱和屈落的暗面在远景里交代分路，缺少疾行目标的那一翼会留空。",
+      "film": {
+        "scene": "shadow-shears",
+        "aim": [
+          2.7,
+          0
+        ],
+        "parts": 3,
+        "stage": "影剪剪除疾行",
+        "stageCount": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "施术者朝右，开阔地上在 (2.7,0)、(2.7,-1.65) 和 (2.7,1.65) 放三名接地疾行敌人，另在一侧摆无疾行的近邻；给足三份后续灵力。同机位用相同人位、拍次和后续，对照原大小折膜和巨相。远景从脚下聚影拍起，跟到中央扣合、两翼展开、实际断痕、后方炎柱与最后的收尽。反例让其中一翼保留无疾行近邻，移开该翼带疾行的目标，该翼留空并且不起炎。"
+      }
+    }
+  ]
+}

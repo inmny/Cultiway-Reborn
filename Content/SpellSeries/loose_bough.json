@@ -1,0 +1,191 @@
+{
+  "spell": "basic.loose_bough",
+  "name": "解缚",
+  "summary": "薄叶飞至友人脚边切开一份实际束缚，可并肩救援、错时复剪、接上疾行、用巨叶扇分批救人，或在确认解缚后回铺浅渠熄灭退路余火。",
+  "support": [
+    {
+      "id": "series_loose_bough_return_water",
+      "name": "解缚接续 · 回撤浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_loose_bough",
+      "description": "并肩受困的两人同时脱困，两片薄叶左右分开，各自翻卷在实际触脚的位置；缺少合适友人的一侧会空着。",
+      "film": {
+        "scene": "loose-bough",
+        "aim": [2.7, 0.0],
+        "parts": 2,
+        "stage": "解缚解除",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [2.7, -0.75], "relation": "ally" },
+          { "reuse": "witness", "at": [2.7, 0.75], "relation": "ally", "modStatus": ["Bound"], "statusFor": 5, "statusPower": 4 }
+        ],
+        "setup": "原场目标与新增布置的见证友人都带五秒束缚。固定机位看两片薄叶分到左右脚边，各解除一次，共耗六点灵力。失败对照让右侧友人开场便没有束缚，只开一位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_loose_bough_second_cut",
+        "name": "解缚 · 守脚复剪",
+        "spell": "basic.loose_bough",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 0.5,
+        "targetRadius": 0.58,
+        "selection": "Focus",
+        "order": "Forward",
+        "interval": 1.1,
+        "phase": "Release",
+        "prelude": true
+      },
+      "description": "两拍锁同一个受缚友人，先解现有束缚，再防预见的第二次束缚；同一脚点先后翻叶两次，复缚太晚时第二位空过。",
+      "film": {
+        "scene": "loose-bough",
+        "aim": [2.72, 0.0],
+        "parts": 2,
+        "stage": "解缚解除",
+        "stageCount": 2,
+        "actions": [
+          { "actor": "target", "after": "解缚解除", "time": 0.2, "modStatus": ["Bound"], "statusFor": 5, "statusPower": 4 }
+        ],
+        "setup": "原场保留单一目标。第一片薄叶确认解除后，约零点二世界秒给同一名友人再次施加五秒模组束缚，确保第二阵位起手前仍有效。定镜看同一脚点先后翻叶，核对两次解除。失败对照省去复缚，后一位空过且不退还已预付费用。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_loose_bough_retreat_breeze",
+        "name": "解缚 · 借风脱身",
+        "spell": "basic.loose_bough",
+        "targetRadius": 0.6,
+        "primary": [1],
+        "primaryPower": 2,
+        "phase": "Release"
+      },
+      "description": "把六点灵力集中到一名受缚友人，真实解缚后给他一点四秒疾行；两道薄叶余风从脚边推出，便于辨认撤退机会。束缚先到期时只空收，已有疾行会保留原状态。",
+      "film": {
+        "scene": "loose-bough",
+        "aim": [2.72, 0.0],
+        "parts": 1,
+        "stage": "解缚借风",
+        "until": 2.2,
+        "setup": "沿用原场干地与五秒束缚，确保目标原先无疾行。近镜看脚边解开后的两道余风，另核对疾行生效后到期与破甲仍在。失败对照用 loose-bough-expire，在薄叶抵达之前自然结束束缚，见空收且没有疾行。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_loose_bough_sunder_canopy",
+        "name": "解缚 · 五叶开扇",
+        "spell": "basic.loose_bough",
+        "count": 5,
+        "layout": "Arc",
+        "spacing": 1.28,
+        "width": 0.65,
+        "targetRadius": 0.52,
+        "selection": "Distinct",
+        "order": "Outward",
+        "interval": 0.19,
+        "phase": "Release",
+        "prelude": true,
+        "visualScale": 5.5,
+        "visualGrowth": 0.18,
+        "primary": [3],
+        "primaryPower": 2,
+        "primaryVisualScale": 1.2
+      },
+      "description": "中位先立叶冠，随后两侧分两拍飞出，五片卷叶分别贴向五名受困者的脚点。中位真实解缚后接上疾行，远枝只解缚；有人离开合法干地时，对应阵位失效或空收。",
+      "film": {
+        "scene": "loose-bough",
+        "aim": [2.35, 0.0],
+        "parts": 5,
+        "stage": "解缚解除",
+        "stageCount": 5,
+        "events": { "解缚解除": 5, "解缚借风": 1 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "until": 2.3,
+        "terrain": [
+          { "at": [-2.0, -4.0], "size": [9, 9], "ground": "dry" }
+        ],
+        "actors": [
+          { "at": [2.35, -2.56], "relation": "ally", "modStatus": ["Bound"], "statusFor": 7, "statusPower": 4 },
+          { "reuse": "witness", "at": [2.84, -1.28], "relation": "ally", "modStatus": ["Bound"], "statusFor": 7, "statusPower": 4 },
+          { "reuse": "target", "at": [3.0, 0.0], "relation": "ally", "modStatus": ["Bound"], "statusFor": 7, "statusPower": 4 },
+          { "at": [2.84, 1.28], "relation": "ally", "modStatus": ["Bound"], "statusFor": 7, "statusPower": 4 },
+          { "at": [2.35, 2.56], "relation": "ally", "modStatus": ["Bound"], "statusFor": 7, "statusPower": 4 }
+        ],
+        "setup": "在固定远景从施术者脚边看中叶先卷立，暗影贴地拉出飞行走向，两翼分两拍向外展开。五人脚边按实际解除点裂叶，只有中位接上一次疾行。对照用同阵位同机位的普通薄叶。失败例将一侧外缘友人移出原术距离，余下阵位各自结算。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_loose_bough_retreat_channel",
+        "name": "解缚 · 回渠护撤",
+        "spell": "basic.loose_bough",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 1.8,
+        "order": "Forward",
+        "interval": 0.34,
+        "phase": "Release",
+        "targetRadius": 0.7,
+        "selection": "Distinct",
+        "primary": [1],
+        "primaryPower": 2,
+        "triggers": [
+          {
+            "result": "StatusCleared",
+            "recipe": "series_loose_bough_return_water",
+            "origin": "Reverse",
+            "group": "Target",
+            "limit": 2,
+            "minimum": 1,
+            "advance": 7,
+            "delay": 0.18,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "两片薄叶先后飞向两名仍受缚的友人。每实际解除一份束缚，就以该人的触脚点为起点，沿叶片来路回铺浅渠熄灭退路余火。主位保留解缚后的疾行。飞叶落空的那一路没有接续。",
+      "film": {
+        "scene": "loose-bough",
+        "aim": [2.72, 0.9],
+        "camera": [-2.5, 0.2],
+        "zoom": 11,
+        "parts": 2,
+        "stage": "水熄余火",
+        "events": {
+          "法阵分位起手": 2,
+          "解缚送叶": 2,
+          "解缚触脚": 1,
+          "解缚解除": 1,
+          "解缚空收": 1,
+          "解缚借风": 1,
+          "接续采用结果": 1,
+          "接续起手": 1,
+          "水渠铺开": 1,
+          "水渠落空": 0,
+          "水熄余火": 1,
+          "接续收势": 1
+        },
+        "terrain": [
+          { "at": [-13, -8], "size": [24, 15], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.72, 0], "relation": "ally", "modStatus": ["Bound"], "statusFor": 7, "statusPower": 4 },
+          { "reuse": "witness", "at": [2.72, 1.8], "relation": "ally", "modStatus": ["Bound"], "statusFor": 7, "statusPower": 4 }
+        ],
+        "actions": [
+          { "after": "解缚解除", "ignite": { "at": [-4.28, 0], "spell": true } },
+          { "after": "解缚送叶", "occurrence": 2, "actor": "witness", "at": [6.2, 2.5] }
+        ],
+        "setup": "开场两位都合法受理，共预付九点基础灵力。主位留在原处直到脚边确实解除，再在身后回撤方向布置一处余火，核对主位得到疾行、渠水一次铺开并熄火。第二片叶离手后把见证友人移出四格范围，核对其仍受缚、该片空收、全场仅一次接续起手和一次后招费用。"
+      }
+    }
+  ]
+}

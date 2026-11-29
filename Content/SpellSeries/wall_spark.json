@@ -1,0 +1,172 @@
+{
+  "spell": "basic.wall_spark",
+  "name": "击铜",
+  "summary": "保留雷头碰铁墙后向来路短闪，可借两面墙分击、伤敌后烧截追兵，或从墙脚引渠熄火。 巨相让五面铁墙逐拍吐出抬高的回闪折片，中墙伤敌后能再从来路拔柱。",
+  "support": [
+    {
+      "id": "series_wall_spark_retreat_pillar",
+      "name": "击铜接续 · 回路炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_wall_spark_door_pillar",
+      "name": "击铜接续 · 雷门余火",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "scale": 0.5,
+      "hidden": true
+    },
+    {
+      "id": "series_wall_spark_wall_channel",
+      "name": "击铜接续 · 铜脚浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_wall_spark",
+      "description": "用两面独立的铁墙分击墙前的两名敌人，每路仍要先碰到自己的铁墙，每面墙前各能看见一道回闪。",
+      "film": {
+        "scene": "wall-spark",
+        "aim": [
+          4.0,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "击铜墙面出力",
+        "setup": "施术者站在草地格心朝右，右方四格且上下各一格各放一格铁墙，中间留空；在每面墙西侧约半格放一名接地敌人，停住自主走动。拍两处墙面先后回闪，核对两人分别受击。对照拆去上墙，只有下墙出力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wall_spark_cut_pursuit",
+        "name": "击铜 · 回路截兵",
+        "spell": "basic.wall_spark",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_wall_spark_retreat_pillar",
+            "minimum": 1,
+            "advance": 2.0,
+            "delay": 0.2,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先借墙面短闪打伤贴墙的敌人，再沿回闪方向在伤点后方两格拔柱，能截住靠近施术者的追兵，靠墙的回闪与后方柱脚先后亮起。",
+      "film": {
+        "scene": "wall-spark",
+        "aim": [
+          4.0,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "击铜雷伤",
+        "setup": "从施术者脚点正右约四格放铁墙，近敌放在墙西面约半格，追兵再向西两格。拍近敌实际掉血、追兵脚下出现柱脚预警和炎柱。对照让近敌的护盾吸收全部短闪伤害，核对只有盾面反馈，无接续锁点。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wall_spark_quench_corridor",
+        "name": "击铜 · 铜脚退火",
+        "spell": "basic.wall_spark",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_wall_spark_wall_channel",
+            "advance": 1.0,
+            "delay": 0.2,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "只要雷头碰到点选铁墙，便可沿墙面外侧向来路铺浅渠，适合无敌人可借时清退路上的余火，先见墙面短闪，再见水渠沿可通行的地面铺开。",
+      "film": {
+        "scene": "wall-spark",
+        "aim": [
+          4.0,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "击铜触铁墙",
+        "wide": true,
+        "setup": "施术者从草地格心向东瞄准四格外的铁墙，清空墙前回闪区的敌人，在墙西两到三格的来路预留一处有效的法术余火。远景同时保留墙、浅渠和熄火点，核对墙面出力后出现水渠铺开与水熄余火。失败对照沿用 wall-spark-blocked 的出手后加墙，确认没有接续或熄火。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wall_spark_five_wall_thunder",
+        "name": "击铜 · 五垣折雷",
+        "spell": "basic.wall_spark",
+        "count": 5,
+        "layout": "Arc",
+        "spacing": 1.45,
+        "width": 0.22,
+        "order": "Inward",
+        "interval": 0.16,
+        "prelude": true,
+        "primary": [
+          3
+        ],
+        "visualScale": 6.3,
+        "primaryVisualScale": 1.18,
+        "visualGrowth": 0.37,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_wall_spark_door_pillar",
+            "minimum": 1,
+            "advance": 1.4,
+            "delay": 1.24,
+            "primaryOnly": true,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "五枚雷芯由外向内错拍碰上指定墙面，各自沿可达短闪立起高低折片。中墙锁最近的接地敌人，只有该阵位真正扣血才沿来路拔柱。",
+      "film": {
+        "scene": "wall-spark",
+        "aim": [
+          3.0,
+          0.0
+        ],
+        "parts": 5,
+        "stage": "击铜雷伤",
+        "stageCount": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "固定远景收进施术者、五处墙脚和高处折片。观察雷芯由外向内错拍飞至铁墙，外翼先立、内翼与中段接成第二拍，实触点向回闪方向推开先后相叠的两扇电门，电门之间沿来路抬起铁蓝折脊，近墙主枝和两侧短枝同时回闪，折片由近墙到枝尾逐段落下。核对五次实际短闪雷伤，并看中墙伤点后方的短炎柱击中追兵。对照给中墙敌人加上能完全吸收伤害的护盾，仍应看到五处墙闪，只失去炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wall_spark_screened_choices",
+        "name": "击铜 · 三面验敌",
+        "spell": "basic.wall_spark",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 1,
+        "order": "Forward",
+        "interval": 0.18
+      },
+      "description": "依次借三面铁墙回闪，先打侧路一名敌人，再略过中路更近的友军打中后面的敌人。末路敌人躲在墙背，墙面仍会亮起并自然收势。",
+      "film": {
+        "scene": "wall-spark",
+        "aim": [
+          3.0,
+          0.0
+        ],
+        "parts": 3,
+        "stage": "击铜雷伤",
+        "stageCount": 2,
+        "setup": "在施术者东面三格设置三块上下相邻的铁墙。下路敌人站在墙前；中路放一名近墙友军和稍远的接地敌人，两人都在回闪扇内；上路敌人藏在墙后。观察下路和中路各打伤一人，上路有墙闪而无触敌。对照把上路敌人移到对应墙前同一距离，第三路也应扣血。"
+      }
+    }
+  ]
+}

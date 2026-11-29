@@ -1,0 +1,138 @@
+{
+  "spell": "basic.fray_ward",
+  "name": "乱线",
+  "summary": "短线触身才拆去锁定的护身，可分拆两翼、等同一人补甲再拆、收丝结甲，或列起三幅逐拍裂开的巨丝。",
+  "support": [
+    {
+      "id": "series_fray_ward_opening_pillar",
+      "name": "乱线 · 破甲炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_fray_ward",
+      "description": "向并排的两名带甲敌人各送一条线，让两翼都露出破绽。看两道线在不同的人身侧各裂成两截，空着的一翼不会出手。",
+      "film": {
+        "scene": "fray-ward",
+        "aim": [2.85, 0],
+        "parts": 2,
+        "stage": "乱线解除护身",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "relation": "enemy", "at": [2.85, -0.7] },
+          { "reuse": "witness", "relation": "enemy", "at": [2.85, 0.7] }
+        ],
+        "setup": "以施术者脚点为原点，点正东 2.85 格的空地。在该点南北各 0.7 格放一名敌人，各带 5 秒、18 点护甲的护身。近景同时纳入两个触身点。对照去掉北侧护身，应只展开南侧一位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fray_ward_watch",
+        "name": "乱线 · 候甲再拆",
+        "spell": "basic.fray_ward",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 0.6,
+        "targetRadius": 0.5,
+        "selection": "Focus",
+        "order": "Forward",
+        "interval": 1.2,
+        "phase": "Release"
+      },
+      "description": "两阵位盯住同一个披甲敌人，后拍等对方补甲再拆。看同一目标先后两次断丝，对方可以把补甲拖到第二拍以后。",
+      "film": {
+        "scene": "fray-ward",
+        "aim": [2.85, 0],
+        "parts": 2,
+        "stage": "乱线解除护身",
+        "stageCount": 2,
+        "setup": "仅保留正东 2.85 格的敌人，留足两位合计 8 点灵力。第一份 5 秒护身确实被拆后，在整阵起势后约 0.8 秒给该敌人补一份 5 秒护身，保证它早于 1.2 秒的第二位起手。镜头保持两人都入画。对照省去补甲，第二位应失效，只出现一次拆甲，整阵仍按受理阵位预付。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fray_ward_braid",
+        "name": "乱线 · 收丝结甲",
+        "spell": "basic.fray_ward",
+        "targetRadius": 0.5,
+        "primary": [1]
+      },
+      "description": "趁拆甲成功为自己结一层薄甲，护甲最多 8 点，维持至多两秒，也受原护身的剩余时间限制。看敌身拆开的同时掌前两片折丝合拢，已有护身时只拆敌甲。",
+      "film": {
+        "scene": "fray-ward",
+        "aim": [2.85, 0],
+        "parts": 1,
+        "stage": "乱线收丝结甲",
+        "until": 2.6,
+        "setup": "施术者不带护身，给正东 2.85 格的敌人设 5 秒、18 点护甲的护身。近景同时保留敌人身侧和施术者掌前，录到掌前两折合拢，再确认施术者的 8 点护甲到期。对照在直线路径上放铁墙，应墙挡，两人护身均无变化。也可给施术者预先加护身，核对只拆敌甲，掌前不出现合丝。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fray_ward_grand",
+        "name": "乱线 · 三叠裂帛",
+        "spell": "basic.fray_ward",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.35,
+        "selection": "Distinct",
+        "targetRadius": 0.48,
+        "order": "Inward",
+        "interval": 0.62,
+        "prelude": true,
+        "primary": [2],
+        "visualScale": 7.5,
+        "visualGrowth": 0.22,
+        "phase": "Release",
+        "triggers": [
+          {
+            "result": "StatusCleared",
+            "recipe": "series_fray_ward_opening_pillar",
+            "group": "Target",
+            "primaryOnly": true,
+            "limit": 1,
+            "minimum": 1,
+            "advance": 1.35,
+            "delay": 0.24,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "两翼先从掌前拉开丝架，地面丝结横铺、双层折帛抬高，实际线头触身后，两幅折帛从裂口向外翻散。中位随后展开，确认拆甲后才合丝结甲，并在触点前方接出炎柱。",
+      "film": {
+        "scene": "fray-ward",
+        "aim": [2.85, 0],
+        "parts": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "stage": "乱线解除护身",
+        "stageCount": 3,
+        "events": {
+          "乱线触身": 3,
+          "乱线解除护身": 3,
+          "乱线护身已失效": 0,
+          "乱线收丝结甲": 1,
+          "接续采用结果": 1,
+          "接续起手": 1,
+          "炎柱喷发": 1,
+          "炎柱散尽": 1
+        },
+        "until": 3.8,
+        "terrain": [
+          { "at": [1, -2], "size": [5, 5], "ground": "dry" }
+        ],
+        "actors": [
+          { "id": "south", "reuse": "witness", "relation": "enemy", "at": [2.85, -1.35], "guardArmor": 18, "statusFor": 6 },
+          { "reuse": "target", "relation": "enemy", "at": [2.85, 0], "guardArmor": 18, "statusFor": 7 },
+          { "id": "north", "species": "bandit", "relation": "enemy", "at": [2.85, 1.35], "guardArmor": 18, "statusFor": 8 }
+        ],
+        "setup": "南、中、北三名敌人各带一份 18 点护甲，时长依次为六、七、八秒。施术者无护身，并留足三阵位与一次炎柱的费用。固定远景看两翼先起手、先触身裂开，中位晚 0.62 秒起手。核对南北两人各自确认拆甲早于中位的掌前合丝，且仅中位触点前方一点三五格有炎柱。对照中位铁墙截线，两侧可独立拆甲，中位墙挡，无结甲和炎柱。"
+      }
+    }
+  ]
+}

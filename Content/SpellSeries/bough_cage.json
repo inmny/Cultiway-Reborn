@@ -1,0 +1,135 @@
+{
+  "spell": "basic.bough_cage",
+  "name": "木笼",
+  "summary": "在敌人原脚点横插木梁，可同拍扣住两路、顺东西向截住退步、束缚后接炎，或让三副巨笼从中间向两翼次第拔起。",
+  "support": [
+    {
+      "id": "series_bough_cage_rear_pillar",
+      "name": "木笼接续 · 后路炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_bough_cage_ember_pillar",
+      "name": "木笼接续 · 后路短焰",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "scale": 0.58,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_bough_cage",
+      "description": "两副木梁同拍扣住并排敌人，任一侧没有合格敌人便留空，各副木笼在实际脚点单独合拢。",
+      "film": {
+        "scene": "bough-cage",
+        "aim": [2.7, 0.0],
+        "parts": 2,
+        "stage": "木笼命中",
+        "setup": "沿用平草地，移开旁观者，在施术者东面 2.7 格处南北各偏 0.775 格放一名同阵营的敌人。瞄两人中点，拍两副木梁同拍合拢并各自松开。对照让其中一人离地，另一侧仍正常受缚。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_bough_cage_long_latch",
+        "name": "木笼 · 横榫截步",
+        "spell": "basic.bough_cage",
+        "scale": 1.5,
+        "targetRadius": 0.6,
+        "phase": "Effect"
+      },
+      "description": "花六点灵力把木框东西两端拉长，够住沿东西路退开的敌人，南北两边也随之收窄。长梁与窄短榫一起画出锁区。",
+      "film": {
+        "scene": "bough-cage",
+        "aim": [2.7, 0.0],
+        "parts": 1,
+        "stage": "木笼命中",
+        "setup": "在原场景起手后、横插到合拢之间把目标沿东移约 0.84 格并停在草地，保证仍在四格射程。保留原锁点和目标新脚点在同一机位，看目标在拉长的木框末端被缚。对照把目标改为南移约 0.36 格，检查长梁空合，脚点无束缚。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_bough_cage_burn_rear",
+        "name": "木笼 · 缚前焚后",
+        "spell": "basic.bough_cage",
+        "targetRadius": 0.6,
+        "phase": "Effect",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_bough_cage_rear_pillar",
+            "advance": 2.6,
+            "delay": 0.08,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "确认前排入笼后才从实际脚点向敌后接一座炎柱，适合截住第一人并阻后队，需要柱脚有干地且施术者留足灵力。",
+      "film": {
+        "scene": "bough-cage",
+        "aim": [2.7, 0.0],
+        "parts": 1,
+        "stage": "木笼命中",
+        "wide": true,
+        "setup": "保留开阔草地和东面 2.7 格的目标，在同方向约 5.3 格处另放耐打的敌人，留足木笼和炎柱的灵力。远景同时收进木笼与后方柱脚、柱顶。对照用隔墙空合场景并对准原目标，检查无接续起手、无炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_bough_cage_grand_grove",
+        "name": "木笼 · 三榫拔林",
+        "spell": "basic.bough_cage",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 2.35,
+        "width": 1.15,
+        "selection": "Distinct",
+        "targetRadius": 0.65,
+        "order": "Outward",
+        "phase": "Effect",
+        "interval": 0.44,
+        "primary": [2],
+        "prelude": true,
+        "visualScale": 5.4,
+        "primaryVisualScale": 1.24,
+        "visualGrowth": 0.2,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_bough_cage_ember_pillar",
+            "primaryOnly": true,
+            "advance": 2.6,
+            "delay": 0.28,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "三副木笼各锁一人，中位先合，两翼稍后。中位巨根横过场地向内扣拢，抬起宽冠，再从中缝分开沉回两边。中位真正缚住前排才向后接一座短炎柱。",
+      "film": {
+        "scene": "bough-cage",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [2.05, 0],
+        "parts": 3,
+        "stage": "木笼命中",
+        "stageCount": 3,
+        "events": { "木笼命中": 3, "木笼松开": 3, "木笼收尽": 3, "接续起手": 1, "炎柱喷发": 1 },
+        "until": 3.2,
+        "terrain": [
+          { "at": [-2, -5], "size": [11, 11], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "relation": "enemy", "at": [3.2, 0] },
+          { "relation": "enemy", "at": [2.05, -2.35] },
+          { "relation": "enemy", "at": [2.05, 2.35] },
+          { "reuse": "witness", "relation": "enemy", "at": [5.8, 0] }
+        ],
+        "setup": "中位敌人在施术者东面 3.2 格，两翼在东面 2.05 格且南北各错开 2.35 格，瞄向东面 2.05 格的中线。固定远景看中位的两片根横跨整块草地向内扣拢，三排斜梁拔成厚冠，随后南北两副小笼合拢。中位松开时宽冠从中缝裂回东西两边，根脚先后沉退。后队所在的东面约 5.8 格只起一次短炎柱。同场以相同阵势的原大小录像作对照。失败对照在中位来路加一格铁墙，两翼仍合，中位空合且无炎柱。"
+      }
+    }
+  ]
+}

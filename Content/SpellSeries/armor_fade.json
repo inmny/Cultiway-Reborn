@@ -1,0 +1,133 @@
+{
+  "spell": "basic.armor_fade",
+  "name": "蚀甲",
+  "summary": "薄影从敌人脚边折起，可以同时蚀开一排护甲、错开两次破甲、在破甲处拔起炎柱，也可化作从中央向两翼掀起的巨型裂甲。",
+  "branches": [
+    {
+      "use": "batch_armor_fade",
+      "description": "三个人并肩压上时，让三处薄影同时折起，为友军在整条前线打开破甲窗口。一个位置只找一名敌人，空位留白。",
+      "film": {
+        "scene": "armor-fade",
+        "aim": [4.1, 0],
+        "parts": 3,
+        "stage": "蚀甲生效",
+        "stageCount": 3,
+        "events": { "蚀甲生效": 3, "蚀甲收尽": 3 },
+        "terrain": [{ "at": [-1, -3], "size": [8, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.1, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.1, -1.8], "relation": "enemy" },
+          { "at": [4.1, 1.8], "relation": "enemy" }
+        ],
+        "camera": [2.65, 0.35],
+        "zoom": 6,
+        "setup": "定镜拍三个脚点和各自身侧的薄影，核对三个不同人物各生效一次。失败对照把北翼敌人移到射程外，第三位应留空。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_armor_fade_two_openings",
+        "name": "蚀甲 · 退影再折",
+        "spell": "basic.armor_fade",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 0.5,
+        "targetRadius": 0.65,
+        "selection": "Focus",
+        "order": "Forward",
+        "phase": "Effect",
+        "interval": 1.45
+      },
+      "description": "盯住独自守口的人，先留一次破甲，再在第一道薄影收尽后折起第二道。适合友军分两轮进攻，敌人可以趁间隔退到五格外。",
+      "film": {
+        "scene": "armor-fade",
+        "aim": [4.1, 0],
+        "parts": 2,
+        "stage": "蚀甲生效",
+        "stageCount": 2,
+        "events": { "蚀甲折起": 2, "蚀甲生效": 2, "蚀甲收尽": 2 },
+        "terrain": [{ "at": [-1, -2], "size": [8, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.1, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.1, -2.2], "relation": "enemy" }
+        ],
+        "camera": [2.5, 0.6],
+        "zoom": 5.7,
+        "setup": "镜头贴住中央敌人，记录第一次亮缺口、收影后的空拍、第二次折起和自然收尽。两次生效应属于同一人物。失败对照在首道生效后让目标退过五格，第二位不得改选旁人。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_armor_fade_breach_pillar",
+        "name": "蚀甲 · 裂处起炎",
+        "spell": "basic.armor_fade",
+        "targetRadius": 0.65,
+        "triggers": [
+          { "result": "Arrived", "recipe": "growth_part_pillar", "group": "Cast", "delay": 0.08, "payOnStart": true }
+        ]
+      },
+      "description": "蚀甲确实生效后，从确认时的脚点拔起炎柱，逼开贴着披甲前哨站的援兵。柱脚留在地上，敌人可以离开火圈，蚀甲被抵抗时也起不了柱。",
+      "film": {
+        "scene": "armor-fade",
+        "aim": [4.1, 0],
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "events": { "蚀甲生效": 1, "炎柱喷发": 1 },
+        "terrain": [{ "at": [-1, -3], "size": [9, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.1, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.1, 1.15], "relation": "enemy" }
+        ],
+        "camera": [2.9, 0.9],
+        "zoom": 7.4,
+        "setup": "同镜头记录前哨身侧的破甲亮缺口、脚下火圈和喷发，援兵站在火圈内且蚀甲选敌圈外。失败对照提高前哨境界直到记录蚀甲抵抗，核对无炎柱且不扣后招费用。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_armor_fade_grand_split_armor",
+        "name": "蚀甲 · 百折裂阵",
+        "spell": "basic.armor_fade",
+        "layout": "Arc",
+        "count": 5,
+        "spacing": 1.75,
+        "width": 1,
+        "targetRadius": 0.72,
+        "selection": "Distinct",
+        "order": "Outward",
+        "phase": "Effect",
+        "interval": 0.31,
+        "prelude": true,
+        "primary": [3],
+        "visualScale": 6.6,
+        "primaryVisualScale": 1.2,
+        "visualGrowth": 0.36,
+        "triggers": [
+          { "result": "Arrived", "recipe": "growth_part_pillar", "group": "Cast", "primaryOnly": true, "delay": 0.17, "payOnStart": true }
+        ]
+      },
+      "description": "前压的中军先被蚀甲，内翼和外翼分两拍接着裂开。每位仍只蚀一名敌人，甲影从五个脚点向左右铺开，折面错拍掀起，裂缝从脚点沿整片横面向外扩展。只有中军确实中招才在其脚下起炎柱。",
+      "film": {
+        "scene": "armor-fade",
+        "aim": [3, 0],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "parts": 5,
+        "stage": "蚀甲生效",
+        "stageCount": 5,
+        "events": { "蚀甲生效": 5, "蚀甲收尽": 5, "炎柱喷发": 1 },
+        "until": 2.75,
+        "terrain": [{ "at": [-1, -6], "size": [11, 13], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.75, -1.75], "relation": "enemy" },
+          { "at": [3.75, 1.75], "relation": "enemy" },
+          { "at": [3, -3.5], "relation": "enemy" },
+          { "at": [3, 3.5], "relation": "enemy" }
+        ],
+        "setup": "使用统一固定远景和单发原式作对照。先看中央脚下的暗甲展宽并翻高，再看裂纹横穿甲面、内外翼的投影接成一片、五处折面逐拍伏回。失败对照提高中央目标境界直到能抵抗，四翼仍可生效，中央无裂缝亮口、无炎柱，也不扣后招费用。"
+      }
+    }
+  ]
+}

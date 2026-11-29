@@ -1,0 +1,157 @@
+{
+  "spell": "basic.forked_flame",
+  "name": "岔火",
+  "summary": "保留贴地分出的两支矮火，可先后扫过两侧，也可凭实际火伤在火路前方拔柱或铺出浅渠。",
+  "support": [
+    {
+      "id": "series_forked_flame_pillar",
+      "name": "岔火接续 · 截路炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_forked_flame_water_lane",
+      "name": "岔火接续 · 斜向浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_forked_flame",
+      "description": "把两次分焰朝不同方向送出，能轮流照顾正前方和两翼，但第二次要等第一次收势。看施术者回正后再转肩，以及贴地的两次火岔。",
+      "film": {
+        "scene": "forked-flame",
+        "aim": [2.6, 0],
+        "parts": 2,
+        "stage": "岔火分焰",
+        "events": { "岔火分焰": 2, "岔火回身": 2 },
+        "actors": [
+          { "reuse": "target", "at": [2.2, -1.66], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.2, 1.66], "relation": "enemy" }
+        ],
+        "setup": "两名敌人分站外侧，留空正中。失败对照在一条外侧火路上砌铁墙，查看被截的火舌停墙，另一侧仍可扫出，最终人物恢复行动。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_forked_flame_cutoff",
+        "name": "岔火 · 拔柱截路",
+        "spell": "basic.forked_flame",
+        "triggers": [
+          { "result": "Damage", "recipe": "series_forked_flame_pillar", "minimum": 1, "advance": 1.8, "delay": 0.27 }
+        ]
+      },
+      "description": "用近处敌人的一次实际扣血标出方向，让炎柱在那支火前方截住远处敌人。柱脚须落在可用地面，画面先读贴地触点，再看外侧柱脚竖起。",
+      "film": {
+        "scene": "forked-flame",
+        "aim": [3, 0],
+        "parts": 1,
+        "stage": "岔火火伤",
+        "events": { "炎柱喷发": 1 },
+        "camera": [2.8, 0],
+        "zoom": 8,
+        "terrain": [{ "at": [3, -3], "size": [4, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.45, -1.72], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.45, 1.72], "relation": "enemy" }
+        ],
+        "setup": "保留原演示两侧的近敌，两翼后方各放一个远敌，记录哪一侧先确认扣血和对应柱脚。失败对照让两名近敌的护盾吸收全部火伤，远敌仍在原处，应无炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_forked_flame_cut_channel",
+        "name": "岔火 · 斜开浅渠",
+        "spell": "basic.forked_flame",
+        "triggers": [
+          { "result": "Damage", "recipe": "series_forked_flame_water_lane", "minimum": 1, "advance": 4.2, "delay": 0.35 }
+        ]
+      },
+      "description": "借第一支造成火伤的方向，在远处沿斜线改出一条浅水路。需要合规连通的地面，镜头跟随矮火的命中，随后留住渠心和铺水后的地面。",
+      "film": {
+        "scene": "forked-flame",
+        "aim": [3, 0],
+        "parts": 1,
+        "stage": "岔火火伤",
+        "events": { "水渠铺开": 1 },
+        "wide": true,
+        "terrain": [{ "at": [0, -7], "size": [15, 15], "ground": "dry" }],
+        "setup": "沿用两侧近敌，清出远处干地，使任一侧先确认伤害时都有连通地面。失败对照在前方两种可能的渠心都放铁墙，保留近敌的受伤位置，查看有火伤而未铺水。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_forked_flame_crown",
+        "name": "岔火 · 三冠卷岭",
+        "spell": "basic.forked_flame",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 1.65,
+        "width": 0.45,
+        "order": "Inward",
+        "interval": 0.08,
+        "prelude": true,
+        "visualScale": 6,
+        "primary": [2],
+        "primaryVisualScale": 1.3333333,
+        "visualGrowth": 0.3,
+        "triggers": [
+          { "result": "Damage", "recipe": "series_forked_flame_pillar", "minimum": 1, "advance": 1.8, "delay": 0.27, "primaryOnly": true }
+        ]
+      },
+      "description": "先把两翼丛脊从脚前短火上卷起，收回之后再由中央主位拉出最高的双脊。只有主位确实烧伤敌人才向前拔柱，远处的高焰只展示火舌的卷势。",
+      "film": {
+        "scene": "forked-flame",
+        "aim": [2.55, 0],
+        "parts": 3,
+        "stage": "岔火巨相起脊",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "events": { "岔火巨相起脊": 3, "岔火散尽": 3, "炎柱喷发": 1 },
+        "terrain": [{ "at": [0, -5], "size": [12, 11], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2, -2.02], "relation": "enemy" },
+          { "reuse": "witness", "at": [2, 2.02], "relation": "enemy" },
+          { "at": [4.45, -1.72], "relation": "enemy" },
+          { "at": [4.45, 1.72], "relation": "enemy" }
+        ],
+        "setup": "用同一固定远景录普通岔火和三冠卷岭。两翼外侧站近敌，沿用原演示的中央两支近敌，稍远处两侧各有柱下见证人。镜头保留脚下蓄势、两翼先卷、中央最高卷边和最终收尽。对照在中央两支火路砌铁墙，验证卷边收在实际挡点前，主位无实伤就无炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_forked_flame_marked_flanks",
+        "name": "岔火 · 两侧分敌",
+        "spell": "basic.forked_flame",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.4,
+        "order": "Forward",
+        "interval": 0.16,
+        "selection": "Distinct",
+        "targetRadius": 0.65
+      },
+      "description": "各阵位在约半格内寻找不同敌人。每拍以一支火舌对准分到的敌人，另一支斜扫外侧。近处友军不会成为目标，空位跳过，出火后仍可躲避或用墙挡住。",
+      "film": {
+        "scene": "forked-flame",
+        "aim": [2.1, 0],
+        "parts": 2,
+        "stage": "岔火选敌火伤",
+        "events": { "法阵分位起手": 2, "岔火选敌火伤": 2, "岔火散尽": 2 },
+        "camera": [1.5, 0],
+        "zoom": 6,
+        "terrain": [{ "at": [0, -3], "size": [6, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1.92, -0.73], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.92, 0.73], "relation": "enemy" },
+          { "at": [2.1, -0.7], "relation": "ally" }
+        ],
+        "setup": "站在干地向东瞄准，两名敌人分居上下两阵位，友军贴近下方阵心。核对两个起手和各自所选目标的实际扣血事件，友军应保持原血量。失败对照把上方近敌移到阵位搜索范围与射程之外，预览只剩下方一位。也可在下方火路砌墙，保留其选敌与起手，确认实伤事件消失而上路仍成立。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "spell": "basic.rising_prism",
+  "name": "升棱",
+  "summary": "冰棱自掌边挑向空中。可以分路截敌、扩大侧向截击面、实伤后落雷，也能从两翼到中位逐拍送起巨棱。",
+  "support": [
+    {
+      "id": "series_rising_prism_ground_lightning",
+      "name": "升棱接续 · 截援落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "recipe": {
+        "id": "series_rising_prism_frozen_ridges",
+        "name": "升棱 · 三峰拔空",
+        "spell": "basic.rising_prism",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 2.65,
+        "order": "Inward",
+        "interval": 0.12,
+        "selection": "Distinct",
+        "targetRadius": 0.45,
+        "primary": [2],
+        "visualScale": 5.65,
+        "primaryVisualScale": 1.27,
+        "visualGrowth": 0.57
+      },
+      "description": "三个阵位分别瞄准三名敌人。两翼先后挑出低些的巨棱，中位最后拔高，越过接地敌人。跃入路线会让冰棱提前碎开，每路首次触身或撞墙就停。",
+      "film": {
+        "scene": "rising-prism-ground",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [0, 3.1],
+        "parts": 3,
+        "stage": "升棱散尽",
+        "stageCount": 3,
+        "events": { "升棱离手": 3, "升棱掠空": 3, "升棱触身": 0 },
+        "terrain": [{ "at": [-4, -2], "size": [9, 8], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.65, 3.1], "relation": "enemy" },
+          { "reuse": "witness", "at": [0, 3.1], "relation": "enemy" },
+          { "at": [-2.65, 3.1], "relation": "enemy" }
+        ],
+        "setup": "三名敌人在施术者北侧横向排开，保持接地，左右阵位相隔五格多。固定同一远景对照普通体型与巨相，跟住掌边凝形、两翼冰影、中间拔高以及三次自然散尽。核对跨过队列时地面三人无伤。移走一翼的敌人做对照，该阵位应空缺。"
+      }
+    },
+    {
+      "use": "batch_rising_prism",
+      "description": "向两翼先后挑出冰棱，分别截住错位跃起的敌人。每路独自查墙和离地目标，镜头看两个不同位置的碎点。",
+      "film": {
+        "scene": "rising-prism",
+        "aim": [4.05, 0],
+        "parts": 2,
+        "stage": "升棱触身",
+        "stageCount": 2,
+        "camera": [2.15, 0.95],
+        "actors": [
+          { "reuse": "target", "at": [2.85, -0.63], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.85, 0.63], "relation": "enemy" }
+        ],
+        "setup": "第一位离手后让南侧敌人跃起，第二位重新凝形时让北侧敌人跃起。各路冰棱抵达敌人时，脚高约 0.55 至 0.65 格。对照令北侧敌人一直站地，北路应掠空，南路照常触身。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rising_prism_thick_edge",
+        "name": "升棱 · 阔棱截跃",
+        "spell": "basic.rising_prism",
+        "scale": 2
+      },
+      "description": "一枚冰棱沿旧弧上升，横向厚面接住略偏离中线的飞身敌人，也更容易被侧墙先挡下。镜头拍到地影展宽和侧面碎开的位置。",
+      "film": {
+        "scene": "rising-prism",
+        "aim": [4.05, 0],
+        "parts": 1,
+        "stage": "升棱触身",
+        "camera": [2.2, 0.95],
+        "actors": [
+          { "reuse": "target", "at": [2.85, 0.46], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.9, -0.75], "relation": "enemy" }
+        ],
+        "setup": "施放起手时让偏北目标跃起，预计触身时脚高约 0.60 格。先用普通升棱对照，调整侧偏至普通冰棱刚好掠空，再以相同站位和跳跃时点施放阔棱。近镜保留棱体、地影与真实碎点。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rising_prism_cut_reinforcement",
+        "name": "升棱 · 冰碎雷落",
+        "spell": "basic.rising_prism",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_rising_prism_ground_lightning",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 1.8,
+            "delay": 0.08,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "挑中的空中敌人确实扣血后，沿出手方向从触点向前布雷，压住空中敌人身后的接应。地面敌人要留在雷点附近，镜头从半空碎棱带到前方落雷。",
+      "film": {
+        "scene": "rising-prism",
+        "aim": [4.05, 0],
+        "parts": 1,
+        "stage": "雷击接地",
+        "events": { "升棱冰伤结算": 1 },
+        "camera": [2.8, 0.8],
+        "zoom": 9,
+        "actors": [
+          { "reuse": "target", "at": [2.85, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.8, 0.65], "relation": "enemy" }
+        ],
+        "setup": "施放起手时让线上目标跃起，预计触身时脚高约 0.60 格，前方接应留在地面。录到雷点锁定和雷击退场。对照用能吸收整次冰伤的护盾保护空中目标，应只见碎棱和护盾回报。"
+      }
+    }
+  ]
+}

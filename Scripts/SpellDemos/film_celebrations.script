@@ -1,0 +1,18 @@
+var filmCelebrations = new Dictionary<SpriteRenderer, bool>();
+
+void HideFilmCelebrations(GameObject controller)
+{
+    if (controller == null) return;
+    foreach (SpriteRenderer renderer in controller.GetComponentsInChildren<SpriteRenderer>())
+    {
+        if (!filmCelebrations.ContainsKey(renderer))
+            filmCelebrations.Add(renderer, renderer.forceRenderingOff);
+        renderer.forceRenderingOff = true;
+    }
+}
+
+void RestoreFilmCelebrations()
+{
+    foreach (var pair in filmCelebrations)
+        if (pair.Key != null) pair.Key.forceRenderingOff = pair.Value;
+}

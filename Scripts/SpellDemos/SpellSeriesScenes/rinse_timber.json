@@ -1,0 +1,23 @@
+{
+  "batch_rinse_timber": {
+    "buildings": [
+      { "at": [3, -2], "asset": "house_human_0", "burning": true },
+      { "at": [3, 2], "asset": "house_human_0", "burning": true }
+    ]
+  },
+  "series_rinse_timber_watch_eave": {
+    "actions": [
+      { "after": "洗梁屋火熄灭", "time": 0.5, "ignite": { "at": [3, 0], "building": true } }
+    ]
+  },
+  "series_rinse_timber_pick_burning_roofs": {
+    "buildings": [
+      { "at": [3, -2], "asset": "house_human_0", "burning": true },
+      { "at": [3, 2], "asset": "house_human_0", "burning": true },
+      { "at": [-1, 2], "asset": "house_human_0", "burning": false }
+    ],
+    "actions": [
+      { "after": "洗梁屋火熄灭", "time": 0.06, "ignite": { "at": [-1, 2], "building": true } }
+    ]
+  }
+}

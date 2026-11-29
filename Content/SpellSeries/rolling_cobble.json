@@ -1,0 +1,153 @@
+{
+  "spell": "basic.rolling_cobble",
+  "name": "滚砾",
+  "summary": "砾石贴地翻滚，在第一处敌人或挡面前收住，可先后压两条斜路、借挡面起火、把砾身加厚守近处宽口，或逐路推出层岩巨砾。",
+  "support": [
+    {
+      "id": "series_rolling_cobble_wall_pillar",
+      "name": "滚砾接续 · 挡前拔炎",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_rolling_cobble",
+      "description": "两颗砾石从同一脚点分两拍走向左右，可赶开分列在两条斜路上的敌人，每颗碰到第一个人便散，画面能看到先收一路再推另一路。",
+      "film": {
+        "scene": "rolling-cobble",
+        "aim": [3.35, 0],
+        "parts": 2,
+        "stage": "滚砾推移",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [2.5, -0.56], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.5, 0.56], "relation": "enemy" }
+        ],
+        "setup": "在同一水平草地上把两名可推敌人分别放到脚点右前方约 (2.5, -0.56) 和 (2.5, 0.56) 格，镜头容纳脚点和两条分岔。对照把其中一名敌人移到其斜路外，观察该路力尽，另一侧正常推移。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rolling_cobble_wall_return",
+        "name": "滚砾 · 叩挡回炎",
+        "spell": "basic.rolling_cobble",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_rolling_cobble_wall_pillar",
+            "origin": "Reverse",
+            "group": "Cast",
+            "advance": 0.75,
+            "delay": 0.12,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "滚砾撞停后仅在能立足的挡面来路拔起一道炎柱，可封住墙前的窄口，石屑散开的地方与向回退的柱脚交代了触发位置。",
+      "film": {
+        "scene": "rolling-cobble-blocked",
+        "parts": 1,
+        "stage": "滚砾遇阻",
+        "wide": true,
+        "terrain": [{ "at": [2.1, -0.8], "size": [1, 3], "ground": "wall" }],
+        "actors": [
+          { "reuse": "target", "at": [3.1, 0.05], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.2, 1.35] }
+        ],
+        "events": { "滚砾遇阻": 1, "滚砾接触": 0, "接续起手": 1, "炎柱喷发": 1 },
+        "setup": "在脚点右方放一列三格铁墙，将敌人放在墙后，让滚砾从干草地撞墙。固定远景同时拍到墙面、砾石碎屑和墙前完整炎柱。对照省去墙并移开路上的目标，观察滚砾力尽后没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rolling_cobble_close_heavy",
+        "name": "滚砾 · 厚砾守口",
+        "spell": "basic.rolling_cobble",
+        "scale": 1.8
+      },
+      "description": "厚砾在近处慢滚，石身更宽更高，能碰到贴着滚路边缘的敌人，但跑不到原术的远端，碰上狭道挡面也会更早散开。",
+      "film": {
+        "scene": "rolling-cobble",
+        "aim": [3.35, 0],
+        "parts": 1,
+        "stage": "滚砾接触",
+        "wide": true,
+        "setup": "用同一种落地人形敌人摆在脚点右前方约 (1.65, 0.85) 格，另一名摆在正前方 3.25 格，固定机位拍完整的慢翻石棱、暗足和侧身接触。对照先用原术看侧身目标避过，再用本配方移走近敌，拍正前方远敌未被碰到及厚砾提前力尽。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rolling_cobble_strata_fan",
+        "name": "滚砾 · 三脊移山",
+        "spell": "basic.rolling_cobble",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 1.6,
+        "order": "Inward",
+        "interval": 0.18,
+        "scale": 1.25,
+        "primary": [2],
+        "visualScale": 3.5,
+        "primaryVisualScale": 1.14,
+        "visualGrowth": 0.38,
+        "prelude": true
+      },
+      "description": "左右两路依次沿地面指向推出，中央岩脊压轴。每路在第一处挡面或接地敌人前收住，等这一拍的推移和岩屑都收完，再起下一拍。",
+      "film": {
+        "scene": "rolling-cobble",
+        "aim": [0, 2.95],
+        "parts": 3,
+        "stage": "滚砾推移",
+        "stageCount": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "terrain": [{ "at": [-3.5, -0.5], "size": [7, 6], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [-4, -0.5] },
+          { "reuse": "witness", "at": [4, -0.5] },
+          { "id": "leftLane", "species": "human", "at": [-1.37, 2.53], "relation": "enemy" },
+          { "id": "rightLane", "species": "human", "at": [1.37, 2.53], "relation": "enemy" },
+          { "id": "middleLane", "species": "human", "at": [0, 2.70], "relation": "enemy" }
+        ],
+        "events": { "法阵分位起手": 3, "滚砾接触": 3, "滚砾推移": 3, "滚砾散尽": 3, "滚砾力尽": 0, "法阵收势": 1 },
+        "setup": "固定远景，把三名新建敌人分别放在左右斜路和中路的中心线上，保持路面和目标背后的推行地面干燥。逐拍检查推出、接触、实际推移、散尽，确认后一拍在前一拍散尽后才起手。同机位用相同阵势和布置拍原大小岩层。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rolling_cobble_sort_lanes",
+        "name": "滚砾 · 认敌分路",
+        "spell": "basic.rolling_cobble",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 1.02,
+        "order": "Forward",
+        "interval": 0.14,
+        "selection": "Distinct",
+        "targetRadius": 0.52
+      },
+      "description": "三处各自搜索最近的合法敌人，再朝选中的脚点滚去。空位、友军和原术射程外的敌人都不会起手，已经滚出的砾石仍在第一处合法接触或挡面收住。",
+      "film": {
+        "scene": "rolling-cobble",
+        "aim": [3.23, 0],
+        "parts": 2,
+        "stage": "滚砾推移",
+        "stageCount": 2,
+        "terrain": [{ "at": [-0.5, -2.5], "size": [5, 6], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.93, -1.06], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.93, 1.06], "relation": "enemy" },
+          { "at": [3.22, -1.02], "relation": "ally" },
+          { "at": [3.1, 0], "relation": "ally" },
+          { "at": [3.64, 0], "relation": "enemy" }
+        ],
+        "events": { "法阵分位起手": 2, "滚砾接触": 2, "滚砾推移": 2, "滚砾散尽": 2 },
+        "setup": "左右阵位各有一名射程内敌人，下侧另有一名更靠近阵位的友军。中间只有友军与射程外的敌人，核对只有两侧起手并分别推动敌人，中路没有滚砾。再移走两翼敌人，预览应无有效阵位，正式入口应拒绝。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,282 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.Affixes;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+const string frost = "basic.frost_ground", chain = "series_frost_ground_frozen_chain",
+    seeks = "series_frost_ground_bank_targets", fixedRow = "batch_frost_ground";
+const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+string root = Cultiway.ModClass.I.GetDeclaration().FolderPath;
+string fixture = "__FIXTURE__";
+if (fixture == "__FIX" + "TURE__")
+    fixture = Path.Combine(root, "Scripts", "WorldSaveTests", "Fixtures", "world-format-1");
+var active = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
+    BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+var catalog = typeof(SpellPatternAbilities).Assembly.GetType("Cultiway.Content.Combat.Affixes.SpellPatternCatalog");
+var getRecipe = catalog.GetMethod("GetRecipe", BindingFlags.Static | BindingFlags.NonPublic);
+var foot = new Vector2(65.5f, 77.5f);
+var freezePoint = foot + 7f * Vector2.right;
+bool oldBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
+var oldSpeed = Config.time_scale_asset;
+PixelWorldCast running = null;
+var checks = new List<object>();
+
+void Check(bool condition, string reason)
+{
+    if (!condition) throw new InvalidOperationException(reason);
+}
+
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+void Terrain(WorldTile tile, string material)
+{
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.isTemporaryFrozen()) tile.unfreeze(99);
+    if (material == "shallow") tile.setTileTypes(TileLibrary.shallow_waters, null);
+    else tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    if (material == "oldIce") Check(tile.freeze() && tile.isTemporaryFrozen(), "既有冻土布置失败");
+}
+
+IEnumerable<PixelWorldCast> Parts(PixelWorldCast cast)
+{
+    yield return cast;
+    if (cast.GetType().GetField("parts", instance)?.GetValue(cast) is not IEnumerable children) yield break;
+    foreach (object entry in children)
+    {
+        var child = entry as PixelWorldCast ?? (PixelWorldCast)entry.GetType().GetField("Cast", instance).GetValue(entry);
+        foreach (var part in Parts(child)) yield return part;
+    }
+}
+
+async Task Advance(Func<bool> ready)
+{
+    Config.paused = false;
+    await Game.WaitUntil(ready, 2400);
+    Config.paused = true;
+    Check(ready(), "等候世界时间或施放收势超时");
+}
+
+try
+{
+    Check(File.Exists(Path.Combine(fixture, "map.wbox")), "缺少验收存档 " + fixture);
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    Check(!SmoothLoader.isLoading(), "验收存档加载超时");
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    Config.paused = true;
+    Config.setWorldSpeed("x1", false);
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+
+    var stats = new BaseStats();
+    stats.addTag("frozen_ai");
+    const string holdId = "Cultiway.FrostGroundSeries.Hold";
+    var hold = Cultiway.ModClass.L.StatusEffectLibrary.get(holdId) ??
+        Cultiway.Core.Libraries.StatusEffectAsset.StartBuild(holdId).SetStats(stats).SetDuration(10000).Build();
+    void Place(Actor actor, Vector2 point)
+    {
+        CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+        actor.setStatsDirty();
+        actor.updateStats();
+        actor.cancelAllBeh();
+        actor.clearAttackTarget();
+        actor.attack_timer = 999f;
+        actor.stopMovement();
+        actor.stopForce();
+        actor.batch.c_action_landed.Remove(actor);
+        actor.current_position = point;
+        actor.setCurrentTile(Tile(point));
+        actor.checkIsInLiquid();
+        actor.updatePos();
+    }
+    Actor Spawn(Vector2 point, Actor opponent = null)
+    {
+        var actor = World.world.units.createNewUnit("human", Tile(point), pAdultAge: true, pSpawnWithItems: false);
+        actor.addTrait("super_health");
+        Place(actor, point);
+        if (opponent != null)
+        {
+            actor.addAggro(opponent);
+            opponent.addAggro(actor);
+        }
+        return actor;
+    }
+
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, new Vector2(18.5f, 18.5f));
+    Terrain(Tile(foot), "dry");
+    Actor source = Spawn(foot);
+    var owner = source.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.MarkCultiwayStatsDirty();
+    source.setStatsDirty();
+    source.updateStats();
+    owner.SetPowerLevel(4f);
+    var bar = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, bar);
+    ActiveAbilityHandle Handle(string key) => bar.Single(entry =>
+        entry.ProviderId == SpellPatternAbilities.Provider && entry.EntryId == key);
+    SpellPattern Recipe(string key) => (SpellPattern)getRecipe.Invoke(null, new object[] { key });
+
+    PixelWorldCast Start(string key, ActiveAbilityTarget request)
+    {
+        var handle = Handle(key);
+        Check(ActiveAbilityService.CanUse(owner, handle, request) &&
+            ActiveAbilityService.TryUse(owner, handle, request, ActiveAbilityUseOrigin.Script), "正式入口拒绝 " + key);
+        return active.Single(cast => cast.Definition == "affix." + key);
+    }
+
+    async Task Finish(PixelWorldCast cast, Action observe = null)
+    {
+        double deadline = World.world.getCurWorldTime() + 7d;
+        await Advance(() =>
+        {
+            observe?.Invoke();
+            return !active.Contains(cast) || World.world.getCurWorldTime() >= deadline;
+        });
+        Check(cast.Finished && !active.Contains(cast), "法术没有自然收势");
+        running = null;
+    }
+
+    WorldTile centre = Tile(freezePoint), protectedSoil = Tile(freezePoint + Vector2.right);
+    Terrain(protectedSoil, "dry");
+    var scope = new ConstructionWorldScope(() => true, (operation, tile) => operation != frost || tile == centre);
+    var chainAim = new ActiveAbilityTarget(null, freezePoint, worldScope: scope);
+    SpellPattern chainRecipe = Recipe(chain);
+    var rule = chainRecipe.Triggers.Single();
+    Check(rule.Result == SpellResultKind.Frozen && rule.Group == SpellTriggerGroup.Cell && rule.PayOnStart &&
+        !bar.Any(entry => entry.EntryId == rule.Recipe), "接续应只监听冻格且不单列技能");
+    Check(chainRecipe.Spell == frost, "验收资料与实际法术不一致");
+    float sourceCost = 5f * chainRecipe.Scale;
+    float maximumCost = SpellPatternAbilities.Preview(owner, chainRecipe, chainAim).Cost;
+    Check(maximumCost > sourceCost, "接续预览缺少后招费用");
+
+    foreach (string material in new[] { "dry", "shallow", "oldIce" })
+    {
+        Terrain(centre, material);
+        var terrain = new List<object>();
+        string previousType = null;
+        bool previousFrozen = false;
+        void RecordTerrain(string stage)
+        {
+            string actualType = centre.Type.id;
+            bool isFrozen = centre.isTemporaryFrozen();
+            if (stage == null && actualType == previousType && isFrozen == previousFrozen) return;
+            terrain.Add(new { stage = stage ?? "格况变化", worldTime = World.world.getCurWorldTime(),
+                type = actualType, temporaryFrozen = isFrozen, health = centre.health });
+            previousType = actualType;
+            previousFrozen = isFrozen;
+        }
+        RecordTerrain("施放前");
+        owner.GetCultisys<Xian>().wakan = 10000f;
+        float startMana = owner.GetCultisys<Xian>().wakan;
+        running = Start(chain, chainAim);
+        PixelWorldCast cast = running;
+        float startupCost = startMana - owner.GetCultisys<Xian>().wakan;
+        await Finish(cast, () => RecordTerrain(null));
+        RecordTerrain("收势时");
+        var facts = Parts(cast).SelectMany(part => part.Facts).ToArray();
+        var frozen = facts.Where(fact => fact.Phase == "霜地冻格确认").ToArray();
+        var adopted = facts.Where(fact => fact.Phase == "接续采用结果").ToArray();
+        var opened = facts.Where(fact => fact.Phase == "接续起手").ToArray();
+        var landed = facts.Where(fact => fact.Phase == "雷击接地").ToArray();
+        bool positive = material == "dry";
+        int expected = positive ? 1 : 0;
+        float paid = startMana - owner.GetCultisys<Xian>().wakan;
+        checks.Add(new
+        {
+            material, expected, tileId = centre.tile_id, x = freezePoint.x, y = freezePoint.y,
+            delay = rule.Delay, startupCost, paid, protectedSoilFrozen = protectedSoil.isTemporaryFrozen(), terrain,
+            events = frozen.Concat(adopted).Concat(opened).Concat(landed).OrderBy(fact => fact.WorldTime)
+                .Select(fact => new { fact.Phase, fact.Target, fact.WorldTime, fact.Time,
+                    x = fact.Point.x, y = fact.Point.y, fact.Height }).ToArray()
+        });
+        Check(frozen.Length == expected && adopted.Length == expected && opened.Length == expected &&
+            landed.Length == expected, $"{material} 的冻格、采用、起手或雷击次数不符");
+        Check(!protectedSoil.isTemporaryFrozen(), "任务禁止的相邻草地被冻");
+        Check(Math.Abs(startupCost - sourceCost) < .06f, "主术起手提前支付了后招");
+        Check(Math.Abs(paid - (positive ? maximumCost : sourceCost)) < .6f, $"{material} 的实际花费不符");
+        if (positive)
+        {
+            foreach (var fact in new[] { frozen[0], adopted[0], opened[0] })
+                Check(fact.Target == centre.tile_id, $"{fact.Phase} 格号不符");
+            foreach (var fact in new[] { frozen[0], adopted[0], opened[0], landed[0] })
+                Check(Vector2.Distance(fact.Point, freezePoint) < .08f, $"{fact.Phase} 坐标不符");
+            Check(frozen[0].WorldTime < adopted[0].WorldTime, "接续未在冻格确认后采用结果");
+            Check(opened[0].WorldTime >= frozen[0].WorldTime + rule.Delay - .01d, "接续起手早于冻格后的规定延迟");
+            Check(landed[0].WorldTime > opened[0].WorldTime, "雷击未在接续起手后接地");
+            Check(centre.isTemporaryFrozen() && centre.Type == TopTileLibrary.frozen_low, "收势时中心格已不是临时冻土");
+        }
+        else if (material == "shallow")
+            Check(centre.Type == TileLibrary.shallow_waters && !centre.isTemporaryFrozen(), "浅水状态被改变");
+    }
+
+    var aim = foot + 5f * Vector2.right;
+    var south = foot + new Vector2(6.45f, -3.5f);
+    var north = foot + new Vector2(3.6f, 3.5f);
+    Terrain(Tile(south), "dry");
+    Terrain(Tile(north), "dry");
+    Terrain(Tile(aim), "shallow");
+    Actor southEnemy = Spawn(south, source), northEnemy = Spawn(north, source), swimmer = Spawn(aim, source);
+    double indexedAt = World.world.getCurWorldTime() + .22d;
+    await Advance(() => World.world.getCurWorldTime() >= indexedAt);
+    var pointAim = new ActiveAbilityTarget(null, aim);
+    var selected = SpellPatternAbilities.Preview(owner, Recipe(seeks), pointAim);
+    var fixedPreview = SpellPatternAbilities.Preview(owner, Recipe(fixedRow), pointAim);
+    Check(selected.Error == null && selected.Slots.Select(slot => slot.Index).SequenceEqual(new[] { 3, 1 }) &&
+        selected.Slots.Select(slot => slot.Target).SequenceEqual(new[] { northEnemy.id, southEnemy.id }) &&
+        Vector2.Distance(selected.Slots[0].Point, north) < .08f && Vector2.Distance(selected.Slots[1].Point, south) < .08f &&
+        Math.Abs(selected.Cost - 5f) < .06f, "寻脚阵的空位、落点、拍次或费用不符");
+    Check(fixedPreview.Error == null && fixedPreview.Slots.Length == 3 &&
+        fixedPreview.Slots.All(slot => slot.Target == 0 && Math.Abs(slot.Point.x - aim.x) < .08f),
+        "原横列应仍沿三个固定地面点布阵");
+    owner.GetCultisys<Xian>().wakan = 10000f;
+    running = Start(seeks, pointAim);
+    PixelWorldCast chosen = running;
+    await Finish(chosen);
+    var activeGround = Parts(chosen).SelectMany(part => part.Facts).Where(fact => fact.Phase == "霜地生效")
+        .OrderBy(fact => fact.WorldTime).ToArray();
+    var slows = Parts(chosen).SelectMany(part => part.Facts).Where(fact => fact.Phase == "霜地减速")
+        .OrderBy(fact => fact.WorldTime).ToArray();
+    Check(activeGround.Length == 2 && Vector2.Distance(activeGround[0].Point, north) < .08f &&
+        Vector2.Distance(activeGround[1].Point, south) < .08f &&
+        slows.Select(fact => fact.Target).SequenceEqual(new[] { northEnemy.id, southEnemy.id }) &&
+        CombatStatusEffects.GetStatusRemaining(swimmer, StatusEffects.Slow) == 0f &&
+        CombatStatusEffects.GetStatusRemaining(northEnemy, StatusEffects.Slow) == 0f &&
+        CombatStatusEffects.GetStatusRemaining(southEnemy, StatusEffects.Slow) == 0f, "寻脚阵结算或收势不符");
+    owner.GetCultisys<Xian>().wakan = 10000f;
+    running = Start(fixedRow, pointAim);
+    PixelWorldCast fixedCast = running;
+    await Finish(fixedCast);
+    var fixedGround = Parts(fixedCast).SelectMany(part => part.Facts).Where(fact => fact.Phase == "霜地生效")
+        .OrderBy(fact => fact.WorldTime).ToArray();
+    Check(fixedGround.Length == 3 && fixedGround.Zip(fixedPreview.Slots, (fact, slot) =>
+        Vector2.Distance(fact.Point, slot.Point) < .08f).All(matches => matches),
+        "原横列的三个实际落点应与预览一致");
+    return new { passed = true, checks, fixedSlots = fixedGround.Length,
+        selectedSlots = selected.Slots.Select(slot => new { slot.Index, slot.Target, x = slot.Point.x, y = slot.Point.y }) };
+}
+catch (Exception error)
+{
+    return new { passed = false, error = error.ToString(), checks };
+}
+finally
+{
+    Config.paused = true;
+    running?.Cancel();
+    DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
+    if (oldSpeed != null) Config.setWorldSpeed(oldSpeed, false);
+}

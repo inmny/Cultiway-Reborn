@@ -1,0 +1,126 @@
+{
+  "spell": "basic.metal_sweep",
+  "name": "金棱横斩",
+  "summary": "守在脚下凝刃，可先后挡住两侧近敌、用一柄长棱截住远处来敌，或沿真正伤人的刃口接出浅渠。",
+  "support": [
+    {
+      "id": "series_metal_sweep_water_lane",
+      "name": "金棱横斩接续 · 刃沿浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_metal_sweep",
+      "description": "适合从两侧贴近的敌人。角色站定，先收完一侧刀势，再转斩另一侧。两边各有一次明确的凝刃和触敌火星。",
+      "film": {
+        "scene": "metal-sweep",
+        "aim": [1.8, 0],
+        "parts": 2,
+        "stage": "金棱受击结算",
+        "events": { "金棱出斩": 2, "金棱受击结算": 2, "金棱散尽": 2 },
+        "camera": [0.95, 0.6],
+        "actors": [
+          { "reuse": "target", "at": [0.38, -1.85], "relation": "enemy" },
+          { "reuse": "witness", "at": [0.38, 1.85], "relation": "enemy" }
+        ],
+        "setup": "两名敌人分别站在左右扇面的外侧边缘，核对先后各斩一人。失败对照把上侧敌人移到脚后，仍要看见两次横斩，只会结算另一侧的敌人。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_metal_sweep_long_edge",
+        "name": "金棱横斩 · 长棱截阵",
+        "spell": "basic.metal_sweep",
+        "scale": 1.7
+      },
+      "description": "耗用更多灵力凝出一柄长棱，扫到原斩够不到的敌人。地上的预告外缘和加厚的刃壁一起变大，仍须在近处选定方向，身后仍有空档。",
+      "film": {
+        "scene": "metal-sweep",
+        "aim": [2.4, 0],
+        "parts": 1,
+        "stage": "金棱受击结算",
+        "events": { "金棱出斩": 1, "金棱受击结算": 1, "金棱散尽": 1 },
+        "camera": [1.9, 0.8],
+        "zoom": 8,
+        "actors": [
+          { "reuse": "target", "at": [3.65, 0.25], "relation": "enemy" },
+          { "reuse": "witness", "at": [-2.8, 0], "relation": "enemy" }
+        ],
+        "setup": "正常场景核对前方目标受击、身后目标安全。手动补拍同一机位的原式作对照，确认原式够不到前方敌人。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_metal_sweep_water_wake",
+        "name": "金棱横斩 · 破阵引渠",
+        "spell": "basic.metal_sweep",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_metal_sweep_water_lane",
+            "minimum": 1,
+            "advance": 2,
+            "delay": 0.24,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "近敌真正扣血后，才沿刃口扫动的方向再向外铺开一条浅渠。画面先见敌人身上的金色触点，随后地面沿切线显出水带。",
+      "film": {
+        "scene": "metal-sweep",
+        "aim": [2.4, 0],
+        "parts": 1,
+        "stage": "金棱受击结算",
+        "events": { "金棱受击结算": 1, "接续起手": 1, "水渠铺开": 1 },
+        "camera": [2.1, -2.1],
+        "zoom": 9,
+        "terrain": [{ "at": [-2, -9], "size": [10, 15], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1.75, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [-2.8, 0], "relation": "enemy" }
+        ],
+        "setup": "斩中正前方近敌，保持切线一侧为开阔干地，镜头同框拍横斩与浅渠。失败对照移开近敌，核对挥空后没有接续和铺水。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_metal_sweep_grand_riven_ridge",
+        "name": "金棱横斩 · 双峦立棱",
+        "spell": "basic.metal_sweep",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 3.1,
+        "order": "Forward",
+        "interval": 0.04,
+        "phase": "Release",
+        "targetRadius": 0.6,
+        "scale": 2,
+        "visualScale": 7,
+        "visualGrowth": 0.22
+      },
+      "description": "两侧阵位各找一名近敌确定刀路，先扫一翼，再转向另一翼。每柄长棱能扫到五格外缘，刃背从脚下升成分段的金色高壁，随后从尖端向根折回。",
+      "film": {
+        "scene": "metal-sweep",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [0.7, 0],
+        "parts": 2,
+        "stage": "金棱受击结算",
+        "stageCount": 4,
+        "events": { "金棱出斩": 2, "金棱受击结算": 4, "金棱散尽": 2 },
+        "terrain": [{ "at": [-3, -6], "size": [10, 13], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [0.7, -1.55], "relation": "enemy" },
+          { "reuse": "witness", "at": [0.7, 1.55], "relation": "enemy" },
+          { "at": [1.75, -4.25], "relation": "enemy" },
+          { "at": [1.75, 4.25], "relation": "enemy" }
+        ],
+        "setup": "用固定远景拍脚下凝刃、两道预告扇面、各自显形的高棱与四个实际触点，最后看两翼依次收势、刃尖折低、余屑落尽。原式用同阵同机位。对照移走一名内圈敌人，核对该阵位因找不到近敌而省略，外圈敌人不会替它锁定。"
+      }
+    }
+  ]
+}

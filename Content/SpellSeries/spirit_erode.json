@@ -1,0 +1,112 @@
+{
+  "spell": "basic.spirit_erode",
+  "name": "蚀灵",
+  "summary": "暗粒只在触及选中的敌方修士时扣灵，可分开压住两翼、连续消耗同一个人、绕过短墙的一端，或沿弧线逐拍炸开五处暗晶，由主位确认扣灵后拔起炎柱。",
+  "support": [
+    {
+      "id": "series_spirit_erode_crystal_fire",
+      "name": "蚀灵 · 暗晶引火",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "scale": 0.5,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_spirit_erode",
+      "description": "两颗暗粒分别压住并排修士，前一颗收尽才发第二颗，适合同时削弱两翼的后续施法。",
+      "film": {
+        "scene": "spirit-erode",
+        "aim": [3.1, 0],
+        "parts": 2,
+        "stage": "蚀灵实际扣灵",
+        "setup": "点两人中间的空地，以施术者脚点为基准，在东面 3.1 格、南北各偏 0.625 格放两名敌方修士，各留 8 点灵力。拍两次向不同方向送手和两处分开的断面。失败对照将北侧修士灵力设为零，应只扣南侧。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_spirit_erode_focus",
+        "name": "蚀灵 · 两叩同门",
+        "spell": "basic.spirit_erode",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 0.8,
+        "targetRadius": 0.65,
+        "selection": "Focus",
+        "order": "Forward",
+        "interval": 0.34,
+        "phase": "Release"
+      },
+      "description": "让前后两阵位都盯住同一个敌修，分两次触身才能耗尽灵力。对方可以趁收势间隔退到射程外。",
+      "film": {
+        "scene": "spirit-erode",
+        "aim": [3.25, 0],
+        "parts": 2,
+        "stage": "蚀灵实际扣灵",
+        "setup": "只留正东 3.25 格的一名敌修，点其脚下，开拍时留 8 点灵力；近景留住两次分离的折裂。失败对照在第一颗确认扣灵后、第二阵位起手前让目标退至 3.4 格外，应只记录一次扣灵。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_spirit_erode_corner",
+        "name": "蚀灵 · 折粒过墙",
+        "spell": "basic.spirit_erode",
+        "targetRadius": 0.5,
+        "primary": [1]
+      },
+      "description": "暗粒沿来向左侧折返，用更长的飞行换过短墙的机会；拐角及回程仍可被墙和敌方屏障截住。",
+      "film": {
+        "scene": "spirit-erode",
+        "aim": [3.3, 0],
+        "parts": 1,
+        "stage": "蚀灵实际扣灵",
+        "setup": "把脚点固定在 (64.75, 77.5)，敌修在 (68.05, 77.5)，保留 8 点灵力，仅在 (66, 77) 放一格铁墙。固定机位纳入生效区北侧两格，拍实际折向事件与触身断面。失败对照把铁墙加长一格至 (66, 78)，应遇阻且不扣灵。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_spirit_erode_grand_crystals",
+        "name": "蚀灵 · 五折暗晶",
+        "spell": "basic.spirit_erode",
+        "layout": "Arc",
+        "width": 0.6,
+        "count": 5,
+        "spacing": 1,
+        "targetRadius": 0.48,
+        "selection": "Distinct",
+        "order": "Outward",
+        "interval": 0.08,
+        "phase": "Release",
+        "prelude": true,
+        "primary": [3],
+        "visualScale": 7.0,
+        "primaryVisualScale": 1.06,
+        "visualGrowth": 0.23,
+        "triggers": [
+          {
+            "result": "SpiritDrained",
+            "recipe": "series_spirit_erode_crystal_fire",
+            "group": "Target",
+            "limit": 1,
+            "primaryOnly": true,
+            "delay": 0.21,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先出折路的主阵位，再从内到外逐个削去弧线上敌修的灵力。主位确实扣灵后，从触点所在的干地拔起一根短炎柱；两翼独立扣灵。",
+      "film": {
+        "scene": "spirit-erode",
+        "aim": [2.4, 0],
+        "parts": 5,
+        "stage": "蚀灵实际扣灵",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "以施术者脚点为原点，在正东三格、东 2.85 格南北各一格、东 2.4 格南北各两格放五名敌修，各留 8 点灵力。固定远景拍脚下起阵、先中后翼的飞行、真实触点的高低折裂及最后一片回暗。正常时仅主位扣灵接一根炎柱。失败时在折路拐点附近加墙，或在主位离手后把该目标灵力清零，应仍有侧翼扣灵但没有炎柱。"
+      }
+    }
+  ]
+}

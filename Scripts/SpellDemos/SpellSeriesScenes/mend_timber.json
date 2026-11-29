@@ -1,0 +1,70 @@
+{
+  "batch_mend_timber": {
+    "buildings": [
+      {
+        "at": [
+          4,
+          -2
+        ],
+        "asset": "house_human_0",
+        "missingHealth": 20,
+        "relation": "ally"
+      },
+      {
+        "at": [
+          4,
+          2
+        ],
+        "asset": "house_human_0",
+        "missingHealth": 40,
+        "relation": "ally"
+      }
+    ]
+  },
+  "series_mend_timber_spare_wedge": {
+    "actions": [
+      {
+        "after": "缮木嵌合",
+        "time": 0.5,
+        "hitBuilding": {
+          "at": [
+            4,
+            0
+          ],
+          "amount": 10
+        }
+      }
+    ]
+  },
+  "series_mend_timber_skip_sound_house": {
+    "buildings": [
+      {
+        "at": [
+          3.7,
+          -3
+        ],
+        "asset": "house_human_0",
+        "missingHealth": 12,
+        "relation": "ally"
+      },
+      {
+        "at": [
+          3.7,
+          0
+        ],
+        "asset": "house_human_0",
+        "missingHealth": 0,
+        "relation": "ally"
+      },
+      {
+        "at": [
+          3.7,
+          3
+        ],
+        "asset": "house_human_0",
+        "missingHealth": 40,
+        "relation": "ally"
+      }
+    ]
+  }
+}

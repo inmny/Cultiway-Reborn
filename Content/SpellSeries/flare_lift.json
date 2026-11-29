@@ -1,0 +1,439 @@
+{
+  "spell": "basic.flare_lift",
+  "name": "挑焰",
+  "summary": "从干地挑焰，可以分守两条空路、险挑高处、命中后接打地面，或让三处火根依次翻起巨大的焰冠。",
+  "support": [
+    {
+      "id": "series_flare_lift_pillar",
+      "name": "挑焰接续 · 截路炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_flare_lift",
+      "description": "两处干地同时亮起暗根，各用一舌火守一条空路，只有进入其中一舌且实际离地的敌人才会受击。",
+      "film": {
+        "scene": "flare-lift",
+        "aim": [
+          3.2,
+          0
+        ],
+        "parts": 2,
+        "stage": "挑焰离地",
+        "stageCount": 2,
+        "camera": [
+          2.5,
+          0.6
+        ],
+        "zoom": 4.5,
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.68,
+              -1.04
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              3.68,
+              1.04
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              3.68,
+              0
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "保持两根之间地势平整。正式起手后第 0.136 秒，照原版试演把上下两人抛起，脚高初值各 0.84 格，正中敌人留在地面。看两条火舌朝各自外侧弯、先后各自截在触身处。失败对照在起手前淹掉一处火根，只应受理干地阵位。系列录制入口尚需接入这次抛起。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flare_lift_high_hook",
+        "name": "挑焰 · 仰挑焰锋",
+        "spell": "basic.flare_lift",
+        "scale": 1.55
+      },
+      "description": "把火尖后半弧竖起，最高约 2.36 格，换取前伸从约 0.93 格收至 0.60 格；瞄火根上方的高跳敌人，提防对手跳得更远。",
+      "film": {
+        "scene": "flare-lift",
+        "aim": [
+          3.2,
+          0
+        ],
+        "parts": 1,
+        "stage": "挑焰离地",
+        "camera": [
+          2.6,
+          0.8
+        ],
+        "zoom": 4.5,
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.65,
+              0.03
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              4.08,
+              0.1
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "同机位另录原术。两次均在起手后第 0.136 秒抛起两人，近人脚高初值先取 1.9 格、外人 1.09 格，核对接触时的实际脚高。仰挑应能触及脚高高于原术上限的近人；外人应掠空，普通挑焰则沿原来较长的弧前伸。系列录制入口尚需接入这次抛起。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flare_lift_landing_cut",
+        "name": "挑焰 · 接地截路",
+        "spell": "basic.flare_lift",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_flare_lift_pillar",
+            "minimum": 1,
+            "advance": 1.7,
+            "delay": 0.15,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "挑焰确实伤到空中敌人才沿其触点前方锁一根炎柱，截击地面接应者；盾吃尽第一击、火尖被挡或后续位置失效都可断掉接续。",
+      "film": {
+        "scene": "flare-lift",
+        "aim": [
+          3.2,
+          0
+        ],
+        "parts": 1,
+        "stage": "挑焰火伤结算",
+        "events": {
+          "炎柱起焰": 1
+        },
+        "camera": [
+          3.4,
+          0.7
+        ],
+        "zoom": 5,
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.7,
+              0.04
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              5.4,
+              0.08
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "留足两段费用。火舌离地后让近人从约 0.8 格脚高开始真实腾空，远人在柱脚附近接地。先看触身掉血，再核对柱脚锁点和地面接应者受击。失败对照让近人接地，只见挑焰掠空，炎柱不出手。",
+        "actions": [
+          {
+            "after": "挑焰离地",
+            "time": 0.02,
+            "actor": "target",
+            "height": 0.78,
+            "velocity": [
+              0,
+              0,
+              0.8
+            ]
+          },
+          {
+            "after": "挑焰离地",
+            "time": 0.08,
+            "actor": "target",
+            "height": 0.81
+          },
+          {
+            "after": "挑焰离地",
+            "time": 0.14,
+            "actor": "target",
+            "height": 0.83
+          }
+        ]
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flare_lift_triple_crest",
+        "name": "挑焰 · 三门翻冠",
+        "spell": "basic.flare_lift",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 2.55,
+        "order": "Forward",
+        "interval": 0.2,
+        "phase": "Release",
+        "overlap": "Once",
+        "primary": [
+          2
+        ],
+        "primaryVisualScale": 1.14,
+        "visualScale": 7,
+        "visualGrowth": 0.23,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_flare_lift_pillar",
+            "minimum": 1,
+            "advance": 1.7,
+            "delay": 0.15,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "沿三条空路依次挑焰，中央焰冠最高。同一敌人只被整阵受理一次火伤，任一路确认实际扣血后可接一次地面炎柱。大焰冠的宽缘逐片回卷，实打实的触点由窄焰和贴身火星标出。",
+      "film": {
+        "scene": "flare-lift",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [
+          2.8,
+          0
+        ],
+        "parts": 3,
+        "stage": "挑焰巨相翻冠",
+        "stageCount": 3,
+        "events": {
+          "挑焰散尽": 3
+        },
+        "terrain": [
+          {
+            "at": [
+              0,
+              -5
+            ],
+            "size": [
+              11,
+              11
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.29,
+              0.04
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              5.15,
+              0.05
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "actions": [
+          {
+            "after": "挑焰离地",
+            "occurrence": 2,
+            "time": 0.02,
+            "actor": "target",
+            "height": 0.84
+          },
+          {
+            "after": "挑焰离地",
+            "occurrence": 2,
+            "time": 0.07,
+            "actor": "target",
+            "height": 0.84
+          }
+        ],
+        "until": 2.25,
+        "setup": "正东点选脚前 2.8 格，三个火根纵向分别偏移 −2.55、0、2.55 格。固定远景和普通挑焰对照，先看三处暗根铺开，再看冠腹、翻尖与错时塌落。中央尝试击中刚抬脚的敌人，远处留接地见证人给接续炎柱。未命中时也须观察三处完整收势。失败对照令近人全程接地，确认大焰冠虽罩过他但不掉血、不接炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flare_lift_distinct_dry_roots",
+        "name": "挑焰 · 分候干岸",
+        "spell": "basic.flare_lift",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 2.35,
+        "order": "Forward",
+        "interval": 0.22,
+        "phase": "Release",
+        "selection": "Distinct",
+        "targetRadius": 0.8
+      },
+      "description": "每个阵位在半径 0.8 格内找不同敌人的脚下干地，空缺阵位不出焰。火舌仍要等敌人实际腾空并进入弯尖才会命中，邻近的友军、浅水上的敌人和接地躲避的敌人有不同结果。",
+      "film": {
+        "scene": "flare-lift",
+        "aim": [
+          2.65,
+          0
+        ],
+        "parts": 2,
+        "stage": "挑焰确认扣血",
+        "stageCount": 2,
+        "events": {
+          "挑焰离地": 2,
+          "挑焰触身": 2,
+          "挑焰确认扣血": 2,
+          "挑焰散尽": 2
+        },
+        "camera": [
+          2.8,
+          0.4
+        ],
+        "zoom": 5,
+        "terrain": [
+          {
+            "at": [
+              0,
+              -4
+            ],
+            "size": [
+              8,
+              9
+            ],
+            "ground": "dry"
+          },
+          {
+            "at": [
+              2.65,
+              0
+            ],
+            "ground": "shallow"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              2.65,
+              -2.35
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              2.65,
+              2.35
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              2.65,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              2.65,
+              -0.65
+            ],
+            "relation": "ally"
+          },
+          {
+            "at": [
+              3.07,
+              -2.68
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "actions": [
+          {
+            "after": "挑焰离地",
+            "occurrence": 1,
+            "time": 0.02,
+            "actor": "target",
+            "at": [
+              3.02,
+              -2.67
+            ],
+            "height": 0.78,
+            "velocity": [
+              0,
+              0,
+              0.8
+            ]
+          },
+          {
+            "after": "挑焰离地",
+            "occurrence": 1,
+            "time": 0.08,
+            "actor": "target",
+            "height": 0.81
+          },
+          {
+            "after": "挑焰离地",
+            "occurrence": 1,
+            "time": 0.14,
+            "actor": "target",
+            "height": 0.83
+          },
+          {
+            "after": "挑焰离地",
+            "occurrence": 2,
+            "time": 0.02,
+            "actor": "witness",
+            "at": [
+              3.02,
+              2.67
+            ],
+            "height": 0.78,
+            "velocity": [
+              0,
+              0,
+              0.8
+            ]
+          },
+          {
+            "after": "挑焰离地",
+            "occurrence": 2,
+            "time": 0.08,
+            "actor": "witness",
+            "height": 0.81
+          },
+          {
+            "after": "挑焰离地",
+            "occurrence": 2,
+            "time": 0.14,
+            "actor": "witness",
+            "height": 0.83
+          }
+        ],
+        "until": 1.55,
+        "setup": "向东点选中间浅水。南北各有一名干地敌人供阵位选择。中央只有浅水敌人与附近干地友军，预览应缺中位，两侧按原拍次依次出焰。每处火舌离地时，让被选敌人沿实际弯尖方向腾空，南侧另留接地敌人对照。核对火伤结算各自指向对应的两个腾空敌人。失败对照去掉南侧敌人的腾空动作，使南位仍出焰却掠空，北位照常命中。再将两处火根都改为浅水，确认整个配方无法受理。"
+      }
+    }
+  ]
+}

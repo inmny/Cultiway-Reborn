@@ -1,0 +1,128 @@
+{
+  "spell": "basic.venom_pouch",
+  "name": "毒囊",
+  "summary": "保留短弧抛投、触地才溅毒的用法，分别用来封三路、错时截住移动的敌人，或在落点接出炎柱。",
+  "support": [
+    {
+      "id": "series_venom_pouch_part_pillar",
+      "name": "毒囊接续 · 泼处火柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_venom_pouch_part_low_pillar",
+      "name": "毒囊接续 · 泼处低柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "scale": 0.65,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_venom_pouch",
+      "description": "先在正中压下一团浓毒，两翼随后同时铺开，适合并排推进的敌人，两个落点之间仍有可以绕过的空隙。",
+      "film": {
+        "scene": "venom-pouch",
+        "aim": [3.2, 0.0],
+        "parts": 3,
+        "stage": "毒囊中毒",
+        "setup": "在平草地朝右瞄准，三名敌人的脚点分别对准中位和纵向偏移正负两格的侧位，固定镜头看中央先溅开、两翼随后中毒。对照把一名侧位敌人移到相邻两处落点正中，确认两团浓毒之间仍有空隙。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_venom_pouch_retreat_cutoff",
+        "name": "毒囊 · 退路伏滴",
+        "spell": "basic.venom_pouch",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 2.0,
+        "order": "Forward",
+        "interval": 1.35,
+        "phase": "Release",
+        "prelude": true
+      },
+      "description": "近处先泼，远处留一拍再落，用在敌人看到第一团变向后才会抵达的退路上。两团沿同一条路先后落下，第二团打的是稍后的脚点。",
+      "film": {
+        "scene": "venom-pouch",
+        "aim": [2.8, 0.0],
+        "parts": 2,
+        "stage": "毒囊中毒",
+        "setup": "在平草地朝右瞄准，镜头保留相距两格的近位和远位。让敌人开场站在近位侧面一格多，看到近位触地后再走到远位，核对近位落空、远位中毒。对照让敌人在远位落地之后才入圈，确认留在地面的余滴不会补上毒。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_venom_pouch_ground_pillar",
+        "name": "毒囊 · 泼处起柱",
+        "spell": "basic.venom_pouch",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_venom_pouch_part_pillar",
+            "group": "Cast",
+            "delay": 0.14
+          }
+        ]
+      },
+      "description": "浓滴在开放地面摊开后，原地亮起柱脚预警，随后用火柱打击继续踏入落点的人。墙、水和许可范围外的首次触点不会起柱。",
+      "film": {
+        "scene": "venom-pouch",
+        "aim": [3.2, 0.0],
+        "parts": 1,
+        "stage": "毒囊触地",
+        "setup": "在平草地把一名敌人放到预定落点，连拍触地、中毒、柱脚预警与火柱。失败对照沿用 venom-pouch-blocked 的挡墙布置，确认浓毒留在墙面，墙后没有中毒和火柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_venom_pouch_five_lobes",
+        "name": "毒囊 · 五瓣翻浆",
+        "spell": "basic.venom_pouch",
+        "count": 5,
+        "layout": "Arc",
+        "spacing": 1.86,
+        "width": 0.7,
+        "order": "Inward",
+        "interval": 0.21,
+        "phase": "Release",
+        "prelude": true,
+        "targetRadius": 0.48,
+        "primary": [
+          3
+        ],
+        "visualScale": 4.7,
+        "primaryVisualScale": 1.25,
+        "visualGrowth": 0.25,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_venom_pouch_part_low_pillar",
+            "primaryOnly": true,
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.12
+          }
+        ]
+      },
+      "description": "五个阵位各找近旁的敌人，从外翼到中心收拢。鼓起的浓液落成翻卷湿浪，最后一滴确实上毒才在它的落点引出炎柱。",
+      "film": {
+        "scene": "venom-pouch",
+        "aim": [
+          0.25,
+          1.35
+        ],
+        "parts": 5,
+        "stage": "毒囊中毒",
+        "stageCount": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "在平草地朝右上方瞄准，五名敌人分布在横跨草地的弧线上。固定远景看两翼先落、湿浪横展并错时抬高，再看主滴收向中心和低柱收尽。对照让主位敌人免疫毒，主滴仍触地，低柱不出。"
+      }
+    }
+  ]
+}

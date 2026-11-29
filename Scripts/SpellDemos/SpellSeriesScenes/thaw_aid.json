@@ -1,0 +1,170 @@
+{
+  "batch_thaw_aid": {
+    "actors": [
+      {
+        "at": [
+          3.1,
+          -0.95
+        ],
+        "relation": "ally",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4,
+        "reuse": "target"
+      },
+      {
+        "at": [
+          3.1,
+          0.95
+        ],
+        "relation": "ally",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4,
+        "reuse": "witness"
+      }
+    ]
+  },
+  "series_thaw_aid_tend_wound": {
+    "actors": [
+      {
+        "at": [
+          3.1,
+          0
+        ],
+        "relation": "ally",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4,
+        "reuse": "target",
+        "health": 0.46
+      }
+    ]
+  },
+  "series_thaw_aid_second_watch": {
+    "actors": [
+      {
+        "at": [
+          3.1,
+          0
+        ],
+        "relation": "ally",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4,
+        "reuse": "target"
+      }
+    ],
+    "actions": [
+      {
+        "after": "暖息解冻",
+        "time": 0.48,
+        "actor": "target",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4
+      }
+    ]
+  },
+  "series_thaw_aid_fivefold_fan": {
+    "terrain": [
+      {
+        "at": [
+          -6,
+          -2
+        ],
+        "size": [
+          13,
+          12
+        ],
+        "ground": "dry"
+      },
+      {
+        "at": [
+          -2,
+          10
+        ],
+        "size": [
+          5,
+          7
+        ],
+        "ground": "dry"
+      }
+    ],
+    "actors": [
+      {
+        "at": [
+          0,
+          3.65
+        ],
+        "relation": "ally",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4,
+        "reuse": "target",
+        "health": 0.46
+      },
+      {
+        "at": [
+          3.4,
+          2.3
+        ],
+        "relation": "ally",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4,
+        "reuse": "witness"
+      },
+      {
+        "at": [
+          1.7,
+          3.3125
+        ],
+        "relation": "ally",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4
+      },
+      {
+        "at": [
+          -1.7,
+          3.3125
+        ],
+        "relation": "ally",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4
+      },
+      {
+        "at": [
+          -3.4,
+          2.3
+        ],
+        "relation": "ally",
+        "modStatus": [
+          "Freeze"
+        ],
+        "statusFor": 12,
+        "statusPower": 4
+      }
+    ]
+  }
+}

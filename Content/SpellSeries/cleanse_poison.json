@@ -1,0 +1,168 @@
+{
+  "spell": "basic.cleanse_poison",
+  "name": "涤毒",
+  "summary": "先聚息，再揭去友方身上的毒斑。可沿横列救人、留一拍处理复毒、集中灵力回气、铺开翻幕，或在清毒后沿撤路铺渠灭火。",
+  "support": [
+    {
+      "id": "series_cleanse_poison_escape_water",
+      "name": "涤毒后续 · 清渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_cleanse_poison",
+      "description": "先后给横列两名中毒者送息，每人独立清毒和扣费。两束净息分别去往两个身位，走出原术距离的人会失去这一拍。",
+      "film": {
+        "scene": "cleanse-poison",
+        "aim": [2.5, 0.0],
+        "camera": [1.8, 0.5],
+        "zoom": 6,
+        "parts": 2,
+        "stage": "涤毒清除",
+        "events": { "涤毒清除": 2, "涤毒收尽": 2 },
+        "actors": [
+          { "reuse": "witness", "at": [2.5, -1.0], "relation": "ally" },
+          { "at": [2.5, 1.0], "relation": "ally" }
+        ],
+        "setup": "给两个阵位上的友方各施加八秒正式模组中毒，保留施术者开场状态。固定镜头包含两人的脚点，核对两次出手、两处毒斑先后剥落及合计十点灵力。失败对照只让一人中毒，预览只剩一位，清除一次并耗五点。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cleanse_poison_second_wash",
+        "name": "涤毒 · 留息候毒",
+        "spell": "basic.cleanse_poison",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 0.6,
+        "targetRadius": 0.7,
+        "selection": "Focus",
+        "order": "Forward",
+        "interval": 0.85,
+        "phase": "Release",
+        "prelude": true
+      },
+      "description": "把两拍净息都留给正在中毒的同一人。第一次清毒与收势后，给再中毒留出短窗口，复毒时同一身位会再次剥落毒斑。",
+      "film": {
+        "scene": "cleanse-poison",
+        "aim": [0.0, 0.0],
+        "camera": [0.0, 0.35],
+        "zoom": 5,
+        "parts": 2,
+        "stage": "涤毒清除",
+        "events": { "涤毒清除": 2, "涤毒收尽": 2 },
+        "setup": "用原场预先中毒的施术者，瞄准自身脚点。第一次清除发生后约零点七世界秒，给同一人再次施加八秒正式模组中毒。镜头留住原地两次掌前折息和毒斑剥离。失败对照省去再次施毒，第二位在起手检查时失效，只耗五点。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cleanse_poison_restore_breath",
+        "name": "涤毒 · 揭毒回气",
+        "spell": "basic.cleanse_poison",
+        "targetRadius": 0.7,
+        "primary": [1],
+        "primaryPower": 2,
+        "phase": "Release"
+      },
+      "description": "把十点灵力集中在一个中毒者身上，确认清除后补回最多八点体力，可救体力见底的人。两片净息从受术者身侧提起，只在确实补到体力时出现。",
+      "film": {
+        "scene": "cleanse-poison",
+        "aim": [0.0, 0.0],
+        "camera": [0.0, 0.35],
+        "zoom": 5,
+        "parts": 1,
+        "stage": "涤毒回气",
+        "events": { "涤毒清除": 1, "涤毒回气": 1, "涤毒收尽": 1 },
+        "setup": "用原场预先中毒的施术者，开拍前把体力降到比上限低至少十二点并瞄准脚点。核对清毒后实得体力和贴身向上的两片嫩光，灵力消耗十点。失败对照让施术者满体力，仍如实清毒，回气结果和提息画面都不出现。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cleanse_poison_fivefold_canopy",
+        "name": "涤毒 · 五叠翻幕",
+        "spell": "basic.cleanse_poison",
+        "layout": "Arc",
+        "count": 5,
+        "spacing": 2.2,
+        "width": 2.4,
+        "targetRadius": 0.85,
+        "selection": "Distinct",
+        "order": "Outward",
+        "interval": 0.12,
+        "phase": "Release",
+        "primary": [3],
+        "primaryPower": 2,
+        "visualScale": 5,
+        "primaryVisualScale": 1.2,
+        "visualGrowth": 0.52,
+        "prelude": true
+      },
+      "description": "先救前弧中央体力见底的人，再向两翼依次送出净息。每次确实清毒，厚毒云才从触点分三股反卷，压低后在地上留下短暂的青色余辉。中央确实回气时另有暖边提起。",
+      "film": {
+        "scene": "cleanse-poison",
+        "aim": [2.5, 0.0],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "parts": 5,
+        "stage": "涤毒清除",
+        "events": { "涤毒清除": 5, "涤毒回气": 1, "涤毒收尽": 5 },
+        "setup": "固定远景机位对照同布置的原大小配方。由施术者脚点向右瞄准二点五格，五名中毒友方沿前弧错开站立，中央一名体力不足。看净息先抵达人物，再从触点依次推出中股和两侧毒云。青亮的接缝随厚暗云肩抬高、滚卷、摊低，最后只剩脚边青色余辉。中央确实回气时另有两道暖边提起。失败对照在中央那一拍触及前提前结束中毒，应空收且没有回气；看余下四位自然收尽。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cleanse_poison_wash_escape",
+        "name": "涤毒 · 清渠开路",
+        "spell": "basic.cleanse_poison",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 3.2,
+        "order": "Forward",
+        "interval": 0.18,
+        "phase": "Release",
+        "targetRadius": 0.75,
+        "selection": "Distinct",
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "StatusCleared",
+            "recipe": "series_cleanse_poison_escape_water",
+            "group": "Target",
+            "limit": 2,
+            "minimum": 1,
+            "advance": 2,
+            "delay": 0.22,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先后救两翼的中毒者。每人确实脱毒后，才从其实际脚点沿净息来向再向前铺一条浅渠，浇熄撤路上的余火。友方在触及前离开原术距离时，这一路空收，浅渠也无法起手。",
+      "film": {
+        "scene": "cleanse-poison",
+        "aim": [3.4, 0],
+        "camera": [4.6, 0.6],
+        "zoom": 9,
+        "parts": 2,
+        "stage": "水熄余火",
+        "events": {
+          "涤毒蓄势": 2,
+          "涤毒清除": 1,
+          "涤毒空收": 1,
+          "涤毒收尽": 2,
+          "接续采用结果": 1,
+          "接续起手": 1,
+          "水渠铺开": 1,
+          "水渠落空": 0,
+          "水熄余火": 1,
+          "接续收势": 1
+        },
+        "setup": "两名中毒友方分站施术者右方，南北各有一处模组余火。先拍南侧友方确实脱毒，沿其脚点来向铺渠并熄灭南火。第二位开始蓄势时把北侧友方移出八格，拍空收和北火仍在。核对南侧清除和接续各一次，北侧保留中毒且没有第二次接续费用。"
+      }
+    }
+  ]
+}

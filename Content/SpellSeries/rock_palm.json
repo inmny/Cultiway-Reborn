@@ -1,0 +1,132 @@
+{
+  "spell": "basic.rock_palm",
+  "name": "岩掌",
+  "summary": "保留沉身、贴地推出与首触崩角，可逐掌分打两路、展成宽掌、在真实伤点续起炎柱，也能沿弧线或直道逐次换敌。",
+  "support": [
+    {
+      "id": "series_rock_palm_part_pillar",
+      "name": "岩掌接续 · 伤点炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_rock_palm",
+      "description": "两掌朝不同方向先后推出，能各截一路地面敌人，但第二掌须等第一掌散尽，两次沉肩、碎角与回身都清楚可辨。",
+      "film": {
+        "scene": "rock-palm",
+        "aim": [3.7, 0.0],
+        "parts": 2,
+        "stage": "岩掌推出",
+        "setup": "在开阔地上把两名地面敌人摆在施术者右方约三格、上下各约一格，各落在对应掌路外沿，保留同一机位看两次推出和崩角。对照移开上路敌人，让第二掌空放并正常收势。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rock_palm_broad",
+        "name": "岩掌 · 横展厚掌",
+        "spell": "basic.rock_palm",
+        "scale": 1.75
+      },
+      "description": "收身后把一掌横向凝开，推出较慢却能碰到正前方侧缘的敌人，较宽的实体也更容易被墙角挂住，首触处仍只崩一次石角。",
+      "film": {
+        "scene": "rock-palm",
+        "aim": [3.7, 0.0],
+        "parts": 1,
+        "stage": "岩掌触敌",
+        "setup": "把单个地面敌人放在施术者右方三格、上方约一点二格，其余人物移出石掌前路。先用原术对照它从掌缘外漏过，再用宽掌让同一个敌人触到外侧石角。受阻对照在掌路上沿插入原版堵墙，让掌侧先碰到墙角并散落，墙后不扣血。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rock_palm_hit_pillar",
+        "name": "岩掌 · 碎掌引炎",
+        "spell": "basic.rock_palm",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_rock_palm_part_pillar",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.24
+          }
+        ]
+      },
+      "description": "用单掌截住近处敌人，实际扣血后才在碎角弹出的位置预警并拔起一根炎柱，可逼近处的其他敌人让开，撞墙、空推和护盾全吸收都接不出火。",
+      "film": {
+        "scene": "rock-palm",
+        "aim": [4.0, 0.0],
+        "parts": 1,
+        "stage": "岩掌受伤",
+        "wide": true,
+        "setup": "保留原版地面敌人，以固定机位拍全施术者、石掌碰触及随后炎柱的顶端，核对接续锁点与岩掌实际伤点重合。对照用岩掌撞墙场地，核对只有石角，没有接续起手。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rock_palm_three_ridges",
+        "name": "岩掌 · 三叠石岭",
+        "spell": "basic.rock_palm",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 1.45,
+        "width": 0.45,
+        "order": "Forward",
+        "interval": 0.17,
+        "scale": 2,
+        "overlap": "Once",
+        "prelude": true,
+        "visualScale": 4.1,
+        "visualGrowth": 0.19,
+        "primary": [2],
+        "primaryVisualScale": 1.2
+      },
+      "description": "三路以弧线标出下一掌的方向，先侧路、再中路、最后另一侧。每掌铺开真实宽面，蓄势长出三段石指，直到触敌才分段坍回贴地掌面。前一掌已经扣血或碰掉护盾的人不会截住后掌，墙和地界仍可截停。",
+      "film": {
+        "scene": "rock-palm",
+        "aim": [3.1, 0.0],
+        "parts": 3,
+        "stage": "岩掌受伤",
+        "stageCount": 3,
+        "events": { "岩掌散尽": 3 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "以施术者为原点，在右前下侧、正前较远、右前上侧依次摆三个地面敌人，让第一人也在中掌扫过的范围内。在同一远景拍阵势先兆、慢推的三段石指、逐掌换敌和每次回身散尽。原大小对照保留同一阵形、实际宽度、敌人和机位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rock_palm_lane_pick",
+        "name": "岩掌 · 逐段择敌",
+        "spell": "basic.rock_palm",
+        "count": 3,
+        "layout": "Line",
+        "spacing": 0.62,
+        "order": "Forward",
+        "interval": 0.16,
+        "overlap": "Once",
+        "prelude": true
+      },
+      "description": "沿一条地面通道由近推远，石掌让过友军并先拦处在掌路里的敌人，后掌让过已结算的人继续找下一位，遇墙时崩角停住。",
+      "film": {
+        "scene": "rock-palm",
+        "aim": [3.25, 0],
+        "parts": 3,
+        "stage": "岩掌受伤",
+        "stageCount": 2,
+        "events": {
+          "法阵分位起手": 3,
+          "岩掌触敌": 2,
+          "岩掌受伤": 2,
+          "岩掌撞墙": 1,
+          "岩掌散尽": 3
+        },
+        "setup": "沿施术者正右依次摆友军、两名敌人、铁墙和墙后敌人。前两掌应让过友军并各命中近敌、远敌一次，第三掌应让过已结算的两人，撞墙崩角并自行收势。复核实际扣血事件中的两个人物编号依次对应近敌和远敌，友军与墙后敌人都无扣血事件。"
+      }
+    }
+  ]
+}

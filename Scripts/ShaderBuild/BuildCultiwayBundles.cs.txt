@@ -24,6 +24,8 @@ namespace CultiwayAssets.Editor
             "Assets/Cultiway/Shaders/StrategicKingdomBorder.shader",
             "Assets/Cultiway/Shaders/SubWorldOverview.shader",
             "Assets/Cultiway/Shaders/SpatialSurface.shader",
+            "Assets/Cultiway/Shaders/CityRainCloud.shader",
+            "Assets/Cultiway/Shaders/CityRainEffects.shader",
         };
 
         /// <summary>供 Unity 批处理模式调用，并把各平台 Bundle 复制到 -bundleOutput 指定目录。</summary>
@@ -53,9 +55,15 @@ namespace CultiwayAssets.Editor
             foreach (string shaderAssetPath in ShaderAssetPaths)
             {
                 Shader sourceShader = AssetDatabase.LoadAssetAtPath<Shader>(shaderAssetPath);
-                if (sourceShader == null || ShaderUtil.ShaderHasError(sourceShader))
+                if (sourceShader == null)
                 {
-                    throw new InvalidOperationException($"Shader 不存在或编译失败: {shaderAssetPath}");
+                    throw new InvalidOperationException($"Shader 不存在: {shaderAssetPath}");
+                }
+                if (ShaderUtil.ShaderHasError(sourceShader))
+                {
+                    foreach (ShaderMessage message in ShaderUtil.GetShaderMessages(sourceShader))
+                        Debug.LogError($"{shaderAssetPath}:{message.line} [{message.platform}] {message.message}");
+                    throw new InvalidOperationException($"Shader 编译失败: {shaderAssetPath}");
                 }
             }
 

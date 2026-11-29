@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using Cultiway.Content.Combat.BasicSpells.Lightning;
 using Cultiway.Core.Persistence;
 using Newtonsoft.Json.Linq;
 

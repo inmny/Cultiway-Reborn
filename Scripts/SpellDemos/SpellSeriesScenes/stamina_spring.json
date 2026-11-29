@@ -1,0 +1,29 @@
+{
+  "batch_stamina_spring": {
+    "actors": [
+      {
+        "reuse": "target",
+        "at": [
+          2.3,
+          -0.925
+        ],
+        "relation": "ally",
+        "missingStamina": 20
+      },
+      {
+        "reuse": "witness",
+        "at": [
+          2.3,
+          0.925
+        ],
+        "relation": "ally",
+        "missingStamina": 20
+      }
+    ],
+    "stageCount": 2,
+    "events": {
+      "饮泉实际恢复": 2,
+      "饮泉收尽": 2
+    }
+  }
+}

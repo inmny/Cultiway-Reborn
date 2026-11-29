@@ -1,0 +1,145 @@
+{
+  "spell": "basic.smoke_pearl",
+  "name": "烟珠",
+  "summary": "烟珠低飞碰脚才使友人隐匿，可同时掩护两翼、抢先送达、逐段遮护队伍，或由阵心向两翼举起层幕并向前铺渠。",
+  "support": [
+    {
+      "id": "series_smoke_pearl_quench_retreat",
+      "name": "烟珠接续 · 清出退路",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "scale": 0.5,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_smoke_pearl",
+      "description": "向两翼同拍出珠，使分开行动的两名友人同时避开追击，每个横向阵位仍须找到合适的人，画面上两颗烟珠各自在脚边裂烟。",
+      "film": {
+        "scene": "smoke-pearl",
+        "aim": [3.04, 0.0],
+        "parts": 2,
+        "stage": "烟珠隐匿",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [3.04, -1.2], "relation": "ally" },
+          { "reuse": "other", "at": [3.04, 1.2], "relation": "ally" }
+        ],
+        "setup": "在平地把两名同阵营友人摆到相对施术者脚点的 (3.04, -1.20) 和 (3.04, 1.20)，用坐标瞄准两人中点。镜头纳入两朵脚烟和追击者，同时核对两名友人的可追击状态。对照移走一翼的友人，核对另一翼仍收珠，空位没有第二朵烟。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_smoke_pearl_quick_cover",
+        "name": "烟珠 · 疾送",
+        "spell": "basic.smoke_pearl",
+        "targetRadius": 0.65,
+        "primary": [1],
+        "primaryPower": 0.5,
+        "phase": "Release"
+      },
+      "description": "给单名正在被追的友人抢先送到短效掩护，低飞一闪便在脚边翻烟，隐匿时长随之减半。",
+      "film": {
+        "scene": "smoke-pearl",
+        "aim": [3.04, 0.0],
+        "parts": 1,
+        "stage": "烟珠隐匿",
+        "setup": "点选正前方约三格的友人，布置原版可追击该友人的对手。用同机位单发原术作参照，从离手录到恢复可追击，核对疾送更早碰脚和隐匿、也更早恢复可追击。对照让友人在珠到前死亡或越出射程，核对烟珠就地空收。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_smoke_pearl_rearguard",
+        "name": "烟珠 · 殿后递烟",
+        "spell": "basic.smoke_pearl",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 2.0,
+        "targetRadius": 0.65,
+        "order": "Forward",
+        "interval": 0.7,
+        "primary": [1],
+        "primaryPower": 1.75,
+        "phase": "Release",
+        "prelude": true
+      },
+      "description": "先让靠近施术者的殿后友人得到较长隐匿，下一拍才把烟珠递向远处友人，两朵烟沿撤退路线先后出现，远处的人必须等到第二拍并留在射程内。",
+      "film": {
+        "scene": "smoke-pearl",
+        "aim": [3.04, 0.0],
+        "parts": 2,
+        "stage": "烟珠隐匿",
+        "stageCount": 2,
+        "until": 4.5,
+        "actors": [
+          { "reuse": "target", "at": [2.04, 0.0], "relation": "ally" },
+          { "reuse": "other", "at": [4.04, 0.0], "relation": "ally" }
+        ],
+        "setup": "在施术者正前方约 2.04 格和 4.04 格各摆一名同阵营友人，点两人间的空地；镜头保留两人和追击者直到近处友人也恢复可追击。对照在近位碰脚后、第二拍开始前令远位友人越出 4.5 格，核对远位失效，近位隐匿照常结束。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_smoke_pearl_fivefold_curtain",
+        "name": "烟珠 · 五重烟幕",
+        "spell": "basic.smoke_pearl",
+        "count": 5,
+        "layout": "Across",
+        "spacing": 1.9,
+        "targetRadius": 0.72,
+        "selection": "Distinct",
+        "order": "Outward",
+        "interval": 0.29,
+        "primary": [3],
+        "primaryPower": 1.25,
+        "visualScale": 3.5,
+        "primaryVisualScale": 1.2,
+        "visualGrowth": 0.44,
+        "phase": "Release",
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_smoke_pearl_quench_retreat",
+            "group": "Slot",
+            "primaryOnly": true,
+            "minimum": 0.1,
+            "advance": 10.0,
+            "delay": 1.45
+          }
+        ]
+      },
+      "description": "先掩护阵心的友人，再逐拍掩护两翼。低飞的烟珠抵脚后翻起错层燕尾烟幕。只有阵心实际隐匿，才沿实际来向铺出一条能熄灭模组余火的水渠。",
+      "film": {
+        "scene": "smoke-pearl",
+        "aim": [2.1, 0.0],
+        "parts": 5,
+        "stage": "烟珠隐匿",
+        "stageCount": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "until": 3.8,
+        "actors": [
+          { "reuse": "target", "at": [2.1, 0.0], "relation": "ally" },
+          { "reuse": "other", "at": [2.1, 1.9], "relation": "ally" },
+          { "at": [2.1, -1.9], "relation": "ally" },
+          { "at": [2.1, -3.8], "relation": "ally" },
+          { "at": [2.1, 3.8], "relation": "ally" },
+          { "reuse": "witness", "at": [4.5, -4.8], "relation": "enemy" }
+        ],
+        "terrain": [{ "at": [-2, -5], "size": [20, 11], "ground": "dry" }],
+        "events": {
+          "烟珠隐匿": 5,
+          "烟珠层幕立起": 5,
+          "烟珠散尽": 5,
+          "接续起手": 1,
+          "水渠铺开": 1
+        },
+        "setup": "固定远景里，五名友人在施术者前方排成横队。看五颗烟珠从阵心向两翼逐拍低飞，碰脚后抬起近处的烟褶，接成沿草地向右滚铺的烟幕。右端先落，再让各处烟褶收回友人脚边。近收尽时才看见阵心触发的细水线。用同机位的原大小五阵位对照，另让阵心友人在出珠后抢先隐匿，核对中央空收、水渠未发动、两翼仍各自生效。"
+      }
+    }
+  ]
+}

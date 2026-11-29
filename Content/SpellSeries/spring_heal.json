@@ -1,0 +1,149 @@
+{
+  "spell": "basic.spring_heal",
+  "name": "回春",
+  "summary": "收息后按实际伤势恢复生命，可以三拍自疗、分叶救援、实收引水，也可以沿五位弧阵铺根撑起春冠。",
+  "support": [
+    {
+      "id": "series_spring_heal_rescue_water",
+      "name": "回春 · 随叶浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "scale": 0.5,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "growth_spring_heal",
+      "description": "重伤后留出三轮收息时间给自己回血，每拍实收才扣费，脚边每次重新拢叶后分开亮起，提前回满就收势。",
+      "film": {
+        "scene": "spring-heal",
+        "parts": 3,
+        "stage": "回春实际恢复",
+        "stageCount": 3,
+        "actors": [{ "reuse": "caster", "at": [0, 0], "health": 0.4 }],
+        "setup": "沿用原版回春的平地和人物近景；施术者起始约半血，灵力够三拍，固定镜头持续到第三次金芯回落。反例让施术者只差不到一拍可补的生命，第一拍补满后应收势，只扣成功的一拍。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_spring_heal_split_rescue",
+        "name": "回春 · 双叶救援",
+        "spell": "basic.spring_heal",
+        "transfer": true,
+        "layout": "Across",
+        "count": 2,
+        "spacing": 2.6,
+        "targetRadius": 0.9
+      },
+      "description": "满血也能朝两名分开的友军各递一束春叶，两束并发且每人各结算一次，飞叶落到谁脚下、谁实收亮叶都能看清。",
+      "film": {
+        "scene": "spring-heal",
+        "aim": [3.0, 0.0],
+        "parts": 2,
+        "stage": "回春实际恢复",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "caster", "at": [0, 0], "health": 1 },
+          { "at": [3, -1.3], "relation": "ally", "health": 0.45 },
+          { "at": [3, 1.3], "relation": "ally", "health": 0.45 }
+        ],
+        "setup": "施术者满血；两名同国伤员定在相对脚点 (3,-1.3) 与 (3,1.3)，阵位附近另设满血友军和敌对伤员，固定镜头内纳入三人。反例在起手后把一名伤员补满或移出五格，他的那份应无实收、无扣费，另一份照常。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_spring_heal_quench_rescue",
+        "name": "回春 · 扶伤引水",
+        "spell": "basic.spring_heal",
+        "transfer": true,
+        "targetRadius": 0.9,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_spring_heal_rescue_water",
+            "origin": "AtResult",
+            "group": "Cast",
+            "limit": 1,
+          "delay": 0.25,
+          "payOnStart": true
+          }
+        ]
+      },
+      "description": "前线一名伤员实收后，浅渠从他当时的脚点顺着递叶方向铺开压灭余火，需要连通空地和额外灵力，画面先见金叶落到人身边，再见来路上的水线。",
+      "film": {
+        "scene": "spring-heal",
+        "aim": [3.0, 0.0],
+        "parts": 1,
+        "stage": "回春实际恢复",
+        "wide": true,
+        "events": { "接续起手": 1 },
+        "actors": [{ "at": [3, 0], "relation": "ally", "health": 0.45 }],
+        "setup": "把同国伤员定在三格外开阔的陆地街面，施术者到伤员方向的同一横街上放真实战斗余火，给足两段费用。固定远景保留施术者、金叶和浅渠，将回春实际恢复、接续采用结果和水熄余火按时点对齐。反例在飞叶接触前补满伤员，检查无实收、无后招费用、余火继续燃烧。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_spring_heal_grand_grove",
+        "name": "回春 · 五脉春冠",
+        "spell": "basic.spring_heal",
+        "transfer": true,
+        "layout": "Arc",
+        "count": 5,
+        "spacing": 1.7,
+        "width": 1.35,
+        "order": "Outward",
+        "interval": 0.45,
+        "prelude": true,
+        "targetRadius": 0.85,
+        "selection": "Distinct",
+        "primary": [3],
+        "visualScale": 4.8,
+        "primaryVisualScale": 1.5,
+        "visualGrowth": 0.66,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_spring_heal_rescue_water",
+            "origin": "AtResult",
+            "group": "Target",
+            "limit": 1,
+            "primaryOnly": true,
+            "delay": 0.38,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "在五格内按弧位各找一名伤员，春叶从中位向两翼分三拍递出。每处实收才长根撑叶，中央实收后才引出浅渠。",
+      "film": {
+        "scene": "spring-heal",
+        "aim": [2.4, 0],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "parts": 5,
+        "stage": "回春实际恢复",
+        "stageCount": 5,
+        "until": 3.4,
+        "events": {
+          "回春春冠长成": 5,
+          "接续起手": 1,
+          "水渠铺开": 1,
+          "接续收势": 1
+        },
+        "terrain": [{ "at": [-4, -6], "size": [17, 13], "ground": "dry" }],
+        "actors": [
+          { "reuse": "caster", "at": [0, 0], "health": 0.48 },
+          { "at": [2.4, -3.4], "relation": "ally", "health": 0.45 },
+          { "at": [3.4125, -1.7], "relation": "ally", "health": 0.45 },
+          { "id": "spring_centre", "at": [3.75, 0], "relation": "ally", "health": 0.4 },
+          { "at": [3.4125, 1.7], "relation": "ally", "health": 0.45 },
+          { "at": [2.4, 3.4], "relation": "ally", "health": 0.45 },
+          { "at": [3.75, 0.71], "relation": "ally", "health": 1 },
+          { "at": [3.75, -0.71], "relation": "enemy", "health": 0.45 }
+        ],
+        "setup": "固定城区远景，同一布置对照原式自疗。开阔草地上让五名伤员拉出弧形，先看中位从施术者脚下递叶，再看两翼由内向外三拍实收。对照每次实收的脚点、低处分叉根须、高处折成暗绿背面和浅金亮面的叶冠，以及中央接出的浅渠。保持画面直到末拍叶尖落回地面。反例在中位递叶出手后、接触前把中位补满，预计两翼仍四次实收和长冠，中位无实收、无春冠、无浅渠，亦无这两段费用。"
+      }
+    }
+  ]
+}

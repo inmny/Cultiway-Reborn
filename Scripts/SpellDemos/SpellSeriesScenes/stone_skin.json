@@ -1,0 +1,49 @@
+{
+  "skin_transfer": {
+    "actors": [
+      { "reuse": "witness", "at": [3, -1.8], "relation": "ally" },
+      { "at": [3, 0], "relation": "ally" },
+      { "at": [3, 1.8], "relation": "ally" }
+    ],
+    "stageCount": 3
+  },
+  "series_stone_skin_refit": {
+    "actors": [
+      { "reuse": "witness", "at": [3, 0], "relation": "ally", "modStatus": ["GuardBlessing"], "statusFor": 4 }
+    ],
+    "events": { "石肤补甲": 1 }
+  },
+  "series_stone_skin_rib_vault": {
+    "terrain": [
+      { "at": [-4, -9], "size": [33, 19], "ground": "dry" }
+    ],
+    "actors": [
+      { "reuse": "witness", "at": [2.8, -4], "relation": "ally" },
+      { "at": [3.85, -2], "relation": "ally" },
+      { "at": [4.2, 0], "relation": "ally" },
+      { "at": [3.85, 2], "relation": "ally" },
+      { "at": [2.8, 4], "relation": "ally" }
+    ],
+    "events": { "石肤生效": 5, "石肤余砾落地": 5, "接续起手": 1 }
+  },
+  "series_stone_skin_mantle_line": {
+    "terrain": [
+      { "at": [-4, -8], "size": [20, 17], "ground": "dry" }
+    ],
+    "actors": [
+      { "reuse": "witness", "at": [2.7, -4.5], "relation": "ally" },
+      { "at": [3.3, -2.25], "relation": "ally" },
+      { "id": "centre", "at": [3.5, 0], "relation": "ally", "modStatus": ["GuardBlessing"], "statusFor": 5 },
+      { "at": [3.3, 2.25], "relation": "ally" },
+      { "at": [2.7, 4.5], "relation": "ally" }
+    ],
+    "events": {
+      "石肤生效": 5,
+      "石肤连脊扣合": 5,
+      "石肤补甲": 1,
+      "石肤余砾落地": 5,
+      "接续起手": 1,
+      "炎柱喷发": 1
+    }
+  }
+}

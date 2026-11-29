@@ -1,0 +1,34 @@
+{
+  "batch_wake_spark": {
+    "terrain": [{ "at": [-2, -4], "size": [9, 9], "ground": "dry" }],
+    "actors": [
+      { "reuse": "target", "at": [2.8, 0], "relation": "ally" },
+      { "reuse": "witness", "at": [2.8, -1.4], "relation": "ally", "status": ["stunned"], "statusFor": 8 },
+      { "at": [2.8, 1.4], "relation": "ally", "status": ["stunned"], "statusFor": 8 }
+    ],
+    "stageCount": 3,
+    "events": { "醒雷解除昏眩": 3, "醒雷散尽": 3 }
+  },
+  "series_wake_spark_watch": {
+    "actors": [{ "reuse": "target", "at": [2.8, 0], "relation": "ally" }],
+    "actions": [{ "after": "醒雷散尽", "time": 0.15, "actor": "target", "status": ["stunned"], "statusFor": 5 }],
+    "stageCount": 2,
+    "events": { "法阵分位起手": 2, "醒雷解除昏眩": 2, "醒雷散尽": 2, "法阵位置失效": 0 }
+  },
+  "series_wake_spark_stamina": {
+    "actors": [{ "reuse": "target", "at": [2.8, 0], "relation": "ally", "missingStamina": 12 }],
+    "actions": [{ "after": "醒雷送出", "actor": "target", "missingStamina": 12 }],
+    "events": { "醒雷解除昏眩": 1, "醒雷振足": 1, "醒雷散尽": 1 }
+  },
+  "series_wake_spark_grand_arc_bridge": {
+    "terrain": [{ "at": [-2, -6], "size": [16, 13], "ground": "dry" }],
+    "actors": [
+      { "reuse": "target", "at": [3.15, 0], "relation": "ally" },
+      { "at": [2.9625, -1.45], "relation": "ally", "status": ["stunned"], "statusFor": 8 },
+      { "at": [2.9625, 1.45], "relation": "ally", "status": ["stunned"], "statusFor": 8 },
+      { "at": [2.4, -2.9], "relation": "ally", "status": ["stunned"], "statusFor": 8 },
+      { "at": [2.4, 2.9], "relation": "ally", "status": ["stunned"], "statusFor": 8 },
+      { "reuse": "witness", "at": [7.4, 0], "relation": "enemy", "status": ["stunned"], "statusFor": 8 }
+    ]
+  }
+}

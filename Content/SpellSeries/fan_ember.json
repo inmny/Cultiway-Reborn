@@ -1,0 +1,235 @@
+{
+  "spell": "basic.fan_ember",
+  "name": "扇焰",
+  "summary": "扇焰仍从掌边贴地打开四片折面，可轮扫两翼、在中折前端留火，或由真实伤点向敌人退路拔起炎柱。三扇高卷时按左、中、右连扫开阔地。",
+  "support": [
+    {
+      "id": "series_fan_ember_retreat_pillar",
+      "name": "扇焰接续 · 截退炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_fan_ember",
+      "description": "先后压住左右两翼，适合两边同时有人逼近。每扇收完才转掌，后出手的一翼仍给敌人留出避让时间。",
+      "film": {
+        "scene": "fan-ember",
+        "aim": [2.65, 0.0],
+        "actors": [
+          { "reuse": "target", "at": [1.2, -2.25], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.2, 2.25], "relation": "enemy" }
+        ],
+        "camera": [1.5, 0.0],
+        "parts": 2,
+        "stage": "扇焰贴地",
+        "stageCount": 2
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fan_ember_lingering_fold",
+        "name": "扇焰 · 中折留火",
+        "spell": "basic.fan_ember",
+        "followup": "Burn"
+      },
+      "description": "中折沿干地完整铺开时，只有扇口中央留下一片余火，可以先封脚下的一段地面。墙或水截断中折时，其余折面仍可伤敌，前方不会留火。",
+      "film": {
+        "scene": "fan-ember",
+        "aim": [3.1, 0.0],
+        "terrain": [{ "at": [0.0, -2.0], "size": [6, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.55, -0.4], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.85, 0.0], "relation": "enemy" }
+        ],
+        "camera": [1.9, 0.0],
+        "parts": 1,
+        "stage": "燃烧开始",
+        "events": { "燃烧开始": 1 },
+        "until": 4.25
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fan_ember_cut_retreat",
+        "name": "扇焰 · 伤后断路",
+        "spell": "basic.fan_ember",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_fan_ember_retreat_pillar",
+            "group": "Cast",
+            "limit": 1,
+            "minimum": 1.0,
+            "advance": 1.1,
+            "delay": 0.2,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "首次实际扣血后，沿触敌方向在伤点前面立柱，把第二次爆发放在更远处。伤者可以横向避开，落空、护盾全挡或柱脚不适合时不会立柱。",
+      "film": {
+        "scene": "fan-ember",
+        "aim": [3.1, 0.0],
+        "terrain": [{ "at": [0.0, -2.0], "size": [6, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.55, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.85, 0.05], "relation": "enemy" }
+        ],
+        "camera": [1.9, 0.0],
+        "parts": 1,
+        "stage": "扇焰结算",
+        "events": { "炎柱喷发": 1 }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fan_ember_three_folding_walls",
+        "name": "扇焰 · 三面卷火墙",
+        "spell": "basic.fan_ember",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 2.6,
+        "order": "Forward",
+        "interval": 0.06,
+        "scale": 2.0,
+        "overlap": "Once",
+        "prelude": true,
+        "primary": [2],
+        "visualScale": 5.6,
+        "primaryVisualScale": 1.16,
+        "visualGrowth": 0.86,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_fan_ember_retreat_pillar",
+            "group": "Cast",
+            "limit": 1,
+            "minimum": 1.0,
+            "advance": 0.85,
+            "delay": 0.22,
+            "primaryOnly": true,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "三扇从脚前沿左、中、右三条火路依次翻开，可扫过约十二格。每扇先铺内层火褶，外层再把明亮的卷边送远，落下时露出分开的两道火背。交叠处的敌人只结算一次，中扇实际扣血才会接出截退炎柱。",
+      "film": {
+        "scene": "fan-ember",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [0.82, 0.0],
+        "terrain": [
+          { "at": [-5.0, -11.0], "size": [18, 23], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.55, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.0, -9.3], "relation": "enemy" },
+          { "at": [3.1, 9.2], "relation": "enemy" },
+          { "at": [10.45, 0.4], "relation": "enemy" },
+          { "at": [5.8, 3.65], "relation": "enemy" }
+        ],
+        "parts": 3,
+        "stage": "扇焰巨相展幅",
+        "stageCount": 3,
+        "events": { "扇焰巨相实伤": 3, "炎柱喷发": 1, "扇焰散尽": 3 },
+        "until": 7.3,
+        "setup": "沿用固定远景，同场拍原术。三扇应依次跨过南侧、中部、北侧的大半片空地，每扇各有一层近背和推远的外缘，脚点、暗缝与左右翼尖可分辨。三个方向都要有真实扣血，中扇接一根炎柱，最后等三扇全散、站姿交还。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fan_ember_split_foes",
+        "name": "扇焰 · 两扇分敌",
+        "spell": "basic.fan_ember",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 1.4,
+        "order": "Forward",
+        "interval": 0.08,
+        "targetRadius": 1.5,
+        "selection": "Distinct"
+      },
+      "description": "第一扇朝近处敌人展开。第二阵位排除已经选中的人，改朝侧面敌人展开，阵位上的友军不参加选敌。",
+      "film": {
+        "scene": "fan-ember",
+        "aim": [1.65, 0.0],
+        "terrain": [{ "at": [-1.0, -2.0], "size": [6, 6], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1.45, -0.15], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.0, 1.9], "relation": "enemy" },
+          { "reuse": "other", "at": [1.65, 0.7], "relation": "ally" }
+        ],
+        "parts": 2,
+        "stage": "扇焰锁敌实伤",
+        "stageCount": 2,
+        "events": { "扇焰锁敌实伤": 2, "扇焰结算": 2, "扇焰散尽": 2 },
+        "setup": "两阵位都能找到正面敌人。核对两次锁敌实伤记录对应不同人物，侧面敌人在第二扇才扣血，压在上阵位上的友军无扣血。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fan_ember_focus_foe",
+        "name": "扇焰 · 回火叠扇",
+        "spell": "basic.fan_ember",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 1.4,
+        "order": "Forward",
+        "interval": 0.08,
+        "targetRadius": 1.5,
+        "selection": "Focus"
+      },
+      "description": "两处阵位可各自选最近的敌人。正面敌人离两处都更近时，两扇分拍烧中同一人，侧翼敌人可从扇外避过。",
+      "film": {
+        "scene": "fan-ember",
+        "aim": [1.65, 0.0],
+        "terrain": [{ "at": [-1.0, -2.0], "size": [6, 6], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1.45, -0.15], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.0, 1.9], "relation": "enemy" },
+          { "reuse": "other", "at": [1.65, 0.7], "relation": "ally" }
+        ],
+        "parts": 2,
+        "stage": "扇焰锁敌实伤",
+        "stageCount": 2,
+        "events": { "扇焰锁敌实伤": 2, "扇焰结算": 2, "扇焰散尽": 2 },
+        "setup": "与两扇分敌使用同一布置。两次锁敌实伤应对应同一正面人物，侧面敌人和阵位上的友军均无扣血。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fan_ember_wall_takes_one",
+        "name": "扇焰 · 空位隔墙",
+        "spell": "basic.fan_ember",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 1.3,
+        "order": "Forward",
+        "interval": 0.08,
+        "targetRadius": 0.5
+      },
+      "description": "下阵位只有友军，无法选敌；上阵位能向墙后的敌人起手，但火到墙前就被截断。",
+      "film": {
+        "scene": "fan-ember",
+        "aim": [2.35, 0.0],
+        "terrain": [
+          { "at": [-1.0, -2.0], "size": [6, 6], "ground": "dry" },
+          { "at": [1.0, 0.0], "size": [1, 2], "ground": "wall" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.45, 0.55], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.35, -0.65], "relation": "ally" },
+          { "reuse": "other", "at": [-1.4, 0.0], "relation": "ally" }
+        ],
+        "parts": 1,
+        "stage": "扇焰遇阻",
+        "events": { "扇焰遇阻": 1, "扇焰触敌": 0, "扇焰结算": 0, "扇焰锁敌实伤": 0, "扇焰散尽": 1 },
+        "setup": "正式预览应只受理上阵位，费用按一扇。铁墙截住火扇，敌人和友军均无扣血，人物回到可控制状态。若把唯一敌人也移出找人范围，正式入口应拒绝，费用为零。"
+      }
+    }
+  ]
+}

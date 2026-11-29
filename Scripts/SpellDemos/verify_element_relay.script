@@ -1,0 +1,282 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.Affixes;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Persistence;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const bool film = __RECORD__;
+const string fixture = "__FIXTURE__";
+const BindingFlags hidden = BindingFlags.Static | BindingFlags.Instance | BindingFlags.NonPublic;
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "element-relay");
+Directory.CreateDirectory(output);
+var checks = new List<string>();
+var materials = new List<WorldMaterialChange>();
+var stages = new List<object>();
+var canvases = new Dictionary<Canvas, bool>();
+var active = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", hidden).GetValue(null);
+var hasWater = (Func<Vector2Int, bool>)Delegate.CreateDelegate(typeof(Func<Vector2Int, bool>),
+    typeof(WorldMaterialService).GetMethod("HasGroundSpellWater", hidden));
+string video = null;
+bool oldHidden = Config.ui_main_hidden;
+bool oldBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
+
+void Check(bool valid, string description)
+{
+    if (!valid) throw new InvalidOperationException(description);
+    checks.Add(description);
+}
+
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+void Place(Actor actor, Vector2 point)
+{
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Spawn(Vector2 point, Cultiway.Core.Libraries.StatusEffectAsset hold)
+{
+    Actor actor = World.world.units.createNewUnit("human", Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    Place(actor, point);
+    return actor;
+}
+
+void Ready(Actor actor, bool fireball = false)
+{
+    var owner = actor.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.SetPowerLevel(4f);
+    owner.GetCultisys<Xian>().wakan = 10000f;
+    if (!fireball) return;
+    var actors = Cultiway.ModClass.I.WorldSaves.Actors;
+    var archive = JObject.Parse(actors.Capture(owner, "element-relay"));
+    archive["sections"]["fireball_study"] = JObject.FromObject(new
+    {
+        version = 1, data = new { Uses = 31, Remaining = 0f, Temper = 0, Research = 0 }
+    });
+    var report = new SaveLoadReport();
+    actors.Restore(owner, archive.ToString(), report, "element-relay", entry => entry.Id == "fireball_study", false);
+}
+
+PixelWorldCast Cast(Actor actor, string id, Vector2 point)
+{
+    var owner = actor.GetExtend();
+    var bar = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, bar);
+    var handle = bar.Single(entry => entry.ProviderId == SpellPatternAbilities.Provider && entry.EntryId == id);
+    Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, point), ActiveAbilityUseOrigin.Script),
+        "技能栏受理 " + id);
+    return active.Single(entry => entry.Definition == "affix." + id);
+}
+
+List<PixelWorldFact> Read(PixelWorldCast cast)
+{
+    var parts = cast.GetType().GetField("parts", hidden)?.GetValue(cast) as IEnumerable;
+    return cast.Facts.Concat(parts?.Cast<PixelWorldCast>().SelectMany(Read) ??
+        Enumerable.Empty<PixelWorldFact>()).OrderBy(fact => fact.WorldTime).ToList();
+}
+
+void Camera()
+{
+    var view = World.world.camera;
+    view.transform.position = new Vector3(77.5f, 80.5f, view.transform.position.z);
+    MoveCamera.instance.forceZoom(27.8f);
+    view.orthographicSize = 27.8f;
+    World.world.setZoomOrthographic(27.8f);
+}
+
+async Task Advance(double seconds)
+{
+    double until = World.world.getCurWorldTime() + seconds;
+    Config.paused = false;
+    while (World.world.getCurWorldTime() < until)
+    {
+        if (film) Camera();
+        await Game.NextFrame();
+    }
+    Config.paused = true;
+}
+
+void Record(WorldMaterialChange value) => materials.Add(value);
+WorldMaterialService.Changed += Record;
+try
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    World.world.console.Hide();
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    Config.setWorldSpeed("x1", false);
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, new Vector2(14.5f, 14.5f));
+    for (int x = 47; x <= 110; x++)
+    for (int y = 61; y <= 100; y++)
+    {
+        WorldTile tile = Tile(new Vector2(x, y));
+        if (tile.building != null) tile.building.removeBuildingFinal();
+        if (tile.isTemporaryFrozen()) tile.unfreeze(tile.health);
+        bool road = y == 79 || x is 67 or 76 or 85 or 96 || y is 68 or 73 or 86 or 92;
+        tile.setTileTypes(TileLibrary.soil_low, road ? TopTileLibrary.road : TopTileLibrary.grass_low);
+        tile.removeBurn();
+    }
+    for (int x = 64; x <= 106; x += 4)
+    foreach (int y in new[] {65, 70, 88, 94})
+    {
+        WorldTile tile = Tile(new Vector2(x, y));
+        if (tile.top_type == TopTileLibrary.road || tile.building != null) continue;
+        World.world.buildings.addBuilding((x + y) % 3 == 0 ? "house_human_1" : "house_human_0", tile,
+            pCheckForBuild: false)?.completeConstruction();
+    }
+
+    var stats = new BaseStats();
+    stats.addTag("frozen_ai");
+    var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.ElementRelay.Hold") ??
+        Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.ElementRelay.Hold").SetStats(stats)
+            .SetDuration(10000).Build();
+    Actor fire = Spawn(new Vector2(58.5f, 79.5f), hold);
+    Actor water = Spawn(new Vector2(59.5f, 79.5f), hold);
+    Actor lightning = Spawn(new Vector2(61.5f, 79.5f), hold);
+    Actor wetTarget = Spawn(new Vector2(105.5f, 80.5f), hold);
+    Actor dryTarget = Spawn(new Vector2(105.5f, 82.5f), hold);
+    Ready(fire, true);
+    Ready(water);
+    Ready(lightning);
+    foreach (var caster in new[] {fire, water, lightning})
+    foreach (var target in new[] {wetTarget, dryTarget})
+    {
+        caster.addAggro(target);
+        target.addAggro(caster);
+    }
+    Camera();
+    await Advance(.25);
+    if (film)
+    {
+        foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+        {
+            if (!canvases.ContainsKey(canvas)) canvases[canvas] = canvas.enabled;
+            canvas.enabled = false;
+        }
+        Config.ui_main_hidden = true;
+        video = PixelFxExport.Begin("连街余火 · 水渠开路 · 循渠反攻", 56f, 24, output);
+        await Advance(.35);
+    }
+
+    var rain = Cast(fire, "city_comet_fire_trail", new Vector2(80.5f, 79.5f));
+    await Advance(3.25);
+    Check(Read(rain).Count(fact => fact.Phase == "实地触火") == 7, "七枚陨火有效触地");
+    Place(wetTarget, new Vector2(87.5f, 79.5f));
+    Place(dryTarget, new Vector2(80.5f, 82.5f));
+    int entering = wetTarget.getHealth(), dryEntering = dryTarget.getHealth();
+    await Advance(.66);
+    Check(wetTarget.getHealth() < entering && dryTarget.getHealth() < dryEntering,
+        $"落地后进场仍分别受到余火伤害，街心 {entering - wetTarget.getHealth()}，街侧 {dryEntering - dryTarget.getHealth()}");
+
+    var channel = Cast(water, "district_street_water", new Vector2(80.5f, 79.5f));
+    await Advance(1.55);
+    var waterFacts = Read(channel);
+    Check(waterFacts.Count(fact => fact.Phase == "水渠铺开") == 2 &&
+        waterFacts.Any(fact => fact.Phase == "水熄余火") &&
+        materials.Count(change => change.Kind == "leave" && change.Provider == water.id) == 2,
+        "另一名修士铺出两段真实水层并熄灭接触处余火");
+    Check(hasWater(new Vector2Int(87, 79)) && !hasWater(new Vector2Int(80, 82)), "浅水走街，侧边仍是干地");
+    int wetAfter = wetTarget.getHealth(), dryAfter = dryTarget.getHealth();
+    await Advance(.59);
+    Check(wetTarget.getHealth() == wetAfter && dryTarget.getHealth() < dryAfter, "水中停止受火，两侧仍继续扣血");
+
+    async Task<int> Strike(string stage)
+    {
+        int before = wetTarget.getHealth();
+        var cast = Cast(lightning, "district_street_lightning", new Vector2(75.5f, 79.5f));
+        await Advance(2.17);
+        int lost = before - wetTarget.getHealth();
+        var facts = Read(cast);
+        stages.Add(new {stage, lost, flashes = facts.Count(fact => fact.Phase == "浅水导通")});
+        return lost;
+    }
+
+    Check(await Strike("通水") > 0, "落雷沿留水命中直击范围外的人");
+    var ice = Cast(water, "district_street_freeze", new Vector2(82.5f, 79.5f));
+    await Advance(.85);
+    Check(Read(ice).Any(fact => fact.Phase == "水渠封冻") && hasWater(new Vector2Int(80, 79)) &&
+        !hasWater(new Vector2Int(82, 79)) && hasWater(new Vector2Int(87, 79)), "凝冰只截断水渠中段");
+    Check(await Strike("封冻") == 0, "冰后目标没有吃到下一记雷");
+    var thaw = Cast(water, "district_street_thaw", new Vector2(82.5f, 79.5f));
+    await Advance(.85);
+    Check(Read(thaw).Any(fact => fact.Phase == "水渠融通") && hasWater(new Vector2Int(82, 79)), "融冰恢复原处液态水");
+    Check(await Strike("融通") > 0, "融冰后后续落雷恢复到达");
+
+    Place(dryTarget, new Vector2(73.5f, 84.5f));
+    var pillar = Cast(fire, "district_contact_scorch", dryTarget.current_position);
+    await Advance(.65);
+    Check(Read(pillar).Any(fact => fact.Phase == "炎柱附身灼烧" && fact.Target == dryTarget.id), "实际扣血后挂附身灼烧");
+    Place(dryTarget, new Vector2(75.5f, 88.5f));
+    int away = dryTarget.getHealth();
+    await Advance(1.19);
+    Check(dryTarget.getHealth() < away, "离开柱脚后仍收到灼烧跳伤");
+    if (film)
+    {
+        PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+        Check(File.Exists(Path.Combine(video, "battle.mp4")), PixelFxExport.LastError ?? "固定远景视频完成");
+        var events = JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")))["events"];
+        double[] Pulses(Actor target) => events.Where(entry => (string)entry["Marker"] == "余火带受击" &&
+            (long?)entry["Target"] == target.id).Select(entry => (double)entry["Time"]).OrderBy(at => at).ToArray();
+        var overlap = Pulses(wetTarget);
+        var side = Pulses(dryTarget);
+        bool Regular(double[] hits) => hits.Zip(hits.Skip(1), (first, second) => second - first).All(gap => gap >= .4);
+        Check(overlap.Length >= 2 && side.Length >= 3 && Regular(overlap) && Regular(side),
+            "同阵余火共用节拍，重叠处每拍只结算一次");
+        stages.Add(new {stage = "余火带记录", overlap = overlap.Length, side = side.Length});
+    }
+    await Advance(4.6);
+    await Advance(1.1);
+    Check(CombatStatusEffects.GetStatusRemaining(dryTarget, Cultiway.Content.StatusEffects.Burn) <= 0f,
+        "附身灼烧到期解除");
+    Check(!hasWater(new Vector2Int(87, 79)) && materials.Count(change => change.Kind == "end" &&
+        change.Provider == water.id) == materials.Count(change => change.Provider == water.id &&
+        change.Kind is "leave" or "matter"), "浅水与转换后的水段按原寿命到期回收");
+    return new {passed = true, video, checks, stages};
+}
+catch (Exception error)
+{
+    return new {passed = false, error = error.Message, video, checks, stages, materials};
+}
+finally
+{
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    WorldMaterialService.Changed -= Record;
+    Config.paused = true;
+    Config.ui_main_hidden = oldHidden;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
+    foreach (var entry in canvases)
+        if (entry.Key != null) entry.Key.enabled = entry.Value;
+    File.WriteAllText(Path.Combine(output, "checks.json"), JsonConvert.SerializeObject(new {checks, stages, materials, video}));
+}

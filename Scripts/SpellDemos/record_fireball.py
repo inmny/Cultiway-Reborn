@@ -18,6 +18,7 @@ RULES = ("rules", "interrupt", "reflection", "seal", "artifact", "hard-orbit", "
 ARTS = {
     "basic": ("火球术", "暖白火芯裹着透光火舌，接触时短闪，随后向外翻卷。"),
     "burning": ("火球术·燃烧", "爆炸后留下贴地余火，站在有效地块上的敌人持续受灼伤。"),
+    "burning_exit": ("燃烧·离开火区", "人物离开后火还在原地，后续灼伤不会再追上去。"),
     "burning_miss": ("燃烧·掠空", "火核掠空熄灭，地面没有余火或灼伤。"),
     "miss": ("掠空", "沿出手方向飞行，射程末端回暗。"),
     "shield": ("屏障反射", "护盾改变真实飞行方向，术者被自己的火球击中。"),
@@ -28,6 +29,7 @@ ARTS = {
     "research": ("厚芯束焰", "修士把厚芯和束焰组合在一起。热区沿来势伸展，侧面的对手可避开。"),
     "orbit": ("环火", "来袭箭矢耗掉一颗火球，随后高抛一颗，再双发。"),
     "rain": ("流星火雨", "陨火触地短闪，炽屑沿地面弹散。原版余火随后接续。"),
+    "rain_far": ("流星火雨·城区固定远景", "固定机位保留聚火前、整次施放和收势后的城区。"),
     "sun": ("赤日", "热浪在圆形爆区向四周推进，火焰翻卷后由真正着火的地块接续。"),
 }
 EMBER = {"ember": ("烬星", "地表先向暗核收拢，随后坍缩，碎屑沿地面掀开。")}
@@ -99,6 +101,7 @@ def main():
         for key, value in {"CASE": args.case, "FIXTURE": str(FIXTURE), "OUTPUT": str(capture)}.items():
             code = code.replace(f'"__{key}__"', json.dumps(value, ensure_ascii=False))
         code = code.replace("// __CITY_HELPER__", (SCRIPTS / "city_film_scene.script").read_text())
+        code = code.replace("// __FILM_CELEBRATIONS__", (SCRIPTS / "film_celebrations.script").read_text())
         script = run / "record.script"
         script.write_text(code, encoding="utf-8")
         print(capture, flush=True)

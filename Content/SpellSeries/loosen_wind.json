@@ -1,0 +1,241 @@
+{
+  "spell": "basic.loosen_wind",
+  "name": "疏风",
+  "summary": "贴地短风仍只为近处友方解除有效减速。可同时救一排人，或在确实解缓后拦截前方敌人、铺渠隔开地面余火；五帆开路再把解缓编成由中及翼的远景大阵。",
+  "support": [
+    {
+      "id": "series_loosen_wind_pillar",
+      "name": "疏风接续 · 截路炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_loosen_wind_channel",
+      "name": "疏风接续 · 隔火浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_loosen_wind",
+      "description": "三道短风分别奔向并肩受困的友军，能在各人脚下各卷起一折。少一名被减速的友军，就少开一处阵位。",
+      "film": {
+        "scene": "loosen-wind",
+        "aim": [2.35, 0],
+        "parts": 3,
+        "stage": "疏风解缓",
+        "events": { "疏风送出": 3, "疏风解缓": 3, "疏风空收": 0 },
+        "camera": [1.1, 0.15],
+        "zoom": 6,
+        "actors": [
+          { "reuse": "target", "at": [2.35, 0], "relation": "ally" },
+          { "reuse": "witness", "at": [2.35, -1.15], "relation": "ally", "modStatus": ["Slow"], "statusPower": 4 },
+          { "at": [2.35, 1.15], "relation": "ally", "modStatus": ["Slow"], "statusPower": 4 }
+        ],
+        "setup": "沿用疏风原场景的中路共享减速。录制布置给两侧友方也施加模组减速，再核对三道风带和三人分别清除减速。对照只保留中路和一侧的减速，预览和实际出手应各只有两阵位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_loosen_wind_cover",
+        "name": "疏风 · 解缓截路",
+        "spell": "basic.loosen_wind",
+        "targetRadius": 0.6,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_loosen_wind_pillar",
+            "minimum": 1,
+            "advance": 3,
+            "delay": 0.2,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先为卡在窄口的友军解除减速，成功才在其前方拔起炎柱，拦向窄口逼近的敌人。先见脚边青风折起，再见前路地火喷发。",
+      "film": {
+        "scene": "loosen-wind",
+        "aim": [2.35, 0],
+        "parts": 1,
+        "stage": "疏风解缓",
+        "events": { "疏风解缓": 1, "炎柱喷发": 1, "炎柱受伤": 1 },
+        "camera": [3.0, 0.7],
+        "zoom": 7,
+        "terrain": [{ "at": [1, -2], "size": [8, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.35, 0], "relation": "ally" },
+          { "reuse": "witness", "at": [5.35, 0], "relation": "enemy" }
+        ],
+        "setup": "把友方和敌人摆在同一条干地线上，敌人在友方前三格。对照把柱脚改成不可用地块，核对照常解缓而炎柱不出手。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_loosen_wind_firebreak",
+        "name": "疏风 · 解缓开渠",
+        "spell": "basic.loosen_wind",
+        "targetRadius": 0.6,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_loosen_wind_channel",
+            "minimum": 1,
+            "advance": 9,
+            "delay": 0.22,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "为退回来的友军解缓后，令远处沿低风来向留下一条浅渠，可隔开一段地面余火。风折封住脚边后再看水光铺街，脚边本身不被水淹。",
+      "film": {
+        "scene": "loosen-wind",
+        "aim": [2.35, 0],
+        "parts": 1,
+        "stage": "疏风解缓",
+        "events": { "疏风解缓": 1, "水渠铺开": 1 },
+        "camera": [8.5, 0.4],
+        "zoom": 11,
+        "terrain": [{ "at": [4, -1], "size": [16, 3], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.35, 0], "relation": "ally" },
+          { "reuse": "witness", "at": [1, 2.4] }
+        ],
+        "setup": "干地上从脚边风折录到远处水道铺开，另拍隔火时在渠心提前放模组余火并核对水熄余火。失败对照让减速在起手后、抵达前到期，应有疏风空收且无渠。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_loosen_wind_five_sails",
+        "name": "疏风 · 五帆开路",
+        "spell": "basic.loosen_wind",
+        "layout": "Arc",
+        "count": 5,
+        "spacing": 1.28,
+        "width": 0.85,
+        "targetRadius": 0.52,
+        "selection": "Distinct",
+        "order": "Outward",
+        "interval": 0.25,
+        "phase": "Release",
+        "visualScale": 9,
+        "primary": [
+          3
+        ],
+        "primaryVisualScale": 1.2,
+        "visualGrowth": 0.34,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_loosen_wind_pillar",
+            "minimum": 1,
+            "primaryOnly": true,
+            "advance": 4,
+            "delay": 0.25,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "五名受缓友军各接一道长帆。中部先解，随后两翼分两拍展开。中央实际解缓才在前路拔起炎柱，替友军拦一次逼近的敌人。",
+      "film": {
+        "scene": "loosen-wind",
+        "aim": [
+          1.7,
+          0
+        ],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "parts": 5,
+        "stage": "疏风解缓",
+        "events": {
+          "疏风送出": 5,
+          "疏风解缓": 5,
+          "疏风收尽": 5,
+          "接续采用结果": 1,
+          "炎柱受伤": 1
+        },
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              2.55,
+              0
+            ],
+            "relation": "ally"
+          },
+          {
+            "at": [
+              1.7,
+              -2.56
+            ],
+            "relation": "ally",
+            "modStatus": [
+              "Slow"
+            ],
+            "statusPower": 4
+          },
+          {
+            "at": [
+              2.3375,
+              -1.28
+            ],
+            "relation": "ally",
+            "modStatus": [
+              "Slow"
+            ],
+            "statusPower": 4
+          },
+          {
+            "at": [
+              2.3375,
+              1.28
+            ],
+            "relation": "ally",
+            "modStatus": [
+              "Slow"
+            ],
+            "statusPower": 4
+          },
+          {
+            "at": [
+              1.7,
+              2.56
+            ],
+            "relation": "ally",
+            "modStatus": [
+              "Slow"
+            ],
+            "statusPower": 4
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              6.55,
+              0
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "terrain": [
+          {
+            "at": [
+              -4,
+              -6
+            ],
+            "size": [
+              15,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "setup": "固定远景录制同一五人弧阵的普通大小和巨相。脚边起帆，五处折脊从中央到两翼拔高并展开；真实解缓时折帆从触脚处裂成两翼，中央前方四格的炎柱喷发并打中见证敌人，最后看全阵收尽。反例让中间的减速在出手后、触脚前到期，该处空收，没有炎柱，两翼继续解缓。"
+      }
+    }
+  ]
+}

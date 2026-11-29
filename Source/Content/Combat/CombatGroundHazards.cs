@@ -15,6 +15,8 @@ internal sealed class GroundHazardAffix(string label, float cost, float duration
 {
     /// <summary>燃烧回应爆炸，第一拍之后按余燃节奏灼伤。</summary>
     internal static readonly GroundHazardAffix Burning = new("燃烧", 2f, 3.2f, .32f, .54f, .22f, true);
+    /// <summary>同阵爆区重合时共用火带与灼伤节拍。</summary>
+    internal static readonly GroundHazardAffix FireTrail = new("余火带", 2f, 5.2f, .32f, .54f, .22f, true);
 
     /// <summary>雷区在主闪结束后开始周期放电。</summary>
     internal static readonly GroundHazardAffix Charged = new("雷区", 3f, 3.7f, .55f, .74f, .24f, false);
@@ -39,13 +41,14 @@ internal sealed class GroundHazardAffix(string label, float cost, float duration
 /// <summary>已抵达地面的确定作用，只携带范围、实际归属与原受击数据。</summary>
 internal readonly struct CombatGroundHazard(GroundHazardAffix affix, MapBox map, string definition, long castId,
     long source, Kingdom kingdom, long namedTarget, Vector2 centre, Vector2 direction, CombatFootprint shape, float radius,
-    GetHitEvent damage, float strength, int seed, ConstructionWorldScope scope, string operation)
+    GetHitEvent damage, float strength, int seed, ConstructionWorldScope scope, string operation, long fireGroup = 0)
 {
     /// <summary>附加词条和本次施放的实录归属。</summary>
     internal readonly GroundHazardAffix Affix = affix;
     internal readonly MapBox Map = map;
     internal readonly string Definition = definition;
     internal readonly long CastId = castId;
+    internal readonly long FireGroup = fireGroup == 0 ? castId : fireGroup;
 
     /// <summary>受击关系和实际接触的地面范围。</summary>
     internal readonly long Source = source, NamedTarget = namedTarget;
@@ -70,7 +73,7 @@ internal sealed class CombatGroundHazardSystem : GenericEventSystem<CombatGround
 }
 
 /// <summary>用同一批地块处理地面积累和显示，寿命独立于出招和人物控制。</summary>
-internal sealed class CombatGroundHazards : MonoBehaviour
+internal sealed partial class CombatGroundHazards : MonoBehaviour
 {
     /// <summary>当前世界的暂时地面区及其更新入口。</summary>
     private static CombatGroundHazards active;
@@ -82,6 +85,8 @@ internal sealed class CombatGroundHazards : MonoBehaviour
         if (active == null) return;
         foreach (Area area in active.areas) area.Drawing.Dispose();
         active.areas.Clear();
+        foreach (BurningTrail trail in active.trails.Values) trail.Dispose();
+        active.trails.Clear();
         Destroy(active.gameObject);
         active = null;
     }
@@ -90,6 +95,11 @@ internal sealed class CombatGroundHazards : MonoBehaviour
     internal static void Start(CombatGroundHazard request)
     {
         if (request.Map != World.world || request.Scope?.IsValid() == false || request.Strength <= 0f) return;
+        if (request.Affix == GroundHazardAffix.FireTrail)
+        {
+            Host(request.Map).StartTrail(request);
+            return;
+        }
 
         int x = Mathf.FloorToInt(request.Centre.x - request.Radius), y = Mathf.FloorToInt(request.Centre.y - request.Radius);
         int width = Mathf.FloorToInt(request.Centre.x + request.Radius) - x + 1;
@@ -108,26 +118,35 @@ internal sealed class CombatGroundHazards : MonoBehaviour
         }
         if (count == 0) return;
 
-        if (active == null)
-        {
-            var node = new GameObject("Cultiway.GroundHazards");
-            node.transform.SetParent(request.Map.transform, false);
-            active = node.AddComponent<CombatGroundHazards>();
-        }
-        var area = new Area(request, new GroundHazardDrawing(active.transform, request, x, y, width, height), cells,
+        CombatGroundHazards host = Host(request.Map);
+        var area = new Area(request, new GroundHazardDrawing(host.transform, request, x, y, width, height), cells,
             request.Map.getCurWorldTime(), x, y, width, height, count);
-        active.areas.Add(area);
-        active.enabled = true;
+        host.areas.Add(area);
         area.Report("开始", EffectEventKind.Active, request.Centre, count);
     }
 
-    /// <summary>水、墙体、建筑占地和受保护地块都留空，燃烧还要求可燃地表。</summary>
+    /// <summary>同一个世界物体维护余火、放电及其画层。</summary>
+    private static CombatGroundHazards Host(MapBox map)
+    {
+        if (active == null)
+        {
+            var node = new GameObject("Cultiway.GroundHazards");
+            node.transform.SetParent(map.transform, false);
+            active = node.AddComponent<CombatGroundHazards>();
+        }
+        active.enabled = true;
+        return active;
+    }
+
+    /// <summary>水、墙体、建筑占地和受保护地块留空。魔法余火也可以驻留在石路。</summary>
     private static bool Permitted(in CombatGroundHazard request, int x, int y)
     {
         WorldTile tile = request.Map.GetTileSimple(x, y);
         return tile != null && !tile.Type.liquid && !tile.Type.lava && !tile.Type.block &&
                tile.top_type?.wall != true && !tile.isTemporaryFrozen() && tile.building?.isAlive() != true &&
-               (!request.Affix.Fire || tile.Type.burnable) && request.Scope?.Allows(request.Operation, tile) != false;
+               (!request.Affix.Fire || (request.Affix == GroundHazardAffix.FireTrail || tile.Type.burnable) &&
+                   !Skills.WorldMaterialService.HasGroundSpellWater(new Vector2Int(x, y))) &&
+               request.Scope?.Allows(request.Operation, tile) != false;
     }
 
     /// <summary>先更新真实地块，再提交当拍受击，最后绘制可见结果。</summary>
@@ -140,7 +159,8 @@ internal sealed class CombatGroundHazards : MonoBehaviour
             area.Drawing.Dispose();
             areas.RemoveAt(i);
         }
-        enabled = areas.Count != 0;
+        AdvanceTrails();
+        enabled = areas.Count != 0 || trails.Count != 0;
     }
 
     /// <summary>单块区域的时钟、格网与归属都在结算前确定。</summary>
@@ -153,6 +173,19 @@ internal sealed class CombatGroundHazards : MonoBehaviour
         /// <summary>下次放电或灼伤时刻及最近一次绘制时间。</summary>
         private float next = request.Affix.First, lastDraw = -1f, lastPulse = -1f;
         private int remaining = count;
+
+        /// <summary>同一格余火经真实水接触后立即移除。</summary>
+        internal bool Quench(Vector2Int cell)
+        {
+            int column = cell.x - x, row = cell.y - y;
+            if (!request.Affix.Fire || column < 0 || column >= width || row < 0 || row >= height ||
+                request.Map.getCurWorldTime() - start >= request.Affix.Duration) return false;
+            int index = row * width + column;
+            if (!cells[index]) return false;
+            cells[index] = false;
+            remaining--;
+            return true;
+        }
 
         /// <summary>推进到当前世界时间。跳帧只执行当前一拍，避免堆积受击。</summary>
         internal bool Advance()

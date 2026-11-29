@@ -88,7 +88,7 @@ public sealed partial class ConstructedAbilityService
                 body = binding.Frame(pose.Root, height, pose.Support);
             }
         }
-        float force = CombatDamageEffects.PrepareDamage(actor,
+        float force = CombatDamageEffects.PrepareEffect(actor,
             actor.stats["damage"] * plan.Power, ElementComposition.Static.empty).Damage;
         var inputs = new AbilityInputs(source, location, forward, height, carrierPose);
         var cast = new AbilityCast(plan, Matrix4x4.TRS(location, Quaternion.identity, Vector3.one), body, inputs,

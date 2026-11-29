@@ -669,7 +669,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         var inputs = new AbilityInputs(source, point, direction, sourceHeight);
         // 原版肉身武技已经在伤害入口按残留心神结算。
         float power = plan.Body == null ? plan.Power * effectScale : plan.Power;
-        GetHitEvent damage = sourceDamage ?? CombatDamageEffects.PrepareDamage(caster.Base,
+        GetHitEvent damage = sourceDamage ?? CombatDamageEffects.PrepareEffect(caster.Base,
             caster.Base.stats["damage"] * power, ElementComposition.Static.empty);
         if (!sourceDamage.HasValue) damage.DamageOrigin = target.RuntimeData.DamageOrigin;
         long sourceId = sourceActor?.id ?? 0, generation = worldGeneration;

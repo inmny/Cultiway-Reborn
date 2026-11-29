@@ -1,0 +1,275 @@
+{
+  "spell": "basic.ember_sickle",
+  "name": "火镰",
+  "summary": "火镰仍从手边送出短弯火，近身可分斩正面、转向扫开包围，或趁真伤的触点拔起炎柱。",
+  "support": [
+    {
+      "id": "series_ember_sickle_impact_pillar",
+      "name": "火镰接续 · 伤口拔柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_ember_sickle_grand_impact_pillar",
+      "name": "火镰接续 · 触痕余柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "scale": 0.55,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_ember_sickle",
+      "description": "在面前稍分左右逐次斩出两道弯火，第二斩更重，适合接连逼近的敌人，两斩之间仍会收身。",
+      "film": {
+        "scene": "ember-sickle",
+        "aim": [1.65, 0.0],
+        "actors": [
+          { "reuse": "target", "at": [1.45, -0.5], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.45, 0.5], "relation": "enemy" }
+        ],
+        "parts": 2,
+        "stage": "火镰出手",
+        "stageCount": 2
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_sickle_turning_guard",
+        "name": "火镰 · 转身解围",
+        "spell": "basic.ember_sickle",
+        "count": 3,
+        "layout": "Ring",
+        "spacing": 1.6,
+        "order": "Forward",
+        "interval": 0.08
+      },
+      "description": "瞄近脚边可先扫正面，再转身扫两处后侧，三道弧之间留有空隙，敌人可沿空隙避开。",
+      "film": {
+        "scene": "ember-sickle",
+        "aim": [0.25, 0.0],
+        "actors": [
+          { "reuse": "target", "at": [1.45, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [-0.37, 1.4], "relation": "enemy" },
+          { "at": [-0.37, -1.4], "relation": "enemy" }
+        ],
+        "camera": [0.35, 0.58],
+        "parts": 3,
+        "stage": "火镰出手",
+        "stageCount": 3
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_sickle_impact_pillar_chain",
+        "name": "火镰 · 触地拔炎",
+        "spell": "basic.ember_sickle",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_ember_sickle_impact_pillar",
+            "group": "Cast",
+            "limit": 1,
+            "minimum": 1.0,
+            "delay": 0.18,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "短弧首次真正扣血后，干地触点亮起柱脚，片刻后喷发，能逼伤者离开原位，格挡或挥空时不会拔柱。",
+      "film": {
+        "scene": "ember-sickle",
+        "aim": [1.95, 0.0],
+        "parts": 1,
+        "stage": "火镰火伤",
+        "events": { "炎柱喷发": 1 }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_sickle_grand_four_crowns",
+        "name": "火镰 · 四望翻冠",
+        "spell": "basic.ember_sickle",
+        "count": 4,
+        "layout": "Ring",
+        "spacing": 2.4,
+        "order": "Forward",
+        "interval": 0.08,
+        "scale": 2.0,
+        "visualScale": 8.6,
+        "visualGrowth": 0.20,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_ember_sickle_grand_impact_pillar",
+            "group": "Target",
+            "limit": 1,
+            "minimum": 1.0,
+            "delay": 0.18,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "火镰从脚边扬刃，次第压过正面、侧面、背面和另一侧的地面。镰尖先翻起，弧腹紧随其后，首名实际受伤的敌人触点会拔起炎柱。",
+      "film": {
+        "scene": "ember-sickle",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [0.2, 0.0],
+        "terrain": [
+          { "at": [-4.0, -4.0], "size": [9, 9], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [1.55, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [0.32, 2.65], "relation": "enemy" },
+          { "at": [-2.65, 0.0], "relation": "enemy" },
+          { "at": [0.32, -2.65], "relation": "enemy" }
+        ],
+        "parts": 4,
+        "stage": "火镰散尽",
+        "stageCount": 4,
+        "events": { "火镰断焰": 4, "炎柱喷发": 1 },
+        "setup": "固定远景，施术者周围留出九格见方的干地。先看脚边起势和第一刃前送，再数四道弧形火冠逐片抬起与剥落，并核对只在实际受伤的触点拔出一根炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_sickle_distinct_targets",
+        "name": "火镰 · 分敌双斩",
+        "spell": "basic.ember_sickle",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 0.8,
+        "order": "Forward",
+        "interval": 0.08,
+        "targetRadius": 0.9,
+        "selection": "Distinct"
+      },
+      "description": "近侧阵位先锁正前敌人，另一阵位跳过已锁目标，改斩右上第二名敌人。阵位上的友军不参加选敌。",
+      "film": {
+        "scene": "ember-sickle",
+        "aim": [
+          1.55,
+          0.0
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              1.4,
+              0.0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              1.28,
+              1.16
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "near_ally",
+            "at": [
+              1.55,
+              -0.4
+            ],
+            "relation": "ally"
+          }
+        ],
+        "parts": 2,
+        "stage": "火镰火伤",
+        "stageCount": 2,
+        "events": {
+          "火镰火伤": 2,
+          "火镰散尽": 2
+        },
+        "setup": "近侧阵位先锁正前敌人，另一阵位跳过已锁目标，改斩右上第二名敌人。阵位上的友军不参加选敌。核对两次火镰火伤对应不同人物，友军无受伤事件。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_sickle_focus_targets",
+        "name": "火镰 · 叠锋集火",
+        "spell": "basic.ember_sickle",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 0.8,
+        "order": "Forward",
+        "interval": 0.08,
+        "targetRadius": 0.9,
+        "selection": "Focus"
+      },
+      "description": "两处阵位都选到更近的正前敌人，两段火伤打向同一人。较远敌人和阵位上的友军均不受伤。",
+      "film": {
+        "scene": "ember-sickle",
+        "aim": [
+          1.55,
+          0.0
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              1.4,
+              0.0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              1.28,
+              1.16
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "near_ally",
+            "at": [
+              1.55,
+              -0.4
+            ],
+            "relation": "ally"
+          }
+        ],
+        "parts": 2,
+        "stage": "火镰火伤",
+        "stageCount": 2,
+        "events": {
+          "火镰火伤": 2,
+          "火镰散尽": 2
+        },
+        "setup": "两处阵位都选到更近的正前敌人，两段火伤打向同一人。较远敌人和阵位上的友军均不受伤。核对两次火镰火伤对应同一个人物。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_sickle_wall_checked_target",
+        "name": "火镰 · 隔墙寻敌",
+        "spell": "basic.ember_sickle",
+        "targetRadius": 0.35
+      },
+      "description": "能瞄准墙后射程内的敌人，短弧仍会撞墙散尽。",
+      "film": {
+        "scene": "ember-sickle-blocked",
+        "aim": [
+          2.06,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "火镰墙挡",
+        "events": {
+          "火镰触敌": 0,
+          "火镰火伤": 0,
+          "火镰散尽": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "spell": "basic.water_orb",
+  "name": "水弹",
+  "summary": "水弹聚水抛射、触地飞溅，可锁定地点、分选敌人或集火，也能在触地、触水和实际扣血后接出别的法术。",
+  "support": [
+    {
+      "id": "series_water_orb_part_thunder",
+      "name": "水弹接续 · 定点落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_water_orb_part_channel",
+      "name": "水弹接续 · 岸上水渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "growth_water_orb",
+      "description": "三发横排逐拍扫过干地，水花之后从各自落点升炎柱，适合封住宽口，打空仍可起炎但墙和屏障能截断对应一发。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [5.0, 0.0],
+        "parts": 3,
+        "stage": "水弹触地",
+        "events": { "接续起手": 3 },
+        "stageCount": 3,
+        "actors": [{ "at": [5.4, -3], "relation": "enemy" }],
+        "setup": "用开阔草地，镜头同时容纳施术者和横排三个落点，在中央和先落的一侧各放一名敌人，最后一侧留空，看三处各自从水花续起炎柱。对照把最后一发的预定落点置于原版墙格内，核对该发撞墙后无触地、无炎柱，另外两发照常收势。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_orb_hit_thunder",
+        "name": "水弹 · 伤处落雷",
+        "spell": "basic.water_orb",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_water_orb_part_thunder",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "单发集中追击开阔地面的敌人，有实际扣血才在第一个有效伤点落一次雷，水花中心与雷点的偏移能看清打中了谁。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [5.0, 0.0],
+        "parts": 1,
+        "stage": "水弹受伤",
+        "events": { "接续起手": 1 },
+        "actors": [{ "reuse": "target", "at": [5, 0.9], "relation": "enemy" }],
+        "setup": "在原版干草地把一名能承受水伤的敌人固定在瞄点侧边约一格，保留水花中心、敌人脚点和雷柱全高，看定点雷落在扣血处。对照把敌人移出溅水圈，观察水弹落空和收势。也可让护盾完全吸收水伤，核对护盾反馈和后续雷的缺席。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_orb_bank_channel",
+        "name": "水弹 · 借水开渠",
+        "spell": "basic.water_orb",
+        "triggers": [
+          {
+            "result": "WaterReached",
+            "recipe": "series_water_orb_part_channel",
+            "origin": "DryBank",
+            "group": "Cast",
+            "delay": 0.12
+          }
+        ]
+      },
+      "description": "水弹落进未冻浅水便能从相邻干岸向前铺一段可灭余火的浅渠，空水面也能接通，水花到岸上水路的转接说明哪里有岸可用。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [5.0, 0.0],
+        "parts": 1,
+        "stage": "水弹触水",
+        "events": { "接续起手": 1 },
+        "wide": true,
+        "baseline": true,
+        "terrain": [
+          { "at": [4, -1], "size": [2, 3], "ground": "shallow" },
+          { "at": [6, 0], "size": [5, 1], "ground": "dry" }
+        ],
+        "actors": [{ "reuse": "target", "at": [9, 2] }],
+        "setup": "让水弹朝右，停在一条原版浅水窄沟的最后一列，右侧接连续空旷的干地，其他相邻格保持浅水；浅水落点空置，在右岸铺水范围内摆一处模组余火。镜头从抛射收进岸上浅渠和灭火结果。对照把同一落点换成干地，保留其余布置，核对水花正常但不出现触水、铺渠或熄火。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_orb_split_targets",
+        "name": "水弹 · 两翼分投",
+        "spell": "basic.water_orb",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.4,
+        "targetRadius": 2.5,
+        "selection": "Distinct"
+      },
+      "description": "两个阵位各选附近一名敌人，并把落点移到选中者的脚下，适合分打两侧。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [5.0, 0.0],
+        "parts": 2,
+        "stage": "水弹受伤",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "水弹受伤": 2, "水弹触地": 2, "水弹散尽": 2 },
+        "actors": [
+          { "reuse": "target", "id": "near", "at": [5.0, 0.4], "relation": "enemy" },
+          { "id": "far", "at": [7.0, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [5.0, -0.7], "relation": "ally" }
+        ],
+        "setup": "沿用双弹集火的摆位，两名敌人都在两个阵位的搜索范围内，靠中心的一名原本离两边都更近。核对两个「法阵分位起手」带不同的敌人编号，两发分别落在两人脚下，各扣血一次，友军无伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_orb_focus_targets",
+        "name": "水弹 · 双弹集火",
+        "spell": "basic.water_orb",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.4,
+        "interval": 0.22,
+        "order": "Forward",
+        "targetRadius": 2.5,
+        "selection": "Focus"
+      },
+      "description": "两个阵位可选中同一名敌人，两发错拍打到其脚点，各自结算水伤。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [5.0, 0.0],
+        "parts": 2,
+        "stage": "水弹受伤",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "水弹受伤": 2, "水弹触地": 2, "水弹散尽": 2 },
+        "actors": [
+          { "reuse": "target", "id": "focus", "at": [5.0, 0.4], "relation": "enemy" },
+          { "id": "spare", "at": [7.0, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [5.0, -0.7], "relation": "ally" }
+        ],
+        "setup": "两名敌人都在搜索半径内，靠中心的一名离两个阵位都更近。核对两个「法阵分位起手」和两次「水弹受伤」都指向这名敌人，第二名敌人保持原血量。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_orb_fivefold_surge",
+        "name": "水弹 · 七潮合岸",
+        "spell": "basic.water_orb",
+        "count": 7,
+        "layout": "Arc",
+        "spacing": 2.45,
+        "width": 4.7,
+        "order": "Inward",
+        "phase": "Effect",
+        "interval": 0.22,
+        "prelude": true,
+        "scale": 1.8,
+        "primary": [4],
+        "primaryScale": 1.11,
+        "visualScale": 6.2,
+        "primaryVisualScale": 1.23,
+        "visualGrowth": 0.38,
+        "overlap": "Once",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_water_orb_part_thunder",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 1,
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "七发横贯弧形水线，四拍从两翼向中央打出宽厚浪冠，逐处翻向岸边；重叠处每名敌人最多吃一发水伤，中央主弹真扣血才引雷。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [0.0, 2.65],
+        "parts": 7,
+        "stage": "水弹巨相水冠",
+        "stageCount": 7,
+        "events": {
+          "水弹触地": 7,
+          "水弹触水": 7,
+          "水弹受伤": 4,
+          "水弹落空": 3,
+          "接续起手": 1,
+          "雷击接地": 1,
+          "水弹散尽": 7
+        },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "terrain": [
+          { "at": [-11, -1], "size": [23, 14], "ground": "dry" },
+          { "at": [-8, 1], "size": [3, 3], "ground": "shallow" },
+          { "at": [6, 1], "size": [3, 3], "ground": "shallow" },
+          { "at": [-6, 3], "size": [3, 3], "ground": "shallow" },
+          { "at": [4, 3], "size": [3, 3], "ground": "shallow" },
+          { "at": [-4, 5], "size": [9, 3], "ground": "shallow" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [0.0, 9.05], "relation": "enemy" },
+          { "at": [-7.8, 4.4], "relation": "enemy" },
+          { "at": [7.8, 4.4], "relation": "enemy" },
+          { "at": [2.1, 8.25], "relation": "enemy" },
+          { "reuse": "witness", "at": [0.0, 8.6], "relation": "ally" }
+        ],
+        "setup": "机位保持原固定远景，施术者留在原场脚点，瞄点约在脚点正北 2.65 格。七发沿同一段弧形浅水带触水，从外向内推起横跨约 20.6 格的浪阵。看各股水从水花原点抬高、彼此相接，再沿岸翻下。敌人与友军站在岸上，最北一名敌人只在主弹范围内，核对四次扣血以及主弹伤点接一次雷。原大小对照使用同一脚点、瞄点、地形、人物、机位和伤害半径。"
+      }
+    }
+  ]
+}

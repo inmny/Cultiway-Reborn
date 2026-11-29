@@ -1,0 +1,117 @@
+{
+  "spell": "basic.thorn_pierce",
+  "name": "穿枝",
+  "summary": "保留贴地出枝、遇墙即折的木系刺击，可以分路试探、借伤点引炎，用短宽木楔迎击贴近的横列，也能从三路枝线上抬起连节树脊。",
+  "support": [
+    {
+      "id": "series_thorn_pierce_part_pillar",
+      "name": "穿枝接续 · 枝下伏炎",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_thorn_pierce",
+      "description": "三道细枝从同一脚点逐次试探三路，能绕开单独受阻的一路。枝尖之间仍有可躲的空隙。",
+      "film": {
+        "scene": "thorn-pierce",
+        "aim": [3.0, 0.0],
+        "parts": 3,
+        "stage": "穿枝出枝",
+        "setup": "在术者前三格左右分放三名敌人，横偏约负一、一与零格，拍三条木芯先后伸出。对照在外侧一路布置一格高墙，让该路折断并护住后方敌人，同时保留另一路展开。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thorn_pierce_wound_pillar",
+        "name": "穿枝 · 枝下伏炎",
+        "spell": "basic.thorn_pierce",
+        "triggers": [
+          { "result": "Damage", "recipe": "series_thorn_pierce_part_pillar", "group": "Cast", "limit": 1, "delay": 0.25 }
+        ]
+      },
+      "description": "单枝先触及前排，再从首次实际扣血处引出一记炎柱，适合逼开围在目标周围的人。扣血未发生时不会起炎。",
+      "film": {
+        "scene": "thorn-pierce",
+        "aim": [3.0, 0.0],
+        "parts": 1,
+        "stage": "穿枝受伤",
+        "setup": "在干地让一名敌人站于正前方约两格，再在其侧边摆一名枝尖够不到的敌人。镜头保留木屑触点及原处的起炎预警。对照只保留中线敌人，并用护盾吃下全部木伤，核对后续炎柱没有出现。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thorn_pierce_shallow_wedge",
+        "name": "穿枝 · 短楔并挑",
+        "spell": "basic.thorn_pierce",
+        "scale": 2
+      },
+      "description": "木芯展成一块短宽楔头，能触及近处并排的两名敌人。两格多即收势，宽楔的外沿也更容易碰墙。",
+      "film": {
+        "scene": "thorn-pierce",
+        "aim": [2.0, 0.0],
+        "parts": 1,
+        "stage": "穿枝触身",
+        "setup": "在同一片干地把两名敌人并排摆到前方一点六格，两人各偏中线约零点五格，拍短楔宽面和两个独立木屑触点。对照只保留正前三格的敌人，核对短楔先伸尽再落空。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thorn_pierce_thorn_rampart",
+        "name": "穿枝 · 三脊拔棘",
+        "spell": "basic.thorn_pierce",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 1.0,
+        "width": 0.22,
+        "order": "Forward",
+        "interval": 0.19,
+        "phase": "Release",
+        "selection": "Distinct",
+        "targetRadius": 0.46,
+        "scale": 0.7,
+        "primary": [1, 2, 3],
+        "primaryPower": 1.6,
+        "prelude": true,
+        "visualScale": 12,
+        "visualGrowth": 0.41,
+        "triggers": [
+          { "result": "Damage", "recipe": "series_thorn_pierce_part_pillar", "group": "Cast", "limit": 1, "delay": 1.1 }
+        ]
+      },
+      "description": "三道弧位各找一名敌人，分拍把细尖长枝贴地推出十五格多，再沿实际枝线掀起带倒刺的八节树脊。倒刺从根到尖压落并露出木茬，首个真实伤点稍后接一记炎柱。高处树皮随枝停住，实际接触仍在地面枝尖。",
+      "film": {
+        "scene": "thorn-pierce",
+        "aim": [2.4, 0.0],
+        "parts": 3,
+        "stage": "穿枝受伤",
+        "stageCount": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "events": {
+          "穿枝出枝": 3,
+          "穿枝伸尽": 3,
+          "穿枝折断": 3,
+          "穿枝散尽": 3,
+          "接续起手": 1,
+          "炎柱喷发": 1,
+          "法阵收势": 1
+        },
+        "terrain": [{ "at": [0, -9], "size": [17, 19], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.4, -1.0], "relation": "enemy" },
+          { "at": [2.62, 0.0], "relation": "enemy" },
+          { "at": [2.4, 1.0], "relation": "enemy" },
+          { "at": [11.7, -4.875], "relation": "enemy" },
+          { "reuse": "other", "at": [12.6, 0.0], "relation": "enemy" },
+          { "at": [11.7, 4.875], "relation": "enemy" }
+        ],
+        "setup": "固定远景。同一片干地摆前后两排敌人，近排供三阵位选择，远排沿三道瞄线接住后段枝尖。拍脚边木皮起势、三路贴地推进、最高约十一格的倒刺抬起、木皮逐节折落和迟到的单柱接续。同机位的原大小对照保留相同地形、目标、长枝行程与阵位。挡墙对照在外翼中途放墙，核对树脊与枝尖一同在墙前折断、墙后人物免受该枝伤害。"
+      }
+    }
+  ]
+}

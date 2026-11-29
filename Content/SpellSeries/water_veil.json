@@ -1,0 +1,356 @@
+{
+  "spell": "basic.water_veil",
+  "name": "水帘",
+  "summary": "在干地升帘拦住敌方普通弹丸，可换守两路、抢挡近箭、合浪挡连射或寻敌设帘。三汛巨相逐段铺开，确认挡箭才从触点续起炎柱。",
+  "branches": [
+    {
+      "use": "batch_water_veil",
+      "description": "左右两处逐拍换守，适合应付依次受射的两条路。两点先亮，第一面落水后另一面抬起，第二路若抢先放箭便会穿过空位。",
+      "film": {
+        "scene": "water-veil",
+        "aim": [
+          3.0,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "水帘成幕",
+        "setup": "用同一片开阔干草地，以两个实际阵位作平行射线的中点，箭从敌方射手一侧沿射线横穿幕心，保持箭高约 0.55 格。等左位成幕后射一箭，待左位散尽、右位成幕后再射另一箭。对照将右位的箭提前到左位还在时，确认箭能先走过未起幕的右位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_veil_snap",
+        "name": "水帘 · 急提",
+        "spell": "basic.water_veil",
+        "primary": [
+          1
+        ],
+        "primaryPower": 1.5
+      },
+      "description": "贴着来箭时抢提一面短帘，水片提前竖起并从挡下的位置溅开。只挡一次，提前布下会在下一波来袭前退去。",
+      "film": {
+        "scene": "water-veil",
+        "aim": [
+          3.2,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "水帘挡弹",
+        "setup": "用干草地的固定箭路。急提成幕后立即在幕前不足一格处放出低平箭，检查短帘只吃一箭便散尽。手动对照可让同一支箭在急提退幕之后到达，或用原术比较成幕节拍。",
+        "actors": [
+          {
+            "id": "archer",
+            "at": [
+              5.3,
+              0.8
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "actions": [
+          {
+            "after": "水帘成幕",
+            "occurrence": 1,
+            "time": 0.02,
+            "actor": "archer",
+            "arrow": {
+              "from": [
+                4.05,
+                0
+              ],
+              "to": [
+                -0.8,
+                0
+              ],
+              "height": 0.55
+            }
+          }
+        ],
+        "events": {
+          "水帘挡弹": 1,
+          "水帘散尽": 1
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_veil_braced",
+        "name": "水帘 · 合浪",
+        "spell": "basic.water_veil",
+        "primary": [
+          1
+        ],
+        "primaryPower": 2
+      },
+      "description": "提前在同一条路上聚起内外两层水，先卸去一箭，内帘留在原位接后箭。起幕慢，遇足以耗尽整面水帘的重弹，或来箭高出帘顶，守不住后续。",
+      "film": {
+        "scene": "water-veil",
+        "aim": [
+          3.2,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "水帘卸浪",
+        "setup": "沿同一幕心在成幕后依次射两根低平的原版普通箭，先后相隔约 0.28 世界秒，第二箭须在 1.65 世界秒截止前到达。看第一箭溅水并卸去外层亮浪，内帘在同处挡住第二箭；另放一根高过幕顶的对照箭，核对穿过且不会卸浪。",
+        "actors": [
+          {
+            "id": "archer",
+            "at": [
+              5.3,
+              0.8
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "actions": [
+          {
+            "after": "水帘成幕",
+            "occurrence": 1,
+            "time": 0.07,
+            "actor": "archer",
+            "arrow": {
+              "from": [
+                4.65,
+                0
+              ],
+              "to": [
+                -0.8,
+                0
+              ],
+              "height": 0.55
+            }
+          },
+          {
+            "after": "水帘成幕",
+            "occurrence": 1,
+            "time": 0.38,
+            "actor": "archer",
+            "arrow": {
+              "from": [
+                4.65,
+                0
+              ],
+              "to": [
+                -0.8,
+                0
+              ],
+              "height": 0.55
+            }
+          }
+        ],
+        "events": {
+          "水帘卸浪": 1,
+          "水帘挡弹": 2,
+          "水帘散尽": 1
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_veil_cut_lane",
+        "name": "水帘 · 截弦",
+        "spell": "basic.water_veil",
+        "targetRadius": 1.1
+      },
+      "description": "从点选处找最近的有效敌人脚点升帘，适合堵住靠得过近的弓手。友方不会牵走幕心，敌人跑出施术距离时这一手落空。",
+      "film": {
+        "scene": "water-veil",
+        "aim": [
+          3.0,
+          0
+        ],
+        "parts": 1,
+        "camera": [
+          2,
+          0.5
+        ],
+        "actors": [
+          {
+            "id": "archer",
+            "at": [
+              3.05,
+              0.8
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              3.05,
+              0.15
+            ],
+            "relation": "ally"
+          }
+        ],
+        "actions": [
+          {
+            "after": "水帘成幕",
+            "occurrence": 1,
+            "time": 0.08,
+            "actor": "archer",
+            "arrow": {
+              "from": [
+                4.65,
+                0.8
+              ],
+              "to": [
+                -0.8,
+                0.8
+              ],
+              "height": 0.55
+            }
+          }
+        ],
+        "stage": "水帘挡弹",
+        "events": {
+          "水帘成幕": 1,
+          "水帘挡弹": 1,
+          "水帘散尽": 1
+        },
+        "setup": "一个友方站得更靠近选点，敌方弓手站在侧上方脚点，先看帘从敌人脚点抬起，再从同一横线放出向左的低箭。对照把敌人移到施术距离外，只有友方留下时没有有效阵位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_veil_three_floods",
+        "name": "水帘 · 三汛垂天",
+        "spell": "basic.water_veil",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 3.0,
+        "order": "Forward",
+        "interval": 0.04,
+        "prelude": true,
+        "primary": [
+          1,
+          3
+        ],
+        "primaryPower": 2,
+        "visualScale": 5.8,
+        "visualGrowth": 0.48,
+        "triggers": [
+          {
+            "result": "Intercepted",
+            "recipe": "series_water_veil_rise_pillar",
+            "group": "Slot",
+            "limit": 2,
+            "primaryOnly": true,
+            "minimum": 1,
+            "delay": 0.16,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "三面依次在纵列挑起拱浪。幕脚向前后溢开，水浪沿幕身由中间抬向两翼并分段落下。两端主位各在实际挡箭点续起炎柱，中位只挡箭。亮内帘标出真正可挡的边界，外面的高浪是余势。",
+      "film": {
+        "scene": "water-veil",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [
+          2.4,
+          0
+        ],
+        "parts": 3,
+        "stage": "水帘挡弹",
+        "stageCount": 3,
+        "until": 5.8,
+        "terrain": [
+          {
+            "at": [
+              -3,
+              -7
+            ],
+            "size": [
+              12,
+              15
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "id": "archer",
+            "at": [
+              5.3,
+              0
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "actions": [
+          {
+            "after": "水帘成幕",
+            "occurrence": 1,
+            "time": 0.43,
+            "actor": "archer",
+            "arrow": {
+              "from": [
+                4.25,
+                -3
+              ],
+              "to": [
+                -0.8,
+                -3
+              ],
+              "height": 0.55
+            }
+          },
+          {
+            "after": "水帘成幕",
+            "occurrence": 2,
+            "time": 0.5,
+            "actor": "archer",
+            "arrow": {
+              "from": [
+                4.25,
+                0
+              ],
+              "to": [
+                -0.8,
+                0
+              ],
+              "height": 0.55
+            }
+          },
+          {
+            "after": "水帘成幕",
+            "occurrence": 3,
+            "time": 0.43,
+            "actor": "archer",
+            "arrow": {
+              "from": [
+                4.25,
+                3
+              ],
+              "to": [
+                -0.8,
+                3
+              ],
+              "height": 0.55
+            }
+          }
+        ],
+        "events": {
+          "水帘成幕": 3,
+          "水帘挡弹": 3,
+          "水帘散尽": 3,
+          "接续采用结果": 2,
+          "接续起手": 2,
+          "炎柱喷发": 2
+        },
+        "setup": "固定远景同时容纳三个预告点、外溢幕脚与整段拱浪。三条平行箭路沿两侧与中央的实际内帘依次穿过，等外潮铺开才发箭。两侧各见一根炎柱，中央只溅水退幕后再盖第三路。用同配方原大小对照。另把任一主位箭移到只有外潮的范围，核对没有挡弹或炎柱。"
+      }
+    }
+  ],
+  "support": [
+    {
+      "id": "series_water_veil_rise_pillar",
+      "name": "水帘接续 · 截点炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ]
+}

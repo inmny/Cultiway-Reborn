@@ -1,0 +1,29 @@
+{
+  "series_undertow_relay": {
+    "terrain": [
+      { "at": [1, -2], "size": [8, 5], "ground": "dry" }
+    ],
+    "actors": [
+      { "reuse": "target", "at": [2.9, 0], "relation": "enemy" },
+      { "reuse": "witness", "at": [4.65, -3.5] }
+    ],
+    "events": {
+      "绊流拉动": 2,
+      "绊流收尽": 2
+    }
+  },
+  "series_undertow_three_bay_breakers": {
+    "terrain": [
+      { "at": [-2, -11], "size": [16, 23], "ground": "dry" }
+    ],
+    "actors": [
+      { "reuse": "target", "at": [5.6, 0], "relation": "enemy" },
+      { "reuse": "witness", "at": [9.1, 0], "relation": "enemy" },
+      { "at": [3.6, -5.4], "relation": "enemy" },
+      { "at": [6.3, -6.4], "relation": "enemy" },
+      { "at": [3.6, 5.4], "relation": "enemy" },
+      { "at": [6.3, 6.4], "relation": "enemy" },
+      { "at": [5.0, -2.7], "relation": "ally" }
+    ]
+  }
+}

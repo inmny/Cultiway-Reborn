@@ -80,7 +80,7 @@ internal static class ArtifactAreaConstruction
                     [growth, new ConstructionOperation { Kind = ConstructionOperationKind.Spin, Vector = [0f, 0f, spin] }, fade]
             }
         };
-        var hit = CombatDamageEffects.PrepareDamage(owner.Base, damage, element);
+        var hit = CombatDamageEffects.PrepareEffect(owner.Base, damage, element);
         contact = contact.WithDamage(hit.Damage);
         // 圆面只依赖实际接触，无伤净化也会抵达实际目标。
         hit.Damage = Mathf.Max(1f, hit.Damage);

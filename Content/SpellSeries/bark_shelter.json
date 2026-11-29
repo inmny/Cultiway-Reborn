@@ -1,0 +1,138 @@
+{
+  "spell": "basic.bark_shelter",
+  "name": "荫护",
+  "summary": "木梭送到友方身前后合成树皮护甲，可同时掩护并肩两人、给一人分两拍接护、挂甲后向前线落雷，或沿友军阵线展开三座巨叶冠。",
+  "support": [
+    {
+      "id": "series_bark_shelter_cover_lightning",
+      "name": "荫护接续 · 前哨落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_bark_shelter",
+      "description": "两枚木梭同时飞向并肩的友军，各自在身前合成树皮护甲，适合两人一起迎敌；空翼或已有同类护甲的一翼留空。",
+      "film": {
+        "scene": "bark-shelter",
+        "aim": [2.65, 0],
+        "parts": 2,
+        "stage": "荫护生效",
+        "stageCount": 2,
+        "events": { "荫护生效": 2, "荫护解片": 2 },
+        "camera": [1.6, 0],
+        "actors": [
+          { "reuse": "target", "at": [2.65, -1], "relation": "ally" },
+          { "at": [2.65, 1], "relation": "ally" }
+        ],
+        "setup": "近景同时保留两个身前护片。对照把北边友军移到施术者四格以外，只应出现南边的一份护甲。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_bark_shelter_second_cover",
+        "name": "荫护 · 叠叶换班",
+        "spell": "basic.bark_shelter",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 0.8,
+        "selection": "Focus",
+        "order": "Forward",
+        "interval": 1.5,
+        "targetRadius": 0.75,
+        "phase": "Effect"
+      },
+      "description": "让两个阵位预先锁住同一人，首层护甲散开后再送第二枚木梭，适合独守一处的友军。两层之间有空档，第二拍仍要求目标在射程内且没有同类护甲。",
+      "film": {
+        "scene": "bark-shelter",
+        "aim": [2.65, 0],
+        "parts": 2,
+        "stage": "荫护生效",
+        "stageCount": 2,
+        "events": { "荫护生效": 2, "荫护解片": 2 },
+        "camera": [1.55, 0],
+        "actors": [
+          { "reuse": "target", "at": [2.65, 0], "relation": "ally" }
+        ],
+        "setup": "让唯一入阵的友军在近处守位，拍到同一人两次合甲以及中途露出的空档。对照在首层合拢后把该友军移到四格外，第二拍应失效。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_bark_shelter_cover_advance",
+        "name": "荫护 · 披叶迎雷",
+        "spell": "basic.bark_shelter",
+        "targetRadius": 0.65,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_bark_shelter_cover_lightning",
+            "group": "Cast",
+            "advance": 2.6,
+            "delay": 0.1,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先给前排友军合甲，再从其合甲时的脚位沿木梭来向向前落雷，护住前哨并逼退其前方追兵；木梭落空或后续灵力不足时不会引雷。",
+      "film": {
+        "scene": "bark-shelter",
+        "aim": [2.65, 0],
+        "parts": 1,
+        "stage": "雷击接地",
+        "events": { "荫护生效": 1, "接续起手": 1, "雷击接地": 1 },
+        "camera": [2.65, 0.85],
+        "zoom": 8,
+        "terrain": [{ "at": [0, -2], "size": [8, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.65, 0], "relation": "ally" },
+          { "at": [5.2, -0.2], "relation": "enemy" }
+        ],
+        "setup": "镜头从掌前带到追兵脚边，核对先有身前护片、再有前方雷击。对照在见到送梭后把前排友军移出射程，应看到荫护失去目标且没有接续起手。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_bark_shelter_crown_bastion",
+        "name": "荫护 · 三冠撑天",
+        "spell": "basic.bark_shelter",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 2.72,
+        "width": 0.85,
+        "targetRadius": 0.75,
+        "selection": "Distinct",
+        "order": "Outward",
+        "interval": 0.36,
+        "phase": "Effect",
+        "primary": [2],
+        "visualScale": 8,
+        "primaryVisualScale": 1.4,
+        "visualGrowth": 0.46,
+        "prelude": true
+      },
+      "description": "弧阵前哨先合甲，两翼稍后各接一枚木梭。受术者身前长出带根影、木肋和两层巨叶的树冠，各自随护甲到期错拍拆落。只有实际收到木梭的人得到原术的一份护甲。",
+      "film": {
+        "scene": "bark-shelter",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [0, 0.92],
+        "parts": 3,
+        "stage": "荫护生效",
+        "stageCount": 3,
+        "events": { "荫护送梭": 3, "荫护生效": 3, "荫护解片": 3, "荫护收尽": 3 },
+        "until": 3.1,
+        "terrain": [{ "at": [-6, -3], "size": [13, 8], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [0, 1.77], "relation": "ally" },
+          { "at": [-2.72, 0.92], "relation": "ally" },
+          { "at": [2.72, 0.92], "relation": "ally" }
+        ],
+        "setup": "以固定远景对照原术。让前哨站在术者以北，两翼沿东西横向拉开。先看带木脊和两排短叶的木梭向北送出，再看中央木肋拔高、根影横向分叉，两翼随后各自撑开。中央叶脊按约七格高度绘制。依次看三座叶冠的外叶压低、木肋随之折落和最后清场。对照移走东翼，缺席处不可长出树冠。"
+      }
+    }
+  ]
+}

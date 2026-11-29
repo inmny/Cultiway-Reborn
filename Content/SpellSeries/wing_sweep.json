@@ -1,0 +1,177 @@
+{
+  "spell": "basic.wing_sweep",
+  "name": "拂翼",
+  "summary": "站稳后以低风短推贴地敌人，可分拍轮扫、宽弧掠阵、往外拨人，或张开高翼并从实际停点接出炎柱。",
+  "branches": [
+    {
+      "use": "batch_wing_sweep",
+      "description": "先扫瞄点一侧，回正后再扫另一侧。适合两拨分侧逼近的敌人，另一侧有机会趁首拍贴到内圈。看整身两次收肩，以及两侧错开的停点。",
+      "film": {
+        "scene": "wing-sweep",
+        "aim": [2.8, 0.0],
+        "actors": [
+          { "reuse": "target", "at": [0.85, -1.95], "relation": "enemy" },
+          { "at": [0.85, 1.95], "relation": "enemy" }
+        ],
+        "parts": 2,
+        "stage": "拂翼推开",
+        "stageCount": 2,
+        "setup": "站在开阔地面，把两人放在各自一拍的外侧边。逐一核对两名边线敌人的实际停点和两个回正时刻。对照把上侧敌人移到离施术者不足一格处，确认它未被扫动。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wing_sweep_open_fan",
+        "name": "拂翼 · 展翼掠两肩",
+        "spell": "basic.wing_sweep",
+        "scale": 1.65
+      },
+      "description": "一次收肩后以近半圆的宽弧连续压过两边，适合两翼一同逼近的场面。外缘距离和贴脚空隙按原术结算。看风尖从施术者一侧连续划到另一侧。",
+      "film": {
+        "scene": "wing-sweep",
+        "aim": [2.8, 0.0],
+        "actors": [
+          { "reuse": "target", "at": [0.45, 1.95], "relation": "enemy" },
+          { "at": [0.45, -1.95], "relation": "enemy" }
+        ],
+        "parts": 1,
+        "stage": "拂翼推开",
+        "stageCount": 2,
+        "setup": "让两名边线敌人位于原术弧带外、宽弧内，看两人各被拨动一次，整段只有一次起扫和一次回正。对照把任一边线敌人放到施术者身后，确认风尖扫过侧边后收势。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wing_sweep_clear_space",
+        "name": "拂翼 · 外拨留身",
+        "spell": "basic.wing_sweep",
+        "primary": [1]
+      },
+      "description": "风翼触身后按各自脚点的方向往外拨人，适合腾出面前地带。沿径向遇墙仍会截短，用实际停点下向外收尖的短风读出拨离方向。",
+      "film": {
+        "scene": "wing-sweep",
+        "aim": [2.8, 0.0],
+        "actors": [
+          { "reuse": "target", "at": [1.45, -0.40], "relation": "enemy" }
+        ],
+        "parts": 1,
+        "stage": "拂翼外拨",
+        "stageCount": 1,
+        "setup": "开阔地取从施术者脚点到目标脚点的距离，核对外拨后增大，施术者仍留在原地。失败对照在目标外侧紧贴径向路线放铁墙，保留从施术者到目标的通路，确认目标停于墙前并报拂翼受阻。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wing_sweep_grand_gale",
+        "name": "拂翼 · 天羽卷阵",
+        "spell": "basic.wing_sweep",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.75,
+        "order": "Forward",
+        "interval": 0.14,
+        "scale": 1.3,
+        "primary": [2],
+        "overlap": "Once",
+        "prelude": true,
+        "visualScale": 8.5,
+        "primaryVisualScale": 1.15,
+        "visualGrowth": 0.24,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "growth_part_pillar",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 0.35,
+            "delay": 0.15,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "两翼依次扬起高羽，首翼横推，次翼把未被推过的近敌向外拨开。主翼至少拨离一段距离且目标脚已落稳，才在实际停点接起炎柱。羽尖抬高，贴地翼根与实际扫过的弧带相连。",
+      "film": {
+        "scene": "wing-sweep",
+        "aim": [2.65, 0.0],
+        "actors": [
+          { "reuse": "target", "at": [0.85, -1.95], "relation": "enemy" },
+          { "reuse": "witness", "at": [0.85, 1.95], "relation": "enemy" }
+        ],
+        "parts": 2,
+        "stage": "拂翼外拨",
+        "events": { "拂翼起扫": 2, "拂翼回正": 2, "接续起手": 1, "炎柱起焰": 1 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "setup": "沿开阔草地两翼摆敌，按同机位拍原式。先看地面两处前兆和高风羽分两拍绕开站立点，再看主翼沿地面把上侧敌人推到新脚点、柱脚接亮以及风羽回落。失败对照让主翼敌人缩进一格以内并撤掉其余主翼候选，确认主翼照常回正且无接续。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wing_sweep_pick_lanes",
+        "name": "拂翼 · 分路择敌",
+        "spell": "basic.wing_sweep",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 3.0,
+        "order": "Forward",
+        "interval": 0.1,
+        "targetRadius": 0.45,
+        "selection": "Distinct"
+      },
+      "description": "两侧阵位分别寻找近旁不同的敌人，把选中的脚点作为扫翼方向。更近的友军被略过。没有合格敌人的一侧不出翼。",
+      "film": {
+        "scene": "wing-sweep",
+        "aim": [-1.1, 0.0],
+        "camera": [-1.1, 0.0],
+        "terrain": [
+          { "at": [-3.0, -3.0], "size": [4, 7], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [-1.1, -1.68], "relation": "enemy" },
+          { "reuse": "other", "at": [-1.1, 1.68], "relation": "enemy" },
+          { "reuse": "witness", "at": [-1.1, -1.5], "relation": "ally" }
+        ],
+        "parts": 2,
+        "stage": "拂翼推开",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "拂翼触身": 2, "拂翼推开": 2 },
+        "setup": "看上下两翼各扫动一名敌人，紧邻下侧阵位的友军不动。对照把上侧敌人移到距离阵位一格以上，原瞄点只受理下侧一位并扣四点灵力；两侧都无合格目标时整招不受理。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wing_sweep_pinpoint",
+        "name": "拂翼 · 两拍拨一人",
+        "spell": "basic.wing_sweep",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 0.6,
+        "order": "Forward",
+        "interval": 0.1,
+        "primary": [1, 2],
+        "targetRadius": 0.55,
+        "selection": "Focus"
+      },
+      "description": "两位可选同一敌人。首翼沿径向拨开，次翼朝该敌人的新脚点再拨一次。第二拍仍按脚下地形与实际范围检查。",
+      "film": {
+        "scene": "wing-sweep",
+        "aim": [-1.35, 0.0],
+        "camera": [-1.35, 0.0],
+        "terrain": [
+          { "at": [-3.0, -3.0], "size": [4, 7], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [-1.35, 0.0], "relation": "enemy" },
+          { "reuse": "other", "at": [1.9, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [-0.6, -0.2], "relation": "enemy" }
+        ],
+        "parts": 2,
+        "stage": "拂翼外拨",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "拂翼触身": 2, "拂翼外拨": 2 },
+        "setup": "近身正前方放一名能受原版推力的贴地敌人，另两人放入脚下空圈和身后。看同一敌人沿正前方滑动两次。对照将正前方敌人初始距离调到约两格，瞄点随之移近目标；第一拍把人拨出弧带后，第二拍仍可能起扫但不会再触身。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+{
+  "spell": "basic.dawn_chime",
+  "name": "晓声",
+  "summary": "声羽可同时叫醒两人、叫醒并破禁、醒后回气，也可沿弧列由外向内送出巨羽，在中路确实醒来后开渠。",
+  "support": [
+    {
+      "id": "series_dawn_chime_waking_channel",
+      "name": "晓声 · 醒后浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "scale": 0.5,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_dawn_chime",
+      "description": "六点灵力可同时叫醒横列两名友人。两道声羽分向两边，各自抵达还在睡的人；一人先醒或离开原术距离，另一道仍可生效。",
+      "film": {
+        "scene": "dawn-chime",
+        "aim": [2.8, 0.0],
+        "camera": [1.45, 0.4],
+        "zoom": 6,
+        "parts": 2,
+        "stage": "晓声唤醒",
+        "events": { "晓声唤醒": 2, "晓声收尽": 2 },
+        "actors": [
+          { "reuse": "target", "at": [2.8, -0.9], "relation": "ally" },
+          { "reuse": "witness", "at": [2.8, 0.9], "relation": "ally" }
+        ],
+        "setup": "将原场的两名友人放在横列的两侧，使两人均保持原版睡姿。开拍看两路声羽各自落向一个身位、两人同拍站起。失败对照在送羽后提前唤醒一侧人物，该侧空收，另一侧照常醒来，只扣一个阵位的三点灵力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dawn_chime_break_silence",
+        "name": "晓声 · 鸣羽破禁",
+        "spell": "basic.dawn_chime",
+        "targetRadius": 0.8,
+        "primary": [1],
+        "primaryPower": 1.5,
+        "phase": "Release",
+        "prelude": false
+      },
+      "description": "花四点半灵力叫醒一人，并解除该人仍在生效的原版禁法，适合救回同时被催眠和禁法困住的友方施术者。只有禁法确实解除，触点上方才会亮起两截分开的横线。",
+      "film": {
+        "scene": "dawn-chime",
+        "aim": [2.8, 0.0],
+        "camera": [1.45, 0.35],
+        "zoom": 5,
+        "parts": 1,
+        "stage": "晓声破禁",
+        "events": { "晓声唤醒": 1, "晓声破禁": 1, "晓声收尽": 1 },
+        "actors": [{ "reuse": "target", "at": [2.8, 0.0], "relation": "ally" }],
+        "setup": "保留原场目标身上的原版睡眠与禁法，核对目标站起且禁法结束，同时看声羽触点上方的两截短线分离。失败对照让目标保持睡姿，但在出手前结束禁法，此时只会叫醒，不出现断线。目标若提前醒来则空收，仍在生效的禁法保留。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dawn_chime_restore_breath",
+        "name": "晓声 · 鸣羽回气",
+        "spell": "basic.dawn_chime",
+        "targetRadius": 0.8,
+        "primary": [1],
+        "primaryPower": 2,
+        "phase": "Release",
+        "prelude": false
+      },
+      "description": "花六点灵力唤醒一人，并给缺体力的友人回复最多八点体力。按原术速度送羽，确实回了体力时，醒者身侧升起两道短光。",
+      "film": {
+        "scene": "dawn-chime",
+        "aim": [2.8, 0.0],
+        "camera": [1.7, 0.4],
+        "zoom": 5,
+        "parts": 1,
+        "stage": "晓声回气",
+        "events": { "晓声唤醒": 1, "晓声回气": 1, "晓声收尽": 1 },
+        "actors": [{ "reuse": "target", "at": [2.8, 0.0], "relation": "ally" }],
+        "setup": "保持目标睡姿，在分位受理前把目标体力降到比上限低至少十二点，核对醒后实际补回的体力和人物身侧短光。失败对照沿用原场满体力目标，仍叫醒，但不冒回气短光。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dawn_chime_grand_quill_arc",
+        "name": "晓声 · 三羽开晓",
+        "spell": "basic.dawn_chime",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 2.65,
+        "width": 0.9,
+        "selection": "Distinct",
+        "targetRadius": 0.65,
+        "order": "Inward",
+        "interval": 0.26,
+        "phase": "Release",
+        "prelude": true,
+        "primary": [2],
+        "visualScale": 5.3,
+        "primaryVisualScale": 1.19,
+        "visualGrowth": 0.36,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_dawn_chime_waking_channel",
+            "group": "Cast",
+            "primaryOnly": true,
+            "advance": 5,
+            "delay": 0.41,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "三道声羽从聚风处沿弧列舒展，两翼先起，中路随后。每羽只叫醒一名仍在近处睡着的友人。中路确实醒来后，才在该处前方五格接出浅渠，把醒者脚下留作干地。",
+      "film": {
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "scene": "dawn-chime",
+        "aim": [2.35, 0],
+        "parts": 3,
+        "stage": "晓声唤醒",
+        "stageCount": 3,
+        "events": { "晓声聚风": 3, "晓声送羽": 3, "晓声唤醒": 3, "晓声收尽": 3, "接续起手": 1, "水渠铺开": 1 },
+        "until": 2.8,
+        "terrain": [{ "at": [-1, -4], "size": [15, 9], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.25, 0], "relation": "ally" },
+          { "reuse": "witness", "at": [2.35, -2.65], "relation": "ally" },
+          { "at": [2.35, 2.65], "relation": "ally", "status": ["sleeping"], "statusFor": 10 }
+        ],
+        "setup": "固定远景看施术者脚边提亮的短羽、横跨五格多的三个落点，以及沿飞路挑高的羽脊。三名友人站起时，各在实际落点转出横向展开的十瓣羽拱，地面留下与拱面分开的厚羽影。外瓣先斜落，落地的羽缘逐片贴地亮起，拱顶最后落下，随后的浅渠留在前方。同机位原式只叫醒中央一人。失败对照开拍前叫醒中路友人，核对两翼仍唤醒且没有后招。"
+      }
+    }
+  ]
+}

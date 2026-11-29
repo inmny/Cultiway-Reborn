@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using Cultiway.Abstract;
-using Cultiway.Content.Combat.RiceField;
+using Cultiway.Content.Combat.Demos;
 using Cultiway.Content.Skills;
 using Cultiway.Core.PixelFx;
 using Cultiway.Core.Skills;

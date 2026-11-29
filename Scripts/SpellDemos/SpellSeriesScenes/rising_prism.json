@@ -1,0 +1,149 @@
+{
+  "batch_rising_prism": {
+    "scene": "rising-prism-ground",
+    "actions": [
+      {
+        "actor": "target",
+        "after": "升棱离手",
+        "occurrence": 1,
+        "time": 0.2,
+        "at": [
+          2.85,
+          -0.63
+        ],
+        "height": 0.6
+      },
+      {
+        "actor": "target",
+        "after": "升棱离手",
+        "occurrence": 1,
+        "time": 0.27,
+        "at": [
+          2.85,
+          -0.63
+        ],
+        "height": 0.56
+      },
+      {
+        "actor": "target",
+        "after": "升棱离手",
+        "occurrence": 1,
+        "time": 0.34,
+        "at": [
+          2.85,
+          -0.63
+        ],
+        "height": 0.52
+      },
+      {
+        "actor": "witness",
+        "after": "升棱离手",
+        "occurrence": 2,
+        "time": 0.2,
+        "at": [
+          2.85,
+          0.63
+        ],
+        "height": 0.6
+      },
+      {
+        "actor": "witness",
+        "after": "升棱离手",
+        "occurrence": 2,
+        "time": 0.27,
+        "at": [
+          2.85,
+          0.63
+        ],
+        "height": 0.56
+      },
+      {
+        "actor": "witness",
+        "after": "升棱离手",
+        "occurrence": 2,
+        "time": 0.34,
+        "at": [
+          2.85,
+          0.63
+        ],
+        "height": 0.52
+      }
+    ]
+  },
+  "series_rising_prism_thick_edge": {
+    "scene": "rising-prism-ground",
+    "actions": [
+      {
+        "actor": "target",
+        "after": "升棱离手",
+        "occurrence": 1,
+        "time": 0.2,
+        "at": [
+          2.85,
+          0.46
+        ],
+        "height": 0.6
+      },
+      {
+        "actor": "target",
+        "after": "升棱离手",
+        "occurrence": 1,
+        "time": 0.27,
+        "at": [
+          2.85,
+          0.46
+        ],
+        "height": 0.56
+      },
+      {
+        "actor": "target",
+        "after": "升棱离手",
+        "occurrence": 1,
+        "time": 0.34,
+        "at": [
+          2.85,
+          0.46
+        ],
+        "height": 0.52
+      }
+    ]
+  },
+  "series_rising_prism_cut_reinforcement": {
+    "scene": "rising-prism-ground",
+    "actions": [
+      {
+        "actor": "target",
+        "after": "升棱离手",
+        "occurrence": 1,
+        "time": 0.2,
+        "at": [
+          2.85,
+          0
+        ],
+        "height": 0.6
+      },
+      {
+        "actor": "target",
+        "after": "升棱离手",
+        "occurrence": 1,
+        "time": 0.27,
+        "at": [
+          2.85,
+          0
+        ],
+        "height": 0.56
+      },
+      {
+        "actor": "target",
+        "after": "升棱离手",
+        "occurrence": 1,
+        "time": 0.34,
+        "at": [
+          2.85,
+          0
+        ],
+        "height": 0.52
+      }
+    ]
+  }
+}

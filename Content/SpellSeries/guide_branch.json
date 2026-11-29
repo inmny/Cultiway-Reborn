@@ -1,0 +1,130 @@
+{
+  "spell": "basic.guide_branch",
+  "name": "引枝",
+  "summary": "保留搭枝、短拉和松枝，既能分救两名友方，也能反复回牵或落雷掩护。巨相张开根影和树冠，以三枝接回同一人。",
+  "support": [
+    {
+      "id": "series_guide_branch_cover_lightning",
+      "name": "引枝接续 · 掩护落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_guide_branch",
+      "description": "把两名并肩的友方分别往身边拉，第一人归还控制、收完枝后再救第二人。两翼各自选人，空翼少拉一人，镜头里两次枝梢分别向南北伸出。",
+      "film": {
+        "scene": "guide-branch",
+        "aim": [3.0, 0],
+        "parts": 2,
+        "stage": "引枝短拉",
+        "stageCount": 2,
+        "events": { "引枝归还控制": 2 },
+        "camera": [1.6, 0.35],
+        "terrain": [{ "at": [0, -2], "size": [6, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.0, -0.9], "relation": "ally", "allowsMovement": true },
+          { "reuse": "witness", "at": [3.0, 0.9], "relation": "ally", "allowsMovement": true }
+        ],
+        "setup": "重新摆位后，对两名友方取消录像定身，清空行为、停步并把行动计时设为 999，与原版引枝试演保持一致。看两人各滑一步并分别归还控制。对照保留北翼的录像定身，北翼应留空，南翼仍能短拉。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_guide_branch_repeat_rescue",
+        "name": "引枝 · 两扣回援",
+        "spell": "basic.guide_branch",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 0.8,
+        "selection": "Focus",
+        "targetRadius": 0.55,
+        "order": "Reverse",
+        "phase": "Release",
+        "interval": 0.95
+      },
+      "description": "在只有一名友方的窄路上，两位先选同一人，第一枝松净后第二枝从新脚点接拉。目标仍得站稳且能受力，两次停点之间会看见一次完整的回枝和再次搭枝。",
+      "film": {
+        "scene": "guide-branch",
+        "aim": [3.05, 0],
+        "parts": 2,
+        "stage": "引枝短拉",
+        "stageCount": 2,
+        "events": { "引枝归还控制": 2 },
+        "camera": [1.6, 0.35],
+        "terrain": [{ "at": [0, -2], "size": [6, 5], "ground": "dry" }],
+        "setup": "沿用普通引枝场景的唯一友方和原有停步布置，录下两次牵停与枝梢重新长出。对照在施术者东侧的第二格立墙，第一枝在墙前停，第二枝搭住后也不能把友方牵过墙。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_guide_branch_cover_retreat",
+        "name": "引枝 · 回援截雷",
+        "spell": "basic.guide_branch",
+        "targetRadius": 0.55,
+        "triggers": [
+          {
+            "result": "PullFinished",
+            "recipe": "series_guide_branch_cover_lightning",
+            "origin": "Reverse",
+            "group": "Cast",
+            "minimum": 0.65,
+            "advance": 2.6,
+            "delay": 0.1,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先接回前线友方，确认他确实退开至少 0.65 格，才从停点朝旧站位外侧放出一道掩护雷。未拉够或灵力不足时只收枝，成功时近处松枝和远处锁点先后出现。",
+      "film": {
+        "scene": "guide-branch",
+        "aim": [3.05, 0],
+        "parts": 1,
+        "stage": "雷击接地",
+        "events": { "引枝短拉": 1, "引枝归还控制": 1, "接续起手": 1, "雷击接地": 1 },
+        "camera": [2.6, 1.5],
+        "zoom": 9,
+        "terrain": [{ "at": [0, -2], "size": [8, 5], "ground": "dry" }],
+        "actors": [{ "reuse": "witness", "at": [4.65, 0.6], "relation": "enemy" }],
+        "setup": "沿用普通场景的友方，追兵停在友方旧站位外侧。看友方先短拉停稳、归还控制，再看雷打向旧站位外侧。对照在两人之间放墙，只让友方滑动约 0.4 格，确认归还控制后没有锁雷。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_guide_branch_wooden_vault",
+        "name": "引枝 · 三冠回援",
+        "spell": "basic.guide_branch",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 0.9,
+        "width": 0.65,
+        "selection": "Focus",
+        "targetRadius": 0.98,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.83,
+        "prelude": true,
+        "primary": [1, 2],
+        "primaryPower": 0.65,
+        "visualScale": 6.3,
+        "visualGrowth": 0.19
+      },
+      "description": "三个弧面阵位都认准同一名友方，各自等前一枝收尽再起。先两次短牵，最后一枝拉回更近。画面依次展开三顶偏向不同的树冠，始终在真实枝尖搭人，余下的根影从施术者脚下收回。",
+      "film": {
+        "scene": "guide-branch",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [3.05, 0],
+        "parts": 3,
+        "stage": "引枝短拉",
+        "stageCount": 3,
+        "events": { "引枝搭住": 3, "引枝归还控制": 3, "引枝收尽": 3, "法阵收势": 1 },
+        "terrain": [{ "at": [-6, -7], "size": [15, 16], "ground": "dry" }],
+        "setup": "沿用普通引枝的唯一友方，保留他在 3.05 格处的原位和可受力设置。用固定远景同时看三处阵位、施术者脚下的根影、逐次举起的五杈树冠和三次不同的停脚点。对照同机位同地形下的原版单枝。失败对照把墙放在施术者向东第二格，确认短拉停在墙前、后续枝不能把友方拉过墙，余形按实际收枝退出。"
+      }
+    }
+  ]
+}

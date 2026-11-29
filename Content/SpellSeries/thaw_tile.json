@@ -1,0 +1,156 @@
+{
+  "spell": "basic.thaw_tile",
+  "name": "融冰",
+  "summary": "暖光撞开冻土，湿边露出原地纹。可分拍打开冻土、同拍清方地、从化开的格心接出炎柱，或排开暖翼逐片解冻。",
+  "branches": [
+    {
+      "use": "thaw_fan",
+      "description": "沿横向冻土带先化中格，再化两翼。适合先打开中央，再逐步扩大可用地面。两翼从中央湿边回落时分别亮起，超出距离或已经化开的格子会落空。",
+      "film": {
+        "scene": "thaw-tile",
+        "aim": [2.0, 0.0],
+        "parts": 3,
+        "stage": "融冰地格化开",
+        "stageCount": 3,
+        "terrain": [{ "at": [2, -1], "size": [1, 3], "ground": "frozen" }],
+        "setup": "朝右点选格心，按阵位预览冻住中格与两翼，其余地面保持普通草地。关掉自然冻结和解冻，用固定镜头拍中央先露地、两翼随后化开。对照在两翼出手前先化开其中一格，核对该格没有融冰成功事件，另一翼仍能完成。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thaw_tile_square_clear",
+        "name": "融冰 · 方圃同化",
+        "spell": "basic.thaw_tile",
+        "layout": "Grid",
+        "count": 4,
+        "spacing": 1.0,
+        "order": "Together",
+        "phase": "Effect",
+        "prelude": true
+      },
+      "description": "把暖光同拍送入前后两排，解开一块两行两列的方地，给需要整片干地的布置留地方。四道湿边一同展开，格外的一圈冻土仍完整。",
+      "film": {
+        "scene": "thaw-tile",
+        "aim": [2.2, 0.0],
+        "parts": 4,
+        "stage": "融冰地格化开",
+        "stageCount": 4,
+        "terrain": [{ "at": [2, 0], "size": [2, 2], "ground": "frozen" }],
+        "setup": "术者站在格心并朝右点选，按阵位预览把四个落点及外缘一格冻成草地冻土。关掉自然冻结和解冻，拍四处接触与外缘保留。对照把其中一角换成浅水，核对只有另三个合法阵位出手，浅水和外缘均保持原状。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thaw_tile_pillar",
+        "name": "融冰 · 湿地起炎",
+        "spell": "basic.thaw_tile",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "growth_part_pillar",
+            "group": "Cell",
+            "minimum": 1.0,
+            "delay": 0.22
+          }
+        ]
+      },
+      "description": "单发准确化开一处冻土，再从确认露出的格心接一次炎柱，既清开地表又限制追来的敌人。先看到湿边，柱脚随后预警。目标在接触前失效时不接炎柱。",
+      "film": {
+        "scene": "thaw-tile",
+        "aim": [2.0, 0.0],
+        "parts": 1,
+        "stage": "融冰地格化开",
+        "events": { "接续起手": 1 },
+        "terrain": [{ "at": [2, 0], "ground": "frozen" }],
+        "wide": true,
+        "setup": "选择可解冻的草地格，留出炎柱预警和顶端的镜头，拍到暖光接触、原地表露出、同格柱脚亮起与喷发。对照沿用目标先化开的场景，在暖光离手后手动解冻，核对空收且无接续。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thaw_tile_grand_wings",
+        "name": "融冰 · 暖翼翻霜",
+        "spell": "basic.thaw_tile",
+        "layout": "Grid",
+        "count": 6,
+        "spacing": 1.0,
+        "order": "Forward",
+        "interval": 0.12,
+        "phase": "Effect",
+        "prelude": true,
+        "visualScale": 11.0,
+        "visualGrowth": 0.26
+      },
+      "description": "两排暖翼从近到远依次飞入冻土，掠过浅水缺角后继续打开其余地格。每道暖翼先横展再压低，落下时从同一格露出湿边与卷起的白汽。",
+      "film": {
+        "scene": "thaw-tile",
+        "aim": [2.2, 0.0],
+        "parts": 5,
+        "stage": "融冰地格化开",
+        "stageCount": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "terrain": [
+          { "at": [2, -1], "size": [2, 3], "ground": "frozen" },
+          { "at": [3, 1], "ground": "shallow" }
+        ],
+        "setup": "术者脚点右侧相对横向第 2、3 格，纵向第 -1 至 1 格布置冻土，远排上角设浅水。固定远景从掌前聚光拍到五处起汽和余势散尽，核对浅水缺角一直没有解冻事件。用同机位、同阵式、同地形对照普通大小的折光。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thaw_tile_split_targets",
+        "name": "融冰 · 隔水择霜",
+        "spell": "basic.thaw_tile",
+        "layout": "Across",
+        "count": 5,
+        "spacing": 1.0,
+        "order": "Forward",
+        "interval": 0.35,
+        "phase": "Effect",
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "growth_part_pillar",
+            "group": "Cell",
+            "minimum": 1.0,
+            "limit": 2,
+            "delay": 0.22
+          }
+        ]
+      },
+      "description": "沿横列只选浅水两侧的两块冻土，跳过水格和两端干地，每个实际化开的格子最多接一次炎柱。法术离手后仍要求术者留在距离内。",
+      "film": {
+        "scene": "thaw-tile",
+        "aim": [2.0, 0.0],
+        "parts": 2,
+        "stage": "融冰地格化开",
+        "stageCount": 1,
+        "events": {
+          "融冰送出": 2,
+          "融冰触地": 1,
+          "融冰地格化开": 1,
+          "融冰空收": 1,
+          "融冰收尽": 2,
+          "接续起手": 1,
+          "炎柱喷发": 1
+        },
+        "terrain": [
+          { "at": [2, -2], "ground": "dry" },
+          { "at": [2, -1], "ground": "frozen" },
+          { "at": [2, 0], "ground": "shallow" },
+          { "at": [2, 1], "ground": "frozen" },
+          { "at": [2, 2], "ground": "dry" }
+        ],
+        "actions": [
+          { "actor": "caster", "after": "融冰送出", "occurrence": 2, "at": [-2.0, 0.0] }
+        ],
+        "camera": [1.0, 0.0],
+        "setup": "固定镜头同框拍到五个候选格和术者。先收中间浅水两侧的两个合法冻格，干地与浅水不进阵。第二道暖光离手后让术者向后退到距离外。先出的冻格化开并升起一根炎柱，后出的暖光空收，第二块冻土仍保留。"
+      }
+    }
+  ]
+}

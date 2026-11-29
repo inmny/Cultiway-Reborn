@@ -1,0 +1,132 @@
+{
+  "spell": "basic.spark_mine",
+  "name": "鸣珠",
+  "summary": "电珠在锁定地点聚成，只在亮起的当拍电到贴地敌人。可夹住横向通道、围住空心外圈、从伤点引出炎柱，也可让五座悬壳向两翼依次落雷。",
+  "support": [
+    {
+      "id": "series_spark_mine_pillar",
+      "name": "鸣珠 · 伤点炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_spark_mine_shell_pillar",
+      "name": "鸣珠 · 中殿余焰",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true,
+      "scale": 0.65
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_spark_mine",
+      "description": "外侧两珠同时封住横向两翼，中间的大珠稍迟放电，适合夹住向中间收拢的敌人。只在各珠放电的当拍结算，画面先见两边白闪，再见中间宽一圈的白闪。",
+      "film": {
+        "scene": "spark-mine",
+        "aim": [4.0, 0.0],
+        "parts": 3,
+        "stage": "鸣珠放电",
+        "setup": "在开阔地朝正东点四格，把贴地敌人分别放在点选位置及点选位置南北各二点七格。记录两翼同拍、中心迟约零点一八秒放电。反例把北侧敌人移到该珠中心外一点五格，北珠仍放电，北侧敌人无伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_spark_mine_hollow_ring",
+        "name": "鸣珠 · 四珠空环",
+        "spell": "basic.spark_mine",
+        "count": 4,
+        "layout": "Ring",
+        "spacing": 2.6,
+        "order": "Together"
+      },
+      "description": "四颗珠同时在锁点四周放电，适合截住从四面靠近锁点的敌人。中心仍有一小块安全地面，各珠之间也留有缝隙，画面看四处脚边同时亮起而中央不亮。",
+      "film": {
+        "scene": "spark-mine",
+        "aim": [2.8, 0.0],
+        "parts": 4,
+        "stage": "鸣珠放电",
+        "setup": "在空地朝正东点二点八格，四珠在锁点东西南北各约一点八四格。各放一名贴地敌人在四个珠位，另在锁点中心放一名敌人作为失败对照。四珠应同拍放电，外围四人有受击记录，中心敌人无伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_spark_mine_ember_point",
+        "name": "鸣珠 · 雷触拔炎",
+        "spell": "basic.spark_mine",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_spark_mine_pillar",
+            "group": "Cast",
+            "limit": 1,
+            "delay": 0.15
+          }
+        ]
+      },
+      "description": "用一颗珠点名，第一次真正扣血才在敌人当时的脚点锁定炎柱。需要预留炎柱所需灵力，后续也需要脚点可起柱。画面先见雷贴地击中，再见炎柱从同一伤点往上拔。",
+      "film": {
+        "scene": "spark-mine",
+        "parts": 1,
+        "stage": "鸣珠受伤",
+        "wide": true,
+        "setup": "沿用开阔干地，让电圈内只留一名接地敌人，其站位与珠心错开约零点八格，固定远景录到原伤点的炎柱和收势。反例沿用空圈场景，圈内无敌人在放电当拍接地，只出白闪，无炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_spark_mine_thunder_shells",
+        "name": "鸣珠 · 五殿悬雷",
+        "spell": "basic.spark_mine",
+        "count": 5,
+        "layout": "Across",
+        "spacing": 2.15,
+        "order": "Outward",
+        "phase": "Effect",
+        "interval": 0.27,
+        "prelude": true,
+        "targetRadius": 0.65,
+        "scale": 1.6,
+        "visualScale": 4.5,
+        "visualGrowth": 0.35,
+        "primary": [3],
+        "primaryVisualScale": 1.33,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_spark_mine_shell_pillar",
+            "primaryOnly": true,
+            "group": "Cast",
+            "limit": 1,
+            "minimum": 1,
+            "delay": 0.58
+          }
+        ]
+      },
+      "description": "五个阵位各自寻找附近最近的敌人，出手时锁在对方当时的脚点。中阵先开，两翼逐对跟上。每处的六瓣雷壳从贴地雷沟向上聚成悬珠，放电时开壳回落，余光从外往内退。中阵确认扣血后才引炎柱，翼阵的伤害不能触发炎柱。",
+      "film": {
+        "scene": "spark-mine",
+        "aim": [0.0, 2.2],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "parts": 5,
+        "stage": "鸣珠放电",
+        "stageCount": 5,
+        "events": { "鸣珠受伤": 5, "鸣珠收尽": 5, "接续采用结果": 1, "炎柱喷发": 1 },
+        "until": 2.9,
+        "terrain": [{ "at": [-7, -1], "size": [15, 10], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [0.0, 2.45], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.15, 2.35], "relation": "enemy" },
+          { "reuse": "other", "at": [-2.15, 2.0], "relation": "enemy" },
+          { "at": [4.3, 2.35], "relation": "enemy" },
+          { "at": [-4.3, 2.0], "relation": "enemy" }
+        ],
+        "setup": "朝北点二点二格，五名敌人各自偏离名义阵位少许，确定各珠吸附的是实际脚点。照原机位拍横跨十二格的雷沟和升起的六瓣雷壳，中珠先放，两翼左右分明。尾段看壳瓣翻落、雷沟从外向内收细，中殿只留一道矮炎柱。用同机位录同配方原大小。移走中路敌人的反例应只剩四处展开放电，并且没有炎柱。"
+      }
+    }
+  ]
+}

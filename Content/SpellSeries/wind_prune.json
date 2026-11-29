@@ -1,0 +1,144 @@
+{
+  "spell": "basic.wind_prune",
+  "name": "裁枝",
+  "summary": "风刃只削点选的原株并留一线生机，可并列分剪、抬刃削冠、借实际削血在树后引炎，或用两道折冠风刃演出远景巨相。",
+  "support": [
+    {
+      "id": "series_wind_prune_rear_pillar",
+      "name": "裁枝接续 · 林隙炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_wind_prune",
+      "description": "沿林缘并列的两株分别收风削枝，适合同时控制两株的血量；两株各自锁定、各自受挡，画面可看横排前兆和先后两簇飞叶。",
+      "film": {
+        "scene": "wind-prune",
+        "aim": [3.95, 2.15],
+        "parts": 2,
+        "stage": "裁枝削血",
+        "stageCount": 2,
+        "camera": [2.9, 2.0],
+        "actors": [{ "reuse": "caster", "at": [1.55, 3.35] }],
+        "setup": "沿用原场景两株树，将施术者移到它们西北方，从树间空隙横向分出两处合法阵位。失败对照封住一侧风路，核对只剩另一株削血。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wind_prune_canopy",
+        "name": "裁枝 · 抬刃削冠",
+        "spell": "basic.wind_prune",
+        "primary": [1],
+        "primaryPower": 1.65
+      },
+      "description": "由肩位送刃直取上冠，可以从足够矮的挡物上方削中后方原株；高墙仍能截住，画面看高位长刃与上冠飞叶。",
+      "film": {
+        "scene": "wind-prune",
+        "parts": 1,
+        "stage": "裁枝削血",
+        "camera": [1.8, 0.4],
+        "setup": "保留原场景主株，先录无障碍的高刃削冠。在中段放置纯低挡面时，现场确认普通刃与高刃高度跨过挡面顶缘，再同机位比较。失败对照抬高挡面至路径上方，或在出手后换掉原株，核对无飞叶与扣血。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wind_prune_open_glade",
+        "name": "裁枝 · 万叶引炎",
+        "spell": "basic.wind_prune",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_wind_prune_rear_pillar",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 3.0,
+            "delay": 0.22
+          }
+        ]
+      },
+      "description": "用实际削血的树作标记，把火柱引到风刃前方的空地压制林后敌人；树未削血或落点不许可便没有火柱，画面先看枝叶，再看林后起炎。",
+      "film": {
+        "scene": "wind-prune",
+        "parts": 1,
+        "stage": "裁枝削血",
+        "camera": [3.3, 0.8],
+        "terrain": [{ "at": [4.95, 0.65], "size": [3, 3], "ground": "dry" }],
+        "actors": [{ "reuse": "target", "at": [5.9, 1.6], "relation": "enemy" }],
+        "setup": "保留原株，沿原风刃朝向在触点后约三格留开阔干地和敌人。失败对照沿用原场景途中加铁墙，核对挡刃与无炎柱；或将原树换下，核对新株生命无损。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wind_prune_skip_clearing",
+        "name": "裁枝 · 留隙剪双株",
+        "spell": "basic.wind_prune",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 1.3,
+        "width": 2.5,
+        "order": "Forward",
+        "interval": 0.16,
+        "prelude": true
+      },
+      "description": "弧阵的中位伸进林后，超出裁枝的四格范围。南北两处仍落在范围内的原株上，各受一道风刃。",
+      "film": {
+        "scene": "wind-prune",
+        "aim": [3.95, 2.15],
+        "parts": 2,
+        "stage": "裁枝削血",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "裁枝触树": 2, "裁枝削血": 2, "裁枝收尽": 2 },
+        "camera": [2.9, 2.0],
+        "buildings": [
+          { "at": [3.45, 1.15], "asset": "tree_green_1", "missingHealth": 0 },
+          { "at": [4.45, 3.15], "asset": "tree_green_2", "missingHealth": 0 }
+        ],
+        "actors": [
+          { "reuse": "caster", "at": [1.55, 3.35] },
+          { "reuse": "target", "at": [6.19, 1.03], "relation": "enemy" }
+        ],
+        "setup": "沿用双冠叠岚已实测的脚位和两株满血原树。弧阵只把中位推到林后约五格，位置上站一名敌人。核对中位没有起手，南北两株各削血一次。失败对照将北株设为一点生命，应只受理南位；两侧都只剩一点生命时应拒绝施放且不扣灵力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wind_prune_crown_wake",
+        "name": "裁枝 · 双冠叠岚",
+        "spell": "basic.wind_prune",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 2.6,
+        "order": "Reverse",
+        "interval": 0.04,
+        "prelude": true,
+        "primary": [2],
+        "primaryPower": 1.65,
+        "visualScale": 20.0,
+        "primaryVisualScale": 1.2,
+        "visualGrowth": 0.15
+      },
+      "description": "先走高削北树，再由低处削南树。风刃在脚前聚起并铺过林隙，压在地面的暗风与高脊同时翻卷。飞叶只在原株真正扣血后散开。",
+      "film": {
+        "scene": "wind-prune",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [3.95, 2.15],
+        "parts": 2,
+        "stage": "裁枝削血",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "裁枝触树": 2, "裁枝削血": 2, "裁枝收尽": 2 },
+        "buildings": [
+          { "at": [3.45, 1.15], "asset": "tree_green_1", "missingHealth": 0 },
+          { "at": [4.45, 3.15], "asset": "tree_green_2", "missingHealth": 0 }
+        ],
+        "actors": [{ "reuse": "caster", "at": [1.55, 3.35] }],
+        "setup": "巨相和原大小对照都使用西北脚位，并固定原场南北两株的树种和满血状态。北株先削且先收势，再起南株。失败对照封住一条风路，挡点短闪，只有未被挡住的另一株产生扣血和飞叶。"
+      }
+    }
+  ]
+}

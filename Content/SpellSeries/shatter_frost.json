@@ -1,0 +1,141 @@
+{
+  "spell": "basic.shatter_frost",
+  "name": "碎霜",
+  "summary": "保留聚冰、压碎和低处扫过，可先后截击两翼、横铺短锋、从实际伤点接起炎柱，也能循敌把碎面翻成层层高冰。",
+  "support": [
+    {
+      "id": "series_shatter_frost_part_pillar",
+      "name": "碎霜接续 · 伤点炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_shatter_frost",
+      "description": "先后朝两侧各压一片冰，可照顾从不同方向接近的敌人；第二片等第一片收完才起手，赶不上先穿过近处的敌人。",
+      "film": {
+        "scene": "shatter-frost",
+        "aim": [2.0, 0.0],
+        "parts": 2,
+        "stage": "碎霜压碎",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [1.64, -0.94], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.64, 0.94], "relation": "enemy" }
+        ],
+        "setup": "在开阔干地把敌人分别摆在两条斜向碎面的外翼，固定镜头从两次聚冰拍到各自回正。失败对照把上翼敌人移到更外侧，核对该翼空过，下翼仍能触敌。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_shatter_frost_close_fan",
+        "name": "碎霜 · 短锋横开",
+        "spell": "basic.shatter_frost",
+        "scale": 1.6
+      },
+      "description": "一次把冰面横铺向身侧，适合截住斜前方贴近的敌人。正前方最远行程由约两格三缩到约一格八，且消耗更多灵力。",
+      "film": {
+        "scene": "shatter-frost",
+        "aim": [2.0, 0.0],
+        "parts": 1,
+        "stage": "碎霜受伤",
+        "actors": [
+          { "reuse": "target", "at": [1.4, 1.16], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.05, 0.04], "relation": "enemy" }
+        ],
+        "setup": "在同一机位先拍原术，再拍横铺宽锋。镜头同时保留侧翼脚点冰花及远处正面敌人，核对侧翼原来够不着、宽锋能触及，正面敌人则避开缩短的宽锋。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_shatter_frost_wound_pillar",
+        "name": "碎霜 · 破冰生炎",
+        "spell": "basic.shatter_frost",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_shatter_frost_part_pillar",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.22
+          }
+        ]
+      },
+      "description": "碎冰首次实际扣血后才从该触点立起炎柱，给挤在伤者附近的敌人第二次闪避压力；空扫或护盾完全吸收时无后续。",
+      "film": {
+        "scene": "shatter-frost",
+        "aim": [2.0, 0.0],
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "actors": [
+          { "reuse": "target", "at": [1.48, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.48, 1.0], "relation": "enemy" }
+        ],
+        "camera": [1.7, 1.4],
+        "zoom": 8.5,
+        "setup": "在干地正前摆一名接地敌人，旁边放一名在原碎面外沿之外的敌人。同框记录实际伤点、预警和完整柱身。失败对照移开原演示留在碎面内的额外敌人，给前排足以全额吸收冰伤的护盾，确认有触敌和护盾反馈，原地没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_shatter_frost_ridge_break",
+        "name": "碎霜 · 三向翻冰脊",
+        "spell": "basic.shatter_frost",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 1.5,
+        "width": 0.3,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.12,
+        "targetRadius": 0.5,
+        "selection": "Distinct",
+        "primary": [2],
+        "visualScale": 8.4,
+        "primaryVisualScale": 1.18,
+        "visualGrowth": 0.42,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_shatter_frost_part_pillar",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 1,
+            "delay": 0.14
+          }
+        ]
+      },
+      "description": "三处弧形阵位各找一名近处敌人，随压冰逐拍翻起高冰脊，中央主位确认实际扣血后再起炎柱。冰脊是远景余势，伤害仍由脚前低处的碎面结算。",
+      "film": {
+        "scene": "shatter-frost",
+        "aim": [1.45, 0.0],
+        "parts": 3,
+        "stage": "碎霜散尽",
+        "stageCount": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "events": {
+          "法阵分位起手": 3,
+          "碎霜压碎": 3,
+          "碎霜受伤": 3,
+          "碎霜回正": 3,
+          "碎霜散尽": 3,
+          "接续采用结果": 1,
+          "炎柱喷发": 1
+        },
+        "terrain": [
+          { "at": [-8, -16], "size": [28, 33], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [1.74, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.45, -1.50], "relation": "enemy" },
+          { "reuse": "other", "at": [1.45, 1.50], "relation": "enemy" }
+        ],
+        "setup": "固定远景沿用原式机位。三名接地敌人分别站在对应阵位半格内，顺序拍下下翼、中央主位和上翼三次压冰。每路先铺开带实色断角的地面冰块，再翻出多面厚冰脊。翻倒的冰块向前和两翼滑开，镜头一直保留到三路全部散尽。核对三人各受一次冰伤、中央真实伤点仅接一根炎柱。失败对照移走中位敌人并避开其半格搜索区，预览和施放只保留两翼，核对两次起手、扣血和散尽，中央炎柱不出现。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+{
+  "spell": "basic.thunder_palm",
+  "name": "雷掌",
+  "summary": "雷掌站稳出手，可分拍截住近敌、借掌伤推砂或沿渠传雷。翻岳掌先收两翼再打中路，实伤处翻起立体的五指电掌。",
+  "support": [
+    {
+      "id": "series_thunder_palm_part_waterbolt",
+      "name": "雷掌接续 · 渠头落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "conduct": true,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_thunder_palm",
+      "description": "从中间开始逐掌截住三个贴身敌人，中掌更重，两翼等上一掌收势才出手，晚一拍的敌人来得及退出掌程。",
+      "film": {
+        "scene": "thunder-palm",
+        "aim": [1.05, 0.0],
+        "parts": 3,
+        "stage": "雷掌接触",
+        "stageCount": 3,
+        "actors": [
+          { "reuse": "target", "at": [1.05, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.05, -0.85], "relation": "enemy" },
+          { "at": [1.05, 0.85], "relation": "enemy" }
+        ],
+        "setup": "用干地，三个目标都脚底着地。近景留住中掌与两翼各自的收身和触光。对照在首掌之后将一侧敌人移到两格外，核对对应阵位失效且另两掌仍能结算。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thunder_palm_sand_rank",
+        "name": "雷掌 · 透阵推砂",
+        "spell": "basic.thunder_palm",
+        "targetRadius": 0.35,
+        "triggers": [
+          { "result": "Damage", "recipe": "chain_part_sand", "minimum": 1, "advance": 2, "delay": 0.18 }
+        ]
+      },
+      "description": "以前排真实掌伤为起点，越过这名近敌向前扇形推砂，打到掌程外的干地后排，画面从掌前电芯接到贴地砂脊；近敌闪开就只见收掌。",
+      "film": {
+        "scene": "thunder-palm",
+        "aim": [1.15, 0.0],
+        "parts": 1,
+        "stage": "砂展触敌",
+        "camera": [3.5, 0.0],
+        "zoom": 9,
+        "actors": [
+          { "reuse": "target", "at": [1.15, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.25, 0.1], "relation": "enemy" }
+        ],
+        "terrain": [
+          { "at": [0.0, -3.0], "size": [10, 7], "ground": "dry" }
+        ],
+        "setup": "把干地近敌和四格外的后排留在一个镜头，按事件确认后排是被砂前沿触及，掌击只结算近敌。对照沿用 thunder-palm-dodges 的闪避时点把近敌移出掌程，核对没有推砂且人物回正。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thunder_palm_canal_arc",
+        "name": "雷掌 · 渠头传雷",
+        "spell": "basic.thunder_palm",
+        "targetRadius": 0.35,
+        "triggers": [
+          { "result": "Damage", "recipe": "series_thunder_palm_part_waterbolt", "minimum": 1, "advance": 4.4, "delay": 0.1 }
+        ]
+      },
+      "description": "在岸上打出实际掌伤后，沿掌向标记远处渠头，落雷沿相邻浅水格传播，适合打击落点外的涉水者；断渠会截住水纹，没扣血则没有落雷。",
+      "film": {
+        "scene": "thunder-palm",
+        "aim": [1.15, 0.0],
+        "parts": 1,
+        "stage": "浅水导通",
+        "stageCount": 4,
+        "wide": true,
+        "actors": [
+          { "reuse": "target", "at": [1.15, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [9.4, 1.0], "relation": "enemy" }
+        ],
+        "terrain": [
+          { "at": [0.0, -2.0], "size": [12, 5], "ground": "dry" },
+          { "at": [4.5, -1.0], "size": [7, 3], "ground": "shallow" }
+        ],
+        "setup": "近敌站在岸上，三格宽浅渠沿掌向延伸到远处敌人脚下。固定远景同时收进近敌受掌、渠头预警、竖直闪击和向远端推进的水纹。对照把相对横坐标 7.5 的一整列浅水换回干地，检查干地另一侧的浅水与远敌均未导通。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thunder_palm_overturn_peaks",
+        "name": "雷掌 · 三叠翻岳",
+        "spell": "basic.thunder_palm",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.02,
+        "targetRadius": 0.4,
+        "selection": "Distinct",
+        "order": "Inward",
+        "interval": 0.04,
+        "primary": [2],
+        "primaryPower": 1.35,
+        "visualScale": 7.5,
+        "visualGrowth": 0.20,
+        "primaryVisualScale": 1.2,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "chain_part_sand",
+            "primaryOnly": true,
+            "minimum": 1,
+            "advance": 2,
+            "delay": 0.64
+          }
+        ]
+      },
+      "description": "先各拍两翼，再以中掌压住正面。每处实伤翻出独立的五指雷掌，只有中位实伤接出向前推进的砂脊，敌人退开或全额挡伤可阻止该处翻掌。",
+      "film": {
+        "scene": "thunder-palm",
+        "aim": [0.95, 0.0],
+        "parts": 3,
+        "stage": "雷掌巨相翻起",
+        "stageCount": 3,
+        "events": {
+          "雷掌受伤": 3,
+          "雷掌巨相翻起": 3,
+          "接续采用结果": 1,
+          "砂展推开": 1
+        },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "until": 4.3,
+        "actors": [
+          { "reuse": "target", "at": [0.95, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [0.95, -1.02], "relation": "enemy" },
+          { "at": [0.95, 1.02], "relation": "enemy" },
+          { "at": [4.25, 0.10], "relation": "enemy" }
+        ],
+        "terrain": [
+          { "at": [-1.0, -8.0], "size": [13, 17], "ground": "dry" }
+        ],
+        "setup": "同一远景从脚位看到两翼再到中位，两道地电先向掌前收紧，巨掌再自扣血点竖起，五指错拍伸展，掌下电纹在地面分叉；中位电掌退尽后，再推出一条触及后排的砂脊。等人物回正并等电指和砂脊退尽。原式用同镜头拍中央目标的一记雷掌作对照。另把中位敌人在中掌前移出射程，核对已有两束巨相保留，中位没有翻掌或推砂。"
+      }
+    }
+  ]
+}

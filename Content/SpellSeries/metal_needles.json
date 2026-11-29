@@ -1,0 +1,211 @@
+{
+  "spell": "basic.metal_needles",
+  "name": "金针",
+  "summary": "保留三针齐发、首触停针和同一扇面内每人只受一次金伤，可分拍压住宽阵、从实际伤点引雷轰击后排，或用中针探出铺渠的位置。",
+  "support": [
+    {
+      "id": "series_metal_needles_rear_lightning",
+      "name": "金针接续 · 后阵落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_metal_needles_channel",
+      "name": "金针接续 · 针路引水",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_metal_needles",
+      "description": "先扫上翼，再发中列，最后扫下翼，三次扇面把单次齐发够不到的外围也纳入射线。每支针仍会被路径上的第一名敌人截停，镜头里三束金光依次转向。",
+      "film": {
+        "scene": "metal-needles",
+        "aim": [6.3, 0],
+        "parts": 3,
+        "stage": "金针离手",
+        "stageCount": 9,
+        "events": { "金针离手": 9 },
+        "camera": [3.6, 0.65],
+        "zoom": 9,
+        "terrain": [{ "at": [0, -5], "size": [9, 11], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.1, 3.25], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.1, -3.25], "relation": "enemy" },
+          { "at": [5.1, 0], "relation": "enemy" }
+        ],
+        "setup": "让中央和两翼各有人，核对接触事件依次出现在上翼、中路和下翼。对照将上翼敌人向外移两格，只留下该翼针光掠空，另两路照常击中。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_metal_needles_thread_lightning",
+        "name": "金针 · 针尖引雷",
+        "spell": "basic.metal_needles",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_metal_needles_rear_lightning",
+            "minimum": 1,
+            "advance": 5.5,
+            "delay": 0.18,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "一扇金针首次打掉生命后，沿着命中那支针的方向向前五格半锁定落雷，可隔着先被金针拦下的前排打后军。完全挡伤或后续灵力不足时省去后段，细金光先在近处散开，远处随后出现落雷预警。",
+      "film": {
+        "scene": "metal-needles",
+        "aim": [6.3, 0],
+        "parts": 1,
+        "stage": "金针受击结算",
+        "events": { "金针离手": 3, "金针受击结算": 1, "雷击接地": 1, "实际受击": 1 },
+        "camera": [5.5, 1.45],
+        "zoom": 9,
+        "terrain": [{ "at": [0, -4], "size": [14, 9], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.3, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [9.55, 0], "relation": "enemy" }
+        ],
+        "setup": "两名敌人沿中针方向前后站立，第二人在金针射程之外。核对前排吃下金针，后排所在处出现锁点并落雷。失败对照将前排横移两格，核对金针全部掠空且后排无落雷。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_metal_needles_open_waterway",
+        "name": "金针 · 探街引渠",
+        "spell": "basic.metal_needles",
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_metal_needles_channel",
+            "advance": 3,
+            "delay": 0.18,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "两翼针可以压敌，中针则沿空路飞足，随后以前方三格为渠心铺出浅水。中央有人截针、足点不合法或无法起渠时，便只剩金针的原有作用；远镜可看出翼针击打和中央水带先后出现。",
+      "film": {
+        "scene": "metal-needles",
+        "aim": [6.3, 0],
+        "parts": 1,
+        "stage": "金针掠空",
+        "events": { "金针离手": 3, "金针受击结算": 2, "金针掠空": 1, "水渠铺开": 1 },
+        "camera": [8.3, 0.65],
+        "zoom": 12,
+        "terrain": [{ "at": [0, -4], "size": [20, 9], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.1, -1.49], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.1, 1.49], "relation": "enemy" }
+        ],
+        "setup": "空出中线，将两敌各放在一支翼针的飞行线上，核对双翼命中而中线飞完，再从远处铺出水带。对照把一名敌人移到中线，确认中针触身停下，另一侧翼针命中但不会铺水。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_metal_needles_golden_arsenal",
+        "name": "金针 · 三列展匣",
+        "spell": "basic.metal_needles",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 2.75,
+        "width": 0.65,
+        "order": "Reverse",
+        "interval": 0.32,
+        "phase": "Release",
+        "prelude": true,
+        "selection": "Distinct",
+        "targetRadius": 0.8,
+        "visualScale": 12,
+        "visualGrowth": 0.34,
+        "primary": [
+          2
+        ],
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_metal_needles_rear_lightning",
+            "minimum": 1,
+            "advance": 5.5,
+            "delay": 0.18,
+            "payOnStart": true,
+            "primaryOnly": true
+          }
+        ]
+      },
+      "description": "三座弧形阵位各选一名近敌，依次翻开金匣。每支金针沿走过的路刻出铜轨，空中翻起成排金叶，停针后从根部合匣。中央阵位实际打掉生命才向后排落雷。",
+      "film": {
+        "scene": "metal-needles",
+        "aim": [
+          6.05,
+          0
+        ],
+        "parts": 3,
+        "stage": "金针巨锋开匣",
+        "stageCount": 3,
+        "events": {
+          "金针巨锋开匣": 3,
+          "金针巨锋合匣": 3,
+          "金针离手": 9,
+          "金针受击结算": 3,
+          "雷击接地": 1,
+          "实际受击": 1
+        },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "terrain": [
+          {
+            "at": [
+              0,
+              -6
+            ],
+            "size": [
+              17,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              6.7,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              6.05,
+              2.75
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              6.05,
+              -2.75
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              11.9,
+              0
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "固定同一远景对照。施术者后侧先展开掌前金匣的五节金脊，再向场地深处打出三路。看上翼、中央、下翼逐拍开匣，三条有亮边的铜轨从掌边向外分开，匣叶沿各针真实走过的路逐片翻起，越近针尖棱越高。停点先见锐光，再看铜轨从根部缩回、匣叶随之伏下。中央首触确认扣血后看后排锁点和受雷。失败对照移开中央选敌范围内的人，核对中央缺位、无后排雷、两翼照常展匣。"
+      }
+    }
+  ]
+}

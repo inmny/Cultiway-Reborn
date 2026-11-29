@@ -77,6 +77,7 @@ def main():
         for key, value in {"CASE": args.case, "FIXTURE": FIXTURE, "OUTPUT": capture}.items():
             code = code.replace(f'"__{key}__"', json.dumps(str(value), ensure_ascii=False))
         code = code.replace("// __CITY_HELPER__", (SCRIPTS / "city_film_scene.script").read_text())
+        code = code.replace("// __FILM_CELEBRATIONS__", (SCRIPTS / "film_celebrations.script").read_text())
         script = run / "record.script"
         script.write_text(code, encoding="utf-8")
         print(capture, flush=True)

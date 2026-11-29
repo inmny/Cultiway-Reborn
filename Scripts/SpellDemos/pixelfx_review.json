@@ -1,5 +1,148 @@
 [
   {
+    "id": "grand-polish",
+    "title": "巨相精修样板",
+    "cards": [
+      {
+        "id": "grand-polish-water-veil",
+        "title": "水帘 · 三汛垂天",
+        "summary": "外帘的水纹下落，薄水沿幕脚摊开。内帘交代真实挡面，三支箭的触点各起一道水沫。",
+        "scenes": [
+          {"media": [
+            {"view": "左精修前 · 右精修后 · 固定远景", "file": "grand-polish/water-veil/comparison.mp4"},
+            {"view": "精修前原片", "file": "grand-polish/water-veil/before.mp4"},
+            {"view": "精修后原片", "file": "grand-polish/water-veil/after.mp4"}
+          ]}
+        ],
+        "records": [
+          "grand-polish/water-veil/before-check.json",
+          "grand-polish/water-veil/after-check.json"
+        ],
+        "recordLabels": {
+          "grand-polish/water-veil/before-check.json": "精修前 · 三次实际挡箭",
+          "grand-polish/water-veil/after-check.json": "精修后 · 三次实际挡箭"
+        }
+      },
+      {
+        "id": "grand-polish-wall-spark",
+        "title": "击铜 · 五垣折雷",
+        "summary": "电从真实撞墙点沿墙窜行再折回，前一路的余电逐段退去。中墙实际造成雷伤后接出炎柱。",
+        "scenes": [
+          {"media": [
+            {"view": "左精修前 · 右精修后 · 固定远景", "file": "grand-polish/wall-spark/comparison.mp4"},
+            {"view": "精修前原片", "file": "grand-polish/wall-spark/before.mp4"},
+            {"view": "精修后原片", "file": "grand-polish/wall-spark/after.mp4"}
+          ]}
+        ],
+        "records": [
+          "grand-polish/wall-spark/before-check.json",
+          "grand-polish/wall-spark/after-check.json"
+        ],
+        "recordLabels": {
+          "grand-polish/wall-spark/before-check.json": "精修前 · 五次实际雷伤",
+          "grand-polish/wall-spark/after-check.json": "精修后 · 五次实际雷伤"
+        }
+      },
+      {
+        "id": "grand-polish-verdant-balm",
+        "title": "养枝 · 三树擎盖",
+        "summary": "枝条沿实际受术树干生长，明暗叶簇之间透出地景。三株依次实补，先收叶再落枝。精修后补录时暂停自动植被刷新，固定原布景的三株试演树。",
+        "scenes": [
+          {"media": [
+            {"view": "左精修前 · 右精修后 · 固定远景", "file": "grand-polish/verdant-balm/comparison.mp4"},
+            {"view": "精修前原片", "file": "grand-polish/verdant-balm/before.mp4"},
+            {"view": "精修后原片", "file": "grand-polish/verdant-balm/after.mp4"}
+          ]}
+        ],
+        "records": [
+          "grand-polish/verdant-balm/before-check.json",
+          "grand-polish/verdant-balm/after-check.json"
+        ],
+        "recordLabels": {
+          "grand-polish/verdant-balm/before-check.json": "精修前 · 三株实际恢复",
+          "grand-polish/verdant-balm/after-check.json": "精修后 · 三株实际恢复"
+        }
+      },
+      {
+        "id": "grand-polish-overlap",
+        "title": "三术同屏 · 水帘、击铜、养枝",
+        "summary": "三个角色在同一固定远景错拍起手。水口、墙边电弧和树干生长各有落点，记录三次挡箭、五次雷伤、三株实际恢复与全阵收势。",
+        "scenes": [
+          {"media": [{"view": "完整同屏实机", "file": "grand-polish/overlap/battle.mp4"}]}
+        ],
+        "records": ["grand-polish/overlap/check.json"],
+        "recordLabels": {
+          "grand-polish/overlap/check.json": "同屏结算与收势记录"
+        }
+      }
+    ]
+  },
+  {
+    "id": "basic-spell-patterns",
+    "title": "基础术词条",
+    "cards": [
+      {
+        "id": "venom-mist-growth",
+        "title": "蚀雾 · 巨相新旧对比",
+        "summary": "同一远景保留聚雾到散尽。新版雾底从实际作用区向外扩到约 24 格半径，雾卷同时抬升。两版伤害半径都是 3 格，圈外见证人未扣血。",
+        "scenes": [
+          {"media": [{"view": "左旧右新 · 固定远景", "file": "spell-growth-first-batch/venom-mist-comparison.mp4"}]},
+          {"media": [
+            {"view": "旧版原片", "file": "spell-growth-first-batch/old/battle.mp4"},
+            {"view": "巨相原片", "file": "spell-growth-first-batch/giant/battle.mp4"}
+          ]}
+        ],
+        "records": [
+          "spell-growth-first-batch/old/check.json",
+          "spell-growth-first-batch/giant/check.json",
+          "spell-growth-first-batch/combat-checks.json",
+          "spell-growth-first-batch/support-checks.json"
+        ],
+        "recordLabels": {
+          "spell-growth-first-batch/old/check.json": "旧版机位与伤害",
+          "spell-growth-first-batch/giant/check.json": "巨相规模、机位与伤害",
+          "spell-growth-first-batch/combat-checks.json": "水弹、蚀雾与冰屏实测",
+          "spell-growth-first-batch/support-checks.json": "踏浪与回春实测"
+        }
+      },
+      {
+        "id": "frost-ground-growth",
+        "title": "霜地 · 巨相新旧对比",
+        "summary": "同一远景保留预警、铺霜、冰脊抬升到散尽。巨相的霜枝铺到 20 格半径，冰脊约 5.6 格高。两版都只在 2.5 格内造成减速，见证人均无扣血。",
+        "scenes": [
+          {"media": [{"view": "左旧右新 · 固定远景", "file": "spell-growth-batches/frost-ground/frost-ground-comparison.mp4"}]},
+          {"media": [
+            {"view": "旧版原片", "file": "spell-growth-batches/frost-ground/old/battle.mp4"},
+            {"view": "巨相原片", "file": "spell-growth-batches/frost-ground/giant/battle.mp4"}
+          ]}
+        ],
+        "records": [
+          "spell-growth-batches/frost-ground/old/check.json",
+          "spell-growth-batches/frost-ground/giant/check.json"
+        ],
+        "recordLabels": {
+          "spell-growth-batches/frost-ground/old/check.json": "旧版机位与减速范围",
+          "spell-growth-batches/frost-ground/giant/check.json": "巨相机位、四拍生长与减速范围"
+        }
+      },
+      {
+        "id": "basic-spell-batch-checks",
+        "title": "基础术接入 · 分批实机",
+        "summary": "176 招分别由独立子代理负责。以下是从正式技能栏起手的代表场景，覆盖投射、点位、地形、点人攻控与辅助、路线和独立传承。",
+        "checks": "spell-growth-batches/batch-checks.json",
+        "records": [
+          "spell-growth-batches/agent-assignments.json",
+          "spell-growth-batches/regression-checks.json"
+        ],
+        "recordLabels": {
+          "spell-growth-batches/batch-checks.json": "游戏内登记和各场景结果",
+          "spell-growth-batches/agent-assignments.json": "逐招分工与交付",
+          "spell-growth-batches/regression-checks.json": "上一批的回归结果"
+        }
+      }
+    ]
+  },
+  {
     "id": "ground-affixes",
     "title": "地面词条",
     "cards": [

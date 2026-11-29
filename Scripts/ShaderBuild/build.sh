@@ -5,6 +5,7 @@ task_root=$(cd "$(dirname "$0")/../.." && pwd)
 task_project=${1:?请提供 Unity 资源工程路径}
 task_editor=${2:?请提供 Unity 编辑器可执行文件路径}
 cp "$task_root"/Content/ShaderSources/*.shader "$task_project/Assets/Cultiway/Shaders/"
+cp "$task_root"/Content/ShaderSources/*.cginc "$task_project/Assets/Cultiway/Shaders/"
 cp "$task_root/Scripts/ShaderBuild/BuildCultiwayBundles.cs.txt" "$task_project/Assets/Editor/BuildCultiwayBundles.cs"
 "$task_editor" -batchmode -nographics -quit -projectPath "$task_project" \
     -executeMethod CultiwayAssets.Editor.BuildCultiwayBundles.BuildFromCommandLine \

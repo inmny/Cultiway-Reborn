@@ -1,0 +1,554 @@
+{
+  "spell": "basic.chaos_splinters",
+  "name": "乱晶",
+  "summary": "保留母晶离手后裂成三片的动作，可以错拍扫两翼、穿过长窄通道后展开，或在第一处实伤后向后接一根炎柱。 凝成晶脊时，三路走过的地面会向上翻起断岩般的晶壁。",
+  "support": [
+    {
+      "id": "series_chaos_splinters_ember_pillar",
+      "name": "乱晶接续 · 伤口炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_chaos_splinters",
+      "description": "两枚母晶先后瞄向两侧，分别裂成三片扫过分开的敌群。镜头保留两次裂开和左右外沿，能看出中路之外也有飞行线路。",
+      "film": {
+        "scene": "chaos-splinters-blocked",
+        "aim": [
+          5.6,
+          0
+        ],
+        "parts": 2,
+        "stage": "乱晶裂开",
+        "stageCount": 2,
+        "events": {
+          "乱晶受伤": 2,
+          "乱晶撞墙": 0
+        },
+        "camera": [
+          2.7,
+          0
+        ],
+        "zoom": 8,
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -4
+            ],
+            "size": [
+              10,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              4.1,
+              -1.91
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              4.1,
+              1.91
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "在开阔地让两名敌人分别守在两边最外侧的碎晶路线上。对照将北翼敌人移到射程外，两批仍会裂开，只剩南翼受伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_chaos_splinters_passage_fan",
+        "name": "乱晶 · 穿廊开扇",
+        "spell": "basic.chaos_splinters",
+        "scale": 2
+      },
+      "description": "用十二点灵力把母晶多送一段，穿过狭处才猛地张成宽扇，能打到出口斜外侧。母晶被正面挡住时整扇都出不来；镜头同看狭道里的整块长晶和出道后的三片飞屑。",
+      "film": {
+        "scene": "chaos-splinters-blocked",
+        "aim": [
+          5.6,
+          0
+        ],
+        "parts": 1,
+        "stage": "乱晶裂开",
+        "events": {
+          "乱晶受伤": 2,
+          "乱晶撞墙": 0
+        },
+        "camera": [
+          2.7,
+          0
+        ],
+        "zoom": 8,
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -4
+            ],
+            "size": [
+              10,
+              9
+            ],
+            "ground": "dry"
+          },
+          {
+            "at": [
+              1,
+              -1
+            ],
+            "size": [
+              3,
+              1
+            ],
+            "ground": "wall"
+          },
+          {
+            "at": [
+              1,
+              1
+            ],
+            "size": [
+              3,
+              1
+            ],
+            "ground": "wall"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              4.95,
+              -1.96
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              4.95,
+              1.96
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "保留中间一格窄廊，两名敌人站在廊口外侧。对照在廊中加一格正挡母晶的墙，核对撞墙后无裂开也无伤害。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_chaos_splinters_wound_pillar",
+        "name": "乱晶 · 晶伤引焰",
+        "spell": "basic.chaos_splinters",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_chaos_splinters_ember_pillar",
+            "group": "Cast",
+            "advance": 1.65,
+            "delay": 0.25,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "用第一处实扣血确定来向，在伤点之后拔柱，拦截躲过碎晶的后援。镜头跟住首次亮屑，再看前方地面起焰；空挥与护盾全挡都不能引焰。",
+      "film": {
+        "scene": "chaos-splinters-blocked",
+        "aim": [
+          5.6,
+          0
+        ],
+        "parts": 1,
+        "stage": "乱晶受伤",
+        "events": {
+          "乱晶受伤": 1,
+          "炎柱喷发": 1,
+          "炎柱受伤": 1
+        },
+        "camera": [
+          2.7,
+          0
+        ],
+        "zoom": 8,
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -4
+            ],
+            "size": [
+              10,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              2.65,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              3.9,
+              0.53
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "让前排在中央晶路上、后援站在中央与侧晶之间的缝里。对照移开前排，并把后援挪出三条晶路，核对晶体正常飞尽而地面没有起焰。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_chaos_splinters_rift_crown",
+        "name": "乱晶 · 分野晶冠",
+        "spell": "basic.chaos_splinters",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 2.2,
+        "order": "Inward",
+        "interval": 0.18,
+        "phase": "Release",
+        "primary": [
+          2
+        ],
+        "prelude": true,
+        "visualScale": 5.4,
+        "primaryVisualScale": 1.35,
+        "visualGrowth": 0.27,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_chaos_splinters_ember_pillar",
+            "group": "Cast",
+            "primaryOnly": true,
+            "advance": 1.65,
+            "delay": 0.25,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "两翼各撒一扇，中路最后锁定瞄准线旁最近且没有墙挡的敌人。母晶先在地上铺出低伏的晶床，外侧碎晶成列翻开左右两翼，中路紧接着立起高脊。中路首次确认的伤点才引出一截短火。",
+      "film": {
+        "scene": "chaos-splinters-blocked",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [
+          5.45,
+          0
+        ],
+        "parts": 3,
+        "stage": "乱晶翻晶脊",
+        "stageCount": 3,
+        "events": {
+          "乱晶主位锁敌": 1,
+          "乱晶裂开": 3,
+          "乱晶触点开翼": 2,
+          "乱晶受伤": 3,
+          "乱晶散尽": 3,
+          "乱晶撞墙": 0,
+          "接续采用结果": 1,
+          "炎柱喷发": 1,
+          "接续收势": 1
+        },
+        "terrain": [
+          {
+            "at": [
+              -7,
+              -9
+            ],
+            "size": [
+              23,
+              26
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              2.65,
+              0.12
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              3.9,
+              -2.84
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              3.9,
+              2.84
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "固定远景和原大小同机位对照。看地面先张开两翼，外侧两排碎晶再依次翻起，最后由中脊顶出最高点。确认炎柱起焰时仍能看见两翼与中脊的轮廓，晶片逐排伏落后短火也随之散净。把中路前排移到准星和碎晶线外做失败对照，两翼仍可散开和伤敌，中路没有实际伤点便不接炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_chaos_splinters_split_targets",
+        "name": "乱晶 · 分瞄两敌",
+        "spell": "basic.chaos_splinters",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 0.8,
+        "order": "Forward",
+        "interval": 0.24,
+        "phase": "Release",
+        "targetRadius": 0.9,
+        "selection": "Distinct"
+      },
+      "description": "先由下侧阵位锁中路敌人，上侧阵位跳过已选的人，改向斜上敌人。站在下侧阵位上的友军不参加选敌。",
+      "film": {
+        "scene": "chaos-splinters-blocked",
+        "aim": [
+          1.4,
+          0
+        ],
+        "parts": 2,
+        "stage": "乱晶锁敌受伤",
+        "stageCount": 2,
+        "events": {
+          "乱晶阵位锁敌": 2,
+          "乱晶锁敌受伤": 2,
+          "乱晶受伤": 2,
+          "乱晶裂开": 2,
+          "乱晶散尽": 2,
+          "乱晶撞墙": 0
+        },
+        "camera": [
+          2.7,
+          0
+        ],
+        "zoom": 8,
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -4
+            ],
+            "size": [
+              10,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "id": "center_enemy",
+            "reuse": "target",
+            "at": [
+              1.42,
+              0.0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "upper_enemy",
+            "reuse": "witness",
+            "at": [
+              1.3,
+              1.14
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "lower_ally",
+            "at": [
+              1.4,
+              -0.4
+            ],
+            "relation": "ally"
+          }
+        ],
+        "setup": "核对两次锁敌和两次锁敌受伤分别对应两名敌人，友军没有触敌记录。把斜上敌人移出两个搜索圈后，只应受理一个阵位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_chaos_splinters_focus_targets",
+        "name": "乱晶 · 错拍集火",
+        "spell": "basic.chaos_splinters",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 0.8,
+        "order": "Forward",
+        "interval": 0.24,
+        "phase": "Release",
+        "targetRadius": 0.9,
+        "selection": "Focus"
+      },
+      "description": "保持同一布置，两个阵位这次都可以选中较近的中路敌人，错拍投出两枚母晶。",
+      "film": {
+        "scene": "chaos-splinters-blocked",
+        "aim": [
+          1.4,
+          0
+        ],
+        "parts": 2,
+        "stage": "乱晶锁敌受伤",
+        "stageCount": 2,
+        "events": {
+          "乱晶阵位锁敌": 2,
+          "乱晶锁敌受伤": 2,
+          "乱晶受伤": 2,
+          "乱晶裂开": 2,
+          "乱晶散尽": 2,
+          "乱晶撞墙": 0
+        },
+        "camera": [
+          2.7,
+          0
+        ],
+        "zoom": 8,
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -4
+            ],
+            "size": [
+              10,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "id": "center_enemy",
+            "reuse": "target",
+            "at": [
+              1.42,
+              0.0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "upper_enemy",
+            "reuse": "witness",
+            "at": [
+              1.3,
+              1.14
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "lower_ally",
+            "at": [
+              1.4,
+              -0.4
+            ],
+            "relation": "ally"
+          }
+        ],
+        "setup": "核对两次锁敌和两次锁敌受伤都对应中路敌人。斜上敌人和站在阵位上的友军均没有触敌记录。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_chaos_splinters_wall_stops_target",
+        "name": "乱晶 · 隔垣断晶",
+        "spell": "basic.chaos_splinters",
+        "targetRadius": 0.45
+      },
+      "description": "阵位接受搜索圈内的墙后敌人。母晶沿锁定方向撞在墙面，无法分裂或伤害目标。",
+      "film": {
+        "scene": "chaos-splinters-blocked",
+        "aim": [
+          4.75,
+          0
+        ],
+        "parts": 1,
+        "stage": "乱晶撞墙",
+        "events": {
+          "乱晶阵位锁敌": 1,
+          "乱晶撞墙": 1,
+          "乱晶裂开": 0,
+          "乱晶锁敌受伤": 0,
+          "乱晶受伤": 0,
+          "乱晶散尽": 1
+        },
+        "camera": [
+          2.7,
+          0
+        ],
+        "zoom": 8,
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -4
+            ],
+            "size": [
+              10,
+              9
+            ],
+            "ground": "dry"
+          },
+          {
+            "at": [
+              2,
+              0
+            ],
+            "size": [
+              1,
+              1
+            ],
+            "ground": "wall"
+          }
+        ],
+        "actors": [
+          {
+            "id": "behind_wall",
+            "reuse": "target",
+            "at": [
+              4.75,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              4.6,
+              2.8
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "墙放在出手点和分裂点之间。核对墙后敌人的编号出现在锁敌事件里，母晶触墙后只留撞墙和散尽记录。移开正面墙格后，同一目标才可进入实伤结算。"
+      }
+    }
+  ]
+}

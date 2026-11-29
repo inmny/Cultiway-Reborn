@@ -1,0 +1,352 @@
+{
+  "spell": "basic.side_shade_step",
+  "name": "斜影步",
+  "summary": "保留面朝原方向的贴地侧步，可省去后招快速脱线、落脚后回身断追，或侧到干岸封住前方水渠。 九叠影幕从一步的暗影向两翼竖起，落脚后依次拔起三处炎柱。 踏地分雷在落脚后向弧阵附近的不同敌人落雷。",
+  "branches": [
+    {
+      "use": "batch_side_shade_step",
+      "description": "疾侧步适合只想尽快让出原来的站位并恢复行动，仍须有一格安全干地，画面看整身压肩、一步暗影和立即回正。",
+      "film": {
+        "scene": "side-shade-step",
+        "aim": [
+          0.0,
+          1.0
+        ],
+        "parts": 1,
+        "stage": "斜影步落脚",
+        "setup": "沿用原版向上侧移的草地和朝右站姿，固定近景拍收身至控制归还；与同场原术对照，核对行进用时缩短、实际位移仍是一格。失败对照在起步前将上方一格换为挡墙，核对未受理并仍能正常走动。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_side_shade_step_rear_pillar",
+        "name": "斜影步 · 退影起炎",
+        "spell": "basic.side_shade_step",
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "growth_part_pillar",
+            "origin": "Reverse",
+            "group": "Cast",
+            "advance": 3.0,
+            "delay": 0.12
+          }
+        ]
+      },
+      "description": "侧步成功才在脚点反方向三格处拔起一根炎柱，适合拦下追过旧站位的敌人，镜头里人物和火柱向相反两边分开。",
+      "film": {
+        "scene": "side-shade-step",
+        "aim": [
+          0.0,
+          1.0
+        ],
+        "parts": 1,
+        "stage": "斜影步落脚",
+        "wide": true,
+        "setup": "让施术者朝右向上侧移，脚点下方留出干地，把有效敌人放在起步点正下方两格的炎柱位置；固定远景同时拍到脚下暗影、控制归还和后方炎柱。失败对照沿用原版途中立墙布置，核对墙前停步、归还控制且没有接续起手。",
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              0,
+              -2
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "events": {
+          "炎柱受伤": 1
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_side_shade_step_freeze_channel",
+        "name": "斜影步 · 踏岸封渠",
+        "spell": "basic.side_shade_step",
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "district_street_freeze",
+            "group": "Cast",
+            "advance": 3.0,
+            "delay": 0.12
+          }
+        ]
+      },
+      "description": "沿干地侧移并从实际脚点向前横切一段已有水渠，适合侧到岸边控制水路，画面以脚边暗影和前方横向结冰区分两个作用位置。",
+      "film": {
+        "scene": "side-shade-step-south",
+        "aim": [
+          0.0,
+          -1.0
+        ],
+        "parts": 1,
+        "stage": "斜影步落脚",
+        "wide": true,
+        "setup": "向下侧移，留一格干草地给完整步幅；开录前沿上下方向铺好模组浅渠，使水层经过预定脚点正下方三格并留在开阔地。以固定远景同时看脚边黑影和远处的横截冻结带。失败对照移除渠水，保留干地及站位，核对斜影步正常落脚且水层物态未变。",
+        "events": {
+          "水渠封冻": 1
+        },
+        "terrain": [
+          {
+            "at": [
+              -4,
+              -8
+            ],
+            "size": [
+              9,
+              10
+            ],
+            "ground": "dry"
+          }
+        ],
+        "spellWater": [
+          {
+            "at": [
+              0,
+              -7
+            ],
+            "size": [
+              1,
+              5
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_side_shade_step_ninefold_screen",
+        "name": "斜影步 · 九叠影幕",
+        "spell": "basic.side_shade_step",
+        "visualScale": 6,
+        "visualGrowth": 0.21,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_side_shade_step_fold_screen_pillars",
+            "origin": "Reverse",
+            "group": "Cast",
+            "advance": 5,
+            "delay": 0.44
+          }
+        ]
+      },
+      "description": "一格干地侧移带起九道折幕，完整落脚才由后方两翼向中央接起三柱；可拦分散追兵，影幕本身仅交代步向。",
+      "film": {
+        "scene": "side-shade-step",
+        "aim": [
+          0,
+          1
+        ],
+        "parts": 1,
+        "stage": "斜影步落脚",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "until": 3.15,
+        "terrain": [
+          {
+            "at": [
+              -8,
+              -6
+            ],
+            "size": [
+              17,
+              10
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              0,
+              -4
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              -5,
+              -4
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              5,
+              -4
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "events": {
+          "斜影步归还控制": 1,
+          "城区分位起手": 3,
+          "炎柱受伤": 3
+        },
+        "setup": "人物朝右，在干地向上踏一格。三个敌人沿原起点下四格横排。固定远景看收身时的低伏地纹、沿实际脚路展开的暗根，以及横贯整块草地并高过人物的九道折面。两翼先折回，中央回落时才转去看后方两翼和中央的炎柱，最后留出干净场地。对照原大小配方保持布置和机位；途中立墙时应只画已走步幅，且没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_side_shade_step_double_fold",
+        "name": "斜影步 · 两叠连步",
+        "spell": "basic.side_shade_step",
+        "delivery": "Route",
+        "count": 2,
+        "layout": "Line",
+        "order": "Forward",
+        "interval": 0.16,
+        "prelude": true,
+        "visualScale": 4.2,
+        "visualGrowth": 0.21,
+        "primary": [
+          2
+        ],
+        "primaryVisualScale": 1.4
+      },
+      "description": "选人物上方或下方两格，沿所选一侧分两拍各踏一格；先收第一步再起第二步，折幕沿真实落脚点搬移，第二拍铺得更宽。",
+      "film": {
+        "scene": "side-shade-step",
+        "aim": [
+          0,
+          2
+        ],
+        "parts": 2,
+        "stage": "斜影步落脚",
+        "stageCount": 2,
+        "wide": true,
+        "baseline": true,
+        "until": 2.1,
+        "terrain": [
+          {
+            "at": [
+              -2,
+              -1
+            ],
+            "size": [
+              5,
+              5
+            ],
+            "ground": "dry"
+          }
+        ],
+        "events": {
+          "法阵分位起手": 2,
+          "斜影步落脚": 2,
+          "斜影步归还控制": 2
+        },
+        "setup": "人物朝右，沿连续干地向上选两格。看两个阵位先标出脚路，第一拍落脚并归还控制，隔一拍再从该脚点侧移，第二道折幕比第一道展开更宽。向下选择两格应在保持朝右的情况下反向走。反例一，在第二个落脚格预放挡墙，应在支付前拒绝整条路线。反例二，等第一次落脚后再立第二段挡墙，应停在第一脚点、保持同一朝向并归还控制，第二次落脚不应出现。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_side_shade_step_arc_thunder",
+        "name": "斜影步 · 踏地分雷",
+        "spell": "basic.side_shade_step",
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_side_shade_step_search_thunder",
+            "group": "Cast",
+            "advance": 5,
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "侧步先选干地，真实落脚才向步向前方布弧形找敌点：每个点在一点六格内选最近的落地敌人，同一人只占一个点，有友军或空位则跳过。",
+      "film": {
+        "scene": "side-shade-step",
+        "aim": [
+          0,
+          1
+        ],
+        "parts": 1,
+        "stage": "斜影步落脚",
+        "wide": true,
+        "until": 2.8,
+        "terrain": [
+          {
+            "at": [
+              -8,
+              -2
+            ],
+            "size": [
+              17,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              -4.6,
+              6.3
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "other",
+            "at": [
+              4.6,
+              6.3
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              0,
+              7.5
+            ],
+            "relation": "ally"
+          }
+        ],
+        "events": {
+          "斜影步归还控制": 1,
+          "接续起手": 1,
+          "落点锁定": 2,
+          "雷击接地": 2,
+          "实际受击": 2
+        },
+        "setup": "人物朝右向上走一格，施术者初始脚点上方六格的两翼各放一名落地敌人，弧尖只放友军。远景看起步脚影、两处锁点依次落雷和空出的弧尖，核对两次受伤的人物编号各不相同且均为敌人。反例把右侧敌人外移超过搜索距离，只有左侧一次落雷；把上侧第一落脚格换成墙，施放不受理，两个点均不落雷。另可向下选安全干地，并把弧位布置镜像到人物下方，验证由点选方向而非人物阵营或朝向决定。"
+      }
+    }
+  ],
+  "support": [
+    {
+      "id": "series_side_shade_step_fold_screen_pillars",
+      "name": "斜影步接续 · 三柱横断",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "count": 3,
+      "layout": "Across",
+      "spacing": 5,
+      "order": "Inward",
+      "interval": 0.24,
+      "hidden": true
+    },
+    {
+      "id": "series_side_shade_step_search_thunder",
+      "name": "斜影步接续 · 弧位分雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "count": 3,
+      "layout": "Arc",
+      "spacing": 5,
+      "width": 1.5,
+      "order": "Forward",
+      "interval": 0.22,
+      "selection": "Distinct",
+      "targetRadius": 1.6,
+      "overlap": "Once",
+      "hidden": true
+    }
+  ]
+}

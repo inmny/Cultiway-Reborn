@@ -1,0 +1,165 @@
+{
+  "spell": "basic.cross_fall",
+  "name": "横瀑",
+  "summary": "保留折线水幕落到最高挡面、触地只拍一名敌人的规则，可前后断路、空拍留火、伤敌后向后方落雷，也可从中向外展开巨幕，分拍打击三人。",
+  "support": [
+    {
+      "id": "series_cross_fall_far_lightning",
+      "name": "横瀑接续 · 远端落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_cross_fall",
+      "description": "两条水幕先近后远落下，分别卡住同一路上的前后落脚点。每幕各自寻找挡面，远端撞墙时，近幕仍能落地伤敌。",
+      "film": {
+        "scene": "cross-fall",
+        "aim": [3.2, 0.5],
+        "parts": 2,
+        "stage": "横瀑受伤",
+        "stageCount": 2,
+        "events": { "横瀑触地": 2, "横瀑散尽": 2 },
+        "camera": [2.5, 1.4],
+        "zoom": 6.5,
+        "terrain": [{ "at": [0, -2], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.4343, 0.3804], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.9657, 0.6196], "relation": "enemy" }
+        ],
+        "setup": "在同一路线的两条折带中心各放一名接地敌人，镜头收下两道地影、先近后远的水脚和分开的水沫。对照在第二幕中心放一格铁墙，把远端敌人留在远幕未被墙覆盖的翼端，核对近幕照常伤敌，远幕只在墙顶溅开。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cross_fall_hot_foot",
+        "name": "横瀑 · 空幕留火",
+        "spell": "basic.cross_fall",
+        "followup": "Burn"
+      },
+      "description": "水幕只要接地，空拍也能在落点留下余火，逼退折带外靠近窄口的敌人。撞墙时火区不会出现，镜头先见水沫，再见脚下余火和折带外的灼伤。",
+      "film": {
+        "scene": "cross-fall",
+        "aim": [3.2, 0.5],
+        "parts": 1,
+        "stage": "横瀑空拍",
+        "events": { "横瀑触地": 1, "横瀑空拍": 1, "横瀑受伤": 0, "燃烧开始": 1, "燃烧消退": 1 },
+        "until": 4.1,
+        "camera": [2.6, 1.25],
+        "zoom": 6.5,
+        "terrain": [{ "at": [0, -2], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [5.8, -2], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.2, 1.4], "relation": "enemy" }
+        ],
+        "setup": "折带内留空，一名敌人站在旁边干草格上，脚点离瞄点约九成格。录到空拍、圈外人物受灼伤和余火消退。对照在水幕脚下放铁墙，保留侧边干地，核对水幕撞墙后没有余火。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cross_fall_far_thunder",
+        "name": "横瀑 · 拍脚引雷",
+        "spell": "basic.cross_fall",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_cross_fall_far_lightning",
+            "advance": 2.8,
+            "delay": 0.18,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "水幕实际拍伤一人，才沿施术来向在他脚点后方落雷，压住原术射程外的后排。首名敌人跳离地面或完全挡住首击便能截断接续。",
+      "film": {
+        "scene": "cross-fall",
+        "aim": [4.1, 0.5],
+        "parts": 1,
+        "stage": "横瀑受伤",
+        "events": { "横瀑受伤": 1, "雷击接地": 1, "实际受击": 1 },
+        "camera": [3.7, 2.1],
+        "zoom": 8,
+        "terrain": [{ "at": [0, -2], "size": [10, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.1, 0.5], "relation": "enemy" },
+          { "reuse": "witness", "at": [6.88, 0.84], "relation": "enemy" }
+        ],
+        "setup": "首名敌人站在水脚下，另一名在水幕沿来向再往前约 2.8 格。镜头从近水脚的水沫录到远处雷柱接地和后排受伤。对照把首名敌人侧移一格离开折带，核对仍有空拍且后排仍有人，但没有落雷。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cross_fall_three_crests",
+        "name": "横瀑 · 三折悬瀑",
+        "spell": "basic.cross_fall",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.4,
+        "order": "Outward",
+        "phase": "Release",
+        "interval": 0.34,
+        "prelude": true,
+        "overlap": "Once",
+        "visualScale": 4.4,
+        "visualGrowth": 0.16
+      },
+      "description": "中央厚水帘先落，两翼随后从两侧垂下。宽水面裹着几道下滑的亮流，收至原窄带后拍出白沫，湿带沿来路后掠。每幕就近找一名接地敌人，整阵已接触的人会让给下一名合格目标。",
+      "film": {
+        "scene": "cross-fall",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [3.1, 0],
+        "parts": 3,
+        "stage": "横瀑受伤",
+        "stageCount": 3,
+        "events": { "横瀑巨幕下拍": 3, "横瀑触地": 3, "横瀑触敌": 3, "横瀑受伤": 3, "横瀑散尽": 3, "法阵收势": 1 },
+        "terrain": [{ "at": [0, -6], "size": [10, 13], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.25, 0.7], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.1, -1.4], "relation": "enemy" },
+          { "at": [2.81, 2.07], "relation": "enemy" }
+        ],
+        "setup": "固定远景看中帘先垂、两翼在画面左右分开，核对宽水腹、落脚处白沫和沿来路回掠的暗湿带三个层次。中央最先拍中两条水带共有的敌人，同侧水幕随后越过此人，选择翼边第二个合格脚点。查看三次伤害记录是否来自不同人物，并录到湿带和整阵前兆消失。同机位、同布景录普通单幕对照。失败对照移走翼边的候选人，保留共有人物，被影响的侧幕仍落地但应空拍。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cross_fall_dry_bank_split",
+        "name": "横瀑 · 择岸分拍",
+        "spell": "basic.cross_fall",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.4,
+        "order": "Outward",
+        "phase": "Release",
+        "interval": 0.34,
+        "overlap": "Once",
+        "prelude": true
+      },
+      "description": "沿岸点下三处幕位，落在浅水上的一处不受理。中央幕从友方脚边略过，只拍折带里的敌人。第二幕跳过这名已经被拍中的敌人，在相交的折带中换拍另一名。",
+      "film": {
+        "scene": "cross-fall",
+        "aim": [3.1, 0],
+        "parts": 2,
+        "stage": "横瀑受伤",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "横瀑触地": 2, "横瀑触敌": 2, "横瀑受伤": 2, "横瀑空拍": 0, "横瀑散尽": 2, "法阵收势": 1 },
+        "camera": [2.4, 0.65],
+        "zoom": 6.5,
+        "terrain": [
+          { "at": [0, -3], "size": [7, 8], "ground": "dry" },
+          { "at": [3.1, -1.4], "ground": "shallow" }
+        ],
+        "actors": [
+          { "id": "sharedEnemy", "reuse": "target", "at": [3.25, 0.7], "relation": "enemy" },
+          { "id": "ally", "reuse": "witness", "at": [3.1, 0], "relation": "ally" },
+          { "id": "wingEnemy", "at": [2.81, 2.07], "relation": "enemy" }
+        ],
+        "setup": "从技能栏点选中央干地。预览应只留下中央和上侧干地两个阵位。中央幕的受伤记录应落在两幕共有的敌人身上，中心友军不受伤；上侧幕的受伤记录应落在更远的翼端敌人身上。失败对照只把翼端敌人挪到折带之外，保留共有敌人与友军。两个阵位都照常准入并触地，第二幕只报空拍，且整次只有一人受伤。"
+      }
+    }
+  ]
+}

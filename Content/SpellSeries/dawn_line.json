@@ -1,0 +1,154 @@
+{
+  "spell": "basic.dawn_line",
+  "name": "曙线",
+  "summary": "低位暖光可分开两路或接次照顾纵列伤员，曙扇还能按阵位分派伤员，在中路实收后接出浅渠。",
+  "support": [
+    {
+      "id": "series_dawn_line_rescue_channel",
+      "name": "曙线 · 援路浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "scale": 0.5,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_dawn_line",
+      "description": "瞄在两名横向错开的伤员之间，把暖光分向两翼，第一路多分些照顾；每一路仍会在各自首位伤员或挡面处收光。",
+      "film": {
+        "scene": "dawn-line",
+        "aim": [4.25, 0],
+        "camera": [2, 0],
+        "parts": 2,
+        "stage": "曙线实际恢复",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [2.8, -0.59], "relation": "ally", "health": 0.5 },
+          { "reuse": "witness", "at": [2.8, 0.59], "relation": "ally", "health": 0.5 }
+        ],
+        "setup": "两名伤员站在暖光从术者脚点射向两个阵位的斜线上，拍两侧先后各撑开一对光片。对照把一翼伤员补满，核对这一侧无实收，另一侧照常。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dawn_line_file_triage",
+        "name": "曙线 · 接次照伤",
+        "spell": "basic.dawn_line",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 1.2,
+        "order": "Forward",
+        "interval": 0.2
+      },
+      "description": "沿同一窄道送出两拍暖光，先补近处，再按当时伤势重新认人。近处已补满时，第二束越过他照到后排；近处仍重伤则继续照他。",
+      "film": {
+        "scene": "dawn-line",
+        "aim": [3.6, 0],
+        "camera": [2, 0],
+        "parts": 2,
+        "stage": "曙线实际恢复",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [2, 0], "relation": "ally", "health": 0.9995 },
+          { "reuse": "witness", "at": [3.25, 0], "relation": "ally", "health": 0.5 }
+        ],
+        "setup": "前排只留一拍内能补满的伤口，确认缺口是 1 至 8 点；后排重伤。镜头须读出前排先开双片，第二束越过该身位，到后排才开片，核对两次实际恢复的受术者不同。对照将近处伤口扩大到两拍才能补完，第二束仍停在前排。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dawn_line_rescue_water",
+        "name": "曙线 · 救伤开渠",
+        "spell": "basic.dawn_line",
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_dawn_line_rescue_channel",
+            "origin": "AtResult",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 2,
+            "delay": 0.2,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "暖光确认补到生命后，才按触点和来向向前接出浅渠，为伤员身侧留下可供后续水法利用的水路；空收和挡面没有后招。",
+      "film": {
+        "scene": "dawn-line",
+        "aim": [4.4, 0],
+        "wide": true,
+        "parts": 1,
+        "stage": "曙线实际恢复",
+        "events": { "接续起手": 1, "水渠铺开": 1 },
+        "terrain": [{ "at": [0, -1], "size": [13, 3], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.8, 0], "relation": "ally", "health": 0.5 },
+          { "reuse": "witness", "at": [2.8, -2], "relation": "ally", "health": 1 }
+        ],
+        "setup": "固定远景保留同一条连通空街，先拍伤员开片，再拍浅渠以触点前方为中心铺开。失败对照沿用曙线挡墙场景，把墙设在术者与伤员之间，核对光沿碎在墙上，既无实际恢复，也没有接续起手和浅渠。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dawn_line_sunrise_fans",
+        "name": "曙线 · 三叠曙扇",
+        "spell": "basic.dawn_line",
+        "transfer": true,
+        "selection": "Distinct",
+        "targetRadius": 0.72,
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.6,
+        "order": "Inward",
+        "interval": 0.15,
+        "prelude": true,
+        "primary": [2],
+        "visualScale": 4.6,
+        "primaryVisualScale": 1.24,
+        "visualGrowth": 0.35,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_dawn_line_rescue_channel",
+            "origin": "AtResult",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 1,
+            "advance": 2,
+            "delay": 0.24,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "三个位各认一名附近伤员，从两翼收向中路。暖光从脚边送出，走过的路翻起金棱，伤员实收处才展开高低叠起的双扇，中路实收再接一条浅渠。",
+      "film": {
+        "scene": "dawn-line",
+        "aim": [3.65, 0],
+        "parts": 3,
+        "stage": "曙线实际恢复",
+        "stageCount": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "events": {
+          "曙线生发": 3,
+          "曙线实际恢复": 3,
+          "曙线收尽": 3,
+          "接续起手": 1,
+          "水渠铺开": 1
+        },
+        "terrain": [{ "at": [-2, -6], "size": [17, 13], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.65, 0], "relation": "ally", "health": 0.48 },
+          { "reuse": "witness", "at": [3.65, -1.6], "relation": "ally", "health": 0.55 },
+          { "at": [3.65, 1.6], "relation": "ally", "health": 0.55 },
+          { "reuse": "other", "at": [1.6, 0], "relation": "ally", "health": 0.55 }
+        ],
+        "setup": "固定远景同框拍脚边收面、三条实际走过的地面金纹、伤员身边逐折翻高的双扇，以及只由中路实疗发出的浅渠。中路近处另站一名未被选中的伤员，暖光掠过他后照到阵位中路。对照录同配方一倍外观，再在相对术者 (2.8, 0) 的格子放一格铁墙，核对两翼照常、中路挡面、无浅渠。"
+      }
+    }
+  ]
+}

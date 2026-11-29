@@ -1,0 +1,154 @@
+{
+  "spell": "basic.venom_dart",
+  "name": "毒矢",
+  "summary": "保留毒矢直飞、先触先停和实伤后施毒，可分击双路、带出炎柱或截冻水路，也可让五支巨矢按拍展成羽脊。",
+  "support": [
+    {
+      "id": "series_venom_dart_pillar",
+      "name": "毒矢接续 · 拦援炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_venom_dart_freeze",
+      "name": "毒矢接续 · 横截浅渠",
+      "spell": "district.freeze_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_venom_dart",
+      "description": "错拍向两路各发一矢，用于给分开的两名敌人分别施毒；各矢仍独立受墙面和屏障阻挡。",
+      "film": {
+        "scene": "venom-dart",
+        "aim": [
+          5.5,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "毒矢中毒",
+        "setup": "以施术者脚点为原点，在前方约四格、两侧各偏约零点六格分别放一名无毒无盾的敌人，见两次出手和两人分别中毒。对照在近处朝第一路加铁墙，确认挡住该路且留出第二路。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_venom_dart_cut_reinforcement",
+        "name": "毒矢 · 火截后援",
+        "spell": "basic.venom_dart",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_venom_dart_pillar",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 3.1,
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "让毒矢先伤前哨，从真实触点沿射向提前布下炎柱封后援；射空或被盾全吸收就没有炎柱。",
+      "film": {
+        "scene": "venom-dart",
+        "aim": [
+          6.4,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "毒矢伤害",
+        "wide": true,
+        "setup": "在开阔干地沿射线的四格半、七格半处各放一名敌人，镜头同时留出矢路和后排柱高。看前敌先掉血、后敌脚下再出现柱脚预警。对照给前哨可完全吸收毒矢伤害的护盾，核对只有盾面反馈，没有接续。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_venom_dart_cross_ice",
+        "name": "毒矢 · 封渡",
+        "spell": "basic.venom_dart",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_venom_dart_freeze",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 1.5,
+            "delay": 0.25
+          }
+        ]
+      },
+      "description": "打伤渡口前的敌人后，在伤点前方横截已有的法术浅渠，把这段水面冻成冰带；附近无可冻浅水时只见物态未变。",
+      "film": {
+        "scene": "venom-dart",
+        "aim": [
+          6.4,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "毒矢伤害",
+        "wide": true,
+        "setup": "草地上沿射向预铺一条仍在有效期内的法术浅渠，敌人站在距施术者四格半处。远景同时收进伤点和它前方约一格半的浅渠，核对出现横向冰带及水渠封冻回报。对照保持人物与瞄准点，移除浅渠后重新施放，核对照常扣血且只报水渠物态未变。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_venom_dart_nine_feather_crossing",
+        "name": "毒矢 · 九翎渡阵",
+        "spell": "basic.venom_dart",
+        "count": 5,
+        "layout": "Arc",
+        "spacing": 1.65,
+        "width": 0.85,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.14,
+        "targetRadius": 0.72,
+        "selection": "Distinct",
+        "prelude": true,
+        "visualScale": 8.4,
+        "visualGrowth": 0.25,
+        "primary": [
+          3
+        ],
+        "primaryVisualScale": 1.18,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_venom_dart_pillar",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 1,
+            "advance": 2.35,
+            "delay": 0.68
+          }
+        ]
+      },
+      "description": "五个弧形阵位各找一名附近敌人，由一翼逐拍掠向另一翼。每支矢以原矢尖带出九节毒羽，只有中央主位打出实伤才在其正前方起炎柱。缺少目标的阵位留空，铁墙依然能截停毒矢。",
+      "film": {
+        "scene": "venom-dart",
+        "aim": [
+          5.15,
+          0
+        ],
+        "parts": 5,
+        "stage": "毒矢伤害",
+        "stageCount": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "events": {
+          "毒矢出手": 5,
+          "毒矢触敌": 5,
+          "毒矢伤害": 5,
+          "毒矢中毒": 5,
+          "毒矢收束": 5,
+          "接续起手": 1,
+          "炎柱受伤": 1
+        },
+        "setup": "固定远景下把五名无盾敌人按弧线排在前方五点一五至六格，侧向每隔一点六五格，主位正后方再站一名后援。看地羽从真实行经处展开、矢脊向上抬起、主矢命中后后援处起柱，再等羽片从尾端逐节散尽。对照沿用同阵位和机位，记录原大小。失败反例在射线上挡住主矢，侧翼仍可命中但没有炎柱。"
+      }
+    }
+  ]
+}

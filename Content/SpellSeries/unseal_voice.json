@@ -1,0 +1,177 @@
+{
+  "spell": "basic.unseal_voice",
+  "name": "解缄",
+  "summary": "保留近处友军脸侧合纹解禁言，可并救两人、分拍剥开两种禁言、为主位舒息回气，也可在弧阵依次立起五处金扉。 实际解除禁言后还可从友军脚点引雷阻住前方追兵。",
+  "branches": [
+    {
+      "use": "batch_unseal_voice",
+      "description": "并位破默适合同时救开并肩的两名友军，每位仍须是近处正在被禁言的友军，两张脸侧的阳纹同步翻开。",
+      "film": {
+        "scene": "unseal-voice",
+        "aim": [
+          2.8,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "解缄解除",
+        "setup": "固定近景，同时保留施术者与友军。以向右瞄点为中线，两名友军相对施术者分别站在横二点八格、纵正负零点九格，各挂五秒模组禁言。对照让一侧从开场即没有禁言，只展开另一阵位且只付四点灵力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_unseal_voice_layered",
+        "name": "解缄 · 双扉开声",
+        "spell": "basic.unseal_voice",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 0.4,
+        "targetRadius": 0.55,
+        "selection": "Focus",
+        "order": "Forward",
+        "interval": 0.72,
+        "phase": "Effect"
+      },
+      "description": "适合被模组禁言和原版沉默同时压住的单名友军，先清模组禁言，第二拍才清原版沉默，间隙不能施法，两次脸侧翻纹把两层分开。",
+      "film": {
+        "scene": "unseal-voice-native",
+        "aim": [
+          2.8,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "解缄解除",
+        "setup": "保留原版沉默场景的受术者位置，给同一人再上五秒模组禁言，周围半格不放别的受术者。录下两次解除，检查首拍后依旧无法施法，末拍后恢复，共耗八点。对照取消原版沉默，首拍照常，第二阵位起手重查失效，只耗四点。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_unseal_voice_steady_breath",
+        "name": "解缄 · 清喉舒息",
+        "spell": "basic.unseal_voice",
+        "primary": [
+          1
+        ],
+        "primaryPower": 2,
+        "targetRadius": 0.8,
+        "phase": "Effect",
+        "prelude": true
+      },
+      "description": "专救同时被禁言与虚弱的近处友军，主位成功解缄时额外解除一份模组虚弱，并最多补回八点缺失体力。成招耗八点灵力，得到额外效果时有亮线落向双肩。",
+      "film": {
+        "scene": "unseal-voice",
+        "aim": [
+          2.8,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "解缄舒息",
+        "setup": "保留原场景的五秒模组禁言和六秒虚弱，把镜头留在受术者头肩与脚下标记，检查两种状态清除和肩线亮纹。对照保留虚弱，让禁言在开始合纹后、纹片碰拢前到期，核对空收、虚弱仍在且无灵力扣除。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_unseal_voice_five_gold_gates",
+        "name": "解缄 · 五扉还声",
+        "spell": "basic.unseal_voice",
+        "count": 5,
+        "layout": "Arc",
+        "spacing": 1.6,
+        "width": 0.9,
+        "order": "Inward",
+        "interval": 0.17,
+        "phase": "Effect",
+        "selection": "Distinct",
+        "targetRadius": 0.65,
+        "primary": [
+          3
+        ],
+        "primaryPower": 2,
+        "prelude": true,
+        "visualScale": 5.8,
+        "primaryVisualScale": 1.15,
+        "visualGrowth": 0.22
+      },
+      "description": "在近处禁言友军间沿弧阵从两翼合到中央。每处沿施术者脚边铺入地纹，每侧三片金扉错拍升高后翻开；中央实际解除禁言才额外清除一份虚弱并补回最多八点体力。",
+      "film": {
+        "scene": "unseal-voice",
+        "aim": [
+          2.2,
+          0.0
+        ],
+        "parts": 5,
+        "stage": "解缄解除",
+        "stageCount": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "以施术者为原点。两翼友军在横二点二格、纵正负三点二格，次位横二点八七五格、纵正负一点六格，主位横三点一格、纵零格。五人挂模组禁言；主位另有虚弱及体力缺口。固定远景看地纹沿脚下拉到各人，先外后内立扉，成功翻开收归，主位肩纹回气。同机位对照沿用同一弧阵的原大小。失败对照让主位禁言在合纹前到期，核对中央空收且没有舒息回气。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_unseal_voice_answer_thunder",
+        "name": "解缄 · 还声落雷",
+        "spell": "basic.unseal_voice",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 2.6,
+        "order": "Forward",
+        "interval": 0.38,
+        "phase": "Effect",
+        "selection": "Distinct",
+        "targetRadius": 0.7,
+        "triggers": [
+          {
+            "result": "StatusCleared",
+            "recipe": "series_unseal_voice_cover_lightning",
+            "group": "Target",
+            "limit": 2,
+            "minimum": 1,
+            "advance": 4.3,
+            "delay": 0.18,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "依次为两名近处友军解缄。每次实际解除禁言后，才从受术者当时的脚点再向前四点三格落雷，以切断同侧追兵；空收的一侧没有雷击。",
+      "film": {
+        "scene": "unseal-voice",
+        "aim": [
+          3,
+          0
+        ],
+        "camera": [
+          4.3,
+          0.1
+        ],
+        "zoom": 10,
+        "parts": 2,
+        "stage": "雷击接地",
+        "events": {
+          "法阵分位起手": 2,
+          "解缄合纹": 2,
+          "解缄触及": 1,
+          "解缄解除": 1,
+          "解缄空收": 1,
+          "解缄收尽": 2,
+          "接续采用结果": 1,
+          "接续起手": 1,
+          "雷击接地": 1,
+          "实际受击": 1,
+          "接续收势": 1
+        },
+        "setup": "开场以施术者脚点为原点，横三格、纵正负一点三格各放一名被禁言的友军，在横约六点九五格、纵正负三点零一格分别摆一名敌人。南侧留在原位，核对解缄后落雷一次并真实扣血。北侧第二次开始合纹就把友军移到横六格、纵四点二格，核对这位仍受禁言、纹片空收且北侧追兵无雷伤。两位都允许起手，实际只扣一次解缄和一次雷击费用。"
+      }
+    }
+  ],
+  "support": [
+    {
+      "id": "series_unseal_voice_cover_lightning",
+      "name": "解缄接续 · 前点落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ]
+}

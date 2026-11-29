@@ -1,0 +1,95 @@
+{
+  "spell": "basic.vine_snap",
+  "name": "伏藤",
+  "summary": "藤根潜伏后贴地甩梢，可错拍扫过三路、缩短藤梢护住近身两侧、在伤处拔柱，或瞄准分散的敌人撑开三座藤架。",
+  "support": [
+    {
+      "id": "series_vine_snap_part_pillar",
+      "name": "伏藤接续 · 定点炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_vine_snap",
+      "description": "三根原长的伏藤朝不同方向错拍甩出，适合迎击远处散开的敌人。看三道贴地预警陆续抬梢，敌人离地可躲过对应一拍。",
+      "film": {
+        "scene": "vine-snap",
+        "aim": [5.5, 0],
+        "parts": 3,
+        "stage": "伏藤扫击",
+        "setup": "用开阔草地，向右瞄准。从施术者脚点向右五格，在横向偏移负一点七、零、正一点七格处固定三名敌人的站位。保留全段三次抬梢和触点碎叶。失败对照把一侧敌人抬高至半格以上，核对该路仍甩直但没有伤害。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_vine_snap_close_cover",
+        "name": "伏藤 · 短梢护身",
+        "spell": "basic.vine_snap",
+        "scale": 1.8
+      },
+      "description": "一根藤的叶片向两侧张开，预警变成宽短的地带，一拍扫过贴近的两翼。藤梢前伸只有约三点六格，追不到原术末端的人。",
+      "film": {
+        "scene": "vine-snap",
+        "aim": [3, 0],
+        "parts": 1,
+        "stage": "伏藤受伤",
+        "setup": "向右施放，把两名贴地敌人固定在前方两点五格、左右各一点三格处。让预警的左右边缘和增宽的叶片同时入镜，核对两人同拍受伤。失败对照把相同两人移到正前方四点五格处，核对藤梢回卷且无人受伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_vine_snap_spark_root",
+        "name": "伏藤 · 伤处引火",
+        "spell": "basic.vine_snap",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_vine_snap_part_pillar",
+            "group": "Cast",
+            "delay": 0.23
+          }
+        ]
+      },
+      "description": "单条长藤扫中并实际扣血后，在首次伤处延迟拔起一次炎柱，适合压住停留在狭道里的敌人。碎叶出现后再看同一脚点预警起火，护盾全额吸收时不会拔柱。",
+      "film": {
+        "scene": "vine-snap",
+        "aim": [5.7, 0],
+        "parts": 1,
+        "stage": "伏藤受伤",
+        "setup": "在开阔的实地上把耐打敌人固定在施术者正前方三格，镜头保留藤根、伤处与柱顶。核对柱脚对应实际受伤点，远离六格长藤的末梢。失败对照给同一敌人能全额挡住木伤的护盾，核对只有伏藤护盾吸收，后续不启动。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_vine_snap_grand_root_canopy",
+        "name": "伏藤 · 三脊张冠",
+        "spell": "basic.vine_snap",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 3.9,
+        "order": "Inward",
+        "interval": 0.22,
+        "phase": "Effect",
+        "targetRadius": 0.7,
+        "visualScale": 6,
+        "visualGrowth": 0.27,
+        "prelude": true
+      },
+      "description": "横列三个阵位各找一名近处敌人。两侧先开，中间后甩，贴地藤梢击中脚边时，拱起的藤脊上还会逐节长出高低交错的大叶。空位跳过，离地敌人仍可避开甩击。",
+      "film": {
+        "scene": "vine-snap",
+        "aim": [4.25, 0],
+        "parts": 3,
+        "stage": "伏藤受伤",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "沿开阔地摆三名敌人，前向约四格，相邻阵位间隔约三点九格。一侧敌人略偏离阵位中心，查看伏藤是否瞄准实际脚点。固定远景保留两翼的根须、晚半拍抬起的中脊、三处碎叶和全部回卷。放一个友人在邻近阵位内作为对照；移走一侧敌人后，那里应只剩空位。"
+      }
+    }
+  ]
+}

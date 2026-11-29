@@ -1,0 +1,303 @@
+{
+  "spell": "basic.falling_bough",
+  "name": "坠枝",
+  "summary": "折枝斜落，只在触地时砸中贴地的敌人。三枝可以逐处扫过一条横线，巨枝可以一拍压住一群人，空落也能借干地留下余火。五枝结成弧阵时，主枝能在伤点引起炎柱。",
+  "support": [
+    {
+      "id": "series_falling_bough_crown_pillar",
+      "name": "坠枝接续 · 断冠冲炎",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true,
+      "visualScale": 1.45,
+      "visualGrowth": 0.24
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_falling_bough",
+      "description": "三根折枝沿一条横线错拍触地，能扫过横向分散的人。对手看见短影后可沿施术方向离开横线，避开整组落击。",
+      "film": {
+        "scene": "falling-bough",
+        "aim": [3, 0],
+        "camera": [2.5, 1.6],
+        "zoom": 8,
+        "parts": 3,
+        "stage": "坠枝触地",
+        "stageCount": 3,
+        "actors": [
+          { "reuse": "target", "at": [3, -1.8], "relation": "enemy" },
+          { "reuse": "witness", "at": [3, 1.8], "relation": "enemy" }
+        ],
+        "setup": "固定镜头收住三道短影，逐一看到枝条下坠、压裂和碎屑散开。失败对照将两侧人物沿横向瞄准方向多移两格，三枝仍应触地，两人均不被砸中。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_falling_bough_canopy_drop",
+        "name": "坠枝 · 大杈压冠",
+        "spell": "basic.falling_bough",
+        "scale": 2
+      },
+      "description": "集中十点灵力落下一根双杈大枝，在同一拍打到预告圆内贴地的敌人。树杈从更高处翻落，地面断线标出两格多的落击半径；站在外圈之外就能躲开。",
+      "film": {
+        "scene": "falling-bough-empty",
+        "aim": [3, 0],
+        "parts": 1,
+        "stage": "坠枝受伤",
+        "wide": true,
+        "events": { "坠枝起坠": 1, "坠枝触地": 1, "坠枝触敌": 1 },
+        "actors": [
+          { "reuse": "target", "at": [3, 1.85], "relation": "enemy" },
+          { "reuse": "witness", "at": [3, -2.55], "relation": "enemy" }
+        ],
+        "setup": "统一固定远景收进高处翻滚的两道树杈、地上的整圈断线与圈内外脚点，核对距瞄点约一点八五格的人受击，外侧见证人无伤。失败对照将内侧人物也移到距瞄点两格半之外，应只报落空。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_falling_bough_coal_bed",
+        "name": "坠枝 · 断木留炭",
+        "spell": "basic.falling_bough",
+        "followup": "Burn"
+      },
+      "description": "把枝条投向暂时无人的路口，触地后可在可燃地块留下短时余火。折枝压碎后才见贴地火光，水面不会留下余火。",
+      "film": {
+        "scene": "falling-bough-empty",
+        "aim": [3, 0],
+        "camera": [2.6, 1.25],
+        "zoom": 7,
+        "parts": 1,
+        "stage": "坠枝触地",
+        "events": { "坠枝落空": 1, "燃烧开始": 1, "燃烧消退": 1 },
+        "until": 4.2,
+        "terrain": [{ "at": [1, -2], "size": [5, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.16, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [3, -2.5], "relation": "enemy" }
+        ],
+        "setup": "让目标站在落击圆外、余火能覆盖的相邻干地，见证人留在火区之外。固定镜头录到枝条空落、地面起火和火光消退。失败对照把瞄点及邻近地块铺成至少三乘三格的浅水，核对折枝仍落地，但没有燃烧开始。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_falling_bough_grand_crown",
+        "name": "坠枝 · 万木合冠",
+        "spell": "basic.falling_bough",
+        "count": 5,
+        "layout": "Arc",
+        "width": 1.45,
+        "spacing": 1.4,
+        "order": "Inward",
+        "interval": 0.34,
+        "phase": "Effect",
+        "scale": 1.7,
+        "primary": [3],
+        "primaryPower": 1.3,
+        "overlap": "Once",
+        "prelude": true,
+        "visualScale": 4.6,
+        "primaryVisualScale": 1.65,
+        "visualGrowth": 0.42,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_falling_bough_crown_pillar",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 1,
+            "delay": 0.85,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "五根树冠沿着弧线从外往里分三拍砸落。同一个人站在两片重叠的落区里，也只吃一次木击。最后的主枝实际打伤敌人时，伤点会升起一道炎柱。",
+      "film": {
+        "scene": "falling-bough-empty",
+        "aim": [2, 0],
+        "parts": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "stage": "炎柱喷发",
+        "events": { "坠枝起坠": 5, "坠枝触地": 5, "坠枝触敌": 4, "坠枝收尽": 5, "炎柱喷发": 1 },
+        "until": 3.5,
+        "terrain": [{ "at": [-2, -6], "size": [12, 13], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [5.1, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2, -2.8], "relation": "enemy" },
+          { "at": [2, 2.8], "relation": "enemy" },
+          { "at": [2.55, -1.7], "relation": "enemy" },
+          { "at": [3.5, 5.25], "relation": "enemy" }
+        ],
+        "setup": "固定远景从弧上五处短影开始，收进两对先后翻落的枝冠、中央高处最后压下的主枝、占住空地的厚木断面，以及木身退去后才从伤点升起的炎柱。外圈和内圈交叠处的人只应有一笔木击，远侧见证人无伤。失败对照把正前方伤者移出主枝圆，余下敌人仍承受边枝打击，五处均触地，且不出现炎柱或接续费用。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_falling_bough_split_hunt",
+        "name": "坠枝 · 两路择敌",
+        "spell": "basic.falling_bough",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.5,
+        "order": "Forward",
+        "interval": 0.4,
+        "phase": "Effect",
+        "selection": "Distinct",
+        "targetRadius": 1
+      },
+      "description": "每处阵位在一格内选最近的可瞄敌人。第一处选中的人由它独占，第二处改找另一人。没有合适敌人的阵位跳过。",
+      "film": {
+        "scene": "falling-bough-empty",
+        "aim": [
+          3,
+          0
+        ],
+        "camera": [
+          2.6,
+          1.3
+        ],
+        "zoom": 7,
+        "parts": 2,
+        "stage": "坠枝受伤",
+        "stageCount": 2,
+        "events": {
+          "法阵分位起手": 2,
+          "坠枝触地": 2,
+          "坠枝触敌": 2,
+          "坠枝受伤": 2
+        },
+        "terrain": [
+          {
+            "at": [
+              1,
+              -2
+            ],
+            "size": [
+              6,
+              5
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              3.9,
+              0.75
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              3,
+              0.75
+            ],
+            "relation": "ally"
+          },
+          {
+            "at": [
+              4.25,
+              -0.75
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "第一枝瞄中央近敌，第二枝瞄右前方另一名敌人。近处友军和越过搜寻、施术距离的远处敌人均无伤。撤掉第二名敌人后，预览和实际都应只留下第一枝并收取一份五点灵力。两敌都移出一格搜索圈时，正式入口拒绝施放，不收费。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_falling_bough_focus_hunt",
+        "name": "坠枝 · 两坠追一",
+        "spell": "basic.falling_bough",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.5,
+        "order": "Forward",
+        "interval": 0.4,
+        "phase": "Effect",
+        "selection": "Focus",
+        "targetRadius": 1
+      },
+      "description": "两处阵位各自在一格内找最近的可瞄敌人，允许挑上同一人。两枝错拍锁定同一个人的脚点，敌人在落击前离开短影仍可躲避。",
+      "film": {
+        "scene": "falling-bough-empty",
+        "aim": [
+          3,
+          0
+        ],
+        "camera": [
+          2.6,
+          1.3
+        ],
+        "zoom": 7,
+        "parts": 2,
+        "stage": "坠枝受伤",
+        "stageCount": 2,
+        "events": {
+          "法阵分位起手": 2,
+          "坠枝触地": 2,
+          "坠枝触敌": 2,
+          "坠枝受伤": 2
+        },
+        "terrain": [
+          {
+            "at": [
+              1,
+              -2
+            ],
+            "size": [
+              6,
+              5
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              3.9,
+              0.75
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              3,
+              0.75
+            ],
+            "relation": "ally"
+          },
+          {
+            "at": [
+              4.25,
+              -0.75
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "沿用两路择敌的同一布置。中央近敌比外侧敌人更接近两处阵位，应连续受到两次木击，其余人无伤。对照在第一枝出手后、第二枝起手前让中央敌人走出四格施术距离，第二阵位应报告失效；第一枝仍落在原锁定点，人及时离开圆圈则也能躲过第一枝。两枝均合法受理时，总费用为十点。"
+      }
+    }
+  ]
+}

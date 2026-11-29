@@ -1,0 +1,112 @@
+{
+  "spell": "basic.thunder_knock",
+  "name": "叩雷",
+  "summary": "贴地推出短硬直，可错拍封两路、沿窄线连续叩停两人，或收短行程拦住脚前侧翼。三关铜闩由中间向两翼接力封住横列。",
+  "support": [
+    {
+      "id": "series_thunder_knock_counter_pillar",
+      "name": "叩雷接续 · 闩后炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_thunder_knock",
+      "description": "两道雷面从同一人脚前分向错拍推出，适合依次打断两翼，先挨叩的敌人可能在另一翼动作结束前恢复。",
+      "film": {
+        "scene": "thunder-knock",
+        "aim": [2.65, 0.0],
+        "parts": 2,
+        "stage": "叩雷硬直",
+        "setup": "在干地放两名战力为四的敌人，站在术者前方约二点四格、横向各偏零点八格。固定镜头录下两边分开的推出、触点退折和施法恢复。对照让一翼敌人在接触时离地，核对该侧无硬直。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thunder_knock_needle",
+        "name": "叩雷 · 贯锋",
+        "spell": "basic.thunder_knock",
+        "scale": 0.5
+      },
+      "description": "雷面聚成窄锋，先撞前敌再沿原方向叩停第二人，适合纵列敌人，墙和屏障仍会截断前缘。",
+      "film": {
+        "scene": "thunder-knock",
+        "aim": [3.0, 0.0],
+        "parts": 1,
+        "stage": "叩雷穿锋",
+        "setup": "在同一直线的前方零点九格与二点六格放两名战力为四的地面敌人。拍前人脚下留折面时窄锋继续前进，再于后人处收束，核对分别短硬直并恢复。对照在两人之间插铁墙，核对前人仍被叩停、后人能继续施法。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thunder_knock_near_guard",
+        "name": "叩雷 · 横闩",
+        "spell": "basic.thunder_knock",
+        "scale": 2.0
+      },
+      "description": "脚前摊开宽雷面，专拦近处偏侧的第一个地面敌人，超过一点八五格的正面敌人可留在外缘。",
+      "film": {
+        "scene": "thunder-knock",
+        "aim": [2.5, 0.0],
+        "parts": 1,
+        "stage": "叩雷硬直",
+        "setup": "在术者前方一点二格、横向偏零点八五格放一名战力为四的地面敌人，另把对照人物放在前方二点六格的正中，拍加宽的起势、前唇一侧接触后的分折和恢复。对照移走近敌，核对宽雷面提前收尖，远敌全程可施法。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_thunder_knock_grand_three_bars",
+        "name": "叩雷 · 三关铜闩",
+        "spell": "basic.thunder_knock",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.5,
+        "order": "Outward",
+        "interval": 0.27,
+        "phase": "Release",
+        "selection": "Distinct",
+        "targetRadius": 0.35,
+        "prelude": true,
+        "visualScale": 7.5,
+        "visualGrowth": 0.19,
+        "primary": [2],
+        "primaryVisualScale": 1.12,
+        "triggers": [
+          {
+            "result": "Intercepted",
+            "recipe": "series_thunder_knock_counter_pillar",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 0.05,
+            "delay": 0.91,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "中央先推出一片铜闩，双翼随后各找一个地面敌人。矮雷唇在真实触点分折，上方的铜肩展成三道错开的折屏，再逐片回扣。中央确认敌人从可施法转为不可施法后，从真实触点接一根炎柱。人物离地、遇墙或偏离贴地雷唇时可躲过硬直。",
+      "film": {
+        "scene": "thunder-knock",
+        "aim": [2.6, 0],
+        "parts": 3,
+        "stage": "叩雷硬直",
+        "stageCount": 3,
+        "events": { "叩雷推出": 3, "叩雷接触": 3, "叩雷硬直": 3, "叩雷散尽": 3, "接续起手": 1, "炎柱喷发": 1 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "until": 2.6,
+        "actors": [
+          { "reuse": "target", "at": [2.7, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.6, -1.5], "relation": "enemy" },
+          { "at": [2.6, 1.5], "relation": "enemy" },
+          { "at": [2.58, 1.65], "relation": "ally" }
+        ],
+        "terrain": [{ "at": [-2, -4], "size": [8, 8], "ground": "dry" }],
+        "setup": "三名敌人呈横列，靠上翼并排放一名友军，中央先起，约四分之一秒后双翼压上。固定远景由地面压纹跟到三处脚边触点，核对上方铜肩翻出厚背、金色折脊和前唇，先收地面投影再看折面压回脚下。中央炎柱延后，主术退下后才立起来。以同阵同机位的普通大小叩雷作对照；失败对照可在上翼射线途中插入铁墙，核对该翼墙挡且墙后人物仍能施法。中央改用无法被叩停的高境界敌人时，核对铜闩仍然接触，炎柱没有起手。"
+      }
+    }
+  ]
+}

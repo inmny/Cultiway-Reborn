@@ -5,7 +5,7 @@ using Cultiway.Content.AIGC;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Artifacts.ActiveAbilities;
 using Cultiway.Content.Components;
-using Cultiway.Content.Combat.Fireball;
+using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Content.Events;
 using Cultiway.Core;
 using Cultiway.Core.Components;

@@ -1,0 +1,227 @@
+{
+  "batch_veil_self": {
+    "until": 4.2,
+    "events": {
+      "藏影隐没": 1,
+      "藏影回现": 1,
+      "藏影收尽": 1
+    },
+    "actions": [
+      {
+        "actor": "caster",
+        "time": 0.44,
+        "walkTo": [
+          2,
+          0
+        ]
+      }
+    ],
+    "terrain": [
+      {
+        "at": [
+          -1,
+          -1
+        ],
+        "size": [
+          7,
+          3
+        ],
+        "ground": "dry"
+      }
+    ]
+  },
+  "series_veil_self_ambush": {
+    "until": 3.1,
+    "actors": [
+      {
+        "at": [
+          3.65,
+          0
+        ],
+        "relation": "enemy",
+        "reuse": "witness"
+      }
+    ],
+    "actions": [
+      {
+        "actor": "caster",
+        "time": 0.44,
+        "walkTo": [
+          2,
+          0
+        ]
+      }
+    ],
+    "events": {
+      "藏影换位落脚": 1,
+      "炎柱受伤": 1,
+      "藏影收尽": 1
+    },
+    "terrain": [
+      {
+        "at": [
+          -1,
+          -1
+        ],
+        "size": [
+          7,
+          3
+        ],
+        "ground": "dry"
+      }
+    ]
+  },
+  "series_veil_self_fire_lane": {
+    "until": 3.1,
+    "actions": [
+      {
+        "actor": "caster",
+        "time": 0.44,
+        "walkTo": [
+          2,
+          0
+        ]
+      },
+      {
+        "after": "藏影换位落脚",
+        "ignite": {
+          "at": [
+            4,
+            0
+          ],
+          "spell": true
+        }
+      }
+    ],
+    "terrain": [
+      {
+        "at": [
+          0,
+          -1
+        ],
+        "size": [
+          10,
+          3
+        ],
+        "ground": "dry"
+      }
+    ],
+    "events": {
+      "藏影换位落脚": 1,
+      "水熄余火": 1,
+      "藏影收尽": 1
+    }
+  },
+  "series_veil_self_folding_curtain": {
+    "until": 3.8,
+    "terrain": [
+      {
+        "at": [
+          0,
+          -6
+        ],
+        "size": [
+          14,
+          13
+        ],
+        "ground": "dry"
+      }
+    ],
+    "actors": [
+      {
+        "at": [
+          8.1,
+          4
+        ],
+        "relation": "enemy",
+        "reuse": "witness"
+      },
+      {
+        "at": [
+          8.1,
+          -4
+        ],
+        "relation": "enemy",
+        "id": "south"
+      },
+      {
+        "at": [
+          10.1,
+          0
+        ],
+        "relation": "enemy",
+        "id": "middle"
+      },
+      {
+        "at": [
+          8.2,
+          4.45
+        ],
+        "relation": "ally",
+        "id": "ally"
+      }
+    ],
+    "actions": [
+      {
+        "actor": "caster",
+        "time": 0.44,
+        "walkTo": [
+          2,
+          0
+        ]
+      }
+    ]
+  },
+  "series_veil_self_turning_watch": {
+    "until": 3.35,
+    "terrain": [
+      {
+        "at": [
+          -5,
+          -2
+        ],
+        "size": [
+          12,
+          5
+        ],
+        "ground": "dry"
+      }
+    ],
+    "actors": [
+      {
+        "at": [
+          4.1,
+          0
+        ],
+        "relation": "enemy",
+        "reuse": "witness"
+      },
+      {
+        "at": [
+          -2.9,
+          0
+        ],
+        "relation": "enemy",
+        "id": "rear"
+      },
+      {
+        "at": [
+          4.15,
+          0.45
+        ],
+        "relation": "ally",
+        "id": "companion"
+      }
+    ],
+    "actions": [
+      {
+        "actor": "caster",
+        "time": 0.44,
+        "walkTo": [
+          2,
+          0
+        ]
+      }
+    ]
+  }
+}

@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat;
-using Cultiway.Content.Combat.Fireball;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.SkillLibV3;
@@ -131,7 +132,7 @@ public sealed partial class ConstructedAbilityService
         var b = new AbilityCapsule(0, end, end, radius, null);
         long sourceId = projectileSources.TryGetValue(projectile, out ProjectileSource source) ? source.ActorId : 0;
         bool hasWall = FindBarrier(a, b, projectile.kingdom, sourceId, null, false, out BarrierContact wall,
-            out float fraction, out Vector3 point, out _);
+            out float fraction, out Vector3 point, out _, WaterVeilCast.AcceptsProjectile(projectile));
         Vector3 stop = hasWall ? Vector3.Lerp(from, to, fraction) : to;
         float force = Mathf.Max(1f, projectile.asset.mass * 10f);
         if (FireballCast.InterceptOrbit(from, stop, radius, projectile.kingdom, sourceId, force, out hit)) return true;
@@ -139,6 +140,7 @@ public sealed partial class ConstructedAbilityService
         hit = Vector3.Lerp(start, end, fraction);
         hit.z -= simulation?.terrain?.Sample(hit.x, hit.y) ?? 0f;
         ConsumeBarrier(wall, force, point);
+        if (wall.Running.Cast.Plan.Id == WaterVeilCast.BarrierId) PublishActionEvents(wall.Running);
         return true;
     }
 
@@ -164,16 +166,25 @@ public sealed partial class ConstructedAbilityService
             wall.Running.Cast.RemainingForce(node) >= force &&
             Vector3.Dot(end - start, surface) < -.00001f;
         spot.z -= simulation?.terrain?.Sample(spot.x, spot.y) ?? 0f;
-        hit = new FireBarrierHit(boundary, spot, surface, reflects ? defender : null);
+        long returnMirrorCastId = reflects && wall.Running.Cast.Plan.Id == ReturnMirrorCast.BarrierId
+            ? wall.Running.Id : 0;
+        hit = new FireBarrierHit(boundary, spot, surface, reflects ? defender : null, returnMirrorCastId);
         ConsumeBarrier(wall, force, BarrierWorldPoint(spot));
         return true;
     }
 
     /// <summary>火球使用原地表高度与独立的反射归属。</summary>
-    internal sealed class FireBarrierHit(Vector3 centre, Vector3 point, Vector3 normal, Actor owner)
+    /// <param name="centre">碰撞时的火球中心。</param>
+    /// <param name="point">真实表面触点，包含离地高度。</param>
+    /// <param name="normal">触点的表面方向。</param>
+    /// <param name="owner">允许反射时的接手人物。</param>
+    /// <param name="returnMirrorCastId">实际反射面的返镜施放编号，其他情况为零。</param>
+    internal sealed class FireBarrierHit(Vector3 centre, Vector3 point, Vector3 normal, Actor owner, long returnMirrorCastId)
     {
         internal readonly Vector3 Centre = centre, Point = point, Normal = normal;
         internal readonly Actor Owner = owner;
+        /// <summary>火球确实转手后才能用此编号通知这次施放收镜。</summary>
+        internal readonly long ReturnMirrorCastId = returnMirrorCastId;
     }
 
     /// <summary>定点放电检查垂直通路上的屏障，返回实际抵达地面的剩余作用量。</summary>
@@ -221,8 +232,10 @@ public sealed partial class ConstructedAbilityService
     /// <param name="actorId">来袭人物稳定编号，非人物为零。</param>
     /// <param name="actor">地面人物，使用真实敌我关系。</param><param name="ground">只选阻挡地面人物的屏障。</param>
     /// <param name="wall">最近屏障。</param><param name="fraction">路径接触比例。</param><param name="point">真实表面撞点。</param>
+    /// <param name="surface">撞点朝向来袭方的法线。</param>
+    /// <param name="allowWaterVeil">普通弹丸是否能碰到水帘。</param>
     private static bool FindBarrier(in AbilityCapsule from, in AbilityCapsule to, Kingdom kingdom, long actorId, Actor actor,
-        bool ground, out BarrierContact wall, out float fraction, out Vector3 point, out Vector3 surface)
+        bool ground, out BarrierContact wall, out float fraction, out Vector3 point, out Vector3 surface, bool allowWaterVeil = false)
     {
         wall = default; fraction = float.PositiveInfinity; point = default; surface = default;
         barrierIndex.Query(AbilityContactIndex.Swept(from, to), barrierCandidates);
@@ -230,6 +243,7 @@ public sealed partial class ConstructedAbilityService
         {
             BarrierContact b = barriers[candidate];
             if (!BarrierLive(b) || ground && !b.Running.Cast.Plan.Nodes[b.Shape.Node].BlocksGroundActors) continue;
+            if (!allowWaterVeil && b.Running.Cast.Plan.Id == WaterVeilCast.BarrierId) continue;
             CastAuthority owner = b.Running.Owner(b.Shape.Node);
             owner.RefreshRelations();
             bool hostile = actor != null && (kingdom == null || kingdom == actor.kingdom) ? owner.Matches(Core.SkillLibV3.Usage.SkillUseTargetRelation.Hostile, actor)

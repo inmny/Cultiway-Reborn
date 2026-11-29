@@ -1,0 +1,140 @@
+{
+  "spell": "ember_star",
+  "name": "烬星",
+  "summary": "烬星先聚成暗核、牵近地面敌人再爆开，可以重压一处、在窄口抢先引爆，或在主爆伤处接起炎柱。",
+  "branches": [
+    {
+      "use": "batch_ember_star",
+      "description": "用较高的灵力换一轮重爆，适合开阔地把多名地面敌人拉到同一个暗核周围。暗核较晚坍缩，施术者期间实际失血会断招。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [7, 0],
+        "camera": [5.5, 0.6],
+        "zoom": 10,
+        "parts": 1,
+        "stage": "烬星牵引",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [8.5, 3], "relation": "enemy" },
+          { "reuse": "witness", "at": [9, -3], "relation": "enemy" }
+        ],
+        "setup": "用开阔干地，镜头同时保留施术者和核两侧的敌人，看到两人内移后才爆开。失败对照在凝聚后、开始牵引前让施术者实际失血，应只见凝火中断、无牵引、无主爆且不扣灵力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_star_quick_collapse",
+        "name": "烬星 · 窄口速落",
+        "spell": "ember_star",
+        "scale": 0.6
+      },
+      "description": "把牵引和爆开都收在窄口，缩短从牵引开始到坍缩的时间。用来抢打已经靠近瞄点的人，圈外来敌仍能从侧面通过。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [6, 0],
+        "camera": [4.5, 0.5],
+        "zoom": 8,
+        "parts": 1,
+        "stage": "烬星爆开",
+        "actors": [
+          { "reuse": "target", "at": [7.4, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [6, 4.8], "relation": "enemy" }
+        ],
+        "setup": "固定机位看暗核牵人后迅速落火，重点保留外侧对照者的脚点。核对开始牵引后约零点八四世界秒爆开。失败对照把近处敌人也放到窄圈外，应只见原位爆开，双方都没有受牵引或受击。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_star_wound_pillar",
+        "name": "烬星 · 爆伤引柱",
+        "spell": "ember_star",
+        "triggers": [
+          { "result": "Damage", "recipe": "growth_part_pillar", "group": "Cast", "minimum": 1, "delay": 0.34, "payOnStart": true }
+        ]
+      },
+      "description": "主爆第一次实际扣血后，从伤点的干地起一根炎柱，给被拖到一起的敌人添一次区域追击。落空、只扣护盾或只有余热伤害时，这次主爆不会接柱。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [7, 0],
+        "camera": [5.5, 0.6],
+        "zoom": 10,
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "actors": [
+          { "reuse": "target", "at": [8.5, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [11.3, -0.5], "relation": "enemy" }
+        ],
+        "setup": "把暗核落点和首个敌人路过的地点留在开阔干地，镜头同收主爆碎屑和随后炎柱全高。核对一次爆开只接一根柱。失败对照把两名敌人都移到牵引圈外，核对烬星仍会爆开、没有炎柱，后招也不另扣灵力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_star_riven_crown",
+        "name": "烬星 · 裂冠坍天",
+        "spell": "ember_star",
+        "scale": 1.15,
+        "visualScale": 3.5,
+        "visualGrowth": 1.8,
+        "triggers": [
+          { "result": "Damage", "recipe": "growth_part_pillar", "group": "Target", "minimum": 1, "limit": 2, "delay": 0.55, "payOnStart": true }
+        ]
+      },
+      "description": "弯裂地块由外圈卷起，六路重碎片托高暗核。暗核跌落后碎片才沿实到的爆开前沿翻出，主爆真正在干地击伤不同敌人时，最多在两处伤点分别起炎柱。",
+      "film": {
+        "scene": "water-orb",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [6.5, 5.5],
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "stageCount": 2,
+        "events": { "烬星开始牵引": 1, "烬星爆开": 1, "接续采用结果": 2, "炎柱散尽": 2, "接续收势": 1 },
+        "terrain": [{ "at": [-1, -2], "size": [17, 17], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [6.5, 8.4], "relation": "enemy" },
+          { "reuse": "witness", "at": [6.5, 2.6], "relation": "enemy" }
+        ],
+        "setup": "同一固定远景、同一配方作用范围与人物，对照关闭巨相的原尺寸画法。看脚下六条卷裂和高处暗核同时长成，随后落核、地面分段翻开、两处伤点接柱及余热回暗。把一名敌人移到牵引圈外可核对只起一根炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ember_star_crossing_watch",
+        "name": "烬星 · 隔街轮守",
+        "spell": "ember_star",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 8,
+        "order": "Reverse",
+        "interval": 0.35,
+        "targetRadius": 2,
+        "prelude": true
+      },
+      "description": "阵位沿瞄线两侧分开，各在两格内选不同敌人脚点。先在左侧凝成烬星，等它的余热散尽和冷却结束，再在右侧凝成第二核，防守两条不能同时推进的街口。附近只有友方的阵位会空着。",
+      "film": {
+        "scene": "water-orb",
+        "aim": [9, 0],
+        "camera": [6, 0.6],
+        "zoom": 12,
+        "parts": 2,
+        "stage": "实际受击",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "烬星开始牵引": 2, "烬星牵引": 2, "烬星爆开": 2, "法阵收势": 1 },
+        "terrain": [{ "at": [-1, -7], "size": [17, 15], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [9, -4], "relation": "enemy" },
+          { "reuse": "witness", "at": [9, 4], "relation": "enemy" },
+          { "reuse": "other", "at": [9, 3.5], "relation": "ally" }
+        ],
+        "actions": [
+          { "after": "法阵分位起手", "actor": "witness", "at": [9, 6.1] },
+          { "after": "法阵分位起手", "occurrence": 2, "actor": "target", "at": [9, -6.1] }
+        ],
+        "until": 12.5,
+        "setup": "原招可瞄地块或选敌方对象，轮守按两侧阵心分别寻找敌人脚点，友方仅供对照。每次暗核起手后稍向外移该路的敌人，拍实际牵引和受击。另录失败对照时去掉一侧敌人，保留友方并取消引用该敌人的动作，预览、扣费与爆开次数都应只剩一份。两侧都没有合规敌人时应拒绝出手。"
+      }
+    }
+  ]
+}

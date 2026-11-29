@@ -1,0 +1,163 @@
+{
+  "spell": "basic.copper_hook",
+  "name": "铜钩",
+  "summary": "保留低飞扣人、沿原路拉回和遇墙停钩。可从两侧拆开纵队、从同侧按弧线收拢、从实际停脚处反卷砂浪，也能架起逐段合收的双岸巨钩。",
+  "branches": [
+    {
+      "use": "district_copper_hook",
+      "description": "沿一条街从左右两侧交错出钩，同拍把纵队拉向两边，适合拆散沿街推进的人群。墙面能截断经过它的钩线，画面里要同时看到收紧的两侧绳索和向相反方向移动的脚点。",
+      "film": {
+        "scene": "copper-hook",
+        "wide": true,
+        "aim": [19, 0],
+        "parts": 7,
+        "stage": "铜钩拉近",
+        "stageCount": 7,
+        "events": { "铜钩勾扣": 7, "铜钩撞墙": 0 },
+        "terrain": [{ "at": [3, -14], "size": [32, 29], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [8.2, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [11.8, 0], "relation": "enemy" },
+          { "at": [15.4, 0], "relation": "enemy" },
+          { "at": [19, 0], "relation": "enemy" },
+          { "at": [22.6, 0], "relation": "enemy" },
+          { "at": [26.2, 0], "relation": "enemy" },
+          { "at": [29.8, 0], "relation": "enemy" }
+        ],
+        "setup": "固定远景拍七个沿东西向站立的敌人，双方侧锚同时起钩，读出前后相邻敌人被拉到相反侧。对照把横街北侧第六位绳索的半程格换成铁墙（相对脚点约东二十八、北七格），核对该索撞墙回收，南侧钩线继续。"
+      }
+    },
+    {
+      "use": "district_mix_hook",
+      "description": "五枚铜钩从同一侧的扇面出手，两翼先拉、第二对跟上、中间最后拉，把横向展开的敌人分批拉向己方。仍要留出每条钩路，画面看弧形前沿如何由两翼到中央依次收绳。",
+      "film": {
+        "scene": "copper-hook",
+        "wide": true,
+        "aim": [19, 0],
+        "parts": 5,
+        "stage": "铜钩拉近",
+        "stageCount": 5,
+        "events": { "铜钩勾扣": 5, "铜钩撞墙": 0 },
+        "terrain": [{ "at": [0, -13], "size": [25, 27], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [19, -12], "relation": "enemy" },
+          { "reuse": "witness", "at": [19, 12], "relation": "enemy" },
+          { "at": [21.55, -6], "relation": "enemy" },
+          { "at": [21.55, 6], "relation": "enemy" },
+          { "at": [22.4, 0], "relation": "enemy" }
+        ],
+        "setup": "固定远景收进扇面两翼、中央敌人及五处起点，记录两翼、次翼、中央三拍实际拉动。对照在中央钩路的半程放一格铁墙（相对脚点东十二格），中央钩应撞墙收回，先前两拍照常。"
+      }
+    },
+    {
+      "use": "district_chain_hook",
+      "description": "从两侧各取第一次拉足距离的结果，在真实停脚处向拉动的反方向推开砂浪，可反扫纵队周围的敌人。仅扣住或拉不到一格半都起不了浪，镜头看脚印止住后才有砂线从停点反向展开。",
+      "film": {
+        "scene": "copper-hook",
+        "wide": true,
+        "aim": [19, 0],
+        "parts": 7,
+        "stage": "铜钩拉近",
+        "stageCount": 7,
+        "events": { "接续起手": 2, "砂展推开": 2 },
+        "terrain": [{ "at": [3, -19], "size": [33, 39], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [8.2, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [11.8, 0], "relation": "enemy" },
+          { "at": [15.4, 0], "relation": "enemy" },
+          { "at": [19, 0], "relation": "enemy" },
+          { "at": [22.6, 0], "relation": "enemy" },
+          { "at": [26.2, 0], "relation": "enemy" },
+          { "at": [29.8, 0], "relation": "enemy" }
+        ],
+        "setup": "固定远景录七人停脚和来自南北两侧停点的两道反卷砂浪，逐一对齐拉近事件和起浪位置。对照在脚点以北六格加一条横贯钩路的铁墙，北侧钩撞墙且不起浪，南侧仍只起一道砂浪。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_copper_hook_grand_copper_locks",
+        "name": "铜钩 · 双岸铜锁",
+        "spell": "basic.copper_hook",
+        "delivery": "District",
+        "origin": "Flanks",
+        "layout": "Line",
+        "count": 7,
+        "spacing": 4.6,
+        "order": "Inward",
+        "interval": 0.42,
+        "overlap": "Once",
+        "prelude": true,
+        "primary": [3, 4, 5],
+        "visualScale": 4.3,
+        "primaryVisualScale": 1.28,
+        "visualGrowth": 0.43,
+        "triggers": [
+          { "result": "PullFinished", "recipe": "chain_part_sand", "origin": "Reverse", "group": "Side",
+            "primaryOnly": true, "limit": 2, "minimum": 1.5, "advance": 12, "delay": 0.65 }
+        ]
+      },
+      "description": "两侧铜桩沿街交错起索，先拨开纵队两端，再往人群中央收紧；只扣实际途经的首名贴地敌人，同一人只扣一次。中央三座重钩从真实钩尖向外翻起厚铜腹，主钩两侧各确认一次足量拉动后，反向卷地起砂。",
+      "film": {
+        "scene": "copper-hook",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [3.9, 0],
+        "parts": 7,
+        "stage": "铜钩巨相张口",
+        "stageCount": 7,
+        "events": { "铜钩勾扣": 7, "铜钩拉近": 7, "砂展推开": 2, "铜钩收尽": 7 },
+        "terrain": [{ "at": [-16, -19], "size": [42, 39], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.9, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [-9.9, 0], "relation": "enemy" },
+          { "at": [-5.3, 0], "relation": "enemy" },
+          { "at": [-0.7, 0], "relation": "enemy" },
+          { "at": [8.5, 0], "relation": "enemy" },
+          { "at": [13.1, 0], "relation": "enemy" },
+          { "at": [17.7, 0], "relation": "enemy" },
+          { "at": [5.5, 6.75], "relation": "ally" }
+        ],
+        "setup": "东向瞄准三点九格，原式也可在同机位扣中央敌人。巨相看两侧铜桩、跨街铜节索、钩口翻起的暗铜侧面，以及七条脚点移动方向；北侧半程的友军应由中央重钩掠过。对照将友军所在格改成铁墙并移开该友军，中央重钩应撞墙回收，北侧失去反卷砂浪，南侧依旧从停脚处起浪。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_copper_hook_lane_pick",
+        "name": "铜钩 · 顺巷换人",
+        "spell": "basic.copper_hook",
+        "delivery": "District",
+        "origin": "Caster",
+        "layout": "Line",
+        "count": 3,
+        "spacing": 3.4,
+        "order": "Forward",
+        "interval": 1.5,
+        "overlap": "Once",
+        "prelude": true
+      },
+      "description": "三条钩线从同一脚点沿窄路逐段加远。第一钩掠过友军，扣住近敌；第二钩跳过本阵已扣过的人，扣住更远的敌人；最远一钩撞墙回收，墙后的敌人留在原地。",
+      "film": {
+        "scene": "copper-hook",
+        "aim": [8, 0],
+        "camera": [5.7, 0.5],
+        "zoom": 8,
+        "parts": 3,
+        "stage": "铜钩拉近",
+        "stageCount": 2,
+        "events": { "铜钩勾扣": 2, "铜钩拉近": 2, "铜钩撞墙": 1, "铜钩收尽": 3 },
+        "terrain": [
+          { "at": [0, -1], "size": [14, 3], "ground": "dry" },
+          { "at": [9, 0], "ground": "wall" }
+        ],
+        "actors": [
+          { "reuse": "target", "id": "frontEnemy", "at": [3.7, 0], "relation": "enemy" },
+          { "reuse": "witness", "id": "middleEnemy", "at": [7.1, 0], "relation": "enemy" },
+          { "id": "allyAtGate", "at": [1.6, 0], "relation": "ally" },
+          { "id": "enemyBehindWall", "at": [11.1, 0], "relation": "enemy" }
+        ],
+        "setup": "同镜头拍四名人物及墙格。按录像目标编号核对前两次勾扣、拉近各对应一名不同的敌人，友军和墙后敌人都不移动。录制已包含第三钩撞墙的失败对照。另一次把墙格换回干地，应由第三钩扣住原来墙后的敌人。"
+      }
+    }
+  ]
+}

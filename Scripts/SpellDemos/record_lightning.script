@@ -71,6 +71,7 @@ Actor Make(float x, string species = "human")
 }
 
 // __CITY_HELPER__
+// __FILM_CELEBRATIONS__
 
 void Camera(Vector2 centre, float zoom)
 {
@@ -285,7 +286,6 @@ try
             int safeBefore = safe.getHealth(), targetBefore = target.getHealth();
             Actor wet = water ? Enemy(aim + Vector2.right * 4f) : null;
             Actor separate = water ? Enemy(aim + Vector2.right * 7f) : null;
-            int separatedBefore = separate?.getHealth() ?? 0;
             if (city)
             {
                 Enemy(aim + new Vector2(-8f, 4.5f));
@@ -298,6 +298,19 @@ try
             float zoom = city ? 17f : 8.7f;
             Hide();
             for (int i = 0; i < 5; i++) { Camera(camera, zoom); await Game.NextFrame(); }
+            if (separate != null)
+            {
+                double ready = World.world.getCurWorldTime() + .20;
+                Config.paused = false;
+                while (World.world.getCurWorldTime() < ready)
+                {
+                    Camera(camera, zoom);
+                    await Game.NextFrame();
+                }
+                Config.paused = true;
+                separate.setMaxHealth();
+            }
+            int separatedBefore = separate?.getHealth() ?? 0;
 
             var cut = new List<ConstructedCastEnded>();
             void Ended(ConstructedCastEnded value)
@@ -310,6 +323,8 @@ try
             float beforeRetry = float.NaN;
             try
             {
+                GameObject celebration = GameObject.Find("[controller] fx_change_happiness_positive");
+                HideFilmCelebrations(celebration);
                 double start = World.world.getCurWorldTime();
                 export = PixelFxExport.Begin(row.name, 35f, 36, folder, new { row.key, source = source.id, target = target.id });
                 if (blocked || row.key == "broken") CastConstructed(target, aim, Ward(target, row.key, blocked ? 180f : 7f));
@@ -323,6 +338,7 @@ try
                 {
                     float age = (float)(World.world.getCurWorldTime() - start);
                     Camera(camera, zoom);
+                    HideFilmCelebrations(celebration);
                     if (!acted && age > .13f)
                     {
                         if (row.key == "miss") Place(target, aim.x, aim.y + 2.9f);
@@ -371,9 +387,11 @@ try
                     first.Facts.All(f => f.Phase != "主闪接通");
             if (row.key == "interrupt")
                 valid &= cut.Any(f => f.Cancelled) && events.Any(f => f.Phase == "截断蓄势" && f.Target == target.id);
+            int separatedLoss = separatedBefore - (separate?.getHealth() ?? 0);
+            int delayedWaterHits = water && contact.Length > 0
+                ? hits.Count(f => f.Target == wet.id && f.Time > contact[0].Time) : 0;
             if (water)
-                valid &= waterEvents.Length >= 4 && separate.getHealth() == separatedBefore &&
-                    hits.Count(f => f.Target == wet.id && f.Time > contact[0].Time) == 1;
+                valid &= waterEvents.Length >= 4 && separatedLoss == 0 && delayedWaterHits == 1;
             if (city)
                 valid &= flash.Count(f => f.Time == flash[0].Time) == 3 && flash.Length == 5 &&
                     flash[4].Time > flash[0].Time + .29f && buildingEvents.Length > 0;
@@ -410,6 +428,8 @@ try
                 finished = active.Finished, damagedBuildings, targetHit, cut = cut.Any(f => f.Cancelled),
                 beforeRetry = float.IsNaN(beforeRetry) ? (float?)null : beforeRetry,
                 waterSteps = waterEvents.Length,
+                separatedLoss,
+                delayedWaterHits,
                 scarredTiles = scars.Count, scarsMatch, buildingsMatch,
                 events = events.Select(f => new { f.Phase, f.Time, f.WorldTime, f.Target, f.HealthLost, f.ShieldAbsorbed,
                     point = new[] { f.Point.x, f.Point.y, f.Height } })
@@ -437,8 +457,8 @@ try
                 bool saved = damaged.All(pair => (World.world.buildings.get(pair.Key)?.getHealth() ?? 0) <= pair.Value);
                 bool savedScars = scars.Count > 0 && scars.All(pair => Tile(pair.Key.x, pair.Key.y).burned_stages == pair.Value);
                 GameObject surface = GameObject.Find("Cultiway.LightningScorches");
-                bool restoredPicture = surface != null && surface.GetComponentsInChildren<SpriteRenderer>()
-                    .Any(renderer => renderer.sprite.texture.GetPixels32().Any(pixel => pixel.a > 0));
+                bool restoredPicture = surface != null && surface.GetComponentsInChildren<MeshFilter>()
+                    .Any(filter => filter.sharedMesh != null && filter.sharedMesh.vertexCount > 0);
                 var oldTile = Tile(55f, 77f);
                 var legacy = new JObject
                 {
@@ -508,6 +528,7 @@ finally
     if (PixelFxExport.Recording) PixelFxExport.End();
     foreach (var pair in visibility)
         if (pair.Key != null) pair.Key.enabled = pair.Value;
+    RestoreFilmCelebrations();
     Config.ui_main_hidden = oldHidden;
     DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
     await Load(fixture);

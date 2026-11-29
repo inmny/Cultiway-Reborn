@@ -1,0 +1,123 @@
+{
+  "spell": "basic.vine_tether",
+  "name": "藤索",
+  "summary": "保留点人甩藤、贴地拉动和回卷，有双路接炎、逐拍牵回、回牵封渠和五索巨相四种用法。",
+  "branches": [
+    {
+      "use": "batch_vine_tether",
+      "description": "横向两索同时拉回两名并肩的敌人，第一处实际拉动完成时在停脚点立炎柱，一次施放只接一柱。",
+      "film": {
+        "scene": "vine-tether",
+        "aim": [3.0, 0.0],
+        "parts": 2,
+        "stage": "藤索拉动",
+        "setup": "在平草地按施术者脚点相对坐标 (3, -0.725)、(3, 0.725) 放两名可拉动的敌人，瞄准两人中间的地面，看双索并出、两人各自滑步及只拔一柱。对照让一翼敌人离地，该翼空缺，另一翼照常拉动接炎。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_vine_tether_reel_twice",
+        "name": "藤索 · 两扣回牵",
+        "spell": "basic.vine_tether",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 0.8,
+        "selection": "Focus",
+        "targetRadius": 0.6,
+        "order": "Reverse",
+        "phase": "Release",
+        "interval": 0.95
+      },
+      "description": "远近两位同时预选孤立敌人，先从远位拉回，藤身收尽后再从近位拉一次，适合沿干地把一名敌人牵得更近。",
+      "film": {
+        "scene": "vine-tether",
+        "aim": [3.4, 0.0],
+        "parts": 2,
+        "stage": "藤索拉动",
+        "setup": "在平草地只放一名能被拉动的敌人，停在施术者正前方约 3.4 格，镜头保留两次贴身、两次向内滑步和中间收藤。对照在第一索收完后让目标离地或离开四格射程，第二索失效。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_vine_tether_cut_crossing",
+        "name": "藤索 · 回牵封渠",
+        "spell": "basic.vine_tether",
+        "targetRadius": 0.65,
+        "triggers": [
+          {
+            "result": "PullFinished",
+            "recipe": "district_street_freeze",
+            "group": "Cast",
+            "minimum": 0.55,
+            "origin": "Reverse",
+            "advance": 2.4,
+            "delay": 0.06,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先把堵住干地缺口的敌人牵开，确认拉动足够远后，才从其停点向来敌方向封冻后方现有的法术浅渠。藤索先回，继而在敌人身后横卷冰纹。",
+      "film": {
+        "scene": "vine-tether",
+        "aim": [3.0, 0.0],
+        "parts": 1,
+        "stage": "藤索拉动",
+        "setup": "用开阔草地，敌人在施术者正前方 3 格，先沿前后方向铺好法术浅水，使以相对脚点约 4.5 格为中心的横带能将浅水截冻。前三格及拉动线路保持可走。镜头看见前景藤索，以及敌人原站位外侧的水渠封冻。对照让敌人站在隔水边缘，实际滑步不足 0.55 格时应只有藤索，无封冻起势。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_vine_tether_canopy_gate",
+        "name": "藤索 · 五索叠冠",
+        "spell": "basic.vine_tether",
+        "count": 5,
+        "layout": "Arc",
+        "spacing": 1.2,
+        "width": 0.55,
+        "order": "Outward",
+        "phase": "Release",
+        "interval": 0.18,
+        "targetRadius": 0.46,
+        "visualScale": 6.5,
+        "visualGrowth": 0.24,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "PullFinished",
+            "recipe": "growth_part_pillar",
+            "group": "Cast",
+            "minimum": 0.55,
+            "delay": 0.72,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "弧心先甩，左右由近而远分两拍跟上。掌前长出拱藤，枝冠沿真实藤路向侧面张开，藤梢贴住目标后回卷。首次实拉达到半格多才从该处接炎；枝冠只显示藤身动势。",
+      "film": {
+        "scene": "vine-tether",
+        "aim": [2.9, 0.0],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "parts": 5,
+        "stage": "藤索拉动",
+        "stageCount": 5,
+        "events": {
+          "藤索贴身": 5,
+          "藤索收尽": 5,
+          "接续起手": 1
+        },
+        "terrain": [{ "at": [-2, -4], "size": [10, 9], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.45, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.3125, 1.2], "relation": "enemy" },
+          { "at": [3.3125, -1.2], "relation": "enemy" },
+          { "at": [2.9, 2.4], "relation": "enemy" },
+          { "at": [2.9, -2.4], "relation": "enemy" }
+        ],
+        "setup": "固定远景，同站位对照原大小的五索。看弧心树拱先起、两侧分层展开、根影与竖藤分离、五处真实滑步和回卷，再看首个达标停点拔柱。失败对照让指定一翼离地，该翼留空，其余藤索照常收尾。"
+      }
+    }
+  ]
+}

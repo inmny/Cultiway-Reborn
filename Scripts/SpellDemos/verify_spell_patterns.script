@@ -1,0 +1,722 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.Affixes;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Persistence;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const bool record = __RECORD__;
+const string only = "__ONLY__";
+string testRun = Guid.NewGuid().ToString("N").Substring(0, 8);
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-patterns", testRun);
+Directory.CreateDirectory(output);
+var active = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
+    BindingFlags.NonPublic | BindingFlags.Static).GetValue(null);
+var barriersField = typeof(Cultiway.Core.SkillLibV3.Manager).GetField("Barriers",
+    BindingFlags.NonPublic | BindingFlags.Static);
+var restrictGround = barriersField.FieldType.GetMethod("RestrictGroundActor");
+var hasGroundWalls = barriersField.FieldType.GetProperty("HasGroundBarriers");
+var hazardHost = typeof(PixelWorldCast).Assembly.GetType("Cultiway.Content.Combat.CombatGroundHazards");
+var activeHazards = hazardHost.GetField("active", BindingFlags.NonPublic | BindingFlags.Static);
+var hazardAreas = hazardHost.GetField("areas", BindingFlags.NonPublic | BindingFlags.Instance);
+var results = new List<object>();
+var recipeFile = Path.Combine(Cultiway.ModClass.I.GetDeclaration().FolderPath, "Content", "SpellPatterns.json");
+var trialRecipes = JsonConvert.DeserializeObject<SpellPattern[]>(File.ReadAllText(recipeFile)).ToDictionary(recipe => recipe.Id);
+var canvases = new Dictionary<Canvas, bool>();
+bool oldHidden = Config.ui_main_hidden;
+bool oldBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
+var stats = new BaseStats();
+stats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.PatternTest.Hold") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.PatternTest.Hold").SetStats(stats)
+        .SetDuration(10000).Build();
+
+void Check(bool valid, string reason)
+{
+    if (!valid) throw new InvalidOperationException(reason);
+}
+
+object[] TraceFacts(IEnumerable<PixelWorldFact> facts) => facts?.Select(fact => (object)new
+{
+    fact.Phase, fact.Time, fact.WorldTime, X = fact.Point.x, Y = fact.Point.y, fact.Height,
+    fact.Target, fact.HealthLost, fact.ShieldAbsorbed
+}).ToArray();
+
+WorldTile Tile(Vector2 position) => World.world.GetTileSimple(Mathf.FloorToInt(position.x), Mathf.FloorToInt(position.y));
+
+void PlaceRouteObstacle()
+{
+    Tile(new Vector2(69.5f, 76.8f)).setTileTypes(TileLibrary.mountains, null);
+    Tile(new Vector2(69.5f, 77.5f)).setTileTypes(TileLibrary.mountains, null);
+}
+
+void Place(Actor actor, Vector2 position)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = position;
+    actor.setCurrentTile(Tile(position));
+    actor.updatePos();
+}
+
+Actor Spawn(Vector2 position, Actor enemy = null, bool resilient = true)
+{
+    Actor actor = World.world.units.createNewUnit("human", Tile(position), pAdultAge: true, pSpawnWithItems: false);
+    if (resilient) actor.addTrait("super_health");
+    Place(actor, position);
+    if (enemy != null)
+    {
+        enemy.addAggro(actor);
+        actor.addAggro(enemy);
+    }
+    return actor;
+}
+
+void Camera(Vector2 centre, float zoom)
+{
+    Camera camera = World.world.camera;
+    camera.transform.position = new Vector3(centre.x, centre.y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+
+async System.Threading.Tasks.Task FinishVideo(string export)
+{
+    if (export == null) return;
+    PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+    Check(File.Exists(Path.Combine(export, "battle.mp4")), "录制失败 " + PixelFxExport.LastError);
+}
+
+async System.Threading.Tasks.Task Load()
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    Config.paused = true;
+    World.world.console.Hide();
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    Config.setWorldSpeed("x1", false);
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, new Vector2(18.5f, 18.5f));
+    for (int row = 69; row <= 87; row++)
+    for (int column = 50; column <= 111; column++)
+    {
+        WorldTile ground = Tile(new Vector2(column, row));
+        if (ground.building != null) ground.building.removeBuildingFinal();
+        if (row == 77 && column >= 60)
+            ground.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
+        else if (ground.Type.liquid || ground.Type.block)
+            ground.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+        ground.removeBurn();
+    }
+}
+
+void SetStudy(Actor actor)
+{
+    var owner = actor.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+    owner.GetCultisys<Xian>().wakan = 10000f;
+    owner.SetPowerLevel(4f);
+    var sections = Cultiway.ModClass.I.WorldSaves.Actors;
+    var envelope = JObject.Parse(sections.Capture(owner, "pattern-test"));
+    envelope["sections"]["fireball_study"] = JObject.FromObject(new
+    {
+        version = 1, data = new { Uses = 31, Remaining = 0f, Temper = 0, Research = 0 }
+    });
+    var report = new SaveLoadReport();
+    sections.Restore(owner, envelope.ToString(), report, "pattern-test", definition => definition.Id == "fireball_study", false);
+    Check(report.Skipped.Count == 0, "火球熟练度准备失败");
+}
+
+void AddUnexpected(SpellPattern recipe)
+{
+    string variant = recipe.Id;
+    recipe.Id += "_" + testRun;
+    Check(SpellPatternAbilities.TryRegister(recipe, out string reason), recipe.Id + " 登记失败 " + reason);
+    trialRecipes.Add(variant, JsonConvert.DeserializeObject<SpellPattern>(JsonConvert.SerializeObject(recipe)));
+    recipe.Count = 99;
+}
+
+AddUnexpected(new SpellPattern { Id = "test_fire_ring", Name = "流星火雨 · 环落", Spell = "fireball.rain",
+    Count = 6, Layout = SpellPatternLayout.Ring, Spacing = 6f, Order = SpellPatternOrder.Together,
+    Phase = SpellPatternPhase.Release, Primary = new[] { 1, 4 }, PrimaryScale = 1.4f, Prelude = true });
+AddUnexpected(new SpellPattern { Id = "test_wall_grid", Name = "岩垒 · 逆起方阵", Spell = "basic.stone_wall",
+    Count = 4, Layout = SpellPatternLayout.Grid, Spacing = 2f, Order = SpellPatternOrder.Reverse, Interval = .15f });
+AddUnexpected(new SpellPattern { Id = "test_rain_repeat", Name = "润雨 · 连次恢复", Spell = "basic.healing_rain",
+    Count = 3, Layout = SpellPatternLayout.Line, Spacing = .6f, Order = SpellPatternOrder.Reverse, Interval = .13f,
+    Overlap = SpellPatternOverlap.Independent });
+AddUnexpected(new SpellPattern { Id = "test_thunder_fork", Name = "牵雷 · 分击", Spell = "basic.lightning_link",
+    Count = 2, Layout = SpellPatternLayout.Across, Spacing = 3.6f, Order = SpellPatternOrder.Together, TargetRadius = 2f,
+    Primary = new[] { 2 }, PrimaryPower = 1.5f });
+AddUnexpected(new SpellPattern { Id = "test_earth_sparse", Name = "净壤 · 向两端扩散", Spell = "basic.clean_earth",
+    Count = 5, Layout = SpellPatternLayout.Across, Spacing = 1f, Order = SpellPatternOrder.Outward, Interval = .15f });
+AddUnexpected(new SpellPattern { Id = "test_wind_stop", Name = "引风步 · 折线", Spell = "basic.wind_step",
+    Count = 3, Layout = SpellPatternLayout.Zigzag, Width = 1f, Order = SpellPatternOrder.Forward,
+    Delivery = SpellPatternDelivery.Route, Interval = .18f });
+AddUnexpected(new SpellPattern { Id = "test_thunder_once", Name = "牵雷 · 集火一次", Spell = "basic.lightning_link",
+    Count = 3, Layout = SpellPatternLayout.Across, Spacing = 1.5f, Selection = SpellPatternSelection.Focus,
+    Overlap = SpellPatternOverlap.Once, TargetRadius = 2.6f, Prelude = true });
+AddUnexpected(new SpellPattern { Id = "test_thunder_merge", Name = "牵雷 · 聚作一击", Spell = "basic.lightning_link",
+    Count = 3, Layout = SpellPatternLayout.Across, Spacing = 1.5f, Selection = SpellPatternSelection.Focus,
+    Overlap = SpellPatternOverlap.Merge, TargetRadius = 2.6f, Prelude = true });
+AddUnexpected(new SpellPattern { Id = "test_wind_trace_stop", Name = "引风步 · 风痕遇阻", Spell = "basic.wind_step",
+    Count = 3, Layout = SpellPatternLayout.Zigzag, Width = 1f, Order = SpellPatternOrder.Forward,
+    Delivery = SpellPatternDelivery.Route, Followup = SpellPatternFollowup.WindTrace, Interval = .18f });
+AddUnexpected(new SpellPattern { Id = "test_wall_wings", Name = "岩垒 · 两翼先起", Spell = "basic.stone_wall",
+    Count = 3, Layout = SpellPatternLayout.Across, Spacing = 5f, Order = SpellPatternOrder.Inward,
+    Interval = .25f, Phase = SpellPatternPhase.Effect, Primary = new[] { 2 }, PrimaryScale = 1.35f, Prelude = true });
+
+Check(!SpellPatternAbilities.TryRegister(new SpellPattern
+    { Id = "test_self_reject", Name = "石肤五重", Spell = "basic.stone_skin", Count = 5 }, out string invalid) &&
+    invalid.Contains("转施"), "石肤应当说明缺少转施");
+Check(!SpellPatternAbilities.TryRegister(new SpellPattern
+    { Id = "test_bad_route", Name = "无序并发移动", Spell = "basic.wind_step", Count = 3,
+        Delivery = SpellPatternDelivery.Route }, out string routeError) && routeError.Contains("逐段"),
+    "同一个人的并行移动应拒绝");
+Check(!SpellPatternAbilities.TryRegister(new SpellPattern { Id = "test_bad_ring", Name = "单环逐圈", Spell = "fireball.rain",
+        Count = 5, Layout = SpellPatternLayout.Ring, Order = SpellPatternOrder.Outward }, out string ringError) &&
+    ringError.Contains("两圈"), "单环向外需要明确提示两圈");
+Check(!SpellPatternAbilities.TryRegister(new SpellPattern { Id = "test_bad_trigger", Name = "伏烬预定翻焰",
+        Spell = "basic.ember_snare", Count = 2, Phase = SpellPatternPhase.Effect }, out string triggerError) &&
+    triggerError.Contains("届时"), "临场触发不能假装支持固定生效时点");
+
+var cases = new[]
+{
+    (id: "city_comet_line", label: "斜贯城区", count: 9, film: true),
+    (id: "comet_cross", label: "横线合击与燃烧", count: 5, film: true),
+    (id: "wall_arc", label: "弧阵合围", count: 5, film: true),
+    (id: "rain_front", label: "接续雨幕", count: 4, film: true),
+    (id: "thunder_lanes", label: "三路跳闪", count: 3, film: true),
+    (id: "wind_curve", label: "三步绕行", count: 3, film: true),
+    (id: "earth_grid", label: "分段清焦", count: 5, film: true),
+    (id: "test_fire_ring", label: "临时配方 · 环落齐发", count: 6, film: true),
+    (id: "test_wall_grid", label: "临时配方 · 逆起方阵", count: 4, film: true),
+    (id: "test_rain_repeat", label: "临时配方 · 重叠连次恢复", count: 3, film: true),
+    (id: "test_thunder_fork", label: "临时配方 · 双路齐发", count: 2, film: true),
+    (id: "test_earth_sparse", label: "临时配方 · 挑地清焦", count: 3, film: true),
+    (id: "test_wind_blocked", label: "引风步 · 起步前有障碍", count: 0, film: true),
+    (id: "test_wind_stop", label: "引风步 · 途中出现障碍", count: 1, film: true),
+    (id: "fire_nested", label: "流星火雨 · 双环向外", count: 8, film: true),
+    (id: "wall_separated", label: "岩垒 · 逆起分阵", count: 4, film: true),
+    (id: "thunder_focus", label: "牵雷 · 两翼集火", count: 3, film: true),
+    (id: "test_thunder_once", label: "牵雷 · 集火一次", count: 1, film: true),
+    (id: "test_thunder_merge", label: "牵雷 · 聚作一击", count: 1, film: true),
+    (id: "skin_transfer", label: "石肤 · 横列转施", count: 3, film: true),
+    (id: "skin_extend", label: "石肤 · 层层续甲", count: 3, film: true),
+    (id: "wind_trace", label: "引风步 · 三痕齐发", count: 3, film: true),
+    (id: "test_wind_trace_stop", label: "引风步 · 风痕遇阻", count: 1, film: true),
+    (id: "hail_relay", label: "雹落 · 错列接闪", count: 3, film: true),
+    (id: "lob_burn", label: "飞岩 · 横掷留火", count: 3, film: true),
+    (id: "test_lob_blocked", label: "飞岩 · 一路撞墙不留火", count: 3, film: false),
+    (id: "ember_gate", label: "伏烬 · 三处候敌", count: 3, film: true),
+    (id: "thaw_fan", label: "融冰 · 三脉向外", count: 3, film: true),
+    (id: "test_wall_wings", label: "岩垒 · 两翼先起", count: 3, film: true),
+    (id: "test_hail_empty", label: "雹落 · 空落不接闪", count: 3, film: true)
+};
+
+try
+{
+    foreach (var trial in cases.Where(row => only == "__ONLY__" || only == "all" || only.Split(',').Contains(row.id)))
+    {
+        string export = null;
+        PixelWorldCast cast = null;
+        List<PixelWorldCast> parts = null;
+        Action restoreEra = null;
+        try
+        {
+            await Load();
+            bool fire = trial.id.Contains("comet") || trial.id == "test_fire_ring" || trial.id == "fire_nested";
+            bool wall = trial.id.Contains("wall");
+            bool rain = trial.id == "rain_front" || trial.id == "test_rain_repeat";
+            bool thunder = trial.id.Contains("thunder");
+            bool wind = trial.id.Contains("wind");
+            bool earth = trial.id.Contains("earth");
+            bool blockedAtStart = trial.id == "test_wind_blocked";
+            bool blockedMidway = trial.id == "test_wind_stop" || trial.id == "test_wind_trace_stop";
+            bool focused = trial.id == "thunder_focus" || trial.id == "test_thunder_once" || trial.id == "test_thunder_merge";
+            bool transfer = trial.id == "skin_transfer", extend = trial.id == "skin_extend";
+            bool emptyHail = trial.id == "test_hail_empty";
+            bool hail = trial.id == "hail_relay" || emptyHail, trap = trial.id == "ember_gate", thaw = trial.id == "thaw_fan";
+            bool blockedLob = trial.id == "test_lob_blocked";
+            bool lob = trial.id == "lob_burn" || blockedLob, trace = trial.id == "wind_trace";
+            var start = new Vector2(fire ? 62.5f : 65.5f, 77.5f);
+            Vector2 aim = start + Vector2.right * (fire ? 18f : wall ? 4f : wind ? 7f : hail ? 2.75f :
+                thunder || earth || trap || lob || thaw ? 2f : 3f);
+            if (extend) aim = start;
+            if (fire && trial.id == "comet_cross") aim = new Vector2(80.5f, 77.5f);
+            Actor source = Spawn(start);
+            if (blockedLob)
+                for (int row = 78; row <= 80; row++)
+                    Tile(new Vector2(67, row)).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron);
+            SetStudy(source);
+            var owner = source.GetExtend();
+            Actor witness = null;
+            int beforeHealth = 0;
+            var heads = new List<Actor>();
+            var branches = new List<Actor>();
+            var soot = new List<WorldTile>();
+            WorldTile outside = null;
+            if (fire)
+            {
+                for (int column = 59; column <= 101; column += 6)
+                for (int row = 73; row <= 85; row += 6)
+                {
+                    var site = Tile(new Vector2(column, row));
+                    if (site.building == null)
+                    {
+                        var house = World.world.buildings.addBuilding("house_human_0", site, pCheckForBuild: false);
+                        house?.completeConstruction();
+                    }
+                }
+                witness = Spawn(trial.id == "fire_nested" ? aim + Vector2.up * (5.2f / Mathf.Sqrt(2f)) :
+                    trial.id == "test_fire_ring" ? aim + Vector2.right * 6f :
+                    aim + (trial.id == "city_comet_line" ? Vector2.up * 1.5f : Vector2.zero), source);
+                beforeHealth = witness.getHealth();
+            }
+            if (rain)
+            {
+                World.world.kingdoms.makeNewCivKingdom(source);
+                witness = Spawn(aim, resilient: false);
+                witness.joinKingdom(source.kingdom);
+                Place(witness, aim);
+            }
+            if (wall) witness = Spawn(start - Vector2.right * 2f, source);
+            if (thunder && !focused)
+            {
+                foreach (float offset in trial.id == "thunder_lanes" ? new[] { -3.6f, 0f, 3.6f } : new[] { -1.8f, 1.8f })
+                {
+                    heads.Add(Spawn(aim + Vector2.up * offset, source));
+                    branches.Add(Spawn(aim + new Vector2(3f, offset), source));
+                }
+            }
+            var initialLife = new Dictionary<long, int>();
+            if (focused) heads.Add(Spawn(aim, source));
+            if (transfer)
+            {
+                World.world.kingdoms.makeNewCivKingdom(source);
+                foreach (float offset in new[] { -1.8f, 0f, 1.8f })
+                {
+                    Vector2 position = aim + Vector2.up * offset;
+                    Actor ally = Spawn(position);
+                    ally.joinKingdom(source.kingdom);
+                    Place(ally, position);
+                    heads.Add(ally);
+                }
+                branches.Add(Spawn(aim + Vector2.right, source));
+            }
+            if (hail)
+            {
+                if (!emptyHail) heads.Add(Spawn(aim - Vector2.right * 1.65f, source));
+                branches.Add(Spawn(aim + new Vector2(-1.65f, -2.4f), source));
+            }
+            if (trace) heads.Add(Spawn(aim + new Vector2(-2.33f, 1.46f), source));
+            if (trap)
+                foreach (float offset in new[] { -1.65f, 0f, 1.65f })
+                    heads.Add(Spawn(aim + new Vector2(2.7f, offset), source));
+            foreach (Actor actor in heads.Concat(branches)) initialLife[actor.id] = actor.getHealth();
+            if (rain || thunder || transfer || hail || trace || trap)
+            {
+                double indexedAt = World.world.getCurWorldTime() + .16d;
+                Config.paused = false;
+                await Game.WaitUntil(() => World.world.getCurWorldTime() >= indexedAt, 2400);
+                Config.paused = true;
+            }
+            var frozen = new List<WorldTile>();
+            if (thaw)
+            {
+                var era = World.world_era;
+                bool naturalThaw = era.global_unfreeze_world, naturalFreeze = era.global_freeze_world;
+                restoreEra = () => { era.global_unfreeze_world = naturalThaw; era.global_freeze_world = naturalFreeze; };
+                era.global_unfreeze_world = false;
+                era.global_freeze_world = false;
+                foreach (float offset in new[] { -1.35f, 0f, 1.35f, 4f })
+                {
+                    WorldTile tile = Tile(aim + Vector2.up * offset);
+                    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+                    Check(tile.isTemporaryFrozen() || tile.freeze(), "试验地块应当可以冻结");
+                    frozen.Add(tile);
+                }
+            }
+            if (lob)
+                foreach (float offset in new[] { -1.5f, 0f, 1.5f })
+                    Tile(aim + Vector2.up * offset).setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+            if (earth)
+            {
+                Vector2[] offsets = trial.id == "earth_grid"
+                    ? new[] { new Vector2(-1,-1), new Vector2(-1,1), Vector2.zero, Vector2.up, Vector2.right }
+                    : new[] { Vector2.up * -2f, Vector2.zero, Vector2.up * 2f };
+                foreach (Vector2 offset in offsets)
+                {
+                    WorldTile tile = Tile(aim + offset);
+                    tile.burned_stages = 8;
+                    soot.Add(tile);
+                }
+                outside = Tile(aim + Vector2.up * 4f);
+                outside.burned_stages = 8;
+            }
+
+            var bar = new List<ActiveAbilityHandle>();
+            ActiveAbilityService.Collect(owner, bar);
+            Check(!bar.Any(entry => entry.ProviderId == SpellPatternAbilities.Provider &&
+                (entry.EntryId == "test_self_reject" || entry.EntryId == "test_bad_route" ||
+                 entry.EntryId == "test_bad_ring" || entry.EntryId == "test_bad_trigger")), "无效配方不得出现在技能栏");
+            Check(bar.Any(entry => entry.ProviderId == "content.basic_spells" && entry.EntryId == "basic.stone_skin"),
+                "原版石肤仍在基础法术栏");
+            if (transfer)
+            {
+                var plain = bar.Single(entry => entry.ProviderId == "content.basic_spells" && entry.EntryId == "basic.stone_skin");
+                var ally = heads[0];
+                Check(ActiveAbilityService.TryUse(owner, plain, new ActiveAbilityTarget(ally, ally.current_position),
+                    ActiveAbilityUseOrigin.Script), "基础石肤仍可施放");
+                double after = World.world.getCurWorldTime() + .62d;
+                Config.paused = false;
+                await Game.WaitUntil(() => World.world.getCurWorldTime() >= after, 2400);
+                Config.paused = true;
+                var guard = Cultiway.Content.StatusEffects.GuardBlessing;
+                Check(CombatStatusEffects.GetStatusRemaining(source, guard) > 0f &&
+                    CombatStatusEffects.GetStatusRemaining(ally, guard) == 0f, "基础石肤仍只强化本人");
+                CombatStatusEffects.RemoveStatus(source, guard);
+            }
+            string variant = blockedAtStart ? "test_wind_stop" : emptyHail ? "hail_relay" :
+                blockedLob ? "lob_burn" : trial.id;
+            string key = variant.StartsWith("test_") ? variant + "_" + testRun : variant;
+            var handle = bar.Single(entry => entry.ProviderId == SpellPatternAbilities.Provider && entry.EntryId == key);
+            if (blockedAtStart) PlaceRouteObstacle();
+            var aimTarget = new ActiveAbilityTarget(null, aim);
+            float wakan = owner.GetCultisys<Xian>().wakan;
+            Check(extend || !ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, new Vector2(-2f, -2f)),
+                ActiveAbilityUseOrigin.Script) && owner.GetCultisys<Xian>().wakan == wakan, "越界拒绝且不扣费");
+            SpellPatternPreview preview = SpellPatternAbilities.Preview(owner, trialRecipes[variant], aimTarget);
+            if (!blockedAtStart)
+            {
+                Check(preview.Error == null && preview.Slots.Length > 0, preview.Error ?? "预览有有效阵位");
+                Check(owner.GetCultisys<Xian>().wakan == wakan, "预览不扣费");
+                if (trial.id == "test_wall_grid") Check(preview.Warnings.Any(note => note.Contains("相叠")), "预览提示墙重叠");
+                if (trial.id == "wall_separated") Check(!preview.Warnings.Any(note => note.Contains("相叠")), "分立墙应留缝");
+                if (trial.id == "test_thunder_merge")
+                    Check(preview.Slots.Length == 1 && preview.Slots[0].Power == 3f, "预览聚成一次三路总作用");
+            }
+
+            Vector2 camera = fire ? new Vector2(80.5f, 82f) : (start + aim) * .5f + Vector2.up * .8f;
+            float zoom = fire ? 22f : 8f;
+            if (record && trial.film)
+            {
+                foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+                {
+                    if (!canvases.ContainsKey(canvas)) canvases[canvas] = canvas.enabled;
+                    canvas.enabled = false;
+                }
+                Config.ui_main_hidden = true;
+                for (int index = 0; index < 3; index++) { Camera(camera, zoom); await Game.NextFrame(); }
+                export = PixelFxExport.Begin(trial.label, 55f, 24, Path.Combine(output, trial.id));
+                double lead = World.world.getCurWorldTime() + .37d;
+                Config.paused = false;
+                while (World.world.getCurWorldTime() < lead) { Camera(camera, zoom); await Game.NextFrame(); }
+                Config.paused = true;
+            }
+
+            if (rain)
+            {
+                witness.setStatsDirty();
+                witness.updateStats();
+                witness.setHealth(witness.getMaxHealth() / 3);
+                beforeHealth = witness.getHealth();
+                Check(beforeHealth < witness.getMaxHealth() && SkillTargetRelationResolver.IsFriendly(source, witness),
+                    "试验受术者必须是真正受伤的友军");
+                bool indexed = false;
+                CombatTargeting.ForEachActor(source, aim, 2.5f, CombatTargeting.TargetDisposition.Any,
+                    candidate => indexed |= candidate == witness);
+                Check(indexed, "受术者应在雨区空间查询范围内");
+            }
+
+            double requestedAt = World.world.getCurWorldTime();
+            bool accepted = ActiveAbilityService.TryUse(owner, handle, aimTarget, ActiveAbilityUseOrigin.Script);
+            if (blockedAtStart)
+            {
+                Check(!accepted, "路线起步前已堵住，应拒绝施放");
+                Config.paused = false;
+                while (World.world.getCurWorldTime() < requestedAt + 2.65d)
+                {
+                    if (export != null) Camera(camera, zoom);
+                    await Game.NextFrame();
+                }
+                Config.paused = true;
+                Check(((Vector2)source.current_position - start).sqrMagnitude < .0004f,
+                    "未受理时人物保持原位");
+                Check(!active.Any(entry => entry.Definition == "affix." + key), "未受理时没有施放实例");
+                Check(Math.Abs(wakan - owner.GetCultisys<Xian>().wakan) < .08f, "未受理时不扣费");
+                await FinishVideo(export);
+                results.Add(new { trial.id, trial.label, passed = true, count = 0, planned = 3,
+                    paid = 0f, accepted, requestedAt, export, facts = Array.Empty<object>() });
+                continue;
+            }
+
+            Check(accepted, "正式能力栏未受理");
+            cast = active.Single(entry => entry.Definition == "affix." + key);
+            parts = fire ? null : (List<PixelWorldCast>)cast.GetType().GetField("parts",
+                BindingFlags.NonPublic | BindingFlags.Instance).GetValue(cast);
+            float paid = wakan - owner.GetCultisys<Xian>().wakan;
+            Check(paid > 0f, "受理时支付总耗");
+            Check(!ActiveAbilityService.TryUse(owner, handle, aimTarget, ActiveAbilityUseOrigin.Script),
+                "同一施术者进行中拒绝第二份");
+            double begin = World.world.getCurWorldTime();
+            double duration = fire && trial.id == "comet_cross" ? 6.4d :
+                trial.id == "city_comet_line" ? 5.9d : fire ? 5.1d : wall ? 4.25d : lob ? 4.05d : transfer ? 1.95d : trace ? 3.3d : 2.65d;
+            bool obstructed = false, physicallyBlocked = false, trapEntered = false;
+            int groundAreas = 0;
+            Config.paused = false;
+            while (World.world.getCurWorldTime() < begin + duration)
+            {
+                if (export != null) Camera(camera, zoom);
+                if (wall && parts != null && parts.Any(part => part.Facts.Any(fact => fact.Phase == "岩垒起岩")))
+                {
+                    Vector2 centre = parts.First(part => part.Facts.Any(fact => fact.Phase == "岩垒起岩"))
+                        .Facts.Single(fact => fact.Phase == "岩垒起岩").Point;
+                    object bridge = barriersField.GetValue(null);
+                    Vector2 through = centre + 2.5f * Vector2.right;
+                    if (bridge != null && (bool)hasGroundWalls.GetValue(bridge))
+                        physicallyBlocked |= (Vector2)restrictGround.Invoke(bridge,
+                            new object[] { witness, centre - 2.5f * Vector2.right, through }) != through;
+                }
+                if (trial.id == "comet_cross" || lob)
+                {
+                    if (activeHazards.GetValue(null) is MonoBehaviour host && host != null)
+                        groundAreas = Math.Max(groundAreas, ((System.Collections.ICollection)hazardAreas.GetValue(host)).Count);
+                }
+                if (blockedMidway && !obstructed && parts.Any(part =>
+                        part.Facts.Any(fact => fact.Phase == "引风步收步")))
+                {
+                    PlaceRouteObstacle();
+                    obstructed = true;
+                }
+                if (trap && !trapEntered && parts.Count == trial.count &&
+                    World.world.getCurWorldTime() >= begin + .68d)
+                {
+                    for (int index = 0; index < heads.Count; index++)
+                        Place(heads[index], aim + Vector2.up * ((index - 1) * 1.65f));
+                    trapEntered = true;
+                }
+                await Game.NextFrame();
+            }
+            Config.paused = true;
+            await FinishVideo(export);
+            var facts = (parts == null ? cast.Facts.AsEnumerable() : parts.SelectMany(part => part.Facts)).ToArray();
+            var previewSummary = new {
+                preview.Cost, preview.Warnings, phase = trialRecipes[variant].Phase?.ToString(),
+                slots = preview.Slots.Select(slot => new {slot.Index, X = slot.Point.x, Y = slot.Point.y, slot.Target,
+                    slot.ReleaseAt, slot.EffectAt, slot.HalfLength, slot.HalfWidth, slot.Radius, slot.Primary, slot.Power }).ToArray()
+            };
+            Check(blockedMidway ? obstructed && !cast.Finished : cast.Finished, "正常收势或遇阻中断");
+            Check(Math.Abs(wakan - owner.GetCultisys<Xian>().wakan - paid) < .08f, "子份没有重复扣费");
+            Check(!active.Any(entry => entry == cast), "收束后归还施放入口");
+            if (fire)
+            {
+                var launches = facts.Where(fact => fact.Phase == "火雨离云").ToArray();
+                Check(launches.Length == trial.count, "真实离云数量");
+                Check(witness.getHealth() < beforeHealth, "火雨真实扣血");
+                if (trial.id == "city_comet_line")
+                    Check(launches.Max(fact => fact.Point.x) - launches.Min(fact => fact.Point.x) >= 40f,
+                        "跨城区跨度至少四十格");
+                if (trial.id == "comet_cross")
+                    Check(groundAreas > 0, "词条火雨生成真实余火区域");
+                if (trial.id == "test_fire_ring")
+                    Check(launches.Max(fact => fact.Time) - launches.Min(fact => fact.Time) < .05f,
+                        "环形六份在同拍离云");
+                if (trial.id == "fire_nested")
+                {
+                    var landings = facts.Where(fact => fact.Phase == "实地触火" || fact.Phase == "人物接触")
+                        .Where(fact => (fact.Point - aim).magnitude > 2f).ToArray();
+                    var inner = landings.Where(fact => (fact.Point - aim).magnitude < 6f).ToArray();
+                    var outer = landings.Where(fact => (fact.Point - aim).magnitude >= 6f).ToArray();
+                    Check(inner.Length == 4 && outer.Length == 4 && inner.Max(fact => fact.WorldTime) < outer.Min(fact => fact.WorldTime),
+                        $"应先四个内圈，再四个外圈，实际 {inner.Length}/{outer.Length}");
+                }
+            }
+            else if (wall)
+            {
+                Check(facts.Count(fact => fact.Phase == "岩垒起岩") == trial.count, "实墙数量");
+                Check(physicallyBlocked, "相邻作用期间墙面确实挡路");
+                if (trial.id == "wall_separated")
+                {
+                    var walls = facts.Where(fact => fact.Phase == "岩垒起岩").OrderBy(fact => fact.WorldTime).ToArray();
+                    Check(walls[0].Point.x > walls[2].Point.x && walls[0].Point.y > walls[1].Point.y &&
+                        walls[0].Point.y - walls[1].Point.y > 4f, "远侧先升，同列墙间留出通道");
+                }
+                if (trial.id == "test_wall_wings")
+                {
+                    var walls = facts.Where(fact => fact.Phase == "岩垒起岩").OrderBy(fact => fact.WorldTime).ToArray();
+                    Check(walls[0].WorldTime == walls[1].WorldTime && walls[2].WorldTime > walls[1].WorldTime &&
+                        preview.Slots[2].Primary && preview.Slots[2].HalfLength > preview.Slots[0].HalfLength,
+                        "两翼同拍先升，中心主位较晚且实体墙更长");
+                }
+            }
+            else if (rain)
+            {
+                Check(facts.Count(fact => fact.Phase == "润雨落地") == trial.count, "实落雨区数量");
+                int healed = facts.Count(fact => fact.Phase == "润雨实际恢复" && fact.Target == witness.id);
+                Check(witness.getHealth() > beforeHealth && healed == (trial.id == "rain_front" ? 1 : 3),
+                    $"交叠区回血次数 {healed}，生命 {beforeHealth} → {witness.getHealth()}，结束位置 {witness.current_position}");
+            }
+            else if (thunder)
+            {
+                var first = facts.Where(fact => fact.Phase == "牵雷首触").ToArray();
+                var jumps = facts.Where(fact => fact.Phase == "牵雷跳触").ToArray();
+                Check(first.Length == trial.count && first.Select(fact => fact.Target).Distinct().Count() ==
+                    (focused ? 1 : trial.count), "首目标按配方分流或集火");
+                Check(jumps.Length == (trial.id == "thunder_lanes" ? 3 : 0) &&
+                    !jumps.Select(fact => fact.Target).Intersect(first.Select(fact => fact.Target)).Any(), "按回执连锁与重叠限制");
+                Check(facts.Count(fact => fact.Phase == "牵雷受伤") == first.Length + jumps.Length, "真实扣血次数");
+                if (trial.id == "test_thunder_merge")
+                    Check(facts.Single(fact => fact.Phase == "牵雷受伤").HealthLost == 54, "三路合击造成一份三倍投入的雷伤");
+            }
+            else if (wind)
+            {
+                Check(facts.Count(fact => fact.Phase == "引风步收步") == trial.count, "真实抵达段数");
+                if (!obstructed) Check(((Vector2)source.current_position - aim).sqrMagnitude < .0004f, "人物真实到达");
+                if (trace)
+                {
+                    var traces = cast.Facts.Where(fact => fact.Phase == "词条风痕齐发").ToArray();
+                    Check(cast.Facts.Count(fact => fact.Phase == "词条留下风痕") == 3 &&
+                        traces.Length == 3 && traces.Select(fact => fact.WorldTime).Distinct().Count() == 1 &&
+                        traces[0].WorldTime > facts.Where(fact => fact.Phase == "引风步收步").Max(fact => fact.WorldTime),
+                        "三段各留下风痕，在最后收步后同时引发");
+                    Check(heads[0].getHealth() < initialLife[heads[0].id] &&
+                        cast.Facts.Count(fact => fact.Phase == "词条风痕受伤") == 1, "风痕真实命中且只结算一次");
+                }
+                if (obstructed)
+                {
+                    Vector2 reached = facts.Single(fact => fact.Phase == "引风步收步").Point;
+                    Check(((Vector2)source.current_position - reached).sqrMagnitude < .0004f &&
+                        cast.Facts.Any(fact => fact.Phase == "法阵位置失效"), "后续路段拒绝，人物留在第一段终点");
+                    if (trial.id == "test_wind_trace_stop")
+                        Check(cast.Facts.Count(fact => fact.Phase == "词条留下风痕") == 1 &&
+                            !cast.Facts.Any(fact => fact.Phase == "词条风痕齐发"), "提前停步时已留风痕应消散");
+                    results.Add(new { trial.id, trial.label, passed = true, count = trial.count, planned = 3,
+                        paid, accepted, requestedAt, export, facts = TraceFacts(facts.Concat(cast.Facts)) });
+                    continue;
+                }
+            }
+            else if (earth)
+            {
+                Check(facts.Count(fact => fact.Phase == "净壤清除焦黑") == trial.count &&
+                    soot.All(tile => tile.burned_stages == 0) && outside.burned_stages > 0, "只改许可内的真实焦地");
+            }
+            else if (extend || transfer)
+            {
+                var successes = facts.Where(fact => fact.Phase == "石肤生效").ToArray();
+                Check(successes.Length == trial.count, $"护甲实生效次数 {successes.Length}");
+                float Remaining(Actor actor) => CombatStatusEffects.GetStatusRemaining(actor, Cultiway.Content.StatusEffects.GuardBlessing);
+                if (extend)
+                    Check(successes.All(fact => fact.Target == source.id) && Remaining(source) > 2.5f,
+                        $"本人续甲应当累积时间，实余 {Remaining(source)}");
+                else
+                    Check(new HashSet<long>(successes.Select(fact => fact.Target)).SetEquals(heads.Select(actor => actor.id)) &&
+                        heads.All(actor => Remaining(actor) > 0f) && Remaining(source) == 0f && Remaining(branches[0]) == 0f,
+                        "只有三名点选附近的友军实得护甲");
+            }
+            else if (hail)
+            {
+                Check(facts.Count(fact => fact.Phase == "雹落触地") == trial.count, "三簇实际触地");
+                if (emptyHail)
+                    Check(!facts.Any(fact => fact.HealthLost > 0) &&
+                        !cast.Facts.Any(fact => fact.Phase == "词条扣血接闪") &&
+                        branches[0].getHealth() == initialLife[branches[0].id], "没有实际扣血时应无跳击");
+                else
+                    Check(facts.Count(fact => fact.Phase == "雹落受伤" && fact.Target == heads[0].id) == 1 &&
+                        facts.Any(fact => fact.Phase == "牵雷受伤" && fact.Target == branches[0].id) &&
+                        branches[0].getHealth() < initialLife[branches[0].id] &&
+                        cast.Facts.Count(fact => fact.Phase == "词条扣血接闪") == 1, "仅从扣血点接闪并打到另一人");
+                var actual = facts.Where(fact => fact.Phase == "雹落触地").Select(fact => fact.WorldTime - requestedAt).OrderBy(at => at);
+                Check(actual.Zip(preview.Slots.Select(slot => slot.EffectAt).OrderBy(at => at),
+                    (hit, planned) => planned.HasValue && Math.Abs(hit - planned.Value) < .1d).All(matches => matches),
+                    "预测触地节拍与实际相符");
+            }
+            else if (lob)
+            {
+                Check(facts.Count(fact => fact.Phase == "飞岩离手") == trial.count, "三份飞岩各自离手");
+                var landings = facts.Where(fact => fact.Phase == "飞岩触地").ToArray();
+                int blocked = facts.Count(fact => fact.Phase == "飞岩撞挡面");
+                Check(blocked == (blockedLob ? 1 : 0) && landings.Length == trial.count - blocked &&
+                    groundAreas == landings.Length && landings.All(fact => Tile(fact.Point).burned_stages > 0),
+                    $"只有触地的飞岩各留一个燃烧区域。撞墙 {blocked}，触地 {landings.Length}，燃烧区域 {groundAreas}");
+            }
+            else if (trap)
+            {
+                Check(trapEntered && facts.Count(fact => fact.Phase == "伏烬翻焰") == trial.count &&
+                    facts.Count(fact => fact.Phase == "伏烬受伤") == trial.count &&
+                    heads.All(actor => actor.getHealth() < initialLife[actor.id]),
+                    "三处伏烬在实际踏入后各自造成伤害");
+            }
+            else if (thaw)
+            {
+                Check(facts.Count(fact => fact.Phase == "融冰地格化开") == trial.count &&
+                    frozen.Take(3).All(tile => !tile.isTemporaryFrozen()) && frozen[3].isTemporaryFrozen(),
+                    "阵中三处真正解冻，阵外仍冻结");
+            }
+            var recordedFacts = trace || hail ? facts.Concat(cast.Facts) : facts;
+            results.Add(new { trial.id, trial.label, passed = true, count = trial.count, paid, export,
+                preview = previewSummary, facts = TraceFacts(recordedFacts) });
+        }
+        catch (Exception error)
+        {
+            var facts = TraceFacts(parts != null ? parts.SelectMany(part => part.Facts) : cast?.Facts);
+            results.Add(new { trial.id, trial.label, passed = false, export, error = error.Message, facts });
+        }
+        finally
+        {
+            Config.paused = true;
+            restoreEra?.Invoke();
+            if (PixelFxExport.Recording)
+            {
+                PixelFxExport.End();
+                await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+            }
+            File.WriteAllText(Path.Combine(output, "check.json"), JsonConvert.SerializeObject(results, Formatting.Indented));
+        }
+    }
+}
+finally
+{
+    Config.paused = true;
+    Config.ui_main_hidden = oldHidden;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
+    foreach (var pair in canvases)
+        if (pair.Key != null) pair.Key.enabled = pair.Value;
+}
+
+return new { output, cases = results.Count, checks = results.Select(result => JObject.FromObject(result))
+    .Select(row => new { id = (string)row["id"], passed = (bool)row["passed"], error = (string)row["error"] }).ToArray(),
+    rejected = new[] { invalid, routeError, ringError, triggerError },
+    registration = new[] {
+        new { name = "石肤五重", registered = false, inSkillBar = false, reason = invalid },
+        new { name = "引风步并行移动", registered = false, inSkillBar = false, reason = routeError },
+        new { name = "单环向外逐圈", registered = false, inSkillBar = false, reason = ringError },
+        new { name = "伏烬预定翻焰", registered = false, inSkillBar = false, reason = triggerError }
+    } };

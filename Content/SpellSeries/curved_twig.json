@@ -1,0 +1,187 @@
+{
+  "spell": "basic.curved_twig",
+  "name": "弯枝",
+  "summary": "木芽仍沿弧飞行，遇敌或遇硬物即停。可分两路绕射、借木伤拔柱、借落点开渠，或分三拍撑起层叠木冠。",
+  "support": [
+    {
+      "id": "series_curved_twig_rear_pillar",
+      "name": "弯枝接续 · 弧外炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_curved_twig_water_lane",
+      "name": "弯枝接续 · 芽落浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_curved_twig",
+      "description": "依次向两条错开的弯路送出芽尖，适合攻击错列的敌人。看木芽各自转向、折断；一路能被墙截下时，另一路仍可收势后出手。",
+      "film": {
+        "scene": "curved-twig-blocked",
+        "aim": [2.95, 0],
+        "parts": 2,
+        "stage": "弯枝木伤",
+        "stageCount": 2,
+        "events": { "弯枝出手": 2, "弯枝墙挡": 0, "弯枝散尽": 2 },
+        "camera": [1.7, 0.55],
+        "zoom": 6,
+        "terrain": [{ "at": [-1, -2], "size": [7, 6], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.65, 0.02], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.65, 1.17], "relation": "enemy" }
+        ],
+        "setup": "两名敌人错列站在下弧和上弧的末段，观察下弧折在近侧敌人身上，上弧随后在更高处折断。对照在上弧与敌人之间的相对格位 [2, 1] 放铁墙，核对近侧仍受木伤，上路留下墙边木屑。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_curved_twig_pillar",
+        "name": "弯枝 · 借弧拔炎",
+        "spell": "basic.curved_twig",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_curved_twig_rear_pillar",
+            "minimum": 1,
+            "advance": 3,
+            "delay": 0.25,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先用弯枝伤到前人，再顺触敌处的实际来向向前三格拔起炎柱，打到木芽射程外的后排。无实际扣血时没有柱脚预警，接续起手才另扣灵力。",
+      "film": {
+        "scene": "curved-twig-blocked",
+        "aim": [3.35, 0],
+        "parts": 1,
+        "stage": "炎柱受伤",
+        "events": { "弯枝木伤": 1, "接续起手": 1, "炎柱喷发": 1 },
+        "camera": [3.2, 1.3],
+        "zoom": 8,
+        "terrain": [{ "at": [-1, -2], "size": [9, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1.85, 0.78], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.4, 1.75], "relation": "enemy" }
+        ],
+        "setup": "沿用前敌位于弧顶前的原版布置，把后敌摆到东北方的柱脚附近。镜头同时保留木芽折断、柱脚亮起和喷焰。对照给前敌足以全吸收本次木伤的护盾，核对木芽止住而炎柱未起。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_curved_twig_dig_lane",
+        "name": "弯枝 · 落芽开渠",
+        "spell": "basic.curved_twig",
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_curved_twig_water_lane",
+            "advance": 3,
+            "delay": 0.25,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "把木芽送过一整段无人弯路，沿落地时的斜向在前方开出浅渠，可把水送到侧前方的干路。途中碰敌、遇墙或遇屏障都失去接续，镜头先见芽尖触地，再见地面浅水沿斜向展开。",
+      "film": {
+        "scene": "curved-twig-blocked",
+        "aim": [3.35, 0],
+        "parts": 1,
+        "stage": "水渠铺开",
+        "events": { "弯枝落地": 1, "弯枝触敌": 0, "接续起手": 1 },
+        "camera": [4.1, -1.5],
+        "zoom": 12,
+        "terrain": [{ "at": [-2, -9], "size": [16, 18], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [-1, 3], "relation": "enemy" },
+          { "reuse": "witness", "at": [-1, -3], "relation": "enemy" }
+        ],
+        "setup": "把原版两名敌人挪到施术者背后，让前路留空。拍木芽落地以及右下方出现的斜向浅渠；对照在弯路中部的相对格位 [2, 1] 放铁墙，核对芽尖撞墙后下方地面仍干燥。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_curved_twig_canopy",
+        "name": "弯枝 · 三折木冠",
+        "spell": "basic.curved_twig",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 1.35,
+        "width": 0.65,
+        "order": "Inward",
+        "interval": 0.14,
+        "overlap": "Once",
+        "prelude": true,
+        "primary": [2],
+        "visualScale": 5,
+        "primaryVisualScale": 1.3,
+        "visualGrowth": 0.38
+      },
+      "description": "先向两翼各送一枝，再送中路主枝。木芽仍沿实弧检查墙面和敌人，每名敌人在同一阵中最多接下一次木芽。根影跟着已经走过的路线，离地的木面和长叶沿两侧抬起，于真实触点向后折下。",
+      "film": {
+        "scene": "curved-twig-blocked",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [2.65, 0],
+        "parts": 3,
+        "stage": "弯枝木伤",
+        "events": { "弯枝出手": 3, "弯枝散尽": 3, "法阵收势": 1 },
+        "terrain": [{ "at": [-5, -6], "size": [17, 15], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1.85, 0.77], "relation": "enemy", "health": 1 },
+          { "reuse": "witness", "at": [2.25, -0.51], "relation": "enemy", "health": 1 },
+          { "at": [2.15, 1.61], "relation": "enemy", "health": 1 }
+        ],
+        "setup": "同机位保留施术者、前方三条弯路、整片根影和离地木冠。先看两翼枝冠分别折下，再看更高的中路枝冠长起并收尽。原式对照沿同一瞄点只发一枚木芽。受阻对照在上翼前放铁墙，核对其枝冠从墙侧提前折回，另两支沿各自弯路推进。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_curved_twig_seek_lanes",
+        "name": "弯枝 · 寻隙错射",
+        "spell": "basic.curved_twig",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.35,
+        "order": "Forward",
+        "interval": 0.2,
+        "targetRadius": 0.46,
+        "selection": "Distinct",
+        "prelude": true
+      },
+      "description": "每个阵位在半格内各找一名敌人，依各自的脚点弯射。友军或附近无敌人的阵位会空着。锁到敌人的木芽也要沿实弧过墙，能被沿路另一个敌人先接下。",
+      "film": {
+        "scene": "curved-twig-blocked",
+        "aim": [2.55, 0],
+        "parts": 2,
+        "stage": "弯枝木伤",
+        "events": {
+          "法阵分位起手": 2,
+          "弯枝出手": 2,
+          "弯枝墙挡": 1,
+          "弯枝触敌": 1,
+          "弯枝木伤": 1,
+          "弯枝散尽": 2
+        },
+        "camera": [1.7, 0.15],
+        "zoom": 6,
+        "terrain": [
+          { "at": [-1, -3], "size": [8, 8], "ground": "dry" },
+          { "at": [2, 1], "ground": "wall" }
+        ],
+        "actors": [
+          { "reuse": "target", "id": "lower", "at": [2.7, -1.25], "relation": "enemy" },
+          { "reuse": "witness", "id": "upper", "at": [2.7, 1.25], "relation": "enemy" },
+          { "id": "middle", "at": [2.55, 0], "relation": "ally" }
+        ],
+        "setup": "两翼敌人都略偏离阵位中心，中路在正中站一名友军。正式预览只保留两翼。先看下路木芽弯入并打伤下翼，随后上路虽锁定敌人仍被铁墙截断。用分位起手和木伤的人物编号核对两名敌人各被选一次、只有下翼实际扣血。去墙后上翼也应能中弹；把下翼挪出搜索圈后只应预览上翼一位。"
+      }
+    }
+  ]
+}

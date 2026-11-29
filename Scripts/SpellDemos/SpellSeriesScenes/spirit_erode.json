@@ -1,0 +1,31 @@
+{
+  "batch_spirit_erode": {
+    "terrain": [{ "at": [-2, -4], "size": [9, 9], "ground": "dry" }],
+    "actors": [
+      { "reuse": "target", "at": [3.1, -0.625], "relation": "enemy", "wakan": 8 },
+      { "reuse": "witness", "at": [3.1, 0.625], "relation": "enemy", "wakan": 8 }
+    ],
+    "stageCount": 2,
+    "events": { "蚀灵实际扣灵": 2, "蚀灵收尽": 2 }
+  },
+  "series_spirit_erode_grand_crystals": {
+    "terrain": [{ "at": [-4, -5], "size": [14, 11], "ground": "dry" }],
+    "actors": [
+      { "reuse": "target", "at": [3, 0], "relation": "enemy", "wakan": 8 },
+      { "reuse": "witness", "at": [2.85, -1], "relation": "enemy", "wakan": 8 },
+      { "at": [2.85, 1], "relation": "enemy", "wakan": 8 },
+      { "at": [2.4, -2], "relation": "enemy", "wakan": 8 },
+      { "at": [2.4, 2], "relation": "enemy", "wakan": 8 }
+    ],
+    "stageCount": 5,
+    "events": {
+      "法阵分位起手": 5,
+      "蚀灵折向": 1,
+      "蚀灵实际扣灵": 5,
+      "蚀灵收尽": 5,
+      "接续起手": 1,
+      "炎柱喷发": 1,
+      "炎柱散尽": 1
+    }
+  }
+}

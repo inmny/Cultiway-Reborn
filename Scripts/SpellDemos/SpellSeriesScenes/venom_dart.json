@@ -1,0 +1,164 @@
+{
+  "batch_venom_dart": {
+    "actors": [
+      {
+        "reuse": "target",
+        "at": [
+          4.4,
+          0.68
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          4.4,
+          -0.68
+        ],
+        "relation": "enemy"
+      },
+      {
+        "reuse": "witness",
+        "at": [
+          -3,
+          -4
+        ],
+        "relation": "enemy"
+      }
+    ],
+    "stageCount": 2,
+    "events": {
+      "毒矢出手": 2,
+      "毒矢中毒": 2
+    }
+  },
+  "series_venom_dart_cut_reinforcement": {
+    "actors": [
+      {
+        "reuse": "target",
+        "at": [
+          4.4,
+          0
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          7.3,
+          0
+        ],
+        "relation": "enemy"
+      },
+      {
+        "reuse": "witness",
+        "at": [
+          -3,
+          -4
+        ],
+        "relation": "enemy"
+      }
+    ],
+    "events": {
+      "炎柱受伤": 1
+    }
+  },
+  "series_venom_dart_cross_ice": {
+    "stage": "水渠封冻",
+    "events": {
+      "毒矢伤害": 1,
+      "水渠封冻": 1
+    },
+    "terrain": [
+      {
+        "at": [
+          3,
+          -3
+        ],
+        "size": [
+          8,
+          7
+        ],
+        "ground": "dry"
+      }
+    ],
+    "spellWater": [
+      {
+        "at": [
+          5,
+          -1
+        ],
+        "size": [
+          4,
+          3
+        ]
+      }
+    ]
+  },
+  "series_venom_dart_nine_feather_crossing": {
+    "actors": [
+      {
+        "reuse": "target",
+        "at": [
+          6.0,
+          0
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          5.79,
+          -1.65
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          5.79,
+          1.65
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          5.15,
+          -3.3
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          5.15,
+          3.3
+        ],
+        "relation": "enemy"
+      },
+      {
+        "at": [
+          8.15,
+          0
+        ],
+        "relation": "enemy"
+      },
+      {
+        "reuse": "witness",
+        "at": [
+          -3,
+          -4
+        ],
+        "relation": "enemy"
+      }
+    ],
+    "terrain": [
+      {
+        "at": [
+          -2,
+          -5
+        ],
+        "size": [
+          13,
+          11
+        ],
+        "ground": "dry"
+      }
+    ]
+  }
+}

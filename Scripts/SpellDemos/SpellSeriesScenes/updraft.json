@@ -1,0 +1,26 @@
+{
+  "batch_updraft": {
+    "actors": [
+      { "reuse": "target", "at": [2.85, -0.925], "relation": "enemy" },
+      { "reuse": "witness", "at": [2.85, 0.925], "relation": "enemy" }
+    ],
+    "stageCount": 2,
+    "events": {
+      "升风离地": 2,
+      "升风落地": 2,
+      "升风散尽": 2
+    }
+  },
+  "series_updraft_crowned_gale": {
+    "terrain": [
+      { "at": [-1, -4], "size": [7, 9], "ground": "dry" }
+    ],
+    "actors": [
+      { "at": [2, -2.8], "relation": "enemy" },
+      { "at": [2, -1.4], "relation": "enemy" },
+      { "reuse": "target", "at": [2, 0], "relation": "enemy" },
+      { "reuse": "witness", "at": [2, 1.4], "relation": "enemy" },
+      { "at": [2, 2.8], "relation": "enemy" }
+    ]
+  }
+}

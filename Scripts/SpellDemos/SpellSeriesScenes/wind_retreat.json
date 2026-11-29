@@ -1,0 +1,16 @@
+{
+  "series_wind_retreat_return_fire": {
+    "actors": [
+      { "reuse": "witness", "at": [5.5, 3] },
+      { "id": "pursuer", "species": "bandit", "at": [0.7, 0], "relation": "enemy" }
+    ],
+    "actions": [
+      { "actor": "pursuer", "at": [0.7, 0], "after": "炎柱起焰" }
+    ],
+    "events": {
+      "风退落脚": 1,
+      "接续采用结果": 1,
+      "炎柱受伤": 1
+    }
+  }
+}

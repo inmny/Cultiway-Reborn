@@ -1,0 +1,178 @@
+{
+  "spell": "basic.clear_corruption",
+  "name": "洗蚀",
+  "summary": "清光洗去低土上露出的腐化表层，可以横扫三处、沿草边递洗、还草引渠，也能让弧阵从两端翻起巨相，最后由草边主位接出浅渠。",
+  "support": [
+    {
+      "id": "series_clear_corruption_water",
+      "name": "洗蚀接续 · 浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_clear_corruption",
+      "description": "从一侧向另一侧横洗三处腐化，适合清理并排的散点，三片光独立出手，被道路盖住的一格不会阻止其余两格还草。",
+      "film": {
+        "scene": "clear-corruption",
+        "aim": [2.15, 0.55],
+        "parts": 3,
+        "stage": "洗蚀还草",
+        "stageCount": 3,
+        "terrain": [
+          { "at": [3.15, 0.55], "ground": "dry" }
+        ],
+        "setup": "在横坐标六十八、纵坐标七十七至七十九的三格铺露出的腐化低土，拍三片清光从一侧扫向另一侧。失败对照在受理后、中央光片触地前把中央格铺成原版道路，核对中间空收且道路和两翼的还草结果都保留。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_clear_corruption_grass_edge",
+        "name": "洗蚀 · 递绿",
+        "spell": "basic.clear_corruption",
+        "layout": "Line",
+        "count": 3,
+        "spacing": 1.0,
+        "order": "Forward",
+        "interval": 0.56,
+        "primary": [2, 3],
+        "prelude": true
+      },
+      "description": "从近到远洗开一条单格走廊，后两拍只有在迎光一侧已有低地草皮时才出手，让每片光沿前一处露出的草边继续向前。",
+      "film": {
+        "scene": "clear-corruption",
+        "aim": [2.15, 0.55],
+        "parts": 3,
+        "stage": "洗蚀还草",
+        "stageCount": 3,
+        "terrain": [
+          { "at": [0.15, 0.55], "ground": "dry" },
+          { "at": [1.15, 0.55], "size": [3, 1], "ground": "corruption" }
+        ],
+        "setup": "在横坐标六十七至六十九、纵坐标七十八铺连续腐化低土。固定近景拍近格草纹先露出，再拍后两格依次还草。失败对照在首片送出后、触地前把第一格铺成道路，后两格因迎光一侧缺少草边而空收。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_clear_corruption_wet_lane",
+        "name": "洗蚀 · 洗地引渠",
+        "spell": "basic.clear_corruption",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_clear_corruption_water",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.30
+          }
+        ]
+      },
+      "description": "洗净低土后才从还草的一格向相连的空地铺浅渠，适合让水通过刚清出的落点，墙体、建筑和改地许可会截住渠面。",
+      "film": {
+        "scene": "clear-corruption",
+        "aim": [3.15, 0.55],
+        "parts": 1,
+        "stage": "洗蚀还草",
+        "events": { "水渠铺开": 1 },
+        "wide": true,
+        "until": 2.1,
+        "terrain": [
+          { "at": [-3.85, -1.45], "size": [7, 5], "ground": "dry" },
+          { "at": [4.15, -1.45], "size": [6, 5], "ground": "dry" },
+          { "at": [3.15, -1.45], "size": [1, 2], "ground": "dry" },
+          { "at": [3.15, 1.55], "size": [1, 2], "ground": "dry" }
+        ],
+        "setup": "沿用原场景落点，在周围铺少建筑的连通低地，同时开放洗蚀和引渠的改地许可。固定远景看紫褐暗根先褪去、浅渠再由已还草的格子铺开。失败对照用途中铺路场景，核对空收后全程无水渠事件。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_clear_corruption_unfurl",
+        "name": "洗蚀 · 五光翻野",
+        "spell": "basic.clear_corruption",
+        "layout": "Arc",
+        "count": 5,
+        "spacing": 1.08,
+        "width": 0.35,
+        "order": "Inward",
+        "interval": 0.28,
+        "primary": [3],
+        "prelude": true,
+        "visualScale": 8,
+        "primaryVisualScale": 1.6,
+        "visualGrowth": 0.55,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_clear_corruption_water",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 1,
+            "delay": 1.30
+          }
+        ]
+      },
+      "description": "五片清光沿弧线由两翼向中央分三拍落下。每格确认还草后，浅绿折光才从真正的触点升起并向两侧翻展。中央主位从草边接入，成功后沿实际来向铺浅渠。",
+      "film": {
+        "scene": "clear-corruption",
+        "aim": [2.24, 0.55],
+        "parts": 5,
+        "stage": "洗蚀还草",
+        "stageCount": 5,
+        "events": { "洗蚀巨相翻卷": 5, "洗蚀收尽": 5, "水渠铺开": 1 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "until": 4.4,
+        "terrain": [
+          { "at": [-3.85, -2.45], "size": [16, 7], "ground": "dry" },
+          { "at": [3.15, -1.45], "size": [1, 2], "ground": "corruption" },
+          { "at": [2.15, 0.55], "size": [1, 3], "ground": "corruption" }
+        ],
+        "setup": "在低土上铺出五处腐化，主位东向触地，西邻保留一格草皮。从固定远景对照原式的一片清光，记录施术者手边贴地铺出的折光、五光从两翼向内落地、还草后折面向外展宽并升高，以及五片光卷回真实触点。全部光片收尽后再拍浅渠沿草边铺开。失败对照在首拍前把主位西邻铺成道路，核对主位空收、四翼照常还草且全程没有水渠。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_clear_corruption_broken_grid",
+        "name": "洗蚀 · 择隙",
+        "spell": "basic.clear_corruption",
+        "layout": "Grid",
+        "count": 6,
+        "spacing": 1.3,
+        "acrossSpacing": 1.2,
+        "order": "Forward",
+        "interval": 0.27,
+        "primary": [6],
+        "prelude": true
+      },
+      "description": "在被浅水和裸山隔开的碎地上排六位。两格异质地表在受理时落空，三格露出的腐化土各自出光；最后一个主位虽然也是腐化土，却因迎光一侧是浅水而空收。",
+      "film": {
+        "scene": "clear-corruption",
+        "aim": [2.15, 0.55],
+        "parts": 4,
+        "stage": "洗蚀还草",
+        "stageCount": 3,
+        "events": {
+          "洗蚀聚光": 4,
+          "洗蚀送片": 3,
+          "洗蚀触地": 3,
+          "洗蚀还草": 3,
+          "洗蚀空收": 1,
+          "洗蚀收尽": 4
+        },
+        "terrain": [
+          { "at": [2.15, -0.45], "ground": "corruption" },
+          { "at": [1.15, 0.55], "ground": "corruption" },
+          { "at": [1.15, 1.55], "ground": "shallow" },
+          { "at": [3.15, -0.45], "ground": "mountain" },
+          { "at": [3.15, 0.55], "ground": "corruption" },
+          { "at": [2.15, 1.55], "ground": "corruption" }
+        ],
+        "setup": "固定近景同时收入六个候选格。浅水和裸山应在预览时跳过，中间三格逐拍触地并还草，最后一格的迎光侧紧贴浅水，只短暂聚光便空收，仍保留原有的紫褐腐化表层。另将浅水格布成低地草皮重拍作对照，该格仍不入阵，但末位现在可以送片、触地并还草。"
+      }
+    }
+  ]
+}

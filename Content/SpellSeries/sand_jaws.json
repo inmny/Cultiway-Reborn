@@ -1,0 +1,235 @@
+{
+  "spell": "basic.sand_jaws",
+  "name": "砂铰",
+  "summary": "保留两扇砂板贴地夹脚的动作，可沿路布两处槽口、合槽后留火，从实际伤点引雷，亦可立三处折岭夹住扇面。",
+  "support": [
+    {
+      "id": "series_sand_jaws_part_thunder",
+      "name": "砂铰接续 · 定点落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_sand_jaws",
+      "description": "沿前进方向先近后远各夹一次，适合分打路口前后两名贴地敌人。砂板从各自槽口两侧划入，靠墙的一扇可以被单独截停。",
+      "film": {
+        "scene": "sand-jaws",
+        "aim": [2.8, 0.0],
+        "parts": 2,
+        "stage": "砂铰到槽",
+        "setup": "用开阔干地，把两名贴地敌人放在施术者前方约 2.0 格和 3.6 格，各偏向同侧约 0.6 格，至少看清前后两处槽口和两次完整收砂。对照把远端槽口整格换成浅水，确认只起近端一处，远处一点也不打。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_sand_jaws_closed_embers",
+        "name": "砂铰 · 合槽封火",
+        "spell": "basic.sand_jaws",
+        "followup": "Burn"
+      },
+      "description": "在可燃干地预先封路，两扇砂板都到槽才在槽心留下短时余火；第一拍可以空夹，随后走进槽心的人仍会踩进火里。",
+      "film": {
+        "scene": "sand-jaws-empty",
+        "parts": 1,
+        "stage": "砂铰合槽",
+        "setup": "把槽心与邻格铺成可燃草地，先让敌人站在两扇板的扫掠区外，等两扇到槽后、余火熄灭前再让其从前方走进槽心。镜头保持到余火熄灭。对照用 sand-jaws-blocked 的铁墙挡住一扇，保留可燃槽心，确认另一扇仍可到槽而没有合槽事件或余火。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_sand_jaws_wound_thunder",
+        "name": "砂铰 · 履伤引雷",
+        "spell": "basic.sand_jaws",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_sand_jaws_part_thunder",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.12
+          }
+        ]
+      },
+      "description": "用砂板捕捉站在槽侧的贴地敌人，有实际扣血才从触脚位置引一次定点雷；先看偏在一侧的砂花，再看同处雷击。",
+      "film": {
+        "scene": "sand-jaws",
+        "parts": 1,
+        "stage": "砂铰土伤",
+        "setup": "沿用原版命中站位，让敌人有足够生命看完砂伤到雷击，保留其脚点和雷柱全高，等接续雷云落地后再结束。对照换成完全吸收砂伤的护盾目标，确认有触脚和吸收记录，但没有实际土伤与雷击。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_sand_jaws_grand_folded_pass",
+        "name": "砂铰 · 三门折岭",
+        "spell": "basic.sand_jaws",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 2.2,
+        "width": 0.8,
+        "order": "Outward",
+        "interval": 0.39,
+        "scale": 2.0,
+        "visualScale": 5.3,
+        "visualGrowth": 0.21,
+        "primary": [
+          2
+        ],
+        "primaryVisualScale": 1.16,
+        "overlap": "Once",
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_sand_jaws_part_thunder",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.64
+          }
+        ]
+      },
+      "description": "中央先立双岭，两翼随后从斜向夹拢，三处较长的贴地砂板封住扇面。整阵只抓同一敌人的第一次有效触脚，并从首个实际伤点引下一道雷。",
+      "film": {
+        "scene": "sand-jaws",
+        "aim": [
+          2.35,
+          0
+        ],
+        "parts": 3,
+        "stage": "砂铰合槽",
+        "stageCount": 3,
+        "events": {
+          "砂铰触脚": 3,
+          "砂铰合槽": 3,
+          "接续采用结果": 1
+        },
+        "wide": true,
+        "baseline": true,
+        "grand": true,
+        "normalSizeBaseline": true,
+        "until": 3.7,
+        "terrain": [
+          {
+            "at": [
+              -2,
+              -6
+            ],
+            "size": [
+              12,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.15,
+              0.54
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              2.0,
+              2.58
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "other",
+            "at": [
+              2.0,
+              -2.58
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "施术者向右，中央槽口在前方 3.15 格，两翼槽口在前方 2.35 格、左右各偏 2.2 格。三名贴地敌人分站三处砂沿，固定远景从阵纹出现拍到中央双岭翻立、两翼夹进、槽口合拢、砂脊折回地面、留在双板背后的粗砂断层逐片回暗，再拍伤处落雷。与同阵同机位的原大小对照。对照失败时移走靶子并挡住一翼砂板，核对对应槽口无合槽，空夹无接续。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_sand_jaws_dry_slot_first_foot",
+        "name": "砂铰 · 择地先夹",
+        "spell": "basic.sand_jaws",
+        "count": 3,
+        "layout": "Line",
+        "spacing": 1.2,
+        "order": "Forward",
+        "interval": 0.31,
+        "prelude": true
+      },
+      "description": "布下三个候选槽口，浅水槽口被略过。近处砂板从友军脚边掠过，中间一组只夹到最先碰上的贴地敌人，另一侧晚到的敌人避过土伤。",
+      "film": {
+        "scene": "sand-jaws",
+        "aim": [
+          2.4,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "砂铰土伤",
+        "stageCount": 1,
+        "events": {
+          "法阵分位起手": 2,
+          "砂铰合槽": 2,
+          "砂铰触脚": 1,
+          "砂铰土伤": 1,
+          "砂铰空放": 1
+        },
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -3
+            ],
+            "size": [
+              8,
+              8
+            ],
+            "ground": "dry"
+          },
+          {
+            "at": [
+              3.6,
+              0.0
+            ],
+            "ground": "shallow"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              2.4,
+              0.91
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              1.2,
+              0.65
+            ],
+            "relation": "ally"
+          },
+          {
+            "reuse": "other",
+            "at": [
+              2.4,
+              -0.51
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "施术者向右，三个候选槽口距脚点分别是 1.2、2.4、3.6 格。近端只有友军在砂沿的扫区，应合槽却空放；中槽两侧都放贴地敌人，北侧距离更远但先碰到先出手的北板，唯一土伤应在北侧；远端整格是浅水，连起砂都不能出现。把录像中的土伤位置与两个敌人的脚点对照，确认选中的是实际早触的一侧。"
+      }
+    }
+  ]
+}

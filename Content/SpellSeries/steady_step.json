@@ -1,0 +1,121 @@
+{
+  "spell": "basic.steady_step",
+  "name": "扶稳",
+  "summary": "贴地风翎合脚止滑，可同时扶住两名友人，可沿三处阵位逐拍压下巨翎，也可在实际止滑的位置接出挡追的炎柱或熄火的浅渠。",
+  "branches": [
+    {
+      "use": "batch_steady_step",
+      "description": "两片风翎各自合向一名并排滑退的友人，适合一次稳住两翼，拍到两个真实脚点各亮一次；一翼的推力先结束时，另一翼仍可止滑。",
+      "film": {
+        "scene": "steady-step",
+        "aim": [1.35, 0],
+        "parts": 2,
+        "stage": "扶稳止滑",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [1.35, -0.8], "relation": "ally" },
+          { "reuse": "witness", "at": [1.35, 0.8], "relation": "ally" }
+        ],
+        "setup": "沿用原版贴地推力，令两人在配方预览前同向向东滑退，并保证两人的推力都能持续到风翎触脚。拍双翼两次止滑与收势。失败对照令南翼的推力只持续约 0.085 世界秒，在预览确认后、触脚前自然结束；预期南翼无止滑且只扣北翼的灵力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_steady_step_reverse_pillar",
+        "name": "扶稳 · 回焰挡追",
+        "spell": "basic.steady_step",
+        "targetRadius": 0.6,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "growth_part_pillar",
+            "origin": "Reverse",
+            "advance": 3,
+            "delay": 0.1,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "确实扶停一名友人后，从他的触脚点逆着滑向三格起焰，适合从追兵面前救人并还击；镜头同时保住友人稳步和后方柱脚，后招仍须有获准的干地。",
+      "film": {
+        "scene": "steady-step",
+        "aim": [1.35, 0],
+        "parts": 1,
+        "stage": "炎柱起焰",
+        "wide": true,
+        "actors": [
+          { "reuse": "target", "at": [1.35, 0], "relation": "ally" },
+          { "reuse": "witness", "at": [1.35, -1.38], "relation": "ally" },
+          { "at": [-0.9, 0], "relation": "enemy" }
+        ],
+        "setup": "在预览前给目标向东的原版贴地推力，保留足够时间让风翎合脚，另一名友人保持站立。让追兵在预计止滑点西面三格的开阔地，远景拍止滑亮边及随后逆向的炎柱起焰。失败对照将柱脚换成挡墙，检查扶稳仍成功，炎柱没有起手，也没有产生后招费用。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_steady_step_quench_lane",
+        "name": "扶稳 · 续水清路",
+        "spell": "basic.steady_step",
+        "targetRadius": 0.6,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "district_street_water",
+            "advance": 4,
+            "delay": 0.12,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "扶停滑退的友人，再沿他原先要滑往的方向铺浅渠，可浇熄前路的模组余火；贴脚风先合，浅水随后沿街展开，推力先结束时不会出水。",
+      "film": {
+        "scene": "steady-step",
+        "aim": [1.35, 0],
+        "parts": 1,
+        "stage": "水熄余火",
+        "wide": true,
+        "actors": [
+          { "reuse": "target", "at": [1.35, 0], "relation": "ally" },
+          { "reuse": "witness", "at": [1.35, -1.38], "relation": "ally" }
+        ],
+        "setup": "让目标在开阔干地向东贴地滑退，沿预计止滑点以东约四至九格留出通行地，在街上预放一处模组余火。从固定远景看触脚和水渠铺过火格。失败对照令横滑在触脚前结束，检查余火保持原状、没有接续起手和灵力扣除。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_steady_step_crosswind_crown",
+        "name": "扶稳 · 双翎压浪",
+        "spell": "basic.steady_step",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 2.25,
+        "order": "Inward",
+        "interval": 0.18,
+        "phase": "Effect",
+        "selection": "Distinct",
+        "targetRadius": 0.9,
+        "visualScale": 22,
+        "visualGrowth": 0.10
+      },
+      "description": "三处独立风眼先扶住左右两翼，再收住中位。每处高翎从真实滑向前方逐段长出，宽风脊压向正在移动的脚点，成功才从脚下亮边裂散。仍需三名在原术距离内贴地滑动的友人。",
+      "film": {
+        "scene": "steady-step",
+        "aim": [2.15, 0],
+        "parts": 3,
+        "stage": "扶稳止滑",
+        "stageCount": 3,
+        "events": { "扶稳触脚": 3, "扶稳止滑": 3, "扶稳收尽": 3 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "actors": [
+          { "reuse": "target", "at": [2.15, -2.25], "relation": "ally" },
+          { "reuse": "witness", "at": [2.15, 2.25], "relation": "ally" },
+          { "at": [2.15, 0], "id": "middle", "relation": "ally" }
+        ],
+        "setup": "在配方预览前让三名友人从各自阵位缓慢向东贴地滑行，横滑持续至中位触脚。固定远景对照同一配方原大小，拍两翼翎骨先抬高再贴地合拢，中位晚一拍止滑，三个脚点各亮一次后裂翎回暗。失败对照只缩短中位的横滑，核对两翼正常止滑而中位无亮边、无扣费。"
+      }
+    }
+  ]
+}

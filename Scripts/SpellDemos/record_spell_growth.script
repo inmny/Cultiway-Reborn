@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string requestedTake = "__TAKE__";
+const string spell = "__SPELL__";
+const float zoom = 36f, giantScale = 8f;
+bool frost = spell == "frost-ground";
+string title = frost ? "霜地" : "蚀雾";
+string oldEntry = frost ? "basic.frost_ground" : "basic.venom_mist";
+string newEntry = frost ? "batch_frost_ground_giant" : "growth_mist_giant";
+float realRadius = frost ? 2.5f : 3f;
+var start = new Vector2(65.5f, 77.5f);
+var aim = new Vector2(70.5f, 77.5f);
+var cameraCentre = new Vector2(70.5f, 84.5f);
+var canvases = new Dictionary<Canvas, bool>();
+var active = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
+    BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+bool oldHidden = Config.ui_main_hidden;
+bool oldBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
+bool oldTasks = PlayerConfig.optionBoolEnabled("icons_tasks");
+bool oldMood = PlayerConfig.optionBoolEnabled("icons_happiness");
+bool oldSonic = DebugConfig.isOn(DebugOption.SonicSpeed);
+var oldSpeed = Config.time_scale_asset;
+var anger = AssetManager.status.get("angry");
+bool oldAnger = anger.need_visual_render;
+PixelWorldCast cast = null;
+string export = null;
+
+void Check(bool valid, string reason)
+{
+    if (!valid) throw new InvalidOperationException(reason);
+}
+
+WorldTile Tile(Vector2 point) =>
+    World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+void SetCamera()
+{
+    Camera camera = World.world.camera;
+    camera.transform.position = new Vector3(cameraCentre.x, cameraCentre.y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+
+async System.Threading.Tasks.Task PlayUntil(Func<bool> ready, float limit = 45f)
+{
+    float deadline = Time.realtimeSinceStartup + limit;
+    Config.paused = false;
+    while (!ready() && Time.realtimeSinceStartup < deadline)
+    {
+        SetCamera();
+        await Game.NextFrame();
+    }
+    Config.paused = true;
+    Check(ready(), "固定镜头下的世界时间或施法进度超时");
+}
+
+Check(World.world != null && !PixelFxExport.Recording, "需进入独立游戏世界并结束前一段录像");
+string output = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+Check(!string.IsNullOrWhiteSpace(output), "请通过独立游戏环境的 dev.py run 执行");
+try
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    Check(!SmoothLoader.isLoading(), "固定场景未加载完成");
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    Config.paused = true;
+    World.world.console.Hide();
+    Config.setWorldSpeed("x1");
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    PlayerConfig.setOptionBool("icons_tasks", false);
+    PlayerConfig.setOptionBool("icons_happiness", false);
+    anger.need_visual_render = false;
+
+    var stats = new BaseStats();
+    stats.addTag("frozen_ai");
+    const string holdId = "Cultiway.PatternTest.GrowthFilmHold";
+    var hold = Cultiway.ModClass.L.StatusEffectLibrary.get(holdId) ??
+        Cultiway.Core.Libraries.StatusEffectAsset.StartBuild(holdId).SetStats(stats).SetDuration(10000).Build();
+    void Place(Actor actor, Vector2 point)
+    {
+        CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+        actor.setStatsDirty();
+        actor.updateStats();
+        actor.cancelAllBeh();
+        actor.clearAttackTarget();
+        actor.attack_timer = 999f;
+        actor.stopMovement();
+        actor.stopForce();
+        actor.batch.c_action_landed.Remove(actor);
+        actor.current_position = point;
+        actor.setCurrentTile(Tile(point));
+        actor.updatePos();
+    }
+
+    Actor Spawn(Vector2 point, Actor enemy = null)
+    {
+        Actor actor = World.world.units.createNewUnit("human", Tile(point), pAdultAge: true, pSpawnWithItems: false);
+        actor.addTrait("super_health");
+        Place(actor, point);
+        if (enemy != null)
+        {
+            enemy.addAggro(actor);
+            actor.addAggro(enemy);
+        }
+        return actor;
+    }
+
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, new Vector2(18.5f, 18.5f));
+    for (int row = 72; row <= 83; row++)
+    for (int column = 60; column <= 89; column++)
+    {
+        WorldTile tile = Tile(new Vector2(column, row));
+        if (tile.building != null) tile.building.removeBuildingFinal();
+        if (tile.Type.liquid || tile.Type.block)
+            tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+        if (row == 77 && column >= 65) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
+        tile.removeBurn();
+    }
+
+    Actor source = Spawn(start);
+    var owner = source.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.MarkCultiwayStatsDirty();
+    owner.SetPowerLevel(4f);
+    source.setStatsDirty();
+    source.updateStats();
+    owner.GetCultisys<Xian>().wakan = 1000f;
+    Actor inside = Spawn(aim + (frost ? 1.8f : 2.7f) * Vector2.right, source);
+    Actor outside = Spawn(aim + 3.5f * Vector2.right, source);
+    Actor far = Spawn(aim + 12f * Vector2.right, source);
+    double indexedAt = World.world.getCurWorldTime() + .18d;
+    await PlayUntil(() => World.world.getCurWorldTime() >= indexedAt);
+
+    var bar = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, bar);
+    bool giant = requestedTake == "giant" || requestedTake == "auto" &&
+        bar.Any(entry => entry.ProviderId == "content.spell_patterns" && entry.EntryId == newEntry);
+    string take = giant ? "giant" : "old";
+    string provider = giant ? "content.spell_patterns" : "content.basic_spells";
+    string entryId = giant ? newEntry : oldEntry;
+    string definition = giant ? "affix." + newEntry : oldEntry;
+    var handle = bar.SingleOrDefault(entry => entry.ProviderId == provider && entry.EntryId == entryId);
+    Check(handle.ProviderId != null, $"技能栏找不到 {provider} / {entryId}");
+    var target = new ActiveAbilityTarget(null, aim);
+    Check(ActiveAbilityService.CanUse(owner, handle, target), $"技能栏中的 {entryId} 无法施放");
+    float listedRadius = ActiveAbilityService.ResolveEffectRadius(owner, handle);
+
+    Config.ui_main_hidden = true;
+    foreach (Canvas canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        canvases[canvas] = canvas.enabled;
+        canvas.enabled = false;
+    }
+    for (int frame = 0; frame < 4; frame++)
+    {
+        SetCamera();
+        await Game.NextFrame();
+    }
+
+    var settings = new
+    {
+        take, provider, entryId, fixture, speed = "x1",
+        source = new[] { start.x, start.y }, aim = new[] { aim.x, aim.y },
+        camera = new[] { cameraCentre.x, cameraCentre.y, World.world.camera.transform.position.z }, zoom,
+        realRadius, listedRadius, targetVisualScale = giant ? giantScale : 1f,
+        witnesses = new[] { inside.id, outside.id, far.id }
+    };
+    export = PixelFxExport.Begin(title + (giant ? " · 巨相" : " · 旧版"), 55f, 30,
+        Path.Combine(output, spell + "-growth", take), settings);
+    double takeStart = World.world.getCurWorldTime();
+    await PlayUntil(() => World.world.getCurWorldTime() >= takeStart + .45d);
+    int insideBefore = inside.getHealth(), outsideBefore = outside.getHealth(), farBefore = far.getHealth();
+    double castAt = World.world.getCurWorldTime();
+    Check(ActiveAbilityService.TryUse(owner, handle, target, ActiveAbilityUseOrigin.Script), $"施法未受理 {entryId}");
+    cast = active.Single(item => item.Definition == definition);
+    await PlayUntil(() => !active.Contains(cast));
+    double finishedAt = World.world.getCurWorldTime();
+    await PlayUntil(() => World.world.getCurWorldTime() >= finishedAt + .55d);
+    PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+    Check(!PixelFxExport.Recording && File.Exists(Path.Combine(export, "record.json")) &&
+        File.Exists(Path.Combine(export, "battle.mp4")), "游戏内导出未完成 " + PixelFxExport.LastError);
+
+    var events = (JArray)JObject.Parse(File.ReadAllText(Path.Combine(export, "record.json")))["events"];
+    JToken[] Marks(string marker) => events.Where(item => (string)item["Marker"] == marker).ToArray();
+    var prepared = Marks(frost ? "霜地铺霜" : "蚀雾聚拢");
+    var released = Marks(frost ? "霜地生效" : "蚀雾外扩");
+    var completed = Marks(frost ? "霜地结束" : "蚀雾散尽");
+    var recovering = frost ? completed : Marks("蚀雾散开");
+    bool AtAim(JToken item) => Math.Abs((float)item["Point"][0] - aim.x) < .03f &&
+        Math.Abs((float)item["Point"][1] - aim.y) < .03f;
+    var expansion = Marks(title + "巨相展开");
+    var growthSpan = expansion.Select(item => (float)item["Strength"]).ToArray();
+    var growthHeight = expansion.Select(item => (float)item["Point"][2]).ToArray();
+    bool stages = new[] { prepared, released, recovering, completed }.All(items => items.Length == 1 && AtAim(items[0])) &&
+        (int)prepared[0]["Frame"] < (int)released[0]["Frame"] && (int)released[0]["Frame"] < (int)recovering[0]["Frame"] &&
+        (int)recovering[0]["Frame"] <= (int)completed[0]["Frame"];
+    var affected = Marks(frost ? "霜地减速" : "蚀雾触敌").Select(item => (long)item["Target"]).ToArray();
+    bool sameRadius = Math.Abs(listedRadius - realRadius) < .03f && prepared.Length == 1 &&
+        Math.Abs((float)prepared[0]["Strength"] - realRadius) < .03f &&
+        affected.SequenceEqual(new[] { inside.id }) && (frost ? inside.getHealth() == insideBefore : inside.getHealth() < insideBefore) &&
+        outside.getHealth() == outsideBefore && far.getHealth() == farBefore;
+    bool visualGrowth = !giant || expansion.Length >= 3 && expansion.All(AtAim) &&
+        Math.Abs(growthSpan.Last() / realRadius - giantScale) < .20f &&
+        growthSpan.Zip(growthSpan.Skip(1), (first, later) => later > first).All(value => value) &&
+        growthHeight.Last() > growthHeight[0];
+    bool returned = cast.Finished && ActiveAbilityService.ResolveControlState(owner, handle).CanUse;
+    var report = new
+    {
+        passed = stages && sameRadius && visualGrowth && returned, export, settings, stages, sameRadius,
+        visualGrowth, returned, duration = finishedAt - castAt, growthSpan, growthHeight, affected,
+        healthLost = new[] { insideBefore - inside.getHealth(), outsideBefore - outside.getHealth(), farBefore - far.getHealth() }
+    };
+    File.WriteAllText(Path.Combine(export, "check.json"), JsonConvert.SerializeObject(report, Formatting.Indented));
+    return report;
+}
+catch (Exception error)
+{
+    return new { passed = false, export, error = error.ToString() };
+}
+finally
+{
+    Config.paused = true;
+    cast?.Cancel();
+    if (export != null && PixelFxExport.Recording)
+    {
+        PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 2400);
+    }
+    foreach (var pair in canvases)
+        if (pair.Key != null) pair.Key.enabled = pair.Value;
+    Config.ui_main_hidden = oldHidden;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
+    DebugConfig.setOption(DebugOption.SonicSpeed, oldSonic);
+    if (oldSpeed != null) Config.setWorldSpeed(oldSpeed, false);
+    PlayerConfig.setOptionBool("icons_tasks", oldTasks);
+    PlayerConfig.setOptionBool("icons_happiness", oldMood);
+    anger.need_visual_render = oldAnger;
+}

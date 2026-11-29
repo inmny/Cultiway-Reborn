@@ -1,0 +1,13 @@
+{
+  "series_sweep_ray_close_fan": {
+    "actors": [
+      { "reuse": "target", "at": [2.1, -1.5], "relation": "enemy" },
+      { "at": [2.1, 1.5], "relation": "enemy" },
+      { "reuse": "witness", "at": [4.15, 0.0], "relation": "enemy" }
+    ],
+    "stageCount": 2,
+    "events": {
+      "转辉受伤": 2
+    }
+  }
+}

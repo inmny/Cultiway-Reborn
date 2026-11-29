@@ -1,0 +1,121 @@
+{
+  "spell": "basic.water_lash",
+  "name": "水鞭",
+  "summary": "保留近身收带、鞭梢点敌和遇墙收鞭，可对同一人压两拍、向两侧分别出手、在扣血处接起炎柱，或让三道水鞭从两翼向中央翻成高浪。",
+  "branches": [
+    {
+      "use": "batch_water_lash",
+      "description": "对近距落单目标连甩两次，后手的伤害较重；可从鞭梢两次起落读出追击节奏，敌人退远后第二鞭无法补中。",
+      "film": {
+        "scene": "water-lash",
+        "aim": [2.45, 0.0],
+        "parts": 2,
+        "stage": "水鞭触身",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [2.45, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.1, -1.1] }
+        ],
+        "setup": "用开阔草地，在施术者右边约二格半只放一名脚底着地、能扛住两鞭的敌人，旁观者放到两阵位的搜敌范围外。镜头保留两次鞭梢触身与各自收势。对照在首鞭命中后、次鞭开始前将敌人移出近程，核对第二阵位失效、首鞭伤害保留。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_lash_fork",
+        "name": "水鞭 · 分向两人",
+        "spell": "basic.water_lash",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.5,
+        "targetRadius": 0.45,
+        "selection": "Distinct",
+        "order": "Together"
+      },
+      "description": "两根水带同拍向不同敌人甩出，适合应对同时从前方两侧逼近的敌人；每条水带各认一个目标，一侧空缺就只出另一侧。",
+      "film": {
+        "scene": "water-lash",
+        "aim": [2.3, 0.0],
+        "parts": 2,
+        "stage": "水鞭触身",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [2.3, -0.75], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.3, 0.75], "relation": "enemy" }
+        ],
+        "setup": "改用地面点瞄准两人中点，目标分别放在相对施术者脚点的 (2.3, -0.75) 和 (2.3, 0.75)，都使用同体型的着地敌人。镜头同时容纳两条鞭带，按目标编号核对各触身一次。对照移走上侧敌人，核对下侧照常挥鞭，上侧无起手。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_lash_raise_pillar",
+        "name": "水鞭 · 伤处起炎",
+        "spell": "basic.water_lash",
+        "targetRadius": 0.4,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "growth_part_pillar",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.26
+          }
+        ]
+      },
+      "description": "鞭梢实际扣血后才在伤点接起一根炎柱，把近身点打变成一次区域追击；看水珠散开后同处亮起柱脚，隔墙和全额护盾都能阻止接续。",
+      "film": {
+        "scene": "water-lash",
+        "aim": [2.45, 0.0],
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "stageCount": 1,
+        "actors": [
+          { "reuse": "target", "at": [2.45, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.65, 0.8], "relation": "enemy" }
+        ],
+        "setup": "在干草地上让一名着地敌人吃鞭，在靠近伤点、搜敌半径以外再摆一名敌人，保留接触水花、伤点地面和炎柱全高。核对只有一次接续，后排仍可被柱体覆盖。以原版 water-lash-blocked 场地作对照，核对受阻只收鞭，没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_lash_rolling_crests",
+        "name": "水鞭 · 叠浪卷鞭",
+        "spell": "basic.water_lash",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.3,
+        "targetRadius": 0.45,
+        "selection": "Distinct",
+        "order": "Inward",
+        "phase": "Release",
+        "interval": 0.30,
+        "prelude": true,
+        "primary": [2],
+        "visualScale": 3.6,
+        "primaryVisualScale": 1.11,
+        "visualGrowth": 0.15
+      },
+      "description": "三名近敌压来时，两翼先翻起高卷，中间随后甩出最高的一鞭。每根仍由梢尖点打自己的敌人，地面水影帮助区分卷过的场面和实际触身的位置。",
+      "film": {
+        "scene": "water-lash",
+        "aim": [2.3, 0.0],
+        "parts": 3,
+        "stage": "水鞭触身",
+        "stageCount": 3,
+        "events": {
+          "水鞭触身": 3,
+          "水鞭收尽": 3,
+          "法阵收势": 1
+        },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "actors": [
+          { "reuse": "target", "at": [2.3, 0.0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.3, -1.3], "relation": "enemy" },
+          { "at": [2.3, 1.3], "relation": "enemy" }
+        ],
+        "setup": "开阔干地站三名着地敌人。固定远景先看两翼的水影向前铺开，再看翻浪的高沿和水筋，以及晚一拍升起的中央水鞭。核对三次梢尖触身，看泡线从触点向两侧散去，直到水带完全收尽。同机位保留相同三阵位的原大小对照。失败对照在一翼和施术者之间放实墙，核对那条水带在挡点收束、鞭梢不伤到墙后敌人，对应的触点也没有泡线。"
+      }
+    }
+  ]
+}

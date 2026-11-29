@@ -411,7 +411,11 @@ public sealed partial class WorldMaterialService : BaseSystem, ICooperativeSyste
     }
 
     /// <summary>发布当前完整事实，绘制不推进或回写世界。</summary>
-    private void Publish() => FormVisualScene.Publish("world.materials", WaterVisuals());
+    private void Publish()
+    {
+        FormVisualScene.Publish("world.materials", WaterVisuals());
+        RefreshGroundSpellWater();
+    }
 
     /// <summary>只在数值任务完成后返还原支付者，保存已确认累计避免读档重发。</summary>
     /// <param name="row">已经完成本次数值片的记录。</param>
@@ -455,6 +459,7 @@ public sealed partial class WorldMaterialService : BaseSystem, ICooperativeSyste
         waterOwners.Clear();
         waterColumns.Clear();
         waterBeds.Clear();
+        groundSpellWater.Clear();
         conductionPulse.Clear();
         independentPulse.Clear();
         indexDirty = true;

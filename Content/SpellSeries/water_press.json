@@ -1,0 +1,418 @@
+{
+  "spell": "basic.water_press",
+  "name": "压浪",
+  "summary": "保留水楔垂落和贴地推移，两翼分推、逐楔接力和落地引渠各有用处，翻江巨相还会在主楔实际推抵后引水。",
+  "support": [
+    {
+      "id": "series_water_press_part_channel",
+      "name": "压浪接续 · 引渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_water_press",
+      "description": "两侧水楔错拍落下，把分站两路的敌人推向各自的外侧，两条分开的地影能看出中间的空隙，压在两楔之间的敌人可以避过。",
+      "film": {
+        "scene": "water-press",
+        "aim": [
+          2.9,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "压浪推进",
+        "setup": "沿用草地，清走原场的陪靶，在瞄点上下各偏 0.85 格放一名可推、无抗力的敌人，再在瞄点正中放一人作对照。让两侧水楔及三个脚点同框，核对两次推进分别指向外侧，中间一人未受力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_press_push_relay",
+        "name": "压浪 · 三楔递推",
+        "spell": "basic.water_press",
+        "layout": "Line",
+        "count": 3,
+        "spacing": 0.82,
+        "order": "Forward",
+        "phase": "Effect",
+        "interval": 0.32,
+        "prelude": true
+      },
+      "description": "预告一条三楔直线，前一楔把同一人推到下一楔下，三次水花和脚点能看出接力，半途遇墙或目标抗力过高时可能断开。",
+      "film": {
+        "scene": "water-press",
+        "aim": [
+          2.35,
+          0.0
+        ],
+        "parts": 3,
+        "stage": "压浪推进",
+        "setup": "沿用平坦草地，清走其他敌人。把无抗力且不自行走动的敌人放在施术者正前 1.53 格，也就是第一道地影中心。镜头留出从 1.53 格到约 3.99 格的完整推线，核对同一人物随三次落地分三次位移。对照把施术者脚点设为 (65.8, 77.5)，并在 (68, 77) 格放铁墙，第一落点在墙前、第二落点进墙格。核对第一推被截短，墙上阵位未展开，另一侧落点可以落水但推不到墙前的人。",
+        "stageCount": 3,
+        "events": {
+          "压浪落地": 3,
+          "压浪推进": 3
+        },
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              1.53,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "other",
+            "at": [
+              5,
+              4
+            ]
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              5,
+              -4
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_press_quench_channel",
+        "name": "压浪 · 落楔开渠",
+        "spell": "basic.water_press",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_water_press_part_channel",
+            "group": "Cast",
+            "advance": 6.0,
+            "delay": 0.14
+          }
+        ]
+      },
+      "description": "水楔落在获准的实地便能顺势向前开渠，即使空拍也可扑灭沿路余火，先看近处的垂落水花，再看远处留下的水路，墙会切断水路向后的蔓延。",
+      "film": {
+        "scene": "water-press-empty",
+        "aim": [
+          2.9,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "压浪落地",
+        "wide": true,
+        "setup": "移走所有受术者，以开阔干地起手，水楔落地后在瞄点前方约六格的渠心附近布置一处模组余火，压浪落点本身保持无火。远景同时见空地水花、水渠铺开和熄火。失败对照在水楔地影出现后、触地前把落点设为铁墙，核对压浪中断、水渠未铺开，原处余火也未因法术熄灭。",
+        "events": {
+          "水渠铺开": 1,
+          "水熄余火": 1
+        },
+        "terrain": [
+          {
+            "at": [
+              4,
+              -2
+            ],
+            "size": [
+              15,
+              5
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actions": [
+          {
+            "after": "压浪落地",
+            "time": 0.04,
+            "ignite": {
+              "at": [
+                8.9,
+                0
+              ],
+              "spell": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_press_grand_river",
+        "name": "压浪 · 三楔翻江",
+        "spell": "basic.water_press",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 2.25,
+        "width": 0.47,
+        "order": "Inward",
+        "phase": "Effect",
+        "interval": 0.16,
+        "scale": 1.65,
+        "overlap": "Once",
+        "primary": [
+          2
+        ],
+        "visualScale": 5.85,
+        "primaryVisualScale": 1.19,
+        "visualGrowth": 0.28,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "series_water_press_part_channel",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 0.3,
+            "advance": 5.5,
+            "delay": 0.4
+          }
+        ]
+      },
+      "description": "两翼先坠下厚水楔，中间高脊随后压地。每处只推最近的站地敌人，同一人物整阵只受推一次。主楔把人推到完整停点才从其脚下接出水渠。",
+      "film": {
+        "scene": "water-press",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [
+          2.6,
+          0
+        ],
+        "parts": 3,
+        "stage": "压浪推抵",
+        "stageCount": 3,
+        "events": {
+          "压浪落地": 3,
+          "压浪触脚": 3,
+          "压浪推抵": 3,
+          "接续采用结果": 1,
+          "接续起手": 1,
+          "水渠铺开": 1
+        },
+        "terrain": [
+          {
+            "at": [
+              -4,
+              -7
+            ],
+            "size": [
+              23,
+              15
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.08,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "other",
+            "at": [
+              2.6,
+              -2.25
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              2.6,
+              2.25
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              3.67,
+              -0.42
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "施术者朝右，三处落点排成弧形。辅助敌人留在主楔圈的边缘，检查主楔只推最近的那一人。固定远景从三处贴地圆影开始，两翼水脊先翻下，中楔叠起更高的斜脊，接着看两翼水扇贴地散开、主楔停脚涟漪和前方开渠。对照保持镜头、阵位和目标相同，只收回巨相画法。失败对照在主靶前方放铁墙截断推移，仍应看见已起手水楔落地，两翼照常推人，主靶的停脚涟漪和水渠不出现。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_press_pick_two",
+        "name": "压浪 · 双岸择敌",
+        "spell": "basic.water_press",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.05,
+        "order": "Forward",
+        "phase": "Effect",
+        "interval": 0.18,
+        "targetRadius": 0.5,
+        "selection": "Distinct"
+      },
+      "description": "阵位在半格内各找一名能承接水楔的敌人，锁点后等水楔落地才推。山地上的敌人直接跳过，两侧合法敌人各吃一楔。",
+      "film": {
+        "scene": "water-press",
+        "aim": [
+          2.45,
+          0
+        ],
+        "parts": 2,
+        "stage": "压浪推进",
+        "stageCount": 2,
+        "events": {
+          "法阵分位起手": 2,
+          "压浪落地": 2,
+          "压浪触脚": 2,
+          "压浪推进": 2,
+          "压浪空拍": 0
+        },
+        "terrain": [
+          {
+            "at": [
+              -2,
+              -4
+            ],
+            "size": [
+              11,
+              9
+            ],
+            "ground": "dry"
+          },
+          {
+            "at": [
+              2.45,
+              0
+            ],
+            "ground": "mountain"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              2.45,
+              -1.05
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "other",
+            "at": [
+              2.45,
+              1.05
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              2.45,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              2.6,
+              1.05
+            ],
+            "relation": "ally"
+          }
+        ],
+        "setup": "横排三位。两翼各有一名敌人，其中一翼另有近处友军。中央敌人的脚点落在山地，中央阵位应在受理前筛掉，只支付两楔。看两翼落地、触脚和推进各两次，友军和山地敌人保持原位。对照移除两翼敌人，仅留山地敌人和友军，整阵没有合法阵位，应拒绝受理。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_press_focus_foot",
+        "name": "压浪 · 三拍锁足",
+        "spell": "basic.water_press",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 0.45,
+        "order": "Forward",
+        "phase": "Effect",
+        "interval": 0.68,
+        "targetRadius": 0.62,
+        "selection": "Focus"
+      },
+      "description": "三位都锁住同一人，等上一推结束才落下一楔；敌人在第三楔起手后离开，水楔落地但不会推旁边的人。",
+      "film": {
+        "scene": "water-press",
+        "aim": [
+          1.75,
+          0
+        ],
+        "parts": 3,
+        "stage": "压浪锁点落空",
+        "events": {
+          "法阵分位起手": 3,
+          "压浪落地": 3,
+          "压浪触脚": 2,
+          "压浪推进": 2,
+          "压浪锁点落空": 1,
+          "压浪空拍": 1
+        },
+        "terrain": [
+          {
+            "at": [
+              -2,
+              -4
+            ],
+            "size": [
+              11,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              1.75,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "other",
+            "at": [
+              3.39,
+              0.16
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              1.75,
+              0.24
+            ],
+            "relation": "ally"
+          }
+        ],
+        "actions": [
+          {
+            "actor": "target",
+            "after": "压浪地影",
+            "occurrence": 3,
+            "time": 0.08,
+            "at": [
+              3.34,
+              1.55
+            ]
+          }
+        ],
+        "setup": "三位都在同一敌人的找人距离内，前两拍各把它推约 0.82 格，第三楔跟到它新的脚点。第三个地影出现后让锁住的人向侧面离开，另一名敌人正留在旧地影内；第三楔只能落空。核对三个起手、三次落地、两次推进和一次锁点落空，并看旁人未被代替推走。"
+      }
+    }
+  ]
+}

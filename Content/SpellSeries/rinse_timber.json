@@ -1,0 +1,135 @@
+{
+  "spell": "basic.rinse_timber",
+  "name": "洗梁",
+  "summary": "把水片送到燃烧屋子的实际屋缘，可以分救两屋、留水守住一次复燃，也可以翻起水幕扑灭屋火再铺退路。",
+  "support": [
+    {
+      "id": "series_rinse_timber_street_water",
+      "name": "洗梁接续 · 退水入街",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_rinse_timber",
+      "description": "分两拍分别救下相邻住宅。屋火如果在对应的水片抵达前先熄，该片空收，画面看两片水各自贴屋散开。",
+      "film": {
+        "scene": "rinse-timber",
+        "aim": [3, 0],
+        "parts": 2,
+        "stage": "洗梁屋火熄灭",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "洗梁水片触屋": 2, "洗梁屋火熄灭": 2, "洗梁空收": 0 },
+        "setup": "沿用原版施术者位置和正东瞄点。把原版单屋布置替换为两座已竣工的木屋，按预览在横坐标六十八、纵坐标七十五和七十九摆屋并分别点火，保留一处屋外地火作对照。固定镜头涵盖两座屋的屋缘。失败对照让第二座先保持燃烧，待第一片出手后用原版入口先熄第二屋火，只应出现首屋的熄火结果。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rinse_timber_watch_eave",
+        "name": "洗梁 · 留水守檐",
+        "spell": "basic.rinse_timber",
+        "primary": [1]
+      },
+      "description": "首片水确认灭火后沿原屋屋缘留下一小袋水，能在接下来一秒接住一次复燃。原屋出界、换屋或失去许可便收尽，画面看檐边水袋和第二次下滴。",
+      "film": {
+        "scene": "rinse-timber",
+        "parts": 1,
+        "stage": "洗梁复燃再灭",
+        "events": { "洗梁屋火熄灭": 1, "洗梁复燃再灭": 1 },
+        "setup": "沿用原版单屋和原版建筑燃烧。首个熄火事件后约半秒，用原版入口给同一屋重新施加燃烧，近景保留水袋、屋火重亮和余水二次下滴。失败对照省去复燃，等到水袋缩小消失，核对只有首次灭火且没有复燃再灭。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rinse_timber_street_quench",
+        "name": "洗梁 · 退水救街",
+        "spell": "basic.rinse_timber",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_rinse_timber_street_water",
+            "origin": "Reverse",
+            "advance": 3,
+            "delay": 0.20,
+            "minimum": 1,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "确认屋火熄灭后，按屋基朝来路隔开三格铺出浅渠，可接着扑灭沿街的模组余火。渠位遇到建筑或墙便不能铺过，可从同一镜头看到檐边落水和街上成渠。",
+      "film": {
+        "scene": "rinse-timber",
+        "parts": 1,
+        "stage": "洗梁屋火熄灭",
+        "wide": true,
+        "events": { "洗梁屋火熄灭": 1, "水渠铺开": 1 },
+        "terrain": [{ "at": [-6, -1], "size": [9, 3], "ground": "dry" }],
+        "setup": "保留正东一座燃烧木屋，屋基及向西的渠位要有接续许可，朝施术者西侧留出无遮蔽街面。远景先核对屋火熄灭，再检查向西三格处起渠。灭余火复验在施术者西侧两格手动布置模组余火，拍水线进街、火灭和后续退水。失败对照沿用屋火先熄，在原水片触屋前用原版入口熄火，核对洗梁空收且全街无新水。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rinse_timber_pick_burning_roofs",
+        "name": "洗梁 · 拣火隔屋",
+        "spell": "basic.rinse_timber",
+        "layout": "Grid",
+        "count": 4,
+        "spacing": 4,
+        "acrossSpacing": 4,
+        "order": "Forward",
+        "interval": 0.12,
+        "prelude": true
+      },
+      "description": "检查两列共四个位置，受理时只给已有屋火的位置排拍。首屋扑灭后，若原本无火的第三屋才起火，它仍留待下次施放。",
+      "film": {
+        "scene": "rinse-timber",
+        "aim": [1, 0],
+        "camera": [1.4, 0],
+        "zoom": 8,
+        "parts": 2,
+        "stage": "洗梁屋火熄灭",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "洗梁水片触屋": 2, "洗梁屋火熄灭": 2, "洗梁空收": 0, "法阵位置失效": 0 },
+        "setup": "复用邻屋接水实录的两个燃烧木屋位置，分别在施术者东三格、南北各两格。无火木屋放在施术者西一格、北两格，与北侧燃烧屋横隔四格，西侧南位留空。正式预览只应有东侧南、北两位。东侧南屋熄火后点燃西侧北屋，再拍东侧北屋熄火与晚燃屋持续燃烧。对照在受理前点燃西侧北屋，预览应出现第三位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rinse_timber_eave_waterfall",
+        "name": "洗梁 · 翻檐悬瀑",
+        "spell": "basic.rinse_timber",
+        "prelude": true,
+        "visualScale": 6,
+        "visualGrowth": 1.65,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_rinse_timber_street_water",
+            "origin": "Reverse",
+            "advance": 3,
+            "delay": 0.26,
+            "minimum": 1,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "从掌前抽起宽水幕，地影两肩先张开，水脊逐节卷高后向真屋缘折下。只有点中的燃烧住宅熄火，浅渠等这处真实结果出现，才向来路铺开。",
+      "film": {
+        "scene": "rinse-timber",
+        "aim": [3, 0],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "parts": 1,
+        "stage": "洗梁屋火熄灭",
+        "events": { "洗梁水片触屋": 1, "洗梁屋火熄灭": 1, "水渠铺开": 1, "洗梁收尽": 1 },
+        "until": 3.8,
+        "terrain": [{ "at": [-6, -1], "size": [9, 3], "ground": "dry" }],
+        "setup": "原版木屋置于施术者正东三格并点火，向西留无遮蔽干地。从同一固定远景分别拍原大小和巨相，核对掌前聚水、宽地影和折回的高水脊、真实屋缘亮点、分褶落水以及渠面收退。失败对照在巨相水尖触屋前熄灭屋火，水幕应原地散开，街上不应新增浅渠。"
+      }
+    }
+  ]
+}

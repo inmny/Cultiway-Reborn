@@ -69,6 +69,7 @@ Actor Make(float x, string species = "human")
 }
 
 // __CITY_HELPER__
+// __FILM_CELEBRATIONS__
 
 void Study(Actor actor, int uses, int research = 0, int temper = 0)
 {
@@ -171,6 +172,7 @@ var specs = new[]
 {
     (key:"basic", name:"火球术", shot:"basic", city:false, life:2.05f),
     (key:"burning", name:"火球术 · 燃烧", shot:"basic.burning", city:false, life:4.65f),
+    (key:"burning_exit", name:"燃烧 · 人物离开火区", shot:"basic.burning", city:false, life:4.65f),
     (key:"burning_miss", name:"燃烧 · 掠空", shot:"basic.burning", city:false, life:2.2f),
     (key:"miss", name:"火球术 · 掠空", shot:"basic", city:false, life:1.95f),
     (key:"shield", name:"火球术 · 反射", shot:"basic", city:false, life:2.05f),
@@ -182,6 +184,7 @@ var specs = new[]
     (key:"orbit", name:"环火", shot:"orbit", city:false, life:3.85f),
     (key:"ember", name:"烬星", shot:"ember", city:true, life:5.0f),
     (key:"rain", name:"流星火雨", shot:"rain", city:true, life:5.0f),
+    (key:"rain_far", name:"流星火雨 · 城区固定远景", shot:"rain", city:true, life:8.4f),
     (key:"sun", name:"赤日", shot:"sun", city:true, life:6.0f)
 };
 
@@ -189,10 +192,10 @@ try
 {
     DebugConfig.setOption(DebugOption.SystemBuildTick, false);
     string[] focus = { "basic", "pierce", "ember", "sun" };
-    foreach (var row in specs.Where(r => choice == "all" || choice == r.key ||
+    foreach (var row in specs.Where(r => choice == r.key || r.key != "rain_far" && (choice == "all" ||
         choice == "ground-affixes" && r.shot == "basic.burning" ||
         choice == "focus" && focus.Contains(r.key) || choice == "rest" && !focus.Contains(r.key) ||
-        choice == "duels" && !r.city && r.key != "basic" || choice == "city" && r.city))
+        choice == "duels" && !r.city && r.key != "basic" || choice == "city" && r.city)))
     {
         string folder = Path.Combine(output, row.key);
         Directory.CreateDirectory(folder);
@@ -200,6 +203,8 @@ try
         try
         {
             bool burning = row.shot == "basic.burning";
+            bool rainFar = row.key == "rain_far";
+            bool leavingFire = row.key == "burning_exit";
             bool missed = row.key is "miss" or "burning_miss";
             await Load(fixture);
             foreach (Actor unit in World.world.units.getSimpleList().ToArray())
@@ -207,8 +212,8 @@ try
                 Still(unit);
                 Place(unit, 12, 12);
             }
-            int startX = row.city ? 53 : 64;
-            int endX = row.key == "sun" ? 84 : row.city ? 72 : row.key == "pierce" ? 74 : 71;
+            int startX = rainFar ? 54 : row.city ? 53 : 64;
+            int endX = rainFar ? 77 : row.key == "sun" ? 84 : row.city ? 72 : row.key == "pierce" ? 74 : 71;
             const int lineY = 77;
             var aim = new Vector2(endX, lineY);
             var source = Make(startX);
@@ -227,40 +232,48 @@ try
             var houseIds = new List<long>();
             var houseHealth = new Dictionary<long, int>();
             var guard = new Dictionary<(int, int), string>();
+            var streetBuildings = new List<string>();
             City city = null;
             if (row.city)
             {
-                for (int y = 67; y <= 86; y++)
-                for (int x = 49; x <= 97; x++)
+                for (int y = 67; y <= (rainFar ? 90 : 86); y++)
+                for (int x = 49; x <= (rainFar ? 106 : 97); x++)
                 {
                     var tile = Tile(x, y);
                     if (tile.Type.liquid || tile.Type.block)
                         tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
-                    if (y == 77 || x == 70 || x == 86)
+                    bool plaza = rainFar && x is >= 75 and <= 80 && y is >= 75 and <= 81;
+                    bool street = rainFar
+                        ? y == 77 || x == 65 && y is >= 70 and <= 84 || x == 88 && y is >= 73 and <= 88
+                        : y == 77 || x == 70 || x == 86;
+                    if (plaza || street)
                     {
                         if (tile.building != null) tile.building.removeBuildingFinal();
                         tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.road);
                     }
                 }
 
-                city = CreateFilmCity(96, 76, 69, 88);
+                city = CreateFilmCity(rainFar ? 104 : 96, 76, 69, 88);
                 source.joinLanguage(World.world.languages.newLanguage(source, true));
                 source.setCulture(World.world.cultures.newCulture(source, true));
                 World.world.kingdoms.makeNewCivKingdom(source);
                 World.world.wars.newWar(source.kingdom, city.kingdom, WarTypeLibrary.normal);
                 for (int y = 73; y <= 83; y += 4)
-                for (int x = 60; x <= 93; x += 5)
+                for (int x = rainFar ? 57 : 60; x <= (rainFar ? 102 : 93); x += 5)
                 {
+                    if (rainFar && (x == 77 && y == 77 || x == 102 && y == 73)) continue;
                     var tile = Tile(x, y);
                     if (tile.building != null) tile.building.removeBuildingFinal();
-                    var house = World.world.buildings.addBuilding("house_human_0", tile, pCheckForBuild: false);
+                    string asset = rainFar && (x == 77 && y == 81 || x == 92 && y == 73) ? "house_human_1" : "house_human_0";
+                    var house = World.world.buildings.addBuilding(asset, tile, pCheckForBuild: false);
                     if (house == null) continue;
                     house.setKingdom(city.kingdom);
                     houseIds.Add(house.id);
                     houseHealth[house.id] = house.getHealth();
+                    if (rainFar) streetBuildings.Add($"{x},{y}:{asset}");
                 }
-                for (int y = 68; y <= 86; y++)
-                for (int x = 53; x <= 97; x++)
+                for (int y = 68; y <= (rainFar ? 90 : 86); y++)
+                for (int x = 53; x <= (rainFar ? 106 : 97); x++)
                     guard[(x,y)] = Ground(Tile(x,y));
             }
             else
@@ -280,6 +293,9 @@ try
                         Tile(x, y).setTileTypes(TileLibrary.shallow_waters, null);
                 }
             }
+
+            if (leavingFire)
+                Tile(69, 76).setTileTypes(TileLibrary.shallow_waters, null);
 
             if (row.key == "research")
             {
@@ -324,23 +340,26 @@ try
             };
             if (row.key == "pierce") { Enemy(70.7f, 77); Enemy(73.7f, 77); }
             if (row.key == "rain") { Enemy(67.0f, 77); Enemy(77.8f, 77); Enemy(74, 80); }
+            if (rainFar) { Enemy(64.8f, 76.4f); Enemy(89f, 79.5f); Enemy(98f, 75.5f); }
             if (row.key == "ember") { Enemy(69, 79); Enemy(75, 79); }
             Actor[] around = row.key == "sun"
                 ? new[] { Enemy(87.8f, 78), Enemy(80.5f, 84), Enemy(75.5f, 73), Enemy(80.5f, 70.5f) }
                 : Array.Empty<Actor>();
             Actor along = row.key == "research" ? Enemy(72.4f, 77.2f) : null;
             Actor side = row.key == "research" ? Enemy(69.6f, 79.6f) : null;
-            Actor outside = row.key == "sun" ? Enemy(96, 77) : Enemy(row.city ? 74 : 71, row.city ? 95 : 83);
+            Actor outside = rainFar ? Enemy(79f, 92f) :
+                row.key == "sun" ? Enemy(96, 77) : Enemy(row.city ? 74 : 71, row.city ? 95 : 83);
             int safeHealth = outside.getHealth();
             float savedWakan = owner.GetCultisys<Xian>().wakan;
             long targetId = target.id;
             Vector2 before = target.current_position;
-            Vector2 centre = row.key == "rain" ? new Vector2(71, 80) :
+            Vector2 centre = rainFar ? new Vector2(77, 81) : row.key == "rain" ? new Vector2(71, 80) :
                 row.city ? new Vector2(75, 81) : new Vector2(68.8f, 79);
             float zoom = row.key switch
             {
                 "ember" => 16f,
                 "rain" => 17f,
+                "rain_far" => 22f,
                 "sun" => 25f,
                 _ => 8.1f
             };
@@ -351,17 +370,43 @@ try
                 await Game.NextFrame();
             }
 
+            GameObject celebration = GameObject.Find("[controller] fx_change_happiness_positive");
+            HideFilmCelebrations(celebration);
+            const float rainLeadIn = .55f;
             double start = World.world.getCurWorldTime();
-            export = PixelFxExport.Begin(row.name, 55f, 30, folder, new { row.key, source = source.id, targetId });
+            export = PixelFxExport.Begin(row.name, 55f, 30, folder, new
+            {
+                row.key, source = source.id, targetId,
+                camera = rainFar ? new { x = centre.x, y = centre.y, zoom, leadIn = rainLeadIn } : null
+            });
+            if (rainFar)
+            {
+                Config.paused = false;
+                while (World.world.getCurWorldTime() < start + rainLeadIn)
+                {
+                    Camera(centre, zoom);
+                    HideFilmCelebrations(celebration);
+                    await Game.NextFrame();
+                }
+                Config.paused = true;
+            }
+            double castStarted = World.world.getCurWorldTime();
             if (row.key == "shield") PlaceReflectionWard(target);
             active = Use(source, row.shot, aim);
             Check(Math.Abs(savedWakan - owner.GetCultisys<Xian>().wakan) < .001f, "起手前已扣费");
             bool firedOrbit = false, firedVolley = false, launchedThreat = false;
+            double leftAt = -1;
             Config.paused = false;
             while (World.world.getCurWorldTime() < start + row.life && PixelFxExport.Recording)
             {
                 float age = (float)(World.world.getCurWorldTime() - start);
                 Camera(centre, zoom);
+                HideFilmCelebrations(celebration);
+                if (leavingFire && leftAt < 0d && age >= 1.46f)
+                {
+                    Place(target, 74.25f, 77);
+                    leftAt = World.world.getCurWorldTime();
+                }
                 if (row.key == "orbit" && !launchedThreat && age > .65f)
                 {
                     var rings = (System.Collections.IList)active.GetType().GetField("circling",
@@ -431,6 +476,15 @@ try
                 valid &= Mathf.Abs(info.paid - 6f) < .025f && active.Finished && (bool)check["hazardExpired"];
                 if (missed)
                     valid &= residue.Length == 0;
+                else if (leavingFire)
+                {
+                    var laterPulses = residue.Count(e => (string)e["Marker"] == "燃烧灼伤结算" &&
+                        (double)e["Time"] > leftAt);
+                    var laterHits = standingHits.Count(e => (double)e["Time"] >= leftAt);
+                    check["departure"] = JObject.FromObject(new { leftAt = leftAt - start, laterPulses, laterHits });
+                    valid &= leftAt > 0 && laterPulses > 0 && laterHits == 0 && standingHits.Length > 0 &&
+                        residue.All(e => (long)e["Target"] != outside.id);
+                }
                 else
                 {
                     double contact = facts.First(f => f.Phase == "人物接触").WorldTime;
@@ -459,13 +513,29 @@ try
             if (row.key == "ember")
                 valid &= info.pulled > .8f && facts.Any(f => f.Phase == "烬星爆开") &&
                     facts.Any(f => f.Phase == "烬星牵引");
-            if (row.key == "rain")
+            if (row.shot == "rain")
             {
                 int released = facts.Count(f => f.Phase == "火雨离云");
                 int impacts = facts.Count(f => f.Phase is "实地触火" or "人物接触");
                 check["rainReleased"] = released;
                 check["rainImpacts"] = impacts;
                 valid &= released == 9 && impacts == released;
+                if (rainFar)
+                {
+                    using var digest = System.Security.Cryptography.SHA256.Create();
+                    string groundSignature = string.Join("\n", guard.OrderBy(cell => cell.Key.Item2)
+                        .ThenBy(cell => cell.Key.Item1).Select(cell => cell.Value));
+                    check["scene"] = JObject.FromObject(new
+                    {
+                        source = new[] { startX, lineY }, aim = new[] { endX, lineY },
+                        camera = new[] { centre.x, centre.y, zoom }, buildings = streetBuildings,
+                        ground = Convert.ToBase64String(digest.ComputeHash(System.Text.Encoding.UTF8.GetBytes(groundSignature)))
+                    });
+                    check["castLeadIn"] = castStarted - start;
+                    check["finished"] = active.Finished;
+                    check["outsideUnhurt"] = outsideUnhurt;
+                    valid &= active.Finished && outsideUnhurt && castStarted > start + .5d;
+                }
             }
             if (row.city)
                 valid &= changed > 0 && fires > 0;
@@ -552,6 +622,7 @@ finally
     if (PixelFxExport.Recording) PixelFxExport.End();
     foreach (var pair in visibility)
         if (pair.Key != null) pair.Key.enabled = pair.Value;
+    RestoreFilmCelebrations();
     Config.ui_main_hidden = oldHidden;
     DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
     await Load(fixture);

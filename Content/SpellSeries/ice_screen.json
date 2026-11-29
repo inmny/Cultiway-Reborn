@@ -1,0 +1,524 @@
+{
+  "spell": "basic.ice_screen",
+  "name": "冰屏",
+  "summary": "保留冰屏只挡来袭、容许行人穿过的规则，可并列守宽路、错拍保退路，或围住一个临时集结点。四方霜脊从真实挡击处向来袭一侧接出炎柱。",
+  "branches": [
+    {
+      "use": "growth_ice_screen",
+      "description": "三段冰屏同时并在一条宽线上，适合挡住分散的正面箭路。敌人绕过侧缘便可射中屏后，镜头同框保留三处冰棱和两翼的挡击裂纹。",
+      "film": {
+        "scene": "ice-screen",
+        "aim": [
+          2,
+          0
+        ],
+        "camera": [
+          2.2,
+          0
+        ],
+        "zoom": 8,
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -6
+            ],
+            "size": [
+              8,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "parts": 3,
+        "stage": "冰屏成形",
+        "stageCount": 3,
+        "setup": "沿由右向左的三条平行线各发一支同高的箭，三线分别经过中幕和两侧幕心，拍箭触屏时各自出裂。失败对照改从侧向五点四格处放箭，应直接越过幕缘。另让人横穿幕心，确认地面通行。",
+        "actions": [
+          {
+            "time": 0.32,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                4.6,
+                -2.8
+              ],
+              "to": [
+                -0.4,
+                -2.8
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "time": 0.32,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                4.6,
+                0
+              ],
+              "to": [
+                -0.4,
+                0
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "time": 0.32,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                4.6,
+                2.8
+              ],
+              "to": [
+                -0.4,
+                2.8
+              ],
+              "height": 0.45
+            }
+          }
+        ],
+        "events": {
+          "冰屏挡击": 3
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ice_screen_retreat",
+        "name": "冰屏 · 退路接屏",
+        "spell": "basic.ice_screen",
+        "layout": "Grid",
+        "count": 4,
+        "spacing": 2,
+        "acrossSpacing": 1.4,
+        "order": "Reverse",
+        "interval": 0.5
+      },
+      "description": "先在离人较远的两处依次起屏，随后在靠内的两处接屏。适合在连续来袭中分拍护撤，近屏起得迟，开头无法独自护住内侧。画面跟随裂纹从外排向内排转移。",
+      "film": {
+        "scene": "ice-screen",
+        "aim": [
+          2.3,
+          0
+        ],
+        "camera": [
+          2.4,
+          0
+        ],
+        "zoom": 7,
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -4
+            ],
+            "size": [
+              8,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "parts": 4,
+        "stage": "冰屏成形",
+        "stageCount": 4,
+        "setup": "机位同框拍到距脚点一点三格与三点三格的两排冰屏。第一箭在远幕成形后从东向西穿正中的箭路；等远排两幕消失且近排成形，再向同一条路放第二箭，分别核对外排和内排的真实触点。失败对照在远排全部退场后从两排之间向东放箭，应离开防护范围。",
+        "actions": [
+          {
+            "time": 0.31,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                5.2,
+                0
+              ],
+              "to": [
+                -0.6,
+                0
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "time": 1.72,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                4,
+                0
+              ],
+              "to": [
+                -0.6,
+                0
+              ],
+              "height": 0.45
+            }
+          }
+        ],
+        "events": {
+          "冰屏挡击": 2
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ice_screen_refuge",
+        "name": "冰屏 · 四面护息",
+        "spell": "basic.ice_screen",
+        "layout": "Ring",
+        "count": 4,
+        "spacing": 2.12,
+        "prelude": true
+      },
+      "description": "四段冰屏沿方围各挡一面，适合暂时护住来自多个方向的远射。围内有空地供人进出；某面因水地少一段时，箭可沿缺口射入。镜头保留圈心与相对两面的独立裂纹。",
+      "film": {
+        "scene": "ice-screen",
+        "aim": [
+          2.35,
+          0
+        ],
+        "camera": [
+          2.3,
+          0
+        ],
+        "zoom": 7,
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -4
+            ],
+            "size": [
+              8,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "witness",
+            "at": [
+              2.35,
+              0
+            ],
+            "relation": "ally"
+          }
+        ],
+        "parts": 4,
+        "stage": "冰屏成形",
+        "stageCount": 4,
+        "setup": "向圈心从东侧和北侧各发一箭，拍两个方向各在入圈前裂冰；安排地面同伴进出方围。失败对照将圈心以北一点五格的幕心换成浅水，再从北面射入，应看到北面缺屏、其他三面仍起。",
+        "actions": [
+          {
+            "time": 0.66,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                6.05,
+                0
+              ],
+              "to": [
+                2.35,
+                0
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "time": 0.7,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                2.35,
+                3.7
+              ],
+              "to": [
+                2.35,
+                0
+              ],
+              "height": 0.45
+            }
+          }
+        ],
+        "events": {
+          "冰屏挡击": 2
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ice_screen_four_ridges",
+        "name": "冰屏 · 四方霜脊",
+        "spell": "basic.ice_screen",
+        "layout": "Ring",
+        "count": 4,
+        "spacing": 2.12,
+        "order": "Forward",
+        "interval": 0.13,
+        "prelude": true,
+        "primary": [
+          1,
+          2
+        ],
+        "visualScale": 3.4,
+        "visualGrowth": 0.44,
+        "triggers": [
+          {
+            "result": "Intercepted",
+            "recipe": "series_ice_screen_return_pillar",
+            "origin": "Reverse",
+            "group": "Slot",
+            "limit": 2,
+            "primaryOnly": true,
+            "minimum": 1,
+            "advance": 1.7,
+            "delay": 0.16,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "四面沿各自的长翼依次铺开，分层起伏的冰壁横贯场地。实际挡击的厚冰从触点向长翼裂开。东、北两面是主位，确认挡击后各向撞来的那一侧拔一根炎柱。西、南两面仍独立挡箭，空幕自然融散。",
+      "film": {
+        "scene": "ice-screen",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [
+          2.35,
+          0
+        ],
+        "parts": 4,
+        "stage": "冰屏挡击",
+        "stageCount": 4,
+        "events": {
+          "冰屏成形": 4,
+          "冰屏挡击": 4,
+          "冰屏散尽": 4,
+          "接续采用结果": 2,
+          "接续起手": 2,
+          "炎柱喷发": 2
+        },
+        "terrain": [
+          {
+            "at": [
+              -4,
+              -6
+            ],
+            "size": [
+              13,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "witness",
+            "at": [
+              2.35,
+              0
+            ],
+            "relation": "ally"
+          }
+        ],
+        "until": 3.6,
+        "actions": [
+          {
+            "time": 1.1,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                6.05,
+                0
+              ],
+              "to": [
+                2.35,
+                0
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "time": 1.11,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                2.35,
+                3.7
+              ],
+              "to": [
+                2.35,
+                0
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "time": 0.24,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                -0.55,
+                0.92
+              ],
+              "to": [
+                2.35,
+                0.92
+              ],
+              "height": 0.45
+            },
+            "after": "冰屏成形",
+            "occurrence": 4
+          },
+          {
+            "time": 1.13,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                2.35,
+                -3.7
+              ],
+              "to": [
+                2.35,
+                0
+              ],
+              "height": 0.45
+            }
+          }
+        ],
+        "setup": "固定远景同框保留脚点、圈心和四方来箭。东、北、西、南依次起屏，九段冰壁从幕心向四个互相错开的长翼铺展，地影、厚侧面和高低冰脊应从远处看清。四次亮裂各从真实撞点沿墙展长，东、北侧短焰晚一拍。对照保留同阵与箭路，使用原大小的冰屏。另移除北面来箭，北幕无挡击或炎柱，其他三面照常挡箭。 西路用高零点四五格的普通箭，从施术者西侧零点五五格向东射，箭道偏北零点九二格避开脚点，在第四面冰屏成形后零点二四秒放箭。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ice_screen_dry_posts",
+        "name": "冰屏 · 错岸择地",
+        "spell": "basic.ice_screen",
+        "layout": "Grid",
+        "count": 4,
+        "spacing": 2,
+        "acrossSpacing": 3.4,
+        "prelude": true
+      },
+      "description": "从两排各两处试着布屏。远排北侧和近排南侧的两处水地让对应幕位跳过，两处斜对的干地幕各挡一条箭路。向水路缺口放出的第三支箭没有冰幕拦截。",
+      "film": {
+        "scene": "ice-screen",
+        "aim": [
+          2.25,
+          0
+        ],
+        "camera": [
+          2.4,
+          0
+        ],
+        "zoom": 8,
+        "parts": 2,
+        "stage": "冰屏挡击",
+        "stageCount": 2,
+        "events": {
+          "冰屏凝起": 2,
+          "冰屏成形": 2,
+          "冰屏挡击": 2,
+          "冰屏散尽": 2
+        },
+        "terrain": [
+          {
+            "at": [
+              -1,
+              -5
+            ],
+            "size": [
+              9,
+              11
+            ],
+            "ground": "dry"
+          },
+          {
+            "at": [
+              3.25,
+              1.7
+            ],
+            "ground": "shallow"
+          },
+          {
+            "at": [
+              1.25,
+              -1.7
+            ],
+            "ground": "shallow"
+          }
+        ],
+        "actions": [
+          {
+            "after": "冰屏成形",
+            "occurrence": 2,
+            "time": 0.08,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                2.37,
+                1.7
+              ],
+              "to": [
+                0.25,
+                1.7
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "after": "冰屏成形",
+            "occurrence": 2,
+            "time": 0.18,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                5.2,
+                -1.7
+              ],
+              "to": [
+                2.04,
+                -1.7
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "after": "冰屏成形",
+            "occurrence": 2,
+            "time": 0.28,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                2.47,
+                1.7
+              ],
+              "to": [
+                5.2,
+                1.7
+              ],
+              "height": 0.45
+            }
+          }
+        ],
+        "setup": "脚点东一点二五格是近排，东三点二五格是远排。画面保留近南、远北的两处水格和两面斜对的冰幕。两幕成形后依次射向近北、远南与远北，检查前两支各留下裂纹，第三支从两排间向东射出，飞过远北缺口后继续向外，整条箭路远离近北幕。失败对照可在近北与远南幕心也换浅水，四个点都不合法，正式入口不受理且无成形。"
+      }
+    }
+  ],
+  "support": [
+    {
+      "id": "series_ice_screen_return_pillar",
+      "name": "冰屏接续 · 霜外炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "scale": 0.72,
+      "hidden": true
+    }
+  ]
+}

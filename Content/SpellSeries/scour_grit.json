@@ -1,0 +1,100 @@
+{
+  "spell": "basic.scour_grit",
+  "name": "磨砂",
+  "summary": "保留脚边送砂和首触破甲，可交替封两路、用厚砂扫到斜侧近敌、在畅通的落点续起炎柱，或逐路翻起高低相间的巨砂脊。",
+  "support": [
+    {
+      "id": "series_scour_grit_part_pillar",
+      "name": "磨砂接续 · 落点炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_scour_grit",
+      "description": "两束窄砂沿相邻方向先后下磨，各自只破甲一人，适合分开的两名守卫。第一束收势时，第二路仍有时间躲开。",
+      "film": {
+        "scene": "scour-grit",
+        "aim": [4.1, 0],
+        "parts": 2,
+        "stage": "磨砂破甲",
+        "setup": "固定机位拍出手人和两条分开的砂痕。把两名接地敌人放在脚点前约三格、左右各偏约四分之三格处，先看两次破甲。对照在其中一路前放铁墙，拍一路崩砂、另一路照常破甲。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_scour_grit_broad_fold",
+        "name": "磨砂 · 厚砂擦边",
+        "spell": "basic.scour_grit",
+        "scale": 1.9
+      },
+      "description": "单束厚砂的真实碰撞边缘更宽，能擦到走在侧边的首名接地敌人，但走得慢且容易被沿途墙角抢先挡住。",
+      "film": {
+        "scene": "scour-grit",
+        "aim": [4.3, 0],
+        "parts": 1,
+        "stage": "磨砂破甲",
+        "setup": "清空直线，从出手人脚边向右瞄准。把一名接地敌人放在原砂束碰撞边缘外、厚砂边缘内，同机位先放原术空收，再换厚砂拍宽暗根、宽亮棱和侧缘破甲。对照让该敌人在砂头通过前离地，拍贴地砂从脚下过去且护甲不降。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_scour_grit_clear_pillar",
+        "name": "磨砂 · 空道埋火",
+        "spell": "basic.scour_grit",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_scour_grit_part_pillar",
+            "group": "Cast",
+            "delay": 0.12
+          }
+        ]
+      },
+      "description": "细砂走完整条空道后，在干地落点留下一根炎柱，用来封前方岔口；敌人上前接砂会破甲，却能截断落点的火。",
+      "film": {
+        "scene": "scour-grit",
+        "aim": [4.3, 0],
+        "parts": 1,
+        "stage": "磨砂落地",
+        "setup": "固定机位纳入施术者、整条干地空路、柱脚和焰尖。把敌人放在路线旁、炎柱可作用的范围内，拍砂先铺到岔口再起火。对照把敌人移到岔口前的路线中央，确认提前破甲且没有后续炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_scour_grit_rising_ridges",
+        "name": "磨砂 · 三汊翻砂脊",
+        "spell": "basic.scour_grit",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 1.7,
+        "width": 0.7,
+        "order": "Inward",
+        "interval": 0.15,
+        "targetRadius": 0.85,
+        "selection": "Distinct",
+        "scale": 1.35,
+        "visualScale": 6.2,
+        "visualGrowth": 0.22,
+        "primary": [2],
+        "primaryVisualScale": 1.2,
+        "prelude": true
+      },
+      "description": "两翼先开，中轴接着翻起更高的重叠砂脊。各阵位在近处选不同敌人，真实砂头仍受墙和首名接地敌人拦截。",
+      "film": {
+        "scene": "scour-grit",
+        "aim": [3.5, 0],
+        "parts": 3,
+        "stage": "磨砂破甲",
+        "stageCount": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "从脚点向右排列两翼和中间稍远的敌人，固定远景对照原大小。看砂根从脚边铺开，三路先后翻出有明暗断面的高脊，破甲后短停一拍，再逐段压落。录像须等第三路砂根收尽。移走一翼敌人后该阵位应空缺。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,476 @@
+{
+  "spell": "basic.return_mirror",
+  "name": "返镜",
+  "summary": "以身前薄镜折返来袭法术，可以依次换向、用同一镜面连挡轻弹、缩镜抢照，或举起高棱镜阵在实际拦截后从来向拔柱。",
+  "branches": [
+    {
+      "use": "batch_return_mirror",
+      "description": "两侧先后翻镜，各接一条来路。第一面收尽才轮到第二面，夹击同时到达时只能接住当前一侧。",
+      "film": {
+        "scene": "return-mirror",
+        "aim": [
+          3.0,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "返镜反射",
+        "stageCount": 2,
+        "events": {
+          "返镜立定": 2,
+          "返镜反射": 2,
+          "返镜合尽": 2,
+          "火球反射": 2
+        },
+        "setup": "沿向前三格、左右各偏两格的两条阵位方向，各在施术者约五格处放一个敌对火球手。第一面与第二面各在立定后迎来一颗原版演示强度的火球，同框拍两面换向及各自的折返亮点。失败对照把第二颗提早到第一面仍开着时，让它沿第二条来路掠过。",
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              4.33,
+              -2.89
+            ],
+            "relation": "enemy",
+            "wakan": 400
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              4.33,
+              2.89
+            ],
+            "relation": "enemy",
+            "wakan": 400
+          }
+        ],
+        "actions": [
+          {
+            "actor": "target",
+            "fireball": {
+              "to": [
+                0,
+                0
+              ],
+              "effectScale": 0.24
+            },
+            "after": "返镜翻起",
+            "occurrence": 1
+          },
+          {
+            "actor": "witness",
+            "fireball": {
+              "to": [
+                0,
+                0
+              ],
+              "effectScale": 0.24
+            },
+            "after": "返镜翻起",
+            "occurrence": 2
+          }
+        ],
+        "terrain": [
+          {
+            "at": [
+              -7,
+              -6
+            ],
+            "size": [
+              15,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "until": 2.6
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_return_mirror_linger",
+        "name": "返镜 · 留镜双返",
+        "spell": "basic.return_mirror",
+        "primary": [
+          1
+        ]
+      },
+      "description": "同一面镜接到首弹后继续张开，可用余量再返一颗轻弹。两弹共用原有容量，重弹或迟到的第二弹会让连返落空。",
+      "film": {
+        "scene": "return-mirror",
+        "parts": 1,
+        "stage": "返镜反射",
+        "stageCount": 2,
+        "events": {
+          "返镜立定": 1,
+          "返镜反射": 2,
+          "返镜合尽": 1,
+          "火球反射": 2
+        },
+        "setup": "保持朝东，在同一侧安排两名敌对火球手，给两颗火球各约五点实际入射强度。将两次接触错开约零点一秒，确保都在本次镜面立定至退出之间。拍两处真实触点闪光和第二次反射后的收镜。失败对照用原版九点火球先到，后续五点火球只能被余量截住，不能折返。",
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              4.5,
+              -0.65
+            ],
+            "relation": "enemy",
+            "wakan": 400
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              4.5,
+              0.65
+            ],
+            "relation": "enemy",
+            "wakan": 400
+          }
+        ],
+        "actions": [
+          {
+            "actor": "target",
+            "fireball": {
+              "to": [
+                0,
+                0
+              ],
+              "effectScale": 0.14
+            },
+            "time": 0
+          },
+          {
+            "actor": "witness",
+            "fireball": {
+              "to": [
+                0,
+                0
+              ],
+              "effectScale": 0.14
+            },
+            "time": 0.04
+          }
+        ],
+        "terrain": [
+          {
+            "at": [
+              -7,
+              -6
+            ],
+            "size": [
+              15,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "until": 1.5
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_return_mirror_snap",
+        "name": "返镜 · 窄镜抢照",
+        "spell": "basic.return_mirror",
+        "scale": 0.65
+      },
+      "description": "用更矮、更窄的镜面抢接近身正面的飞弹。镜片约零点零五五秒立定，侧缘和高处留给敌人绕过。",
+      "film": {
+        "scene": "return-mirror",
+        "parts": 1,
+        "stage": "返镜反射",
+        "events": {
+          "返镜立定": 1,
+          "返镜反射": 1,
+          "返镜合尽": 1,
+          "火球反射": 1
+        },
+        "setup": "用原版正面场地，把敌对火球的近距离发射时点和距离调到中心低弹在翻镜后零点零七至零点一二秒接触镜面。固定机位对照同一来弹下的原尺寸镜，拍窄镜迅速翻立和中心低位闪光。失败对照保持同一入射时点，把弹道偏到窄镜和弹体合计宽度之外。",
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              4.2,
+              0
+            ],
+            "relation": "enemy",
+            "wakan": 400
+          }
+        ],
+        "actions": [
+          {
+            "actor": "target",
+            "fireball": {
+              "to": [
+                0,
+                0
+              ],
+              "effectScale": 0.18
+            },
+            "time": -0.345
+          }
+        ],
+        "terrain": [
+          {
+            "at": [
+              -7,
+              -6
+            ],
+            "size": [
+              15,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "until": 1.35
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_return_mirror_four_sky",
+        "name": "返镜 · 四垣天镜",
+        "spell": "basic.return_mirror",
+        "count": 4,
+        "layout": "Ring",
+        "spacing": 3.6,
+        "order": "Forward",
+        "interval": 0.13,
+        "visualScale": 9,
+        "visualGrowth": 0.32,
+        "triggers": [
+          {
+            "result": "Intercepted",
+            "recipe": "series_return_mirror_rim_pillar",
+            "group": "Slot",
+            "limit": 4,
+            "advance": 1.9,
+            "delay": 0.14
+          }
+        ]
+      },
+      "description": "从点选方向起镜，依次照向东、北、西、南。镜棱升成层叠高墙，实际拦截仍由中央镜面承担，确认挡击后才在来袭一侧拔一根炎柱。",
+      "film": {
+        "scene": "return-mirror",
+        "aim": [
+          0.35,
+          0
+        ],
+        "parts": 4,
+        "stage": "返镜挡击",
+        "stageCount": 4,
+        "events": {
+          "返镜立定": 4,
+          "返镜挡击": 4,
+          "返镜合尽": 4,
+          "炎柱起焰": 4
+        },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "terrain": [
+          {
+            "at": [
+              -8,
+              -8
+            ],
+            "size": [
+              17,
+              17
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              4.6,
+              1.5
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "actions": [
+          {
+            "after": "返镜立定",
+            "occurrence": 1,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                4,
+                0
+              ],
+              "to": [
+                0,
+                0
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "after": "返镜立定",
+            "occurrence": 2,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                0,
+                4
+              ],
+              "to": [
+                0,
+                0
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "after": "返镜立定",
+            "occurrence": 3,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                -4,
+                0
+              ],
+              "to": [
+                0,
+                0
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "after": "返镜立定",
+            "occurrence": 4,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                0,
+                -4
+              ],
+              "to": [
+                0,
+                0
+              ],
+              "height": 0.45
+            }
+          }
+        ],
+        "setup": "固定远景让脚点、四个来向、镜棱地脚与顶刃同框。画面随着每一面翻起向两侧依次铺开，真正挡点仍在中央小镜，炎柱跟着实际挡击逆来袭方向起。原尺寸对照保留同阵位与箭路。去掉北箭作为失败对照，北垣照常收尽，北侧没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_return_mirror_cross_watch",
+        "name": "返镜 · 左右查径",
+        "spell": "basic.return_mirror",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 4,
+        "order": "Forward",
+        "interval": 0.16
+      },
+      "description": "先看右前、再看左前。阵位准入只看合法点选和镜面占地，敌箭须穿过当时张开的镜面才被拦。适合辨别先到的威胁和镜外的旁路。",
+      "film": {
+        "scene": "return-mirror",
+        "aim": [
+          3,
+          0
+        ],
+        "parts": 2,
+        "stage": "返镜挡击",
+        "stageCount": 2,
+        "events": {
+          "返镜立定": 2,
+          "返镜挡击": 2,
+          "返镜反射": 0,
+          "返镜合尽": 2
+        },
+        "terrain": [
+          {
+            "at": [
+              -6,
+              -6
+            ],
+            "size": [
+              13,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              4.6,
+              1.7
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "actions": [
+          {
+            "after": "返镜立定",
+            "occurrence": 1,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                3.4,
+                -2.27
+              ],
+              "to": [
+                0,
+                0
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "after": "返镜立定",
+            "occurrence": 1,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                3.4,
+                2.27
+              ],
+              "to": [
+                0.7,
+                0.5
+              ],
+              "height": 0.45
+            }
+          },
+          {
+            "after": "返镜立定",
+            "occurrence": 2,
+            "actor": "target",
+            "arrow": {
+              "from": [
+                3.4,
+                2.27
+              ],
+              "to": [
+                0,
+                0
+              ],
+              "height": 0.45
+            }
+          }
+        ],
+        "setup": "同一拍分别发右路正中箭和左路旁路箭，只有右镜拦截。第二拍换镜，再发左路正中箭，左镜才拦。录像核对两个挡点分别位于施术者右前和左前，且两面都自然收尽。对照将第二发正中箭的高度改为三格，应只有右镜留下挡点。"
+      }
+    }
+  ],
+  "support": [
+    {
+      "id": "series_return_mirror_rim_pillar",
+      "name": "返镜接续 · 镜外炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ]
+}

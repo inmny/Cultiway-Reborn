@@ -1,0 +1,44 @@
+{
+  "batch_sky_spear": {
+    "actors": [
+      { "reuse": "target", "at": [2.85, -0.675], "relation": "enemy", "height": 0.85, "flightReturn": 0.307 },
+      { "reuse": "witness", "at": [2.85, 0.675], "relation": "enemy", "height": 0.85, "flightReturn": 0.307 }
+    ],
+    "actions": [
+      { "actor": "witness", "time": 0.43, "at": [2.85, 0.675], "height": 0.9, "flightReturn": 0.55 }
+    ],
+    "stageCount": 2,
+    "events": { "举矛触身": 2, "举矛风伤结算": 2, "举矛散尽": 2, "法阵位置失效": 0 }
+  },
+  "series_sky_spear_reaim": {
+    "actors": [
+      { "reuse": "target", "at": [2.5, 0], "relation": "enemy", "height": 0.85, "flightReturn": 0.28 },
+      { "reuse": "witness", "at": [5, -2], "height": 0 }
+    ],
+    "actions": [
+      { "actor": "target", "after": "举矛风伤结算", "time": 0.12, "at": [2.5, 0.35], "height": 1.1, "flightReturn": 0.50 }
+    ],
+    "events": { "举矛起手瞄准": 2, "举矛触身": 2, "举矛风伤结算": 2, "举矛散尽": 2, "法阵位置失效": 0 }
+  },
+  "series_sky_spear_landing_fire": {
+    "actors": [
+      { "reuse": "target", "at": [2.85, 0], "relation": "enemy", "height": 0.85, "flightReturn": 0.307 },
+      { "reuse": "witness", "at": [2.85, 0.8], "relation": "enemy", "height": 0 }
+    ],
+    "events": { "举矛触身": 1, "举矛风伤结算": 1, "接续起手": 1, "炎柱喷发": 1 }
+  },
+  "series_sky_spear_three_ridges": {
+    "actors": [
+      { "reuse": "target", "at": [3.13, 0], "relation": "enemy", "height": 0.85, "flightReturn": 0.307 },
+      { "reuse": "witness", "at": [2.65, -1.35], "relation": "enemy", "height": 0.85, "flightReturn": 0.307 },
+      { "id": "farWing", "at": [2.65, 1.35], "relation": "enemy", "height": 0.85, "flightReturn": 0.307 }
+    ],
+    "actions": [
+      { "actor": "target", "time": 0.30, "at": [3.13, 0], "height": 1.05, "flightReturn": 0.51 },
+      { "actor": "witness", "after": "举矛散尽", "occurrence": 1, "at": [2.65, -1.35], "height": 0.85, "flightReturn": 0.49 },
+      { "actor": "farWing", "after": "举矛散尽", "occurrence": 2, "at": [2.65, 1.35], "height": 1.25, "flightReturn": 0.51 }
+    ],
+    "stageCount": 3,
+    "events": { "举矛触身": 3, "举矛风伤结算": 3, "举矛散尽": 3, "接续起手": 3, "炎柱喷发": 3, "法阵位置失效": 0 }
+  }
+}

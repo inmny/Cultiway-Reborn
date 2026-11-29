@@ -1,0 +1,191 @@
+{
+  "spell": "basic.mend_timber",
+  "name": "缮木",
+  "summary": "以木楔修补同国木屋，可逐屋抢修、留楔接住新伤，或救起重伤木屋后铺渠隔火。巨相能在实际修好的屋前立起三重榫架。",
+  "support": [
+    {
+      "id": "series_mend_timber_firebreak",
+      "name": "缮木接续 · 屋前隔火渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_mend_timber",
+      "description": "朝两屋之间点选，先后压楔，各修一座同国受损木屋。单屋错过修补条件时另一屋仍可修，画面由两处屋面依次亮起。",
+      "film": {
+        "scene": "mend-timber",
+        "aim": [
+          4,
+          0
+        ],
+        "parts": 2,
+        "stage": "缮木嵌合",
+        "events": {
+          "缮木嵌合": 2
+        },
+        "camera": [
+          3.2,
+          0.5
+        ],
+        "setup": "把原版单屋换成同国两座已竣工木屋，屋基是施术者正东四格、向南和向北各偏两格，分别扣掉二十及四十点生命；两屋和夹道同框。失败对照第二屋保持满血，预览只应开一位，首屋仍嵌合。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_mend_timber_spare_wedge",
+        "name": "缮木 · 留楔候伤",
+        "spell": "basic.mend_timber",
+        "primary": [
+          1
+        ]
+      },
+      "description": "先用一半修补量固住正受袭击的木屋，屋前留尖，最多等一秒，待同屋再受伤后才把余楔压进新伤。没有新伤时楔尖淡去。",
+      "film": {
+        "scene": "mend-timber",
+        "parts": 1,
+        "stage": "缮木余楔补伤",
+        "events": {
+          "缮木嵌合": 1,
+          "缮木余楔补伤": 1
+        },
+        "camera": [
+          3.7,
+          0.7
+        ],
+        "setup": "用原版四十点缺口的单屋。实际嵌合后约半个世界秒，通过原版建筑伤害入口让同一座屋再掉十点生命。镜头盯住屋面，核对首次修回十五点、楔尖等候、第二次只修回十点新伤。失败对照省去新伤，只修回首次十五点，余楔减淡后收势。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_mend_timber_patch_and_channel",
+        "name": "缮木 · 固屋开渠",
+        "spell": "basic.mend_timber",
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_mend_timber_firebreak",
+            "origin": "Reverse",
+            "minimum": 20,
+            "advance": 4,
+            "delay": 0.2,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先救重伤木屋，实际补回至少二十点才以屋基为准朝来路四格铺浅渠，能熄灭街面余火。屋面木光和街面水光先后亮起，轻微缺口只修屋。",
+      "film": {
+        "scene": "mend-timber",
+        "parts": 1,
+        "stage": "缮木嵌合",
+        "events": {
+          "缮木嵌合": 1,
+          "水渠铺开": 1
+        },
+        "wide": true,
+        "terrain": [
+          {
+            "at": [
+              -7,
+              -1
+            ],
+            "size": [
+              11,
+              3
+            ],
+            "ground": "dry"
+          }
+        ],
+        "setup": "沿用原版单屋的四十点缺口，西侧草街留空，固定远景拍到木楔入屋和背向屋子的浅渠。隔火对照在渠线上另放一处模组余火，核对水熄余火。失败对照把木屋缺口改为十九点，核对修复完成且全街没有新渠及后续费用。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_mend_timber_triple_trestle",
+        "name": "缮木 · 三架合榫",
+        "spell": "basic.mend_timber",
+        "prelude": true,
+        "visualScale": 7.3,
+        "visualGrowth": 0.48,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_mend_timber_firebreak",
+            "origin": "Reverse",
+            "minimum": 20,
+            "advance": 4,
+            "delay": 0.56,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "朝受损的同国木屋点选，屋前先铺三排大木枕，实际修补后由近及远立起斜柱和横梁，架顶木榫扣向真实屋面；补回至少二十点才接出隔火浅渠。",
+      "film": {
+        "scene": "mend-timber",
+        "parts": 1,
+        "stage": "缮木嵌合",
+        "events": {
+          "缮木起片": 1,
+          "缮木嵌合": 1,
+          "缮木收尽": 1,
+          "接续采用结果": 1,
+          "水渠铺开": 1
+        },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "terrain": [
+          {
+            "at": [
+              -7,
+              -3
+            ],
+            "size": [
+              12,
+              7
+            ],
+            "ground": "dry"
+          }
+        ],
+        "setup": "沿用施术者正东四格、缺四十点生命的同国木屋。固定远景将木枕铺开的草街和真实屋面同框，核对三架逐排升起、榫头压向同一个嵌合点，再看浅渠起水和木架退去。同机位用原大小的同配方对照。失败对照把屋子缺口改为十九点，仍有屋面嵌合和三架升起，浅渠不上场。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_mend_timber_skip_sound_house",
+        "name": "缮木 · 跳屋补缺",
+        "spell": "basic.mend_timber",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 3,
+        "order": "Inward",
+        "interval": 0.22,
+        "prelude": true
+      },
+      "description": "沿一排三座同国木屋检查屋况，先修两端确有损伤的屋子。中间满血时略过中央一位，两端各按实际缺口修补。",
+      "film": {
+        "scene": "mend-timber",
+        "aim": [
+          3.7,
+          0
+        ],
+        "parts": 2,
+        "stage": "缮木嵌合",
+        "events": {
+          "缮木起片": 2,
+          "缮木嵌合": 2,
+          "缮木空收": 0,
+          "缮木收尽": 2
+        },
+        "camera": [
+          3.5,
+          0.7
+        ],
+        "setup": "在正东的可达距离内放一排三座同国竣工木屋，屋与屋间隔三格。南屋缺十二点，中屋满血，北屋缺四十点。受理只开南、北两位，南屋修回十二点，北屋修回三十点，中屋保持满血。对照一把北屋改为异国受损木屋，应只受理南位；对照二补满两座受损房屋，三位都无合法目标，入口拒绝且不扣灵力。另可在南屋嵌合后补满北屋，预期北位出手前失效，只有一次嵌合。"
+      }
+    }
+  ]
+}

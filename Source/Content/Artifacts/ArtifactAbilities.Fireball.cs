@@ -1,5 +1,5 @@
 using Cultiway.Content.Artifacts;
-using Cultiway.Content.Combat.Fireball;
+using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Semantics;

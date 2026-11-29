@@ -1,103 +1,459 @@
 using System;
 using System.Collections.Generic;
-using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Visuals.PixelFx;
 
-/// <summary>用原稿的整像素边缘绘制透明画层，直接交给原版相机。</summary>
-internal sealed class PixelWorldCanvas : IDisposable
+/// <summary>保留画师的像素坐标。形状和着色规则直接交给显卡。</summary>
+internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
 {
     internal const int Width = 224, Height = 128;
-    private static readonly Dictionary<string, Color32> Colors = new();
-    private readonly PixelRaster raster;
-    private readonly Texture2D texture;
-    private readonly Sprite sprite;
-    private readonly SpriteRenderer renderer;
+    private enum Mark { Box, Disc, Polygon, Lightning, LightningTrace, DistrictFront, Pillar, PillarGlow, Copper, Dune,
+        FireCore, FireLight, MeteorImpact, SunGround, SunVolume, Scorch, Storm, WaterCurrent, SpellInk }
+    private readonly struct Stroke(Mark kind, Vector4 shape, string color, float alpha, Vector4 state = default,
+        Vector4 detail = default, Rect bounds = default, int dataStart = 0, int dataCount = 0)
+    {
+        internal readonly Mark Kind = kind;
+        internal readonly Vector4 Shape = shape;
+        internal readonly string Color = color;
+        internal readonly float Alpha = alpha;
+        internal readonly Vector4 State = state, Detail = detail;
+        internal readonly Rect Bounds = bounds;
+        internal readonly int DataStart = dataStart, DataCount = dataCount;
+    }
 
-    /// <summary>同一个画层可连续重画，寿命与施放一致。</summary>
+    private static readonly Dictionary<string, Color32> Colors = new();
+    private readonly int width, height;
+    private readonly float density;
+    private readonly PixelWorldSharedLayers.Layer shared;
+    private readonly PixelWorldBatch independent;
+    private readonly Material nativeMaterial;
+    private readonly List<Stroke> strokes = new();
+    private readonly List<Vector2> points = new();
+    private readonly List<Vector2> cutData = new();
+    private Vector2 centre, scale = Vector2.one;
+    private bool mirror, visible;
+    private Vector4 sandAxis;
+    private Vector2 sandOrigin;
+    private float sandDensity;
+    private Vector4 cut;
+    private int cutThrough = -1;
+    private Vector2 wallOrigin, wallOffset;
+    private IReadOnlyList<Vector2Int> walls;
+    private Vector2[] stormOutlets;
+    private float[] stormLights;
+
+    /// <summary>普通画布共用画层，按原版物件深度排序的画布保留自己的支点。</summary>
     internal PixelWorldCanvas(Transform parent, string name, string layer, int order,
         int width = Width, int height = Height, float pixelsPerTile = 8f, Material material = null)
     {
-        raster = new PixelRaster(width, height);
-        texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+        this.width = width;
+        this.height = height;
+        density = pixelsPerTile;
+        if (PixelWorldBatch.SupportedShader() is not { } shader) return;
+        if (material == null) shared = PixelWorldSharedLayers.Join(this, parent, shader, layer, order);
+        else
         {
-            name = name,
-            filterMode = FilterMode.Point,
-            wrapMode = TextureWrapMode.Clamp
-        };
-        sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(.5f, .5f), pixelsPerTile,
-            0, SpriteMeshType.FullRect);
-        var node = new GameObject(name);
-        node.transform.SetParent(parent, false);
-        renderer = node.AddComponent<SpriteRenderer>();
-        renderer.sprite = sprite;
-        if (material != null) renderer.sharedMaterial = material;
-        renderer.sortingLayerName = layer;
-        renderer.sortingOrder = order;
+            nativeMaterial = material;
+            independent = new PixelWorldBatch(parent, shader, name, layer, order);
+        }
     }
 
     /// <summary>将画布中心固定在本次实际施放的地图位置。</summary>
     internal void Place(Vector2 center, bool mirror)
     {
-        renderer.transform.position = new Vector3(center.x, center.y, 0f);
-        renderer.flipX = mirror;
+        if (centre == center && this.mirror == mirror) return;
+        centre = center;
+        this.mirror = mirror;
+        if (shared != null) shared.Dirty = true;
+        else independent?.Place(center, nativeMaterial.color);
     }
 
-    /// <summary>开启新一帧的透明画布。</summary>
-    internal void Clear() => raster.Clear();
+    /// <summary>以画布中心改变地图中的真实绘制尺寸。</summary>
+    internal void SetWorldScale(float size) => SetWorldScale(size, size);
 
-    /// <summary>供逐像素画法写入当前画层，顺序与像素画布一致，从底行开始。</summary>
-    internal uint[] Pixels => raster.Pixels;
+    /// <summary>分别设置横向范围与离地画层的纵向大小。</summary>
+    internal void SetWorldScale(float widthScale, float heightScale)
+    {
+        Vector2 next = new(widthScale, heightScale);
+        if (scale == next) return;
+        scale = next;
+        if (shared != null) shared.Dirty = true;
+    }
 
-    /// <summary>提交成品像素，保留透明与阶梯边缘。</summary>
+    /// <summary>开始一帧，清空形状与裁边。</summary>
+    internal void Clear()
+    {
+        strokes.Clear();
+        points.Clear();
+        sandDensity = 0f;
+        cut = default;
+        walls = null;
+        cutData.Clear();
+        cutThrough = -1;
+    }
+
+    /// <summary>提交这一帧的画面。</summary>
     internal void Publish()
     {
-        texture.SetPixelData(raster.Pixels, 0);
-        texture.Apply(false);
+        visible = true;
+        if (shared != null)
+        {
+            shared.Dirty = true;
+            return;
+        }
+        if (independent == null) return;
+        Vector2 span = Vector2.Scale(new Vector2(width, height), scale) / density;
+        var bounds = new Rect(span * -.5f, span);
+        independent.Place(centre, nativeMaterial.color);
+        independent.Begin();
+        Submit(independent, bounds, Vector2.zero);
+        PixelWorldSharedLayers.AddIndependentMesh(independent.Publish(
+            new Bounds(Vector3.zero, new Vector3(span.x, span.y, .01f))));
     }
 
-    /// <summary>回收本次实际创建的图片。</summary>
+    /// <summary>让暂时用不到的画布退出画面，稍后可以复用。</summary>
+    internal void Hide()
+    {
+        if (!visible) return;
+        visible = false;
+        if (shared != null) shared.Dirty = true;
+        else independent?.Hide();
+    }
+
+    /// <summary>同一画层的画稿按登记顺序提交并保留各自的像素网。</summary>
+    internal void Submit(PixelWorldBatch batch, Rect view) => Submit(batch, view, centre);
+
+    /// <summary>共用层使用地图坐标，独立层使用相对于原版支点的坐标。</summary>
+    private void Submit(PixelWorldBatch batch, Rect view, Vector2 origin)
+    {
+        if (!visible) return;
+        Vector2 pixels = new(width, height);
+        Vector2 span = Vector2.Scale(pixels, scale) / density;
+        if (!batch.SetCanvas(new Rect(origin - span * .5f, span), pixels, mirror, view)) return;
+        batch.SetSandTint(sandAxis, sandOrigin, sandDensity);
+        batch.SetCut(cut, wallOrigin, walls, cutData, wallOffset);
+        for (int index = 0; index < strokes.Count; index++)
+        {
+            if (index == cutThrough) batch.SetCut(default, default, null, cutData);
+            Stroke stroke = strokes[index];
+            Vector4 shape = stroke.Shape;
+            switch (stroke.Kind)
+            {
+                case Mark.Box:
+                    batch.Box(shape.x, shape.y, shape.z, shape.w, stroke.Color, stroke.Alpha);
+                    break;
+                case Mark.Disc:
+                    batch.Disc(new Vector2(shape.x, shape.y), shape.z, shape.w, stroke.Color, stroke.Alpha);
+                    break;
+                case Mark.Polygon:
+                    batch.Poly(stroke.Color, stroke.Alpha, points, (int)shape.x, (int)shape.y);
+                    break;
+                case Mark.Lightning:
+                case Mark.LightningTrace:
+                    batch.Lightning(shape, stroke.State, stroke.Detail, stroke.Kind == Mark.LightningTrace);
+                    break;
+                case Mark.DistrictFront:
+                    batch.DistrictFront(shape, stroke.State, stroke.Detail);
+                    break;
+                case Mark.Pillar:
+                    batch.Pillar(shape, stroke.State, stroke.Detail);
+                    break;
+                case Mark.PillarGlow:
+                    batch.PillarGlow(shape, stroke.Alpha, stroke.State.x);
+                    break;
+                case Mark.Copper:
+                    batch.Copper(shape, stroke.State, stroke.Detail, points, (int)stroke.Alpha);
+                    break;
+                case Mark.Dune:
+                    batch.Dune(shape, stroke.State, stroke.Detail, points, (int)stroke.Alpha, height);
+                    break;
+                case Mark.FireCore:
+                    batch.Core(new Vector2(shape.x, shape.y), new Vector2(shape.z, shape.w), stroke.State.x,
+                        stroke.State.y, stroke.State.z, stroke.Alpha, (int)stroke.Detail.x, stroke.State.w);
+                    break;
+                case Mark.FireLight:
+                    batch.GroundFlash(new Vector2(shape.x, shape.y), new Vector2(shape.z, shape.w), stroke.State.x,
+                        stroke.State.y, stroke.State.z, stroke.Detail.x, (int)stroke.State.w, stroke.Detail.y,
+                        stroke.Detail.z > 0f);
+                    break;
+                case Mark.MeteorImpact:
+                    batch.Impact(new Vector2(shape.x, shape.y), new Vector2(shape.z, shape.w), stroke.State.x,
+                        stroke.State.y, stroke.State.z, (int)stroke.State.w, stroke.Detail.x > 0f);
+                    break;
+                case Mark.SunGround:
+                case Mark.SunVolume:
+                    batch.Sun(shape, stroke.State, stroke.Kind == Mark.SunVolume);
+                    break;
+                case Mark.Scorch:
+                    batch.Scorch(shape, stroke.State);
+                    break;
+                case Mark.Storm:
+                    batch.Storm(shape, stroke.State, stormOutlets, stormLights, width, height, density);
+                    break;
+                case Mark.WaterCurrent:
+                    batch.WaterCurrent(shape, stroke.State);
+                    break;
+                case Mark.SpellInk:
+                    batch.SpellInk((PixelSpellInk)stroke.Alpha, stroke.Bounds, shape, stroke.State, stroke.Detail,
+                        points, stroke.DataStart, stroke.DataCount);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>提交局部着色范围和参数。</summary>
+    internal void SpellInk(PixelSpellInk ink, Rect bounds, Vector4 anchor, Vector4 state, Vector4 palette = default,
+        IReadOnlyList<Vector2> data = null)
+    {
+        strokes.Add(new Stroke(Mark.SpellInk, anchor, null, (float)ink, state, palette, bounds,
+            points.Count, data?.Count ?? 0));
+        if (data != null)
+            foreach (Vector2 value in data) points.Add(value);
+    }
+
+    /// <summary>在一个数值中保存三项八位颜色，交给显卡解开。</summary>
+    internal static float PackRgb(Color32 color) => color.r | color.g << 8 | color.b << 16;
+
+    /// <summary>把一粒已经定好位置的碎屑作为单独的小形状提交。</summary>
+    internal void Particle(int column, int row, uint color) =>
+        SpellInk(PixelSpellInk.Particle, new Rect(column, row, 1, 1),
+            new Vector4(color & 255u, (color >> 8) & 255u, (color >> 16) & 255u, color >> 24), default);
+
+    /// <summary>把遮挡位压到参数表里，每个数可准确记录二十四个位置。</summary>
+    internal static void PackMask(bool[] visible, Vector2[] output, int offset = 0)
+    {
+        for (int start = 0; start < visible.Length; start += 48)
+        {
+            int low = 0, high = 0;
+            for (int bit = 0; bit < 24; bit++)
+            {
+                if (start + bit < visible.Length && visible[start + bit]) low |= 1 << bit;
+                if (start + 24 + bit < visible.Length && visible[start + 24 + bit]) high |= 1 << bit;
+            }
+            output[offset + start / 48] = new Vector2(low, high);
+        }
+    }
+
+    /// <summary>让余火和放电共用实际结算地格，格内裁边由显卡计算。</summary>
+    internal void CutHazardTiles(int columns, int rows, bool[] active)
+    {
+        cutData.Clear();
+        cutData.Add(new Vector2(columns, rows));
+        cutData.Add(new Vector2(density, height));
+        for (int start = 0; start < active.Length; start += 48)
+        {
+            int low = 0, high = 0;
+            for (int bit = 0; bit < 24; bit++)
+            {
+                if (start + bit < active.Length && active[start + bit]) low |= 1 << bit;
+                if (start + 24 + bit < active.Length && active[start + 24 + bit]) high |= 1 << bit;
+            }
+            cutData.Add(new Vector2(low, high));
+        }
+        cut = new Vector4(0f, 0f, 0f, PixelWorldBatch.GroundHazardGrid);
+    }
+
+    /// <summary>整张画布使用同一道裁边，已经提交的图形也受影响。</summary>
+    internal void Cut(Vector4 edge)
+    {
+        cut = edge;
+    }
+
+    /// <summary>显卡从真实出手点和实墙格求遮挡。</summary>
+    internal void CutBehindWalls(Vector2 start, IReadOnlyList<Vector2Int> blockers,
+        Vector2 projection = default, bool currentStrokesOnly = false)
+    {
+        wallOrigin = start + projection;
+        wallOffset = projection;
+        walls = blockers;
+        if (currentStrokesOnly) cutThrough = strokes.Count;
+    }
+
+    /// <summary>提交实际碰撞遮挡的可见位。以后的描边和接触火花仍按自己的位置绘制。</summary>
+    internal void CutVisibility(RectInt bounds, Func<Vector2, bool> isVisible)
+    {
+        if (bounds.width <= 0 || bounds.height <= 0) return;
+        cutData.Clear();
+        cutData.Add(new Vector2(bounds.xMin, bounds.yMin));
+        cutData.Add(new Vector2(bounds.width, bounds.height));
+        int low = 0, high = 0, index = 0;
+        for (int row = bounds.yMin; row < bounds.yMax; row++)
+        for (int column = bounds.xMin; column < bounds.xMax; column++, index++)
+        {
+            int bit = index % 48;
+            if (isVisible(new Vector2(column + .5f, row + .5f)))
+            {
+                if (bit < 24) low |= 1 << bit;
+                else high |= 1 << (bit - 24);
+            }
+            if (bit != 47) continue;
+            cutData.Add(new Vector2(low, high));
+            low = high = 0;
+        }
+        if (index % 48 != 0) cutData.Add(new Vector2(low, high));
+        cut = new Vector4(0f, 0f, 0f, -4f);
+        cutThrough = strokes.Count;
+    }
+
+    /// <summary>每个世界格只检查一次通行许可，显卡根据像素对应的世界格裁切。</summary>
+    internal void CutTiles(Vector2 mapCentre, Func<Vector2, bool> isOpen, Vector2 forward = default,
+        float stop = float.PositiveInfinity)
+    {
+        Vector2 half = new Vector2(width, height) * (.5f / density);
+        Vector2 lower = mapCentre - half, upper = mapCentre + half;
+        int left = Mathf.FloorToInt(lower.x), bottom = Mathf.FloorToInt(lower.y);
+        int right = Mathf.CeilToInt(upper.x), top = Mathf.CeilToInt(upper.y);
+        cutData.Clear();
+        cutData.Add(new Vector2(density, height));
+        cutData.Add(lower);
+        cutData.Add(new Vector2(left, bottom));
+        cutData.Add(new Vector2(right - left, stop));
+        cutData.Add(forward);
+        cutData.Add(half);
+        int index = 0;
+        for (int row = bottom; row < top; row++)
+        for (int column = left; column < right; column++, index++)
+        {
+            float open = isOpen(new Vector2(column + .5f, row + .5f)) ? 1f : 0f;
+            if (index % 2 == 0) cutData.Add(new Vector2(open, 0f));
+            else cutData[cutData.Count - 1] = new Vector2(cutData[cutData.Count - 1].x, open);
+        }
+        cut = new Vector4(0f, 0f, 0f, -2f);
+    }
+
+    public void Box(float x, float y, float width, float height, string color, float alpha = 1f) =>
+        Draw(new Stroke(Mark.Box, new Vector4(x, y, width, height), color, alpha));
+
+    public void Disc(Vector2 at, float radiusX, float radiusY, string color, float alpha) =>
+        Draw(new Stroke(Mark.Disc, new Vector4(at.x, at.y, radiusX, radiusY), color, alpha));
+
+    public void Poly(string color, float alpha, params Vector2[] outline)
+    {
+        if (outline.Length < 3 || alpha <= 0f) return;
+        strokes.Add(new Stroke(Mark.Polygon, new Vector4(points.Count, outline.Length), color, alpha));
+        points.AddRange(outline);
+    }
+
+    /// <summary>雷光通道用原来的节点与粗细，在像素格上生成光芯。</summary>
+    internal void Lightning(Vector2 from, Vector2 to, Vector4 state, Vector4 detail, bool trace)
+    {
+        strokes.Add(new Stroke(trace ? Mark.LightningTrace : Mark.Lightning,
+            new Vector4(from.x, from.y, to.x, to.y), null, 1f, state, detail));
+    }
+
+    /// <summary>只画已抵达的格子，传入离法术中心的距离与本格浪头进度。</summary>
+    internal void DistrictFront(Vector4 anchor, Vector4 state, Vector4 detail)
+    {
+        strokes.Add(new Stroke(Mark.DistrictFront, anchor, null, 1f, state, detail));
+    }
+
+    /// <summary>炎柱的外沿和火纹使用同一段增长时钟。</summary>
+    internal void Pillar(Vector4 anchor, Vector4 state, Vector4 detail)
+    {
+        strokes.Add(new Stroke(Mark.Pillar, anchor, null, 1f, state, detail));
+    }
+
+    /// <summary>炎柱照亮的是实际画面投影范围。</summary>
+    internal void PillarGlow(Vector4 anchor, float strength, float time)
+    {
+        strokes.Add(new Stroke(Mark.PillarGlow, anchor, null, strength, new Vector4(time, 0f)));
+    }
+
+    /// <summary>把手绘铜钩的原始像素表随翻转方向一同提交。</summary>
+    internal void Copper(Vector4 anchor, Vector4 state, Vector4 detail, IReadOnlyList<Vector2> rows)
+    {
+        strokes.Add(new Stroke(Mark.Copper, anchor, null, points.Count, state, detail));
+        foreach (Vector2 row in rows) points.Add(row);
+    }
+
+    /// <summary>砂扇只向显卡传各个方向的实际止步距离。</summary>
+    internal void Dune(Vector4 anchor, Vector4 state, Vector4 detail, float[] limits)
+    {
+        strokes.Add(new Stroke(Mark.Dune, anchor, null, points.Count, state, detail));
+        for (int index = 0; index < limits.Length; index += 2)
+            points.Add(new Vector2(limits[index], limits[Mathf.Min(index + 1, limits.Length - 1)]));
+    }
+
+    /// <summary>火芯、受光和撞击共用火雨的着色算法。</summary>
+    internal void FireCore(Vector2 point, Vector2 axis, float radius, float age, int seed,
+        float stretch, float trail, float opacity)
+    {
+        strokes.Add(new Stroke(Mark.FireCore, new Vector4(point.x, point.y, axis.x, axis.y), null, opacity,
+            new Vector4(radius, age, stretch, trail), new Vector4(seed, 0f)));
+    }
+
+    internal void FireLight(Vector2 point, Vector2 axis, float radius, float area, float age, float hot, int seed,
+        float width, bool meteor)
+    {
+        strokes.Add(new Stroke(Mark.FireLight, new Vector4(point.x, point.y, axis.x, axis.y), null, 1f,
+            new Vector4(radius, area, age, seed), new Vector4(hot, width, meteor ? 1f : 0f)));
+    }
+
+    internal void MeteorImpact(Vector2 point, Vector2 axis, float radius, float area, float age, int seed, bool grounded)
+    {
+        strokes.Add(new Stroke(Mark.MeteorImpact, new Vector4(point.x, point.y, axis.x, axis.y), null, 1f,
+            new Vector4(radius, area, age, seed), new Vector4(grounded ? 1f : 0f, 0f)));
+    }
+
+    /// <summary>赤日内部的火纹按同一爆区半径取样。</summary>
+    internal void Sun(Vector4 anchor, Vector4 state, bool volume)
+    {
+        strokes.Add(new Stroke(volume ? Mark.SunVolume : Mark.SunGround, anchor, null, 1f, state));
+    }
+
+    /// <summary>雷灼焦痕由真实格子、阶段和已接通的邻居生成。</summary>
+    internal void Scorch(Vector4 anchor, Vector4 state)
+    {
+        strokes.Add(new Stroke(Mark.Scorch, anchor, null, 1f, state));
+    }
+
+    /// <summary>雷云的厚薄取实际云口，亮度跟随每处真实接通。</summary>
+    internal void Storm(Vector4 anchor, Vector4 lighting, Vector2[] outlets, float[] lights)
+    {
+        stormOutlets = outlets;
+        stormLights = lights;
+        strokes.Add(new Stroke(Mark.Storm, anchor, null, 1f, lighting));
+    }
+
+    internal void WaterCurrent(Vector4 anchor, Vector4 state)
+    {
+        strokes.Add(new Stroke(Mark.WaterCurrent, anchor, null, 1f, state));
+    }
+
+    /// <summary>砂浪各块按世界位置共享同一层砂纹。</summary>
+    internal void SandTint(Vector2 origin, Vector2 forward, float density, float age, float detail)
+    {
+        sandOrigin = origin;
+        sandAxis = new Vector4(forward.x, forward.y, age, detail);
+        sandDensity = density;
+        if (shared != null) shared.Dirty = true;
+    }
+
+    public void Bar(Vector2 start, Vector2 end, float half, string color, float alpha = 1f)
+    {
+        Vector2 side = new Vector2(start.y - end.y, end.x - start.x).normalized * half;
+        Poly(color, alpha, start + side, end + side, end - side, start - side);
+    }
+
+    private void Draw(Stroke stroke)
+    {
+        if (stroke.Alpha > 0f) strokes.Add(stroke);
+    }
+
+    /// <summary>把画师选的颜色缓存给显卡画层。</summary>
+    internal static Color32 MarkColor(string key)
+    {
+        if (Colors.TryGetValue(key, out Color32 color)) return color;
+        ColorUtility.TryParseHtmlString(key, out Color value);
+        Colors.Add(key, color = value);
+        return color;
+    }
+
     public void Dispose()
     {
-        if (renderer != null)
-        {
-            renderer.enabled = false;
-            UnityEngine.Object.Destroy(renderer.gameObject);
-        }
-        UnityEngine.Object.Destroy(sprite);
-        UnityEngine.Object.Destroy(texture);
-    }
-
-    /// <summary>按整数像素填矩形。</summary>
-    internal void Box(float x, float y, float width, float height, string color, float alpha = 1f) =>
-        raster.Box(x, y, width, height, ColorOf(color, alpha));
-
-    /// <summary>按行涂出透亮的闭合轮廓。</summary>
-    internal void Poly(string color, float alpha, params Vector2[] points) =>
-        raster.Polygon(ColorOf(color, alpha), points, static point => point.x, static point => point.y);
-
-    /// <summary>在两点间画出有宽度的实边。</summary>
-    internal void Bar(Vector2 a, Vector2 b, float half, string color, float alpha = 1f)
-    {
-        Vector2 side = new Vector2(a.y - b.y, b.x - a.x).normalized * half;
-        Poly(color, alpha, a + side, b + side, b - side, a - side);
-    }
-
-    /// <summary>按整数像素填椭圆。</summary>
-    internal void Disc(Vector2 at, float rx, float ry, string color, float alpha) =>
-        raster.Disc(at.x, at.y, rx, ry, ColorOf(color, alpha));
-
-    /// <summary>画师使用原稿的十六进制色板。</summary>
-    private static Rgba32 ColorOf(string key, float opacity)
-    {
-        if (!Colors.TryGetValue(key, out Color32 color))
-        {
-            ColorUtility.TryParseHtmlString(key, out Color value);
-            Colors.Add(key, color = value);
-        }
-
-        color.a = (byte)Mathf.RoundToInt(color.a * Mathf.Clamp01(opacity));
-        return new Rgba32(color.r, color.g, color.b, color.a);
+        Hide();
+        if (shared != null) PixelWorldSharedLayers.Leave(shared, this);
+        else independent?.Dispose();
     }
 }

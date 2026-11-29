@@ -1,0 +1,185 @@
+{
+  "spell": "basic.clear_blight",
+  "name": "净疫",
+  "summary": "保留送叶翻肩、确认清除原版瘟疫的用法。可以沿窄路巡诊、照顾两翼、转递一叶或用巨叶绕庭净疫，也可在实际清除后沿来路方向向前铺渠灭火。",
+  "support": [
+    {
+      "id": "series_clear_blight_escape_channel",
+      "name": "净疫接续 · 避火浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_clear_blight",
+      "description": "沿窄路照顾前中后三名带疫友方，远端最先翻叶，近端最后收尾。缺位就少送一叶，镜头跟三处肩前依次亮起。",
+      "film": {
+        "scene": "clear-blight",
+        "aim": [3.4, 0],
+        "parts": 3,
+        "stage": "净疫清除",
+        "events": { "净疫清除": 3 },
+        "camera": [2.85, 0.35],
+        "zoom": 8,
+        "terrain": [{ "at": [0, -2], "size": [8, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1.2, 0], "relation": "ally", "traits": ["plague"] },
+          { "reuse": "witness", "at": [3.4, 0], "relation": "ally", "traits": ["plague"] },
+          { "at": [5.6, 0], "relation": "ally", "traits": ["plague"] }
+        ],
+        "setup": "三人都加原版 plague 特征。把队尾换成健康友方做对照，近端阵位应空缺，其余两处照常。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_clear_blight_parallel_wings",
+        "name": "净疫 · 两翼并诊",
+        "spell": "basic.clear_blight",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 4.4,
+        "targetRadius": 0.85,
+        "phase": "Effect",
+        "prelude": true
+      },
+      "description": "对准两条分开的战线之间，同时给两侧带疫友方清除瘟疫，预兆分在左右两翼，两叶同拍翻肩。中路不在两翼的搜寻范围内，适合跨过中间的健康人群救两侧。",
+      "film": {
+        "scene": "clear-blight",
+        "aim": [3.6, 0],
+        "parts": 2,
+        "stage": "净疫清除",
+        "events": { "净疫清除": 2 },
+        "camera": [2.25, 0.35],
+        "zoom": 8,
+        "terrain": [{ "at": [0, -3], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [3.6, -2.2], "relation": "ally", "traits": ["plague"] },
+          { "reuse": "witness", "at": [3.6, 2.2], "relation": "ally", "traits": ["plague"] },
+          { "at": [3.6, 0], "relation": "ally", "traits": ["plague"] }
+        ],
+        "setup": "两翼和正中三人都加原版 plague 特征。核对两翼同拍翻肩，正中仍带疫。把北翼挪到距其阵位一格外，核对北翼落空，正中仍不会补进来。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_clear_blight_relay",
+        "name": "净疫 · 顺肩递叶",
+        "spell": "basic.clear_blight",
+        "primary": [1],
+        "primaryPower": 2,
+        "targetRadius": 0.8,
+        "phase": "Effect"
+      },
+      "description": "只瞄准一名带疫友方。确认清除他的瘟疫后，第二叶从实际肩前触点飞向附近最近的另一名带疫友方，转递方向随人而变。第二人还得在施术者的原有射程内，两次各自清除后才各付一次灵力。",
+      "film": {
+        "scene": "clear-blight",
+        "aim": [2.8, 0],
+        "parts": 1,
+        "stage": "净疫转递",
+        "events": { "净疫清除": 2, "净疫转递": 1 },
+        "camera": [2.6, 0.9],
+        "zoom": 8,
+        "terrain": [{ "at": [0, -2], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.8, 0], "relation": "ally", "traits": ["plague"] },
+          { "reuse": "witness", "at": [3.5, 1.4], "relation": "ally", "traits": ["plague"] }
+        ],
+        "setup": "两人都加原版 plague 特征。第二人站在第一人斜上方且离瞄点超过 0.8 格，镜头看叶片在两人肩前依次翻面。把第二人移出第一叶触点的 2.4 格范围做对照，预览仍有一个阵位，实际只清除第一人并付四点灵力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_clear_blight_white_canopy",
+        "name": "净疫 · 白脉环庭",
+        "spell": "basic.clear_blight",
+        "layout": "Ring",
+        "count": 5,
+        "spacing": 3.2,
+        "order": "Reverse",
+        "interval": 0.38,
+        "phase": "Effect",
+        "prelude": true,
+        "targetRadius": 0.8,
+        "selection": "Distinct",
+        "overlap": "Once",
+        "primary": [1],
+        "primaryPower": 2,
+        "visualScale": 8.4,
+        "primaryVisualScale": 1.2,
+        "visualGrowth": 0.22
+      },
+      "description": "向五处环绕病人的阵位逐拍送叶，巨叶升空时展开白脉，翻肩后碎叶回落。最远处的主叶确认清除瘟疫后再传一叶，只找附近尚未入阵的带疫友方。健康者和搜寻圈外的人不会消耗灵力。",
+      "film": {
+        "scene": "clear-blight",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [3.1, 0],
+        "parts": 5,
+        "stage": "净疫清除",
+        "stageCount": 6,
+        "events": { "法阵分位起手": 5, "净疫巨叶离手": 6, "净疫清除": 6, "净疫转递": 1, "净疫空收": 0 },
+        "until": 4.6,
+        "terrain": [{ "at": [-1, -4], "size": [10, 9], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [5.82, 0], "relation": "ally", "traits": ["plague"] },
+          { "reuse": "witness", "at": [3.94, 2.59], "relation": "ally", "traits": ["plague"] },
+          { "at": [0.90, 1.60], "relation": "ally", "traits": ["plague"] },
+          { "at": [0.90, -1.60], "relation": "ally", "traits": ["plague"] },
+          { "at": [3.94, -2.59], "relation": "ally", "traits": ["plague"] },
+          { "at": [6.25, 1.30], "relation": "ally", "traits": ["plague"] },
+          { "at": [3.10, 0], "relation": "ally" }
+        ],
+        "setup": "同场地同远景录原术与环庭。看手心聚叶、各叶投影在地面绕庭、高处叶肉分开、肩前碎叶散落。主位外的第六人站在阵位搜索圈外，须等主位真实清除后才被递叶。再把第六人挪到触点 2.4 格外做对照，核对五阵位仍各清除一次、灵力共扣二十点、没有转递。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_clear_blight_quench_ahead",
+        "name": "净疫 · 引渠避火",
+        "spell": "basic.clear_blight",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 3.4,
+        "order": "Forward",
+        "interval": 0.35,
+        "phase": "Effect",
+        "targetRadius": 0.65,
+        "triggers": [
+          {
+            "result": "StatusCleared",
+            "recipe": "series_clear_blight_escape_channel",
+            "group": "Target",
+            "limit": 2,
+            "minimum": 1,
+            "advance": 8,
+            "delay": 0.18,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先后为两侧友方送叶。每名友方只有在身上的瘟疫确实清除后，才沿这一叶的来向往前铺出浅渠，给继续前行的人熄灭余火。带疫者离开射程会空收，该侧不铺渠。",
+      "film": {
+        "scene": "clear-blight",
+        "aim": [2.8, 0],
+        "camera": [6.5, -2.6],
+        "zoom": 11,
+        "parts": 2,
+        "stage": "水熄余火",
+        "events": { "法阵分位起手": 2, "净疫送叶": 2, "净疫清除": 1, "净疫空收": 1, "接续采用结果": 1, "接续起手": 1, "水渠铺开": 1, "水熄余火": 1 },
+        "terrain": [{ "at": [-1, -11], "size": [21, 17], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.8, -1.7], "relation": "ally", "traits": ["plague"] },
+          { "reuse": "witness", "at": [2.8, 1.7], "relation": "ally", "traits": ["plague"] }
+        ],
+        "actions": [
+          { "after": "净疫清除", "ignite": { "at": [9.65, -5.85], "spell": true } },
+          { "after": "净疫送叶", "occurrence": 2, "actor": "witness", "at": [8.2, 2.8] }
+        ],
+        "setup": "南翼留在原位，读到确认清除时在其前方浅渠落点布置余火，核对只铺一条渠且确实熄灭余火。北翼在第二叶离手后移出原术射程，镜头保留空收，北翼应继续带疫且无接续、无分位扣费。"
+      }
+    }
+  ]
+}

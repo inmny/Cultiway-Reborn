@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.BasicSpells.Fireball;
 using PixelFx;
 using UnityEngine;
 using Point = System.Numerics.Vector3;
@@ -41,6 +43,11 @@ public abstract class PixelWorldCast
     private ActorData sourceData;
     private long sourceId;
     private bool stopped;
+    private int resultGroup;
+
+    /// <summary>接续配方接收战斗结果，其余施放只保留原有实机记录。</summary>
+    internal Action<SpellResult> ResultObserver { get; set; }
+    protected bool ObservesResults => ResultObserver != null;
 
     /// <summary>专属施放的登记入口。创建函数可拒绝不支持的目标。</summary>
     public static AlgorithmCatalog<Func<PixelWorldCastInput, PixelWorldCast>> Algorithms { get; } = new();
@@ -52,6 +59,7 @@ public abstract class PixelWorldCast
     /// <summary>已经发生的实机事实与自然结束状态。</summary>
     public IReadOnlyList<PixelWorldFact> Facts => facts;
     public bool Finished { get; private set; }
+    internal bool Ended => stopped;
 
     /// <summary>实际来源、所属世界和当前画布根。</summary>
     protected Actor Source { get; private set; }
@@ -100,23 +108,48 @@ public abstract class PixelWorldCast
             host = node.AddComponent<PixelWorldCastHost>();
         }
 
-        cast.Id = --nextId;
-        cast.Definition = id;
-        cast.Source = source;
-        cast.sourceData = source.data;
-        cast.sourceId = source.data.id;
-        cast.Map = map;
-        cast.Root = host.transform;
-        cast.started = map.getCurWorldTime();
+        cast.Open(id, input, map, host.transform);
+        if (!cast.stopped) Active.Add(cast);
+        return cast;
+    }
+
+    /// <summary>由已受理的整组招式启动一份独立作用，沿用该组的世界和画根。</summary>
+    internal PixelWorldCast StartPart(string id, PixelWorldCast part, PixelWorldCastInput input, int? group = null)
+    {
+        part.ResultObserver ??= ResultObserver;
+        part.resultGroup = group ?? resultGroup;
+        part.Open(id, input, Map, Root);
+        return part;
+    }
+
+    /// <summary>只从真实战斗结算点传回结果。编号可标明同一招中的实际阵位。</summary>
+    protected void ReportResult(SpellResultKind kind, Vector2 point, Vector2 direction, long target = 0,
+        float amount = 0f, int? group = null, float height = 0f) =>
+        ReportResult(kind, point, direction, target, amount, group, null, height);
+
+    private protected void ReportResult(SpellResultKind kind, Vector2 point, Vector2 direction, long target,
+        float amount, int? group, Func<Vector2, SpellFrontContact> frontContact, float height = 0f) =>
+        ResultObserver?.Invoke(new SpellResult(kind, point, direction, Map.getCurWorldTime(), group ?? resultGroup,
+            target, amount, frontContact, height));
+
+    /// <summary>同一套来源、世界时间和失败回收也用于组内招式。</summary>
+    private void Open(string id, PixelWorldCastInput input, MapBox map, Transform root)
+    {
+        Id = --nextId;
+        Definition = id;
+        Source = input.Source;
+        sourceData = Source.data;
+        sourceId = Source.data.id;
+        Map = map;
+        Root = root;
+        started = map.getCurWorldTime();
         try
         {
-            cast.Begin(input);
-            Active.Add(cast);
-            return cast;
+            Begin(input);
         }
         catch
         {
-            cast.Cancel();
+            Cancel();
             throw;
         }
     }
@@ -129,6 +162,9 @@ public abstract class PixelWorldCast
 
     /// <summary>默认沿用原版人物绘制。</summary>
     protected virtual bool Paint(Actor actor, SpriteRenderer renderer) => false;
+
+    /// <summary>组内当前仍在行动的一份可以覆盖原版姿态。</summary>
+    internal bool PaintPart(Actor actor, SpriteRenderer renderer) => !stopped && Paint(actor, renderer);
 
     /// <summary>从共用的原版回调交付当前整身姿态，施术者动作优先于他招余势。</summary>
     internal static bool PaintBody(Actor actor, SpriteRenderer renderer)
@@ -186,28 +222,36 @@ public abstract class PixelWorldCast
         {
             foreach (var cast in Scheduled)
             {
-                if (cast.stopped) continue;
-                if (cast.Map != World.world || !cast.SourceAlive && !cast.SurvivesSource)
-                {
-                    cast.Cancel();
-                    continue;
-                }
-
-                try { cast.Advance((float)(cast.Map.getCurWorldTime() - cast.started)); }
-                catch (Exception error)
-                {
-                    cast.Cancel();
-                    UnityEngine.Debug.LogException(error);
-                }
+                try { cast.TickPart(); }
+                catch (Exception error) { UnityEngine.Debug.LogException(error); }
             }
         }
         finally { Scheduled.Clear(); }
+    }
+
+    /// <summary>从同一个世界时钟推进单招，并统一处理退出。</summary>
+    internal void TickPart()
+    {
+        if (stopped) return;
+        if (Map != World.world || !SourceAlive && !SurvivesSource)
+        {
+            Cancel();
+            return;
+        }
+
+        try { Advance((float)(Map.getCurWorldTime() - started)); }
+        catch
+        {
+            Cancel();
+            throw;
+        }
     }
 
     /// <summary>换世界时立即清掉当前施放和展示物件。</summary>
     internal static void Clear()
     {
         while (Active.Count > 0) Active[Active.Count - 1].Cancel();
+        FireballRainCanvas.Clear();
         if (host != null) UnityEngine.Object.Destroy(host.gameObject);
         host = null;
     }
@@ -216,7 +260,12 @@ public abstract class PixelWorldCast
 /// <summary>专属招式的唯一原版帧回调。</summary>
 internal sealed class PixelWorldCastHost : MonoBehaviour
 {
-    private void LateUpdate() => PixelWorldCast.Tick();
+    private void LateUpdate()
+    {
+        FireballRainProfile.BeginFrame();
+        PixelWorldCast.Tick();
+        FireballRainCanvas.DrawFrame();
+    }
 }
 
 /// <summary>实机观察到的一次接触、出手或地图结果。</summary>

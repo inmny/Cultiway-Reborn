@@ -1,0 +1,151 @@
+{
+  "spell": "basic.dropped_bell",
+  "name": "落铎",
+  "summary": "保留铜铎遇挡即停、着地才震晕一人的规则，可分拍封住两条近路、在空地留火，借昏眩牵制向后排拔柱，或沿三位弧阵逐拍敲响巨铎。",
+  "support": [
+    {
+      "id": "series_dropped_bell_rear_pillar",
+      "name": "落铎接续 · 后排炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_dropped_bell",
+      "description": "两枚铜铎先后落在两条近路，各自选取最近的接地敌人。镜头看两圈铜纹依次散开。首路被拦时，另一路仍可响起。",
+      "film": {
+        "scene": "dropped-bell",
+        "aim": [2.1, 0],
+        "parts": 2,
+        "stage": "落铎昏眩",
+        "stageCount": 2,
+        "events": { "落铎触地": 2, "落铎收尽": 2 },
+        "terrain": [{ "at": [-1, -2], "size": [7, 6], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.55, 1.17], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.55, -1.17], "relation": "enemy" }
+        ],
+        "setup": "在两个落点外侧各放一名敌人，保持铎的飞行路线畅通，收录两次独立昏眩及施术者收手。对照将一名敌人横移到离对应落点一格之外，核对两处仍触地但只晕一人。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dropped_bell_scorch_threshold",
+        "name": "落铎 · 灼地封门",
+        "spell": "basic.dropped_bell",
+        "followup": "Burn"
+      },
+      "description": "铎响后在干地留下余火，门口无人时也能暂时封路。镜头先看铜纹退去，接着看地火独立留场。",
+      "film": {
+        "scene": "dropped-bell",
+        "aim": [2.2, 0],
+        "parts": 1,
+        "stage": "落铎触地",
+        "events": { "落铎昏眩": 0, "燃烧开始": 1, "燃烧消退": 1 },
+        "until": 4.1,
+        "terrain": [{ "at": [-1, -2], "size": [8, 6], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.6, 1.5], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.8, -1.5], "relation": "enemy" }
+        ],
+        "setup": "门口留空，远处两人留在回响圈外。对照在落点前的铎路加铁墙，核对铃身撞墙、原落点没有余火。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dropped_bell_stun_then_raise",
+        "name": "落铎 · 镇前拔柱",
+        "spell": "basic.dropped_bell",
+        "triggers": [
+          { "result": "Arrived", "recipe": "series_dropped_bell_rear_pillar", "advance": 2.3, "delay": 0.12, "payOnStart": true }
+        ]
+      },
+      "description": "实际震晕前哨后，才从其脚位沿来向在后方另付灵力拔柱。镜头同框看到近处铜纹和后排火柱，空响或原先已经昏眩都无法接出炎柱。",
+      "film": {
+        "scene": "dropped-bell",
+        "aim": [2.2, 0],
+        "parts": 1,
+        "stage": "落铎昏眩",
+        "events": { "落铎触地": 1, "炎柱喷发": 1 },
+        "camera": [2.8, 1.2],
+        "zoom": 6.8,
+        "terrain": [{ "at": [-1, -2], "size": [9, 6], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.6, 0.38], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.9, 0.38], "relation": "enemy" }
+        ],
+        "setup": "沿用原版前哨的侧后站位避免铎身擦人，后排放在前哨脚位向前约两格三处。对照将前哨移出回响圈，后排照旧，核对铎能触地但无法接柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dropped_bell_bronze_towers",
+        "name": "落铎 · 三铎登楼",
+        "spell": "basic.dropped_bell",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 1.75,
+        "width": 0.65,
+        "order": "Reverse",
+        "interval": 0.12,
+        "prelude": true,
+        "visualScale": 13,
+        "primary": [2],
+        "primaryVisualScale": 1.28,
+        "visualGrowth": 0.22
+      },
+      "description": "沿弧阵反向逐拍送铎。两翼夹住近路，中位铜铎更高，三次着地依次立起分层铜纹。昏眩仍只取每个落点附近最近的一名接地敌人。",
+      "film": {
+        "scene": "dropped-bell",
+        "aim": [1.75, 0],
+        "parts": 3,
+        "stage": "落铎触地",
+        "stageCount": 3,
+        "events": { "落铎昏眩": 3, "落铎收尽": 3 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "terrain": [{ "at": [-3, -4], "size": [12, 10], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1.98, 2.27], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.98, -2.27], "relation": "enemy" },
+          { "reuse": "other", "at": [2.80, 0.44], "relation": "enemy" }
+        ],
+        "setup": "固定全景取三处同框。看足前阵位，从手边的小铎翻成长肩厚沿，再看实际落点的三层铜纹错时升起、折退。原术在同地、同机位出一枚。对照移开一翼敌人，确认该处仍有着地铜纹，昏眩少一次。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_dropped_bell_split_stuns",
+        "name": "落铎 · 叠响分晕",
+        "spell": "basic.dropped_bell",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 0.5,
+        "order": "Forward",
+        "interval": 0.1,
+        "overlap": "Once"
+      },
+      "description": "两铎在相邻干地分拍落下。第一铎取离落点最近的接地敌人，第二铎跳过本阵已经震晕的人，改取自身回响内下一名敌人。",
+      "film": {
+        "scene": "dropped-bell",
+        "aim": [1.95, 0],
+        "parts": 2,
+        "stage": "落铎昏眩",
+        "stageCount": 2,
+        "events": { "落铎触地": 2, "落铎昏眩": 2, "落铎错开已晕": 1, "落铎收尽": 2 },
+        "camera": [1.9, 0.9],
+        "zoom": 5.4,
+        "terrain": [{ "at": [-1, -2], "size": [7, 6], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.40, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.44, 0.78], "relation": "enemy" },
+          { "reuse": "other", "at": [4.7, -1.6], "relation": "enemy" }
+        ],
+        "setup": "较近敌人处在两个回响交叠处，另一人站在第二铎一侧。核对两次昏眩记录的目标编号不同，且第二铎有错开已晕记录。失败对照把第二名敌人移到离第二落点一格外，两铎仍触地、仍有错开记录，但只震晕一次。点到水、墙或超出原术射程时该阵位无法受理。"
+      }
+    }
+  ]
+}

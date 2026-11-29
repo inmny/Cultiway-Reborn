@@ -1,0 +1,115 @@
+{
+  "spell": "basic.unbind_vigor",
+  "name": "展劲",
+  "summary": "暖火折条贴胸肩摘除一份虚弱，可沿前线解虚、集中照护伤员、守候再中虚弱，或从五人弧阵翻起成排火脊。",
+  "support": [
+    {
+      "id": "series_unbind_vigor_screen_pillar",
+      "name": "展劲接续 · 身前炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_unbind_vigor",
+      "description": "弧阵先照顾两翼再补中间，适合一排友军分别中招；看两侧暖火先在肩头翻开，空位和走出原术距离的人都收不到作用。",
+      "film": {
+        "scene": "unbind-vigor",
+        "aim": [2.2, 0.0],
+        "parts": 3,
+        "stage": "展劲解除虚弱",
+        "setup": "施术者朝右，只点地面 (2.2, 0)。在其脚点相对坐标 (2.2, -1.4)、(2.2, 1.4)、(2.8, 0) 放同阵营的三名活人，各施加至少五秒的虚弱。保持人物与肩侧全在画面中，核对两翼先解除、中位稍后解除。对照只去掉一侧人物的虚弱，该侧应空阵，另两人与其费用照常结算。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_unbind_vigor_warm_wound",
+        "name": "展劲 · 贴肩回暖",
+        "spell": "basic.unbind_vigor",
+        "primary": [1],
+        "targetRadius": 0.5,
+        "phase": "Effect"
+      },
+      "description": "把暖火留给兼有伤势与虚弱的一名友军，解除后小幅回补生命；肩外火条翻开时，胸前两枚短片向里收拢，满血或未能解虚时没有回暖。",
+      "film": {
+        "scene": "unbind-vigor",
+        "aim": [2.73, 0.0],
+        "parts": 1,
+        "stage": "展劲回暖",
+        "setup": "在原术友军位置留下至少一成生命缺口，保持原虚弱和封声，记录暖火贴胸肩、外翻、胸口内收及实际生命增加。用满血但仍虚弱的同一人物做对照，应仅解除虚弱；另可让原虚弱在贴压前到期，核对空收、无回血及无灵力支付。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_unbind_vigor_second_watch",
+        "name": "展劲 · 守肩复解",
+        "spell": "basic.unbind_vigor",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 0.6,
+        "selection": "Focus",
+        "targetRadius": 0.48,
+        "order": "Forward",
+        "interval": 1.2,
+        "phase": "Effect"
+      },
+      "description": "对准一名与队伍拉开距离的友军，让两阵位都锁住他。首份虚弱解除后，后一拍能解掉在它起手前新中的一份；两条依次从施术者手中发出，友军未再中招时第二拍空过。",
+      "film": {
+        "scene": "unbind-vigor",
+        "aim": [2.73, 0.0],
+        "parts": 2,
+        "stage": "展劲解除虚弱",
+        "setup": "只在瞄点放一名虚弱友军，留出八点灵力。首份虚弱解除并收势后，约在法阵起势后 0.85 秒时，由不同人物施加一份五秒虚弱，保证在 1.2 秒的第二阵位起手前已存在。沿用同一机位，记录先后两次肩侧外翻及两次独立付款。对照省去第二次虚弱，第二位应报告位置失效，只收一次费用。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_unbind_vigor_grand_ember_folds",
+        "name": "展劲 · 五脊披焰",
+        "spell": "basic.unbind_vigor",
+        "count": 5,
+        "layout": "Arc",
+        "spacing": 1.37,
+        "width": 0.85,
+        "order": "Outward",
+        "interval": 0.44,
+        "phase": "Effect",
+        "prelude": true,
+        "selection": "Distinct",
+        "targetRadius": 0.48,
+        "primary": [3],
+        "visualScale": 6.5,
+        "primaryVisualScale": 1.27,
+        "visualGrowth": 0.40,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_unbind_vigor_screen_pillar",
+            "group": "Target",
+            "primaryOnly": true,
+            "limit": 1,
+            "advance": 2.2,
+            "delay": 2.0,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "五条暖火沿弧阵从中向外三拍展开，各自贴肩解虚才翻起三重火脊；中位实收治疗后，接一根炎柱阻击前方敌人。",
+      "film": {
+        "scene": "unbind-vigor",
+        "aim": [1.8, 0],
+        "parts": 5,
+        "stage": "展劲解除虚弱",
+        "stageCount": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "until": 4.8,
+        "setup": "固定远景，镜头保留施术者、弧阵全宽和立起的火脊。相对施术者布五名虚弱友军，外翼 (1.8, ±2.74)，内翼 (2.4375, ±1.37)，中位 (2.65, 0) 留四成伤。对照用同配方原大小。看暖火发端沿地褶送到脚边，成功后折面从真实胸肩横掀和抬升，接着依次折落。中位实收锁定后续位置，主阵收势后前方另起炎柱。满血对照仍有五次解虚和翻折，省去回暖、炎柱和后续费用。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,133 @@
+{
+  "spell": "basic.feather_brake",
+  "name": "缓羽",
+  "summary": "保留在友方脚下接住下坠的半片风羽，可并排救两人、收住横飞的人、落地后护住落点，也可让三处大风翼沿弧合拢。",
+  "support": [
+    {
+      "id": "series_feather_brake_landing_sand",
+      "name": "缓羽 · 落点砂环",
+      "spell": "basic.dune_fan",
+      "delivery": "District",
+      "front": "Radial",
+      "hidden": true
+    },
+    {
+      "id": "series_feather_brake_sky_landing_sand",
+      "name": "缓羽 · 收翼砂环",
+      "spell": "basic.dune_fan",
+      "delivery": "District",
+      "front": "Radial",
+      "scale": 0.5,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_feather_brake",
+      "description": "并排缓住两名正在下坠的队友，两人仍会沿原方向滑行。镜头同时拍到两片实羽和两处落地。",
+      "film": {
+        "scene": "feather-brake",
+        "aim": [2.6, -0.48],
+        "parts": 2,
+        "stage": "缓羽命中",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "缓羽命中": 2, "缓羽落地": 2, "缓羽散尽": 2, "缓羽提前落地空收": 0 },
+        "setup": "正式出手时让两名友方从相同高度下落，每个阵位各选一人。检查两次实际竖直减速和两次落地，两人仍沿原方向滑行。失败对照让一人出手前站地，预览应只留下另一阵位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_feather_brake_hold_drift",
+        "name": "缓羽 · 收翼止漂",
+        "spell": "basic.feather_brake",
+        "targetRadius": 0.75,
+        "phase": "Effect",
+        "primary": [1],
+        "primaryPower": 1.25
+      },
+      "description": "多花一点灵力，给单人同时刹住下坠和横漂，适合把被打飞的队友留在安全地面上方。近景对照未受术者继续滑行。",
+      "film": {
+        "scene": "feather-brake",
+        "aim": [2.6, 0.32],
+        "parts": 1,
+        "stage": "缓羽止漂",
+        "events": { "法阵分位起手": 1, "缓羽命中": 1, "缓羽止漂": 1, "缓羽落地": 1, "缓羽散尽": 1, "缓羽提前落地空收": 0 },
+        "setup": "正式出手时让目标和对照人以相同横速从同一高度下落。只瞄目标，检查竖直减速、横速下降和真实落地。失败对照把两人横速都设为零，目标仍可缓降，且无止漂回报。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_feather_brake_landing_guard",
+        "name": "缓羽 · 落脚起砂",
+        "spell": "basic.feather_brake",
+        "targetRadius": 0.75,
+        "phase": "Effect",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_feather_brake_landing_sand",
+            "group": "Cast",
+            "limit": 1,
+            "delay": 0.05,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先把队友接住，等脚碰到可通行干地才从落点向外推砂，打击贴近的敌人。若缓羽空收或落点不适合起浪，接续无法起手。",
+      "film": {
+        "scene": "feather-brake",
+        "aim": [2.6, 0.32],
+        "parts": 1,
+        "stage": "砂展推开",
+        "events": { "法阵分位起手": 1, "缓羽命中": 1, "缓羽落地": 1, "缓羽散尽": 1, "缓羽提前落地空收": 0, "接续起手": 1, "砂展推开": 1, "砂展触敌": 1 },
+        "wide": true,
+        "setup": "正式出手时让友方从干地上空下落。敌人站在施术者右方约六格的干地上，让所在格子越过砂环内缘，固定远景拍到缓降、落地起砂和砂浪触敌。失败对照让目标在受理后、缓羽展开前落地，应出现提前落地空收，砂环无起手且不扣接续费用。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_feather_brake_sky_canopy",
+        "name": "缓羽 · 长翼接云",
+        "spell": "basic.feather_brake",
+        "count": 3,
+        "layout": "Arc",
+        "order": "Inward",
+        "phase": "Effect",
+        "interval": 0.08,
+        "spacing": 1.45,
+        "width": 0.8,
+        "selection": "Distinct",
+        "targetRadius": 0.95,
+        "primary": [2],
+        "primaryPower": 1.2,
+        "visualScale": 12.5,
+        "primaryVisualScale": 1.27,
+        "visualGrowth": 0.185,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_feather_brake_sky_landing_sand",
+            "group": "Cast",
+            "primaryOnly": true,
+            "limit": 1,
+            "delay": 0.05,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "两翼先展出有暗背的兜面，接住弧线外侧的人。主位再接中间的人并止住横漂。长羽随后铺过场地，三翼随各自的真实落地而压低、逐层收折。主位在干地落稳后，脚下接出一道范围较短的砂环。",
+      "film": {
+        "scene": "feather-brake",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [2, 0],
+        "parts": 3,
+        "stage": "缓羽命中",
+        "stageCount": 3,
+        "events": { "法阵分位起手": 3, "缓羽命中": 3, "缓羽止漂": 1, "缓羽落地": 3, "缓羽散尽": 3, "缓羽提前落地空收": 0, "接续起手": 1, "砂展推开": 1, "砂展触敌": 1 },
+        "setup": "固定远景同时保留施术者、弧线双翼和中间的主位。两个边位分别从施术者右方两格、上下各约一格半处下落，主位从右前约三格处更高的位置下落。拍到羽腹先托住下落、长羽铺过场地、着地后从外羽到内侧覆羽依次收回。敌人站在施术者右方约六格的干地上，越过砂环内缘。砂浪只在主位落稳后从脚下推动并触敌。失败对照让主位提前落地，双翼仍可各自缓降，砂环无起手。"
+      }
+    }
+  ]
+}

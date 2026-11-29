@@ -33,7 +33,7 @@ public static class CombatTargeting
     }
 
     /// <summary>按地块索引取候选。碰撞查询保留体型较大且中心在作用范围外的人物。</summary>
-    private static IEnumerable<Actor> CandidateChunks(Vector2 centre, float radius)
+    internal static IEnumerable<Actor> CandidateChunks(Vector2 centre, float radius)
     {
         WorldTile tile = World.world.GetTileSimple(Mathf.FloorToInt(centre.x), Mathf.FloorToInt(centre.y));
         return tile == null ? Array.Empty<Actor>() : Finder.getUnitsFromChunk(tile, 1 + Mathf.CeilToInt(radius / 16f));

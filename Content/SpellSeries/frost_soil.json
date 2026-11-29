@@ -1,0 +1,175 @@
+{
+  "spell": "basic.frost_soil",
+  "name": "结霜",
+  "summary": "用短冰息冻结近处普通土格，可逐格横铺、在混合地面留下空位、取一翼的霜点截路、先验土再向远处引渠，或让成排霜晶从阵心向外拔高。",
+  "support": [
+    {
+      "id": "series_frost_soil_flank_pillar",
+      "name": "结霜接续 · 侧路炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_frost_soil_dry_channel",
+      "name": "结霜接续 · 远端浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_frost_soil",
+      "description": "依次冻结近处的横向三格，适合同时处理三个土点；水面和墙会让对应阵位留空。看各格的晶脊先后升起。",
+      "film": {
+        "scene": "frost-soil",
+        "aim": [2, 0],
+        "parts": 3,
+        "stage": "结霜地格冻结",
+        "events": { "结霜地格冻结": 3 },
+        "camera": [1.4, 0],
+        "zoom": 6,
+        "terrain": [{ "at": [1, -2], "size": [3, 5], "ground": "dry" }],
+        "setup": "对着普通草土正东瞄准，拍三道冰息依次压向不同格。失败对照改成中间一格浅水，只应冻结两翼。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_soil_flank_cut",
+        "name": "结霜 · 取霜截路",
+        "spell": "basic.frost_soil",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 2,
+        "primary": [1],
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_frost_soil_flank_pillar",
+            "primaryOnly": true,
+            "payOnStart": true,
+            "minimum": 1,
+            "advance": 2.5,
+            "delay": 0.3
+          }
+        ]
+      },
+      "description": "两翼各落一口霜，只有主位确实冻住才在同翼前方接炎柱，适合照顾两处土点时集中封一条路；柱脚须落在可用地面。看主位的晶脊与后方升起的火柱。",
+      "film": {
+        "scene": "frost-soil",
+        "aim": [2, 0],
+        "parts": 2,
+        "stage": "结霜地格冻结",
+        "events": { "结霜地格冻结": 2, "接续起手": 1, "炎柱喷发": 1 },
+        "camera": [2.6, -0.8],
+        "zoom": 7,
+        "terrain": [{ "at": [1, -4], "size": [6, 8], "ground": "dry" }],
+        "actors": [{ "reuse": "target", "at": [4.1, -2], "relation": "enemy" }],
+        "setup": "人物朝东，两处近土点分别在中线两翼，敌人放主翼远端。失败对照把主位地格换为浅水，副位照常结霜，不应起柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_soil_channel_mark",
+        "name": "结霜 · 验土引渠",
+        "spell": "basic.frost_soil",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_frost_soil_dry_channel",
+            "payOnStart": true,
+            "minimum": 1,
+            "advance": 6.4,
+            "delay": 0.25
+          }
+        ]
+      },
+      "description": "先用单口冰息在近处验出确实能结霜的土点，再沿原方向从远端干路开浅渠；冻结处留作路标，水路沿相连地面铺开。用固定远景看霜点和渠线先后出现。",
+      "film": {
+        "scene": "frost-soil",
+        "aim": [2, 0],
+        "parts": 1,
+        "stage": "结霜地格冻结",
+        "events": { "结霜地格冻结": 1, "接续起手": 1, "水渠铺开": 1 },
+        "wide": true,
+        "terrain": [{ "at": [0, -2], "size": [17, 5], "ground": "dry" }],
+        "setup": "清出东西向普通干路，拍近处晶脊和远端沿路铺开的水。失败对照在预计渠心摆铁墙，保留近土正常冻结，后续不得起手或铺水。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_soil_rime_crowns",
+        "name": "结霜 · 霜脊列峰",
+        "spell": "basic.frost_soil",
+        "layout": "Grid",
+        "count": 9,
+        "spacing": 1.25,
+        "order": "Outward",
+        "interval": 0.27,
+        "phase": "Release",
+        "primary": [5],
+        "prelude": true,
+        "visualScale": 3.5,
+        "primaryVisualScale": 2,
+        "visualGrowth": 0.48
+      },
+      "description": "三排阵位从阵心向外起霜，短冰息依次压出带棱的高晶，阵心最高。每处高晶只从实际冻住的一格升起，浅水会在列峰里留下缺口。",
+      "film": {
+        "scene": "frost-soil",
+        "aim": [1.75, 0],
+        "parts": 8,
+        "stage": "结霜地格冻结",
+        "events": { "结霜地格冻结": 8, "结霜收尽": 8, "法阵收势": 1 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "terrain": [
+          { "at": [0, -2], "size": [5, 5], "ground": "dry" },
+          { "at": [3, 1.25], "ground": "shallow" }
+        ],
+        "setup": "从固定远景拍施术者嘴边起息、九格阵中八处实际结霜、主峰和双叉亮面错时上举，再看八处伏回原版冻层。东北角的浅水须始终留出缺口。原大小用同一阵势及机位对照。失败对照把主位土格提前冻住，主峰须缺席，其余有效土格依各自拍次冻结。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_soil_pick_dry_cells",
+        "name": "结霜 · 择土留隙",
+        "spell": "basic.frost_soil",
+        "layout": "Across",
+        "count": 5,
+        "spacing": 1,
+        "order": "Forward",
+        "interval": 0.24,
+        "phase": "Release",
+        "prelude": true
+      },
+      "description": "五个阵位横切混合地面，只在原定位置冻结合规的未冻普通土。旧霜、浅水和墙各留一个空位，两个有效土格错拍冻结。",
+      "film": {
+        "scene": "frost-soil",
+        "aim": [2, 0],
+        "parts": 2,
+        "stage": "结霜地格冻结",
+        "events": {
+          "法阵分位起手": 2,
+          "结霜触地": 2,
+          "结霜地格冻结": 2,
+          "结霜空收": 0,
+          "结霜收尽": 2,
+          "法阵收势": 1
+        },
+        "camera": [1.4, 0],
+        "zoom": 6,
+        "terrain": [
+          { "at": [1, -3], "size": [3, 7], "ground": "dry" },
+          { "at": [2, -1], "ground": "frozen" },
+          { "at": [2, 0], "ground": "shallow" },
+          { "at": [2, 2], "ground": "wall" }
+        ],
+        "setup": "朝东瞄准中间的浅水，五个候选点沿南北排开。只应在相对脚点（2，-2）和（2，1）两格起手并按原拍次新结霜，核对旧霜、水格、墙和阵外的相邻干土保持原状。失败对照把这两格也设成浅水，附近保留合规干土，正式入口应因没有有效阵位而拒绝整阵，灵力不扣。"
+      }
+    }
+  ]
+}

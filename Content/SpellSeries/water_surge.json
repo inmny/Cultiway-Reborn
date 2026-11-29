@@ -1,0 +1,201 @@
+{
+  "spell": "basic.water_surge",
+  "name": "涌潮",
+  "summary": "保留沿地面推进的翻卷浪头，可展开宽阵、借实伤拔出炎柱、从浅水接岸渠，或让寻敌的三道巨浪由中向外卷过。",
+  "support": [
+    {
+      "id": "series_water_surge_bank_channel",
+      "name": "涌潮接续 · 岸上浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_water_surge",
+      "description": "三股浪头错拍扫过宽口，中路重浪适合压住迎面而来的敌人，贴地浪头扫不到高处，三条先后展开的白色浪唇标出各自的进路。",
+      "film": {
+        "scene": "water-surge",
+        "aim": [
+          6.0,
+          0.0
+        ],
+        "parts": 3,
+        "stage": "涌潮出手",
+        "setup": "用开阔草地向右起手，在前方七格的中线和上下各约三至四格布三名敌人，镜头同时收住阵位前兆、三条向外展开的浪唇和退水。失败对照把外翼敌人移到前方七格、侧向七格，核对浪头照常退水而该敌人没有触敌记录。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_surge_breakwater_pillar",
+        "name": "涌潮 · 破浪起炎",
+        "spell": "basic.water_surge",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "district_contact_scorch",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "一股窄浪先探防御，首个实际扣血的合格地面位置才接出能附身灼烧的炎柱，护盾全挡时只看到浪花和护盾反馈。",
+      "film": {
+        "scene": "water-surge",
+        "aim": [
+          6.0,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "涌潮结算",
+        "setup": "把一名生命充足的敌人放在干地前方四格、偏离中线约一格，镜头保留浪花触点和同一位置的炎柱全高。失败对照只给这名敌人足以完全吸收单次涌潮的护盾，核对涌潮结算的扣血为零且炎柱未起。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_surge_shore_quench",
+        "name": "涌潮 · 过滩灭火",
+        "spell": "basic.water_surge",
+        "triggers": [
+          {
+            "result": "WaterReached",
+            "recipe": "series_water_surge_bank_channel",
+            "origin": "DryBank",
+            "group": "Cast",
+            "delay": 0.12
+          }
+        ]
+      },
+      "description": "浪头中央推进到十格处的未冻浅水，才可在相邻干岸续出浅渠扑灭余火，退水后留在岸上的水路能标明有效接点。",
+      "film": {
+        "scene": "water-surge",
+        "aim": [
+          6.0,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "涌潮触浅水",
+        "wide": true,
+        "setup": "以脚点为基准将前方九至十格铺成浅水窄带，十一格起为连续干岸，人物移到水路之外。看中央浪头在第十格退水，同时从右岸续出浅渠。灭火对照需另外在岸上渠线上布置一处仍在生效的模组余火。失败对照把十格处的浅水换成干地，核对浪头仍退水但无触浅水和铺渠。",
+        "terrain": [
+          {
+            "at": [
+              7,
+              -4
+            ],
+            "size": [
+              13,
+              9
+            ],
+            "ground": "dry"
+          },
+          {
+            "at": [
+              9,
+              -1
+            ],
+            "size": [
+              2,
+              3
+            ],
+            "ground": "shallow"
+          }
+        ],
+        "actors": [
+          {
+            "at": [
+              16,
+              -6
+            ],
+            "reuse": "target"
+          },
+          {
+            "at": [
+              16,
+              6
+            ],
+            "reuse": "witness"
+          }
+        ],
+        "events": {
+          "涌潮触浅水": 1,
+          "水渠铺开": 1
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_water_surge_floodgate",
+        "name": "涌潮 · 三重决澜",
+        "spell": "basic.water_surge",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 4,
+        "width": 1.5,
+        "order": "Outward",
+        "interval": 0,
+        "phase": "Release",
+        "prelude": true,
+        "selection": "Distinct",
+        "targetRadius": 1.4,
+        "overlap": "Once",
+        "scale": 1.75,
+        "primary": [
+          2
+        ],
+        "primaryVisualScale": 1.125,
+        "visualScale": 16,
+        "visualGrowth": 0.28
+      },
+      "description": "三座弧形阵位各找一名近处的敌人，中央先推、双翼随后；交叠处每名敌人只计算一次浪击，抬高的亮浪唇落进紧贴地面的冲线。",
+      "film": {
+        "scene": "water-surge",
+        "aim": [
+          6,
+          0
+        ],
+        "parts": 3,
+        "stage": "涌潮结算",
+        "stageCount": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "actors": [
+          {
+            "at": [
+              6,
+              -4
+            ],
+            "reuse": "target",
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              7.5,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              6,
+              4
+            ],
+            "reuse": "witness",
+            "relation": "enemy"
+          }
+        ],
+        "events": {
+          "涌潮出手": 3,
+          "涌潮结算": 3,
+          "涌潮退水": 3,
+          "涌潮结束": 3
+        },
+        "setup": "固定远景向右拍，三名敌人在前方两翼六格与中路七格半组成弧形队列。先看脚前铺开的水沿，再看中浪、两侧浪墙接连推出；深色浪身、翻下的明亮卷顶、分节降落的水纹和后方余水在同一机位读清。核对从真实触点弹起的水花和三次各自退水。同机位对照保留阵位、目标和作用宽度，只用普通浪体。失败对照撤走上翼阵位附近的敌人，预览及施放应只剩两处有效阵位。"
+      }
+    }
+  ]
+}

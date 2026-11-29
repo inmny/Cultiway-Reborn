@@ -1,0 +1,163 @@
+{
+  "spell": "basic.wind_step",
+  "name": "引风步",
+  "summary": "沿可走的地面收身掠行。弧步绕墙，两踏穿街，风痕留在真实落点，五折巨相还能从风痕实际扣血处接出炎柱。",
+  "support": [
+    {
+      "id": "series_wind_step_trace_pillar",
+      "name": "引风步接续 · 风口炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "wind_curve",
+      "description": "三步向同一侧绕过挡路的单格障碍，落点回到原来的行进线上。绕行侧也需要留出三段可走的地面。",
+      "film": {
+        "scene": "wind-step",
+        "aim": [7.0, 0.0],
+        "parts": 3,
+        "stage": "引风步收步",
+        "terrain": [
+          { "at": [-1, -1], "size": [10, 5], "ground": "dry" },
+          { "at": [3, 0], "ground": "wall" }
+        ],
+        "events": { "引风步收步": 3 },
+        "setup": "从格心起步，向东瞄准七格外的格心。清出三段弧线，在起点东面三格的同一行留一格铁墙，固定镜头同框拍墙脚和三个落点。对照在第一个弧形落点加铁墙，确认阵势不受理、人物和灵力保持原状。"
+      }
+    },
+    {
+      "use": "wind_trace",
+      "description": "每次真实收步才留下一道风痕，走完全路后三痕同时伤敌。重叠处的同一敌人只结算一次，路断时已经留下的风痕也会散掉。",
+      "film": {
+        "scene": "wind-step",
+        "aim": [4.5, 0.0],
+        "parts": 3,
+        "stage": "词条风痕齐发",
+        "terrain": [{ "at": [-1, -2], "size": [8, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "witness", "at": [0, -4] },
+          { "id": "traceEnemy", "at": [2.25, 1.47], "relation": "enemy" }
+        ],
+        "events": { "词条留下风痕": 3, "词条风痕齐发": 3, "词条风痕受伤": 1 },
+        "setup": "清出开阔草地，让一名敌人静立在脚点东面二又四分之一格、北面一点四七格处，位于前两痕交叠范围且不移动。拍三次留痕、终点收步后三痕齐亮，并核对敌人只扣血一次。对照在第一痕留下后把第二段落点改成铁墙，确认旧痕散去，人物停在第一段落点并归还控制。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wind_step_straight_crossing",
+        "name": "引风步 · 两踏穿街",
+        "spell": "basic.wind_step",
+        "count": 2,
+        "layout": "Line",
+        "order": "Forward",
+        "delivery": "Route",
+        "interval": 0.02
+      },
+      "description": "没有阵位前兆，从脚下直走两段，每段最多四格，适合利落穿过狭长通道。通道中间断开就无法走完。",
+      "film": {
+        "scene": "wind-step",
+        "aim": [7.4, 0.0],
+        "parts": 2,
+        "stage": "引风步收步",
+        "terrain": [
+          { "at": [-1, -1], "size": [10, 3], "ground": "dry" },
+          { "at": [1, -1], "size": [7, 1], "ground": "wall" },
+          { "at": [1, 1], "size": [7, 1], "ground": "wall" }
+        ],
+        "events": { "引风步收步": 2 },
+        "setup": "从格心起步，沿朝东的一格宽干地通道瞄准七点四格外的地面。两侧保留铁墙，固定镜头同框拍第一次收步和第二次越过单步极限的落点。对照在第一段收步时封住第二段前方的通道，核对人物停在第一处落点并恢复行动。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wind_step_folded_sails",
+        "name": "引风步 · 五折翻帆",
+        "spell": "basic.wind_step",
+        "count": 5,
+        "layout": "Zigzag",
+        "width": 1.6,
+        "order": "Forward",
+        "delivery": "Route",
+        "interval": 0.06,
+        "prelude": true,
+        "followup": "WindTrace",
+        "visualScale": 4.4,
+        "visualGrowth": 0.28,
+        "primary": [3],
+        "primaryVisualScale": 1.25,
+        "triggers": [
+          { "result": "Damage", "recipe": "series_wind_step_trace_pillar", "group": "Cast", "delay": 0.16, "payOnStart": true }
+        ]
+      },
+      "description": "五段折行都收步才会齐发风痕。脚后青帆顺着真实掠行翻起，风痕只打邻近敌人。第一处实际扣血再从伤点竖起炎柱。",
+      "film": {
+        "scene": "wind-step",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [11.0, 0.0],
+        "parts": 5,
+        "stage": "词条风痕受伤",
+        "terrain": [{ "at": [-2, -4], "size": [17, 10], "ground": "dry" }],
+        "actors": [
+          { "reuse": "witness", "at": [3, -5] },
+          { "id": "foldEnemy", "at": [6.6, 1.76], "relation": "enemy" },
+          { "id": "outsideEnemy", "at": [5, 5], "relation": "enemy" }
+        ],
+        "events": {
+          "引风步收步": 5,
+          "词条风痕齐发": 5,
+          "词条风痕受伤": 1,
+          "接续起手": 1,
+          "炎柱喷发": 1
+        },
+        "setup": "固定远景收进十一格折线。看旧折余帆与前方新帆短暂同时抬高，更早折线压在地面，沿实际走过的路连成一片。末折收步后，帆脊压低，亮帆边和旧折一起退尽。第三折北侧布一名敌人，五次落脚后看沿线风痕同拍散开，再看这一人实际扣血处起一根常规大小的炎柱。远处敌人用来对照范围，同阵原大小用同一镜位。另将第三折敌人移出所有风痕范围，观察路线走完、五痕齐发且没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_wind_step_trace_passage",
+        "name": "引风步 · 三踏分敌",
+        "spell": "basic.wind_step",
+        "count": 3,
+        "layout": "Line",
+        "order": "Forward",
+        "delivery": "Route",
+        "interval": 0.08,
+        "prelude": true,
+        "followup": "WindTrace"
+      },
+      "description": "瞄地沿三处走完，再按风痕齐发时的实际敌我和脚点取人。留在第一痕旁的敌人会受伤，第二痕旁友军和已经离开第三痕的敌人无伤。",
+      "film": {
+        "scene": "wind-step",
+        "aim": [8.4, 0],
+        "camera": [4.2, 0.8],
+        "zoom": 8.5,
+        "parts": 3,
+        "stage": "词条风痕受伤",
+        "terrain": [{ "at": [-1, -2], "size": [12, 8], "ground": "dry" }],
+        "actors": [
+          { "reuse": "witness", "at": [1, -3] },
+          { "id": "stays", "at": [2.8, 0.6], "relation": "enemy" },
+          { "id": "friend", "at": [5.6, 0.6], "relation": "ally" },
+          { "id": "leaves", "at": [8.4, 0.6], "relation": "enemy" }
+        ],
+        "actions": [
+          { "after": "引风步收步", "occurrence": 2, "actor": "leaves", "at": [8.4, 3.1] }
+        ],
+        "events": {
+          "引风步收步": 3,
+          "词条留下风痕": 3,
+          "词条风痕齐发": 3,
+          "词条风痕受伤": 1,
+          "法阵收势": 1
+        },
+        "setup": "点干地而非人物。第一落点北面留一名敌人，第二落点北面站友方，第三落点北面先放另一名敌人，第二次收步后把此敌移出所有风痕。核对唯一的风痕扣血回报落在第一处敌人，友军及改位的敌人生命保持原样。另用敌人对象、原地、断路或铁墙一侧地面请求同一配方，确认无阵位受理且不扣灵力。"
+      }
+    }
+  ]
+}

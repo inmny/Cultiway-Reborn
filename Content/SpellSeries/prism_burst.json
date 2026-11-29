@@ -1,0 +1,137 @@
+{
+  "spell": "basic.prism_burst",
+  "name": "迸光",
+  "summary": "保留地面亮结与遇阻裁短的四向射线，可分守两翼、展宽照近敌、分点择敌、从伤处引雷，或让三座立棱沿弧依次爆开。",
+  "support": [
+    {
+      "id": "series_prism_burst_wound_lightning",
+      "name": "迸光接续 · 伤点落雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_prism_burst",
+      "description": "两枚亮结在横向分开的点位同时爆开，可用来迎击分走两翼的敌人；被墙占住的点位会跳过，余下的细光仍各查自己的挡面。",
+      "film": {
+        "scene": "prism-burst",
+        "aim": [3.0, 0.0],
+        "parts": 2,
+        "stage": "迸光爆开",
+        "setup": "在开阔地上，从施术者脚点向右三格瞄准。两枚亮结各偏上下约一格，两个贴地敌人放在脚点相对坐标 (3.84,1.47) 和 (3.84,-1.47)，让两处前射分别触脚。镜头同时容纳两枚亮结、八支短光和两处收光。对照把其中一处亮结所在格改成墙，确认只余另一处可聚光。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_prism_burst_broad_cross",
+        "name": "迸光 · 阔棱",
+        "spell": "basic.prism_burst",
+        "scale": 1.7
+      },
+      "description": "一次爆开四支短阔光束，能照到贴近亮结又偏离原射线的敌人；以更短的触及距离换宽度，爆开时厚实的短十字交代实际范围。",
+      "film": {
+        "scene": "prism-burst",
+        "aim": [3.0, 0.0],
+        "parts": 1,
+        "stage": "迸光触脚",
+        "setup": "用开阔草地，两个贴地敌人放在相对亮结 (0.45,0.28) 和 (-0.28,-0.45) 处，第三名置于 (0.95,0)。保持同一机位录原术对照。阔棱应照到前两名，第三名在缩短的光束之外；原术应照到第三名，前两名在细光两侧。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_prism_burst_wound_thunder",
+        "name": "迸光 · 伤处追雷",
+        "spell": "basic.prism_burst",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_prism_burst_wound_lightning",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "用细光挑出一路敌人，第一次确实扣血时从脚点补一次定点雷；雷柱与亮结错开，四射全落空或只碰护盾时无后续。",
+      "film": {
+        "scene": "prism-burst",
+        "aim": [3.0, 0.0],
+        "parts": 1,
+        "stage": "迸光受伤",
+        "setup": "在开阔草地从脚下向右三格瞄准，保留亮结正前方约一格的一名贴地敌人，给足生命让它留在雷击范围内，移开其余敌人。镜头看清亮结正前方的脚点先受伤，同一个脚点随后落雷。对照让护盾完全吃掉阳伤，确认仍有受击反馈但不落雷。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_prism_burst_grand_refraction",
+        "name": "迸光 · 三棱照野",
+        "spell": "basic.prism_burst",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 2.85,
+        "width": 2.65,
+        "order": "Forward",
+        "interval": 0.23,
+        "phase": "Effect",
+        "overlap": "Once",
+        "scale": 0.7,
+        "primary": [2],
+        "visualScale": 7,
+        "primaryVisualScale": 1.25,
+        "visualGrowth": 0.38
+      },
+      "description": "三个亮结沿弧依次长成高棱，收束的细光延长触及距离，只取脚下有真实光束的敌人，同一敌人受理一次后会从后续阵位的名单划去。墙和屏障仍会截断各支射线。",
+      "film": {
+        "scene": "prism-burst",
+        "aim": [2.0, 0.0],
+        "parts": 3,
+        "stage": "迸光受伤",
+        "stageCount": 3,
+        "events": {
+          "迸光爆开": 3,
+          "迸光触脚": 3,
+          "迸光收尽": 3
+        },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "使用开阔干地，施术者朝右。三枚亮结在脚点相对坐标 (2,-2.85)、(4.65,0)、(2,2.85)，贴地敌人各站在一支前射内，另在中位后射放一个友军。固定远景同时保留三座棱晶的展开和脚下十字，看中央高棱与两翼错开，等三座依次翻成四向折面、触脚溅碎，再由高处向各自脚下回落。对照将棱晶外观恢复原大小，保留三个位置、细光长度和人物站位。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_prism_burst_dry_foot_selection",
+        "name": "迸光 · 择敌落棱",
+        "spell": "basic.prism_burst",
+        "count": 4,
+        "layout": "Across",
+        "spacing": 1.6,
+        "order": "Forward",
+        "interval": 0.3,
+        "phase": "Effect",
+        "targetRadius": 0.75,
+        "selection": "Distinct"
+      },
+      "description": "四个横向位置各在附近找一名敌人，把亮结落在不同敌人的合法干地脚点。会略过同阵已经选过的人、友军和站在浅水里的人，预选敌人在该位起手前踏进浅水也会失去该位。",
+      "film": {
+        "scene": "prism-burst",
+        "aim": [3.0, 0.0],
+        "parts": 3,
+        "stage": "迸光受伤",
+        "stageCount": 2,
+        "events": {
+          "法阵分位起手": 2,
+          "法阵位置失效": 1,
+          "迸光爆开": 2,
+          "迸光触脚": 2,
+          "迸光受伤": 2,
+          "迸光收尽": 2
+        },
+        "setup": "四个搜索点在脚点相对坐标 (3,-2.4)、(3,-0.8)、(3,0.8)、(3,2.4)。第一位旁站着更近的友军和稍远的干地敌人，第二位另有一名干地敌人。第三位预选一名干地敌人，第一枚亮结锁定后让他移进相邻浅水。第四位只有浅水里的敌人，预览从一开始就没有第四位。看清两次不同脚点的触脚和实际扣血，并确认第三位失败、第四位没有起手。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,175 @@
+{
+  "spell": "basic.flame_breath",
+  "name": "吐焰",
+  "summary": "三条火舌都从同一个喷口伸开，可轮扫两路、披翼护身、从前排伤点引炎、三拍掀起火冠，或让各阵位按附近的敌人调整喷火方向。",
+  "branches": [
+    {
+      "use": "batch_flame_breath",
+      "description": "向两路敌人各吐一口火，第二口更重。两口之间要收身转向，第二路敌人有机会离开。",
+      "film": {
+        "scene": "flame-breath",
+        "aim": [3.65, 0],
+        "actors": [
+          { "reuse": "target", "at": [2.4, -0.95], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.4, 0.95], "relation": "enemy" }
+        ],
+        "camera": [1.75, 0],
+        "parts": 2,
+        "stage": "吐焰出火",
+        "stageCount": 2,
+        "setup": "同框拍下左右各一次收身和喷火。失败对照把一侧敌人挪到施术者身后，两口仍应喷出，身后的敌人避过火焰。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flame_breath_open_wings",
+        "name": "吐焰 · 披翼护身",
+        "spell": "basic.flame_breath",
+        "scale": 1.8
+      },
+      "description": "一口气把两条侧火舌向外翻开，适合有人贴近两侧时出手。侧舌换取横向覆盖后够不到原先较远的斜前方，中央火舌仍走原来的路径。",
+      "film": {
+        "scene": "flame-breath",
+        "aim": [4, 0],
+        "actors": [
+          { "reuse": "target", "at": [1.8, 1.65], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.6, -1.45], "relation": "enemy" }
+        ],
+        "camera": [1.7, 0.1],
+        "parts": 1,
+        "stage": "吐焰受击结算",
+        "stageCount": 2,
+        "setup": "定机位保留三条共根火舌和两侧受击火星。失败对照把敌人放在原来长侧舌尖的斜前方约四格处，检查该处已让出，人物正常回正。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flame_breath_rear_pillar",
+        "name": "吐焰 · 燃前截后",
+        "spell": "basic.flame_breath",
+        "triggers": [
+          { "result": "Damage", "recipe": "growth_part_pillar", "group": "Cast", "limit": 1, "minimum": 1, "advance": 1.65, "delay": 0.32, "payOnStart": true }
+        ]
+      },
+      "description": "吐焰第一次实际扣血之后，沿受击方向把炎柱立到敌人后方，能威胁刚才火舌够不到的人。前排躲开或护盾全挡时，后方不会有炎柱。",
+      "film": {
+        "scene": "flame-breath",
+        "aim": [4, 0],
+        "terrain": [{ "at": [0, -2], "size": [7, 5], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.5, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [4.45, 0], "relation": "enemy" }
+        ],
+        "camera": [2.25, 0.35],
+        "parts": 1,
+        "stage": "吐焰受击结算",
+        "events": { "炎柱喷发": 1 },
+        "setup": "同框拍前排身上的触敌火星和后方炎柱的起地、预警与喷发。失败对照给前排加足以全挡的护盾，核对无炎柱、无后招扣费。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flame_breath_three_crests",
+        "name": "吐焰 · 三叠火冠",
+        "spell": "basic.flame_breath",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 2.5,
+        "width": 1.15,
+        "order": "Forward",
+        "interval": 0.16,
+        "phase": "Release",
+        "primary": [2],
+        "visualScale": 6,
+        "primaryVisualScale": 1.28,
+        "visualGrowth": 0.21
+      },
+      "description": "先扫一侧，转向正前方吐出最高的一冠，再折向另一侧。三路可以先后照顾不同敌人，实际火伤沿脚前的火舌结算，掀向高处的卷边随断流散开。",
+      "film": {
+        "scene": "flame-breath",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "aim": [2.5, 0],
+        "actors": [
+          { "reuse": "target", "at": [1.85, -1.85], "relation": "enemy" },
+          { "at": [2.65, 0.08], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.85, 1.85], "relation": "enemy" },
+          { "at": [1.45, 0], "relation": "ally" }
+        ],
+        "camera": [2.6, 3.2],
+        "zoom": 10,
+        "parts": 3,
+        "stage": "吐焰出火",
+        "stageCount": 3,
+        "events": { "吐焰散尽": 3 },
+        "setup": "用同一固定远景对照保留根部预警、三路低处的热芯和越过头顶的卷边。先看一翼铺开，再看中心火冠竖起，最后看另一翼折回并散尽。前方友军作为目标选择对照。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flame_breath_split_targets",
+        "name": "吐焰 · 分路寻敌",
+        "spell": "basic.flame_breath",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 1.65,
+        "order": "Forward",
+        "interval": 0.16,
+        "phase": "Release",
+        "selection": "Distinct",
+        "targetRadius": 1
+      },
+      "description": "各阵位在一格内各挑一名未被选中的敌人。中位若只有友军，或敌人超出吐焰射程，就直接空过，两侧仍分别起手。",
+      "film": {
+        "scene": "flame-breath",
+        "aim": [3.5, 0],
+        "actors": [
+          { "reuse": "target", "at": [2.95, -1.62], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.95, 1.62], "relation": "enemy" },
+          { "at": [3.48, 0], "relation": "ally" },
+          { "at": [4.35, 0], "relation": "enemy" }
+        ],
+        "camera": [2.15, 0.15],
+        "parts": 2,
+        "stage": "吐焰选敌扣血",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "吐焰选敌扣血": 2, "吐焰受击结算": 2 },
+        "setup": "同框保留两侧敌人、居中的友军及超出射程的后排敌人。验收只受理两位，两次扣血分别落在两侧人物。把两侧敌人也换成友军时，预期无可用阵位，整组拒绝受理。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_flame_breath_focus_target",
+        "name": "吐焰 · 合口点敌",
+        "spell": "basic.flame_breath",
+        "count": 2,
+        "layout": "Across",
+        "spacing": 1.4,
+        "order": "Forward",
+        "interval": 0.16,
+        "phase": "Release",
+        "selection": "Focus",
+        "targetRadius": 1.1,
+        "primary": [1, 2],
+        "primaryPower": 0.7
+      },
+      "description": "两位各自搜索，允许重复选中离两位都近的同一名敌人，两拍分别结算。若该敌人在第二位起手时已失去选敌资格，第二位空过。",
+      "film": {
+        "scene": "flame-breath",
+        "aim": [2.8, 0],
+        "actors": [
+          { "reuse": "target", "at": [2.68, 0], "relation": "enemy", "health": 1 },
+          { "reuse": "witness", "at": [2.8, 0.69], "relation": "ally" }
+        ],
+        "camera": [1.7, 0.1],
+        "parts": 2,
+        "stage": "吐焰选敌扣血",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "吐焰选敌扣血": 2, "吐焰受击结算": 2 },
+        "setup": "让唯一的敌人位于两位搜索圈重叠处。友军靠近第二位，镜头应见两口火都向原敌人喷出并各自扣血。失败对照让该敌人在两次出火之间失去敌对关系，检查第二位空过。"
+      }
+    }
+  ]
+}

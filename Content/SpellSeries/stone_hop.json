@@ -1,0 +1,184 @@
+{
+  "spell": "basic.stone_hop",
+  "name": "跃岩",
+  "summary": "跃岩按点选地面移动施术者，可直线赶路、侧绕水洼，或按不同落点封住来路。千页折岭用三段折跃拉开整面的岩扇。",
+  "branches": [
+    {
+      "use": "batch_stone_hop",
+      "description": "沿窄直路连跃两次，一次点选可行进五格，两处落尘标出逐段到达的位置；每段都要有连续可走的干地。",
+      "film": {
+        "scene": "stone-hop",
+        "aim": [5.0, 0.0],
+        "parts": 2,
+        "stage": "跃岩落地",
+        "setup": "同一镜头纳入起点、中途落脚和终点，三处之间铺连续干地。对照在两段之间放一格浅水，核对整条路线在支付前被拒。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_stone_hop_bank_bend",
+        "name": "跃岩 · 侧绕水洼",
+        "spell": "basic.stone_hop",
+        "delivery": "Route",
+        "layout": "Arc",
+        "count": 2,
+        "width": 1.55,
+        "order": "Forward",
+        "interval": 0.12,
+        "prelude": true
+      },
+      "description": "先向侧前方跃到水洼外的干地，再折回点选终点；两处落尘和转身表明实际绕行，侧边必须留出两段干路。",
+      "film": {
+        "scene": "stone-hop",
+        "aim": [4.0, 0.0],
+        "parts": 2,
+        "stage": "跃岩落地",
+        "setup": "沿用起点 (65.5, 77.5)，将 (67, 77) 单格设为浅水，其他经过的地块保持平坦干燥。拍到 (67.5, 79.05) 的侧向落脚和折返朝向，直瞄线路在同一水洼被挡。另把侧向落点改为浅水，核对整个侧绕配方在支付前被拒。",
+        "terrain": [
+          { "at": [0, -1], "size": [6, 4], "ground": "dry" },
+          { "at": [1.5, 0], "ground": "shallow" }
+        ]
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_stone_hop_back_pillar",
+        "name": "跃岩 · 落地回封",
+        "spell": "basic.stone_hop",
+        "delivery": "Route",
+        "order": "Forward",
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "growth_part_pillar",
+            "origin": "Reverse",
+            "advance": 3.2,
+            "delay": 0.16
+          }
+        ]
+      },
+      "description": "短跃安全着地后，按最后一段的反方向在身后三格多立起炎柱，适合约束追兵；落尘先出现，身后的柱脚随后预警，途中受阻便没有炎柱。",
+      "film": {
+        "scene": "stone-hop",
+        "aim": [2.4, 0.0],
+        "parts": 1,
+        "stage": "跃岩落地",
+        "setup": "保留向右的平坦跳道，在起点后方约 0.8 格放敌人，保持其脚点在柱脚旁。用能同时看清身后柱脚和施术者落尘的机位，另核对炎柱实际触敌。对照在起脚后、落地前把前方路线改成浅水，核对提前落下或中断、归还控制以及没有回封炎柱。",
+        "terrain": [
+          { "at": [-2, -1], "size": [6, 3], "ground": "dry" }
+        ],
+        "actors": [
+          { "at": [-0.8, 0], "relation": "enemy" }
+        ],
+        "events": { "接续采用结果": 1, "炎柱触敌": 1 }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_stone_hop_shale_stair",
+        "name": "跃岩 · 千页折岭",
+        "spell": "basic.stone_hop",
+        "delivery": "Route",
+        "layout": "Zigzag",
+        "count": 3,
+        "width": 0.8,
+        "order": "Forward",
+        "interval": 0.1,
+        "prelude": true,
+        "primary": [3],
+        "visualScale": 4.5,
+        "primaryVisualScale": 1.3,
+        "visualGrowth": 0.17,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "growth_part_pillar",
+            "primaryOnly": true,
+            "origin": "Reverse",
+            "advance": 3.2,
+            "delay": 0.24
+          }
+        ]
+      },
+      "description": "按地面点选的终点连续折跃三次，页岩沿每段起脚与落地的实际位置横展、抬高再伏下。只有第三段确认抵达后才向来路反封，前两段落地没有炎柱。",
+      "film": {
+        "scene": "stone-hop",
+        "aim": [6.6, 0.0],
+        "parts": 3,
+        "stage": "跃岩落地",
+        "stageCount": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "施术者留在原起点，把右侧约七格的路径铺平。另放一名敌对追兵，距起点右 3.55 格、下 0.96 格，正对第三次跃岩回封的柱脚。固定远景拍三次实落、第三处较大的岩扇和追兵被炎柱击伤，沿用同一配方原大小作为对照。若末段在起脚后受阻，前两次落尘仍可见，未抵达主位便没有炎柱。",
+        "terrain": [
+          { "at": [-2, -2], "size": [12, 5], "ground": "dry" }
+        ],
+        "actors": [
+          { "id": "shale_stair_pursuer", "at": [3.55, -0.96], "relation": "enemy" }
+        ],
+        "events": {
+          "跃岩落地": 3,
+          "跃岩归还控制": 3,
+          "接续采用结果": 1,
+          "炎柱喷发": 1,
+          "炎柱触敌": 1,
+          "炎柱受伤": 1
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_stone_hop_two_checkpoints",
+        "name": "跃岩 · 双落分封",
+        "spell": "basic.stone_hop",
+        "delivery": "Route",
+        "layout": "Line",
+        "count": 2,
+        "order": "Forward",
+        "interval": 0.22,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Arrived",
+            "recipe": "growth_part_pillar",
+            "origin": "Reverse",
+            "group": "Slot",
+            "limit": 2,
+            "advance": 1.45,
+            "delay": 0.15
+          }
+        ]
+      },
+      "description": "点选干地后先跳到近处干地，再跳到远处干地。两次真实落脚各向后一格半发出炎柱。近柱击中敌人，远柱附近的友军及圈外敌人均不受击。",
+      "film": {
+        "scene": "stone-hop",
+        "aim": [5.3, 0],
+        "parts": 2,
+        "stage": "跃岩落地",
+        "stageCount": 2,
+        "camera": [2.6, 0],
+        "setup": "保持路线两处干地落点（距起点 2.65 格和 5.3 格）。近柱中心放圈内敌人，远柱中心放友军，并在远柱北侧约两格放圈外敌人。同一段中记录两次跃岩落地、两次炎柱喷发、近柱扣血及远柱落空。受理对照把终点切为浅水，或保持原地图并把瞄点向上移两格指向浅水格，均应在支付前拒绝。",
+        "terrain": [
+          { "at": [-1, -1], "size": [8, 4], "ground": "dry" },
+          { "at": [5.3, 2], "ground": "shallow" }
+        ],
+        "actors": [
+          { "at": [1.2, -0.3], "relation": "enemy" },
+          { "at": [3.85, -0.3], "relation": "ally" },
+          { "at": [3.85, 2.0], "relation": "enemy" }
+        ],
+        "events": {
+          "跃岩落地": 2,
+          "跃岩归还控制": 2,
+          "接续采用结果": 2,
+          "炎柱喷发": 2,
+          "炎柱触敌": 1,
+          "炎柱受伤": 1,
+          "炎柱落空": 1
+        }
+      }
+    }
+  ]
+}

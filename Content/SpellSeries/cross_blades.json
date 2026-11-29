@@ -1,0 +1,181 @@
+{
+  "spell": "basic.cross_blades",
+  "name": "交刃",
+  "summary": "两道高低钢刃在一瞬合锋，每次交锋对同一人只算一笔伤害。可转向连斩、收窄刃角刺远，或凭真实伤口引出炎柱。",
+  "support": [
+    {
+      "id": "series_cross_blades_wound_pillar",
+      "name": "交刃接续 · 伤后炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_cross_blades",
+      "description": "左右各交锋一次，第一拍收势后才转身补另一侧，适合挡两个方向近身的敌人。敌人在转身前退开便能躲过第二拍，镜头可对照两处亮棱和人物转身。",
+      "film": {
+        "scene": "cross-blades",
+        "aim": [1.1, 0],
+        "parts": 2,
+        "stage": "交刃交锋",
+        "stageCount": 2,
+        "events": { "交刃出手": 2, "交刃回身": 2 },
+        "camera": [0.9, 0.15],
+        "zoom": 7,
+        "terrain": [{ "at": [-1, -3], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1, -0.72], "relation": "enemy" },
+          { "reuse": "witness", "at": [1, 0.72], "relation": "enemy" }
+        ],
+        "setup": "两名敌人分站在前方左右两处交点，拍到两次发力、两次交锋和转向间隔。对照可把第二侧的敌人移到身后，观察第二次仍出刃但打不到他。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cross_blades_narrow_thrust",
+        "name": "交刃 · 窄锋贯隙",
+        "spell": "basic.cross_blades",
+        "scale": 1.8
+      },
+      "description": "长刃以更浅的角度交会，交点推进至两格以外，适合沿窄道触及普通交刃够不到的目标。两侧容易漏人，镜头可对照拉长的钢面与收窄的地面投影。",
+      "film": {
+        "scene": "cross-blades",
+        "aim": [2.05, 0],
+        "parts": 1,
+        "stage": "交刃金伤",
+        "events": { "交刃出手": 1, "交刃触身": 1 },
+        "camera": [1.4, 0.15],
+        "zoom": 7,
+        "terrain": [{ "at": [-1, -3], "size": [7, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.55, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.1, 1.17], "relation": "enemy" }
+        ],
+        "setup": "远敌站在正前两格稍外，另放一人在近侧。记录远敌的真实接触位置与近侧空隙。对照在出刃路径中加铁墙，检查远敌能借墙躲开。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cross_blades_cut_and_scorch",
+        "name": "交刃 · 剖阵引火",
+        "spell": "basic.cross_blades",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_cross_blades_wound_pillar",
+            "advance": 1.85,
+            "delay": 0.2,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "近敌实际失血后，以伤口沿出手方向延伸出一根炎柱，压住近敌身后的那一列。被墙拦住、挥空或只打到护盾时接续不发动，画面先见交点金光，再见远处柱脚。",
+      "film": {
+        "scene": "cross-blades",
+        "aim": [2.05, 0],
+        "parts": 1,
+        "stage": "交刃金伤",
+        "events": { "交刃触身": 1, "炎柱喷发": 1, "炎柱受伤": 1 },
+        "camera": [1.8, 0.65],
+        "zoom": 8,
+        "terrain": [{ "at": [-1, -3], "size": [8, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [1.23, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.1, 0], "relation": "enemy" }
+        ],
+        "setup": "近敌站在交点上，远敌站在其后约两格处。固定机位录到两人的真实受击和炎柱喷发。失败对照移走近敌，远处留人，核对挥空后没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cross_blades_three_ridges",
+        "name": "交刃 · 三山合脊",
+        "spell": "basic.cross_blades",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 1.7,
+        "order": "Outward",
+        "interval": 0.16,
+        "scale": 1.95,
+        "visualScale": 8,
+        "primary": [2],
+        "primaryVisualScale": 1.2,
+        "visualGrowth": 0.58,
+        "prelude": true,
+        "overlap": "Once",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_cross_blades_wound_pillar",
+            "group": "Target",
+            "limit": 1,
+            "primaryOnly": true,
+            "advance": 2.65,
+            "delay": 0.22,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "正中先合起一高一低两座钢脊，施术者随后向左右各开一锋。锻纹随刃脊升起，敌人按实际刃脚结算，三拍对同一人只算一次。只有中位实际打伤敌人才引出远处炎柱，每拍仍可被墙和屏障截断。",
+      "film": {
+        "scene": "cross-blades",
+        "aim": [1.1, 0],
+        "parts": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "until": 6.25,
+        "stage": "交刃交锋",
+        "stageCount": 3,
+        "events": { "交刃出手": 3, "交刃金伤": 3, "交刃散尽": 3, "炎柱喷发": 1, "炎柱受伤": 1 },
+        "terrain": [{ "at": [-4, -12], "size": [22, 25], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.4, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [1.3, -2.01], "relation": "enemy" },
+          { "at": [1.3, 2.01], "relation": "enemy" },
+          { "at": [5.05, 0], "relation": "enemy" },
+          { "at": [2.65, 0.11], "relation": "ally" }
+        ],
+        "setup": "固定远景，同机位对照原大小。中路和两翼各放一名敌人，中路再放一名同阵营见证人，远端放受炎柱的敌人。看三处地面刃脚随人物转身先中后翼展开。前拍确实伤人后留下逐渐沉降的淡刃和地影，短时与下一拍同框，等最后一道淡影退净再收镜。对照移走中位敌人，保留两翼：应仍有两翼金伤，远端不再起柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_cross_blades_distinct_targets",
+        "name": "交刃 · 逐位择敌",
+        "spell": "basic.cross_blades",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 1.7,
+        "order": "Forward",
+        "interval": 0.28,
+        "targetRadius": 0.52,
+        "selection": "Distinct",
+        "overlap": "Once",
+        "prelude": true
+      },
+      "description": "三个位各自选附近一名尚未被分配的敌人。近处的友军会被跳过，目标在轮到自己以前撤出原术射程，该位便落空。刃路上的敌人仍由真实刃面判断，整阵每人只算一次。",
+      "film": {
+        "scene": "cross-blades",
+        "aim": [0.8, 0],
+        "parts": 3,
+        "stage": "交刃金伤",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "交刃出手": 2, "交刃触身": 2, "交刃金伤": 2, "法阵位置失效": 1, "交刃散尽": 2 },
+        "camera": [1.3, 0.2],
+        "zoom": 7,
+        "terrain": [{ "at": [-1, -3], "size": [8, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "id": "left_enemy", "at": [0.64, -1.38], "relation": "enemy" },
+          { "id": "middle_enemy", "at": [1.11, 0], "relation": "enemy" },
+          { "reuse": "witness", "id": "right_enemy", "at": [0.64, 1.38], "relation": "enemy" },
+          { "id": "middle_ally", "at": [0.8, 0], "relation": "ally" }
+        ],
+        "actions": [{ "after": "交刃金伤", "actor": "right_enemy", "at": [3.55, 1.38] }],
+        "setup": "起手时三个位各有一名合法敌人，中位友军紧贴阵点，看阵势越过友军锁住稍后的敌人。第一名敌人受伤后让右敌撤出射程，核对中位照常命中，右位失效且没有出刃。保留右敌原位重拍可对照三位各命中一次。"
+      }
+    }
+  ]
+}

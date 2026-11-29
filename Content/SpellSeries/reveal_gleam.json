@@ -1,0 +1,172 @@
+{
+  "spell": "basic.reveal_gleam",
+  "name": "照影",
+  "summary": "薄灯从落点扫开，仍须照见敌人才能破隐。可铺三盏守分路、拖慢显形的人、借亮带探路，也可起三座巨灯，从主灯实际显形处引渠。",
+  "support": [
+    {
+      "id": "series_reveal_gleam_water",
+      "name": "照影接续 · 浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "scale": 0.6,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_reveal_gleam",
+      "description": "三盏灯沿横线分拍扫地，适合同时查三条靠近的路线。每盏都从自己的落点查挡，灯落到山墙上时该处跳过。",
+      "film": {
+        "scene": "reveal-gleam",
+        "aim": [2.5, 0],
+        "parts": 3,
+        "stage": "照影显形",
+        "stageCount": 3,
+        "camera": [2.6, 0],
+        "zoom": 9,
+        "terrain": [{ "at": [0, -4], "size": [6, 9], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.7, -2.5], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.7, 2.5], "relation": "enemy" }
+        ],
+        "setup": "把原版已隐匿的目标和旁观者移到两翼，第三名保持在中灯前沿。固定镜头看三盏灯先后翻面和各自脚点的亮斑。对照把南灯落点改成铁墙，南灯不得展开，墙边的隐匿者应保留隐匿。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_reveal_gleam_hold_sight",
+        "name": "照影 · 留形",
+        "spell": "basic.reveal_gleam",
+        "primary": [1],
+        "primaryPower": 2
+      },
+      "description": "单灯集中聚光，实际破隐后还会短时拖慢对手，给友军留下跟进机会。光扫过已经可见的敌人时不附加慢速。",
+      "film": {
+        "scene": "reveal-gleam",
+        "parts": 1,
+        "stage": "照影迟步",
+        "stageCount": 2,
+        "until": 2.7,
+        "setup": "沿用原版两名隐匿敌人和范围外对照。近镜拍脚点闪光、显形与随人的慢速粒子。受试者在原版试演中会被定身，需要单独解除走位限制再补拍放慢步速及恢复。失败对照用 reveal-gleam-blocked 的墙后隐匿者，核对隐匿保留而且没有迟步记录。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_reveal_gleam_wash_path",
+        "name": "照影 · 探路引渠",
+        "spell": "basic.reveal_gleam",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_reveal_gleam_water",
+            "group": "Cast",
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "先扫隐匿，再由亮带实际照到的正前沿干地起一道浅渠。即使没人隐匿也可探路，前沿被墙和屏障遮住时起不了渠。",
+      "film": {
+        "scene": "reveal-gleam",
+        "aim": [2.5, 0],
+        "parts": 1,
+        "stage": "水渠铺开",
+        "events": { "照影触地": 1, "水渠铺开": 1 },
+        "wide": true,
+        "terrain": [{ "at": [-5, -2], "size": [17, 5], "ground": "dry" }],
+        "setup": "用干街和原版隐匿站位，远景纳入薄灯和整道浅渠。查看亮带到达正前沿后，水线从该点沿扫光轴铺开。对照在落点与正前沿之间立墙，背灯一侧仍可扫地，正前沿无触地且无浅渠。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_reveal_gleam_copper_lantern_arc",
+        "name": "照影 · 三阙铜灯",
+        "spell": "basic.reveal_gleam",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 2.65,
+        "width": 0.85,
+        "order": "Inward",
+        "interval": 0.48,
+        "prelude": true,
+        "overlap": "Once",
+        "primary": [2],
+        "primaryPower": 1.75,
+        "scale": 1.8,
+        "visualScale": 11.2,
+        "primaryVisualScale": 1.1,
+        "visualGrowth": 0.62,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_reveal_gleam_water",
+            "group": "Cast",
+            "minimum": 1,
+            "primaryOnly": true,
+            "payOnStart": true,
+            "delay": 0.24
+          }
+        ]
+      },
+      "description": "两翼先起高灯，中灯后开。每名敌人只显形一次，主灯照见隐匿者后锁住它脚下的实地，再引浅渠。空照、隔墙或敌人没有接地时依然正常收灯。",
+      "film": {
+        "scene": "reveal-gleam",
+        "aim": [2.3, 0],
+        "parts": 3,
+        "stage": "照影显形",
+        "stageCount": 3,
+        "events": { "照影开扫": 3, "照影显形": 3, "照影收尽": 3, "接续采用结果": 1, "水渠铺开": 1 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "until": 3.8,
+        "terrain": [{ "at": [-4, -6], "size": [18, 13], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [4.62, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.94, -3.34], "relation": "enemy" },
+          { "reuse": "other", "at": [2.94, 3.34], "relation": "enemy" },
+          { "id": "visible", "at": [3.4, 0.75], "relation": "enemy" }
+        ],
+        "setup": "固定远景与原大小对照用同一阵位。两翼铜梁先从贴地刻道抬起，再看中心灯逐节翻片。三名隐匿者脚点应各亮一次，范围内已可见者不应显形或迟步。主灯脚点先亮，之后只在该点铺一次浅渠，最后收尽三盏灯。失败对照在主灯和它的右侧隐匿者之间加一列铁墙，保持两翼通光，核对中路保留隐匿而且不出浅渠。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_reveal_gleam_split_watch",
+        "name": "照影 · 分岗寻迹",
+        "spell": "basic.reveal_gleam",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.85,
+        "order": "Forward",
+        "interval": 0.35,
+        "targetRadius": 0.65,
+        "selection": "Distinct",
+        "overlap": "Once",
+        "prelude": true
+      },
+      "description": "三个阵位分别找近处最近、且脚下能落灯的敌人，找到后仍用薄灯扫地。阵位不重复找同一人，整阵只解除敌人的隐匿。脚下是墙、水或超出原术射程时，该敌不能用作落灯点。",
+      "film": {
+        "scene": "reveal-gleam",
+        "aim": [2.7, 0],
+        "parts": 2,
+        "stage": "照影显形",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "照影显形": 2, "照影空收": 0, "照影收尽": 2 },
+        "camera": [2.6, 0],
+        "zoom": 9,
+        "terrain": [
+          { "at": [0, -4], "size": [6, 9], "ground": "dry" },
+          { "at": [2.78, 1.9], "ground": "wall" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.54, -1.65], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.85, 0.18], "relation": "enemy" },
+          { "reuse": "other", "at": [2.78, 1.9], "relation": "enemy" },
+          { "id": "ally", "at": [2.71, -1.85], "relation": "ally", "modStatus": ["Concealed"], "statusFor": 12, "statusPower": 4 }
+        ],
+        "setup": "用向右的三个阵位，南灯选南侧隐匿敌人，中灯选中路隐匿敌人。离南灯计划点更近的隐匿友军不可作落点，罩进亮带也应保持隐匿。北侧敌人虽在搜索圈内，但脚下的铁墙不能落灯，北阵位不支出灵力。回看两次分位起手及两次显形的目标编号，应分别对应南敌与中敌。把北侧铁墙换回干地再试，三个阵位应全开，北敌也显形。"
+      }
+    }
+  ]
+}

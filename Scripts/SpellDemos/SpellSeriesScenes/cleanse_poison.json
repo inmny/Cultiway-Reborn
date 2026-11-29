@@ -1,0 +1,49 @@
+{
+  "batch_cleanse_poison": {
+    "actors": [
+      { "reuse": "witness", "at": [2.5, -1], "relation": "ally", "modStatus": ["Poison"], "statusFor": 8, "statusPower": 4 },
+      { "at": [2.5, 1], "relation": "ally", "modStatus": ["Poison"], "statusFor": 8, "statusPower": 4 }
+    ]
+  },
+  "series_cleanse_poison_second_wash": {
+    "actions": [
+      { "after": "涤毒收尽", "time": 0.15, "actor": "caster", "modStatus": ["Poison"], "statusFor": 8, "statusPower": 4 }
+    ]
+  },
+  "series_cleanse_poison_restore_breath": {
+    "actors": [
+      { "reuse": "caster", "at": [0, 0], "missingStamina": 12 }
+    ],
+    "actions": [
+      { "after": "涤毒蓄势", "actor": "caster", "missingStamina": 12 }
+    ]
+  },
+  "series_cleanse_poison_fivefold_canopy": {
+    "actors": [
+      { "reuse": "witness", "at": [2.5, -4.4], "relation": "ally", "modStatus": ["Poison"], "statusFor": 24, "statusPower": 4 },
+      { "at": [4.3, -2.2], "relation": "ally", "modStatus": ["Poison"], "statusFor": 24, "statusPower": 4 },
+      { "id": "centre", "at": [4.9, 0], "relation": "ally", "modStatus": ["Poison"], "statusFor": 24, "statusPower": 4, "missingStamina": 20 },
+      { "at": [4.3, 2.2], "relation": "ally", "modStatus": ["Poison"], "statusFor": 24, "statusPower": 4 },
+      { "at": [2.5, 4.4], "relation": "ally", "modStatus": ["Poison"], "statusFor": 24, "statusPower": 4 }
+    ],
+    "actions": [
+      { "after": "涤毒蓄势", "actor": "centre", "missingStamina": 20 }
+    ]
+  },
+  "series_cleanse_poison_wash_escape": {
+    "terrain": [
+      { "at": [0, -6], "size": [15, 13], "ground": "dry" }
+    ],
+    "actors": [
+      { "id": "south", "reuse": "witness", "at": [3.4, -1.6], "relation": "ally", "modStatus": ["Poison"], "statusFor": 12, "statusPower": 4 },
+      { "id": "north", "at": [3.4, 1.6], "relation": "ally", "modStatus": ["Poison"], "statusFor": 12, "statusPower": 4 }
+    ],
+    "spellEmbers": [
+      { "at": [6, -2.7] },
+      { "at": [6, 2.7] }
+    ],
+    "actions": [
+      { "after": "涤毒蓄势", "occurrence": 2, "actor": "north", "at": [10.5, 3.5] }
+    ]
+  }
+}

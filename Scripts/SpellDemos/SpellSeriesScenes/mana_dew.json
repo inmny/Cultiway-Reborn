@@ -1,0 +1,141 @@
+{
+  "batch_mana_dew": {
+    "actors": [
+      {
+        "at": [
+          2.25,
+          0
+        ],
+        "relation": "ally",
+        "traits": [
+          "chosen_one"
+        ],
+        "missingMana": 16
+      },
+      {
+        "reuse": "target",
+        "at": [
+          3.85,
+          0
+        ],
+        "relation": "ally",
+        "missingMana": 16
+      }
+    ]
+  },
+  "series_mana_dew_pass_remainder": {
+    "actors": [
+      {
+        "reuse": "target",
+        "at": [
+          3.05,
+          0
+        ],
+        "relation": "ally",
+        "missingMana": 2
+      },
+      {
+        "at": [
+          3.05,
+          1.4
+        ],
+        "relation": "ally",
+        "traits": [
+          "chosen_one"
+        ],
+        "missingMana": 16
+      }
+    ]
+  },
+  "series_mana_dew_fourfold_canopy": {
+    "actors": [
+      {
+        "at": [
+          2.2,
+          -3
+        ],
+        "relation": "ally",
+        "traits": [
+          "chosen_one"
+        ],
+        "missingMana": 16
+      },
+      {
+        "reuse": "target",
+        "at": [
+          3.13,
+          -1
+        ],
+        "relation": "ally",
+        "missingMana": 2
+      },
+      {
+        "at": [
+          3.13,
+          1
+        ],
+        "relation": "ally",
+        "traits": [
+          "chosen_one"
+        ],
+        "missingMana": 16
+      },
+      {
+        "at": [
+          2.2,
+          3
+        ],
+        "relation": "ally",
+        "traits": [
+          "chosen_one"
+        ],
+        "missingMana": 16
+      },
+      {
+        "at": [
+          2,
+          -1.1
+        ],
+        "relation": "ally",
+        "traits": [
+          "chosen_one"
+        ],
+        "missingMana": 16
+      }
+    ]
+  },
+  "series_mana_dew_replenish_and_cover": {
+    "actors": [
+      {
+        "reuse": "target",
+        "at": [
+          3.05,
+          0
+        ],
+        "relation": "ally",
+        "missingMana": 16
+      },
+      {
+        "reuse": "witness",
+        "at": [
+          5.05,
+          0
+        ],
+        "relation": "enemy"
+      }
+    ],
+    "terrain": [
+      {
+        "at": [
+          1,
+          -1
+        ],
+        "size": [
+          7,
+          3
+        ],
+        "ground": "dry"
+      }
+    ]
+  }
+}

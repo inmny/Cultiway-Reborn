@@ -1,0 +1,20 @@
+{
+  "ember_gate": {
+    "actions": [
+      { "actor": "target", "after": "伏烬落地", "time": 0.30, "at": [2.5, 0.0] },
+      { "actor": "north", "after": "伏烬落地", "time": 0.40, "at": [2.5, 1.65] },
+      { "actor": "witness", "after": "伏烬落地", "time": 0.45, "at": [2.5, -1.65] }
+    ]
+  },
+  "series_ember_snare_delayed_lane": {
+    "actions": [
+      { "actor": "target", "after": "伏烬落地", "time": 0.30, "at": [1.7, 0.0] },
+      { "actor": "witness", "after": "伏烬落地", "occurrence": 2, "time": 0.30, "at": [3.3, 0.0] }
+    ]
+  },
+  "series_ember_snare_wound_jump": {
+    "actions": [
+      { "actor": "target", "after": "伏烬落地", "time": 0.30, "at": [2.5, 0.0] }
+    ]
+  }
+}

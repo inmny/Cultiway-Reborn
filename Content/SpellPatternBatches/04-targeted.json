@@ -1,0 +1,260 @@
+[
+  {
+    "id": "batch_armor_fade",
+    "name": "蚀甲 · 破阵卸甲",
+    "spell": "basic.armor_fade",
+    "count": 3,
+    "layout": "Across",
+    "spacing": 1.8,
+    "targetRadius": 1.1,
+    "phase": "Effect",
+    "prelude": true
+  },
+  {
+    "id": "batch_wood_wisp",
+    "name": "木萤 · 中路领射",
+    "spell": "basic.wood_wisp",
+    "count": 3,
+    "layout": "Across",
+    "spacing": 1.8,
+    "targetRadius": 1.15,
+    "order": "Outward",
+    "interval": 0.16,
+    "phase": "Release",
+    "primary": [2],
+    "primaryPower": 1.45
+  },
+  {
+    "id": "batch_ice_lock",
+    "name": "冰封 · 封住前排",
+    "spell": "basic.ice_lock",
+    "count": 3,
+    "layout": "Across",
+    "spacing": 1.35,
+    "targetRadius": 0.95,
+    "phase": "Effect"
+  },
+  {
+    "id": "batch_shadow_siphon",
+    "name": "汲影 · 两翼回流",
+    "spell": "basic.shadow_siphon",
+    "count": 2,
+    "layout": "Across",
+    "spacing": 1.4,
+    "targetRadius": 0.95,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_vine_tether",
+    "name": "藤索 · 拉近引炎",
+    "spell": "basic.vine_tether",
+    "count": 2,
+    "layout": "Across",
+    "spacing": 1.45,
+    "targetRadius": 1.05,
+    "triggers": [
+      { "result": "PullFinished", "recipe": "growth_part_pillar", "group": "Cast", "limit": 1, "delay": 0 }
+    ]
+  },
+  {
+    "id": "batch_thunder_palm",
+    "name": "雷掌 · 挨个拍打",
+    "spell": "basic.thunder_palm",
+    "count": 3,
+    "layout": "Across",
+    "spacing": 0.85,
+    "targetRadius": 0.65,
+    "order": "Outward",
+    "interval": 0.08,
+    "primary": [2],
+    "primaryPower": 1.35
+  },
+  {
+    "id": "batch_water_lash",
+    "name": "水鞭 · 双拍追击",
+    "spell": "basic.water_lash",
+    "count": 2,
+    "layout": "Line",
+    "spacing": 0.7,
+    "targetRadius": 0.65,
+    "selection": "Focus",
+    "order": "Forward",
+    "interval": 0.32,
+    "phase": "Release",
+    "primary": [2],
+    "primaryPower": 1.35
+  },
+  {
+    "id": "batch_mud_snare",
+    "name": "黏泥 · 沿路缠脚",
+    "spell": "basic.mud_snare",
+    "count": 3,
+    "layout": "Line",
+    "spacing": 1,
+    "targetRadius": 0.8,
+    "order": "Forward",
+    "interval": 0.13,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_spirit_erode",
+    "name": "蚀灵 · 轮扣灵力",
+    "spell": "basic.spirit_erode",
+    "count": 2,
+    "layout": "Across",
+    "spacing": 1.25,
+    "targetRadius": 0.95,
+    "order": "Forward",
+    "interval": 0.34,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_loosen_wind",
+    "name": "疏风 · 为前排解缓",
+    "spell": "basic.loosen_wind",
+    "count": 3,
+    "layout": "Across",
+    "spacing": 1.15,
+    "targetRadius": 0.9,
+    "phase": "Effect"
+  },
+  {
+    "id": "batch_sky_spear",
+    "name": "举矛 · 两翼截空",
+    "spell": "basic.sky_spear",
+    "count": 2,
+    "layout": "Across",
+    "spacing": 1.35,
+    "targetRadius": 0.95,
+    "order": "Forward",
+    "interval": 0.04
+  },
+  {
+    "id": "batch_dampen_ray",
+    "name": "折锋 · 逐个削锋",
+    "spell": "basic.dampen_ray",
+    "count": 3,
+    "layout": "Arc",
+    "spacing": 1.05,
+    "width": 0.4,
+    "targetRadius": 0.85,
+    "order": "Forward",
+    "interval": 0.34,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_bough_cage",
+    "name": "木笼 · 并枝合围",
+    "spell": "basic.bough_cage",
+    "count": 2,
+    "layout": "Across",
+    "spacing": 1.55,
+    "targetRadius": 1.05,
+    "phase": "Effect"
+  },
+  {
+    "id": "batch_wake_spark",
+    "name": "醒雷 · 并列唤醒",
+    "spell": "basic.wake_spark",
+    "count": 3,
+    "layout": "Across",
+    "spacing": 1.4,
+    "targetRadius": 1,
+    "phase": "Effect"
+  },
+  {
+    "id": "batch_downdraft",
+    "name": "压云 · 齐落风罩",
+    "spell": "basic.downdraft",
+    "count": 3,
+    "layout": "Across",
+    "spacing": 1.25,
+    "targetRadius": 0.9,
+    "phase": "Effect"
+  },
+  {
+    "id": "batch_heavy_nail",
+    "name": "沉钉 · 两磕耗劲",
+    "spell": "basic.heavy_nail",
+    "count": 2,
+    "layout": "Line",
+    "spacing": 0.65,
+    "targetRadius": 0.65,
+    "selection": "Focus",
+    "order": "Forward",
+    "interval": 0.28,
+    "phase": "Effect"
+  },
+  {
+    "id": "batch_loose_bough",
+    "name": "解缚 · 并肩脱困",
+    "spell": "basic.loose_bough",
+    "count": 2,
+    "layout": "Across",
+    "spacing": 1.5,
+    "targetRadius": 1.05,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_shadow_shears",
+    "name": "影剪 · 剪断追兵疾行",
+    "spell": "basic.shadow_shears",
+    "count": 2,
+    "layout": "Across",
+    "spacing": 1.35,
+    "targetRadius": 1,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_swim_slap",
+    "name": "泼潮 · 沿岸排浪",
+    "spell": "basic.swim_slap",
+    "count": 3,
+    "layout": "Across",
+    "spacing": 1.3,
+    "targetRadius": 0.9,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_fray_ward",
+    "name": "乱线 · 并拆护身",
+    "spell": "basic.fray_ward",
+    "count": 2,
+    "layout": "Across",
+    "spacing": 1.4,
+    "targetRadius": 1,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_dusk_lull",
+    "name": "暮眠 · 前排沉睡",
+    "spell": "basic.dusk_lull",
+    "count": 3,
+    "layout": "Across",
+    "spacing": 1.25,
+    "targetRadius": 0.9,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_daze_shade",
+    "name": "晃影 · 左右扰阵",
+    "spell": "basic.daze_shade",
+    "count": 2,
+    "layout": "Across",
+    "spacing": 1.35,
+    "targetRadius": 1,
+    "order": "Forward",
+    "interval": 0.12,
+    "phase": "Release"
+  },
+  {
+    "id": "batch_snuff_gleam",
+    "name": "断辉 · 双路灭辉",
+    "spell": "basic.snuff_gleam",
+    "count": 2,
+    "layout": "Arc",
+    "spacing": 1.4,
+    "targetRadius": 1,
+    "phase": "Release"
+  }
+]

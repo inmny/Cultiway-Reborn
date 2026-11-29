@@ -1,0 +1,208 @@
+{
+  "spell": "basic.frost_fold",
+  "name": "霜折",
+  "summary": "保留从脚边翻出薄霜、触地减速的短程打法，可错时守两路、用宽折面拦斜向来敌，凭走完的空线向前铺出浅渠，也可用阶翼巨相分拍封住三路，确认中路减速后再开渠。",
+  "support": [
+    {
+      "id": "series_frost_fold_water_lane",
+      "name": "霜折接续 · 浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_frost_fold",
+      "description": "先后朝两条岔路各推一张窄霜片，让两侧的接地来敌分别减速；中间仍有空隙。画面看两次翻面和各自停下的脚点。",
+      "film": {
+        "scene": "frost-fold",
+        "aim": [3.15, 0],
+        "parts": 2,
+        "stage": "霜折减速",
+        "stageCount": 2,
+        "actors": [
+          { "reuse": "target", "at": [2.65, -0.84], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.65, 0.84], "relation": "enemy" }
+        ],
+        "setup": "开阔干地，两人分站左右岔路，正中留空。失败对照在下侧敌人所处地块立铁墙并把敌人退到墙后，核对下侧霜片碎在墙沿，上侧仍能减速。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_fold_wide_sheet",
+        "name": "霜折 · 展翼拦足",
+        "spell": "basic.frost_fold",
+        "scale": 2
+      },
+      "description": "两侧宽翼沿同一条短线一起压下，可抓住从轴线侧面踏入的敌人；仍止于首次触脚，窄门中也更容易磕墙。画面看边翼翻起再压平，碎霜落在翼缘触到的脚边。",
+      "film": {
+        "scene": "frost-fold",
+        "aim": [3.23, 0],
+        "parts": 1,
+        "stage": "霜折减速",
+        "wide": true,
+        "actors": [
+          { "reuse": "target", "at": [2.55, 0.42], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.84, 0.76], "relation": "enemy" }
+        ],
+        "setup": "干地清出整条滑路，让近敌站在普通霜面外、宽翼内，远一点的见证人站在宽翼外。从固定远景核对霜翼压平及外侧脚下的裂屑。失败对照把近敌移到横向 0.70 格处，两人均应保留原步速。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_fold_clear_run",
+        "name": "霜折 · 探路引渠",
+        "spell": "basic.frost_fold",
+        "triggers": [
+          { "result": "GroundContact", "recipe": "series_frost_fold_water_lane", "advance": 6, "delay": 0.24 }
+        ]
+      },
+      "description": "只有窄霜片完整滑到空路尽头，才会沿方向向前引渠改地；中途触脚或撞墙即收手。远景从薄霜的收折点移至其前方的留水地带。",
+      "film": {
+        "scene": "frost-fold",
+        "aim": [3.12, 0],
+        "parts": 1,
+        "stage": "霜折空线",
+        "events": { "水渠铺开": 1 },
+        "wide": true,
+        "terrain": [{ "at": [0, -3], "size": [18, 7], "ground": "dry" }],
+        "actors": [
+          { "reuse": "target", "at": [2.7, 2], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.7, -2], "relation": "enemy" }
+        ],
+        "setup": "近处干地中线留空，两侧的人只作旁证，前方清出连续干地。失败对照把近敌移回中线，核对触脚减速后前方仍无浅渠。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_fold_grand_ridge",
+        "name": "霜折 · 三脊压关",
+        "spell": "basic.frost_fold",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.25,
+        "order": "Inward",
+        "interval": 0.16,
+        "prelude": true,
+        "scale": 1.35,
+        "primary": [
+          2
+        ],
+        "primaryScale": 1.2,
+        "visualScale": 9,
+        "visualGrowth": 0.46,
+        "triggers": [
+          {
+            "result": "Intercepted",
+            "recipe": "series_frost_fold_water_lane",
+            "primaryOnly": true,
+            "minimum": 0.05,
+            "advance": 6,
+            "delay": 0.28
+          }
+        ]
+      },
+      "description": "两侧各自扫完后，中脊最后翻压。每路只拦最先触到的接地敌人，仅当中脊确实减速才向前引渠。斜翼从滑过的地面分四段抬出，保留窄轴作为真实触脚线。",
+      "film": {
+        "scene": "frost-fold",
+        "aim": [
+          3.05,
+          0
+        ],
+        "parts": 3,
+        "stage": "霜折减速",
+        "stageCount": 3,
+        "events": {
+          "霜折减速": 3,
+          "霜折收尽": 3,
+          "水渠铺开": 1
+        },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "terrain": [
+          {
+            "at": [
+              0,
+              -4
+            ],
+            "size": [
+              19,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              2.62,
+              -1.07
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              2.62,
+              1.07
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              2.62,
+              0
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "三人面对三条短路，前方留连通干地。固定远景看两翼先后由脚边长出阶梯霜片，真正减速的脚点出现棱线，最后中脊停下时才向外铺渠。对照使用同一配方的原大小画面。失败对照撤去中路敌人，两翼仍可减速，中路空收且前方无新增浅渠。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_fold_scout_lanes",
+        "name": "霜折 · 分路寻足",
+        "spell": "basic.frost_fold",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 1.25,
+        "order": "Forward",
+        "interval": 0.16,
+        "prelude": true,
+        "targetRadius": 0.56,
+        "selection": "Distinct"
+      },
+      "description": "三个阵位各在附近挑离阵点最近的不同敌人，改朝敌人的脚点滑行。只有友军的阵位直接留空。路上的铁墙仍会截住薄霜，实际减速只落在首先触到的接地敌人。",
+      "film": {
+        "scene": "frost-fold",
+        "aim": [3, 0],
+        "parts": 2,
+        "stage": "霜折减速",
+        "events": {
+          "法阵分位起手": 2,
+          "霜折触脚": 1,
+          "霜折减速": 1,
+          "霜折撞墙": 1,
+          "霜折收尽": 2
+        },
+        "camera": [1.8, 0],
+        "zoom": 7.5,
+        "terrain": [
+          { "at": [0, -3], "size": [6, 7], "ground": "dry" },
+          { "at": [2.1, -1], "ground": "wall" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.77, -1.38], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.69, 1.54], "relation": "enemy" },
+          { "at": [3, 0], "relation": "ally" },
+          { "at": [3, 1.25], "relation": "ally" }
+        ],
+        "setup": "瞄正东，中线只有友军，应空出中位。上翼越过阵点旁更近的友军选中偏外的敌人，下翼虽选到敌人，薄霜先撞铁墙。挪开墙后两翼都应减速。把两敌移出搜索圈后，只剩友军，正式入口应拒绝施放。"
+      }
+    }
+  ]
+}

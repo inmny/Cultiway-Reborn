@@ -1,0 +1,69 @@
+{
+  "batch_wash_circle": {
+    "terrain": [
+      { "at": [0, -5], "size": [8, 11], "ground": "dry" }
+    ],
+    "actors": [
+      { "reuse": "target", "at": [2.1, -2.6], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4 },
+      { "reuse": "other", "at": [2.1, 0], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4 },
+      { "reuse": "witness", "at": [2.1, 2.6], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4 },
+      { "at": [2.4, 1.3], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4 }
+    ],
+    "events": { "返潮清毒": 3, "返潮退尽": 3 }
+  },
+  "series_wash_circle_rearguard": {
+    "terrain": [
+      { "at": [0, -4], "size": [8, 9], "ground": "dry" }
+    ],
+    "actors": [
+      { "reuse": "target", "at": [1.66, 0], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4 },
+      { "reuse": "other", "at": [4.45, 0], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4 },
+      { "reuse": "witness", "at": [5, 1], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4 }
+    ],
+    "actions": [
+      { "after": "返潮退尽", "time": 0.05, "actor": "other", "at": [3.25, 0] },
+      { "after": "返潮退水", "occurrence": 2, "time": 0.06, "actor": "witness", "at": [3.05, -0.3] }
+    ],
+    "events": { "返潮清毒": 2, "返潮退尽": 2 }
+  },
+  "series_wash_circle_firebreak": {
+    "terrain": [
+      { "at": [0, -4], "size": [14, 9], "ground": "dry" }
+    ],
+    "spellEmbers": [
+      { "at": [7.5, 0] }
+    ],
+    "events": { "返潮前沿触地": 1, "水渠铺开": 1, "水熄余火": 1 }
+  },
+  "series_wash_circle_threefold_breakers": {
+    "terrain": [
+      { "at": [-3, -7], "size": [12, 15], "ground": "dry" }
+    ],
+    "actors": [
+      { "reuse": "target", "id": "middle", "at": [2.27, 0.35], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4, "missingStamina": 20 },
+      { "reuse": "other", "at": [2.27, -3.7], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4 },
+      { "reuse": "witness", "at": [2.27, 3.7], "relation": "ally", "modStatus": ["Poison"], "statusPower": 4 },
+      { "at": [2.7, 0.55], "relation": "ally", "missingStamina": 20 },
+      { "at": [2.2, -0.7], "relation": "enemy", "modStatus": ["Poison"], "statusPower": 4 }
+    ],
+    "actions": [
+      { "after": "返潮起水", "actor": "middle", "missingStamina": 20 }
+    ],
+    "events": { "返潮起水": 3, "返潮清毒": 3, "返潮回气": 1, "返潮退尽": 3 }
+  },
+  "series_wash_circle_two_bank_rescue": {
+    "terrain": [
+      { "at": [-6, -3], "size": [17, 7], "ground": "dry" },
+      { "at": [1.7, -3], "size": [1, 7], "ground": "wall" }
+    ],
+    "actors": [
+      { "reuse": "caster", "at": [0, 0], "modStatus": ["Poison"], "statusFor": 18, "statusPower": 4 },
+      { "reuse": "target", "id": "farPatient", "at": [3.45, 0.1], "relation": "ally", "modStatus": ["Poison"], "statusFor": 18, "statusPower": 4 },
+      { "reuse": "witness", "at": [0.35, -0.45], "relation": "enemy", "modStatus": ["Poison"], "statusFor": 18, "statusPower": 4 },
+      { "reuse": "other", "at": [0, 4], "relation": "ally" },
+      { "at": [0.35, 0.45], "relation": "ally" },
+      { "at": [3.45, -1.5], "relation": "ally", "modStatus": ["Poison"], "statusFor": 18, "statusPower": 4 }
+    ],
+    "events": { "返潮起水": 2, "返潮清毒": 2, "接续采用结果": 2, "水渠铺开": 2, "返潮退尽": 2 }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "batch_fold_sail": {
+    "actors": [
+      { "reuse": "caster", "at": [0, 0], "height": 1.28, "velocity": [5, 0.55, 1.75], "velocitySpeed": 0.81 }
+    ]
+  },
+  "series_fold_sail_trim_side": {
+    "actors": [
+      { "reuse": "caster", "at": [0, 0], "height": 1.28, "velocity": [5, 2.0, 1.75], "velocitySpeed": 0.81 }
+    ]
+  },
+  "series_fold_sail_landing_cover": {
+    "actors": [
+      { "reuse": "caster", "at": [0, 0], "height": 1.28, "velocity": [5, 0.55, 1.75], "velocitySpeed": 0.81 }
+    ]
+  },
+  "series_fold_sail_rising_reef": {
+    "actors": [
+      { "reuse": "caster", "at": [0, 0], "height": 1.28, "velocity": [5, 0.55, 1.75], "velocitySpeed": 0.81 }
+    ]
+  },
+  "series_fold_sail_broken_bank": {
+    "actors": [
+      { "reuse": "caster", "at": [0, 0], "height": 1.28, "velocity": [5, 0.55, 1.75], "velocitySpeed": 0.81 }
+    ]
+  }
+}

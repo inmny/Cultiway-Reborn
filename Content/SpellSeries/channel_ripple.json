@@ -1,0 +1,183 @@
+{
+  "spell": "basic.channel_ripple",
+  "name": "水脉",
+  "summary": "贴着原版浅水送出水脉，可分开搜截宽滩、先后拦住渡口两端，借水脉触岸在岸上拔起炎柱，或从浅滩中央叠起四道卷脊。",
+  "support": [
+    {
+      "id": "series_channel_ripple_bank_pillar",
+      "name": "水脉接续 · 岸上炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_channel_ripple",
+      "description": "把同向的三个浪头分送到宽浅滩的左、中、右三条水路，每路只能拦住最先碰到的一人。镜头从脚边出水带到三条分开的浪尖，能看清哪一路先被截断。",
+      "film": {
+        "scene": "channel-ripple",
+        "aim": [3, 0],
+        "parts": 3,
+        "stage": "水脉受伤",
+        "stageCount": 3,
+        "events": { "水脉出手": 3, "水脉受伤": 3, "水脉散尽": 3 },
+        "camera": [1.9, 0],
+        "terrain": [{ "at": [-1, -3], "size": [7, 7], "ground": "shallow" }],
+        "actors": [
+          { "reuse": "target", "at": [2.55, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [2.55, -1.27], "relation": "enemy" },
+          { "at": [2.55, 1.27], "relation": "enemy" }
+        ],
+        "setup": "让三人分别站在三个浪头的直线上。对照将最上方敌人移到北侧水路之外，只应少一次扣血，三路仍各自散尽。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_channel_ripple_ford_turn",
+        "name": "水脉 · 两头守渡",
+        "spell": "basic.channel_ripple",
+        "count": 2,
+        "layout": "Ring",
+        "spacing": 4,
+        "order": "Forward",
+        "interval": 0.58,
+        "prelude": true
+      },
+      "description": "站在窄渡口的正中，先顺水追前敌，再向相反方向拦身后追兵。两头都要有连续浅水，后侧在第二拍前仍能接近。固定镜头同看角色脚边先后向两端发出的浪头。",
+      "film": {
+        "scene": "channel-ripple",
+        "aim": [0.75, 0],
+        "parts": 2,
+        "stage": "水脉受伤",
+        "stageCount": 2,
+        "events": { "水脉出手": 2, "水脉受伤": 2, "水脉散尽": 2 },
+        "camera": [0.35, 0],
+        "terrain": [
+          { "at": [-5, -2], "size": [11, 5], "ground": "dry" },
+          { "at": [-5, 0], "size": [11, 1], "ground": "shallow" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [2.5, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [-2.5, 0], "relation": "enemy" }
+        ],
+        "setup": "让两人从窄渡口东西向夹击。对照把西侧第二格改成干地，后浪应触岸散开，干地外的追兵不受伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_channel_ripple_bankflare",
+        "name": "水脉 · 借岸拔柱",
+        "spell": "basic.channel_ripple",
+        "triggers": [
+          {
+            "result": "WaterReached",
+            "recipe": "series_channel_ripple_bank_pillar",
+            "origin": "DryBank",
+            "advance": 1.25,
+            "delay": 0.2,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "让水脉在空浅水路上走到岸边，从实际触岸方向找可落脚的干岸，再向前拔起炎柱，逼开本来不受水脉波及的岸敌。浅水中先触敌、走到深水或找不到合法干岸时均不会起柱。",
+      "film": {
+        "scene": "channel-ripple-bank",
+        "aim": [4, 0],
+        "parts": 1,
+        "stage": "水脉触岸",
+        "events": { "水脉触岸": 1, "水脉受伤": 0, "接续起手": 1, "炎柱喷发": 1, "炎柱受伤": 1 },
+        "camera": [2.6, 0.4],
+        "zoom": 8,
+        "terrain": [
+          { "at": [-1, -2], "size": [10, 5], "ground": "dry" },
+          { "at": [-1, -1], "size": [4, 3], "ground": "shallow" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [4.6, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [3.6, -2.4], "relation": "enemy" }
+        ],
+        "setup": "保留三格宽的浅水口及其后的干地，画面同时拍到浪头在岸线散沫和岸敌脚边起柱。对照在来路加一名涉水敌人，被截断的浪头只应结算水伤，且不支付炎柱费用。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_channel_ripple_four_ridges",
+        "name": "水脉 · 四浦叠潮",
+        "spell": "basic.channel_ripple",
+        "count": 4,
+        "layout": "Ring",
+        "spacing": 3.4,
+        "order": "Forward",
+        "interval": 0.25,
+        "primary": [1],
+        "primaryPower": 1.18,
+        "visualScale": 8.5,
+        "visualGrowth": 0.31,
+        "prelude": true
+      },
+      "description": "从浅滩中央分四拍向外推浪，以首拍守住正前方。每条水脉仍挑中线先碰到的低脚点，任一路都能被前排涉水者截住。宽潮翼贴水舒展，青色卷脊有暗腹和碎白脊线，几路高脊先后抬升、在碰点收拢，再逐翼压回浅滩。",
+      "film": {
+        "scene": "channel-ripple",
+        "aim": [0.75, 0],
+        "parts": 4,
+        "stage": "水脉受伤",
+        "stageCount": 4,
+        "events": { "水脉出手": 4, "水脉触足": 4, "水脉受伤": 4, "水脉散尽": 4 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "terrain": [{ "at": [-10, -10], "size": [22, 22], "ground": "shallow" }],
+        "actors": [
+          { "reuse": "target", "at": [3.35, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [-3.35, 0], "relation": "enemy" },
+          { "at": [1, 3.2], "relation": "enemy" },
+          { "at": [1, -3.2], "relation": "enemy" },
+          { "at": [3.86, 0], "relation": "enemy" }
+        ],
+        "setup": "用固定远景与同机位对照片，拍到施术者脚边起浪、四向卷脊、四个触足点和尾水收尽。东线第二名敌人由前排遮住。对照可在东向插一格干岸，核对东翼提前折落且岸后不受伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_channel_ripple_pass_the_watch",
+        "name": "水脉 · 过哨三拍",
+        "spell": "basic.channel_ripple",
+        "count": 3,
+        "layout": "Line",
+        "spacing": 0.7,
+        "order": "Forward",
+        "interval": 0.85,
+        "prelude": true
+      },
+      "description": "沿同一条浅渠错拍送出三道水脉。友军站在来路时三道浪都可从他脚边经过。第一浪截住前敌，前敌离开渠线后第二浪才够到后敌。第三拍给敌人留出错身机会，两敌都离开时水脉仍走到尽头。",
+      "film": {
+        "scene": "channel-ripple",
+        "aim": [2.4, 0],
+        "parts": 3,
+        "stage": "水脉受伤",
+        "stageCount": 2,
+        "events": {
+          "水脉出手": 3,
+          "水脉触足": 2,
+          "水脉受伤": 2,
+          "水脉到达最远": 1,
+          "水脉触岸": 0,
+          "水脉散尽": 3
+        },
+        "camera": [1.9, 0],
+        "terrain": [{ "at": [-1, -2], "size": [7, 5], "ground": "shallow" }],
+        "actors": [
+          { "id": "front", "reuse": "target", "at": [1.35, 0], "relation": "enemy" },
+          { "id": "rear", "reuse": "witness", "at": [3.2, 0], "relation": "enemy" },
+          { "id": "sentry", "at": [0.75, 0], "relation": "ally" }
+        ],
+        "actions": [
+          { "actor": "front", "after": "水脉受伤", "occurrence": 1, "time": 0.12, "at": [1.35, 1.3] },
+          { "actor": "rear", "after": "水脉受伤", "occurrence": 2, "time": 0.12, "at": [3.2, -1.3] }
+        ],
+        "setup": "保持友军在两敌之前，镜头同时留住中线、两侧让位和止点。核对两条水脉受伤记录是不同人物，止点分别在前敌与后敌原脚点，友军无受伤记录，第三拍空收。复验时可保留前敌站位，三拍就都应由同一名前敌挡下。"
+      }
+    }
+  ]
+}

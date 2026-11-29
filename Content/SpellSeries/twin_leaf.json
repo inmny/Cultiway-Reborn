@@ -1,0 +1,226 @@
+{
+  "spell": "basic.twin_leaf",
+  "name": "连叶",
+  "summary": "保留两叶先后出手、遇敌或撞墙即停的打法，可轮攻双路、从伤点往前拔柱、沿来路铺水熄火，或展开三路木冠。",
+  "support": [
+    {
+      "id": "series_twin_leaf_pillar",
+      "name": "连叶接续 · 路前炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_twin_leaf_water",
+      "name": "连叶接续 · 回路水渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_twin_leaf",
+      "description": "分两次转向轮攻左右通道，每路仍发两叶；适合绕开局部障碍，单路被挡时只见该路的两次撞墙，另一路依旧能飞出去。",
+      "film": {
+        "scene": "twin-leaf",
+        "aim": [
+          5.7,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "连叶次拍木伤结算",
+        "setup": "让人物朝右，在离脚点约五格、横向偏移约正负零点九格处各放一名能承受两叶的敌人。镜头同时容纳两条叶路和中间空带，看第一路双叶收尽后转向第二路。对照时在第一路加一格铁墙，留出另一路，核对前路停叶、后路仍出手。",
+        "stageCount": 2,
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              5.05,
+              -0.89
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              5.05,
+              0.89
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "events": {
+          "法阵分位起手": 2,
+          "连叶首拍触敌": 2,
+          "连叶次拍触敌": 2,
+          "连叶散尽": 2,
+          "法阵收势": 1
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_twin_leaf_opening",
+        "name": "连叶 · 前路伏炎",
+        "spell": "basic.twin_leaf",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_twin_leaf_pillar",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 2.4,
+            "delay": 0.15
+          }
+        ]
+      },
+      "description": "借前排敌人的首次实伤锁定突破口，在伤点沿叶路向前约两格半拔起一座炎柱，威胁挡在更后方的敌人；两叶都被墙或护盾挡掉时不会拔柱。",
+      "film": {
+        "scene": "twin-leaf",
+        "aim": [
+          6.8,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "连叶首拍木伤结算",
+        "wide": true,
+        "setup": "沿直线在离施术者约四点七格和约七格处各放一名敌人，前者能承受两发。留出后方开阔干地，镜头包含两人及柱高，核对前人触叶、后排脚下出现柱脚预警和升柱，次叶扣血时不重复拔柱。对照在前敌前放铁墙，观察两叶都撞墙后收势且没有接续。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_twin_leaf_clear_retreat",
+        "name": "连叶 · 回渠清路",
+        "spell": "basic.twin_leaf",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_twin_leaf_water",
+            "origin": "Reverse",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 5.5,
+            "delay": 0.3
+          }
+        ]
+      },
+      "description": "先打伤追兵，再以伤点为准向来路退五格半定渠心，沿原射线铺浅水以熄灭退路上的余火；需有可铺水且连通的地面。",
+      "film": {
+        "scene": "twin-leaf",
+        "aim": [
+          6.8,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "连叶首拍木伤结算",
+        "wide": true,
+        "setup": "用干地直街朝右施放，在右侧约四点七格放敌人，将模组余火布在施术者身后三格，镜头向左多留八格。核对叶向右触敌，接续锁点在施术者身侧偏左，浅水沿街铺出并出现水熄余火事件。对照在施术者身后两格处、余火与渠心之间布一整道横墙截断窄渠，叶仍能扣血，墙后的余火应保留。",
+        "events": {
+          "接续起手": 1,
+          "水渠铺开": 1,
+          "接续收势": 1
+        }
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_twin_leaf_three_canopies",
+        "name": "连叶 · 三路木冠",
+        "spell": "basic.twin_leaf",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 3.1,
+        "width": 0.8,
+        "targetRadius": 0.65,
+        "selection": "Distinct",
+        "order": "Inward",
+        "phase": "Release",
+        "interval": 0.08,
+        "prelude": true,
+        "visualScale": 9.5,
+        "visualGrowth": 0.24,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_twin_leaf_pillar",
+            "group": "Cast",
+            "minimum": 1,
+            "advance": 2.4,
+            "delay": 3.0
+          }
+        ]
+      },
+      "description": "三处弧形阵位各锁一路敌人，从外翼轮到中央。地上的短叶柄指明出手来向，上方木冠随实际叶尖展开，触敌后双翼卷合。第一处确认扣血锁定后招，三路木冠收尽之后，炎柱才从交锋点向前升起。",
+      "film": {
+        "scene": "twin-leaf",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [
+          5.8,
+          0
+        ],
+        "parts": 3,
+        "stage": "连叶次拍木伤结算",
+        "stageCount": 3,
+        "terrain": [
+          {
+            "at": [
+              -2,
+              -6
+            ],
+            "size": [
+              15,
+              13
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              5.8,
+              -3.1
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              5.8,
+              3.1
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              6.6,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              7.72,
+              -4.13
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "events": {
+          "法阵分位起手": 3,
+          "连叶首拍出手": 3,
+          "连叶次拍出手": 3,
+          "连叶散尽": 3,
+          "接续起手": 1,
+          "炎柱喷发": 1,
+          "炎柱受伤": 1,
+          "接续收势": 1
+        },
+        "setup": "固定远景纳入施术者、间距三格的双翼与中央阵位，以及下翼伤点外的炎柱。看脚下叶柄先指向出手方向，再看有锯齿的宽叶面和投影向两侧展开，中央叶脊抬起。触敌后两扇叶面往触点卷合。三路收尽后，下翼伤点前再拔柱。对照沿用同机位与全部地形、站位，用普通连叶射向中央。失败对照在每条射线上各放一格铁墙，核对实际撞点后逐枚卷收，整场无拔柱。"
+      }
+    }
+  ]
+}

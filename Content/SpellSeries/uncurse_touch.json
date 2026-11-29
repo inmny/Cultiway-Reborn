@@ -1,0 +1,132 @@
+{
+  "spell": "basic.uncurse_touch",
+  "name": "散咒",
+  "summary": "用胸前折片解除近处友人的诅咒，可同时解救两人、为可能再次中咒的人留后手，或解咒后顺手补伤。远景折屏阵先唤醒中间的伤员，再向两翼散咒，确认补伤后续开水渠。",
+  "support": [
+    {
+      "id": "series_uncurse_touch_water",
+      "name": "散咒接续 · 开清渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_uncurse_touch",
+      "description": "两名并肩中咒的友人可以同时脱咒，画面上两个胸口同时翻开折片，分得太散或超过施术距离便有空位。",
+      "film": {
+        "scene": "uncurse-touch",
+        "aim": [
+          2.5,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "散咒解除",
+        "setup": "让两名友人分别站在相对施术者东面 2.5 格、南北各偏约 0.875 格处，并让两人保有原版诅咒，瞄两人之间。镜头收下同拍的两次触胸与翻片。对照只给南侧的人上咒，核对北侧没有折片，且只扣一人的灵力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_uncurse_touch_watch",
+        "name": "散咒 · 留手复解",
+        "spell": "basic.uncurse_touch",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 0.8,
+        "targetRadius": 0.85,
+        "selection": "Focus",
+        "order": "Forward",
+        "interval": 1.15,
+        "phase": "Effect"
+      },
+      "description": "让两个阵位都盯住同一名中咒者，先揭一次，再留一拍应对短时间内重新染咒，画面上可在同一胸口读到两次折片，未再次染咒便只发一次。",
+      "film": {
+        "scene": "uncurse-touch",
+        "aim": [
+          2.5,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "散咒解除",
+        "setup": "东面 2.5 格处仅放一名原版中咒友人。首次解除后，等原版状态从人物身上退掉，在第二阵位起片前为同一人重新施加原版诅咒，并确认是新状态。固定近景拍到同一前胸两次触合与翻片。对照不重施诅咒，核对第二阵位失效、没有第二次触胸和扣费。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_uncurse_touch_mend",
+        "name": "散咒 · 缝伤",
+        "spell": "basic.uncurse_touch",
+        "targetRadius": 0.75,
+        "phase": "Effect",
+        "primary": [
+          1
+        ],
+        "primaryPower": 1.5
+      },
+      "description": "优先救回身负诅咒的伤员，确实解咒后可再花 2 点灵力补回至多约百分之六的生命，胸前折片散开时有一条向上合拢的亮缝，满血时只支付解咒。",
+      "film": {
+        "scene": "uncurse-touch",
+        "aim": [
+          2.5,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "散咒补伤",
+        "setup": "给东面 2.5 格内一名明显掉血的友人施加原版诅咒，关闭自然回血，起手前准备足够支付两段作用的灵力。拍下胸口翻片后两条短线合拢，核对原版诅咒确实结束、生命实际增加。失败对照在触胸前结束那份诅咒，核对无补伤、无亮缝和扣费；另可在受理后、触胸前扣掉部分灵力，使余额只够解咒，核对仍能解除但无补伤。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_uncurse_touch_grand_folding_wings",
+        "name": "散咒 · 三屏揭咒",
+        "spell": "basic.uncurse_touch",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 2.1,
+        "width": 0.5,
+        "order": "Outward",
+        "interval": 0.36,
+        "phase": "Effect",
+        "selection": "Distinct",
+        "targetRadius": 0.9,
+        "prelude": true,
+        "primary": [
+          2
+        ],
+        "primaryPower": 1.5,
+        "visualScale": 11,
+        "primaryVisualScale": 1.08,
+        "visualGrowth": 0.23,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_uncurse_touch_water",
+            "group": "Target",
+            "primaryOnly": true,
+            "payOnStart": true,
+            "limit": 1,
+            "minimum": 1,
+            "advance": 3,
+            "delay": 1.25
+          }
+        ]
+      },
+      "description": "三名近处中咒的友人排成弧形，中位先起巨折屏，两翼稍后跟上。从施术者脚下铺出折屏的投影，暖色纸脊在各自胸前升起并掀开。中位真正补回生命，才等折屏收尽，从他脚下向前续开浅渠。",
+      "film": {
+        "scene": "uncurse-touch",
+        "aim": [
+          0,
+          2.35
+        ],
+        "parts": 3,
+        "stage": "散咒解除",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "setup": "开阔干地中间放一名明显失血的中咒友人，位于施术者北面 2.85 格，另两名中咒友人在北面 2.35 格并分别东西偏 2.1 格。固定远景从脚下底纹拍到胸前合拢、纸翼先向上掀开再回落，折屏收尽后才拍到浅渠铺开。另录原大小的同一组合。失败对照让中位满血，核对散咒照常，补伤和浅渠均未出现。"
+      }
+    }
+  ]
+}

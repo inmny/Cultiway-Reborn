@@ -1,0 +1,203 @@
+{
+  "spell": "basic.healing_rain",
+  "name": "润雨",
+  "summary": "润雨照顾雨圈内的伤员，可横扫战线、并救三处、集中两阵，或让各阵位找伤员落雨。巨相还能从实际得救的伤员处引出浅渠。",
+  "support": [
+    {
+      "id": "series_healing_rain_rescue_channel",
+      "name": "润雨 · 随泽浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "scale": 0.65,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "rain_front",
+      "description": "四片雨区沿横向战线依次落下，伤员经过重叠处也只恢复一次，脚边暖光随着各处首次实收逐段亮起。",
+      "film": {
+        "scene": "healing-rain",
+        "aim": [3.8, 0.0],
+        "camera": [2.8, 0.4],
+        "zoom": 8,
+        "parts": 4,
+        "stage": "润雨实际恢复",
+        "events": { "润雨落地": 4, "润雨实际恢复": 3 },
+        "actors": [
+          { "reuse": "target", "at": [3.8, 0.0], "relation": "ally", "health": 0.45 },
+          { "reuse": "witness", "at": [3.8, -3.4], "relation": "ally", "health": 0.45 },
+          { "at": [3.8, 3.4], "relation": "ally", "health": 0.45 }
+        ],
+        "setup": "两翼各放一名伤员，中央放一名能淋到两次的伤员。固定机位看清四次落雨和三处脚光。失败对照移走一翼伤员，该翼仍会落雨，该伤员没有恢复。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_healing_rain_double_soak",
+        "name": "润雨 · 双沐回息",
+        "spell": "basic.healing_rain",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 0.8,
+        "order": "Forward",
+        "interval": 0.72,
+        "overlap": "Independent",
+        "prelude": true
+      },
+      "description": "让重伤者留在两个雨圈交叠处，在第一阵散去后再接一阵，两次都按当时的伤势恢复，脚边会重新亮一次。",
+      "film": {
+        "scene": "healing-rain",
+        "aim": [3.2, 0.0],
+        "camera": [2.5, 0.5],
+        "zoom": 6,
+        "parts": 2,
+        "stage": "润雨实际恢复",
+        "events": { "润雨落地": 2, "润雨实际恢复": 2 },
+        "actors": [
+          { "reuse": "target", "at": [3.2, 0.0], "relation": "ally", "health": 0.4 },
+          { "reuse": "witness", "at": [3.2, -2.8], "relation": "ally", "health": 0.4 }
+        ],
+        "setup": "中央伤员两次都要留在交叠处，另用圈外伤员作对照。失败对照让圈内伤员起初只缺不到一阵能补的生命，第一阵补满后，第二阵记录空落。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_healing_rain_three_posts",
+        "name": "润雨 · 三隅同泽",
+        "spell": "basic.healing_rain",
+        "layout": "Ring",
+        "count": 3,
+        "spacing": 4.0,
+        "interval": 0,
+        "prelude": true
+      },
+      "description": "同一拍润泽围绕瞄点的三处据点，三片雨帘各自落地，内圈留空，适合三队彼此分开又都等不起下一拍的场面。",
+      "film": {
+        "scene": "healing-rain",
+        "aim": [2.45, 0.0],
+        "camera": [2.6, 0.5],
+        "zoom": 8,
+        "parts": 3,
+        "stage": "润雨实际恢复",
+        "events": { "润雨落地": 3, "润雨实际恢复": 3 },
+        "actors": [
+          { "reuse": "target", "at": [4.76, 0], "relation": "ally", "health": 0.45 },
+          { "reuse": "witness", "at": [1.3, -2.0], "relation": "ally", "health": 0.45 },
+          { "at": [1.3, 2.0], "relation": "ally", "health": 0.45 },
+          { "at": [2.45, 0], "relation": "ally", "health": 0.45 }
+        ],
+        "setup": "固定机位拍三处雨圈和中央的伤员，三隅同时亮起脚光，中央伤员没有恢复。失败对照把最前方的阵位向前推出施术射程，确认该阵位空缺，其余位置仍处于射程内。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_healing_rain_cloud_canopy",
+        "name": "润雨 · 六合翻云",
+        "spell": "basic.healing_rain",
+        "layout": "Grid",
+        "count": 6,
+        "spacing": 2.6,
+        "acrossSpacing": 3.0,
+        "order": "Outward",
+        "interval": 0.29,
+        "scale": 1.65,
+        "overlap": "Once",
+        "primary": [5],
+        "visualScale": 3.6,
+        "primaryVisualScale": 1.23,
+        "visualGrowth": 0.29,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_healing_rain_rescue_channel",
+            "origin": "AtResult",
+            "group": "Cast",
+            "primaryOnly": true,
+            "limit": 1,
+            "delay": 0.35,
+            "advance": 1.0,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "先在阵心升起前后两排错缝的云，随后把六区雨帘推向两翼。只恢复雨圈内仍有伤的友军，同一人整阵只收一次。靠前主雨区确认疗伤后，浅渠从该人当时的脚下方向接出。",
+      "film": {
+        "scene": "healing-rain",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [2.0, 0.0],
+        "parts": 6,
+        "stage": "润雨实际恢复",
+        "events": {
+          "润雨落地": 6,
+          "润雨实际恢复": 4,
+          "接续采用结果": 1,
+          "接续起手": 1,
+          "水渠铺开": 1
+        },
+        "terrain": [
+          { "at": [-5, -7], "size": [19, 15], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "caster", "at": [0, 0], "health": 1 },
+          { "reuse": "target", "at": [3.75, 0], "relation": "ally", "health": 0.45 },
+          { "reuse": "witness", "at": [0.3, -4.5], "relation": "ally", "health": 0.45 },
+          { "at": [0.3, 4.5], "relation": "ally", "health": 0.45 },
+          { "at": [4.3, 3.8], "relation": "ally", "health": 0.45 },
+          { "at": [2.25, 1.5], "relation": "ally", "health": 1 },
+          { "at": [2.8, -1.2], "relation": "enemy", "health": 0.45 }
+        ],
+        "setup": "与普通润雨共用固定远景、施术点和瞄点。先看约十一格宽的真实雨区边沿，再看云盖升高、雨帘分股触地、两翼相继掀起水纹。核对四名伤员各恢复一次，主区暖光之后才见浅渠。失败对照把主雨区唯一伤员补满，两翼照常恢复，浅渠不启动。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_healing_rain_seek_wounded",
+        "name": "润雨 · 寻伤分泽",
+        "spell": "basic.healing_rain",
+        "transfer": true,
+        "targetRadius": 0.95,
+        "selection": "Distinct",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 1.2,
+        "scale": 0.55,
+        "overlap": "Once",
+        "order": "Forward",
+        "interval": 0.55,
+        "prelude": true
+      },
+      "description": "每个阵位先找近处尚未被锁定的伤员，略过满血友军和敌人。轮到这一拍时，雨圈落在仍可救援的伤员脚下，圈内其他伤员也能受益。已补满、超出射程或失去落点许可的阵位空过。",
+      "film": {
+        "scene": "healing-rain",
+        "aim": [3, 0],
+        "camera": [2.7, 0.45],
+        "zoom": 6.5,
+        "parts": 3,
+        "stage": "润雨实际恢复",
+        "events": {
+          "法阵分位起手": 2,
+          "法阵位置失效": 1,
+          "润雨落地": 2,
+          "润雨实际恢复": 3
+        },
+        "actors": [
+          { "reuse": "caster", "at": [0, 0], "health": 1 },
+          { "reuse": "target", "at": [3, -0.37], "relation": "ally", "health": 0.4 },
+          { "reuse": "witness", "at": [3.35, 0.72], "relation": "ally", "health": 0.4 },
+          { "at": [3, 1.89], "relation": "ally", "health": 0.4 },
+          { "at": [3.85, -0.35], "relation": "ally", "health": 0.4 },
+          { "at": [3, -1.2], "relation": "ally", "health": 1 },
+          { "at": [3.1, -1.1], "relation": "enemy", "health": 0.4 }
+        ],
+        "actions": [
+          { "actor": "witness", "after": "润雨落地", "time": 0.05, "health": 1 }
+        ],
+        "setup": "预览应锁三名不同的同阵营伤员。第一处绕开更近的满血友军和受伤敌人，从首名伤员脚下落雨，旁边同样受伤的友军也亮出恢复光。现场在首阵落地后把第二名伤员补满，中位空过，第三阵仍落在另一名伤员脚下。取消补满动作时，三阵均应展开，合计恢复四人。"
+      }
+    }
+  ]
+}

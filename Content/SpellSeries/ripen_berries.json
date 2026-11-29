@@ -1,0 +1,159 @@
+{
+  "spell": "basic.ripen_berries",
+  "name": "催实",
+  "summary": "卷叶仍只让成熟、采空的原版果灌木重新结果，可分催双株、兼补伤枝，也可在结果后沿灌木外缘引水。巨相从两处实成果株先后展出卷叶果冠。",
+  "support": [
+    {
+      "id": "series_ripen_berries_water_lane",
+      "name": "催实接续 · 果径浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_ripen_berries",
+      "description": "对两株采空的灌木分送卷叶，一次收获两个落点。每株各自复查生长状态，镜头可看见两个枝头分别翻叶、亮果。",
+      "film": {
+        "scene": "ripen-berries",
+        "aim": [3, 1],
+        "camera": [2.4, 1],
+        "zoom": 7,
+        "parts": 2,
+        "stage": "催实结果",
+        "stageCount": 2,
+        "events": { "催实结果": 2 },
+        "setup": "沿用原版东边与东北边的两株采空灌木，镜头同框拍两株果子先后出现。失败对照开放第一株采空、开录前让东北株已有果，只剩东株出叶和结果。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ripen_berries_tend_branch",
+        "name": "催实 · 养枝结果",
+        "spell": "basic.ripen_berries",
+        "primary": [1],
+        "primaryPower": 2
+      },
+      "description": "多付一份灵力，给采空的伤株催果并最多补回两点原版生命。仍在燃烧或没有伤口的枝条不受修复，近镜看实补后的短绿纹向枝根收拢。",
+      "film": {
+        "scene": "ripen-berries",
+        "parts": 1,
+        "stage": "催实补枝",
+        "events": { "催实结果": 1, "催实补枝": 1 },
+        "camera": [2.55, 0.25],
+        "zoom": 6,
+        "setup": "沿用原版东边的采空伤株，初始生命比上限少两点。近拍原版果实出现与枝缘的绿纹，结束后核对生命补足。失败对照开录前把同株补满，仍会长果，枝条应无补量和绿纹。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ripen_berries_fruit_lane",
+        "name": "催实 · 果径引水",
+        "spell": "basic.ripen_berries",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_ripen_berries_water_lane",
+            "minimum": 1,
+            "advance": 2,
+            "delay": 0.25
+          }
+        ]
+      },
+      "description": "把实成果株当作引水标记，在它外侧约两格的开阔地铺一道浅水带。渠水沿合规干地展开，可隔开果丛旁的火路，镜头先拍到亮果，再见水面贴地伸展。",
+      "film": {
+        "scene": "ripen-berries",
+        "parts": 1,
+        "stage": "催实结果",
+        "events": { "催实结果": 1, "水渠铺开": 1 },
+        "wide": true,
+        "until": 2.1,
+        "terrain": [{ "at": [4, -1], "size": [10, 3], "ground": "dry" }],
+        "setup": "沿用原版东边的采空灌木；其东侧布置无建筑的干地，固定城区远景看浅渠在灌木外侧铺开，核对果株所占格子保留。失败对照在卷叶抵达前由原版先长出果实，应只有催实空收，且无水渠聚势。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ripen_berries_orchard_crown",
+        "name": "催实 · 叠冠丰实",
+        "spell": "basic.ripen_berries",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 2.4,
+        "order": "Reverse",
+        "interval": 0.18,
+        "selection": "Distinct",
+        "prelude": true,
+        "primary": [1],
+        "primaryPower": 2,
+        "visualScale": 6.0,
+        "visualGrowth": 0.34,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_ripen_berries_water_lane",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 1,
+            "advance": 2,
+            "delay": 0.25,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "两阵位分认两株采空果灌木。北株先长果，南株收第二拍并获另付灵力的修枝。南株确实结出新果才会向外侧引水。脚下根脉先沿地面分岔，两次卷叶冠从相应株根举起，实果出现时枝下依次垂出多串果影。",
+      "film": {
+        "scene": "ripen-berries",
+        "aim": [3, 1],
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "parts": 2,
+        "stage": "催实结果",
+        "stageCount": 2,
+        "events": { "催实巨枝起势": 2, "法阵分位起手": 2, "催实结果": 2, "催实空收": 0, "法阵位置失效": 0, "催实补枝": 1, "催实收尽": 2, "水渠铺开": 1, "法阵收势": 1 },
+        "until": 4,
+        "terrain": [{ "at": [4.5, -2], "size": [10, 5], "ground": "dry" }],
+        "buildings": [
+          { "at": [3, 0], "asset": "fruit_bush", "replace": true, "fruitState": "empty", "missingHealth": 2 },
+          { "at": [3, 2], "asset": "fruit_bush", "replace": true, "fruitState": "empty", "missingHealth": 0 }
+        ],
+        "setup": "先在果丛根格以东两列整理水渠干地，再逐株布置并复读原版果丛。南侧原株少两点生命，北侧原株健康，两株都须成熟采空。固定远景以同配方原大小对拍。先看北株展冠收枝，再看南株冠举起，观察暖色枝干、重叠叶荫和横排粉果。南株实际结果后才有果串和东向浅渠。失败对照让南株触枝前自行结果，应无该株果串、补枝和浅渠。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_ripen_berries_bent_orchard",
+        "name": "催实 · 绕树择丛",
+        "spell": "basic.ripen_berries",
+        "layout": "Arc",
+        "count": 3,
+        "spacing": 1.18,
+        "width": 1.8,
+        "selection": "Distinct",
+        "order": "Reverse",
+        "interval": 0.24,
+        "prelude": true
+      },
+      "description": "三个位沿弧形点格，左右各合法一株采空果丛，最前一位点中原版普通树时跳过。北侧先催熟，南侧再接，两个有效位置各自付费和回读挂果。",
+      "film": {
+        "scene": "ripen-berries",
+        "aim": [3, 0.85],
+        "parts": 2,
+        "stage": "催实结果",
+        "stageCount": 2,
+        "events": { "法阵分位起手": 2, "催实结果": 2, "催实空收": 0, "催实收尽": 2 },
+        "buildings": [
+          { "at": [4.75, 1], "asset": "tree_green_1", "replace": true },
+          { "at": [3, 0], "asset": "fruit_bush", "replace": true, "fruitState": "empty" },
+          { "at": [3, 2], "asset": "fruit_bush", "replace": true, "fruitState": "empty" }
+        ],
+        "camera": [2.6, 1.4],
+        "zoom": 7,
+        "setup": "先摆东侧弧顶的普通树，再逐一确认东侧和东北侧的原版果灌木在各自根格成熟采空。预览应保留两翼，影片先拍北株再拍南株分别亮果，普通树无挂果。另让东北株开录前已有果，只有东侧原株受理、扣费一次；两株都已有果时整阵应拒绝。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "spell": "basic.updraft",
+  "name": "升风",
+  "summary": "保留从敌人脚下聚风、原地托起再落下的动作，可双翼牵制、两拍回托、落地续炎，或让五座巨风柱从战线两端逐拍卷向中央。",
+  "support": [
+    {
+      "id": "series_updraft_part_pillar",
+      "name": "升风接续 · 落脚炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_updraft_part_crown_ember",
+      "name": "升风接续 · 柱心余火",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "scale": 0.58,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_updraft",
+      "description": "左右各选一名站稳的敌人同时托起，适合牵制并排靠近的两人，缺少可托起的人就留空一翼，地上能看到两团风同时卷起。",
+      "film": {
+        "scene": "updraft",
+        "aim": [2.85, 0.0],
+        "parts": 2,
+        "stage": "升风落地",
+        "setup": "在平坦无火的草地，施术者朝右，在相对施术者脚点横向约 2.85 格、纵向各偏 0.925 格处放两名站稳的敌人，瞄准中点并保留两个脚点和完整起落。对照在瞄准前让其中一名敌人处于离地状态，验证空位不会改选另一翼已经选中的敌人。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_updraft_second_lift",
+        "name": "升风 · 两拍回托",
+        "spell": "basic.updraft",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 0.8,
+        "selection": "Focus",
+        "targetRadius": 0.55,
+        "order": "Forward",
+        "phase": "Effect",
+        "interval": 0.8
+      },
+      "description": "让相邻两位锁定同一个敌人，等第一拍落稳再尝试托起，适合分两次牵制单人，两次落地余尘中隔着可见的空档。",
+      "film": {
+        "scene": "updraft",
+        "aim": [2.85, 0.0],
+        "parts": 2,
+        "stage": "升风落地",
+        "setup": "只放一名落在瞄点、能被升风托起的敌人，保留整个近景，确认同一人物出现两次离地和两次接地。对照在首次落地之后让该敌人移出施术距离，确认第二阵位失效，第一拍照常结束。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_updraft_landing_pillar",
+        "name": "升风 · 落步续炎",
+        "spell": "basic.updraft",
+        "targetRadius": 0.65,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_updraft_part_pillar",
+            "group": "Cast",
+            "delay": 0.08
+          }
+        ]
+      },
+      "description": "单次托起后等敌人实际接地，在落脚处立起带预警的炎柱，能把短牵制接成原地威胁，升风中断时不会凭空起柱。",
+      "film": {
+        "scene": "updraft",
+        "aim": [2.85, 0.0],
+        "parts": 1,
+        "stage": "升风落地",
+        "setup": "在开阔草地只放一名敌人，瞄准其脚点，镜头要同时看到风柱收口、脚底落尘、同一位置的柱脚预警和完整炎柱。对照在聚风时让敌人离开施术距离，确认无升风落地、无炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_updraft_crowned_gale",
+        "name": "升风 · 五柱归冠",
+        "spell": "basic.updraft",
+        "count": 5,
+        "layout": "Across",
+        "spacing": 1.4,
+        "selection": "Distinct",
+        "targetRadius": 0.62,
+        "order": "Inward",
+        "phase": "Effect",
+        "interval": 0.23,
+        "prelude": true,
+        "primary": [3],
+        "visualScale": 21,
+        "primaryVisualScale": 1.3,
+        "visualGrowth": 0.25,
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_updraft_part_crown_ember",
+            "primaryOnly": true,
+            "group": "Cast",
+            "delay": 0.14
+          }
+        ]
+      },
+      "description": "五阵位各锁一名敌人，风柱由两翼分三拍卷向主位。主位敌人实际落地后续炎，目标不合格就留空。远处可从地面卷钩、上升的双股风带和落尘找到每个受术点。",
+      "film": {
+        "scene": "updraft",
+        "aim": [2.0, 0.0],
+        "parts": 5,
+        "stage": "升风落地",
+        "stageCount": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "events": {
+          "升风离地": 5,
+          "升风落地": 5,
+          "升风散尽": 5,
+          "接续起手": 1,
+          "炎柱喷发": 1
+        },
+        "setup": "平草地上在施法者右方两格放五名站地敌人，纵向间隔一格四，瞄准中央。保持固定远景和同阵原大小对照，拍到两翼先聚、风带离地卷高、中央主柱收拢、五处各自落尘以及中央从真实落脚点起炎。如果中央始终空着，应只看见两侧四柱和四次落地，中央不应起炎。"
+      }
+    }
+  ]
+}

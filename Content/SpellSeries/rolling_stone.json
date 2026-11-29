@@ -1,0 +1,196 @@
+{
+  "spell": "basic.rolling_stone",
+  "name": "滚石",
+  "summary": "滚石沿地面前进，碰到第一个敌人或挡面便碎。可以分路攻敌、在实际伤处引雷、借空路尽头展开一排炎柱，或让五路叠岩向中央合拢。",
+  "support": [
+    {
+      "id": "series_rolling_stone_thunder",
+      "name": "滚石接续 · 碎石引雷",
+      "spell": "lightning.basic",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_rolling_stone_fire_row",
+      "name": "滚石接续 · 横列炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "count": 3,
+      "layout": "Across",
+      "spacing": 2.5,
+      "order": "Outward",
+      "interval": 0.32,
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_rolling_stone",
+      "description": "两块岩石从脚下先后朝两侧滚开，适合分打从两侧靠近的敌人，每路仍会在首个目标或挡面前碎裂。",
+      "film": {
+        "scene": "rolling-stone",
+        "aim": [4.5, 0.0],
+        "parts": 2,
+        "stage": "滚石碰撞",
+        "setup": "在平地用固定机位。让两名敌人分别站在相对施术者约右五格、上下一点三格的位置，保留两条滚动路线和前后碎裂点。对照在其中一条路线上放墙，观察这一块石头遇阻，另一块照常前行。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rolling_stone_shatter_thunder",
+        "name": "滚石 · 碎石引雷",
+        "spell": "basic.rolling_stone",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_rolling_stone_thunder",
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "单石用来追击正前方敌人，扣血后雷从碎石的接触处落下；护盾完全吸收土伤时只看得到碰撞和护盾反馈。",
+      "film": {
+        "scene": "rolling-stone",
+        "aim": [6.0, 0.0],
+        "parts": 1,
+        "stage": "滚石受击结算",
+        "setup": "让一名敌人站在正前方约四格的平地上，镜头保留碎石位置与雷柱全高。对照用能完全吸收滚石伤害的护盾，核对滚石碎裂后没有接续落雷。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rolling_stone_clear_lane",
+        "name": "滚石 · 开路拔炎",
+        "spell": "basic.rolling_stone",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_rolling_stone_fire_row",
+            "group": "Cast",
+            "delay": 0.12
+          }
+        ]
+      },
+      "description": "让单石完整滚过一条空路，到力尽的位置先拔中央炎柱，再向两翼展开，能逼开滚石直线旁的敌人；提前撞碎会失去整排炎柱。",
+      "film": {
+        "scene": "rolling-stone",
+        "aim": [6.0, 0.0],
+        "parts": 1,
+        "stage": "滚石力尽",
+        "wide": true,
+        "actors": [
+          { "reuse": "target", "at": [6.4, -2.5], "relation": "enemy" },
+          { "reuse": "witness", "at": [6.4, 2.5], "relation": "enemy" }
+        ],
+        "terrain": [
+          { "at": [-2, -4], "size": [12, 9], "ground": "dry" }
+        ],
+        "events": { "接续采用结果": 1, "炎柱喷发": 3, "接续收势": 1 },
+        "setup": "沿施术者右侧留至少七格干地空路，在相对脚点右六点四格、上下一侧约二点五格安排敌人。镜头容纳整条滚道与三个柱脚，观察岩石力尽后炎柱从正中向两翼起火。对照把敌人移到距施术者四格的滚道正中，核对这次岩石碰撞碎裂后没有炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rolling_stone_grand_terraces",
+        "name": "滚石 · 五道叠岩",
+        "spell": "basic.rolling_stone",
+        "count": 5,
+        "layout": "Arc",
+        "spacing": 2.65,
+        "width": 2.65,
+        "order": "Inward",
+        "phase": "Release",
+        "interval": 0.31,
+        "prelude": true,
+        "primary": [3],
+        "visualScale": 3.1,
+        "primaryVisualScale": 1.55,
+        "visualGrowth": 0.42,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_rolling_stone_thunder",
+            "primaryOnly": true,
+            "group": "Cast",
+            "minimum": 1,
+            "delay": 0.25
+          }
+        ]
+      },
+      "description": "五路沿弧列从两翼向中路分三拍出手，翼岩提早向斜前方分开，中岩滚得更深。每路优先瞄向阵位附近的地面敌人，仍在真实碰到的第一人或挡面前碎裂。主岩扣血后才在伤处落雷。",
+      "film": {
+        "scene": "rolling-stone",
+        "aim": [0.85, 3.5],
+        "parts": 5,
+        "stage": "滚石叠岩",
+        "stageCount": 5,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "events": {
+          "滚石择敌": 5,
+          "滚石出手": 5,
+          "滚石受击结算": 5,
+          "接续采用结果": 1,
+          "雷击接地": 1,
+          "滚石散尽": 5,
+          "接续收势": 1
+        },
+        "actors": [
+          { "reuse": "target", "at": [1.48, 6.07], "relation": "enemy" },
+          { "reuse": "witness", "at": [6.00, 2.25], "relation": "enemy" },
+          { "at": [3.89, 4.81], "relation": "enemy" },
+          { "at": [-1.26, 6.06], "relation": "enemy" },
+          { "at": [-4.30, 4.75], "relation": "enemy" }
+        ],
+        "terrain": [
+          { "at": [-6, -2], "size": [15, 12], "ground": "dry" }
+        ],
+        "setup": "沿用固定远景与原式同机位。施术者面朝画面上方略偏右，左右两翼横跨约十格干地，内翼随后补上，最后中央主岩从两翼之间滚向更深处。沿真实路线检查成对的断续土片、岩冠层缝与触点两侧降落的碎片，五路散尽后看伤点落雷。失败对照把中靶移出择敌范围并清空中路，另外四路可以正常命中，中央无接续。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_rolling_stone_pick_lanes",
+        "name": "滚石 · 分路点兵",
+        "spell": "basic.rolling_stone",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 2.6,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.36,
+        "selection": "Distinct",
+        "targetRadius": 0.8
+      },
+      "description": "每个横列阵位取附近还没有被其他阵位摘取的地面敌人，友军和空位都不出石。锁向之后仍由实际碰撞决定结果，挡墙会先撞碎岩石。",
+      "film": {
+        "scene": "rolling-stone",
+        "aim": [5.0, 0],
+        "parts": 2,
+        "stage": "滚石择敌",
+        "stageCount": 2,
+        "events": {
+          "滚石出手": 2,
+          "滚石遇阻": 1,
+          "滚石碰撞": 1,
+          "滚石受击结算": 1,
+          "滚石散尽": 2,
+          "法阵收势": 1
+        },
+        "actors": [
+          { "reuse": "target", "at": [5.0, 2.9], "relation": "enemy" },
+          { "reuse": "witness", "at": [5.0, 0], "relation": "ally" },
+          { "at": [5.0, -2.9], "relation": "enemy" }
+        ],
+        "terrain": [
+          { "at": [-2, -5], "size": [12, 11], "ground": "dry" },
+          { "at": [2, -2], "size": [1, 2], "ground": "wall" }
+        ],
+        "setup": "点中央干地。上下两位各锁一名略偏离阵位的地面敌人，中央更近的友军使中央阵位空着。下路被墙截住，上路正常碰撞扣血，两路均散尽。另做受理对照，把两名敌人都移到各自阵位零点八格搜索圈外且清空整列的敌人，整次预览应没有有效阵位，正式入口拒绝施放且不扣灵力。"
+      }
+    }
+  ]
+}

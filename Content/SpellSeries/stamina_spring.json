@@ -1,0 +1,178 @@
+{
+  "spell": "basic.stamina_spring",
+  "name": "饮泉",
+  "summary": "水舌触脚时才回体力。可以同时接济两翼、给一人分拍蓄力、送泉到低空，或列成巨脊并从主阵位的实际恢复处引出浅渠。",
+  "branches": [
+    {
+      "use": "batch_stamina_spring",
+      "description": "两侧同时触脚，适合并肩作战的两名缺体力友人；各池独立结算，近景同时看两处水花。",
+      "film": {
+        "scene": "stamina-spring",
+        "aim": [
+          2.3,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "饮泉实际恢复",
+        "setup": "在相对施术者（2.3，±0.93）各放一名同阵营、缺至少八点体力的贴地人物。同镜头看两侧起水。失败对照让北侧友人在起水前回满体力，南侧照常恢复。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_stamina_spring_refill",
+        "name": "饮泉 · 续汲",
+        "spell": "basic.stamina_spring",
+        "count": 2,
+        "layout": "Line",
+        "spacing": 0.4,
+        "order": "Forward",
+        "interval": 0.85,
+        "phase": "Effect",
+        "selection": "Focus",
+        "targetRadius": 0.7
+      },
+      "description": "两池依次在同一名深度疲劳的友人脚边成形，第二口仍需脚位、距离和缺口符合条件；镜头看第一池退净后第二池再抬水。",
+      "film": {
+        "scene": "stamina-spring",
+        "aim": [
+          2.55,
+          0.0
+        ],
+        "parts": 2,
+        "stage": "饮泉实际恢复",
+        "setup": "只留一名贴地友人在正前方约两格半，少至少十六点体力。失败对照只留八点缺口，核对第一池回满后第二池省略，只扣一次灵力。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_stamina_spring_high_crest",
+        "name": "饮泉 · 仰汲",
+        "spell": "basic.stamina_spring",
+        "primary": [
+          1
+        ],
+        "primaryPower": 1.25,
+        "targetRadius": 0.85
+      },
+      "description": "主阵位把水舌抬到离地约八分之七格，可在友人落稳前送去体力；实际恢复时多付一点灵力，近镜看浅池留在地面、水舌向上触脚。",
+      "film": {
+        "scene": "stamina-spring",
+        "aim": [
+          2.55,
+          0.0
+        ],
+        "parts": 1,
+        "stage": "饮泉实际恢复",
+        "setup": "正前方约两格半放一名还缺至少十点体力的友人。安排友人在触脚时离地约0.65格，核对同期普通饮泉只会空收。失败对照在结算时让脚位高于0.85格，水舌在脚下落回且无扣费。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_stamina_spring_three_crests",
+        "name": "饮泉 · 三脊汇泉",
+        "spell": "basic.stamina_spring",
+        "count": 3,
+        "layout": "Across",
+        "spacing": 1.65,
+        "order": "Inward",
+        "interval": 0.30,
+        "phase": "Effect",
+        "primary": [
+          2
+        ],
+        "selection": "Distinct",
+        "targetRadius": 0.65,
+        "visualScale": 20,
+        "primaryVisualScale": 1.09,
+        "visualGrowth": 0.32,
+        "prelude": true,
+        "triggers": [
+          {
+            "result": "Healed",
+            "recipe": "series_stamina_spring_water_lane",
+            "group": "Cast",
+            "primaryOnly": true,
+            "minimum": 1,
+            "advance": 2,
+            "delay": 0.92,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "两翼先从三条地槽各自翻起水脊，中央随后合脚。中央确实恢复体力才从这一脚向前引出浅渠。",
+      "film": {
+        "scene": "stamina-spring",
+        "aim": [
+          2.1,
+          0
+        ],
+        "parts": 3,
+        "stage": "饮泉巨脊合脚",
+        "stageCount": 3,
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "until": 4.25,
+        "events": {
+          "饮泉实际恢复": 3,
+          "饮泉收尽": 3,
+          "接续采用结果": 1,
+          "水渠铺开": 1
+        },
+        "actors": [
+          {
+            "id": "south",
+            "at": [
+              2.1,
+              -1.65
+            ],
+            "relation": "ally",
+            "missingStamina": 20
+          },
+          {
+            "reuse": "target",
+            "at": [
+              2.1,
+              0
+            ],
+            "relation": "ally",
+            "missingStamina": 20
+          },
+          {
+            "id": "north",
+            "at": [
+              2.1,
+              1.65
+            ],
+            "relation": "ally",
+            "missingStamina": 20
+          }
+        ],
+        "terrain": [
+          {
+            "at": [
+              3,
+              -2
+            ],
+            "size": [
+              8,
+              5
+            ],
+            "ground": "dry"
+          }
+        ],
+        "setup": "固定远景内先看两个翼位的扇形浅池和折起的水脊，接着看中央泉脊合脚，待水脊退尽后浅渠向东铺开。对照沿用相同目标、时序与机位。失败对照在中央泉触脚前补满该友人的体力，两翼仍应恢复，中央空收且无浅渠。"
+      }
+    }
+  ],
+  "support": [
+    {
+      "id": "series_stamina_spring_water_lane",
+      "name": "饮泉接续 · 引浅渠",
+      "spell": "district.water_lane",
+      "delivery": "District",
+      "hidden": true
+    }
+  ]
+}

@@ -1,0 +1,223 @@
+{
+  "batch_verdant_balm": {
+    "terrain": [
+      {
+        "at": [
+          4,
+          -2
+        ],
+        "size": [
+          1,
+          4
+        ],
+        "ground": "dry"
+      }
+    ],
+    "buildings": [
+      {
+        "at": [
+          4,
+          -1.2
+        ],
+        "asset": "tree_green_1",
+        "missingHealth": 3,
+        "replace": true
+      },
+      {
+        "at": [
+          4,
+          1.8
+        ],
+        "asset": "tree_green_1",
+        "missingHealth": 3,
+        "replace": true
+      }
+    ],
+    "stageCount": 2,
+    "events": {
+      "养枝触干": 2,
+      "养枝收尽": 2
+    },
+    "aim": [
+      4,
+      0.3
+    ]
+  },
+  "series_verdant_balm_quench_guard": {
+    "terrain": [
+      {
+        "at": [
+          0,
+          -1
+        ],
+        "size": [
+          4,
+          3
+        ],
+        "ground": "dry"
+      }
+    ],
+    "actions": [
+      {
+        "after": "养枝实补",
+        "time": 0.05,
+        "ignite": {
+          "at": [
+            2,
+            0
+          ],
+          "spell": true
+        }
+      }
+    ],
+    "events": {
+      "养枝实补": 1,
+      "水熄余火": 1
+    }
+  },
+  "series_verdant_balm_canopy": {
+    "terrain": [
+      {
+        "at": [
+          1,
+          -3
+        ],
+        "size": [
+          5,
+          7
+        ],
+        "ground": "dry"
+      }
+    ],
+    "buildings": [
+      {
+        "at": [
+          4,
+          -2
+        ],
+        "asset": "tree_green_1",
+        "missingHealth": 0,
+        "replace": true
+      },
+      {
+        "at": [
+          4,
+          0
+        ],
+        "asset": "tree_green_1",
+        "missingHealth": 0,
+        "replace": true
+      },
+      {
+        "at": [
+          4,
+          2
+        ],
+        "asset": "tree_green_1",
+        "missingHealth": 0,
+        "replace": true
+      }
+    ],
+    "actors": [
+      {
+        "at": [
+          0,
+          0
+        ],
+        "reuse": "caster"
+      }
+    ],
+    "actions": [
+      {
+        "time": -0.18,
+        "actor": "caster",
+        "at": [
+          0,
+          0
+        ]
+      },
+      {
+        "time": -0.18,
+        "hitBuilding": {
+          "at": [
+            4,
+            -2
+          ],
+          "amount": 6
+        }
+      },
+      {
+        "time": -0.18,
+        "hitBuilding": {
+          "at": [
+            4,
+            0
+          ],
+          "amount": 6
+        }
+      },
+      {
+        "time": -0.18,
+        "hitBuilding": {
+          "at": [
+            4,
+            2
+          ],
+          "amount": 6
+        }
+      }
+    ]
+  },
+  "series_verdant_balm_pick_the_wounded": {
+    "terrain": [
+      {
+        "at": [
+          4,
+          -2
+        ],
+        "size": [
+          1,
+          5
+        ],
+        "ground": "dry"
+      }
+    ],
+    "buildings": [
+      {
+        "at": [
+          4,
+          -2
+        ],
+        "asset": "tree_green_1",
+        "missingHealth": 3,
+        "replace": true
+      },
+      {
+        "at": [
+          4,
+          0
+        ],
+        "asset": "tree_green_1",
+        "missingHealth": 0,
+        "replace": true
+      },
+      {
+        "at": [
+          4,
+          2
+        ],
+        "asset": "fruit_bush",
+        "missingHealth": 1,
+        "replace": true
+      }
+    ],
+    "stageCount": 2,
+    "events": {
+      "法阵分位起手": 2,
+      "养枝送叶": 2,
+      "养枝触干": 2,
+      "养枝实补": 2,
+      "养枝收尽": 2
+    }
+  }
+}

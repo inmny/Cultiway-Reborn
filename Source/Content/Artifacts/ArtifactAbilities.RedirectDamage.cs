@@ -23,7 +23,7 @@ public partial class ArtifactAbilities
         Actor protectedActor = incoming.Target.Base;
         Vector3 origin = incoming.ContactPoint ?? SpatialActorPose.Foot(protectedActor) +
             Vector3.forward * SpatialActorPose.Height(protectedActor) * .55f;
-        var hit = CombatDamageEffects.PrepareDamage(Controller(context), amount, incoming.DamageComposition,
+        var hit = CombatDamageEffects.PrepareEffect(Controller(context), amount, incoming.DamageComposition,
             incoming.IgnoreDamageReduction, damageOrigin: DamageOrigin.Reaction);
         long targetId = target.id;
         hit.TargetID = targetId;

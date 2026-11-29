@@ -1,0 +1,199 @@
+{
+  "spell": "basic.back_blade",
+  "name": "反锋",
+  "summary": "站稳后往瞄点的反方向抖刃，可错拍挡两路追兵、压宽贴背刃面，或从实伤处竖起背岳巨刃并沿后路起火。",
+  "support": [
+    {
+      "id": "series_back_blade_ember_pillar",
+      "name": "反锋接续 · 伤处起焰",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    },
+    {
+      "id": "series_back_blade_grand_pillars",
+      "name": "反锋接续 · 三柱断道",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true,
+      "count": 3,
+      "layout": "Line",
+      "spacing": 3.3,
+      "order": "Forward",
+      "interval": 0.24,
+      "primary": [3],
+      "scale": 1.2,
+      "visualScale": 2.3,
+      "primaryVisualScale": 1.55,
+      "visualGrowth": 0.38
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_back_blade",
+      "description": "两次回身各照顾一条追兵路线，第一刃不能替第二路挡人。看原地两次收肩和分落两侧的断面亮屑。",
+      "film": {
+        "scene": "back-blade",
+        "aim": [1.25, 0],
+        "actors": [
+          { "reuse": "target", "at": [-1.30, 0.62], "relation": "enemy" },
+          { "at": [-1.30, -0.62], "relation": "enemy" }
+        ],
+        "parts": 2,
+        "stage": "反锋金伤",
+        "stageCount": 2,
+        "events": { "反锋出刃": 2, "反锋回身": 2 },
+        "setup": "在开阔地让两名敌人各站在一条后斜线上。对照把其中一人移去前方，另一侧仍能命中，空侧应照常收势。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_back_blade_broad_heel",
+        "name": "反锋 · 阔背护肩",
+        "spell": "basic.back_blade",
+        "scale": 2
+      },
+      "description": "一次回身用短宽刃背兜住贴后肩斜侧的敌人，刃尖后伸缩短且仍认最先接触。看扁宽钢面从肩后铺开，再沿擦中的刃边散屑。",
+      "film": {
+        "scene": "back-blade",
+        "aim": [1.25, 0],
+        "actors": [
+          { "reuse": "target", "at": [-0.57, 0.53], "relation": "enemy" },
+          { "at": [-1.59, 0], "relation": "enemy" }
+        ],
+        "parts": 1,
+        "stage": "反锋金伤",
+        "events": { "反锋触身": 1, "反锋回身": 1 },
+        "setup": "先看侧面的贴肩敌人被单次扫中。失败对照把贴肩者移到施术者前方，只留下后轴远端的敌人，检验缩短的刃尖在其身前落空。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_back_blade_wound_ember",
+        "name": "反锋 · 断后火",
+        "spell": "basic.back_blade",
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_back_blade_ember_pillar",
+            "group": "Cast",
+            "delay": 0.22,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "反手先斩贴后的追兵，只在实扣血后从触点下方拔起短柱，截住随后的敌人。留够后续灵力并选可起焰的地面，看钢刃断面熄下后同处腾火。",
+      "film": {
+        "scene": "back-blade",
+        "aim": [1.25, 0],
+        "actors": [
+          { "reuse": "target", "at": [-1.2, 0], "relation": "enemy" },
+          { "at": [-2.4, 0.4], "relation": "enemy" }
+        ],
+        "camera": [-0.8, 0],
+        "zoom": 7,
+        "parts": 1,
+        "stage": "反锋金伤",
+        "events": { "反锋触身": 1, "炎柱喷发": 1 },
+        "setup": "开放地面把一名追兵放在刃内，另一名放在刃尖外的近后方，核对火柱从第一次真实伤点升起。失败对照在原版后方有墙场景中让墙先挡住刃，确认既无反锋金伤也无炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_back_blade_backridge",
+        "name": "反锋 · 背岳三回",
+        "spell": "basic.back_blade",
+        "count": 3,
+        "layout": "Arc",
+        "spacing": 1.1,
+        "width": 0.32,
+        "order": "Inward",
+        "interval": 0.11,
+        "primary": [2],
+        "primaryVisualScale": 5.8,
+        "visualGrowth": 0.43,
+        "triggers": [
+          {
+            "result": "Damage",
+            "recipe": "series_back_blade_grand_pillars",
+            "group": "Cast",
+            "primaryOnly": true,
+            "advance": 3.3,
+            "delay": 0.22,
+            "payOnStart": true
+          }
+        ]
+      },
+      "description": "反身先截两翼，再以中刃取最先撞上的敌人。中刃扣血后，伤点竖起长而厚的脊刃余形，三道炎柱沿真实刃向从伤点往后逐一封道。墙挡、空挥和护盾全吸收都不能使巨刃起形。",
+      "film": {
+        "scene": "back-blade",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [0.75, 0],
+        "actors": [
+          { "reuse": "target", "at": [-1.18, 0], "relation": "enemy" },
+          { "reuse": "other", "at": [-0.78, 1.14], "relation": "enemy" },
+          { "at": [-0.78, -1.14], "relation": "enemy" },
+          { "at": [-4.44, 0.45], "relation": "enemy" }
+        ],
+        "terrain": [
+          { "at": [-11, -3], "size": [13, 7], "ground": "dry" }
+        ],
+        "parts": 3,
+        "stage": "反锋立刃影",
+        "events": {
+          "反锋出刃": 3,
+          "反锋触身": 3,
+          "反锋金伤": 3,
+          "反锋立刃影": 1,
+          "接续采用结果": 1,
+          "炎柱喷发": 3,
+          "反锋散尽": 3,
+          "接续收势": 1
+        },
+        "setup": "沿用城区固定远景，与同机位原式对照。从脚位看两侧短刃收回，再看中刃真实碰点竖起巨相，暗钢宽背沿刃向铺开约十格，脊顶升起约八格，三根火柱从伤点向后起落。把中路来敌移出刃路后，两翼仍可出手，巨刃与炎柱应缺席。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_back_blade_mark_two",
+        "name": "反锋 · 回刃点名",
+        "spell": "basic.back_blade",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 2.2,
+        "order": "Forward",
+        "interval": 0.10,
+        "targetRadius": 0.5,
+        "selection": "Distinct"
+      },
+      "description": "左右阵位各取半格内最近的合法敌人，选过的人不再分给下一位。施术者朝锁定者的反向收肩，再向锁定者出刃，实际落点仍由先挡住刃的墙、屏障或敌人决定。",
+      "film": {
+        "scene": "back-blade",
+        "aim": [-0.8, 0],
+        "actors": [
+          { "reuse": "target", "at": [-0.78, 1.21], "relation": "enemy" },
+          { "reuse": "other", "at": [-0.78, -1.14], "relation": "enemy" },
+          { "reuse": "witness", "at": [-0.8, 1.10], "relation": "ally" }
+        ],
+        "terrain": [
+          { "at": [0, 0.9], "ground": "wall" }
+        ],
+        "camera": [-0.6, 0],
+        "parts": 2,
+        "stage": "反锋锁定者受伤",
+        "events": {
+          "反锋锁定来敌": 2,
+          "反锋出刃": 2,
+          "反锋墙挡": 1,
+          "反锋触身": 1,
+          "反锋锁定者受伤": 1,
+          "反锋金伤": 1,
+          "反锋散尽": 2
+        },
+        "setup": "从后方点两处阵位。上侧离阵位最近的是友军，合法候选是其旁的敌人，铁墙挡住这一路的实际刃面。下侧空地，另一名敌人应单独被锁定并扣血。撤墙时预期两名敌人均可被分别击中；把两名敌人各移出阵位半格且保留友军时预期正式入口找不到合法阵位。"
+      }
+    }
+  ]
+}

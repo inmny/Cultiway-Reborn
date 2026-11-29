@@ -1,0 +1,33 @@
+{
+  "batch_clay_guard": {
+    "actions": [
+      {
+        "after": "陶盾成盾",
+        "time": 0.32,
+        "actor": "witness",
+        "hit": { "amount": 10, "contact": [0.31, -0.12] }
+      },
+      {
+        "after": "陶盾成盾",
+        "occurrence": 2,
+        "time": 0.32,
+        "actor": "witness",
+        "hit": { "amount": 10, "contact": [0.31, -0.12] }
+      }
+    ]
+  },
+  "series_clay_guard_repel": {
+    "actions": [
+      {
+        "after": "陶盾成盾",
+        "time": 0.32,
+        "actor": "witness",
+        "hit": { "amount": 4, "contact": [0.31, -0.12] }
+      }
+    ]
+  },
+  "series_clay_guard_landing_ring": {
+    "stage": "焰环上折",
+    "events": { "陶盾到期": 1, "陶盾中片落地": 1, "焰环上折": 1 }
+  }
+}

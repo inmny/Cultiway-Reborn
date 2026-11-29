@@ -1,0 +1,521 @@
+{
+  "spell": "basic.fume_pod",
+  "name": "蛰雾",
+  "summary": "保留干地落壳、首人踏入开雾的短程机关，可横封三路、分拍续守窄巷，或借实踩点接出炎柱。 巨相依次推出五座裂脊雾壳，同一踏入者只会开一壳。",
+  "support": [
+    {
+      "id": "series_fume_pod_alarm_pillar",
+      "name": "蛰雾接续 · 伏路炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_fume_pod",
+      "description": "横铺三枚各自开壳的机关，能同时守住三条脚路，但每枚只拦首名敌人。画面看三道壳缝和三个分开的触脚雾团。",
+      "film": {
+        "scene": "fume-pod",
+        "aim": [
+          2.7,
+          0
+        ],
+        "parts": 3,
+        "stage": "蛰雾中毒",
+        "stageCount": 3,
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.55,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              3.55,
+              -1.3
+            ],
+            "relation": "enemy"
+          },
+          {
+            "at": [
+              3.55,
+              1.3
+            ],
+            "relation": "enemy",
+            "id": "north"
+          }
+        ],
+        "setup": "三名未中毒的接地敌人分别从对应壳的东侧进来，起手后约 0.25 秒起各向西走进壳圈。失败对照留空其中一路，另两壳正常开雾，空路超时收壳。",
+        "terrain": [
+          {
+            "at": [
+              0,
+              -4
+            ],
+            "size": [
+              8,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actions": [
+          {
+            "actor": "witness",
+            "after": "蛰雾落壳",
+            "time": 0.28,
+            "at": [
+              2.78,
+              -1.3
+            ]
+          },
+          {
+            "actor": "target",
+            "after": "蛰雾落壳",
+            "time": 0.39,
+            "at": [
+              2.78,
+              0
+            ]
+          },
+          {
+            "actor": "north",
+            "after": "蛰雾落壳",
+            "time": 0.5,
+            "at": [
+              2.78,
+              1.3
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fume_pod_relay",
+        "name": "蛰雾 · 错拍封巷",
+        "spell": "basic.fume_pod",
+        "layout": "Line",
+        "count": 2,
+        "spacing": 1.2,
+        "order": "Forward",
+        "interval": 0.85,
+        "phase": "Release"
+      },
+      "description": "沿窄巷先放近壳，近壳的等候临近结束时才放远壳，覆盖迟到的脚步。两壳各等一秒，画面看前壳空收和远壳稍后开雾。",
+      "film": {
+        "scene": "fume-pod",
+        "aim": [
+          2.65,
+          0
+        ],
+        "parts": 2,
+        "stage": "蛰雾中毒",
+        "events": {
+          "蛰雾落壳": 2,
+          "蛰雾超时空收": 1,
+          "蛰雾触脚开壳": 1
+        },
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              4.12,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              1,
+              -2
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "保持近壳无人踏入，待第一壳空收，约起手后 1.15 秒才让东侧敌人走向远壳中心，须在远壳满一秒前踏入。失败对照让敌人留步直到远壳也收尽，两壳都不施毒。",
+        "terrain": [
+          {
+            "at": [
+              0,
+              -4
+            ],
+            "size": [
+              8,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actions": [
+          {
+            "actor": "target",
+            "after": "蛰雾超时空收",
+            "time": 0.15,
+            "at": [
+              3.32,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fume_pod_trail_alarm",
+        "name": "蛰雾 · 伏路火信",
+        "spell": "basic.fume_pod",
+        "triggers": [
+          {
+            "result": "GroundContact",
+            "recipe": "series_fume_pod_alarm_pillar",
+            "group": "Cast",
+            "advance": 1.4,
+            "delay": 0.18
+          }
+        ]
+      },
+      "description": "首名敌人实踩开壳后，沿壳朝脚点的方向在更外侧拔柱，能封住来路。即使踏入者免毒也会报信，画面接着脚边雾团看外侧柱脚亮起。",
+      "film": {
+        "scene": "fume-pod",
+        "aim": [
+          2.7,
+          0
+        ],
+        "parts": 1,
+        "stage": "蛰雾触脚开壳",
+        "events": {
+          "炎柱喷发": 1
+        },
+        "camera": [
+          3.1,
+          0
+        ],
+        "zoom": 8,
+        "until": 2.1,
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.55,
+              0
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              4.65,
+              0
+            ],
+            "relation": "enemy"
+          }
+        ],
+        "setup": "起手约 0.25 秒后让近敌从壳东侧向西走入圈，远敌留在东侧的预计柱脚处。失败对照让两敌都留在圈外，壳超时且无炎柱。",
+        "terrain": [
+          {
+            "at": [
+              0,
+              -4
+            ],
+            "size": [
+              8,
+              9
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actions": [
+          {
+            "actor": "target",
+            "after": "蛰雾落壳",
+            "time": 0.28,
+            "at": [
+              2.78,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fume_pod_fivefold_husks",
+        "name": "蛰雾 · 五哨翻烟",
+        "spell": "basic.fume_pod",
+        "layout": "Across",
+        "count": 5,
+        "spacing": 1.65,
+        "order": "Forward",
+        "phase": "Release",
+        "interval": 0.16,
+        "overlap": "Once",
+        "scale": 2,
+        "visualScale": 9.5,
+        "visualGrowth": 0.42,
+        "prelude": true,
+        "primary": [
+          2,
+          4
+        ],
+        "primaryVisualScale": 1.36
+      },
+      "description": "五枚干地荚壳由东到西逐拍立起，五名实际踏入的敌人各开一壳。低雾从各脚点横向铺成一带，第二与第四壳的高冠高过其余三壳并随各自节拍压回，其余雾冠在较低一层翻涌，最后贴地雾梢退尽。",
+      "film": {
+        "scene": "fume-pod",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [
+          0,
+          0.85
+        ],
+        "parts": 5,
+        "stage": "蛰雾中毒",
+        "stageCount": 5,
+        "events": {
+          "蛰雾落壳": 5,
+          "蛰雾触脚开壳": 5,
+          "蛰雾中毒": 5,
+          "蛰雾未新增中毒": 0,
+          "蛰雾超时空收": 0,
+          "蛰雾收尽": 5,
+          "法阵收势": 1
+        },
+        "until": 3.1,
+        "terrain": [
+          {
+            "at": [
+              -4,
+              -2
+            ],
+            "size": [
+              8,
+              6
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "witness",
+            "at": [
+              3.3,
+              2.35
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "right_inner",
+            "at": [
+              1.65,
+              2.35
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "target",
+            "at": [
+              0,
+              2.35
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "left_inner",
+            "at": [
+              -1.65,
+              2.35
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "left_edge",
+            "at": [
+              -3.3,
+              2.35
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "ally",
+            "at": [
+              0.18,
+              2.5
+            ],
+            "relation": "ally"
+          }
+        ],
+        "actions": [
+          {
+            "actor": "witness",
+            "time": 0.55,
+            "at": [
+              3.3,
+              0.92
+            ]
+          },
+          {
+            "actor": "right_inner",
+            "time": 0.72,
+            "at": [
+              1.65,
+              0.92
+            ]
+          },
+          {
+            "actor": "ally",
+            "time": 0.81,
+            "at": [
+              0.18,
+              0.94
+            ]
+          },
+          {
+            "actor": "target",
+            "time": 0.9,
+            "at": [
+              0,
+              0.92
+            ]
+          },
+          {
+            "actor": "left_inner",
+            "time": 1.13,
+            "at": [
+              -1.65,
+              0.92
+            ]
+          },
+          {
+            "actor": "left_edge",
+            "time": 1.36,
+            "at": [
+              -3.3,
+              0.92
+            ]
+          }
+        ],
+        "setup": "五壳沿东西向排开，五名接地敌人从各自的北侧依次踏入，友军抢在中路敌人前过圈。固定远景核对五处开壳与中毒、前半排雾顶压低时后半排升高，以及最后同一场地恢复。原版对照只在中点放单壳，中路仍于 0.90 秒踏入。失败对照留空最西一路，或只让已经踏开上一壳的人进最西圈，最西壳应超时空收。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_fume_pod_separate_steps",
+        "name": "蛰雾 · 分客双哨",
+        "spell": "basic.fume_pod",
+        "layout": "Across",
+        "count": 2,
+        "spacing": 1.6,
+        "overlap": "Once"
+      },
+      "description": "在两处干地设哨。同阵一人只能开一壳，友军和开过第一壳的敌人都能经过第二壳，第二壳留给另一名真正踏进来的敌人。",
+      "film": {
+        "scene": "fume-pod",
+        "aim": [
+          2.6,
+          0
+        ],
+        "parts": 2,
+        "stage": "蛰雾中毒",
+        "stageCount": 2,
+        "events": {
+          "蛰雾落壳": 2,
+          "蛰雾触脚开壳": 2,
+          "蛰雾中毒": 2,
+          "蛰雾未新增中毒": 0,
+          "蛰雾超时空收": 0,
+          "蛰雾收尽": 2
+        },
+        "terrain": [
+          {
+            "at": [
+              0,
+              -3
+            ],
+            "size": [
+              7,
+              7
+            ],
+            "ground": "dry"
+          }
+        ],
+        "actors": [
+          {
+            "reuse": "target",
+            "at": [
+              3.48,
+              -0.8
+            ],
+            "relation": "enemy"
+          },
+          {
+            "reuse": "witness",
+            "at": [
+              3.48,
+              0.8
+            ],
+            "relation": "enemy"
+          },
+          {
+            "id": "ally",
+            "at": [
+              3.48,
+              1.65
+            ],
+            "relation": "ally"
+          }
+        ],
+        "actions": [
+          {
+            "actor": "ally",
+            "time": 0.16,
+            "at": [
+              2.66,
+              0.8
+            ]
+          },
+          {
+            "actor": "target",
+            "time": 0.31,
+            "at": [
+              2.66,
+              -0.8
+            ]
+          },
+          {
+            "actor": "ally",
+            "time": 0.37,
+            "at": [
+              3.48,
+              1.65
+            ]
+          },
+          {
+            "actor": "target",
+            "time": 0.48,
+            "at": [
+              2.66,
+              0.8
+            ]
+          },
+          {
+            "actor": "witness",
+            "time": 0.73,
+            "at": [
+              2.68,
+              0.8
+            ]
+          }
+        ],
+        "setup": "同拍在南北两处干地落壳。友军先过北壳，南路敌人踏开南壳后也过北壳。北路敌人最后踏入才开北壳。预期两人各中毒一次，两处各开壳一次。失败对照撤去北路敌人的踏入动作，北壳应超时空收；阻地对照将北壳格改为浅水，该阵位在受理时被排除。"
+      }
+    }
+  ]
+}

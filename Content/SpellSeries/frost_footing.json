@@ -1,0 +1,162 @@
+{
+  "spell": "basic.frost_footing",
+  "name": "渡冰",
+  "summary": "在浅水上结成能走的临时薄冰，可铺桥、踏住续冻、结冰后封住来路，也可架起连成一片的浮冰桥。",
+  "support": [
+    {
+      "id": "series_frost_footing_rear_pillar",
+      "name": "渡冰接续 · 来路炎柱",
+      "spell": "basic.fire_pillar",
+      "delivery": "District",
+      "hidden": true
+    }
+  ],
+  "branches": [
+    {
+      "use": "batch_frost_footing",
+      "description": "沿来向近至远铺出三格踏板，让地面角色穿过较宽的水道。只在浅水上结冰，深水会把桥断开。",
+      "film": {
+        "scene": "frost-footing",
+        "aim": [2.9, 0],
+        "parts": 3,
+        "stage": "渡冰单格成冰",
+        "stageCount": 3,
+        "events": { "渡冰复水": 3 },
+        "camera": [3, 0],
+        "terrain": [{ "at": [2, -3], "size": [3, 7], "ground": "shallow" }],
+        "actors": [{ "at": [1, 0], "reuse": "target" }],
+        "setup": "在宽三格的浅水道两侧留出干岸，近岸放步行见证者。成冰后让见证者沿东西向寻路越过，再拍三格复水。失败对照把正中的水格预先改深，首尾可结冰，中间保持深水。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_footing_bearing",
+        "name": "渡冰 · 踏霜撑渡",
+        "spell": "basic.frost_footing",
+        "primary": [1]
+      },
+      "description": "薄冰将化时，施术者踏实冰面可为自己多争最多两秒的撤离时间。离开冰面即停止维持，脚下冰板以将融的淡暗边缘提示时限。",
+      "film": {
+        "scene": "frost-footing",
+        "aim": [3, 0],
+        "parts": 1,
+        "stage": "渡冰承足续冻",
+        "events": { "渡冰复水": 1 },
+        "camera": [3, 0],
+        "until": 6.1,
+        "terrain": [
+          { "at": [2, 0], "ground": "dry" },
+          { "at": [3, 0], "ground": "shallow" },
+          { "at": [4, 0], "ground": "dry" }
+        ],
+        "actions": [
+          { "actor": "caster", "after": "渡冰单格成冰", "time": 1.4, "at": [3, 0] },
+          { "actor": "caster", "after": "渡冰承足续冻", "time": 1.2, "at": [4, 0] }
+        ],
+        "setup": "使用普通渡冰已通过的浅水点，施放前固定施术者在干岸。录像脚本在实际成冰后把施术者放到冰格站稳，续冻后再放到对岸，拍渐暗的冰板和复水。正常过桥的步行实测另行确认。失败对照让施术者停在近岸，由另一人站冰，冰仍应按原时限化开。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_footing_close_pursuit",
+        "name": "渡冰 · 寒桥断后",
+        "spell": "basic.frost_footing",
+        "triggers": [{
+          "result": "GroundContact",
+          "recipe": "series_frost_footing_rear_pillar",
+          "origin": "Reverse",
+          "group": "Cast",
+          "advance": 4,
+          "delay": 0.10,
+          "payOnStart": true
+        }]
+      },
+      "description": "前方确实结冰后，向来路干岸接出一根炎柱，便于从薄冰上脱身。需要合适的干岸与后续灵力，画面里先看到前方冰板成形，再看到身后起焰。",
+      "film": {
+        "scene": "frost-footing",
+        "aim": [3, 0],
+        "parts": 1,
+        "stage": "渡冰单格成冰",
+        "events": { "接续起手": 1, "炎柱喷发": 1, "渡冰复水": 1 },
+        "camera": [1, 0],
+        "zoom": 8,
+        "terrain": [
+          { "at": [-3, -2], "size": [6, 5], "ground": "dry" },
+          { "at": [3, -3], "size": [1, 7], "ground": "shallow" }
+        ],
+        "setup": "冰位前方留干岸，身后留干地作为起柱点，追兵从来路接近。固定机位同时拍前方成冰和身后起焰。失败对照沿用落术前变深水场景，在聚寒时加深点选格，确认无成冰、无后续起手。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_footing_glacier_piers",
+        "name": "渡冰 · 浮梁满河",
+        "spell": "basic.frost_footing",
+        "layout": "Grid",
+        "count": 9,
+        "spacing": 1,
+        "order": "Outward",
+        "interval": 0.28,
+        "prelude": true,
+        "primary": [5],
+        "visualScale": 4,
+        "primaryVisualScale": 1.22,
+        "visualGrowth": 0.76
+      },
+      "description": "从水道中央向两翼铺出临时踏板。各阵位沿同一桥向接成宽桥面，后缘的冰坡抬起，前缘留出踏板。桥缘裂开后碎块散入水面，八格薄冰相继复水。",
+      "film": {
+        "scene": "frost-footing",
+        "aim": [2, 0],
+        "parts": 8,
+        "stage": "渡冰冰梁立起",
+        "stageCount": 8,
+        "events": { "渡冰单格成冰": 8, "渡冰复水": 8 },
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "normalSizeBaseline": true,
+        "terrain": [
+          { "at": [0, -2], "size": [5, 5], "ground": "dry" },
+          { "at": [1, -1], "size": [3, 3], "ground": "shallow" },
+          { "at": [2, 1], "ground": "dry" }
+        ],
+        "actors": [{ "at": [4, 0], "reuse": "target" }],
+        "setup": "三格宽的浅水道留一格干地作选位对照，近岸施术者和远岸见证者给出大小参照。用同一固定远景拍普通大小和巨相。核对中心、内侧、外角的生长拍次，观察相邻冰脚接成桥面、背后的冰坡暗面与前缘碎冰。干地没有成冰，最后八格复水。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_frost_footing_shallow_windows",
+        "name": "渡冰 · 两口择浅",
+        "spell": "basic.frost_footing",
+        "layout": "Across",
+        "count": 5,
+        "spacing": 1,
+        "order": "Forward",
+        "interval": 0.22,
+        "prelude": true
+      },
+      "description": "沿同一岸线探五处落点，只在两处裸浅水架起薄冰。深水、干地和铁墙处空拍，保留两条分开的过水口。",
+      "film": {
+        "scene": "frost-footing",
+        "aim": [3, 0],
+        "parts": 2,
+        "stage": "渡冰单格成冰",
+        "stageCount": 2,
+        "events": {
+          "法阵分位起手": 2,
+          "渡冰单格成冰": 2,
+          "渡冰复水": 2
+        },
+        "camera": [2.5, 0],
+        "terrain": [
+          { "at": [3, -2], "ground": "shallow" },
+          { "at": [3, 0], "ground": "dry" },
+          { "at": [3, 1], "ground": "shallow" },
+          { "at": [3, 2], "ground": "wall" }
+        ],
+        "setup": "保留普通渡冰场景在瞄准点南一格布置的深水。横列从南到北逐拍，只接受南二格与北一格的裸浅水。瞄准点在干地，仍可展开两处合法阵位；深水、干地与铁墙保持原样。整组只付两份灵力，共六点。若把两处裸浅水也改为干地，整组在支付前拒绝。"
+      }
+    }
+  ]
+}

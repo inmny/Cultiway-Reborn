@@ -1,0 +1,175 @@
+{
+  "spell": "basic.earth_spike",
+  "name": "岩突",
+  "summary": "岩突先锁定地面再破土，可以横拦一线、同拍守住四周、确认伤敌后接炎柱，也可让六处断层由外向内合围。",
+  "branches": [
+    {
+      "use": "batch_earth_spike",
+      "description": "两侧先破土，随后中间一处重击，适合拦住横向展开的一线敌人。敌人沿施术方向离开整条横线，就能避开三处岩峰。",
+      "film": {
+        "scene": "earth-spike",
+        "aim": [5, 0],
+        "camera": [4.5, 0.6],
+        "zoom": 10,
+        "parts": 3,
+        "stage": "岩突破土",
+        "stageCount": 3,
+        "actors": [
+          { "reuse": "target", "at": [5, -4.8], "relation": "enemy" },
+          { "reuse": "witness", "at": [5, 4.8], "relation": "enemy" },
+          { "at": [5, 0], "relation": "enemy" }
+        ],
+        "setup": "镜头收进同一横列的三处预警，先看两侧同时破土，再看中间补上一击。失败对照将敌人移到距横线四格的位置，三处仍破土，但该敌人不应受击。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_earth_spike_four_gates",
+        "name": "岩突 · 四门封路",
+        "spell": "basic.earth_spike",
+        "layout": "Ring",
+        "count": 4,
+        "spacing": 4.4,
+        "order": "Together",
+        "prelude": true
+      },
+      "description": "围绕瞄点在同一拍打向四个出口，适合阻击同时向不同方向突围的人。阵心有小块空地，留在中央可避开这轮尖峰。",
+      "film": {
+        "scene": "earth-spike",
+        "aim": [6, 0],
+        "camera": [5, 0.6],
+        "zoom": 9,
+        "parts": 4,
+        "stage": "岩突破土",
+        "stageCount": 4,
+        "actors": [
+          { "reuse": "target", "at": [9.11, 0], "relation": "enemy" },
+          { "at": [6, 3.11], "relation": "enemy" },
+          { "at": [2.89, 0], "relation": "enemy" },
+          { "at": [6, -3.11], "relation": "enemy" },
+          { "reuse": "witness", "at": [6, 0], "relation": "enemy" }
+        ],
+        "setup": "用俯视定机位保留四角方向和中央对照者的脚点，核对四座岩峰同时起立。失败对照只留下保持阵心不动的敌人，核对四处破土均落空。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_earth_spike_wound_pillar",
+        "name": "岩突 · 裂伤引炎",
+        "spell": "basic.earth_spike",
+        "triggers": [
+          { "result": "Damage", "recipe": "growth_part_pillar", "group": "Cast", "minimum": 1, "delay": 0.32, "payOnStart": true }
+        ]
+      },
+      "description": "岩峰首次实际扣血后在伤者脚下接一根炎柱，适合追打岩突边缘的伤者和附近敌人。岩突落空或伤害被护盾完全吸收时，炎柱不发动。",
+      "film": {
+        "scene": "earth-spike",
+        "aim": [5, 0],
+        "camera": [4.8, 1.4],
+        "zoom": 9,
+        "parts": 1,
+        "stage": "炎柱喷发",
+        "events": { "岩突破土": 1, "炎柱喷发": 1 },
+        "terrain": [
+          { "at": [3, -3], "size": [9, 7], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [7, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [8, 0.6], "relation": "enemy" }
+        ],
+        "setup": "把岩峰与伤者脚下的炎柱都留在镜头内，用开阔干地展示火从岩峰外沿升起。失败对照将两名敌人都移到岩刺圈外，核对仅岩突消耗灵力，地面不出现炎柱。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_earth_spike_fault_crown",
+        "name": "岩突 · 六峰断层",
+        "spell": "basic.earth_spike",
+        "layout": "Grid",
+        "count": 6,
+        "spacing": 4.5,
+        "acrossSpacing": 6,
+        "order": "Inward",
+        "interval": 0.32,
+        "phase": "Effect",
+        "overlap": "Once",
+        "scale": 1.8,
+        "visualScale": 3.6,
+        "visualGrowth": 0.22,
+        "prelude": true
+      },
+      "description": "四处外峰先起，两座中峰随后把侧翼连成两列横贯干地的断层。每座在预警范围内击中敌人，同一敌人处于两座岩峰的重叠范围时整阵也只结算一次。",
+      "film": {
+        "scene": "earth-spike",
+        "grand": true,
+        "wide": true,
+        "baseline": true,
+        "aim": [6, 0],
+        "parts": 6,
+        "stage": "岩突受伤",
+        "stageCount": 3,
+        "events": {
+          "岩突破土": 6,
+          "岩突接触": 3,
+          "岩突回收": 6,
+          "法阵收势": 1
+        },
+        "terrain": [
+          { "at": [-2, -12], "size": [17, 25], "ground": "dry" }
+        ],
+        "actors": [
+          { "reuse": "target", "at": [6, 0], "relation": "enemy" },
+          { "reuse": "witness", "at": [6, -6], "relation": "enemy" },
+          { "at": [6, 6], "relation": "enemy" },
+          { "at": [5, 1.2], "relation": "ally" }
+        ],
+        "setup": "原式和六峰阵都从同一固定远景拍。先读六个落点和贴地裂纹，再看四座外峰顶起，中央双峰补上，岩面夹层依次露出。三名敌人各站在前后两列的作用范围交叠处，应各受一次岩突；友军贴近内峰仍不受击。最后看岩脊折矮、碎石落下，外峰与中峰依次退完。失败对照把敌人移到两侧外缘之外，应留下六次正常破土和收势，并且没有伤害。"
+      }
+    },
+    {
+      "recipe": {
+        "id": "series_earth_spike_split_quarry",
+        "name": "岩突 · 分锋锁地",
+        "spell": "basic.earth_spike",
+        "layout": "Across",
+        "count": 3,
+        "spacing": 3,
+        "order": "Forward",
+        "interval": 0.62,
+        "phase": "Effect",
+        "targetRadius": 1.7,
+        "selection": "Distinct",
+        "scale": 0.55,
+        "prelude": true
+      },
+      "description": "各阵位在附近寻找最近的合规敌人，排除已经分到前一阵位的人。只在预警开始时落下岩纹，目标离开后，岩峰仍从已经锁住的地面顶起。",
+      "film": {
+        "scene": "earth-spike",
+        "aim": [6, 0],
+        "camera": [5.3, 0.5],
+        "zoom": 9,
+        "parts": 2,
+        "stage": "岩突受伤",
+        "events": {
+          "法阵分位起手": 2,
+          "岩突锁点": 2,
+          "岩突破土": 2,
+          "岩突接触": 1,
+          "岩突受伤": 1,
+          "岩突落空": 1,
+          "岩突回收": 2,
+          "法阵收势": 1
+        },
+        "actors": [
+          { "reuse": "target", "at": [6, -1.42], "relation": "enemy" },
+          { "reuse": "witness", "at": [6, 1.57], "relation": "enemy" },
+          { "at": [6, 0.25], "relation": "ally" }
+        ],
+        "actions": [
+          { "actor": "witness", "after": "岩突锁点", "occurrence": 2, "time": 0.08, "at": [9.3, 1.57] }
+        ],
+        "setup": "首阵位找到偏南的敌人。中间阵位优先排除更近的友军和首阵位已选中的敌人，转而锁住偏北敌人的脚点。末阵位附近只有已分配的偏北敌人，因此三位只受理两位。第二次预警出现后移走偏北敌人。核对第一处扣血、第二处从旧脚点破土并落空、两处回收。对照时让偏北敌人留在圈内，预期两处各实际扣血一次。移走两名敌人只留友军，则应无有效阵位，整招不受理。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "batch_spark_mine": {
+    "stageCount": 3,
+    "events": { "鸣珠受伤": 3, "鸣珠落空": 0 },
+    "actors": [
+      { "reuse": "target", "at": [3.65, 0.0], "relation": "enemy" },
+      { "reuse": "witness", "at": [4.0, -2.7], "relation": "enemy" },
+      { "reuse": "other", "at": [4.0, 2.7], "relation": "enemy" }
+    ]
+  },
+  "series_spark_mine_hollow_ring": {
+    "stageCount": 4,
+    "events": { "鸣珠受伤": 4, "鸣珠落空": 0 },
+    "actors": [
+      { "reuse": "target", "at": [4.64, 0.0], "relation": "enemy" },
+      { "reuse": "witness", "at": [2.8, -1.84], "relation": "enemy" },
+      { "reuse": "other", "at": [2.8, 1.84], "relation": "enemy" },
+      { "at": [0.96, 0.0], "relation": "enemy" },
+      { "at": [2.8, 0.0], "relation": "enemy" }
+    ]
+  },
+  "series_spark_mine_ember_point": {
+    "aim": [4.4, 0.0],
+    "events": { "鸣珠受伤": 1, "接续采用结果": 1, "炎柱喷发": 1 },
+    "terrain": [{ "at": [-1, -4], "size": [9, 9], "ground": "dry" }],
+    "actors": [
+      { "reuse": "target", "at": [3.6, 0.0], "relation": "enemy" },
+      { "reuse": "witness", "at": [4.4, 3.8], "relation": "enemy" },
+      { "reuse": "other", "at": [4.4, -3.8], "relation": "enemy" }
+    ]
+  }
+}

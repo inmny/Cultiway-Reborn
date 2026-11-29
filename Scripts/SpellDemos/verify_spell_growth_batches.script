@@ -1,0 +1,449 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.Affixes;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Persistence;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+using StatusEffects = Cultiway.Content.StatusEffects;
+
+const string fixture = "__FIXTURE__";
+const string only = "__ONLY__";
+var checks = new List<(string Id, string Name, bool Pass, string Error, object Facts)>();
+var active = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
+    BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+var parts = typeof(SpellPatternAbilities).Assembly.GetType("Cultiway.Content.Combat.Affixes.SpellPatternCast")
+    .GetField("parts", BindingFlags.Instance | BindingFlags.NonPublic);
+string content = Path.Combine(Cultiway.ModClass.I.GetDeclaration().FolderPath, "Content");
+string[] batchFiles = Directory.GetFiles(Path.Combine(content, "SpellPatternBatches"), "*.json");
+var recipes = new[] { Path.Combine(content, "SpellPatterns.json") }.Concat(batchFiles.OrderBy(path => path))
+    .SelectMany(path => JsonConvert.DeserializeObject<SpellPattern[]>(File.ReadAllText(path)))
+    .ToDictionary(recipe => recipe.Id);
+var catalog = (IEnumerable)typeof(SpellPatternAbilities).Assembly
+    .GetType("Cultiway.Content.Combat.BasicSpells.BasicSpellCatalog")
+    .GetField("Entries", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+string[] basicIds = catalog.Cast<object>()
+    .Select(entry => (string)entry.GetType().GetProperty("Key").GetValue(entry)).ToArray();
+string path = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-growth-batches",
+    Guid.NewGuid().ToString("N").Substring(0, 8));
+Directory.CreateDirectory(path);
+string reportPath = Path.Combine(path, "check.json");
+var arena = new Vector2(65.5f, 77.5f);
+Actor caster = null;
+ActorExtend owner = null;
+var bar = new List<ActiveAbilityHandle>();
+bool oldBuild = DebugConfig.isOn(DebugOption.SystemBuildTick);
+var stats = new BaseStats();
+stats.addTag("frozen_ai");
+const string holdId = "Cultiway.PatternTest.BatchHold";
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get(holdId) ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild(holdId).SetStats(stats).SetDuration(10000).Build();
+
+void Check(bool value, string reason)
+{
+    if (!value) throw new InvalidOperationException(reason);
+}
+
+WorldTile Tile(Vector2 point) => World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.checkIsInLiquid();
+    actor.updatePos();
+}
+
+Actor Spawn(Vector2 point, bool hostile = false)
+{
+    Actor actor = World.world.units.createNewUnit("human", Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    Place(actor, point);
+    if (hostile)
+    {
+        caster.addAggro(actor);
+        actor.addAggro(caster);
+    }
+    return actor;
+}
+
+async Task AdvanceUntil(Func<bool> done)
+{
+    Config.paused = false;
+    await Game.WaitUntil(done, 1800);
+    Config.paused = true;
+    Check(done(), "场景世界时间或施放结束超时");
+}
+
+async Task IndexActors()
+{
+    double ready = World.world.getCurWorldTime() + .3d;
+    await AdvanceUntil(() => World.world.getCurWorldTime() >= ready);
+}
+
+async Task Load()
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    Check(!SmoothLoader.isLoading(), "固定试验世界未加载");
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    Config.paused = true;
+    Config.setWorldSpeed("x1", false);
+    DebugConfig.setOption(DebugOption.SystemBuildTick, false);
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray())
+        Place(actor, new Vector2(18.5f, 18.5f));
+    for (int column = 60; column <= 84; column++)
+    for (int row = 71; row <= 84; row++)
+    {
+        WorldTile tile = World.world.GetTile(column, row);
+        if (tile.building != null) tile.building.removeBuildingFinal();
+        if (tile.isTemporaryFrozen()) tile.unfreeze(tile.health);
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+        tile.removeBurn();
+    }
+
+    caster = Spawn(arena);
+    owner = caster.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.SetPowerLevel(4f);
+    owner.MarkCultiwayStatsDirty();
+    caster.updateStats();
+    WakanResourceService.Set(owner, ref owner.GetCultisys<Xian>(), 10000f);
+    await IndexActors();
+    Collect();
+}
+
+void Collect()
+{
+    bar.Clear();
+    ActiveAbilityService.Collect(owner, bar);
+}
+
+void StudyFireball()
+{
+    var sections = Cultiway.ModClass.I.WorldSaves.Actors;
+    var envelope = JObject.Parse(sections.Capture(owner, "spell-batch-test"));
+    envelope["sections"]["fireball_study"] = JObject.FromObject(new
+    {
+        version = 1,
+        data = new { Uses = 18, Remaining = 0f, Temper = 0, Research = 0 }
+    });
+    var restored = new SaveLoadReport();
+    sections.Restore(owner, envelope.ToString(), restored, "spell-batch-test", definition => definition.Id == "fireball_study", false);
+    Check(restored.Skipped.Count == 0, "没能载入已有的火球领悟");
+    Collect();
+}
+
+ActiveAbilityHandle Handle(string id) =>
+    bar.Single(entry => entry.ProviderId == SpellPatternAbilities.Provider && entry.EntryId == id);
+
+SpellPatternPreview Preview(string id, Vector2 point) =>
+    SpellPatternAbilities.Preview(owner, recipes[id], new ActiveAbilityTarget(null, point));
+
+void Reject(string id, Vector2 point)
+{
+    float before = owner.GetCultisys<Xian>().wakan;
+    var target = new ActiveAbilityTarget(null, point);
+    int activeBefore = active.Count;
+    Check(!ActiveAbilityService.TryUse(owner, Handle(id), target, ActiveAbilityUseOrigin.Script) &&
+        owner.GetCultisys<Xian>().wakan == before && active.Count == activeBefore, "无效方案仍受理或扣费");
+}
+
+async Task<PixelWorldFact[]> Cast(string id, Vector2 point)
+{
+    var handle = Handle(id);
+    var target = new ActiveAbilityTarget(null, point);
+    Check(ActiveAbilityService.CanUse(owner, handle, target), "正式技能栏拒绝正确布置");
+    Check(ActiveAbilityService.TryUse(owner, handle, target, ActiveAbilityUseOrigin.Script), "正式施放没有受理");
+    PixelWorldCast cast = active.Single(item => item.Definition == "affix." + id);
+    try
+    {
+        await AdvanceUntil(() => !active.Contains(cast));
+        Check(cast.Finished && !BodyControlState.IsBusy(caster.id),
+            "施放没自然收势或仍占人物控制");
+        return cast.Facts.Concat(((IEnumerable<PixelWorldCast>)parts.GetValue(cast)).SelectMany(part => part.Facts)).ToArray();
+    }
+    finally
+    {
+        if (active.Contains(cast)) cast.Cancel();
+    }
+}
+
+Vector2[] Across(string id, Vector2 centre) => Enumerable.Range(0, recipes[id].Count)
+    .Select(index => centre + (index - (recipes[id].Count - 1) * .5f) * recipes[id].Spacing * Vector2.up).ToArray();
+
+var trials = new (string Id, string Name, Func<string, Task<object>> Run)[]
+{
+    ("batch_ice_lance", "投射与扫击 · 冰棱分别飞行及空挥", async id =>
+    {
+        Vector2 aim = (Vector2)caster.current_position + 7f * Vector2.right;
+        Reject(id, aim + 12f * Vector2.right);
+        SpellPatternPreview preview = Preview(id, aim);
+        Check(preview.Slots.Length == 3, preview.Error ?? "缺少冰棱阵位");
+        var victims = new[] { Spawn(preview.Slots[0].Point, hostile: true), Spawn(preview.Slots[2].Point, hostile: true) };
+        await IndexActors();
+        var before = victims.Select(victim => victim.getHealth()).ToArray();
+        var facts = await Cast(id, aim);
+        Check(victims.Where((victim, index) => victim.getHealth() < before[index]).Count() == 2 &&
+            victims.All(victim => facts.Count(fact => fact.Phase == "冰棱受击结算" &&
+                fact.Target == victim.id && fact.HealthLost > 0) == 1) &&
+            facts.Count(fact => fact.Phase == "冰棱掠空") == 1 &&
+            facts.Count(fact => fact.Phase == "冰棱离手") == 3 &&
+            facts.Count(fact => fact.Phase == "冰棱散尽") == 3 &&
+            facts.Count(fact => fact.Phase == "法阵收势") == 1, "冰棱两中一空、独立起手或收势不符");
+        return facts;
+    }),
+    ("batch_falling_bough", "点位攻击 · 坠枝命中与空阵位", async id =>
+    {
+        Vector2 aim = (Vector2)caster.current_position + 2.8f * Vector2.right;
+        Reject(id, aim + 12f * Vector2.right);
+        SpellPatternPreview preview = Preview(id, aim);
+        Check(preview.Slots.Length >= 2, preview.Error ?? "缺少坠枝阵位");
+        Actor victim = Spawn(preview.Slots[0].Point, hostile: true);
+        await IndexActors();
+        int before = victim.getHealth();
+        var facts = await Cast(id, aim);
+        Check(victim.getHealth() < before && facts.Any(fact => fact.Phase == "坠枝受伤" && fact.Target == victim.id) &&
+            facts.Count(fact => fact.Phase == "坠枝触地") == preview.Slots.Length &&
+            facts.Any(fact => fact.Phase == "坠枝落空"), "坠枝真实落点或伤害不符");
+        return facts;
+    }),
+    ("batch_smother_tile", "地形与建筑 · 压熄只作用于着火格", async id =>
+    {
+        Vector2 aim = arena + 2.5f * Vector2.right;
+        Reject(id, aim);
+        var points = Across(id, aim);
+        var first = Tile(points.First());
+        var last = Tile(points.Last());
+        Check(first != last && first.startFire(pForce: true) && last.startFire(pForce: true), "对照格没有实际着火");
+        Check(Preview(id, aim).Slots.Length == 2, "预览没有滤掉未着火的格子");
+        var facts = await Cast(id, aim);
+        Check(!first.isOnFire() && !last.isOnFire() && facts.Count(fact => fact.Phase == "压熄地块熄灭") == 2,
+            "只有确认有火的两个格子应被压熄");
+        return facts;
+    }),
+    ("batch_armor_fade", "点人攻控 · 蚀甲分选敌人", async id =>
+    {
+        Vector2 aim = arena + 3.5f * Vector2.right;
+        var points = Across(id, aim);
+        Actor friendly = Spawn(points[points.Length / 2]);
+        await IndexActors();
+        Reject(id, aim);
+        var targets = new[] { Spawn(points.First(), hostile: true), Spawn(points.Last(), hostile: true) };
+        await IndexActors();
+        var expected = new HashSet<long>(targets.Select(actor => actor.id));
+        var preview = Preview(id, aim);
+        Check(expected.SetEquals(preview.Slots.Select(slot => slot.Target)), "预览未排除友方或未分选敌人");
+        var facts = await Cast(id, aim);
+        Check(expected.SetEquals(facts.Where(fact => fact.Phase == "蚀甲生效").Select(fact => fact.Target)) &&
+            !facts.Any(fact => fact.Target == friendly.id), "蚀甲没有按有效目标正式生效");
+        return facts;
+    }),
+    ("batch_cleanse_poison", "点人辅助 · 涤毒只选有毒的友方", async id =>
+    {
+        Vector2 aim = arena + 4f * Vector2.right;
+        var points = Across(id, aim);
+        Actor clear = Spawn(points[points.Length / 2]);
+        Actor first = Spawn(points.First());
+        Actor last = Spawn(points.Last());
+        await IndexActors();
+        Reject(id, aim);
+        CombatStatusEffects.ApplyConfirmedStatus(first, StatusEffects.Poison, 12f, first, 4f);
+        CombatStatusEffects.ApplyConfirmedStatus(last, StatusEffects.Poison, 12f, last, 4f);
+        var expected = new HashSet<long> { first.id, last.id };
+        Check(expected.SetEquals(Preview(id, aim).Slots.Select(slot => slot.Target)), "涤毒预览未排除无毒友方");
+        var facts = await Cast(id, aim);
+        Check(expected.SetEquals(facts.Where(fact => fact.Phase == "涤毒清除").Select(fact => fact.Target)) &&
+            !facts.Any(fact => fact.Target == clear.id) &&
+            CombatStatusEffects.GetStatusRemaining(first, StatusEffects.Poison) <= 0f &&
+            CombatStatusEffects.GetStatusRemaining(last, StatusEffects.Poison) <= 0f, "涤毒未清除两个真实状态");
+        return facts;
+    }),
+    ("batch_stone_hop", "自身与位移 · 跃岩连续抵达并交还控制", async id =>
+    {
+        Vector2 origin = caster.current_position;
+        Vector2 aim = origin + 4.4f * Vector2.right;
+        WorldTile middle = Tile(origin + 2.2f * Vector2.right);
+        middle.setTileTypes(TileLibrary.mountains, null);
+        Reject(id, aim);
+        middle.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+        var preview = Preview(id, aim);
+        Check(preview.Slots.Length == 2, preview.Error ?? "跃岩未预览两段");
+        var facts = await Cast(id, aim);
+        var landings = facts.Where(fact => fact.Phase == "跃岩落地").ToArray();
+        Check(landings.Length == 2 && Vector2.Distance(landings[0].Point, preview.Slots[0].Point) < .06f &&
+            Vector2.Distance(caster.current_position, aim) < .06f && caster.position_height < .02f,
+            "跃岩未从第一落点进入下一段，或最终脚点和高度不符");
+        return facts;
+    }),
+    ("batch_thunder_stomp", "路线打断 · 第一踏落地后改变脚点，取消第二踏", async id =>
+    {
+        Vector2 origin = caster.current_position;
+        Vector2 aim = origin + 3.6f * Vector2.right;
+        Reject(id, origin + 3.1f * Vector2.right);
+        var positive = await Cast(id, aim);
+        Check(positive.Count(fact => fact.Phase == "踏雷落地") == 2, "平地踏雷未两次实际落地");
+        Place(caster, origin);
+        await IndexActors();
+        var target = new ActiveAbilityTarget(null, aim);
+        Check(ActiveAbilityService.TryUse(owner, Handle(id), target, ActiveAbilityUseOrigin.Script), "踏雷未再次受理");
+        PixelWorldCast cast = active.Single(item => item.Definition == "affix." + id);
+        var children = (IEnumerable<PixelWorldCast>)parts.GetValue(cast);
+        try
+        {
+            await AdvanceUntil(() => children.Any(child => child.Finished));
+            Place(caster, (Vector2)caster.current_position + .1f * Vector2.right);
+            await AdvanceUntil(() => !active.Contains(cast));
+            Check(!cast.Finished && children.Count() == 1 && !BodyControlState.IsBusy(caster.id),
+                "两跳之间被挪开后仍起跳或没归还控制");
+            return positive.Concat(children.SelectMany(child => child.Facts)).ToArray();
+        }
+        finally
+        {
+            if (active.Contains(cast)) cast.Cancel();
+        }
+    }),
+    ("batch_bark_shelter", "贴身辅助 · 荫护独立保护两名友方", async id =>
+    {
+        Vector2 aim = arena + 2.6f * Vector2.right;
+        Reject(id, aim);
+        var friends = Across(id, aim).Select(point => Spawn(point)).ToArray();
+        friends[0].flip = true;
+        friends[1].flip = false;
+        await IndexActors();
+        var preview = Preview(id, aim);
+        var expected = new HashSet<long>(friends.Select(friend => friend.id));
+        Check(expected.SetEquals(preview.Slots.Select(slot => slot.Target)), "荫护没有独立选中两名友方");
+        var facts = await Cast(id, aim);
+        Check(expected.SetEquals(facts.Where(fact => fact.Phase == "荫护生效").Select(fact => fact.Target)) &&
+            facts.Count(fact => fact.Phase == "荫护收尽") == 2, "荫护没有分别生效和退场");
+        return facts;
+    }),
+    ("batch_pillar_flake", "格心对照 · 起砾的预览与实际位置一致", async id =>
+    {
+        Vector2 aim = arena + new Vector2(2.71f, .19f);
+        Reject(id, aim + 10f * Vector2.right);
+        var preview = Preview(id, aim);
+        Check(preview.Slots.Length == 3 && preview.Slots.All(slot => Vector2.Distance(Tile(slot.Point).posV3, slot.Point) < .01f),
+            "起砾预览不是三个真实格心");
+        var facts = await Cast(id, aim);
+        var effects = facts.Where(fact => fact.Phase == "起砾生效").ToArray();
+        Check(effects.Length == 3 && preview.Slots.All(slot =>
+                effects.Count(fact => Vector2.Distance(fact.Point, slot.Point) < .01f) == 1),
+            "起砾实际生效位置与预览不一致");
+        return facts;
+    }),
+    ("batch_ember_star", "独立传承 · 烬星打断与实际付费", async id =>
+    {
+        Check(bar.All(handle => handle.ProviderId != SpellPatternAbilities.Provider || handle.EntryId != id),
+            "烬星在达到旧领悟条件前就出现在技能栏");
+        StudyFireball();
+        Vector2 aim = arena + 6f * Vector2.right;
+        Actor enemy = Spawn(aim + 1.5f * Vector2.right, hostile: true);
+        await IndexActors();
+        var target = new ActiveAbilityTarget(null, aim);
+        var handle = Handle(id);
+        float initial = owner.GetCultisys<Xian>().wakan;
+        Check(ActiveAbilityService.TryUse(owner, handle, target, ActiveAbilityUseOrigin.Script), "领悟后未受理");
+        PixelWorldCast cast = active.Single(item => item.Definition == "affix." + id);
+        try
+        {
+            var children = (IEnumerable<PixelWorldCast>)parts.GetValue(cast);
+            await AdvanceUntil(() => children.Any(child => child.Facts.Any(fact => fact.Phase == "烬星凝聚")));
+            CombatDamageEffects.DealDamage(enemy, caster, 6f, ElementComposition.Static.Iron,
+                ignoreDamageReduction: true, attackerPowerLevel: 4f);
+            await AdvanceUntil(() => !active.Contains(cast));
+            Check(children.Any(child => child.Facts.Any(fact => fact.Phase == "凝火中断")) &&
+                children.All(child => !child.Finished) &&
+                !children.Any(child => child.Facts.Any(fact => fact.Phase == "烬星爆开")) &&
+                Math.Abs(owner.GetCultisys<Xian>().wakan - initial) < .01f,
+                "烬星蓄势应可被实际扣血打断，在牵引以前不扣费");
+        }
+        finally
+        {
+            if (active.Contains(cast)) cast.Cancel();
+        }
+        var preview = Preview(id, aim);
+        Check(preview.Slots.Length == 1 && preview.Slots[0].Power > 1f, "主位没有实际倍率");
+        var facts = await Cast(id, aim);
+        Check(facts.Count(fact => fact.Phase == "烬星爆开") == 1 &&
+            facts.Any(fact => fact.Phase == "实际受击" && fact.Target == enemy.id && fact.HealthLost > 0) &&
+            Math.Abs(initial - owner.GetCultisys<Xian>().wakan - preview.Cost) < .02f,
+            "烬星未爆开、没有实际伤害或扣费与预览不一致");
+        return facts;
+    })
+};
+
+object coverage = null;
+try
+{
+    await Load();
+    StudyFireball();
+    var collected = new HashSet<string>(bar.Where(entry => entry.ProviderId == SpellPatternAbilities.Provider)
+        .Select(entry => entry.EntryId), StringComparer.Ordinal);
+    var covered = new HashSet<string>(recipes.Values.Where(recipe => collected.Contains(recipe.Id))
+        .Select(recipe => recipe.Spell), StringComparer.Ordinal);
+    var missing = basicIds.Where(id => !covered.Contains(id)).OrderBy(id => id).ToArray();
+    var absent = recipes.Values.Where(recipe => !recipe.Hidden && !collected.Contains(recipe.Id))
+        .Select(recipe => recipe.Id).ToArray();
+    coverage = new { registered = basicIds.Length, covered = basicIds.Length - missing.Length, missing, absent,
+        batches = batchFiles.Select(Path.GetFileName).OrderBy(name => name).ToArray() };
+    foreach (var trial in trials.Where(trial => only == "all" || only.Split(',').Contains(trial.Id)))
+    {
+        try
+        {
+            await Load();
+            var facts = ((PixelWorldFact[])await trial.Run(trial.Id)).Select(fact => new
+            {
+                fact.Phase,
+                fact.Target,
+                fact.HealthLost,
+                point = new[] { fact.Point.x, fact.Point.y }
+            }).ToArray();
+            checks.Add((trial.Id, trial.Name, true, null, facts));
+        }
+        catch (Exception error)
+        {
+            checks.Add((trial.Id, trial.Name, false, error.Message, null));
+        }
+    }
+}
+finally
+{
+    Config.paused = true;
+    DebugConfig.setOption(DebugOption.SystemBuildTick, oldBuild);
+}
+
+File.WriteAllText(reportPath, JsonConvert.SerializeObject(new
+{
+    coverage, checks = checks.Select(check =>
+        new { id = check.Id, name = check.Name, pass = check.Pass, error = check.Error, facts = check.Facts })
+}, Formatting.Indented));
+return new { report = reportPath, coverage, checks = checks.Select(check =>
+    new { id = check.Id, name = check.Name, pass = check.Pass, error = check.Error }).ToArray() };
