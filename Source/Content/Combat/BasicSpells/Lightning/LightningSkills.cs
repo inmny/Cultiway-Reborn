@@ -49,6 +49,9 @@ internal sealed class LightningSkills : ICanInit, IActiveAbilityProvider
         .Append((Id: ChargedId, Form: Forms[0])).ToDictionary(entry => entry.Id, entry => entry.Form);
     private static double Now => World.world.getCurWorldTime();
 
+    /// <summary>四代普通落雷沿用原有的半径、蓄势和雷伤数值。</summary>
+    internal static LightningSpec Basic => Forms[0];
+
     public string Id => Provider;
 
     /// <summary>登记施放与稳定的领悟、恢复时间资料。</summary>

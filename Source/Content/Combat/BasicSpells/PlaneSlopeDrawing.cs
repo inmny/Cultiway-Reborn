@@ -65,13 +65,26 @@ internal sealed class PlaneSlopeDrawing : IDisposable
     /// <param name="elapsed">已经经过的世界秒数。</param>
     internal void Approach(float elapsed)
     {
-        shadow.Clear();
-        stone.Clear();
         float gather = SmoothStep(0f, 1f, InverseLerp(.015f, PlaneSlopeCast.ReleaseTime, elapsed));
         float travel = InverseLerp(PlaneSlopeCast.ReleaseTime, PlaneSlopeCast.ContactTime, elapsed);
         travel *= travel;
         Vector2 nose = -direction * (1.02f * (1f - travel));
         float lift = Lerp(.28f, 0f, travel);
+        PaintApproach(gather, travel, nose, lift, elapsed);
+    }
+
+    internal void Place(Vector3 nose, float surface, Vector3 size)
+    {
+        shadow.Place(nose, false);
+        stone.Place((Vector2)nose + Vector2.up * (surface + nose.z), false);
+        shadow.SetWorldScale(size.x, size.y);
+        stone.SetWorldScale(size.x, size.y);
+    }
+
+    internal void PaintApproach(float gather, float travel, Vector2 nose, float lift, float elapsed = 0f)
+    {
+        shadow.Clear();
+        stone.Clear();
         float length = Lerp(.27f, 1.05f, gather) + .16f * travel;
         float width = Lerp(.125f, .31f, gather) - .055f * travel;
         if (grandSize > 1f)

@@ -1,0 +1,350 @@
+using System;
+using System.Collections.Generic;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Combat;
+using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills;
+using PixelFx;
+using UnityEngine;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+/// <summary>形态对真正占用的地块有特别要求时，由形态检查每一个阵位。</summary>
+internal interface IWorldSpellPlacement
+{
+    bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume);
+}
+
+/// <summary>形态有原有的专门扫掠时，只接管需要自己处理的接触类别。</summary>
+internal interface IWorldSpellContacts
+{
+    SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
+        List<SpellContact> contacts);
+}
+
+internal interface IWorldSpellProjectileBarrier
+{
+    bool Crosses(Projectile projectile, SpellInstance part, Vector3 from, Vector3 to, out float fraction);
+    void OnProjectileHit(Projectile projectile, SpellInstance part, Vector3 travel);
+}
+
+/// <summary>由需要跟手的画法提供蓄势起点，词条仍可给它另选起点。</summary>
+internal interface IWorldSpellLaunch
+{
+    void UpdateLaunch(WorldSpellCast cast, SpellInstance part);
+}
+
+internal interface IWorldSpellMotion
+{
+    Vector3 PositionAt(WorldSpellCast cast, SpellInstance part, float age, Vector3 planned);
+}
+
+/// <summary>原画稿附带的施法动作，只调整人物画面。</summary>
+internal interface IWorldSpellPose
+{
+    bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed);
+}
+
+/// <summary>需要移动实际人物的形态，按自己的路线限制接受配方。</summary>
+internal interface IWorldSpellBody
+{
+    bool CanSchedule(SpellRecipe recipe);
+    IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast);
+}
+
+/// <summary>这一次渡水、突进或空中动作实际持有的人物控制。</summary>
+internal interface IWorldSpellControl : IDisposable
+{
+    bool CanRelease();
+    void CollectContacts(in SpellFrame next, List<SpellContact> results, WorldSpellBrush brush);
+    bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed);
+}
+
+/// <summary>把四代的通用施放接到游戏地图、像素画层、战斗结算及实机记录。</summary>
+internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldParts, ISpellWorldMotion
+{
+    private static readonly List<WorldSpellCast> active = new();
+    private readonly string ability;
+    private readonly Actor caster;
+    private readonly ActiveAbilityTarget order;
+    private readonly SpellRunner runner;
+    private Dictionary<int, IWorldSpellControl> controls;
+    private WorldSpellBrush brush;
+    private SpellInstance pose;
+
+    internal static bool HasActive => active.Count != 0;
+    protected override bool SurvivesSource => brush?.HasLiveSurface == true;
+    internal Actor Caster => caster;
+    internal Transform VisualRoot => Root;
+    internal string WorldAbility => ability;
+    internal ActiveAbilityTarget Order => order;
+    internal WorldSpellBrush Visuals => brush;
+    internal Kingdom AttackKingdom => order.AttackKingdom;
+    internal float EffectScale => order.RuntimeData.ResolveEffectScale();
+    internal DamageOrigin OriginFor(SpellInstance part) =>
+        part.IsFollowUp && !part.Recipe.KeepsCastDamageOrigin ? DamageOrigin.Reaction : order.RuntimeData.DamageOrigin;
+
+    internal void ReportFollowRejection(SpellEffectContext effect, string id, string reason) =>
+        Report($"V4 接续取消 · {id} · {reason}", effect.Result.Point, effect.Part.Frame.Age,
+            effect.Result.DirectionOr(effect.Part.Frame.Forward), effect.Result.Target, kind: EffectEventKind.Marker);
+
+    private WorldSpellCast(string ability, Actor caster, in ActiveAbilityTarget order)
+    {
+        this.ability = ability;
+        this.caster = caster;
+        this.order = order;
+        runner = new SpellRunner(this);
+    }
+
+    /// <summary>核对整阵坐标后交给通用的正式施放入口。</summary>
+    internal static WorldSpellCast Create(string ability, SpellRecipe recipe, Actor caster, in ActiveAbilityTarget order,
+        Vector2? resolvedPoint = null)
+    {
+        if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe)) return null;
+        var cast = new WorldSpellCast(ability, caster, order);
+        Vector3 aim = order.Position;
+        if (resolvedPoint.HasValue)
+        {
+            aim.x = resolvedPoint.Value.x;
+            aim.y = resolvedPoint.Value.y;
+        }
+        Vector2 direction = (Vector2)aim - caster.current_position;
+        if (direction.sqrMagnitude < 1e-6f) direction = caster.flip ? Vector2.left : Vector2.right;
+        Vector3 source = new(caster.current_position.x, caster.current_position.y, caster.position_height);
+        return cast.runner.Schedule(recipe, new CastAim(source, aim, direction, order.Object?.getID() ?? 0))
+            ? cast : null;
+    }
+
+    protected override void Begin(PixelWorldCastInput input)
+    {
+        brush = Own(new WorldSpellBrush(Root) { Cast = this });
+        active.Add(this);
+    }
+
+    protected override void Advance(float elapsed)
+    {
+        if (order.WorldScope?.IsValid() == false)
+        {
+            Cancel();
+            return;
+        }
+        brush.Begin(elapsed);
+        runner.Tick(elapsed);
+        runner.Draw(brush, SpellV4Content.Decorations);
+        brush.Publish();
+        if (runner.Completed && !brush.HasAftermath) Complete();
+    }
+
+    protected override void OnCancel()
+    {
+        active.Remove(this);
+        runner.Cancel();
+    }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    {
+        if (controls != null)
+            foreach (IWorldSpellControl control in controls.Values)
+                if (control.PaintBody(actor, renderer, brush.Clock)) return true;
+        if (actor != caster || !SourceAlive || pose?.Step.Shape is not IWorldSpellPose drawing) return false;
+        Vector2 forward = pose.Step.Forward;
+        if (pose.Recipe.PoseOncePerFormation && pose.Recipe.Layout == SpellLayout.Fan)
+        {
+            float angle = (pose.Recipe.Count - 1) * .5f * pose.Recipe.Spacing;
+            forward = Quaternion.AngleAxis(angle, Vector3.forward) * (Vector3)forward;
+        }
+        return drawing.PaintCaster(caster, renderer, forward, brush.Clock - (pose.Step.Start - pose.Recipe.Windup));
+    }
+
+    bool ISpellWorldParts.BeginPart(SpellInstance part)
+    {
+        if (!SourceAlive) return false;
+        if (!part.IsFollowUp && part.Step.Shape is IWorldSpellPose &&
+            (!part.Recipe.PoseOncePerFormation || part.Step.FormationIndex == 0))
+            pose = part;
+        if (part.Step.Shape is not IWorldSpellBody body) return true;
+        IWorldSpellControl control = body.Prepare(part, this);
+        if (control == null) return false;
+        (controls ??= new()).Add(part.Step.Index, control);
+        return true;
+    }
+
+    void ISpellWorldParts.UpdatePreparation(SpellInstance part)
+    {
+        if (part.Step.Shape is IWorldSpellLaunch launch) launch.UpdateLaunch(this, part);
+    }
+
+    bool ISpellWorldParts.CanRelease(SpellInstance part) =>
+        controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)
+            ? control.CanRelease()
+            : ((ISpellWorld)this).CanPlace(part.Step, part.Volume);
+
+    Vector3 ISpellWorldMotion.PositionAt(SpellInstance part, float age, Vector3 planned) =>
+        part.Step.Shape is IWorldSpellMotion motion ? motion.PositionAt(this, part, age, planned) : planned;
+
+    void ISpellWorldParts.EndPart(SpellInstance part)
+    {
+        if (controls == null || !controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)) return;
+        controls.Remove(part.Step.Index);
+        control.Dispose();
+    }
+
+    internal bool Allows(Vector2 point)
+    {
+        WorldTile tile = Tile(point);
+        return tile != null && order.WorldScope?.Allows(ability, tile) != false;
+    }
+
+    private static WorldTile Tile(Vector2 point) =>
+        World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+    bool ISpellWorld.CanPlace(in CastStep step, in SpellVolume volume)
+    {
+        if (!Allows(step.Aim) || !Allows(step.Origin) || !Allows(volume.Centre)) return false;
+        if (step.Shape is IWorldSpellPlacement placement && !placement.CanPlace(this, step, volume)) return false;
+        if (volume.Bottom > .05f || order.WorldScope == null) return true;
+        float reach = volume.Reach;
+        Vector2 position = volume.Centre;
+        for (int row = Mathf.FloorToInt(position.y - reach); row <= Mathf.FloorToInt(position.y + reach); row++)
+        for (int column = Mathf.FloorToInt(position.x - reach); column <= Mathf.FloorToInt(position.x + reach); column++)
+            if (!Allows(new Vector2(column, row))) return false;
+        return true;
+    }
+
+    void ISpellWorld.CollectContacts(SpellInstance part, in SpellFrame next, List<SpellContact> results)
+    {
+        if (controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control))
+        {
+            control.CollectContacts(next, results, brush);
+            return;
+        }
+        SpellEventKind query = part.Step.Shape is IWorldSpellContacts contacts
+            ? contacts.CollectContacts(this, part, next, results)
+            : part.Queries;
+        SpellVolume first = part.Volume;
+        SpellVolume last = part.VolumeAt(next);
+        Vector3 from = part.Frame.Position, to = next.Position;
+        if ((query & SpellEventKind.Ground) != 0 && last.Bottom < first.Bottom && last.Bottom <= 0f)
+        {
+            float at = Mathf.Clamp01(first.Bottom / (first.Bottom - last.Bottom));
+            Vector3 point = Vector3.Lerp(from, to, at);
+            point.z = 0f;
+            if (Allows(point)) results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Ground, point)));
+        }
+        if ((query & SpellEventKind.Obstacle) != 0)
+        {
+            int segments = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(from, to) * 5f));
+            for (int index = 1; index <= segments; index++)
+            {
+                float at = (float)index / segments;
+                Vector3 point = Vector3.Lerp(from, to, at);
+                WorldTile tile = Tile(point);
+                if (tile != null && Allows(point) && (point.z - first.Half.z > 1.35f ||
+                    !tile.Type.block && tile.top_type?.wall != true)) continue;
+                results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Obstacle, point)));
+                break;
+            }
+        }
+        if ((query & SpellEventKind.Blocked) != 0 &&
+            ConstructedAbilityService.FindFlightBarrier(from, to, Mathf.Max(first.Half.x, first.Half.y),
+                AttackKingdom ?? Source.kingdom, Source.id, part.ContactForce, float.PositiveInfinity,
+                out float interceptAt, out Vector3 intercepted, out Action confirm))
+            results.Add(new SpellContact(interceptAt, new SpellEvent(SpellEventKind.Blocked, intercepted), confirm));
+        if ((query & SpellEventKind.Actor) == 0) return;
+        Vector2 centre = (from + to) * .5f;
+        float reach = Vector2.Distance(from, to) * .5f + Mathf.Max(first.Reach, last.Reach) + 2f;
+        var enemies = new CombatTargeting.CastEnemies(Source.id, AttackKingdom);
+        foreach (Actor target in CombatTargeting.CandidateChunks(centre, reach))
+        {
+            if (!enemies.Matches(target) || !Allows(target.current_position)) continue;
+            Vector2 position = target.current_position;
+            float height = SpatialActorPose.Height(target);
+            Vector3 body = new(position.x, position.y, target.position_height + height * .5f);
+            float thickness = Mathf.Min(.42f, height * .5f);
+            if (!first.SweepPoint(body, body - (to - from), thickness, out float at))
+            {
+                if (!last.SweepPoint(body, body, thickness, out _)) continue;
+                at = 1f;
+            }
+            Vector3 hit = Vector3.Lerp(from, to, at);
+            results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Actor, hit, target.id)));
+        }
+    }
+
+    void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
+    {
+        part.DrawFeedback(result, brush);
+        EffectEventKind kind = result.Kind switch
+        {
+            SpellEventKind.Released or SpellEventKind.Split => EffectEventKind.Active,
+            SpellEventKind.Intercepted or SpellEventKind.Blocked => EffectEventKind.Clash,
+            SpellEventKind.Reflected => EffectEventKind.Reflected,
+            SpellEventKind.Expired => EffectEventKind.Recovering,
+            SpellEventKind.Interrupted => EffectEventKind.Interrupted,
+            SpellEventKind.Extinguished or SpellEventKind.TileChanged or SpellEventKind.StatusApplied or
+                SpellEventKind.Ignited or SpellEventKind.ResourceRestored or SpellEventKind.Grown or SpellEventKind.Repaired or
+                SpellEventKind.StatusCleared or SpellEventKind.ResourceDrained or SpellEventKind.Braked or SpellEventKind.TileBatch =>
+                EffectEventKind.WorldResult,
+            SpellEventKind.Ground or SpellEventKind.Actor or SpellEventKind.ObjectContact or SpellEventKind.TileContact or
+                SpellEventKind.Damage or SpellEventKind.Healed or
+                SpellEventKind.Arrived or SpellEventKind.WaterReached or SpellEventKind.Pulled or
+                SpellEventKind.AreaEntered or SpellEventKind.AreaExited => EffectEventKind.Contact,
+            _ => EffectEventKind.Marker,
+        };
+        Report($"V4 {result.Kind} · {part.Step.Index}", result.Point, part.Frame.Age,
+            result.DirectionOr(part.Frame.Forward),
+            result.Target, result.Kind == SpellEventKind.Damage ? Mathf.RoundToInt(result.Amount) : 0,
+            shield: result.Kind == SpellEventKind.Blocked ? result.Amount : 0f,
+            kind: kind, strength: result.Amount, height: result.Point.z);
+    }
+
+    /// <summary>只查询候选，交给共用的弹丸入口判定是否还有更近的屏障。</summary>
+    internal static bool FindBarrier(Projectile projectile, long sourceId, Vector3 from, Vector3 to,
+        out BarrierHit hit) => FindBarrier(sourceId == 0 ? null : World.world.units.get(sourceId), sourceId,
+        projectile.kingdom, from, to, Mathf.Max(0f, projectile.asset.size), out hit, projectile);
+
+    internal static bool FindBarrier(Actor attacker, long sourceId, Kingdom kingdom, Vector3 from, Vector3 to,
+        float radius, out BarrierHit hit, Projectile projectile = null)
+    {
+        hit = default;
+        if (active.Count == 0) return false;
+        float closest = 1f;
+        foreach (WorldSpellCast cast in active)
+        {
+            if (cast.order.WorldScope?.IsValid() == false) continue;
+            bool enemy = cast.Source.id != sourceId && (attacker != null
+                ? new CombatTargeting.CastEnemies(cast.Source.id, cast.AttackKingdom).Matches(attacker)
+                : cast.Source.kingdom?.isEnemy(kingdom) == true);
+            if ((!enemy && projectile == null) || !cast.runner.FindBarrier(from, to, radius,
+                out SpellInstance part, out float fraction, Sweep) || fraction >= closest) continue;
+            Vector3 point = Vector3.Lerp(from, to, fraction);
+            if (!cast.Allows(point)) continue;
+            closest = fraction;
+            hit = new BarrierHit(cast.runner, part, point, fraction, to - from);
+
+            bool Sweep(SpellInstance candidate, Vector3 start, Vector3 end, float size, out float at)
+            {
+                if (candidate.Step.Shape is IWorldSpellProjectileBarrier custom)
+                    return custom.Crosses(projectile, candidate, start, end, out at);
+                at = 0f;
+                return enemy && candidate.Volume.SweepPoint(start, end, size, out at);
+            }
+        }
+        return hit.Part != null;
+    }
+
+    internal readonly struct BarrierHit(SpellRunner runner, SpellInstance part, Vector3 point, float fraction, Vector3 travel)
+    {
+        internal SpellInstance Part { get; } = part;
+        internal Vector3 Point { get; } = point;
+        internal float Fraction { get; } = fraction;
+        internal void Confirm(float force) => runner.Intercept(Part, Point, force, travel);
+        internal void ConfirmProjectile(Projectile projectile, float force)
+        {
+            if (Part.Step.Shape is IWorldSpellProjectileBarrier custom) custom.OnProjectileHit(projectile, Part, travel);
+            Confirm(force);
+        }
+    }
+}

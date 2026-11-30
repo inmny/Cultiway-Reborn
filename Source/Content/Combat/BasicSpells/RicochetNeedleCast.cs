@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
@@ -45,11 +46,11 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
     internal const float Cost = 5f, Range = 7f;
 
     /// <summary>针身的实际全长和半宽，碰撞和绘制共用。</summary>
-    private const float Length = .90f;
+    internal const float Length = .90f;
     internal const float Radius = .14f;
 
     /// <summary>起手、离手和回正时点，以及飞行速度与离手时的探出距离。</summary>
-    private const float ReleaseAt = .12f, RecoverAt = .29f, Speed = 12f, LaunchLead = .18f;
+    internal const float ReleaseAt = .12f, RecoverAt = .29f, Speed = 12f, LaunchLead = .18f;
 
     /// <summary>本次针身的实际尺寸。</summary>
     private readonly float length = Length * size, radius = Radius * size;
@@ -64,7 +65,7 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
     private float ReachAt => ReleaseAt + TravelLimit / Speed;
 
     /// <summary>标准减伤和护盾结算前的一次金伤。</summary>
-    private const float BaseDamage = 12f;
+    internal const float BaseDamage = 12f;
 
     /// <summary>本帧候选、上帧实际身体、共用墙面查询的三角面。</summary>
     private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -99,7 +100,7 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
     private RicochetNeedleGrandDrawing grand;
 
     /// <summary>飞行可能先被人体、原版墙、岸边、任务范围或地图边缘截断。</summary>
-    private enum End { Open, Enemy, Wall, Solid, Shore, Scope, MapEdge, Spent }
+    internal enum End { Open, Enemy, Wall, Solid, Shore, Scope, MapEdge, Spent }
 
     /// <summary>记录终点的具体原因，同时分开自然结束和正在飞行。</summary>
     private End ending;
@@ -108,7 +109,7 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
     /// <param name="fraction">本段内的相对时间。</param><param name="point">实际表面位置。</param>
     /// <param name="reason">截断路径的原因。</param><param name="normal">墙面的朝外法线。</param>
     /// <param name="target">实际接触的人物编号。</param>
-    private readonly struct Meeting(float fraction, Vector3 point, End reason, Vector2 normal = default, long target = 0)
+    internal readonly struct Meeting(float fraction, Vector3 point, End reason, Vector2 normal = default, long target = 0)
     {
         /// <summary>本段碰到目标的相对时间。</summary>
         internal readonly float Fraction = fraction;
@@ -198,15 +199,18 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
 
     /// <summary>使用原版完整人物做短收、快送和回正。</summary>
     /// <param name="actor">当前绘制的人物。</param><param name="renderer">原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && PaintPose(actor, renderer, aimDirection, time);
+
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 aimDirection, float time)
     {
-        if (actor != Source || !SourceAlive || time >= RecoverAt || renderer.sprite == null) return false;
+        if (time >= RecoverAt || renderer.sprite == null) return false;
         float pull = Mathf.InverseLerp(0f, .07f, time) * (1f - Mathf.InverseLerp(.07f, ReleaseAt, time));
         float push = Mathf.InverseLerp(.08f, ReleaseAt, time) *
             (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt, RecoverAt, time)));
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .54f;
-        bool right = Mathf.Abs(aimDirection.x) > .01f ? aimDirection.x > 0f : Source.flip;
+        bool right = Mathf.Abs(aimDirection.x) > .01f ? aimDirection.x > 0f : actor.flip;
         FormNativeSpriteDeformation.SetAction(renderer, (Vector3)aimDirection * (.15f * push - .08f * pull),
             shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
         return true;
@@ -309,7 +313,11 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
 
     /// <summary>只裁水面和任务范围。实体墙及地图外边缘统一交给共用三维环境。</summary>
     /// <param name="first">针的前态。</param><param name="last">针的后态。</param><param name="bounds">针身扫过的范围。</param>
-    private Meeting FindLimits(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds)
+    private Meeting FindLimits(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds) =>
+        FindLimits(first, last, bounds, Map, tile => order.WorldScope?.Allows(AbilityId, tile) != false, radius);
+
+    internal static Meeting FindLimits(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds, MapBox map,
+        Func<WorldTile, bool> allows, float radius)
     {
         var nearest = new Meeting(float.PositiveInfinity, default, End.Open);
         int left = Mathf.Max(0, Mathf.FloorToInt(bounds.min.x));
@@ -319,8 +327,8 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            WorldTile tile = Map.GetTileSimple(column, row);
-            bool outside = order.WorldScope?.Allows(AbilityId, tile) == false;
+            WorldTile tile = map.GetTileSimple(column, row);
+            bool outside = !allows(tile);
             if (!outside && !tile.Type.liquid) continue;
             Vector3 middle = new(column + .5f, row + .5f, first.A.z);
             var cell = new AbilityCapsule(0, middle, middle, 0f, null, halfExtents: new Vector3(.5f, .5f, radius));
@@ -335,7 +343,11 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
     /// <summary>沿共用三维墙面求首次相交；持续离开刚碰到的面时不会再次计数。</summary>
     /// <param name="first">针的前态。</param><param name="last">针的后态。</param><param name="bounds">实际扫掠范围。</param>
     /// <param name="nearest">已求得的水或任务边界，同一时点优先。</param>
-    private Meeting FindWall(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds, Meeting nearest)
+    private Meeting FindWall(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds, Meeting nearest) =>
+        FindWall(first, last, bounds, nearest, Map, direction, faces);
+
+    internal static Meeting FindWall(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds, Meeting nearest,
+        MapBox map, Vector2 direction, List<int> faces)
     {
         foreach (var obstacle in ConstructedAbilityService.CaptureBodyEnvironment(bounds, ConstructedAbilityService.BodyTerrain))
         {
@@ -346,7 +358,7 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
             else if (obstacle.Reason == "WallContact")
             {
                 int tileIndex = (int)(-1L - obstacle.Owner);
-                WorldTile tile = Map.GetTileSimple(tileIndex % MapBox.width, tileIndex / MapBox.width);
+                WorldTile tile = map.GetTileSimple(tileIndex % MapBox.width, tileIndex / MapBox.width);
                 reason = tile.Type.wall ? End.Wall : End.Solid;
             }
             else continue;
@@ -382,12 +394,12 @@ internal sealed class RicochetNeedleCast(ActiveAbilityTarget order, float size =
 
     /// <summary>投影时使用离原版地表的真实高度，碰撞继续用世界高度。</summary>
     /// <param name="point">需要绘制的实际世界位置。</param>
-    private static float HeightAboveGround(Vector3 point) =>
+    internal static float HeightAboveGround(Vector3 point) =>
         point.z - (ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f);
 
     /// <summary>原版俯视投影把离地高度加到屏幕纵向。</summary>
     /// <param name="point">实际世界位置。</param>
-    private static Vector2 Project(Vector3 point) => (Vector2)point + Vector2.up * HeightAboveGround(point);
+    internal static Vector2 Project(Vector3 point) => (Vector2)point + Vector2.up * HeightAboveGround(point);
 
     /// <summary>停止飞行，当且仅当碰到敌人时交出一次普通金伤。</summary>
     /// <param name="reason">实际结束原因。</param><param name="at">计算出的结束时点。</param>

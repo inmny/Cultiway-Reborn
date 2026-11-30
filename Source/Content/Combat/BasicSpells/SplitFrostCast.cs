@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -41,19 +42,20 @@ internal sealed partial class SplitFrostCast(ActiveAbilityTarget order, float sc
     internal const float Cost = 5f, Range = 8f;
 
     /// <summary>离手时间、离手处和裂开处的冰叶中心距离。</summary>
-    private const float ReleaseAt = .18f, LaunchLead = .84f, SplitDistance = 3.94f;
+    internal const float ReleaseAt = .18f, LaunchLead = .84f, SplitDistance = 3.94f;
 
     /// <summary>主叶及双片的飞行速度，以及原术的离轴角度。</summary>
-    private const float LeafSpeed = 9f, ShardSpeed = 10.5f, Spread = 13f;
+    internal const float LeafSpeed = 9f, ShardSpeed = 10.5f, Spread = 13f;
 
     /// <summary>主叶的半长、半宽和首次触敌送入正常结算的基础冰伤。</summary>
-    private const float LeafHalf = .84f, LeafRadius = .45f, LeafDamage = 22f, ShardDamage = 15f;
+    internal const float LeafHalf = .84f, LeafRadius = .45f, LeafDamage = 22f, ShardDamage = 15f;
 
     /// <summary>本次冰叶的长宽比例。增厚时仍让主叶从人物前方出手。</summary>
     private readonly float size = Mathf.Sqrt(scale);
 
     /// <summary>巨相只在实际冰片所在处长出冰脊和余影，最大形体以画布可用边长为限。</summary>
     private readonly SpellAppearance crest = new(Mathf.Min(appearance.Target, 8f), appearance.Seconds);
+    private SplitFrostDrawing drawing;
 
     /// <summary>本次主叶裂成两片的时点，同时供碰撞和画法读取。</summary>
     private float SplitAt => ReleaseAt + (ActualSplitDistance - LaunchLead * size) / LeafSpeed;
@@ -103,7 +105,7 @@ internal sealed partial class SplitFrostCast(ActiveAbilityTarget order, float sc
         FollowSource();
         CaptureBodies();
         RememberBodies();
-        CreateDrawing();
+        drawing = Own(new SplitFrostDrawing(Root, crest, unchecked((int)Id)));
         Note("分霜凝叶", LaunchPoint, 0f, forward, EffectEventKind.Preparing);
         Draw(0f);
     }
@@ -151,7 +153,7 @@ internal sealed partial class SplitFrostCast(ActiveAbilityTarget order, float sc
         }
 
         time = elapsed;
-        if (lastStop.Path != null && elapsed >= lastStop.At + RecoveryLife &&
+        if (lastStop.Path != null && elapsed >= lastStop.At + drawing.RecoveryLife &&
             !leaf.Flying && left?.Flying != true && right?.Flying != true && pending == 0)
         {
             Note("分霜散尽", lastStop.Point, elapsed, lastStop.Path.Direction, EffectEventKind.Completed);
@@ -274,13 +276,14 @@ internal sealed partial class SplitFrostCast(ActiveAbilityTarget order, float sc
     /// <param name="speed">每世界秒推进的地块数。</param>
     /// <param name="half">沿路径方向的半长。</param>
     /// <param name="radius">该片的半宽。</param>
-    private sealed class Flight(int side, Vector3 start, Vector2 direction, float startAt, float reachAt, float speed,
+    internal sealed class Flight(int side, Vector3 start, Vector2 direction, float startAt, float reachAt, float speed,
         float half, float radius)
     {
         /// <summary>所属侧、出发位置和实际来向。</summary>
         internal readonly int Side = side;
         internal readonly Vector3 Start = start;
-        internal readonly Vector2 Direction = direction;
+        internal Vector2 Direction = direction;
+        internal Func<float, Vector3> Route;
 
         /// <summary>轨迹起止时点和用于绘制及扫掠的半长、半宽。</summary>
         internal readonly float StartAt = startAt, ReachAt = reachAt, Half = half, Radius = radius;
@@ -294,7 +297,7 @@ internal sealed partial class SplitFrostCast(ActiveAbilityTarget order, float sc
 
         /// <summary>取实际飞行中心。</summary>
         /// <param name="at">要取样的施放时点。</param>
-        internal Vector3 At(float at) => Start + (Vector3)(Direction * ((at - StartAt) * speed));
+        internal Vector3 At(float at) => Route?.Invoke(at) ?? Start + (Vector3)(Direction * ((at - StartAt) * speed));
 
         /// <summary>以带圆边的厚实体覆盖叶尖和两侧。</summary>
         /// <param name="at">要取样的施放时点。</param>
@@ -311,7 +314,7 @@ internal sealed partial class SplitFrostCast(ActiveAbilityTarget order, float sc
     /// <param name="point">实际接触或结束位置。</param>
     /// <param name="target">碰到的人物编号，墙或空处为零。</param>
     /// <param name="kind">是触敌、碰墙还是飞尽。</param>
-    private readonly struct Meeting(Flight path, float at, Vector3 point, long target, EffectEventKind kind)
+    internal readonly struct Meeting(Flight path, float at, Vector3 point, long target, EffectEventKind kind)
     {
         /// <summary>发生接触的那一片及其实际时点。</summary>
         internal readonly Flight Path = path;
@@ -322,4 +325,7 @@ internal sealed partial class SplitFrostCast(ActiveAbilityTarget order, float sc
         internal readonly long Target = target;
         internal readonly EffectEventKind Kind = kind;
     }
+
+    private void Draw(float at) =>
+        drawing.Draw(origin, LaunchPoint, forward, size, at, SplitAt, leaf, left, right, left != null);
 }

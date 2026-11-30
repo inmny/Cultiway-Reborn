@@ -1,11 +1,14 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.ThunderMightCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>身侧聚电，生效时折亮，最后只剩几段短电。</summary>
-internal sealed partial class ThunderMightCast
+internal sealed class ThunderMightDrawing : IDisposable
 {
     /// <summary>画布边长、每地块像素数及其中心。</summary>
     private const int Size = 80, Density = 12;
@@ -18,7 +21,7 @@ internal sealed partial class ThunderMightCast
     private const float WarmTime = .032f, FoldTime = .057f;
 
     /// <summary>巨相收势比身边的短电长，逐段熄灭仍早于战意结束。</summary>
-    private const float CrownReleaseTime = 1.12f;
+    internal const float CrownReleaseTime = 1.12f;
     private const int CrownSize = 384, CrownDensity = 12;
     private static readonly Vector2 CrownCenter = Vector2.one * (CrownSize / 2f);
 
@@ -26,38 +29,46 @@ internal sealed partial class ThunderMightCast
     private const string CrownShade = "#703FA7", CrownFace = "#BB86F4";
 
     /// <summary>远侧电弧和脚边闪光在人后，近侧两道只沿身侧走。</summary>
-    private PixelWorldCanvas back, front;
-    private PixelWorldCanvas crownRoots, crownBranches;
+    private readonly PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas crownRoots, crownBranches;
+    private readonly SpellAppearance appearance;
 
     /// <summary>原版站姿的像素高度以及加成生效时的脚位和朝向。</summary>
     private float bodyPixels;
-    private Vector2 releaseFoot;
-    private bool releaseFlip;
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
+        crownRoots?.Dispose();
+        crownBranches?.Dispose();
+    }
 
     /// <summary>按原版人物尺度建立两层画布，随本次施放回收。</summary>
-    private void CreateDrawing()
+    internal ThunderMightDrawing(Transform root, SpellAppearance appearance)
     {
-        bodyPixels = Mathf.Clamp(SpatialActorPose.Height(Recipient) * Density, 12f, 30f);
-        back = Own(new PixelWorldCanvas(Root, "雷励 · 远侧与脚边", RenderSortingLayerNames.Objects_4, -62,
-            Size, Size, Density));
-        front = Own(new PixelWorldCanvas(Root, "雷励 · 近侧", RenderSortingLayerNames.EffectsTop_5, 1,
-            Size, Size, Density));
+        this.appearance = appearance;
+        back = new PixelWorldCanvas(root, "雷励 · 远侧与脚边", RenderSortingLayerNames.Objects_4, -62,
+            Size, Size, Density);
+        front = new PixelWorldCanvas(root, "雷励 · 近侧", RenderSortingLayerNames.EffectsTop_5, 1,
+            Size, Size, Density);
         if (appearance.Target > 1f)
         {
-            crownRoots = Own(new PixelWorldCanvas(Root, "雷励 · 雷根", RenderSortingLayerNames.Objects_4, -64,
-                CrownSize, CrownSize, CrownDensity));
-            crownBranches = Own(new PixelWorldCanvas(Root, "雷励 · 折雷冠", RenderSortingLayerNames.EffectsTop_5, 0,
-                CrownSize, CrownSize, CrownDensity));
+            crownRoots = new PixelWorldCanvas(root, "雷励 · 雷根", RenderSortingLayerNames.Objects_4, -64,
+                CrownSize, CrownSize, CrownDensity);
+            crownBranches = new PixelWorldCanvas(root, "雷励 · 折雷冠", RenderSortingLayerNames.EffectsTop_5, 0,
+                CrownSize, CrownSize, CrownDensity);
         }
     }
 
     /// <summary>电弧跟随人物站位。脚边闪光固定在加成生效的位置。</summary>
     /// <param name="after">实际结算后经过的世界秒数。</param>
-    private void Draw(float after)
+    internal void Draw(Vector3 foot, Vector2 displayOffset, bool flip, float bodyHeight, Vector2 releaseFoot,
+        bool releaseFlip, float time, float resultAge, bool applied)
     {
-        Vector3 foot = SpatialActorPose.Foot(Recipient);
-        Vector2 anchor = (Vector2)foot + Vector2.up * foot.z + Recipient.move_jump_offset + Recipient.shake_offset;
-        bool flip = Recipient.flip;
+        bodyPixels = Mathf.Clamp(bodyHeight * Density, 12f, 30f);
+        Vector2 anchor = (Vector2)foot + Vector2.up * foot.z + displayOffset;
+        float after = Mathf.Max(0f, resultAge);
         back.Place(anchor, flip);
         front.Place(anchor, flip);
         back.Clear();
@@ -70,24 +81,23 @@ internal sealed partial class ThunderMightCast
             DrawFootFlash(ground, releaseFlip == flip ? 1f : -1f, after);
         }
 
-        DrawArcs(after);
+        DrawArcs(time, resultAge, after, applied);
         back.Publish();
         front.Publish();
-        if (crownRoots != null) DrawCrown(after);
+        if (crownRoots != null) DrawCrown(applied ? releaseFoot : (Vector2)foot, time, resultAge, after, applied);
     }
 
     /// <summary>脚下先铺宽折根，各根错时拔起双叉，生效后从梢端分段收断。</summary>
     /// <param name="after">实际结算后经过的世界秒数。</param>
-    private void DrawCrown(float after)
+    private void DrawCrown(Vector2 ground, float time, float resultAge, float after, bool applied)
     {
-        Vector2 ground = applied ? releaseFoot : Recipient.current_position;
         crownRoots.Place(ground, false);
         crownBranches.Place(ground, false);
         crownRoots.Clear();
         crownBranches.Clear();
         float size = Mathf.Min(6f, appearance.At(time, appearance.Seconds));
         float build = Mathf.Clamp01(time / GatherTime);
-        float blank = resolvedAt >= 0f && !applied ? 1f - after / EmptyTime : 1f;
+        float blank = resultAge >= 0f && !applied ? 1f - after / EmptyTime : 1f;
         for (int index = 0; index < 6; index++)
         {
             float rayAt = (index % 3) * .10f;
@@ -151,13 +161,13 @@ internal sealed partial class ThunderMightCast
 
     /// <summary>远侧先向内收，近侧跟上，生效时三个折角分别向肩外和脚边弹开。</summary>
     /// <param name="after">实际结算后经过的世界秒数。</param>
-    private void DrawArcs(float after)
+    private void DrawArcs(float time, float resultAge, float after, bool applied)
     {
         float charge = Mathf.Clamp01(time / GatherTime);
         float snap = applied ? 1f - Mathf.InverseLerp(WarmTime, FoldTime, after) : 0f;
         float spread = Mathf.Lerp(1.29f, .89f, charge) + .24f * snap;
         float thickness = Mathf.Lerp(.57f, .89f, charge) + .36f * snap;
-        float fade = resolvedAt >= 0f && !applied ? 1f - after / EmptyTime : 1f;
+        float fade = resultAge >= 0f && !applied ? 1f - after / EmptyTime : 1f;
         bool warm = applied && after < WarmTime;
 
         Vector2 Point(float x, float y) => Center + new Vector2(x * spread, y) * bodyPixels;
@@ -165,17 +175,17 @@ internal sealed partial class ThunderMightCast
         if (charge > 0f)
             DrawArc(back, Point(.09f, -.69f), Point(-.55f, -.79f - .06f * snap), Point(-.42f, -.57f),
                 Point(-.78f - .05f * snap, -.48f), Point(-.48f, -.24f),
-                .115f * thickness, fade * .88f, after, .116f, false);
+                .115f * thickness, fade * .88f, after, .116f, false, applied);
 
         if (charge > .18f)
             DrawArc(front, Point(.39f, -.91f), Point(.79f + .07f * snap, -.73f - .10f * snap),
                 Point(.62f, -.59f), Point(.87f, -.47f + .04f * snap), Point(.40f, -.31f),
-                .15f * thickness, fade, after, .154f, warm);
+                .15f * thickness, fade, after, .154f, warm, applied);
 
         if (charge > .52f)
             DrawArc(front, Point(.35f, -.29f), Point(.64f, -.30f + .035f * snap), Point(.56f, -.18f),
                 Point(.81f + .04f * snap, -.15f), Point(.58f, -.06f),
-                .10f * thickness, fade * .94f, after, .094f, false);
+                .10f * thickness, fade * .94f, after, .094f, false, applied);
     }
 
     /// <summary>同一道电弧有两块短折面，细颈相接。退场时拦腰断开，两段错时熄灭。</summary>
@@ -191,7 +201,7 @@ internal sealed partial class ThunderMightCast
     /// <param name="end">最后一截熄灭的时点。</param>
     /// <param name="warm">第一块折面此刻是否闪出暖白。</param>
     private void DrawArc(PixelWorldCanvas layer, Vector2 root, Vector2 first, Vector2 neck, Vector2 second,
-        Vector2 tip, float width, float alpha, float after, float end, bool warm)
+        Vector2 tip, float width, float alpha, float after, float end, bool warm, bool applied)
     {
         if (applied && after >= FoldTime)
         {

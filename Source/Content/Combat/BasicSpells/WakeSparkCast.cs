@@ -47,13 +47,14 @@ internal sealed partial class WakeSparkCast(ActiveAbilityTarget order, float pay
     internal const float Cost = 4f, Range = 4.5f;
 
     /// <summary>聚电、离手、触脚回落和空落的世界秒数。</summary>
-    private const float GatherTime = .12f, TravelTime = .17f, RecoilTime = .25f, EmptyTime = .13f;
+    internal const float GatherTime = .12f, TravelTime = .17f, RecoilTime = .25f, EmptyTime = .13f;
 
     /// <summary>巨相留出架起电桥和逐段折落的时间。</summary>
-    private const float BridgeTravelTime = .51f, BridgeRecoilTime = .62f;
+    internal const float BridgeTravelTime = .51f, BridgeRecoilTime = .62f;
 
     /// <summary>外观放大时沿用原来的目标和灵力检查，只改变电体和节奏。</summary>
     private bool Grand => appearance.Target > 1f;
+    private float Growth => Grand ? Mathf.Min(8f, appearance.At(time, appearance.Seconds)) : 1f;
 
     /// <summary>当前释放形态的行进时长。</summary>
     private float FlightDuration => Grand ? BridgeTravelTime : TravelTime;
@@ -80,6 +81,7 @@ internal sealed partial class WakeSparkCast(ActiveAbilityTarget order, float pay
 
     /// <summary>实际增加的原版体力，余势仅在确认增加时向上攀升。</summary>
     private int recoveredStamina;
+    private WakeSparkDrawing drawing;
 
     /// <summary>支付之前检查目标仍在可达范围内，且原版昏眩还有效。</summary>
     /// <param name="caster">准备施放的原版人物。</param>
@@ -94,7 +96,7 @@ internal sealed partial class WakeSparkCast(ActiveAbilityTarget order, float pay
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">候选受术者。</param>
     /// <param name="target">本次点选的阵营和世界范围。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         receiver?.data != null && receiver != caster && !receiver.isRekt() && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
@@ -103,7 +105,7 @@ internal sealed partial class WakeSparkCast(ActiveAbilityTarget order, float pay
 
     /// <summary>原版可能稍后才从表里取走状态，这里只认尚未结束且有剩余时间的昏眩。</summary>
     /// <param name="receiver">有效的受术者。</param>
-    private static Status FindStun(Actor receiver)
+    internal static Status FindStun(Actor receiver)
     {
         StatusAsset stun = WorldboxGame.StatusEffects.Stunned;
         return stun != null && receiver.getStatusesDict().TryGetValue(stun.id, out Status status) &&
@@ -120,7 +122,7 @@ internal sealed partial class WakeSparkCast(ActiveAbilityTarget order, float pay
         footScale = 1f;
         if (CanReach(Source, recipient, order)) TrackFoot();
         AimHand();
-        CreateDrawing();
+        drawing = Own(new WakeSparkDrawing(Root, unchecked((int)Id), appearance));
         Note("醒雷聚电", hand, EffectEventKind.Preparing);
         Draw();
     }
@@ -195,6 +197,12 @@ internal sealed partial class WakeSparkCast(ActiveAbilityTarget order, float pay
     private Vector3 BoltPoint(float progress)
     {
         float height = Grand ? (1.35f + Growth * .94f) : 1.2f;
+        return BoltPoint(hand, foot, incoming, footScale, height, progress);
+    }
+
+    internal static Vector3 BoltPoint(Vector3 hand, Vector3 foot, Vector2 incoming, float footScale,
+        float height, float progress)
+    {
         Vector3 crest = foot + Vector3.forward * (height * footScale) - (Vector3)incoming * .16f;
         if (progress < .63f)
         {
@@ -205,6 +213,9 @@ internal sealed partial class WakeSparkCast(ActiveAbilityTarget order, float pay
         float fall = (progress - .63f) / .37f;
         return Vector3.Lerp(crest, foot, fall * (.4f + .6f * fall));
     }
+
+    private void Draw() => drawing.Draw(hand, stop, CurrentPoint, incoming, footScale, time, releasedAt, resolvedAt,
+        TravelProgress, woke, recoveredStamina, Source.flip, BoltPoint);
 
     /// <summary>到脚才结束指定原版状态，回读后才报告醒转。</summary>
     /// <param name="point">实际脚点或电头空落的位置。</param>

@@ -2,35 +2,35 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.UncurseTouchCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class UncurseTouchCast
+internal sealed partial class UncurseTouchDrawing
 {
     /// <summary>两扇折屏依次掀开后回落所用的时长。</summary>
-    private const float GrandPeelTime = .76f;
+    internal const float GrandPeelTime = .76f;
     /// <summary>远景用的像素密度及覆盖宽度。</summary>
     private const int GrandDensity = 9, GrandExtent = 300;
     /// <summary>折屏的地图路线与离地部分分别绘制。</summary>
     private PixelWorldCanvas grandGround, grandVolume;
-    /// <summary>本阵位起势时实际施术者脚点。</summary>
-    private Vector2 grandSource;
 
     /// <summary>保留贴地底纹和离地折屏的独立图层。</summary>
     private void CreateGrandDrawing()
     {
-        grandSource = SpatialActorPose.Foot(Source);
-        grandGround = Own(new PixelWorldCanvas(Root, "散咒 · 折屏底纹", RenderSortingLayerNames.Objects_4,
-            -90, GrandExtent, GrandExtent, GrandDensity));
-        grandVolume = Own(new PixelWorldCanvas(Root, "散咒 · 合胸折屏", RenderSortingLayerNames.EffectsTop_5,
-            0, GrandExtent, GrandExtent, GrandDensity));
+        grandGround = new PixelWorldCanvas(parent, "散咒 · 折屏底纹", RenderSortingLayerNames.Objects_4,
+            -90, GrandExtent, GrandExtent, GrandDensity);
+        grandVolume = new PixelWorldCanvas(parent, "散咒 · 合胸折屏", RenderSortingLayerNames.EffectsTop_5,
+            0, GrandExtent, GrandExtent, GrandDensity);
     }
 
     /// <summary>暖边从施术者脚下送向胸口。折屏成功合拢才逐翼掀起，失效时卷回低处。</summary>
-    private void DrawGrandFold()
+    private void DrawGrandFold(Vector3 chest, Vector2 source, float facing, float closing, float age, bool cleared,
+        float shownScale)
     {
+        if (grandVolume == null) CreateGrandDrawing();
         Vector2 foot = new(chest.x, chest.y);
-        Vector2 path = GrandPixelOffset(foot - grandSource);
+        Vector2 path = GrandPixelOffset(foot - source);
         Vector2 forward = path.normalized;
         if (forward == Vector2.zero) forward = Vector2.left * facing;
         Vector2 side = new(-forward.y, forward.x);
@@ -38,10 +38,9 @@ internal sealed partial class UncurseTouchCast
         Vector2 start = middle - path * GrandDensity;
         Vector2 lift = Vector2.down; // 画布的纵坐标向下，负值才在地图画面上抬高。
         Vector2 touch = middle + lift * (chest.z * GrandDensity);
-        float grown = Min(12f, appearance.At(Min(time, ContactTime), appearance.Seconds)) * GrandDensity;
-        float age = time - resolvedAt;
-        float recoil = resolvedAt >= 0f && !cleared ? Clamp01(age / EmptyTime) : 0f;
-        float travel = resolvedAt >= 0f && cleared ? 1f : closing;
+        float grown = shownScale * GrandDensity;
+        float recoil = age >= 0f && !cleared ? Clamp01(age / EmptyTime) : 0f;
+        float travel = age >= 0f && cleared ? 1f : closing;
         Vector2 hinge = Vector2.Lerp(start, middle, travel);
         grandGround.Place(foot, false);
         grandVolume.Place(foot, false);

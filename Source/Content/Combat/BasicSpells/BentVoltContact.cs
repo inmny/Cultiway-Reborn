@@ -65,22 +65,8 @@ internal sealed partial class BentVoltCast
         var block = Block(head, next);
         float frameStart = Mathf.InverseLerp(time, elapsed, Windup + from / Speed);
         float frameEnd = Mathf.InverseLerp(time, elapsed, Windup + to / Speed);
-        float earliest = 1f;
-        long victim = 0;
-        Vector3 contact = default;
-
-        foreach (var body in bodies)
-        {
-            AbilityCapsule current = body.Boundary;
-            if (!previousBodies.TryGetValue(body.Id, out var previous)) previous = current;
-            if (!AbilityPairSweep.FindWithin(first, last, previous.At(current, frameStart), previous.At(current, frameEnd),
-                    0f, earliest, block.Fraction, out float fraction, out Vector3 point, out _) ||
-                fraction == earliest && victim != 0 && body.Id >= victim) continue;
-            earliest = fraction;
-            victim = body.Id;
-            contact = point;
-        }
-
+        long victim = FirstBody(first, last, bodies, previousBodies, frameStart, frameEnd, block.Fraction,
+            out float earliest, out Vector3 contact);
         if (victim != 0)
         {
             Stop(contact, Mathf.Lerp(from, to, earliest), direction, Ending.Enemy);
@@ -92,6 +78,27 @@ internal sealed partial class BentVoltCast
         Stop(block.Point, Mathf.Lerp(from, to, block.Fraction), direction, Ending.Blocked);
         Note("弯雷挡面", stop, stoppedAt, direction, EffectEventKind.Clash, block.Tile?.tile_id ?? 0);
         return true;
+    }
+
+    internal static long FirstBody(in AbilityCapsule first, in AbilityCapsule last,
+        List<CombatTargeting.TargetBody> bodies, Dictionary<long, AbilityCapsule> previousBodies,
+        float frameStart, float frameEnd, float limit, out float earliest, out Vector3 contact)
+    {
+        earliest = 1f;
+        contact = default;
+        long victim = 0;
+        foreach (var body in bodies)
+        {
+            AbilityCapsule current = body.Boundary;
+            if (!previousBodies.TryGetValue(body.Id, out var previous)) previous = current;
+            if (!AbilityPairSweep.FindWithin(first, last, previous.At(current, frameStart), previous.At(current, frameEnd),
+                    0f, earliest, limit, out float fraction, out Vector3 point, out _) ||
+                fraction == earliest && victim != 0 && body.Id >= victim) continue;
+            earliest = fraction;
+            victim = body.Id;
+            contact = point;
+        }
+        return victim;
     }
 
     /// <summary>在首个触点只排一次雷伤，扣血和护盾读正式结算的回报。</summary>

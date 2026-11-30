@@ -118,7 +118,7 @@ internal sealed class MendTimberDrawing : IDisposable
     /// <summary>依次送入前后木楔，在实得修补后压进墙里，空收时就地撤回。</summary>
     /// <param name="time">以主片的实际结算对齐的演出时间。</param>
     /// <param name="emptyAge">空收后经过的时间，正常阶段为负值。</param>
-    internal void Draw(float time, float emptyAge)
+    internal void Draw(float time, float emptyAge, Vector3? route = null)
     {
         if (!MapBox.isRenderGameplay() || !World.world.quality_changer.shouldRenderBuildings())
         {
@@ -128,9 +128,10 @@ internal sealed class MendTimberDrawing : IDisposable
             return;
         }
 
-        rear.Place(housePosition + new Vector3(0f, 0f, .022f));
-        front.Place(housePosition - new Vector3(0f, 0f, .022f));
-        ground.Place(Foot);
+        Vector2 offset = route is { } point ? (Vector2)point + Vector2.up * point.z - Contact : Vector2.zero;
+        rear.Place(housePosition + (Vector3)offset + new Vector3(0f, 0f, .022f));
+        front.Place(housePosition + (Vector3)offset - new Vector3(0f, 0f, .022f));
+        ground.Place(route is { } groundPoint ? (Vector2)groundPoint : Foot);
 
         float travel = emptyAge >= 0f ? ContactTime - .035f - emptyAge * .48f : time;
         float opacity = emptyAge >= 0f ? 1f - SmoothStep(0f, 1f, emptyAge / EmptyTime) : 1f;

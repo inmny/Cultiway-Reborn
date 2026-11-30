@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -35,17 +36,17 @@ internal sealed partial class MetalNeedlesCast(ActiveAbilityTarget order, SpellA
     internal const float Range = 7.5f;
 
     /// <summary>两侧金针相对瞄准方向的夹角，以及每世界秒飞过的地块数。</summary>
-    private const float Spread = 20f, Speed = 22f;
+    internal const float Spread = 20f, Speed = 22f;
 
     /// <summary>金针长、半宽和离手时针尖到施术者的距离，单位为地块。</summary>
-    private const float Length = 1.08f, HalfWidth = .115f, LaunchLead = 1.12f;
+    internal const float Length = 1.08f, HalfWidth = .115f, LaunchLead = 1.12f;
 
     /// <summary>齐发、飞尽、人物回正和余光退净的时点或时长，单位为世界秒。</summary>
-    private const float ReleaseAt = .25f, ReachAt = ReleaseAt + (Range - LaunchLead) / Speed,
+    internal const float ReleaseAt = .25f, ReachAt = ReleaseAt + (Range - LaunchLead) / Speed,
         RecoverAt = .59f, FadeTime = .16f;
 
     /// <summary>一个敌人首次受击的基础金伤害，交给标准减伤和护盾结算。</summary>
-    private const float BaseDamage = 22f;
+    internal const float BaseDamage = 22f;
 
     /// <summary>三条轨迹各自停下，记录本帧结束的轨迹以便按实际先后处理。</summary>
     private readonly Needle[] needles = { new(-1), new(0), new(1) };
@@ -53,7 +54,7 @@ internal sealed partial class MetalNeedlesCast(ActiveAbilityTarget order, SpellA
 
     /// <summary>同一敌人只提交一次伤害，身体仍可挡住随后飞来的金针。</summary>
     private readonly HashSet<long> struck = new();
-    private static readonly HashSet<long> NoExcludedBodies = new();
+    internal static readonly HashSet<long> NoExcludedBodies = new();
 
     /// <summary>选敌和碰撞读取前后两帧的真实身体边界。</summary>
     private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -70,6 +71,7 @@ internal sealed partial class MetalNeedlesCast(ActiveAbilityTarget order, SpellA
     private Needle lastEnded;
     private int remaining, pendingDamage;
     private bool released, stopped;
+    private MetalNeedlesDrawing drawing;
 
     /// <summary>已经离手的金针可在施术者离场后飞完。</summary>
     protected override bool SurvivesSource => released;
@@ -88,10 +90,10 @@ internal sealed partial class MetalNeedlesCast(ActiveAbilityTarget order, SpellA
             ElementComposition.Static.Iron, damageOrigin: order.RuntimeData.DamageOrigin);
         CaptureBodies();
         RememberBodies();
-        CreateDrawing();
-        Vector3 gathering = ChargeTip(needles[1], 0f);
+        drawing = Own(new MetalNeedlesDrawing(Root, appearance, Allows));
+        Vector3 gathering = MetalNeedlesDrawing.ChargeTip(origin, forward, needles[1], 0f);
         Report("金针聚锋", gathering, 0f, forward, kind: EffectEventKind.Preparing, height: gathering.z);
-        Draw(0f);
+        drawing.Draw(origin, forward, 0f, false, needles, true);
     }
 
     /// <summary>先更新聚势与离手，再扫过本帧飞行路段，最后等余光和受击回执结束。</summary>
@@ -128,7 +130,7 @@ internal sealed partial class MetalNeedlesCast(ActiveAbilityTarget order, SpellA
             Complete();
             return;
         }
-        Draw(elapsed);
+        drawing.Draw(origin, forward, elapsed, released, needles, true);
     }
 
     /// <summary>在离手前从人物实际脚下更新三条地面射向和出手高度。</summary>
@@ -177,9 +179,9 @@ internal sealed partial class MetalNeedlesCast(ActiveAbilityTarget order, SpellA
     /// <summary>以针身长度和宽度构造窄边界，前端与可见针尖齐平。</summary>
     /// <param name="needle">决定这一支针的真实轴向。</param>
     /// <param name="tip">本时点的针尖。</param>
-    private static AbilityCapsule Boundary(Needle needle, Vector3 tip)
+    internal static AbilityCapsule Boundary(Vector2 direction, Vector3 tip)
     {
-        Vector3 axis = needle.Direction;
+        Vector3 axis = direction;
         return new AbilityCapsule(0, tip - axis * (Length - HalfWidth), tip - axis * HalfWidth, HalfWidth, null);
     }
 
@@ -195,8 +197,8 @@ internal sealed partial class MetalNeedlesCast(ActiveAbilityTarget order, SpellA
         {
             if (needle.EndAt >= 0f) continue;
             Vector3 lastTip = TipAt(needle, end);
-            var first = Boundary(needle, TipAt(needle, start));
-            var last = Boundary(needle, lastTip);
+            var first = Boundary(needle.Direction, TipAt(needle, start));
+            var last = Boundary(needle.Direction, lastTip);
             float earliest = float.PositiveInfinity;
             foreach (var body in bodies)
             {
@@ -271,28 +273,33 @@ internal sealed partial class MetalNeedlesCast(ActiveAbilityTarget order, SpellA
     }
 
     /// <summary>巨相余势独立收合，原版人物仍在原时点回正。</summary>
-    private float SettleTime => appearance.NeedsScaleDrawing ? GrandHold + GrandFade : FadeTime;
+    private float SettleTime => appearance.NeedsScaleDrawing ? MetalNeedlesDrawing.GrandHold + MetalNeedlesDrawing.GrandFade : FadeTime;
 
     /// <summary>回收时停止记录迟到的受击回执，只有同世界内的中断写入事件。</summary>
     protected override void OnCancel()
     {
         stopped = true;
         if (Finished || Map != World.world) return;
-        Vector3 point = lastEnded?.EndPoint ?? (released ? TipAt(needles[1], time) : ChargeTip(needles[1], time));
+        Vector3 point = lastEnded?.EndPoint ?? (released ? TipAt(needles[1], time) :
+            MetalNeedlesDrawing.ChargeTip(origin, forward, needles[1], time));
         Report("金针中止", point, time, forward, kind: EffectEventKind.Interrupted, height: point.z);
     }
 
     /// <summary>一支针的方向、停止时点和真实接触或掠空位置。</summary>
     /// <param name="lane">从一侧到另一侧的相对位置，中针为零。</param>
-    private sealed class Needle(int lane)
+    internal sealed class Needle(int lane)
     {
         /// <summary>这一支针在扇面中的位置和实际飞行方向。</summary>
-        public readonly int Lane = lane;
+        public int Lane = lane;
         public Vector2 Direction;
+        internal Func<float, Vector3> Route;
 
         /// <summary>飞行停止的时点、表面位置及首次碰到的敌人编号。</summary>
         public float EndAt = -1f;
         public Vector3 EndPoint;
         public long Target;
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && MetalNeedlesDrawing.PaintPose(actor, renderer, forward, time);
 }

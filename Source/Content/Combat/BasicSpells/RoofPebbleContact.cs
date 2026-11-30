@@ -13,7 +13,7 @@ internal sealed partial class RoofPebbleCast
     /// <param name="normal">从挡面指向石头的方向。</param>
     /// <param name="target">实体编号，墙格等无实体表面记为零。</param>
     /// <param name="roof">是否为下降时触到所选原屋屋面。</param>
-    private readonly struct Touch(float fraction, Vector3 point, Vector3 normal, long target, bool roof)
+    internal readonly struct Touch(float fraction, Vector3 point, Vector3 normal, long target, bool roof)
     {
         /// <summary>接触时的进度、位置、朝外方向和实际对象。</summary>
         internal readonly float Fraction = fraction;
@@ -27,7 +27,7 @@ internal sealed partial class RoofPebbleCast
     /// <param name="firstX">原版贴图第一列的左边缘。</param>
     /// <param name="pixel">一个原版像素在世界中的尺寸。</param>
     /// <param name="ridge">连续屋面上选出的落砾列。</param>
-    private sealed class Profile(float[] top, float firstX, float pixel, int ridge)
+    internal sealed class Profile(float[] top, float firstX, float pixel, int ridge)
     {
         /// <summary>实色顶沿、左边缘、原版像素大小和预定落砾列。</summary>
         internal readonly float[] Top = top;
@@ -41,7 +41,7 @@ internal sealed partial class RoofPebbleCast
     /// <param name="scale">含原版水平翻面的缩放。</param>
     /// <param name="rotation">原版绘制角度。</param>
     /// <param name="foot">地基中线在地图上的纵向位置。</param>
-    private sealed class RoofPose(Profile shape, Vector3 position, Vector3 scale, Quaternion rotation, float foot)
+    internal sealed class RoofPose(Profile shape, Vector3 position, Vector3 scale, Quaternion rotation, float foot)
     {
         /// <summary>当前贴图的顶沿与原版地基中线。</summary>
         internal readonly Profile Shape = shape;
@@ -62,12 +62,7 @@ internal sealed partial class RoofPebbleCast
     }
 
     /// <summary>同一原版图片只取一次像素。建筑位置、翻转和几何体每帧读取。</summary>
-    private readonly Dictionary<Sprite, Profile> profiles = new();
-    private readonly HashSet<Building> buildings = new();
-    private readonly List<int> faces = new();
-
-    /// <summary>相邻帧的原版人物范围，用于比较同时移动的石头和人物。</summary>
-    private readonly Dictionary<long, AbilityCapsule> previousBodies = new(), bodies = new();
+    private readonly RoofProbe probe = new();
 
     /// <summary>从原版图片逐列读取实色顶边，取中央连续实色区中一段较高的屋面。</summary>
     /// <param name="sprite">原版当前的主贴图。</param>
@@ -111,7 +106,49 @@ internal sealed partial class RoofPebbleCast
 
     /// <summary>用原版当前贴图和绘制姿态把轮廓放回原位。</summary>
     /// <param name="building">实际登记在地图上的建筑。</param>
-    private RoofPose RoofFor(Building building)
+    private RoofPose RoofFor(Building building) => probe.RoofFor(building);
+
+    internal sealed class RoofProbe
+    {
+        private readonly Dictionary<Sprite, Profile> profiles = new();
+        private readonly HashSet<Building> buildings = new();
+        private readonly List<int> faces = new();
+        private readonly Dictionary<long, AbilityCapsule> previousBodies = new(), bodies = new();
+
+        internal RoofPose RoofFor(Building building) => ReadPose(building, profiles);
+
+        internal void Capture(MapBox map, Actor source, Vector3 launch) => CaptureBodies(map, source, launch, bodies);
+
+        internal void Remember()
+        {
+            previousBodies.Clear();
+            foreach (var body in bodies) previousBodies.Add(body.Key, body.Value);
+        }
+
+        internal Touch First(MapBox map, Building house, Kingdom kingdom, long sourceId, Vector3 from, Vector3 to,
+            float radius, bool descending, float frameStart, float frameEnd)
+        {
+            var first = new AbilityCapsule(0, from, from, radius, null);
+            var last = new AbilityCapsule(0, to, to, radius, null);
+            Bounds area = AbilityContactIndex.Swept(first, last);
+            area.Expand(.00004f);
+            var hit = new Touch(float.PositiveInfinity, default, default, 0, false);
+            FindWalls(first, last, area, kingdom, sourceId, faces, ref hit);
+            FindBuildings(map, house, first, last, area, descending, buildings, profiles, ref hit);
+            foreach (var body in bodies)
+            {
+                AbilityCapsule previous = previousBodies.TryGetValue(body.Key, out var before) ? before : body.Value;
+                AbilityCapsule firstBody = previous.At(body.Value, frameStart), lastBody = previous.At(body.Value, frameEnd);
+                if (!AbilityPairSweep.Find(first, last, firstBody, lastBody,
+                    out float fraction, out Vector3 point, out Vector3 normal) || !Earlier(fraction, false, body.Key, hit))
+                    continue;
+                hit = new Touch(fraction, point, -normal, body.Key, false);
+            }
+            return hit;
+        }
+    }
+
+    private static RoofPose ReadPose(Building building, Dictionary<Sprite, Profile> profiles)
     {
         Sprite sprite = building.calculateMainSprite();
         if (sprite == null) return null;
@@ -124,14 +161,16 @@ internal sealed partial class RoofPebbleCast
     }
 
     /// <summary>采集附近在场人物的原版身体位置，人物只阻挡，阵营不影响空间接触。</summary>
-    private void CaptureBodies()
+    private void CaptureBodies() => probe.Capture(Map, Source, launch);
+
+    private static void CaptureBodies(MapBox map, Actor source, Vector3 launch, Dictionary<long, AbilityCapsule> bodies)
     {
         bodies.Clear();
-        WorldTile tile = TileAt(Map, launch);
+        WorldTile tile = TileAt(map, launch);
         if (tile == null) return;
         foreach (Actor actor in Finder.getUnitsFromChunk(tile, 2))
         {
-            if (actor == null || actor == Source || !actor.isAlive() || actor.isInsideSomething() ||
+            if (actor == null || actor == source || !actor.isAlive() || actor.isInsideSomething() ||
                 actor.isInMagnet() || (actor.current_position - (Vector2)launch).sqrMagnitude > 64f) continue;
             Vector3 foot = SpatialActorPose.Foot(actor);
             foot.z += GroundAt(foot);
@@ -140,11 +179,7 @@ internal sealed partial class RoofPebbleCast
     }
 
     /// <summary>保存本帧人物位置，下一帧用前后两态同时比较。</summary>
-    private void RememberBodies()
-    {
-        previousBodies.Clear();
-        foreach (var body in bodies) previousBodies.Add(body.Key, body.Value);
-    }
+    private void RememberBodies() => probe.Remember();
 
     /// <summary>按真实时间比较墙、建筑和人物的首触点。同一时刻有挡物时先截断弹道。</summary>
     /// <param name="start">小段的开始时点。</param>
@@ -153,25 +188,9 @@ internal sealed partial class RoofPebbleCast
     private void Sweep(float start, float end, float elapsed)
     {
         Vector3 from = centre, to = CentreAt(end);
-        var first = new AbilityCapsule(0, from, from, Radius, null);
-        var last = new AbilityCapsule(0, to, to, Radius, null);
-        Bounds area = AbilityContactIndex.Swept(first, last);
-        area.Expand(.00004f);
-        var hit = new Touch(float.PositiveInfinity, default, default, 0, false);
-
-        FindWalls(first, last, area, ref hit);
-        FindBuildings(first, last, area, Progress(start) >= .64f && to.z < from.z, ref hit);
-
         float frameStart = Mathf.InverseLerp(time, elapsed, start), frameEnd = Mathf.InverseLerp(time, elapsed, end);
-        foreach (var body in bodies)
-        {
-            AbilityCapsule previous = previousBodies.TryGetValue(body.Key, out var before) ? before : body.Value;
-            AbilityCapsule a = previous.At(body.Value, frameStart), b = previous.At(body.Value, frameEnd);
-            if (!AbilityPairSweep.Find(first, last, a, b, out float fraction, out Vector3 point, out Vector3 normal) ||
-                !Earlier(fraction, false, body.Key, hit)) continue;
-            hit = new Touch(fraction, point, -normal, body.Key, false);
-        }
-
+        Touch hit = probe.First(Map, house, kingdom, sourceId, from, to, Radius,
+            Progress(start) >= .64f && to.z < from.z, frameStart, frameEnd);
         if (hit.Fraction <= 1f)
         {
             centre = Vector3.Lerp(from, to, hit.Fraction);
@@ -185,7 +204,8 @@ internal sealed partial class RoofPebbleCast
     /// <param name="last">本小段末端的石心范围。</param>
     /// <param name="area">实际扫过的空间。</param>
     /// <param name="hit">截至此刻的最早接触。</param>
-    private void FindWalls(in AbilityCapsule first, in AbilityCapsule last, Bounds area, ref Touch hit)
+    private static void FindWalls(in AbilityCapsule first, in AbilityCapsule last, Bounds area, Kingdom kingdom,
+        long sourceId, List<int> faces, ref Touch hit)
     {
         foreach (var obstacle in ConstructedAbilityService.CaptureBodyEnvironment(area, ConstructedAbilityService.BodyTerrain))
         {
@@ -215,18 +235,19 @@ internal sealed partial class RoofPebbleCast
     /// <param name="area">本小段实际扫过区域。</param>
     /// <param name="descending">是否到了向下折落的尾段。</param>
     /// <param name="hit">截至此刻的最早接触。</param>
-    private void FindBuildings(in AbilityCapsule first, in AbilityCapsule last, Bounds area, bool descending, ref Touch hit)
+    private static void FindBuildings(MapBox map, Building house, in AbilityCapsule first, in AbilityCapsule last,
+        Bounds area, bool descending, HashSet<Building> buildings, Dictionary<Sprite, Profile> profiles, ref Touch hit)
     {
         buildings.Clear();
         buildings.Add(house);
         for (int row = Mathf.FloorToInt(area.min.y) - 1; row <= Mathf.FloorToInt(area.max.y) + 1; row++)
         for (int column = Mathf.FloorToInt(area.min.x) - 1; column <= Mathf.FloorToInt(area.max.x) + 1; column++)
-            if (Map.GetTile(column, row)?.building is { current_tile: not null } building && building.isAlive())
+            if (map.GetTile(column, row)?.building is { current_tile: not null } building && building.isAlive())
                 buildings.Add(building);
 
         foreach (Building building in buildings)
         {
-            if (RoofFor(building) is not { } roof || roof.Foot + .45f < area.min.y || roof.Foot - .45f > area.max.y)
+            if (ReadPose(building, profiles) is not { } roof || roof.Foot + .45f < area.min.y || roof.Foot - .45f > area.max.y)
                 continue;
             Profile profile = roof.Shape;
             for (int column = 0; column < profile.Top.Length; column++)

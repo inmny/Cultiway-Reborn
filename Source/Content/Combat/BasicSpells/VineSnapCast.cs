@@ -44,7 +44,7 @@ internal sealed class VineSnapCast(ActiveAbilityTarget order, float spread = 1f,
     internal const float WarningTime = .24f, LashTime = .14f, RecoilAfter = .10f, FinishAfter = .40f;
 
     /// <summary>交给正式受击队列的基础木伤害。</summary>
-    private const float BaseDamage = 22f;
+    internal const float BaseDamage = 22f;
 
     /// <summary>预警、藤身和实际结算共用的前伸距离与半宽。</summary>
     private float Reach => RootAt + (Range - RootAt) / Mathf.Max(1f, spread);

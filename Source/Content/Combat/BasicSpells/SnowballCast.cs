@@ -38,7 +38,8 @@ internal sealed partial class SnowballCast(ActiveAbilityTarget order, SpellPatte
     internal const float Cost = 3f, Range = 4.2f, Radius = .38f;
 
     /// <summary>出手、分段扫掠、碎雪收尾及减速的世界秒数。</summary>
-    private const float ReleaseAt = .14f, SweepStep = .015f, ScatterTime = .36f, SlowTime = .85f;
+    internal const float ReleaseAt = .14f, ScatterTime = .36f, SlowTime = .85f;
+    private const float SweepStep = .015f;
 
     /// <summary>固定的瞄准点、出手方向和真实轨迹两端。</summary>
     private Vector2 aim, direction;

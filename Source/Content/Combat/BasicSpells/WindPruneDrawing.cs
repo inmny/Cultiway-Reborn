@@ -52,7 +52,7 @@ internal sealed class WindPruneDrawing : IDisposable
     /// <param name="pruned">是否已回读到树木掉血。</param>
     /// <param name="blocked">是否碰到了实体挡面。</param>
     internal void Draw(Vector3 tip, Vector2 forward, float time, bool released, float travelled,
-        float age, Vector3 contact, Vector2 outward, bool pruned, bool blocked)
+        float age, Vector3 contact, Vector2 outward, bool pruned, bool blocked, float size = 1f)
     {
         Vector2 centre = (Vector2)tip + Vector2.up * (tip.z * .5f);
         ground.Place(centre, false);
@@ -66,8 +66,8 @@ internal sealed class WindPruneDrawing : IDisposable
         float fold = SmoothStep(0f, 1f, InverseLerp(0f, pruned ? .14f : .11f, age));
         float stretch = released ? InverseLerp(0f, 1.15f, travelled) : gather * .16f;
         float open = Sin(stretch * PI * .85f);
-        float length = Lerp(.35f, 1.56f, stretch) * Lerp(1f, .26f, fold);
-        float width = (.16f + .30f * open + .14f * SmoothStep(0f, 1f, stretch)) * Lerp(1f, .28f, fold);
+        float length = Lerp(.35f, 1.56f, stretch) * Lerp(1f, .26f, fold) * size;
+        float width = (.16f + .30f * open + .14f * SmoothStep(0f, 1f, stretch)) * Lerp(1f, .28f, fold) * size;
         float opacity = (released ? 1f : gather * .64f) * (1f - fold);
         Vector3 lead = pruned || blocked ? contact : tip;
         Vector2 along = ToRaster(forward);

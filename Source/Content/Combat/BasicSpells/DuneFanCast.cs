@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -29,16 +30,10 @@ internal sealed class DuneFanCast(ActiveAbilityTarget order) : PixelWorldCast
     internal const float Cost = 4f, Range = 4.2f, InnerRange = .28f, HalfAngle = 40f;
 
     /// <summary>起手、展开和收完余砂所需的世界秒数。</summary>
-    private const float Windup = .10f, Travel = .28f, Scatter = .27f;
+    internal const float Windup = .10f, Travel = .28f, Scatter = .27f;
 
     /// <summary>经由共用受击规则处理的基础土伤。</summary>
-    private const float BaseDamage = 12f;
-
-    /// <summary>用点积检查扇面两侧的界线。</summary>
-    private static readonly float FanCos = Mathf.Cos(HalfAngle * Mathf.Deg2Rad);
-
-    /// <summary>这一次出手附近挡住砂层的格子。</summary>
-    private readonly List<AbilityCapsule> barriers = new();
+    internal const float BaseDamage = 12f;
 
     /// <summary>起脚时固定的地面坐标和朝向。</summary>
     private Vector2 origin, forward;
@@ -60,9 +55,13 @@ internal sealed class DuneFanCast(ActiveAbilityTarget order) : PixelWorldCast
 
     /// <summary>施术者脚下必须是可站立的实地。</summary>
     /// <param name="source">准备起脚的人物。</param>
-    internal static bool CanStart(Actor source) => source != null && IsGrounded(source) &&
-        OpenGround(World.world?.GetTile(Mathf.FloorToInt(source.current_position.x),
-            Mathf.FloorToInt(source.current_position.y)));
+    internal static bool CanStart(Actor source) =>
+        source != null && IsGrounded(source) && OpenGroundAt(source.current_position);
+
+    /// <summary>检查起砂的位置是否落在可承接砂扇的地块上。</summary>
+    /// <param name="point">需要核对的地面坐标。</param>
+    internal static bool OpenGroundAt(Vector2 point) =>
+        OpenGround(World.world?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)));
 
     /// <summary>锁定当时的脚下位置和朝向，稳住短暂的推砂动作。</summary>
     /// <param name="input">施术来源、瞄准点及交战阵营。</param>
@@ -98,7 +97,8 @@ internal sealed class DuneFanCast(ActiveAbilityTarget order) : PixelWorldCast
         {
             if (time < Windup) return;
             releasedAt = time;
-            drawing = Own(new DuneFanDrawing(Root, origin, forward, unchecked((int)Id)));
+            drawing = Own(new DuneFanDrawing(Root, unchecked((int)Id)));
+            drawing.Fit(origin, forward, 1f);
             ReadBarriers();
             Report("砂展推开", origin + forward * InnerRange, time, forward, kind: EffectEventKind.Released);
         }
@@ -106,8 +106,7 @@ internal sealed class DuneFanCast(ActiveAbilityTarget order) : PixelWorldCast
         if (resolvedAt < 0f && time >= releasedAt + Travel)
         {
             resolvedAt = time;
-            ReadBarriers();
-            Resolve();
+            Resolve(ReadBarriers());
             stance.Dispose();
         }
 
@@ -119,28 +118,17 @@ internal sealed class DuneFanCast(ActiveAbilityTarget order) : PixelWorldCast
     }
 
     /// <summary>只在展开当拍查一次敌人，挡点沿各人脚下的方向分别求得。</summary>
-    private void Resolve()
+    /// <param name="footprint">本次展开时画面和触点共用的通路。</param>
+    private void Resolve(DuneFanFootprint footprint)
     {
-        Vector2 front = origin + forward * Mathf.Min(Range, BlockReach(forward, Range));
+        Vector2 front = origin + forward * Mathf.Min(Range, footprint.Reach(forward));
         Report("砂展铺地", front, resolvedAt, forward, kind: EffectEventKind.Active);
         GetHitEvent damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
             ElementComposition.Static.Earth, damageOrigin: order.RuntimeData.DamageOrigin);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(origin, Range, enemies))
+        foreach (var (target, point, axis, blocked) in footprint.Contacts(forward, enemies))
         {
-            if (!IsGrounded(actor)) continue;
-            Vector2 foot = actor.current_position;
-            Vector2 offset = foot - origin;
-            float distance = offset.magnitude;
-            if (distance < InnerRange || Vector2.Dot(offset, forward) < distance * FanCos) continue;
-
-            Vector2 axis = offset / distance;
-            float reach = BlockReach(axis, distance);
-            if (!float.IsPositiveInfinity(reach))
-            {
-                Report("砂展遇阻", origin + axis * reach, resolvedAt, axis, actor.id, kind: EffectEventKind.Clash);
-                continue;
-            }
-            Strike(damage, actor.id, foot, axis);
+            if (blocked) Report("砂展遇阻", point, resolvedAt, axis, target, kind: EffectEventKind.Clash);
+            else Strike(damage, target, point, axis);
         }
     }
 
@@ -164,46 +152,21 @@ internal sealed class DuneFanCast(ActiveAbilityTarget order) : PixelWorldCast
     }
 
     /// <summary>读取真实地块，用同一批挡格裁出画面中各向的止步点。</summary>
-    private void ReadBarriers()
+    private DuneFanFootprint ReadBarriers()
     {
-        barriers.Clear();
-        for (int row = Mathf.CeilToInt(origin.y - Range) - 1; row <= Mathf.FloorToInt(origin.y + Range); row++)
-        for (int column = Mathf.CeilToInt(origin.x - Range) - 1; column <= Mathf.FloorToInt(origin.x + Range); column++)
-        {
-            WorldTile tile = Map.GetTile(column, row);
-            if (OpenGround(tile) && order.WorldScope?.Allows(AbilityId, tile) != false) continue;
-            Vector3 centre = new(column + .5f, row + .5f, 0f);
-            barriers.Add(new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f));
-        }
-        drawing.ReadEdge(axis => BlockReach(axis, Range));
-    }
-
-    /// <summary>沿地面方向复用射线与墙格求交，未受阻时返回正无穷。</summary>
-    /// <param name="axis">从脚下出发的单位方向。</param>
-    /// <param name="distance">要查的最远距离。</param>
-    private float BlockReach(Vector2 axis, float distance)
-    {
-        var ray = new AbilityCapsule(0, origin, origin + axis * distance, 0f, null);
-        float first = float.PositiveInfinity;
-        foreach (AbilityCapsule barrier in barriers)
-        {
-            Vector2 offset = (Vector2)barrier.A - origin;
-            if (Mathf.Abs(offset.x) >= .5f && offset.x * axis.x < 0f ||
-                Mathf.Abs(offset.y) >= .5f && offset.y * axis.y < 0f) continue;
-            if (AbilityPairSweep.RayEntry(ray, barrier, out float reach, out _, out _))
-                first = Mathf.Min(first, reach);
-        }
-        return first;
+        var footprint = new DuneFanFootprint(Map, origin, 1f, tile => order.WorldScope?.Allows(AbilityId, tile) != false);
+        drawing.ReadEdge(footprint.Reach);
+        return footprint;
     }
 
     /// <summary>液面、挡格和地图外都不能承接砂扇。铁墙也可能叠在普通土格上。</summary>
     /// <param name="tile">这条砂路经过的地图格。</param>
-    private static bool OpenGround(WorldTile tile) =>
+    internal static bool OpenGround(WorldTile tile) =>
         tile?.Type is { ground: true, block: false, wall: false, liquid: false } && tile.top_type?.wall != true;
 
     /// <summary>按原版人物的脚下高度和离地动作判断接地。</summary>
     /// <param name="actor">要检查脚下的人物。</param>
-    private static bool IsGrounded(Actor actor) =>
+    internal static bool IsGrounded(Actor actor) =>
         actor.position_height <= .05f && !actor.isInAir() && !actor.isAffectedByLiquid();
 
     /// <summary>用原版整身贴图做小幅收身和向前按推。</summary>
@@ -228,5 +191,80 @@ internal sealed class DuneFanCast(ActiveAbilityTarget order) : PixelWorldCast
         closed = true;
         if (!Finished && Map == World.world)
             Report("砂展中断", origin, time, forward, kind: EffectEventKind.Interrupted);
+    }
+}
+
+/// <summary>砂扇的地面范围和挡格，供画面和真实触点使用。</summary>
+internal sealed class DuneFanFootprint
+{
+    /// <summary>用点积检查扇面两侧的界线。</summary>
+    private static readonly float FanCos = Mathf.Cos(DuneFanCast.HalfAngle * Mathf.Deg2Rad);
+
+    /// <summary>这份砂扇的起点、内外缘距离和附近挡格。</summary>
+    private readonly Vector2 origin;
+    private readonly float inner, outer;
+    private readonly List<AbilityCapsule> barriers = new();
+
+    /// <summary>采集当前地图上的不通行格，供扇面中的各条射线重复使用。</summary>
+    /// <param name="map">砂扇所处的地图。</param>
+    /// <param name="origin">这份砂扇的地面起点。</param>
+    /// <param name="scale">扇面沿地面的大小倍率。</param>
+    /// <param name="allows">允许砂扇经过的地块。</param>
+    internal DuneFanFootprint(MapBox map, Vector2 origin, float scale, Func<WorldTile, bool> allows)
+    {
+        this.origin = origin;
+        inner = DuneFanCast.InnerRange * scale;
+        outer = DuneFanCast.Range * scale;
+        for (int row = Mathf.CeilToInt(origin.y - outer) - 1; row <= Mathf.FloorToInt(origin.y + outer); row++)
+        for (int column = Mathf.CeilToInt(origin.x - outer) - 1; column <= Mathf.FloorToInt(origin.x + outer); column++)
+        {
+            WorldTile tile = map.GetTile(column, row);
+            if (DuneFanCast.OpenGround(tile) && allows(tile)) continue;
+            Vector3 centre = new(column + .5f, row + .5f, 0f);
+            barriers.Add(new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f));
+        }
+    }
+
+    /// <summary>沿给定方向检查整份扇面的挡格。</summary>
+    /// <param name="axis">从起点出发的地面单位方向。</param>
+    internal float Reach(Vector2 axis) => BlockReach(axis, outer);
+
+    /// <summary>找出扇内敌人的真实脚点或挡住它的第一个格边。</summary>
+    /// <param name="forward">扇面的中央方向。</param>
+    /// <param name="enemies">本次施放的选敌条件。</param>
+    internal IEnumerable<(long Target, Vector2 Point, Vector2 Axis, bool Blocked)> Contacts(
+        Vector2 forward, CombatTargeting.CastEnemies enemies)
+    {
+        foreach (Actor actor in CombatTargeting.EnemiesAround(origin, outer, enemies))
+        {
+            if (!DuneFanCast.IsGrounded(actor)) continue;
+            Vector2 foot = actor.current_position;
+            Vector2 offset = foot - origin;
+            float distance = offset.magnitude;
+            if (distance < inner || Vector2.Dot(offset, forward) < distance * FanCos) continue;
+
+            Vector2 axis = offset / distance;
+            float reach = BlockReach(axis, distance);
+            bool blocked = !float.IsPositiveInfinity(reach);
+            yield return (actor.id, blocked ? origin + axis * reach : foot, axis, blocked);
+        }
+    }
+
+    /// <summary>沿地面方向与挡格求交，未受阻时返回正无穷。</summary>
+    /// <param name="axis">从起点出发的地面单位方向。</param>
+    /// <param name="distance">要查的最远距离。</param>
+    private float BlockReach(Vector2 axis, float distance)
+    {
+        var ray = new AbilityCapsule(0, origin, origin + axis * distance, 0f, null);
+        float first = float.PositiveInfinity;
+        foreach (AbilityCapsule barrier in barriers)
+        {
+            Vector2 offset = (Vector2)barrier.A - origin;
+            if (Mathf.Abs(offset.x) >= .5f && offset.x * axis.x < 0f ||
+                Mathf.Abs(offset.y) >= .5f && offset.y * axis.y < 0f) continue;
+            if (AbilityPairSweep.RayEntry(ray, barrier, out float reach, out _, out _))
+                first = Mathf.Min(first, reach);
+        }
+        return first;
     }
 }

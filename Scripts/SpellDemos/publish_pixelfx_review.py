@@ -146,6 +146,9 @@ def render(root, sections, files, replacements):
         page = Path(section) / 'index.html'
         if (root / page).is_file():
             links.append(f'<a href="{address(page)}">{section}</a>')
+    v4 = Path('skill-v4/index.html')
+    if (root / v4).is_file():
+        links.append(f'<a href="{address(v4)}">四代法术与词条装饰</a>')
     navigation = ' '.join(links)
     return render_gallery('基础法术总览' if overview else 'PixelFX 实机录像', entries, navigation,
                           preferred='series-fireball-basic' if overview else 'native-cleanup',

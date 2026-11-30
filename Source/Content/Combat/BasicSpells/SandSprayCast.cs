@@ -44,16 +44,16 @@ internal sealed class SandSprayCast(ActiveAbilityTarget order, float spread = 1f
     internal const float Cost = 5f, Range = 4f;
 
     /// <summary>作用扇面从脚前开始，左右各张开三十六度。</summary>
-    private const float InnerRange = .45f, HalfAngle = 36f;
+    internal const float InnerRange = .45f, HalfAngle = 36f;
 
     /// <summary>交给抗性、减伤和护盾处理的基础土伤。</summary>
-    private const float BaseDamage = 14f;
+    internal const float BaseDamage = 14f;
 
     /// <summary>砂扇从出手到到达的世界秒数，主体和粗砂共用。</summary>
     internal const float Travel = .18f, CrestTravel = .36f;
 
     /// <summary>蓄势、命中后回正和收完余砂的世界秒数。</summary>
-    private const float Windup = .11f, RecoverAfter = .09f, FinishAfter = .31f;
+    internal const float Windup = .11f, RecoverAfter = .09f, FinishAfter = .31f;
 
     /// <summary>宽扇铺近，收窄则送远，伤害、墙格扫描和砂层共用落距。</summary>
     private readonly float reachScale = appearance.Target > 1f ? 4.6f :
@@ -201,16 +201,19 @@ internal sealed class SandSprayCast(ActiveAbilityTarget order, float spread = 1f
     }
 
     /// <summary>在出手和到达时读取实际墙格，地图外和任务禁止格也挡住该方向。</summary>
-    private void ReadWalls()
+    private void ReadWalls() => ReadWalls(Map, origin, Range * reachScale, order.WorldScope, walls);
+
+    internal static void ReadWalls(MapBox map, Vector2 origin, float reach, ConstructionWorldScope scope,
+        List<Vector2Int> walls)
     {
-        float scan = Range * reachScale + .5f;
+        float scan = reach + .5f;
         walls.Clear();
         for (int row = Mathf.CeilToInt(origin.y - scan) - 1; row <= Mathf.FloorToInt(origin.y + scan); row++)
         for (int column = Mathf.CeilToInt(origin.x - scan) - 1; column <= Mathf.FloorToInt(origin.x + scan); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile?.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
-                order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+                scope?.Allows(AbilityId, tile) != false) continue;
             walls.Add(new Vector2Int(column, row));
         }
     }
@@ -221,7 +224,9 @@ internal sealed class SandSprayCast(ActiveAbilityTarget order, float spread = 1f
 
     /// <summary>找从脚下到该点最早经过的墙格。碰到格角也算遮挡。</summary>
     /// <param name="point">要检查的实际位置。</param>
-    private float FirstObstruction(Vector2 point)
+    private float FirstObstruction(Vector2 point) => FirstObstruction(origin, point, walls);
+
+    internal static float FirstObstruction(Vector2 origin, Vector2 point, IReadOnlyList<Vector2Int> walls)
     {
         Vector2 delta = point - origin;
         float first = float.PositiveInfinity;
@@ -256,14 +261,21 @@ internal sealed class SandSprayCast(ActiveAbilityTarget order, float spread = 1f
     /// <param name="renderer">该人物的原版贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
+        return actor == Source && SourceAlive && stance?.IsHeld == true && PaintPose(actor, renderer, forward, time,
+            releasedAt < 0f ? -1f : time - releasedAt, travelTime, facingRight);
+    }
 
-        float load = releasedAt < 0f ? Mathf.Sin(Mathf.PI * .5f * Mathf.Clamp01(time / Windup)) : 0f;
-        float push = releasedAt < 0f ? 0f : 1f - Mathf.InverseLerp(.035f, travelTime + RecoverAfter, time - releasedAt);
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed, float sinceRelease,
+        float travel, bool? face = null)
+    {
+        if (renderer.sprite == null) return false;
+        float load = sinceRelease < 0f ? Mathf.Sin(Mathf.PI * .5f * Mathf.Clamp01(elapsed / Windup)) : 0f;
+        float push = sinceRelease < 0f ? 0f : 1f - Mathf.InverseLerp(.035f, travel + RecoverAfter, sinceRelease);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         Vector3 lean = (Vector3)(forward * (.17f * push - .10f * load)) - Vector3.forward * (.08f * load + .05f * push);
+        bool right = face ?? (Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
         FormNativeSpriteDeformation.SetAction(renderer, lean, renderer.sprite.bounds.size.y * scale * .65f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: facingRight);
+            renderer.transform.position, scale, null, Vector2.zero, flipX: right);
         return true;
     }
 

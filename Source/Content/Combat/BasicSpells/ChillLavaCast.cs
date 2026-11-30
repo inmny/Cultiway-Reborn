@@ -92,7 +92,10 @@ internal sealed class ChillLavaCast(ActiveAbilityTarget order, bool repeat = fal
     /// <param name="source">用当前位置量距离的施术者。</param>
     /// <param name="tile">当前地图里的点选格。</param>
     /// <param name="scope">这次地块作用的许可。</param>
-    private static bool CanCool(Actor source, WorldTile tile, ConstructionWorldScope scope)
+    private static bool CanCool(Actor source, WorldTile tile, ConstructionWorldScope scope) =>
+        CanCoolTile(tile, scope) && ((Vector2)tile.posV3 - source.current_position).sqrMagnitude <= Range * Range;
+
+    internal static bool CanCoolTile(WorldTile tile, ConstructionWorldScope scope)
     {
         if (!GeneralSettings.EnableSkillSystems || tile?.Type is not TileType type ||
             (type != TileLibrary.lava0 && type != TileLibrary.lava1 &&
@@ -103,8 +106,7 @@ internal sealed class ChillLavaCast(ActiveAbilityTarget order, bool repeat = fal
                                         WorldLawLibrary.world_law_gaias_covenant.isEnabled()))
             return false;
 
-        return ((Vector2)tile.posV3 - source.current_position).sqrMagnitude <= Range * Range &&
-               scope?.IsValid() != false && scope?.Allows(AbilityId, tile) != false;
+        return scope?.IsValid() != false && scope?.Allows(AbilityId, tile) != false;
     }
 
     /// <summary>记住点选时的地面，从人物前方聚水。</summary>

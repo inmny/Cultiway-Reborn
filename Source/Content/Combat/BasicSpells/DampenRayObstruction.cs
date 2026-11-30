@@ -1,4 +1,5 @@
 using Cultiway.Content.Skills;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
@@ -10,7 +11,12 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <summary>从格面、任务边界和敌方屏障中取最早的实际挡点。</summary>
         /// <param name="from">光签的前态。</param><param name="to">光签的后态。</param>
         /// <param name="point">真正挡住光的位置。</param><param name="phase">对应实录事件。</param>
-        private float FirstObstruction(in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string phase)
+        private float FirstObstruction(in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string phase) =>
+            FindObstruction(Map, order, Source, from, to, out point, out phase);
+
+        /// <summary>复用原光签的墙格及屏障定位。</summary>
+        internal static float FindObstruction(MapBox map, in ActiveAbilityTarget order, Actor caster,
+            in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string phase)
         {
             Bounds sweep = AbilityContactIndex.Swept(from, to);
             Vector3 min = sweep.min, max = sweep.max;
@@ -20,7 +26,7 @@ namespace Cultiway.Content.Combat.BasicSpells
             for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)
             for (int column = Mathf.CeilToInt(min.x) - 1; column <= Mathf.FloorToInt(max.x); column++)
             {
-                WorldTile tile = Map.GetTile(column, row);
+                WorldTile tile = map.GetTile(column, row);
                 if (Allows(tile, order) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true)
                     continue;
 
@@ -35,8 +41,8 @@ namespace Cultiway.Content.Combat.BasicSpells
                 phase = "折锋墙挡";
             }
 
-            if (ConstructedAbilityService.TryClipDampenRay(from, to, order.AttackKingdom ?? Source.kingdom,
-                    Source.id, out float wardAt, out Vector3 ward) && wardAt < first)
+            if (ConstructedAbilityService.TryClipDampenRay(from, to, order.AttackKingdom ?? caster.kingdom,
+                    caster.id, out float wardAt, out Vector3 ward) && wardAt < first)
             {
                 point = ward;
                 phase = "折锋屏障挡";

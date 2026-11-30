@@ -47,7 +47,7 @@ internal sealed class WashCircleCast(ActiveAbilityTarget order, SpellAppearance 
     internal const float Cost = 5f, Range = 4f, Radius = 1.2f;
 
     /// <summary>水头铺到外沿、通过脚点和当地水痕退尽各用的世界秒数。</summary>
-    private const float SpreadTime = .34f, FaceTime = .074f, DrainTime = .26f;
+    internal const float SpreadTime = .34f, FaceTime = .074f, DrainTime = .26f;
 
     /// <summary>巨相的水头走过放大的实地，留足卷浪和退水两段时间。</summary>
     private float Spread => Mathf.Lerp(SpreadTime, .89f, radiusScale - 1f);
@@ -88,7 +88,10 @@ internal sealed class WashCircleCast(ActiveAbilityTarget order, SpellAppearance 
     /// <param name="point">点选的原版地图坐标。</param>
     /// <param name="target">本次点选及任务许可。</param>
     private static bool CanPlaceAt(Actor source, Vector2 point, in ActiveAbilityTarget target) =>
-        source?.data != null && source.isAlive() && target.Object == null &&
+        target.Object == null && CanSpreadAt(source, point, target);
+
+    internal static bool CanSpreadAt(Actor source, Vector2 point, in ActiveAbilityTarget target) =>
+        source?.data != null && source.isAlive() &&
         (point - source.current_position).sqrMagnitude <= Range * Range &&
         target.WorldScope?.IsValid() != false && Passes(TileAt(World.world, point), target);
 
@@ -164,12 +167,11 @@ internal sealed class WashCircleCast(ActiveAbilityTarget order, SpellAppearance 
     /// <param name="previous">上一拍结束时的世界秒数。</param>
     private void Touch(Actor actor, float previous)
     {
-        if (!actor.isAlive() || touched.Contains(actor.id) || targets?.CanAffect(actor.id) == false || actor.asset.is_boat ||
-            actor.isInsideSomething() || actor.isInAir() || actor.isInMagnet() ||
+        if (touched.Contains(actor.id) || targets?.CanAffect(actor.id) == false ||
             !SkillTargetRelationResolver.IsFriendly(Source, actor, kingdom)) return;
 
         Vector3 foot = SpatialActorPose.Foot(actor);
-        if (Mathf.Max(0f, foot.z) + Mathf.Max(0f, actor.move_jump_offset.y) > .12f) return;
+        if (!FootReachesWater(actor, foot)) return;
         Vector2 offset = (Vector2)foot - centre;
         float angle = Mathf.Atan2(offset.y, offset.x) - flowAngle;
         if (offset.sqrMagnitude > EffectRadius * EffectRadius) return;
@@ -177,9 +179,8 @@ internal sealed class WashCircleCast(ActiveAbilityTarget order, SpellAppearance 
         if (arrives > time || arrives + Face <= previous || !CanFlow(foot)) return;
 
         touched.Add(actor.id);
-        if (!CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Poison, out _)) return;
-        int removed = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison);
-        if (removed == 0 || CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Poison, out _)) return;
+        int removed = ClearPoison(actor);
+        if (removed <= 0) return;
 
         targets?.Mark(actor.id);
         Vector2 flow = offset.sqrMagnitude > .000001f ? offset.normalized : direction;
@@ -217,20 +218,36 @@ internal sealed class WashCircleCast(ActiveAbilityTarget order, SpellAppearance 
     }
 
     /// <summary>读出圆面周围的墙、非地面和任务禁区，供脚点与画面共用。</summary>
-    private void RefreshGround()
+    internal static bool FootReachesWater(Actor actor, Vector3 foot) =>
+        actor.isAlive() && !actor.asset.is_boat && !actor.isInsideSomething() && !actor.isInAir() && !actor.isInMagnet() &&
+        Mathf.Max(0f, foot.z) + Mathf.Max(0f, actor.move_jump_offset.y) <= .12f;
+
+    internal static int ClearPoison(Actor actor)
+    {
+        if (!CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Poison, out _)) return 0;
+        int removed = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison);
+        return CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Poison, out _) ? 0 : removed;
+    }
+
+    private void RefreshGround() => ReadClosedGround(Map, centre, EffectRadius, order, closedCells);
+
+    internal static void ReadClosedGround(MapBox map, Vector2 centre, float radius, in ActiveAbilityTarget order,
+        List<Vector2Int> closedCells)
     {
         closedCells.Clear();
-        int left = Mathf.FloorToInt(centre.x - EffectRadius), right = Mathf.FloorToInt(centre.x + EffectRadius);
-        int bottom = Mathf.FloorToInt(centre.y - EffectRadius), top = Mathf.FloorToInt(centre.y + EffectRadius);
+        int left = Mathf.FloorToInt(centre.x - radius), right = Mathf.FloorToInt(centre.x + radius);
+        int bottom = Mathf.FloorToInt(centre.y - radius), top = Mathf.FloorToInt(centre.y + radius);
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
-            if (!Passes(Map.GetTile(column, row), order))
+            if (!Passes(map.GetTile(column, row), order))
                 closedCells.Add(new Vector2Int(column, row));
     }
 
     /// <summary>水从选点沿真实地面走，过不了沿途的墙格或正式敌方屏障。</summary>
     /// <param name="point">需要核对的实地像素或人物脚点。</param>
-    private bool CanFlow(Vector2 point)
+    private bool CanFlow(Vector2 point) => CanFlow(centre, point, closedCells, kingdom, Source.id);
+
+    internal static bool CanFlow(Vector2 centre, Vector2 point, List<Vector2Int> closedCells, Kingdom kingdom, long source)
     {
         Vector2 offset = point - centre;
         if (offset.sqrMagnitude > 0f)
@@ -243,7 +260,7 @@ internal sealed class WashCircleCast(ActiveAbilityTarget order, SpellAppearance 
                     return false;
             }
         }
-        return !ConstructedAbilityService.TryClipSweepRay(centre, point, kingdom, Source.id, out _);
+        return !ConstructedAbilityService.TryClipSweepRay(centre, point, kingdom, source, out _);
     }
 
     /// <summary>并入这条线段在地格一轴内所占的区间。</summary>

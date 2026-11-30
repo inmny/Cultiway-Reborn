@@ -46,7 +46,7 @@ internal sealed class StaminaSpringCast : PixelWorldCast
     internal const int MaxStaminaGain = 8;
 
     /// <summary>水芽聚成、泉水触脚以及收尾所用的世界秒数。</summary>
-    private const float GatherTime = .16f, ContactTime = .42f, DrainTime = .34f, EmptyTime = .18f;
+    internal const float GatherTime = .16f, ContactTime = .42f, DrainTime = .34f, EmptyTime = .18f;
 
     /// <summary>巨相水脊收下后，浅池还要沿三道水槽退去。</summary>
     private const float GrandDrainTime = .79f;
@@ -55,7 +55,8 @@ internal sealed class StaminaSpringCast : PixelWorldCast
     private float DrainDuration => gained <= 0 ? EmptyTime : grand != null ? GrandDrainTime : DrainTime;
 
     /// <summary>泉水送到脚位时可达到的离地高度。画面用相同的高度画出水尖。</summary>
-    private const float ReachHeight = .40f, RaisedReachHeight = .85f;
+    internal const float ReachHeight = .40f;
+    private const float RaisedReachHeight = .85f;
 
     /// <summary>当前水舌能实际触及的高度。</summary>
     private readonly float reachHeight;
@@ -127,7 +128,7 @@ internal sealed class StaminaSpringCast : PixelWorldCast
     /// <param name="caster">本次施术者。</param>
     /// <param name="receiver">本次受术者。</param>
     /// <param name="target">本次请求的阵营和世界边界。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         receiver != caster && receiver.data != null && receiver.isAlive() && !receiver.isRekt() &&
         !receiver.isInsideSomething() &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&

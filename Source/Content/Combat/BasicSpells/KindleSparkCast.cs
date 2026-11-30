@@ -34,7 +34,7 @@ internal sealed partial class KindleSparkCast(ActiveAbilityTarget order, bool ca
     internal const float Range = 6f;
 
     /// <summary>实际点着后，地面高光和余烬最多保留的世界秒数。</summary>
-    private const float IgnitionDuration = .36f;
+    internal const float IgnitionDuration = .36f;
     /// <summary>首格亮起多久后，才从火苗里跳出余星。</summary>
     private const float EmberDelay = .20f;
     /// <summary>供巨相画法读取本次施放的大小和成形时间。</summary>
@@ -73,7 +73,7 @@ internal sealed partial class KindleSparkCast(ActiveAbilityTarget order, bool ca
     /// <summary>只选可燃地表，避开原版点火时会直接引爆、放烟花或点着建筑的格子。</summary>
     /// <param name="tile">当前实际落点的地块。</param>
     /// <param name="scope">这次世界作用的任务许可。</param>
-    private static bool CanReceiveSpark(WorldTile tile, ConstructionWorldScope scope) =>
+    internal static bool CanReceiveSpark(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.Type is { burnable: true, liquid: false, explodable: false } surface &&
         !surface.IsType("fireworks") && tile.building?.isBurnable() != true &&
         !tile.isOnFire() && scope?.Allows(AbilityId, tile) != false;

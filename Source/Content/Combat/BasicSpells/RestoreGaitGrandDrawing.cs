@@ -2,6 +2,7 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.RestoreGaitDrawing;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 

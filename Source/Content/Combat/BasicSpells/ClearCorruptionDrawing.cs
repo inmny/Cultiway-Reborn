@@ -24,7 +24,8 @@ internal sealed class ClearCorruptionDrawing : IDisposable
     private readonly PixelWorldCanvas raisedFold;
 
     /// <summary>该格中心相对于实际触点的位置和光片的两个轴。</summary>
-    private readonly Vector2 offset, direction, side;
+    private Vector2 offset;
+    private readonly Vector2 direction, side;
 
     /// <summary>让触地后的像素全部裁在该格，保留原版地面和人物的遮挡。</summary>
     /// <param name="parent">本次施放的画布根。</param>
@@ -45,6 +46,13 @@ internal sealed class ClearCorruptionDrawing : IDisposable
         if (grand)
             raisedFold = new PixelWorldCanvas(parent, "洗蚀 · 升折", RenderSortingLayerNames.EffectsTop_5, 1,
                 FoldSize, FoldSize, FoldDensity);
+    }
+
+    /// <summary>用实际碰到的格心和触点摆放洗净画层。</summary>
+    internal void PlaceTarget(Vector2 centre, Vector2 touch)
+    {
+        offset = centre - touch;
+        surface.Place(centre, false);
     }
 
     /// <summary>以深折面托住一段浅光，越贴近地面就越薄、越宽。</summary>

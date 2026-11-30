@@ -6,10 +6,10 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>顺风巨相从真正接风的人脚下翻出长尾，分开绘制贴地扫痕和抬升的风带。</summary>
-internal sealed partial class TailwindCast
+internal sealed partial class TailwindDrawing
 {
     /// <summary>风脊完全散开和收尽所需的世界秒数。</summary>
-    private const float GrandWakeTime = 1.64f;
+    internal const float GrandWakeTime = 1.64f;
 
     /// <summary>两层共用的画布尺寸和每格像素数。</summary>
     private const int GrandSize = 480, GrandDensity = 8;
@@ -19,33 +19,26 @@ internal sealed partial class TailwindCast
 
     /// <summary>贴地扫痕和高处翻卷，以及确认疾行时固定的脚点与来向。</summary>
     private PixelWorldCanvas grandGround, grandWake;
-    private Vector2 grandOrigin, grandForward;
-    private bool grandFixed;
+    private Vector2 grandForward;
+
+    internal bool HasGrandWake => grandWake != null;
 
     /// <summary>准备前后两层；没有真正递出疾行时两层均不显示。</summary>
-    private void CreateGrandWake()
+    private void CreateGrandWake(Transform root)
     {
-        grandGround = Own(new PixelWorldCanvas(Root, "顺风 · 地上风槽", RenderSortingLayerNames.Objects_4, -70,
-            GrandSize, GrandSize, GrandDensity));
-        grandWake = Own(new PixelWorldCanvas(Root, "顺风 · 升卷风脊", RenderSortingLayerNames.EffectsTop_5, 2,
-            GrandSize, GrandSize, GrandDensity));
+        grandGround = new PixelWorldCanvas(root, "顺风 · 地上风槽", RenderSortingLayerNames.Objects_4, -70,
+            GrandSize, GrandSize, GrandDensity);
+        grandWake = new PixelWorldCanvas(root, "顺风 · 升卷风脊", RenderSortingLayerNames.EffectsTop_5, 2,
+            GrandSize, GrandSize, GrandDensity);
     }
 
     /// <summary>由脚点沿来向翻出两道风翼，各片风褶随后分离回落。</summary>
     /// <param name="after">疾行确认后经过的世界秒数。</param>
-    private void DrawGrandWake(float after)
+    internal void DrawGrandWake(Vector2 anchor, Vector2 forward, float after)
     {
-        if (!grandFixed)
-        {
-            grandFixed = true;
-            grandOrigin = recipient.current_position;
-            grandForward = recipient == Source ? Vector2.zero : (grandOrigin - (Vector2)Source.current_position).normalized;
-            if (grandForward == Vector2.zero)
-                grandForward = time - stepAt < StepMemory ? stepDirection : Vector2.right * windFacing;
-            grandGround.Place(grandOrigin, false);
-            grandWake.Place(grandOrigin, false);
-            Report("顺风风脊翻开", grandOrigin, time, grandForward, recipient.id, kind: EffectEventKind.Active);
-        }
+        grandForward = forward;
+        grandGround.Place(anchor, false);
+        grandWake.Place(anchor, false);
 
         grandGround.Clear();
         grandWake.Clear();

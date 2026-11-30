@@ -37,9 +37,9 @@ internal sealed partial class TwinLeafCast(ActiveAbilityTarget order, SpellAppea
     internal const float Cost = 4f, Range = 7.2f, BaseDamage = 12f;
 
     /// <summary>两次离手和回身时点，叶心离手位置、飞行速度及叶身大小。</summary>
-    private const float FirstRelease = .12f, SecondRelease = FirstRelease + .20f, RecoverAt = .45f;
-    private const float LaunchLead = .64f, Speed = 12f, HalfLength = .60f, Radius = .15f;
-    private const float FlightTime = (Range - LaunchLead - HalfLength) / Speed;
+    internal const float FirstRelease = .12f, SecondRelease = FirstRelease + .20f, RecoverAt = .45f;
+    internal const float LaunchLead = .64f, Speed = 12f, HalfLength = .60f, Radius = .15f;
+    internal const float FlightTime = (Range - LaunchLead - HalfLength) / Speed;
 
     /// <summary>两拍共用站位和朝向，各自保存唯一的停止结果。</summary>
     private readonly Leaf first = new("连叶首拍", FirstRelease);

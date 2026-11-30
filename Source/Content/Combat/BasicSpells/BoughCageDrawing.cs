@@ -13,7 +13,7 @@ internal sealed class BoughCageDrawing : IDisposable
     private const int Size = 64, Density = 20;
 
     /// <summary>锁区长短边各自的比例以及画布中点。</summary>
-    private readonly float widthScale;
+    private readonly Vector2 groundScale;
     private readonly Vector2 origin;
 
     /// <summary>湿树皮、树皮上面、裂隙，以及断口的新木颜色。</summary>
@@ -37,15 +37,25 @@ internal sealed class BoughCageDrawing : IDisposable
     /// <param name="anchor">锁定时的实际世界脚点。</param>
     /// <param name="widthScale">东西边拉长比例，南北边按反比收窄。</param>
     internal BoughCageDrawing(Transform parent, Vector2 anchor, float widthScale)
+        : this(parent, anchor, new Vector2(widthScale, 1f / widthScale))
     {
-        this.widthScale = widthScale;
-        int width = Max(Size, CeilToInt(Size * widthScale));
-        int height = Max(Size, CeilToInt(Size / widthScale));
+    }
+
+    internal BoughCageDrawing(Transform parent, Vector2 anchor, Vector2 groundScale)
+    {
+        this.groundScale = groundScale;
+        int width = Max(Size, CeilToInt(Size * groundScale.x));
+        int height = Max(Size, CeilToInt(Size * groundScale.y));
         origin = new Vector2(width * .5f, height * .5f);
         back = new PixelWorldCanvas(parent, "木笼 · 地面与后梁", RenderSortingLayerNames.Objects_4, -62,
             width, height, Density);
         front = new PixelWorldCanvas(parent, "木笼 · 前梁", RenderSortingLayerNames.EffectsTop_5, 1,
             width, height, Density);
+        Place(anchor);
+    }
+
+    internal void Place(Vector2 anchor)
+    {
         back.Place(anchor, false);
         front.Place(anchor, false);
     }
@@ -141,7 +151,7 @@ internal sealed class BoughCageDrawing : IDisposable
     /// <param name="point">相对锁点的平面位置。</param>
     /// <param name="lift">木棱的离地高度。</param>
     private Vector2 Point(Vector2 point, float lift = 0f) =>
-        origin + new Vector2(point.x * widthScale, -point.y / widthScale - lift) * Density;
+        origin + new Vector2(point.x * groundScale.x, -point.y * groundScale.y - lift) * Density;
 
     /// <summary>木料刚冒出时迅速变成实色。</summary>
     /// <param name="push">本根木料的推进比例。</param>

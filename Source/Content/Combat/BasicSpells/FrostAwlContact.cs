@@ -16,13 +16,19 @@ internal sealed partial class FrostAwlCast
     private void CaptureBodies()
     {
         (bodies, previousBodies) = (previousBodies, bodies);
-        bodies.Clear();
-        WorldTile tile = WallSparkContact.TileAt(Map, foot);
+        CaptureBodies(Map, foot, casterId, bodies);
+    }
+
+    internal static void CaptureBodies(MapBox map, Vector2 centre, long source, Dictionary<long, AbilityCapsule> output)
+    {
+        output.Clear();
+        WorldTile tile = WallSparkContact.TileAt(map, centre);
+        if (tile == null) return;
         foreach (Actor actor in Finder.getUnitsFromChunk(tile, 2))
         {
-            if (actor == null || actor.id == casterId || actor.isRekt() || !actor.isAlive() ||
+            if (actor == null || actor.id == source || actor.isRekt() || !actor.isAlive() ||
                 actor.isInsideSomething() || actor.isInMagnet()) continue;
-            bodies[actor.id] = ActorHitBoundary.Create(SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor),
+            output[actor.id] = ActorHitBoundary.Create(SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor),
                 Vector3.zero);
         }
     }
@@ -34,29 +40,17 @@ internal sealed partial class FrostAwlCast
     private void Sweep(float start, float end, float elapsed)
     {
         Vector3 from = TipAt(start), to = TipAt(end);
-        var first = new AbilityCapsule(0, from, from, 0f, null, prism: Crystal(from));
-        var last = new AbilityCapsule(0, to, to, 0f, null, prism: Crystal(to));
+        var first = new AbilityCapsule(0, from, from, 0f, null, prism: Crystal(from, forward, pitch, shape));
+        var last = new AbilityCapsule(0, to, to, 0f, null, prism: Crystal(to, forward, pitch, shape));
         Bounds area = AbilityContactIndex.Swept(first, last);
         float limit = end >= landAt ? 1f : float.PositiveInfinity;
         Vector3 point = to;
         WorldTile tile = WallSparkContact.TileAt(Map, to);
-        bool blocked = FirstWall(first, last, area, ref limit, ref point, ref tile, out bool physicalWall);
+        bool blocked = FirstWall(Map, order.WorldScope, first, last, area,
+            ref limit, ref point, ref tile, out bool physicalWall);
         float before = Mathf.InverseLerp(time, elapsed, start), after = Mathf.InverseLerp(time, elapsed, end);
-        float nearest = 1f;
-        long target = 0;
-        foreach (var body in bodies)
-        {
-            AbilityCapsule current = body.Value;
-            if (!previousBodies.TryGetValue(body.Key, out AbilityCapsule previous)) previous = current;
-            AbilityCapsule bodyFrom = previous.At(current, before), bodyTo = previous.At(current, after);
-            if (!area.Intersects(AbilityContactIndex.Swept(bodyFrom, bodyTo)) ||
-                !AbilityPairSweep.FindWithin(first, last, bodyFrom, bodyTo, 0f, nearest, limit,
-                    out float at, out Vector3 contact, out _) ||
-                at == nearest && target != 0 && body.Key >= target) continue;
-            nearest = at;
-            point = contact;
-            target = body.Key;
-        }
+        long target = FirstBody(first, last, area, bodies, previousBodies, before, after, limit,
+            out float nearest, ref point);
         if (target != 0)
         {
             Shatter(Vector3.Lerp(from, to, nearest), point, Mathf.Lerp(start, end, nearest),
@@ -80,6 +74,28 @@ internal sealed partial class FrostAwlCast
         }
     }
 
+    internal static long FirstBody(in AbilityCapsule first, in AbilityCapsule last, Bounds area,
+        Dictionary<long, AbilityCapsule> bodies, Dictionary<long, AbilityCapsule> previousBodies, float before,
+        float after, float limit, out float nearest, ref Vector3 point)
+    {
+        nearest = 1f;
+        long target = 0;
+        foreach (var body in bodies)
+        {
+            AbilityCapsule current = body.Value;
+            if (!previousBodies.TryGetValue(body.Key, out AbilityCapsule previous)) previous = current;
+            AbilityCapsule bodyFrom = previous.At(current, before), bodyTo = previous.At(current, after);
+            if (!area.Intersects(AbilityContactIndex.Swept(bodyFrom, bodyTo)) ||
+                !AbilityPairSweep.FindWithin(first, last, bodyFrom, bodyTo, 0f, nearest, limit,
+                    out float at, out Vector3 contact, out _) ||
+                at == nearest && target != 0 && body.Key >= target) continue;
+            nearest = at;
+            point = contact;
+            target = body.Key;
+        }
+        return target;
+    }
+
     /// <summary>在冰锥扫过的格子内按原版挡路高度找实际墙面，保留最早的触点。</summary>
     /// <param name="first">冰锥开始边界。</param>
     /// <param name="last">冰锥末端边界。</param>
@@ -88,7 +104,8 @@ internal sealed partial class FrostAwlCast
     /// <param name="point">实际挡面位置。</param>
     /// <param name="tile">实际挡格。</param>
     /// <param name="physical">最先挡路的格子是否为原版固体。</param>
-    private bool FirstWall(in AbilityCapsule first, in AbilityCapsule last, Bounds area,
+    internal static bool FirstWall(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+        in AbilityCapsule last, Bounds area,
         ref float limit, ref Vector3 point, ref WorldTile tile, out bool physical)
     {
         physical = false;
@@ -97,9 +114,9 @@ internal sealed partial class FrostAwlCast
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile cell = Map.GetTile(column, row);
+            WorldTile cell = map.GetTile(column, row);
             float height = Mathf.Max(BlockHeight(cell?.main_type), BlockHeight(cell?.top_type));
-            bool outside = cell == null || order.WorldScope?.Allows(AbilityId, cell) == false;
+            bool outside = cell == null || scope?.Allows(AbilityId, cell) == false;
             if (outside) height = high.z + .1f;
             if (height <= 0f) continue;
 

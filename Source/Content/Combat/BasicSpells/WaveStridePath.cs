@@ -18,7 +18,7 @@ internal sealed partial class WaveStrideCast
 
     /// <summary>确认施术者能取得站姿，并且没有正在接管脚点的外力。</summary>
     /// <param name="actor">实际施术者。</param>
-    private static bool CanStart(Actor actor) =>
+    internal static bool CanStart(Actor actor) =>
         WindStepCast.CanStartGroundStep(actor) && !ConstructedActorImpulse.Owns(actor) &&
         !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
 
@@ -26,20 +26,28 @@ internal sealed partial class WaveStrideCast
     /// <param name="actor">实际施术者，供检查体高和阵营。</param>
     /// <param name="from">这一段的干岸起点。</param>
     /// <param name="target">这一段的干岸终点和任务许可。</param>
-    private static bool CanTraverse(Actor actor, Vector2 from, in ActiveAbilityTarget target)
-    {
-        MapBox map = World.world;
-        if (map == null || target.Object != null || target.WorldScope?.IsValid() == false) return false;
+    private static bool CanTraverse(Actor actor, Vector2 from, in ActiveAbilityTarget target) =>
+        target.Object == null && CanTraverse(actor, World.world, from, target.Position, target.WorldScope, AbilityId);
 
-        Vector2 to = target.Position;
+    /// <summary>核对实际使用的阵位、距离、连续浅水和整段阻挡。</summary>
+    /// <param name="actor">实际施术者。</param>
+    /// <param name="map">施放所属的地图。</param>
+    /// <param name="from">干岸起点。</param>
+    /// <param name="to">干岸终点。</param>
+    /// <param name="scope">可选的任务许可。</param>
+    /// <param name="abilityId">核对地块许可用的法术编号。</param>
+    internal static bool CanTraverse(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope,
+        string abilityId)
+    {
+        if (map == null || scope?.IsValid() == false) return false;
         float distance = (to - from).magnitude;
         return distance >= MinRange - .0001f && distance <= Range + .0001f &&
-            CrossingIsOpen(actor, map, from, to, target.WorldScope);
+            CrossingIsOpen(actor, map, from, to, scope, abilityId);
     }
 
     /// <summary>滑行中的站姿条件允许本招的微小高度，外来的限制立即中断。</summary>
     /// <param name="actor">本次实际人物。</param>
-    private static bool CanGlide(Actor actor) =>
+    internal static bool CanGlide(Actor actor) =>
         !actor.under_forces && !actor.isInAir() && !actor.isInsideSomething() && !actor.is_unconscious &&
         !actor.isImmovable() && !actor.mustAvoidGround() && !actor.stats.hasTag(ActorControlTags.Staggered) &&
         !ConstructedActorImpulse.Owns(actor);
@@ -50,9 +58,23 @@ internal sealed partial class WaveStrideCast
     /// <param name="from">干岸起点。</param>
     /// <param name="to">点选的干岸终点。</param>
     /// <param name="scope">可选的任务许可。</param>
-    private static bool CrossingIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope) =>
+    /// <param name="abilityId">核对地块许可用的法术编号。</param>
+    internal static bool CrossingIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope,
+        string abilityId = AbilityId) =>
         Dry(TileAt(map, from)) && Dry(TileAt(map, to)) &&
-        PathIsOpen(actor, map, from, to, scope, out var water) && water.Leave > water.Enter;
+        PathIsOpen(actor, map, from, to, scope, out var water, abilityId) && water.Leave > water.Enter;
+
+    /// <summary>人物还在水中时，只允许沿畅通的原路退到最后一个干岸脚点。</summary>
+    /// <param name="actor">实际施术者。</param>
+    /// <param name="map">施放所属的地图。</param>
+    /// <param name="from">已经确认的脚点。</param>
+    /// <param name="bank">最后一次确认的干岸脚点。</param>
+    /// <param name="scope">可选的任务许可。</param>
+    /// <param name="abilityId">核对地块许可用的法术编号。</param>
+    internal static bool CanReturnToBank(Actor actor, MapBox map, Vector2 from, Vector2 bank,
+        ConstructionWorldScope scope, string abilityId = AbilityId) =>
+        !Dry(TileAt(map, from)) && Dry(TileAt(map, bank)) &&
+        PathIsOpen(actor, map, from, bank, scope, out _, abilityId);
 
     /// <summary>扫过实际地块，再检查模型和屏障。只碰到格角的水不计入浅水距离。</summary>
     /// <param name="actor">实际人物，供检查体高和阵营。</param>
@@ -61,8 +83,9 @@ internal sealed partial class WaveStrideCast
     /// <param name="to">要检查的终点。</param>
     /// <param name="scope">可选的任务许可。</param>
     /// <param name="water">浅水在线段上的进入与离开比例。</param>
-    private static bool PathIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope,
-        out (float Enter, float Leave) water)
+    /// <param name="abilityId">核对地块许可用的法术编号。</param>
+    internal static bool PathIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope,
+        out (float Enter, float Leave) water, string abilityId = AbilityId)
     {
         water = (1f, 0f);
         int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x)) - 1, right = Mathf.FloorToInt(Mathf.Max(from.x, to.x));
@@ -78,7 +101,7 @@ internal sealed partial class WaveStrideCast
 
             WorldTile tile = map.GetTile(column, row);
             bool shallow = tile?.Type == TileLibrary.shallow_waters;
-            if ((!shallow && !Dry(tile)) || tile?.isOnFire() != false || scope?.Allows(AbilityId, tile) == false)
+            if ((!shallow && !Dry(tile)) || tile?.isOnFire() != false || scope?.Allows(abilityId, tile) == false)
                 return false;
             if (!shallow || leave <= enter ||
                 offset.x == 0f && column != right || offset.y == 0f && row != top) continue;
@@ -120,13 +143,13 @@ internal sealed partial class WaveStrideCast
 
     /// <summary>干岸允许站立，排除墙、积水和会伤人的地面。</summary>
     /// <param name="tile">脚下或路径接触的有效地块。</param>
-    private static bool Dry(WorldTile tile) =>
+    internal static bool Dry(WorldTile tile) =>
         tile?.Type is { ground: true, block: false, wall: false, mountains: false, liquid: false,
             lava: false, damage_units: false, walk_multiplier: > 0f } && !tile.isOnFire();
 
     /// <summary>按原版地图格取脚点所在地块。</summary>
     /// <param name="map">施放所属的地图。</param>
     /// <param name="point">世界坐标中的脚点。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 }

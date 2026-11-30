@@ -40,10 +40,10 @@ internal sealed partial class BouncingSeedCast(ActiveAbilityTarget order, SpellA
     internal const float Cost = 5f, Range = 5f;
 
     /// <summary>种籽碰撞半径、基础木伤和向下的重力。</summary>
-    private const float Radius = .29f, BaseDamage = 17f, Gravity = 15f;
+    internal const float Radius = .29f, BaseDamage = 17f, Gravity = 15f;
 
     /// <summary>离手、回正、压籽、第二段平地飞行、余屑和扫掠的世界秒数。</summary>
-    private const float ReleaseAt = .18f, RecoverAt = .40f, PressTime = .060f,
+    internal const float ReleaseAt = .18f, RecoverAt = .40f, PressTime = .060f,
         HopTime = .36f, FinishTime = .24f, StepTime = .016f;
 
     /// <summary>瞄准与出手时锁定的方向，以及弹起后沿同方向前进的速度。</summary>
@@ -167,7 +167,7 @@ internal sealed partial class BouncingSeedCast(ActiveAbilityTarget order, SpellA
         }
 
         Vector2 firstLanding = (Vector2)position + travel * .56f;
-        float tossTime = Mathf.Lerp(.39f, .51f, Mathf.InverseLerp(1.7f, Range, distance));
+        float tossTime = TossTime(distance);
         float rise = GroundAt(firstLanding) + Radius - position.z;
         velocity = (Vector3)(travel * (.56f / tossTime)) +
             Vector3.forward * (rise / tossTime + Gravity * tossTime * .5f);
@@ -175,6 +175,8 @@ internal sealed partial class BouncingSeedCast(ActiveAbilityTarget order, SpellA
         legOrigin = position;
         legAt = ReleaseAt;
     }
+
+    internal static float TossTime(float distance) => Mathf.Lerp(.39f, .51f, Mathf.InverseLerp(1.7f, Range, distance));
 
     /// <summary>共用抛体计算中的第三轴始终是实际世界高度。</summary>
     /// <param name="at">本次施放内要取样的时点。</param>

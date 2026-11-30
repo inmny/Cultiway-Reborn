@@ -42,7 +42,7 @@ internal sealed class BarkShelterCast : PixelWorldCast
     internal const float Cost = 4f, Range = 3.2f, ArmorBonus = 6f, Duration = 1f;
 
     /// <summary>聚梭、飞行、拆片和落空收势的世界秒数。</summary>
-    private const float GatherTime = .10f, TravelTime = .24f, SplitTime = .20f, MissTime = .13f;
+    internal const float GatherTime = .10f, TravelTime = .24f, SplitTime = .20f, MissTime = .13f;
 
     /// <summary>只有巨叶需要更长时间落完，实际护甲仍按原来时限到期。</summary>
     private float SplitDuration => appearance.Target > 1f ? .46f : SplitTime;
@@ -122,7 +122,7 @@ internal sealed class BarkShelterCast : PixelWorldCast
     /// <param name="caster">本次实际施术者。</param>
     /// <param name="receiver">选定的受术者。</param>
     /// <param name="target">本次任务的阵营和边界。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && !caster.isRekt() && caster.isAlive() &&
         receiver?.data != null && receiver != caster && !receiver.isRekt() && receiver.isAlive() &&
         receiver.hasHealth() && SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
@@ -132,7 +132,7 @@ internal sealed class BarkShelterCast : PixelWorldCast
 
     /// <summary>荫护以原版满甲数值为拒绝线，仍挂着的同类祝福交给原状态自行结束。</summary>
     /// <param name="receiver">已经确认有效的受术者。</param>
-    private static bool CanReceiveArmor(Actor receiver) =>
+    internal static bool CanReceiveArmor(Actor receiver) =>
         receiver.stats[S.armor] < WorldboxGame.BaseStats.Armor.normalize_max &&
         !CombatStatusEffects.HasStatus(receiver, StatusEffects.GuardBlessing);
 
@@ -207,12 +207,18 @@ internal sealed class BarkShelterCast : PixelWorldCast
     /// <summary>读取原版脚位、朝向、离地高度和步跳偏移，确定身体前下的接触点。</summary>
     private void TrackRecipient()
     {
-        side = recipient.flip ? 1f : -1f;
+        side = RecipientSide(recipient);
         foot = SpatialActorPose.Foot(recipient);
         bodyOffset = recipient.move_jump_offset + recipient.shake_offset;
-        bodyHeight = Mathf.Clamp(SpatialActorPose.Height(recipient), .55f, 2.20f);
-        landing = foot + new Vector3(side * .19f, -.19f, .27f) * bodyHeight;
+        bodyHeight = RecipientHeight(recipient);
+        landing = Landing(foot, side, bodyHeight);
     }
+
+    internal static float RecipientSide(Actor recipient) => recipient.flip ? 1f : -1f;
+    internal static float RecipientHeight(Actor recipient) =>
+        Mathf.Clamp(SpatialActorPose.Height(recipient), .55f, 2.20f);
+    internal static Vector3 Landing(Vector3 foot, float side, float height) =>
+        foot + new Vector3(side * .19f, -.19f, .27f) * height;
 
     /// <summary>取实际掌前出手点，目标重合时沿用人物朝向。</summary>
     private void AimHand()
@@ -238,9 +244,7 @@ internal sealed class BarkShelterCast : PixelWorldCast
         Note("荫护抵达", EffectEventKind.Contact, landing);
         var effect = StatusEffects.GuardBlessing;
         float armor = ArmorStrength;
-        if (CanReceiveArmor(recipient) &&
-            CombatStatusEffects.ApplyStrongestStatus(recipient, effect, Duration, armor, Source,
-                new BaseStats { [S.armor] = armor }) &&
+        if (ApplyGuard(Source, recipient, armor) &&
             CombatStatusEffects.TryGetActiveStatus(recipient, effect, out blessing) &&
             ReadBlessing())
         {
@@ -254,6 +258,11 @@ internal sealed class BarkShelterCast : PixelWorldCast
         splitAt = time;
         Note("荫护空收", EffectEventKind.WorldResult, landing);
     }
+
+    internal static bool ApplyGuard(Actor source, Actor recipient, float armor) =>
+        CanReceiveArmor(recipient) &&
+        CombatStatusEffects.ApplyStrongestStatus(recipient, StatusEffects.GuardBlessing, Duration, armor, source,
+            new BaseStats { [S.armor] = armor });
 
     /// <summary>读取本次挂上的实例，发现到期、被移除或被后来施法接管后立即转入拆片。</summary>
     private bool ReadBlessing()

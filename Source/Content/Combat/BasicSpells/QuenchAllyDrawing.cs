@@ -1,12 +1,15 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.QuenchAllyCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class QuenchAllyCast
+internal sealed class QuenchAllyDrawing : IDisposable
 {
     /// <summary>每格像素数、画布边长与画布中心。</summary>
     private const int Density = 12, Size = 104;
@@ -17,27 +20,49 @@ internal sealed partial class QuenchAllyCast
     private const string Deep = "#234C63", Water = "#3A87A5", ClearWater = "#77C5CF", Foam = "#E1FBF2";
 
     /// <summary>身后的水面和水束，与少量经过人物近侧的水片分开画。</summary>
-    private PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas back, front;
+    private readonly SpellAppearance appearance;
+    private readonly int seed;
+    private Vector3 sourceFoot, hand, foot;
+    private Vector2 incoming;
+    private float recipientHeight, time;
+    private Func<float, Vector3> route;
 
     /// <summary>建立与本次施放同时回收的画层。</summary>
-    private void CreateDrawing()
+    internal QuenchAllyDrawing(Transform root, int seed, SpellAppearance appearance = default)
     {
+        this.seed = seed;
+        this.appearance = appearance;
         int canvasSize = appearance.Target > 1f
             ? Mathf.CeilToInt(Size + Density * Min(appearance.Target, GrandScaleLimit) * 3.65f)
             : Size;
         middle = Vector2.one * (canvasSize * .5f);
-        back = Own(new PixelWorldCanvas(Root, "凉泉 · 身后水面", RenderSortingLayerNames.Objects_4, -62,
-            canvasSize, canvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "凉泉 · 身前水沫", RenderSortingLayerNames.EffectsTop_5, 1,
-            canvasSize, canvasSize, Density));
+        back = new PixelWorldCanvas(root, "凉泉 · 身后水面", RenderSortingLayerNames.Objects_4, -62,
+            canvasSize, canvasSize, Density);
+        front = new PixelWorldCanvas(root, "凉泉 · 身前水沫", RenderSortingLayerNames.EffectsTop_5, 1,
+            canvasSize, canvasSize, Density);
+    }
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
     }
 
     /// <summary>掌前聚成水珠，离手后拉成短束，随后在脚边翻落成扇。</summary>
     /// <param name="gather">聚水进度。</param>
     /// <param name="travel">离手后的行进比例，负值表示仍在聚水。</param>
     /// <param name="after">水到脚边后的世界秒数，负值表示还未抵达。</param>
-    private void Draw(float gather, float travel, float after)
+    internal void Draw(Vector3 sourceFoot, Vector3 hand, Vector3 foot, Vector2 incoming, float recipientHeight,
+        float time, float gather, float travel, float after, bool cooled, bool restored, Func<float, Vector3> route = null)
     {
+        this.sourceFoot = sourceFoot;
+        this.hand = hand;
+        this.foot = foot;
+        this.incoming = incoming;
+        this.recipientHeight = recipientHeight;
+        this.time = time;
+        this.route = route;
         Vector2 centre = appearance.Target > 1f && after >= 0f
             ? Project(foot)
             : (Project(hand) + Project(foot)) * .5f;
@@ -48,14 +73,14 @@ internal sealed partial class QuenchAllyCast
 
         if (appearance.Target > 1f && after < 0f)
             DrawRaisedSpring(centre, travel);
-        if (appearance.Target > 1f && after >= 0f && removed > 0)
+        if (appearance.Target > 1f && after >= 0f && cooled)
             DrawSpringFall(centre, after);
 
         if (after >= 0f)
         {
             if (after < SplashTime) DrawSplash(centre, after);
-            if (removed > 0) DrawSteam(centre, after);
-            if (restored > 0f) DrawCoolingStream(centre, after);
+            if (cooled) DrawSteam(centre, after);
+            if (restored) DrawCoolingStream(centre, after);
         }
         else if (travel > .03f)
         {
@@ -73,6 +98,8 @@ internal sealed partial class QuenchAllyCast
         back.Publish();
         front.Publish();
     }
+
+    private Vector3 WaterPoint(float progress) => route?.Invoke(progress) ?? QuenchAllyCast.WaterPoint(hand, foot, progress);
 
     /// <summary>水从持术者身旁抬起，以短泉为明亮前锋，让宽阔的水背沿同一来向跟进。</summary>
     /// <param name="centre">当前画布中心。</param>
@@ -269,7 +296,7 @@ internal sealed partial class QuenchAllyCast
 
         for (int drop = 0; drop < 7; drop++)
         {
-            float variant = PixelMotion.Noise(unchecked((int)Id), drop);
+            float variant = PixelMotion.Noise(seed, drop);
             float age = (after - .025f - variant * .04f) / Lerp(.12f, .20f, variant);
             if (age <= 0f || age >= 1f) continue;
 

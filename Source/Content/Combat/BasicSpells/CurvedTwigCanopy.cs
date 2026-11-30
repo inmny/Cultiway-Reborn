@@ -1,19 +1,22 @@
+using System;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.CurvedTwigCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>木芽经过的地方短暂撑起木冠，冠面从前方的真实触点折回地面。</summary>
-internal sealed partial class CurvedTwigCast
+internal sealed partial class CurvedTwigDrawing
 {
     /// <summary>用足下的根影辨认弯路，再沿已走过的木纹绘制逐次长起的枝冠。</summary>
     /// <param name="elapsed">从起势起经过的世界秒数。</param>
     /// <param name="tip">木芽当前姿态，收势时为停止的姿态。</param>
-    private void DrawCanopy(float elapsed, BudPose tip)
+    private void DrawCanopy(float elapsed, BudPose tip, float progress, End ending, float stoppedAt, Vector3 stopPoint,
+        float settleTime, float travelTime, Func<float, BudPose> poseAt, Func<Vector2, Vector2> side)
     {
         float age = ending == End.Flying ? elapsed : stoppedAt;
         float grown = Mathf.Min(8f, appearance.At(age, appearance.Seconds));
-        float fall = ending == End.Flying ? 0f : Mathf.Clamp01((elapsed - stoppedAt) / SettleTime);
-        float open = Mathf.SmoothStep(.14f, 1f, Mathf.Clamp01(age / (ReleaseAt + TravelTime * .42f)));
+        float fall = ending == End.Flying ? 0f : Mathf.Clamp01((elapsed - stoppedAt) / settleTime);
+        float open = Mathf.SmoothStep(.14f, 1f, Mathf.Clamp01(age / (ReleaseAt + travelTime * .42f)));
         float span = (.45f + grown * 1.02f) * open;
         float height = (.75f + grown * 1.38f) * open;
         float alpha = 1f - fall * fall;
@@ -25,7 +28,7 @@ internal sealed partial class CurvedTwigCast
         for (int index = 0; index < ribs; index++)
         {
             float fraction = (index + .5f) / ribs;
-            BudPose node = PoseAt(progress * fraction);
+            BudPose node = poseAt(progress * fraction);
             float localFall = Mathf.Clamp01(fall * 1.6f - (1f - fraction) * .6f);
             float arch = Mathf.Lerp(.26f, 1f, Mathf.Sin(fraction * Mathf.PI));
             float ribWidth = span * arch * Mathf.Lerp(1f, .62f, localFall);
@@ -33,7 +36,7 @@ internal sealed partial class CurvedTwigCast
             float opacity = alpha * Mathf.Lerp(.82f, .98f, fraction);
             Vector3 root = node.Center;
             root.z = 0f;
-            Vector2 across = Across(node.Direction);
+            Vector2 across = side(node.Direction);
             Vector2 ink = Pixel(root);
             float fan = Mathf.Lerp(-.85f, .6f, fraction);
             Vector2 far = (across + node.Direction * fan).normalized;

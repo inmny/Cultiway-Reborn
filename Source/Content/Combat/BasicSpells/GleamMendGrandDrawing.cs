@@ -5,7 +5,7 @@ using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class GleamMendCast
+internal sealed partial class GleamMendDrawing
 {
     /// <summary>巨翼画布和地影共用的画格大小。</summary>
     private const int GrandSize = 288, GrandDensity = 8;
@@ -17,35 +17,51 @@ internal sealed partial class GleamMendCast
     private PixelWorldCanvas grandTrace, grandWings;
 
     /// <summary>回血后留出合翼的完整一拍，空收仍然快速回落。</summary>
-    private float DrawingFade => healed > 0 ? (appearance.Target > 1f ? 1.50f : HitFade) : EmptyFade;
+    /// <param name="healed">是否实际回血。</param>
+    /// <param name="scale">本次画面大小倍率。</param>
+    internal static float Fade(bool healed, float scale) => healed ? (scale > 1f ? 1.50f : .26f) : .14f;
 
-    /// <summary>普通光萤只保留原有小画布。</summary>
-    private void CreateGrandDrawing()
+    /// <summary>尺寸回到普通光萤时收回大画稿。</summary>
+    private void DisposeGrandDrawing()
     {
-        if (appearance.Target <= 1f) return;
-        grandTrace = Own(new PixelWorldCanvas(Root, "萤合巨相 · 地面翼影", RenderSortingLayerNames.Objects_4,
-            -90, GrandSize, GrandSize, GrandDensity));
-        grandWings = Own(new PixelWorldCanvas(Root, "萤合巨相 · 翻翼", RenderSortingLayerNames.EffectsTop_5,
-            0, GrandSize, GrandSize, GrandDensity));
+        grandTrace?.Dispose();
+        grandWings?.Dispose();
+        grandTrace = grandWings = null;
     }
 
     /// <summary>地影从掌侧向实际航路展开。双翼在离地后逐段抬高，触身后折向真实回血的位置。</summary>
-    private void DrawGrandWings()
+    /// <param name="gleam">实际萤身位置。</param>
+    /// <param name="forward">沿实际轨迹的朝向。</param>
+    /// <param name="clock">翻翼取样时点。</param>
+    /// <param name="gather">准备完成的比例。</param>
+    /// <param name="flight">实际飞行进度，离手前为负数。</param>
+    /// <param name="scale">当前画面大小倍率。</param>
+    /// <param name="age">进入收尾后的秒数，仍活动时为负数。</param>
+    /// <param name="healed">是否已经确认实际回血。</param>
+    /// <param name="touch">实际接触点。</param>
+    private void DrawGrandWings(Vector3 gleam, Vector3 forward, float clock, float gather, float flight, float scale,
+        float age, bool healed, Vector3 touch)
     {
-        if (grandWings == null) return;
+        if (scale <= 1f)
+        {
+            DisposeGrandDrawing();
+            return;
+        }
+        grandTrace ??= new PixelWorldCanvas(root, "萤合巨相 · 地面翼影", RenderSortingLayerNames.Objects_4,
+            -90, GrandSize, GrandSize, GrandDensity);
+        grandWings ??= new PixelWorldCanvas(root, "萤合巨相 · 翻翼", RenderSortingLayerNames.EffectsTop_5,
+            0, GrandSize, GrandSize, GrandDensity);
         Vector2 heading = new(forward.x, forward.y);
         if (heading.sqrMagnitude < .0001f) heading = Vector2.right;
         heading.Normalize();
         Vector2 across = new(-heading.y, heading.x);
-        float age = stopped < 0f ? 0f : time - stopped;
-        float close = SmoothStep(0f, 1f, age / DrawingFade);
-        float flightClock = stopped < 0f ? time : stopped;
-        float flight = released < 0f ? 0f : Clamp01((flightClock - released) / FlightTime);
-        float growth = appearance.At(flightClock, appearance.Seconds);
-        float span = Min(8.8f, Pow(growth - 1f, .65f) * 3.25f);
-        float open = SmoothStep(.18f, 1f, time / GatherTime) * (1f - close);
+        age = Max(0f, age);
+        float fade = Fade(healed, scale);
+        float close = SmoothStep(0f, 1f, age / fade);
+        float span = Min(8.8f, Pow(scale - 1f, .65f) * 3.25f);
+        float open = SmoothStep(.18f, 1f, gather) * (1f - close);
         float lift = SmoothStep(.26f, 1f, InverseLerp(.04f, .68f, flight));
-        Vector3 joint = healed > 0 ? Vector3.Lerp(gleam, touch, SmoothStep(0f, 1f, age / .12f)) : gleam;
+        Vector3 joint = healed ? Vector3.Lerp(gleam, touch, SmoothStep(0f, 1f, age / .12f)) : gleam;
         Vector2 centre = (Vector2)joint;
         grandTrace.Place(centre, false);
         grandWings.Place(centre, false);
@@ -59,16 +75,16 @@ internal sealed partial class GleamMendCast
         }
 
         Vector2 anchor = PixelAt(centre);
-        if (released >= 0f)
+        if (flight >= 0f)
         {
-            Vector2 start = PixelAt(Vector2.Lerp(launch, joint, close));
+            Vector2 start = PixelAt(Vector2.Lerp(Launch, joint, close));
             grandTrace.Bar(start, anchor, 2.2f + span * .28f, LampEdge, .78f * (1f - close));
             grandTrace.Bar(start, anchor, 1.4f, LampRib, .9f * (1f - close));
         }
 
         for (int side = -1; side <= 1; side += 2)
         {
-            float beat = Sin(flightClock * 22f + side * .9f);
+            float beat = Sin(clock * 22f + side * .9f);
             float width = span * open * (.84f + .16f * beat);
             float height = span * open * lift * (.59f + .20f * beat);
             Vector2 root = PixelAt(centre, joint.z);
@@ -95,20 +111,23 @@ internal sealed partial class GleamMendCast
             grandWings.Bar(outerJoint, Vector2.Lerp(outerJoint, foreTip, .82f), .8f, WingLight, ink);
             grandWings.Bar(outerJoint, Vector2.Lerp(outerJoint, hindTip, .72f), .7f, Rim, ink);
         }
-        if (healed > 0) DrawHealingLanterns(age);
+        if (healed) DrawHealingLanterns(touch, centre, scale, fade, age);
         grandTrace.Publish();
         grandWings.Publish();
     }
     /// <summary>每处实际回血点先开近灯，再展开外层灯列，最后由外向内落回。</summary>
+    /// <param name="touch">实际回血的位置。</param>
+    /// <param name="canvasOrigin">当帧画布的地图中心。</param>
+    /// <param name="scale">巨相当前画面大小。</param>
+    /// <param name="fade">合翼到散尽的总时间。</param>
     /// <param name="age">触身并恢复生命后经过的世界秒数。</param>
-    private void DrawHealingLanterns(float age)
+    private void DrawHealingLanterns(Vector3 touch, Vector2 canvasOrigin, float scale, float fade, float age)
     {
         Vector2 point = (Vector2)touch;
-        Vector2 approach = (point - (Vector2)launch).normalized;
+        Vector2 approach = (point - (Vector2)Launch).normalized;
         if (approach.sqrMagnitude < .001f) approach = Vector2.right;
         Vector2 lateral = new(-approach.y, approach.x);
-        Vector2 canvasOrigin = (Vector2)Vector3.Lerp(gleam, touch, SmoothStep(0f, 1f, age / .12f));
-        float size = Clamp(Pow(appearance.At(stopped, appearance.Seconds) - 1f, .5f) / 1.73f, 0f, 1.25f);
+        float size = Clamp(Pow(scale - 1f, .5f) / 1.73f, 0f, 1.25f);
 
         Vector2 PixelAt(Vector2 position, float height = 0f)
         {
@@ -123,7 +142,7 @@ internal sealed partial class GleamMendCast
             int side = index % 2 == 0 ? -1 : 1;
             float delay = outer ? .23f : .025f;
             float growth = SmoothStep(0f, 1f, InverseLerp(delay, delay + .27f, age));
-            float fall = SmoothStep(0f, 1f, InverseLerp(outer ? .91f : 1.17f, DrawingFade, age));
+            float fall = SmoothStep(0f, 1f, InverseLerp(outer ? .91f : 1.17f, fade, age));
             if (growth <= 0f || fall >= 1f) continue;
 
             float spread = growth * (1f - fall * .73f) * size;

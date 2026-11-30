@@ -44,10 +44,11 @@ internal sealed class ScourGritCast(ActiveAbilityTarget order, float widthScale 
     internal const float Cost = 4f, Range = 4.5f;
 
     /// <summary>砂头的离地高度、半径和每秒行进的地块数。</summary>
-    private const float Height = .24f, Radius = .28f, Speed = 14f;
+    internal const float Height = .24f, Radius = .28f, Speed = 14f;
 
     /// <summary>起手、状态和一次收砂所用的世界秒数。</summary>
-    private const float Windup = .13f, BreakDuration = 1.2f, SettleTime = .23f;
+    internal const float Windup = .13f, SettleTime = .23f;
+    private const float BreakDuration = 1.2f;
     /// <summary>巨相的高砂脊需要分段落定，触敌仍在原来的一拍结算。</summary>
     private float SettleDuration => appearance.Target > 1f ? .57f : SettleTime;
 
@@ -77,13 +78,16 @@ internal sealed class ScourGritCast(ActiveAbilityTarget order, float widthScale 
     /// <param name="target">瞄准点和本次世界范围。</param>
     internal static bool CanAim(Actor source, in ActiveAbilityTarget target)
     {
-        if (World.world is not { } map || source?.isAlive() != true ||
-            target.Object != null || target.WorldScope?.IsValid() == false) return false;
+        return target.Object == null && CanAimAt(source, target.Position, target.WorldScope);
+    }
 
-        float distance = ((Vector2)target.Position - source.current_position).sqrMagnitude;
+    internal static bool CanAimAt(Actor source, Vector2 point, ConstructionWorldScope scope)
+    {
+        if (World.world is not { } map || source?.isAlive() != true || scope?.IsValid() == false) return false;
+        float distance = (point - source.current_position).sqrMagnitude;
         if (!(distance > .0001f && distance <= Range * Range)) return false;
-        WorldTile tile = WallSparkContact.TileAt(map, target.Position);
-        return tile != null && target.WorldScope?.Allows(AbilityId, tile) != false;
+        WorldTile tile = WallSparkContact.TileAt(map, point);
+        return tile != null && scope?.Allows(AbilityId, tile) != false;
     }
 
     /// <summary>供基础法术表在点选通过后建立一次施放。</summary>
@@ -241,13 +245,19 @@ internal sealed class ScourGritCast(ActiveAbilityTarget order, float widthScale 
     /// <param name="elapsed">状态实际写入的世界时点。</param>
     private void ApplyBreak(Actor victim, float elapsed)
     {
-        CombatStatusEffects.TryGetStatus(victim, StatusEffects.ArmorBreak, Source, out var existing);
+        float duration = ApplyBreak(victim, Source, sourcePower);
+        if (duration > 0f)
+            Note("磨砂破甲", contact, elapsed, EffectEventKind.WorldResult, victim.id, duration);
+    }
+
+    internal static float ApplyBreak(Actor victim, Actor source, float power)
+    {
+        CombatStatusEffects.TryGetStatus(victim, StatusEffects.ArmorBreak, source, out var existing);
         var status = CombatStatusEffects.ApplyConfirmedStatus(victim, StatusEffects.ArmorBreak,
-            BreakDuration, Source, sourcePower);
-        if (status.IsNull) return;
+            BreakDuration, source, power);
+        if (status.IsNull) return 0f;
         if (status != existing) status.RemoveComponent<StatusParticleState>();
-        Note("磨砂破甲", contact, elapsed, EffectEventKind.WorldResult, victim.id,
-            status.GetComponent<AliveTimeLimit>().value);
+        return status.GetComponent<AliveTimeLimit>().value;
     }
 
     /// <summary>冻结实际触点，之后仅播放本次剩下的砂粒。</summary>
@@ -266,15 +276,19 @@ internal sealed class ScourGritCast(ActiveAbilityTarget order, float widthScale 
     /// <param name="renderer">原版整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || renderer.sprite == null || time >= Windup + .16f) return false;
+        return actor == Source && DrawCastingPose(actor, renderer, forward, time, released);
+    }
 
+    internal static bool DrawCastingPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, bool released)
+    {
+        if (renderer.sprite == null || time >= Windup + .16f) return false;
         float load = released ? 0f : Mathf.SmoothStep(0f, 1f, time / Windup);
         float push = released ? 1f - PixelMotion.EaseOut((time - Windup) / .16f) : 0f;
         Vector3 lean = (Vector3)forward * (.15f * push - .08f * load) - Vector3.forward * (.08f * push);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, lean, renderer.sprite.bounds.size.y * scale * .60f,
             renderer.transform.position, scale, null, Vector2.zero,
-            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip);
+            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
         return true;
     }
 

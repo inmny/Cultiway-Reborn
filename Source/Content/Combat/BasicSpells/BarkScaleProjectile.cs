@@ -53,10 +53,12 @@ internal static class PatchBarkScaleProjectile
     {
         if (__result || __state.Scale == null) return;
         __state.Scale.Strike(__state.Point, __state.Direction);
-        stoppedArrow = projectile;
+        MarkStopped(projectile);
         hit = __state.Point;
         __result = true;
     }
+
+    internal static void MarkStopped(Projectile projectile) => stoppedArrow = projectile;
 
     /// <summary>只把刚被木鳞接住的箭收掉，避免原版碰撞让它重飞。</summary>
     /// <param name="__instance">原版正要处理碰撞的弹丸。</param>

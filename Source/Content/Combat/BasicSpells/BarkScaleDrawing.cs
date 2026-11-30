@@ -32,7 +32,7 @@ internal sealed class BarkScaleDrawing : IDisposable
 
     /// <summary>每次施放的地面影、实体画布、实物边缘和固定余屑种子。</summary>
     private readonly PixelWorldCanvas ground, wood;
-    private readonly BarkScaleShape shape;
+    private BarkScaleShape shape;
     private readonly int seed;
     private readonly Panel whole;
 
@@ -76,8 +76,16 @@ internal sealed class BarkScaleDrawing : IDisposable
             size, size, Density);
         wood = new PixelWorldCanvas(parent, "木鳞 · 硬木", RenderSortingLayerNames.EffectsTop_5, 0,
             size, size, Density);
-        ground.Place(shape.Root, false);
-        wood.Place(shape.Root, false);
+        Place(shape);
+    }
+
+    internal void Place(BarkScaleShape current, float lift = 0f)
+    {
+        shape = current;
+        Vector2 display = shape.Root + Vector2.up * lift;
+        ground.Place(display, false);
+        wood.Place(display, false);
+        ridge?.Place(shape, lift);
     }
 
     /// <summary>裂缝穿过触点所在的厚面，分出两片可以分别倒下的木头。</summary>

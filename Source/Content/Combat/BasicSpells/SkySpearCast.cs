@@ -40,10 +40,10 @@ internal sealed class SkySpearCast(ActiveAbilityTarget order, SpellAppearance ap
     internal const float Cost = 5f, Range = 3.8f, MinTargetHeight = .42f;
 
     /// <summary>短收势、送出后回正和风矛散尽的世界秒数。</summary>
-    private const float Windup = .12f, Recovery = .13f, Fade = .19f;
+    internal const float Windup = .12f, Recovery = .13f, Fade = .19f;
 
     /// <summary>风矛飞速和基础风伤。</summary>
-    private const float Speed = 11f, BaseDamage = 20f;
+    internal const float Speed = 11f, BaseDamage = 20f;
 
     /// <summary>可见刃长和矛芯最厚处的半宽，画面与碰撞共同使用。</summary>
     internal const float BladeLength = .82f, BladeRadius = .15f;
@@ -164,13 +164,15 @@ internal sealed class SkySpearCast(ActiveAbilityTarget order, SpellAppearance ap
     /// <summary>从脚点、朝向和实际体高估计掌位，整身贴图也使用同一份收肩偏移。</summary>
     /// <param name="load">当前收肩程度。</param>
     /// <param name="drive">当前送肩程度。</param>
-    private Vector3 Hand(float load, float drive) =>
-        SpatialActorPose.Hand(Source, facing, SpatialActorPose.Height(Source) * .22f) + Shoulder(load, drive);
+    private Vector3 Hand(float load, float drive) => Hand(Source, facing, load, drive);
+
+    internal static Vector3 Hand(Actor actor, Vector2 facing, float load, float drive) =>
+        SpatialActorPose.Hand(actor, facing, SpatialActorPose.Height(actor) * .22f) + Shoulder(facing, load, drive);
 
     /// <summary>相同的轻微收肩和送肩偏移用于出手位置与原版整身姿态。</summary>
     /// <param name="load">当前收肩程度。</param>
     /// <param name="drive">当前送肩程度。</param>
-    private Vector3 Shoulder(float load, float drive) =>
+    private static Vector3 Shoulder(Vector2 facing, float load, float drive) =>
         (Vector3)facing * (.115f * drive - .105f * load) + Vector3.forward * (.045f * drive - .055f * load);
 
     /// <summary>确定真实掌位后沿最初的瞄准点出手，短余程沿原轴继续。</summary>
@@ -189,7 +191,10 @@ internal sealed class SkySpearCast(ActiveAbilityTarget order, SpellAppearance ap
     /// <param name="hand">当前掌位。</param>
     /// <param name="direction">掌位指向起手所瞄位置的来向。</param>
     /// <param name="point">这次实际伸出的尖端。</param>
-    private void AimFrom(Vector3 hand, out Vector3 direction, out Vector3 point)
+    private void AimFrom(Vector3 hand, out Vector3 direction, out Vector3 point) =>
+        AimFrom(hand, aim, facing, out direction, out point);
+
+    internal static void AimFrom(Vector3 hand, Vector3 aim, Vector2 facing, out Vector3 direction, out Vector3 point)
     {
         Vector3 offset = aim - hand;
         direction = offset.sqrMagnitude > 1e-8f ? offset.normalized : facing;
@@ -202,8 +207,10 @@ internal sealed class SkySpearCast(ActiveAbilityTarget order, SpellAppearance ap
 
     /// <summary>只用实体刃芯碰撞，外围风纹和影子没有作用范围。</summary>
     /// <param name="point">当前飞行的矛尖。</param>
-    private AbilityCapsule Blade(Vector3 point) => new(0,
-        point - axis * .59f, point - axis * BladeRadius, BladeRadius, null);
+    private AbilityCapsule Blade(Vector3 point) => Blade(point, axis, 1f);
+
+    internal static AbilityCapsule Blade(Vector3 point, Vector3 axis, float scale) => new(0,
+        point - axis * (.59f * scale), point - axis * (BladeRadius * scale), BladeRadius * scale, null);
 
     /// <summary>比较这一段的原版墙、敌方屏障和真实空中身体，最先碰到的东西结束飞行。</summary>
     /// <param name="elapsed">当前世界秒数，用于切取人物的同时运动。</param>
@@ -285,7 +292,11 @@ internal sealed class SkySpearCast(ActiveAbilityTarget order, SpellAppearance ap
     /// <param name="after">本段终点的矛芯。</param>
     /// <param name="first">最先遇墙的行程比例。</param>
     /// <param name="point">实际挡住风矛的位置。</param>
-    private bool ClipWall(in AbilityCapsule before, in AbilityCapsule after, out float first, out Vector3 point)
+    private bool ClipWall(in AbilityCapsule before, in AbilityCapsule after, out float first, out Vector3 point) =>
+        ClipWall(Map, before, after, out first, out point);
+
+    internal static bool ClipWall(MapBox map, in AbilityCapsule before, in AbilityCapsule after, out float first,
+        out Vector3 point)
     {
         Bounds bounds = AbilityContactIndex.Swept(before, after);
         first = float.PositiveInfinity;
@@ -293,7 +304,7 @@ internal sealed class SkySpearCast(ActiveAbilityTarget order, SpellAppearance ap
         for (int row = Mathf.CeilToInt(bounds.min.y) - 1; row <= Mathf.FloorToInt(bounds.max.y); row++)
         for (int column = Mathf.CeilToInt(bounds.min.x) - 1; column <= Mathf.FloorToInt(bounds.max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile?.Type is not { block: true, block_height: > 0f } material) continue;
             float half = material.block_height * .5f;
             Vector3 centre = new(column + .5f, row + .5f, half);
@@ -315,7 +326,7 @@ internal sealed class SkySpearCast(ActiveAbilityTarget order, SpellAppearance ap
     /// <param name="previous">同时段开始的身体。</param><param name="current">同时段结束的身体。</param>
     /// <param name="fraction">占本段的首次接触进度。</param><param name="point">实际接触位置。</param>
     /// <param name="foot">接触当时目标的脚下位置与离地高度。</param>
-    private static bool TryAirContact(in AbilityCapsule before, in AbilityCapsule after, in AbilityCapsule previous,
+    internal static bool TryAirContact(in AbilityCapsule before, in AbilityCapsule after, in AbilityCapsule previous,
         in AbilityCapsule current, out float fraction, out Vector3 point, out Vector3 foot)
     {
         fraction = 0f;
@@ -384,10 +395,16 @@ internal sealed class SkySpearCast(ActiveAbilityTarget order, SpellAppearance ap
         float progress = Mathf.Clamp01(time / Windup);
         float load = releaseAt < 0f ? Mathf.Sin(progress * Mathf.PI) : 0f;
         float drive = releaseAt < 0f ? progress * progress : 1f - Mathf.SmoothStep(0f, 1f, (time - releaseAt) / Recovery);
+        return PaintPose(actor, renderer, facing, load, drive);
+    }
+
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 facing, float load, float drive)
+    {
+        if (renderer.sprite == null) return false;
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, Shoulder(load, drive),
+        FormNativeSpriteDeformation.SetAction(renderer, Shoulder(facing, load, drive),
             renderer.sprite.bounds.size.y * scale * .62f, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: Mathf.Abs(facing.x) > .01f ? facing.x > 0f : Source.flip);
+            scale, null, Vector2.zero, flipX: Mathf.Abs(facing.x) > .01f ? facing.x > 0f : actor.flip);
         return true;
     }
 

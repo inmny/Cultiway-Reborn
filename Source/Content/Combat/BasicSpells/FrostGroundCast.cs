@@ -48,13 +48,13 @@ internal sealed class FrostGroundCast(ActiveAbilityTarget order, SpellAppearance
     private float EffectRadius => Radius * radiusScale;
 
     /// <summary>预告和未受战力压制时的减速时长，单位为世界秒。</summary>
-    private const float WarningTime = .34f, SlowTime = 1.2f;
+    internal const float WarningTime = .34f, SlowTime = 1.2f;
 
     /// <summary>巨相从开始起棱到长成时取四次画面。</summary>
     private const int GrowthSamples = 4;
 
     /// <summary>这次施加的移动速度倍率修正。</summary>
-    private const float SpeedChange = -.35f;
+    internal const float SpeedChange = -.35f;
 
     /// <summary>真正获得减速的目标和各自跟随的脚霜。</summary>
     private readonly List<FrostedTarget> frosted = new();
@@ -230,7 +230,7 @@ internal sealed class FrostGroundCast(ActiveAbilityTarget order, SpellAppearance
     }
 
     /// <summary>只有真正贴地的生物可作为寻脚阵位，命中时沿用同一条件。</summary>
-    private static bool IsGrounded(Actor actor, WorldTile tile) =>
+    internal static bool IsGrounded(Actor actor, WorldTile tile) =>
         tile?.Type.ground == true && !actor.isInAir() && !actor.under_forces &&
         actor.position_height <= .0001f && !actor.isAffectedByLiquid();
 
@@ -258,7 +258,7 @@ internal sealed class FrostGroundCast(ActiveAbilityTarget order, SpellAppearance
     /// <param name="sourceId">这次施加的来源编号。</param>
     /// <param name="status">正式入口返回的共享状态。</param>
     /// <param name="canvas">跟着目标走的脚霜画层。</param>
-    private sealed class FrostedTarget(long actorId, long sourceId, Entity status, PixelWorldCanvas canvas)
+    internal sealed class FrostedTarget(long actorId, long sourceId, Entity status, PixelWorldCanvas canvas)
     {
         /// <summary>本次实际使用的画层。</summary>
         internal PixelWorldCanvas Canvas => canvas;

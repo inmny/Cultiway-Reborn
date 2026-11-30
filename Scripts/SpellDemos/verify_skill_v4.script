@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+string output = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+if (string.IsNullOrEmpty(output)) throw new InvalidOperationException("需要独立游戏环境");
+string clips = Path.Combine(output, "skill-v4");
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
+    BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+var activeStatus = typeof(CombatStatusEffects).GetMethod("TryGetActiveStatus",
+    BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SkillV4.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SkillV4.Film")
+        .SetStats(FrozenStats()).SetDuration(10000).Build();
+var result = new List<object>();
+bool hidden = Config.ui_main_hidden;
+bool previousPause = Config.paused;
+bool background = Application.runInBackground;
+var position = new Vector2(65.5f, 77.5f);
+var aim = position + Vector2.right * 5f;
+var sample = new[] { "v4.fireball", "v4.fireball.poison", "v4.water_veil", "v4.water_veil.poison" };
+
+void CheckSharedDecoration()
+{
+    const BindingFlags members = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+    var content = typeof(CombatDamageEffects).Assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Content", true);
+    var decor = (IReadOnlyDictionary<string, SpellDecoration>)content.GetProperty("Decorations", members).GetValue(null);
+    var painter = new V4TestBrush();
+    var aim = new CastAim(Vector3.zero, Vector3.right, Vector2.right);
+    foreach (var entry in new[] { ("Fireball", "PoisonFireball"), ("WaterVeil", "PoisonWaterVeil") })
+    {
+        foreach (string key in new[] { entry.Item1, entry.Item2 })
+        {
+            var recipe = (SpellRecipe)content.GetField(key, members).GetValue(null);
+            var runner = new SpellRunner(new V4TestWorld());
+            runner.Schedule(recipe, aim);
+            runner.Tick(.38f);
+            painter.PoisonDots = 0;
+            runner.Draw(painter, decor);
+            if ((painter.PoisonDots > 0) != (key == entry.Item2))
+                throw new InvalidOperationException("实际画稿的毒饰和有效词条不一致：" + key);
+        }
+        var decorated = (SpellRecipe)content.GetField(entry.Item2, members).GetValue(null);
+        var stripped = RecipeComposer.Compose(decorated, new SpellAffix { ReplaceEffects = Array.Empty<EffectRule>() });
+        var probe = new SpellRunner(new V4TestWorld());
+        probe.Schedule(stripped, aim);
+        probe.Tick(.38f);
+        painter.PoisonDots = 0;
+        probe.Draw(painter, decor);
+        if (painter.PoisonDots != 0) throw new InvalidOperationException("替换效果后仍然画出旧毒饰");
+    }
+}
+
+BaseStats FrozenStats()
+{
+    var stats = new BaseStats();
+    stats.addTag("frozen_ai");
+    return stats;
+}
+
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 spot, string species)
+{
+    Actor actor = World.world.units.createNewUnit(species, Tile(spot), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    Place(actor, spot);
+    return actor;
+}
+
+ActorExtend Train(Actor actor)
+{
+    var owner = actor.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.SetPowerLevel(4f);
+    owner.MarkCultiwayStatsDirty();
+    owner.GetCultisys<Xian>().wakan = 1000f;
+    return owner;
+}
+
+ActiveAbilityHandle Handle(ActorExtend owner, string id)
+{
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, handles);
+    return handles.Single(value => value.EntryId == id);
+}
+
+bool HasPoison(Actor actor) => (bool)activeStatus.Invoke(null, new object[] { actor, Cultiway.Content.StatusEffects.Poison, null });
+
+void CameraAt()
+{
+    var camera = World.world.camera;
+    camera.transform.position = new Vector3(69f, 80f, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(9f);
+    camera.orthographicSize = 9f;
+    World.world.setZoomOrthographic(9f);
+}
+
+try
+{
+    CheckSharedDecoration();
+    Application.runInBackground = true;
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    Config.paused = true;
+    World.world.console.Hide();
+    Config.ui_main_hidden = true;
+    Config.setWorldSpeed("x1", false);
+    foreach (Actor existing in World.world.units.getSimpleList().ToArray())
+        Place(existing, new Vector2(12.5f, 12.5f));
+    for (int row = 70; row <= 86; row++)
+    for (int column = 61; column <= 81; column++)
+    {
+        WorldTile tile = Tile(new Vector2(column, row));
+        if (tile.building != null) tile.building.removeBuildingFinal();
+        if (tile.Type.liquid || tile.Type.block) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+    foreach (string id in sample)
+    {
+        bool wall = id.Contains("water");
+        bool toxic = id.EndsWith(".poison");
+        Actor caster = Make(position, "human");
+        Actor target = Make(wall ? aim + Vector2.right * 1.65f : aim + Vector2.right * .3f, Actors.Gui.id);
+        caster.addAggro(target);
+        target.addAggro(caster);
+        var owner = Train(caster);
+        var handle = Handle(owner, id);
+        var outside = new ActiveAbilityTarget(null, position + Vector2.right * 28f);
+        bool rejected = !ActiveAbilityService.TryUse(owner, handle, outside, ActiveAbilityUseOrigin.Script);
+        float before = target.getHealth();
+        CameraAt();
+        string folder = PixelFxExport.Begin(id, 5f, 24, clips, new { id, camera = new[] { 69f, 80f, 9f } });
+        if (!ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, aim), ActiveAbilityUseOrigin.Script))
+            throw new InvalidOperationException("正式施放被拒绝：" + id);
+        PixelWorldCast cast = casts.Last(value => value.Definition == id);
+        double started = World.world.getCurWorldTime();
+        Config.paused = false;
+        bool arrow = false, poisoned = false;
+        for (int frame = 0; frame < 900; frame++)
+        {
+            await Game.NextFrame();
+            double elapsed = World.world.getCurWorldTime() - started;
+            if (wall && !arrow && elapsed > .7)
+            {
+                World.world.projectiles.spawn(target, caster, "arrow", target.current_position,
+                    caster.current_position, pTargetZ: .55f, pStartPosZ: .55f);
+                arrow = true;
+            }
+            poisoned |= HasPoison(target);
+            if (elapsed > 4.7) break;
+        }
+        Config.paused = true;
+        PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+        int damage = cast.Facts.Where(fact => fact.Phase.StartsWith("V4 Damage")).Sum(fact => fact.HealthLost);
+        int blocks = cast.Facts.Count(fact => fact.Phase.StartsWith("V4 Intercepted"));
+        int parts = cast.Facts.Count(fact => fact.Phase == "V4 Released · 0" ||
+            toxic && (fact.Phase == "V4 Released · 1" || fact.Phase == "V4 Released · 2"));
+        bool passed = rejected && cast.Finished && (toxic ? parts == 3 : parts == 1) &&
+            poisoned == toxic && (wall ? blocks == 1 && damage == 0 : blocks == 0 && damage > 0);
+        result.Add(new { id, parts, blocks, damage, poisoned, rejected, cast.Finished, healthLost = before - target.getHealth(),
+            passed, folder, exportError = PixelFxExport.LastError, events = cast.Facts.Select(fact => fact.Phase).ToArray() });
+        Place(caster, new Vector2(12.5f, 12.5f));
+        Place(target, new Vector2(12.5f, 13.5f));
+    }
+    Actor defender = Make(position, "human");
+    Actor thrower = Make(aim + Vector2.right * 1.45f, Actors.Gui.id);
+    defender.addAggro(thrower);
+    thrower.addAggro(defender);
+    var guardOwner = Train(defender);
+    var fireOwner = Train(thrower);
+    string guardId = "v4.water_veil.poison", fireId = "v4.fireball";
+    if (!ActiveAbilityService.TryUse(guardOwner, Handle(guardOwner, guardId), new ActiveAbilityTarget(null, aim), ActiveAbilityUseOrigin.Script))
+        throw new InvalidOperationException("四代交锋中无法立幕");
+    PixelWorldCast guard = casts.Last(value => value.Definition == guardId);
+    Config.paused = false;
+    double defended = World.world.getCurWorldTime();
+    await Game.WaitUntil(() => World.world.getCurWorldTime() - defended >= .57, 500);
+    float defenseHealth = defender.getHealth();
+    if (!ActiveAbilityService.TryUse(fireOwner, Handle(fireOwner, fireId),
+            new ActiveAbilityTarget(null, defender.current_position), ActiveAbilityUseOrigin.Script))
+        throw new InvalidOperationException("四代交锋中无法投射火球");
+    PixelWorldCast fire = casts.Last(value => value.Definition == fireId);
+    bool counterPoisoned = false;
+    for (int frame = 0; frame < 800 && !guard.Finished; frame++)
+    {
+        await Game.NextFrame();
+        counterPoisoned |= HasPoison(thrower);
+    }
+    Config.paused = true;
+    var exchange = new
+    {
+        blocked = fire.Facts.Any(fact => fact.Phase == "V4 Blocked · 0"),
+        intercepted = guard.Facts.Count(fact => fact.Phase.StartsWith("V4 Intercepted")),
+        counterPoisoned,
+        noEffectThroughBarrier = fire.Facts.All(fact => !fact.Phase.StartsWith("V4 Damage")) &&
+            defender.getHealth() == defenseHealth,
+        guardFinished = guard.Finished,
+        fireFinished = fire.Finished,
+    };
+    return new { sharedDecoration = true, cases = result, exchange };
+}
+finally
+{
+    foreach (PixelWorldCast cast in casts.Where(value => sample.Contains(value.Definition)).ToArray()) cast.Cancel();
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    Config.ui_main_hidden = hidden;
+    Config.paused = previousPause;
+    Application.runInBackground = background;
+}
+
+sealed class V4TestWorld : ISpellWorld
+{
+    public bool CanPlace(in CastStep step, in SpellVolume volume) => true;
+    public void CollectContacts(SpellInstance part, in SpellFrame next, List<SpellContact> results) { }
+    public void Report(SpellInstance part, in SpellEvent result) { }
+}
+
+sealed class V4TestBrush : ISpellBrush
+{
+    public int PoisonDots;
+    public void Disc(Vector3 centre, Vector2 radius, string color, float alpha = 1f)
+    {
+        if (color == "#9eea52" && alpha > 0f) PoisonDots++;
+    }
+    public void Line(Vector3 from, Vector3 to, float width, string color, float alpha = 1f) { }
+}

@@ -1,11 +1,12 @@
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.IronHammerCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class IronHammerCast
+internal sealed partial class IronHammerDrawing
 {
     /// <summary>从真实落击的窄槌脚往上加宽，在槌肩、两层钢箍与槌背之间留下折面。</summary>
     private static readonly (float Height, float Width, float Depth)[] GrandRings =
@@ -14,7 +15,7 @@ internal sealed partial class IronHammerCast
 
     /// <summary>连续长大直到合模，尺寸以上方画布能容下的范围为限。</summary>
     /// <param name="age">自起手以来的秒数。</param>
-    private float GrandScale(float age) => Min(12f, appearance.At(age, appearance.Seconds));
+    internal float GrandScale(float age) => Min(12f, appearance.At(age, appearance.Seconds));
 
     /// <summary>从手边举起槌头，在锁定的槌脚上方翻正，再沿原碰撞入口向下沉落。</summary>
     /// <param name="age">自起手以来的秒数。</param>

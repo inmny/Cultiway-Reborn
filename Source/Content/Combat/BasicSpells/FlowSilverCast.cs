@@ -41,7 +41,7 @@ internal sealed partial class FlowSilverCast(ActiveAbilityTarget order, float sp
     internal const float Cost = 5f, Range = 7f, BaseDamage = 22f;
 
     /// <summary>第一段从脚边展开，第二段以固定速度贴地滑行。</summary>
-    private const float OpenAt = .21f, LaunchLead = .06f, OpenLead = 1.84f, Speed = 9.2f;
+    internal const float OpenAt = .21f, LaunchLead = .06f, OpenLead = 1.84f, Speed = 9.2f;
 
     /// <summary>碰撞和作画共用的横向铺开倍数。</summary>
     private readonly float ribbonSpread = spread;
@@ -55,10 +55,10 @@ internal sealed partial class FlowSilverCast(ActiveAbilityTarget order, float sp
     private float ReachAt => OpenAt + (Range - OpenLead) / (Speed * Mathf.Max(1f, ribbonSpread));
 
     /// <summary>碰上地块后多留一拍让银带压折和银屑散开。</summary>
-    private const float ObstacleFade = .37f, FoldFade = .22f;
+    internal const float ObstacleFade = .37f, FoldFade = .22f;
 
     /// <summary>出手时固定的脚点、朝向和横向，供接触和画面共同使用。</summary>
-    private Vector2 origin, forward, side;
+    private Vector2 origin, forward;
 
     /// <summary>共用敌我规则和一次普通受击所需的资料。</summary>
     private CombatTargeting.CastEnemies enemies;
@@ -70,6 +70,7 @@ internal sealed partial class FlowSilverCast(ActiveAbilityTarget order, float sp
     private Vector3 contact;
     private Vector2 rebound;
     private bool waitingForDamage, cancelled, confirmedHit;
+    private FlowSilverDrawing picture;
 
     /// <summary>落到干地上的流银可自行走完。</summary>
     protected override bool SurvivesSource => true;
@@ -121,7 +122,6 @@ internal sealed partial class FlowSilverCast(ActiveAbilityTarget order, float sp
     {
         origin = SpatialActorPose.Foot(Source);
         forward = (input.Target - origin).normalized;
-        side = new Vector2(-forward.y, forward.x);
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom,
             order.Object?.getID() ?? 0L);
         damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
@@ -129,7 +129,8 @@ internal sealed partial class FlowSilverCast(ActiveAbilityTarget order, float sp
         started = Map.getCurWorldTime();
         CaptureBodies();
         RememberBodies();
-        CreateDrawing();
+        picture = Own(new FlowSilverDrawing(Root, unchecked((int)Id), ribbonAppearance));
+        picture.Place(origin, forward);
         Report("流银出手", origin, 0f, forward, kind: EffectEventKind.Released);
         Draw(0f);
     }
@@ -157,7 +158,7 @@ internal sealed partial class FlowSilverCast(ActiveAbilityTarget order, float sp
         }
 
         advanced = elapsed;
-        float fade = IsGrand ? GrandFade : rebound == Vector2.zero ? FoldFade : ObstacleFade;
+        float fade = IsGrand ? FlowSilverDrawing.GrandFade : rebound == Vector2.zero ? FoldFade : ObstacleFade;
         if (stoppedAt >= 0f && elapsed >= stoppedAt + fade && !waitingForDamage)
         {
             Report("流银收尽", contact, elapsed, forward, kind: EffectEventKind.Completed, height: contact.z);
@@ -166,6 +167,9 @@ internal sealed partial class FlowSilverCast(ActiveAbilityTarget order, float sp
         }
         Draw(elapsed);
     }
+
+    private void Draw(float elapsed) =>
+        picture.Draw(PoseAt(stoppedAt >= 0f ? stoppedAt : elapsed), elapsed, stoppedAt, contact, rebound, confirmedHit);
 
     /// <summary>记录实际停止的时点和位置，使余势与真实接触对齐。</summary>
     /// <param name="at">实际停止时点。</param>

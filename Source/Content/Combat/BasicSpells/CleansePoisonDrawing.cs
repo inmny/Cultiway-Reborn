@@ -1,32 +1,22 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.CleansePoisonCast;
+using static Cultiway.Content.Combat.BasicSpells.CleansePoisonDrawing;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 internal sealed partial class CleansePoisonCast
 {
-    /// <summary>每地块的像素数，以及围绕人物和触点的画布尺寸。</summary>
-    private const int Density = 12, Size = 72;
-
-    /// <summary>水纹的暗边、本色、薄面和短促反光，另备贴身毒斑的暗边与本色。</summary>
-    private const string Deep = "#1C3A4B", Teal = "#48878E", Glass = "#8EDDD6", Glint = "#E8FFF2",
-        StainEdge = "#374124", Stain = "#82983C";
-
-    /// <summary>掌前净息、目标身后水纹和掠过衣摆的前层。</summary>
-    private PixelWorldCanvas pulse, back, front;
+    private CleansePoisonDrawing drawing;
 
     /// <summary>建立独立画层，方便让人物挡住身后的那半道水纹。</summary>
     private void CreateDrawing()
     {
-        pulse = Own(new PixelWorldCanvas(Root, "涤毒 · 聚息", RenderSortingLayerNames.EffectsTop_5, 1,
-            Size, Size, Density));
-        back = Own(new PixelWorldCanvas(Root, "涤毒 · 身后", RenderSortingLayerNames.Objects_4, -62,
-            Size, Size, Density));
-        front = Own(new PixelWorldCanvas(Root, "涤毒 · 触面", RenderSortingLayerNames.EffectsTop_5, 2,
-            Size, Size, Density));
+        drawing = Own(new CleansePoisonDrawing(Root, unchecked((int)Id)));
         if (IsGrand) CreateGrandDrawing();
     }
 
@@ -34,10 +24,15 @@ internal sealed partial class CleansePoisonCast
     private Vector3 BodyShift()
     {
         float turnAt = releasedAt >= 0f ? releasedAt : resolvedAt;
+        return ShiftAt(Source, forward, time, turnAt, releasedAt >= 0f);
+    }
+
+    private static Vector3 ShiftAt(Actor actor, Vector2 forward, float time, float turnAt, bool released)
+    {
         float weight = turnAt < 0f
             ? Mathf.SmoothStep(0f, -.11f, time / GatherTime)
-            : (releasedAt >= 0f ? .13f : -.11f) * (1f - PixelMotion.EaseOut((time - turnAt) / EmptyAfter));
-        return (Vector3)forward * (SpatialActorPose.Height(Source) * weight);
+            : (released ? .13f : -.11f) * (1f - PixelMotion.EaseOut((time - turnAt) / EmptyAfter));
+        return (Vector3)forward * (SpatialActorPose.Height(actor) * weight);
     }
 
     /// <summary>用原版整身贴图表现施术者的方向和重心。</summary>
@@ -45,13 +40,21 @@ internal sealed partial class CleansePoisonCast
     /// <param name="renderer">该人物的贴图绘制器。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || !SourceAlive || renderer.sprite == null) return false;
+        if (actor != Source || !SourceAlive) return false;
         float turnAt = releasedAt >= 0f ? releasedAt : resolvedAt;
+        return PaintSend(actor, renderer, forward, time, turnAt, releasedAt >= 0f);
+    }
+
+    internal static bool PaintSend(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, float turnAt,
+        bool released)
+    {
+        if (renderer.sprite == null) return false;
         if (turnAt >= 0f && time - turnAt >= EmptyAfter) return false;
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
         bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, BodyShift(), shoulder, renderer.transform.position,
+        FormNativeSpriteDeformation.SetAction(renderer, ShiftAt(actor, forward, time, turnAt, released),
+            shoulder, renderer.transform.position,
             scale, null, Vector2.zero, flipX: right);
         return true;
     }
@@ -60,35 +63,93 @@ internal sealed partial class CleansePoisonCast
     /// <param name="reachable">仍可显示受术提示时为真。</param>
     private void Draw(bool reachable)
     {
-        pulse.Clear();
-        back.Clear();
-        front.Clear();
-        Vector2 centre = Vector2.one * (Size * .5f);
         if (resolvedAt < 0f)
         {
-            DrawPulse(centre);
-            if (reachable) DrawRecipient(centre);
+            bool inFlight = releasedAt >= 0f;
+            float travel = inFlight ? Mathf.Clamp01((time - releasedAt) / FlightTime) : 0f;
+            Vector2 direction = inFlight ? (Project(touch) - Project(hand)).normalized : forward;
+            drawing.Travel(Vector3.Lerp(hand, touch, travel), direction, reachable ? (Vector2?)recipient.current_position : null,
+                recipientHeight, Mathf.Clamp01(time / GatherTime), travel, inFlight, Vector3.one);
         }
         else if (removed > 0)
+            drawing.Finish(touch, forward, recipientHeight, time - resolvedAt, true, recovered > 0, Vector3.one);
+        else drawing.Finish(hand, forward, recipientHeight, time - resolvedAt, false, false, Vector3.one);
+        if (IsGrand) DrawGrand(reachable);
+    }
+}
+
+internal sealed class CleansePoisonDrawing : IDisposable
+{
+    private const int Density = 12, Size = 72;
+    internal const string Deep = "#1C3A4B", Teal = "#48878E", Glass = "#8EDDD6", Glint = "#E8FFF2",
+        StainEdge = "#374124", Stain = "#82983C";
+    private static readonly Vector2 Centre = Vector2.one * (Size * .5f);
+    private readonly PixelWorldCanvas pulse, back, front;
+    private readonly int seed;
+    private Vector2 forward;
+
+    internal CleansePoisonDrawing(Transform root, int seed)
+    {
+        this.seed = seed;
+        pulse = new PixelWorldCanvas(root, "涤毒 · 聚息", RenderSortingLayerNames.EffectsTop_5, 1, Size, Size, Density);
+        back = new PixelWorldCanvas(root, "涤毒 · 身后", RenderSortingLayerNames.Objects_4, -62, Size, Size, Density);
+        front = new PixelWorldCanvas(root, "涤毒 · 触面", RenderSortingLayerNames.EffectsTop_5, 2, Size, Size, Density);
+    }
+
+    internal void Travel(Vector3 point, Vector2 direction, Vector2? foot, float height, float gather, float progress,
+        bool released, Vector3 size)
+    {
+        Begin(size);
+        DrawPulse(Centre, point, direction, Mathf.SmoothStep(0f, 1f, gather), progress, released);
+        if (foot.HasValue) DrawRecipient(Centre, foot.Value, height, gather);
+        Publish();
+    }
+
+    internal void Finish(Vector3 point, Vector2 direction, float height, float age, bool cleared, bool recovered, Vector3 size)
+    {
+        Begin(size);
+        forward = direction;
+        if (cleared)
         {
-            float age = time - resolvedAt;
-            float scale = Mathf.Clamp(recipientHeight * Density, 12f, 32f);
-            back.Place(Project(touch), false);
-            front.Place(Project(touch), false);
-            DrawWash(centre, scale, age);
-            DrawPeel(centre, scale, age);
-            if (recovered > 0) DrawBreath(centre, scale, age);
+            float scale = Mathf.Clamp(height * Density, 12f, 32f);
+            back.Place(Project(point), false);
+            front.Place(Project(point), false);
+            DrawWash(Centre, scale, age);
+            DrawPeel(Centre, scale, age);
+            if (recovered) DrawBreath(Centre, scale, age);
         }
         else
         {
-            float fade = 1f - Mathf.Clamp01((time - resolvedAt) / EmptyAfter);
-            pulse.Place(Project(hand), false);
-            pulse.Disc(centre, 3f * fade, 1.6f * fade, Teal, fade);
+            float fade = 1f - Mathf.Clamp01(age / EmptyAfter);
+            pulse.Place(Project(point), false);
+            pulse.Disc(Centre, 3f * fade, 1.6f * fade, Teal, fade);
         }
+        Publish();
+    }
+
+    private void Begin(Vector3 size)
+    {
+        float plane = Mathf.Sqrt(size.x * size.y);
+        pulse.SetWorldScale(plane, size.z);
+        back.SetWorldScale(plane, size.z);
+        front.SetWorldScale(plane, size.z);
+        pulse.Clear();
+        back.Clear();
+        front.Clear();
+    }
+
+    private void Publish()
+    {
         pulse.Publish();
         back.Publish();
         front.Publish();
-        if (IsGrand) DrawGrand(reachable);
+    }
+
+    public void Dispose()
+    {
+        pulse.Dispose();
+        back.Dispose();
+        front.Dispose();
     }
 
     /// <summary>实际补回体力后，两片净息从身侧错时提起，再向内折收。</summary>
@@ -116,14 +177,9 @@ internal sealed partial class CleansePoisonCast
 
     /// <summary>两条暗青折边向掌前夹拢，离手后压成窄片，沿实际触点方向滑出。</summary>
     /// <param name="centre">净息在画布上的中心。</param>
-    private void DrawPulse(Vector2 centre)
+    private void DrawPulse(Vector2 centre, Vector3 point, Vector2 direction, float gather, float travel, bool inFlight)
     {
-        bool inFlight = releasedAt >= 0f;
-        float gather = Mathf.SmoothStep(0f, 1f, time / GatherTime);
-        float travel = inFlight ? Mathf.Clamp01((time - releasedAt) / FlightTime) : 0f;
-        Vector3 point = Vector3.Lerp(hand, touch, travel);
         pulse.Place(Project(point), false);
-        Vector2 direction = inFlight ? (Project(touch) - Project(hand)).normalized : forward;
         Vector2 axis = new(direction.x, -direction.y);
         Vector2 side = new(-axis.y, axis.x);
         float spread = inFlight ? Mathf.Lerp(2.6f, 1.25f, travel) : Mathf.Lerp(6.5f, 2.25f, gather);
@@ -140,11 +196,11 @@ internal sealed partial class CleansePoisonCast
 
     /// <summary>以两小段暗边在脚边标出指定人物，随聚息向内收紧。</summary>
     /// <param name="centre">受术者脚下在画布上的像素位置。</param>
-    private void DrawRecipient(Vector2 centre)
+    private void DrawRecipient(Vector2 centre, Vector2 foot, float height, float gather)
     {
-        back.Place(recipient.current_position, false);
-        float span = Mathf.Clamp(recipientHeight * Density * .53f, 5f, 16f);
-        span += 2f * (1f - Mathf.Clamp01(time / GatherTime));
+        back.Place(foot, false);
+        float span = Mathf.Clamp(height * Density * .53f, 5f, 16f);
+        span += 2f * (1f - gather);
         for (int side = -1; side <= 1; side += 2)
         {
             Vector2 corner = centre + new Vector2(side * span, 1.5f);
@@ -192,7 +248,6 @@ internal sealed partial class CleansePoisonCast
     /// <param name="age">确认移除后经过的秒数。</param>
     private void DrawPeel(Vector2 contact, float scale, float age)
     {
-        int seed = unchecked((int)Id);
         float away = forward.x < 0f ? 1f : -1f;
         for (int flake = 0; flake < 5; flake++)
         {
@@ -221,5 +276,5 @@ internal sealed partial class CleansePoisonCast
 
     /// <summary>把高出地面的触点投到原版屏幕纵向。</summary>
     /// <param name="point">地面位置和离地高度。</param>
-    private static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z);
+    internal static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z);
 }

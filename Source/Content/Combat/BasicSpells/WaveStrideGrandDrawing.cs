@@ -1,11 +1,11 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
-using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class WaveStrideCast
+internal sealed partial class WaveStrideDrawing
 {
     /// <summary>远景浪墙的画布尺寸、密度和沿水渠每截宽度。</summary>
     private const int GrandCanvas = 288;
@@ -21,26 +21,29 @@ internal sealed partial class WaveStrideCast
     private bool markedGrandWave;
 
     /// <summary>以整段脚程中点安放画布，侧向沿水格行列取样。</summary>
-    private void CreateGrandDrawing()
+    /// <param name="root">本次施放的画层根。</param>
+    private void CreateGrandDrawing(Transform root)
     {
         waterAxis = Mathf.Abs(forward.x) >= Mathf.Abs(forward.y) ? Vector2.up : Vector2.right;
-        grandSurface = Own(new PixelWorldCanvas(Root, "踏浪 · 漫渠浪根", RenderSortingLayerNames.EffectsBack_3,
-            0, GrandCanvas, GrandCanvas, GrandDensity));
-        grandWall = Own(new PixelWorldCanvas(Root, "踏浪 · 翻雪浪墙", RenderSortingLayerNames.EffectsTop_5,
-            0, GrandCanvas, GrandCanvas, GrandDensity));
+        grandSurface = new PixelWorldCanvas(root, "踏浪 · 漫渠浪根", RenderSortingLayerNames.EffectsBack_3,
+            0, GrandCanvas, GrandCanvas, GrandDensity);
+        grandWall = new PixelWorldCanvas(root, "踏浪 · 翻雪浪墙", RenderSortingLayerNames.EffectsTop_5,
+            0, GrandCanvas, GrandCanvas, GrandDensity);
         grandSurface.Place(drawingCenter, false);
         grandWall.Place(drawingCenter, false);
     }
 
     /// <summary>由真触水点掀开两道横卷，浪根裁在许可内的实有浅水，卷面在压岸后向水面折落。</summary>
-    private void DrawGrandWave()
+    /// <param name="recovery">压岸阶段的总时长。</param>
+    /// <param name="markGrandWave">可选的浪墙长成记录。</param>
+    private void DrawGrandWave(float recovery, Action<Vector2, float, float> markGrandWave)
     {
         grandSurface.Clear();
         grandWall.Clear();
         float age = Mathf.Max(0f, time - wetAt);
-        float growth = waveAppearance.At(age, waveAppearance.Seconds);
+        float growth = appearance.At(age, appearance.Seconds);
         float spread = Mathf.Min(13f, .45f + growth * 1.05f);
-        float release = landedAt < 0f ? 0f : Mathf.Clamp01((time - landedAt) / (Recovery * .92f));
+        float release = landedAt < 0f ? 0f : Mathf.Clamp01((time - landedAt) / (recovery * .92f));
         float sheet = Mathf.SmoothStep(0f, 1f, age / .065f) * (1f - release * release);
         float height = spread * .49f * sheet;
         if (sheet > 0f && OpenWater(waterRoot))
@@ -51,11 +54,10 @@ internal sealed partial class WaveStrideCast
             var lower = Vector2Int.FloorToInt(waterRoot - extent);
             var upper = Vector2Int.CeilToInt(waterRoot + extent);
             grandSurface.CutVisibility(new RectInt(lower, upper - lower), OpenWater);
-            if (!markedGrandWave && age >= Mathf.Max(.065f, waveAppearance.Seconds))
+            if (!markedGrandWave && age >= Mathf.Max(.065f, appearance.Seconds))
             {
                 markedGrandWave = true;
-                Report("踏浪巨相展幅", waterRoot, time, forward, kind: EffectEventKind.Active,
-                    strength: left.Reach + right.Reach, height: Mathf.Max(left.Height, right.Height));
+                markGrandWave?.Invoke(waterRoot, left.Reach + right.Reach, Mathf.Max(left.Height, right.Height));
             }
         }
         grandSurface.Publish();
@@ -121,8 +123,8 @@ internal sealed partial class WaveStrideCast
 
     /// <summary>浪翼只能立在当前仍许可的原版浅水格。</summary>
     /// <param name="point">待铺开的地图坐标。</param>
-    private bool OpenWater(Vector2 point) => TileAt(Map, point) is { } tile &&
-        tile.Type == TileLibrary.shallow_waters && !tile.isOnFire() && waveOrder.WorldScope?.Allows(AbilityId, tile) != false;
+    private bool OpenWater(Vector2 point) => WaveStrideCast.TileAt(map, point) is { } tile &&
+        tile.Type == TileLibrary.shallow_waters && !tile.isOnFire() && scope?.Allows(abilityId, tile) != false;
 
     /// <summary>把水面或抬起后的坐标投到远景画布。</summary>
     /// <param name="point">地图投影位置。</param>

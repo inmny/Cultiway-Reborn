@@ -1,0 +1,138 @@
+using System;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Core;
+using Cultiway.Core.SkillLibV4;
+using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.FanEmberCast;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+internal static class FanEmberV4
+{
+    internal static SpellRecipe Recipe { get; } = new(new FanShape())
+    {
+        Origin = SpellOrigins.AtSource,
+        Windup = Windup,
+        Duration = Unfold,
+        ContactEvents =
+        [
+            new(SpellEventKind.Expired, TouchFan, SpellRepeat.OncePerPart,
+                emits: SpellEventKind.Actor | SpellEventKind.Ground),
+        ],
+        Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Fire)],
+    };
+
+    private static bool Dry(WorldSpellCast cast, Vector2 point) => cast.Allows(point) &&
+        FanEmberFootprint.Open(WallSparkContact.TileAt(World.world, point), cast.Order.WorldScope);
+
+    private static void TouchFan(SpellEffectContext context)
+    {
+        var cast = (WorldSpellCast)context.World;
+        SpellFrame frame = context.Part.Frame;
+        if (frame.Position.z > .03f || !Dry(cast, frame.Position)) return;
+
+        float reach = FanEmberCast.Range * WorldSpellEffects.GroundScale(frame.Size);
+        var fan = new FanEmberFootprint(frame.Position, frame.Forward, reach, false);
+        fan.ReadGround(World.world, cast.Order.WorldScope);
+        Vector2 edge = fan.Forward * fan.Edge(0f);
+        if (fan.FirstStop(edge) > 1f && cast.Allows(fan.Origin + edge))
+            context.Emit(new SpellEvent(SpellEventKind.Ground, fan.Origin + edge, direction: fan.Forward));
+
+        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
+            context.Part.Step.TargetId);
+        foreach (Actor actor in CombatTargeting.EnemiesAround(fan.Origin, reach, enemies))
+        {
+            Vector2 foot = actor.current_position;
+            Vector2 offset = foot - fan.Origin;
+            float length = offset.magnitude, lane = fan.Lane(offset);
+            if (length < FanEmberFootprint.Inner || Mathf.Abs(lane) > 1f || length > fan.Edge(lane) ||
+                !WallSparkContact.IsGrounded(World.world, actor) || !Dry(cast, foot) || fan.FirstStop(offset) <= 1f)
+                continue;
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: offset / length));
+        }
+    }
+
+    private sealed class FanShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellPose
+    {
+        public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
+            Dry(cast, step.Origin) && (step.Origin.z > .03f || step.Origin != SpatialActorPose.Foot(cast.Caster) ||
+                WallSparkContact.IsGrounded(World.world, cast.Caster));
+
+        public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
+        {
+            if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
+                part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
+        }
+
+        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
+            elapsed < Windup + Unfold && PaintPose(caster, renderer, forward, elapsed,
+                Mathf.Clamp01((elapsed - Windup) / Unfold));
+
+        public override SpellVolume Measure(in SpellFrame frame) =>
+            WorldSpellEffects.GroundVolume(frame, FanEmberCast.Range);
+
+        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) =>
+            DrawAt(frame, brush, frame.Progress, 0f);
+
+        public override void Draw(in SpellFrame frame, ISpellBrush brush) =>
+            DrawAt(frame, brush, 1f, frame.Progress);
+
+        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        {
+            if (brush is not WorldSpellBrush world) return;
+            if (result.Kind == SpellEventKind.Damage)
+                world.FindArt<FanArt>(frame.Seed)?.MarkHit(result.Point);
+            if (result.Kind != SpellEventKind.Expired) return;
+            FanArt art = Art(world, frame.Seed);
+            SpellFrame stopped = frame;
+            float duration = frame.Size.z > 1f ? .95f : Cool;
+            world.KeepArt(frame.Seed, duration, age => art.Draw(stopped, 1f, 1f, age / duration));
+        }
+
+        private static void DrawAt(in SpellFrame frame, ISpellBrush brush, float load, float travel)
+        {
+            if (brush is WorldSpellBrush world) Art(world, frame.Seed).Draw(frame, load, travel, 0f);
+        }
+
+        private static FanArt Art(WorldSpellBrush world, int part) =>
+            world.UseArt(part, root => new FanArt(root, world.Cast, unchecked((int)world.Cast.Id - part)));
+    }
+
+    private sealed class FanArt(Transform root, WorldSpellCast cast, int seed) : IDisposable
+    {
+        private FanEmberFootprint footprint;
+        private FanEmberDrawing small;
+        private FanEmberGrandDrawing large;
+        private bool grand;
+
+        internal void MarkHit(Vector2 point) => large?.MarkImpact(point);
+
+        internal void Draw(in SpellFrame frame, float load, float travel, float cooling)
+        {
+            float reach = FanEmberCast.Range * WorldSpellEffects.GroundScale(frame.ContactSize);
+            bool nextGrand = frame.Size.z > 1f;
+            if (footprint == null || Mathf.Abs(footprint.Reach - reach) > .025f || grand != nextGrand)
+            {
+                Dispose();
+                grand = nextGrand;
+                footprint = new FanEmberFootprint(frame.Position, frame.Forward, reach, false);
+                if (grand) large = new FanEmberGrandDrawing(root, footprint, seed);
+                else small = new FanEmberDrawing(root, footprint, seed);
+            }
+            footprint.Place(frame.Position, frame.Forward);
+            footprint.ReadGround(World.world, cast.Order.WorldScope);
+            small?.Place(frame.Position.z);
+            large?.Place(frame.Position.z);
+            small?.Draw(load, travel, cooling);
+            large?.Draw(load, travel, cooling, frame.Size.z);
+        }
+
+        public void Dispose()
+        {
+            small?.Dispose();
+            large?.Dispose();
+            small = null;
+            large = null;
+        }
+    }
+}

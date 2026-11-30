@@ -45,10 +45,10 @@ internal sealed class FumePodCast(ActiveAbilityTarget order, float radiusScale =
     internal const float Cost = 4f, Range = 3.5f, Radius = .52f;
 
     /// <summary>等待、空收及开壳画面的世界秒数。</summary>
-    private const float WaitFor = 1f, FoldFor = .12f, PuffFor = .34f;
+    internal const float WaitFor = 1f, FoldFor = .12f, PuffFor = .34f;
 
     /// <summary>已有中毒的时长及每秒毒量，沿用基础毒术的单份中毒。</summary>
-    private const float PoisonFor = 2.5f, PoisonPerSecond = 2f;
+    internal const float PoisonFor = 2.5f, PoisonPerSecond = 2f;
 
     /// <summary>预先跟踪一小片邻地的接地脚点，保留上一拍用于确定踏入顺序。</summary>
     private float TriggerRadius => Radius * radiusScale;
@@ -95,7 +95,7 @@ internal sealed class FumePodCast(ActiveAbilityTarget order, float radiusScale =
     /// <param name="map">本次所属的世界。</param>
     /// <param name="point">落点或脚点的平面位置。</param>
     /// <param name="target">本次地图许可。</param>
-    private static bool DryGround(MapBox map, Vector2 point, in ActiveAbilityTarget target)
+    internal static bool DryGround(MapBox map, Vector2 point, in ActiveAbilityTarget target)
     {
         WorldTile tile = map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
         return tile?.Type is { ground: true, liquid: false, lava: false, block: false, wall: false, mountains: false } &&

@@ -21,9 +21,10 @@ internal sealed class FoamTideDrawing : IDisposable
     private readonly PixelWorldCanvas ground, crest;
 
     /// <summary>实际行进方向、泡沫种子和当前画布中心。</summary>
-    private readonly FoamTidePath path;
+    private FoamTidePath path;
     private readonly int seed;
     private Vector2 centre;
+    private float height;
 
     /// <summary>水面、浮起的浪背、白沫顶部和下卷的前唇。</summary>
     /// <param name="heel">下方水面的后端。</param>
@@ -58,12 +59,15 @@ internal sealed class FoamTideDrawing : IDisposable
     /// <param name="stoppedAt">检测到实际停止的时点。</param>
     /// <param name="stop">实际停点或挡面点。</param>
     /// <param name="away">实际挡面朝向来路的方向。</param>
-    internal void Draw(float time, float distance, float bankAt, float stoppedAt, Vector2 stop, Vector2 away)
+    internal void Draw(float time, float distance, float bankAt, float stoppedAt, Vector2 stop, Vector2 away,
+        FoamTidePath route = null, float lift = 0f)
     {
+        path = route ?? path;
+        height = lift;
         Vector2 nose = path.At(distance);
         centre = new Vector2(Round(nose.x * Density), Round(nose.y * Density)) / Density;
-        ground.Place(centre, false);
-        crest.Place(centre, false);
+        ground.Place(centre + Vector2.up * lift, false);
+        crest.Place(centre + Vector2.up * lift, false);
         ground.Clear();
         crest.Clear();
 
@@ -181,7 +185,7 @@ internal sealed class FoamTideDrawing : IDisposable
     /// <param name="stop">实际挡面上的点。</param>
     /// <param name="away">实际挡面外向。</param>
     private bool Open(Vector2 foot, bool wet, Vector2 stop, Vector2 away) =>
-        (away == Vector2.zero || Vector2.Dot(foot - stop, away) >= -.005f) && path.CanDraw(foot, wet);
+        height > 0f || (away == Vector2.zero || Vector2.Dot(foot - stop, away) >= -.005f) && path.CanDraw(foot, wet);
 
     /// <summary>把原版地面坐标和离地高度投到像素画布上。</summary>
     /// <param name="point">实际平面位置。</param>

@@ -1,11 +1,14 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.ClearBlightCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用一片有暗边和明暗两面的白绿叶表现净疫。</summary>
-internal sealed partial class ClearBlightCast
+internal sealed partial class ClearBlightDrawing : IDisposable
 {
     /// <summary>让叶片像素接近原版人物的大小。</summary>
     private const int CanvasSize = 32;
@@ -13,34 +16,56 @@ internal sealed partial class ClearBlightCast
 
     /// <summary>同一片叶翻过肩时从人物后方切到前方。</summary>
     private PixelWorldCanvas backLeaf, frontLeaf;
+    private readonly SpellAppearance appearance;
+    private Vector3 launch, leaf;
+    private Vector2 direction, facing;
+    private float poseAt;
+    private bool released, cleared;
 
     /// <summary>为前后遮挡分别建立小画布，人物继续使用原版整身贴图。</summary>
-    private void CreateDrawing()
+    internal ClearBlightDrawing(Transform root, SpellAppearance appearance = default)
     {
+        this.appearance = appearance;
         if (appearance.Target > 1f)
         {
-            CreateGrandDrawing();
+            CreateGrandDrawing(root);
             return;
         }
-        backLeaf = Own(new PixelWorldCanvas(Root, "净疫 · 叶背", RenderSortingLayerNames.EffectsBack_3, 1,
-            CanvasSize, CanvasSize, Density));
-        frontLeaf = Own(new PixelWorldCanvas(Root, "净疫 · 叶面", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
+        backLeaf = new PixelWorldCanvas(root, "净疫 · 叶背", RenderSortingLayerNames.EffectsBack_3, 1,
+            CanvasSize, CanvasSize, Density);
+        frontLeaf = new PixelWorldCanvas(root, "净疫 · 叶面", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
+    }
+
+    public void Dispose()
+    {
+        backLeaf?.Dispose();
+        frontLeaf?.Dispose();
+        grandGround?.Dispose();
+        grandAir?.Dispose();
     }
 
     /// <summary>依次画出成形、送叶、翻面和合叶，只在擦过肩前后露出白绿正面。</summary>
     /// <param name="elapsed">受理后经过的世界秒数。</param>
-    private void Draw(float elapsed)
+    internal void Draw(Vector3 launch, Vector3 leaf, Vector2 direction, Vector2 facing, float pose, float age,
+        float settleFor, bool released, bool cleared)
     {
+        this.launch = launch;
+        this.leaf = leaf;
+        this.direction = direction;
+        this.facing = facing;
+        this.released = released;
+        this.cleared = cleared;
+        poseAt = pose;
+        float settle = Mathf.Clamp01(age / settleFor);
         if (appearance.Target > 1f)
         {
-            DrawGrand(elapsed);
+            DrawGrand(settle);
             return;
         }
         float gather = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, ReleaseAt, poseAt));
         float turn = Mathf.InverseLerp(TurnAt, ContactAt, poseAt);
         float roll = Mathf.Cos(Mathf.PI * turn);
-        float settle = resolvedAt < 0f ? 0f : Mathf.Clamp01((elapsed - resolvedAt) / (cleared ? ClearFor : EmptyFor));
         Vector2 center = (Vector2)leaf + Vector2.up * leaf.z;
         if (cleared) center += facing * (.34f * settle) + Vector2.up * (.19f * settle);
 

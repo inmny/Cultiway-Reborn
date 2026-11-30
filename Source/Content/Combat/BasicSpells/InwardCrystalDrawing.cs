@@ -25,7 +25,7 @@ internal sealed class InwardCrystalDrawing : IDisposable
     private readonly PixelWorldCanvas shadow;
     private readonly PixelWorldCanvas[] solids;
     private readonly Shard[] pieces;
-    private readonly Vector2 centre;
+    private Vector2 centre;
     private readonly int seed;
     /// <summary>巨相生长曲线，以及可容纳晶脊和碎屑的画布宽高。</summary>
     private readonly SpellAppearance appearance;
@@ -56,18 +56,23 @@ internal sealed class InwardCrystalDrawing : IDisposable
     /// <param name="appearance">巨相的尺寸与生长时间。</param>
     internal InwardCrystalDrawing(Transform root, Vector2 centre, Shard[] pieces, int seed, SpellAppearance appearance)
     {
-        this.centre = centre;
         this.pieces = pieces;
         this.seed = seed;
         this.appearance = appearance;
         solidSize = appearance.Target > 1f ? 288 : Size;
         shadow = new PixelWorldCanvas(root, "合晶 · 晶片短影", RenderSortingLayerNames.Objects_4, -108,
             ShadowSize, ShadowSize, Density);
-        shadow.Place(centre, false);
+        Place(centre);
         solids = new PixelWorldCanvas[pieces.Length];
         for (int index = 0; index < solids.Length; index++)
             solids[index] = new PixelWorldCanvas(root, "合晶 · 晶片 " + (index + 1),
                 RenderSortingLayerNames.Objects_4, 0, solidSize, solidSize, Density, LibraryMaterials.instance.mat_world_object);
+    }
+
+    internal void Place(Vector2 point)
+    {
+        centre = point;
+        shadow.Place(centre, false);
     }
 
     /// <summary>从真实触脚的位置开启一道短破口。</summary>

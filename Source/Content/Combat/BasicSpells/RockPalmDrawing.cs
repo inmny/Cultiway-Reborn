@@ -1,14 +1,24 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.RockPalmCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 internal sealed partial class RockPalmCast
+{
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && stance?.IsHeld == true &&
+        RockPalmDrawing.PaintCaster(renderer, forward, time, stoppedFrame);
+}
+
+internal sealed class RockPalmDrawing : IDisposable
 {
     /// <summary>原版画布的大小及每格像素数。</summary>
     private const int CanvasSize = 144, Density = 16;
@@ -18,30 +28,32 @@ internal sealed partial class RockPalmCast
         Rock = "#88715c", Crown = "#a28b73", Facet = "#b49d82", Rim = "#c5ad8f";
 
     /// <summary>地面的影和有厚度的石块分别作画，保留原版完整人物。</summary>
-    private PixelWorldCanvas shadow, slab;
+    private readonly PixelWorldCanvas shadow, slab;
 
     /// <summary>巨相给真实地面轮廓上方的石脊留出画布空间。</summary>
-    private int canvasSize;
+    private readonly int canvasSize;
+    private readonly int seed;
+    private readonly SpellAppearance appearance;
+    private Vector2 centre, forward, side;
+    private Vector3 contact;
+    private float time, stoppedFrame;
 
     /// <summary>把两张透明画布固定在本次施放的原版世界位置上。</summary>
-    private void CreateDrawing()
+    internal RockPalmDrawing(Transform root, int seed, SpellAppearance appearance)
     {
-        // 巨相画布从脚点向每侧留十二格，容纳最远掌路、石台外伸和投影高度。
+        this.seed = seed;
+        this.appearance = appearance;
         canvasSize = appearance.Target > 1f ? 384 : CanvasSize;
-        shadow = Own(new PixelWorldCanvas(Root, "岩掌贴地影", RenderSortingLayerNames.Objects_4, -108,
-            canvasSize, canvasSize, Density));
-        slab = Own(new PixelWorldCanvas(Root, "岩掌石体", RenderSortingLayerNames.Objects_4, -62,
-            canvasSize, canvasSize, Density));
-        shadow.Place(foot, false);
-        slab.Place(foot, false);
+        shadow = new PixelWorldCanvas(root, "岩掌贴地影", RenderSortingLayerNames.Objects_4, -108,
+            canvasSize, canvasSize, Density);
+        slab = new PixelWorldCanvas(root, "岩掌石体", RenderSortingLayerNames.Objects_4, -62,
+            canvasSize, canvasSize, Density);
     }
 
     /// <summary>让原版整身先向后收、再向前压，脚点保持原位。</summary>
-    /// <param name="actor">原版正在画的人物。</param>
-    /// <param name="renderer">该人物的整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float time, float stoppedFrame)
     {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
+        if (renderer.sprite == null) return false;
 
         float push = SmoothStep(0f, 1f, InverseLerp(Windup - .04f, Windup + .045f, time));
         float load = SmoothStep(0f, 1f, InverseLerp(0f, Windup - .04f, time)) * (1f - push);
@@ -56,9 +68,17 @@ internal sealed partial class RockPalmCast
     }
 
     /// <summary>保留活动石体的真轮廓，停下后压低石面，再让碎角落完。</summary>
-    /// <param name="after">停下后的世界秒数，负数表示石体仍在活动。</param>
-    private void Draw(float after)
+    internal void Draw(Vector2 anchor, Vector2 forward, in AbilityCapsule stone, Vector3 contact,
+        float time, float stoppedFrame, float after, bool chipped)
     {
+        centre = anchor;
+        this.forward = forward;
+        this.contact = contact;
+        this.time = time;
+        this.stoppedFrame = stoppedFrame;
+        side = new Vector2(-forward.y, forward.x);
+        shadow.Place(anchor, false);
+        slab.Place(anchor, false);
         shadow.Clear();
         slab.Clear();
         if (after < 0f)
@@ -200,7 +220,7 @@ internal sealed partial class RockPalmCast
             float life = .22f - index * .013f;
             if (age < 0f || age >= life) continue;
 
-            float grain = PixelMotion.Noise(unchecked((int)Id), index + 23);
+            float grain = PixelMotion.Noise(seed, index + 23);
             float lateral = (index % 2 == 0 ? -1f : 1f) * (.63f + 1.9f * grain);
             float opacity = 1f - SmoothStep(0f, 1f, InverseLerp(life * .56f, life, age));
             Vector3 origin = contact - (Vector3)forward * (.06f + index * .031f);
@@ -222,6 +242,12 @@ internal sealed partial class RockPalmCast
 
     /// <summary>原版相机中，实际离地高度沿画面向上。</summary>
     /// <param name="point">原版位置及离地高度。</param>
-    private Vector2 Pixel(Vector3 point) => new(canvasSize * .5f + (point.x - foot.x) * Density,
-        canvasSize * .5f - (point.y + point.z - foot.y) * Density);
+    private Vector2 Pixel(Vector3 point) => new(canvasSize * .5f + (point.x - centre.x) * Density,
+        canvasSize * .5f - (point.y + point.z - centre.y) * Density);
+
+    public void Dispose()
+    {
+        shadow.Dispose();
+        slab.Dispose();
+    }
 }

@@ -23,8 +23,9 @@ internal sealed class EmberSickleDrawing : IDisposable
     private readonly PixelWorldCanvas ground, back, front;
 
     /// <summary>绘制使用和接触相同的世界起点及地图基轴。</summary>
-    private readonly Vector3 root;
-    private readonly Vector2 forward, side;
+    private Vector3 root;
+    private Vector2 forward, side;
+    private float airOffset;
     private readonly int seed;
     private readonly Vector2[] quad = new Vector2[4];
     /// <summary>相邻火脊共享的冠骨及贴地回卷边。</summary>
@@ -47,9 +48,6 @@ internal sealed class EmberSickleDrawing : IDisposable
     internal EmberSickleDrawing(Transform parent, Vector3 root, Vector2 forward, Vector2 side, int seed,
         float scale, SpellAppearance appearance)
     {
-        this.root = root;
-        this.forward = forward;
-        this.side = side;
         this.seed = seed;
         this.appearance = appearance;
         launch = EmberSickleShape.Motion[0].Spread(scale);
@@ -58,9 +56,19 @@ internal sealed class EmberSickleDrawing : IDisposable
         ground = new PixelWorldCanvas(parent, "火镰 · 脚边影", RenderSortingLayerNames.Objects_4, -108, size, size, Density);
         back = new PixelWorldCanvas(parent, "火镰 · 火腹", RenderSortingLayerNames.Objects_4, -62, size, size, Density);
         front = new PixelWorldCanvas(parent, "火镰 · 近侧火缘", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
+        Place(root, forward, side);
+    }
+
+    internal void Place(Vector3 origin, Vector2 direction, Vector2 across)
+    {
+        root = origin;
+        forward = direction;
+        side = across;
+        airOffset = Mathf.Max(0f, root.z - 1.5f);
         ground.Place(root, false);
-        back.Place(root, false);
-        front.Place(root, false);
+        Vector2 air = (Vector2)root + Vector2.up * airOffset;
+        back.Place(air, false);
+        front.Place(air, false);
     }
 
     /// <summary>重绘起势、实物和退场，并从实际接触点画出一闪。</summary>
@@ -419,7 +427,7 @@ internal sealed class EmberSickleDrawing : IDisposable
     /// <param name="point">真实世界点及离地高度。</param>
     /// <param name="floor">是否投到地表。</param>
     private Vector2 Project(Vector3 point, bool floor = false) => new(size * .5f + (point.x - root.x) * Density,
-        size * .5f - (point.y - root.y + (floor ? 0f : point.z)) * Density);
+        size * .5f - (point.y - root.y + (floor ? 0f : point.z - airOffset)) * Density);
 
     /// <summary>结束时收回三层画布。</summary>
     public void Dispose()

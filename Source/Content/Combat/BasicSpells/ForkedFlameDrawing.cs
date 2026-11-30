@@ -20,7 +20,8 @@ internal sealed partial class ForkedFlameDrawing : IDisposable
     private readonly PixelWorldCanvas ground, back, front;
 
     /// <summary>固定的画布脚点和每次施放的稳定种子。</summary>
-    private readonly Vector3 foot;
+    private Vector3 foot;
+    private Vector2 anchor;
     private readonly Vector2 forward;
     private readonly int seed;
 
@@ -31,20 +32,27 @@ internal sealed partial class ForkedFlameDrawing : IDisposable
     /// <param name="seed">本次变化和余屑所用的稳定种子。</param>
     /// <param name="appearance">火脊的目标大小与生长时间。</param>
     /// <param name="primary">当前阵位是否承担三臂主相。</param>
-    internal ForkedFlameDrawing(Transform root, Vector3 foot, Vector2 forward, int seed, SpellAppearance appearance, bool primary)
+    internal ForkedFlameDrawing(Transform root, Vector3 foot, Vector2 forward, int seed, SpellAppearance appearance, bool primary,
+        float contactScale = 1f)
     {
-        this.foot = foot;
         this.forward = forward;
         this.seed = seed;
         this.appearance = appearance;
         crown = primary && appearance.Target > 1f;
-        size = crown ? 864 : appearance.Target > 1f ? 624 : 112;
+        size = crown ? 864 : appearance.Target > 1f ? 624 : Mathf.CeilToInt(112f * Mathf.Max(1f, contactScale));
         ground = new PixelWorldCanvas(root, "岔火 · 地面", RenderSortingLayerNames.Objects_4, -100, size, size, Density);
         back = new PixelWorldCanvas(root, "岔火 · 背层", RenderSortingLayerNames.Objects_4, -90, size, size, Density);
         front = new PixelWorldCanvas(root, "岔火 · 前层", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
-        ground.Place(foot, false);
-        back.Place(foot, false);
-        front.Place(foot, false);
+        Place(foot, false);
+    }
+
+    internal void Place(Vector3 point, bool raised)
+    {
+        foot = point;
+        anchor = (Vector2)point + (raised ? Vector2.up * point.z : Vector2.zero);
+        ground.Place(anchor, false);
+        back.Place(anchor, false);
+        front.Place(anchor, false);
     }
 
     /// <summary>按两支各自的真实长度、停点和余温绘制，再补已经实际接触的火星。</summary>
@@ -214,7 +222,7 @@ internal sealed partial class ForkedFlameDrawing : IDisposable
     /// <param name="point">地面位置。</param>
     /// <param name="height">画面中向上抬起的高度。</param>
     private Vector2 Project(Vector2 point, float height) =>
-        new(size * .5f + (point.x - foot.x) * Density, size * .5f - (point.y - foot.y + height) * Density);
+        new(size * .5f + (point.x - anchor.x) * Density, size * .5f - (point.y - anchor.y + height) * Density);
 
     /// <summary>随本次施放一起回收三个绘图层。</summary>
     public void Dispose()

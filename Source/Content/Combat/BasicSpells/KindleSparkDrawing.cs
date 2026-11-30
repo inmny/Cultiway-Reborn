@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -8,7 +9,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed partial class KindleSparkCast
 {
     /// <summary>每格八个像素，空中画布留出尾屑位置，贴地画布只有一格宽。</summary>
-    private const int Density = 8, AirSize = 40, GroundSize = Density;
+    internal const int Density = 8, AirSize = 40, GroundSize = Density;
 
     /// <summary>火苗从压扁到分舌、翻卷和缩尖，最后几拍只画脱开的余烬。</summary>
     private static readonly string[][] FlameFrames =
@@ -44,12 +45,17 @@ internal sealed partial class KindleSparkCast
             return;
         }
 
-        Vector3 point = FlightAt(progress);
+        PaintFlight(air, unchecked((int)Id), progress, FlightAt);
+    }
+
+    internal static void PaintFlight(PixelWorldCanvas air, int seed, float progress, Func<float, Vector3> samplePath)
+    {
+        Vector3 point = samplePath(progress);
         var anchor = new Vector2(point.x, point.y + point.z);
         var head = new Vector2(AirSize * .5f, AirSize * .5f);
         float before = Mathf.Max(0f, progress - .06f);
         float after = Mathf.Min(1f, progress + .06f);
-        Vector2 tangent = (AirPixel(FlightAt(after), anchor) - AirPixel(FlightAt(before), anchor)).normalized;
+        Vector2 tangent = (AirPixel(samplePath(after), anchor) - AirPixel(samplePath(before), anchor)).normalized;
         if (tangent == Vector2.zero) tangent = Vector2.up;
         Vector2 side = new(-tangent.y, tangent.x);
 
@@ -59,8 +65,8 @@ internal sealed partial class KindleSparkCast
         {
             float sample = progress - .054f * piece;
             if (sample < 0f) continue;
-            float bend = PixelMotion.Noise(unchecked((int)Id), piece) - .5f;
-            Vector2 pixel = AirPixel(FlightAt(sample), anchor) + side * (bend * piece);
+            float bend = PixelMotion.Noise(seed, piece) - .5f;
+            Vector2 pixel = AirPixel(samplePath(sample), anchor) + side * (bend * piece);
             air.Box(pixel.x, pixel.y, 1f, 1f, piece == 1 ? "#f57931" : "#a74025", 1f - .18f * piece);
         }
 
@@ -82,6 +88,11 @@ internal sealed partial class KindleSparkCast
             return;
         }
 
+        PaintIgnition(ground, air, unchecked((int)Id), direction, age);
+    }
+
+    internal static void PaintIgnition(PixelWorldCanvas ground, PixelWorldCanvas air, int seed, Vector2 direction, float age)
+    {
         ground.Clear();
         var basePixel = new Vector2(GroundSize * .5f, GroundSize * .5f);
         float warmth = 1f - Mathf.Clamp01(age / .23f);
@@ -90,10 +101,10 @@ internal sealed partial class KindleSparkCast
         ground.Publish();
 
         air.Clear();
-        if (age < .235f) DrawFlame(age);
+        if (age < .235f) DrawFlame(air, direction, age);
         for (int piece = 0; piece < 4; piece++)
         {
-            float variation = PixelMotion.Noise(unchecked((int)Id), piece + 6);
+            float variation = PixelMotion.Noise(seed, piece + 6);
             float life = (age - .016f * piece) / Mathf.Lerp(.18f, .30f, variation);
             if (life <= 0f || life >= 1f) continue;
 
@@ -107,7 +118,7 @@ internal sealed partial class KindleSparkCast
 
     /// <summary>把短促的暖白亮芯包在橙色和暗红边缘里，格心是每张画格的根。</summary>
     /// <param name="age">原版确认点着后经过的世界秒数。</param>
-    private void DrawFlame(float age)
+    private static void DrawFlame(PixelWorldCanvas air, Vector2 direction, float age)
     {
         int frame = age < .034f ? 0 : age < .096f ? 1 : age < .164f ? 2 : 3;
         string[] pixels = FlameFrames[frame];

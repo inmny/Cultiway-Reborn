@@ -84,6 +84,8 @@ internal sealed class RipenBerriesCast : PixelWorldCast
     /// <param name="target">点选坐标和许可。</param>
     internal static bool CanTarget(Actor source, in ActiveAbilityTarget target) => FindTile(source, target) != null;
 
+    internal static bool CanChooseBush(Actor source, in ActiveAbilityTarget target) => FindTile(source, target, false) != null;
+
     /// <summary>正式施放时再次检查，并锁定原株。</summary>
     /// <param name="input">共用施放入口给出的人物和朝向。</param>
     /// <param name="target">点选坐标和许可。</param>
@@ -104,7 +106,7 @@ internal sealed class RipenBerriesCast : PixelWorldCast
     /// <summary>只取点中的原株，成熟灌木在原版生成时有果，采空后才进入待结果状态。</summary>
     /// <param name="source">用当前位置判断点选距离的人物。</param>
     /// <param name="target">地块点选和世界许可。</param>
-    private static WorldTile FindTile(Actor source, in ActiveAbilityTarget target)
+    private static WorldTile FindTile(Actor source, in ActiveAbilityTarget target, bool needsEmpty = true)
     {
         if (source?.data == null || !source.isAlive() || target.Object != null) return null;
 
@@ -112,7 +114,7 @@ internal sealed class RipenBerriesCast : PixelWorldCast
         if (!((point - source.current_position).sqrMagnitude <= Range * Range)) return null;
         WorldTile tile = World.world?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
         Building candidate = tile?.building;
-        if (!IsEmptyBush(candidate)) return null;
+        if (!IsRipeBush(candidate) || needsEmpty && candidate.hasResourcesToCollect()) return null;
 
         WorldTile root = candidate.current_tile;
         return root?.building == candidate && ((Vector2)root.posV3 - source.current_position).sqrMagnitude <= Range * Range &&
@@ -122,10 +124,13 @@ internal sealed class RipenBerriesCast : PixelWorldCast
     /// <summary>判断原版果灌木仍活着、成熟且采空。</summary>
     /// <param name="candidate">当前占据目标格的灌木。</param>
     private static bool IsEmptyBush(Building candidate) =>
+        IsRipeBush(candidate) && !candidate.hasResourcesToCollect();
+
+    private static bool IsRipeBush(Building candidate) =>
         candidate?.data != null && candidate.asset.id == "fruit_bush" && candidate.component_fruit_growth != null &&
         candidate.isNormal() && candidate.isUsable() && candidate.getHealth() > 0 &&
         candidate.isAnimationState(BuildingAnimationState.Normal) && !candidate.isUnderConstruction() &&
-        candidate.isFullyGrown() && !candidate.hasResourcesToCollect();
+        candidate.isFullyGrown();
 
     /// <summary>复核点中格和主格的行动许可。</summary>
     /// <param name="scope">任务给出的动态许可，手动点选时可为空。</param>
@@ -197,12 +202,7 @@ internal sealed class RipenBerriesCast : PixelWorldCast
     private void Resolve(float elapsed, bool canRipen)
     {
         resolvedAt = elapsed;
-        if (canRipen)
-        {
-            GrowthDelay(growth) = 0f;
-            growth.update(0f);
-            Ripened = bush.hasResourcesToCollect();
-        }
+        if (canRipen) Ripened = TryRipen(bush, lastDelay);
         Vector2 foot = rootTile.posV3;
         Vector2 contact = drawing.BranchPoint(elapsed);
         Report(Ripened ? "催实结果" : "催实空收", new Vector2(contact.x, foot.y), elapsed,
@@ -213,6 +213,17 @@ internal sealed class RipenBerriesCast : PixelWorldCast
         TendBranch(elapsed, contact, foot);
         ReportResult(SpellResultKind.GroundContact, (Vector2)rootTile.pos + Vector2.one * .5f, approach, bushId,
             amount: 1f);
+    }
+
+    internal static float ReadDelay(Building plant) => GrowthDelay(plant.component_fruit_growth);
+
+    internal static bool TryRipen(Building plant, float startDelay)
+    {
+        if (!IsEmptyBush(plant) || ReadDelay(plant) > startDelay) return false;
+        BuildingFruitGrowth state = plant.component_fruit_growth;
+        GrowthDelay(state) = 0f;
+        state.update(0f);
+        return plant.hasResourcesToCollect();
     }
 
     /// <summary>有额外付费时补养仍可用、未燃烧的原株。实补后才留下枝干亮纹。</summary>

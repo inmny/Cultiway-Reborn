@@ -44,7 +44,7 @@ internal sealed class NourishDewCast : PixelWorldCast
     internal const int MaxNutritionGain = 12;
 
     /// <summary>聚露、飞行、成功余势与空收各自的世界秒数。</summary>
-    private const float GatherTime = .10f, TravelTime = .24f, SplashTime = .28f, FadeTime = .13f;
+    internal const float GatherTime = .10f, TravelTime = .24f, SplashTime = .28f, FadeTime = .13f;
 
     /// <summary>巨相谷穗的翻落与回拢时间。</summary>
     private const float GrandSplashTime = .93f, GrandFadeTime = .35f;
@@ -127,7 +127,7 @@ internal sealed class NourishDewCast : PixelWorldCast
     /// <param name="receiver">本次受术者。</param>
     /// <param name="from">当前出手脚点。凝露离手后固定。</param>
     /// <param name="target">本次施放的阵营和世界边界。</param>
-    private static bool CanReach(Actor caster, Actor receiver, Vector2 from, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, Vector2 from, in ActiveAbilityTarget target) =>
         receiver.data != null && receiver != caster && !receiver.isRekt() && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - from).sqrMagnitude <= Range * Range &&

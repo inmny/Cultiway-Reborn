@@ -35,6 +35,19 @@ internal sealed class FrostFootingDrawing : IDisposable
         ground.Place(centre, false);
     }
 
+    internal void Place(Vector3 point, Vector3 size)
+    {
+        settled = false;
+        ground.Place((Vector2)point + Vector2.up * point.z, false);
+        ground.SetWorldScale(size.x, size.y);
+    }
+
+    internal void Clear()
+    {
+        ground.Clear();
+        ground.Publish();
+    }
+
     /// <summary>原来的水面上出现两道迅速收拢的涟漪，冷色集中在来向一侧。</summary>
     /// <param name="progress">施术前一拍的完成比例。</param>
     internal void DrawGather(float progress)

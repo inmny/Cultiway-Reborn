@@ -1,15 +1,18 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SplitFrostCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class SplitFrostCast
+internal sealed partial class SplitFrostDrawing : IDisposable
 {
     /// <summary>每格像素数、画布边长和碎屑的最长停留时间。</summary>
     private const int Density = 16, CanvasSize = 192;
-    private const float ShatterLife = .29f;
+    internal const float ShatterLife = .29f;
 
     /// <summary>用深蓝外缘、厚侧面和接近冰白的窄反光画实体，另给脚下留暗影。</summary>
     private const string Rim = "#132947", DeepIce = "#284F91", BlueIce = "#4386C7", ClearIce = "#74C4E7",
@@ -18,27 +21,34 @@ internal sealed partial class SplitFrostCast
     /// <summary>脚下影子和抬高的冰片分别摆放。</summary>
     private PixelWorldCanvas ground, air;
     private Vector2 canvasCentre;
+    private readonly SpellAppearance crest;
+    private readonly int id;
+    private Vector2 forward;
 
     /// <summary>给抬高的冰脊和两侧余影留下边缘空位。</summary>
     private int DrawingSize => crest.Target > 1f ? 512 : CanvasSize;
 
     /// <summary>等巨相的断棱落下再报告散尽。</summary>
-    private float RecoveryLife => crest.Target > 1f ? GrandBreakLife : ShatterLife;
+    internal float RecoveryLife => crest.Target > 1f ? GrandBreakLife : ShatterLife;
 
     /// <summary>世界画布随本次施放一起回收。</summary>
-    private void CreateDrawing()
+    internal SplitFrostDrawing(Transform root, SpellAppearance crest, int id)
     {
-        ground = Own(new PixelWorldCanvas(Root, "分霜 · 影", RenderSortingLayerNames.Objects_4, -108,
-            DrawingSize, DrawingSize, Density));
-        air = Own(new PixelWorldCanvas(Root, "分霜 · 冰叶", RenderSortingLayerNames.EffectsTop_5, 1,
-            DrawingSize, DrawingSize, Density));
+        this.crest = crest;
+        this.id = id;
+        ground = new PixelWorldCanvas(root, "分霜 · 影", RenderSortingLayerNames.Objects_4, -108,
+            DrawingSize, DrawingSize, Density);
+        air = new PixelWorldCanvas(root, "分霜 · 冰叶", RenderSortingLayerNames.EffectsTop_5, 1,
+            DrawingSize, DrawingSize, Density);
     }
 
     /// <summary>用相同的飞行坐标画脚下影子、实体、开裂和真正触点上的碎屑。</summary>
     /// <param name="at">本帧在施放内的实际时点。</param>
-    private void Draw(float at)
+    internal void Draw(Vector3 origin, Vector3 launch, Vector2 heading, float size, float at, float splitAt,
+        Flight leaf, Flight left, Flight right, bool split)
     {
-        Vector2 middle = (Vector2)origin + forward * (Range * .5f);
+        forward = heading;
+        Vector2 middle = (Vector2)origin + forward * (SplitFrostCast.Range * .5f);
         canvasCentre = new Vector2(Mathf.Round(middle.x * Density), Mathf.Round(middle.y * Density)) / Density;
         ground.Place(canvasCentre, false);
         air.Place(canvasCentre, false);
@@ -47,21 +57,18 @@ internal sealed partial class SplitFrostCast
         if (leaf == null)
         {
             float gather = PixelMotion.EaseOut(Mathf.InverseLerp(0f, ReleaseAt, at));
-            DrawCrownBed(LaunchPoint, forward, gather);
-            DrawRivenCrown(LaunchPoint, forward, LeafHalf * size * gather, LeafRadius * size * gather,
+            DrawCrownBed(launch, forward, gather);
+            DrawRivenCrown(launch, forward, LeafHalf * size * gather, LeafRadius * size * gather,
                 0, at, gather);
-            DrawLeaf(LaunchPoint, forward, LeafHalf * size * Mathf.Lerp(.37f, 1f, gather),
+            DrawLeaf(launch, forward, LeafHalf * size * Mathf.Lerp(.37f, 1f, gather),
                 LeafRadius * size * Mathf.Lerp(.32f, 1f, gather), 0f);
         }
         else
         {
-            DrawFlight(leaf, at);
-            if (left != null)
-            {
-                DrawFlight(left, at);
-                DrawFlight(right, at);
-                DrawCrackChips(leaf.At(SplitAt), at - SplitAt);
-            }
+            DrawFlight(leaf, at, splitAt);
+            if (left != null) DrawFlight(left, at, splitAt);
+            if (right != null) DrawFlight(right, at, splitAt);
+            if (split) DrawCrackChips(leaf.At(splitAt), at - splitAt);
         }
         ground.Publish();
         air.Publish();
@@ -70,7 +77,7 @@ internal sealed partial class SplitFrostCast
     /// <summary>飞行时画实片，撞停后换成碎片，空处只留下短暂的薄尾。</summary>
     /// <param name="path">实际飞行的这一片。</param>
     /// <param name="at">本帧时点。</param>
-    private void DrawFlight(Flight path, float at)
+    private void DrawFlight(Flight path, float at, float splitAt)
     {
         DrawFrostWake(path, at);
         if (at < path.EndAt)
@@ -80,9 +87,9 @@ internal sealed partial class SplitFrostCast
             DrawRivenCrown(centre, path.Direction, path.Half, path.Radius, path.Side, at, 1f);
             if (path.Side == 0)
                 DrawLeaf(centre, path.Direction, path.Half, path.Radius,
-                    Mathf.InverseLerp(SplitAt - .09f, SplitAt, at));
+                    Mathf.InverseLerp(splitAt - .09f, splitAt, at));
             else
-                DrawShard(centre, path, at - SplitAt, 1f);
+                DrawShard(centre, path, at - splitAt, 1f);
             return;
         }
 
@@ -93,7 +100,7 @@ internal sealed partial class SplitFrostCast
             float opacity = 1f - Mathf.InverseLerp(0f, .12f, age);
             if (opacity <= 0f) return;
             Vector3 centre = path.At(path.EndAt);
-            if (path.Side != 0) DrawShard(centre, path, path.EndAt - SplitAt, opacity);
+            if (path.Side != 0) DrawShard(centre, path, path.EndAt - splitAt, opacity);
             return;
         }
         if (age < ShatterLife) DrawImpact(path.Stop, age);
@@ -195,7 +202,7 @@ internal sealed partial class SplitFrostCast
             air.Bar(touch, touch - axis * 4f, .80f, Glint, flash);
         }
 
-        int seed = unchecked((int)Id * 31 + meeting.Path.Side * 53);
+        int seed = unchecked(id * 31 + meeting.Path.Side * 53);
         for (int index = -2; index <= 2; index++)
         {
             float drift = age - Mathf.Abs(index) * .014f;
@@ -246,4 +253,10 @@ internal sealed partial class SplitFrostCast
     /// <summary>按原版屏幕向上叠加离地高度。</summary>
     /// <param name="point">带离地高度的实际位置。</param>
     private Vector2 AirPixel(Vector3 point) => GroundPixel((Vector2)point + Vector2.up * point.z);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        air.Dispose();
+    }
 }

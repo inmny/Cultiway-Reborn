@@ -2,11 +2,12 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.HailFallCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class HailFallCast
+internal sealed partial class HailFallDrawing
 {
     /// <summary>巨相每地块的像素数，远景仍沿用与原版人物相近的绘制颗粒。</summary>
     private const int GrandDensity = 12;
@@ -28,13 +29,14 @@ internal sealed partial class HailFallCast
 
     /// <summary>云背在所有相邻冰冠的大雹块后面绘制。</summary>
     private PixelWorldCanvas grandCloud;
+    private float grandAirLift;
 
     /// <summary>按实际落击圆布置主晶和围成冰冠的侧晶，按最高起坠点为两层留足边界。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
         float size = GrandSize;
         int satellites = Clamp(CeilToInt(2f * size), 4, 8);
-        pellets = new Pellet[1 + satellites];
+        Pellets = new Pellet[1 + satellites];
         float rotation = 2f * PI * PixelMotion.Noise(Seed, 1);
         pellets[0] = new Pellet(Vector2.zero, 3.35f * size, 6.5f, rotation);
         for (int index = 1; index < pellets.Length; index++)
@@ -57,16 +59,13 @@ internal sealed partial class HailFallCast
         int top = CeilToInt((groundReach + size * 7.5f) * GrandDensity);
         grandGroundOrigin = new Vector2(groundHalf, groundHalf);
         grandAirOrigin = new Vector2(airHalf, top);
-        ground = Own(new PixelWorldCanvas(Root, "雹落巨相 · 裂地", RenderSortingLayerNames.Objects_4,
-            -104, groundHalf * 2, groundHalf * 2, GrandDensity));
-        grandCloud = Own(new PixelWorldCanvas(Root, "雹落巨相 · 外翼云底", RenderSortingLayerNames.EffectsTop_5,
-            0, airHalf * 2, top + groundHalf, GrandDensity));
-        air = Own(new PixelWorldCanvas(Root, "雹落巨相 · 冰冠", RenderSortingLayerNames.EffectsTop_5,
-            1, airHalf * 2, top + groundHalf, GrandDensity));
-        ground.Place(centre, false);
-        Vector2 raisedCentre = centre + Vector2.up * ((top - groundHalf) / (2f * GrandDensity));
-        grandCloud.Place(raisedCentre, false);
-        air.Place(raisedCentre, false);
+        ground = new PixelWorldCanvas(root, "雹落巨相 · 裂地", RenderSortingLayerNames.Objects_4,
+            -104, groundHalf * 2, groundHalf * 2, GrandDensity);
+        grandCloud = new PixelWorldCanvas(root, "雹落巨相 · 外翼云底", RenderSortingLayerNames.EffectsTop_5,
+            0, airHalf * 2, top + groundHalf, GrandDensity);
+        air = new PixelWorldCanvas(root, "雹落巨相 · 冰冠", RenderSortingLayerNames.EffectsTop_5,
+            1, airHalf * 2, top + groundHalf, GrandDensity);
+        grandAirLift = (top - groundHalf) / (2f * GrandDensity);
     }
 
     /// <summary>先用裂纹标出地面落击圆，随后按冰冠的实际坠落与触地时钟作画。</summary>
@@ -75,18 +74,17 @@ internal sealed partial class HailFallCast
         ground.Clear();
         grandCloud.Clear();
         air.Clear();
-        float age = impactAt < 0f ? 0f : time - impactAt;
         float material = Min(appearance.At(time, appearance.Seconds), GrandVisualLimit);
-        DrawGrandGround(material, age);
-        DrawGrandCloud(age);
-        if (impactAt >= 0f) DrawGrandImpactSheets(age);
+        DrawGrandGround(material, Max(0f, age));
+        DrawGrandCloud(Max(0f, age));
+        if (age >= 0f) DrawGrandImpactSheets(age);
         for (int index = 0; index < pellets.Length; index++)
         {
             Pellet pellet = pellets[index];
             Vector2 offset = new Vector2(pellet.Offset.x, -pellet.Offset.y) * GrandDensity;
             Vector2 foot = grandGroundOrigin + offset;
             Vector2 overhead = grandAirOrigin + offset;
-            if (impactAt < 0f) DrawGrandCrystal(pellet, index, material, foot, overhead);
+            if (age < 0f) DrawGrandCrystal(pellet, index, material, foot, overhead);
             else DrawGrandShatter(pellet, index, material, age, foot, overhead);
         }
         ground.Publish();
@@ -189,11 +187,11 @@ internal sealed partial class HailFallCast
         float breakOpen = PixelMotion.EaseOut(InverseLerp(0f, .16f, age));
         for (int index = 0; index < segments; index++)
         {
-            float progress = impactAt >= 0f ? 1f : InverseLerp(index * .003f, .105f + index * .003f, time);
+            float progress = this.age >= 0f ? 1f : InverseLerp(index * .003f, .105f + index * .003f, time);
             if (progress <= 0f) continue;
             float angle = turn + index * (2f * PI / segments);
             float shape = PixelMotion.Noise(Seed, 120 + index);
-            float fade = impactAt < 0f ? 1f : 1f - InverseLerp(Lerp(.12f, .22f, shape), ScatterFor, age);
+            float fade = this.age < 0f ? 1f : 1f - InverseLerp(Lerp(.12f, .22f, shape), ScatterFor, age);
             float rim = reach * Lerp(.93f, 1f, progress) - breakOpen * Lerp(.4f, 2f, shape);
             float span = Lerp(.055f, .185f, progress) - breakOpen * Lerp(.035f, .065f, shape);
             float depth = reach * Lerp(.19f, .43f, progress) + Min(material, 4f) * Lerp(.24f, .60f, shape);
@@ -208,7 +206,7 @@ internal sealed partial class HailFallCast
             ground.Poly(Rim, .92f * opacity, root, heel, left, edge, right);
             ground.Poly(Blue, .88f * opacity, heel, left, shelf, root);
             ground.Poly(Ice, .82f * opacity, left, edge, right, shelf);
-            ground.Poly(age < FlashFor && impactAt >= 0f ? Gleam : Edge, .87f * opacity,
+            ground.Poly(age < FlashFor && this.age >= 0f ? Gleam : Edge, .87f * opacity,
                 left, edge, At(span * .62f, rim - depth * .31f), shelf);
             if (age <= 0f) continue;
             Vector2 split = At(-.06f, Max(0f, rim - depth * Lerp(1f, 1.48f, breakOpen)));

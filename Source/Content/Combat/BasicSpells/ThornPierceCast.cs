@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
@@ -51,8 +52,8 @@ internal sealed class ThornPierceCast(ActiveAbilityTarget order, float spread = 
     internal const float Windup = .075f, Grow = .14f, Hold = .075f, Scatter = .24f;
 
     /// <summary>枝尖实芯半宽和最多可触及的人数。</summary>
-    private const float PointHalfWidth = .075f;
-    private const int MaxHits = 2;
+    internal const float PointHalfWidth = .075f;
+    internal const int MaxHits = 2;
 
     /// <summary>投入额外灵力时展开短木楔，较早收住前伸距离，换来更宽的推面。</summary>
     private float Fan => Mathf.Clamp01(spread - 1f);
@@ -296,16 +297,24 @@ internal sealed class ThornPierceCast(ActiveAbilityTarget order, float spread = 
     {
         var from = CrossSection(RootAt, BodyWidth);
         var to = CrossSection(wanted, BodyWidth);
+        bool blocked = FirstBlock(Map, from, to, attackKingdom, Source.id, OpenTile, out float first, out point);
+        limit = blocked ? Mathf.Lerp(RootAt, wanted, first) : wanted;
+        return blocked;
+    }
+
+    internal static bool FirstBlock(MapBox map, in AbilityCapsule from, in AbilityCapsule to, Kingdom kingdom,
+        long caster, Func<WorldTile, bool> open, out float first, out Vector3 point)
+    {
         Vector3 low = Vector3.Min(Vector3.Min(from.A, from.B), Vector3.Min(to.A, to.B));
         Vector3 high = Vector3.Max(Vector3.Max(from.A, from.B), Vector3.Max(to.A, to.B));
         var groundFrom = from.At(from, 0f, Vector3.forward * from.A.z);
         var groundTo = to.At(to, 0f, Vector3.forward * to.A.z);
-        float first = float.PositiveInfinity;
-        point = At(wanted);
+        first = float.PositiveInfinity;
+        point = (to.A + to.B) * .5f;
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int col = Mathf.CeilToInt(low.x) - 1; col <= Mathf.FloorToInt(high.x); col++)
         {
-            if (OpenTile(Map.GetTile(col, row))) continue;
+            if (open(map.GetTile(col, row))) continue;
             Vector3 centre = new(col + .5f, row + .5f, 0f);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f);
             if (!AbilityPairSweep.Find(groundFrom, groundTo, cell, cell, out float fraction, out Vector3 meet, out _) ||
@@ -314,14 +323,13 @@ internal sealed class ThornPierceCast(ActiveAbilityTarget order, float spread = 
             point = new Vector3(Mathf.Clamp(meet.x, col, col + 1f), Mathf.Clamp(meet.y, row, row + 1f), from.A.z);
         }
 
-        if (ConstructedAbilityService.TryClipSkySpear(from, to, attackKingdom, Source.id,
+        if (ConstructedAbilityService.TryClipSkySpear(from, to, kingdom, caster,
                 out float barrierAt, out Vector3 barrierPoint) && barrierAt < first)
         {
             first = barrierAt;
             point = barrierPoint;
         }
 
-        limit = first <= 1f ? Mathf.Lerp(RootAt, wanted, first) : wanted;
         return first <= 1f;
     }
 
@@ -344,10 +352,11 @@ internal sealed class ThornPierceCast(ActiveAbilityTarget order, float spread = 
 
     /// <summary>只在有许可的连续陆地生长，墙格、硬格、活建筑和水面都挡枝。</summary>
     /// <param name="tile">枝身或受击脚点所在的原版格。</param>
-    private bool OpenTile(WorldTile tile) =>
+    private bool OpenTile(WorldTile tile) => SupportsGrowth(tile) && order.WorldScope?.Allows(Definition, tile) != false;
+
+    internal static bool SupportsGrowth(WorldTile tile) =>
         tile?.Type is { ground: true, block: false, wall: false, mountains: false, liquid: false, lava: false } &&
-        tile.top_type is not ({ wall: true } or { block: true }) && tile.building?.isAlive() != true &&
-        order.WorldScope?.Allows(Definition, tile) != false;
+        tile.top_type is not ({ wall: true } or { block: true }) && tile.building?.isAlive() != true;
 
     /// <summary>记录和画层使用同一枝芯坐标及真实高度。</summary>
     /// <param name="phase">实录阶段名。</param>

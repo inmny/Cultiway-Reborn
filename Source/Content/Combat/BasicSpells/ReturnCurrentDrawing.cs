@@ -23,10 +23,10 @@ internal sealed class ReturnCurrentDrawing : IDisposable
     private readonly Func<Vector2, bool> open;
 
     /// <summary>画布中心、路线起点、画布内沿线和横向的单位方向。</summary>
-    private readonly Vector2 centre, start, axis, side;
+    private Vector2 centre, start, axis, side;
 
     /// <summary>这条短线的投影高度及每个折点的固定图案编号。</summary>
-    private readonly float height;
+    private float height;
     private readonly int seed;
 
     /// <summary>巨相的成长设置和实际使用的画布边长。</summary>
@@ -48,14 +48,19 @@ internal sealed class ReturnCurrentDrawing : IDisposable
         this.open = open;
         this.appearance = appearance;
         canvasSize = appearance.Target > 1f ? GrandSize : Size;
+        canvas = new PixelWorldCanvas(root, "回电 · 暗线与回锋", RenderSortingLayerNames.EffectsTop_5, 1,
+            canvasSize, canvasSize, Density);
+        Place(origin, direction, length);
+    }
+
+    internal void Place(Vector3 origin, Vector2 direction, float length)
+    {
         height = origin.z;
         centre = (Vector2)origin + direction * (length * .5f) +
             Vector2.up * (height + (canvasSize == GrandSize ? 2.5f : 0f));
         start = Screen(origin);
         axis = new Vector2(direction.x, -direction.y);
         side = new Vector2(-axis.y, axis.x);
-        canvas = new PixelWorldCanvas(root, "回电 · 暗线与回锋", RenderSortingLayerNames.EffectsTop_5, 1,
-            canvasSize, canvasSize, Density);
         canvas.Place(centre, false);
     }
 

@@ -1,13 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.WakeSparkCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用实色电核连到脚点，再把光拆成沿地面退开的窄折线。</summary>
-internal sealed partial class WakeSparkCast
+internal sealed class WakeSparkDrawing : IDisposable
 {
     /// <summary>原版人物旁的像素密度与画布尺寸。</summary>
     private const int Density = 12, Size = 96;
@@ -17,6 +20,8 @@ internal sealed partial class WakeSparkCast
 
     /// <summary>当前电体相对原式的成形大小。</summary>
     private float Growth => Grand ? Min(8f, appearance.At(time, appearance.Seconds)) : 1f;
+    private bool Grand => appearance.Target > 1f;
+    private float RecoilDuration => Grand ? BridgeRecoilTime : RecoilTime;
 
     /// <summary>当前画布的每格像素数和边长。</summary>
     private int DrawingDensity => Grand ? BridgeDensity : Density;
@@ -26,22 +31,48 @@ internal sealed partial class WakeSparkCast
     private const string Edge = "#765139", Amber = "#C68846", Gold = "#F4CD81", Core = "#FFF2CE";
 
     /// <summary>空中电核在前，贴地余势在人身后。</summary>
-    private PixelWorldCanvas air, ground;
+    private readonly PixelWorldCanvas air, ground;
+    private readonly SpellAppearance appearance;
+    private readonly int seed;
 
     /// <summary>两画层共用的像素对齐中心。</summary>
     private Vector2 centre;
+    private Vector3 hand, stop;
+    private Vector2 incoming;
+    private float footScale, time, releasedAt, resolvedAt, travelProgress;
+    private int recoveredStamina;
+    private bool woke, facingRight;
+    private Func<float, Vector3> boltPoint;
 
     /// <summary>让两张画布随本次施放统一回收。</summary>
-    private void CreateDrawing()
+    internal WakeSparkDrawing(Transform root, int seed, SpellAppearance appearance)
     {
-        air = Own(new PixelWorldCanvas(Root, "醒雷 · 电核", RenderSortingLayerNames.EffectsTop_5, 1, DrawingSize, DrawingSize, DrawingDensity));
-        ground = Own(new PixelWorldCanvas(Root, "醒雷 · 贴地余势", RenderSortingLayerNames.Objects_4, -62, DrawingSize, DrawingSize, DrawingDensity));
+        this.seed = seed;
+        this.appearance = appearance;
+        air = new PixelWorldCanvas(root, "醒雷 · 电核", RenderSortingLayerNames.EffectsTop_5, 1,
+            DrawingSize, DrawingSize, DrawingDensity);
+        ground = new PixelWorldCanvas(root, "醒雷 · 贴地余势", RenderSortingLayerNames.Objects_4, -62,
+            DrawingSize, DrawingSize, DrawingDensity);
     }
 
     /// <summary>先定位透明画层，再画掌前、飞行或已经确认的结算余势。</summary>
-    private void Draw()
+    internal void Draw(Vector3 hand, Vector3 stop, Vector3 current, Vector2 incoming, float footScale, float time,
+        float releasedAt, float resolvedAt, float travelProgress, bool woke, int recoveredStamina, bool facingRight,
+        Func<float, Vector3> boltPoint)
     {
-        centre = resolvedAt < 0f ? Project(CurrentPoint) : Project(stop);
+        this.hand = hand;
+        this.stop = stop;
+        this.incoming = incoming;
+        this.footScale = footScale;
+        this.time = time;
+        this.releasedAt = releasedAt;
+        this.resolvedAt = resolvedAt;
+        this.travelProgress = travelProgress;
+        this.woke = woke;
+        this.recoveredStamina = recoveredStamina;
+        this.facingRight = facingRight;
+        this.boltPoint = boltPoint;
+        centre = resolvedAt < 0f ? Project(current) : Project(stop);
         centre = new Vector2(Round(centre.x * DrawingDensity), Round(centre.y * DrawingDensity)) / DrawingDensity;
         air.Place(centre, false);
         ground.Place(centre, false);
@@ -52,7 +83,7 @@ internal sealed partial class WakeSparkCast
         else if (resolvedAt < 0f)
         {
             if (releasedAt < 0f) DrawGather();
-            else DrawBolt(TravelProgress, 0f);
+            else DrawBolt(travelProgress, 0f);
         }
         else if (woke)
         {
@@ -89,7 +120,7 @@ internal sealed partial class WakeSparkCast
         }
 
         float after = resolvedAt < 0f ? 0f : time - resolvedAt;
-        float head = resolvedAt < 0f ? TravelProgress : 1f;
+        float head = resolvedAt < 0f ? travelProgress : 1f;
         float fade = 1f - InverseLerp(.045f, .36f, after);
         float retreat = InverseLerp(.025f, .36f, after);
         Vector2 lateral = new(-incoming.y, incoming.x);
@@ -203,7 +234,7 @@ internal sealed partial class WakeSparkCast
     {
         float gather = Clamp01(time / GatherTime);
         float alpha = SmoothStep(0f, 1f, gather * 2.6f);
-        float sign = incoming.x == 0f ? (Source.flip ? 1f : -1f) : Sign(incoming.x);
+        float sign = incoming.x == 0f ? (facingRight ? 1f : -1f) : Sign(incoming.x);
         Vector2 basePoint = PixelAt(hand);
         Vector2 tip = basePoint + new Vector2(sign * Lerp(1.1f, 4f, gather), Lerp(-2.4f, -1.2f, gather));
         Vector2 bend = Vector2.Lerp(basePoint, tip, .62f) + new Vector2(0f, 1.2f);
@@ -219,7 +250,7 @@ internal sealed partial class WakeSparkCast
     {
         float fade = 1f - InverseLerp(.025f, .105f, after);
         float tail = Max(0f, head - Lerp(.44f, .09f, InverseLerp(0f, .105f, after)));
-        float sign = PixelMotion.Noise(unchecked((int)Id), 8) < .5f ? -1f : 1f;
+        float sign = PixelMotion.Noise(seed, 8) < .5f ? -1f : 1f;
         Vector2 from = PixelAt(BoltPoint(tail));
         Vector2 to = PixelAt(BoltPoint(head));
         Vector2 span = to - from;
@@ -345,4 +376,12 @@ internal sealed partial class WakeSparkCast
     /// <summary>原版俯视画面把离地高度投向上方。</summary>
     /// <param name="point">带离地高度的地图位置。</param>
     private static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z);
+
+    private Vector3 BoltPoint(float progress) => boltPoint(progress);
+
+    public void Dispose()
+    {
+        air.Dispose();
+        ground.Dispose();
+    }
 }

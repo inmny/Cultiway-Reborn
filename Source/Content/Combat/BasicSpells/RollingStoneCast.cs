@@ -39,10 +39,10 @@ internal sealed partial class RollingStoneCast(ActiveAbilityTarget order, SpellA
     internal const float Range = 7f;
 
     /// <summary>岩石半径、滚动速度与单次基础土伤。</summary>
-    private const float Radius = .60f, Speed = 5.6f, BaseDamage = 26f;
+    internal const float Radius = .60f, Speed = 5.6f, BaseDamage = 26f;
 
     /// <summary>出手、岩块成形、滚动终点与碎屑回收时点，单位为世界秒。</summary>
-    private const float ReleaseAt = .18f, FullAt = ReleaseAt + Radius / Speed,
+    internal const float ReleaseAt = .18f, FullAt = ReleaseAt + Radius / Speed,
         ReachAt = ReleaseAt + (Range - Radius) / Speed, DebrisTime = .78f;
 
     /// <summary>保留人物前后两帧的身体边界，敌人横移动时也能求出首次碰撞。</summary>
@@ -68,6 +68,8 @@ internal sealed partial class RollingStoneCast(ActiveAbilityTarget order, SpellA
 
     /// <summary>巨岩成形时只留下一个可用于验收的事件。</summary>
     private bool showedQuarry;
+    private RollingStoneDrawing drawing;
+    private bool Grand => appearance.Target > 1f;
 
     /// <summary>岩石离手后可以自行滚完。</summary>
     protected override bool SurvivesSource => released;
@@ -101,7 +103,8 @@ internal sealed partial class RollingStoneCast(ActiveAbilityTarget order, SpellA
             ElementComposition.Static.Earth, damageOrigin: order.RuntimeData.DamageOrigin);
         CaptureBodies();
         RememberBodies();
-        CreateDrawing();
+        drawing = Own(new RollingStoneDrawing(Root, (int)Id, appearance, at => GroundAt(at), RadiusAt, TravelAt,
+            point => Passable(TileAt(point))));
         Report("滚石起势", origin, 0f, forward, kind: EffectEventKind.Preparing);
     }
 
@@ -139,7 +142,7 @@ internal sealed partial class RollingStoneCast(ActiveAbilityTarget order, SpellA
                 {
                     showedQuarry = true;
                     Report("滚石叠岩", GroundAt(end), end, forward, kind: EffectEventKind.Active,
-                        height: RadiusAt(end) * LookAt(end));
+                        height: RadiusAt(end) * appearance.At(end - ReleaseAt, appearance.Seconds));
                 }
                 if (endAt < 0f && end >= ReachAt)
                 {
@@ -158,8 +161,12 @@ internal sealed partial class RollingStoneCast(ActiveAbilityTarget order, SpellA
             Complete();
             return;
         }
-        if (released || Grand) Draw(elapsed);
+        if (released || Grand)
+            drawing.Draw(elapsed, origin, forward, released, endAt, impact, blockNormal, struck);
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && RollingStoneDrawing.PaintCaster(actor, renderer, forward, time);
 
     /// <summary>用共用规则取得滚动路线附近的敌人。</summary>
     private void CaptureBodies() => CombatTargeting.CaptureBodies(origin, Range, enemies, excluded, bodies);
@@ -253,6 +260,10 @@ internal sealed partial class RollingStoneCast(ActiveAbilityTarget order, SpellA
     /// <param name="normal">岩心指向接触处的地面方向。</param>
     private bool FirstBlock(in AbilityCapsule first, in AbilityCapsule last, out float nearest,
         out Vector3 point, out Vector2 normal)
+        => FirstBlock(Map, order.WorldScope, Definition, forward, first, last, out nearest, out point, out normal);
+
+    internal static bool FirstBlock(MapBox map, ConstructionWorldScope scope, string ability, Vector2 forward,
+        in AbilityCapsule first, in AbilityCapsule last, out float nearest, out Vector3 point, out Vector2 normal)
     {
         nearest = float.PositiveInfinity;
         point = default;
@@ -264,9 +275,11 @@ internal sealed partial class RollingStoneCast(ActiveAbilityTarget order, SpellA
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            if (Passable(Map.GetTile(column, row))) continue;
-            Vector3 centre = new(column + .5f, row + .5f, Radius);
-            var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, Radius));
+            WorldTile tile = map.GetTile(column, row);
+            if (IsRollingGround(tile) && scope?.Allows(ability, tile) != false) continue;
+            float height = Mathf.Max(Radius, Mathf.Max(first.Radius, last.Radius));
+            Vector3 centre = new(column + .5f, row + .5f, height);
+            var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, height));
             if (!AbilityPairSweep.Find(first, last, cell, cell, out float fraction, out _, out _) ||
                 fraction >= nearest) continue;
 
@@ -317,7 +330,7 @@ internal sealed partial class RollingStoneCast(ActiveAbilityTarget order, SpellA
 
     /// <summary>检查原版地块是否允许滚石通行。</summary>
     /// <param name="tile">原版地块，地图外为空。</param>
-    private static bool IsRollingGround(WorldTile tile) =>
+    internal static bool IsRollingGround(WorldTile tile) =>
         tile?.Type is { ground: true, block: false, wall: false, liquid: false, lava: false } &&
         tile.top_type?.wall != true;
 

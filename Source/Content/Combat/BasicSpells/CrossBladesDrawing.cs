@@ -20,7 +20,8 @@ internal sealed class CrossBladesDrawing : IDisposable
 
     /// <summary>地面投影和身后材料留在下层，近侧斜刃及触点用上层。</summary>
     private readonly PixelWorldCanvas back, front;
-    private readonly Vector3 foot;
+    private Vector3 foot;
+    private Vector2 anchor;
     private readonly int seed;
     /// <summary>刃脊先长后裂，影线与刃脚仍用实际接触的轮廓。</summary>
     private readonly SpellAppearance appearance;
@@ -42,7 +43,6 @@ internal sealed class CrossBladesDrawing : IDisposable
     /// <param name="appearance">高刃脊伸展的比例和时间。</param>
     internal CrossBladesDrawing(Transform parent, Vector3 foot, int seed, float span, SpellAppearance appearance)
     {
-        this.foot = foot;
         this.seed = seed;
         // 把最大的刃脊限制在本术画布可容纳的范围内。
         this.appearance = new SpellAppearance(Mathf.Min(appearance.Target, 10f), appearance.Seconds);
@@ -54,8 +54,15 @@ internal sealed class CrossBladesDrawing : IDisposable
             canvasSize, canvasSize, density);
         front = new PixelWorldCanvas(parent, "交刃 · 近刃与碎屑", RenderSortingLayerNames.EffectsTop_5, 1,
             canvasSize, canvasSize, density);
-        back.Place(foot, false);
-        front.Place(foot, false);
+        Place(foot, false);
+    }
+
+    internal void Place(Vector3 position, bool raised)
+    {
+        foot = position;
+        anchor = (Vector2)position + (raised ? Vector2.up * position.z : Vector2.zero);
+        back.Place(anchor, false);
+        front.Place(anchor, false);
     }
 
     /// <summary>按真实刃面前后叠放，只在交锋当拍抬亮棱线，余光随已经确认的作用出现。</summary>
@@ -362,8 +369,8 @@ internal sealed class CrossBladesDrawing : IDisposable
 
     /// <summary>把地图位置换成从上往下的画布像素。</summary>
     /// <param name="point">待定位的地图平面点。</param>
-    private Vector2 Ground(Vector2 point) => new(canvasSize * .5f + (point.x - foot.x) * density,
-        canvasSize * .5f - (point.y - foot.y) * density);
+    private Vector2 Ground(Vector2 point) => new(canvasSize * .5f + (point.x - anchor.x) * density,
+        canvasSize * .5f - (point.y - anchor.y) * density);
 
     /// <summary>退出时归还前后两个画层。</summary>
     public void Dispose()

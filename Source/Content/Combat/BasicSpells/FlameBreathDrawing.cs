@@ -1,14 +1,18 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.FlameBreathCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用有实边的翻卷火舌、原版整身和断流后的余烬表现吐焰。</summary>
-internal sealed partial class FlameBreathCast
+internal sealed class FlameBreathDrawing : IDisposable
 {
     /// <summary>贴近原版人物的画布像素密度和尺寸。</summary>
     private const float Density = 12f;
@@ -26,35 +30,51 @@ internal sealed partial class FlameBreathCast
 
     /// <summary>同时给贴地的预警、较高的火舌和余烬留出空间。</summary>
     private Vector2 canvasCenter;
+    private Vector2 forward, side;
+    private Vector3 mouth;
+    private float wingSpread, contactScale;
+    private readonly SpellAppearance appearance;
+    private readonly long id;
+    private readonly Func<Vector2, bool> allows;
 
     /// <summary>同一真实火舌的上、下两面投到画布后的坐标。</summary>
     private readonly Vector2[] upper = new Vector2[Middle.Length], lower = new Vector2[Middle.Length];
 
     /// <summary>建立原版画层，喷焰向屏幕深处时让人物遮住窄口。</summary>
-    private void CreateDrawing()
+    internal FlameBreathDrawing(Transform root, long id, SpellAppearance appearance, Func<Vector2, bool> allows)
     {
-        back = Own(new PixelWorldCanvas(Root, "吐焰 · 背层", RenderSortingLayerNames.Objects_4, -96,
-            CanvasSize, CanvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "吐焰 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
+        this.id = id;
+        this.appearance = appearance;
+        this.allows = allows;
+        back = new PixelWorldCanvas(root, "吐焰 · 背层", RenderSortingLayerNames.Objects_4, -96,
+            CanvasSize, CanvasSize, Density);
+        front = new PixelWorldCanvas(root, "吐焰 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
+        if (appearance.Target > 1f)
+            crown = new PixelWorldCanvas(root, "吐焰 · 三折火冠", RenderSortingLayerNames.Objects_4, -97,
+                CrownSize, CrownSize, CrownDensity);
+    }
+
+    internal void Place(Vector3 mouth, Vector3 foot, Vector2 axis, float spread, float scale)
+    {
+        this.mouth = mouth;
+        forward = axis;
+        side = new Vector2(-axis.y, axis.x);
+        wingSpread = spread;
+        contactScale = scale;
         canvasCenter = (Vector2)foot + Vector2.up * (mouth.z * .5f);
         back.Place(canvasCenter, false);
         front.Place(canvasCenter, false);
         flame = forward.y > .12f ? back : front;
-        if (appearance.Target > 1f)
-        {
-            crown = Own(new PixelWorldCanvas(Root, "吐焰 · 三折火冠", RenderSortingLayerNames.Objects_4, -97,
-                CrownSize, CrownSize, CrownDensity));
-            crown.Place(canvasCenter, false);
-        }
+        crown?.Place(canvasCenter, false);
     }
 
     /// <summary>原版整张身体贴图压低后收，向锁定方向前倾吐气，断流后回正。</summary>
     /// <param name="actor">正在画的原版人物。</param>
     /// <param name="renderer">原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool facingRight, float time)
     {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
+        if (renderer.sprite == null) return false;
         float tuck = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, ReleaseAt, time)) *
             (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReleaseAt, .228f, time)));
         float lean = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.145f, .235f, time)) *
@@ -69,7 +89,7 @@ internal sealed partial class FlameBreathCast
 
     /// <summary>先画蓄势或真正有效的主体，再画脱落火屑与实际接触的细小火星。</summary>
     /// <param name="age">本次施放经过的世界秒数。</param>
-    private void Draw(float age)
+    internal void Draw(float age, IReadOnlyList<(long Target, float Time, Vector3 Point)> sparks)
     {
         back.Clear();
         front.Clear();
@@ -81,6 +101,16 @@ internal sealed partial class FlameBreathCast
         if (crown != null) DrawCrown(age);
         back.Publish();
         front.Publish();
+    }
+
+    private AbilityCapsule TongueAt(int index, float age) =>
+        FlameBreathCast.TongueAt(index, age, mouth, forward, wingSpread, contactScale);
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
+        crown?.Dispose();
     }
 
     /// <summary>从真实舌尖向上掀起三道火冠。边沿先断成暗片，近地的热芯仍由原火舌绘制。</summary>
@@ -103,7 +133,7 @@ internal sealed partial class FlameBreathCast
 
             AbilityPrism.Frame prism = TongueAt(tongue, Mathf.Min(age, CoolAt)).Prism.Pose;
             Vector3 tip = prism.Vertex(3);
-            if (!Allows(tip)) continue;
+            if (!allows(tip)) continue;
             float reach = growth * opened;
             Vector2 axis = ((Vector2)(tip - mouth)).normalized;
             Vector2 cross = new(-axis.y, axis.x);
@@ -176,7 +206,7 @@ internal sealed partial class FlameBreathCast
         for (int tongue = 0; tongue < Tongues.Length; tongue++)
         {
             Vector3 tip = TongueAt(tongue, OpenAt).Prism.Pose.Vertex(3);
-            if (!Allows(tip)) continue;
+            if (!allows(tip)) continue;
             Vector2 end = CrownPixel(tip);
             Vector2 axis = (end - root).normalized;
             Vector2 edge = new Vector2(-axis.y, axis.x) * Mathf.Lerp(3.2f, .75f, gather);
@@ -203,7 +233,7 @@ internal sealed partial class FlameBreathCast
         for (int index = 0; index < Tongues.Length; index++)
         {
             Vector2 tip = TongueAt(index, OpenAt).Prism.Pose.Vertex(3);
-            if (!Allows(tip)) continue;
+            if (!allows(tip)) continue;
             Vector2 mark = PixelAt(tip);
             Vector2 offset = new Vector2(side.x, -side.y) * (index == 2 ? 2.5f : 1.5f);
             back.Bar(mark - offset, mark + offset, 1f, "#512d29", opacity);
@@ -241,7 +271,7 @@ internal sealed partial class FlameBreathCast
             }
         }
 
-        int seed = unchecked((int)Id);
+        int seed = unchecked((int)id);
         for (int index = 0; index < Tongues.Length; index++)
         {
             ProjectTongue(index, shapeTime);
@@ -365,7 +395,7 @@ internal sealed partial class FlameBreathCast
     /// <param name="age">本次施放已经经过的秒数。</param>
     private void DrawCinders(float age)
     {
-        int seed = unchecked((int)Id);
+        int seed = unchecked((int)id);
         for (int index = 0; index < Tongues.Length * 3; index++)
         {
             int tongue = index % Tongues.Length, wave = index / Tongues.Length;
@@ -405,7 +435,7 @@ internal sealed partial class FlameBreathCast
         Vector2 origin = Project(contact.Point);
         Vector2 along = new(forward.x, -forward.y);
         Vector2 across = new(-along.y, along.x);
-        int seed = unchecked((int)(Id + contact.Target));
+        int seed = unchecked((int)(id + contact.Target));
         for (int index = 0; index < 4; index++)
         {
             float grain = PixelMotion.Noise(seed, index);

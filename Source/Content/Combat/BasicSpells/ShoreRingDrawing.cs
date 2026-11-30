@@ -18,17 +18,18 @@ internal sealed class ShoreRingDrawing : IDisposable
     private const float SplashLife = .24f;
 
     /// <summary>真实点选、对齐后的画布原点和本次水纹的种子。</summary>
-    private readonly Vector2 centre, bottomLeft;
+    private Vector2 centre, bottomLeft;
     private readonly int seed;
     private readonly float phase;
 
     /// <summary>真实外沿、画布边长及巨潮外观资料。</summary>
-    private readonly float reach;
+    private float reach;
     private readonly int size;
     private readonly SpellAppearance appearance;
 
     /// <summary>每片翻浪在左右端与中点可到达的最远实地。</summary>
-    private readonly float[] crestLimits;
+    private float[] crestLimits;
+    private float? fittedHeight;
     private readonly List<Vector2> waveData = new();
 
     /// <summary>浪体留在接地层，触点水花可盖住脚边。</summary>
@@ -43,7 +44,6 @@ internal sealed class ShoreRingDrawing : IDisposable
     /// <param name="appearance">翻浪高度、厚度与增长时间。</param>
     internal ShoreRingDrawing(Transform root, Vector2 centre, int seed, float reach, SpellAppearance appearance)
     {
-        this.centre = centre;
         this.seed = seed;
         this.reach = reach;
         this.appearance = appearance;
@@ -52,12 +52,32 @@ internal sealed class ShoreRingDrawing : IDisposable
         size = reach <= ShoreRingCast.Radius && !raised ? OriginalSize :
             Mathf.CeilToInt((reach + (raised ? 4.4f : .65f)) * 2f * Density);
         phase = PixelMotion.Noise(seed, 0) * 2f * Mathf.PI;
-        Vector2 snapped = new(Mathf.Round(centre.x * Density) / Density, Mathf.Round(centre.y * Density) / Density);
-        bottomLeft = snapped - Vector2.one * (size * .5f / Density);
         wave = new PixelWorldCanvas(root, "环潮 · 浪体", RenderSortingLayerNames.EffectsBack_3, 2, size, size, Density);
         spray = new PixelWorldCanvas(root, "环潮 · 水花", RenderSortingLayerNames.Objects_4, 32, size, size, Density);
+        Place(centre);
+    }
+
+    private void Place(Vector3 point)
+    {
+        centre = point;
+        Vector2 snapped = new(Mathf.Round(point.x * Density) / Density, Mathf.Round(point.y * Density) / Density);
+        bottomLeft = snapped - Vector2.one * (size * .5f / Density);
+        snapped.y += point.z;
         wave.Place(snapped, false);
         spray.Place(snapped, false);
+    }
+
+    internal void Fit(Vector3 point, float radius, float height)
+    {
+        Place(point);
+        reach = radius;
+        fittedHeight = height;
+        if (height <= 1f) crestLimits = null;
+        else if (crestLimits == null)
+        {
+            crestLimits = new float[CrestSegments * 2];
+            if (ground != null) ReadGround(ground);
+        }
     }
 
     /// <summary>让每个像素读与脚点结算相同的实地遮挡。</summary>
@@ -117,7 +137,8 @@ internal sealed class ShoreRingDrawing : IDisposable
     /// <param name="front">这一拍真实浪头外沿。</param>
     private void DrawCrest(float time, float elapsed, float loading, float progress, float front)
     {
-        float growth = Mathf.Min(4f, appearance.At(elapsed, appearance.Seconds)) - 1f;
+        float growth = (fittedHeight ?? Mathf.Min(4f, appearance.At(elapsed, appearance.Seconds))) - 1f;
+        float extraWidth = fittedHeight.HasValue ? Mathf.Max(0f, reach / ShoreRingCast.Radius - 1f) : growth;
         float rise = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(loading * .5f + progress * 2f));
         for (int segment = 0; segment < CrestSegments; segment++)
         {
@@ -132,8 +153,9 @@ internal sealed class ShoreRingDrawing : IDisposable
             float angle = segment * (2f * Mathf.PI / CrestSegments);
             float roll = angle * 5f + phase - progress * 6f;
             float swell = .52f + .30f * Mathf.Sin(roll) + .18f * Mathf.Sin(angle * 11f + phase + progress * 7f);
-            float height = Mathf.Min(3.65f, (.3f + growth * 1.42f) * (swell + .42f)) * rise * (1f - foamAge);
-            float width = (.54f + growth * .93f) * (.83f + .17f * swell) * rise;
+            float peak = (.3f + growth * 1.42f) * (swell + .42f);
+            float height = (fittedHeight.HasValue ? peak : Mathf.Min(3.65f, peak)) * rise * (1f - foamAge);
+            float width = (.54f + extraWidth * .93f) * (.83f + .17f * swell) * rise;
             if (height < .08f) continue;
 
             Vector2 left = Axis(segment), right = Axis(segment + 1);

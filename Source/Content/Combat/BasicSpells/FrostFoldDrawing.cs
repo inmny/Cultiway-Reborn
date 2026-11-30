@@ -41,10 +41,10 @@ internal sealed class FrostFoldDrawing : IDisposable
     private readonly SpellAppearance appearance;
 
     /// <summary>本次确立的霜面朝向及折轴横向。</summary>
-    private readonly Vector2 forward, side;
+    private Vector2 forward, side;
 
     /// <summary>与真实接触轮廓共用的半宽。</summary>
-    private readonly float halfWidth;
+    private float halfWidth;
 
     /// <summary>从真实停点附近脱落的三块冷霜屑，长短和退向各不相同。</summary>
     private static readonly (float Along, float Across, float Trail, float Spread, float Size)[] Chips =
@@ -70,6 +70,13 @@ internal sealed class FrostFoldDrawing : IDisposable
             grandCanvas = new PixelWorldCanvas(root, "霜折 · 冰翼", RenderSortingLayerNames.Objects_4, -38,
                 GrandSize, GrandSize, GrandDensity);
         canvas = new PixelWorldCanvas(root, "霜折 · 冰面", RenderSortingLayerNames.Objects_4, -37, Size, Size, Density);
+    }
+
+    internal void Face(Vector2 heading, Vector3 size)
+    {
+        forward = heading;
+        side = new Vector2(-heading.y, heading.x);
+        halfWidth = FrostFoldCast.HalfWidth * size.x;
     }
 
     /// <summary>远面先抬，近面随后翻开；贴地滑行后按实际停点折回或碎开。</summary>

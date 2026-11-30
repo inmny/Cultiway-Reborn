@@ -1,4 +1,6 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -7,8 +9,17 @@ using static UnityEngine.Mathf;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用贴地实色火盘和单独的离地火焰画出炎柱的每一拍。</summary>
-internal sealed partial class FirePillarCast
+/// <param name="root">本次施放的画层根节点。</param>
+/// <param name="seed">本份炎柱的火屑种子。</param>
+/// <param name="appearance">炎柱原有的巨相设定。</param>
+/// <param name="onGrowth">可选的巨相生长记录。</param>
+internal sealed partial class FirePillarDrawing(Transform root, int seed, SpellAppearance appearance,
+    Action<float, float, float> onGrowth = null) : IDisposable
 {
+    /// <summary>原式的地火半径、最高火冠以及断焰和余烬时点。</summary>
+    private const float Radius = FirePillarCast.Radius, PeakHeight = FirePillarCast.PeakHeight,
+        BreakAfter = FirePillarCast.BreakAfter, FinishAfter = FirePillarCast.FinishAfter;
+
     /// <summary>每格像素数，以及地面和离地画布的尺寸。</summary>
     private const int Density = 10, GroundSize = 34, AirWidth = 46, AirHeight = 68;
 
@@ -21,57 +32,83 @@ internal sealed partial class FirePillarCast
         Orange = "#F77522", Gold = "#FFA638", Honey = "#FFD170", Pale = "#FFEC9D";
 
     /// <summary>人物脚下的热度和人物前方的离地火焰各画一层。</summary>
-    private PixelWorldCanvas ground, air;
+    private readonly PixelWorldCanvas ground = new(root, "炎柱 · 地火", RenderSortingLayerNames.Objects_4, -105,
+        GroundSize, GroundSize, Density);
+    private PixelWorldCanvas air;
 
-    /// <summary>每次施放的余烬和火势变化固定在同一个种子上。</summary>
-    private int Seed => unchecked((int)Id);
+    /// <summary>本帧各层共用的落点、火纹时钟和峰值状态。</summary>
+    private Vector2 centre;
+    private float time;
+    private bool peaked;
 
-    /// <summary>把两层固定在实际落点，离地层向上留出火冠和余烬的位置。</summary>
-    private void CreateDrawing()
+    /// <summary>在实际阵位画出预警圈与最初的热色。</summary>
+    /// <param name="point">预警圈中心。</param>
+    /// <param name="scale">地面覆盖倍率。</param>
+    /// <param name="progress">预警进度。</param>
+    internal void Prepare(Vector2 point, float scale, float progress)
     {
-        ground = Own(new PixelWorldCanvas(Root, "炎柱 · 地火", RenderSortingLayerNames.Objects_4, -105,
-            GroundSize, GroundSize, Density));
-        ground.Place(centre, false);
+        ground.Place(point, false);
         ground.SetWorldScale(scale);
-        if (appearance.NeedsScaleDrawing)
-        {
-            growthGlow = Own(new PixelWorldSections(Root, "炎柱 · 巨相映光", RenderSortingLayerNames.Objects_4, -108));
-            growthAir = Own(new PixelWorldSections(Root, "炎柱 · 连续巨相", RenderSortingLayerNames.EffectsTop_5, 1));
-            return;
-        }
-        air = Own(new PixelWorldCanvas(Root, "炎柱 · 离地火", RenderSortingLayerNames.EffectsTop_5, 1,
-            AirWidth, AirHeight, Density));
-        float visualHeight = heightScale * (1f + .46f * (visualScale - 1f));
-        air.Place(centre + Vector2.up * (16f * visualHeight / Density), false);
-        air.SetWorldScale(scale, visualHeight);
+        ground.Clear();
+        Warning(progress);
+        ground.Publish();
     }
 
-    /// <summary>按实际起焰和喷发时钟分别推进地火、卷火与下落的余烬。</summary>
-    private void Draw()
+    /// <summary>按施放入口提供的位置和阶段画出地火、卷火和余烬。</summary>
+    /// <param name="camera">用于确定巨相可见范围的地图镜头。</param>
+    /// <param name="point">本帧实际柱脚。</param>
+    /// <param name="scale">地面覆盖倍率。</param>
+    /// <param name="heightScale">柱身高度倍率。</param>
+    /// <param name="clock">本份炎柱的火纹时钟。</param>
+    /// <param name="rise">卷火从初起到峰值的进度。</param>
+    /// <param name="releaseAge">从起焰经过的秒数。</param>
+    /// <param name="peakAge">从喷发经过的秒数，负数表示还在起焰。</param>
+    /// <param name="hold">达到峰值后保持柱身的时间。</param>
+    internal void Draw(Camera camera, Vector2 point, float scale, float heightScale, float clock, float rise,
+        float releaseAge, float peakAge = -1f, float hold = 0f)
     {
+        centre = point;
+        time = clock;
+        peaked = peakAge >= 0f;
+        float age = Max(0f, peakAge - hold);
+        ground.Place(point, false);
+        ground.SetWorldScale(scale);
         ground.Clear();
-        air?.Clear();
-        float rise = releaseAt < 0f ? 0f : Clamp01((time - releaseAt) / RiseTime);
-        float age = peakAt < 0f ? 0f : Max(0f, time - peakAt - hold);
-        if (releaseAt < 0f) Warning();
+        Hearth(rise, age);
+        if (appearance.NeedsScaleDrawing)
+        {
+            growthGlow ??= new PixelWorldSections(root, "炎柱 · 巨相映光", RenderSortingLayerNames.Objects_4, -108);
+            growthAir ??= new PixelWorldSections(root, "炎柱 · 连续巨相", RenderSortingLayerNames.EffectsTop_5, 1);
+            DrawGrowingColumn(camera, rise, releaseAge, scale, heightScale, hold);
+        }
         else
         {
-            Hearth(rise, age);
-            if (growthAir != null) DrawGrowingColumn(rise);
-            else
-            {
-                Column(rise, age);
-                Embers(age);
-            }
+            air ??= new PixelWorldCanvas(root, "炎柱 · 离地火", RenderSortingLayerNames.EffectsTop_5, 1,
+                AirWidth, AirHeight, Density);
+            float visualHeight = heightScale * (1f + .46f * (appearance.Target - 1f));
+            air.Place(point + Vector2.up * (16f * visualHeight / Density), false);
+            air.SetWorldScale(scale, visualHeight);
+            air.Clear();
+            Column(rise, age);
+            Embers(age);
         }
         ground.Publish();
         air?.Publish();
     }
 
-    /// <summary>在实际圆周内点亮分段暗边，再让小团热色从点选处翻上来。</summary>
-    private void Warning()
+    /// <summary>回收属于本份炎柱的所有画层。</summary>
+    public void Dispose()
     {
-        float charge = Clamp01(time / warningSeconds);
+        ground.Dispose();
+        air?.Dispose();
+        growthAir?.Dispose();
+        growthGlow?.Dispose();
+    }
+
+    /// <summary>在实际圆周内点亮分段暗边，再让小团热色从点选处翻上来。</summary>
+    /// <param name="charge">预警进度。</param>
+    private void Warning(float charge)
+    {
         float radius = Radius * Density;
         ground.SpellInk(PixelSpellInk.PillarWarning,
                 new Rect(GroundFoot - Vector2.one * radius, Vector2.one * (2f * radius)),
@@ -110,7 +147,7 @@ internal sealed partial class FirePillarCast
         float lift = rise * rise * (2f - rise);
         float height = Lerp(3.5f, PeakHeight * Density, lift) * (1f - loss);
         float thick = Lerp(2.3f, 5.5f, lift) * (1f - .76f * loss);
-        float flash = peakAt < 0f ? 0f : 1f - InverseLerp(.012f, .15f, age);
+        float flash = peaked ? 1f - InverseLerp(.012f, .15f, age) : 0f;
         if (height >= 2f)
         {
             float lean = Lerp(-2.9f, 1.9f, lift);
@@ -120,7 +157,7 @@ internal sealed partial class FirePillarCast
             Tongue(air, AirFoot + new Vector2(lean + thick * .30f, -height + cap),
                 thick * .62f, cap * .83f, thick * .79f, flash > .5f);
             Body(height, thick, lean, loss, flash);
-            if (visualScale > 1f)
+            if (appearance.Target > 1f)
                 DrawCrown(height, thick, lean, lift, loss, flash);
         }
 
@@ -138,14 +175,20 @@ internal sealed partial class FirePillarCast
     }
 
     /// <summary>让柱顶向两侧翻卷，断焰时火冠先脱开。</summary>
+    /// <param name="height">当前可见的火体高度。</param>
+    /// <param name="thick">当前火柱的大致半宽。</param>
+    /// <param name="lean">火冠偏离根部的横向距离。</param>
+    /// <param name="lift">当前火势抬起的程度。</param>
+    /// <param name="loss">火柱已经断流的程度。</param>
+    /// <param name="flash">峰值闪光的剩余程度。</param>
     private void DrawCrown(float height, float thick, float lean, float lift, float loss, float flash)
     {
-        float spread = (visualScale - 1f) * InverseLerp(.48f, 1f, lift) * (1f - loss);
+        float spread = (appearance.Target - 1f) * InverseLerp(.48f, 1f, lift) * (1f - loss);
         if (spread < .03f) return;
         Vector2 root = AirFoot + new Vector2(lean, -height * .71f);
         float span = Min(13f, thick * (1.2f + 1.65f * spread));
         float cap = height * (.22f + .17f * spread);
-        float roll = Sin(time * 18f + Seed) * thick * .25f;
+        float roll = Sin(time * 18f + seed) * thick * .25f;
         Vector2 left = root + new Vector2(-span, -cap * .86f);
         Vector2 right = root + new Vector2(span, -cap * .71f);
         air.Poly(Rust, 1f, root + new Vector2(-thick * .42f, 2f), left,
@@ -201,12 +244,12 @@ internal sealed partial class FirePillarCast
     /// <param name="age">距离实际喷发的秒数。</param>
     private void Embers(float age)
     {
-        if (peakAt < 0f || age >= FinishAfter) return;
+        if (!peaked || age >= FinishAfter) return;
         for (int index = 0; index < 14; index++)
         {
-            float scatter = PixelMotion.Noise(Seed, index * 3);
-            float speed = PixelMotion.Noise(Seed, index * 3 + 1);
-            float delay = PixelMotion.Noise(Seed, index * 3 + 2);
+            float scatter = PixelMotion.Noise(seed, index * 3);
+            float speed = PixelMotion.Noise(seed, index * 3 + 1);
+            float delay = PixelMotion.Noise(seed, index * 3 + 2);
             bool high = index >= 8;
             float start = high ? .10f + delay * .15f : delay * .042f;
             float flight = high ? Lerp(.26f, .37f, speed) : Lerp(.20f, .40f, speed);

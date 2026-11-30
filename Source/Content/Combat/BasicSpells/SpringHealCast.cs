@@ -60,7 +60,7 @@ internal sealed partial class SpringHealCast(ActiveAbilityTarget order, bool pay
     private const float Cost = 5f;
 
     /// <summary>收息时长，以及结算后升亮与收尾各自占用的时间，单位为世界秒。</summary>
-    private const float GatherTime = .28f, RiseTime = .26f, FinishAfter = .62f, EmptyAfter = .22f;
+    internal const float GatherTime = .28f, RiseTime = .26f, FinishAfter = .62f, EmptyAfter = .22f;
 
     /// <summary>倍率为一时，请求恢复生命或命魂完整度上限的比例。</summary>
     private const float HealRatio = .12f;
@@ -89,6 +89,12 @@ internal sealed partial class SpringHealCast(ActiveAbilityTarget order, bool pay
         actor.GetExtend().TryGetComponent(out YuanshenSoulCarrierState soul)
             ? (soul.current_integrity, soul.maximum_integrity)
             : (actor.getHealth(), actor.getMaxHealth());
+
+    /// <summary>求这一次最多能补回多少生命或命魂完整度。</summary>
+    /// <param name="life">恢复前的当前值和上限。</param>
+    /// <param name="scale">受理时确认的作用倍率。</param>
+    internal static float RequestRecovery((float Current, float Maximum) life, float scale) =>
+        Mathf.Clamp(life.Maximum * HealRatio * scale, 0f, Mathf.Max(0f, life.Maximum - life.Current));
 
     /// <summary>转施选位和临场结算共用距离、阵营和地块许可。</summary>
     /// <param name="source">付费并发出春息的施术者。</param>
@@ -207,8 +213,7 @@ internal sealed partial class SpringHealCast(ActiveAbilityTarget order, bool pay
         using var payment = payOnEffect && before.Current < before.Maximum && scale > 0f
             ? ConstructionResources.TryBegin(Source.GetExtend(), "wakan", Cost * paymentPower) : null;
         if (payment != null) before = ReadLife(target);
-        float requested = Mathf.Clamp(before.Maximum * HealRatio * scale,
-            0f, Mathf.Max(0f, before.Maximum - before.Current));
+        float requested = RequestRecovery(before, scale);
         Note("回春恢复前", EffectEventKind.Active, before.Current);
         Note("回春请求恢复", EffectEventKind.Active, requested);
         if (requested > 0f && (!payOnEffect || payment != null))
@@ -235,7 +240,7 @@ internal sealed partial class SpringHealCast(ActiveAbilityTarget order, bool pay
     /// <summary>施放提前结束时留下当时的位置和时点。</summary>
     protected override void OnCancel()
     {
-        if (!Finished && ground != null && Map == World.world && SourceAlive)
+        if (!Finished && leaves != null && Map == World.world && SourceAlive)
             Note(Transferred ? "回春转施中止" : "回春中止", EffectEventKind.Interrupted);
     }
 

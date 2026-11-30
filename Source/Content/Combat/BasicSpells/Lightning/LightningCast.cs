@@ -17,7 +17,7 @@ namespace Cultiway.Content.Combat.BasicSpells.Lightning;
 
 /// <summary>一次落雷的已锁定位置、接触结果与该点的独立画面。</summary>
 internal sealed class LightningPoint(Vector2 centre, float at, int seed, LightningDrawing drawing, LightningWater water,
-    float radius, float power, int index)
+    float radius, float power, int index) : LightningImpact
 {
     /// <summary>落点锁定后使用的地面坐标、时点和绘制种子。</summary>
     internal readonly Vector2 Centre = centre;
@@ -31,21 +31,17 @@ internal sealed class LightningPoint(Vector2 centre, float at, int seed, Lightni
     internal float SkyHeight => Drawing.Height;
     /// <summary>各落点独立结算时，仍只对同一人结算一次。</summary>
     internal readonly HashSet<long> Affected = new();
-    /// <summary>各盾面的实际接触，以及真正被波及的建筑位置。</summary>
-    internal readonly List<Vector3> Shields = new();
-    /// <summary>原版地块改动和建筑受伤的回执，以及接收回执的时点。</summary>
-    internal readonly List<(SurfaceScorch Result, float At)> Scorches = new();
-    internal readonly List<(BuildingStrikeResult Result, float At)> DamagedBuildings = new();
-    /// <summary>主闪实际接通的时点和真正抵达地面的作用比例。</summary>
-    internal float Flashed = -1f, GroundFraction;
 }
 
 /// <summary>把定点接通、逐格传导和各落点的确认结果交给同一游戏时间轴。</summary>
 internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget order, GroundHazardAffix groundAffix = null,
     SpellPatternPlan district = null) : PixelWorldCast
 {
-    private const string Operation = "lightning.strike";
-    private const float WaveGap = .37f, GroundHeight = .28f;
+    /// <summary>落雷地表操作使用的许可编号。</summary>
+    internal const string Operation = "lightning.strike";
+    /// <summary>脚点的最高受击高度和普通一闪的收势时长。</summary>
+    internal const float GroundHeight = .28f, FinishAfter = .44f;
+    private const float WaveGap = .37f;
     private static readonly Vector2[] Neighbourhood =
         [Vector2.zero, new(-8f, 4.5f), new(7.5f, -4.5f), new(-3.5f, 9f), new(5f, -9f)];
 
@@ -176,7 +172,7 @@ internal sealed class LightningCast(LightningSpec spec, ActiveAbilityTarget orde
         storm?.Draw(time, fade);
 
         float end = (district != null ? lastFlash : spec.Windup + (spec.Points > 1 ? WaveGap : 0f)) +
-            (spec.Water ? .73f : .44f);
+            (spec.Water ? .73f : FinishAfter);
         if (fade >= 0f && time - fade >= .17f || released && time >= end && pending == 0 &&
             points.TrueForAll(p => time - p.Flashed >= .38f && (p.Water?.Advancing != true || p.Water.Done)))
             Complete();

@@ -1,0 +1,483 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Cultiway.Core.SkillLibV4;
+
+/// <summary>逐份施放资料。瞄点与出手点可由不同规则得到。</summary>
+public readonly struct CastStep(Vector3 origin, Vector3 aim, Vector2 forward, float start, int index,
+    long targetId = 0, SpellShape shape = null, bool isFollowUp = false, int formationIndex = 0)
+{
+    public Vector3 Origin { get; } = origin;
+    public Vector3 Aim { get; } = aim;
+    public Vector2 Forward { get; } = forward;
+    public float Start { get; } = start;
+    public int Index { get; } = index;
+    public long TargetId { get; } = targetId;
+    public SpellShape Shape { get; } = shape;
+    public bool IsFollowUp { get; } = isFollowUp;
+    public int FormationIndex { get; } = formationIndex;
+}
+
+/// <summary>空间判定得到的触点及它在本步中发生的先后。</summary>
+public readonly struct SpellContact(float fraction, SpellEvent result, Action confirm = null)
+{
+    public float Fraction { get; } = fraction;
+    public SpellEvent Result { get; } = result;
+    internal void Confirm() => confirm?.Invoke();
+}
+
+/// <summary>游戏侧提供地图、人物和结果记录。形态和词条不接管这些入口。</summary>
+public interface ISpellWorld
+{
+    bool CanPlace(in CastStep step, in SpellVolume volume);
+    void CollectContacts(SpellInstance part, in SpellFrame next, List<SpellContact> results);
+    void Report(SpellInstance part, in SpellEvent result);
+}
+
+/// <summary>有些形态要暂时接管实际人物，按阵位明确取得、复核和归还控制。</summary>
+public interface ISpellWorldParts
+{
+    bool BeginPart(SpellInstance part);
+    void UpdatePreparation(SpellInstance part);
+    bool CanRelease(SpellInstance part);
+    void EndPart(SpellInstance part);
+}
+
+public interface ISpellWorldMotion
+{
+    Vector3 PositionAt(SpellInstance part, float age, Vector3 planned);
+}
+
+/// <summary>给实际效果的上下文。后招与异步结算沿同一轮施放排队。</summary>
+public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part, SpellEvent result)
+{
+    public ISpellWorld World => runner.World;
+    public SpellInstance Part { get; } = part;
+    public SpellEvent Result { get; } = result;
+
+    public bool Spawn(SpellRecipe recipe, in CastAim aim) => runner.Schedule(recipe, aim, Part.Depth + 1);
+
+    public void Delay(float seconds, Action<SpellEffectContext> apply) => runner.Delay(this, seconds, apply);
+
+    public void AwaitResult(Func<Action<SpellEvent>, bool> enqueue) => runner.Await(Part, enqueue);
+
+    /// <summary>把已经确认的结果交给下一轮，避免某条效果中的结果重入同一条规则。</summary>
+    public void Emit(in SpellEvent result) => runner.Emit(Part, result);
+}
+
+/// <summary>一次释放中的实际实例。绘制只能读取已推进的状态。</summary>
+public sealed class SpellInstance
+{
+    private readonly HashSet<(int Rule, long Target)> applied = new();
+    private readonly HashSet<long> touched = new();
+    private Dictionary<int, float> cooldowns;
+    internal readonly SpellRecipe Recipe;
+    internal readonly int Depth;
+    internal bool Started, Released, Ended;
+    internal readonly bool TracksTravel;
+    internal float NextPulse;
+
+    public CastStep Step { get; private set; }
+    public SpellFrame Frame { get; internal set; }
+    public SpellVolume Volume => Recipe.Shape.Measure(Frame);
+    public bool IsFollowUp => Depth > 0;
+    public float Duration { get; internal set; }
+    public SpellEventKind Queries => Recipe.Contact.Query;
+    public float ContactForce => Recipe.Contact.Force;
+    public float Barrier { get; internal set; }
+    public IReadOnlyList<string> Traits { get; }
+
+    /// <summary>查询另一时刻的真实轮廓，供同一份实例的扫掠计算使用。</summary>
+    public SpellVolume VolumeAt(in SpellFrame frame) => Recipe.Shape.Measure(frame);
+
+    internal SpellInstance(SpellRecipe recipe, in CastStep step, int depth, string[] traits)
+    {
+        Recipe = recipe;
+        Depth = depth;
+        Step = step;
+        Duration = recipe.Duration;
+        Frame = FrameAt(step.Origin, 0f);
+        Barrier = recipe.Contact.Barrier;
+        Traits = Array.AsReadOnly(traits);
+        NextPulse = recipe.PulseInterval;
+        TracksTravel = ListensToTravel(recipe.Effects) || ListensToTravel(recipe.ContactEvents);
+    }
+
+    private static bool ListensToTravel(IReadOnlyList<EffectRule> rules)
+    {
+        foreach (EffectRule rule in rules)
+            if ((rule.Events & SpellEventKind.Travelled) != 0) return true;
+        return false;
+    }
+
+    internal SpellFrame FrameAt(Vector3 position, float age)
+    {
+        float grew = Recipe.GrowthSeconds > 0f ? Mathf.Clamp01(age / Recipe.GrowthSeconds) : 1f;
+        Vector3 size = Vector3.Scale(Recipe.Size, Vector3.LerpUnclamped(Vector3.one, Recipe.Growth, grew));
+        Vector3 travelled = position - Frame.Position;
+        Vector2 forward = Frame.Forward;
+        if (((Vector2)travelled).sqrMagnitude > 1e-6f && age > 0f) forward = ((Vector2)travelled).normalized;
+        if (forward.sqrMagnitude <= 1e-6f) forward = Step.Forward;
+        float interval = age - Frame.Age;
+        Vector3 velocity = interval > 0f ? travelled / interval : Frame.Velocity;
+        float landed = Recipe.AfterTravel > 0f && age >= Duration ? age - Duration : -1f;
+        return new SpellFrame(position, forward, size, age, Mathf.Clamp01(age / Duration), Step.Index, velocity, Step.Aim,
+            landed);
+    }
+
+    internal bool AcceptContact(in SpellEvent result) =>
+        result.Kind != SpellEventKind.Actor || Recipe.Contact.RepeatContacts || touched.Add(result.Target);
+
+    /// <summary>在离手前更新实际出手点；需要锁定身体某处时可一同更新瞄点。</summary>
+    public void MoveOrigin(Vector3 origin, Vector2 forward, Vector3? aim = null, long? targetId = null)
+    {
+        if (Released || Ended) return;
+        Step = new CastStep(origin, aim ?? Step.Aim, forward, Step.Start, Step.Index, targetId ?? Step.TargetId,
+            Step.Shape, Step.IsFollowUp, Step.FormationIndex);
+        Frame = new SpellFrame(origin, forward, Frame.Size, 0f, 0f, Step.Index, aim: Step.Aim);
+    }
+
+    internal bool AcceptEffect(int rule, SpellRepeat repeat, long target) => repeat switch
+    {
+        SpellRepeat.OncePerPart => applied.Add((rule, 0L)),
+        SpellRepeat.OncePerTarget => applied.Add((rule, target)),
+        _ => true,
+    };
+
+    internal bool IsCoolingDown(int rule, float now) =>
+        cooldowns != null && cooldowns.TryGetValue(rule, out float until) && now < until;
+
+    internal void SetCooldown(int rule, float until) => (cooldowns ??= new())[rule] = until;
+
+    private SpellFrame VisualFrame() => new(Frame.Position, Frame.Forward, Frame.Size * Recipe.VisualScale,
+        Frame.Age, Frame.Progress, Frame.Seed, Frame.Velocity, Step.Aim, Frame.LandedAge, Frame.Size);
+
+    internal void DrawPreparation(float now, ISpellBrush brush)
+    {
+        float age = now - (Step.Start - Recipe.Windup);
+        if (Recipe.Windup <= 0f || age < 0f) return;
+        Recipe.Shape.DrawPreparation(new SpellFrame(Step.Origin, Step.Forward, Frame.Size * Recipe.VisualScale,
+            age, Mathf.Clamp01(age / Recipe.Windup), Step.Index, aim: Step.Aim, contactSize: Frame.Size), brush);
+    }
+
+    public void DrawFeedback(in SpellEvent result, ISpellBrush brush) =>
+        Recipe.Shape.DrawFeedback(VisualFrame(), result, brush);
+
+    /// <summary>纯视觉倍率在这里应用。实际空间判定取未修改的实例轮廓。</summary>
+    public void Draw(ISpellBrush brush, IReadOnlyDictionary<string, SpellDecoration> decorations)
+    {
+        SpellFrame visual = VisualFrame();
+        Recipe.Shape.Draw(visual, brush);
+        if (Traits.Count == 0) return;
+        SpellVolume volume = Recipe.Shape.Measure(visual);
+        foreach (string trait in Traits)
+            if (decorations.TryGetValue(trait, out SpellDecoration decorate)) decorate(visual, volume, brush);
+    }
+}
+
+/// <summary>从阵位、轨迹到确认事件的同一条执行路径。</summary>
+public sealed class SpellRunner(ISpellWorld world)
+{
+    private const int MaxChainDepth = 8;
+    private const int MaxParts = 1024;
+    private readonly List<SpellInstance> parts = new();
+    private readonly List<SpellContact> contacts = new();
+    private readonly Queue<(SpellInstance Part, SpellEvent Event)> pending = new();
+    private readonly List<(float At, SpellEffectContext Context, Action<SpellEffectContext> Apply)> delayed = new();
+    private HashSet<(int Formation, int Rule, long Target)> formationEffects;
+    private int waiting, nextIndex;
+    private float current;
+    private bool cancelled;
+
+    internal ISpellWorld World { get; } = world;
+    private ISpellWorldParts WorldParts => World as ISpellWorldParts;
+    public bool Completed => pending.Count == 0 && waiting == 0 && parts.Count == 0 && delayed.Count == 0;
+
+    /// <summary>验证整个阵列后一起排入队列，发现无效阵位时拒绝整次请求。</summary>
+    public bool Schedule(SpellRecipe recipe, in CastAim aim) => Schedule(recipe, aim, 0);
+
+    internal bool Schedule(SpellRecipe recipe, in CastAim aim, int depth)
+    {
+        if (cancelled || depth > MaxChainDepth) return false;
+        recipe = RecipeComposer.Compose(recipe);
+        if (nextIndex + recipe.Count > MaxParts) return false;
+        var scheduled = new CastStep[recipe.Count];
+        for (int index = 0; index < recipe.Count; index++)
+        {
+            CastAim lane = recipe.Layout == SpellLayout.Fan ? FanAim(recipe, aim, index) : aim;
+            Vector3 slot = lane.Target + (Vector3)Offset(recipe, lane, index);
+            Vector3 origin = recipe.Origin(lane, slot);
+            var step = new CastStep(origin, slot, lane.Forward, current + recipe.Windup + index * recipe.Interval,
+                nextIndex + index, lane.TargetId, recipe.Shape, depth != 0, index);
+            Vector3 size = recipe.GrowthSeconds > 0f ? recipe.Size : Vector3.Scale(recipe.Size, recipe.Growth);
+            var frame = new SpellFrame(origin, lane.Forward, size, 0f, 0f, step.Index, aim: slot);
+            if (!World.CanPlace(step, recipe.Shape.Measure(frame))) return false;
+            scheduled[index] = step;
+        }
+
+        var traits = RecipeComposer.VisualTraits(recipe);
+        foreach (CastStep step in scheduled) parts.Add(new SpellInstance(recipe, step, depth, traits));
+        nextIndex += scheduled.Length;
+        return true;
+    }
+
+    internal void Delay(SpellEffectContext context, float seconds, Action<SpellEffectContext> apply) =>
+        delayed.Add((current + seconds, context, apply));
+
+    private static CastAim FanAim(SpellRecipe recipe, in CastAim aim, int index)
+    {
+        float angle = (index - (recipe.Count - 1) * .5f) * recipe.Spacing;
+        Quaternion turn = Quaternion.AngleAxis(angle, Vector3.forward);
+        return new CastAim(aim.Source, aim.Source + turn * (aim.Target - aim.Source), turn * (Vector3)aim.Forward, aim.TargetId);
+    }
+
+    private static Vector2 Offset(SpellRecipe recipe, in CastAim aim, int index)
+    {
+        if (recipe.Count == 1 || recipe.Layout == SpellLayout.Fan) return Vector2.zero;
+        float spread = (index - (recipe.Count - 1) * .5f) * recipe.Spacing;
+        if (recipe.Layout == SpellLayout.Column) return aim.Forward * spread;
+        if (recipe.Layout == SpellLayout.Line) return aim.Side * spread;
+        float angle = index * (2f * Mathf.PI / recipe.Count);
+        return (aim.Side * Mathf.Cos(angle) + aim.Forward * Mathf.Sin(angle)) * recipe.Spacing;
+    }
+
+    /// <summary>推进指定时间。效果新建的实例从下一步起运行。</summary>
+    public void Tick(float elapsed)
+    {
+        if (cancelled) return;
+        current = Mathf.Max(current, elapsed);
+        for (int index = 0; index < delayed.Count;)
+        {
+            var item = delayed[index];
+            if (item.At > current)
+            {
+                index++;
+                continue;
+            }
+            delayed.RemoveAt(index);
+            item.Apply(item.Context);
+        }
+        int settled = pending.Count;
+        for (int index = 0; index < settled; index++)
+        {
+            var item = pending.Dequeue();
+            Dispatch(item.Part, item.Event);
+        }
+
+        int count = parts.Count;
+        for (int index = 0; index < count; index++)
+        {
+            SpellInstance part = parts[index];
+            if (part.Ended || current < part.Step.Start - part.Recipe.Windup) continue;
+            if (!part.Started)
+            {
+                part.Started = true;
+                if (WorldParts?.BeginPart(part) == false)
+                {
+                    Interrupt(part);
+                    continue;
+                }
+            }
+            if (!part.Released) WorldParts?.UpdatePreparation(part);
+            if (current >= part.Step.Start) Advance(part);
+        }
+        if (WorldParts is { } hosted)
+            foreach (SpellInstance part in parts)
+                if (part.Ended) hosted.EndPart(part);
+        parts.RemoveAll(part => part.Ended);
+    }
+
+    private void Interrupt(SpellInstance part)
+    {
+        part.Ended = true;
+        Dispatch(part, new SpellEvent(SpellEventKind.Interrupted, part.Frame.Position));
+    }
+
+    private void Advance(SpellInstance part)
+    {
+        SpellRecipe recipe = part.Recipe;
+        if (part.Released && current - part.Step.Start <= part.Frame.Age) return;
+        if (!part.Released)
+        {
+            if (!(WorldParts?.CanRelease(part) ?? World.CanPlace(part.Step, part.Volume)))
+            {
+                Interrupt(part);
+                return;
+            }
+            if (recipe.DurationByStep is { } durationByStep)
+            {
+                float measured = durationByStep(part.Step);
+                if (measured > 0f && measured < float.PositiveInfinity) part.Duration = measured;
+            }
+            part.Released = true;
+            Dispatch(part, new SpellEvent(SpellEventKind.Released, part.Frame.Position));
+        }
+
+        float total = part.Duration + recipe.AfterTravel;
+        float age = Mathf.Min(current - part.Step.Start, total);
+        Vector3 destination = PositionAt(part, age);
+        Vector3 previous = part.Frame.Position;
+        SpellFrame next = part.FrameAt(destination, age);
+        if (recipe.Contact.Query != SpellEventKind.None)
+        {
+            contacts.Clear();
+            World.CollectContacts(part, next, contacts);
+            contacts.Sort(CompareContacts);
+            foreach (SpellContact contact in contacts)
+            {
+                if (!part.AcceptContact(contact.Result)) continue;
+                contact.Confirm();
+                if ((contact.Result.Kind & recipe.Contact.Stop) != 0)
+                {
+                    part.Frame = part.FrameAt(Vector3.Lerp(part.Frame.Position, next.Position, contact.Fraction),
+                        Mathf.Lerp(part.Frame.Age, next.Age, contact.Fraction));
+                    ReportTravel(part, previous);
+                    Dispatch(part, contact.Result);
+                    part.Ended = true;
+                    return;
+                }
+                Dispatch(part, contact.Result);
+            }
+        }
+        part.Frame = next;
+        ReportTravel(part, previous);
+
+        while (recipe.PulseInterval > 0f && age >= part.NextPulse)
+        {
+            Vector3 point = PositionAt(part, part.NextPulse);
+            Dispatch(part, new SpellEvent(SpellEventKind.Pulse, point));
+            part.NextPulse += recipe.PulseInterval;
+        }
+        if (age >= total)
+        {
+            Dispatch(part, new SpellEvent(SpellEventKind.Expired, next.Position));
+            part.Ended = true;
+        }
+    }
+
+    private void ReportTravel(SpellInstance part, Vector3 previous)
+    {
+        if (!part.TracksTravel) return;
+        Vector3 point = part.Frame.Position;
+        Vector2 direction = point - previous;
+        if (direction.sqrMagnitude <= 1e-6f) return;
+        Dispatch(part, new SpellEvent(SpellEventKind.Travelled, point, direction: direction.normalized, from: previous));
+    }
+
+    private Vector3 PositionAt(SpellInstance part, float age)
+    {
+        Vector3 planned = part.Recipe.Trajectory(part.Step, Mathf.Min(age, part.Duration));
+        return World is ISpellWorldMotion motion ? motion.PositionAt(part, age, planned) : planned;
+    }
+
+    private static int CompareContacts(SpellContact left, SpellContact right)
+    {
+        int order = left.Fraction.CompareTo(right.Fraction);
+        if (order != 0) return order;
+        int leftPriority = ContactPriority(left.Result.Kind), rightPriority = ContactPriority(right.Result.Kind);
+        if (leftPriority != rightPriority) return leftPriority.CompareTo(rightPriority);
+        order = left.Result.Kind.CompareTo(right.Result.Kind);
+        return order != 0 ? order : left.Result.Target.CompareTo(right.Result.Target);
+    }
+
+    private static int ContactPriority(SpellEventKind kind) =>
+        kind is SpellEventKind.Obstacle or SpellEventKind.Blocked ? 0 : 1;
+
+    private void Dispatch(SpellInstance part, in SpellEvent result)
+    {
+        if (result.Kind == SpellEventKind.None) return;
+        World.Report(part, result);
+        ApplyRules(part, result, part.Recipe.ContactEvents, 0);
+        ApplyRules(part, result, part.Recipe.Effects, part.Recipe.ContactEvents.Count);
+    }
+
+    private void ApplyRules(SpellInstance part, in SpellEvent result, IReadOnlyList<EffectRule> rules, int offset)
+    {
+        for (int index = 0; index < rules.Count; index++)
+        {
+            EffectRule rule = rules[index];
+            if ((rule.Events & result.Kind) == 0 || rule.Matches?.Invoke(result) == false) continue;
+            int key = offset + index;
+            if (rule.Cooldown > 0f && part.IsCoolingDown(key, current)) continue;
+            bool accepted = rule.Repeat == SpellRepeat.OncePerFormationTarget
+                ? (formationEffects ??= new()).Add((part.Step.Index - part.Step.FormationIndex, key, result.Target))
+                : part.AcceptEffect(key, rule.Repeat, result.Target);
+            if (!accepted) continue;
+            if (rule.Cooldown > 0f) part.SetCooldown(key, current + rule.Cooldown);
+            rule.Apply(new SpellEffectContext(this, part, result));
+        }
+    }
+
+    internal void Emit(SpellInstance part, in SpellEvent result)
+    {
+        if (!cancelled && result.Kind != SpellEventKind.None) pending.Enqueue((part, result));
+    }
+
+    internal void Await(SpellInstance part, Func<Action<SpellEvent>, bool> enqueue)
+    {
+        waiting++;
+        if (!enqueue(result =>
+            {
+                if (cancelled) return;
+                waiting--;
+                Emit(part, result);
+            })) waiting--;
+    }
+
+    /// <summary>获取最近的有效挡面。调用方确认没有更近的障碍后才提交拦截。</summary>
+    internal delegate bool BarrierSweep(SpellInstance part, Vector3 from, Vector3 to, float radius, out float fraction);
+
+    public bool FindBarrier(Vector3 from, Vector3 to, float radius, out SpellInstance nearest, out float fraction) =>
+        FindBarrier(from, to, radius, out nearest, out fraction,
+            static (SpellInstance part, Vector3 start, Vector3 end, float size, out float at) =>
+                part.Volume.SweepPoint(start, end, size, out at));
+
+    internal bool FindBarrier(Vector3 from, Vector3 to, float radius, out SpellInstance nearest, out float fraction,
+        BarrierSweep sweep)
+    {
+        nearest = null;
+        fraction = 1f;
+        foreach (SpellInstance part in parts)
+        {
+            if (!part.Released || part.Ended || part.Barrier <= 0f ||
+                !sweep(part, from, to, radius, out float at) || at > fraction) continue;
+            nearest = part;
+            fraction = at;
+        }
+        return nearest != null;
+    }
+
+    /// <summary>只在正式挡弹时消耗容量并提交结果。</summary>
+    public void Intercept(SpellInstance part, Vector3 point, float force, Vector2 direction = default)
+    {
+        float absorbed = Mathf.Min(part.Barrier, force);
+        if (!(absorbed > 0f) || part.Ended || cancelled) return;
+        part.Barrier -= absorbed;
+        if (part.Barrier <= 0f || (part.Recipe.Contact.Stop & SpellEventKind.Intercepted) != 0) part.Ended = true;
+        pending.Enqueue((part, new SpellEvent(SpellEventKind.Intercepted, point, amount: absorbed, direction: direction)));
+    }
+
+    /// <summary>交给绘制服务的蓄势和活动画面。</summary>
+    public void Draw(ISpellBrush brush, IReadOnlyDictionary<string, SpellDecoration> decorations)
+    {
+        foreach (SpellInstance part in parts)
+        {
+            if (part.Ended) continue;
+            if (part.Released) part.Draw(brush, decorations);
+            else part.DrawPreparation(current, brush);
+        }
+    }
+
+    /// <summary>归还本次施放。迟到的战斗回报不再触发后招。</summary>
+    public void Cancel()
+    {
+        cancelled = true;
+        delayed.Clear();
+        if (WorldParts is { } hosted)
+            foreach (SpellInstance part in parts) hosted.EndPart(part);
+        parts.Clear();
+        pending.Clear();
+        waiting = 0;
+    }
+}

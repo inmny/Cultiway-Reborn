@@ -20,7 +20,7 @@ internal sealed partial class VoidStepCast
     /// <param name="source">实际施术的人物。</param>
     /// <param name="from">这一段的出发脚点。</param>
     /// <param name="target">点选位置和可选的任务许可。</param>
-    private static bool CanTraverse(Actor source, Vector2 from, in ActiveAbilityTarget target)
+    internal static bool CanTraverse(Actor source, Vector2 from, in ActiveAbilityTarget target, string ability = AbilityId)
     {
         MapBox map = World.world;
         if (map == null || target.Object != null || !CanStand(source) ||
@@ -29,12 +29,12 @@ internal sealed partial class VoidStepCast
 
         Vector2 end = target.Position;
         return (end - from).sqrMagnitude <= Range * Range && TileAt(map, from) != TileAt(map, end) &&
-               RouteIsOpen(source, map, from, end, target.WorldScope);
+               RouteIsOpen(source, map, from, end, target.WorldScope, ability);
     }
 
     /// <summary>沿用短跳和步法的站稳要求，外部受力、高度和硬直仍归原控制。</summary>
     /// <param name="actor">需要核对的原版人物。</param>
-    private static bool CanStand(Actor actor) =>
+    internal static bool CanStand(Actor actor) =>
         actor?.data != null && actor.asset != null && actor.isAlive() && actor.position_height == 0f &&
         !actor.under_forces && !actor.isInAir() && !actor.isInsideSomething() && !actor.is_unconscious &&
         !actor.isImmovable() && !actor.mustAvoidGround() && !actor.asset.is_boat &&
@@ -52,7 +52,8 @@ internal sealed partial class VoidStepCast
     /// <param name="from">实际起点。</param>
     /// <param name="to">点选的落点。</param>
     /// <param name="scope">可选的任务许可。</param>
-    private static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope)
+    internal static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope,
+        string ability = AbilityId)
     {
         int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x)) - 1;
         int right = Mathf.FloorToInt(Mathf.Max(from.x, to.x));
@@ -70,7 +71,7 @@ internal sealed partial class VoidStepCast
             if (tile?.Type is not { ground: true, block: false, wall: false, mountains: false, liquid: false,
                     lava: false, damage_units: false, walk_multiplier: > 0f } ||
                 tile.main_type == TileLibrary.pit_deep_ocean || tile.main_type == TileLibrary.pit_close_ocean ||
-                tile.isOnFire() || scope?.Allows(AbilityId, tile) == false)
+                tile.isOnFire() || scope?.Allows(ability, tile) == false)
                 return false;
         }
 

@@ -43,10 +43,10 @@ internal sealed partial class RockPalmCast(ActiveAbilityTarget order, float widt
     internal const float Cost = 5f, Range = 4f;
 
     /// <summary>蓄势、松开站姿及散尽碎角的世界秒数。</summary>
-    private const float Windup = .22f, Recover = .19f, Fade = .28f;
+    internal const float Windup = .22f, Recover = .19f, Fade = .28f;
 
     /// <summary>最长滑行时间及减伤前的土伤。</summary>
-    private const float FullTravel = .30f, BaseDamage = 15f;
+    internal const float FullTravel = .30f, BaseDamage = 15f;
 
     /// <summary>固定脚位、推出方向、横向及选点控制的前后尺寸和行程。</summary>
     private Vector2 foot, forward, side;
@@ -64,6 +64,7 @@ internal sealed partial class RockPalmCast(ActiveAbilityTarget order, float widt
     private AbilityCapsule stone;
     private Vector3 contact;
     private bool released, chipped, pending, cancelled;
+    private RockPalmDrawing drawing;
 
     /// <summary>石掌离手后，可以自行走完并散尽。</summary>
     protected override bool SurvivesSource => released;
@@ -117,7 +118,7 @@ internal sealed partial class RockPalmCast(ActiveAbilityTarget order, float widt
             ElementComposition.Static.Earth, damageOrigin: order.RuntimeData.DamageOrigin);
         stone = ShapeAt(0f);
         CaptureBodies();
-        CreateDrawing();
+        drawing = Own(new RockPalmDrawing(Root, unchecked((int)Id), appearance));
         Report("岩掌蓄势", stone.A, 0f, forward, kind: EffectEventKind.Preparing, height: stone.A.z);
     }
 
@@ -169,7 +170,7 @@ internal sealed partial class RockPalmCast(ActiveAbilityTarget order, float widt
             Complete();
             return;
         }
-        Draw(after);
+        drawing.Draw(foot, forward, stone, contact, time, stoppedFrame, after, chipped);
     }
 
     /// <summary>记录唯一停止原因和实际触点。只有硬面或敌身接触会弹出碎角。</summary>
@@ -214,6 +215,6 @@ internal sealed partial class RockPalmCast(ActiveAbilityTarget order, float widt
 
     /// <summary>检查施术者仍踩在地上，能够完成固定脚位的准备动作。</summary>
     /// <param name="actor">施术者。</param>
-    private static bool Steady(Actor actor) => actor.position_height <= .03f && !actor.isInAir() &&
+    internal static bool Steady(Actor actor) => actor.position_height <= .03f && !actor.isInAir() &&
         !actor.asset.is_boat && !actor.isInsideSomething() && !actor.under_forces;
 }

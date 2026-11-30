@@ -23,13 +23,14 @@ internal sealed class PillarFlakeDrawing : IDisposable
     private readonly PixelWorldCanvas ground, rock, lip;
 
     /// <summary>实际地格中心、岩片左右倾向和稳定的粗砾排布。</summary>
-    private readonly Vector2 centre;
-    private readonly float mirror;
+    private Vector2 centre;
+    private float mirror;
     private readonly int seed;
     /// <summary>巨相的成长曲线，以及各画层共用的边长和实际脚点范围。</summary>
-    private readonly SpellAppearance appearance;
+    private SpellAppearance appearance;
     private readonly int canvasSize;
-    private readonly float radius;
+    private float radius;
+    private Vector2? extent;
 
     /// <summary>三层共用固定世界坐标。岩身与人物交叠时仍露出脚下岩唇。</summary>
     /// <param name="parent">本次施放的原版画层根。</param>
@@ -41,21 +42,33 @@ internal sealed class PillarFlakeDrawing : IDisposable
     internal PillarFlakeDrawing(Transform parent, Vector2 centre, bool leanRight, int seed,
         SpellAppearance appearance, float radius)
     {
-        this.centre = centre;
         this.seed = seed;
         this.appearance = appearance;
         this.radius = radius;
         canvasSize = appearance.Target > 1f ? 352 : Size;
-        mirror = leanRight ? 1f : -1f;
         ground = new PixelWorldCanvas(parent, "起砾 · 压地", RenderSortingLayerNames.Objects_4, -108,
             canvasSize, canvasSize, Density);
         rock = new PixelWorldCanvas(parent, "起砾 · 岩身", RenderSortingLayerNames.Objects_4, -61,
             canvasSize, canvasSize, Density);
         lip = new PixelWorldCanvas(parent, "起砾 · 前岩唇", RenderSortingLayerNames.EffectsTop_5, 0,
             canvasSize, canvasSize, Density);
+        Place(centre, leanRight);
+    }
+
+    internal void Place(Vector3 point, bool leanRight)
+    {
+        centre = (Vector2)point + Vector2.up * point.z;
+        mirror = leanRight ? 1f : -1f;
         ground.Place(centre, false);
         rock.Place(centre, false);
         lip.Place(centre, false);
+    }
+
+    internal void Fit(Vector2 size)
+    {
+        extent = size;
+        radius = PillarFlakeCast.Radius * size.x;
+        appearance = new SpellAppearance(Max(size.x, size.y), 0f);
     }
 
     /// <summary>先压出地缝，按各自的进度翻起低岩唇和后岩，再沿裂缝错时落回。</summary>
@@ -115,8 +128,8 @@ internal sealed class PillarFlakeDrawing : IDisposable
         if (rise <= 0f) return;
 
         float scale = Min(8f, appearance.At(time, appearance.Seconds));
-        float width = .34f + .39f * scale;
-        float height = .55f + 1.14f * scale;
+        float width = .34f + .39f * (extent?.x ?? scale);
+        float height = .55f + 1.14f * (extent?.y ?? scale);
         int ribs = Clamp(CeilToInt(2f + Min(8f, appearance.Target)), 3, 10);
         for (int index = 0; index < ribs; index++)
         {

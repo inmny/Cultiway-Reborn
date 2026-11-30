@@ -19,8 +19,8 @@ internal sealed class ChannelRippleDrawing : IDisposable
 
     /// <summary>人物脚下的原版画层及用来逐像素裁边的同一条水路。</summary>
     private readonly PixelWorldCanvas canvas;
-    private readonly ChannelRipplePath path;
-    private readonly Vector2 bottomLeft;
+    private ChannelRipplePath path;
+    private Vector2 bottomLeft;
 
     /// <summary>这次施放的脉纹起伏与碎沫种子。</summary>
     private readonly int seed;
@@ -32,14 +32,19 @@ internal sealed class ChannelRippleDrawing : IDisposable
     /// <param name="seed">本次施放的固定种子。</param>
     internal ChannelRippleDrawing(Transform root, ChannelRipplePath path, int seed)
     {
-        this.path = path;
         this.seed = seed;
         phase = PixelMotion.Noise(seed, 0) * Mathf.PI * 2f;
+        canvas = new PixelWorldCanvas(root, "水脉 · 贴水", RenderSortingLayerNames.EffectsBack_3, 1, Size, Size, Density);
+        Place(path, 0f);
+    }
+
+    internal void Place(ChannelRipplePath next, float height)
+    {
+        path = next;
         Vector2 middle = path.At(ChannelRippleCast.Range * .5f);
         middle.Set(Mathf.Round(middle.x * Density) / Density, Mathf.Round(middle.y * Density) / Density);
         bottomLeft = middle - Vector2.one * (Size * .5f / Density);
-        canvas = new PixelWorldCanvas(root, "水脉 · 贴水", RenderSortingLayerNames.EffectsBack_3, 1, Size, Size, Density);
-        canvas.Place(middle, false);
+        canvas.Place(middle + Vector2.up * height, false);
     }
 
     /// <summary>先画实际浪头和暗尾，再从触点向两侧压开一层薄水，最后散去碎沫。</summary>

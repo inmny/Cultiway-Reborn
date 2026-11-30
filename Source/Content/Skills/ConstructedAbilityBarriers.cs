@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.BasicSpells.Fireball;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.SkillLibV3;
@@ -125,17 +126,27 @@ public sealed partial class ConstructedAbilityService
     internal static bool InterceptProjectile(Projectile projectile, Vector3 from, Vector3 to, out Vector3 hit)
     {
         hit = default;
-        if (barriers.Count == 0 && !FireballCast.HasOrbits || !projectile.canBeCollided()) return false;
+        if (barriers.Count == 0 && !FireballCast.HasOrbits && !WorldSpellCast.HasActive || !projectile.canBeCollided()) return false;
         Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
         float radius = Mathf.Max(0f, projectile.asset.size);
         var a = new AbilityCapsule(0, start, start, radius, null);
         var b = new AbilityCapsule(0, end, end, radius, null);
         long sourceId = projectileSources.TryGetValue(projectile, out ProjectileSource source) ? source.ActorId : 0;
+        bool ordinary = WaterVeilCast.AcceptsProjectile(projectile);
         bool hasWall = FindBarrier(a, b, projectile.kingdom, sourceId, null, false, out BarrierContact wall,
-            out float fraction, out Vector3 point, out _, WaterVeilCast.AcceptsProjectile(projectile));
+            out float fraction, out Vector3 point, out _, ordinary);
         Vector3 stop = hasWall ? Vector3.Lerp(from, to, fraction) : to;
+        WorldSpellCast.BarrierHit v4Hit = default;
+        bool hasV4 = ordinary && WorldSpellCast.FindBarrier(projectile, sourceId, from, stop, out v4Hit);
+        if (hasV4) stop = v4Hit.Point;
         float force = Mathf.Max(1f, projectile.asset.mass * 10f);
         if (FireballCast.InterceptOrbit(from, stop, radius, projectile.kingdom, sourceId, force, out hit)) return true;
+        if (hasV4)
+        {
+            hit = stop;
+            v4Hit.ConfirmProjectile(projectile, force);
+            return true;
+        }
         if (!hasWall) return false;
         hit = Vector3.Lerp(start, end, fraction);
         hit.z -= simulation?.terrain?.Sample(hit.x, hit.y) ?? 0f;
@@ -150,14 +161,23 @@ public sealed partial class ConstructedAbilityService
     {
         hit = default;
         orbitHit = default;
-        if (barriers.Count == 0 && !FireballCast.HasOrbits) return false;
+        if (barriers.Count == 0 && !FireballCast.HasOrbits && !WorldSpellCast.HasActive) return false;
         Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
         var a = new AbilityCapsule(0, start, start, radius, null);
         var b = new AbilityCapsule(0, end, end, radius, null);
         bool hasWall = FindBarrier(a, b, kingdom, actorId, null, false, out var wall, out float fraction,
             out Vector3 spot, out Vector3 surface);
         Vector3 boundary = hasWall ? Vector3.Lerp(from, to, fraction) : to;
+        Actor attacker = actorId == 0 ? null : World.world.units.get(actorId);
+        bool hasV4 = WorldSpellCast.FindBarrier(attacker, actorId, kingdom, from, boundary, radius, out var v4Wall);
+        if (hasV4) boundary = v4Wall.Point;
         if (FireballCast.InterceptOrbit(from, boundary, radius, kingdom, actorId, force, out orbitHit)) return true;
+        if (hasV4)
+        {
+            hit = new FireBarrierHit(boundary, boundary, (from - to).normalized, null, 0);
+            v4Wall.Confirm(force);
+            return true;
+        }
         if (!hasWall) return false;
         int node = wall.Shape.Node;
         Actor defender = wall.Running.Owner(node).Actor;
@@ -189,23 +209,62 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>定点放电检查垂直通路上的屏障，返回实际抵达地面的剩余作用量。</summary>
     internal static float ConductOverhead(Vector2 centre, float height, Kingdom kingdom, long actorId,
+        float force, Action<Vector3, float> contact) =>
+        ConductAlong(new Vector3(centre.x, centre.y, height), centre, kingdom, actorId, force, contact);
+
+    internal static float ConductAlong(Vector3 from, Vector3 to, Kingdom kingdom, long actorId,
         float force, Action<Vector3, float> contact)
     {
-        Vector3 top = BarrierWorldPoint(new Vector3(centre.x, centre.y, height));
-        Vector3 ground = BarrierWorldPoint(centre);
-        var start = new AbilityCapsule(0, top, top, 0f, null);
-        var end = new AbilityCapsule(0, ground, ground, 0f, null);
-        while (force > 0f && FindBarrier(start, end, kingdom, actorId, null, false, out BarrierContact wall,
-                   out _, out Vector3 point, out _))
+        while (force > 0f && FindConductionFace(from, to, kingdom, actorId, out ConductionFace face))
         {
-            float absorbed = Mathf.Min(force, wall.Running.Cast.RemainingForce(wall.Shape.Node));
-            ConsumeBarrier(wall, absorbed, point);
+            float absorbed = Mathf.Min(force, face.Capacity);
+            if (absorbed <= 0f) break;
+            face.Confirm(absorbed);
             force -= absorbed;
-            point.z -= ground.z;
-            contact(point, absorbed);
+            contact(face.Point, absorbed);
         }
 
         return force;
+    }
+
+    internal static bool ReadConductionContact(Vector3 from, Vector3 to, Kingdom kingdom, long actorId,
+        out float at, out Vector3 point)
+    {
+        bool found = FindConductionFace(from, to, kingdom, actorId, out ConductionFace face);
+        at = face.Fraction;
+        point = face.Point;
+        return found;
+    }
+
+    private static bool FindConductionFace(Vector3 from, Vector3 to, Kingdom kingdom, long actorId,
+        out ConductionFace face)
+    {
+        Vector3 top = BarrierWorldPoint(from), ground = BarrierWorldPoint(to);
+        var start = new AbilityCapsule(0, top, top, 0f, null);
+        var end = new AbilityCapsule(0, ground, ground, 0f, null);
+        Actor attacker = actorId == 0 ? null : World.world.units.get(actorId);
+        bool hasLegacy = FindBarrier(start, end, kingdom, actorId, null, false, out BarrierContact wall,
+            out float fraction, out Vector3 point, out _);
+        if (WorldSpellCast.FindBarrier(attacker, actorId, kingdom, from, to, 0f, out var newWall) &&
+            (!hasLegacy || newWall.Fraction < fraction))
+        {
+            face = new ConductionFace(newWall.Fraction, newWall.Point, newWall.Part.Barrier, newWall.Confirm);
+            return true;
+        }
+        face = default;
+        if (!hasLegacy) return false;
+        Vector3 relative = point;
+        relative.z -= simulation?.terrain?.Sample(point.x, point.y) ?? 0f;
+        face = new ConductionFace(fraction, relative, wall.Running.Cast.RemainingForce(wall.Shape.Node),
+            amount => ConsumeBarrier(wall, amount, point));
+        return true;
+    }
+
+    private readonly struct ConductionFace(float fraction, Vector3 point, float capacity, Action<float> confirm)
+    {
+        internal readonly float Fraction = fraction, Capacity = capacity;
+        internal readonly Vector3 Point = point;
+        internal void Confirm(float amount) => confirm(amount);
     }
 
     /// <summary>人物普通移动按共同实际身体查询；飞行人物不占用地面通行。</summary>

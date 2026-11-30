@@ -48,16 +48,19 @@ internal sealed partial class WaterOrbCast(ActiveAbilityTarget order, SpellAppea
     private float EffectRadius => Radius * radiusScale;
 
     /// <summary>聚水、飞行和水花散去各自需要的世界秒数。</summary>
-    private const float GatherTime = .16f, FlightTime = .50f, SplashTime = .44f;
+    internal const float GatherTime = .16f, FlightTime = .50f, SplashTime = .44f;
 
     /// <summary>挡面上的碎水比贴地水花更快散尽。</summary>
-    private const float BlockedTail = .16f;
+    internal const float BlockedTail = .16f;
 
     /// <summary>起手离脚高度、抛物线额外抬升量和溅水可触及的脚点高度。</summary>
-    private const float ThrowHeight = .78f, ArcLift = 3f, GroundReach = .28f;
+    internal const float ThrowHeight = .78f, GroundReach = .28f;
+
+    /// <summary>抛物线额外抬升量。</summary>
+    private const float ArcLift = 3f;
 
     /// <summary>送入正常抗性与护盾结算的水伤。</summary>
-    private const float Damage = 20f;
+    internal const float Damage = 20f;
 
     /// <summary>锁定的落点、脚下投影起点以及本次出手方向。</summary>
     private Vector2 landing, origin, direction;
@@ -190,9 +193,15 @@ internal sealed partial class WaterOrbCast(ActiveAbilityTarget order, SpellAppea
         Vector2 offset = landing - feet;
         direction = offset.sqrMagnitude > .0001f ? offset.normalized :
             Source.flip ? Vector2.right : Vector2.left;
-        origin = feet + Vector2.ClampMagnitude(offset, .30f);
+        origin = LaunchFoot(feet, landing);
         launchHeight = Mathf.Max(0f, Source.position_height) + ThrowHeight;
     }
+
+    /// <summary>按落点在脚边求出水团的出手投影。</summary>
+    /// <param name="feet">人物脚下的地面位置。</param>
+    /// <param name="aim">锁定的地面点。</param>
+    internal static Vector2 LaunchFoot(Vector2 feet, Vector2 aim) =>
+        feet + Vector2.ClampMagnitude(aim - feet, .30f);
 
     /// <summary>确认作用点仍是本世界和本次受理允许的地块。</summary>
     /// <param name="point">锁定点或人物脚下的地图坐标。</param>
@@ -243,13 +252,18 @@ internal sealed partial class WaterOrbCast(ActiveAbilityTarget order, SpellAppea
         if (!contacted)
             Report("水弹落空", landing, landedAt, direction);
         ReportResult(SpellResultKind.GroundContact, landing, direction);
-        if (TileAt(landing) is { Type: { liquid: true } } tile && !tile.isTemporaryFrozen() &&
-            (tile.main_type == TileLibrary.shallow_waters || tile.main_type == TileLibrary.pit_shallow_waters))
+        if (ReachesShallowWater(TileAt(landing)))
         {
             Report("水弹触水", landing, landedAt, direction, kind: EffectEventKind.WorldResult);
             ReportResult(SpellResultKind.WaterReached, landing, direction);
         }
     }
+
+    /// <summary>水弹只把未冻结的浅水认作触水。</summary>
+    /// <param name="tile">水团落下的地块。</param>
+    internal static bool ReachesShallowWater(WorldTile tile) =>
+        tile is { Type: { liquid: true } } && !tile.isTemporaryFrozen() &&
+        (tile.main_type == TileLibrary.shallow_waters || tile.main_type == TileLibrary.pit_shallow_waters);
 
     /// <summary>中断时记录最后的地面投影，共用入口负责销毁画层。</summary>
     protected override void OnCancel()

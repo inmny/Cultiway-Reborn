@@ -23,7 +23,7 @@ internal sealed class SandJawsDrawing : IDisposable
     private readonly PixelWorldCanvas ground;
     private readonly PixelWorldCanvas[] bodies = new PixelWorldCanvas[2];
     private readonly Board[] boards;
-    private readonly Vector2 slot;
+    private Vector2 slot;
     private readonly int seed;
     private readonly int bodySize, groundSize;
     private readonly SpellAppearance appearance;
@@ -75,7 +75,12 @@ internal sealed class SandJawsDrawing : IDisposable
     /// <summary>先画厚根和压起的折面，再加退回地面的粗细砂屑。</summary>
     /// <param name="elapsed">施放后经过的世界秒数。</param>
     internal void Draw(float elapsed)
+        => Draw(elapsed, slot, 0f);
+
+    internal void Draw(float elapsed, Vector2 position, float lift)
     {
+        slot = position;
+        ground.Place(slot, false);
         ground.Clear();
         for (int index = 0; index < boards.Length; index++)
         {
@@ -85,7 +90,7 @@ internal sealed class SandJawsDrawing : IDisposable
             float age = elapsed - board.Stopped;
             if (!board.NeverFormed)
             {
-                canvas.Place(board.Position, false);
+                canvas.Place(board.Position + Vector2.up * lift, false);
                 float form = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((elapsed - index * .028f) / .10f));
                 float roll = Mathf.InverseLerp(board.Release, board.End, board.Stopped < 0f ? elapsed : board.Stopped);
                 bool grand = appearance.Target > 1f;

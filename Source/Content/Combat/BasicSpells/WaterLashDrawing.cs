@@ -185,7 +185,7 @@ internal sealed class WaterLashDrawing : IDisposable
             Vector3 begin = path.Points[index];
             Vector3 end = Vector3.Lerp(begin, path.Points[index + 1], Mathf.Clamp01(last - index));
             Vector2 startPixel = Pixel(Project(begin), sky), endPixel = Pixel(Project(end), sky);
-            float width = WaterLashPath.HalfWidth(index + 1) * Density * (1f - .48f * shrink);
+            float width = path.WidthAt(index + 1) * Density * (1f - .48f * shrink);
             slivers[index] = new Sliver(startPixel, endPixel, width);
             Vector2 pad = Vector2.one * width;
             low = Vector2.Min(low, Vector2.Min(startPixel, endPixel) - pad);

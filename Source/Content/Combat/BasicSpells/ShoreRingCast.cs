@@ -166,7 +166,7 @@ internal sealed class ShoreRingCast(ActiveAbilityTarget order, SpellAppearance a
         {
             if (touched.Contains(actor.id) || targets?.CanAffect(actor.id) == false) continue;
             Vector3 foot = SpatialActorPose.Foot(actor);
-            bool grounded = foot.z <= .05f && actor.move_jump_offset.y <= .05f && !actor.isInAir() && !actor.asset.is_boat;
+            bool grounded = HasFooting(actor, foot);
             nextFeet[actor.id] = (foot, grounded);
             if (!grounded || time < PressAt) continue;
             if (!feet.TryGetValue(actor.id, out var last)) last = (foot, grounded);
@@ -182,20 +182,41 @@ internal sealed class ShoreRingCast(ActiveAbilityTarget order, SpellAppearance a
     /// <param name="previous">上一拍的世界秒数。</param>
     private void SweepFoot(long actor, Vector3 before, Vector3 after, float previous)
     {
+        if (TrySweepFoot(centre, Reach, before, after, previous, time, out Vector3 foot, out float at))
+            Touch(actor, foot, at, Reach);
+    }
+
+    internal static bool HasFooting(Actor actor, Vector3 foot) =>
+        foot.z <= .05f && actor.move_jump_offset.y <= .05f && !actor.isInAir() && !actor.asset.is_boat;
+
+    internal static bool TrySweepFoot(Vector2 centre, float reach, Vector3 before, Vector3 after, float previous,
+        float time, out Vector3 point, out float at)
+    {
+        point = default;
+        at = 0f;
+        if (time <= previous) return false;
         float firstAt = Mathf.Max(previous, PressAt);
         float lastAt = Mathf.Min(time, EndOfTravel);
         Vector3 first = Vector3.Lerp(before, after, (firstAt - previous) / (time - previous));
         Vector3 last = Vector3.Lerp(before, after, (lastAt - previous) / (time - previous));
-        float firstRadius = Front(firstAt, Reach);
-        if (previous < PressAt && Touch(actor, first, firstAt, firstRadius)) return;
-        if (((Vector2)first - centre).sqrMagnitude <= firstRadius * firstRadius || firstAt >= lastAt) return;
+        float firstRadius = Front(firstAt, reach);
+        if (((Vector2)first - centre).sqrMagnitude <= firstRadius * firstRadius)
+        {
+            point = first;
+            at = firstAt;
+            return previous < PressAt;
+        }
+        if (firstAt >= lastAt) return false;
 
         var waveStart = new AbilityCapsule(0, centre, centre, firstRadius, null);
-        var waveEnd = new AbilityCapsule(0, centre, centre, Front(lastAt, Reach), null);
+        var waveEnd = new AbilityCapsule(0, centre, centre, Front(lastAt, reach), null);
         var footStart = new AbilityCapsule(0, (Vector2)first, (Vector2)first, 0f, null);
         var footEnd = new AbilityCapsule(0, (Vector2)last, (Vector2)last, 0f, null);
-        if (AbilityPairSweep.Find(waveStart, waveEnd, footStart, footEnd, out float at, out _, out _))
-            Touch(actor, Vector3.Lerp(first, last, at), Mathf.Lerp(firstAt, lastAt, at), Reach);
+        if (!AbilityPairSweep.Find(waveStart, waveEnd, footStart, footEnd, out float fraction, out _, out _))
+            return false;
+        point = Vector3.Lerp(first, last, fraction);
+        at = Mathf.Lerp(firstAt, lastAt, fraction);
+        return true;
     }
 
     /// <summary>只在可达脚点提交一次水伤，接触水花与伤害回报分别取真实结果。</summary>

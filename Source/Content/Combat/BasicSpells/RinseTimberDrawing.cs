@@ -86,11 +86,13 @@ internal sealed class RinseTimberDrawing(Transform root, float approachSide, int
     /// <param name="direction">两点重合时使用的地图朝向。</param>
     /// <param name="travel">从掌前抵达屋身的比例。</param>
     /// <param name="gather">离手前水片铺开的比例。</param>
-    internal void Flight(Vector3 hand, Vector3 contact, Vector2 direction, float travel, float gather)
+    internal void Flight(Vector3 hand, Vector3 contact, Vector2 direction, float travel, float gather,
+        Vector3? route = null)
     {
         float press = SmoothStep(0f, 1f, InverseLerp(.55f, 1f, travel));
         Vector3 point = Vector3.Lerp(hand, contact, travel * (.72f + .28f * travel));
         point.z += .34f * Sin(PI * travel);
+        if (route.HasValue) point = route.Value;
         Vector2 path = Screen(contact) - Screen(hand);
         axis = ToPixels(path.sqrMagnitude > .0001f ? path : direction).normalized;
         length = Lerp(1.8f, 10.5f, gather) * Lerp(1f, .62f, press);

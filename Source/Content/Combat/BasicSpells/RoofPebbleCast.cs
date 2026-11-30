@@ -36,7 +36,7 @@ internal sealed partial class RoofPebbleCast : PixelWorldCast
 
     /// <summary>石身半径、出手时点、回身时点和两种收势的时长。</summary>
     internal const float Radius = .22f;
-    private const float Release = .15f, Recover = .33f, Scatter = .36f, Withdraw = .12f, Step = .018f;
+    internal const float Release = .15f, Recover = .33f, Scatter = .36f, Withdraw = .12f, Step = .018f;
 
     /// <summary>受理当下选中的格子、原版房屋及建筑身份。</summary>
     private readonly WorldTile picked, footing;
@@ -124,7 +124,7 @@ internal sealed partial class RoofPebbleCast : PixelWorldCast
 
     /// <summary>核对原版住宅编号、已建成状态及完好的屋身。</summary>
     /// <param name="building">格子当前登记的建筑。</param>
-    private static bool IsHouse(Building building) =>
+    internal static bool IsHouse(Building building) =>
         building?.data != null && building.asset is
         {
             city_building: true, building_type: BuildingType.Building_Civ, type: "type_house", flora: false,
@@ -168,12 +168,20 @@ internal sealed partial class RoofPebbleCast : PixelWorldCast
         if (RoofFor(house) is not { } roof) return false;
         aim = roof.Aim();
         float distance = Vector2.Distance(Source.current_position, aim);
-        launch = SpatialActorPose.Hand(Source, direction, Mathf.Min(.32f, distance * .22f));
-        launch.z = Mathf.Max(launch.z + GroundAt(launch) + .15f, aim.z + Radius + .14f);
-        duration = Mathf.Lerp(.33f, .48f, Mathf.Clamp01(distance / Range)) + .45f * Mathf.Max(0f, power - 1f);
+        launch = LaunchAt(Source, direction, aim, distance);
+        duration = FlightTime(distance) + .45f * Mathf.Max(0f, power - 1f);
         centre = launch;
         return true;
     }
+
+    internal static Vector3 LaunchAt(Actor source, Vector2 direction, Vector3 aim, float distance)
+    {
+        Vector3 launch = SpatialActorPose.Hand(source, direction, Mathf.Min(.32f, distance * .22f));
+        launch.z = Mathf.Max(launch.z + GroundAt(launch) + .15f, aim.z + Radius + .14f);
+        return launch;
+    }
+
+    internal static float FlightTime(float distance) => Mathf.Lerp(.33f, .48f, Mathf.Clamp01(distance / Range));
 
     /// <summary>先确认原屋，再沿短弧逐段找首触点，最后只播放已经确定的收势。</summary>
     /// <param name="elapsed">自受理开始经过的世界秒数。</param>
@@ -233,9 +241,10 @@ internal sealed partial class RoofPebbleCast : PixelWorldCast
 
     /// <summary>石头先抬半格，平移在末段收短，重量沿下折的一拍落到屋面。</summary>
     /// <param name="at">施放内的时点。</param>
-    private Vector3 CentreAt(float at)
+    private Vector3 CentreAt(float at) => Curve(launch, aim, direction, Progress(at), power);
+
+    internal static Vector3 Curve(Vector3 launch, Vector3 aim, Vector2 direction, float progress, float power = 1f)
     {
-        float progress = Progress(at);
         float travel = progress * (1.55f - .55f * progress);
         Vector3 point = Vector3.Lerp(launch, aim, travel);
         float bow = .14f * Mathf.Sin(Mathf.PI * progress);
@@ -277,12 +286,8 @@ internal sealed partial class RoofPebbleCast : PixelWorldCast
             hit.Roof ? EffectEventKind.Contact : EffectEventKind.Clash, hit.Target);
         if (!hit.Roof) return;
 
-        int before = house.getHealth();
-        int damage = Mathf.Min(before - 1, Mathf.RoundToInt((6 + (int)(-Id % 3)) * power));
-        if (damage > 0)
-            house.getHit(damage, pFlash: false, pAttackType: AttackType.Other, pAttacker: SourceAlive ? Source : null,
-                pSkipIfShake: false, pCheckDamageReduction: false);
-        HealthLost = before - house.getHealth();
+        int damage = Mathf.RoundToInt((6 + (int)(-Id % 3)) * power);
+        HealthLost = HitRoof(house, SourceAlive ? Source : null, damage);
         if (HealthLost > 0)
         {
             Note("檐砾削屋", hit.Point, at, EffectEventKind.Damage, houseId, HealthLost);
@@ -291,12 +296,27 @@ internal sealed partial class RoofPebbleCast : PixelWorldCast
         }
     }
 
+    internal static int HitRoof(Building house, Actor source, int damage)
+    {
+        int before = house.getHealth();
+        damage = Mathf.Min(before - 1, damage);
+        if (damage > 0)
+            house.getHit(damage, pFlash: false, pAttackType: AttackType.Other, pAttacker: source,
+                pSkipIfShake: false, pCheckDamageReduction: false);
+        return before - house.getHealth();
+    }
+
     /// <summary>用原版整身贴图表示收肩、送石和回正。</summary>
     /// <param name="actor">正在绘制的人物。</param>
     /// <param name="renderer">人物原版整身画层。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || !SourceAlive || time >= Recover || renderer.sprite == null) return false;
+        return actor == Source && SourceAlive && PaintCaster(actor, renderer, direction, time);
+    }
+
+    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 direction, float time)
+    {
+        if (time >= Recover || renderer.sprite == null) return false;
         float gather = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, Release, time));
         float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, Release, time)) *
             (1f - Mathf.InverseLerp(Release, Recover, time));
@@ -305,19 +325,19 @@ internal sealed partial class RoofPebbleCast : PixelWorldCast
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .55f,
             renderer.transform.position, scale, null, new Vector2(.07f * push, -.06f * gather),
-            flipX: Mathf.Abs(direction.x) > .01f ? direction.x > 0f : Source.flip);
+            flipX: Mathf.Abs(direction.x) > .01f ? direction.x > 0f : actor.flip);
         return true;
     }
 
     /// <summary>取实际地图坐标所在格。</summary>
     /// <param name="map">所属世界。</param>
     /// <param name="point">地图平面位置。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>共同世界高度的地表基准。</summary>
     /// <param name="at">地图平面位置。</param>
-    private static float GroundAt(Vector2 at) => ConstructedAbilityService.BodyTerrain?.Sample(at.x, at.y) ?? 0f;
+    internal static float GroundAt(Vector2 at) => ConstructedAbilityService.BodyTerrain?.Sample(at.x, at.y) ?? 0f;
 
     /// <summary>实录保持触点、离地高度、对象编号和回读后的扣血同源。</summary>
     /// <param name="phase">已发生的动作。</param>

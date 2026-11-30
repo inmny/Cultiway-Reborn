@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
 
@@ -37,7 +38,7 @@ internal sealed class BarkScaleCast(Vector2 root, Vector2 forward, float scale =
     private const float MinimumRange = .75f;
 
     /// <summary>翻起、站立至到期、收势完毕所需的世界秒数。</summary>
-    private const float Rise = .14f, Lifetime = 1.05f, Fold = .27f, Break = .38f;
+    internal const float Rise = .14f, Lifetime = 1.05f, Fold = .27f, Break = .38f;
 
     /// <summary>仅跟踪本招仍可能挡箭的实例。</summary>
     private static readonly List<BarkScaleCast> Waiting = new();
@@ -65,9 +66,14 @@ internal sealed class BarkScaleCast(Vector2 root, Vector2 forward, float scale =
         Vector2 point = target.Position;
         float distance = (point - source.current_position).sqrMagnitude;
         if (!(distance >= MinimumRange * MinimumRange && distance <= Range * Range)) return false;
+        return IsDryPlot(point, target.WorldScope);
+    }
+
+    internal static bool IsDryPlot(Vector2 point, ConstructionWorldScope scope)
+    {
         WorldTile tile = World.world?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
         return tile?.Type is { ground: true, block: false, liquid: false } &&
-               target.WorldScope?.Allows(AbilityId, tile) != false;
+               scope?.Allows(AbilityId, tile) != false;
     }
 
     /// <summary>从正式入口取脚下和点选位置，锁住本片木鳞的方向。</summary>

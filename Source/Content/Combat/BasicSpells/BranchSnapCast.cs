@@ -38,13 +38,13 @@ internal sealed partial class BranchSnapCast : PixelWorldCast
 
     /// <summary>点选吸附距离、短枝最大臂长和原始木伤。</summary>
     internal const float PickRadius = .8f;
-    private const float Reach = 2.38f, Damage = 16f;
+    internal const float Reach = 2.38f, Damage = 16f;
 
     /// <summary>起枝、抽击、回收的时长与扫掠取样间隔，单位为世界秒。</summary>
-    private const float Windup = .21f, Swing = .23f, Recover = .31f, Step = 1f / 100f;
+    internal const float Windup = .21f, Swing = .23f, Recover = .31f, Step = 1f / 100f;
 
     /// <summary>巨相枝冠回根所需的时间，短枝本体仍按原时点折回。</summary>
-    private const float GrandRecover = .57f;
+    internal const float GrandRecover = .57f;
 
     /// <summary>受理时锁定的原株、原版资料、占地和世界许可。</summary>
     private readonly Building tree;
@@ -106,7 +106,7 @@ internal sealed partial class BranchSnapCast : PixelWorldCast
     /// <summary>优先取点中格上的树，再取点附近最近的合格原株。</summary>
     /// <param name="source">实际施术者。</param>
     /// <param name="target">点选坐标和世界许可。</param>
-    private static Building FindTree(Actor source, in ActiveAbilityTarget target)
+    internal static Building FindTree(Actor source, in ActiveAbilityTarget target)
     {
         if (World.world is not { } map || source?.data == null || !source.isAlive() || target.Object != null ||
             target.WorldScope?.IsValid() == false) return null;
@@ -142,7 +142,7 @@ internal sealed partial class BranchSnapCast : PixelWorldCast
     /// <param name="source">实际施术者。</param>
     /// <param name="candidate">准备借用的树。</param>
     /// <param name="scope">本次可作用的地块。</param>
-    private static bool CanBorrow(Actor source, Building candidate, ConstructionWorldScope scope) =>
+    internal static bool CanBorrow(Actor source, Building candidate, ConstructionWorldScope scope) =>
         IsTree(candidate) && InRange(source, candidate.current_tile.posV3) &&
         scope?.Allows(AbilityId, candidate.current_tile) != false;
 
@@ -158,8 +158,7 @@ internal sealed partial class BranchSnapCast : PixelWorldCast
     {
         rootPoint = rootTile.posV3;
         forward = ((Vector2)(rootPoint - SpatialActorPose.Foot(Source))).normalized;
-        side = new Vector2(-forward.y, forward.x);
-        if (side.y > 0f) side = -side;
+        side = BranchSide(forward);
         if (Source.asset.can_flip && Mathf.Abs(forward.x) > .05f) Source.setFlip(forward.x > 0f);
         float along = Mathf.Cos(bend), across = Mathf.Sin(bend);
         (forward, side) = (forward * along + side * across, side * along - forward * across);

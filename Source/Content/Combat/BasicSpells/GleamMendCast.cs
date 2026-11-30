@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
@@ -12,7 +13,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>把一只小光萤送到另一名友人身侧，实际触碰时只恢复一次生命。</summary>
-internal sealed partial class GleamMendCast : PixelWorldCast
+internal sealed class GleamMendCast : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.GleamMend", "element_root/pos",
@@ -40,8 +41,8 @@ internal sealed partial class GleamMendCast : PixelWorldCast
     internal const float Cost = 4f, Range = 4.5f;
     internal const int Heal = 9;
 
-    /// <summary>聚萤、最长飞行和两种收尾各用的世界秒数，以及光萤前端半径。</summary>
-    private const float GatherTime = .12f, FlightTime = .40f, HitFade = .26f, EmptyFade = .14f, Radius = .11f;
+    /// <summary>聚萤、最长飞行各用的世界秒数，以及光萤前端半径。</summary>
+    internal const float GatherTime = .12f, FlightTime = .40f, Radius = .11f;
 
     /// <summary>受理时点选的原版人物、原始身份和动态许可。</summary>
     private readonly ActiveAbilityTarget order;
@@ -55,6 +56,9 @@ internal sealed partial class GleamMendCast : PixelWorldCast
 
     /// <summary>两层巨翼的尺寸和展开时间。</summary>
     private readonly SpellAppearance appearance;
+
+    /// <summary>本次施放的双翼和余光画稿。</summary>
+    private GleamMendDrawing drawing;
 
     /// <summary>实际离手点、当前萤身、来向和确认后的触点，包含离地高度。</summary>
     private Vector3 launch, gleam, forward, touch;
@@ -103,22 +107,23 @@ internal sealed partial class GleamMendCast : PixelWorldCast
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">原版目标人物。</param>
     /// <param name="target">本次使用的阵营和许可。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    /// <param name="ability">用于核对世界许可的法术编号。</param>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target, string ability = AbilityId) =>
         receiver != caster && !receiver.isRekt() && receiver.isAlive() &&
         !receiver.isInsideSomething() && !receiver.isInMagnet() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
         receiver.current_tile is { } tile &&
-        (target.WorldScope == null || target.WorldScope.IsValid() && target.WorldScope.Allows(AbilityId, tile));
+        (target.WorldScope == null || target.WorldScope.IsValid() && target.WorldScope.Allows(ability, tile));
 
     /// <summary>在实际施术者身前聚起两翼，整身仍由原版绘制。</summary>
     /// <param name="input">原版受理时的施术者和方向。</param>
     protected override void Begin(PixelWorldCastInput input)
     {
         forward = input.Right ? Vector3.right : Vector3.left;
-        previousBody = ReadBody();
+        previousBody = ReadBody(recipient);
         Aim();
-        CreateDrawing();
+        drawing = Own(new GleamMendDrawing(Root));
         Note("萤合聚翼", gleam, 0f, EffectEventKind.Preparing);
         Draw();
     }
@@ -132,7 +137,7 @@ internal sealed partial class GleamMendCast : PixelWorldCast
         time = elapsed;
         if (stopped < 0f) AdvanceFlight(previousTime);
 
-        if (stopped >= 0f && time - stopped >= DrawingFade)
+        if (stopped >= 0f && time - stopped >= GleamMendDrawing.Fade(healed > 0, appearance.Target))
         {
             Note("萤合散尽", touch, time, EffectEventKind.Completed);
             Complete();
@@ -157,7 +162,7 @@ internal sealed partial class GleamMendCast : PixelWorldCast
             return;
         }
 
-        AbilityCapsule body = ReadBody();
+        AbilityCapsule body = ReadBody(recipient);
         if (released < 0f)
         {
             Aim();
@@ -168,11 +173,7 @@ internal sealed partial class GleamMendCast : PixelWorldCast
         }
 
         float travel = Mathf.Clamp01((time - released) / FlightTime);
-        Vector3 centre = Vector3.Lerp(body.A, body.B, .54f);
-        Vector2 lead = (Vector2)(centre - launch);
-        Vector3 side = new Vector3(lead.y, -lead.x, 0f).normalized;
-        float bend = Mathf.Sin(Mathf.PI * travel) * Mathf.Min(.34f, lead.magnitude * .24f);
-        Vector3 next = Vector3.Lerp(launch, centre, travel) + side * bend + Vector3.forward * bend * .44f;
+        Vector3 next = FlightPoint(launch, body, travel);
         Vector3 movement = next - gleam;
         if (movement.sqrMagnitude > .000001f) forward = movement.normalized;
         var from = new AbilityCapsule(0, gleam, gleam, Radius, null);
@@ -198,8 +199,22 @@ internal sealed partial class GleamMendCast : PixelWorldCast
     }
 
     /// <summary>从实际脚点和原版体型读这一帧的身体范围。</summary>
-    private AbilityCapsule ReadBody() =>
-        ActorHitBoundary.Create(SpatialActorPose.Foot(recipient), SpatialActorPose.Height(recipient), Vector3.zero);
+    /// <param name="actor">本次点选的人物。</param>
+    internal static AbilityCapsule ReadBody(Actor actor) =>
+        ActorHitBoundary.Create(SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor), Vector3.zero);
+
+    /// <summary>朝身体中段飞行，去程向一侧拱起一小段。</summary>
+    /// <param name="origin">已经固定的离手点。</param>
+    /// <param name="body">此刻受术者的身体边界。</param>
+    /// <param name="travel">飞行已经完成的比例。</param>
+    internal static Vector3 FlightPoint(Vector3 origin, in AbilityCapsule body, float travel)
+    {
+        Vector3 centre = Vector3.Lerp(body.A, body.B, .54f);
+        Vector2 lead = centre - origin;
+        Vector3 side = new Vector3(lead.y, -lead.x, 0f).normalized;
+        float bend = Mathf.Sin(Mathf.PI * travel) * Mathf.Min(.34f, lead.magnitude * .24f);
+        return Vector3.Lerp(origin, centre, travel) + side * bend + Vector3.forward * bend * .44f;
+    }
 
     /// <summary>离手前取掌侧挂点，距离过近时缩短前伸。</summary>
     private void Aim()
@@ -207,6 +222,17 @@ internal sealed partial class GleamMendCast : PixelWorldCast
         Vector2 toward = recipient.current_position - Source.current_position;
         if (toward.sqrMagnitude > .0001f) forward = toward.normalized;
         gleam = launch = SpatialActorPose.Hand(Source, forward, Mathf.Min(.34f, toward.magnitude * .33f));
+    }
+
+    /// <summary>把原术已经确认的姿态与时点交给双翼画法。</summary>
+    private void Draw()
+    {
+        float clock = stopped < 0f ? time : stopped;
+        float travel = released < 0f ? -1f : Mathf.Clamp01((clock - released) / FlightTime);
+        drawing.Launch = launch;
+        drawing.Draw(gleam, forward, clock, time / GatherTime, travel,
+            Mathf.Max(1f, appearance.At(clock, appearance.Seconds)), stopped < 0f ? -1f : time - stopped,
+            healed > 0, touch);
     }
 
     /// <summary>沿实际飞行段检查原版挡格、有效屏障和禁止经过的地块。</summary>
@@ -219,14 +245,38 @@ internal sealed partial class GleamMendCast : PixelWorldCast
         float nearest = ConstructedAbilityService.TryClipCrossBlades(from, to, order.AttackKingdom ?? Source.kingdom,
             Source.id, out float barrier, out point) ? barrier : float.PositiveInfinity;
         phase = "萤合遇屏障";
+        float tile = FirstTileObstruction(Map, from, to, TileAllowed, out Vector3 tilePoint, out bool solid);
+        if (tile >= nearest) return nearest;
+        point = tilePoint;
+        phase = solid ? "萤合遇挡面" : "萤合越出许可";
+        return tile;
+    }
+
+    /// <summary>检查原术编号在该格的作用许可。</summary>
+    /// <param name="tile">飞行经过的地块。</param>
+    private bool TileAllowed(WorldTile tile) => order.WorldScope?.Allows(AbilityId, tile) != false;
+
+    /// <summary>在飞行扫过的格子内找最早碰到的实墙、建筑或禁止经过的地块。</summary>
+    /// <param name="map">本次施放所在的地图。</param>
+    /// <param name="from">本步起始萤身。</param>
+    /// <param name="to">本步预计到达的萤身。</param>
+    /// <param name="allows">本次法术的地块许可。</param>
+    /// <param name="point">首次碰到的真实挡面。</param>
+    /// <param name="solid">挡住去路的是地物或地图边缘。</param>
+    internal static float FirstTileObstruction(MapBox map, in AbilityCapsule from, in AbilityCapsule to,
+        Func<WorldTile, bool> allows, out Vector3 point, out bool solid)
+    {
+        float nearest = float.PositiveInfinity;
+        point = default;
+        solid = false;
         Bounds area = AbilityContactIndex.Swept(from, to);
         for (int row = Mathf.CeilToInt(area.min.y) - 1; row <= Mathf.FloorToInt(area.max.y); row++)
         for (int column = Mathf.CeilToInt(area.min.x) - 1; column <= Mathf.FloorToInt(area.max.x); column++)
         {
-            WorldTile tile = Map.GetTileSimple(column, row);
-            bool solid = tile?.Type is not { block: false, wall: false, mountains: false } ||
+            WorldTile tile = map.GetTileSimple(column, row);
+            bool wall = tile?.Type is not { block: false, wall: false, mountains: false } ||
                 tile.top_type is { block: true } or { wall: true } || tile.building?.isAlive() == true;
-            if (!solid && order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+            if (!wall && allows(tile)) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, area.center.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null,
@@ -234,7 +284,7 @@ internal sealed partial class GleamMendCast : PixelWorldCast
             if (!AbilityPairSweep.Find(from, to, cell, cell, out float at, out _, out _) || at >= nearest) continue;
             nearest = at;
             AbilityBoxContact.Distance(from, to, cell, cell, at, out _, out point);
-            phase = solid ? "萤合遇挡面" : "萤合越出许可";
+            solid = wall;
         }
         return nearest;
     }

@@ -1,25 +1,29 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.LightningLinkCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class LightningLinkCast
+internal sealed class LightningLinkDrawing(Transform root, int seed, SpellAppearance appearance) : IDisposable
 {
     /// <summary>每地块像素数、掌前小画布的尺寸及弧光两端的留白。</summary>
     private const int Density = 12, ChargeSize = 28, ArcPadding = 14;
 
     /// <summary>主弧回暗和接触余势的时长，单位为世界秒。</summary>
-    private const float ArcTime = .135f, ImpactTime = .17f;
+    internal const float ArcTime = .135f, ImpactTime = .17f;
 
     /// <summary>巨相主弧断成碎段之前的可见时间。</summary>
-    private const float GrandArcTime = .56f;
+    internal const float GrandArcTime = .56f;
 
     /// <summary>巨相的表现尺度。上限只约束镜头中展开的电纹大小。</summary>
-    private bool HasGrandArc => appearance.Target > 1f;
+    internal bool HasGrandArc => appearance.Target > 1f;
     private float GrandScale => Min(appearance.Target, 8f);
 
     /// <summary>蓝紫暗缘在亮地上提供对比，电光由饱和的蓝青过渡到短暂的近白亮芯。</summary>
@@ -30,19 +34,21 @@ internal sealed partial class LightningLinkCast
     private int chargeSize;
 
     /// <summary>固定的施放种子，用来改变折点和余屑。</summary>
-    private int Seed => unchecked((int)Id * 167);
+    private int Seed => unchecked(seed * 167);
+    private readonly List<PixelWorldCanvas> canvases = new();
 
     /// <summary>给掌前聚电创建一张独立的像素画布。</summary>
     private void CreateChargeDrawing()
     {
         chargeSize = HasGrandArc ? ChargeSize + CeilToInt(GrandScale * Density * 2.8f) : ChargeSize;
-        chargeCanvas = Own(new PixelWorldCanvas(Root, "牵雷 · 蓄势", RenderSortingLayerNames.EffectsTop_5,
-            1, chargeSize, chargeSize, Density));
+        chargeCanvas = new PixelWorldCanvas(root, "牵雷 · 蓄势", RenderSortingLayerNames.EffectsTop_5,
+            1, chargeSize, chargeSize, Density);
+        canvases.Add(chargeCanvas);
     }
 
     /// <summary>按两个实际触点的屏幕距离安排画布，在原版高度上直接连通。</summary>
     /// <param name="arc">需要建立画层的实际放电段。</param>
-    private void CreateArcDrawing(Discharge arc)
+    internal void CreateArc(Discharge arc)
     {
         Vector2 start = Project(arc.From), end = Project(arc.To);
         Vector2 centre = Snap((start + end) * .5f);
@@ -51,16 +57,18 @@ internal sealed partial class LightningLinkCast
         int heightMargin = ArcPadding + CeilToInt(drawSize * (arc.Jump ? 1.35f : 3.8f));
         int width = CeilToInt(Abs(start.x - end.x) * Density) + sideMargin * 2;
         int height = CeilToInt(Abs(start.y - end.y) * Density) + heightMargin * 2;
-        arc.Canvas = Own(new PixelWorldCanvas(Root, arc.Jump ? "牵雷 · 跳闪" : "牵雷 · 首闪",
-            RenderSortingLayerNames.EffectsTop_5, arc.Jump ? 3 : 2, width, height, Density));
+        arc.Canvas = new PixelWorldCanvas(root, arc.Jump ? "牵雷 · 跳闪" : "牵雷 · 首闪",
+            RenderSortingLayerNames.EffectsTop_5, arc.Jump ? 3 : 2, width, height, Density);
+        canvases.Add(arc.Canvas);
         arc.Canvas.Place(centre, false);
         Vector2 offset = new(width * .5f, height * .5f);
         arc.StartPixel = offset + Vector2.Scale(start - centre, new Vector2(Density, -Density));
         arc.EndPixel = offset + Vector2.Scale(end - centre, new Vector2(Density, -Density));
         if (HasGrandArc)
         {
-            arc.Ground = Own(new PixelWorldCanvas(Root, "牵雷 · 地上分叉", RenderSortingLayerNames.Objects_4,
-                -102, width, height, Density));
+            arc.Ground = new PixelWorldCanvas(root, "牵雷 · 地上分叉", RenderSortingLayerNames.Objects_4,
+                -102, width, height, Density);
+            canvases.Add(arc.Ground);
             arc.Ground.Place(centre, false);
         }
     }
@@ -74,40 +82,32 @@ internal sealed partial class LightningLinkCast
     private static Vector2 Snap(Vector2 point) => new(Round(point.x * Density) / Density, Round(point.y * Density) / Density);
 
     /// <summary>出手前轻收，放电时整身向前送，随后回正。掌前挂点与贴图共用这段位移。</summary>
-    private Vector3 BodyShift()
+    internal static Vector3 BodyShift(Actor actor, Vector2 forward, float time, float releasedAt)
     {
         float weight = releasedAt < 0f ? -SmoothStep(0f, .16f, time / ChargeTime) :
             .19f * (1f - PixelMotion.EaseOut((time - releasedAt) / RecoveryTime));
-        return (Vector3)forward * (SpatialActorPose.Height(Source) * weight);
+        return (Vector3)forward * (SpatialActorPose.Height(actor) * weight);
     }
 
     /// <summary>只改变原版整身贴图的朝向和姿态。</summary>
     /// <param name="actor">本帧将要绘制的人物。</param>
     /// <param name="renderer">原版整身贴图的绘制器。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, float releasedAt)
     {
-        if (relayOrigin.HasValue) return false;
-        if (actor != Source || !SourceAlive || renderer.sprite == null ||
+        if (renderer.sprite == null ||
             releasedAt >= 0f && time >= releasedAt + RecoveryTime) return false;
         float scale = Max(.03f, Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
         bool right = Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, BodyShift(), shoulder, renderer.transform.position,
+        FormNativeSpriteDeformation.SetAction(renderer, BodyShift(actor, forward, time, releasedAt), shoulder, renderer.transform.position,
             scale, null, Vector2.zero, flipX: right);
         return true;
     }
 
-    /// <summary>掌前和每段放电分别按自己的时间推进，首闪与跳闪可短暂接续。</summary>
-    private void Draw()
-    {
-        DrawCharge();
-        if (first != null) DrawArc(first);
-        if (second != null) DrawArc(second);
-    }
-
     /// <summary>两侧短碎光往掌前收拢。落空时只在掌前短闪并退暗。</summary>
-    private void DrawCharge()
+    internal void DrawCharge(Vector3 hand, Vector2 forward, float time, float releasedAt, bool connected)
     {
+        if (chargeCanvas == null) CreateChargeDrawing();
         chargeCanvas.Place(Snap(Project(hand)), false);
         chargeCanvas.Clear();
         Vector2 centre = Vector2.one * (chargeSize * .5f);
@@ -125,7 +125,7 @@ internal sealed partial class LightningLinkCast
             chargeCanvas.Disc(centre, Lerp(1f, 2.9f, gather), Lerp(1f, 2.2f, gather), Rim, 1f);
             if (gather > .35f) chargeCanvas.Disc(centre, 1.5f, 1f, gather > .78f ? Core : Cyan, 1f);
         }
-        else if (first == null)
+        else if (!connected)
         {
             float fade = 1f - InverseLerp(0f, .088f, time - releasedAt);
             chargeCanvas.Disc(centre, 2.8f * fade, 1.7f * fade, Blue, fade);
@@ -136,7 +136,7 @@ internal sealed partial class LightningLinkCast
 
     /// <summary>放电的折线先收细，再留下触点的小范围闪光和脱落的短火花。</summary>
     /// <param name="arc">当前绘制的实际放电段。</param>
-    private void DrawArc(Discharge arc)
+    internal void DrawArc(Discharge arc, float time)
     {
         float age = time - arc.At;
         float impactAge = arc.ImpactAt < 0f ? -1f : time - arc.ImpactAt;
@@ -156,6 +156,11 @@ internal sealed partial class LightningLinkCast
         }
         if (impactAge >= 0f && impactAge < ImpactTime) DrawImpact(arc, impactAge);
         arc.Canvas.Publish();
+    }
+
+    public void Dispose()
+    {
+        foreach (PixelWorldCanvas canvas in canvases) canvas.Dispose();
     }
 
     /// <summary>巨弧出手前，几束折光从掌边不同高度向掌心合拢。</summary>

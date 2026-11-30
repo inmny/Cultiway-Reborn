@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
@@ -7,6 +8,23 @@ namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用一片实色影布的薄面、暗厚根和窄冷边画出展开与回折。</summary>
 internal sealed partial class DuskLullCast
+{
+    private DuskLullDrawing drawing;
+
+    private void CreateDrawing() => drawing = Own(new DuskLullDrawing(Root, appearance.Target > 1f));
+
+    private void Draw()
+    {
+        float last = resolvedAt < 0f ? time : resolvedAt;
+        float gather = SmoothStep(0f, 1f, Clamp01(last / GatherTime));
+        float progress = resolvedAt < 0f ? 0f : Clamp01((time - resolvedAt) / (slept ? SettleDuration : FoldTime));
+        drawing.Draw(edge, heading, Vector3.one, gather, opening, progress, slept,
+            appearance.At(last, appearance.Seconds) - 1f,
+            releasedAt < 0f ? 0f : Vector2.Distance(launch, edge), last);
+    }
+}
+
+internal sealed class DuskLullDrawing : IDisposable
 {
     /// <summary>把一片影布的画层留在原版人物附近。</summary>
     private const int Density = 16, Size = 64;
@@ -18,30 +36,30 @@ internal sealed partial class DuskLullCast
         Cloth = "#66507e", TurningFace = "#876fa2", ColdHem = "#a6afd1";
 
     /// <summary>地上暗根在人物下方，飘动的布面在腿脚附近。</summary>
-    private PixelWorldCanvas ground, cloth;
+    private readonly PixelWorldCanvas ground, cloth;
+    private readonly bool grand;
 
     /// <summary>画布随这一次施放一同退出。</summary>
-    private void CreateDrawing()
+    internal DuskLullDrawing(Transform root, bool grand = false)
     {
-        int size = appearance.Target > 1f ? GrandSize : Size;
-        ground = Own(new PixelWorldCanvas(Root, "暮眠 · 暗根",
-            RenderSortingLayerNames.EffectsBack_3, 0, size, size, Density));
-        cloth = Own(new PixelWorldCanvas(Root, "暮眠 · 薄布",
-            RenderSortingLayerNames.EffectsTop_5, 0, size, size, Density));
+        this.grand = grand;
+        int size = grand ? GrandSize : Size;
+        ground = new PixelWorldCanvas(root, "暮眠 · 暗根",
+            RenderSortingLayerNames.EffectsBack_3, 0, size, size, Density);
+        cloth = new PixelWorldCanvas(root, "暮眠 · 薄布",
+            RenderSortingLayerNames.EffectsTop_5, 0, size, size, Density);
     }
 
     /// <summary>布角先挑开，翻出厚侧，最后贴着实际触点折落。</summary>
-    private void Draw()
+    internal void Draw(Vector3 edge, Vector2 heading, Vector3 size, float gather, float opening,
+        float progress, bool slept, float gain = 0f, float travel = 0f, float last = 0f)
     {
-        float last = resolvedAt < 0f ? time : resolvedAt;
-        float gather = SmoothStep(0f, 1f, Clamp01(last / GatherTime));
-        float progress = resolvedAt < 0f ? 0f : Clamp01((time - resolvedAt) / (slept ? SettleDuration : FoldTime));
-        float fold = SmoothStep(0f, 1f, progress);
-        if (appearance.Target > 1f)
+        if (grand)
         {
-            DrawGrand(last, gather, progress);
+            DrawGrand(edge, heading, slept, gain, travel, last, gather, progress);
             return;
         }
+        float fold = SmoothStep(0f, 1f, progress);
         float loosen = SmoothStep(0f, 1f, opening);
         float opacity = (.52f + .48f * gather) * (1f - fold * fold);
         float length = Lerp(.34f, 1.06f, Max(gather * .36f, loosen)) * (1f - .78f * fold);
@@ -54,13 +72,17 @@ internal sealed partial class DuskLullCast
         Vector2 point = edge;
         Vector2 canvasCentre = Vector2.one * (Size * .5f);
 
+        float plane = Sqrt(size.x * size.y);
+        ground.SetWorldScale(plane);
+        cloth.SetWorldScale(plane);
+        float heightScale = size.z / plane;
         ground.Place(Snap(point), false);
         cloth.Place(Snap(point), false);
         ground.Clear();
         cloth.Clear();
 
         Vector2 At(float back, float side, float height = 0f) =>
-            canvasCentre + Density * (axis * -back + across * side - Vector2.up * height);
+            canvasCentre + Density * (axis * -back + across * side - Vector2.up * (height * heightScale));
 
         ground.Poly(Outline, .48f * opacity, At(.01f, 0f), At(length * .35f, -width * .62f),
             At(length * .88f, -width * .21f), At(length, width * .10f), At(length * .39f, width * .62f));
@@ -95,13 +117,9 @@ internal sealed partial class DuskLullCast
     }
 
     /// <summary>暮幕由实际前缘牵开。地面铺出扇形布影，七道布褶提起后从两角落回触点。</summary>
-    /// <param name="last">仍可展开的最后时刻，触点出现后冻结生长。</param>
-    /// <param name="gather">脚边聚影的展开程度。</param>
-    /// <param name="progress">从实际停点起算的收势进度。</param>
-    private void DrawGrand(float last, float gather, float progress)
+    private void DrawGrand(Vector3 edge, Vector2 heading, bool slept, float gain, float travel,
+        float last, float gather, float progress)
     {
-        float gain = appearance.At(last, appearance.Seconds) - 1f;
-        float travel = releasedAt < 0f ? 0f : Vector2.Distance(launch, edge);
         float spread = SmoothStep(0f, 1f, Clamp01(travel / 1.6f));
         float fall = SmoothStep(0f, 1f, Clamp01(progress * 1.65f));
         float fold = SmoothStep(0f, 1f, Clamp01((progress - .24f) / .76f));
@@ -166,6 +184,12 @@ internal sealed partial class DuskLullCast
 
         ground.Publish();
         cloth.Publish();
+    }
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        cloth.Dispose();
     }
 
     /// <summary>贴到原版地图的整像素位置。</summary>

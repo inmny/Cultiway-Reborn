@@ -42,10 +42,10 @@ internal sealed class GuideBranchCast : PixelWorldCast
     internal const float Cost = 4f, Range = 3.4f;
 
     /// <summary>起枝、搭枝、拉动和松枝的时长，单位为世界秒。</summary>
-    private const float PrepareTime = .10f, ReachTime = .20f, PullTime = .17f, RecoverTime = .29f;
+    internal const float PrepareTime = .10f, ReachTime = .20f, PullTime = .17f, RecoverTime = .29f;
 
     /// <summary>默认作用量的短拉上限、两人留空、挡面留空和能辨认的最小位移，单位为格。</summary>
-    private const float MaxPull = 1f, BodyGap = .55f, StopGap = .04f, MinPull = .02f;
+    internal const float MaxPull = 1f, BodyGap = .55f, StopGap = .04f, MinPull = .02f;
 
     /// <summary>点选的人物及当时的身份与权限。</summary>
     private readonly ActiveAbilityTarget order;
@@ -110,7 +110,7 @@ internal sealed class GuideBranchCast : PixelWorldCast
     /// <summary>以实际阵营为准，同时沿用游戏的个人敌意判定。</summary>
     /// <param name="source">施术者。</param>
     /// <param name="ally">点选的友方。</param>
-    private static bool SameSide(Actor source, Actor ally) =>
+    internal static bool SameSide(Actor source, Actor ally) =>
         source.kingdom == ally.kingdom && SkillTargetRelationResolver.IsFriendly(source, ally);
 
     /// <summary>原人物仍在使用受理时的身份。</summary>
@@ -167,16 +167,23 @@ internal sealed class GuideBranchCast : PixelWorldCast
     private void Aim()
     {
         forward = (recipient.current_position - Source.current_position).normalized;
-        Vector2 side = new(forward.y, -forward.x);
-        if (side.y > 0f) side = -side;
-        sideContact = (Vector3)(-forward * .16f + side * .12f) +
-            Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(recipient) * .32f, .14f, .32f);
+        sideContact = SidePoint(recipient, forward);
         hand = CasterHand();
     }
 
+    internal static Vector3 SidePoint(Actor actor, Vector2 forward)
+    {
+        Vector2 side = new(forward.y, -forward.x);
+        if (side.y > 0f) side = -side;
+        return (Vector3)(-forward * .16f + side * .12f) +
+            Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(actor) * .32f, .14f, .32f);
+    }
+
     /// <summary>就着原版整身的位置取施术者身前的低挂点。</summary>
-    private Vector3 CasterHand() => SpatialActorPose.Foot(Source) + (Vector3)(forward * .23f) +
-        Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(Source) * .45f, .22f, .55f);
+    private Vector3 CasterHand() => CasterHand(Source, forward);
+
+    internal static Vector3 CasterHand(Actor actor, Vector2 forward) => SpatialActorPose.Foot(actor) +
+        (Vector3)(forward * .23f) + Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(actor) * .45f, .22f, .55f);
 
     /// <summary>先从掌前露出枝梢，再由浅弧抵达当时的真实身侧。</summary>
     private void Extend()
@@ -330,14 +337,18 @@ internal sealed class GuideBranchCast : PixelWorldCast
     /// <param name="start">人物此刻的脚点。</param>
     /// <param name="direction">从友方指回施术者的方向。</param>
     /// <param name="wanted">本次希望走的距离。</param>
-    private float ClearDistance(Vector2 start, Vector2 direction, float wanted)
+    private float ClearDistance(Vector2 start, Vector2 direction, float wanted) =>
+        ClearDistance(recipient, Map, start, direction, wanted, order.WorldScope);
+
+    internal static float ClearDistance(Actor actor, MapBox map, Vector2 start, Vector2 direction, float wanted,
+        ConstructionWorldScope scope)
     {
-        if (PathOpen(start, start + direction * wanted)) return wanted;
+        if (PathOpen(actor, map, start, start + direction * wanted, scope)) return wanted;
         float clear = 0f, blockedAt = wanted;
         for (int check = 0; check < 8; check++)
         {
             float probe = (clear + blockedAt) * .5f;
-            if (PathOpen(start, start + direction * probe)) clear = probe;
+            if (PathOpen(actor, map, start, start + direction * probe, scope)) clear = probe;
             else blockedAt = probe;
         }
         return Mathf.Max(0f, clear - StopGap);
@@ -346,14 +357,16 @@ internal sealed class GuideBranchCast : PixelWorldCast
     /// <summary>检查脚点、地块边角、真实模型和会挡人的屏障。</summary>
     /// <param name="from">已经站稳的脚点。</param>
     /// <param name="to">本次计划的脚点。</param>
-    private bool PathOpen(Vector2 from, Vector2 to)
+    private bool PathOpen(Vector2 from, Vector2 to) => PathOpen(recipient, Map, from, to, order.WorldScope);
+
+    internal static bool PathOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope)
     {
-        if (!Standable(Map, from, order.WorldScope) || !Standable(Map, to, order.WorldScope) ||
-            !WindStepCast.GroundStepPathIsOpen(recipient, Map, from, to, order.WorldScope, AbilityId))
+        if (!Standable(map, from, scope) || !Standable(map, to, scope) ||
+            !WindStepCast.GroundStepPathIsOpen(actor, map, from, to, scope, AbilityId))
             return false;
         Vector3 foot = to;
         foot.z = ConstructedAbilityService.NativeBodyGround(foot);
-        return BodyLocomotion.DestinationAllowed?.Invoke(foot, SpatialActorPose.Height(recipient)) != false;
+        return BodyLocomotion.DestinationAllowed?.Invoke(foot, SpatialActorPose.Height(actor)) != false;
     }
 
     /// <summary>过滤水、墙、山、火和其他不能站稳的脚下地块。</summary>

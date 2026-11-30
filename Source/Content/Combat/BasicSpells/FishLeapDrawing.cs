@@ -1,13 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.FishLeapCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>整身由原版画。水唇、甩下的水滴和干岸的湿脚点随实际起落出现。</summary>
-internal sealed partial class FishLeapCast
+internal sealed partial class FishLeapDrawing : IDisposable
 {
     /// <summary>每格十六像素，同时容下水和近岸的两个脚点。</summary>
     private const int Size = 64;
@@ -20,28 +23,44 @@ internal sealed partial class FishLeapCast
     /// <summary>贴地层和露在脚边的水滴层，固定在同一段路线中间。</summary>
     private PixelWorldCanvas ground, foreground;
     private Vector2 drawingCenter;
+    private readonly Vector2 origin, destination, forward;
+    private readonly bool returning;
+    private readonly float flightTime;
+    private readonly int seed;
+    private readonly SpellAppearance appearance;
+    private readonly MapBox map = World.world;
+    private Vector2 foot;
+    private float height, time, launchedAt, landedAt;
 
     /// <summary>上一张画布对应的实际施放时间。</summary>
     private float drawnAt = -1f;
 
     /// <summary>沿用原版人物前后的效果画层，由这次施放一起收回。</summary>
-    private void CreateDrawing()
+    internal FishLeapDrawing(Transform root, Vector2 origin, Vector2 destination, bool returning, float flightTime,
+        int seed, SpellAppearance appearance)
     {
+        this.origin = origin;
+        this.destination = destination;
+        this.returning = returning;
+        this.flightTime = flightTime;
+        this.seed = seed;
+        this.appearance = appearance;
+        forward = (destination - origin).normalized;
         drawingCenter = (origin + destination) * .5f;
-        ground = Own(new PixelWorldCanvas(Root, "鱼跃 · 水面与湿脚点", RenderSortingLayerNames.Objects_4,
-            -108, Size, Size, Density));
-        foreground = Own(new PixelWorldCanvas(Root, "鱼跃 · 水唇与水滴", RenderSortingLayerNames.EffectsTop_5,
-            1, Size, Size, Density));
+        ground = new PixelWorldCanvas(root, "鱼跃 · 水面与湿脚点", RenderSortingLayerNames.Objects_4,
+            -108, Size, Size, Density);
+        foreground = new PixelWorldCanvas(root, "鱼跃 · 水唇与水滴", RenderSortingLayerNames.EffectsTop_5,
+            1, Size, Size, Density);
         ground.Place(drawingCenter, false);
         foreground.Place(drawingCenter, false);
+        if (appearance.Target > 1f) CreateGrandDrawing(root);
     }
 
     /// <summary>用原版泳姿收身，跃起后整张贴图送向干岸，脚碰岸才压实回正。</summary>
-    /// <param name="actor">原版正在绘制的人物。</param>
-    /// <param name="renderer">人物整身的原版画面。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float time, float launchedAt,
+        float landedAt, float flightTime, bool returning)
     {
-        if (actor != Source || !TracksPose || renderer.sprite == null) return false;
+        if (renderer.sprite == null) return false;
         float lean, tuck;
         if (landedAt >= 0f)
         {
@@ -68,6 +87,27 @@ internal sealed partial class FishLeapCast
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -shoulder * tuck),
             shoulder, renderer.transform.position, scale, null, Vector2.zero);
         return true;
+    }
+
+    internal void Draw(Vector2 point, float rise, float age, float launch, float land)
+    {
+        foot = point;
+        height = rise;
+        time = age;
+        launchedAt = launch;
+        landedAt = land;
+        DrawWater();
+        if (wakeGround == null) return;
+        if (returning) DrawGrandReturn(appearance);
+        else DrawGrandWake(appearance);
+    }
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        foreground.Dispose();
+        wakeGround?.Dispose();
+        wakeCrest?.Dispose();
     }
 
     /// <summary>从实际出水与落岸时点取画面，空中只留少数离脚的水滴。</summary>
@@ -100,7 +140,7 @@ internal sealed partial class FishLeapCast
     /// <summary>只在实际入水的脚边画低涟漪，稳住泳姿后水纹散开。</summary>
     private void DrawReturnWake()
     {
-        if (!IsShallow(TileAt(Map, foot))) return;
+        if (!IsShallow(TileAt(map, foot))) return;
         float settle = landedAt < 0f ? 0f : Mathf.Clamp01((time - landedAt) / ReturnRecovery);
         Vector2 centre = Pixel(foot - forward * .12f);
         Vector2 side = new(-forward.y, -forward.x);
@@ -141,7 +181,6 @@ internal sealed partial class FishLeapCast
     private void DrawDrops(float age)
     {
         Vector2 side = new(-forward.y, forward.x);
-        int seed = unchecked((int)Id);
         for (int index = 0; index < 5; index++)
         {
             float delay = .018f + index * .017f;

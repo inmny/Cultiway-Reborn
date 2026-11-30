@@ -48,10 +48,17 @@ internal sealed class StaminaSpringDrawing : IDisposable
     /// <param name="rise">水面抬向脚尖的进度。</param>
     /// <param name="drain">成功翻落或空收的进度。</param>
     /// <param name="recovered">是否有了实际的体力增量。</param>
-    internal void Draw(Vector3 foot, bool mirror, float gather, float rise, float drain, bool recovered)
+    internal void PlaceSize(Vector3 size)
     {
-        ground.Place(foot, mirror);
-        front.Place(foot, mirror);
+        ground.SetWorldScale(size.x, size.y);
+        front.SetWorldScale(size.x, size.y);
+    }
+
+    internal void Draw(Vector3 foot, bool mirror, float gather, float rise, float drain, bool recovered, float travelHeight = 0f)
+    {
+        Vector2 point = (Vector2)foot + Vector2.up * travelHeight;
+        ground.Place(point, mirror);
+        front.Place(point, mirror);
         ground.Clear();
         front.Clear();
 

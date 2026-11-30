@@ -1,12 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SandMeteorCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>以同一砂团的地影、实色砂身和真实触面编排各段画面。</summary>
-internal sealed partial class SandMeteorCast
+internal sealed class SandMeteorDrawing : IDisposable
 {
     /// <summary>砂粒和人物使用接近的像素大小，空中画层随主体移动。</summary>
     private const int Density = 16, GroundSize = 112, AirSize = 96, GrandAirSize = 384;
@@ -19,29 +23,55 @@ internal sealed partial class SandMeteorCast
         DeepSand = "#866142", Sand = "#B58A53", Face = "#D5A864", Crest = "#EDCB8F", Grain = "#F5DCAF";
 
     /// <summary>脚下影和落击暗根在地面层，吃到高度的砂身和碎屑用前层。</summary>
-    private PixelWorldCanvas ground, air;
+    private readonly PixelWorldCanvas ground, air;
     private Vector2 groundCentre, airCentre;
-    private int seed;
+    private readonly int seed;
+    private readonly SpellAppearance appearance;
+    private readonly Func<float, Vector3> FrontAt;
+    private readonly Func<float, float> progressAt;
+    private Vector3 landing, rear;
+    private Vector2 direction;
+    private AbilityHeightField terrain;
+    private ConstructionWorldScope scope;
+    private string ability;
+    private Contact impact;
+    private float time, impactAt, radius, bodySize;
 
     /// <summary>巨相的随身画布留出后掠砂层和离地碎块的空间。</summary>
-    private int airSize;
+    private readonly int airSize;
 
     /// <summary>复用原版相机里的像素画层，结束时由施放一起回收。</summary>
-    private void CreateDrawing()
+    internal SandMeteorDrawing(Transform root, int castId, SpellAppearance appearance, Func<float, Vector3> frontAt,
+        Func<float, float> progressAt)
     {
-        seed = unchecked((int)Id * 163);
-        groundCentre = Snap(landing);
-        ground = Own(new PixelWorldCanvas(Root, "陨砂 · 地影与冲砂", RenderSortingLayerNames.Objects_4, -105,
-            GroundSize, GroundSize, Density));
+        seed = unchecked(castId * 163);
+        this.appearance = appearance;
+        FrontAt = frontAt;
+        this.progressAt = progressAt;
+        ground = new PixelWorldCanvas(root, "陨砂 · 地影与冲砂", RenderSortingLayerNames.Objects_4, -105,
+            GroundSize, GroundSize, Density);
         airSize = appearance.Target > 1f ? GrandAirSize : AirSize;
-        air = Own(new PixelWorldCanvas(Root, "陨砂 · 砂身与飞屑", RenderSortingLayerNames.EffectsTop_5, 1,
-            airSize, airSize, Density));
-        ground.Place(groundCentre, false);
+        air = new PixelWorldCanvas(root, "陨砂 · 砂身与飞屑", RenderSortingLayerNames.EffectsTop_5, 1,
+            airSize, airSize, Density);
     }
 
     /// <summary>先画锁点和空中斜坠，再按第一个触面切换画法。</summary>
-    private void Draw()
+    internal void Draw(float clock, Vector3 aim, Vector3 axis, Vector2 forward, AbilityHeightField heightField,
+        ConstructionWorldScope worldScope, string spell, Contact contact, float contactAt, float reach, float size)
     {
+        time = clock;
+        landing = aim;
+        rear = axis;
+        direction = forward;
+        terrain = heightField;
+        scope = worldScope;
+        ability = spell;
+        impact = contact;
+        impactAt = contactAt;
+        radius = reach;
+        bodySize = size;
+        groundCentre = Snap(impactAt >= 0f && impact.Kind == Surface.Ground ? (Vector2)impact.Point : (Vector2)landing);
+        ground.Place(groundCentre, false);
         ground.Clear();
         air.Clear();
         if (impactAt < 0f)
@@ -58,11 +88,21 @@ internal sealed partial class SandMeteorCast
         air.Publish();
     }
 
+    private float GroundAt(Vector2 point) => SandMeteorCast.GroundAt(terrain, point);
+
+    private bool OpenPath(Vector2 point) => SandMeteorCast.OpenPath(World.world, scope, ability, terrain, impact.Point, point);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        air.Dispose();
+    }
+
     /// <summary>短暂的浅砂齿标出预定落点，靠近地面时让地影接手。</summary>
     private void DrawAim()
     {
-        if (!IsOpenGround(TileAt(landing))) return;
-        float opacity = .64f * (1f - Mathf.InverseLerp(.35f, .86f, TravelAt(time)));
+        if (!IsOpenGround(TileAt(World.world, landing))) return;
+        float opacity = .64f * (1f - Mathf.InverseLerp(.35f, .86f, progressAt(time)));
         Vector2 centre = GroundPixel(landing);
         Vector2 along = Pixels(direction).normalized;
         Vector2 across = new(-along.y, along.x);
@@ -70,7 +110,7 @@ internal sealed partial class SandMeteorCast
         {
             if (appearance.Target > 1f)
             {
-                Vector2 jaw = centre + across * (side * Radius * Density * .79f);
+                Vector2 jaw = centre + across * (side * radius * Density * .79f);
                 ground.Bar(jaw - along * 5f, jaw + along * 5f, 3f, Rim, opacity);
                 ground.Bar(jaw - along * 3f, jaw + along * 3f, 1.6f, Crest, opacity);
             }
@@ -89,7 +129,7 @@ internal sealed partial class SandMeteorCast
         Vector2 axis = Pixels(head - tail).normalized;
         Vector2 cross = new(-axis.y, axis.x);
         float form = Mathf.SmoothStep(.68f, 1f, Mathf.InverseLerp(FallAt, FallAt + .048f, time));
-        float progress = Mathf.Clamp01(TravelAt(time));
+        float progress = Mathf.Clamp01(progressAt(time));
         PlaceAir(centre);
 
         if (Config.shadows_active)
@@ -114,8 +154,8 @@ internal sealed partial class SandMeteorCast
             air.Bar(grain - axis * length, grain, .54f, index < 3 ? Sand : ShellGrain, form * (1f - index * .105f));
         }
 
-        float lengthPixels = Pixels((head - tail) * .5f).magnitude + BodyRadius * Density;
-        float breadth = Density * BodyRadius * Mathf.Lerp(1.02f, .88f, progress);
+        float lengthPixels = Pixels((head - tail) * .5f).magnitude + BodyRadius * Density * bodySize;
+        float breadth = Density * BodyRadius * bodySize * Mathf.Lerp(1.02f, .88f, progress);
         Vector2 pack = AirPixel(centre);
         if (appearance.Target > 1f)
         {
@@ -203,7 +243,7 @@ internal sealed partial class SandMeteorCast
         Vector2 centre = GroundPixel(contact);
         Vector2 axis = Pixels(direction).normalized;
         Vector2 cross = new(-axis.y, axis.x);
-        float spread = Mathf.Lerp(.36f, Radius, PixelMotion.EaseOut(age / .135f)) * Density;
+        float spread = Mathf.Lerp(.36f, radius, PixelMotion.EaseOut(age / .135f)) * Density;
         float opacity = 1f - Mathf.InverseLerp(.08f, .235f, age);
         if (opacity > 0f)
         {
@@ -246,7 +286,7 @@ internal sealed partial class SandMeteorCast
             float angle = (index + .6f * noise) * (Mathf.PI * 2f / 18f);
             Vector2 side = new(-direction.y, direction.x);
             Vector2 ray = direction * Mathf.Cos(angle) + side * Mathf.Sin(angle);
-            float distance = Radius * Mathf.Lerp(.46f, .94f, PixelMotion.Noise(seed, 75 + index));
+            float distance = radius * Mathf.Lerp(.46f, .94f, PixelMotion.Noise(seed, 75 + index));
             Vector2 feet = contact + ray * (distance * PixelMotion.EaseOut(phase));
             if (!OpenPath(feet)) continue;
             float rise = Mathf.Lerp(.17f, .56f, noise) * 4f * phase * (1f - phase);
@@ -267,7 +307,7 @@ internal sealed partial class SandMeteorCast
             float beat = (age - Mathf.Abs(strand) * .016f) / .27f;
             if (beat is <= 0f or >= 1f) continue;
             Vector2 ray = (direction + across * (strand * .44f)).normalized;
-            Vector2 feet = contact + ray * (Radius * (.26f + .65f * PixelMotion.EaseOut(beat)));
+            Vector2 feet = contact + ray * (radius * (.26f + .65f * PixelMotion.EaseOut(beat)));
             if (!OpenPath(feet)) continue;
             float arch = 4f * beat * (1f - beat);
             float rise = arch * (.35f + growth * (.93f - .11f * Mathf.Abs(strand)));
@@ -285,7 +325,7 @@ internal sealed partial class SandMeteorCast
     /// <param name="centre">真实触点的地面画布坐标。</param>
     private void ClipRoot(Vector2 centre)
     {
-        int extent = Mathf.CeilToInt(Radius * Density) + 2;
+        int extent = Mathf.CeilToInt(radius * Density) + 2;
         int left = Mathf.Max(0, Mathf.FloorToInt(centre.x) - extent);
         int right = Mathf.Min(GroundSize - 1, Mathf.CeilToInt(centre.x) + extent);
         int top = Mathf.Max(0, Mathf.FloorToInt(centre.y) - extent);
@@ -293,7 +333,7 @@ internal sealed partial class SandMeteorCast
         bool Visible(Vector2 pixel)
         {
             Vector2 offset = new((pixel.x - centre.x) / Density, (centre.y - pixel.y) / Density);
-            return offset.sqrMagnitude <= Radius * Radius && OpenPath((Vector2)impact.Point + offset);
+            return offset.sqrMagnitude <= radius * radius && OpenPath((Vector2)impact.Point + offset);
         }
         ground.CutVisibility(new RectInt(left, top, right - left + 1, bottom - top + 1), Visible);
     }

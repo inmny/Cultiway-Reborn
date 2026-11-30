@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -7,6 +8,19 @@ using UnityEngine;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells.Lightning;
+
+/// <summary>原画法使用的主闪时点、真实触点和地表回执。</summary>
+internal class LightningImpact
+{
+    /// <summary>主闪碰到的屏障位置，按从高到低的接触顺序记录。</summary>
+    internal readonly List<Vector3> Shields = new();
+    /// <summary>原版地块变化及收到回执的时点。</summary>
+    internal readonly List<(SurfaceScorch Result, float At)> Scorches = new();
+    /// <summary>原版建筑损伤及收到回执的时点。</summary>
+    internal readonly List<(BuildingStrikeResult Result, float At)> DamagedBuildings = new();
+    /// <summary>主闪接通的时点和抵达地面的雷力比例。</summary>
+    internal float Flashed = -1f, GroundFraction;
+}
 
 /// <summary>一处落点的地面受光和空中主闪分别提交到原版画层。</summary>
 internal sealed partial class LightningDrawing : IDisposable
@@ -48,46 +62,77 @@ internal sealed partial class LightningDrawing : IDisposable
     /// <summary>根据真实阶段画预告、一次接触或余电。每个落点都有自己的时钟。</summary>
     internal void Draw(LightningPoint point, float time, float radius, float interruptedAt, bool finalWave)
     {
-        ground.Clear();
-        air.Clear();
-        Vector2 foot = Pixel(centre);
-        float age = time - point.Flashed;
-        float grand = GrandAmount(appearance.At(time, appearance.Seconds));
         if (point.Flashed < 0f)
         {
             float strength = interruptedAt >= 0f ? 1f - Clamp01((time - interruptedAt) / .17f) : 1f;
             float progress = Clamp01(1f - (point.At - time) / .45f);
-            Warning(foot, radius * Density, progress, strength, point.Seed);
-            DrawGrandWarning(foot, radius * Density, progress, strength, grand, point.Seed);
-            WaterLight(point.Water, time, strength * .78f, false);
+            DrawWarning(time, radius, progress, point.Seed, strength, point.Water);
         }
         else
         {
-            bool grounded = point.GroundFraction > 0f;
-            float impact = Sqrt(point.GroundFraction);
-            if (age < .30f && (grounded || point.Shields.Count > 0))
-            {
-                Vector3 end = grounded ? (Vector3)centre : point.Shields[point.Shields.Count - 1];
-                Vector2 sky = Air(new Vector3(centre.x, centre.y, Height));
-                DrawChannel(Air(end), sky,
-                    radius, age, grounded ? impact : 1f, point.Seed, finalWave);
-                DrawGrandCrown(sky, Air(end), age, grand, point.Seed);
-                foreach (Vector3 shield in point.Shields) ShieldLight(Air(shield), age, point.Seed);
-            }
+            DrawImpact(point, time, radius, point.Seed, point.Water, finalWave);
+        }
+    }
 
-            if (grounded)
+    /// <summary>在已锁定的落点画出蓄势，亮度跟随实际准备进度。</summary>
+    /// <param name="time">本次画面的世界时钟。</param>
+    /// <param name="radius">预告的落点半径。</param>
+    /// <param name="progress">蓄势进度。</param>
+    /// <param name="seed">本落点的固定种子。</param>
+    /// <param name="strength">预告亮度。</param>
+    /// <param name="water">已预告的水路。</param>
+    internal void DrawWarning(float time, float radius, float progress, int seed, float strength = 1f,
+        LightningWater water = null)
+    {
+        ground.Clear();
+        air.Clear();
+        Vector2 foot = Pixel(centre);
+        float grand = GrandAmount(appearance.At(time, appearance.Seconds));
+        Warning(foot, radius * Density, progress, strength, seed);
+        DrawGrandWarning(foot, radius * Density, progress, strength, grand, seed);
+        WaterLight(water, time, strength * .78f, false);
+        ground.Publish();
+        air.Publish();
+    }
+
+    /// <summary>按屏障接触、接地和原版地表回执画出主闪与余势。</summary>
+    /// <param name="contact">本次已确认的实际触点和地表变化。</param>
+    /// <param name="time">本次画面的世界时钟。</param>
+    /// <param name="radius">落点半径。</param>
+    /// <param name="seed">本落点的固定种子。</param>
+    /// <param name="water">接地后真正导通的水路。</param>
+    /// <param name="finalWave">这一闪是否属于第二波。</param>
+    internal void DrawImpact(LightningImpact contact, float time, float radius, int seed, LightningWater water = null,
+        bool finalWave = false)
+    {
+        ground.Clear();
+        air.Clear();
+        Vector2 foot = Pixel(centre);
+        float age = time - contact.Flashed;
+        float grand = GrandAmount(appearance.At(time, appearance.Seconds));
+        bool grounded = contact.GroundFraction > 0f;
+        float impact = Sqrt(contact.GroundFraction);
+        if (age < .30f && (grounded || contact.Shields.Count > 0))
+        {
+            Vector3 end = grounded ? (Vector3)centre : contact.Shields[contact.Shields.Count - 1];
+            Vector2 sky = Air(new Vector3(centre.x, centre.y, Height));
+            DrawChannel(Air(end), sky, radius, age, grounded ? impact : 1f, seed, finalWave);
+            DrawGrandCrown(sky, Air(end), age, grand, seed);
+            foreach (Vector3 shield in contact.Shields) ShieldLight(Air(shield), age, seed);
+        }
+
+        if (grounded)
+        {
+            if (age < .38f)
             {
-                if (age < .38f)
-                {
-                    float span = radius * Density;
-                    GroundContact(foot, span, age, impact, point.Seed);
-                    DrawGrandRoots(foot, span, age, impact, grand, point.Seed);
-                    ContactSplash(foot, span, age, impact);
-                }
-                if (point.Water?.Advancing == true) WaterLight(point.Water, age, impact, true);
-                foreach (var mark in point.Scorches) ScorchGrit(mark.Result, time - mark.At, point.Seed);
-                foreach (var hit in point.DamagedBuildings) BuildingImpact(hit.Result, time - hit.At, point.Seed);
+                float span = radius * Density;
+                GroundContact(foot, span, age, impact, seed);
+                DrawGrandRoots(foot, span, age, impact, grand, seed);
+                ContactSplash(foot, span, age, impact);
             }
+            if (water?.Advancing == true) WaterLight(water, age, impact, true);
+            foreach (var mark in contact.Scorches) ScorchGrit(mark.Result, time - mark.At, seed);
+            foreach (var hit in contact.DamagedBuildings) BuildingImpact(hit.Result, time - hit.At, seed);
         }
 
         ground.Publish();

@@ -32,7 +32,7 @@ internal sealed partial class SandSpindleCast(ActiveAbilityTarget order, SpellAp
     internal const float Cost = 5f, Range = 6.5f, BaseDamage = 24f;
 
     /// <summary>掌前送出的距离、飞速及聚砂、成锥和碎屑散尽的世界秒数。</summary>
-    private const float HandLead = .42f, Speed = 15.5f, FormAt = ReleaseAt + .092f,
+    internal const float HandLead = .42f, Speed = 15.5f, FormAt = ReleaseAt + .092f,
         ReachAt = ReleaseAt + (Range - HandLead) / Speed, DebrisTime = .36f;
 
     /// <summary>从聚砂开始到实际离手的世界秒数。</summary>
@@ -152,8 +152,13 @@ internal sealed partial class SandSpindleCast(ActiveAbilityTarget order, SpellAp
     {
         Vector2 delta = aim - Source.current_position;
         if (delta.sqrMagnitude > .000001f) forward = delta.normalized;
+        return HandAt(Source, forward, at);
+    }
+
+    internal static Vector3 HandAt(Actor source, Vector2 forward, float at)
+    {
         float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.045f, ReleaseAt, at));
-        Vector3 point = SpatialActorPose.Hand(Source, forward, Mathf.Lerp(.08f, HandLead, drive));
+        Vector3 point = SpatialActorPose.Hand(source, forward, Mathf.Lerp(.08f, HandLead, drive));
         point.z = Mathf.Clamp(point.z, .32f, .65f);
         return point;
     }

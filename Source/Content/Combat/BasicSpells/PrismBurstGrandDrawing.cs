@@ -40,6 +40,11 @@ internal sealed class PrismBurstGrandDrawing : IDisposable
             Size, Size, Density);
         prism = new PixelWorldCanvas(root, "迸光巨相 · 折晶", RenderSortingLayerNames.Objects_4, -69,
             Size, Size, Density);
+        Place(centre);
+    }
+
+    internal void Place(Vector2 centre)
+    {
         ground.Place(centre, false);
         prism.Place(centre, false);
     }

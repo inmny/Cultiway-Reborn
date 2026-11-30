@@ -27,8 +27,8 @@ internal sealed class CrossFallDrawing : IDisposable
     private static readonly Dictionary<Sprite, int[]> WallTopRows = new();
 
     /// <summary>实际作用折带、从后到前的绘制次序及同次水滴的种子。</summary>
-    private readonly CrossFallFootprint band;
-    private readonly int[] panels;
+    private CrossFallFootprint band;
+    private int[] panels;
     private readonly int seed;
     private readonly SpellAppearance appearance;
     private readonly float size;
@@ -46,22 +46,31 @@ internal sealed class CrossFallDrawing : IDisposable
     internal CrossFallDrawing(Transform root, CrossFallFootprint footprint, int seed,
         SpellAppearance appearance, int curtainLane)
     {
-        band = footprint;
         this.seed = seed;
         this.appearance = appearance;
         this.curtainLane = curtainLane;
         size = Clamp(appearance.Target, 1f, 6f);
-        int width = size > 1f ? 56 + CeilToInt(5.8f * size * Density) : 56;
-        int groundHeight = size > 1f ? 56 + CeilToInt(3.0f * size * Density) : 48;
+        int width = (size > 1f ? 56 + CeilToInt(5.8f * size * Density) : 56) +
+            CeilToInt(Max(0f, footprint.Scale - 1f) * 56f);
+        int groundHeight = (size > 1f ? 56 + CeilToInt(3.0f * size * Density) : 48) +
+            CeilToInt(Max(0f, footprint.Scale - 1f) * 32f);
         airHeight = size > 1f ? 56 + CeilToInt(3.5f * size * Density) : 48;
         groundOrigin = new Vector2(width * .5f, groundHeight * .5f);
         airOrigin = new Vector2(width * .5f, size > 1f ? airHeight - 25f : 30f);
-        panels = Enumerable.Range(1, CrossFallFootprint.FoldCount - 1)
-            .OrderByDescending(end => (band.Point(end - 1, 0f).y + band.Point(end, 0f).y) * .5f).ToArray();
         ground = new PixelWorldCanvas(root, "横瀑 · 水影和水脚", RenderSortingLayerNames.Objects_4, -104,
             width, groundHeight, Density);
         air = new PixelWorldCanvas(root, "横瀑 · 下落水膜", RenderSortingLayerNames.Objects_4, -103,
             width, airHeight, Density);
+        Place(footprint);
+    }
+
+    internal void Place(CrossFallFootprint footprint)
+    {
+        bool turn = panels == null || band.Forward != footprint.Forward;
+        band = footprint;
+        if (turn)
+            panels = Enumerable.Range(1, CrossFallFootprint.FoldCount - 1)
+                .OrderByDescending(end => (band.Point(end - 1, 0f).y + band.Point(end, 0f).y) * .5f).ToArray();
         ground.Place(band.Centre, false);
     }
 

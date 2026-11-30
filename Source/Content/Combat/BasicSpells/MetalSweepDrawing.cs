@@ -1,14 +1,18 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.MetalSweepCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用原版整身动作、俯视棱面和接触火星表现同一次横斩。</summary>
-internal sealed partial class MetalSweepCast
+internal sealed class MetalSweepDrawing : IDisposable
 {
     /// <summary>每格绘制十二个整像素。</summary>
     private const float Density = 12f;
@@ -18,6 +22,14 @@ internal sealed partial class MetalSweepCast
 
     /// <summary>铺在人物背后和前方的两张原版画布。</summary>
     private PixelWorldCanvas back, front;
+    private readonly long id;
+    private readonly float bladeRange, bladeScale;
+    private readonly SpellAppearance appearance;
+    private readonly Func<Vector2, bool> allows;
+    private Vector3 foot, pivot;
+    private Vector2 forward;
+    private float turnSide;
+    private float EndAt => appearance.Target > 1f ? GrandEnd : FinishAt;
 
     /// <summary>地面投影和两个高度的顶点，每帧从实际刃体覆盖原来的点。</summary>
     private readonly Vector2[] shadow = new Vector2[Outline.Length];
@@ -25,32 +37,47 @@ internal sealed partial class MetalSweepCast
     private readonly Vector2[] lower = new Vector2[Outline.Length];
 
     /// <summary>两层固定在脚下，随本次施放一同回收。</summary>
-    private void CreateDrawing()
+    internal MetalSweepDrawing(Transform root, long id, float bladeRange, float bladeScale, SpellAppearance appearance,
+        Func<Vector2, bool> allows)
     {
+        this.id = id;
+        this.bladeRange = bladeRange;
+        this.bladeScale = bladeScale;
+        this.appearance = appearance;
+        this.allows = allows;
         canvasSize = Mathf.Max(96, 2 * Mathf.CeilToInt((bladeRange + RidgeHeight(appearance.Target) + 1.4f) * Density));
-        back = Own(new PixelWorldCanvas(Root, "金棱 · 地面与背刃", RenderSortingLayerNames.Objects_4, -96,
-            canvasSize, canvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "金棱 · 前刃与火星", RenderSortingLayerNames.EffectsTop_5, 1,
-            canvasSize, canvasSize, Density));
+        back = new PixelWorldCanvas(root, "金棱 · 地面与背刃", RenderSortingLayerNames.Objects_4, -96,
+            canvasSize, canvasSize, Density);
+        front = new PixelWorldCanvas(root, "金棱 · 前刃与火星", RenderSortingLayerNames.EffectsTop_5, 1,
+            canvasSize, canvasSize, Density);
+    }
+
+    internal void Place(Vector3 foot, Vector3 pivot, Vector2 forward, float turnSide)
+    {
+        this.foot = foot;
+        this.pivot = pivot;
+        this.forward = forward;
+        this.turnSide = turnSide;
         back.Place(foot, false);
         front.Place(foot, false);
     }
 
+    private AbilityCapsule BladeAt(float at) => MetalSweepCast.BladeAt(at, pivot, forward, turnSide, bladeRange, bladeScale);
+    private Vector2 Tangent(Vector2 axis) => MetalSweepCast.Tangent(axis, turnSide);
+
     /// <summary>原版整身围绕固定的脚下后收、送肩、接住余势后回正。</summary>
     /// <param name="actor">原版当前要画的人物。</param>
     /// <param name="renderer">原版整张人物贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float turnSide, float age)
     {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
-        float age = (float)(Map.getCurWorldTime() - started);
-        if (age >= BreakAt) return false;
+        if (renderer.sprite == null || age >= BreakAt) return false;
 
         float load = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, ReleaseAt, age)) *
             (1f - Mathf.InverseLerp(ReleaseAt, DriveAt, age));
         float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReleaseAt, (DriveAt + FollowAt) * .5f, age)) *
             (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(FollowAt, BreakAt, age)));
         Vector2 shift = forward * (.24f * drive - .14f * load) +
-            Tangent(forward) * (.095f * drive - .085f * load);
+            MetalSweepCast.Tangent(forward, turnSide) * (.095f * drive - .085f * load);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.10f * load - .045f * drive),
@@ -60,7 +87,7 @@ internal sealed partial class MetalSweepCast
 
     /// <summary>按世界时间重画。先是地面的读招标记，再是对应高度的刃面和火星。</summary>
     /// <param name="age">施放已经经过的秒数。</param>
-    private void Draw(float age)
+    internal void Draw(float age, IReadOnlyList<Contact> sparks)
     {
         back.Clear();
         front.Clear();
@@ -71,6 +98,12 @@ internal sealed partial class MetalSweepCast
         foreach (Contact spark in sparks) DrawContact(spark, age);
         back.Publish();
         front.Publish();
+    }
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
     }
 
     /// <summary>蓄势沿两翼铺出，出斩后只留下已经扫过的地面棱纹。</summary>
@@ -125,7 +158,7 @@ internal sealed partial class MetalSweepCast
             float angle = Mathf.Lerp(SweepMotion[0].Angle, SweepMotion[SweepMotion.Length - 1].Angle, index / 4f);
             Vector2 axis = Quaternion.AngleAxis(angle * turnSide, Vector3.forward) * (Vector3)forward;
             Vector2 point = (Vector2)foot + axis * bladeRange;
-            if (!Allows(point)) continue;
+            if (!allows(point)) continue;
             Vector2 pixel = PixelAt(point), along = Tangent(axis) * (index == 2 ? 2.25f : 1.5f);
             back.Bar(pixel - along, pixel + along, .95f, "#42312e", opacity);
             back.Bar(pixel - along * .65f, pixel + along * .65f, .48f, "#d4ad69", opacity);
@@ -259,7 +292,7 @@ internal sealed partial class MetalSweepCast
         Vector2 start = Project(contact.Point);
         Vector2 along = new Vector2(contact.Direction.x, -contact.Direction.y) * Density;
         Vector2 side = new(-along.y, along.x);
-        int seed = unchecked((int)(Id + contact.Target));
+        int seed = unchecked((int)(id + contact.Target));
         for (int index = 0; index < 5; index++)
         {
             float grain = PixelMotion.Noise(seed, index);
@@ -309,7 +342,7 @@ internal sealed partial class MetalSweepCast
         {
             Vector3 point = end.Vertex(Outline.Length + 2 + index);
             Vector2 away = Tangent(((Vector2)(point - pivot)).normalized);
-            float variation = PixelMotion.Noise(unchecked((int)Id), index);
+            float variation = PixelMotion.Noise(unchecked((int)id), index);
             point += (Vector3)(away * ((.19f + .31f * variation) * progress));
             point.z -= .36f * progress * progress;
             Vector2 pixel = Project(point);

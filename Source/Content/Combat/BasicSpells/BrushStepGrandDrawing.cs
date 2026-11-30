@@ -2,11 +2,12 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.BrushStepCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class BrushStepCast
+internal sealed partial class BrushStepDrawing
 {
     /// <summary>以固定世界像素画出宽风和翻卷截面。</summary>
     private const int GrandDensity = 12, GrandSide = 640;
@@ -21,18 +22,18 @@ internal sealed partial class BrushStepCast
     private PixelWorldCanvas grandGround, grandRidge;
 
     /// <summary>开出两张跟随本次扫履回收的画布。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        grandGround = Own(new PixelWorldCanvas(Root, "扫履巨相·掠地", RenderSortingLayerNames.Objects_4,
-            -99, GrandSide, GrandSide, GrandDensity));
-        grandRidge = Own(new PixelWorldCanvas(Root, "扫履巨相·风梁", RenderSortingLayerNames.Objects_4,
-            -63, GrandSide, GrandSide, GrandDensity));
+        grandGround = new PixelWorldCanvas(root, "扫履巨相·掠地", RenderSortingLayerNames.Objects_4,
+            -99, GrandSide, GrandSide, GrandDensity);
+        grandRidge = new PixelWorldCanvas(root, "扫履巨相·风梁", RenderSortingLayerNames.Objects_4,
+            -63, GrandSide, GrandSide, GrandDensity);
     }
 
     /// <summary>把宽风的根留在来路上，让有空隙的风棱错时掀高，并在实际触足后压回脚边。</summary>
-    /// <param name="elapsed">本阵位已经过的世界秒数。</param>
+    /// <param name="moment">从出手到确认触点的时钟。</param>
     /// <param name="retreat">结算后已经收回的比例。</param>
-    private void DrawGrand(float elapsed, float retreat)
+    private void DrawGrand(float moment, float retreat)
     {
         Vector2 front = new(edge.x, edge.y);
         Vector2 side = new(-direction.y, direction.x);
@@ -43,7 +44,6 @@ internal sealed partial class BrushStepCast
         grandGround.Clear();
         grandRidge.Clear();
 
-        float moment = Min(elapsed, settledAt < 0f ? ContactTime : settledAt);
         float growth = appearance.At(moment, appearance.Seconds);
         float opened = SmoothStep(0f, 1f, progress);
         float faded = 1f - SmoothStep(0f, 1f, retreat);
@@ -75,7 +75,7 @@ internal sealed partial class BrushStepCast
         for (int index = 0; index < 4; index++)
         {
             float across = ((index + .5f) / 4f * 2f - 1f) * band;
-            float offset = PixelMotion.Noise((int)Id, 114 + index);
+            float offset = PixelMotion.Noise(seed, 114 + index);
             float tail = -back * (.61f + .31f * offset);
             float tip = frontCurl * (.51f + .37f * offset);
             grandGround.Poly(index % 2 == 0 ? BackLip : BackShade, backInk * .85f,
@@ -89,7 +89,7 @@ internal sealed partial class BrushStepCast
             At(-.13f, width * .49f), At(-length * .36f, width * .89f), At(-length * .71f, width * .38f));
 
         // 近地两片风叶从施术者脚下向外翻，亮边朝实际接触点折回。
-        float gathering = SmoothStep(0f, 1f, InverseLerp(0f, ReleaseTime, moment)) * (1f - opened) * faded;
+        float gathering = SmoothStep(0f, 1f, InverseLerp(0f, BrushStepCast.ReleaseTime, moment)) * (1f - opened) * faded;
         float intake = Lerp(.45f, 4f, gathering);
         for (int sign = -1; sign <= 1; sign += 2)
         {
@@ -107,7 +107,7 @@ internal sealed partial class BrushStepCast
         for (int index = 0; index < 7; index++)
         {
             float lane = (index - 3f) / 3f;
-            float bend = PixelMotion.Noise((int)Id, 79 + index);
+            float bend = PixelMotion.Noise(seed, 79 + index);
             float rise = SmoothStep(0f, 1f, InverseLerp(.08f + .16f * Abs(lane), .78f, progress));
             float drop = SmoothStep(0f, 1f, InverseLerp(.02f + .16f * Abs(lane), .84f, retreat));
             float height = peak * rise * (1f - .91f * drop) * (.54f + .25f * bend + .21f * (1f - Abs(lane)));

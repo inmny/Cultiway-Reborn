@@ -46,7 +46,7 @@ internal sealed class ThunderStompCast(ActiveAbilityTarget order, float radiusSc
 
     /// <summary>相对地面的跃起最高点和允许触及的敌人脚高，单位为地块。</summary>
     internal const float Peak = .55f;
-    private const float GroundReach = .25f;
+    internal const float GroundReach = .25f;
 
     /// <summary>蓄力、低跃、回正和落地余形的世界秒数。</summary>
     internal const float Windup = .10f, FlightTime = .32f, Recovery = .15f, Fade = .22f;
@@ -127,7 +127,7 @@ internal sealed class ThunderStompCast(ActiveAbilityTarget order, float radiusSc
     /// <param name="from">已经通过检查的脚点。</param>
     /// <param name="to">本小段或整条路线的终点。</param>
     /// <param name="scope">可选的世界任务许可。</param>
-    private static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope)
+    internal static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope)
     {
         if (!WindStepCast.GroundStepPathIsOpen(actor, map, from, to, scope, AbilityId)) return false;
 
@@ -310,9 +310,16 @@ internal sealed class ThunderStompCast(ActiveAbilityTarget order, float radiusSc
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
         if (actor != Source || !TracksFoot || renderer.sprite == null) return false;
+        return PaintPose(renderer, forward, time, launchedAt >= 0f, landedAt, height);
+    }
+
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float time, bool launched, float landedAt,
+        float height)
+    {
+        if (renderer.sprite == null) return false;
         float load = Mathf.SmoothStep(0f, 1f, time / Windup);
         float lean = -.13f * load, squash = .22f * load;
-        if (launchedAt >= 0f)
+        if (launched)
         {
             float lift = Mathf.Clamp01(height / Peak);
             lean = .10f + .22f * lift;

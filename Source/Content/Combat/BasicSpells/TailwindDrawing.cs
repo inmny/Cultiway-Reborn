@@ -1,11 +1,14 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.TailwindCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>在原版脚位叠出前后两层暖风，行进时让尾迹从身后回落。</summary>
-internal sealed partial class TailwindCast
+internal sealed partial class TailwindDrawing : IDisposable
 {
     /// <summary>画布边长和每地块像素数。</summary>
     private const int Size = 80, Density = 12;
@@ -14,30 +17,41 @@ internal sealed partial class TailwindCast
     private const string Edge = "#594332", Fold = "#B87842", Air = "#EDBD72", Light = "#FFF2BA";
 
     /// <summary>人物挡住远侧气带；近侧亮面只掠过脚边。</summary>
-    private PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas back, front;
+    private readonly SpellAppearance appearance;
 
     /// <summary>人物高度换算成画布像素后的本次绘制尺度。</summary>
-    private float bodyPixels;
+    private readonly float bodyPixels;
 
     /// <summary>起势时朝向的左右符号，用来固定启动风片的方向。</summary>
-    private float windFacing;
+    private readonly float windFacing;
 
     /// <summary>建立前后两个画层，随这次短施法回收。</summary>
-    private void CreateDrawing()
+    internal TailwindDrawing(Transform root, SpellAppearance appearance, float bodyHeight, bool facingRight)
     {
-        bodyPixels = Mathf.Clamp(SpatialActorPose.Height(recipient) * Density, 10f, 29f);
-        windFacing = recipient.flip ? 1f : -1f;
-        back = Own(new PixelWorldCanvas(Root, "顺风 · 身后风", RenderSortingLayerNames.Objects_4, -62,
-            Size, Size, Density));
-        front = Own(new PixelWorldCanvas(Root, "顺风 · 脚前风", RenderSortingLayerNames.EffectsTop_5, 1,
-            Size, Size, Density));
+        this.appearance = appearance;
+        bodyPixels = Mathf.Clamp(bodyHeight * Density, 10f, 29f);
+        windFacing = facingRight ? 1f : -1f;
+        back = new PixelWorldCanvas(root, "顺风 · 身后风", RenderSortingLayerNames.Objects_4, -62,
+            Size, Size, Density);
+        front = new PixelWorldCanvas(root, "顺风 · 脚前风", RenderSortingLayerNames.EffectsTop_5, 1,
+            Size, Size, Density);
+        if (appearance.Target > 1f) CreateGrandWake(root);
+    }
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
+        grandGround?.Dispose();
+        grandWake?.Dispose();
     }
 
     /// <summary>先在脚边聚风，确认生效后翻开两片暖风，有真实脚步时再拖出尾迹。</summary>
     /// <param name="after">实际结算后经过的世界秒数。</param>
-    private void DrawWind(float after)
+    internal void DrawWind(Vector3 foot, float time, float after, bool applied, Vector2 stepDirection, float stepAge,
+        float stepDistance)
     {
-        Vector3 foot = SpatialActorPose.Foot(recipient);
         Vector2 anchor = new(foot.x, foot.y + foot.z);
         back.Place(anchor, false);
         front.Place(anchor, false);
@@ -47,10 +61,10 @@ internal sealed partial class TailwindCast
         Vector2 center = Vector2.one * (Size * .5f);
         if (applied && after < ReleaseTime)
         {
-            float step = 1f - Mathf.InverseLerp(.025f, StepMemory, time - stepAt);
+            float step = 1f - Mathf.InverseLerp(.025f, StepMemory, stepAge);
             float length = Mathf.Min(stepDistance * Density, bodyPixels * 1.25f) * step;
             if (length >= 2f)
-                DrawWake(center, length, after / ReleaseTime, step);
+                DrawWake(center, length, after / ReleaseTime, step, stepDirection);
             DrawOpening(center, after);
         }
         else if (!applied)
@@ -116,7 +130,7 @@ internal sealed partial class TailwindCast
     /// <param name="length">从实际步长得到的尾风长度，单位为像素。</param>
     /// <param name="settle">收势经过的比例。</param>
     /// <param name="step">最近一步留下的余势。</param>
-    private void DrawWake(Vector2 center, float length, float settle, float step)
+    private void DrawWake(Vector2 center, float length, float settle, float step, Vector2 stepDirection)
     {
         Vector2 direction = new(stepDirection.x, -stepDirection.y);
         Vector2 side = new(-direction.y, direction.x);

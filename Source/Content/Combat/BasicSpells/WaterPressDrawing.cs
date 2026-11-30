@@ -14,6 +14,9 @@ internal sealed class WaterPressDrawing : IDisposable
     private const int Density = 16, Width = 64, GroundHeight = 48, AirHeight = 72;
     private const float AirLift = 1.25f;
 
+    /// <summary>原画法中三十三像素的下落高度，换成四代使用的世界高度。</summary>
+    internal const float FallHeight = 33f / (Density * .83f);
+
     /// <summary>同一个点选在两张画布里的像素坐标。</summary>
     private static readonly Vector2 GroundOrigin = new(Width * .5f, GroundHeight * .5f);
     private static readonly Vector2 AirOrigin = new(Width * .5f, AirHeight * .5f + AirLift * Density);
@@ -26,12 +29,12 @@ internal sealed class WaterPressDrawing : IDisposable
     private readonly PixelWorldCanvas ground, air;
 
     /// <summary>低侧水沿的地图来向、横向、楔的翻转方向及飞滴种子。</summary>
-    private readonly Vector2 run, side;
-    private readonly float mirror;
+    private Vector2 run, side;
+    private float mirror;
     private readonly int seed;
 
     /// <summary>这一阵位预告的实际选敌半径。</summary>
-    private readonly float radius;
+    private float radius;
 
     /// <summary>把两层固定到实际落点，落下时只改变屏幕高度。</summary>
     /// <param name="root">本次施放共用的世界画布根。</param>
@@ -42,37 +45,58 @@ internal sealed class WaterPressDrawing : IDisposable
     internal WaterPressDrawing(Transform root, Vector2 aim, Vector2 direction, int seed, float radius)
     {
         this.seed = seed;
-        this.radius = radius;
-        run = new Vector2(direction.x, -direction.y);
-        side = new Vector2(-run.y, run.x);
-        mirror = direction.x < 0f ? -1f : 1f;
         ground = new PixelWorldCanvas(root, "压浪 · 地影", RenderSortingLayerNames.Objects_4, -104,
             Width, GroundHeight, Density);
         air = new PixelWorldCanvas(root, "压浪 · 水楔", RenderSortingLayerNames.EffectsTop_5, 1,
             Width, AirHeight, Density);
-        ground.Place(aim, false);
-        air.Place(aim + Vector2.up * AirLift, false);
+        Fit(aim, direction, radius);
+    }
+
+    /// <summary>用水楔的实际位置和朝向放置两层，地影始终留在地面。</summary>
+    /// <param name="tip">水楔尖端的位置，含离地高度。</param>
+    /// <param name="direction">水沿翻开的水平来向。</param>
+    /// <param name="radius">实际选敌半径。</param>
+    /// <param name="widthScale">水体的横向绘制倍率。</param>
+    /// <param name="heightScale">水体的竖向绘制倍率。</param>
+    internal void Fit(Vector3 tip, Vector2 direction, float radius, float widthScale = 1f, float heightScale = 1f)
+    {
+        this.radius = radius;
+        run = new Vector2(direction.x, -direction.y);
+        side = new Vector2(-run.y, run.x);
+        mirror = direction.x < 0f ? -1f : 1f;
+        ground.Place(tip, false);
+        air.Place((Vector2)tip + Vector2.up * (AirLift * heightScale + tip.z * .83f), false);
+        air.SetWorldScale(widthScale, heightScale);
     }
 
     /// <summary>影子先落定，薄水面收成厚楔，再加速压到同一个点。</summary>
     /// <param name="time">施放以来经过的实际世界秒数。</param>
     internal void Fall(float time)
     {
+        float progress = InverseLerp(WaterPressCast.GatherAt, WaterPressCast.LandAt, time);
+        Fall(progress, time >= WaterPressCast.GatherAt, 33f * (1f - progress * progress));
+    }
+
+    /// <summary>绘制原来由薄到厚的水楔。四代已经把画布放在实际高度。</summary>
+    /// <param name="progress">这一段运动的进度。</param>
+    /// <param name="formed">水面是否已经开始成形。</param>
+    /// <param name="lift">原式在固定画布内的额外高度。</param>
+    internal void Fall(float progress, bool formed, float lift = 0f)
+    {
         ground.Clear();
         air.Clear();
-        float progress = InverseLerp(WaterPressCast.GatherAt, WaterPressCast.LandAt, time);
         float size = radius * Density * Lerp(.68f, .98f, progress);
         ground.Poly(Shadow, Lerp(.66f, .91f, progress), GroundOrigin + new Vector2(-size, 0f),
             GroundOrigin + new Vector2(-size * .57f, -2.9f), GroundOrigin + new Vector2(size * .45f, -2.5f),
             GroundOrigin + new Vector2(size, -.1f), GroundOrigin + new Vector2(size * .58f, 2.8f),
             GroundOrigin + new Vector2(-size * .45f, 3.1f));
-        if (time >= WaterPressCast.GatherAt)
+        if (formed)
         {
             float shape = SmoothStep(0f, 1f, progress / .46f);
             float fall = progress * progress;
             float width = Lerp(12f, 8.4f, shape) + 1.4f * fall;
             float height = Lerp(3.8f, 23f, shape) - 7f * fall;
-            Wedge(33f * (1f - fall), width, height, shape, 0f);
+            Wedge(lift, width, height, shape, 0f);
         }
         ground.Publish();
         air.Publish();

@@ -36,6 +36,7 @@ internal sealed class WindSpiralDrawing : IDisposable
     /// <summary>绘图用的朝角微差和本次闪亮时的实际高度。</summary>
     private readonly float yaw;
     private float footHeight;
+    private float footprintScale = 1f, liftScale = 1f;
     private bool cleared;
 
     /// <summary>安装随施放回收的前后层。</summary>
@@ -55,6 +56,14 @@ internal sealed class WindSpiralDrawing : IDisposable
         centre = Vector2.one * (size * .5f);
         back = new PixelWorldCanvas(root, "旋风 · 流影与后卷", RenderSortingLayerNames.Objects_4, -72, size, size, Density);
         front = new PixelWorldCanvas(root, "旋风 · 前卷", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
+    }
+
+    internal void FitSize(Vector3 size)
+    {
+        footprintScale = Max(size.x, size.y);
+        liftScale = size.z / footprintScale;
+        back.SetWorldScale(footprintScale);
+        front.SetWorldScale(footprintScale);
     }
 
     /// <summary>起势从脚边窄薄的一段开始，卷腹向外打开，卷头才抬起来。</summary>
@@ -238,7 +247,7 @@ internal sealed class WindSpiralDrawing : IDisposable
             float opening = SmoothStep(.27f, .85f, InverseLerp(0f, .53f, along));
             float fold = SmoothStep(0f, 1f, InverseLerp(.59f, 1f, along));
             Vector2 ground = centre + outward * (radius * (opening - .30f * fold));
-            float rise = fold * lift * 1.29f * Density;
+            float rise = fold * lift * 1.29f * Density * liftScale;
             float belly = Sin(PI * InverseLerp(start, end, along));
             float width = Lerp(.35f, peak ? 5.3f : 4.25f, belly) * Min(1f, radius / fullRadius);
             Vector2 edge = Vector2.Lerp(outward, new Vector2(0f, -1f), fold * .69f).normalized * width;
@@ -265,7 +274,7 @@ internal sealed class WindSpiralDrawing : IDisposable
     /// <param name="foot">用于这帧绘图的实际脚点。</param>
     private void Place(Vector3 foot)
     {
-        footHeight = foot.z;
+        footHeight = foot.z / footprintScale;
         back.Place(foot, false);
         front.Place(foot, false);
         back.Clear();

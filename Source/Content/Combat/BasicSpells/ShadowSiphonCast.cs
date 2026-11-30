@@ -37,11 +37,11 @@ internal sealed class ShadowSiphonCast(ActiveAbilityTarget order, SpellAppearanc
     internal const float Cost = 5f, Range = 3.8f;
 
     /// <summary>基础阴伤与单次回血上限。</summary>
-    private const float BaseDamage = 10f;
-    private const int MaxRestore = 6;
+    internal const float BaseDamage = 10f;
+    internal const int MaxRestore = 6;
 
     /// <summary>聚影、送影、触点凝结和最后收影的时间，单位为世界秒。</summary>
-    private const float GatherTime = .14f, ReachTime = .13f, CondenseTime = .05f, FadeTime = .16f;
+    internal const float GatherTime = .14f, ReachTime = .13f, CondenseTime = .05f, FadeTime = .16f;
 
     /// <summary>巨相让断棱落回地面时保留一拍可辨的余势。</summary>
     private float FadeDuration => appearance.Target > 1f ? .74f : FadeTime;
@@ -193,11 +193,29 @@ internal sealed class ShadowSiphonCast(ActiveAbilityTarget order, SpellAppearanc
         Vector2 step = target.current_position - Source.current_position;
         if (step.sqrMagnitude > .0001f) outward = step.normalized;
         float separation = step.magnitude;
-        launch = SpatialActorPose.Foot(Source) + Vector3.forward * .08f +
-            (Vector3)(outward * Mathf.Min(.27f, separation * .25f));
-        float height = SpatialActorPose.Height(target);
-        touch = SpatialActorPose.Foot(target) + Vector3.forward * (height * .30f) -
-            (Vector3)(outward * Mathf.Min(height * .24f, separation * .25f));
+        launch = LaunchPoint(Source, outward, separation);
+        touch = TouchPoint(target, outward, separation);
+    }
+
+    internal static Vector3 LaunchPoint(Actor actor, Vector2 axis, float distance) =>
+        SpatialActorPose.Foot(actor) + Vector3.forward * .08f + (Vector3)(axis * Mathf.Min(.27f, distance * .25f));
+
+    internal static Vector3 TouchPoint(Actor actor, Vector2 axis, float distance)
+    {
+        float height = SpatialActorPose.Height(actor);
+        return SpatialActorPose.Foot(actor) + Vector3.forward * (height * .30f) -
+            (Vector3)(axis * Mathf.Min(height * .24f, distance * .25f));
+    }
+
+    internal static Vector3 ReturnPoint(Actor actor) =>
+        SpatialActorPose.Foot(actor) + Vector3.forward * (SpatialActorPose.Height(actor) * .32f);
+
+    internal static Vector3 ReturnPath(Vector3 start, Vector3 end, Vector2 axis, float progress)
+    {
+        float travel = progress * (.38f + .62f * progress);
+        Vector2 across = new(-axis.y, axis.x);
+        return Vector3.Lerp(start, end, travel) + ((Vector3)across * .18f + Vector3.forward * .17f) *
+            (4f * travel * (1f - travel));
     }
 
     /// <summary>以队列交回的实际扣血决定本次能带回多少生命。</summary>
@@ -237,13 +255,9 @@ internal sealed class ShadowSiphonCast(ActiveAbilityTarget order, SpellAppearanc
     /// <summary>从实际触点折回原人身侧，抵达时才用共同入口补血。</summary>
     private void ReturnToSource()
     {
-        Vector3 receiver = SpatialActorPose.Foot(Source) + Vector3.forward * (SpatialActorPose.Height(Source) * .32f);
+        Vector3 receiver = ReturnPoint(Source);
         float progress = Mathf.Clamp01((time - phaseAt - CondenseTime) / flightTime);
-        float travel = progress * (.38f + .62f * progress);
-        Vector2 across = new(-outward.y, outward.x);
-        float arch = 4f * travel * (1f - travel);
-        Vector3 next = Vector3.Lerp(touch, receiver, travel) +
-            ((Vector3)across * .18f + Vector3.forward * .17f) * arch;
+        Vector3 next = ReturnPath(touch, receiver, outward, progress);
         Vector2 step = next - head;
         if (step.sqrMagnitude > .0001f) heading = step.normalized;
         head = next;

@@ -50,9 +50,15 @@ internal sealed class UndertowBreakerDrawing : IDisposable
             size, size, Density);
         front = new PixelWorldCanvas(parent, "绊流 · 近侧倒潮", RenderSortingLayerNames.EffectsTop_5, 1,
             size, size, Density);
-        ground.Place(centre, false);
-        rear.Place(centre, false);
-        front.Place(centre, false);
+        Place(centre);
+    }
+
+    internal void Place(Vector3 centre)
+    {
+        Vector2 point = (Vector2)centre + Vector2.up * centre.z;
+        ground.Place(point, false);
+        rear.Place(point, false);
+        front.Place(point, false);
     }
 
     /// <summary>先从地面画出整圈边界，回抽后让各段卷口错时翻向中心。</summary>

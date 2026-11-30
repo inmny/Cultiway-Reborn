@@ -35,6 +35,12 @@ internal sealed class LateralBoltDrawing : IDisposable
         air = new PixelWorldCanvas(root, "横弧 · 主雷与触点", RenderSortingLayerNames.EffectsTop_5, 1, Size, Size, Density);
     }
 
+    internal void SetSize(Vector3 size)
+    {
+        ground.SetWorldScale(size.x, size.y);
+        air.SetWorldScale(size.x, size.y);
+    }
+
     /// <summary>身前两股冷光先错开，再收进狭窄的出手点。</summary>
     /// <param name="launch">实际身前挂点及离地高度。</param>
     /// <param name="forward">法术的地面指向。</param>

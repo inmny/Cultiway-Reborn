@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using PixelFx;
@@ -53,6 +54,11 @@ internal sealed partial class SplitFrostCast
     /// <param name="point">最早相碰的表面位置。</param>
     /// <param name="wall">阻挡是否来自实际墙体。</param>
     private float FirstBlock(in AbilityCapsule first, in AbilityCapsule last, Vector2 direction,
+        out Vector3 point, out bool wall) => FirstBlock(first, last, direction, Map,
+            tile => order.WorldScope?.Allows(AbilityId, tile) != false, kingdom, casterId, out point, out wall);
+
+    internal static float FirstBlock(in AbilityCapsule first, in AbilityCapsule last, Vector2 direction,
+        MapBox map, Func<WorldTile, bool> allowed, Kingdom kingdom, long casterId,
         out Vector3 point, out bool wall)
     {
         wall = ConstructedAbilityService.FindSplitFrostBarrier(first, last, kingdom, casterId, out float nearest, out point);
@@ -64,9 +70,9 @@ internal sealed partial class SplitFrostCast
         for (int row = bottom; row <= top; row++)
         for (int column = leftEdge; column <= rightEdge; column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             bool solid = tile?.Type.block == true || tile?.Type.wall == true || tile?.top_type?.wall == true;
-            if (!solid && tile != null && order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+            if (!solid && tile != null && allowed(tile)) continue;
             Vector3 centre = new(column + .5f, row + .5f, first.A.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, .5f));
             if (!AbilityPairSweep.Find(first, last, cell, cell, out float fraction, out _, out _) ||

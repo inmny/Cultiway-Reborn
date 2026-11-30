@@ -50,7 +50,8 @@ internal sealed class IceLockGrandDrawing(Transform root, int seed, SpellAppeara
     /// <param name="charge">蓄势的进度。</param>
     /// <param name="age">实际冻结经过的秒数，负值表示冻结尚未生效。</param>
     /// <param name="ending">收尾进度，负值表示未收尾。</param>
-    internal void Draw(Vector3 foot, Vector2 origin, Vector2 bodyOffset, float side, float charge, float age, float ending)
+    internal void Draw(Vector3 foot, Vector2 origin, Vector2 bodyOffset, float side, float charge, float age, float ending,
+        float? size = null)
     {
         Vector2 centre = (Vector2)foot + Vector2.up * ((FootRow - Height * .5f) / Density);
         ground.Place(centre, false);
@@ -61,8 +62,8 @@ internal sealed class IceLockGrandDrawing(Transform root, int seed, SpellAppeara
         back.Clear();
         front.Clear();
 
-        float target = Min(appearance.Target, MaxSize);
-        float growth = Min(appearance.At(Max(0f, age), appearance.Seconds), MaxSize);
+        float target = size ?? Min(appearance.Target, MaxSize);
+        float growth = size ?? Min(appearance.At(Max(0f, age), appearance.Seconds), MaxSize);
         float spread = age < 0f ? target * Lerp(.43f, .60f, charge) : Lerp(target * .60f, target, growth / target);
         float fade = 1f - SmoothStep(0f, 1f, Max(0f, ending));
         DrawApproach(origin - (Vector2)foot, charge, age, fade);

@@ -61,11 +61,16 @@ internal sealed class RipenBerriesDrawing : IDisposable
     /// <param name="bearingBush">仍有果实的原株，已被采下或移除时为空。</param>
     /// <param name="healed">仍在原位的枝干是否确实得到了修复。</param>
     internal void Draw(float elapsed, float resolvedAt, bool ripened, Building bearingBush, bool healed)
+        => DrawAt(null, elapsed, resolvedAt, ripened, bearingBush, healed);
+
+    internal void SetSize(Vector3 size) => canvas.SetWorldScale(size.x, size.y);
+
+    internal void DrawAt(Vector2? position, float elapsed, float resolvedAt, bool ripened, Building bearingBush, bool healed)
     {
         float after = resolvedAt < 0f ? 0f : elapsed - resolvedAt;
         bool folding = resolvedAt >= 0f && !ripened;
         float flight = folding ? Max(0f, resolvedAt - after * .46f) : elapsed;
-        Vector2 point = BranchPoint(flight);
+        Vector2 point = position ?? BranchPoint(flight);
         canvas.Place(point, false);
         canvas.Clear();
         if (MapBox.isRenderGameplay() && World.world.quality_changer.shouldRenderBuildings())

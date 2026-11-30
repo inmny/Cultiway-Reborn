@@ -18,7 +18,7 @@ internal sealed class SeaSkimDrawing : IDisposable
     private readonly PixelWorldCanvas water, spray;
 
     /// <summary>画法跟着本次实际浅水路线与固定纹理种子。</summary>
-    private readonly SeaSkimPath path;
+    private SeaSkimPath path;
     private readonly int seed;
     /// <summary>巨相沿水脊生长，巨相画层预留较长的水尾与高处水沫。</summary>
     private readonly SpellAppearance appearance;
@@ -54,12 +54,13 @@ internal sealed class SeaSkimDrawing : IDisposable
     /// <param name="contact">实际停止的三维位置。</param>
     /// <param name="away">水花从挡面退回水中的方向。</param>
     /// <param name="broke">是否在某处真正触身或遇挡。</param>
-    internal void Draw(float distance, float elapsed, float age, Vector3 contact, Vector2 away, bool broke)
+    internal void Draw(float distance, float elapsed, float age, Vector3 contact, Vector2 away, bool broke,
+        float lift = 0f)
     {
         Vector2 front = path.Front(distance);
         centre = new Vector2(Mathf.Round(front.x * Density), Mathf.Round(front.y * Density)) / Density;
-        water.Place(centre, false);
-        spray.Place(centre, false);
+        water.Place(centre + Vector2.up * lift, false);
+        spray.Place(centre + Vector2.up * lift, false);
         water.Clear();
         spray.Clear();
 
@@ -72,6 +73,8 @@ internal sealed class SeaSkimDrawing : IDisposable
         water.Publish();
         spray.Publish();
     }
+
+    internal void SetPath(SeaSkimPath next) => path = next;
 
     /// <summary>用正式结算确认的触点和干岸位置开启横向水花。</summary>
     /// <param name="start">实际伤处。</param>

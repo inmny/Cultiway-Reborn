@@ -149,6 +149,7 @@ internal class Manager
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatSurfaceStrikeSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatGroundPullSystem());
         ModClass.I.WorldSaves.WorldCleared += Combat.CombatGroundHazards.Clear;
+        ModClass.I.WorldSaves.WorldCleared += Combat.SkillV4.WetSurface.Clear;
         Combat.CombatScorches.Initialize();
         
         CultivateMethodTriggers.Init();

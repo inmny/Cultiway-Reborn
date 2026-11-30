@@ -41,10 +41,10 @@ internal sealed class FeatherBrakeCast : PixelWorldCast
     internal const float Cost = 4f, Range = 3.8f;
 
     /// <summary>起势、实羽收尽、空收和观察落地所用的世界秒数。</summary>
-    private const float GatherTime = .14f, FeatherTime = .26f, EmptyTime = .14f, LandingWatch = .65f;
+    internal const float GatherTime = .14f, FeatherTime = .26f, EmptyTime = .14f, LandingWatch = .65f;
 
     /// <summary>实羽巨相的回折时间，仍沿用原术的真实落地观察时限。</summary>
-    private const float GrandFeatherTime = .88f;
+    internal const float GrandFeatherTime = .88f;
 
     /// <summary>受理所需的最小下落速度，以及默认作用量下保留的下落比例。</summary>
     private const float MinFallSpeed = 2f, RetainedFall = .45f;
@@ -167,12 +167,7 @@ internal sealed class FeatherBrakeCast : PixelWorldCast
     /// <param name="before">目标当前的世界速度。</param>
     private void Brake(Vector3 before)
     {
-        float retained = Mathf.Pow(RetainedFall, order.RuntimeData.ResolveEffectScale());
-        float drift = holdDrift ? RetainedDrift : 1f;
-        Vector3 next = new(before.x * drift, before.y * drift, before.z * retained);
-        ConstructedActorImpulse.BeginDirected(recipient, next, 0f, ConstructedAbilityService.BodyTerrain);
-        ConstructedAbilityService.NotifyActorChanged(recipient);
-        Vector3 after = ConstructedActorImpulse.Velocity(recipient);
+        Vector3 after = Brake(recipient, before, order.RuntimeData.ResolveEffectScale(), holdDrift);
         braked = after.z < 0f && after.z > before.z;
         if (braked && holdDrift)
         {
@@ -180,6 +175,16 @@ internal sealed class FeatherBrakeCast : PixelWorldCast
             if (reduced > .05f) Note("缓羽止漂", EffectEventKind.Contact, reduced);
         }
         Resolve(braked ? "缓羽命中" : "缓羽受力未成空收", braked ? after.z - before.z : null);
+    }
+
+    internal static Vector3 Brake(Actor actor, Vector3 before, float strength, bool holdDrift = false)
+    {
+        float retained = Mathf.Pow(RetainedFall, strength);
+        float drift = holdDrift ? RetainedDrift : 1f;
+        Vector3 next = new(before.x * drift, before.y * drift, before.z * retained);
+        ConstructedActorImpulse.BeginDirected(actor, next, 0f, ConstructedAbilityService.BodyTerrain);
+        ConstructedAbilityService.NotifyActorChanged(actor);
+        return ConstructedActorImpulse.Velocity(actor);
     }
 
     /// <summary>从此只收势，命中事件记录实际减掉的下落速度。</summary>
@@ -229,13 +234,13 @@ internal sealed class FeatherBrakeCast : PixelWorldCast
 
     /// <summary>人物停在原版地面或已由共用运动确认承托时，视为落地。</summary>
     /// <param name="actor">实际受术者。</param>
-    private static bool OnGround(Actor actor) =>
+    internal static bool OnGround(Actor actor) =>
         actor.position_height <= 0f || ConstructedActorImpulse.TryGetSurface(actor, out _);
 
     /// <summary>取得真实下落速度。原版额外下落仅在共用受力尚未接管时计入。</summary>
     /// <param name="actor">实际受术者。</param>
     /// <param name="velocity">同一世界坐标下的横向和竖直速度。</param>
-    private static bool TryFallingVelocity(Actor actor, out Vector3 velocity)
+    internal static bool TryFallingVelocity(Actor actor, out Vector3 velocity)
     {
         velocity = default;
         if (World.world is not { } map || actor.asset is not { can_be_moved_by_powers: true } ||

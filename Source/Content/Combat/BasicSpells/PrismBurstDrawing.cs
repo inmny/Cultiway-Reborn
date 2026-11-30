@@ -18,7 +18,7 @@ internal sealed class PrismBurstDrawing : IDisposable
     /// <summary>与实地脚位共用的画层、固定中心、碎末种子和地图许可。</summary>
     private readonly PixelWorldCanvas ground;
     private readonly int size;
-    private readonly Vector2 centre;
+    private Vector2 centre;
     private readonly int seed;
     private readonly Func<Vector2, bool> isOpen;
     private readonly List<Vector2> glintPositions = new();
@@ -33,13 +33,18 @@ internal sealed class PrismBurstDrawing : IDisposable
     /// <param name="rayLength">本次最长光束需要的画布空间。</param>
     internal PrismBurstDrawing(Transform root, Vector2 centre, int seed, Func<Vector2, bool> isOpen, float rayLength)
     {
-        this.centre = centre;
         this.seed = seed;
         this.isOpen = isOpen;
         size = Max(DefaultSize, 2 * CeilToInt((rayLength + .1f) * Density));
         ground = new PixelWorldCanvas(root, "迸光 · 贴地", RenderSortingLayerNames.Objects_4, -102,
             size, size, Density);
-        ground.Place(centre, false);
+        Place(centre);
+    }
+
+    internal void Place(Vector2 position)
+    {
+        centre = position;
+        ground.Place(position, false);
     }
 
     /// <summary>四支光都画在实查长度和半宽内，最后用小实色亮结盖住它们在中央的交接。</summary>

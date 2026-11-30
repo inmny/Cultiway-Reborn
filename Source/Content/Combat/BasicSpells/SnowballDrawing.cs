@@ -48,6 +48,8 @@ internal sealed class SnowballDrawing : IDisposable
 
     /// <summary>每帧跟着实际球心或触点移动画布，先清除上一帧。</summary>
     /// <param name="anchor">雪球当前的世界锚点。</param>
+    internal void SetSize(Vector3 size) => air.SetWorldScale(size.x, size.y);
+
     internal void BeginFrame(Vector3 anchor)
     {
         screenOrigin = ScreenAt(anchor);

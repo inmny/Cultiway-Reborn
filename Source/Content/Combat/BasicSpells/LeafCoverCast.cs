@@ -106,7 +106,7 @@ internal sealed class LeafCoverCast(WorldTile site, ConstructionWorldScope scope
     /// <summary>只认普通裸低土，同时遵守原版地形保护和本次的改地许可。</summary>
     /// <param name="tile">点选格在这一拍的原版资料。</param>
     /// <param name="scope">本次施放的改地许可。</param>
-    private static bool CanCover(WorldTile tile, ConstructionWorldScope scope) =>
+    internal static bool CanCover(WorldTile tile, ConstructionWorldScope scope) =>
         tile != null && tile.main_type == TileLibrary.soil_low && tile.top_type == null &&
         tile.Type == TileLibrary.soil_low && !tile.isFrozen() && !tile.hasBuilding() &&
         tile.burned_stages == 0 && !tile.isOnFire() &&

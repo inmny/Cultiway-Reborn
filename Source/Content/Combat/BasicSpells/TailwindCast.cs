@@ -5,6 +5,7 @@ using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using Cultiway.Core.SkillLibV3.Effects;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
 using PixelFx;
 using strings;
 using UnityEngine;
@@ -15,7 +16,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="order">正式受理后的自身施放请求。</param>
 /// <param name="appearance">施放画面的大小与生长时长。</param>
 /// <param name="transferTo">由友军转施阵位选中的受术者。</param>
-internal sealed partial class TailwindCast(ActiveAbilityTarget order, SpellAppearance appearance = default,
+internal sealed class TailwindCast(ActiveAbilityTarget order, SpellAppearance appearance = default,
     Actor transferTo = null) : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
@@ -44,22 +45,22 @@ internal sealed partial class TailwindCast(ActiveAbilityTarget order, SpellAppea
     internal const string AbilityId = "basic.tailwind";
 
     /// <summary>本术转施友军的最大地块距离。</summary>
-    private const float TransferReach = 8f;
+    internal const float TransferReach = 8f;
 
     /// <summary>聚风、成功收势和空收的时长，单位为世界秒。</summary>
-    private const float GatherTime = .10f, ReleaseTime = .24f, EmptyTime = .09f;
+    internal const float GatherTime = .10f, ReleaseTime = .24f, EmptyTime = .09f;
 
     /// <summary>疾行的世界秒数及单项移动速度倍率加成。</summary>
-    private const float HasteTime = 2f, MoveBonus = .20f;
+    internal const float HasteTime = 2f, MoveBonus = .20f;
 
     /// <summary>停步后旧风尾最多留下的世界秒数。</summary>
-    private const float StepMemory = .12f;
+    internal const float StepMemory = .12f;
 
     /// <summary>疾行生效后实际走出这段距离，才允许从新的脚点接出下一招。</summary>
-    private const float FollowupStep = .25f;
+    internal const float FollowupStep = .25f;
 
     /// <summary>接续在脚风收完后仍可等一小段时间，让实际步伐赶上。</summary>
-    private const float FollowupWindow = .85f;
+    internal const float FollowupWindow = .85f;
 
     /// <summary>最近一次实际脚点、步向和已走的距离，供起落的风痕使用。</summary>
     private Vector2 previousFoot, stepDirection;
@@ -75,6 +76,8 @@ internal sealed partial class TailwindCast(ActiveAbilityTarget order, SpellAppea
 
     /// <summary>顺风真正作用的人物。基础施放仍以施术者自己为目标。</summary>
     private Actor recipient;
+    private TailwindDrawing drawing;
+    private Vector2 grandOrigin, grandForward;
 
     /// <summary>只能递给射程内、仍未获得疾行的友军。</summary>
     /// <param name="caster">施术者。</param>
@@ -93,8 +96,7 @@ internal sealed partial class TailwindCast(ActiveAbilityTarget order, SpellAppea
     {
         recipient = transferTo ?? Source;
         previousFoot = recipient.current_position;
-        CreateDrawing();
-        if (appearance.Target > 1f) CreateGrandWake();
+        drawing = Own(new TailwindDrawing(Root, appearance, SpatialActorPose.Height(recipient), recipient.flip));
         Note("顺风起势", EffectEventKind.Preparing);
         DrawWind(0f);
     }
@@ -133,7 +135,7 @@ internal sealed partial class TailwindCast(ActiveAbilityTarget order, SpellAppea
             }
         }
 
-        float showTime = grandWake == null ? ReleaseTime : GrandWakeTime;
+        float showTime = drawing.HasGrandWake ? TailwindDrawing.GrandWakeTime : ReleaseTime;
         bool awaitingStep = applied && ObservesResults && !reportedStep && after < FollowupWindow;
         if (resolvedAt >= 0f && after >= (applied ? showTime : EmptyTime) && !awaitingStep)
         {
@@ -143,16 +145,20 @@ internal sealed partial class TailwindCast(ActiveAbilityTarget order, SpellAppea
         }
 
         DrawWind(resolvedAt < 0f ? 0f : after);
-        if (applied && grandWake != null) DrawGrandWake(after);
+        if (applied && drawing.HasGrandWake) DrawGrandWake(after);
     }
 
     /// <summary>记录实际行进的方向；停步和急转后让旧风尾缩短。</summary>
-    private void ReadStep()
+    private void ReadStep() =>
+        ReadStep(recipient, time, ref previousFoot, ref stepDirection, ref stepAt, ref stepDistance);
+
+    internal static void ReadStep(Actor actor, float time, ref Vector2 previousFoot, ref Vector2 stepDirection,
+        ref float stepAt, ref float stepDistance)
     {
-        Vector2 foot = recipient.current_position;
+        Vector2 foot = actor.current_position;
         Vector2 step = foot - previousFoot;
         previousFoot = foot;
-        if (step.sqrMagnitude < .000001f || recipient.under_forces) return;
+        if (step.sqrMagnitude < .000001f || actor.under_forces) return;
 
         Vector2 direction = step.normalized;
         if (time - stepAt >= StepMemory || Vector2.Dot(stepDirection, direction) < .5f)
@@ -174,20 +180,42 @@ internal sealed partial class TailwindCast(ActiveAbilityTarget order, SpellAppea
         }
 
         float bonus = MoveBonus * order.RuntimeData.ResolveEffectScale();
-        var status = CombatStatusEffects.ApplyContactStatus(recipient, blessing, HasteTime, Source,
-            Source.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
-            new BaseStats { [S.multiplier_speed] = bonus });
+        Entity status = GiveHaste(Source, recipient, bonus);
         if (status.IsNull)
         {
             Note("顺风未生效", EffectEventKind.WorldResult);
             return;
         }
 
-        status.GetComponent<StatusPotency>().Value = bonus;
         applied = true;
         hasteFoot = recipient.current_position;
         Note("顺风疾行", EffectEventKind.WorldResult, status.GetComponent<AliveTimeLimit>().value);
         Note("顺风移速加成", EffectEventKind.WorldResult, status.GetComponent<StatusPotency>().Value);
+    }
+
+    internal static Entity GiveHaste(Actor caster, Actor recipient, float bonus)
+    {
+        Entity status = CombatStatusEffects.ApplyContactStatus(recipient, StatusEffects.HasteBlessing, HasteTime,
+            caster, caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
+            new BaseStats { [S.multiplier_speed] = bonus });
+        if (!status.IsNull) status.GetComponent<StatusPotency>().Value = bonus;
+        return status;
+    }
+
+    private void DrawWind(float after) => drawing.DrawWind(SpatialActorPose.Foot(recipient), time, after, applied,
+        stepDirection, time - stepAt, stepDistance);
+
+    private void DrawGrandWake(float after)
+    {
+        if (grandForward == Vector2.zero)
+        {
+            grandOrigin = recipient.current_position;
+            grandForward = recipient == Source ? Vector2.zero : (grandOrigin - (Vector2)Source.current_position).normalized;
+            if (grandForward == Vector2.zero)
+                grandForward = time - stepAt < StepMemory ? stepDirection : Vector2.right * (recipient.flip ? 1f : -1f);
+            Report("顺风风脊翻开", grandOrigin, time, grandForward, recipient.id, kind: EffectEventKind.Active);
+        }
+        drawing.DrawGrandWake(grandOrigin, grandForward, after);
     }
 
     /// <summary>只从仍在疾行且由自己走到的真实脚点接续，停步和受外力时不发后招。</summary>

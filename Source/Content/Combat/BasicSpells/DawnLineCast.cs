@@ -38,13 +38,13 @@ internal sealed partial class DawnLineCast(ActiveAbilityTarget order, SpellAppea
     internal const float Cost = 4f, Range = 4.8f, BaseHeal = 8f;
 
     /// <summary>光沿离脚点的起步距离、横轴半长、圆角和前进速度。</summary>
-    private const float StartReach = .27f, HalfSpan = .23f, Rim = .12f, Speed = 17f;
+    internal const float StartReach = .27f, HalfSpan = .23f, Rim = .12f, Speed = 17f;
 
     /// <summary>生发前的收身、人物回正、双片展开和空收的世界秒数。</summary>
-    private const float Windup = .12f, Recovery = .16f, HealFade = .32f, EmptyFade = .18f;
+    internal const float Windup = .12f, Recovery = .16f, HealFade = .32f, EmptyFade = .18f;
 
     /// <summary>巨相实收后的金片有更长的翻折和消散时间。</summary>
-    private const float CrownFade = .96f;
+    internal const float CrownFade = .96f;
 
     /// <summary>选人配方认准原人物；普通点选沿线寻找首名伤员。</summary>
     private readonly Actor receiver = assignedReceiver;
@@ -62,6 +62,9 @@ internal sealed partial class DawnLineCast(ActiveAbilityTarget order, SpellAppea
     private float reach, time, releasedAt = -1f, stoppedAt = -1f, restored;
     private bool blocked;
 
+    /// <summary>本次施放的原像素画法。</summary>
+    private DawnLineDrawing drawing;
+
     /// <summary>结算后的余光可自行在原触点消退。</summary>
     protected override bool SurvivesSource => stoppedAt >= 0f;
 
@@ -77,7 +80,7 @@ internal sealed partial class DawnLineCast(ActiveAbilityTarget order, SpellAppea
         forward = Source.flip ? Vector2.right : Vector2.left;
         kingdom = input.Opponents ?? order.AttackKingdom ?? Source.kingdom;
         ReadStance();
-        CreateDrawing();
+        drawing = Own(new DawnLineDrawing(Root, IsGrand));
         Note("曙线蓄光", EffectEventKind.Preparing, Along(StartReach), 0f);
         Draw();
     }
@@ -137,8 +140,13 @@ internal sealed partial class DawnLineCast(ActiveAbilityTarget order, SpellAppea
             aim = receiver.current_position;
         Vector2 offset = aim - (Vector2)foot;
         if (offset.sqrMagnitude > .0001f) forward = offset.normalized;
-        origin = foot + Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(Source) * .32f, .23f, .45f);
+        origin = LightOrigin(Source);
     }
+
+    /// <summary>取真实脚点上方的低位出光位置。</summary>
+    /// <param name="actor">施术者。</param>
+    internal static Vector3 LightOrigin(Actor actor) =>
+        SpatialActorPose.Foot(actor) + Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(actor) * .32f, .23f, .45f);
 
     /// <summary>沿出光方向从原脚位量取光沿坐标。</summary>
     /// <param name="distance">脚位到光沿中心的距离。</param>
@@ -149,16 +157,43 @@ internal sealed partial class DawnLineCast(ActiveAbilityTarget order, SpellAppea
     /// <param name="renderer">人物的整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || !SourceAlive || renderer.sprite == null ||
-            releasedAt >= 0f && time - releasedAt >= Recovery) return false;
-        float lean = releasedAt < 0f ? -.10f * Mathf.SmoothStep(0f, 1f, time / Windup)
-            : .21f * (1f - PixelMotion.EaseOut((time - releasedAt) / Recovery));
+        return actor == Source && SourceAlive &&
+            PaintBody(actor, renderer, forward, time / Windup, releasedAt < 0f ? -1f : time - releasedAt);
+    }
+
+    /// <summary>按真实朝向给整身贴图画收身、送光和回正。</summary>
+    /// <param name="actor">显示的人物。</param>
+    /// <param name="renderer">整身贴图。</param>
+    /// <param name="direction">本束光的出手方向。</param>
+    /// <param name="gather">蓄光的完成比例。</param>
+    /// <param name="flight">生发后经过的世界秒数，蓄光时为负。</param>
+    internal static bool PaintBody(Actor actor, SpriteRenderer renderer, Vector2 direction, float gather, float flight)
+    {
+        if (renderer.sprite == null || flight >= Recovery) return false;
+        float lean = flight < 0f ? -.10f * Mathf.SmoothStep(0f, 1f, gather)
+            : .21f * (1f - PixelMotion.EaseOut(flight / Recovery));
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * lean,
+        bool right = Mathf.Abs(direction.x) > .01f ? direction.x > 0f : actor.flip;
+        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)direction * lean,
             shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
         return true;
+    }
+
+    /// <summary>将旧入口的实际光沿和收势结果交给共用画法。</summary>
+    private void Draw()
+    {
+        if (releasedAt < 0f)
+        {
+            drawing.Prepare(Along(StartReach), forward, time / Windup, Vector3.one);
+            return;
+        }
+
+        float flight = time - releasedAt;
+        float extent = IsGrand ? appearance.At(flight, appearance.Seconds) : 0f;
+        drawing.Flight(Along(reach), forward, reach, flight, Vector3.one, extent,
+            impact: stoppedAt >= 0f ? stop : null, age: stoppedAt >= 0f ? time - stoppedAt : 0f,
+            healed: restored > 0f, blocked: blocked);
     }
 
     /// <summary>冻结最后位置和作用时点，后续只推进余光。</summary>

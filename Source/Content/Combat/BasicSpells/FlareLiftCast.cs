@@ -43,7 +43,7 @@ internal sealed partial class FlareLiftCast(ActiveAbilityTarget order, float sha
     internal const float Cost = 5f, Range = 4f;
 
     /// <summary>脚高门槛、基础火伤、起势、上挑和收势的世界秒数。</summary>
-    private const float MinimumAir = .65f, BaseDamage = 14f, Windup = .17f, Rise = .24f, Fade = .31f;
+    internal const float MinimumAir = .65f, BaseDamage = 14f, Windup = .17f, Rise = .24f, Fade = .31f;
 
     /// <summary>已锁定的火根、朝向和面宽方向。</summary>
     private Vector2 root, facing, side;
@@ -82,13 +82,16 @@ internal sealed partial class FlareLiftCast(ActiveAbilityTarget order, float sha
     /// <summary>核对来源、地面位置与实际距离。</summary>
     /// <param name="source">施术者。</param><param name="point">实际点选。</param><param name="target">点选许可。</param>
     private static bool CanPlaceAt(Actor source, Vector2 point, in ActiveAbilityTarget target) =>
-        source?.data != null && source.isAlive() && target.Object == null &&
+        target.Object == null && CanRaiseAt(source, point, target);
+
+    internal static bool CanRaiseAt(Actor source, Vector2 point, in ActiveAbilityTarget target) =>
+        source?.data != null && source.isAlive() &&
         (point - source.current_position).sqrMagnitude <= Range * Range &&
         target.WorldScope?.IsValid() != false && DryGround(World.world, point, target);
 
     /// <summary>在原版地图上核对火根所在的自然干地。</summary>
     /// <param name="map">本次世界。</param><param name="point">真实火根。</param><param name="target">本次地块许可。</param>
-    private static bool DryGround(MapBox map, Vector2 point, in ActiveAbilityTarget target)
+    internal static bool DryGround(MapBox map, Vector2 point, in ActiveAbilityTarget target)
     {
         WorldTile tile = map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
         return tile?.Type is { ground: true, block: false, liquid: false, lava: false } &&
@@ -184,7 +187,9 @@ internal sealed partial class FlareLiftCast(ActiveAbilityTarget order, float sha
 
     /// <summary>为碰撞把相对脚高换成共同世界高度。</summary>
     /// <param name="point">实际地图位置。</param>
-    private float Floor(Vector2 point) => terrain?.Sample(point.x, point.y) ?? 0f;
+    private float Floor(Vector2 point) => Floor(terrain, point);
+
+    internal static float Floor(AbilityHeightField terrain, Vector2 point) => terrain?.Sample(point.x, point.y) ?? 0f;
 
     /// <summary>正式事件记录相对于实际地表的高度。</summary>
     /// <param name="phase">实际发生的阶段。</param><param name="point">含世界高度的触点。</param>

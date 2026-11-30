@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -40,33 +41,30 @@ internal sealed partial class SweepRayCast(ActiveAbilityTarget order, float spre
     internal const float Cost = 6f, Range = 4.6f;
 
     /// <summary>转角、光刃根部距离、刃缘半宽与基础阳伤。</summary>
-    private const float HalfAngle = 17.5f, StartAt = .68f, EdgeRadius = .115f, BaseDamage = 20f;
+    internal const float HalfAngle = 17.5f, StartAt = .68f, EdgeRadius = .115f, BaseDamage = 20f;
 
     /// <summary>横展的光刃扫得更开更短，收束时则更窄；两者都遵守原术最远触点。</summary>
     private readonly float sweepHalfAngle = HalfAngle * spread * spread;
     private readonly float sweepReach = Range / Mathf.Sqrt(Mathf.Max(1f, spread));
 
     /// <summary>出刃、扫完及收光结束的世界秒数。</summary>
-    private const float ReleaseAt = .18f, RecoverAt = .35f, FinishAt = .54f;
+    internal const float ReleaseAt = .18f, RecoverAt = .35f, FinishAt = .54f;
+    internal const float GrandRecover = .64f, GrandFinish = .94f;
 
     /// <summary>巨相用较长的转刃和回身拍子，让远景看清每次扫动的来向。</summary>
     private bool Grand => appearance.Target > 1f;
-    private float recovery => Grand ? .64f : RecoverAt;
-    private float finish => Grand ? .94f : FinishAt;
-
-    /// <summary>巨相从出刃时开始，沿配方的时间逐层抬高。</summary>
-    /// <param name="age">本阵位起手后经过的世界秒数。</param>
-    private float GrandGrowth(float age) => appearance.At(age - ReleaseAt, appearance.Seconds);
+    private float recovery => Grand ? GrandRecover : RecoverAt;
+    private float finish => Grand ? GrandFinish : FinishAt;
 
     /// <summary>一帧跨过较长的弧时，按这段时长重取沿刃遮挡；段内连续计算接触。</summary>
-    private const float OcclusionStep = .012f;
+    internal const float OcclusionStep = .012f;
 
     /// <summary>接触的真实人物、位置、刃向和时点。</summary>
     /// <param name="target">被扫到的人物编号，墙或屏障为零。</param>
     /// <param name="point">实际接触点。</param>
     /// <param name="direction">接触时的刃向。</param>
     /// <param name="time">实际触及的时点。</param>
-    private readonly struct Contact(long target, Vector3 point, Vector2 direction, float time)
+    internal readonly struct Contact(long target, Vector3 point, Vector2 direction, float time)
     {
         /// <summary>接触者编号、实际位置、刃向和时点。</summary>
         internal readonly long Target = target;
@@ -78,7 +76,7 @@ internal sealed partial class SweepRayCast(ActiveAbilityTarget order, float spre
     /// <summary>某一时刻的光刃方向和裁短后的终点距离。</summary>
     /// <param name="direction">这一拍的刃向。</param>
     /// <param name="reach">脚下到刃尖的距离。</param>
-    private readonly struct Edge(Vector2 direction, float reach)
+    internal readonly struct Edge(Vector2 direction, float reach)
     {
         /// <summary>刃向及从脚下算起的实际长度。</summary>
         internal readonly Vector2 Direction = direction;
@@ -102,6 +100,7 @@ internal sealed partial class SweepRayCast(ActiveAbilityTarget order, float spre
 
     /// <summary>这帧扫完后留下的实际刃向和裁短范围。</summary>
     private Edge finalEdge;
+    private SweepRayDrawing drawing;
 
     /// <summary>使用正式的敌我关系和标准伤害入口。</summary>
     private CombatTargeting.CastEnemies enemies;
@@ -133,12 +132,14 @@ internal sealed partial class SweepRayCast(ActiveAbilityTarget order, float spre
         enemies = new CombatTargeting.CastEnemies(Source.id, attackKingdom, order.Object?.getID() ?? 0L);
         damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
             new ElementComposition(pos: 1f), damageOrigin: order.RuntimeData.DamageOrigin);
-        CreateDrawing();
+        drawing = Own(new SweepRayDrawing(Root, foot, pivot, forward, sweepSide, sweepHalfAngle, recovery,
+            appearance, Map, TileAllows, (anchor, axis, reach) =>
+                ObstructedReach(anchor, axis, reach, Map, TileAllows, attackKingdom, Source.id), sweepReach));
         CaptureBodies();
         RememberBodies();
-        Draw(0f);
-        Report("转辉蓄光", ChargePoint(0f), 0f, Axis(-sweepHalfAngle), kind: EffectEventKind.Preparing,
-            height: ChargeHeight(0f));
+        drawing.Draw(foot, pivot, 0f, finalEdge, flashes);
+        Report("转辉蓄光", drawing.ChargePoint(0f), 0f, Axis(-sweepHalfAngle), kind: EffectEventKind.Preparing,
+            height: drawing.ChargeHeight(0f));
     }
 
     /// <summary>蓄光期间记录身体前态，出刃期间连续判定，扫完后只让已经发生的画面和结果收尾。</summary>
@@ -176,7 +177,7 @@ internal sealed partial class SweepRayCast(ActiveAbilityTarget order, float spre
             Complete();
             return;
         }
-        Draw(elapsed);
+        drawing.Draw(foot, pivot, elapsed, finalEdge, flashes);
     }
 
     /// <summary>取用和其他专属招式一致的敌对人物身体。</summary>
@@ -205,12 +206,12 @@ internal sealed partial class SweepRayCast(ActiveAbilityTarget order, float spre
         do
         {
             float next = Mathf.Min(end, start + OcclusionStep);
-            float stampAt = NextWakeTime;
+            float stampAt = drawing.NextWakeTime;
             if (stampAt <= next) next = stampAt;
             Edge after = EdgeAt(next);
             Sweep(start, next, elapsed, before, after);
             ReportBlock(after, next);
-            if (next == stampAt) RememberWake(after, next);
+            if (next == stampAt) drawing.RememberWake(pivot, after, next);
             start = next;
             before = after;
         } while (start < end);
@@ -257,17 +258,26 @@ internal sealed partial class SweepRayCast(ActiveAbilityTarget order, float spre
     /// <param name="contact">复核后的触点。</param>
     private bool TryContact(long id, float at, in AbilityCapsule body, out Contact contact)
     {
-        contact = default;
         Edge edge = EdgeAt(at);
+        return TryContact(id, body, at, pivot, edge, sweepReach, Map, TileAllows,
+            (anchor, axis, reach) => ObstructedReach(anchor, axis, reach, Map, TileAllows, attackKingdom, Source.id),
+            out contact);
+    }
+
+    internal static bool TryContact(long id, in AbilityCapsule body, float at, Vector3 pivot, Edge edge,
+        float sweepReach, MapBox map, Func<WorldTile, bool> allowed, Func<Vector3, Vector2, float, float> clip,
+        out Contact contact)
+    {
+        contact = default;
         if (edge.Reach <= StartAt) return false;
-        AbilityCapsule blade = Boundary(edge);
+        AbilityCapsule blade = Boundary(pivot, edge);
         if (!AbilityPairSweep.Find(blade, blade, body, body, out _, out Vector3 point, out _)) return false;
-        if (((Vector2)(point - pivot)).sqrMagnitude > sweepReach * sweepReach || !TileAllows(TileAt(point)) ||
-            !TileAllows(TileAt(body.A))) return false;
+        if (((Vector2)(point - pivot)).sqrMagnitude > sweepReach * sweepReach || !allowed(TileAt(map, point)) ||
+            !allowed(TileAt(map, body.A))) return false;
 
         Vector2 toward = (Vector2)(body.A - pivot);
         float distance = toward.magnitude;
-        if (distance > 0f && ObstructedReach(toward / distance, distance) < distance) return false;
+        if (distance > 0f && clip(pivot, toward / distance, distance) < distance) return false;
         contact = new Contact(id, point, edge.Direction, at);
         return true;
     }
@@ -321,4 +331,8 @@ internal sealed partial class SweepRayCast(ActiveAbilityTarget order, float spre
         if (!Finished && stance != null && Map == World.world)
             Report("转辉中断", foot, (float)(Map.getCurWorldTime() - started), forward, kind: EffectEventKind.Interrupted);
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && stance?.IsHeld == true &&
+        SweepRayDrawing.PaintPose(renderer, forward, sweepSide, time, recovery, finish, Grand);
 }

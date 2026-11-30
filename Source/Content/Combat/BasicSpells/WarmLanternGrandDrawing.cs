@@ -2,6 +2,7 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.WarmLanternDrawing;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
@@ -76,7 +77,7 @@ internal sealed partial class WarmLanternCast
             grandGround.Box(outer.x, outer.y, 4f, 3f, Amber, alpha);
             if (open > 0f)
                 grandGround.Bar(Foot(index, 1.03f + open * .26f), Foot(index + 1, 1.03f + open * .26f),
-                    1.5f, Core, open * alpha);
+                    1.5f, WarmLanternDrawing.Core, open * alpha);
         }
 
         // 细铜链把空中的灯盏接回地脚，翻芯时依次折回。
@@ -122,12 +123,13 @@ internal sealed partial class WarmLanternCast
 
         grandBody.Poly(restored > 0f ? Gold : Amber, alpha, At(-.26f, -.10f), At(-.18f, -.49f - open * .60f),
             At(.12f, -.39f - open * .95f), At(.32f, -.33f), At(.17f, -.04f));
-        grandBody.Poly(Core, alpha, At(-.10f, -.10f), At(.04f, -.35f - open * .82f), At(.16f, -.16f), At(.12f, -.05f));
+        grandBody.Poly(WarmLanternDrawing.Core, alpha, At(-.10f, -.10f), At(.04f, -.35f - open * .82f),
+            At(.16f, -.16f), At(.12f, -.05f));
         for (int index = 0; index < ribs; index++)
         {
             float along = Lerp(-.58f, .61f, index / (ribs - 1f));
             Vector2 fleck = At(along * open, -.22f - open * (.42f + .18f * (index % 3)));
-            grandBody.Box(fleck.x, fleck.y, 3f, 5f, index % 3 == 0 ? Core : Gold, open * alpha);
+            grandBody.Box(fleck.x, fleck.y, 3f, 5f, index % 3 == 0 ? WarmLanternDrawing.Core : Gold, open * alpha);
         }
     }
 }

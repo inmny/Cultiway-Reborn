@@ -2,11 +2,12 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.StoneHopCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>以实际起脚和落脚为两端，画出背压的页岩扇和逐层伏回地面的落岩。</summary>
-internal sealed partial class StoneHopCast
+internal sealed partial class StoneHopDrawing
 {
     /// <summary>像素密度和画布尺寸，为岩页的横展和空中轮廓留出边缘。</summary>
     private const int GrandDensity = 10, GrandSize = 640;
@@ -21,15 +22,16 @@ internal sealed partial class StoneHopCast
     private PixelWorldCanvas grandCanvas;
 
     /// <summary>建立在原版人物背后的岩形画布。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        grandCanvas = Own(new PixelWorldCanvas(Root, "跃岩 · 页岩扇", RenderSortingLayerNames.Objects_4,
-            -109, GrandSize, GrandSize, GrandDensity));
+        grandCanvas = new PixelWorldCanvas(root, "跃岩 · 页岩扇", RenderSortingLayerNames.Objects_4,
+            -109, GrandSize, GrandSize, GrandDensity);
         grandCanvas.Place(drawingCenter, false);
     }
 
     /// <summary>压身时先露出层理，蹬起后旧岩扇收拢，实际落点再显出新的岩扇。</summary>
-    private void DrawGrand()
+    private void DrawGrand(Vector2 position, float time, float launchedAt, float landedAt, bool blocked, float height,
+        float peak)
     {
         grandCanvas.Clear();
         float scale = Mathf.Min(GrandScaleLimit, appearance.At(time, appearance.Seconds));
@@ -53,7 +55,7 @@ internal sealed partial class StoneHopCast
             float sink = Mathf.Clamp01((age - .13f) / (Recovery - .13f));
             DrawRockFan(position, forward, scale, spread, 1f, sink);
         }
-        else if (launchedAt >= 0f && blockedAt < 0f)
+        else if (launchedAt >= 0f && !blocked)
         {
             float lift = Mathf.Clamp01(height / peak);
             Vector2 foot = GrandPixel(position);
@@ -73,7 +75,6 @@ internal sealed partial class StoneHopCast
     {
         Vector2 transverse = new(-heading.y, heading.x);
         int count = Mathf.Clamp(Mathf.CeilToInt(scale), 3, 6);
-        int seed = unchecked((int)Id);
         DrawRockFootprint(foot, heading, transverse, scale, spread, sink);
         for (int row = count - 1; row >= 0; row--)
         {

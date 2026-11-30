@@ -33,10 +33,10 @@ internal sealed class CopperRivetCast : PixelWorldCast
     internal const float Cost = 4f, Range = 5f;
 
     /// <summary>原版格的满耐久，以及一锤最多补回的耐久。</summary>
-    private const int FullHealth = 10, MaxRepair = 3;
+    internal const int FullHealth = 10, MaxRepair = 3;
 
     /// <summary>聚成铆钉、飞行、散屑和空收各自经过的世界秒数。</summary>
-    private const float GatherTime = .14f, FlightTime = .30f, SettleTime = .34f, EmptyTime = .15f;
+    internal const float GatherTime = .14f, FlightTime = .30f, SettleTime = .34f, EmptyTime = .15f;
 
     /// <summary>原格对象、编号、底材和点选位置。原版同坐标换材时会沿用格子对象。</summary>
     private readonly WorldTile original;
@@ -93,6 +93,11 @@ internal sealed class CopperRivetCast : PixelWorldCast
     /// <param name="target">实际点选的地图位置。</param>
     internal static bool CanTarget(Actor source, in ActiveAbilityTarget target) => TargetTile(source, target) != null;
 
+    internal static bool CanPickWall(Actor source, in ActiveAbilityTarget target) =>
+        source?.data != null && source.isAlive() && target.Object == null &&
+        IsIronWall(World.world?.GetTile(Mathf.FloorToInt(target.Position.x), Mathf.FloorToInt(target.Position.y)),
+            target.WorldScope) && ((Vector2)target.Position - source.current_position).sqrMagnitude <= Range * Range;
+
     /// <summary>从正式施放入口锁定同一格。</summary>
     /// <param name="input">施放来源。</param>
     /// <param name="target">实际点选的地图位置。</param>
@@ -128,9 +133,12 @@ internal sealed class CopperRivetCast : PixelWorldCast
     /// <param name="point">原点选位置。</param>
     /// <param name="scope">本次行动的世界许可。</param>
     private static bool CanRepair(Actor source, WorldTile tile, Vector2 point, ConstructionWorldScope scope) =>
-        tile is { health: >= 0 and < FullHealth } && ReferenceEquals(tile.top_type, TopTileLibrary.wall_iron) &&
+        tile is { health: >= 0 and < FullHealth } && IsIronWall(tile, scope) &&
+        (point - source.current_position).sqrMagnitude <= Range * Range;
+
+    private static bool IsIronWall(WorldTile tile, ConstructionWorldScope scope) =>
+        tile != null && ReferenceEquals(tile.top_type, TopTileLibrary.wall_iron) &&
         ReferenceEquals(tile.Type, TopTileLibrary.wall_iron) &&
-        (point - source.current_position).sqrMagnitude <= Range * Range &&
         (scope == null || scope.IsValid() && scope.Allows(AbilityId, tile));
 
     /// <summary>按来向选原版墙格靠近人物的一边，把钉尖落在边缘内侧。</summary>
@@ -138,17 +146,25 @@ internal sealed class CopperRivetCast : PixelWorldCast
     protected override void Begin(PixelWorldCastInput input)
     {
         Vector2 center = (Vector2)original.pos + Vector2.one * .5f;
-        Vector2 approach = Source.current_position - center;
-        if (approach == Vector2.zero) approach = input.Right ? Vector2.left : Vector2.right;
-        outward = Mathf.Abs(approach.x) >= Mathf.Abs(approach.y)
-            ? new Vector2(Mathf.Sign(approach.x), 0f) : new Vector2(0f, Mathf.Sign(approach.y));
-        Vector2 tangent = new(-outward.y, outward.x);
-        Vector2 face = center + outward * .32f + tangent * Mathf.Clamp(Vector2.Dot(aim - center, tangent), -.22f, .22f);
-        contact = new Vector3(face.x, face.y, 0f);
-        direction = -approach.normalized;
+        var face = Face(center, aim, Source.current_position, input.Right ? Vector2.right : Vector2.left);
+        contact = face.Point;
+        direction = face.Direction;
+        outward = face.Outward;
         drawing = Own(new CopperRivetDrawing(Root, unchecked((int)Id), grand, drawsYoke));
         AimHand();
         Note("补铆聚钉", tip, 0f, EffectEventKind.Preparing);
+    }
+
+    internal static (Vector2 Point, Vector2 Outward, Vector2 Direction) Face(Vector2 centre, Vector2 aim,
+        Vector2 source, Vector2 forward)
+    {
+        Vector2 approach = source - centre;
+        if (approach == Vector2.zero) approach = -forward;
+        Vector2 outward = Mathf.Abs(approach.x) >= Mathf.Abs(approach.y)
+            ? new Vector2(Mathf.Sign(approach.x), 0f) : new Vector2(0f, Mathf.Sign(approach.y));
+        Vector2 tangent = new(-outward.y, outward.x);
+        Vector2 face = centre + outward * .32f + tangent * Mathf.Clamp(Vector2.Dot(aim - centre, tangent), -.22f, .22f);
+        return (face, outward, -approach.normalized);
     }
 
     /// <summary>聚钉后沿固定行程送出。每帧读回原格，命中只写入一次耐久，再画实际结果。</summary>

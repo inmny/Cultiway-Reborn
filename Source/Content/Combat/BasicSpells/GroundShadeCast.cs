@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -43,7 +44,7 @@ internal sealed class GroundShadeCast(ActiveAbilityTarget order, float widthScal
     internal const float Cost = 5f, Range = 4.35f;
 
     /// <summary>前缘碰撞半径与两侧轴段的半长。普通总宽 .88 格，各分支最高都是 .32 格。</summary>
-    private const float EdgeRadius = .16f, EdgeSpan = .28f;
+    internal const float EdgeRadius = .16f, EdgeSpan = .28f;
 
     /// <summary>横展只拉长两侧轴段，保持原有前缘厚度和贴地高度。</summary>
     private readonly float edgeSpan = EdgeSpan + (EdgeSpan + EdgeRadius) * (widthScale - 1f);
@@ -52,11 +53,12 @@ internal sealed class GroundShadeCast(ActiveAbilityTarget order, float widthScal
     internal const float ReleaseAt = .08f;
 
     /// <summary>滑行速度、成形时点与前缘行程终点。</summary>
-    private const float Speed = 15f, FullAt = ReleaseAt + .64f / Speed,
+    internal const float Speed = 15f;
+    private const float FullAt = ReleaseAt + .64f / Speed,
         ReachAt = ReleaseAt + (Range - EdgeRadius) / Speed;
 
     /// <summary>进入普通减伤及护盾结算的单次基础阴伤。</summary>
-    private const float BaseDamage = 18f;
+    internal const float BaseDamage = 18f;
 
     /// <summary>同一批敌人的现态和上一帧边界，用于同时扫过移动的人物。</summary>
     private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -185,7 +187,9 @@ internal sealed class GroundShadeCast(ActiveAbilityTarget order, float widthScal
 
     /// <summary>前缘只在出手后的短段内从零长到全宽。</summary>
     /// <param name="at">本次施放内的时点。</param>
-    private static float FormAt(float at) => Mathf.InverseLerp(ReleaseAt, FullAt, at);
+    private static float FormAt(float at) => ReleaseForm(at - ReleaseAt);
+
+    internal static float ReleaseForm(float age) => Mathf.InverseLerp(0f, FullAt - ReleaseAt, age);
 
     /// <summary>向两侧延展接触边，同时把实际高度限制在脚边。</summary>
     /// <param name="at">本次施放内的时点。</param>
@@ -246,6 +250,10 @@ internal sealed class GroundShadeCast(ActiveAbilityTarget order, float widthScal
     /// <param name="point">实际挡格上的触点。</param>
     /// <param name="blockedTile">阻挡类型所属地块，地图外为空。</param>
     private float FirstBlock(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point, out WorldTile blockedTile)
+        => FirstBlock(Map, OpenTile, first, last, out point, out blockedTile);
+
+    internal static float FirstBlock(MapBox map, Func<WorldTile, bool> open, in AbilityCapsule first,
+        in AbilityCapsule last, out Vector3 point, out WorldTile blockedTile)
     {
         Bounds swept = AbilityContactIndex.Swept(first, last);
         Vector3 min = swept.min, max = swept.max;
@@ -257,8 +265,8 @@ internal sealed class GroundShadeCast(ActiveAbilityTarget order, float widthScal
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (OpenTile(tile)) continue;
+            WorldTile tile = map.GetTile(column, row);
+            if (open(tile)) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, 0f);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, 1f));
@@ -298,7 +306,7 @@ internal sealed class GroundShadeCast(ActiveAbilityTarget order, float widthScal
 
     /// <summary>液体、空地与实心地块都不能承载伏影。</summary>
     /// <param name="tile">当前地块。</param>
-    private static bool HasGround(WorldTile tile) =>
+    internal static bool HasGround(WorldTile tile) =>
         tile?.Type is { ground: true, liquid: false, lava: false } && !IsWall(tile);
 
     /// <summary>碰撞与画面使用相同的实际可通过地面。</summary>

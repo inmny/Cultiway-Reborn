@@ -1,10 +1,11 @@
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.IceMalletCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>让厚冰在远景中长出有侧面、顶面和裂棱的外壳。</summary>
-internal sealed partial class IceMalletCast
+internal sealed partial class IceMalletDrawing
 {
     /// <summary>沿真实路线建立巨槌外壳，接触后从真实触点裂散，落空时整体收低。</summary>
     /// <param name="age">从凝冰开始的世界秒数。</param>
@@ -12,11 +13,11 @@ internal sealed partial class IceMalletCast
     private void DrawGrand(float age, float after)
     {
         float at = after < 0f ? age : stopAt;
-        float growthTime = Min(ReleaseAt + FlightTime, malletAppearance.Seconds);
+        float growthTime = Min(ReleaseAt + flightTime, malletAppearance.Seconds);
         float growth = SmoothStep(0f, 1f, InverseLerp(0f, ReleaseAt, at));
         float scale = Min(10f, malletAppearance.At(at, growthTime));
-        Vector3 centre = after < 0f ? ShapeAt(age).A : stoppedShape.A;
-        float fade = after < 0f ? 1f : 1f - SmoothStep(0f, 1f, after / DebrisTime);
+        Vector3 centre = stoppedShape.A;
+        float fade = after < 0f ? 1f : 1f - SmoothStep(0f, 1f, after / debrisTime);
         DrawGrandRunner(centre, growth, fade);
         if (broken)
             DrawGrandCollapse(scale, after);
@@ -79,7 +80,7 @@ internal sealed partial class IceMalletCast
     private void DrawGrandCollapse(float scale, float after)
     {
         float wave = SmoothStep(0f, 1f, after / .22f);
-        float fade = 1f - SmoothStep(0f, 1f, InverseLerp(.27f, DebrisTime, after));
+        float fade = 1f - SmoothStep(0f, 1f, InverseLerp(.27f, debrisTime, after));
         Vector2 origin = contact;
         float span = Lerp(.38f, .67f * scale, wave);
         float reach = Lerp(.65f, .39f * scale, wave);

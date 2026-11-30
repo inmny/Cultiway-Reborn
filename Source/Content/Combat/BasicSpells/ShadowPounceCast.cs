@@ -44,7 +44,7 @@ internal sealed class ShadowPounceCast(ActiveAbilityTarget order, SpellPatternTa
     internal const float RiseAt = .30f, CloseAt = .54f, PeelAfter = .07f, FadeAfter = .52f;
 
     /// <summary>交给普通抗性和护盾处理的单次阴伤害。</summary>
-    private const float BaseDamage = 24f;
+    internal const float BaseDamage = 24f;
 
     /// <summary>本次合拢的实际作用半径。</summary>
     private readonly float radius = Radius * scale;

@@ -84,12 +84,14 @@ internal sealed class ThawTileCast(ActiveAbilityTarget order, SpellAppearance ap
     /// <param name="tile">当前世界里的原版格。</param>
     /// <param name="scope">本次地块作用的许可。</param>
     private static bool CanThaw(Actor source, WorldTile tile, ConstructionWorldScope scope) =>
+        CanThawTile(tile, scope) && (CentreOf(tile.pos) - source.current_position).sqrMagnitude <= Range * Range;
+
+    internal static bool CanThawTile(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.main_type is { ground: true, liquid: false, lava: false } &&
         tile.Type is { ground: true, liquid: false, lava: false, fast_freeze: false } &&
         (tile.top_type ?? (TileTypeBase)tile.main_type) is
             { ground: true, liquid: false, lava: false, fast_freeze: false, forever_frozen: false } &&
         tile.canBeUnFrozen() &&
-        (CentreOf(tile.pos) - source.current_position).sqrMagnitude <= Range * Range &&
         scope?.IsValid() != false && scope?.Allows(AbilityId, tile) != false;
 
     /// <summary>从原版格号取格心，用于测距、接触和画层定位。</summary>

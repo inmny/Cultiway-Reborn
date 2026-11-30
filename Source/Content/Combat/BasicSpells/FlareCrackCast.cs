@@ -43,7 +43,7 @@ internal sealed class FlareCrackCast(ActiveAbilityTarget order, float scale = 1f
     private float Closing => appearance.NeedsScaleDrawing ? .62f : CloseTime;
 
     /// <summary>交给普通减伤和护盾处理的基础火伤。</summary>
-    private const float BaseDamage = 14f;
+    internal const float BaseDamage = 14f;
 
     /// <summary>画面和受击共用同一条实际火缝。</summary>
     private FlareCrackBand band;
@@ -206,7 +206,7 @@ internal sealed class FlareCrackCast(ActiveAbilityTarget order, float scale = 1f
     }
 
     /// <summary>贴地的火唇只遮断实际在干地上的人物。</summary>
-    private static bool Grounded(Actor actor) => !actor.isInAir() && SpatialActorPose.Foot(actor).z <= .0001f &&
+    internal static bool Grounded(Actor actor) => !actor.isInAir() && SpatialActorPose.Foot(actor).z <= .0001f &&
         !actor.asset.is_boat && !actor.isAffectedByLiquid();
 
     /// <summary>同一世界内提前中止时记下实际时点，共用入口会回收画层。</summary>

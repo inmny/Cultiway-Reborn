@@ -1,9 +1,8 @@
-using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class CopperHookCast
+internal sealed partial class CopperHookDrawing
 {
     /// <summary>巨钩从绳端向外绕到真实钩尖，凹口留给被扣中的人物。</summary>
     private static readonly Vector2[] GrandJaw =
@@ -25,11 +24,14 @@ internal sealed partial class CopperHookCast
     /// <param name="slack">绳索从松到紧的程度。</param>
     /// <param name="returning">收回的比例。</param>
     /// <param name="opacity">当前画面的能见度。</param>
+    /// <param name="time">从收腕起经过的世界秒数。</param>
+    /// <param name="windup">蓄势时长。</param>
+    /// <param name="released">铜钩是否已经离手。</param>
     private void DrawGrandHook(Vector3 point, Vector2 axis, Vector3 hand, float grip, float slack,
-        float returning, float opacity)
+        float returning, float opacity, float time, float windup, bool released)
     {
         float growth = appearance.At(time, appearance.Seconds);
-        float unfold = Mathf.SmoothStep(.24f, 1f, Mathf.InverseLerp(0f, Windup + .18f, time));
+        float unfold = Mathf.SmoothStep(.24f, 1f, Mathf.InverseLerp(0f, windup + .18f, time));
         float breadth = growth * unfold * (1f - .73f * returning);
         float crest = .48f * breadth;
         Vector2 across = new(-axis.y, axis.x);
@@ -52,8 +54,7 @@ internal sealed partial class CopperHookCast
         if (!grandOpened && released && time >= appearance.Seconds && returning == 0f)
         {
             grandOpened = true;
-            Report("铜钩巨相张口", point, time, forward, kind: EffectEventKind.Active,
-                height: point.z + crest, strength: breadth);
+            grandOpening?.Invoke(point, crest, breadth);
         }
     }
 

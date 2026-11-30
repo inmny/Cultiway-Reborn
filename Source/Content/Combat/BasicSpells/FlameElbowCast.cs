@@ -52,7 +52,7 @@ internal sealed partial class FlameElbowCast(ActiveAbilityTarget order, float sc
     internal const float ReleaseAt = .14f, TurnAt = .38f, LeaveAt = .445f, ReachAt = .62f, GrandFall = .54f;
 
     /// <summary>火舌在第一段收短的起点、人物回正和末端余屑散尽的时间。</summary>
-    private const float PinchAt = .33f, RecoverAt = .54f, Fade = .19f;
+    internal const float PinchAt = .33f, RecoverAt = .54f, Fade = .19f;
 
     /// <summary>当前和上一帧的实际敌身边界。</summary>
     private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -83,10 +83,12 @@ internal sealed partial class FlameElbowCast(ActiveAbilityTarget order, float sc
     private Contact stop;
 
     /// <summary>折线两段的距离。放大的折焰仍从原来的出焰口发射。</summary>
-    private float RouteScale => scale + 2.5f * Mathf.Pow(Mathf.Max(0f, scale - 1f), 2f);
+    private float RouteScale => ScaleRoute(scale);
+    internal static float ScaleRoute(float scale) => scale + 2.5f * Mathf.Pow(Mathf.Max(0f, scale - 1f), 2f);
 
     /// <summary>折住、继续冲出和停住时共用的实际火舌宽度。</summary>
-    private float FlameRadius => Radius * (scale + 2f * Mathf.Clamp01(scale - 1f));
+    private float FlameRadius => ScaleRadius(scale);
+    internal static float ScaleRadius(float scale) => Radius * (scale + 2f * Mathf.Clamp01(scale - 1f));
 
     /// <summary>大火檐要先低伏再退出，人物仍按原时点回身。</summary>
     private float FadeTime => appearance.Target > 1f ? GrandFall : Fade;
@@ -106,8 +108,7 @@ internal sealed partial class FlameElbowCast(ActiveAbilityTarget order, float sc
         Vector2 aim = input.Target - (Vector2)foot;
         direction = inbound = aim.sqrMagnitude > .0001f ? aim.normalized : originalFacing;
         facingRight = Mathf.Abs(inbound.x) > .02f ? inbound.x > 0f : Source.flip;
-        float side = Mathf.Abs(inbound.y) > .02f ? Mathf.Sign(originalFacing.x * inbound.y) : facingRight ? -1f : 1f;
-        outbound = new Vector2(-inbound.y, inbound.x) * side;
+        outbound = TurnDirection(inbound, Source.flip);
 
         stance = BodyControlState.TryAcquire(Source.id, BodyOccupancy.Stance, inbound);
         if (stance == null) return;
@@ -125,6 +126,13 @@ internal sealed partial class FlameElbowCast(ActiveAbilityTarget order, float sc
         CaptureBodies();
         RememberBodies();
         Note("折焰蓄势", mouth, 0f, EffectEventKind.Preparing);
+    }
+
+    internal static Vector2 TurnDirection(Vector2 inbound, bool right)
+    {
+        bool facesRight = Mathf.Abs(inbound.x) > .02f ? inbound.x > 0f : right;
+        float side = Mathf.Abs(inbound.y) > .02f ? Mathf.Sign((right ? 1f : -1f) * inbound.y) : facesRight ? -1f : 1f;
+        return new Vector2(-inbound.y, inbound.x) * side;
     }
 
     /// <summary>先沿真实先后推进火舌，再归还人物控制和更新画面。</summary>
@@ -242,6 +250,12 @@ internal sealed partial class FlameElbowCast(ActiveAbilityTarget order, float sc
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
         if (actor != Source || stance?.IsHeld != true || renderer.sprite == null) return false;
+        return PaintCaster(renderer, inbound, time, facingRight);
+    }
+
+    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 inbound, float time, bool facingRight)
+    {
+        if (renderer.sprite == null) return false;
         float tuck = Mathf.SmoothStep(0f, 1f, time / ReleaseAt) *
             (1f - Mathf.InverseLerp(ReleaseAt, ReleaseAt + .06f, time));
         float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReleaseAt - .025f, ReleaseAt + .055f, time)) *

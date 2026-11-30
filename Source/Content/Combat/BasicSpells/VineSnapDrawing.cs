@@ -21,14 +21,15 @@ internal sealed class VineSnapDrawing : IDisposable
 
     /// <summary>画布的屏幕像素中心与地图中心，及锁定后不动的根脚和两条方向轴。</summary>
     private readonly Vector2 canvasMiddle;
-    private readonly Vector2 centre, origin, root, forward, side;
+    private Vector2 centre, origin, root, forward, side;
 
     /// <summary>这次条带的前伸距离和半宽，与实际结算一致。</summary>
-    private readonly float reachLimit, halfWidth;
+    private float reachLimit, halfWidth;
 
     /// <summary>收卷时段与逐步长成的外观。</summary>
-    private readonly float recoilDelay, finishDelay;
-    private readonly SpellAppearance appearance;
+    private float recoilDelay, finishDelay;
+    private SpellAppearance appearance;
+    private float heightScale = 1f;
 
     /// <summary>贴地的条带、根和影子在人物脚下，抬起的藤身才画到人物前面。</summary>
     private readonly PixelWorldCanvas ground, above;
@@ -53,25 +54,41 @@ internal sealed class VineSnapDrawing : IDisposable
         float reachLimit, float halfWidth, float recoilDelay, float finishDelay,
         SpellAppearance appearance, Func<Vector2, bool> allowed)
     {
-        this.origin = origin;
-        this.forward = forward;
-        this.side = side;
-        this.reachLimit = reachLimit;
-        this.halfWidth = halfWidth;
         this.recoilDelay = recoilDelay;
         this.finishDelay = finishDelay;
         this.appearance = appearance;
         this.allowed = allowed;
-        root = origin + forward * RootAt;
-        centre = origin + forward * ((RootAt + reachLimit) * .5f);
         int size = appearance.Target > 1f ? GrandCanvasSide : CanvasSide;
         canvasMiddle = Vector2.one * (.5f * size);
         ground = new PixelWorldCanvas(parent, "伏藤 · 地带与根脚", RenderSortingLayerNames.Objects_4, -108,
             size, size, Density);
         above = new PixelWorldCanvas(parent, "伏藤 · 枝叶", RenderSortingLayerNames.EffectsTop_5, 1,
             size, size, Density);
-        ground.Place(centre, false);
-        above.Place(centre, false);
+        Place(origin, forward, side, reachLimit, halfWidth);
+    }
+
+    private void Place(Vector3 point, Vector2 heading, Vector2 across, float reach, float width)
+    {
+        origin = point;
+        forward = heading;
+        side = across;
+        reachLimit = reach;
+        halfWidth = width;
+        root = origin + forward * RootAt;
+        centre = origin + forward * ((RootAt + reachLimit) * .5f);
+        Vector2 projection = centre + Vector2.up * point.z;
+        ground.Place(projection, false);
+        above.Place(projection, false);
+    }
+
+    internal void Fit(Vector3 point, Vector2 heading, Vector2 across, float reach, float width,
+        float height, float recoil, float finish)
+    {
+        Place(point, heading, across, reach, width);
+        heightScale = height;
+        recoilDelay = recoil;
+        finishDelay = finish;
+        appearance = new SpellAppearance(Mathf.Max(width / VineSnapCast.HalfWidth, height), 0f);
     }
 
     /// <summary>仅在实际扣血处留下短促的飞叶。</summary>
@@ -106,8 +123,8 @@ internal sealed class VineSnapDrawing : IDisposable
             float size = appearance.Target > 1f ? appearance.At(raisedFor, appearance.Seconds) : 1f;
             // 把枝翼的最大展幅限制在巨相画布内，保留像素尺寸与边缘余量。
             float crown = Clamp01(1f - 1f / size) * lift * (1f - recoil);
-            PaintVine(Lerp(reach, .22f, recoil), bend, tipTurn, arch + 4.6f * crown,
-                tipHeight, visible, crown);
+            PaintVine(Lerp(reach, .22f, recoil), bend, tipTurn, arch * heightScale + 4.6f * crown,
+                tipHeight * heightScale, visible, crown);
         }
 
         foreach (var hit in hits)
@@ -281,7 +298,7 @@ internal sealed class VineSnapDrawing : IDisposable
     /// <summary>把地面画层裁回实际地图和任务许可。像素缓冲从底行开始。</summary>
     private void ClipGround()
     {
-        ground.CutTiles(centre, allowed);
+        if (allowed != null) ground.CutTiles(centre, allowed);
     }
 
     /// <summary>地面投影留在原坐标，离地高度只沿原版画面上方偏移。</summary>

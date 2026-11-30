@@ -1,13 +1,15 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.FlameRingCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>固定脚线托住错时翻起的火簇，收势时各簇向内塌落。</summary>
-internal sealed partial class FlameRingCast
+internal sealed class FlameRingDrawing : IDisposable
 {
     /// <summary>每格像素数、画布尺寸、墙面取样数和每簇占用的截面数。</summary>
     private const int Density = 10, Width = 84, Height = 100, Sections = 96, ClusterSpan = 4;
@@ -19,8 +21,9 @@ internal sealed partial class FlameRingCast
     private static readonly Vector2 CanvasFoot = new(Width * .5f, Height * .5f + LiftOffset * Density);
 
     /// <summary>从焦红火根、背光折面到橙色火身与白黄火芯的颜色。</summary>
-    private const string Crust = "#49242A", Throat = "#78232C", Oxide = "#A32D2B", Red = "#C93D25",
-        Vermilion = "#EC5125", Orange = "#FF7927", Amber = "#FFAC39", Yellow = "#FFDA72", Hot = "#FFF2B4";
+    internal const string Crust = "#49242A", Red = "#C93D25", Orange = "#FF7927", Yellow = "#FFDA72";
+    private const string Throat = "#78232C", Oxide = "#A32D2B", Vermilion = "#EC5125", Amber = "#FFAC39",
+        Hot = "#FFF2B4";
 
     /// <summary>从左侧开始，先走过靠近镜头的半圈。</summary>
     private static readonly Vector2[] Outward = MakeDirections();
@@ -28,37 +31,59 @@ internal sealed partial class FlameRingCast
     /// <summary>各方向到第一处真实墙面的距离，贴地火根和离地火簇共用。</summary>
     private readonly float[] stops = new float[Sections];
 
-    /// <summary>贴地和背面的火在人身后，靠近镜头的高火在人身前。</summary>
-    private PixelWorldCanvas ground, rear, front;
+    /// <summary>每个截面的地图方向，已计入本帧环带的尺寸和朝向。</summary>
+    private readonly Vector2[] fitted = new Vector2[Sections];
 
-    /// <summary>创建地面、后侧、前侧三层，统一对在受理时的脚点。</summary>
-    private void CreateDrawing()
+    /// <summary>贴地和背面的火在人身后，靠近镜头的高火在人身前。</summary>
+    private readonly PixelWorldCanvas ground, rear, front;
+
+    /// <summary>本份焰环的火簇种子，以及当前时点、火簇高度和画布跨度倍率。</summary>
+    private readonly int seed;
+    private float time, liftScale;
+    private Vector2 canvasScale;
+
+    /// <summary>创建可随环心移动的地面、后侧和前侧三层。</summary>
+    /// <param name="root">本次施放的画根。</param>
+    /// <param name="seed">这份焰环在不同帧沿用的种子。</param>
+    internal FlameRingDrawing(Transform root, int seed)
     {
-        ground = Own(new PixelWorldCanvas(Root, "焰环 · 压火", RenderSortingLayerNames.Objects_4, -109,
-            Width, Height, Density));
-        rear = Own(new PixelWorldCanvas(Root, "焰环 · 后唇", RenderSortingLayerNames.Objects_4, -108,
-            Width, Height, Density));
-        front = Own(new PixelWorldCanvas(Root, "焰环 · 前唇", RenderSortingLayerNames.EffectsTop_5, 1,
-            Width, Height, Density));
-        Vector2 midpoint = centre + Vector2.up * LiftOffset;
-        ground.Place(midpoint, false);
-        rear.Place(midpoint, false);
-        front.Place(midpoint, false);
+        this.seed = seed;
+        ground = new PixelWorldCanvas(root, "焰环 · 压火", RenderSortingLayerNames.Objects_4, -109, Width, Height, Density);
+        rear = new PixelWorldCanvas(root, "焰环 · 后唇", RenderSortingLayerNames.Objects_4, -108, Width, Height, Density);
+        front = new PixelWorldCanvas(root, "焰环 · 前唇", RenderSortingLayerNames.EffectsTop_5, 1, Width, Height, Density);
     }
 
     /// <summary>先取实墙裁口与贴地脚线，再画各自起落的火簇和最后的零星火屑。</summary>
-    private void Draw()
+    /// <param name="map">用于截断地面火环的地图。</param>
+    /// <param name="position">环心的地图位置和离地高度。</param>
+    /// <param name="forward">决定环带长短轴的前向。</param>
+    /// <param name="size">横向、前向和高度倍率。</param>
+    /// <param name="elapsed">用于变化火光的世界秒数。</param>
+    /// <param name="press">压红的进度。</param>
+    /// <param name="rise">上折的进度。</param>
+    /// <param name="after">峰值之后经过的世界秒数。</param>
+    internal void Draw(MapBox map, Vector3 position, Vector2 forward, Vector3 size, float elapsed,
+        float press, float rise, float after)
     {
-        ground.Clear();
-        rear.Clear();
-        front.Clear();
-        float press = Clamp01(time / PressTime);
-        float rise = riseAt < 0f ? 0f : Clamp01((time - riseAt) / RiseTime);
-        float after = hitAt < 0f ? 0f : time - hitAt;
+        time = elapsed;
+        liftScale = size.z;
+        float horizontal = Max(size.x, size.y);
+        canvasScale = new Vector2(horizontal, Max(horizontal, liftScale));
+        Vector2 midpoint = (Vector2)position + Vector2.up * (position.z + LiftOffset * canvasScale.y);
+        Reset(ground, midpoint);
+        Reset(rear, midpoint);
+        Reset(front, midpoint);
         if (after < FinishAfter)
         {
+            var ring = new FlameRingFootprint(position, forward, size);
             for (int index = 0; index < Sections; index++)
-                FindWall(Outward[index], OuterRadius, out stops[index]);
+            {
+                Vector2 direction = Outward[index];
+                float scale = ring.ScaleAlong(direction);
+                fitted[index] = direction * scale;
+                stops[index] = position.z <= .0001f && ring.FindWall(map, direction, OuterRadius * scale, out float stop)
+                    ? stop / scale : OuterRadius;
+            }
 
             if (press < 1f || rise < .65f)
             {
@@ -83,6 +108,24 @@ internal sealed partial class FlameRingCast
         front.Publish();
     }
 
+    /// <summary>把一层画布对齐到本帧环心并清空上一帧的火焰。</summary>
+    /// <param name="canvas">要准备的画层。</param>
+    /// <param name="midpoint">本帧画布在地图上的中心。</param>
+    private void Reset(PixelWorldCanvas canvas, Vector2 midpoint)
+    {
+        canvas.Place(midpoint, false);
+        canvas.SetWorldScale(canvasScale.x, canvasScale.y);
+        canvas.Clear();
+    }
+
+    /// <summary>归还三层画布。</summary>
+    public void Dispose()
+    {
+        ground.Dispose();
+        rear.Dispose();
+        front.Dispose();
+    }
+
     /// <summary>暗红火根沿真实脚线连起来，内侧暗面和局部热面给根部留出厚度。</summary>
     /// <param name="index">这段地火起点的截面。</param>
     /// <param name="press">贴地红边合拢的程度。</param>
@@ -91,7 +134,7 @@ internal sealed partial class FlameRingCast
     private void DrawFoot(int index, float press, float after, float bank)
     {
         int next = (index + 1) % Sections;
-        float ripple = index * (2f * PI * 11f / Sections) + (Id % 23) * .31f;
+        float ripple = index * (2f * PI * 11f / Sections) + (seed % 23) * .31f;
         float heat = .5f + .5f * Sin(ripple - time * 28f);
         float shrink = InverseLerp(.053f, .16f, after);
         float outside = OuterRadius - .10f - .38f * shrink;
@@ -119,7 +162,6 @@ internal sealed partial class FlameRingCast
             stop = Min(stop, stops[(index + offset) % Sections]);
         if (stop <= InnerRadius + .10f) return;
 
-        int seed = unchecked((int)Id);
         float timing = PixelMotion.Noise(seed, index);
         float size = PixelMotion.Noise(seed, index + 1);
         float twist = PixelMotion.Noise(seed, index + 2);
@@ -201,11 +243,12 @@ internal sealed partial class FlameRingCast
     /// <param name="index">圆周方向的编号。</param>
     /// <param name="radius">以格为单位的实际半径。</param>
     /// <param name="height">以格为单位的实际离地高度。</param>
-    private static Vector2 Project(float index, float radius, float height)
+    private Vector2 Project(float index, float radius, float height)
     {
         int section = FloorToInt(index);
-        Vector2 direction = Vector2.Lerp(Outward[section], Outward[(section + 1) % Sections], index - section) * radius;
-        return CanvasFoot + new Vector2(direction.x, -direction.y - height) * Density;
+        Vector2 direction = Vector2.Lerp(fitted[section], fitted[(section + 1) % Sections], index - section) * radius;
+        return CanvasFoot + new Vector2(direction.x / canvasScale.x,
+            (-direction.y - height * liftScale) / canvasScale.y) * Density;
     }
 
     /// <summary>围绕圆心取等角方向，从靠近镜头的一半开始。</summary>

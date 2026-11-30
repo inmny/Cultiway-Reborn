@@ -36,11 +36,11 @@ internal sealed partial class VineTetherCast(ActiveAbilityTarget order, SpellApp
     internal const float Cost = 5f, Range = 4f;
 
     /// <summary>聚藤、甩出、贴地拉动和回卷的世界秒数。</summary>
-    private const float Windup = .13f, FlightTime = .19f, SlideTime = .12f, RecoilTime = .29f;
+    internal const float Windup = .13f, FlightTime = .19f, SlideTime = .12f, RecoilTime = .29f;
 
     /// <summary>藤尖实际接触半径、拉距上限、身前留空及有效位移误差，单位是格。</summary>
     internal const float TipRadius = .20f;
-    private const float MaxPull = .90f, BodyGap = .28f, StopGap = .018f;
+    internal const float MaxPull = .90f, BodyGap = .28f, StopGap = .018f;
 
     /// <summary>点选的人物及其原身份，防止对象池换人后仍能接触。</summary>
     private readonly Actor target = order.Object as Actor;
@@ -144,15 +144,19 @@ internal sealed partial class VineTetherCast(ActiveAbilityTarget order, SpellApp
         actor.position_height == 0f && !actor.isInsideSomething() && !actor.asset.is_boat && !actor.mustAvoidGround();
 
     /// <summary>在原版人物前方取短藤出手点，保持原版整身绘制。</summary>
-    private Vector3 Hand() =>
-        SpatialActorPose.Foot(Source) + (Vector3)(forward * .16f) + Vector3.forward * (SpatialActorPose.Height(Source) * .50f);
+    private Vector3 Hand() => Hand(Source, forward);
+
+    internal static Vector3 Hand(Actor source, Vector2 forward) =>
+        SpatialActorPose.Foot(source) + (Vector3)(forward * .16f) + Vector3.forward * (SpatialActorPose.Height(source) * .50f);
 
     /// <summary>让藤尖先从掌边翻起，蓄势末帧与实际甩出起点相接。</summary>
     /// <param name="progress">聚藤进度。</param>
-    private Vector3 WindingTip(float progress)
+    private Vector3 WindingTip(float progress) => WindingTip(Hand(), forward, progress);
+
+    internal static Vector3 WindingTip(Vector3 hand, Vector2 forward, float progress)
     {
         Vector2 side = new(-forward.y, forward.x);
-        return Hand() + (Vector3)(forward * Mathf.Lerp(.06f, .28f, progress) +
+        return hand + (Vector3)(forward * Mathf.Lerp(.06f, .28f, progress) +
             side * (.18f * Mathf.Sin(progress * Mathf.PI))) + Vector3.forward * (.12f * progress);
     }
 
@@ -205,8 +209,7 @@ internal sealed partial class VineTetherCast(ActiveAbilityTarget order, SpellApp
         pullStart = target.current_position;
         Vector2 offset = Source.current_position - pullStart;
         inward = offset.normalized;
-        if (target.under_forces || ConstructedActorImpulse.Owns(target) || target.isImmovable() ||
-            !target.asset.can_be_moved_by_powers || BodyControlState.IsBusy(targetId, BodyOccupancy.Stance))
+        if (!CanPull(target))
         {
             Report("藤索拉不动", pullStart, time, inward, targetId, kind: EffectEventKind.Clash, strength: 0f);
             Recoil();
@@ -235,6 +238,10 @@ internal sealed partial class VineTetherCast(ActiveAbilityTarget order, SpellApp
             ConstructedAbilityService.BodyTerrain);
         sliding = true;
     }
+
+    internal static bool CanPull(Actor target) => !target.under_forces && !ConstructedActorImpulse.Owns(target) &&
+        !target.isImmovable() && target.asset.can_be_moved_by_powers &&
+        !BodyControlState.IsBusy(target.id, BodyOccupancy.Stance);
 
     /// <summary>在原有受力结束时读取实际停点，记录位移，再从同一处收藤。</summary>
     private void ReadPull()

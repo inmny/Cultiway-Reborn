@@ -1,12 +1,10 @@
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core.Components;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using Cultiway.Core.SkillLibV3.Usage;
 using Cultiway.Core.SkillLibV3.Effects;
 using Cultiway.Utils.Extension;
-using Friflo.Engine.ECS;
 using PixelFx;
 using UnityEngine;
 
@@ -42,7 +40,7 @@ internal sealed partial class WarmLanternCast : PixelWorldCast
     internal const float Cost = 4f, Range = 4.5f;
 
     /// <summary>成灯、送灯、托灯、升散与空收分别经过的世界秒数。</summary>
-    private const float GatherTime = .12f, TravelTime = .28f, HoldTime = .10f, FadeTime = .37f, EmptyTime = .16f;
+    internal const float GatherTime = .12f, TravelTime = .28f, HoldTime = .10f, FadeTime = .37f, EmptyTime = .16f;
 
     /// <summary>回暖主灯解除虚弱后，最多补回的生命比例。</summary>
     private const float RecoveryRatio = .08f;
@@ -109,7 +107,7 @@ internal sealed partial class WarmLanternCast : PixelWorldCast
     /// <param name="caster">施术者。</param>
     /// <param name="receiver">受术者。</param>
     /// <param name="target">点选采用的阵营和作用区域。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && caster.isAlive() && receiver?.data != null && receiver != caster &&
         receiver.isAlive() && SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
@@ -193,19 +191,36 @@ internal sealed partial class WarmLanternCast : PixelWorldCast
     /// <summary>用原版的头部锚点、朝向及离地高度定位灯和余火。</summary>
     private void TrackRecipient()
     {
+        var pose = ReadLanternPose(recipient);
+        head = pose.Head;
+        shoulder = pose.Shoulder;
+        seat = pose.Seat;
+        side = pose.Side;
+        bodyHeight = pose.Height;
+        Vector2 approach = recipient.current_position - Source.current_position;
+        if (approach.sqrMagnitude > .0001f) direction = approach.normalized;
+    }
+
+    internal static LanternPose ReadLanternPose(Actor recipient)
+    {
         Vector3 foot = SpatialActorPose.Foot(recipient);
-        bodyHeight = SpatialActorPose.Height(recipient);
-        head = foot + Vector3.forward * bodyHeight * .87f;
+        float bodyHeight = SpatialActorPose.Height(recipient);
+        Vector3 head = foot + Vector3.forward * bodyHeight * .87f;
         if (recipient.getAnimationFrameData() != null)
         {
             Vector3 projectedHead = recipient.getHeadOffsetPositionForFunRendering();
             head = new Vector3(projectedHead.x, foot.y, projectedHead.y - foot.y);
         }
-        side = recipient.flip ? 1f : -1f;
-        shoulder = head + new Vector3(side * bodyHeight * .21f, 0f, -bodyHeight * .27f);
-        seat = shoulder + new Vector3(side * bodyHeight * .45f, -bodyHeight * .07f, 0f);
-        Vector2 approach = recipient.current_position - Source.current_position;
-        if (approach.sqrMagnitude > .0001f) direction = approach.normalized;
+        float side = recipient.flip ? 1f : -1f;
+        Vector3 shoulder = head + new Vector3(side * bodyHeight * .21f, 0f, -bodyHeight * .27f);
+        Vector3 seat = shoulder + new Vector3(side * bodyHeight * .45f, -bodyHeight * .07f, 0f);
+        return new LanternPose(head, shoulder, seat, side, bodyHeight);
+    }
+
+    internal readonly struct LanternPose(Vector3 head, Vector3 shoulder, Vector3 seat, float side, float height)
+    {
+        internal readonly Vector3 Head = head, Shoulder = shoulder, Seat = seat;
+        internal readonly float Side = side, Height = height;
     }
 
     /// <summary>只摘下查询到的那份有效虚弱。无人继续持有时交给共用回收。</summary>
@@ -219,11 +234,8 @@ internal sealed partial class WarmLanternCast : PixelWorldCast
                 ? ConstructionResources.TryBegin(Source.GetExtend(), "wakan", paymentCost) : null;
             if (paymentCost == 0f || payment != null)
             {
-                recipient.GetExtend().RemoveSharedStatus(status);
-                if (status.GetIncomingLinks<StatusRelation>().Count == 0)
-                    ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
-                cleared = true;
-                payment?.Commit();
+                cleared = CombatStatusEffects.DetachSharedStatus(recipient, status);
+                if (cleared) payment?.Commit();
             }
         }
 

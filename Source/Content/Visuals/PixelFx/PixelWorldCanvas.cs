@@ -322,17 +322,41 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
         cut = new Vector4(0f, 0f, 0f, -2f);
     }
 
+    /// <summary>在画稿覆盖的地图矩形内裁掉无效地块，给四周预留一格空边。</summary>
+    internal void CutGroundCells(RectInt bounds, Vector2 lower, Func<Vector2Int, bool> covers)
+    {
+        cutData.Clear();
+        cutData.Add(new Vector2(density, height));
+        cutData.Add(lower);
+        cutData.Add(new Vector2(bounds.xMin, bounds.yMin));
+        cutData.Add(new Vector2(bounds.width, float.PositiveInfinity));
+        cutData.Add(Vector2.zero);
+        cutData.Add(Vector2.zero);
+        int index = 0;
+        for (int row = bounds.yMin; row < bounds.yMax; row++)
+        for (int column = bounds.xMin; column < bounds.xMax; column++, index++)
+        {
+            float open = covers(new Vector2Int(column, row)) ? 1f : 0f;
+            if (index % 2 == 0) cutData.Add(new Vector2(open, 0f));
+            else cutData[cutData.Count - 1] = new Vector2(cutData[cutData.Count - 1].x, open);
+        }
+        cut = new Vector4(0f, 0f, 0f, -2f);
+    }
+
     public void Box(float x, float y, float width, float height, string color, float alpha = 1f) =>
         Draw(new Stroke(Mark.Box, new Vector4(x, y, width, height), color, alpha));
 
     public void Disc(Vector2 at, float radiusX, float radiusY, string color, float alpha) =>
         Draw(new Stroke(Mark.Disc, new Vector4(at.x, at.y, radiusX, radiusY), color, alpha));
 
-    public void Poly(string color, float alpha, params Vector2[] outline)
+    public void Poly(string color, float alpha, params Vector2[] outline) =>
+        Poly(color, alpha, (IReadOnlyList<Vector2>)outline);
+
+    internal void Poly(string color, float alpha, IReadOnlyList<Vector2> outline)
     {
-        if (outline.Length < 3 || alpha <= 0f) return;
-        strokes.Add(new Stroke(Mark.Polygon, new Vector4(points.Count, outline.Length), color, alpha));
-        points.AddRange(outline);
+        if (outline.Count < 3 || alpha <= 0f) return;
+        strokes.Add(new Stroke(Mark.Polygon, new Vector4(points.Count, outline.Count), color, alpha));
+        for (int index = 0; index < outline.Count; index++) points.Add(outline[index]);
     }
 
     /// <summary>雷光通道用原来的节点与粗细，在像素格上生成光芯。</summary>

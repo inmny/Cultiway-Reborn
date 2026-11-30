@@ -37,25 +37,21 @@ internal sealed partial class FrostAwlCast(ActiveAbilityTarget order, float shap
     internal const float Cost = 5f, Range = 4.5f;
 
     /// <summary>成锥、飞行和碎散的速度，以游戏世界时间为准。</summary>
-    private const float ReleaseAt = .19f, Speed = 9.6f, ShatterTime = .46f;
-
-    /// <summary>扩大实体时把更多体积留在锥后，初次接触仍由尖端或实体晶面决定。</summary>
-    private float CrystalLength => shape + Mathf.Max(0f, shape - 1f) * .60f;
-    private float CrystalBreadth => shape + Mathf.Max(0f, shape - 1f) * 1.80f;
-    private float CrystalHeight => shape + Mathf.Max(0f, shape - 1f) * .55f;
+    internal const float ReleaseAt = .19f, Speed = 9.6f, ShatterTime = .46f, BaseDamage = 15f;
 
     /// <summary>是否为有分脊和大碎片的冰锥。</summary>
     private bool GrandCrystal => appearance.Target > 1f;
 
     /// <summary>锥侧轮廓沿前向与高度排列，尖端是最先贴地的棱。</summary>
-    private static readonly Vector2[] Outline =
+    internal static readonly Vector2[] Outline =
     [
         new(-1.24f, .04f), new(-.95f, -.22f), new(-.56f, -.13f),
         new(0f, 0f), new(-.87f, .32f), new(-1.15f, .23f)
     ];
 
     /// <summary>固定的出手脚位、地图来向和锥体厚度方向。</summary>
-    private Vector2 foot, forward, side;
+    private Vector2 foot, forward;
+    private FrostAwlDrawing drawing;
 
     /// <summary>离手、落地和实际碎裂处的尖端或表面坐标，第三轴是离地高度。</summary>
     private Vector3 launch, landing, impact, impactTip;
@@ -98,21 +94,17 @@ internal sealed partial class FrostAwlCast(ActiveAbilityTarget order, float shap
         Vector2 offset = input.Target - foot;
         float distance = offset.magnitude;
         forward = distance > .0001f ? offset / distance : Source.flip ? Vector2.right : Vector2.left;
-        side = new Vector2(-forward.y, forward.x);
-        float lead = Mathf.Min(.88f, distance * .52f);
-        float run = distance - lead;
-        launch = (Vector3)(foot + forward * lead) +
-            Vector3.forward * (run * .45f + .16f + Mathf.Max(0f, Source.position_height));
+        launch = LaunchAt(new Vector3(foot.x, foot.y, Source.position_height), input.Target, forward);
         landing = input.Target;
-        pitch = Mathf.Clamp(launch.z / Mathf.Max(.1f, run), .45f, 1.15f);
+        pitch = Pitch(launch, landing);
         landAt = ReleaseAt + Mathf.Max(.08f, Vector3.Distance(launch, landing) / Speed);
         if (Mathf.Abs(forward.x) > .01f) Source.setFlip(forward.x > 0f);
         casterId = Source.id;
         enemies = new CombatTargeting.CastEnemies(casterId, input.Opponents ?? Source.kingdom);
-        damage = CombatDamageEffects.PrepareDamage(Source, 15f * order.RuntimeData.ResolveEffectScale(),
+        damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
             ElementComposition.Static.Ice, damageOrigin: order.RuntimeData.DamageOrigin);
         CaptureBodies();
-        CreateDrawing();
+        drawing = Own(new FrostAwlDrawing(Root, (int)Id, foot, landing, appearance));
         Note("霜锥凝成", launch, 0f, EffectEventKind.Preparing);
         Draw(0f);
     }
@@ -149,15 +141,36 @@ internal sealed partial class FrostAwlCast(ActiveAbilityTarget order, float shap
     /// <param name="at">实际世界时点。</param>
     private Vector3 TipAt(float at) => Vector3.Lerp(launch, landing, Mathf.InverseLerp(ReleaseAt, landAt, at));
 
+    internal static Vector3 LaunchAt(Vector3 source, Vector2 aim, Vector2 forward)
+    {
+        float distance = Vector2.Distance(source, aim);
+        float lead = Mathf.Min(.88f, distance * .52f);
+        return (Vector3)((Vector2)source + forward * lead) +
+            Vector3.forward * ((distance - lead) * .45f + .16f + Mathf.Max(0f, source.z));
+    }
+
+    internal static float Pitch(Vector3 origin, Vector3 end) =>
+        Mathf.Clamp((origin.z - end.z) / Mathf.Max(.1f, Vector2.Distance(origin, end)), .45f, 1.15f);
+
+    private void Draw(float age)
+    {
+        if (impactAt >= 0f)
+            drawing.Break(impactTip, impact, forward, pitch, wallHit, age - impactAt);
+        else
+            drawing.Show(TipAt(age), forward, pitch, shape, age, age / ReleaseAt, Mathf.Clamp01((age - ReleaseAt) * 14f));
+    }
+
     /// <summary>同一个有厚度的轮廓用于作画及飞行接触。</summary>
     /// <param name="tip">锥尖的地面坐标和离地高度。</param>
     /// <param name="size">起手时的成形比例；完整冰锥取一。</param>
-    private AbilityPrism Crystal(Vector3 tip, float size = 1f)
+    internal static AbilityPrism Crystal(Vector3 tip, Vector2 forward, float pitch, float shape, float size = 1f)
     {
+        float growth = Mathf.Max(0f, shape - 1f);
+        Vector2 side = new(-forward.y, forward.x);
         var frame = Matrix4x4.identity;
-        frame.SetColumn(0, ((Vector3)forward - Vector3.forward * pitch) * (size * CrystalLength));
-        frame.SetColumn(1, (Vector3)side * (.15f * size * CrystalBreadth));
-        frame.SetColumn(2, Vector3.forward * (size * CrystalHeight));
+        frame.SetColumn(0, ((Vector3)forward - Vector3.forward * pitch) * (size * (shape + growth * .60f)));
+        frame.SetColumn(1, (Vector3)side * (.15f * size * (shape + growth * 1.80f)));
+        frame.SetColumn(2, Vector3.forward * (size * (shape + growth * .55f)));
         frame.SetColumn(3, new Vector4(tip.x, tip.y, tip.z, 1f));
         return new AbilityPrism(Outline, frame);
     }

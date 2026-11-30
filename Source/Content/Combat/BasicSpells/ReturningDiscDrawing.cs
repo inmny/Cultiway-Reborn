@@ -1,13 +1,17 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.ReturningDiscCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>地面读飞行来路，空中读半环的厚度、滚转及实际触点。</summary>
-internal sealed partial class ReturningDiscCast
+internal sealed class ReturningDiscDrawing : IDisposable
 {
     /// <summary>按一地块十六像素绘制，留出转弯和触点飞屑的边距。</summary>
     private const int Density = 16, CanvasSize = 160, RimSegments = 12;
@@ -16,7 +20,8 @@ internal sealed partial class ReturningDiscCast
     private const int GrandCanvasSize = 512, GrandSegments = 18;
 
     /// <summary>地面短痕、空中余迹和接触火星各自的存续时间。</summary>
-    private const float WakeTime = .30f, AirWakeTime = .11f, SparkTime = .23f;
+    private const float WakeTime = .30f, AirWakeTime = .11f;
+    internal const float SparkTime = .23f;
 
     /// <summary>地面暗影、含铁的厚底、黄铜表面及烧红的碎屑。</summary>
     private const string Shadow = "#2C282A", Rim = "#392A2C", Bronze = "#795044", Brass = "#B98046",
@@ -25,24 +30,38 @@ internal sealed partial class ReturningDiscCast
     /// <summary>固定的地面和空中画布中心，以及人物前后的画层。</summary>
     private Vector2 groundCentre, airCentre;
     private PixelWorldCanvas ground, back, front;
+    private readonly Vector3 origin;
+    private readonly Vector2 forward;
+    private readonly int id;
+    private readonly SpellAppearance wheelAppearance;
+    private readonly Func<float, Vector3> CentreAt;
+    private readonly Func<float, Vector2> DirectionAt;
 
     /// <summary>只为实际启用巨相的阵位扩大画布。</summary>
     private int DrawingSize => wheelAppearance.Target > 1f ? GrandCanvasSize : CanvasSize;
 
     /// <summary>巨轮留下更久的两道轮迹，给远景留出读清折返的时间。</summary>
     private float GroundWakeTime => wheelAppearance.Target > 1f ? .72f : WakeTime;
+    internal float Linger => GroundWakeTime;
 
     /// <summary>让影子贴地图，轮缘在人物前后按站位切换。</summary>
-    private void CreateDrawing()
+    internal ReturningDiscDrawing(Transform root, Vector3 origin, Vector2 forward, int id, SpellAppearance appearance,
+        Func<float, Vector3> centreAt, Func<float, Vector2> directionAt)
     {
-        groundCentre = (Vector2)origin + forward * (Range * .45f);
+        this.origin = origin;
+        this.forward = forward;
+        this.id = id;
+        wheelAppearance = appearance;
+        CentreAt = centreAt;
+        DirectionAt = directionAt;
+        groundCentre = (Vector2)origin + forward * (ReturningDiscCast.Range * .45f);
         airCentre = groundCentre + Vector2.up * origin.z;
-        ground = Own(new PixelWorldCanvas(Root, "回金轮 · 地面", RenderSortingLayerNames.Objects_4, -108,
-            DrawingSize, DrawingSize, Density));
-        back = Own(new PixelWorldCanvas(Root, "回金轮 · 后层", RenderSortingLayerNames.Objects_4, -62,
-            DrawingSize, DrawingSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "回金轮 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
-            DrawingSize, DrawingSize, Density));
+        ground = new PixelWorldCanvas(root, "回金轮 · 地面", RenderSortingLayerNames.Objects_4, -108,
+            DrawingSize, DrawingSize, Density);
+        back = new PixelWorldCanvas(root, "回金轮 · 后层", RenderSortingLayerNames.Objects_4, -62,
+            DrawingSize, DrawingSize, Density);
+        front = new PixelWorldCanvas(root, "回金轮 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
+            DrawingSize, DrawingSize, Density);
         ground.Place(groundCentre, false);
         back.Place(airCentre, false);
         front.Place(airCentre, false);
@@ -50,15 +69,15 @@ internal sealed partial class ReturningDiscCast
 
     /// <summary>用原版整身贴图表现短收、向所指方向平送、随后回正。</summary>
     /// <param name="actor">正在绘制的人物。</param><param name="renderer">原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {
-        if (actor != Source || !SourceAlive || renderer.sprite == null || time >= RecoverAt) return false;
+        if (renderer.sprite == null || time >= RecoverAt) return false;
         float pull = Mathf.InverseLerp(0f, .09f, time) * (1f - Mathf.InverseLerp(.09f, ReleaseAt, time));
         float push = Mathf.InverseLerp(.09f, ReleaseAt, time) * (1f - Mathf.InverseLerp(ReleaseAt, RecoverAt, time));
         Vector3 shift = (Vector3)forward * (.17f * push - .12f * pull);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .57f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
+        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
         FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
             scale, null, Vector2.zero, flipX: right);
         return true;
@@ -66,14 +85,14 @@ internal sealed partial class ReturningDiscCast
 
     /// <summary>先画已走过的路，再画地影、实体半环和各处接触火星。</summary>
     /// <param name="at">当前施放的世界秒数。</param>
-    private void Draw(float at)
+    internal void Draw(float at, bool released, float endAt, Vector3 endPoint, bool returned, List<Spark> sparks)
     {
         ground.Clear();
         back.Clear();
         front.Clear();
 
         if (wheelAppearance.Target > 1f && at < ReleaseAt + .21f) DrawGrandLaunch(at);
-        if (released) DrawWake(at);
+        if (released) DrawWake(at, endAt);
         if (!released)
         {
             float gather = Mathf.SmoothStep(0f, 1f, at / ReleaseAt);
@@ -89,7 +108,8 @@ internal sealed partial class ReturningDiscCast
             DrawWheel(point, DirectionAt(endAt), at, Mathf.Lerp(1f, .14f, close), 1f - close);
         }
 
-        foreach (Spark spark in sparks) DrawSpark(spark, at);
+        foreach (Spark spark in sparks)
+            if (at - spark.Time < SparkTime) DrawSpark(spark, at);
         ground.Publish();
         back.Publish();
         front.Publish();
@@ -115,7 +135,7 @@ internal sealed partial class ReturningDiscCast
 
     /// <summary>从真实已飞过的曲线上取短划。出程偏暗，回程偏暖，拦下后从触点退净。</summary>
     /// <param name="at">当前施放的世界秒数。</param>
-    private void DrawWake(float at)
+    private void DrawWake(float at, float endAt)
     {
         const float stride = .034f;
         float until = endAt < 0f ? at : endAt;
@@ -318,7 +338,7 @@ internal sealed partial class ReturningDiscCast
             front.Bar(point - axis * 2f, point + axis * (length - 1f), .69f, Glint, flash);
         }
 
-        int seed = unchecked((int)Id * 47 + Mathf.RoundToInt(spark.Time * 1000f));
+        int seed = unchecked(id * 47 + Mathf.RoundToInt(spark.Time * 1000f));
         int chips = spark.Blocked ? 6 : 4;
         for (int index = 0; index < chips; index++)
         {
@@ -352,4 +372,11 @@ internal sealed partial class ReturningDiscCast
     /// <summary>原版地图向北，画布像素向下。</summary>
     /// <param name="direction">地图平面的方向或相对坐标。</param>
     private static Vector2 PixelDirection(Vector2 direction) => new(direction.x, -direction.y);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        back.Dispose();
+        front.Dispose();
+    }
 }

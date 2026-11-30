@@ -1,11 +1,14 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.FlowSilverCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class FlowSilverCast
+internal sealed partial class FlowSilverDrawing : IDisposable
 {
     /// <summary>小画布随带头移动。每格的像素数与相邻基础法术一致。</summary>
     private const int CanvasSize = 56, Density = 12;
@@ -17,25 +20,45 @@ internal sealed partial class FlowSilverCast
     /// <summary>原版人物下的短影和上方少量高度的实色银带。</summary>
     private PixelWorldCanvas shadowLayer, metalLayer;
     private Vector2 canvasCentre;
+    private Vector2 origin, forward, side, rebound;
+    private Vector3 contact;
+    private float stoppedAt;
+    private bool confirmedHit;
+    private readonly int seed;
+    private readonly SpellAppearance ribbonAppearance;
+    private bool IsGrand => ribbonAppearance.Target > 1f;
 
     /// <summary>创建两个常规实色画层，由施放统一回收。</summary>
-    private void CreateDrawing()
+    internal FlowSilverDrawing(Transform root, int seed, SpellAppearance appearance)
     {
-        if (IsGrand) CreateGrandDrawing();
-        shadowLayer = Own(new PixelWorldCanvas(Root, "流银 · 脚下", RenderSortingLayerNames.Objects_4, -108,
-            CanvasSize, CanvasSize, Density));
-        metalLayer = Own(new PixelWorldCanvas(Root, "流银 · 折带", RenderSortingLayerNames.Objects_4, -62,
-            CanvasSize, CanvasSize, Density));
+        this.seed = seed;
+        ribbonAppearance = appearance;
+        if (IsGrand) CreateGrandDrawing(root);
+        shadowLayer = new PixelWorldCanvas(root, "流银 · 脚下", RenderSortingLayerNames.Objects_4, -108,
+            CanvasSize, CanvasSize, Density);
+        metalLayer = new PixelWorldCanvas(root, "流银 · 折带", RenderSortingLayerNames.Objects_4, -62,
+            CanvasSize, CanvasSize, Density);
+    }
+
+    internal void Place(Vector2 origin, Vector2 axis)
+    {
+        this.origin = origin;
+        forward = axis;
+        side = new Vector2(-axis.y, axis.x);
     }
 
     /// <summary>先放脚下短影和实体，再从实际地块触点画出少量脱落的银片。</summary>
     /// <param name="at">施放已过去的世界秒数。</param>
-    private void Draw(float at)
+    internal void Draw(in RibbonPose pose, float at, float stoppedAt, Vector3 contact, Vector2 rebound, bool confirmedHit)
     {
+        this.stoppedAt = stoppedAt;
+        this.contact = contact;
+        this.rebound = rebound;
+        this.confirmedHit = confirmedHit;
         bool stopped = stoppedAt >= 0f;
         float poseTime = stopped ? stoppedAt : at;
-        RibbonPose pose = PoseAt(poseTime);
-        canvasCentre = new Vector2(Mathf.Round(pose.Tip.x * Density), Mathf.Round(pose.Tip.y * Density)) / Density;
+        canvasCentre = new Vector2(Mathf.Round(pose.Tip.x * Density),
+            Mathf.Round((pose.Tip.y + pose.Lift * .64f) * Density)) / Density;
         shadowLayer.Place(canvasCentre, false);
         metalLayer.Place(canvasCentre, false);
         shadowLayer.Clear();
@@ -57,6 +80,14 @@ internal sealed partial class FlowSilverCast
         shadowLayer.Publish();
         metalLayer.Publish();
         if (IsGrand) DrawGrand(pose, at);
+    }
+
+    public void Dispose()
+    {
+        shadowLayer.Dispose();
+        metalLayer.Dispose();
+        grandBed?.Dispose();
+        grandSheet?.Dispose();
     }
 
     /// <summary>先逐段收放银带的边，再画暗侧、向前翻转的反光和压低后的薄面。</summary>
@@ -110,8 +141,8 @@ internal sealed partial class FlowSilverCast
                 _ => .082f + .035f * rearTurn
             };
             shadow[index] = Pixel(Vector2.Lerp(shadowCentre, ground, .86f) + Vector2.down * .035f);
-            lower[index] = Pixel(ground);
-            upper[index] = Pixel(ground, lip * height);
+            lower[index] = Pixel(ground, pose.Lift);
+            upper[index] = Pixel(ground, pose.Lift + lip * height);
         }
         shadowLayer.Poly(Shadow, .45f * alpha, shadow);
         metalLayer.Poly(Edge, alpha, lower);
@@ -150,7 +181,6 @@ internal sealed partial class FlowSilverCast
     private void DrawChips(float age)
     {
         Vector2 tangent = new(-rebound.y, rebound.x);
-        int seed = unchecked((int)Id);
         for (int index = 0; index < 4; index++)
         {
             float stagger = age - .013f * index;

@@ -51,7 +51,8 @@ internal sealed class BarkShelterDrawing : IDisposable
     /// <param name="gather">掌前成形的进度。</param>
     /// <param name="travel">飞向受术者的进度。</param>
     /// <param name="miss">空收的进度，正常飞行时为零。</param>
-    internal void DrawShuttle(Vector3 point, Vector2 offset, Vector2 bearing, float gather, float travel, float miss)
+    internal void DrawShuttle(Vector3 point, Vector2 offset, Vector2 bearing, float gather, float travel, float miss,
+        Vector2? size = null)
     {
         float fall = SmoothStep(0f, 1f, miss);
         Vector2 slide = bearing * (.14f * fall);
@@ -66,19 +67,21 @@ internal sealed class BarkShelterDrawing : IDisposable
         float width = Lerp(.8f, 2.35f, Abs(turn)) * Lerp(.72f, 1f, gather);
         ground.Bar(Center - axis * 2f, Center + axis * 2f, .65f, BarkEdge,
             alpha * Lerp(.25f, .09f, Clamp01(point.z)));
-        DrawLeaf(Center, axis, length, width, alpha, turn >= 0f);
-        if (grand)
+        float breadth = size?.x ?? 1f;
+        float height = size?.y ?? 1f;
+        DrawLeaf(Center, axis, length * breadth, width * height, alpha, turn >= 0f);
+        if (grand || Max(breadth, height) > 1f)
         {
             float flare = gather * (1f - fall);
-            DrawBark(Center - axis * 14f * flare, axis, 27f * flare, 3.6f * flare, 1f, alpha);
+            DrawBark(Center - axis * (14f * flare * breadth), axis, 27f * flare * breadth, 3.6f * flare * height, 1f, alpha);
             for (int layer = 2; layer >= 0; layer--)
             {
-                float spread = (layer + 1) * 5.2f * flare;
-                Vector2 tail = Center - axis * ((layer + 1) * 8.6f * flare);
+                float spread = (layer + 1) * 5.2f * flare * height;
+                Vector2 tail = Center - axis * ((layer + 1) * 8.6f * flare * breadth);
                 DrawLeaf(tail + cross * spread, (axis - cross * .54f).normalized,
-                    length * 2.3f, Max(2f, width * 1.45f), alpha, true);
+                    length * 2.3f * breadth, Max(2f, width * 1.45f) * height, alpha, true);
                 DrawLeaf(tail - cross * spread, (axis + cross * .54f).normalized,
-                    length * 2.3f, Max(2f, width * 1.45f), alpha, false);
+                    length * 2.3f * breadth, Max(2f, width * 1.45f) * height, alpha, false);
             }
         }
         Publish();
@@ -95,7 +98,7 @@ internal sealed class BarkShelterDrawing : IDisposable
     /// <param name="incoming">送梭实际方向，用来辨认叶冠的迎敌一面。</param>
     /// <param name="crown">当前叶冠的生长倍率。</param>
     internal void DrawShelter(Vector3 foot, Vector3 landing, Vector2 offset, float bodyHeight, float side,
-        float age, float split, Vector2 incoming, float crown)
+        float age, float split, Vector2 incoming, float crown, Vector2? size = null)
     {
         Place(foot, (Vector2)foot + offset + Vector2.up * foot.z);
         float scale = bodyHeight * Density;
@@ -110,7 +113,8 @@ internal sealed class BarkShelterDrawing : IDisposable
         ground.Bar(shadow - Vector2.right * scale * .25f, shadow + Vector2.right * scale * .25f,
             Max(.65f, scale * .045f), BarkEdge, .31f * (1f - split) * Lerp(1f, .30f, Clamp01(foot.z)));
 
-        if (grand) DrawCrown(touch, shadow, foot.z, incoming, crown, age, split);
+        if (grand || size is { } dimensions && Max(dimensions.x, dimensions.y) > 1f)
+            DrawCrown(touch, shadow, foot.z, incoming, size ?? Vector2.one * Min(crown, 12f), age, split);
         DrawPanel(touch, scale, -side, true, secondFold, pulse, secondSplit);
         DrawPanel(touch, scale, side, false, firstFold, pulse, firstSplit);
         Publish();
@@ -125,11 +129,12 @@ internal sealed class BarkShelterDrawing : IDisposable
     /// <param name="age">真正挂甲后经过的世界秒数。</param>
     /// <param name="split">解片进度。</param>
     private void DrawCrown(Vector2 touch, Vector2 shadow, float footHeight, Vector2 incoming,
-        float crown, float age, float split)
+        Vector2 crown, float age, float split)
     {
         Vector2 forward = new(incoming.x, -incoming.y);
         Vector2 across = new(-forward.y, forward.x);
-        float extent = Min(crown, 12f) * Density;
+        float extent = crown.x * Density;
+        float summit = crown.y * Density;
         for (int rib = 4; rib >= 0; rib--)
         {
             float fan = (rib - 2) * .5f;
@@ -139,7 +144,7 @@ internal sealed class BarkShelterDrawing : IDisposable
 
             float alpha = growth * (1f - shed);
             Vector2 reach = (forward * (.30f - .22f * Abs(fan)) + across * (fan * .58f)) * extent * growth;
-            float lift = (.45f + .22f * (1f - Abs(fan))) * extent * growth * (1f - .85f * shed);
+            float lift = (.45f + .22f * (1f - Abs(fan))) * summit * growth * (1f - .85f * shed);
             Vector2 root = touch + reach * .13f;
             Vector2 joint = touch + reach * .58f + new Vector2(0f, -lift * .31f);
             Vector2 tip = touch + reach * (1f + shed * .24f) + new Vector2(0f, -lift);

@@ -17,7 +17,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="appearance">巨相的高度与折片展开节奏。</param>
 /// <param name="targets">整阵选择只作用一次时共用的目标记录。</param>
 /// <param name="relay">接过震环的友军。普通施放直接从施术者脚下出手。</param>
-internal sealed partial class ChaosRingCast(ActiveAbilityTarget order, float radiusScale = 1f,
+internal sealed class ChaosRingCast(ActiveAbilityTarget order, float radiusScale = 1f,
     SpellAppearance appearance = default, SpellPatternTargets targets = null, Actor relay = null) : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
@@ -53,7 +53,7 @@ internal sealed partial class ChaosRingCast(ActiveAbilityTarget order, float rad
     internal const float Radius = 4.5f;
 
     /// <summary>出手、减速、前缘到头和余纹收尽的世界时点。</summary>
-    private const float ReleaseAt = .14f, SlowAt = .27f, BaseSweepEnd = .50f, FadeTime = .25f;
+    internal const float ReleaseAt = .14f, SlowAt = .27f, BaseSweepEnd = .50f, FadeTime = .25f;
 
     /// <summary>本阵位扫到的最远距离。</summary>
     private float Reach => Radius * radiusScale;
@@ -68,10 +68,10 @@ internal sealed partial class ChaosRingCast(ActiveAbilityTarget order, float rad
     private float EndAt => SweepEnd + FadeTime;
 
     /// <summary>减速处的半径，以及贴地冲环触得到的最高脚点。</summary>
-    private const float SlowRadius = 2.6f, GroundReach = .20f;
+    internal const float SlowRadius = 2.6f, GroundReach = .20f;
 
     /// <summary>每名敌人送进常规抗性和护盾结算的基础混沌伤害。</summary>
-    private const float BaseDamage = 22f;
+    internal const float BaseDamage = 22f;
 
     /// <summary>前后两次采集的脚下位置和离地高度，以及本次已经入队的敌人。</summary>
     private Dictionary<long, Vector3> previousFeet = new(), currentFeet = new();
@@ -86,6 +86,7 @@ internal sealed partial class ChaosRingCast(ActiveAbilityTarget order, float rad
     /// <summary>蓄势时跟随脚下，出手后固定的中心，以及已经推进到的时间。</summary>
     private Vector2 centre;
     private float time;
+    private ChaosRingDrawing drawing;
 
     /// <summary>本次出手时确定的敌我关系与伤害。</summary>
     private CombatTargeting.CastEnemies enemies;
@@ -114,7 +115,7 @@ internal sealed partial class ChaosRingCast(ActiveAbilityTarget order, float rad
     {
         centre = LaunchActor.current_position;
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom);
-        CreateDrawing();
+        drawing = Own(new ChaosRingDrawing(Root, unchecked((int)Id), Reach, crestAppearance, Allows));
         if (Allows(centre)) CaptureFeet();
         Draw(0f);
         Report("震环蓄势", centre, 0f, Vector2.zero, kind: EffectEventKind.Preparing, strength: Reach);
@@ -170,9 +171,16 @@ internal sealed partial class ChaosRingCast(ActiveAbilityTarget order, float rad
 
     /// <summary>画面和命中共用同一条贴地前缘。起势快，到外沿时减速。</summary>
     /// <param name="at">从受理起算的世界秒数。</param>
-    private float FrontAt(float at) => at <= SlowAt
-        ? TurnRadius * Mathf.InverseLerp(ReleaseAt, SlowAt, at)
-        : Mathf.Lerp(TurnRadius, Reach, Mathf.InverseLerp(SlowAt, SweepEnd, at));
+    private float FrontAt(float at) => FrontAt(at, Reach, TurnRadius, SweepEnd);
+
+    internal static float FrontAt(float at, float reach, float turn, float sweepEnd) => at <= SlowAt
+        ? turn * Mathf.InverseLerp(ReleaseAt, SlowAt, at)
+        : Mathf.Lerp(turn, reach, Mathf.InverseLerp(SlowAt, sweepEnd, at));
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == LaunchActor && SourceAlive && ChaosRingDrawing.PaintPose(renderer, time);
+
+    private void Draw(float at) => drawing.Draw(centre, at, FrontAt(at), TurnRadius, SweepEnd, EndAt);
 
     /// <summary>用共用选敌入口采集脚点，外圈留出移动采样余地。</summary>
     private void CaptureFeet()
@@ -257,7 +265,7 @@ internal sealed partial class ChaosRingCast(ActiveAbilityTarget order, float rad
     /// <param name="step">脚点在这一段内的位移。</param>
     /// <param name="start">本段开始时的半径。</param>
     /// <param name="end">本段结束时的半径。</param>
-    private static (double First, double Second) Crossings(Vector2 offset, Vector2 step, float start, float end)
+    internal static (double First, double Second) Crossings(Vector2 offset, Vector2 step, float start, float end)
     {
         const double none = double.PositiveInfinity;
         double growth = (double)end - start;

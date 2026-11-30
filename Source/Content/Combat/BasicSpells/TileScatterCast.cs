@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
@@ -38,13 +39,15 @@ internal sealed partial class TileScatterCast(ActiveAbilityTarget order, float s
 
     /// <summary>单瓦溅圈半径、瓦心离地支撑距离和普通土伤。</summary>
     internal const float Radius = .68f;
-    private const float TileRadius = .18f, BaseDamage = 16f;
+    internal const float TileRadius = .18f, BaseDamage = 16f;
 
     /// <summary>飞行查挡的步长、碎片寿命和身体回正时点，均为世界秒数。</summary>
-    private const float SweepStep = .02f, DebrisTime = .30f, RecoverAt = .44f, FirstThrow = .13f;
+    internal const float SweepStep = .02f, DebrisTime = .30f, RecoverAt = .44f, FirstThrow = .13f;
 
     /// <summary>按固定节奏送出三瓦，普通瓦雨沿纵深分布，近横阵把远瓦调到两翼。</summary>
-    private readonly Flight[] flights =
+    private readonly Flight[] flights = CreateVolley(spreadScale);
+
+    internal static Flight[] CreateVolley(float spreadScale) =>
     [
         new(FirstThrow, .23f, 1.75f, Mathf.LerpUnclamped(-.28f, -1.35f, spreadScale - 1f), .29f),
         new(.225f, .285f, Mathf.Lerp(2.65f, 1.75f, spreadScale - 1f), 0f, .43f),
@@ -69,6 +72,7 @@ internal sealed partial class TileScatterCast(ActiveAbilityTarget order, float s
     private float time;
     private int pending;
     private bool stopped;
+    private TileScatterDrawing drawing;
 
     /// <summary>已离手的瓦片自行落完；来源离场后收住尚未抛出的瓦片。</summary>
     protected override bool SurvivesSource => flights[0].Released;
@@ -85,7 +89,8 @@ internal sealed partial class TileScatterCast(ActiveAbilityTarget order, float s
             ElementComposition.Static.Earth, damageOrigin: order.RuntimeData.DamageOrigin);
         terrain = ConstructedAbilityService.BodyTerrain;
         CaptureFeet();
-        CreateDrawing();
+        drawing = Own(new TileScatterDrawing(Root, origin, forward, flights.Length, unchecked((int)Id), appearance,
+            GroundAt, OnSplash, Radius));
         Report("瓦雨起手", origin, 0f, forward, kind: EffectEventKind.Preparing);
         Draw();
     }
@@ -178,25 +183,28 @@ internal sealed partial class TileScatterCast(ActiveAbilityTarget order, float s
     /// <summary>从原版持物挂点取位置，再加入同一整身动作的前送和小幅错手。</summary>
     /// <param name="at">正在取样的起手或离手时点。</param>
     /// <param name="index">由近到远的瓦片序号。</param>
-    private Vector3 HandAt(float at, int index)
+    private Vector3 HandAt(float at, int index) => HandAt(Source, forward, flights, at, index, terrain);
+
+    internal static Vector3 HandAt(Actor source, Vector2 forward, Flight[] flights, float at, int index, AbilityHeightField terrain)
     {
-        Vector3 foot = SpatialActorPose.Foot(Source);
-        Vector3 hand = SpatialActorPose.Hand(Source, forward, .18f);
-        if (Source.getAnimationFrameData() is { } frame)
+        Vector3 foot = SpatialActorPose.Foot(source);
+        Vector3 hand = SpatialActorPose.Hand(source, forward, .18f);
+        if (source.getAnimationFrameData() is { } frame)
         {
             hand = foot;
-            hand.x += frame.pos_item.x * Mathf.Abs(Source.current_scale.x) * (FacesRight ? 1f : -1f);
-            hand.z += frame.pos_item.y * Mathf.Abs(Source.current_scale.y);
+            hand.x += frame.pos_item.x * Mathf.Abs(source.current_scale.x) * (FacesRight(source, forward) ? 1f : -1f);
+            hand.z += frame.pos_item.y * Mathf.Abs(source.current_scale.y);
         }
 
         Vector2 side = new(-forward.y, forward.x);
-        hand += Drive(at) * .78f + (Vector3)(side * ((index - 1) * .045f));
-        hand.z = GroundAt(foot) + Mathf.Max(TileRadius + .08f, hand.z);
+        hand += TileScatterDrawing.Drive(at, forward, flights) * .78f + (Vector3)(side * ((index - 1) * .045f));
+        hand.z = (terrain?.Sample(foot.x, foot.y) ?? 0f) + Mathf.Max(TileRadius + .08f, hand.z);
         return hand;
     }
 
     /// <summary>横向分量足以区分朝向时，人物和持物挂点使用同一翻转。</summary>
-    private bool FacesRight => Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
+    internal static bool FacesRight(Actor source, Vector2 forward) =>
+        Mathf.Abs(forward.x) > .01f ? forward.x > 0f : source.flip;
 
     /// <summary>采集原版脚点。悬空的人物即使地图位置重叠也不进入地溅圈。</summary>
     private void CaptureFeet()
@@ -267,7 +275,6 @@ internal sealed partial class TileScatterCast(ActiveAbilityTarget order, float s
     protected override void OnCancel()
     {
         stopped = true;
-        RemoveShadows();
         if (!Finished && Map == World.world)
             Report("瓦雨中止", origin, time, forward, kind: EffectEventKind.Interrupted);
     }
@@ -278,13 +285,14 @@ internal sealed partial class TileScatterCast(ActiveAbilityTarget order, float s
     /// <param name="distance">落点距施术者向前的地块距离。</param>
     /// <param name="spread">落点相对瞄准线的横向偏移。</param>
     /// <param name="lift">弧线额外抬升的高度。</param>
-    private sealed class Flight(float releaseAt, float duration, float distance, float spread, float lift)
+    internal sealed class Flight(float releaseAt, float duration, float distance, float spread, float lift)
     {
         /// <summary>离手时点和飞行时长。</summary>
         internal readonly float ReleaseAt = releaseAt, Duration = duration;
 
         /// <summary>落点的前向及横向距离。</summary>
-        internal readonly float Distance = distance, Spread = spread;
+        internal readonly float Distance = distance, Spread = spread, Lift = lift;
+        internal Func<float, Vector3> Route;
 
         /// <summary>实际离手点和计划落点。</summary>
         internal Vector3 Start, End;
@@ -311,12 +319,19 @@ internal sealed partial class TileScatterCast(ActiveAbilityTarget order, float s
 
         /// <summary>沿短弧取瓦心。下方地表变低时，在同一水平落点继续下坠。</summary>
         /// <param name="at">从受理经过的世界秒数。</param>
-        internal Vector3 At(float at)
-        {
-            float progress = (at - ReleaseAt) / Duration;
-            Vector3 point = Vector3.Lerp(Start, End, progress);
-            point.z = Mathf.LerpUnclamped(Start.z, End.z, progress) + 4f * lift * progress * (1f - progress);
-            return point;
-        }
+        internal Vector3 At(float at) => Route?.Invoke(at) ?? FlightAt(Start, End, (at - ReleaseAt) / Duration, Lift);
     }
+
+    internal static Vector3 FlightAt(Vector3 start, Vector3 end, float progress, float lift)
+    {
+        Vector3 point = Vector3.Lerp(start, end, progress);
+        point.z = Mathf.LerpUnclamped(start.z, end.z, progress) + 4f * lift * progress * (1f - progress);
+        return point;
+    }
+
+    private void Draw() =>
+        drawing.Draw(time, SourceAlive, SourceAlive ? Source.current_position.y : origin.y, flights, HandAt, 0, flights.Length - 1);
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && TileScatterDrawing.PaintPose(actor, renderer, forward, time, flights);
 }

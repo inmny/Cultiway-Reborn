@@ -19,6 +19,8 @@ internal sealed class ReedSparkDrawing : IDisposable
     internal ReedSparkDrawing(Transform root) =>
         canvas = new PixelWorldCanvas(root, "芦火 · 火籽", RenderSortingLayerNames.EffectsTop_5, 1, Size, Size, Density);
 
+    internal void SetSize(Vector3 size) => canvas.SetWorldScale(size.x, size.y);
+
     /// <summary>先画向后变薄的尾屑，再画歪动的实色火籽、亮芯和贴地前压低的一拍。</summary>
     /// <param name="point">火籽的实际地图位置与离地高度。</param>
     /// <param name="movement">火籽在相邻拍之间的实际位移。</param>

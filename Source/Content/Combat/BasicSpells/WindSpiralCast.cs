@@ -45,7 +45,7 @@ internal sealed class WindSpiralCast(ActiveAbilityTarget order, float radiusScal
     internal const float Windup = .26f;
 
     /// <summary>可触及的脚点高度差和基础风伤。</summary>
-    private const float HeightReach = .40f, BaseDamage = 20f;
+    internal const float HeightReach = .40f, BaseDamage = 20f;
 
     /// <summary>当前一拍用于绘制与结算的地面半径。</summary>
     private float EffectRadius => Radius * radiusScale;

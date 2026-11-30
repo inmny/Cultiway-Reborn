@@ -55,7 +55,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 
         /// <summary>脚下和离地两层的位置、方向及同一次特效的稳定种子。</summary>
         private readonly PixelWorldCanvas ground, sheet;
-        private readonly Vector2 centre, along, across;
+        private Vector2 centre, along, across;
         private readonly int seed;
         private readonly float rise;
         private readonly SpellAppearance appearance;
@@ -72,22 +72,41 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="rise">该次屏障实际成幕的世界秒数。</param>
         /// <param name="appearance">巨相展开曲线。</param>
         internal WaterVeilDrawing(Transform parent, Vector2 centre, Vector2 normal, int seed, float rise,
-            SpellAppearance appearance)
+            SpellAppearance appearance, float drawingExtent = 0f)
         {
-            this.centre = centre;
             this.seed = seed;
             this.rise = rise;
             this.appearance = appearance;
-            along = new Vector2(-normal.y, -normal.x) * Density;
-            across = new Vector2(normal.x, -normal.y) * Density;
             wideTarget = Mathf.Clamp(appearance.Target, 1f, OverflowLimit);
             int side = wideTarget > 1f
                 ? Mathf.Max(Side, Mathf.CeilToInt(OverflowCanvasWidth * Density * wideTarget)) : Side;
+            side = Mathf.Max(side, Mathf.CeilToInt(drawingExtent * 2f * Density));
             origin = Vector2.one * (side * .5f);
             ground = new PixelWorldCanvas(parent, "水帘 · 幕脚", RenderSortingLayerNames.Objects_4, -108, side, side, Density);
             sheet = new PixelWorldCanvas(parent, "水帘 · 水片", RenderSortingLayerNames.EffectsTop_5, 0, side, side, Density);
-            ground.Place(centre, false);
+            SetPose(centre, normal);
+        }
+
+        private void SetPose(Vector2 groundPoint, Vector2 normal, float height = 0f)
+        {
+            centre = groundPoint + Vector2.up * height;
+            along = new Vector2(-normal.y, -normal.x) * Density;
+            across = new Vector2(normal.x, -normal.y) * Density;
+            ground.Place(groundPoint, false);
             sheet.Place(centre, false);
+        }
+
+        /// <summary>沿实际挡面的尺寸、位置和方向画水，不持有屏障规则。</summary>
+        internal void DrawFitted(Vector3 position, Vector2 normal, Vector3 half, float age, float falling,
+            Vector3? contact, float sinceContact)
+        {
+            SetPose(position, normal, position.z);
+            ground.Clear();
+            sheet.Clear();
+            DrawStandard(age, falling, PixelMotion.EaseOut(age / rise), half.x, half.y, half.z * 2f, false);
+            if (contact.HasValue) DrawContact(contact.Value, sinceContact);
+            ground.Publish();
+            sheet.Publish();
         }
 
         /// <summary>按世界时间画落影和水片，收到挡弹事实后在实际触点添短闪和水珠。</summary>
@@ -121,7 +140,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                         depth, 0f, depth, opening * (.69f + .12f * reinforcement));
                 }
             }
-            else DrawStandard(waterAge, falling, opening, length, depth, reinforced);
+            else DrawStandard(waterAge, falling, opening, length, depth, WaterVeilCast.Height * opening, reinforced);
 
             if (contact.HasValue && age >= struckAt) DrawContact(contact.Value, age - struckAt);
             ground.Publish();
@@ -134,9 +153,12 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="opening">当下的成幕比例。</param>
         /// <param name="length">幕身半宽。</param>
         /// <param name="depth">幕身半厚。</param>
+        /// <param name="height">幕身当前高度。</param>
         /// <param name="reinforced">合浪是否仍保有外层水。</param>
-        private void DrawStandard(float age, float falling, float opening, float length, float depth, bool reinforced)
+        private void DrawStandard(float age, float falling, float opening, float length, float depth, float height,
+            bool reinforced)
         {
+            if (opening <= 0f) return;
             float shade = opening * (1f - Mathf.Clamp01(falling / .08f));
             ground.Poly(Shade, shade * .38f, Project(-length, -depth, 0f), Project(length, -depth, 0f),
                 Project(length, depth, 0f), Project(-length, depth, 0f));
@@ -144,7 +166,7 @@ namespace Cultiway.Content.Combat.BasicSpells
             for (int step = 0; step < Folds; step++)
             {
                 int fold = along.y > 0f ? step : Folds - 1 - step;
-                DrawFold(fold, age, falling, length, depth, reinforced);
+                DrawFold(fold, age, falling, length, depth, height / opening, reinforced);
             }
         }
 
@@ -154,8 +176,9 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="falling">退幕后的秒数。</param>
         /// <param name="length">当前幕身半宽。</param>
         /// <param name="depth">当前幕身半厚。</param>
+        /// <param name="fullHeight">用于计算各折水片落差的成幕高度。</param>
         /// <param name="reinforced">水帘外侧还有一层向下折落的浪。</param>
-        private void DrawFold(int fold, float age, float falling, float length, float depth, bool reinforced)
+        private void DrawFold(int fold, float age, float falling, float length, float depth, float fullHeight, bool reinforced)
         {
             float width = 2f * length / Folds;
             float middle = (fold + .5f) * width - length;
@@ -168,7 +191,7 @@ namespace Cultiway.Content.Combat.BasicSpells
             float delay = (fold % 3) * .019f + ragged * .014f;
             float drain = Mathf.Clamp01((falling - delay) / .15f);
             float wave = age * 13f + fold * 1.72f;
-            float height = WaterVeilCast.Height * gathering * (.91f - .10f * end + .08f * Mathf.Sin(wave));
+            float height = fullHeight * gathering * (.91f - .10f * end + .08f * Mathf.Sin(wave));
             float sink = height * drain * drain;
             float fade = 1f - drain * .68f;
             float nearAlong = along.y > 0f ? 1f : -1f;

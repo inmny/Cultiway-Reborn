@@ -17,7 +17,7 @@ internal sealed class BranchSnapDrawing : IDisposable
         Cut = "#8abcb0", Edge = "#d7f4dc";
 
     /// <summary>世界根点，以及脚下暗影、原版人物身后和脚边触点的画层。</summary>
-    private readonly Vector2 root;
+    private Vector2 root;
     private readonly PixelWorldCanvas shade, wood, touch;
 
     /// <summary>将画层连到本次原版施放，保持原版树和人物的绘制。</summary>
@@ -25,13 +25,18 @@ internal sealed class BranchSnapDrawing : IDisposable
     /// <param name="root">原版树根坐标。</param>
     internal BranchSnapDrawing(Transform parent, Vector2 root)
     {
-        this.root = root;
         shade = new PixelWorldCanvas(parent, "折枝 · 根侧短影", RenderSortingLayerNames.Objects_4, -108, Size, Size, Density);
         wood = new PixelWorldCanvas(parent, "折枝 · 木节", RenderSortingLayerNames.Objects_4, -60, Size, Size, Density);
         touch = new PixelWorldCanvas(parent, "折枝 · 触点", RenderSortingLayerNames.EffectsTop_5, 1, Size, Size, Density);
-        shade.Place(root, false);
-        wood.Place(root, false);
-        touch.Place(root, false);
+        Place(root);
+    }
+
+    internal void Place(Vector2 point)
+    {
+        root = point;
+        shade.Place(point, false);
+        wood.Place(point, false);
+        touch.Place(point, false);
     }
 
     /// <summary>绘制当前真实枝形。收势按梢、中节、根节的次序折回并缩短。</summary>

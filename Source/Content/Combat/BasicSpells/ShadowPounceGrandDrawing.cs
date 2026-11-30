@@ -42,8 +42,13 @@ internal sealed class ShadowPounceGrandDrawing : IDisposable
             half * 2, half * 2, Density);
         front = new PixelWorldCanvas(root, "蚀影 · 叠幕", RenderSortingLayerNames.EffectsTop_5, 1,
             half * 2, half * 2, Density);
+        Place(centre);
+    }
+
+    internal void Place(Vector3 centre)
+    {
         ground.Place(centre, false);
-        front.Place(centre, false);
+        front.Place((Vector2)centre + Vector2.up * centre.z, false);
     }
 
     /// <summary>按设定倍率计算折棱的离地尺度，最多展开十倍高度。</summary>

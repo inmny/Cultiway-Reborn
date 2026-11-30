@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>给近处友方送一声贴耳轻响，只结束受理时附着的那一次原版昏眩。</summary>
-internal sealed partial class RouseStanceCast : PixelWorldCast
+internal sealed class RouseStanceCast : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.RouseStance", "element_root/pos",
@@ -40,10 +40,11 @@ internal sealed partial class RouseStanceCast : PixelWorldCast
     internal const float Cost = 4f, Range = 3.7f;
 
     /// <summary>起势、送片、成功收光和提前空收的世界秒数。</summary>
-    private const float GatherTime = .14f, TravelTime = .21f, FoldTime = .36f, EmptyTime = .13f;
+    internal const float GatherTime = .14f, TravelTime = .21f, FoldTime = .36f, EmptyTime = .13f;
 
     /// <summary>主位触耳后稍顿，再将薄片落在友军前方的地面。</summary>
-    private const float DropStart = .08f, DropEnd = .30f, DropReach = 1.65f;
+    internal const float DropStart = .08f, DropEnd = .30f;
+    private const float DropReach = 1.65f;
 
     /// <summary>原点选、人物及本次昏眩的身份，防止追到已经替换的对象。</summary>
     private readonly ActiveAbilityTarget order;
@@ -75,6 +76,7 @@ internal sealed partial class RouseStanceCast : PixelWorldCast
 
     /// <summary>从原版状态结束结果读回的成功标记。</summary>
     private bool roused;
+    private RouseStanceDrawing drawing;
 
     /// <summary>在受理时固定原人物及那一次昏眩。</summary>
     /// <param name="order">原始点选及阵营与世界范围。</param>
@@ -125,7 +127,7 @@ internal sealed partial class RouseStanceCast : PixelWorldCast
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">被点选的友方。</param>
     /// <param name="target">受理时的阵营和允许区域。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && caster.isAlive() && receiver != caster && OnGround(receiver) &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
@@ -140,7 +142,7 @@ internal sealed partial class RouseStanceCast : PixelWorldCast
 
     /// <summary>仿照醒雷只读取尚未结束的原版昏眩条目。</summary>
     /// <param name="receiver">已核对身份的受术者。</param>
-    private static Status FindStun(Actor receiver)
+    internal static Status FindStun(Actor receiver)
     {
         StatusAsset asset = WorldboxGame.StatusEffects.Stunned;
         return asset != null && receiver.getStatusesDict().TryGetValue(asset.id, out Status active) &&
@@ -159,7 +161,7 @@ internal sealed partial class RouseStanceCast : PixelWorldCast
         incoming = input.Right ? Vector2.right : Vector2.left;
         bodyHeight = SpatialActorPose.Height(recipient);
         Track();
-        CreateDrawing();
+        drawing = Own(new RouseStanceDrawing(Root, appearance));
         Note("挺身起势", EffectEventKind.Preparing);
         Draw();
     }
@@ -223,7 +225,7 @@ internal sealed partial class RouseStanceCast : PixelWorldCast
     /// <param name="level">在脚点到头部之间取点的位置。</param>
     /// <param name="side">靠来路的一侧。</param>
     /// <param name="height">原版人物站立高度。</param>
-    private static Vector3 BodyPoint(Actor actor, float level, float side, float height)
+    internal static Vector3 BodyPoint(Actor actor, float level, float side, float height)
     {
         AnimationFrameData frame = actor.getAnimationFrameData();
         Vector3 head = frame == null ? Vector3.up * (height * .83f) :
@@ -233,6 +235,9 @@ internal sealed partial class RouseStanceCast : PixelWorldCast
         return SpatialActorPose.Foot(actor) +
             new Vector3(offset.x + shake.x + side * height * .12f, 0f, offset.y + shake.y);
     }
+
+    private void Draw() => drawing.Draw(tip, shoulder, incoming, side, bodyHeight, time, travel,
+        resolvedAt < 0f ? -1f : time - resolvedAt, roused, dropsPlate);
 
     /// <summary>复用原版状态结束入口，原版自行回收状态动画和回正身体。</summary>
     /// <param name="contact">原昏眩仍在且薄片已到耳边。</param>

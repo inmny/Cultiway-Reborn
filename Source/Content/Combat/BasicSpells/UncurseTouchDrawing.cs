@@ -1,38 +1,45 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.UncurseTouchCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class UncurseTouchCast
+internal sealed partial class UncurseTouchDrawing : IDisposable
 {
     /// <summary>在胸口重画的一小层，沿用原版人物附近的像素尺度。</summary>
     private const int Density = 16, Extent = 96;
 
     /// <summary>承载本次折片的游戏画层。</summary>
-    private PixelWorldCanvas sheet;
+    private readonly PixelWorldCanvas sheet;
+    private readonly Transform parent;
 
     /// <summary>暗底、背面、折面、亮边与触点暖白。</summary>
     private const string Ink = "#443035", Back = "#8e5446", Amber = "#cb8455",
         Fold = "#edb27a", Rim = "#f7d29b", White = "#fff0cd";
 
     /// <summary>在原版人物前方放置一层局部折片。</summary>
-    private void CreateDrawing() => sheet = Own(new PixelWorldCanvas(Root, "散咒 · 前胸折片",
-        RenderSortingLayerNames.EffectsTop_5, 1, Extent, Extent, Density));
+    internal UncurseTouchDrawing(Transform parent)
+    {
+        this.parent = parent;
+        sheet = new PixelWorldCanvas(parent, "散咒 · 前胸折片",
+            RenderSortingLayerNames.EffectsTop_5, 1, Extent, Extent, Density);
+    }
 
     /// <summary>来片朝胸口压平；碰合后两条短边先后转向，空收仅卷回原片。</summary>
-    private void Draw()
+    internal void Draw(Vector3 chest, Vector2 source, float facing, float scale, float closing,
+        float age, bool cleared, bool mended, float targetScale, float shownScale, bool live = false)
     {
         sheet.Place(new Vector2(chest.x, chest.y + chest.z), false);
         sheet.Clear();
         Vector2 touch = Vector2.one * (Extent * .5f);
         Vector2 outside = Vector2.right * facing;
         float size = scale * Density;
-        float age = time - resolvedAt;
         if (!cleared)
         {
-            float retreat = resolvedAt < 0f ? 0f : Clamp01(age / EmptyTime);
+            float retreat = age < 0f ? 0f : Clamp01(age / EmptyTime);
             float travel = closing * (2f - closing);
             Vector2 tip = touch + size * (outside * (.88f * (1f - travel) + .32f * retreat)
                 + Vector2.down * (.18f * (1f - travel) + .08f * retreat));
@@ -47,7 +54,7 @@ internal sealed partial class UncurseTouchCast
             {
                 DrawPeel(touch, outside, size, age, -1);
                 DrawPeel(touch, outside, size, age, 1);
-                if (mended > 0f) DrawMendingStitch(touch, outside, size, age);
+                if (mended) DrawMendingStitch(touch, outside, size, age);
             }
             if (age < .052f)
             {
@@ -56,7 +63,15 @@ internal sealed partial class UncurseTouchCast
             }
         }
         sheet.Publish();
-        if (grandVolume != null) DrawGrandFold();
+        if (targetScale > 1f) DrawGrandFold(chest, source, facing, closing, age, cleared,
+            live ? shownScale : Min(12f, shownScale));
+    }
+
+    public void Dispose()
+    {
+        sheet.Dispose();
+        grandGround?.Dispose();
+        grandVolume?.Dispose();
     }
 
     /// <summary>确实补回生命时，两条短线在翻开的折片之间缝合，从胸口向上收掉。</summary>

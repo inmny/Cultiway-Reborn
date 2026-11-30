@@ -1,3 +1,5 @@
+using System;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using PixelFx;
@@ -9,14 +11,23 @@ namespace Cultiway.Content.Combat.BasicSpells
     internal sealed partial class WaterOrbCast
     {
         /// <summary>用于拦截的水团半径、原版墙的挡面高度和扫掠步幅。</summary>
-        private const float BodyRadius = .30f, WallHeight = 1.35f, FlightStep = .04f;
+        internal const float BodyRadius = .30f, FlightStep = .04f;
+
+        /// <summary>原版墙的挡面高度。</summary>
+        private const float WallHeight = 1.35f;
 
         /// <summary>水团沿原抛物线飞行时最低点的位置和离地高度。</summary>
         /// <param name="flight">从离手到落地的飞行比例。</param>
-        private Vector3 TipAt(float flight)
+        private Vector3 TipAt(float flight) => TipAt(new Vector3(origin.x, origin.y, launchHeight), landing, flight);
+
+        /// <summary>按出手点和落点求原抛物线上水团底部的位置。</summary>
+        /// <param name="launch">水团底部的出手位置。</param>
+        /// <param name="aim">锁定的地面点。</param>
+        /// <param name="flight">从离手到落地的飞行比例。</param>
+        internal static Vector3 TipAt(Vector3 launch, Vector2 aim, float flight)
         {
-            Vector2 foot = Vector2.Lerp(origin, landing, flight);
-            return new Vector3(foot.x, foot.y, (launchHeight + 4f * ArcLift * flight) * (1f - flight));
+            Vector2 foot = Vector2.Lerp(launch, aim, flight);
+            return new Vector3(foot.x, foot.y, (launch.z + 4f * ArcLift * flight) * (1f - flight));
         }
 
         /// <summary>先比较本段的地图边界与墙，再取更早的敌方屏障。挡下时沿真实触点收住。</summary>
@@ -29,11 +40,12 @@ namespace Cultiway.Content.Combat.BasicSpells
             {
                 float end = Mathf.Min(from + FlightStep, to);
                 Vector3 next = TipAt(end);
-                float first = FirstTileStop(flightTip, next, out bool outside, out Vector3 point);
+                float first = FirstTileStop(Map, Allows, flightTip, next, BodyRadius, out bool outside, out Vector3 point);
                 Vector3 rise = Vector3.forward * BodyRadius;
-                if (ConstructedAbilityService.InterceptWaterOrb(flightTip + rise, next + rise, BodyRadius,
-                        kingdom, sourceId, damage.Damage, first, out float at, out Vector3 hit))
+                if (ConstructedAbilityService.FindFlightBarrier(flightTip + rise, next + rise, BodyRadius,
+                        kingdom, sourceId, damage.Damage, first, out float at, out Vector3 hit, out Action confirm))
                 {
+                    confirm();
                     first = at;
                     point = hit;
                     outside = false;
@@ -58,25 +70,29 @@ namespace Cultiway.Content.Combat.BasicSpells
         }
 
         /// <summary>以水团前后位置检查墙面，地块许可按水团脚下的投影判断。</summary>
+        /// <param name="map">当前施放所属的世界。</param>
+        /// <param name="allows">判断投影是否在本次作用许可范围内。</param>
         /// <param name="from">上一位置的最低点。</param>
         /// <param name="to">预计下一位置的最低点。</param>
+        /// <param name="radius">用来判定撞墙的水团半径。</param>
         /// <param name="outside">最早挡住水团的是地图或任务边界。</param>
         /// <param name="point">实际的边界点或墙面触点。</param>
-        private float FirstTileStop(Vector3 from, Vector3 to, out bool outside, out Vector3 point)
+        internal static float FirstTileStop(MapBox map, Func<Vector2, bool> allows, Vector3 from, Vector3 to,
+            float radius, out bool outside, out Vector3 point)
         {
             outside = false;
             point = default;
             float first = float.PositiveInfinity;
-            Vector3 rise = Vector3.forward * BodyRadius;
-            var start = new AbilityCapsule(0, from + rise, from + rise, BodyRadius, null);
-            var end = new AbilityCapsule(0, to + rise, to + rise, BodyRadius, null);
+            Vector3 rise = Vector3.forward * radius;
+            var start = new AbilityCapsule(0, from + rise, from + rise, radius, null);
+            var end = new AbilityCapsule(0, to + rise, to + rise, radius, null);
             Bounds bounds = AbilityContactIndex.Swept(start, end);
             for (int row = Mathf.FloorToInt(bounds.min.y); row <= Mathf.FloorToInt(bounds.max.y); row++)
             for (int column = Mathf.FloorToInt(bounds.min.x); column <= Mathf.FloorToInt(bounds.max.x); column++)
             {
-                WorldTile tile = Map.GetTile(column, row);
+                WorldTile tile = map.GetTile(column, row);
                 Vector3 centre = new(column + .5f, row + .5f, 0f);
-                if (tile == null || order.WorldScope?.Allows(AbilityId, tile) == false)
+                if (tile == null || !allows(new Vector2(column, row)))
                 {
                     if (!EntersTile(from, to, column, row, out float entry) || entry > first) continue;
                     first = entry;
@@ -95,7 +111,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                     outside = false;
                 }
             }
-            if (first >= 1f && !Allows(to))
+            if (first >= 1f && !allows(to))
             {
                 outside = true;
                 point = to;
@@ -140,7 +156,7 @@ namespace Cultiway.Content.Skills
     /// <summary>水弹与真实屏障沿用共同的接触形状和容量。</summary>
     public sealed partial class ConstructedAbilityService
     {
-        /// <summary>只确认先于其他挡面的最近一面敌方屏障，并扣一次容量。</summary>
+        /// <summary>只取先于其他挡面的最近一面敌方屏障，实际相撞时才扣容量。</summary>
         /// <param name="from">水团前一位置及离地高度。</param>
         /// <param name="to">水团下一位置及离地高度。</param>
         /// <param name="radius">水团用于接触的半径。</param>
@@ -150,18 +166,31 @@ namespace Cultiway.Content.Skills
         /// <param name="limit">碰到其他挡面时走过的本段比例。</param>
         /// <param name="fraction">撞屏障时走过的本段比例。</param>
         /// <param name="point">屏障表面实际触点及离地高度。</param>
-        internal static bool InterceptWaterOrb(Vector3 from, Vector3 to, float radius, Kingdom kingdom, long source,
-            float force, float limit, out float fraction, out Vector3 point)
+        /// <param name="confirm">实际撞上时扣除屏障容量的操作。</param>
+        internal static bool FindFlightBarrier(Vector3 from, Vector3 to, float radius, Kingdom kingdom, long source,
+            float force, float limit, out float fraction, out Vector3 point, out Action confirm)
         {
             fraction = float.PositiveInfinity;
             point = default;
-            if (barriers.Count == 0) return false;
+            confirm = null;
             Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
             var before = new AbilityCapsule(0, start, start, radius, null);
             var after = new AbilityCapsule(0, end, end, radius, null);
-            if (!FindBarrier(before, after, kingdom, source, null, false, out BarrierContact wall,
-                    out fraction, out point, out _) || fraction >= limit) return false;
-            ConsumeBarrier(wall, force, point);
+            BarrierContact wall = default;
+            bool hasLegacy = barriers.Count != 0 && FindBarrier(before, after, kingdom, source, null, false, out wall,
+                out fraction, out point, out _) && fraction < limit;
+            Actor actor = source == 0 ? null : World.world.units.get(source);
+            if (WorldSpellCast.FindBarrier(actor, source, kingdom, from, to, radius, out var newWall) &&
+                newWall.Fraction < (hasLegacy ? fraction : limit))
+            {
+                fraction = newWall.Fraction;
+                point = newWall.Point;
+                confirm = () => newWall.Confirm(force);
+                return true;
+            }
+            if (!hasLegacy) return false;
+            Vector3 worldPoint = point;
+            confirm = () => ConsumeBarrier(wall, force, worldPoint);
             point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
             return true;
         }

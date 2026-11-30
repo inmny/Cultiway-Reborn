@@ -65,11 +65,13 @@ internal sealed class CleanEarthCast(ActiveAbilityTarget order, SpellAppearance 
     /// <param name="source">用当前位置量距离的施术者。</param>
     /// <param name="tile">当前地图里的目标格。</param>
     /// <param name="scope">本次行动的动态许可。</param>
-    private static bool CanClean(Actor source, WorldTile tile, ConstructionWorldScope scope) =>
+    internal static bool CanClean(Actor source, WorldTile tile, ConstructionWorldScope scope) =>
+        CanCleanTile(tile, scope) && (CentreOf(tile.pos) - source.current_position).sqrMagnitude <= Range * Range;
+
+    internal static bool CanCleanTile(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.main_type is { liquid: false } &&
         tile.Type is { ground: true, liquid: false } &&
         tile.burned_stages > 0 && !tile.isOnFire() &&
-        (CentreOf(tile.pos) - source.current_position).sqrMagnitude <= Range * Range &&
         scope?.IsValid() != false && scope?.Allows(AbilityId, tile) != false;
 
     /// <summary>取原版地图格中心，让距离、画层和结果使用同一处位置。</summary>

@@ -30,7 +30,7 @@ internal sealed partial class WindStepCast : PixelWorldCast
     internal const float Range = 4f;
 
     /// <summary>蹬地前的收身、实际掠行和收步所需的世界秒数。</summary>
-    private const float Windup = .065f, Travel = .235f, Settle = .15f;
+    internal const float Windup = .065f, Travel = .235f, Settle = .15f;
 
     /// <summary>玩家选定的位置及本次任务的地块许可。</summary>
     private readonly ActiveAbilityTarget order;

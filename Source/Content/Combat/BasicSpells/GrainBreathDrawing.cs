@@ -20,8 +20,8 @@ internal sealed class GrainBreathDrawing : IDisposable
 
     /// <summary>贴着风口移动的透明画布与风的屏幕朝向。</summary>
     private readonly PixelWorldCanvas canvas;
-    private readonly Vector2 along, across;
-    private readonly float lean;
+    private Vector2 along, across;
+    private float lean;
 
     /// <summary>从地图来向取得屏幕上的风向和穗束倾倒的一侧。</summary>
     /// <param name="root">本次施放的游戏画层根节点。</param>
@@ -29,9 +29,15 @@ internal sealed class GrainBreathDrawing : IDisposable
     internal GrainBreathDrawing(Transform root, Vector2 direction)
     {
         canvas = new PixelWorldCanvas(root, "催穗 · 叶风穗线", RenderSortingLayerNames.EffectsTop_5, 1, Size, Size, Density);
+        Face(direction, Vector3.one);
+    }
+
+    internal void Face(Vector2 direction, Vector3 size)
+    {
         along = new Vector2(direction.x, -direction.y).normalized;
         across = new Vector2(-along.y, along.x);
         lean = direction.x < 0f ? -1f : 1f;
+        canvas.SetWorldScale(size.x, size.y);
     }
 
     /// <summary>由风尖拖出两道断续叶片，行进后半段向选中的一格收窄。</summary>

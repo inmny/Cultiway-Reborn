@@ -1,12 +1,9 @@
 using Cultiway.Content.Combat.Affixes;
-using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.Skills;
-using Cultiway.Utils.Extension;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.WaterPressEffects;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
@@ -43,12 +40,6 @@ internal sealed class WaterPressCast(ActiveAbilityTarget order, float radiusScal
     /// <summary>从施放开始到水面成形、压到地面的世界秒数。</summary>
     internal const float GatherAt = .12f, LandAt = .44f;
 
-    /// <summary>触地以后的推移和水花寿命，按世界秒数计。</summary>
-    private const float SlideTime = .16f, SplashTime = .42f;
-
-    /// <summary>无抗力时的推距上限，以及挡点前留出的间隔。</summary>
-    private const float PushDistance = .82f, StopGap = .02f;
-
     /// <summary>一经起势就固定的地面落点、水平来向和敌我关系。</summary>
     private Vector2 aim, forward;
     private CombatTargeting.CastEnemies enemies;
@@ -60,12 +51,8 @@ internal sealed class WaterPressCast(ActiveAbilityTarget order, float radiusScal
     /// <summary>预告和实际选敌共用的脚点半径。</summary>
     private float LandingRadius => Radius * radiusScale;
 
-    /// <summary>触地时记下的同一人物、实际脚点和未截短的推距。</summary>
-    private Actor pushed;
-    private ActorData pushedData;
-    private Vector2 pushStart;
-    private float requestedPush;
-    private bool clipped;
+    /// <summary>共用受力提交后，用来读取实际停点。</summary>
+    private Push pushed;
 
     /// <summary>当前经过时间和真实触地时点。</summary>
     private float time, landedAt = -1f;
@@ -92,7 +79,7 @@ internal sealed class WaterPressCast(ActiveAbilityTarget order, float radiusScal
     private static bool CanPlaceAt(Actor source, Vector2 point, in ActiveAbilityTarget target) =>
         source?.data != null && source.isAlive() && target.Object == null &&
         (point - source.current_position).sqrMagnitude <= Range * Range &&
-        target.WorldScope?.IsValid() != false && AllowsGround(World.world, point, target);
+        target.WorldScope?.IsValid() != false && AllowsGround(World.world, point, target.WorldScope, AbilityId);
 
     /// <summary>先在点选处放下影子，并记住从来源到落点的水平来向。</summary>
     /// <param name="input">正式施放时实际取到的来源、位置和阵营。</param>
@@ -123,7 +110,7 @@ internal sealed class WaterPressCast(ActiveAbilityTarget order, float radiusScal
         time = elapsed;
         if (landedAt < 0f)
         {
-            if (order.WorldScope?.IsValid() == false || !AllowsGround(Map, aim, order))
+            if (order.WorldScope?.IsValid() == false || !AllowsGround(Map, aim, order.WorldScope, AbilityId))
             {
                 Cancel();
                 return;
@@ -159,23 +146,9 @@ internal sealed class WaterPressCast(ActiveAbilityTarget order, float radiusScal
         ReportResult(SpellResultKind.GroundContact, aim, forward);
         Report("压浪落地", aim, time, forward, kind: EffectEventKind.Released, strength: LandingRadius);
 
-        Actor chosen = null;
-        float nearest = float.PositiveInfinity;
-        float push = 0f;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(aim, LandingRadius, enemies))
-        {
-            if (selectedId != 0 && actor.id != selectedId || targets?.CanAffect(actor.id) == false) continue;
-            Vector2 foot = SpatialActorPose.Foot(actor);
-            float distance = (foot - aim).sqrMagnitude;
-            if (distance > nearest || distance == nearest && actor.id >= chosen.id || !CanTouch(actor, foot)) continue;
-            float candidatePush = PushDistance * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(Source));
-            if (candidatePush < StopGap) continue;
-            chosen = actor;
-            pushStart = foot;
-            nearest = distance;
-            push = candidatePush;
-        }
-
+        Actor chosen = FindTarget(Map, aim, LandingRadius, enemies, order.WorldScope, AbilityId, selectedId,
+            actor => targets?.CanAffect(actor.id) != false && CanPush(actor) && Distance(actor, Source) >= StopGap,
+            out Vector3 pushStart);
         if (chosen == null)
         {
             Report("压浪空拍", aim, time, forward, kind: EffectEventKind.WorldResult, strength: 0f);
@@ -185,96 +158,40 @@ internal sealed class WaterPressCast(ActiveAbilityTarget order, float radiusScal
         }
 
         Report("压浪触脚", pushStart, time, forward, chosen.id, kind: EffectEventKind.Contact);
-        float open = OpenDistance(chosen, push);
-        if (open < StopGap)
+        pushed = BeginPush(chosen, Map, pushStart, forward, Distance(chosen, Source), order.WorldScope, AbilityId);
+        if (pushed == null)
         {
             Report("压浪止步", pushStart, time, forward, chosen.id, kind: EffectEventKind.Clash, strength: 0f);
             return;
         }
 
-        pushed = chosen;
-        pushedData = chosen.data;
-        requestedPush = push;
-        clipped = open < push;
-        ConstructedActorImpulse.BeginDirected(chosen, forward * (open / SlideTime), SlideTime,
-            ConstructedAbilityService.BodyTerrain);
         targets?.Mark(chosen.id);
     }
-
-    /// <summary>只碰到站稳且从水楔落点能够抵达的敌人。</summary>
-    /// <param name="actor">半径内的敌人。</param>
-    /// <param name="foot">触地这一拍读到的实际脚点。</param>
-    private bool CanTouch(Actor actor, Vector2 foot) =>
-        WindStepCast.CanStartGroundStep(actor) && actor.move_jump_offset.y == 0f &&
-        actor.asset.can_be_moved_by_powers && !ConstructedActorImpulse.Owns(actor) &&
-        !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance) && AllowsGround(Map, foot, order) &&
-        GroundPath(actor, aim, foot);
-
-    /// <summary>遇到墙时截短预定推距，共用受力仍会检查实际推进时的阻挡。</summary>
-    /// <param name="actor">将被推动的人物。</param>
-    /// <param name="distance">按人物抗力缩放的预定推距。</param>
-    private float OpenDistance(Actor actor, float distance)
-    {
-        if (GroundPath(actor, pushStart, pushStart + forward * distance)) return distance;
-        float open = 0f, closed = distance;
-        for (int check = 0; check < 8; check++)
-        {
-            float middle = (open + closed) * .5f;
-            if (GroundPath(actor, pushStart, pushStart + forward * middle)) open = middle;
-            else closed = middle;
-        }
-        return Mathf.Max(0f, open - StopGap);
-    }
-
-    /// <summary>用已有路面与真实屏障判定，检查接触线和推移线。</summary>
-    /// <param name="actor">用于判定体型和敌我的人物。</param>
-    /// <param name="from">地面线段起点。</param>
-    /// <param name="to">地面线段终点。</param>
-    private bool GroundPath(Actor actor, Vector2 from, Vector2 to) =>
-        WindStepCast.GroundStepPathIsOpen(actor, Map, from, to, order.WorldScope, AbilityId);
 
     /// <summary>读取共用受力实际留下的脚点。别的动作接手或人物失效时结束观察。</summary>
     /// <param name="age">实际触地后经过的世界秒数。</param>
     private void ReadPush(float age)
     {
-        bool alive = pushed.data == pushedData && !pushed.isRekt() && pushed.isAlive();
-        if (alive && ConstructedActorImpulse.Owns(pushed) && age < SplashTime) return;
-
-        Vector3 foot = alive ? SpatialActorPose.Foot(pushed) : (Vector3)pushStart;
-        Vector2 offset = (Vector2)foot - pushStart;
-        float moved = Vector2.Dot(offset, forward);
-        long actorId = pushedData.id;
-        if (!alive || pushed.under_forces || foot.z > 0f ||
-            offset.sqrMagnitude > (requestedPush + StopGap) * (requestedPush + StopGap))
-            Report("压浪推移中断", foot, time, forward, actorId, kind: EffectEventKind.Interrupted, height: foot.z);
+        if (!pushed.TryRead(age, out PushResult result)) return;
+        Vector3 foot = result.Foot;
+        if (result.Interrupted)
+            Report("压浪推移中断", foot, time, forward, result.Target, kind: EffectEventKind.Interrupted, height: foot.z);
         else
         {
-            if (moved >= StopGap)
+            if (result.Moved >= StopGap)
             {
-                Report("压浪推进", foot, time, forward, actorId, kind: EffectEventKind.WorldResult, strength: moved);
-                if (!clipped && moved >= requestedPush - StopGap && !ConstructedActorImpulse.Owns(pushed))
+                Report("压浪推进", foot, time, forward, result.Target, kind: EffectEventKind.WorldResult, strength: result.Moved);
+                if (result.Arrived)
                 {
-                    ReportResult(SpellResultKind.Arrived, foot, forward, actorId, moved, height: foot.z);
-                    Report("压浪推抵", foot, time, forward, actorId, kind: EffectEventKind.WorldResult, strength: moved);
+                    ReportResult(SpellResultKind.Arrived, foot, forward, result.Target, result.Moved, height: foot.z);
+                    Report("压浪推抵", foot, time, forward, result.Target, kind: EffectEventKind.WorldResult, strength: result.Moved);
                     grand?.MarkArrival(foot);
                 }
             }
-            if (clipped || moved < requestedPush - StopGap)
-                Report("压浪止步", foot, time, forward, actorId, kind: EffectEventKind.Clash, strength: Mathf.Max(0f, moved));
+            if (result.Stopped)
+                Report("压浪止步", foot, time, forward, result.Target, kind: EffectEventKind.Clash, strength: Mathf.Max(0f, result.Moved));
         }
         pushed = null;
-    }
-
-    /// <summary>用实际地块检查可站立的实地和本次许可。</summary>
-    /// <param name="map">本次施放所属地图。</param>
-    /// <param name="point">点选或人物脚下的坐标。</param>
-    /// <param name="target">正式点选及本次地块许可。</param>
-    private static bool AllowsGround(MapBox map, Vector2 point, in ActiveAbilityTarget target)
-    {
-        WorldTile tile = map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-        return tile?.Type is { ground: true, block: false, wall: false, mountains: false, liquid: false,
-            lava: false, damage_units: false, walk_multiplier: > 0f } &&
-            tile.building?.isAlive() != true && !tile.isOnFire() && target.WorldScope?.Allows(AbilityId, tile) != false;
     }
 
     /// <summary>触地前被取消时只留下中断记录，水楔和地影一同收回。</summary>

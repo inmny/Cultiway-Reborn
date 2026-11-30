@@ -48,7 +48,7 @@ internal sealed class WaterSurgeCast(ActiveAbilityTarget order, float widthScale
     internal const float Windup = .20f, Travel = .64f, Recovery = .30f;
 
     /// <summary>交给正常防御结算的基础水伤害。</summary>
-    private const float Damage = 18f;
+    internal const float Damage = 18f;
 
     /// <summary>任务约束和正式能力共用的编号。</summary>
     private const string Operation = "basic.water_surge";
@@ -199,15 +199,19 @@ internal sealed class WaterSurgeCast(ActiveAbilityTarget order, float widthScale
     /// <summary>用原版整身贴图表现收手、送出水浪和回正。</summary>
     /// <param name="actor">正在绘制的原版人物。</param>
     /// <param name="renderer">当前人物贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && PaintGesture(actor, renderer, direction, time);
+
+    /// <summary>按原身法画出收手、推浪和回正，供共用施放入口调用。</summary>
+    internal static bool PaintGesture(Actor actor, SpriteRenderer renderer, Vector2 direction, float time)
     {
         const float settle = .21f;
-        if (actor != Source || !SourceAlive || renderer.sprite == null || time >= Windup + settle) return false;
+        if (renderer.sprite == null || time >= Windup + settle) return false;
 
         float load = Mathf.Sin(Mathf.InverseLerp(0f, Windup, time) * Mathf.PI);
         float push = Mathf.InverseLerp(Windup - .06f, Windup, time) *
             (1f - Mathf.InverseLerp(Windup + .04f, Windup + settle, time));
-        bool right = Mathf.Abs(direction.x) > .01f ? direction.x > 0f : Source.flip;
+        bool right = Mathf.Abs(direction.x) > .01f ? direction.x > 0f : actor.flip;
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .65f;
         FormNativeSpriteDeformation.SetAction(renderer,

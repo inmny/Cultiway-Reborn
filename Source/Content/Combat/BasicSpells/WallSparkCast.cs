@@ -5,7 +5,6 @@ using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
 
@@ -39,13 +38,10 @@ internal sealed class WallSparkCast(ActiveAbilityTarget order, WorldTile tile, V
     internal const float Cost = 4f, Range = 4.5f;
 
     /// <summary>雷头的尺寸和速度、出手时点，以及墙面余光的寿命。</summary>
-    private const float HeadRadius = .08f, Speed = 15f, ReleaseAt = .09f, Fade = .32f;
+    internal const float HeadRadius = .08f, Speed = 15f, ReleaseAt = .09f, Fade = .32f, GrandFade = 1.05f;
 
-    /// <summary>墙外短闪的距离、半张角和正式减伤前的雷伤。</summary>
-    private const float Reach = 1.35f, HalfAngle = 46f, BaseDamage = 8f;
-
-    /// <summary>墙外探测从表面向外错开一点，起点不算撞在墙内。</summary>
-    private const float Outside = .008f;
+    /// <summary>墙外短闪在正式减伤前的基础雷伤。</summary>
+    internal const float BaseDamage = 8f;
 
     /// <summary>原先点选的墙、发射点及前往格心的路线。</summary>
     private readonly WorldTile selected = tile;
@@ -114,15 +110,13 @@ internal sealed class WallSparkCast(ActiveAbilityTarget order, WorldTile tile, V
         tile = WallSparkContact.TileAt(map, target.Position);
         if (!WallSparkContact.IsIron(tile) || target.WorldScope?.Allows(AbilityId, tile) == false) return false;
 
-        Vector2 centre = new(tile.pos.x + .5f, tile.pos.y + .5f);
-        float distance = Vector2.Distance(foot, centre);
-        if (distance > Range) return false;
-        float lift = Mathf.Clamp(SpatialActorPose.Height(source) * .42f, .28f, .57f);
+        float lift = WallSparkContact.HandHeight(source);
         Vector3 origin = new(foot.x, foot.y, lift);
-        aim = new Vector3(centre.x, centre.y, lift);
+        aim = WallSparkContact.AimAt(target.Position, lift);
+        if (Vector3.Distance(origin, aim) > Range) return false;
         var first = WallSparkContact.First(map, origin, aim, HeadRadius, tile, target.WorldScope, kingdom, source.id);
         if (first.Tile != tile || first.Fraction <= 0f) return false;
-        start = Vector3.MoveTowards(origin, aim, Mathf.Min(.32f, distance * first.Fraction * .45f));
+        start = WallSparkContact.Lead(origin, aim, first);
         return true;
     }
 
@@ -152,7 +146,7 @@ internal sealed class WallSparkCast(ActiveAbilityTarget order, WorldTile tile, V
         if (stoppedAt < 0f) return;
 
         float age = elapsed - stoppedAt;
-        float fade = discharged && appearance.Target > 1f ? 1.05f : Fade;
+        float fade = discharged && appearance.Target > 1f ? GrandFade : Fade;
         if (age < fade)
             drawing.Finish(launch, head, stop.Point, forward, stop.Away, discharged, middle, left, right, age / fade, elapsed);
         else if (!waitingForDamage)
@@ -221,42 +215,14 @@ internal sealed class WallSparkCast(ActiveAbilityTarget order, WorldTile tile, V
         Note("击铜触铁墙", stop.Point, at, forward, EffectEventKind.Contact, selected.tile_id);
         Note("击铜墙面出力", stop.Point, at, stop.Away, EffectEventKind.WorldResult, selected.tile_id);
 
-        Vector2 face = stop.Point, away = stop.Away, side = new(-away.y, away.x);
-        Vector2 outside = face + away * Outside;
+        Vector2 outside = (Vector2)stop.Point + stop.Away * WallSparkContact.Outside;
         // 接续从墙外一侧起手，城区术会检查这处地面能否施放。
-        ReportResult(SpellResultKind.GroundContact, outside, away, selected.tile_id, height: stop.Point.z);
-        float minDot = Mathf.Cos(HalfAngle * Mathf.Deg2Rad);
-        float nearest = float.PositiveInfinity;
-        Actor victim = null;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(face, Reach, enemies))
-        {
-            Vector2 offset = actor.current_position - face;
-            float distance = offset.sqrMagnitude;
-            if (Vector2.Dot(offset, away) <= Outside || Vector2.Dot(offset.normalized, away) < minDot ||
-                distance > nearest || distance == nearest && actor.id >= victim.id ||
-                !WallSparkContact.IsGrounded(Map, actor) ||
-                order.WorldScope?.Allows(AbilityId, WallSparkContact.TileAt(Map, actor.current_position)) == false ||
-                First(outside, actor.current_position, 0f).Fraction <= 1f) continue;
-
-            nearest = distance;
-            victim = actor;
-        }
-
-        middle = victim == null ? Branch(outside, away, Reach * .88f) : (Vector3)victim.current_position;
-        left = Branch(outside, away + side * .83f, Reach * .77f);
-        right = Branch(outside, away - side * .72f, Reach * .58f);
-        if (victim != null) Strike(victim, middle, at);
-    }
-
-    /// <summary>把墙外的一支短闪收在本侧第一处障碍。</summary>
-    /// <param name="from">刚离开墙面的起点。</param>
-    /// <param name="axis">分支方向。</param>
-    /// <param name="reach">该支最多延伸的距离。</param>
-    private Vector3 Branch(Vector2 from, Vector2 axis, float reach)
-    {
-        Vector2 endPoint = (Vector2)stop.Point + axis.normalized * reach;
-        var block = First(from, endPoint, 0f);
-        return block.Fraction <= 1f ? block.Point : (Vector3)endPoint;
+        ReportResult(SpellResultKind.GroundContact, outside, stop.Away, selected.tile_id, height: stop.Point.z);
+        var flash = WallSparkContact.TraceFlash(Map, stop, WallSparkContact.Reach, enemies,
+            point => order.WorldScope?.Allows(AbilityId, WallSparkContact.TileAt(Map, point)) != false,
+            (from, to) => First(from, to, 0f));
+        (middle, left, right) = (flash.Middle, flash.Left, flash.Right);
+        if (flash.Victim != null) Strike(flash.Victim, middle, at);
     }
 
     /// <summary>提交唯一一次接触伤害，实录只使用标准受击回执。</summary>
@@ -301,17 +267,8 @@ internal sealed class WallSparkCast(ActiveAbilityTarget order, WorldTile tile, V
     /// <summary>用原版整身贴图轻收、前倾和回正，脚位仍由原版决定。</summary>
     /// <param name="actor">当前原版人物。</param>
     /// <param name="renderer">当前人物的原版整身。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
-    {
-        if (actor != Source || !SourceAlive || time >= .27f || renderer.sprite == null) return false;
-        float pull = Mathf.InverseLerp(0f, ReleaseAt, time) * (1f - Mathf.InverseLerp(ReleaseAt, .14f, time));
-        float drive = Mathf.InverseLerp(.065f, .13f, time) * (1f - Mathf.InverseLerp(.13f, .27f, time));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * (.18f * drive - .1f * pull),
-            renderer.sprite.bounds.size.y * scale * .58f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: Mathf.Abs(forward.x) > .02f ? forward.x > 0f : Source.flip);
-        return true;
-    }
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && WallSparkDrawing.PaintCaster(actor, renderer, forward, time, ReleaseAt);
 
     /// <summary>退出时放下回执，画层由共同入口回收。</summary>
     protected override void OnCancel() => waitingForDamage = false;

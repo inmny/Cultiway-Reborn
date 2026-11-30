@@ -2,11 +2,12 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.WindCutCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>把巨相折刃画成贴地锋根和沿锋根卷起的三段风面。</summary>
-internal sealed partial class WindCutCast
+internal sealed partial class WindCutDrawing
 {
     /// <summary>固定每格像素数，以风面几何生长改变尺寸。</summary>
     private const int GrandCanvas = 352;
@@ -17,15 +18,12 @@ internal sealed partial class WindCutCast
     private Vector2 grandCentre;
 
     /// <summary>建立折刃足印与卷面，随施放销毁。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        grandCentre = origin - forward * 3f + Vector2.up * 3f;
-        grandFloor = Own(new PixelWorldCanvas(Root, "风切 · 锋根", RenderSortingLayerNames.Objects_4, -95,
-            GrandCanvas, GrandCanvas, GrandDensity));
-        grandAir = Own(new PixelWorldCanvas(Root, "风切 · 卷空", RenderSortingLayerNames.EffectsTop_5, 1,
-            GrandCanvas, GrandCanvas, GrandDensity));
-        grandFloor.Place(grandCentre, false);
-        grandAir.Place(grandCentre, false);
+        grandFloor = new PixelWorldCanvas(root, "风切 · 锋根", RenderSortingLayerNames.Objects_4, -95,
+            GrandCanvas, GrandCanvas, GrandDensity);
+        grandAir = new PixelWorldCanvas(root, "风切 · 卷空", RenderSortingLayerNames.EffectsTop_5, 1,
+            GrandCanvas, GrandCanvas, GrandDensity);
     }
 
     /// <summary>先画全部下脚的预告，送刃时卷高三段，最后只留飞散的断面。</summary>
@@ -82,7 +80,7 @@ internal sealed partial class WindCutCast
             float start = panel / (float)panels, end = (panel + 1f) / panels;
             float middle = (start + end) * .5f;
             Vector2 contact = Vector3.Lerp(line.A, line.B, middle);
-            float breakAt = PixelMotion.Noise(unchecked((int)Id * 129 + segment), panel);
+            float breakAt = PixelMotion.Noise(unchecked(seed * 129 + segment), panel);
             if (!Allows(contact) || unwind > .51f + breakAt * .47f) continue;
 
             Vector2 from = Vector3.Lerp(line.A, line.B, start);
@@ -157,11 +155,11 @@ internal sealed partial class WindCutCast
     /// <summary>只在真实扣血或护盾碰撞的坐标画横向断口。</summary>
     private void DrawGrandContacts()
     {
-        double now = Map.getCurWorldTime();
-        foreach (var fact in Facts)
+        foreach (var fact in facts)
         {
             float age = (float)(now - fact.WorldTime);
-            if (age < 0f || age >= .26f || fact.HealthLost == 0 && fact.ShieldAbsorbed <= 0f) continue;
+            if (age < 0f || age >= .26f || allowFact?.Invoke(fact) == false ||
+                fact.HealthLost == 0 && fact.ShieldAbsorbed <= 0f) continue;
             Vector2 at = GrandPixel(fact.Point) + Vector2.up * (fact.Height * GrandDensity);
             float fade = 1f - age / .26f;
             for (int shard = -2; shard <= 2; shard++)

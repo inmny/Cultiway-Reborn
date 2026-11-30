@@ -33,7 +33,7 @@ internal sealed class FrostSoilCast(ActiveAbilityTarget order, SpellAppearance a
     internal const float Cost = 3f, Range = 3.5f;
 
     /// <summary>吸气、冰息下落、晶脊回落和空收的世界秒数。</summary>
-    private const float GatherTime = .14f, TravelTime = .24f, SettleTime = .50f, EmptyTime = .12f;
+    internal const float GatherTime = .14f, TravelTime = .24f, SettleTime = .50f, EmptyTime = .12f;
 
     /// <summary>巨相多留一拍，使长成的晶面和回落动作都能在远景读清。</summary>
     private float SettleDuration => appearance.Target > 1f ? SettleTime + .62f + appearance.Seconds : SettleTime;
@@ -65,12 +65,12 @@ internal sealed class FrostSoilCast(ActiveAbilityTarget order, SpellAppearance a
 
         Vector2Int cell = Vector2Int.FloorToInt(target.Position);
         WorldTile tile = World.world?.GetTile(cell.x, cell.y);
-        return InRange(source, CentreOf(cell)) && Allowed(tile, target.WorldScope) && FreezeSurface(tile) != null;
+        return InRange(source, CentreOf(cell)) && CanFreezeTile(tile, target.WorldScope);
     }
 
     /// <summary>只认可原版两种普通土及相配的普通草皮，并读出可自然解冻的原版冻层。</summary>
     /// <param name="tile">当前世界里待核对的原版地格。</param>
-    private static TopTileType FreezeSurface(WorldTile tile)
+    internal static TopTileType FreezeSurface(WorldTile tile)
     {
         if (tile?.main_type is not { soil: true, ground: true, liquid: false, lava: false, block: false,
                 can_be_frozen: true } ||
@@ -101,6 +101,9 @@ internal sealed class FrostSoilCast(ActiveAbilityTarget order, SpellAppearance a
     /// <summary>读取任务仍有效且允许作用于这一格。</summary>
     /// <param name="tile">打算冻结的原版格。</param>
     /// <param name="scope">手动施放可留空的世界许可。</param>
+    internal static bool CanFreezeTile(WorldTile tile, ConstructionWorldScope scope) =>
+        Allowed(tile, scope) && FreezeSurface(tile) != null;
+
     private static bool Allowed(WorldTile tile, ConstructionWorldScope scope) =>
         tile != null && scope?.IsValid() != false && scope?.Allows(AbilityId, tile) != false;
 

@@ -20,7 +20,7 @@ internal sealed class SearThreadDrawing : IDisposable
 
     /// <summary>透明画层和固定的画面纵横轴。</summary>
     private readonly PixelWorldCanvas canvas;
-    private readonly Vector2 axis, side;
+    private Vector2 axis, side;
 
     /// <summary>亮头展开的宽度取自实际碰撞截面。</summary>
     private readonly float widthScale;
@@ -38,10 +38,15 @@ internal sealed class SearThreadDrawing : IDisposable
     {
         canvas = new PixelWorldCanvas(parent, "烙线 · 炽丝", RenderSortingLayerNames.EffectsTop_5,
             1, Size, Size, Density);
-        axis = Screen(forward);
-        side = new Vector2(-axis.y, axis.x);
+        Face(forward);
         this.widthScale = widthScale;
         this.braided = braided;
+    }
+
+    internal void Face(Vector2 forward)
+    {
+        axis = Screen(forward);
+        side = new Vector2(-axis.y, axis.x);
     }
 
     /// <summary>脚边一小截暗红丝折拢，聚到离脚时才露出暖色。</summary>

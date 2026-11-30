@@ -48,10 +48,11 @@ internal sealed class SpiritPearlCast(ActiveAbilityTarget order, float paymentCo
     internal const float Cost = 5f, Range = 5f, Recovery = 3f;
 
     /// <summary>飞行速度、补正速度、短弧高度和珠体半径。</summary>
-    private const float Speed = 10f, SteeringSpeed = 8f, ArcHeight = .48f, PearlRadius = .27f;
+    internal const float Speed = 10f, SteeringSpeed = 8f, ArcHeight = .48f, PearlRadius = .27f;
 
     /// <summary>轨迹采样的最大间隔，以及成功和空收时的画面长度，单位为世界秒。</summary>
-    private const float MaxStep = .04f, BrightAfter = .25f, FadeAfter = .15f;
+    private const float MaxStep = .04f;
+    internal const float BrightAfter = .25f, FadeAfter = .15f;
 
     /// <summary>原本点选的人物及其身份，离手后始终只检查这一个人。</summary>
     private readonly Actor recipient = order.Object as Actor;
@@ -84,7 +85,7 @@ internal sealed class SpiritPearlCast(ActiveAbilityTarget order, float paymentCo
     /// <param name="target">需要检查的受术者。</param>
     /// <param name="from">选人或离手时的脚点。</param>
     /// <param name="request">本次施放的阵营和任务范围。</param>
-    private static bool CanReach(Actor source, Actor target, Vector2 from, in ActiveAbilityTarget request) =>
+    internal static bool CanReach(Actor source, Actor target, Vector2 from, in ActiveAbilityTarget request) =>
         target?.data != null && target != source && !target.isRekt() &&
         SkillTargetRelationResolver.IsFriendly(source, target, request.AttackKingdom) &&
         (target.current_position - from).sqrMagnitude <= Range * Range &&

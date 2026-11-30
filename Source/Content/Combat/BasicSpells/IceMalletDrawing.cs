@@ -1,20 +1,24 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.IceMalletCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用同一块冰的实际棱面作画，并从停止处甩落硬碎片。</summary>
-internal sealed partial class IceMalletCast
+internal sealed partial class IceMalletDrawing : IDisposable
 {
     /// <summary>每地块的像素数及容纳完整短程和余势的画布大小。</summary>
     private const int Density = 16, CanvasSize = 144;
     private int DrawingSize => IsGrand ? 640 : CanvasSize;
-    private Vector2 DrawingCentre => IsGrand ? foot + Vector2.up * 3f : foot;
+    private Vector2 DrawingCentre => foot + Vector2.up * (lift + (IsGrand ? 3f : 0f));
+    private bool IsGrand => malletAppearance.Target > 1f;
 
     /// <summary>下面的暗面、碎冰内层、顶部冷光和只有一像素厚的透亮棱。</summary>
     private const string Dark = "#163645", Deep = "#215465", Mid = "#307e8d",
@@ -30,27 +34,32 @@ internal sealed partial class IceMalletCast
         [new(-1f, -.48f), new(.28f, -.55f), new(.90f, -.03f), new(-.32f, 1f)];
 
     /// <summary>地面的影和原版整身后面的冰块各用一层。</summary>
-    private PixelWorldCanvas ground, ice;
+    private readonly PixelWorldCanvas ground, ice;
+    private readonly SpellAppearance malletAppearance;
+    private readonly int seed;
+    private Vector2 foot, forward, side;
+    private float headWidthScale, lift, stopAt, flightTime, debrisTime;
+    private AbilityCapsule stoppedShape;
+    private Vector3 contact;
+    private bool broken;
 
     /// <summary>建立透明画层，让人物原版整身留在冰块前面。</summary>
-    private void CreateDrawing()
+    internal IceMalletDrawing(Transform root, int seed, SpellAppearance appearance)
     {
-        ground = Own(new PixelWorldCanvas(Root, "冰槌投影", RenderSortingLayerNames.Objects_4, -108,
-            DrawingSize, DrawingSize, Density));
-        ice = Own(new PixelWorldCanvas(Root, "冰槌厚冰", RenderSortingLayerNames.Objects_4, -62,
-            DrawingSize, DrawingSize, Density));
-        ground.Place(DrawingCentre, false);
-        ice.Place(DrawingCentre, false);
+        this.seed = seed;
+        malletAppearance = appearance;
+        ground = new PixelWorldCanvas(root, "冰槌投影", RenderSortingLayerNames.Objects_4, -108,
+            DrawingSize, DrawingSize, Density);
+        ice = new PixelWorldCanvas(root, "冰槌厚冰", RenderSortingLayerNames.Objects_4, -62,
+            DrawingSize, DrawingSize, Density);
     }
 
     /// <summary>整身贴图先微收重心，推出时向前压肩，触碰后逐步回正。</summary>
     /// <param name="actor">原版正在画的人物。</param>
     /// <param name="renderer">原版完整的身体贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float time, float after)
     {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
-
-        float after = stopAt < 0f ? 0f : time - stopFrame;
+        if (renderer.sprite == null) return false;
         float recover = 1f - SmoothStep(0f, 1f, InverseLerp(0f, RecoverAfter, after));
         float push = SmoothStep(0f, 1f, InverseLerp(ReleaseAt - .045f, ReleaseAt + .065f, time));
         float drawBack = SmoothStep(0f, 1f, InverseLerp(0f, ReleaseAt - .045f, time)) * (1f - push);
@@ -65,14 +74,27 @@ internal sealed partial class IceMalletCast
     /// <summary>按真实边界画凝结与行进，挥空时整块褪去，实际触面才裂开。</summary>
     /// <param name="age">施放经过的世界秒数。</param>
     /// <param name="after">确认停止以后经过的时间；负数表示仍在活动。</param>
-    private void Draw(float age, float after)
+    internal void Draw(Vector2 source, Vector2 direction, float width, in AbilityCapsule shape, float age,
+        float after, float stop, Vector3 touch, bool shattered, float flight, float debris, float height = 0f)
     {
+        foot = source;
+        forward = direction;
+        side = new Vector2(-direction.y, direction.x);
+        headWidthScale = width;
+        lift = height;
+        stopAt = stop;
+        contact = touch;
+        broken = shattered;
+        flightTime = flight;
+        debrisTime = debris;
+        stoppedShape = shape;
+        ground.Place(DrawingCentre, false);
+        ice.Place(DrawingCentre, false);
         ground.Clear();
         ice.Clear();
         if (IsGrand) DrawGrand(age, after);
         if (after < 0f)
         {
-            AbilityCapsule shape = ShapeAt(age);
             float form = InverseLerp(0f, ReleaseAt, age);
             DrawIce(shape.Prism.Pose, Outline.Length, Lerp(.38f, 1f, form), true);
             Shadow(shape.A, Lerp(.20f, 1f, form), .24f, headWidthScale);
@@ -164,7 +186,7 @@ internal sealed partial class IceMalletCast
             float age = after - .079f - chip * .014f;
             if (age < 0f) continue;
             float sign = chip % 2 == 0 ? -1f : 1f;
-            float size = .07f + .06f * PixelMotion.Noise((int)Id, chip);
+            float size = .07f + .06f * PixelMotion.Noise(seed, chip);
             DrawShard(chip + 2, SmallShard, contact - (Vector3)forward * .13f, age,
                 sign * (1.15f + chip * .11f), size, .22f);
         }
@@ -181,7 +203,7 @@ internal sealed partial class IceMalletCast
     private void DrawShard(int index, Vector2[] outline, Vector3 origin, float age, float lateral, float size, float life)
     {
         if (age >= life) return;
-        float variation = PixelMotion.Noise((int)Id, index + 13);
+        float variation = PixelMotion.Noise(seed, index + 13);
         float alpha = 1f - SmoothStep(0f, 1f, InverseLerp(life * .53f, life, age));
         float signedTurn = Sign(lateral) * (.14f + age * (2.7f + variation));
         Vector3 length = (Vector3)forward * Cos(signedTurn) + (Vector3)side * Sin(signedTurn);
@@ -217,4 +239,10 @@ internal sealed partial class IceMalletCast
     private Vector2 Pixel(Vector3 point) =>
         new(DrawingSize * .5f + (point.x - DrawingCentre.x) * Density,
             DrawingSize * .5f - (point.y - DrawingCentre.y + point.z) * Density);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        ice.Dispose();
+    }
 }

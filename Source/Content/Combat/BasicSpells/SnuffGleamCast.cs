@@ -41,10 +41,10 @@ internal sealed class SnuffGleamCast(ActiveAbilityTarget order, Actor recipient,
     internal const float Cost = 4f, Range = 3.7f;
 
     /// <summary>原版法术增益的编号。</summary>
-    private const string BoostId = "spell_boost";
+    internal const string BoostId = "spell_boost";
 
     /// <summary>起折、行进和收势的世界秒数，以及影带尖端的半径。</summary>
-    private const float Gather = .11f, Travel = .29f, Recover = .24f, TipRadius = .07f;
+    internal const float Gather = .11f, Travel = .29f, Recover = .24f, TipRadius = .07f;
 
     /// <summary>巨相成功触身后留足两折依次倒下的时间。</summary>
     private const float GrandRecover = .58f;
@@ -100,14 +100,14 @@ internal sealed class SnuffGleamCast(ActiveAbilityTarget order, Actor recipient,
     }
 
     /// <summary>从人物的原版状态表读取已登记、未结束且未到期的实例。</summary>
-    private static Status SelectBoost(Actor source, in ActiveAbilityTarget target) =>
+    internal static Status SelectBoost(Actor source, in ActiveAbilityTarget target) =>
         target.Object is Actor actor && CanReach(source, actor, target) &&
         actor.getStatusesDict().TryGetValue(BoostId, out Status status) &&
         !status.is_finished && status.getRemainingTime() > 0 &&
         ReferenceEquals(status.asset, AssetManager.status.get(BoostId)) ? status : null;
 
     /// <summary>人物必须是射程内接地的活敌人，且所在格允许施放。</summary>
-    private static bool CanReach(Actor source, Actor actor, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor source, Actor actor, in ActiveAbilityTarget target) =>
         source?.data != null && actor.data != null && !actor.isRekt() && actor.isAlive() &&
         SkillTargetRelationResolver.IsHostile(source, actor, target.AttackKingdom) &&
         (actor.current_position - source.current_position).sqrMagnitude <= Range * Range &&
@@ -182,10 +182,12 @@ internal sealed class SnuffGleamCast(ActiveAbilityTarget order, Actor recipient,
     }
 
     /// <summary>只取从上胸到额前的一小段身体，半径按原版站立体型缩放。</summary>
-    private AbilityCapsule UpperBody()
+    private AbilityCapsule UpperBody() => UpperBody(recipient);
+
+    internal static AbilityCapsule UpperBody(Actor actor)
     {
-        Vector3 foot = SpatialActorPose.Foot(recipient);
-        float height = SpatialActorPose.Height(recipient);
+        Vector3 foot = SpatialActorPose.Foot(actor);
+        float height = SpatialActorPose.Height(actor);
         return new AbilityCapsule(0, foot + Vector3.forward * (height * .68f),
             foot + Vector3.forward * (height * .86f), height * .15f, null);
     }
@@ -259,7 +261,11 @@ internal sealed class SnuffGleamCast(ActiveAbilityTarget order, Actor recipient,
     }
 
     /// <summary>取原版墙格、任务边界或正式屏障的第一个真实挡点。</summary>
-    private float FirstBlock(in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string reason)
+    private float FirstBlock(in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string reason) =>
+        FirstBlock(Map, Source, order, AbilityId, from, to, out point, out reason);
+
+    internal static float FirstBlock(MapBox map, Actor source, in ActiveAbilityTarget order, string ability,
+        in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string reason)
     {
         Bounds swept = AbilityContactIndex.Swept(from, to);
         Vector3 min = swept.min, max = swept.max;
@@ -269,8 +275,8 @@ internal sealed class SnuffGleamCast(ActiveAbilityTarget order, Actor recipient,
         for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)
         for (int column = Mathf.CeilToInt(min.x) - 1; column <= Mathf.FloorToInt(max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            bool outside = tile == null || order.WorldScope?.Allows(AbilityId, tile) == false;
+            WorldTile tile = map.GetTile(column, row);
+            bool outside = tile == null || order.WorldScope?.Allows(ability, tile) == false;
             float low = outside ? min.z - .01f : 0f;
             float high = outside ? max.z + .01f : Mathf.Max(WallHeight(tile.main_type), WallHeight(tile.top_type));
             if (high <= low || high < min.z || low > max.z) continue;
@@ -286,8 +292,8 @@ internal sealed class SnuffGleamCast(ActiveAbilityTarget order, Actor recipient,
             reason = outside ? "断辉止界" : "断辉墙挡";
         }
 
-        if (!ConstructedAbilityService.TryClipDampenRay(from, to, order.AttackKingdom ?? Source.kingdom,
-                Source.id, out float shieldAt, out Vector3 shield) || shieldAt >= first) return first;
+        if (!ConstructedAbilityService.TryClipDampenRay(from, to, order.AttackKingdom ?? source.kingdom,
+                source.id, out float shieldAt, out Vector3 shield) || shieldAt >= first) return first;
         point = shield;
         reason = "断辉屏障挡";
         return shieldAt;

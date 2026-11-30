@@ -40,10 +40,11 @@ internal sealed partial class VenomPouchCast(ActiveAbilityTarget order, SpellApp
     internal const float DropRadius = .29f;
 
     /// <summary>起手、碰撞步长和溅滴收尾的世界秒数。</summary>
-    private const float ReleaseAt = .12f, SweepStep = .0125f, SplashTime = .34f;
+    internal const float ReleaseAt = .12f, SweepStep = .0125f, SplashTime = .34f;
 
     /// <summary>普通毒的标称秒数、基础每秒伤害与允许上毒的脚下高度。</summary>
-    private const float PoisonDuration = 2.5f, PoisonPerSecond = 2f, GroundReach = .16f;
+    private const float PoisonDuration = 2.5f, PoisonPerSecond = 2f;
+    internal const float GroundReach = .16f;
 
     /// <summary>同一批敌人前后两帧的脚点，用于还原落地那一拍的位置。</summary>
     private Dictionary<long, Vector3> previousFeet = new(), currentFeet = new();
@@ -142,29 +143,40 @@ internal sealed partial class VenomPouchCast(ActiveAbilityTarget order, SpellApp
         Vector2 toward = aim - (Vector2)feet;
         direction = toward.sqrMagnitude > .0001f ? toward.normalized :
             Source.flip ? Vector2.right : Vector2.left;
-        if (Source.getAnimationFrameData() is { } frame)
-        {
-            launch = feet;
-            launch.x += frame.pos_item.x * Source.current_scale.x;
-            launch.z += frame.pos_item.y * Source.current_scale.y;
-        }
-        else
-            launch = SpatialActorPose.Hand(Source, direction, .13f);
-
-        launch.z = Mathf.Max(DropRadius + .04f, launch.z) + GroundAt(feet);
+        launch = ReadHand(Source, direction, GroundAt(feet));
         landing = new Vector3(aim.x, aim.y, GroundAt(aim) + DropRadius);
-        flightTime = Mathf.Lerp(.17f, .28f, Mathf.Clamp01(toward.magnitude / Range));
+        flightTime = TimeFor(toward.magnitude);
         Vector2 travel = aim - (Vector2)launch;
         if (travel.sqrMagnitude > .0001f) direction = travel.normalized;
     }
+
+    internal static Vector3 ReadHand(Actor actor, Vector2 direction, float floor)
+    {
+        Vector3 hand = SpatialActorPose.Foot(actor);
+        if (actor.getAnimationFrameData() is { } frame)
+        {
+            hand.x += frame.pos_item.x * actor.current_scale.x;
+            hand.z += frame.pos_item.y * actor.current_scale.y;
+        }
+        else hand = SpatialActorPose.Hand(actor, direction, .13f);
+        hand.z = Mathf.Max(DropRadius + .04f, hand.z) + floor;
+        return hand;
+    }
+
+    internal static float TimeFor(float distance) => Mathf.Lerp(.17f, .28f, Mathf.Clamp01(distance / Range));
 
     /// <summary>从挂点沿短弧落下。若地面在飞行中降低，滴心在选点正上方继续下落。</summary>
     /// <param name="at">本次施放内的时间。</param>
     private Vector3 CentreAt(float at)
     {
         float progress = (at - ReleaseAt) / flightTime;
-        Vector3 centre = Vector3.Lerp(launch, landing, progress);
-        centre.z = Mathf.LerpUnclamped(launch.z, landing.z, progress) + 1.70f * progress * (1f - progress);
+        return DropPoint(launch, landing, progress);
+    }
+
+    internal static Vector3 DropPoint(Vector3 hand, Vector3 landing, float progress)
+    {
+        Vector3 centre = Vector3.Lerp(hand, landing, progress);
+        centre.z = Mathf.LerpUnclamped(hand.z, landing.z, progress) + 1.70f * progress * (1f - progress);
         return centre;
     }
 
@@ -201,23 +213,28 @@ internal sealed partial class VenomPouchCast(ActiveAbilityTarget order, SpellApp
 
             touched = true;
             Report("毒囊溅及", foot, impactAt, offset.normalized, enemy.Key, kind: EffectEventKind.Contact, height: foot.z);
-            if (target.hasTrait(S_Trait.poison_immune) ||
-                CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _)) continue;
-
-            var poison = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Poison, PoisonDuration, owner, sourcePower);
-            if (poison.IsNull || !CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out var active) ||
-                active != poison) continue;
-
-            ref var tick = ref poison.GetComponent<StatusTickState>();
-            tick.Timer = 0f;
-            tick.Value = PoisonPerSecond * order.RuntimeData.ResolveEffectScale();
-            tick.Element = ElementComposition.Static.Poison;
+            float duration = PutPoison(target, owner, sourcePower, order.RuntimeData.ResolveEffectScale());
+            if (duration <= 0f) continue;
             poisoned++;
             Report("毒囊中毒", foot, impactAt, offset.normalized, enemy.Key, kind: EffectEventKind.WorldResult,
-                strength: poison.GetComponent<AliveTimeLimit>().value, height: foot.z);
+                strength: duration, height: foot.z);
         }
         if (!touched) Report("毒囊落空", centre, impactAt, direction, kind: EffectEventKind.Marker);
         return poisoned;
+    }
+
+    internal static float PutPoison(Actor target, Actor owner, float power, float scale)
+    {
+        if (target.hasTrait(S_Trait.poison_immune) ||
+            CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _)) return 0f;
+        var poison = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Poison, PoisonDuration, owner, power);
+        if (poison.IsNull || !CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out var active) ||
+            active != poison) return 0f;
+        ref var tick = ref poison.GetComponent<StatusTickState>();
+        tick.Timer = 0f;
+        tick.Value = PoisonPerSecond * scale;
+        tick.Element = ElementComposition.Static.Poison;
+        return poison.GetComponent<AliveTimeLimit>().value;
     }
 
     /// <summary>出手前跟随挂点，飞行中画同一条轨迹，触地或遇阻后在实际接触部位收势。</summary>

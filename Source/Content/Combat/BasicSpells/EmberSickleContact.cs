@@ -110,6 +110,11 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="normal">从火弧指向挡面的方向。</param>
         private bool FirstWall(in AbilityCapsule before, in AbilityCapsule after, Bounds area, float limit,
             out float at, out Vector3 point, out Vector3 normal)
+            => FirstWall(Map, order.WorldScope, AbilityId, before, after, area, limit, out at, out point, out normal);
+
+        internal static bool FirstWall(MapBox map, ConstructionWorldScope scope, string ability,
+            in AbilityCapsule before, in AbilityCapsule after, Bounds area, float limit,
+            out float at, out Vector3 point, out Vector3 normal)
         {
             at = limit;
             point = normal = default;
@@ -119,8 +124,9 @@ namespace Cultiway.Content.Combat.BasicSpells
             for (int row = bottom; row <= top; row++)
             for (int column = left; column <= right; column++)
             {
-                WorldTile tile = Map.GetTile(column, row);
-                if (Allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
+                WorldTile tile = map.GetTile(column, row);
+                if (tile != null && scope?.Allows(ability, tile) != false &&
+                    tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
                     tile.building?.isAlive() != true) continue;
 
                 Vector3 center = new(column + .5f, row + .5f, area.center.z);

@@ -37,10 +37,10 @@ internal sealed partial class ReturnCurrentCast(ActiveAbilityTarget order, Vecto
     internal const float Cost = 4f, Range = 5.5f;
 
     /// <summary>雷丝离地高度、亮锋半径和标准减伤前的雷伤。</summary>
-    private const float Height = .22f, Radius = .15f, BaseDamage = 10f;
+    internal const float Height = .22f, Radius = .15f, BaseDamage = 10f;
 
     /// <summary>出去快、回来稍慢，停止后只留很短的局部退光。</summary>
-    private const float OutSpeed = 20f, BackSpeed = 10f, Fade = .14f, WallGap = .004f;
+    internal const float OutSpeed = 20f, BackSpeed = 10f, Fade = .14f, WallGap = .004f;
 
     /// <summary>巨相的高枝多留一拍，碰撞与结算仍在亮锋抵达时结束。</summary>
     private float Recovery => appearance.Target > 1f ? .28f : Fade;

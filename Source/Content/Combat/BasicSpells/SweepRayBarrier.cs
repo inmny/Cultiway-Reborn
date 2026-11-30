@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
@@ -45,7 +46,10 @@ namespace Cultiway.Content.Combat.BasicSpells
     {
         /// <summary>取相对瞄准方向的地图轴，角度随人物左右镜像。</summary>
         /// <param name="angle">从瞄准方向量起的角度。</param>
-        private Vector2 Axis(float angle) => Quaternion.AngleAxis(angle * sweepSide, Vector3.forward) * (Vector3)forward;
+        private Vector2 Axis(float angle) => Axis(forward, sweepSide, angle);
+
+        internal static Vector2 Axis(Vector2 forward, float sweepSide, float angle) =>
+            Quaternion.AngleAxis(angle * sweepSide, Vector3.forward) * (Vector3)forward;
 
         /// <summary>当前实际刃向及墙格或屏障截住后的长度。</summary>
         /// <param name="at">施放后的世界秒数。</param>
@@ -57,7 +61,9 @@ namespace Cultiway.Content.Combat.BasicSpells
 
         /// <summary>让共用扫边沿脚下转动，刃尖最远处包含边缘宽度。</summary>
         /// <param name="edge">该时点的真实刃向和截断距离。</param>
-        private AbilityCapsule Boundary(Edge edge)
+        private AbilityCapsule Boundary(Edge edge) => Boundary(pivot, edge);
+
+        internal static AbilityCapsule Boundary(Vector3 pivot, Edge edge)
         {
             float radius = Mathf.Clamp((edge.Reach - StartAt) * .5f, 0f, EdgeRadius);
             var pose = new AbilitySweepPose(pivot, Quaternion.AngleAxis(
@@ -73,7 +79,11 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <summary>取前方最先碰到的硬地格或三维敌方屏障。墙角也可以挡光。</summary>
         /// <param name="direction">当前位置的单位刃向。</param>
         /// <param name="reach">本次检查的最远距离。</param>
-        private float ObstructedReach(Vector2 direction, float reach)
+        private float ObstructedReach(Vector2 direction, float reach) =>
+            ObstructedReach(pivot, direction, reach, Map, TileAllows, attackKingdom, Source.id);
+
+        internal static float ObstructedReach(Vector3 pivot, Vector2 direction, float reach, MapBox map,
+            Func<WorldTile, bool> allowed, Kingdom kingdom, long caster)
         {
             Vector2 delta = direction * reach;
             Vector2 end = (Vector2)pivot + delta;
@@ -83,7 +93,7 @@ namespace Cultiway.Content.Combat.BasicSpells
             for (int row = bottom; row <= top; row++)
             for (int column = left; column <= right; column++)
             {
-                if (TileAllows(Map.GetTile(column, row))) continue;
+                if (allowed(map.GetTile(column, row))) continue;
                 float enter = 0f, leave = 1f;
                 if (ClipAxis(pivot.x, delta.x, column, ref enter, ref leave) &&
                     ClipAxis(pivot.y, delta.y, row, ref enter, ref leave) && leave > 0f)
@@ -92,7 +102,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 
             reach *= first;
             if (reach > 0f && ConstructedAbilityService.TryClipSweepRay(pivot, pivot + (Vector3)direction * reach,
-                    attackKingdom, Source.id, out float fraction))
+                    kingdom, caster, out float fraction))
                 reach *= fraction;
             return reach;
         }
@@ -114,7 +124,8 @@ namespace Cultiway.Content.Combat.BasicSpells
 
         /// <summary>取得已知位置正下方的原版地图格。</summary>
         /// <param name="point">实际接触或人物的位置。</param>
-        private WorldTile TileAt(Vector2 point) => Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+        private static WorldTile TileAt(MapBox map, Vector2 point) =>
+            map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
         /// <summary>允许通过开放地格，并按本次任务的真实许可裁边。</summary>
         /// <param name="tile">当前路径经过的地块。</param>

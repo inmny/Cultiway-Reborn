@@ -41,7 +41,7 @@ internal sealed class FoamTideCast(ActiveAbilityTarget order, FoamTidePath path,
 
     /// <summary>起浪、压岸及散沫的时长，水上和岸上速度按每世界秒的地格数计。</summary>
     internal const float Gather = .19f, Fold = .09f, Fade = .25f;
-    private const float WaterSpeed = 5.6f, LandSpeed = 4.5f;
+    internal const float WaterSpeed = 5.6f, LandSpeed = 4.5f;
 
     /// <summary>本次攻击的阵营、人物编号、实际伤害和画层。</summary>
     private Kingdom kingdom;
@@ -230,10 +230,18 @@ internal sealed class FoamTideCast(ActiveAbilityTarget order, FoamTidePath path,
     private bool FirstFoot(float start, float end, float from, float to, float frameEnd, float limit,
         out float touch, out Vector3 foot)
     {
+        float begin = Mathf.InverseLerp(advanced, frameEnd, from), finish = Mathf.InverseLerp(advanced, frameEnd, to);
+        hit = FindFirstFoot(path, previousFeet, currentFeet, start, end, begin, finish, limit, out touch, out foot, targets);
+        return hit != 0;
+    }
+
+    internal static long FindFirstFoot(FoamTidePath path, Dictionary<long, Vector3> previousFeet,
+        Dictionary<long, Vector3> currentFeet, float start, float end, float begin, float finish, float limit,
+        out float touch, out Vector3 foot, SpellPatternTargets targets = null)
+    {
         touch = limit;
         foot = default;
         long first = 0;
-        float begin = Mathf.InverseLerp(advanced, frameEnd, from), finish = Mathf.InverseLerp(advanced, frameEnd, to);
         foreach (var entry in currentFeet)
         {
             if (targets?.CanAffect(entry.Key) == false) continue;
@@ -245,15 +253,14 @@ internal sealed class FoamTideCast(ActiveAbilityTarget order, FoamTidePath path,
             touch = at;
             foot = Vector3.Lerp(before, after, at);
         }
-        if (first == 0) return false;
-        if (touch >= limit && limit < 1f) return false;
-        hit = first;
-        return true;
+        return touch >= limit && limit < 1f ? 0 : first;
     }
 
     /// <summary>采集当前敌人的实际足点与原版跳跃高度。</summary>
     /// <param name="feet">本拍足点的存放位置。</param>
-    private void CaptureFeet(Dictionary<long, Vector3> feet)
+    private void CaptureFeet(Dictionary<long, Vector3> feet) => CaptureFeet(path, enemies, feet);
+
+    internal static void CaptureFeet(FoamTidePath path, CombatTargeting.CastEnemies enemies, Dictionary<long, Vector3> feet)
     {
         feet.Clear();
         foreach (Actor actor in CombatTargeting.EnemiesAround(path.Origin, path.Reach + 1f, enemies))

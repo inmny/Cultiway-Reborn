@@ -1,14 +1,16 @@
+using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.MetalNeedlesCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>三支真针各带一副金匣，匣脚沿已走的针路展开，匣叶向上翻立。</summary>
-internal sealed partial class MetalNeedlesCast
+internal sealed partial class MetalNeedlesDrawing
 {
     /// <summary>残匣短暂停留，再从根部错开收回的世界秒数。</summary>
-    private const float GrandHold = .34f, GrandFade = .62f;
+    internal const float GrandHold = .34f, GrandFade = .62f;
 
     /// <summary>远景画层的尺寸及每格像素数。</summary>
     private const int GrandSize = 384, GrandDensity = 10;
@@ -17,17 +19,17 @@ internal sealed partial class MetalNeedlesCast
     private PixelWorldCanvas grandGround, grandAir;
 
     /// <summary>用两层画布覆盖整个三针扇面和上翻的匣叶。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        grandGround = Own(new PixelWorldCanvas(Root, "金针 · 匣底刻轨", RenderSortingLayerNames.EffectsBack_3,
-            0, GrandSize, GrandSize, GrandDensity));
-        grandAir = Own(new PixelWorldCanvas(Root, "金针 · 鳞匣", RenderSortingLayerNames.EffectsTop_5,
-            0, GrandSize, GrandSize, GrandDensity));
+        grandGround = new PixelWorldCanvas(root, "金针 · 匣底刻轨", RenderSortingLayerNames.EffectsBack_3,
+            0, GrandSize, GrandSize, GrandDensity);
+        grandAir = new PixelWorldCanvas(root, "金针 · 鳞匣", RenderSortingLayerNames.EffectsTop_5,
+            0, GrandSize, GrandSize, GrandDensity);
     }
 
     /// <summary>蓄势先在掌边开短匣；离手后每支沿自己的轨迹翻起整排匣叶，最后在真实停点收拢。</summary>
     /// <param name="at">施放经过的世界秒数。</param>
-    private void DrawGrand(float at)
+    private void DrawGrand(float at, bool released, IReadOnlyList<Needle> needles, bool rack)
     {
         Vector2 centre = (Vector2)origin + forward * 3.4f;
         Vector2 airCentre = centre + Vector2.up * (origin.z + 2.5f);
@@ -39,14 +41,21 @@ internal sealed partial class MetalNeedlesCast
         Vector2 Air(Vector3 point) => Vector2.one * (GrandSize * .5f) +
             GrandDensity * PixelDirection((Vector2)point + Vector2.up * point.z - airCentre);
         float scale = Mathf.Min(13f, appearance.At(at, appearance.Seconds));
-        Needle centreNeedle = needles[1];
-        float rackFade = remaining == 0 ? 1f - Mathf.InverseLerp(GrandHold, GrandHold + GrandFade, at - lastEnded.EndAt) : 1f;
+        Needle centreNeedle = needles[needles.Count / 2];
+        float last = -1f;
+        bool active = false;
+        foreach (Needle needle in needles)
+        {
+            last = Mathf.Max(last, needle.EndAt);
+            active |= needle.EndAt < 0f;
+        }
+        float rackFade = active ? 1f : 1f - Mathf.InverseLerp(GrandHold, GrandHold + GrandFade, at - last);
         float rackOpen = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, ReleaseAt, at)) * rackFade;
         Vector2 rearAxis = forward * (.67f * scale * rackOpen);
         Vector2 crossAxis = new Vector2(-forward.y, forward.x) * (.32f * scale * rackOpen);
         Vector3 mouth = released ? TipAt(centreNeedle, ReleaseAt) : ChargeTip(centreNeedle, at);
         Vector2 heel = (Vector2)origin - rearAxis;
-        if (rackOpen > 0f)
+        if (rack && rackOpen > 0f)
         {
             grandGround.Poly(Rim, .85f * rackOpen, Ground(heel), Ground((Vector2)origin + crossAxis),
                 Ground(mouth), Ground((Vector2)origin - crossAxis));

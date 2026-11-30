@@ -47,7 +47,7 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
     internal const float Cost = 5f, Range = 5f;
 
     /// <summary>无遮挡射线的长度和半宽，单位为地块。</summary>
-    private const float Length = 1.25f, HalfWidth = .20f;
+    internal const float Length = 1.25f, HalfWidth = .20f;
 
     /// <summary>本次的无遮挡光长与半宽，收束会拉长细光，展宽会缩短粗光。</summary>
     private readonly float rayLength = Length / spread;
@@ -57,7 +57,7 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
     internal const float GatherFor = .14f, BurstAt = .40f, FadeFor = .25f;
 
     /// <summary>短射线的查挡高度，以及交给通常减伤和护盾处理的阳伤。</summary>
-    private const float RayHeight = .18f, BaseDamage = 16f;
+    internal const float RayHeight = .18f, BaseDamage = 16f;
 
     /// <summary>四条射线和本次确实发生的挡点、触脚位置。</summary>
     private readonly Ray[] rays = new Ray[4];
@@ -191,7 +191,12 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
     {
         if (actor != Source || !SourceAlive || renderer.sprite == null) return false;
         float age = burstAt < 0f ? -1f : time - burstAt;
-        if (age >= .16f) return false;
+        return PaintCaster(actor, renderer, forward, time, age);
+    }
+
+    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, float age)
+    {
+        if (renderer.sprite == null || age >= .16f) return false;
 
         float lean = age < 0f
             ? -.13f * Mathf.SmoothStep(0f, 1f, time / GatherFor)
@@ -218,7 +223,11 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
 
     /// <summary>用射线的全宽查墙格、建筑、任务边界和共用敌方屏障。</summary>
     /// <param name="direction">要检查的实际射线方向。</param>
-    private Ray Trace(Vector2 direction)
+    private Ray Trace(Vector2 direction) =>
+        Trace(Map, order, kingdom, Source.id, centre, direction, rayLength, rayHalfWidth);
+
+    internal static Ray Trace(MapBox map, in ActiveAbilityTarget order, Kingdom kingdom, long source,
+        Vector2 centre, Vector2 direction, float rayLength, float rayHalfWidth)
     {
         Vector3 start = new(centre.x, centre.y, RayHeight);
         Vector3 end = start + (Vector3)(direction * rayLength);
@@ -233,7 +242,7 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            if (IsOpen(Map.GetTile(column, row), order)) continue;
+            if (IsOpen(map.GetTile(column, row), order)) continue;
             Vector3 position = new(column + .5f, row + .5f, RayHeight);
             var wall = new AbilityCapsule(0, position, position, 0f, null, halfExtents: Vector3.one * .5f);
             if (!AbilityPairSweep.Find(from, to, wall, wall, out float at, out Vector3 point, out _) ||
@@ -244,7 +253,7 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
             block = "迸光墙挡";
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, Source.id,
+        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, source,
                 out float barrierAt, out Vector3 barrier) && barrierAt < first)
         {
             first = barrierAt;
@@ -281,7 +290,7 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
             Vector2 foot = actor.current_position;
             float height = actor.position_height;
             if (height > RayHeight || !IsOpenAt(foot) || targets?.CanAffect(actor.id) == false) continue;
-            int index = FindRay(foot - centre);
+            int index = FindRay(rays, foot - centre);
             if (index < 0) continue;
 
             Vector2 direction = rays[index].Direction;
@@ -313,7 +322,7 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
 
     /// <summary>重叠处取离脚点最近的一条中线，每个脚点只返回一支射线。</summary>
     /// <param name="offset">实际脚点相对亮结的位置。</param>
-    private int FindRay(Vector2 offset)
+    internal static int FindRay(Ray[] rays, Vector2 offset)
     {
         int winner = -1;
         float nearest = float.PositiveInfinity;
@@ -334,7 +343,7 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
     /// <param name="map">施放所在的地图。</param>
     /// <param name="point">点中的地面位置。</param>
     /// <param name="order">正式请求的任务范围。</param>
-    private static bool CanFormAt(MapBox map, Vector2 point, in ActiveAbilityTarget order)
+    internal static bool CanFormAt(MapBox map, Vector2 point, in ActiveAbilityTarget order)
     {
         WorldTile tile = TileAt(map, point);
         return order.WorldScope?.IsValid() != false && IsOpen(tile, order) &&
@@ -348,13 +357,13 @@ internal sealed partial class PrismBurstCast(ActiveAbilityTarget order, float sp
     /// <summary>取得原版地图上的实际地块。</summary>
     /// <param name="map">当前地图。</param>
     /// <param name="point">地图位置。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>光经过的位置须无硬地格、活建筑或任务边界。</summary>
     /// <param name="tile">要检查的地块。</param>
     /// <param name="order">正式请求的任务限制。</param>
-    private static bool IsOpen(WorldTile tile, in ActiveAbilityTarget order) =>
+    internal static bool IsOpen(WorldTile tile, in ActiveAbilityTarget order) =>
         tile?.Type is { block: false, wall: false, mountains: false } && tile.top_type?.wall != true &&
         tile.building?.isAlive() != true && order.WorldScope?.Allows(AbilityId, tile) != false;
 

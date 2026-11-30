@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using PixelFx;
@@ -12,7 +13,7 @@ internal sealed partial class TwinLeafCast
     /// <param name="point">触点或射程末端，包含离地高度。</param>
     /// <param name="kind">触敌、撞墙或飞完。</param>
     /// <param name="target">触敌时的人物编号。</param>
-    private readonly struct Meeting(float time, Vector3 point, EffectEventKind kind, long target = 0)
+    internal readonly struct Meeting(float time, Vector3 point, EffectEventKind kind, long target = 0)
     {
         /// <summary>停下的时间、位置、原因和人物编号。</summary>
         internal readonly float Time = time;
@@ -47,10 +48,24 @@ internal sealed partial class TwinLeafCast
 
         var before = Shape(CentreAt(leaf, start));
         var after = Shape(CentreAt(leaf, end));
-        Bounds area = AbilityContactIndex.Swept(before, after);
-        float nearest = FirstWall(before, after, area, out Vector3 point);
-        long target = 0;
         float head = Mathf.InverseLerp(time, elapsed, start), tail = Mathf.InverseLerp(time, elapsed, end);
+        var hit = FindContact(before, after, forward, Map, kingdom, casterId, order.WorldScope, bodies, previousBodies,
+            head, tail);
+        if (hit.Fraction <= 1f)
+            return new Meeting(Mathf.Lerp(start, end, hit.Fraction), hit.Point,
+                hit.Target == 0 ? EffectEventKind.Clash : EffectEventKind.Contact, hit.Target);
+        return end >= reach
+            ? new Meeting(reach, origin + (Vector3)(forward * Range), EffectEventKind.Recovering)
+            : null;
+    }
+
+    internal static (float Fraction, long Target, Vector3 Point) FindContact(in AbilityCapsule before, in AbilityCapsule after,
+        Vector2 forward, MapBox map, Kingdom kingdom, long caster, ConstructionWorldScope scope,
+        List<CombatTargeting.TargetBody> bodies, Dictionary<long, AbilityCapsule> previousBodies, float head = 0f, float tail = 1f)
+    {
+        Bounds area = AbilityContactIndex.Swept(before, after);
+        float nearest = FirstWall(before, after, area, forward, map, kingdom, caster, scope, out Vector3 point);
+        long target = 0;
         foreach (var body in bodies)
         {
             AbilityCapsule current = body.Boundary;
@@ -65,26 +80,24 @@ internal sealed partial class TwinLeafCast
             bodyCentre.z = touch.z;
             var surface = new AbilityCapsule(0, touch, touch, 0f, null);
             var bodyAxis = new AbilityCapsule(0, bodyCentre, bodyCentre, 0f, null);
-            if (FirstWall(surface, bodyAxis, AbilityContactIndex.Swept(surface, bodyAxis), out _) <= 1f) continue;
+            if (FirstWall(surface, bodyAxis, AbilityContactIndex.Swept(surface, bodyAxis), forward, map, kingdom, caster,
+                scope, out _) <= 1f) continue;
             nearest = at;
             point = touch;
             target = body.Id;
         }
 
-        if (nearest <= 1f)
-            return new Meeting(Mathf.Lerp(start, end, nearest), point,
-                target == 0 ? EffectEventKind.Clash : EffectEventKind.Contact, target);
-        return end >= reach
-            ? new Meeting(reach, origin + (Vector3)(forward * Range), EffectEventKind.Recovering)
-            : null;
+        return (nearest, target, point);
     }
 
     /// <summary>以有长度和宽度的胶囊扫描叶身，沿中心线前后各留一个圆端。</summary>
     /// <param name="centre">这时木叶的实际中心及高度。</param>
-    private AbilityCapsule Shape(Vector3 centre)
+    private AbilityCapsule Shape(Vector3 centre) => Shape(centre, forward, 1f);
+
+    internal static AbilityCapsule Shape(Vector3 centre, Vector2 forward, float scale)
     {
-        Vector3 axis = forward * (HalfLength - Radius);
-        return new AbilityCapsule(0, centre - axis, centre + axis, Radius, null);
+        Vector3 axis = forward * ((HalfLength - Radius) * scale);
+        return new AbilityCapsule(0, centre - axis, centre + axis, Radius * scale, null);
     }
 
     /// <summary>只在本段实际扫过的地图格及当前屏障中寻找第一个表面。</summary>
@@ -92,18 +105,19 @@ internal sealed partial class TwinLeafCast
     /// <param name="after">扫过这段的结束形状。</param>
     /// <param name="area">这段扫过的外框。</param>
     /// <param name="point">选出的挡面位置。</param>
-    private float FirstWall(in AbilityCapsule before, in AbilityCapsule after, Bounds area, out Vector3 point)
+    private static float FirstWall(in AbilityCapsule before, in AbilityCapsule after, Bounds area, Vector2 forward,
+        MapBox map, Kingdom kingdom, long caster, ConstructionWorldScope scope, out Vector3 point)
     {
-        float nearest = ConstructedAbilityService.TryClipTwinLeaf(before, after, kingdom, casterId,
+        float nearest = ConstructedAbilityService.TryClipTwinLeaf(before, after, kingdom, caster,
             out float barrierAt, out point) ? barrierAt : float.PositiveInfinity;
         Vector3 min = area.min, max = area.max;
         for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)
         for (int column = Mathf.CeilToInt(min.x) - 1; column <= Mathf.FloorToInt(max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile?.Type is { block: false, wall: false, mountains: false } &&
                 tile.top_type is not ({ block: true } or { wall: true }) && tile.building?.isAlive() != true &&
-                order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+                scope?.Allows(AbilityId, tile) != false) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, area.center.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null,

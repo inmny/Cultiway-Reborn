@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using Cultiway.Content.Combat.Affixes;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Core;
+using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills;
+using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SweepRayCast;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
+{
+    internal static SpellRecipe Recipe { get; } = new(new SweepRayV4())
+    {
+        Origin = SpellOrigins.AtSource,
+        Trajectory = SpellTrajectories.Still,
+        Windup = ReleaseAt,
+        Duration = RecoverAt - ReleaseAt,
+        AfterTravel = GrandFinish - GrandRecover,
+        Contact = new ContactRule(SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.Interrupted |
+            SpellEventKind.Expired, SpellEventKind.Interrupted | SpellEventKind.Expired),
+        Effects = [WorldSpellEffects.Damage(BaseDamage, new ElementComposition(pos: 1f))],
+    };
+
+    public bool CanSchedule(SpellRecipe recipe) => true;
+
+    public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
+    {
+        Actor actor = cast.Caster;
+        Vector3 foot = SpatialActorPose.Foot(actor);
+        Vector2 aim = part.Step.Forward;
+        float side = (Mathf.Abs(aim.x) > .01f ? aim.x > 0f : actor.flip) ? 1f : -1f;
+        bool local = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource && part.Recipe.Count == 1;
+        BodyControlLease stance = null;
+        if (local)
+        {
+            stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, aim);
+            if (stance == null) return null;
+            actor.stopMovement();
+            part.MoveOrigin(foot, aim);
+        }
+        return cast.Visuals.UseArt(part.Step.Index, root => new Ray(root, cast, part, stance, foot, side, local));
+    }
+
+    public override SpellVolume Measure(in SpellFrame frame) =>
+        new(frame.Position + Vector3.forward * .22f, Vector3.Scale(new Vector3(.22f, .12f, .11f), frame.Size),
+            frame.Forward, true);
+
+    public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
+    {
+        if (brush is WorldSpellBrush world && world.ContinueArt<Ray>(frame.Seed) is { } ray)
+            ray.Draw(frame.Progress * ReleaseAt);
+    }
+
+    public override void Draw(in SpellFrame frame, ISpellBrush brush)
+    {
+        if (brush is WorldSpellBrush world && world.ContinueArt<Ray>(frame.Seed) is { } ray)
+            ray.Draw(ReleaseAt + frame.Age);
+    }
+
+    private sealed class Ray(Transform root, WorldSpellCast cast, SpellInstance part, BodyControlLease stance,
+        Vector3 foot, float side, bool local) : IWorldSpellControl
+    {
+        private readonly MapBox map = World.world;
+        private readonly Kingdom kingdom = cast.AttackKingdom ?? cast.Caster.kingdom;
+        private readonly float spread = WorldSpellEffects.GroundScale(part.Frame.ContactSize);
+        private readonly List<CombatTargeting.TargetBody> bodies = new();
+        private readonly Dictionary<long, AbilityCapsule> previous = new();
+        private readonly HashSet<long> touched = new();
+        private readonly List<Contact> flashes = new();
+        private SweepRayDrawing drawing;
+        private Edge finalEdge;
+        private bool reportedBlock, disposed;
+        private float time = ReleaseAt;
+        private float Half => HalfAngle * spread * spread;
+        private float Reach => SweepRayCast.Range / Mathf.Sqrt(Mathf.Max(1f, spread));
+        private float Recover => ReleaseAt + part.Duration;
+        private bool Grand => part.Recipe.VisualScale > 1f;
+        private float Finish => Recover + (Grand ? GrandFinish - GrandRecover : FinishAt - RecoverAt);
+        private Vector2 Aim => part.Step.Forward;
+        private bool SameFoot => stance == null || stance.IsHeld &&
+            (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .0144f;
+
+        public bool CanRelease() => SameFoot && cast.Allows(part.Step.Origin);
+
+        private Vector3 Path(float at) =>
+            part.Recipe.Trajectory(part.Step, Mathf.Clamp(at - ReleaseAt, 0f, part.Duration));
+
+        private Vector3 Pivot(Vector3 point) =>
+            new(point.x, point.y, point.z + .22f - (local ? foot.z : 0f));
+
+        private bool Allows(WorldTile tile) => tile?.Type is { block: false, wall: false } &&
+            tile.top_type?.wall != true && tile.building?.isAlive() != true &&
+            cast.Allows(new Vector2(tile.x + .5f, tile.y + .5f));
+
+        private float Clip(Vector3 pivot, Vector2 axis, float range) =>
+            ObstructedReach(pivot, axis, range, map, Allows, kingdom, cast.Caster.id);
+
+        private Edge EdgeAt(Vector3 pivot, float at)
+        {
+            Vector2 axis = Axis(Aim, side, Mathf.Lerp(-Half, Half, Mathf.InverseLerp(ReleaseAt, Recover, at)));
+            return new Edge(axis, Clip(pivot, axis, Reach));
+        }
+
+        private SweepRayDrawing Drawing() => drawing ??= new SweepRayDrawing(root, part.Step.Origin, Pivot(part.Step.Origin),
+            Aim, side, Half, Recover, new SpellAppearance(part.Recipe.VisualScale, part.Recipe.GrowthSeconds),
+            map, Allows, Clip, Reach);
+
+        internal void Draw(float age)
+        {
+            Vector3 anchor = Path(age);
+            Drawing().Draw(anchor, Pivot(anchor), age, finalEdge, flashes);
+        }
+
+        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed) =>
+            actor == cast.Caster && stance?.IsHeld == true && SweepRayDrawing.PaintPose(renderer, Aim, side,
+                elapsed - part.Step.Start + ReleaseAt, Recover, Finish, Grand);
+
+        public void CollectContacts(in SpellFrame next, List<SpellContact> results, WorldSpellBrush brush)
+        {
+            float at = ReleaseAt + next.Age;
+            if (at >= Finish)
+            {
+                results.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Expired, next.Position)));
+                return;
+            }
+            if (!SameFoot || !cast.Allows(next.Position))
+            {
+                results.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, next.Position)));
+                return;
+            }
+            float end = Mathf.Min(at, Recover);
+            if (end <= time) return;
+            var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, kingdom, cast.Order.Object?.getID() ?? 0L);
+            CombatTargeting.CaptureBodies(next.Position, Reach, enemies, touched, bodies);
+            float start = time;
+            Vector3 anchor = Pivot(Path(start));
+            Edge edge = EdgeAt(anchor, start);
+            ReportBlock(anchor, edge, start, at, results);
+            while (start < end)
+            {
+                float stamp = Drawing().NextWakeTime;
+                float until = Mathf.Min(end, Mathf.Min(start + OcclusionStep, stamp));
+                Vector3 point = Pivot(Path(until));
+                Edge nextEdge = EdgeAt(point, until);
+                Sweep(anchor, point, edge, nextEdge, start, until, at, results);
+                ReportBlock(point, nextEdge, until, at, results);
+                if (until == stamp) Drawing().RememberWake(point, nextEdge, stamp);
+                start = until;
+                anchor = point;
+                edge = nextEdge;
+            }
+            finalEdge = edge;
+            previous.Clear();
+            foreach (var body in bodies)
+                if (!touched.Contains(body.Id)) previous[body.Id] = body.Boundary;
+            time = end;
+        }
+
+        private void ReportBlock(Vector3 pivot, Edge edge, float age, float now, List<SpellContact> results)
+        {
+            if (reportedBlock || edge.Reach >= Reach) return;
+            reportedBlock = true;
+            Vector3 contact = pivot + (Vector3)edge.Direction * edge.Reach;
+            if (edge.Reach > StartAt) flashes.Add(new Contact(0, contact, edge.Direction, age));
+            results.Add(new SpellContact(Mathf.InverseLerp(time, now, age),
+                new SpellEvent(SpellEventKind.Obstacle, contact, direction: edge.Direction)));
+        }
+
+        private void Sweep(Vector3 from, Vector3 to, Edge before, Edge after, float start, float end,
+            float now, List<SpellContact> results)
+        {
+            if (Mathf.Max(before.Reach, after.Reach) <= StartAt) return;
+            AbilityCapsule first = Boundary(from, before), last = Boundary(to, after);
+            Bounds area = AbilityContactIndex.MeasureSweep(first, last, out float speed);
+            float begin = Mathf.InverseLerp(time, now, start), finish = Mathf.InverseLerp(time, now, end);
+            foreach (var body in bodies)
+            {
+                if (touched.Contains(body.Id)) continue;
+                AbilityCapsule prior = previous.TryGetValue(body.Id, out var old) ? old : body.Boundary;
+                var older = prior.At(body.Boundary, begin);
+                var newer = prior.At(body.Boundary, finish);
+                if (!area.Intersects(AbilityContactIndex.Swept(older, newer)) ||
+                    !AbilityPairSweep.FindMeasured(first, last, older, newer, 0f, 1f, float.PositiveInfinity,
+                        speed, float.NaN, out float fraction, out _, out _)) continue;
+                float age = Mathf.Lerp(start, end, fraction);
+                if (!Verify(body.Id, age, older.At(newer, fraction), out Contact touch) &&
+                    !(fraction < 1f && Verify(body.Id, end, newer, out touch))) continue;
+                touched.Add(body.Id);
+                flashes.Add(touch);
+                results.Add(new SpellContact(Mathf.InverseLerp(time, now, touch.Time),
+                    new SpellEvent(SpellEventKind.Actor, touch.Point, touch.Target, direction: touch.Direction)));
+            }
+        }
+
+        private bool Verify(long actor, float age, in AbilityCapsule body, out Contact contact)
+        {
+            Vector3 pivot = Pivot(Path(age));
+            Edge edge = EdgeAt(pivot, age);
+            return TryContact(actor, body, age, pivot, edge, Reach, map, Allows, Clip, out contact);
+        }
+
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            stance?.Dispose();
+            drawing?.Dispose();
+        }
+    }
+}

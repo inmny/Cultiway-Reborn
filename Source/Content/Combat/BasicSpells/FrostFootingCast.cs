@@ -36,7 +36,8 @@ internal sealed class FrostFootingCast(ActiveAbilityTarget order, bool bearing =
     internal const float Cost = 3f, Range = 4f, Lifetime = 3.5f;
 
     /// <summary>水面开始收拢到实际成冰的世界秒数。</summary>
-    private const float GatherTime = .24f, BearingLimit = 2f;
+    internal const float GatherTime = .24f;
+    private const float BearingLimit = 2f;
 
     /// <summary>锁定的原版格子、格心和从施术者到格心的方向。</summary>
     private WorldTile tile;

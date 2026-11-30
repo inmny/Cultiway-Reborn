@@ -39,7 +39,7 @@ internal sealed class ClearCorruptionCast(WorldTile site, ConstructionWorldScope
     internal const float Cost = 4f, Range = 3.6f;
 
     /// <summary>出手、触地、成功收光和空收所用的世界秒数。</summary>
-    private const float ReleaseAt = .13f, ContactAt = .37f, ClearFor = .33f, EmptyFor = .14f;
+    internal const float ReleaseAt = .13f, ContactAt = .37f, ClearFor = .33f, EmptyFor = .14f;
 
     /// <summary>巨相在确认还草后保留一段翻卷、展开和回落的时间。</summary>
     private const float GrandClearFor = 1.26f;

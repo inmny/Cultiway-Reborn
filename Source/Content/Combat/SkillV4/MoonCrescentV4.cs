@@ -1,0 +1,150 @@
+using System;
+using Cultiway.Content.Combat.Affixes;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Core;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.SkillLibV4;
+using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.MoonCrescentCast;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+internal static class MoonCrescentV4
+{
+    internal static SpellRecipe Recipe { get; } = new(new CrescentShape())
+    {
+        Windup = PulseAt,
+        Duration = .01f,
+        ContactEvents =
+        [
+            new(SpellEventKind.Expired, TouchCrescent, SpellRepeat.OncePerPart,
+                emits: SpellEventKind.Actor | SpellEventKind.Ground),
+        ],
+        Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Neg)],
+    };
+
+    private static Kingdom EnemiesOf(WorldSpellCast cast) => cast.AttackKingdom ?? cast.Caster.kingdom;
+
+    private static bool Exposed(WorldSpellCast cast, Vector2 centre, Vector2 point) =>
+        cast.Allows(point) && IsLand(TileAt(World.world, point), cast.Order) &&
+        ClearPath(World.world, centre, point, EnemiesOf(cast), cast.Caster.id, cast.Order);
+
+    private static MoonCrescentShape Band(in SpellFrame frame, float scale) =>
+        new(frame.Position, frame.Forward, scale);
+
+    private static void TouchCrescent(SpellEffectContext context)
+    {
+        var cast = (WorldSpellCast)context.World;
+        SpellFrame frame = context.Part.Frame;
+        Vector2 centre = frame.Position;
+        if (frame.Position.z > .03f || !cast.Allows(centre) || !IsLand(TileAt(World.world, centre), cast.Order))
+            return;
+        if (context.Part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still &&
+            !ClearPath(World.world, cast.Caster.current_position, centre, EnemiesOf(cast), cast.Caster.id, cast.Order))
+            return;
+
+        float scale = WorldSpellEffects.GroundScale(frame.Size);
+        MoonCrescentShape band = Band(frame, scale);
+        Vector2 spine = band.Edge(0f, 0f);
+        if (Exposed(cast, centre, spine))
+            context.Emit(new SpellEvent(SpellEventKind.Ground, spine, TileAt(World.world, spine).tile_id,
+                direction: band.Forward));
+        var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, EnemiesOf(cast));
+        foreach (Actor actor in CombatTargeting.EnemiesAround(centre, MoonCrescentShape.Reach * scale, enemies))
+        {
+            Vector3 foot = SpatialActorPose.Foot(actor);
+            if (foot.z <= GroundReach && !actor.isInAir() && band.TrySample(foot, out _, out _) &&
+                Exposed(cast, centre, foot))
+                context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: band.Forward));
+        }
+    }
+
+    private sealed class CrescentShape : SpellShape, IWorldSpellPlacement
+    {
+        public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
+            step.Aim.z <= .03f && IsLand(TileAt(World.world, step.Aim),
+                new ActiveAbilityTarget(null, step.Aim, worldScope: cast.Order.WorldScope));
+
+        public override SpellVolume Measure(in SpellFrame frame) =>
+            WorldSpellEffects.GroundVolume(frame, MoonCrescentShape.Reach);
+
+        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) =>
+            Draw(frame, brush, frame.Progress);
+
+        public override void Draw(in SpellFrame frame, ISpellBrush brush) =>
+            Draw(frame, brush, 1f);
+
+        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        {
+            if (brush is not WorldSpellBrush world) return;
+            CrescentArt art = Art(world, frame.Seed);
+            if (result.Kind == SpellEventKind.Damage) art.MarkHit(result.Point);
+            if (result.Kind != SpellEventKind.Expired) return;
+            SpellFrame finished = frame;
+            float fade = frame.Size.z > 1f ? MoonCrescentGrandDrawing.FadeFor : MoonCrescentDrawing.FadeFor;
+            world.KeepArt(frame.Seed, fade, age => art.Draw(finished, 1f, age));
+        }
+
+        private static void Draw(in SpellFrame frame, ISpellBrush brush, float gather)
+        {
+            if (brush is WorldSpellBrush world) Art(world, frame.Seed).Draw(frame, gather, -1f);
+        }
+
+        private static CrescentArt Art(WorldSpellBrush world, int part) =>
+            world.UseArt(part, root => new CrescentArt(world.Cast, root));
+    }
+
+    private sealed class CrescentArt(WorldSpellCast cast, Transform root) : IDisposable
+    {
+        private MoonCrescentDrawing small;
+        private MoonCrescentGrandDrawing large;
+        private Vector3 position;
+        private Vector2 facing;
+        private float width, height;
+
+        internal void MarkHit(Vector2 point) => large?.MarkHit(point);
+
+        internal void Draw(in SpellFrame frame, float gather, float age)
+        {
+            float scale = WorldSpellEffects.GroundScale(frame.ContactSize);
+            bool rebuild = Mathf.Abs(width - scale) > .02f || Mathf.Abs(height - frame.Size.z) > .02f;
+            if (rebuild)
+            {
+                Dispose();
+                width = scale;
+                height = frame.Size.z;
+                if (height > 1f || !Mathf.Approximately(scale, 1f))
+                    large = new MoonCrescentGrandDrawing(root, Band(frame, scale), new SpellAppearance(height, 0f),
+                        Visible);
+                else
+                    small = new MoonCrescentDrawing(root, Band(frame, scale));
+            }
+            bool moved = frame.Position != position || frame.Forward != facing;
+            position = frame.Position;
+            facing = frame.Forward;
+            if (moved || rebuild)
+            {
+                MoonCrescentShape band = Band(frame, scale);
+                small?.Place(band, position.z);
+                large?.Place(band, position.z);
+            }
+            if (moved || rebuild || age < 0f && position.z <= .03f)
+            {
+                small?.Refresh(Visible);
+                large?.Refresh();
+            }
+            small?.Draw(gather, age);
+            large?.Draw(gather, age);
+        }
+
+        private bool Visible(Vector2 point) => position.z > .03f || Exposed(cast, position, point);
+
+        public void Dispose()
+        {
+            small?.Dispose();
+            large?.Dispose();
+            small = null;
+            large = null;
+        }
+    }
+}

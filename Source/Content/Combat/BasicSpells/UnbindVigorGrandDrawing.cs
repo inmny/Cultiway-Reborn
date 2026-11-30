@@ -2,14 +2,15 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.UnbindVigorCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>展劲巨相把肩上揭开的暖火折条展开成三段错落的折脊。</summary>
-internal sealed partial class UnbindVigorCast
+internal sealed partial class UnbindVigorDrawing
 {
     /// <summary>成功解虚后的主体翻折和最后散尽的时点。</summary>
-    private const float GrandTurnTime = .36f, GrandPeelTime = .96f;
+    internal const float GrandTurnTime = .36f, GrandPeelTime = .96f;
     /// <summary>两张画布使用相同坐标，地面留实影，立面沿肩头翻开。</summary>
     private const int GrandSize = 384, GrandDensity = 8;
     /// <summary>最高倍率限制在画布能完整容纳的范围，保持每格的像素密度。</summary>
@@ -17,35 +18,38 @@ internal sealed partial class UnbindVigorCast
     private PixelWorldCanvas grandGround, grandFold;
 
     /// <summary>分开地面路径与较高的折脊，使足迹留在人物脚下的地图平面。</summary>
-    private void CreateGrandDrawing()
+    private void ClearGrand()
     {
-        grandGround = Own(new PixelWorldCanvas(Root, "展劲巨相 · 地褶", RenderSortingLayerNames.Objects_4,
-            -108, GrandSize, GrandSize, GrandDensity));
-        grandFold = Own(new PixelWorldCanvas(Root, "展劲巨相 · 暖火折脊", RenderSortingLayerNames.Objects_4,
-            -58, GrandSize, GrandSize, GrandDensity));
+        grandGround?.Dispose();
+        grandFold?.Dispose();
+        grandGround = null;
+        grandFold = null;
     }
 
     /// <summary>先从发端向实际受术者画出地褶，再把折面沿胸肩向两侧和上方翻开。</summary>
-    private void DrawGrand()
+    private void DrawGrand(Vector3 tip, in StripPose pose, Vector2 incoming, float gather, bool pressed,
+        float settle, bool cleared, float scale)
     {
-        bool pressed = pressedAt >= 0f;
-        Vector3 handOrChest = pressed ? chest : tip;
+        grandGround ??= new PixelWorldCanvas(root, "展劲巨相 · 地褶", RenderSortingLayerNames.Objects_4,
+            -108, GrandSize, GrandSize, GrandDensity);
+        grandFold ??= new PixelWorldCanvas(root, "展劲巨相 · 暖火折脊", RenderSortingLayerNames.Objects_4,
+            -58, GrandSize, GrandSize, GrandDensity);
+        Vector3 handOrChest = pressed ? pose.Chest : tip;
         Vector2 centre = handOrChest;
         grandGround.Place(centre, false);
         grandFold.Place(centre, false);
         grandGround.Clear();
         grandFold.Clear();
 
-        float age = resolvedAt < 0f ? 0f : time - resolvedAt;
+        float age = Max(0f, settle);
         float rise = cleared ? SmoothStep(0f, 1f, age / GrandTurnTime) : 0f;
         float retreat = cleared ? SmoothStep(0f, 1f, InverseLerp(.36f, GrandPeelTime, age)) : 0f;
-        float gather = releasedAt < 0f ? SmoothStep(0f, 1f, time / GatherTime) : 1f;
-        float empty = !cleared && resolvedAt >= 0f ? 1f - Clamp01(age / EmptyTime) : 1f;
-        float growth = Min(GrandMaxScale, appearance.At(time + GatherTime, appearance.Seconds));
-        float opacity = gather * empty * (1f - retreat);
+        float empty = !cleared && settle >= 0f ? 1f - Clamp01(age / EmptyTime) : 1f;
+        float growth = Min(GrandMaxScale, scale);
+        float opacity = SmoothStep(0f, 1f, gather) * empty * (1f - retreat);
         Vector2 axis = incoming;
         Vector2 sideAxis = new(-axis.y, axis.x);
-        Vector2 floor = pressed ? (Vector2)recipientFoot : (Vector2)tip;
+        Vector2 floor = pressed ? (Vector2)pose.Foot : (Vector2)tip;
         float extension = growth * rise * (1f - retreat);
         Vector2 trail = floor - axis * (.48f + growth * .46f * (1f - .60f * retreat) + extension * .50f);
         float width = growth * Lerp(.17f, .52f, rise) * (1f - .52f * retreat);
@@ -72,7 +76,7 @@ internal sealed partial class UnbindVigorCast
                 Vector2.Lerp(near, lip, .73f));
         }
 
-        Vector3 contact = cleared ? shoulder : handOrChest;
+        Vector3 contact = cleared ? pose.Shoulder : handOrChest;
         for (int index = 2; index >= 0; index--)
         {
             float fraction = index * .5f;
@@ -83,7 +87,7 @@ internal sealed partial class UnbindVigorCast
             float height = growth * Lerp(.24f, Lerp(1.04f, .54f, fraction), lift) * (1f - fall * .88f);
             float reach = growth * Lerp(.49f, Lerp(1.33f, .79f, fraction), lift) * (1f - fall * .74f);
             Vector3 root = contact - (Vector3)(axis * fraction * .73f);
-            DrawGrandPleat(root, sideAxis, span, height, reach, centre, opacity * (1f - fall * .76f));
+            DrawGrandPleat(root, incoming, sideAxis, span, height, reach, centre, opacity * (1f - fall * .76f));
         }
 
         grandGround.Publish();
@@ -98,7 +102,7 @@ internal sealed partial class UnbindVigorCast
     /// <param name="reach">沿来路向前后展开的折片长度。</param>
     /// <param name="centre">两张画布的世界中心。</param>
     /// <param name="opacity">该片所处阶段的可见度。</param>
-    private void DrawGrandPleat(Vector3 root, Vector2 sideAxis, float span, float height, float reach,
+    private void DrawGrandPleat(Vector3 root, Vector2 incoming, Vector2 sideAxis, float span, float height, float reach,
         Vector2 centre, float opacity)
     {
         Vector2 basePoint = GrandPoint(Project(root), centre);

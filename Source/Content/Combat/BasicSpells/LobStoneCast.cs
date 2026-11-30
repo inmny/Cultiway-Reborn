@@ -50,11 +50,12 @@ internal sealed partial class LobStoneCast(ActiveAbilityTarget order, SpellAppea
     internal const float Radius = .42f;
 
     /// <summary>交给普通伤害结算的基础土伤。</summary>
-    private const float BaseDamage = 22f;
+    internal const float BaseDamage = 22f;
 
     /// <summary>出手、身体回正、碎屑退尽和飞行扫掠的小步时长，均为世界秒数。</summary>
     internal const float ReleaseAt = .18f;
-    private const float RecoverAt = .38f, DebrisTime = .48f, SweepStep = .02f;
+    internal const float DebrisTime = .48f;
+    private const float RecoverAt = .38f, SweepStep = .02f;
 
     /// <summary>出手时固定的选点和方向，以及实际飞行两端的世界位置。</summary>
     private Vector2 aim, forward, flightDirection;
@@ -159,19 +160,25 @@ internal sealed partial class LobStoneCast(ActiveAbilityTarget order, SpellAppea
         Vector2 offset = Vector2.ClampMagnitude(aim - feet, Range);
         float distance = offset.magnitude;
         forward = distance > .0001f ? offset / distance : Source.flip ? Vector2.right : Vector2.left;
-        float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.075f, ReleaseAt, at));
-        Vector3 hand = SpatialActorPose.Hand(Source, forward, Mathf.Lerp(-.10f, Mathf.Min(.48f, distance * .5f), drive));
-        float sideScale = Mathf.Clamp01(distance / 1.1f);
-        Vector2 side = new(-forward.y, forward.x);
-        hand += (Vector3)(side * (Vector2.Dot(feet - (Vector2)hand, side) * (1f - sideScale)));
-        hand.z = Mathf.Max(Radius + .08f, hand.z + Mathf.Lerp(-.08f, .20f, drive));
-        hand.z += GroundAt(feet);
-        launch = hand;
+        launch = HandAt(Source, forward, distance, at, GroundAt(feet));
 
         Vector2 end = feet + offset;
         landing = new Vector3(end.x, end.y, GroundAt(end) + Radius);
         flightTime = Mathf.Lerp(.30f, .54f, distance / Range);
         lift = Mathf.Lerp(.33f, .95f, distance / Range);
+    }
+
+    internal static Vector3 HandAt(Actor source, Vector2 forward, float distance, float at, float floor)
+    {
+        Vector2 feet = source.current_position;
+        float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.075f, ReleaseAt, at));
+        Vector3 hand = SpatialActorPose.Hand(source, forward, Mathf.Lerp(-.10f, Mathf.Min(.48f, distance * .5f), drive));
+        float sideScale = Mathf.Clamp01(distance / 1.1f);
+        Vector2 side = new(-forward.y, forward.x);
+        hand += (Vector3)(side * (Vector2.Dot(feet - (Vector2)hand, side) * (1f - sideScale)));
+        hand.z = Mathf.Max(Radius + .08f, hand.z + Mathf.Lerp(-.08f, .20f, drive));
+        hand.z += floor;
+        return hand;
     }
 
     /// <summary>岩心沿固定抛物线前进。若飞行中地面变低，到达瞄准点后在原地继续下落。</summary>

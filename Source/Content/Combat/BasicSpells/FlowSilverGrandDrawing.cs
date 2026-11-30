@@ -1,13 +1,14 @@
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.FlowSilverCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class FlowSilverCast
+internal sealed partial class FlowSilverDrawing
 {
     /// <summary>卷脊依次塌回银带的余势时间和从暗到亮的折面材料色。</summary>
-    private const float GrandFade = .79f;
+    internal const float GrandFade = .79f;
     private const int GrandCanvasSide = 640, Pleats = 16;
     private const string DeepSilver = "#39455C", BlueSilver = "#637D98", PaleSilver = "#BACDD7";
 
@@ -15,12 +16,12 @@ internal sealed partial class FlowSilverCast
     private PixelWorldCanvas grandBed, grandSheet;
 
     /// <summary>巨相和原术共用像素密度。更大的画布容纳片面和离地折脊。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        grandBed = Own(new PixelWorldCanvas(Root, "流银巨相 · 展底", RenderSortingLayerNames.Objects_4, -109,
-            GrandCanvasSide, GrandCanvasSide, Density));
-        grandSheet = Own(new PixelWorldCanvas(Root, "流银巨相 · 卷脊", RenderSortingLayerNames.Objects_4, -68,
-            GrandCanvasSide, GrandCanvasSide, Density));
+        grandBed = new PixelWorldCanvas(root, "流银巨相 · 展底", RenderSortingLayerNames.Objects_4, -109,
+            GrandCanvasSide, GrandCanvasSide, Density);
+        grandSheet = new PixelWorldCanvas(root, "流银巨相 · 卷脊", RenderSortingLayerNames.Objects_4, -68,
+            GrandCanvasSide, GrandCanvasSide, Density);
     }
 
     /// <summary>银面从带头向来路展开长尾，再沿横向卷起折脊。触点确定后，银面向带头收回。</summary>

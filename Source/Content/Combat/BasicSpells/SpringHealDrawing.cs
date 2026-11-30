@@ -1,35 +1,22 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SpringHealLeaves;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 internal sealed partial class SpringHealCast
 {
-    /// <summary>每地块的像素数和画布大小。</summary>
-    private const int Density = 12, Size = 80;
-
-    /// <summary>画布中心比脚下高出的像素数，给向上的叶面留出位置。</summary>
-    private const float FootOffset = 10f;
-
-    /// <summary>叶背、叶肉、嫩缘、金脉和实际恢复时的亮芯。</summary>
-    private const string Shadow = "#203C29", Leaf = "#568744", Tender = "#ABD45C",
-        Gold = "#E3BE59", Light = "#FFF0AF";
-
-    /// <summary>贴地底色、人物背后的叶面和掠过衣摆的前叶。</summary>
-    private PixelWorldCanvas ground, back, front;
+    /// <summary>基础回春的三层叶片。</summary>
+    private SpringHealLeaves leaves;
 
     /// <summary>创建三层整像素画面，由共用施放负责回收。</summary>
     private void CreateDrawing()
     {
-        ground = Own(new PixelWorldCanvas(Root, "回春 · 脚下", RenderSortingLayerNames.Objects_4, -108,
-            Size, Size, Density));
-        back = Own(new PixelWorldCanvas(Root, "回春 · 身后", RenderSortingLayerNames.Objects_4, -62,
-            Size, Size, Density));
-        front = Own(new PixelWorldCanvas(Root, "回春 · 身前", RenderSortingLayerNames.EffectsTop_5, 1,
-            Size, Size, Density));
+        leaves = Own(new SpringHealLeaves(Root));
         if (Transferred)
             leafFlight = Own(new PixelWorldCanvas(Root, "回春 · 递叶", RenderSortingLayerNames.EffectsTop_5, 0,
                 FlightSize, FlightSize, Density));
@@ -70,34 +57,96 @@ internal sealed partial class SpringHealCast
 
         if (age >= FinishAfter)
         {
-            ground.Hide();
-            back.Hide();
-            front.Hide();
+            leaves.Hide();
             return;
         }
 
         Vector3 anchor = Transferred ? recipientFoot : SpatialActorPose.Foot(Source);
+        float height = Transferred ? recipientHeight : SpatialActorPose.Height(Source);
+        leaves.Draw(anchor, height, gather, age, restored > 0f, Vector3.one);
+    }
+}
+
+/// <summary>用同一套像素画法绘制基础回春的收息、展叶和空收。</summary>
+internal sealed class SpringHealLeaves : IDisposable
+{
+    /// <summary>每地块的像素数，供回春的各套画层使用。</summary>
+    internal const int Density = 12;
+
+    /// <summary>三层画布的边长与脚下留出的像素数。</summary>
+    private const int Size = 80;
+    private const float FootOffset = 10f;
+
+    /// <summary>春叶画法共用的嫩缘与金脉。</summary>
+    internal const string Tender = "#ABD45C", Gold = "#E3BE59";
+
+    /// <summary>叶背、叶肉和实际恢复时的亮芯。</summary>
+    private const string Shadow = "#203C29", Leaf = "#568744", Light = "#FFF0AF";
+
+    /// <summary>贴地底色、人物背后的叶面和掠过衣摆的前叶。</summary>
+    private readonly PixelWorldCanvas ground, back, front;
+
+    /// <summary>在施放的画根下创建三层叶片。</summary>
+    /// <param name="root">施放画根。</param>
+    internal SpringHealLeaves(Transform root)
+    {
+        ground = new PixelWorldCanvas(root, "回春 · 脚下", RenderSortingLayerNames.Objects_4, -108,
+            Size, Size, Density);
+        back = new PixelWorldCanvas(root, "回春 · 身后", RenderSortingLayerNames.Objects_4, -62,
+            Size, Size, Density);
+        front = new PixelWorldCanvas(root, "回春 · 身前", RenderSortingLayerNames.EffectsTop_5, 1,
+            Size, Size, Density);
+    }
+
+    /// <summary>把叶片画到所给脚点，并按恢复结果选择展开或空收。</summary>
+    /// <param name="anchor">叶片实际所在的世界坐标。</param>
+    /// <param name="bodyHeight">用作画面比例的人物高度。</param>
+    /// <param name="gather">收息的完成比例。</param>
+    /// <param name="age">恢复后经过的时间，负值表示仍在收息。</param>
+    /// <param name="restored">是否实际恢复了生命。</param>
+    /// <param name="size">横向、地面纵向和竖向的画面倍率。</param>
+    internal void Draw(Vector3 anchor, float bodyHeight, float gather, float age, bool restored, Vector3 size)
+    {
         Vector2 point = anchor;
         Vector2 body = point + Vector2.up * anchor.z;
-        float height = Mathf.Clamp((Transferred ? recipientHeight : SpatialActorPose.Height(Source)) * Density, 12f, 32f);
+        float height = Mathf.Clamp(bodyHeight * Density, 12f, 32f);
         Vector2 foot = new(Size * .5f, Size * .5f + FootOffset);
         Vector2 offset = Vector2.up * (FootOffset / Density);
 
-        ground.Place(point + offset, false);
-        back.Place(body + offset, false);
-        front.Place(body + offset, false);
+        ground.SetWorldScale(size.x, size.y);
+        back.SetWorldScale(size.x, size.z);
+        front.SetWorldScale(size.x, size.z);
+        ground.Place(point + offset * size.y, false);
+        back.Place(body + offset * size.z, false);
+        front.Place(body + offset * size.z, false);
         ground.Clear();
         back.Clear();
         front.Clear();
 
-        if (age >= 0f && restored > 0f)
+        if (age >= 0f && restored)
             DrawBloom(foot, height, age);
         else
-            DrawGather(foot, height, gather, Mathf.InverseLerp(0f, EmptyAfter, age));
+            DrawGather(foot, height, gather, Mathf.InverseLerp(0f, SpringHealCast.EmptyAfter, age));
 
         ground.Publish();
         back.Publish();
         front.Publish();
+    }
+
+    /// <summary>暂时收起三层叶片。</summary>
+    internal void Hide()
+    {
+        ground.Hide();
+        back.Hide();
+        front.Hide();
+    }
+
+    /// <summary>施放结束时归还三层画布。</summary>
+    public void Dispose()
+    {
+        ground.Dispose();
+        back.Dispose();
+        front.Dispose();
     }
 
     /// <summary>两股贴地的叶势向脚底合拢。空收时沿原处压扁、收暗。</summary>
@@ -126,9 +175,9 @@ internal sealed partial class SpringHealCast
     /// <param name="age">实际恢复后经过的时间。</param>
     private void DrawBloom(Vector2 foot, float height, float age)
     {
-        float lift = PixelMotion.EaseOut((age - .04f) / (RiseTime - .04f));
-        float sideLift = PixelMotion.EaseOut((age - .075f) / (RiseTime - .075f));
-        float fall = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(RiseTime, .55f, age));
+        float lift = PixelMotion.EaseOut((age - .04f) / (SpringHealCast.RiseTime - .04f));
+        float sideLift = PixelMotion.EaseOut((age - .075f) / (SpringHealCast.RiseTime - .075f));
+        float fall = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SpringHealCast.RiseTime, .55f, age));
         float reach = height * (1f - .73f * fall);
         float elevation = height * (1f - .90f * fall);
         float thickness = height * Mathf.Lerp(.15f, .28f, lift) * (1f - .78f * fall);
@@ -136,7 +185,7 @@ internal sealed partial class SpringHealCast
         float gold = (1f - fall) * Mathf.InverseLerp(.04f, .16f, age);
 
         PaintGround(foot, reach * Mathf.Lerp(.43f, .83f, lift), thickness * .88f,
-            1f - Mathf.InverseLerp(.34f, FinishAfter, age));
+            1f - Mathf.InverseLerp(.34f, SpringHealCast.FinishAfter, age));
 
         PaintFold(back, foot + new Vector2(.10f, .04f) * reach,
             foot + new Vector2(-reach * Mathf.Lerp(.24f, .73f, lift), -elevation * Mathf.Lerp(.08f, .54f, lift)),
@@ -185,7 +234,7 @@ internal sealed partial class SpringHealCast
     /// <param name="width">叶面最厚处的半宽。</param>
     /// <param name="opacity">整片叶子的不透明程度。</param>
     /// <param name="gold">实际恢复后金脉的可见程度。</param>
-    private static void PaintFold(PixelWorldCanvas canvas, Vector2 root, Vector2 bend, Vector2 tip,
+    internal static void PaintFold(PixelWorldCanvas canvas, Vector2 root, Vector2 bend, Vector2 tip,
         float width, float opacity, float gold)
     {
         Vector2 axis = tip - root;

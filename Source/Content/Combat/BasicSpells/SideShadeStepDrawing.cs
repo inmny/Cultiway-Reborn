@@ -12,11 +12,11 @@ internal sealed class SideShadeStepDrawing : EffectInstance
 {
     /// <summary>原版地图上每格的像素数、画布的边长和收影秒数。</summary>
     private const int Density = 16, Size = 36;
-    private const float Tail = .24f;
+    internal const float Tail = .24f;
 
     /// <summary>巨相画布覆盖三十四格乘二十六格，仍按每格八像素绘制。</summary>
     private const int GrandWidth = 272, GrandHeight = 208, GrandDensity = 8;
-    private const float GrandTail = 1.05f;
+    internal const float GrandTail = 1.05f;
 
     /// <summary>脚边暗面和靠近原版人物一侧的翻折面。</summary>
     private const string Shade = "#211E32", Fold = "#4E4057";

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
+using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using PixelFx;
@@ -40,7 +41,7 @@ internal sealed class VenomMistCast(ActiveAbilityTarget order, float widthScale 
     internal const float Range = 12f, Radius = 3f;
 
     /// <summary>短蓄结束、停止扩散和薄雾散尽的世界时点。</summary>
-    private const float ReleaseAt = .24f, FadeAt = 1.14f, EndAt = 1.68f;
+    internal const float ReleaseAt = .24f, FadeAt = 1.14f, EndAt = 1.68f;
 
     /// <summary>实录按扩散四分之一拍采样巨相展幅及离地高度。</summary>
     private const int GrowthSamples = 4;
@@ -106,8 +107,8 @@ internal sealed class VenomMistCast(ActiveAbilityTarget order, float widthScale 
             {
                 if (time < ReleaseAt)
                 {
-                    damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
-                        ElementComposition.Static.Poison, damageOrigin: order.RuntimeData.DamageOrigin);
+                    damage = PreparePoisonDamage(Source, order.RuntimeData.ResolveEffectScale(),
+                        order.RuntimeData.DamageOrigin);
                     Report("蚀雾外扩", centre, ReleaseAt, Vector2.zero, kind: EffectEventKind.Released);
                 }
                 Sweep(Mathf.Max(time, ReleaseAt), Mathf.Min(elapsed, FadeAt), elapsed);
@@ -142,11 +143,24 @@ internal sealed class VenomMistCast(ActiveAbilityTarget order, float widthScale 
 
     /// <summary>画面与接触共用的前缘半径。先推出，靠近外沿时逐渐减速。</summary>
     /// <param name="elapsed">从正式受理起经过的世界秒数。</param>
-    private float FrontAt(float elapsed)
+    private float FrontAt(float elapsed) => FrontAt(elapsed - ReleaseAt, EffectRadius);
+
+    /// <summary>按离手后的时间计算前缘，让新旧画面和命中共用同一条扩散曲线。</summary>
+    /// <param name="age">离手后经过的世界秒数。</param>
+    /// <param name="radius">雾完全扩开时的半径。</param>
+    internal static float FrontAt(float age, float radius)
     {
-        float progress = Mathf.InverseLerp(ReleaseAt, FadeAt, elapsed);
-        return EffectRadius * progress * (1.32f - .32f * progress);
+        float progress = Mathf.Clamp01(age / (FadeAt - ReleaseAt));
+        return radius * progress * (1.32f - .32f * progress);
     }
+
+    /// <summary>在离手时确定这一份毒伤，接触后沿普通受击流程结算。</summary>
+    /// <param name="source">施术者。</param>
+    /// <param name="scale">本次施放的作用倍率。</param>
+    /// <param name="origin">本次伤害的来源类别。</param>
+    internal static GetHitEvent PreparePoisonDamage(Actor source, float scale, DamageOrigin origin) =>
+        CombatDamageEffects.PrepareDamage(source, BaseDamage * scale, ElementComposition.Static.Poison,
+            damageOrigin: origin);
 
     /// <summary>通过共用入口采集位置。外圈多看一格，以便追踪正穿过边缘的人物。</summary>
     private void CaptureEnemies()
@@ -183,7 +197,7 @@ internal sealed class VenomMistCast(ActiveAbilityTarget order, float widthScale 
     /// <param name="inner">起始前缘半径。</param>
     /// <param name="outer">结束前缘半径。</param>
     /// <param name="fraction">首次相交占本段的比例。</param>
-    private static bool TryReach(Vector2 offset, Vector2 step, float inner, float outer, out float fraction)
+    internal static bool TryReach(Vector2 offset, Vector2 step, float inner, float outer, out float fraction)
     {
         fraction = 0f;
         double gap = (double)offset.x * offset.x + (double)offset.y * offset.y - (double)inner * inner;

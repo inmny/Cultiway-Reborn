@@ -2,10 +2,11 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.ClearBlightCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class ClearBlightCast
+internal sealed partial class ClearBlightDrawing
 {
     /// <summary>巨叶离地与地面投影各用一张画布，坐标仍跟随原术的叶心。</summary>
     private const int GrandCanvasSize = 256;
@@ -13,23 +14,22 @@ internal sealed partial class ClearBlightCast
     private PixelWorldCanvas grandGround, grandAir;
 
     /// <summary>在地面、人物前景分别建立巨叶画层。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        grandGround = Own(new PixelWorldCanvas(Root, "净疫巨相 · 投影",
-            RenderSortingLayerNames.Objects_4, -106, GrandCanvasSize, GrandCanvasSize, Density));
-        grandAir = Own(new PixelWorldCanvas(Root, "净疫巨相 · 白脉",
-            RenderSortingLayerNames.EffectsTop_5, 1, GrandCanvasSize, GrandCanvasSize, Density));
+        grandGround = new PixelWorldCanvas(root, "净疫巨相 · 投影",
+            RenderSortingLayerNames.Objects_4, -106, GrandCanvasSize, GrandCanvasSize, Density);
+        grandAir = new PixelWorldCanvas(root, "净疫巨相 · 白脉",
+            RenderSortingLayerNames.EffectsTop_5, 1, GrandCanvasSize, GrandCanvasSize, Density);
     }
 
     /// <summary>巨叶沿原术路线拱起，从肩后翻到肩前。只有实际清除后才从触点掉落碎叶。</summary>
     /// <param name="elapsed">整招经过的世界秒数。</param>
-    private void DrawGrand(float elapsed)
+    private void DrawGrand(float settle)
     {
         float gather = SmoothStep(.08f, 1f, InverseLerp(0f, ReleaseAt, poseAt));
         float flight = InverseLerp(ReleaseAt, ContactAt, poseAt);
         float turn = InverseLerp(TurnAt, ContactAt, poseAt);
         float growth = appearance.At(poseAt, appearance.Seconds);
-        float settle = resolvedAt < 0f ? 0f : Clamp01((elapsed - resolvedAt) / SettleFor);
         float opacity = 1f - SmoothStep(0f, 1f, InverseLerp(.30f, .95f, settle));
         float arch = Sin(PI * flight);
         float lift = leaf.z + .72f * (growth - 1f) * arch;

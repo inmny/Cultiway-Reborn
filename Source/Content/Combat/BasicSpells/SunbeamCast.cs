@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -12,7 +13,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="order">正式受理的目标、作用倍率与任务边界。</param>
 /// <param name="bandSpread">束光展开的倍率，越宽就越早收在近处。</param>
 /// <param name="appearance">巨相的体量与成长时间。</param>
-internal sealed partial class SunbeamCast(ActiveAbilityTarget order, float bandSpread = 1f,
+internal sealed class SunbeamCast(ActiveAbilityTarget order, float bandSpread = 1f,
     SpellAppearance appearance = default) : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
@@ -37,22 +38,25 @@ internal sealed partial class SunbeamCast(ActiveAbilityTarget order, float bandS
     internal const float Range = 9f;
 
     /// <summary>从脚下到条带起点的距离，以及条带的半宽，单位为地块。</summary>
-    private const float StartAt = .45f, HalfWidth = .5f;
+    internal const float StartAt = .45f, HalfWidth = .5f;
 
     /// <summary>宽照适合近身横列，普通曦光仍沿原来的窄长条带照射。</summary>
-    private float BandReach => Range / Mathf.Lerp(1f, 1.5f, bandSpread - 1f);
+    private float BandReach => Reach(bandSpread);
+
+    internal static float Reach(float widthScale) => Range / Mathf.Lerp(1f, 1.5f, widthScale - 1f);
 
     /// <summary>实际条带半宽，预告和照射都遵守此边界。</summary>
     private float BandHalfWidth => HalfWidth * bandSpread;
 
     /// <summary>预告、束光和回正所用的世界秒数。后两项从实际闪通起算。</summary>
-    private const float WarningTime = .24f, BeamTime = .14f, FinishAfter = .24f;
+    internal const float WarningTime = .24f, BeamTime = .14f;
+    private const float FinishAfter = .24f;
 
     /// <summary>巨相只延长余光，闪通仍在原拍结算。</summary>
-    private float VisibleAfter => appearance.Target > 1f ? GrandAfter : BeamTime;
+    private float VisibleAfter => appearance.Target > 1f ? SunbeamDrawing.GrandAfter : BeamTime;
 
     /// <summary>交给标准减伤和护盾处理的纯阳伤害。</summary>
-    private const float BaseDamage = 23f;
+    internal const float BaseDamage = 23f;
 
     /// <summary>脚下的条带起算点、锁定的出手方向和它的横向轴。</summary>
     private Vector2 origin, forward, side;
@@ -69,6 +73,8 @@ internal sealed partial class SunbeamCast(ActiveAbilityTarget order, float bandS
     /// <summary>仍在等待的受击结果，以及本次动作是否已经退出。</summary>
     private int pending;
     private bool stopped;
+    private SunbeamDrawing drawing;
+    private readonly List<Vector2> contacts = new();
 
     /// <summary>脚前条带的近端与远端，供预告和事件记录共用。</summary>
     private Vector2 BandStart => origin + forward * StartAt;
@@ -88,8 +94,8 @@ internal sealed partial class SunbeamCast(ActiveAbilityTarget order, float bandS
         side = new Vector2(-forward.y, forward.x);
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom,
             order.Object?.getID() ?? 0L);
-        CreateDrawing();
-        Draw(0f, -1f);
+        drawing = Own(new SunbeamDrawing(Root, appearance, unchecked((int)Id), AllowedAt));
+        DrawBeam(0f, -1f);
         Report("曦光预告", BandStart, 0f, forward, kind: EffectEventKind.Preparing, strength: BandHalfWidth * 2f);
     }
 
@@ -126,15 +132,25 @@ internal sealed partial class SunbeamCast(ActiveAbilityTarget order, float bandS
             return;
         }
 
-        if (previousAge < VisibleAfter) Draw(Mathf.Clamp01(time / WarningTime), age);
+        if (previousAge < VisibleAfter) DrawBeam(Mathf.Clamp01(time / WarningTime), age);
     }
 
     /// <summary>光束从人物身前发出，离地高度随施术者站位与体型取值。</summary>
     private void UpdateAnchor()
     {
         origin = Source.current_position;
-        height = Source.position_height + Mathf.Clamp(SpatialActorPose.Height(Source) * .55f, .24f, .82f);
+        height = AnchorHeight(Source);
     }
+
+    internal static float AnchorHeight(Actor actor) =>
+        actor.position_height + Mathf.Clamp(SpatialActorPose.Height(actor) * .55f, .24f, .82f);
+
+    private void DrawBeam(float warning, float age) =>
+        drawing.Draw(new Vector3(origin.x, origin.y, height), forward, bandSpread, warning, age, contacts);
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && SunbeamDrawing.PaintPose(actor, renderer, forward, time,
+            firedAt < 0f ? -1f : time - firedAt);
 
     /// <summary>判断该点是否仍在当前地图和实际任务允许的区域。</summary>
     /// <param name="point">要绘制或命中的地面位置。</param>
@@ -183,6 +199,7 @@ internal sealed partial class SunbeamCast(ActiveAbilityTarget order, float bandS
             })) continue;
 
             pending++;
+            contacts.Add(point);
             Report("曦光接触", point, firedAt, forward, target, kind: EffectEventKind.Contact, height: height);
         }
 
@@ -193,7 +210,7 @@ internal sealed partial class SunbeamCast(ActiveAbilityTarget order, float bandS
     protected override void OnCancel()
     {
         stopped = true;
-        if (!Finished && (ground != null || grandFloor != null) && Map == World.world)
+        if (!Finished && drawing != null && Map == World.world)
             Report("曦光中止", BandStart, time, forward, kind: EffectEventKind.Interrupted);
     }
 }

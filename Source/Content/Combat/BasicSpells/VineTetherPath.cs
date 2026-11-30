@@ -10,14 +10,17 @@ internal sealed partial class VineTetherCast
 {
     /// <summary>先检查整段，受阻时在同一方向上求最后可通行的位置。</summary>
     /// <param name="requested">未遇阻时的拉距。</param>
-    private float PullDistance(float requested)
+    private float PullDistance(float requested) => PullDistance(target, Map, pullStart, inward, requested, order.WorldScope);
+
+    internal static float PullDistance(Actor target, MapBox map, Vector2 from, Vector2 inward, float requested,
+        ConstructionWorldScope scope)
     {
-        if (PathIsOpen(pullStart + inward * requested)) return requested;
+        if (PathIsOpen(target, map, from, from + inward * requested, scope)) return requested;
         float open = 0f, closed = requested;
         for (int check = 0; check < 7; check++)
         {
             float middle = (open + closed) * .5f;
-            if (PathIsOpen(pullStart + inward * middle)) open = middle;
+            if (PathIsOpen(target, map, from, from + inward * middle, scope)) open = middle;
             else closed = middle;
         }
         return Mathf.Max(0f, open - StopGap);
@@ -25,9 +28,8 @@ internal sealed partial class VineTetherCast
 
     /// <summary>逐格核对原版地面，再用共用入口核对真实模型和拦人的屏障。</summary>
     /// <param name="to">被拉人物脚下的候选终点。</param>
-    private bool PathIsOpen(Vector2 to)
+    private static bool PathIsOpen(Actor target, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope)
     {
-        Vector2 from = pullStart;
         int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x)) - 1;
         int right = Mathf.FloorToInt(Mathf.Max(from.x, to.x));
         int bottom = Mathf.CeilToInt(Mathf.Min(from.y, to.y)) - 1;
@@ -38,7 +40,7 @@ internal sealed partial class VineTetherCast
             double enter = 0d, leave = 1d;
             if (ClipAxis(from.x, to.x, column, ref enter, ref leave) &&
                 ClipAxis(from.y, to.y, row, ref enter, ref leave) && leave > 0d &&
-                !TileAllows(Map.GetTile(column, row), order.WorldScope)) return false;
+                !TileAllows(map.GetTile(column, row), scope)) return false;
         }
 
         var terrain = ConstructedAbilityService.BodyTerrain;

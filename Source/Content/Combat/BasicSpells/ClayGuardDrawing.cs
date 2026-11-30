@@ -1,18 +1,23 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.ClayGuardCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>三片弯陶在原版人物脚前合拢，盾厚由暗面、土色和窄断面表现。</summary>
-internal sealed partial class ClayGuardCast
+internal sealed partial class ClayGuardDrawing : IDisposable
 {
     /// <summary>画布大小和每地块像素数，与原版人物保持相近的像素粒度。</summary>
     private const int CanvasSize = 112, Density = 12;
 
     /// <summary>合拢时长、碎片落地后的余量和触点陶屑的可见秒数。</summary>
-    private const float GatherTime = .13f, LandTime = .14f, ChipTime = .23f;
+    private const float GatherTime = .13f, LandTime = .14f;
+    internal const float ChipTime = .23f;
 
     /// <summary>陶片错时脱开，重力以每平方秒的地块数表示。</summary>
     private const float PlateDelay = .028f, LastPlateDelay = 2f * PlateDelay, Gravity = 28f;
@@ -29,31 +34,44 @@ internal sealed partial class ClayGuardCast
     private float bodyHeight, facing;
 
     /// <summary>贴地阴影以及人物前层的陶面，人物仍由原版完整绘制。</summary>
-    private PixelWorldCanvas ground, front;
+    private readonly PixelWorldCanvas ground, front;
+    private readonly SpellAppearance appearance;
 
     /// <summary>画布中心对应的已投影世界位置。</summary>
     private Vector2 canvasAt;
 
     /// <summary>建立人物前后两层，随本次施放回收。</summary>
-    private void CreateDrawing()
+    internal ClayGuardDrawing(Transform root, SpellAppearance appearance)
     {
-        ground = Own(new PixelWorldCanvas(Root, "陶盾 · 贴地", RenderSortingLayerNames.Objects_4, -62,
-            CanvasSize, CanvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "陶盾 · 弯陶", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
-        if (appearance.Target > 1f) CreateGrandDrawing();
+        this.appearance = appearance;
+        ground = new PixelWorldCanvas(root, "陶盾 · 贴地", RenderSortingLayerNames.Objects_4, -62,
+            CanvasSize, CanvasSize, Density);
+        front = new PixelWorldCanvas(root, "陶盾 · 弯陶", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
+        if (appearance.Target > 1f) CreateGrandDrawing(root);
     }
 
     /// <summary>按原版角色的当前脚位、离地高度和绘制偏移定位盾面。</summary>
-    private void ReadPose()
+    internal Vector3 Fit(Actor actor)
     {
-        foot = SpatialActorPose.Foot(Source);
-        Vector2 hop = Source.move_jump_offset;
-        Vector2 shake = Source.shake_offset;
+        foot = SpatialActorPose.Foot(actor);
+        Vector2 hop = actor.move_jump_offset;
+        Vector2 shake = actor.shake_offset;
         paintedFoot = foot + new Vector3(hop.x + shake.x, shake.y, hop.y);
-        bodyHeight = SpatialActorPose.Height(Source);
-        facing = Source.flip ? -1f : 1f;
+        bodyHeight = SpatialActorPose.Height(actor);
+        facing = actor.flip ? -1f : 1f;
+        return foot;
     }
+
+    internal void Place(Vector3 position, Vector2 forward)
+    {
+        foot = paintedFoot = position;
+        bodyHeight = 1f;
+        facing = forward.x > 0f ? -1f : 1f;
+    }
+
+    internal float MiddlePlateTime => PlateDelay + PlateFallTime();
+    internal float DetachTime => Mathf.Max(ChipTime, PlateFallTime() + LastPlateDelay + LandTime);
 
     /// <summary>从陶片下缘的实际可见高度求落地所需秒数。</summary>
     private float PlateFallTime() => Mathf.Sqrt(2f * PlateHeight() / Gravity);
@@ -62,7 +80,7 @@ internal sealed partial class ClayGuardCast
     private float PlateHeight() => Mathf.Max(0f, paintedFoot.z + .08f * bodyHeight);
 
     /// <summary>自然到期时中片陶的底边中心落点。</summary>
-    private Vector2 MiddlePlateLanding()
+    internal Vector2 MiddlePlateLanding()
     {
         float middle = (Edges[1] + Edges[2]) * .5f;
         return PlateBase(middle, 0f, PlateSlide(middle, 1f, PlateFallTime()));
@@ -81,8 +99,7 @@ internal sealed partial class ClayGuardCast
     }
 
     /// <summary>先铺脚边阴影和三片主体，再从各次实际触点画脆屑。</summary>
-    /// <param name="age">从开始施放经过的世界秒数。</param>
-    private void Draw(float age)
+    internal void Draw(float age, float releasedAt, float capacity, IReadOnlyList<ClayHit> hits)
     {
         canvasAt = (Vector2)paintedFoot + Vector2.up * (Mathf.Max(0f, paintedFoot.z) * .5f);
         ground.Place(canvasAt, false);
@@ -91,13 +108,13 @@ internal sealed partial class ClayGuardCast
         front.Clear();
 
         for (int index = 0; index < Edges.Length - 1; index++)
-            DrawPlate(index, age);
+            DrawPlate(index, age, releasedAt);
         foreach (ClayHit hit in hits)
-            DrawHit(hit, age - hit.Time);
+            DrawHit(hit, age - hit.Time, capacity);
 
         ground.Publish();
         front.Publish();
-        if (grandGround != null) DrawGrand(age);
+        if (grandGround != null) DrawGrand(age, releasedAt, hits);
     }
 
     /// <summary>把实际地面位置和离地高度投到原版俯视画面。</summary>
@@ -108,7 +125,8 @@ internal sealed partial class ClayGuardCast
     /// <summary>一片陶从张开的低弧压进盾面，退场后在原地向外错开、落下并倾倒。</summary>
     /// <param name="index">从左至右的陶片编号。</param>
     /// <param name="age">从开始施放经过的世界秒数。</param>
-    private void DrawPlate(int index, float age)
+    /// <param name="releasedAt">盾片开始脱落的时刻。</param>
+    private void DrawPlate(int index, float age, float releasedAt)
     {
         float formedAt = releasedAt < 0f ? age : releasedAt;
         float close = PixelMotion.EaseOut(Mathf.InverseLerp(index * .018f, GatherTime, formedAt));
@@ -160,7 +178,7 @@ internal sealed partial class ClayGuardCast
     /// <summary>浅陶内芯只在真实触点短促露出，几枚脆屑以该点的实际高度起落。</summary>
     /// <param name="hit">本次吸收确认的世界触点。</param>
     /// <param name="age">触点出现后经过的世界秒数。</param>
-    private void DrawHit(ClayHit hit, float age)
+    private void DrawHit(ClayHit hit, float age, float capacity)
     {
         float fade = 1f - Mathf.InverseLerp(.06f, ChipTime, age);
         PixelWorldCanvas layer = hit.Outward.y > .15f ? ground : front;
@@ -178,5 +196,13 @@ internal sealed partial class ClayGuardCast
             Vector2 pixel = Pixel(new Vector3(travel.x, travel.y, height));
             layer.Box(pixel.x, pixel.y, index == 0 ? 2f : 1f, 1f, index % 3 == 0 ? Rim : Chip, fade);
         }
+    }
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        front.Dispose();
+        grandGround?.Dispose();
+        grandRise?.Dispose();
     }
 }

@@ -9,7 +9,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed partial class BouncingSeedCast
 {
     /// <summary>碰到的表面决定是否弹起、伤人或直接结束。</summary>
-    private enum Surface { Dry, Water, Wall, Boundary, Other, Enemy }
+    internal enum Surface { Dry, Water, Wall, Boundary, Other, Enemy }
 
     /// <summary>共同小段内的首次接触。</summary>
     /// <param name="fraction">实际接触所在的小段比例。</param><param name="point">表面上的实际位置。</param>
@@ -26,7 +26,7 @@ internal sealed partial class BouncingSeedCast
     }
 
     /// <summary>种籽的实心轮廓，用共用扫掠求地面和墙面的实际触点。</summary>
-    private static readonly BodySurfaceMesh Shell = new(
+    internal static readonly BodySurfaceMesh Shell = new(
         new[]
         {
             Vector3.back * Radius, Vector3.forward * Radius, Vector3.right * Radius,
@@ -158,6 +158,12 @@ internal sealed partial class BouncingSeedCast
     private Surface ReadGround(WorldTile tile)
     {
         if (tile == null || order.WorldScope?.Allows(AbilityId, tile) == false) return Surface.Boundary;
+        return SurfaceAt(tile);
+    }
+
+    internal static Surface SurfaceAt(WorldTile tile)
+    {
+        if (tile == null) return Surface.Boundary;
         if (tile.Type.block || tile.Type.wall) return Surface.Wall;
         if (tile.Type.liquid) return Surface.Water;
         return tile.Type.ground ? Surface.Dry : Surface.Other;

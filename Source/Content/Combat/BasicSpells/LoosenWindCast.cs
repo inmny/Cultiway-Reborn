@@ -39,13 +39,15 @@ internal sealed partial class LoosenWindCast : PixelWorldCast
     internal const float Cost = 3f, Range = 3.25f;
 
     /// <summary>起风、飞行、解缓收势与空收各用的世界秒数。</summary>
-    private const float GatherTime = .10f, TravelTime = .24f, LoosenTime = .43f, EmptyTime = .13f;
+    internal const float GatherTime = .10f, TravelTime = .24f, LoosenTime = .43f, EmptyTime = .13f,
+        GrandRecovery = .86f;
 
     /// <summary>巨相的大小和增长时间，只用于作画。</summary>
     private readonly SpellAppearance appearance;
 
     /// <summary>普通风带与巨相各自的解缓收势时长。</summary>
-    private float RecoveryTime => appearance.Target > 1f ? .86f : LoosenTime;
+    private float RecoveryTime => appearance.Target > 1f ? GrandRecovery : LoosenTime;
+    private LoosenWindDrawing drawing;
 
     /// <summary>原始点选请求和目标身份，用于抵达前检查。</summary>
     private readonly ActiveAbilityTarget order;
@@ -105,7 +107,7 @@ internal sealed partial class LoosenWindCast : PixelWorldCast
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">本次指定的人物。</param>
     /// <param name="target">本次使用的阵营和区域。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && !caster.isRekt() && caster.isAlive() &&
         receiver.data != null && !receiver.isRekt() && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
@@ -119,7 +121,7 @@ internal sealed partial class LoosenWindCast : PixelWorldCast
     {
         incoming = Source.flip ? Vector2.right : Vector2.left;
         TrackFeet();
-        CreateDrawing();
+        drawing = Own(new LoosenWindDrawing(Root, appearance));
         Note("疏风起风", head, EffectEventKind.Preparing);
         Draw();
     }
@@ -175,6 +177,9 @@ internal sealed partial class LoosenWindCast : PixelWorldCast
     private Vector3 FlightPoint(float progress) =>
         Vector3.Lerp(origin, foot, progress) + Vector3.forward * (.72f * progress * (1f - progress));
 
+    private void Draw() => drawing.Draw(head, incoming, footScale, time, releasedAt >= 0f, TravelProgress,
+        resolvedAt < 0f ? -1f : time - resolvedAt, removed > 0);
+
     /// <summary>抵达时逐层移除仍有效的减速；空收留在气流停下的位置。</summary>
     /// <param name="arrived">是否接触到原目标当前的脚点。</param>
     private void Resolve(bool arrived)
@@ -184,19 +189,27 @@ internal sealed partial class LoosenWindCast : PixelWorldCast
         {
             head = foot;
             Note("疏风触脚", head, EffectEventKind.Contact);
-            var receiver = recipient.GetExtend();
-            while (CombatStatusEffects.TryGetActiveStatus(recipient, StatusEffects.Slow, out var slow))
-            {
-                receiver.RemoveSharedStatus(slow);
-                ModClass.I.CommandBuffer.AddTag<TagRecycle>(slow.Id);
-                removed++;
-            }
-
-            if (removed > 0) footScale = Mathf.Clamp(SpatialActorPose.Height(recipient) * .70f, .68f, 1.10f);
+            removed = RemoveSlow(recipient);
+            if (removed > 0) footScale = FootScale(recipient);
         }
         Note(removed > 0 ? "疏风解缓" : "疏风空收", head, EffectEventKind.WorldResult, removed);
         if (removed > 0)
             ReportResult(SpellResultKind.Arrived, head, incoming, recipientId, removed, height: head.z);
+    }
+
+    internal static float FootScale(Actor actor) => Mathf.Clamp(SpatialActorPose.Height(actor) * .70f, .68f, 1.10f);
+
+    internal static int RemoveSlow(Actor actor)
+    {
+        var receiver = actor.GetExtend();
+        int count = 0;
+        while (CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Slow, out var slow))
+        {
+            receiver.RemoveSharedStatus(slow);
+            ModClass.I.CommandBuffer.AddTag<TagRecycle>(slow.Id);
+            count++;
+        }
+        return count;
     }
 
     /// <summary>本次施放在原世界被取消时记录最后位置。</summary>

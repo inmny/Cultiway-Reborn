@@ -1,12 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SparkMineCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class SparkMineCast
+/// <summary>鸣珠的悬光、地圈和余电，独立于结算与施放路线。</summary>
+internal sealed partial class SparkMineDrawing : IDisposable
 {
     /// <summary>每格十二像素，空中电珠沿用固定大小的画布。</summary>
     private const int Density = 12, CanvasSize = 36;
@@ -29,50 +33,63 @@ internal sealed partial class SparkMineCast
     private PixelWorldCanvas ground, air;
 
     /// <summary>同一次施放的散开方向保持连续。</summary>
-    private int Seed => unchecked((int)Id * 127);
+    private readonly int Seed;
+    private readonly float pulseRadius;
+    private readonly SpellAppearance appearance;
+    private float time, age;
+    private float DischargeDrawingTime => appearance.Target > 1f ? .34f : FadeFor;
 
     /// <summary>把实际地面和离地珠心交给分开的画层。</summary>
-    private void CreateDrawing()
+    internal SparkMineDrawing(Transform root, int seed, float radius, SpellAppearance appearance)
     {
+        Seed = unchecked(seed * 127);
+        pulseRadius = radius;
+        this.appearance = appearance;
         groundSize = 2 * (CeilToInt(pulseRadius * Density) + 3);
         groundOrigin = Vector2.one * (groundSize * .5f);
-        ground = Own(new PixelWorldCanvas(Root, "鸣珠 · 地面", RenderSortingLayerNames.Objects_4, -108,
-            groundSize, groundSize, Density));
-        ground.Place(centre, false);
+        ground = new PixelWorldCanvas(root, "鸣珠 · 地面", RenderSortingLayerNames.Objects_4, -108,
+            groundSize, groundSize, Density);
         if (appearance.Target > 1f)
-            CreateGrandDrawing();
+            CreateGrandDrawing(root);
         else
-            air = Own(new PixelWorldCanvas(Root, "鸣珠 · 电珠", RenderSortingLayerNames.EffectsTop_5, 1,
-                CanvasSize, CanvasSize, Density));
+            air = new PixelWorldCanvas(root, "鸣珠 · 电珠", RenderSortingLayerNames.EffectsTop_5, 1,
+                CanvasSize, CanvasSize, Density);
     }
 
     /// <summary>在不改变地图落点的情况下轻浮并收紧珠心。</summary>
     /// <param name="charge">聚电进度。</param>
-    private static float HoverHeight(float charge) => .88f + .10f * Sin(charge * PI) - .04f * charge;
+    internal static float HoverHeight(float charge) => .88f + .10f * Sin(charge * PI) - .04f * charge;
 
     /// <summary>聚电时分画预警与悬球，真正放电之后才画接地电纹。</summary>
-    private void Draw()
+    internal void Draw(Vector3 point, float time, float age, float width = 1f, float height = 1f)
     {
+        this.time = time;
+        this.age = age;
+        Vector2 centre = point;
+        ground.Place(centre, false);
+        ground.SetWorldScale(width);
+        air.SetWorldScale(width, height);
         if (appearance.Target > 1f)
         {
+            air.Place(centre + Vector2.up * (point.z + GrandLift), false);
             DrawGrand();
             return;
         }
 
         ground.Clear();
         air.Clear();
-        if (pulseAt < 0f)
+        if (age < 0f)
         {
             float charge = Clamp01(time / ChargeFor);
             DrawRim(charge, false);
             ground.Disc(groundOrigin, 5.5f, 2.4f, Ink, Lerp(.42f, .66f, charge));
             ground.Disc(groundOrigin, 3.5f, 1.35f, Ink, .53f);
-            air.Place(centre + Vector2.up * HoverHeight(charge), false);
+            air.Place(centre + Vector2.up * (point.z + HoverHeight(charge)), false);
             DrawOrb(charge);
         }
         else
         {
-            float age = time - pulseAt;
+            air.Place(centre + Vector2.up * HoverHeight(1f), false);
             if (age < FadeFor) DrawDischarge(age);
         }
         ground.Publish();
@@ -153,5 +170,12 @@ internal sealed partial class SparkMineCast
         ground.Disc(groundOrigin + new Vector2(-.7f, -.35f), Lerp(2.9f, 1.15f, flash),
             Lerp(2.2f, .85f, flash), White, 1f - flash * .51f);
         air.Disc(Origin, Lerp(2.6f, .8f, flash), Lerp(2.4f, .7f, flash), Pale, 1f - flash);
+    }
+
+    /// <summary>释放独立的空中珠体和地面电圈画布。</summary>
+    public void Dispose()
+    {
+        ground.Dispose();
+        air.Dispose();
     }
 }

@@ -36,10 +36,10 @@ internal sealed class WindPruneCast : PixelWorldCast
     internal const float Cost = 4f, Range = 4f;
 
     /// <summary>一次最多削去的血量，树至少保留一点血量。</summary>
-    private const int Damage = 3;
+    internal const int Damage = 3;
 
     /// <summary>收风、飞行和余势使用原版世界时间。</summary>
-    private const float ReleaseAt = .10f, Speed = 12f, FlightLimit = .48f, Recovery = .29f;
+    internal const float ReleaseAt = .10f, Speed = 12f, FlightLimit = .48f, Recovery = .29f;
 
     /// <summary>记住原株和根格，识别原地换树和原版对象回收。</summary>
     private readonly Building tree;
@@ -107,7 +107,7 @@ internal sealed class WindPruneCast : PixelWorldCast
     /// <summary>严格使用实际点中的格子，树的占地和原根格都需得到许可。</summary>
     /// <param name="source">施术者。</param>
     /// <param name="target">地图点和施术许可。</param>
-    private static WorldTile Select(Actor source, in ActiveAbilityTarget target)
+    internal static WorldTile Select(Actor source, in ActiveAbilityTarget target)
     {
         if (World.world is not { } map || source?.data == null || !source.isAlive() || target.Object != null ||
             target.WorldScope?.IsValid() == false) return null;
@@ -122,7 +122,7 @@ internal sealed class WindPruneCast : PixelWorldCast
 
     /// <summary>只允许处于正常状态、留有可削血量的原版树。</summary>
     /// <param name="candidate">点选格上当前的建筑。</param>
-    private static bool CanPrune(Building candidate) =>
+    internal static bool CanPrune(Building candidate) =>
         candidate?.data != null && candidate.asset is { building_type: BuildingType.Building_Tree,
             main_path: "buildings/trees/" } && candidate.isUsable() && candidate.isNormal() &&
         candidate.isAnimationState(BuildingAnimationState.Normal) && !candidate.chopped &&
@@ -157,10 +157,13 @@ internal sealed class WindPruneCast : PixelWorldCast
     }
 
     /// <summary>普通刃从低位送出，重刃从肩高送向上冠。</summary>
-    private Vector3 Launch() => SpatialActorPose.Foot(Source) +
-        Vector3.forward * (power > 1f
-            ? Mathf.Clamp(SpatialActorPose.Height(Source) * .78f, .45f, 1.3f)
-            : Mathf.Clamp(SpatialActorPose.Height(Source) * .37f, .25f, .62f));
+    private Vector3 Launch() => LaunchFrom(Source, power > 1f);
+
+    /// <summary>从人物的实际脚点和身体高度取得裁枝起点。</summary>
+    internal static Vector3 LaunchFrom(Actor caster, bool high) => SpatialActorPose.Foot(caster) +
+        Vector3.forward * (high
+            ? Mathf.Clamp(SpatialActorPose.Height(caster) * .78f, .45f, 1.3f)
+            : Mathf.Clamp(SpatialActorPose.Height(caster) * .37f, .25f, .62f));
 
     /// <summary>推进实体飞行，再按停下的原因播放局部余势。</summary>
     /// <param name="elapsed">从受理起经过的世界秒数。</param>
@@ -277,9 +280,13 @@ internal sealed class WindPruneCast : PixelWorldCast
     /// <summary>用原版整身贴图做一次轻收和斜送，脚位由原版保留。</summary>
     /// <param name="actor">正在绘制的人物。</param>
     /// <param name="renderer">人物的原版整身画层。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && PaintGesture(actor, renderer, forward, time, released);
+
+    /// <summary>沿用原来的轻收与斜送动作，脚位仍由原版人物保留。</summary>
+    internal static bool PaintGesture(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, bool released)
     {
-        if (actor != Source || time >= .28f || renderer.sprite == null) return false;
+        if (time >= .28f || renderer.sprite == null) return false;
         float pull = Mathf.InverseLerp(0f, .08f, time) * (1f - Mathf.InverseLerp(.08f, .15f, time));
         float push = released
             ? Mathf.InverseLerp(.09f, .15f, time) * (1f - Mathf.InverseLerp(.15f, .28f, time))
@@ -287,7 +294,7 @@ internal sealed class WindPruneCast : PixelWorldCast
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * (.19f * push - .10f * pull),
             renderer.sprite.bounds.size.y * scale * .56f, renderer.transform.position, scale, null,
-            Vector2.zero, flipX: Mathf.Abs(forward.x) > .02f ? forward.x > 0f : Source.flip);
+            Vector2.zero, flipX: Mathf.Abs(forward.x) > .02f ? forward.x > 0f : actor.flip);
         return true;
     }
 

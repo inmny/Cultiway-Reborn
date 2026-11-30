@@ -2,13 +2,14 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.VenomDartCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class VenomDartCast
+internal sealed partial class VenomDartDrawing
 {
     /// <summary>巨矢的空中节片和贴地轨迹从真实终点收拢的时间。</summary>
-    private const float GrandFade = .64f;
+    internal const float GrandFade = .64f;
 
     /// <summary>远景羽片使用每格八像素，画布留足长尾与高脊的空间。</summary>
     private const int GrandDensity = 8, GrandCanvas = 224;
@@ -22,10 +23,10 @@ internal sealed partial class VenomDartCast
     /// <param name="flying">本矢是否仍在凝锋或行进。</param>
     private void DrawGrandDart(float at, Vector3 centre, bool flying)
     {
-        grandGround ??= Own(new PixelWorldCanvas(Root, "毒矢 · 地羽", RenderSortingLayerNames.Objects_4,
-            -102, GrandCanvas, GrandCanvas, GrandDensity));
-        grandBody ??= Own(new PixelWorldCanvas(Root, "毒矢 · 九节羽脊", RenderSortingLayerNames.EffectsTop_5,
-            0, GrandCanvas, GrandCanvas, GrandDensity));
+        grandGround ??= new PixelWorldCanvas(root, "毒矢 · 地羽", RenderSortingLayerNames.Objects_4,
+            -102, GrandCanvas, GrandCanvas, GrandDensity);
+        grandBody ??= new PixelWorldCanvas(root, "毒矢 · 九节羽脊", RenderSortingLayerNames.EffectsTop_5,
+            0, GrandCanvas, GrandCanvas, GrandDensity);
         grandGround.Place(centre, false);
         grandBody.Place(centre, false);
         grandGround.Clear();

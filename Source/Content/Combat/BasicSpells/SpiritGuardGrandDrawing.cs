@@ -1,10 +1,11 @@
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SpiritGuardCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class SpiritGuardCast
+internal sealed partial class SpiritGuardDrawing
 {
     /// <summary>巨相画布的像素密度及边长。</summary>
     private const int GrandDensity = 8, GrandSize = 512;
@@ -13,36 +14,36 @@ internal sealed partial class SpiritGuardCast
     private PixelWorldCanvas grandBack, grandFront;
 
     /// <summary>将远墙放到人物身后，近墙压在脚前。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        grandBack = Own(new PixelWorldCanvas(Root, "护身罡 · 远墙", RenderSortingLayerNames.Objects_4, -63,
-            GrandSize, GrandSize, GrandDensity));
-        grandFront = Own(new PixelWorldCanvas(Root, "护身罡 · 近墙", RenderSortingLayerNames.EffectsTop_5, 0,
-            GrandSize, GrandSize, GrandDensity));
+        grandBack = new PixelWorldCanvas(root, "护身罡 · 远墙", RenderSortingLayerNames.Objects_4, -63,
+            GrandSize, GrandSize, GrandDensity);
+        grandFront = new PixelWorldCanvas(root, "护身罡 · 近墙", RenderSortingLayerNames.EffectsTop_5, 0,
+            GrandSize, GrandSize, GrandDensity);
     }
 
     /// <summary>从脚下铺出地基、折面与冠缘。受击波从实际来向穿过墙片。</summary>
     /// <param name="age">从施放起经过的世界秒数。</param>
     private void DrawGrand(float age)
     {
-        Vector2 centre = (Vector2)foot + Vector2.up * foot.z;
+        Vector2 centre = (Vector2)picture.Foot + Vector2.up * picture.Foot.z;
         grandBack.Place(centre, false);
         grandFront.Place(centre, false);
         grandBack.Clear();
         grandFront.Clear();
 
-        float growthAge = brokenAt >= 0f ? brokenAt : age;
+        float growthAge = picture.BrokenAt >= 0f ? picture.BrokenAt : age;
         float expansion = Mathf.Clamp(grandAppearance.At(growthAge, grandAppearance.Seconds), 1f, 10f);
         float radius = 1.7f * GrandDensity * expansion;
         float height = 1.35f * GrandDensity * expansion;
         float closing = Mathf.InverseLerp(Duration, Duration + SettleTime, age);
         float rise = Mathf.SmoothStep(.1f, 1f, Mathf.Clamp01(growthAge / .32f));
-        float breaking = brokenAt < 0f ? 0f : Mathf.Clamp01((age - brokenAt) / ShatterTime);
-        float charge = Mathf.Clamp01(remaining / capacity);
+        float breaking = picture.BrokenAt < 0f ? 0f : Mathf.Clamp01((age - picture.BrokenAt) / ShatterTime);
+        float charge = Mathf.Clamp01(picture.Remaining / picture.Capacity);
         float fade = (1f - breaking) * (1f - closing) * Mathf.InverseLerp(1f, 2f, expansion);
-        int panels = frontal ? 8 : 18;
-        float sweep = frontal ? 2f * FrontHalfAngle : 2f * Mathf.PI;
-        float start = frontal ? (guardFacing.x > 0f ? 0f : Mathf.PI) - FrontHalfAngle : 0f;
+        int panels = picture.Frontal ? 8 : 18;
+        float sweep = picture.Frontal ? 2f * FrontHalfAngle : 2f * Mathf.PI;
+        float start = picture.Frontal ? (picture.Facing.x > 0f ? 0f : Mathf.PI) - FrontHalfAngle : 0f;
         for (int index = 0; index < panels; index++)
         {
             float angle = start + (index + .5f) * sweep / panels;

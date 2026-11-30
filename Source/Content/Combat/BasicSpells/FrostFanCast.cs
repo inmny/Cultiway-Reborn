@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -50,7 +51,8 @@ internal sealed class FrostFanCast(ActiveAbilityTarget order, float scale = 1f,
     internal const float ReleaseAt = .18f, FrontUntil = .53f, PoseUntil = .32f, FinishAt = .97f;
 
     /// <summary>交给正常防御处理的基础冰伤和足下高度上限。</summary>
-    private const float BaseDamage = 20f, GroundHeight = .10f;
+    internal const float BaseDamage = 20f;
+    private const float GroundHeight = .10f;
 
     /// <summary>上帧低处敌人的脚下位置及已入队的人物。</summary>
     private Dictionary<long, Vector2> previousFeet = new(), currentFeet = new();
@@ -218,7 +220,7 @@ internal sealed class FrostFanCast(ActiveAbilityTarget order, float scale = 1f,
     /// <param name="wing">当前半翼的横向符号。</param>
     /// <param name="enter">最早进入该半翼的时间比例。</param>
     /// <param name="leave">最晚离开该半翼的时间比例。</param>
-    private static bool Overlap(Vector2 first, Vector2 last, float near, float far, int wing,
+    internal static bool Overlap(Vector2 first, Vector2 last, float near, float far, int wing,
         out float enter, out float leave)
     {
         enter = 0f;
@@ -253,9 +255,12 @@ internal sealed class FrostFanCast(ActiveAbilityTarget order, float scale = 1f,
     /// <param name="enter">进入锋内的比例。</param>
     /// <param name="leave">离开锋内的比例。</param>
     private float FirstAllowed(Vector2 first, Vector2 last, float enter, float leave)
+        => FirstAllowed(first, last, enter, leave, AllowsGround);
+
+    internal static float FirstAllowed(Vector2 first, Vector2 last, float enter, float leave, Func<Vector2, bool> allowed)
     {
         Vector2 start = Vector2.Lerp(first, last, enter);
-        if (AllowsGround(start)) return enter;
+        if (allowed(start)) return enter;
 
         Vector2 end = Vector2.Lerp(first, last, leave);
         float earliest = float.PositiveInfinity;
@@ -269,7 +274,7 @@ internal sealed class FrostFanCast(ActiveAbilityTarget order, float scale = 1f,
                 !Clip(row + 1f - first.y, row + 1f - last.y, ref inside, ref outside)) continue;
 
             float sample = Mathf.Min(inside + .0001f, outside);
-            if (sample < earliest && AllowsGround(Vector2.Lerp(first, last, sample))) earliest = sample;
+            if (sample < earliest && allowed(Vector2.Lerp(first, last, sample))) earliest = sample;
         }
         return earliest;
     }
@@ -309,17 +314,17 @@ internal sealed class FrostFanCast(ActiveAbilityTarget order, float scale = 1f,
     /// <summary>按原版地块坐标读取实际脚下。</summary>
     /// <param name="map">需要查找的世界。</param>
     /// <param name="point">世界平面坐标。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>排除水面、岩壁及阻挡地块。</summary>
     /// <param name="tile">要判断的地块。</param>
-    private static bool IsLand(WorldTile tile) =>
+    internal static bool IsLand(WorldTile tile) =>
         tile?.Type is { ground: true, block: false, wall: false, liquid: false };
 
     /// <summary>只有贴着地面的人物才会起脚或被霜锋碰到。</summary>
     /// <param name="actor">施术者或可能被扫到的敌人。</param>
-    private static bool IsLow(Actor actor) => actor.position_height <= GroundHeight &&
+    internal static bool IsLow(Actor actor) => actor.position_height <= GroundHeight &&
         !actor.isInAir() && !actor.under_forces && !actor.isAffectedByLiquid();
 
     /// <summary>用原版整身表现短收、压脚出力和回正。</summary>
@@ -329,7 +334,12 @@ internal sealed class FrostFanCast(ActiveAbilityTarget order, float scale = 1f,
     {
         if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null || time >= PoseUntil)
             return false;
+        return PaintCaster(renderer, forward, time, facingRight);
+    }
 
+    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float time, bool facingRight)
+    {
+        if (renderer.sprite == null || time >= PoseUntil) return false;
         float load = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
         float press = Mathf.InverseLerp(ReleaseAt - .055f, ReleaseAt, time) *
             (1f - Mathf.InverseLerp(ReleaseAt + .035f, PoseUntil, time));

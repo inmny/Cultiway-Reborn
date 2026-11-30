@@ -24,7 +24,7 @@ internal sealed class FlameElbowDrawing : IDisposable
     private PixelWorldCanvas wallFace;
 
     /// <summary>像素画布的地图原点及火星的稳定种子。</summary>
-    private readonly Vector2 origin;
+    private Vector2 origin;
     private readonly int seed;
     /// <summary>巨相的增长曲线和足以容纳火冠高度的画布宽度。</summary>
     private readonly SpellAppearance appearance;
@@ -39,7 +39,6 @@ internal sealed class FlameElbowDrawing : IDisposable
     internal FlameElbowDrawing(Transform root, Vector2 foot, int seed, SpellAppearance appearance, float scale)
     {
         this.root = root;
-        origin = foot;
         this.seed = seed;
         this.appearance = appearance;
         // 最大折线距离约十二格，最高火冠约十格。铺足画布，像素密度沿用普通折焰。
@@ -47,9 +46,15 @@ internal sealed class FlameElbowDrawing : IDisposable
         ground = new PixelWorldCanvas(root, "折焰 · 影", RenderSortingLayerNames.Objects_4, -100, canvasSize, canvasSize, Density);
         behind = new PixelWorldCanvas(root, "折焰 · 背层", RenderSortingLayerNames.Objects_4, -90, canvasSize, canvasSize, Density);
         front = new PixelWorldCanvas(root, "折焰 · 前层", RenderSortingLayerNames.EffectsTop_5, 1, canvasSize, canvasSize, Density);
-        ground.Place(foot, false);
-        behind.Place(foot, false);
-        front.Place(foot, false);
+        Place(foot);
+    }
+
+    internal void Place(Vector2 foot)
+    {
+        origin = foot;
+        ground.Place(origin, false);
+        behind.Place(origin, false);
+        front.Place(origin, false);
     }
 
     /// <summary>先投真实位置的影和余势，再画当前唯一的亮火及触面反应。</summary>

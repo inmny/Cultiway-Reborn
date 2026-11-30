@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
@@ -41,10 +42,11 @@ internal sealed class OrbitPlateCast(ActiveAbilityTarget order, float scale = 1f
     internal const float Cost = 5f, Range = 0f, Radius = 1.35f;
 
     /// <summary>放手、进入绕身、转入回手和收片的实际世界秒数。</summary>
-    private const float ReleaseAt = .080f, OrbitAt = .125f, ReturnAt = .455f, CatchAt = .505f;
+    internal const float ReleaseAt = .080f, OrbitAt = .125f, ReturnAt = .455f, CatchAt = .505f;
 
     /// <summary>巨相需要更长的出手时间，让飞出、绕身和回手都能完整读到。</summary>
-    private float Tempo => look.Target > 1f ? 2.35f : 1f;
+    internal const float GrandTempo = 2.35f;
+    private float Tempo => look.Target > 1f ? GrandTempo : 1f;
 
     /// <summary>各阶段的实际时点，画面和接触采样共用这一份时间。</summary>
     private float Release => ReleaseAt * Tempo;
@@ -53,7 +55,7 @@ internal sealed class OrbitPlateCast(ActiveAbilityTarget order, float scale = 1f
     private float Catch => CatchAt * Tempo;
 
     /// <summary>钢片中心离脚位的距离，以及同材质下的基础金伤。</summary>
-    private const float OrbitRadius = 1.12f, BaseDamage = 18f;
+    internal const float OrbitRadius = 1.12f, BaseDamage = 18f;
 
     /// <summary>把一圈分成小段，长帧也按原来的方向和顺序扫完。</summary>
     private const int ArcSegments = 12;
@@ -213,7 +215,9 @@ internal sealed class OrbitPlateCast(ActiveAbilityTarget order, float scale = 1f
 
     /// <summary>从同一脚位求圆周上钢片中心的位置。</summary>
     /// <param name="part">已经绕过的一圈比例。</param>
-    private Vector3 Rim(float part)
+    private Vector3 Rim(float part) => RimAt(pivot, part, facing, scale);
+
+    internal static Vector3 RimAt(Vector3 pivot, float part, float facing, float scale)
     {
         Quaternion yaw = Quaternion.AngleAxis(part * 360f * facing, Vector3.forward);
         return pivot + yaw * (Vector3.right * (OrbitRadius * scale * facing));
@@ -227,13 +231,19 @@ internal sealed class OrbitPlateCast(ActiveAbilityTarget order, float scale = 1f
         float turn = Mathf.InverseLerp(Orbit, Return, at);
         float send = Mathf.InverseLerp(Release, Orbit, at);
         float fold = Mathf.InverseLerp(Return, Catch, at);
+        Vector3 center = at < Release ? hand :
+            Vector3.Lerp(Vector3.Lerp(releaseHand, Rim(turn), send), hand, fold);
+        return PlateAt(turn, send, fold, at, Release, facing, center, pivot);
+    }
+
+    internal static AbilityCapsule PlateAt(float turn, float send, float fold, float at, float release, float facing,
+        Vector3 center, Vector3 pivot)
+    {
         Quaternion yaw = Quaternion.AngleAxis(turn * 360f * facing, Vector3.forward);
         Vector3 radial = yaw * (Vector3.right * facing);
         Quaternion pose = Quaternion.LookRotation(radial, Vector3.forward) *
             Quaternion.AngleAxis(-18f + 360f * turn, Vector3.right);
-        Vector3 center = at < Release ? hand :
-            Vector3.Lerp(Vector3.Lerp(releaseHand, Rim(turn), send), hand, fold);
-        float size = at < Release ? Mathf.Lerp(.28f, .72f, at / Release) :
+        float size = at < release ? Mathf.Lerp(.28f, .72f, at / release) :
             Mathf.Lerp(.72f, 1f, send) * Mathf.Lerp(1f, .72f, fold);
         Matrix4x4 matrix = Matrix4x4.TRS(center, pose, new Vector3(.31f, .067f, .17f) * size);
         return new AbilityCapsule(0, center, center, 0f, null, prism: new AbilityPrism(Outline, matrix),
@@ -290,7 +300,10 @@ internal sealed class OrbitPlateCast(ActiveAbilityTarget order, float scale = 1f
     /// <param name="point">本段最早遇到的实际表面。</param>
     /// <param name="phase">挡点对应的实录事件。</param>
     private float FirstBlock(in AbilityCapsule before, in AbilityCapsule after, Bounds area, out Vector3 point,
-        out string phase)
+        out string phase) => FirstBlock(before, after, area, Map, Allows, kingdom, Source.id, out point, out phase);
+
+    internal static float FirstBlock(in AbilityCapsule before, in AbilityCapsule after, Bounds area,
+        MapBox map, Func<WorldTile, bool> allows, Kingdom kingdom, long source, out Vector3 point, out string phase)
     {
         float stop = float.PositiveInfinity;
         point = default;
@@ -299,8 +312,8 @@ internal sealed class OrbitPlateCast(ActiveAbilityTarget order, float scale = 1f
         for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)
         for (int column = Mathf.CeilToInt(min.x) - 1, right = Mathf.FloorToInt(max.x); column <= right; column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (Allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
+            WorldTile tile = map.GetTile(column, row);
+            if (allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
                 tile.building?.isAlive() != true) continue;
 
             Vector3 center = new(column + .5f, row + .5f, area.center.z);
@@ -313,7 +326,7 @@ internal sealed class OrbitPlateCast(ActiveAbilityTarget order, float scale = 1f
             phase = "回甲墙挡";
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(before, after, kingdom, Source.id,
+        if (ConstructedAbilityService.TryClipCrossBlades(before, after, kingdom, source,
                 out float wardAt, out Vector3 ward) && wardAt < stop)
         {
             point = ward;

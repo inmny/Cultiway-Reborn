@@ -41,6 +41,13 @@ internal sealed class SmotherTileDrawing : IDisposable
         ground.Place(centre, false);
     }
 
+    /// <summary>沿实际路线移动原来的湿土盖。</summary>
+    internal void Place(Vector3 point, Vector3 size)
+    {
+        ground.Place((Vector2)point + Vector2.up * point.z, false);
+        ground.SetWorldScale(size.x, size.y);
+    }
+
     /// <summary>两侧土片错时展开，湿亮内沿收向中间仍露着原版火的空隙。</summary>
     /// <param name="progress">从拢土到压地走过的比例。</param>
     internal void Gather(float progress)

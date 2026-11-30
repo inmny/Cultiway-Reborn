@@ -1,25 +1,26 @@
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.StoneSkinCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class StoneSkinCast
+internal sealed partial class StoneSkinDrawing
 {
     /// <summary>每位受术者脚下有完整的铺地岩面，宽边可以和相邻岩面相接。</summary>
     /// <param name="after">从实际结算开始的世界秒数。</param>
     /// <param name="lift">翘起岩层的进度。</param>
-    private void DrawMantle(float after, float lift)
+    private void DrawMantle(float after, float lift, float extent, Vector2 forward, bool settled, bool applied,
+        float armorScale)
     {
-        float extent = Mathf.Clamp(appearance.At(time, appearance.Seconds), 1f, 7f);
         float growth = Mathf.InverseLerp(1f, 6f, extent);
         float width = Mathf.Lerp(1.65f, 5.85f, growth);
         float depth = Mathf.Lerp(.55f, 1.55f, growth);
-        float fall = settledAt < 0f ? 0f : applied
+        float fall = !settled ? 0f : applied
             ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.86f, MantleFinish, after))
             : Mathf.SmoothStep(0f, 1f, after / GrandDrop);
         float fold = lift * (1f - fall);
         float alpha = Mathf.Lerp(.38f, 1f, lift) * (1f - fall);
         float crown = Mathf.Lerp(2.8f, 4.6f, Mathf.InverseLerp(1f, 1.5f, armorScale));
-        float slope = grandForward.y * .36f;
+        float slope = forward.y * .36f;
 
         // 先铺两条深色承重面，再从远侧到近侧画有厚度的岩肋。
         for (int side = -1; side <= 1; side += 2)

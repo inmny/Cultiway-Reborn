@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cultiway.Content.Combat.SkillV4;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
@@ -8,7 +9,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal static class BasicSpellCatalog
 {
     /// <summary>供技能栏和施放入口按原编号查找。</summary>
-    internal static readonly IReadOnlyDictionary<string, BasicSpellDefinition> Entries = new[]
+    private static readonly Dictionary<string, BasicSpellDefinition> entries = new[]
     {
         WaterSurgeCast.Registration,
         EarthSpikeCast.Registration,
@@ -204,5 +205,14 @@ internal static class BasicSpellCatalog
         SpringHealCast.Registration,
         SpiritGuardCast.Registration,
         ChaosRingCast.Registration,
+        SpellV4Content.PlainFire,
+        SpellV4Content.PoisonFire,
+        SpellV4Content.PlainWater,
+        SpellV4Content.PoisonWater,
     }.ToDictionary(spell => spell.Id, StringComparer.Ordinal);
+
+    internal static IReadOnlyDictionary<string, BasicSpellDefinition> Entries => entries;
+
+    /// <summary>在技能栏登记前加入经过四代配方检查的招式。</summary>
+    internal static void AddV4(BasicSpellDefinition spell) => entries.Add(spell.Id, spell);
 }

@@ -1,14 +1,17 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using Friflo.Engine.ECS;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.VenomDartCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用短促的实体矢头、贴地影子和分开的接触画面交代毒矢的实际结果。</summary>
-internal sealed partial class VenomDartCast
+internal sealed partial class VenomDartDrawing : IDisposable
 {
     /// <summary>每格的整数像素数、飞行画布与人物提示画布的边长。</summary>
     private const int Density = 14, CanvasSize = 48, CueSize = 32;
@@ -18,31 +21,41 @@ internal sealed partial class VenomDartCast
         Moss = "#4D693F", Leaf = "#97C755", Lime = "#E2F69D";
 
     /// <summary>地面窄影、出手时的人物后层、前层，以及成功施毒后才建立的贴身提示。</summary>
-    private PixelWorldCanvas shadow, behind, front, cue;
+    private readonly PixelWorldCanvas shadow, behind, front;
+    private PixelWorldCanvas cue;
+    private readonly Transform root;
+    private readonly SpellAppearance appearance;
+    private Vector3 launch, endNormal;
+    private Vector2 forward;
+    private float endAt;
+    private FlightEnd ending;
+    private bool released;
 
     /// <summary>建立本次施放用的透明画层，由共用生命周期回收。</summary>
-    private void CreateDrawing()
+    internal VenomDartDrawing(Transform root, SpellAppearance appearance)
     {
-        shadow = Own(new PixelWorldCanvas(Root, "毒矢 · 窄影", RenderSortingLayerNames.Objects_4, -108,
-            CanvasSize, CanvasSize, Density));
-        behind = Own(new PixelWorldCanvas(Root, "毒矢 · 后层", RenderSortingLayerNames.Objects_4, -62,
-            CanvasSize, CanvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "毒矢 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
+        this.root = root;
+        this.appearance = appearance;
+        shadow = new PixelWorldCanvas(root, "毒矢 · 窄影", RenderSortingLayerNames.Objects_4, -108,
+            CanvasSize, CanvasSize, Density);
+        behind = new PixelWorldCanvas(root, "毒矢 · 后层", RenderSortingLayerNames.Objects_4, -62,
+            CanvasSize, CanvasSize, Density);
+        front = new PixelWorldCanvas(root, "毒矢 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
     }
 
     /// <summary>原版整身贴图短收、快送，再回到原姿态。</summary>
     /// <param name="actor">当前绘制的人物。</param><param name="renderer">原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {
-        if (actor != Source || !SourceAlive || time >= RecoverAt || renderer.sprite == null) return false;
+        if (time >= RecoverAt || renderer.sprite == null) return false;
         float pull = Mathf.InverseLerp(0f, .07f, time) * (1f - Mathf.InverseLerp(.07f, ReleaseAt, time));
         float push = Mathf.InverseLerp(.09f, ReleaseAt, time) *
             (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt, RecoverAt, time)));
         Vector3 shift = (Vector3)forward * (.17f * push - .10f * pull);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .56f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
+        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
         FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
             scale, null, Vector2.zero, flipX: right);
         return true;
@@ -50,12 +63,18 @@ internal sealed partial class VenomDartCast
 
     /// <summary>先画地面影子与空中矢身，再按实际结局画触点或跟随角色的提示。</summary>
     /// <param name="at">从受理至当前帧的世界秒数。</param>
-    private void Draw(float at)
+    internal void Draw(float at, Vector3 centre, Vector3 origin, Vector2 direction, FlightEnd end, float stop,
+        Vector3 normal, bool launched, float physical)
     {
+        launch = origin;
+        forward = direction;
+        ending = end;
+        endAt = stop;
+        endNormal = normal;
+        released = launched;
         bool flying = ending == FlightEnd.Flying;
-        Vector3 centre = flying ? released ? CentreAt(at) : launch : endPoint;
         Vector2 middle = Vector2.one * (CanvasSize * .5f);
-        Vector2 axis = new Vector2(forward.x, -forward.y) * Density;
+        Vector2 axis = new Vector2(forward.x, -forward.y) * (Density * physical);
         Vector2 side = new(-axis.y, axis.x);
         if (side.y > 0f || side.y == 0f && side.x > 0f) side = -side;
 
@@ -85,7 +104,6 @@ internal sealed partial class VenomDartCast
         shadow.Publish();
         behind.Publish();
         front.Publish();
-        if (poisonAt >= 0f) DrawPoisonCue(at - poisonAt);
         if (appearance.Target > 1f) DrawGrandDart(at, centre, flying);
     }
 
@@ -164,19 +182,18 @@ internal sealed partial class VenomDartCast
 
     /// <summary>短暂的绿毒块贴着目标上移，确有这次状态且仍有效时才显示。</summary>
     /// <param name="age">从确认施毒起算的世界秒数。</param>
-    private void DrawPoisonCue(float age)
+    internal void DrawPoisonCue(float age, Actor victim, Entity poison, Vector2 direction)
     {
         cue?.Clear();
-        Actor victim = Map.units.get(victimId);
         if (age < CueTime && victim?.data != null && victim.isAlive() &&
-            CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out Entity active) && active == poisonStatus)
+            CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out Entity active) && active == poison)
         {
-            cue ??= Own(new PixelWorldCanvas(Root, "毒矢 · 中毒提示", RenderSortingLayerNames.EffectsTop_5, 2,
-                CueSize, CueSize, Density));
+            cue ??= new PixelWorldCanvas(root, "毒矢 · 中毒提示", RenderSortingLayerNames.EffectsTop_5, 2,
+                CueSize, CueSize, Density);
             Vector3 foot = SpatialActorPose.Foot(victim);
             float chest = SpatialActorPose.Height(victim) * .62f;
             cue.Place((Vector2)foot + Vector2.up * (foot.z + chest), false);
-            float outward = forward.x < 0f ? -1f : 1f;
+            float outward = direction.x < 0f ? -1f : 1f;
             for (int index = 0; index < 2; index++)
             {
                 float delay = index * .057f;
@@ -193,5 +210,15 @@ internal sealed partial class VenomDartCast
             }
         }
         cue?.Publish();
+    }
+
+    public void Dispose()
+    {
+        shadow.Dispose();
+        behind.Dispose();
+        front.Dispose();
+        cue?.Dispose();
+        grandGround?.Dispose();
+        grandBody?.Dispose();
     }
 }

@@ -41,6 +41,12 @@ internal sealed class NourishDewDrawing : IDisposable
             canvas, canvas, Density);
     }
 
+    internal void PlaceSize(Vector3 size)
+    {
+        ground.SetWorldScale(size.x, size.y);
+        front.SetWorldScale(size.x, size.y);
+    }
+
     /// <summary>用宽叶托起错落的露穗。接触时露芯沿穗梗落回脚点，地上留下短时叶槽。</summary>
     /// <param name="point">实际露芯的世界位置及高度。</param>
     /// <param name="offset">原版角色显示偏移。</param>

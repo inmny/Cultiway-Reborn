@@ -25,7 +25,8 @@ internal sealed class RebuffTideDrawing : IDisposable
     private readonly PixelWorldCanvas ground, lip;
 
     /// <summary>从施术者脚底量起的世界方向、画布中心和稳定种子。</summary>
-    private readonly Vector2 origin, forward, side, centre;
+    private Vector2 origin, forward, side, centre;
+    private readonly float size;
     private readonly int seed;
 
     /// <summary>蓄起与压下共用的外缘，以及每次重画时重用的水面轮廓。</summary>
@@ -47,18 +48,24 @@ internal sealed class RebuffTideDrawing : IDisposable
     internal RebuffTideDrawing(Transform parent, Vector2 origin, Vector2 forward, Vector2 side, float[] fronts, int seed,
         float size, SpellAppearance appearance)
     {
-        this.origin = origin;
-        this.forward = forward;
-        this.side = side;
+        this.size = size;
         this.fronts = fronts;
         this.seed = seed;
         this.appearance = appearance;
         halfWidth = HalfWidth * size;
         pixels = appearance.Target > 1f ? 496 : CeilToInt(76f * size);
-        Vector2 middle = origin + forward * (1.35f * size);
-        centre = new Vector2(Round(middle.x * Density), Round(middle.y * Density)) / Density;
         ground = new PixelWorldCanvas(parent, "斥潮 · 厚水", RenderSortingLayerNames.Objects_4, -95, pixels, pixels, Density);
         lip = new PixelWorldCanvas(parent, "斥潮 · 压浪", RenderSortingLayerNames.EffectsTop_5, 1, pixels, pixels, Density);
+        Place(origin, forward, side);
+    }
+
+    internal void Place(Vector2 origin, Vector2 forward, Vector2 side)
+    {
+        this.origin = origin;
+        this.forward = forward;
+        this.side = side;
+        Vector2 middle = origin + forward * (1.35f * size);
+        centre = new Vector2(Round(middle.x * Density), Round(middle.y * Density)) / Density;
         ground.Place(centre, false);
         lip.Place(centre, false);
     }

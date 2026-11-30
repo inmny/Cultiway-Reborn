@@ -65,8 +65,13 @@ internal sealed class SpiritPearlDrawing : IDisposable
     /// <param name="time">本次施放已经过的世界时间。</param>
     /// <param name="endAge">停飞后经过的时间，仍在飞行时为负。</param>
     /// <param name="restored">受术者是否实际获得灵力。</param>
-    internal void Draw(Vector3 position, Vector3 contact, Vector2 direction, float time, float endAge, bool restored)
+    internal void Draw(Vector3 position, Vector3 contact, Vector2 direction, float time, float endAge, bool restored,
+        Vector3? size = null)
     {
+        Vector3 scale = size ?? Vector3.one;
+        float plane = Mathf.Sqrt(scale.x * scale.y);
+        air.SetWorldScale(plane, scale.z);
+        shadow.SetWorldScale(scale.x, scale.y);
         Vector2 centre = Project(position);
         air.Place(centre, false);
         air.Clear();
@@ -77,13 +82,18 @@ internal sealed class SpiritPearlDrawing : IDisposable
         foreach (var mark in trail)
         {
             float life = (time - mark.At) / TrailLife;
-            Vector2 at = Middle + (Project(mark.Point) - centre) * Density;
+            Vector2 delta = Project(mark.Point) - centre;
+            Vector2 at = Middle + new Vector2(delta.x / plane, delta.y / scale.z) * Density;
             air.Box(at.x, at.y, life < .36f ? 2f : 1f, 1f, life < .36f ? Gold : Amber, .90f * (1f - life));
         }
 
         float fade = 1f - Mathf.InverseLerp(0f, .15f, endAge);
         if (restored)
-            DrawContact(Middle + (Project(contact) - centre) * Density, new Vector2(direction.x, -direction.y), endAge);
+        {
+            Vector2 delta = Project(contact) - centre;
+            DrawContact(Middle + new Vector2(delta.x / plane, delta.y / scale.z) * Density,
+                new Vector2(direction.x, -direction.y), endAge);
+        }
         else
             DrawPearl(time, fade, endAge < 0f);
 

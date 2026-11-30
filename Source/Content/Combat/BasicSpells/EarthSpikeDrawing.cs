@@ -69,6 +69,16 @@ internal sealed class EarthSpikeDrawing : IDisposable
         front.Place(centre, mirror);
     }
 
+    /// <summary>沿编排更新预警与岩面的实际位置、脚印宽度和视觉高度。</summary>
+    internal void Place(Vector3 position, bool mirror, float width, float height)
+    {
+        Vector2 point = (Vector2)position + Vector2.up * position.z;
+        ground.Place(point, mirror);
+        front.Place(point, mirror);
+        ground.SetWorldScale(width);
+        front.SetWorldScale(width, height);
+    }
+
     /// <summary>依次画地缝、岩块和正在落下的颗粒，提交这一个世界时刻的画面。</summary>
     /// <param name="time">施放经过的世界秒数。</param>
     /// <param name="age">破土后经过的秒数，负值表示预警。</param>

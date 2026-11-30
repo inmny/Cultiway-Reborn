@@ -46,7 +46,7 @@ internal sealed class DouseMistCast(ActiveAbilityTarget order, float radiusScale
     internal const float DropTime = .24f;
 
     /// <summary>普通水幕拍地后的水花和短汽时长。</summary>
-    private const float AfterTime = .68f;
+    internal const float AfterTime = .68f;
 
     /// <summary>这一次确实从着火变为灭火的原版地块中心。</summary>
     private readonly List<Vector2> extinguished = new();

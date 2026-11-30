@@ -92,6 +92,12 @@ internal sealed class FrostFanDrawing : IDisposable
     /// <summary>巨相额外留一拍给高棱断裂，避免余势被施放提前切掉。</summary>
     internal float Finish => FinishAt + hold;
 
+    internal void Offset(Vector2 offset)
+    {
+        ground.Place(centre + offset, false);
+        raised.Place(centre + offset, false);
+    }
+
     /// <summary>在世界像素网格创建地面与晶面画层，并沿真实前锋排好晶脚。</summary>
     /// <param name="parent">本次施放的画层根。</param>
     /// <param name="origin">固定的起脚点。</param>

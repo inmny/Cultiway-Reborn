@@ -31,9 +31,9 @@ internal sealed class VerdantBalmCast : PixelWorldCast
     internal const int RestoreLimit = 3;
 
     /// <summary>薄叶成形、贴到枝干、消退所用的世界秒数。</summary>
-    private const float ReleaseAt = .10f, ContactAt = .46f, SettleFor = .34f, EmptyFor = .16f;
+    internal const float ReleaseAt = .10f, ContactAt = .46f, SettleFor = .34f, EmptyFor = .16f;
     /// <summary>深伤分拍时，第一道绿脉亮起到第二拍复查的间隔。</summary>
-    private const float RecheckAfter = .28f;
+    internal const float RecheckAfter = .28f;
 
     /// <summary>记住植被种类是否有原版游戏内置的图片。</summary>
     private static readonly Dictionary<BuildingAsset, bool> NativePlants = new();
@@ -104,18 +104,24 @@ internal sealed class VerdantBalmCast : PixelWorldCast
             ? new VerdantBalmCast(tile, target.WorldScope, Mathf.RoundToInt(RestoreLimit * power), appearance)
             : null;
 
-    /// <summary>原版每格只有一个建筑栏位，此处只选根部在该格的植被。</summary>
+    /// <summary>原来的点选入口另查世界许可。</summary>
     /// <param name="source">用于量点选距离的施术者。</param>
     /// <param name="target">只接受地图点选。</param>
-    private static WorldTile FindSite(Actor source, in ActiveAbilityTarget target)
+    private static WorldTile FindSite(Actor source, in ActiveAbilityTarget target) =>
+        target.Object == null && FindSite(source, (Vector2)target.Position) is { } site &&
+        Permits(target.WorldScope, site) ? site : null;
+
+    /// <summary>原版每格只有一个建筑栏位，此处只选根部在该格的植被。</summary>
+    /// <param name="source">用于量点选距离的施术者。</param>
+    /// <param name="point">地图或阵位上的点选位置。</param>
+    internal static WorldTile FindSite(Actor source, Vector2 point)
     {
-        if (source?.data == null || !source.isAlive() || target.Object != null) return null;
-        Vector2 point = target.Position;
+        if (source?.data == null || !source.isAlive()) return null;
         if (!((point - source.current_position).sqrMagnitude <= Range * Range)) return null;
         Vector2Int cell = Vector2Int.FloorToInt(point);
         WorldTile tile = World.world?.GetTile(cell.x, cell.y);
         return tile?.building is { } candidate && candidate.current_tile == tile && CanRestore(candidate, tile) &&
-               Permits(target.WorldScope, tile) && IsNativePlant(candidate.asset) ? tile : null;
+               IsNativePlant(candidate.asset) ? tile : null;
     }
 
     /// <summary>按原版植被标记和内置资源辨认植被，其他模组的同类物件也需通过本检查。</summary>
@@ -135,7 +141,7 @@ internal sealed class VerdantBalmCast : PixelWorldCast
     /// <summary>只补仍活着、尚有缺口且未在燃烧的植被。</summary>
     /// <param name="candidate">将要接触的原版植被。</param>
     /// <param name="tile">植被的根部格。</param>
-    private static bool CanRestore(Building candidate, WorldTile tile) =>
+    internal static bool CanRestore(Building candidate, WorldTile tile) =>
         candidate.data != null && candidate.isUsable() && candidate.isNormal() && !candidate.chopped &&
         !candidate.isUnderConstruction() && !candidate.hasStatus("burning") && !tile.isOnFire() &&
         candidate.hasHealth() && candidate.getHealth() < candidate.getMaxHealth();
@@ -147,7 +153,11 @@ internal sealed class VerdantBalmCast : PixelWorldCast
         scope == null || scope.IsValid() && scope.Allows(AbilityId, tile);
 
     /// <summary>复核活对象、根格和编号。原版更新同株资料时仍可继续。</summary>
-    private string PlantIdentityFailure()
+    /// <param name="site">受理时的根部格。</param>
+    /// <param name="plant">受理时的原株。</param>
+    /// <param name="plantId">受理时的原株编号。</param>
+    /// <param name="plantAsset">受理时的原株种类。</param>
+    internal static string PlantIdentityFailure(WorldTile site, Building plant, long plantId, BuildingAsset plantAsset)
     {
         if (!ReferenceEquals(plant.current_tile, site)) return "养枝原株根格改变";
         if (!ReferenceEquals(site.building, plant)) return "养枝原格已换株";
@@ -178,7 +188,7 @@ internal sealed class VerdantBalmCast : PixelWorldCast
     /// <param name="elapsed">从受理起经过的世界秒数。</param>
     protected override void Advance(float elapsed)
     {
-        string identityFailure = PlantIdentityFailure();
+        string identityFailure = PlantIdentityFailure(site, plant, plantId, plantAsset);
         bool same = identityFailure == null;
         if (resolvedAt < 0f)
         {
@@ -258,9 +268,7 @@ internal sealed class VerdantBalmCast : PixelWorldCast
     /// <param name="phase">这一拍补到生命时的实录名称。</param>
     private void Restore(int limit, float elapsed, string phase)
     {
-        int before = plant.getHealth();
-        plant.changeHealth(Mathf.Min(limit, plant.getMaxHealth() - before));
-        int restored = plant.getHealth() - before;
+        int restored = RestoreHealth(plant, limit);
         if (restored <= 0) return;
 
         RestoredHealth += restored;
@@ -269,6 +277,16 @@ internal sealed class VerdantBalmCast : PixelWorldCast
         groundY = drawing.GroundY;
         Note(phase, elapsed, EffectEventKind.WorldResult, restored);
         ReportResult(SpellResultKind.Healed, (Vector2)site.pos + Vector2.one * .5f, approach, plantId, restored);
+    }
+
+    /// <summary>只补到生命上限，返回原版接口确认的增量。</summary>
+    /// <param name="plant">已经复查的原株。</param>
+    /// <param name="limit">这一拍的最高补量。</param>
+    internal static int RestoreHealth(Building plant, int limit)
+    {
+        int before = plant.getHealth();
+        plant.changeHealth(Mathf.Min(limit, plant.getMaxHealth() - before));
+        return plant.getHealth() - before;
     }
 
     /// <summary>推到枝干表面时使弧线收平，叶尖在最后一拍与触点重合。</summary>

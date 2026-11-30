@@ -45,10 +45,10 @@ internal sealed partial class QuenchAllyCast(ActiveAbilityTarget order, float pa
     internal const float Cost = 5f, Range = 4.5f;
 
     /// <summary>聚水、离手飞行、散沫和散汽分别需要的世界秒数。</summary>
-    private const float GatherTime = .12f, TravelTime = .20f, SplashTime = .28f, SteamTime = .48f;
+    internal const float GatherTime = .12f, TravelTime = .20f, SplashTime = .28f, SteamTime = .48f;
 
     /// <summary>巨相在确实熄火后继续翻卷和回落的时间。</summary>
-    private const float GrandSettleTime = 1.26f;
+    internal const float GrandSettleTime = 1.26f;
 
     /// <summary>锁定受理时的人物，避免原版回收对象后换了目标。</summary>
     private Actor recipient;
@@ -65,6 +65,7 @@ internal sealed partial class QuenchAllyCast(ActiveAbilityTarget order, float pa
 
     /// <summary>回读确认恢复的生命，用来决定是否画出贴身冷流。</summary>
     private float restored;
+    private QuenchAllyDrawing drawing;
 
     /// <summary>供正式入口在支付前检查两套人物燃烧。</summary>
     /// <param name="target">点选的活人，可以是施术者本人。</param>
@@ -96,7 +97,7 @@ internal sealed partial class QuenchAllyCast(ActiveAbilityTarget order, float pa
         foot = SpatialActorPose.Foot(Source);
         if (CanReach()) TrackFoot();
         AimHand();
-        CreateDrawing();
+        drawing = Own(new QuenchAllyDrawing(Root, unchecked((int)Id), appearance));
         Note("凉泉聚水", hand, 0f, EffectEventKind.Preparing);
         Draw(0f, -1f, -1f);
     }
@@ -148,10 +149,13 @@ internal sealed partial class QuenchAllyCast(ActiveAbilityTarget order, float pa
 
     /// <summary>抵达前核对原受术者、敌我关系、距离及任务边界。</summary>
     private bool CanReach() =>
-        recipientData != null && recipient.data == recipientData && !recipient.isRekt() && recipient.isAlive() &&
-        SkillTargetRelationResolver.IsFriendly(Source, recipient, order.AttackKingdom) &&
-        (recipient.current_position - Source.current_position).sqrMagnitude <= Range * Range &&
-        recipient.current_tile is { } tile &&
+        recipientData != null && recipient.data == recipientData && CanReach(Source, recipient, order);
+
+    internal static bool CanReach(Actor source, Actor receiver, in ActiveAbilityTarget order) =>
+        source?.data != null && receiver?.data != null && !receiver.isRekt() && receiver.isAlive() &&
+        SkillTargetRelationResolver.IsFriendly(source, receiver, order.AttackKingdom) &&
+        (receiver.current_position - source.current_position).sqrMagnitude <= Range * Range &&
+        receiver.current_tile is { } tile &&
         (order.WorldScope == null || order.WorldScope.IsValid() && order.WorldScope.Allows(AbilityId, tile));
 
     /// <summary>读取原版实际脚点和身体尺度，接触后将它们留在落水处。</summary>
@@ -167,10 +171,13 @@ internal sealed partial class QuenchAllyCast(ActiveAbilityTarget order, float pa
         sourceFoot = SpatialActorPose.Foot(Source);
         Vector2 toward = (Vector2)(foot - sourceFoot);
         Vector2 facing = toward.sqrMagnitude > .0001f ? toward.normalized : Source.flip ? Vector2.right : Vector2.left;
-        hand = SpatialActorPose.Hand(Source, facing, Mathf.Clamp(SpatialActorPose.Height(Source) * .24f, .18f, .5f));
+        hand = ReadHand(Source, facing);
         incoming = facing;
         UpdateIncoming();
     }
+
+    internal static Vector3 ReadHand(Actor source, Vector2 facing) =>
+        SpatialActorPose.Hand(source, facing, Mathf.Clamp(SpatialActorPose.Height(source) * .24f, .18f, .5f));
 
     /// <summary>沿离手点到当前脚点的地图方向送水，原地重合时沿用上一方向。</summary>
     private void UpdateIncoming()
@@ -194,30 +201,24 @@ internal sealed partial class QuenchAllyCast(ActiveAbilityTarget order, float pa
             return;
         }
 
-        if (HasModBurn(recipient))
-        {
-            int count = CombatStatusEffects.RemoveStatus(recipient, StatusEffects.Burn);
-            if (count > 0 && !HasModBurn(recipient))
-            {
-                removed += count;
-                Note("凉泉清除模组燃烧", foot, elapsed, EffectEventKind.WorldResult, count);
-            }
-        }
-
-        Status nativeBurn = FindNativeBurn(recipient);
-        if (nativeBurn != null)
-        {
-            recipient.finishStatusEffect(nativeBurn.asset.id);
-            if (nativeBurn.is_finished && FindNativeBurn(recipient) == null)
-            {
-                removed++;
-                Note("凉泉清除原版燃烧", foot, elapsed, EffectEventKind.WorldResult, 1);
-            }
-        }
+        var (mod, native) = PutOut(recipient);
+        removed = mod + (native ? 1 : 0);
+        if (mod > 0) Note("凉泉清除模组燃烧", foot, elapsed, EffectEventKind.WorldResult, mod);
+        if (native) Note("凉泉清除原版燃烧", foot, elapsed, EffectEventKind.WorldResult, 1);
 
         if (removed > 0) payment?.Commit();
         Note(removed > 0 ? "凉泉清火" : "凉泉空收", foot, elapsed, EffectEventKind.WorldResult, removed);
         if (removed > 0 && tendBurn) TendBurn(elapsed);
+    }
+
+    internal static (int Mod, bool Native) PutOut(Actor receiver)
+    {
+        int count = HasModBurn(receiver) ? CombatStatusEffects.RemoveStatus(receiver, StatusEffects.Burn) : 0;
+        if (count > 0 && HasModBurn(receiver)) count = 0;
+        Status native = FindNativeBurn(receiver);
+        if (native == null) return (count, false);
+        receiver.finishStatusEffect(native.asset.id);
+        return (count, native.is_finished && FindNativeBurn(receiver) == null);
     }
 
     /// <summary>熄火后小幅恢复受术者缺失的生命，只记录实际增加的部分。</summary>
@@ -239,8 +240,14 @@ internal sealed partial class QuenchAllyCast(ActiveAbilityTarget order, float pa
 
     /// <summary>按实际轨迹取水束的位置，离地高度独立于地图来向。</summary>
     /// <param name="progress">水束从掌前到脚边的行进比例。</param>
-    private Vector3 WaterPoint(float progress) =>
+    private Vector3 WaterPoint(float progress) => WaterPoint(hand, foot, progress);
+
+    internal static Vector3 WaterPoint(Vector3 hand, Vector3 foot, float progress) =>
         Vector3.Lerp(hand, foot, progress) + Vector3.forward * (.72f * progress * (1f - progress));
+
+    private void Draw(float gather, float travel, float after) =>
+        drawing.Draw(sourceFoot, hand, foot, incoming, recipientHeight, time, gather, travel, after,
+            removed > 0, restored > 0f);
 
     /// <summary>把世界位置、实际来向和结算结果写进施放记录。</summary>
     /// <param name="phase">可供实录核对的阶段名称。</param>

@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using UnityEngine;
@@ -8,14 +9,14 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed partial class TileScatterCast
 {
     /// <summary>分开记录仍在飞行、实地、挡面、水和地图边界。</summary>
-    private enum Surface { None, Ground, Wall, Water, Boundary }
+    internal enum Surface { None, Ground, Wall, Water, Boundary }
 
     /// <summary>同一次触点提供结算、碎片起点及反弹方向。</summary>
     /// <param name="at">触点的世界时点。</param>
     /// <param name="point">实际表面点。</param>
     /// <param name="normal">离开触面的方向。</param>
     /// <param name="kind">实际接触表面。</param>
-    private readonly struct Impact(float at, Vector3 point, Vector3 normal, Surface kind)
+    internal readonly struct Impact(float at, Vector3 point, Vector3 normal, Surface kind)
     {
         /// <summary>触点的世界时点。</summary>
         internal readonly float At = at;
@@ -34,29 +35,13 @@ internal sealed partial class TileScatterCast
     private void Sweep(Flight flight, int index, float elapsed)
     {
         float planned = flight.ReleaseAt + flight.Duration;
-        Vector3 along = flight.Direction * .14f;
         for (float start = Mathf.Max(time, flight.ReleaseAt); start < elapsed;)
         {
             float end = Mathf.Min(start + SweepStep, elapsed);
             if (start < planned) end = Mathf.Min(end, planned);
             Vector3 from = flight.At(start), to = flight.At(end);
-            float fraction = FirstBlock(from, to, along, TileRadius, false, out Vector3 point,
+            float fraction = FindImpact(from, to, flight.Direction, Map, terrain, Allows, out Vector3 point,
                 out Vector3 normal, out Surface kind);
-            float before = from.z - TileRadius - GroundAt(from), after = to.z - TileRadius - GroundAt(to);
-            if (after <= BodySurfaceSweep.Tolerance && after < before)
-            {
-                float ground = Mathf.Clamp01(before / (before - after));
-                if (ground < fraction)
-                {
-                    fraction = ground;
-                    point = Vector3.Lerp(from, to, ground);
-                    point.z = GroundAt(point);
-                    normal = Vector3.forward;
-                    WorldTile tile = TileAt(point);
-                    kind = !Allows(tile) ? Surface.Boundary : IsWall(tile) ? Surface.Wall :
-                        IsGround(tile) ? Surface.Ground : Surface.Water;
-                }
-            }
 
             if (kind != Surface.None)
             {
@@ -69,6 +54,24 @@ internal sealed partial class TileScatterCast
         }
     }
 
+    internal static float FindImpact(Vector3 from, Vector3 to, Vector2 direction, MapBox map, AbilityHeightField terrain,
+        Func<WorldTile, bool> allows, out Vector3 point, out Vector3 normal, out Surface kind)
+    {
+        float fraction = FirstBlock(from, to, direction * .14f, TileRadius, false, map, terrain, allows,
+            out point, out normal, out kind);
+        float before = from.z - TileRadius - HeightAt(terrain, from), after = to.z - TileRadius - HeightAt(terrain, to);
+        if (after > BodySurfaceSweep.Tolerance || after >= before) return fraction;
+        float ground = Mathf.Clamp01(before / (before - after));
+        if (ground >= fraction) return fraction;
+        point = Vector3.Lerp(from, to, ground);
+        point.z = HeightAt(terrain, point);
+        normal = Vector3.forward;
+        WorldTile tile = TileAt(map, point);
+        kind = !allows(tile) ? Surface.Boundary : IsWall(tile) ? Surface.Wall :
+            IsGround(tile) ? Surface.Ground : Surface.Water;
+        return ground;
+    }
+
     /// <summary>用共用短段扫掠取首个挡格。飞行考虑实际墙高，地溅检查平面的通路。</summary>
     /// <param name="from">短段前态的中心。</param>
     /// <param name="to">短段后态的中心。</param>
@@ -79,6 +82,11 @@ internal sealed partial class TileScatterCast
     /// <param name="normal">从挡面朝向来路的方向。</param>
     /// <param name="kind">找到的首个挡面种类。</param>
     private float FirstBlock(Vector3 from, Vector3 to, Vector3 along, float radius, bool planar,
+        out Vector3 point, out Vector3 normal, out Surface kind) =>
+        FirstBlock(from, to, along, radius, planar, Map, terrain, Allows, out point, out normal, out kind);
+
+    internal static float FirstBlock(Vector3 from, Vector3 to, Vector3 along, float radius, bool planar,
+        MapBox map, AbilityHeightField terrain, Func<WorldTile, bool> allows,
         out Vector3 point, out Vector3 normal, out Surface kind)
     {
         var first = new AbilityCapsule(0, from - along, from + along, radius, null);
@@ -91,8 +99,8 @@ internal sealed partial class TileScatterCast
         for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)
         for (int column = Mathf.CeilToInt(min.x) - 1; column <= Mathf.FloorToInt(max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            bool allowed = Allows(tile);
+            WorldTile tile = map.GetTile(column, row);
+            bool allowed = allows(tile);
             bool wall = allowed && IsWall(tile);
             if (allowed && !wall && (!planar || IsGround(tile))) continue;
 
@@ -102,7 +110,7 @@ internal sealed partial class TileScatterCast
             {
                 Vector2? native = tile.top_type?.wall == true
                     ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
-                low = native?.x ?? GroundAt(cell);
+                low = native?.x ?? HeightAt(terrain, cell);
                 high = native?.y ?? low + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f);
                 if (low > max.z || high < min.z) continue;
             }
@@ -123,22 +131,27 @@ internal sealed partial class TileScatterCast
     /// <summary>从真实触点到人物脚下或碎片落点，要求全程为允许作用的开放地面。</summary>
     /// <param name="contact">实际触地位置。</param>
     /// <param name="point">将要被地溅触及的世界位置。</param>
-    private bool OnSplash(Vector3 contact, Vector2 point)
+    private bool OnSplash(Vector3 contact, Vector2 point) => OnSplash(contact, point, Map, terrain, Allows, Radius);
+
+    internal static bool OnSplash(Vector3 contact, Vector2 point, MapBox map, AbilityHeightField terrain,
+        Func<WorldTile, bool> allows, float radius)
     {
-        WorldTile tile = TileAt(point);
-        if ((point - (Vector2)contact).sqrMagnitude > Radius * Radius || !Allows(tile) || !IsGround(tile))
+        WorldTile tile = TileAt(map, point);
+        if ((point - (Vector2)contact).sqrMagnitude > radius * radius || !allows(tile) || !IsGround(tile))
             return false;
         return FirstBlock(contact, new Vector3(point.x, point.y, contact.z), Vector3.zero, 0f, true,
-            out _, out _, out _) > 1f;
+            map, terrain, allows, out _, out _, out _) > 1f;
     }
 
     /// <summary>取世界位置所在的原版格子。</summary>
     /// <param name="point">地图平面位置。</param>
-    private WorldTile TileAt(Vector2 point) => Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+    private static WorldTile TileAt(MapBox map, Vector2 point) => map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>取共同地表，原版平地使用零高度。</summary>
     /// <param name="point">当前采样的地图位置。</param>
-    private float GroundAt(Vector2 point) => terrain?.Sample(point.x, point.y) ?? 0f;
+    private float GroundAt(Vector2 point) => HeightAt(terrain, point);
+
+    private static float HeightAt(AbilityHeightField terrain, Vector2 point) => terrain?.Sample(point.x, point.y) ?? 0f;
 
     /// <summary>要求格子存在并处在本次任务许可内。</summary>
     /// <param name="tile">正在检查的格子。</param>

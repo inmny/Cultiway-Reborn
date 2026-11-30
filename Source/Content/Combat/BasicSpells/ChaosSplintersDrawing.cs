@@ -1,17 +1,21 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.ChaosSplintersCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class ChaosSplintersCast
+internal sealed partial class ChaosSplintersDrawing : IDisposable
 {
     /// <summary>每格像素数、画布边长、碎粉排开的间隔和退场时间。</summary>
     private const int Density = 16, NormalCanvasSize = 128, GrandCanvasSize = 640;
-    private const float DustStep = .045f, DustDelay = .030f, WakeLife = .19f, ContactLife = .135f;
+    private const float DustStep = .045f, DustDelay = .030f, ContactLife = .135f;
+    internal const float WakeLife = .19f;
 
     /// <summary>紫灰实体由深边、背光面、正面和偏亮的断层组成。</summary>
     private const string Rim = "#272136", ShadeFace = "#514861", Face = "#817390",
@@ -23,26 +27,36 @@ internal sealed partial class ChaosSplintersCast
     private int CanvasSize => HasGrandForm ? GrandCanvasSize : NormalCanvasSize;
 
     /// <summary>只有已确认的身体或墙面接触才在实际触点出现亮屑。</summary>
-    private readonly List<Meeting> flashes = new();
+    private Vector3 origin;
+    private Vector2 forward;
+    private readonly SpellAppearance appearance;
+    private readonly int id, wingSide;
+    private readonly bool seekPrimaryTarget;
+    private bool HasGrandForm => appearance.Target > 1f;
 
     /// <summary>画层随本次施放统一回收。</summary>
-    private void CreateDrawing()
+    internal ChaosSplintersDrawing(Transform root, SpellAppearance appearance, int id, int wingSide,
+        bool seekPrimaryTarget)
     {
-        ground = Own(new PixelWorldCanvas(Root, "乱晶 · 短影", RenderSortingLayerNames.Objects_4, -108,
-            CanvasSize, CanvasSize, Density));
-        back = Own(new PixelWorldCanvas(Root, "乱晶 · 后层", RenderSortingLayerNames.Objects_4, -62,
-            CanvasSize, CanvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "乱晶 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
+        this.appearance = appearance;
+        this.id = id;
+        this.wingSide = wingSide;
+        this.seekPrimaryTarget = seekPrimaryTarget;
+        ground = new PixelWorldCanvas(root, "乱晶 · 短影", RenderSortingLayerNames.Objects_4, -108,
+            CanvasSize, CanvasSize, Density);
+        back = new PixelWorldCanvas(root, "乱晶 · 后层", RenderSortingLayerNames.Objects_4, -62,
+            CanvasSize, CanvasSize, Density);
+        front = new PixelWorldCanvas(root, "乱晶 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
     }
 
     /// <summary>沿真实出手方向用整张原版人物贴图短推，随后让人物回正。</summary>
     /// <param name="actor">本次正在绘制的人物。</param>
     /// <param name="renderer">人物原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {
         const float recoverAt = .24f;
-        if (actor != Source || !SourceAlive || renderer.sprite == null || time >= recoverAt) return false;
+        if (renderer.sprite == null || time >= recoverAt) return false;
         float tuck = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
         float send = Mathf.InverseLerp(.066f, ReleaseAt, time) *
             (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt, recoverAt, time)));
@@ -50,15 +64,18 @@ internal sealed partial class ChaosSplintersCast
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
         FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale, null,
-            Vector2.zero, flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip);
+            Vector2.zero, flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
         return true;
     }
 
     /// <summary>先画飞过的位置和阴影，再画仍有实体的晶体和已发生的真实触点。</summary>
     /// <param name="at">从受理起的世界秒数。</param>
-    private void Draw(float at)
+    internal void Draw(Vector3 anchor, Vector3 launch, Vector2 heading, float at, float splitAt,
+        IReadOnlyList<Flight> flights, List<Meeting> flashes, Meeting? grandWingContact)
     {
-        Vector2 middle = (Vector2)origin + forward * (Range * .50f);
+        origin = anchor;
+        forward = heading;
+        Vector2 middle = (Vector2)origin + forward * (ChaosSplintersCast.Range * .50f);
         groundCentre = Snap(middle);
         airCentre = Snap(middle + Vector2.up * origin.z);
         ground.Place(groundCentre, false);
@@ -71,13 +88,13 @@ internal sealed partial class ChaosSplintersCast
         if (flights.Count == 0)
         {
             float gather = Mathf.InverseLerp(0f, ReleaseAt, at);
-            DrawCrystal(LaunchPoint, forward, Mathf.Lerp(.48f, MainLength, gather),
+            DrawCrystal(launch, forward, Mathf.Lerp(.48f, MainLength, gather),
                 MainRadius * Mathf.Lerp(.55f, 1f, gather), 0, gather * .10f, 0f);
         }
         else
         {
             foreach (Flight flight in flights) DrawDust(flight, at);
-            if (HasGrandForm) DrawGrand(at);
+            if (HasGrandForm) DrawGrand(at, flights, grandWingContact);
             foreach (Flight flight in flights)
             {
                 if (at >= flight.EndAt) continue;
@@ -138,7 +155,7 @@ internal sealed partial class ChaosSplintersCast
     private void DrawDust(Flight flight, float at)
     {
         Vector2 side = new(-flight.Direction.y, flight.Direction.x);
-        int seed = unchecked((int)Id * 31 + flight.Index * 101);
+        int seed = unchecked(id * 31 + flight.Index * 101);
         float latest = Mathf.Min(Mathf.Min(at - DustDelay, flight.EndAt), flight.ReachAt);
         for (int index = 0; ; index++)
         {
@@ -205,4 +222,11 @@ internal sealed partial class ChaosSplintersCast
     private Vector2 AirPixel(Vector3 point) =>
         new(CanvasSize * .5f + (point.x - airCentre.x) * Density,
             CanvasSize * .5f - (point.y + point.z - airCentre.y) * Density);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        back.Dispose();
+        front.Dispose();
+    }
 }

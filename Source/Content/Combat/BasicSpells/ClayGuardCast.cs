@@ -12,7 +12,8 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <summary>为本人短时挡住定量的直接伤害，陶片随真实吸收和退场变化。</summary>
 /// <param name="order">正式受理后的自身施放请求。</param>
 /// <param name="appearance">巨相外观的目标大小和生长时间。</param>
-internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppearance appearance = default) : PixelWorldCast
+internal sealed class ClayGuardCast(ActiveAbilityTarget order, SpellAppearance appearance = default)
+    : PixelWorldCast, ISpellDamageGuard
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.ClayGuard", "element_root/earth",
@@ -40,7 +41,7 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
     internal const float Cost = 4f;
 
     /// <summary>吸收上限与生效的世界秒数。</summary>
-    private const float Capacity = 10f, Duration = .8f;
+    internal const float Capacity = 10f, Duration = .8f;
 
     /// <summary>开始施放时的世界时钟和本次受护人物编号。</summary>
     private double startedAt;
@@ -54,6 +55,9 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
 
     /// <summary>仅保存有真实触点的吸收，用于局部陶屑。</summary>
     private readonly List<ClayHit> hits = new();
+    private ClayGuardDrawing drawing;
+    private Vector3 foot;
+    private bool grandFormed;
 
     /// <summary>盾碎后，已脱离人物的陶片可以继续落完。</summary>
     protected override bool SurvivesSource => releasedAt >= 0f;
@@ -65,8 +69,8 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
         startedAt = Map.getCurWorldTime();
         actorId = Source.id;
         capacity = remaining = Capacity * order.RuntimeData.ResolveEffectScale();
-        CreateDrawing();
-        ReadPose();
+        drawing = Own(new ClayGuardDrawing(Root, appearance));
+        foot = drawing.Fit(Source);
         Note("陶盾成盾", EffectEventKind.Active, 0f, foot, value: capacity);
         Draw(0f);
         SpiritGuardDamageHook.ClayGuards.Add(actorId, this);
@@ -75,7 +79,7 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
     /// <summary>交给原有护盾结算。只有实际消耗了容量才记录吸收，有触点才画脆屑。</summary>
     /// <param name="target">实际受击人物。</param>
     /// <param name="damage">减伤后仍待结算的伤害。</param>
-    internal void Absorb(ActorExtend target, ref float damage)
+    void ISpellDamageGuard.Absorb(ActorExtend target, BaseSimObject attacker, ref float damage)
     {
         if (Map != World.world || !SourceAlive || releasedAt >= 0f || CombatDamageEffects.IsResolvingReaction) return;
         float age = (float)(Map.getCurWorldTime() - startedAt);
@@ -84,7 +88,7 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
         float absorbed = CombatDamageEffects.AbsorbDamage(ref damage, ref remaining, target);
         if (absorbed <= 0f) return;
 
-        ReadPose();
+        foot = drawing.Fit(Source);
         Vector3? contact = ShieldAbsorptionScope.ContactFor(target);
         Vector2 outward = contact.HasValue ? ((Vector2)(contact.Value - foot)).normalized : Vector2.zero;
         if (contact is { } point)
@@ -109,7 +113,7 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
                 return;
             }
 
-            ReadPose();
+            foot = drawing.Fit(Source);
             if (elapsed >= Duration)
             {
                 Release("陶盾到期", Duration, foot);
@@ -117,7 +121,7 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
             }
         }
 
-        float landsAt = releasedAt + PlateDelay + PlateFallTime();
+        float landsAt = releasedAt + drawing.MiddlePlateTime;
         if (waitingForLanding && elapsed >= landsAt)
             LandMiddlePlate(landsAt);
 
@@ -128,7 +132,7 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
             return;
         }
 
-        hits.RemoveAll(hit => elapsed - hit.Time >= ChipTime);
+        hits.RemoveAll(hit => elapsed - hit.Time >= ClayGuardDrawing.ChipTime);
         Draw(elapsed);
     }
 
@@ -136,7 +140,7 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
     private void LandMiddlePlate(float age)
     {
         waitingForLanding = false;
-        Vector2 point = MiddlePlateLanding();
+        Vector2 point = drawing.MiddlePlateLanding();
         var tile = SpellPatternPlanner.Tile(point);
         if (foot.z > .05f || !DistrictSpellCast.OpenGround(tile) ||
             tile.building?.isAlive() == true || order.WorldScope?.IsValid() == false ||
@@ -154,7 +158,7 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
     private void Release(string phase, float age, Vector3 point, Vector2 direction = default)
     {
         releasedAt = age;
-        finishAt = age + Mathf.Max(ChipTime, PlateFallTime() + LastPlateDelay + LandTime);
+        finishAt = age + drawing.DetachTime;
         Note(phase, EffectEventKind.Recovering, age, point, direction, remaining);
     }
 
@@ -167,8 +171,20 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
     {
         if (SpiritGuardDamageHook.ClayGuards.TryGetValue(actorId, out var current) && current == this)
             SpiritGuardDamageHook.ClayGuards.Remove(actorId);
-        if (!Finished && front != null && Map == World.world)
+        if (!Finished && drawing != null && Map == World.world)
             Note("陶盾中断", EffectEventKind.Interrupted, (float)(Map.getCurWorldTime() - startedAt), foot);
+    }
+
+    private void Draw(float age)
+    {
+        float formedAt = releasedAt < 0f ? age : releasedAt;
+        if (appearance.Target > 1f && !grandFormed && formedAt >= Mathf.Max(.30f, appearance.Seconds))
+        {
+            grandFormed = true;
+            Note("陶岭成形", EffectEventKind.Active, age, foot,
+                value: Mathf.Clamp(appearance.At(formedAt, appearance.Seconds), 1f, 17f));
+        }
+        drawing.Draw(age, releasedAt, capacity, hits);
     }
 
     /// <summary>将状态和实际吸收写入同一次施放的事件记录。</summary>
@@ -189,7 +205,7 @@ internal sealed partial class ClayGuardCast(ActiveAbilityTarget order, SpellAppe
     /// <param name="time">受击时的施放秒数。</param>
     /// <param name="amount">此次实际吸收量。</param>
     /// <param name="seed">从施放和触点次序取得的种子。</param>
-    private readonly struct ClayHit(Vector3 point, Vector2 outward, float time, float amount, int seed)
+    internal readonly struct ClayHit(Vector3 point, Vector2 outward, float time, float amount, int seed)
     {
         /// <summary>实际触点和离地高度。</summary>
         internal readonly Vector3 Point = point;

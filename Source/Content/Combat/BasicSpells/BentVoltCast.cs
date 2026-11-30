@@ -37,10 +37,10 @@ internal sealed partial class BentVoltCast(ActiveAbilityTarget order, SpellAppea
     internal const float Cost = 5f, Range = 4.5f, BaseDamage = 13f;
 
     /// <summary>预告、飞行、收光和人物回正所用的时间与速度。</summary>
-    private const float Windup = .25f, Speed = 11.5f, Fade = .26f, Recovery = .17f;
+    internal const float Windup = .25f, Speed = 11.5f, Fade = .26f, Recovery = .17f;
 
     /// <summary>推进雷头真实参与接触的半径。</summary>
-    private const float Radius = .16f;
+    internal const float Radius = .16f;
 
     /// <summary>预告和实际飞行共用的路线，以及本次点选与朝向。</summary>
     private readonly BentVoltPath path = new();
@@ -179,13 +179,16 @@ internal sealed partial class BentVoltCast(ActiveAbilityTarget order, SpellAppea
     /// <param name="renderer">原版整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || renderer.sprite == null || !SourceAlive || time >= Windup + Recovery) return false;
+        return actor == Source && SourceAlive && PaintLead(actor, renderer, forward, path.DirectionAt(0f), time);
+    }
 
-        Vector2 lead = path.DirectionAt(0f);
-        float lean = released ? .2f * (1f - PixelMotion.EaseOut((time - Windup) / Recovery))
-            : -.11f * Mathf.SmoothStep(0f, 1f, time / Windup);
+    internal static bool PaintLead(Actor actor, SpriteRenderer renderer, Vector2 forward, Vector2 lead, float elapsed)
+    {
+        if (renderer.sprite == null || elapsed >= Windup + Recovery) return false;
+        float lean = elapsed >= Windup ? .2f * (1f - PixelMotion.EaseOut((elapsed - Windup) / Recovery))
+            : -.11f * Mathf.SmoothStep(0f, 1f, elapsed / Windup);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
+        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
         FormNativeSpriteDeformation.SetAction(renderer, (Vector3)lead * lean,
             renderer.sprite.bounds.size.y * scale * .58f, renderer.transform.position, scale, null,
             Vector2.zero, flipX: right);

@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>将一枚声羽送向近处睡着的友人，触及后以原版方式叫醒。</summary>
-internal sealed partial class DawnChimeCast : PixelWorldCast
+internal sealed class DawnChimeCast : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.DawnChime", "skills/purification_wave",
@@ -41,9 +41,9 @@ internal sealed partial class DawnChimeCast : PixelWorldCast
     internal const float Cost = 3f, Range = 4f;
 
     /// <summary>聚风、送达、成功收尾和空收的世界秒数。</summary>
-    private const float GatherTime = .12f, TravelTime = .32f, WakeTime = .25f, EmptyTime = .13f;
+    internal const float GatherTime = .12f, TravelTime = .32f, WakeTime = .25f, EmptyTime = .13f;
     /// <summary>巨羽唤醒后的羽拱逐片落下所需的世界秒数。</summary>
-    private const float GrandWakeTime = .66f;
+    internal const float GrandWakeTime = .66f;
     /// <summary>醒后最多补回的体力。</summary>
     private const int MaxStaminaGain = 8;
 
@@ -76,6 +76,7 @@ internal sealed partial class DawnChimeCast : PixelWorldCast
 
     /// <summary>本次是否读回了同一人物的睡眠已经结束。</summary>
     private bool awakened;
+    private DawnChimeDrawing drawing;
 
     /// <summary>锁定受理时选中的睡眠者。</summary>
     /// <param name="target">本次点选请求。</param>
@@ -113,7 +114,7 @@ internal sealed partial class DawnChimeCast : PixelWorldCast
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">本次指定的受术者。</param>
     /// <param name="target">这次施放的阵营和任务区域。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && !caster.isRekt() && caster.isAlive() && receiver != caster &&
         receiver.data != null && !receiver.isRekt() && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
@@ -123,7 +124,7 @@ internal sealed partial class DawnChimeCast : PixelWorldCast
 
     /// <summary>从原版状态表读取当前仍生效的睡眠，跳过已结束但尚待移除的条目。</summary>
     /// <param name="receiver">已经通过身份和存活检查的人物。</param>
-    private static Status ReadSleep(Actor receiver) =>
+    internal static Status ReadSleep(Actor receiver) =>
         receiver.getStatusesDict().TryGetValue("sleeping", out Status sleep) &&
         sleep.sim_object == receiver && !sleep.is_finished && sleep.getRemainingTime() > 0d ? sleep : null;
 
@@ -134,7 +135,7 @@ internal sealed partial class DawnChimeCast : PixelWorldCast
         direction = input.Right ? Vector2.right : Vector2.left;
         bodyScale = Mathf.Clamp(SpatialActorPose.Height(recipient) / .94f, .72f, 1.45f);
         TrackFlight();
-        CreateDrawing();
+        drawing = Own(new DawnChimeDrawing(Root, appearance.Target > 1f));
         Note("晓声聚风", EffectEventKind.Preparing);
         Draw();
     }
@@ -204,9 +205,7 @@ internal sealed partial class DawnChimeCast : PixelWorldCast
                 ? ConstructionResources.TryBegin(Source.GetExtend(), "wakan", paymentCost) : null;
             if (paymentCost == 0f || payment != null)
             {
-                recipient.stopSleeping();
-                awakened = !recipient.getStatusesDict().TryGetValue("sleeping", out Status current) ||
-                    current == sleep && current.is_finished;
+                awakened = Wake(recipient, sleep);
                 if (awakened) payment?.Commit();
             }
         }
@@ -215,6 +214,16 @@ internal sealed partial class DawnChimeCast : PixelWorldCast
         if (awakened && restoreBreath) RestoreBreath();
         if (awakened) ReportResult(SpellResultKind.Arrived, touch, direction, recipientId, 1f, height: touch.z);
     }
+
+    internal static bool Wake(Actor actor, Status sleep)
+    {
+        actor.stopSleeping();
+        return !actor.getStatusesDict().TryGetValue("sleeping", out Status current) ||
+            current == sleep && current.is_finished;
+    }
+
+    private void Draw() => drawing.Draw(origin, tip, direction, bodyScale, time, TravelProgress, resolvedAt,
+        awakened, unsealed, recovered, appearance);
 
     /// <summary>醒后结束仍生效的原版禁法，以实际状态结果为准。</summary>
     private void BreakSilence()

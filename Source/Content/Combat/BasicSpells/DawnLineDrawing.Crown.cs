@@ -1,9 +1,10 @@
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.DawnLineCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class DawnLineCast
+internal sealed partial class DawnLineDrawing
 {
     /// <summary>先在脚边拢起金面，再沿已走过的地面立起折棱，实收后从原触点翻开双翼。</summary>
     /// <param name="anchor">本拍画布依附的真实光沿或触点。</param>
@@ -31,10 +32,9 @@ internal sealed partial class DawnLineCast
             return;
         }
 
-        float flight = (stoppedAt < 0f ? time : stoppedAt) - releasedAt;
         float age = stoppedAt < 0f ? 0f : time - stoppedAt;
-        float fade = 1f - SmoothStep(0f, 1f, age / (restored > 0f ? CrownFade : EmptyFade));
-        float extent = appearance.At(flight + age, appearance.Seconds);
+        float fade = 1f - SmoothStep(0f, 1f, age / (healed ? CrownFade : EmptyFade));
+        float extent = crownExtent;
         float travelled = SmoothStep(0f, 1f, reach / 3.5f);
         float ridgeSize = Lerp(1.8f, extent * 1.65f, travelled);
         for (int panel = 0; panel < 7; panel++)
@@ -62,7 +62,7 @@ internal sealed partial class DawnLineCast
             front.Poly(Cream, power, nose, ridge, ridge + spread * .24f, nose + spread * .51f);
         }
 
-        if (restored <= 0f) return;
+        if (!healed) return;
         Vector2 root = Air(stop);
         Vector2 footAtContact = Ground(stop);
         float fanSize = Density * extent * 1.84f;

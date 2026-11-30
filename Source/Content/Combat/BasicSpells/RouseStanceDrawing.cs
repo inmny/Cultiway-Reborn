@@ -1,12 +1,15 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.RouseStanceCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>起势从暗折翻出冷金亮边，触耳时压短，再沿耳缘和上抬的肩侧错时收光。</summary>
-internal sealed partial class RouseStanceCast
+internal sealed class RouseStanceDrawing : IDisposable
 {
     /// <summary>用接近原版人物的像素间距绘制小幅面。</summary>
     private const int Density = 20, Extent = 64;
@@ -24,30 +27,33 @@ internal sealed partial class RouseStanceCast
     private const string GrandShade = "#3D362C", GrandFace = "#C39846", GrandCrest = "#F1CC78";
 
     /// <summary>交给本次施放回收的局部画层。</summary>
-    private PixelWorldCanvas canvas;
-    private PixelWorldCanvas grandCanvas;
+    private readonly SpellAppearance appearance;
+    private readonly PixelWorldCanvas canvas;
+    private readonly PixelWorldCanvas grandCanvas;
 
     /// <summary>只在人物身边画薄片和余势。</summary>
-    private void CreateDrawing()
+    internal RouseStanceDrawing(Transform root, SpellAppearance appearance)
     {
+        this.appearance = appearance;
         if (appearance.Target > 1f)
-            grandCanvas = Own(new PixelWorldCanvas(Root, "挺身 · 听风金折",
-                RenderSortingLayerNames.EffectsTop_5, 0, GrandExtent, GrandExtent, GrandDensity));
-        canvas = Own(new PixelWorldCanvas(Root, "挺身 · 贴耳薄片",
-            RenderSortingLayerNames.EffectsTop_5, 1, Extent, Extent, Density));
+            grandCanvas = new PixelWorldCanvas(root, "挺身 · 听风金折",
+                RenderSortingLayerNames.EffectsTop_5, 0, GrandExtent, GrandExtent, GrandDensity);
+        canvas = new PixelWorldCanvas(root, "挺身 · 贴耳薄片",
+            RenderSortingLayerNames.EffectsTop_5, 1, Extent, Extent, Density);
     }
 
     /// <summary>按实际飞行和触耳时点重画折面；成功后第二小段贴当前肩侧退光。</summary>
-    private void Draw()
+    internal void Draw(Vector3 tip, Vector3 shoulder, Vector2 incoming, float side, float bodyHeight, float time,
+        float travel, float resultAge, bool roused, bool dropsPlate = false)
     {
         Vector2 point = Project(tip);
         canvas.Place(new Vector2(Round(point.x * Density), Round(point.y * Density)) / Density, false);
         canvas.Clear();
 
-        float age = Max(0f, time - resolvedAt);
+        float age = Max(0f, resultAge);
         float gather = SmoothStep(0f, 1f, time / GatherTime);
         float open = SmoothStep(0f, 1f, travel / .48f);
-        float close = resolvedAt < 0f ? 0f : SmoothStep(0f, 1f, age / (roused ? .19f : EmptyTime));
+        float close = resultAge < 0f ? 0f : SmoothStep(0f, 1f, age / (roused ? .19f : EmptyTime));
         float taper = SmoothStep(0f, 1f, InverseLerp(.68f, 1f, travel));
         float size = Clamp(bodyHeight, .76f, 1.4f) * Density;
         Vector2 along = new Vector2(incoming.x, -incoming.y * .64f).normalized;
@@ -85,12 +91,12 @@ internal sealed partial class RouseStanceCast
                 size * Lerp(.14f, .24f, fall), fade, false);
         }
         canvas.Publish();
-        if (grandCanvas != null) DrawGrand(age);
+        if (grandCanvas != null) DrawGrand(tip, incoming, time, travel, resultAge, age, roused);
     }
 
     /// <summary>以薄片当前脚下为基准，打开贴地的折线，再把两层金折从折线上掀起。</summary>
     /// <param name="age">触耳或空收后已经经过的世界秒数。</param>
-    private void DrawGrand(float age)
+    private void DrawGrand(Vector3 tip, Vector2 incoming, float time, float travel, float resultAge, float age, bool roused)
     {
         Vector2 floor = new(tip.x, tip.y);
         grandCanvas.Place(new Vector2(Round(floor.x * GrandDensity), Round(floor.y * GrandDensity)) /
@@ -99,7 +105,7 @@ internal sealed partial class RouseStanceCast
 
         float growth = appearance.At(time, appearance.Seconds);
         float opening = SmoothStep(0f, 1f, (time + .02f) / (GatherTime + .12f));
-        float fade = resolvedAt < 0f ? 1f : 1f - SmoothStep(0f, 1f, age / (roused ? FoldTime : EmptyTime));
+        float fade = resultAge < 0f ? 1f : 1f - SmoothStep(0f, 1f, age / (roused ? FoldTime : EmptyTime));
         float spread = Min(growth - 1f, GrandMaxSpread) * opening * Lerp(.30f, 1f, fade) * GrandDensity;
         float height = spread * Lerp(.58f, 1.32f, travel);
         float strike = roused ? 1f - InverseLerp(0f, .12f, age) : 0f;
@@ -190,4 +196,10 @@ internal sealed partial class RouseStanceCast
     /// <summary>将身位的地图高度送到原版画布投影坐标。</summary>
     /// <param name="position">地图位置和显示高度。</param>
     private static Vector2 Project(Vector3 position) => new(position.x, position.y + position.z);
+
+    public void Dispose()
+    {
+        canvas.Dispose();
+        grandCanvas?.Dispose();
+    }
 }

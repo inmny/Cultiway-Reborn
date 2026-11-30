@@ -34,7 +34,7 @@ internal sealed class RinseTimberCast : PixelWorldCast
 
     /// <summary>原版房屋的燃烧编号，以及聚水、飞行和收势的世界秒数。</summary>
     private const string Burning = "burning";
-    private const float GatherTime = .11f, TravelTime = .23f, SettleTime = .30f, EmptyTime = .12f;
+    internal const float GatherTime = .11f, TravelTime = .23f, SettleTime = .30f, EmptyTime = .12f;
 
     /// <summary>守檐阵位留住一部分水，最多等屋火复燃一秒。</summary>
     private const float GuardTime = 1f;
@@ -106,7 +106,7 @@ internal sealed class RinseTimberCast : PixelWorldCast
     /// <param name="tile">当前世界里的原点选格。</param>
     /// <param name="house">受理时要求的建筑。</param>
     /// <param name="scope">本次行动的动态许可。</param>
-    private static bool CanReach(Actor source, WorldTile tile, Building house, ConstructionWorldScope scope) =>
+    internal static bool CanReach(Actor source, WorldTile tile, Building house, ConstructionWorldScope scope) =>
         house?.data != null && tile?.building == house && house.current_tile is { } baseTile &&
         house.asset is { city_building: true, building_type: BuildingType.Building_Civ, type: "type_house", flora: false } &&
         house.isUsable() && house.isNormal() && !house.isUnderConstruction() &&
@@ -116,7 +116,7 @@ internal sealed class RinseTimberCast : PixelWorldCast
 
     /// <summary>原版会暂时保留已结束的状态记录，只认仍在燃烧的那一条。</summary>
     /// <param name="house">要读取燃烧状态的原版建筑。</param>
-    private static Status ActiveBurn(Building house) =>
+    internal static Status ActiveBurn(Building house) =>
         house.getStatusesDict().TryGetValue(Burning, out Status status) &&
         !status.is_finished && status.getRemainingTime() > 0d ? status : null;
 
@@ -187,8 +187,7 @@ internal sealed class RinseTimberCast : PixelWorldCast
 
         resolvedAt = elapsed;
         Note("洗梁水片触屋", contact, elapsed, EffectEventKind.Contact);
-        house.stopFire();
-        Extinguished = burn.is_finished && ActiveBurn(house) == null;
+        Extinguished = Extinguish(house, burn);
         Note(Extinguished ? "洗梁屋火熄灭" : "洗梁空收", contact, elapsed,
             EffectEventKind.WorldResult, Extinguished ? 1f : 0f);
         if (Extinguished)
@@ -260,8 +259,7 @@ internal sealed class RinseTimberCast : PixelWorldCast
 
         rekindleAt = elapsed;
         Note("洗梁余水触屋", contact, elapsed, EffectEventKind.Contact);
-        house.stopFire();
-        if (burn.is_finished && ActiveBurn(house) == null)
+        if (Extinguish(house, burn))
         {
             Note("洗梁复燃再灭", contact, elapsed, EffectEventKind.WorldResult, 1f);
             drawing.Runoff(contact, 0f);
@@ -271,6 +269,12 @@ internal sealed class RinseTimberCast : PixelWorldCast
             Note("洗梁空收", contact, elapsed, EffectEventKind.WorldResult);
             Complete();
         }
+    }
+
+    internal static bool Extinguish(Building house, Status burn)
+    {
+        house.stopFire();
+        return burn.is_finished && ActiveBurn(house) == null;
     }
 
     /// <summary>从原版人物的掌前挂点取水片的离手位置。</summary>

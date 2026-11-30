@@ -36,7 +36,7 @@ internal sealed class ArmorFadeCast(ActiveAbilityTarget order, SpellAppearance a
     internal const float Cost = 5f, Range = 5f;
 
     /// <summary>起折、触及、基础状态时长和收影时长，单位为世界秒。</summary>
-    private const float LiftAt = .07f, ContactAt = .22f, Duration = 1f, RetractTime = .14f;
+    internal const float LiftAt = .07f, ContactAt = .22f, Duration = 1f, RetractTime = .14f;
 
     /// <summary>点选的人物及其原身份，防止对象池换人后演出跟错。</summary>
     private readonly Actor target = order.Object as Actor;

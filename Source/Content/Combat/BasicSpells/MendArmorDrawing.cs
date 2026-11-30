@@ -1,50 +1,67 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.MendArmorCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用两片窄钢表现脚边的合口，闪光留给已经解除的破甲。</summary>
 internal sealed partial class MendArmorCast
 {
+    private MendArmorDrawing drawing;
+
+    private void CreateDrawing() => drawing = Own(new MendArmorDrawing(Root));
+
+    private void Draw() => drawing.Draw(focus, bodyScale, Clamp01(time / GatherTime), TravelProgress,
+        resolvedAt < 0f ? -1f : time - resolvedAt, reached, removed > 0, reinforced, Vector3.one);
+}
+
+internal sealed class MendArmorDrawing : IDisposable
+{
     /// <summary>每格像素数和单层画布宽高。</summary>
     private const int Density = 12, Size = 40;
 
     /// <summary>钢片的暗边、折面、本色、暖边和缝内亮点。</summary>
-    private const string Edge = "#394751", Steel = "#647F88", Face = "#A9C2C3",
+    internal const string Edge = "#394751", Steel = "#647F88", Face = "#A9C2C3",
         Brass = "#D9C180", Glint = "#FFF1B3";
 
     /// <summary>远片从人物背后过，近片和合缝仅在脚边的前层。</summary>
-    private PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas back, front;
 
     /// <summary>每帧投到原版画面后，钢片合口在画布里的位置。</summary>
     private Vector2 seam;
+    private float bodyScale;
 
     /// <summary>建立随施放回收的两个画层。</summary>
-    private void CreateDrawing()
+    internal MendArmorDrawing(Transform root)
     {
-        back = Own(new PixelWorldCanvas(Root, "补甲 · 远片", RenderSortingLayerNames.Objects_4, -62,
-            Size, Size, Density));
-        front = Own(new PixelWorldCanvas(Root, "补甲 · 近片", RenderSortingLayerNames.EffectsTop_5, 1,
-            Size, Size, Density));
+        back = new PixelWorldCanvas(root, "补甲 · 远片", RenderSortingLayerNames.Objects_4, -62,
+            Size, Size, Density);
+        front = new PixelWorldCanvas(root, "补甲 · 近片", RenderSortingLayerNames.EffectsTop_5, 1,
+            Size, Size, Density);
     }
 
     /// <summary>先沿脚点定位画布，再画出钢片的开合和真实结算的收势。</summary>
-    private void Draw()
+    internal void Draw(Vector3 focus, float bodyScale, float gather, float travel, float age, bool reached,
+        bool cleared, bool reinforced, Vector3 size)
     {
+        this.bodyScale = bodyScale;
         Vector2 projected = new(focus.x, focus.y + focus.z);
         Vector2 centre = new Vector2(Round(projected.x * Density), Round(projected.y * Density)) / Density;
         seam = new Vector2(Size * .5f, Size * .5f + 2f * bodyScale);
+        float plane = Sqrt(size.x * size.y);
+        back.SetWorldScale(plane, size.z);
+        front.SetWorldScale(plane, size.z);
         back.Place(centre, false);
         front.Place(centre, false);
         back.Clear();
         front.Clear();
 
-        if (resolvedAt < 0f)
+        if (age < 0f)
         {
-            float gather = SmoothStep(0f, 1f, time / GatherTime);
-            float travel = TravelProgress;
+            gather = SmoothStep(0f, 1f, gather);
             float press = SmoothStep(0f, 1f, InverseLerp(.24f, 1f, travel));
             float gap = Lerp(Lerp(1.2f, 4.5f, gather), .25f, press) + 2f * Sin(PI * travel);
             float spread = 1.7f * (1f - press);
@@ -54,8 +71,7 @@ internal sealed partial class MendArmorCast
         }
         else
         {
-            float age = time - resolvedAt;
-            if (removed > 0)
+            if (cleared)
             {
                 float settle = SmoothStep(0f, 1f, InverseLerp(.06f, FinishTime, age));
                 DrawPlate(back, -1f, .25f, 0f, 1f - settle * .40f, Lerp(.70f, .31f, settle), 1f - settle);
@@ -78,6 +94,12 @@ internal sealed partial class MendArmorCast
 
         back.Publish();
         front.Publish();
+    }
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
     }
 
     /// <summary>护片确实生效时，从接缝向上翻起，露出压在正面的钢面。</summary>

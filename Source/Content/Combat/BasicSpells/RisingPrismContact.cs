@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
@@ -13,7 +14,7 @@ internal sealed partial class RisingPrismCast
     /// <param name="fraction">触点在小段中的位置。</param><param name="point">实际触点。</param>
     /// <param name="normal">从触面指向冰棱的法线。</param><param name="phase">本次实际挡面或触身事件。</param>
     /// <param name="target">被碰到的人物编号。</param><param name="foot">当时人物的真实脚点。</param>
-    private readonly struct Touch(float fraction, Vector3 point, Vector3 normal, string phase,
+    internal readonly struct Touch(float fraction, Vector3 point, Vector3 normal, string phase,
         long target = 0, Vector3 foot = default)
     {
         /// <summary>触点坐标及本小段中的时间比例。</summary>
@@ -85,7 +86,11 @@ internal sealed partial class RisingPrismCast
     /// <summary>用现有挡面和有限墙体的真实面求最早触点。</summary>
     /// <param name="before">小段起点冰棱。</param><param name="after">小段终点冰棱。</param>
     /// <param name="first">当前找到的最早触点。</param>
-    private void FindObstruction(in AbilityCapsule before, in AbilityCapsule after, ref Touch first)
+    private void FindObstruction(in AbilityCapsule before, in AbilityCapsule after, ref Touch first) =>
+        FindObstruction(before, after, kingdom, sourceId, terrain, faces, ref first);
+
+    internal static void FindObstruction(in AbilityCapsule before, in AbilityCapsule after, Kingdom kingdom, long sourceId,
+        AbilityHeightField terrain, List<int> faces, ref Touch first)
     {
         if (ConstructedAbilityService.TryClipLobStone(before, after, kingdom, sourceId,
                 out float fraction, out Vector3 point, out Vector3 normal))
@@ -115,6 +120,12 @@ internal sealed partial class RisingPrismCast
     /// <param name="frameStart">小段起点在真实帧中的比例。</param><param name="frameEnd">小段终点在真实帧中的比例。</param>
     /// <param name="first">当前找到的最早触点，同点时挡物优先。</param>
     private void FindAirBody(in AbilityCapsule before, in AbilityCapsule after, float frameStart, float frameEnd, ref Touch first)
+        => FindAirBody(before, after, frameStart, frameEnd, bodies, previousBodies, Floor,
+            point => Allows(Map, order, point), ref first);
+
+    internal static void FindAirBody(in AbilityCapsule before, in AbilityCapsule after, float frameStart, float frameEnd,
+        List<CombatTargeting.TargetBody> bodies, Dictionary<long, AbilityCapsule> previousBodies,
+        Func<Vector2, float> floor, Func<Vector2, bool> allows, ref Touch first)
     {
         const float air = .0001f;
         foreach (var body in bodies)
@@ -130,22 +141,22 @@ internal sealed partial class RisingPrismCast
             float to = lastFoot.z >= air ? 1f : Mathf.InverseLerp(firstFoot.z, lastFoot.z, air);
             if (from > first.Fraction) continue;
 
-            var airStart = WorldBody(start.At(end, from));
-            var airEnd = WorldBody(start.At(end, to));
+            var airStart = WorldBody(start.At(end, from), floor);
+            var airEnd = WorldBody(start.At(end, to), floor);
             if (!AbilityPairSweep.Find(before.At(after, from), before.At(after, to), airStart, airEnd,
                     out float step, out Vector3 point, out Vector3 normal)) continue;
             float at = Mathf.Lerp(from, to, step);
             if (at > first.Fraction || at == first.Fraction && (first.Target == 0 || body.Id >= first.Target)) continue;
             Vector3 foot = Vector3.Lerp(firstFoot, lastFoot, at);
-            if (!Allows(Map, order, foot) || !Allows(Map, order, point)) continue;
+            if (!allows(foot) || !allows(point)) continue;
             first = new Touch(at, point, -normal, "升棱触身", body.Id, foot);
         }
     }
 
     /// <summary>把人物的相对脚高换到飞行和墙共用的世界高度。</summary>
     /// <param name="body">该时点的人物身体边界。</param>
-    private AbilityCapsule WorldBody(in AbilityCapsule body) =>
-        body.At(body, 0f, Vector3.back * Floor(body.A));
+    private static AbilityCapsule WorldBody(in AbilityCapsule body, Func<Vector2, float> floor) =>
+        body.At(body, 0f, Vector3.back * floor(body.A));
 
     /// <summary>触点只记录一次。人物触点交给一次冰伤，挡面触点只触发碎裂。</summary>
     /// <param name="at">真实接触时点。</param><param name="hit">最早触点。</param>

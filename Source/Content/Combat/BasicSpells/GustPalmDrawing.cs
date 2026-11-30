@@ -30,7 +30,7 @@ internal sealed class GustPalmDrawing : IDisposable
     private Rect groundBounds, airBounds;
 
     /// <summary>画布以固定出手点与地面朝向取样。</summary>
-    private readonly Vector2 origin, forward, side, centre;
+    private Vector2 origin, forward, side, centre;
 
     /// <summary>同一施放的碎气使用固定种子。接触点由实际出手回报。</summary>
     private readonly int seed;
@@ -46,20 +46,26 @@ internal sealed class GustPalmDrawing : IDisposable
     internal GustPalmDrawing(Transform root, Vector2 origin, Vector2 forward, int seed,
         float scale, SpellAppearance appearance)
     {
-        this.origin = origin;
-        this.forward = forward;
         this.seed = seed;
         this.appearance = appearance;
         range = GustPalmCast.Range * scale;
         halfAngle = GustPalmCast.FanHalfAngle(scale);
         grand = scale != 1f || appearance.Target > 1f;
-        side = new Vector2(-forward.y, forward.x);
         size = grand ? Mathf.CeilToInt((range * 2f + 16f) * Density) : 84;
-        centre = grand ? origin + Vector2.up * 1.5f : origin + forward * 2.2f + Vector2.up * .25f;
         ground = new PixelWorldCanvas(root, "排空掌 · 地面", RenderSortingLayerNames.Objects_4, -96, size, size, Density);
         air = new PixelWorldCanvas(root, "排空掌 · 气团", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
-        ground.Place(centre, false);
-        air.Place(centre, false);
+        Place(origin, forward);
+    }
+
+    internal void Place(Vector3 point, Vector2 direction)
+    {
+        origin = point;
+        forward = direction;
+        side = new Vector2(-forward.y, forward.x);
+        centre = grand ? origin + Vector2.up * 1.5f : origin + forward * 2.2f + Vector2.up * .25f;
+        Vector2 display = centre + Vector2.up * point.z;
+        ground.Place(display, false);
+        air.Place(display, false);
     }
 
     /// <summary>保存实际人气接触的平面位置与高度，供出手同拍压亮。</summary>

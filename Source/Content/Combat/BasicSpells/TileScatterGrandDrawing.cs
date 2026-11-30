@@ -2,26 +2,27 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.TileScatterCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>巨瓦从实际离手点长成成排的陶脊，沿瓦心的弧线翻面，在真实挡面或落点解体。</summary>
-internal sealed partial class TileScatterCast
+internal sealed partial class TileScatterDrawing
 {
     private const int GrandSize = 288, GrandDensity = 12;
     private PixelWorldCanvas grandGround, grandRoof;
 
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        grandGround = Own(new PixelWorldCanvas(Root, "瓦雨 · 巨瓦投影", RenderSortingLayerNames.Objects_4, -106,
-            GrandSize, GrandSize, GrandDensity));
-        grandRoof = Own(new PixelWorldCanvas(Root, "瓦雨 · 叠脊巨瓦", RenderSortingLayerNames.EffectsTop_5, 2,
-            GrandSize, GrandSize, GrandDensity));
+        grandGround = new PixelWorldCanvas(root, "瓦雨 · 巨瓦投影", RenderSortingLayerNames.Objects_4, -106,
+            GrandSize, GrandSize, GrandDensity);
+        grandRoof = new PixelWorldCanvas(root, "瓦雨 · 叠脊巨瓦", RenderSortingLayerNames.EffectsTop_5, 2,
+            GrandSize, GrandSize, GrandDensity);
         grandGround.Place(canvasCentre, false);
         grandRoof.Place(canvasCentre, false);
     }
 
-    private void DrawGrand()
+    private void DrawGrand(Flight[] flights)
     {
         grandGround.Clear();
         grandRoof.Clear();
@@ -93,7 +94,7 @@ internal sealed partial class TileScatterCast
         {
             float angle = chip * Mathf.PI * 2f / 9f;
             Vector2 ray = outward * (landed ? Mathf.Cos(angle) : .72f) + across * Mathf.Sin(angle);
-            Vector2 foot = (Vector2)hit.Point + ray * (Radius * .88f * PixelMotion.EaseOut(part));
+            Vector2 foot = (Vector2)hit.Point + ray * (radius * .88f * PixelMotion.EaseOut(part));
             if (landed && !OnSplash(hit.Point, foot)) continue;
             float lift = (landed ? 0f : Mathf.Max(0f, hit.Point.z - GroundAt(foot)) * (1f - part)) +
                 Mathf.Sin(part * Mathf.PI) * (.22f + 2.35f * grown);

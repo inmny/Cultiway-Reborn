@@ -27,9 +27,13 @@ internal sealed partial class ThunderKnockCast
     {
         float travel = (Mathf.Clamp(at, ReleaseAt, ReachAt) - ReleaseAt) * Speed;
         Vector2 head = origin + forward * travel;
-        float form = FormAt(at);
-        Vector3 centre = new(head.x, head.y, EdgeHeight);
-        Vector3 wing = side * (HalfSpan * form);
+        return FaceAt(head, forward, spread, FormAt(at));
+    }
+
+    internal static AbilityCapsule FaceAt(Vector2 head, Vector2 forward, float width, float form)
+    {
+        Vector3 centre = (Vector3)head + Vector3.forward * EdgeHeight;
+        Vector3 wing = new Vector3(-forward.y, forward.x) * (EdgeSpan * width * form);
         return new AbilityCapsule(0, centre - wing, centre + wing, EdgeRadius * form, null);
     }
 
@@ -40,7 +44,7 @@ internal sealed partial class ThunderKnockCast
     private void Sweep(float from, float to, float elapsed)
     {
         AbilityCapsule first = FrontAt(from), last = FrontAt(to);
-        float block = FirstWall(first, last, out Vector3 wall, out string phase);
+        float block = FirstWall(Map, order.WorldScope, first, last, out Vector3 wall, out string phase);
         if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, sourceId,
                 out float barrier, out Vector3 barrierPoint) && barrier < block)
         {
@@ -62,15 +66,10 @@ internal sealed partial class ThunderKnockCast
                 AbilityCapsule current = body.Boundary;
                 if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
                 AbilityCapsule before = previous.At(current, frameStart), after = previous.At(current, frameEnd);
-                if (!AbilityPairSweep.FindWithin(first, last, before, after, cursor, 1f, block,
-                        out float fraction, out Vector3 point, out _) ||
-                    fraction > earliest || fraction == earliest && body.Id >= target.id) continue;
-
-                AbilityCapsule touched = before.At(after, fraction);
-                if (touched.A.z - touched.Radius > FootTolerance) continue;
                 Actor actor = Map.units.get(body.Id);
-                if (actor == null || !IsGrounded(actor) || !OpenAt(touched.A) || !OpenAt(point) ||
-                    FirstWall(GroundPoint(point), GroundPoint(touched.A), out _, out _) <= 1f) continue;
+                if (!FindBody(Map, order.WorldScope, actor, first, last, before, after, cursor, block,
+                        out float fraction, out Vector3 point) ||
+                    fraction > earliest || fraction == earliest && body.Id >= target.id) continue;
 
                 earliest = fraction;
                 contact = point;
@@ -89,12 +88,27 @@ internal sealed partial class ThunderKnockCast
         }
     }
 
+    internal static bool FindBody(MapBox map, ConstructionWorldScope scope, Actor actor, in AbilityCapsule first,
+        in AbilityCapsule last, in AbilityCapsule before, in AbilityCapsule after, float cursor, float block,
+        out float fraction, out Vector3 point)
+    {
+        fraction = 0f;
+        point = default;
+        if (actor == null || !IsGrounded(actor) || !AbilityPairSweep.FindWithin(first, last, before, after, cursor,
+                1f, block, out fraction, out point, out _)) return false;
+        AbilityCapsule touched = before.At(after, fraction);
+        return touched.A.z - touched.Radius <= FootTolerance && OpenAt(map, scope, touched.A) &&
+               OpenAt(map, scope, point) &&
+               FirstWall(map, scope, GroundPoint(point), GroundPoint(touched.A), out _, out _) > 1f;
+    }
+
     /// <summary>用已有的胶囊和方格求交，在第一个确实挡路的格子面上取触点。</summary>
     /// <param name="first">雷面当前这段的前态。</param>
     /// <param name="last">雷面当前这段的后态。</param>
     /// <param name="point">最早接触的格面或格角坐标。</param>
     /// <param name="phase">原版墙面或地面边界的实录名称。</param>
-    private float FirstWall(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point, out string phase)
+    internal static float FirstWall(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+        in AbilityCapsule last, out Vector3 point, out string phase)
     {
         Bounds swept = AbilityContactIndex.Swept(first, last);
         Vector3 min = swept.min, max = swept.max;
@@ -104,8 +118,8 @@ internal sealed partial class ThunderKnockCast
         for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)
         for (int column = Mathf.CeilToInt(min.x) - 1; column <= Mathf.FloorToInt(max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (IsOpen(tile, order.WorldScope)) continue;
+            WorldTile tile = map.GetTile(column, row);
+            if (IsOpen(tile, scope)) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, EdgeHeight);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, 1f));
@@ -156,5 +170,8 @@ internal sealed partial class ThunderKnockCast
 
     /// <summary>判定这个地图点的脚下能否承载雷面。</summary>
     /// <param name="point">画布像素或实际脚点的地图坐标。</param>
-    private bool OpenAt(Vector2 point) => IsOpen(TileAt(Map, point), order.WorldScope);
+    private bool OpenAt(Vector2 point) => OpenAt(Map, order.WorldScope, point);
+
+    internal static bool OpenAt(MapBox map, ConstructionWorldScope scope, Vector2 point) =>
+        IsOpen(TileAt(map, point), scope);
 }

@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Core.Skills;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.HangingBladeCast;
@@ -16,8 +17,8 @@ namespace Cultiway.Content.Combat.BasicSpells
 
         /// <summary>本次点选所覆盖的完整地面窄带。</summary>
         /// <param name="centre">固定的点选位置。</param>
-        internal static Rect Footprint(Vector2 centre) =>
-            Rect.MinMaxRect(centre.x - HalfSpan, centre.y - HalfWidth, centre.x + HalfSpan, centre.y + HalfWidth);
+        internal static Rect Footprint(Vector2 centre, float span = HalfSpan, float width = HalfWidth) =>
+            Rect.MinMaxRect(centre.x - span, centre.y - width, centre.x + span, centre.y + width);
 
         /// <summary>读取刃线所在的地面，原版平地使用零高度。</summary>
         /// <param name="point">要核对的地面位置。</param>
@@ -35,12 +36,13 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="map">当前世界。</param>
         /// <param name="centre">点选位置。</param>
         /// <param name="scope">本次任务许可。</param>
-        internal static bool Allows(MapBox map, Vector2 centre, ConstructionWorldScope scope)
+        internal static bool Allows(MapBox map, Vector2 centre, ConstructionWorldScope scope,
+            float span = HalfSpan, float width = HalfWidth)
         {
             WorldTile tile = map == null ? null : WallSparkContact.TileAt(map, centre);
             if (tile == null || !IsWall(tile) && tile.Type is not { ground: true, liquid: false, lava: false })
                 return false;
-            Rect band = Footprint(centre);
+            Rect band = Footprint(centre, span, width);
             for (int row = Mathf.FloorToInt(band.yMin); row <= Mathf.FloorToInt(band.yMax); row++)
             for (int column = Mathf.FloorToInt(band.xMin); column <= Mathf.FloorToInt(band.xMax); column++)
             {
@@ -54,11 +56,12 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="map">本次施放的世界。</param>
         /// <param name="centre">固定的刃线中点。</param>
         /// <param name="wall">首次接触的是墙顶。</param>
-        internal static Vector3 Surface(MapBox map, Vector2 centre, out bool wall)
+        internal static Vector3 Surface(MapBox map, Vector2 centre, out bool wall,
+            float span = HalfSpan, float width = HalfWidth)
         {
             Vector3 surface = new(centre.x, centre.y, GroundAt(centre));
             wall = false;
-            Rect band = Footprint(centre);
+            Rect band = Footprint(centre, span, width);
             for (int row = Mathf.FloorToInt(band.yMin); row <= Mathf.FloorToInt(band.yMax); row++)
             for (int column = Mathf.FloorToInt(band.xMin); column <= Mathf.FloorToInt(band.xMax); column++)
             {
@@ -87,10 +90,11 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <summary>剑身按同一刃口、剑肩和厚度构成竖直铁块。</summary>
         /// <param name="centre">刃线的地面位置。</param>
         /// <param name="edge">最下方刃口的绝对高度。</param>
-        internal static AbilityCapsule Blade(Vector2 centre, float edge)
+        internal static AbilityCapsule Blade(Vector2 centre, float edge, Vector3? size = null)
         {
             Vector3 origin = new(centre.x, centre.y, edge);
-            Matrix4x4 pose = Matrix4x4.TRS(origin, Quaternion.identity, new Vector3(1f, HalfWidth, 1f));
+            Matrix4x4 pose = Matrix4x4.TRS(origin, Quaternion.identity,
+                Vector3.Scale(new Vector3(1f, HalfWidth, 1f), size ?? Vector3.one));
             return new AbilityCapsule(0, origin, origin, 0f, "iron", prism: new AbilityPrism(BladeOutline, pose));
         }
     }
@@ -112,13 +116,24 @@ namespace Cultiway.Content.Skills
         internal static bool TryStopHangingBlade(in AbilityCapsule from, in AbilityCapsule to,
             Kingdom kingdom, long source, float force, out float at, out Vector3 point)
         {
+            if (!ReadHangingBladeBarrier(from, to, kingdom, source, out at, out point, out Action<float> confirm))
+                return false;
+            confirm(force);
+            return true;
+        }
+
+        internal static bool ReadHangingBladeBarrier(in AbilityCapsule from, in AbilityCapsule to,
+            Kingdom kingdom, long source, out float at, out Vector3 point, out Action<float> confirm)
+        {
             at = 0f;
             point = default;
+            confirm = null;
             if (barriers.Count == 0 ||
                 !FindBarrier(from, to, kingdom, source, null, false, out var wall, out at, out point, out _))
                 return false;
 
-            ConsumeBarrier(wall, force, point);
+            Vector3 absolute = point;
+            confirm = force => ConsumeBarrier(wall, force, absolute);
             point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
             return true;
         }

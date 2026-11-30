@@ -28,7 +28,7 @@ internal sealed class SandSprayDrawing : IDisposable
     ];
 
     /// <summary>固定地图支点、朝向、横向和世界像素对齐后的画布中心。</summary>
-    private readonly Vector2 origin, forward, across, centre;
+    private Vector2 origin, forward, across, centre;
 
     /// <summary>本次出手固定的细节种子。</summary>
     private readonly int seed;
@@ -57,26 +57,30 @@ internal sealed class SandSprayDrawing : IDisposable
     internal SandSprayDrawing(Transform root, Vector2 origin, Vector2 forward, int seed, float spread, float reachScale,
         SpellAppearance appearance)
     {
-        this.origin = origin;
-        this.forward = forward;
         this.seed = seed;
         this.spread = spread;
         this.reachScale = reachScale;
         this.appearance = new SpellAppearance(Mathf.Min(appearance.Target, 4.2f), appearance.Seconds);
         float footprint = spread > 1f ? 84f : 72f * reachScale;
         size = Mathf.CeilToInt(footprint + 48f * Mathf.Max(0f, this.appearance.Target - 1f));
+        ground = new PixelWorldCanvas(root, "扬砂 · 低影", RenderSortingLayerNames.Objects_4, -108, size, size, Density);
+        material = new PixelWorldCanvas(root, "扬砂 · 砂扇", RenderSortingLayerNames.EffectsTop_5, 0, size, size, Density);
+        if (appearance.Target > 1f)
+            crest = new PixelWorldCanvas(root, "扬砂 · 卷砂脊", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
+        Place(origin, forward);
+    }
+
+    internal void Place(Vector3 point, Vector2 direction)
+    {
+        origin = point;
+        forward = direction;
         across = new Vector2(-forward.y, forward.x);
         Vector2 anchor = (origin + forward * (2f * reachScale)) * Density;
         centre = new Vector2(Mathf.Round(anchor.x), Mathf.Round(anchor.y)) / Density;
-        ground = new PixelWorldCanvas(root, "扬砂 · 低影", RenderSortingLayerNames.Objects_4, -108, size, size, Density);
-        material = new PixelWorldCanvas(root, "扬砂 · 砂扇", RenderSortingLayerNames.EffectsTop_5, 0, size, size, Density);
-        ground.Place(centre, false);
-        material.Place(centre, false);
-        if (appearance.Target > 1f)
-        {
-            crest = new PixelWorldCanvas(root, "扬砂 · 卷砂脊", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
-            crest.Place(centre, false);
-        }
+        Vector2 display = centre + Vector2.up * point.z;
+        ground.Place(display, false);
+        material.Place(display, false);
+        crest?.Place(display, false);
     }
 
     /// <summary>画出仍成片的砂层，再补上已脱离主体的粗砂和短弧，最后按实墙裁掉遮住的部分。</summary>

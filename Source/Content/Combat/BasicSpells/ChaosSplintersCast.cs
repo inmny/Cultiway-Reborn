@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -38,11 +39,12 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
     internal const float Cost = 6f, Range = 6f;
 
     /// <summary>母晶在起点前方离手，按实际距离分裂。子晶沿固定射线各自飞完。</summary>
-    private const float ReleaseAt = .10f, LaunchLead = .57f, MainSpeed = 10f, ShardSpeed = 13.5f;
+    internal const float ReleaseAt = .10f, LaunchLead = .57f, MainSpeed = 10f, ShardSpeed = 13.5f;
+    internal const float SplitDistance = 2.05f, DefaultSpread = 19f;
 
     /// <summary>默认在近处裂成窄扇，延迟裂晶的组合把开口留到远端，在那里向两侧分飞。</summary>
-    private readonly float splitAt = ReleaseAt + (2.05f - LaunchLead) / MainSpeed;
-    private readonly float spread = 19f;
+    private readonly float splitAt = ReleaseAt + (SplitDistance - LaunchLead) / MainSpeed;
+    private readonly float spread = DefaultSpread;
 
     /// <summary>本阵位的巨相只决定绘制和余形回收，实体仍沿真实短线接触。</summary>
     private readonly SpellAppearance appearance;
@@ -73,12 +75,12 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
         wingSide = slotIndex == 0 ? -1 : 1;
         this.assignedTarget = assignedTarget;
         float late = Mathf.Clamp01(scale - 1f);
-        splitAt = ReleaseAt + (Mathf.Lerp(2.05f, 3.65f, late) - LaunchLead) / MainSpeed;
-        spread = Mathf.Lerp(19f, 50f, late);
+        splitAt = ReleaseAt + (Mathf.Lerp(SplitDistance, 3.65f, late) - LaunchLead) / MainSpeed;
+        spread = Mathf.Lerp(DefaultSpread, 50f, late);
     }
 
     /// <summary>母晶尺寸及单次接触送入普通减伤、护盾和受击结算的混沌伤害。</summary>
-    private const float MainLength = 1.10f, MainRadius = .29f, BaseDamage = 16f;
+    internal const float MainLength = 1.10f, MainRadius = .29f, BaseDamage = 16f;
 
     /// <summary>母晶在首位，三块子晶按左、中、右追加。同一名单去除整招的重复命中。</summary>
     private readonly List<Flight> flights = new(4);
@@ -88,6 +90,9 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
     private readonly List<CombatTargeting.TargetBody> bodies = new();
     private readonly Dictionary<long, AbilityCapsule> previousBodies = new();
     private readonly List<Meeting> meetings = new();
+    private readonly List<Meeting> flashes = new();
+    private Meeting? grandWingContact;
+    private ChaosSplintersDrawing drawing;
 
     /// <summary>出手时固定的原点、高度、方向、敌我和伤害。</summary>
     private Vector3 origin;
@@ -120,7 +125,7 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
             new ElementComposition(entropy: 1f), damageOrigin: order.RuntimeData.DamageOrigin);
         CaptureBodies();
         RememberBodies();
-        CreateDrawing();
+        drawing = Own(new ChaosSplintersDrawing(Root, appearance, unchecked((int)Id), wingSide, seekPrimaryTarget));
         Note("乱晶凝锋", LaunchPoint, 0f, forward, EffectEventKind.Preparing);
     }
 
@@ -192,13 +197,14 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
         }
 
         time = elapsed;
-        if (flying == 0 && elapsed >= lastStop.At + (HasGrandForm ? GrandWake : WakeLife) && pending == 0)
+        if (flying == 0 && elapsed >= lastStop.At + (HasGrandForm ? ChaosSplintersDrawing.GrandWake : ChaosSplintersDrawing.WakeLife)
+            && pending == 0)
         {
             Note("乱晶散尽", lastStop.Point, elapsed, lastStop.Flight.Direction, EffectEventKind.Completed);
             Complete();
             return;
         }
-        Draw(elapsed);
+        drawing.Draw(origin, LaunchPoint, forward, elapsed, splitAt, flights, flashes, grandWingContact);
     }
 
     /// <summary>出手前从施术人的实际位置更新手前晶体和瞄准方向。</summary>
@@ -301,6 +307,10 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
     /// <param name="point">格面上实际相交的位置。</param>
     /// <param name="wall">挡路的是实体格，而非地图或任务边界。</param>
     private float FirstBlock(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point, out bool wall)
+        => FirstBlock(first, last, Map, tile => order.WorldScope?.Allows(AbilityId, tile) != false, out point, out wall);
+
+    internal static float FirstBlock(in AbilityCapsule first, in AbilityCapsule last, MapBox map,
+        Func<WorldTile, bool> allowed, out Vector3 point, out bool wall)
     {
         point = default;
         wall = false;
@@ -313,9 +323,9 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             bool solid = tile?.Type.block == true || tile?.Type.wall == true || tile?.top_type?.wall == true;
-            if (!solid && tile != null && order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+            if (!solid && tile != null && allowed(tile)) continue;
             Vector3 centre = new(column + .5f, row + .5f, first.A.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, .5f));
             if (!AbilityPairSweep.Find(first, last, cell, cell, out float at, out _, out _) ||
@@ -423,12 +433,13 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
     /// <param name="speed">每世界秒飞过的地块数。</param>
     /// <param name="startAt">出现时点。</param>
     /// <param name="reachAt">无遮挡时飞完的时点。</param>
-    private sealed class Flight(int index, Vector3 start, Vector2 direction, float length, float radius,
+    internal sealed class Flight(int index, Vector3 start, Vector2 direction, float length, float radius,
         float speed, float startAt, float reachAt)
     {
         /// <summary>飞行的顺序、方向、外形和时间窗口。</summary>
         internal readonly int Index = index;
-        internal readonly Vector2 Direction = direction;
+        internal Vector2 Direction = direction;
+        internal Func<float, Vector3> Route;
         internal readonly float Length = length, Radius = radius, StartAt = startAt, ReachAt = reachAt;
 
         /// <summary>撞墙、到头或裂开后记录实际停止时点。</summary>
@@ -436,7 +447,7 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
 
         /// <summary>沿固定方向取晶体中心。</summary>
         /// <param name="at">施放内的时点。</param>
-        internal Vector3 At(float at) => start + (Vector3)(direction * ((at - StartAt) * speed));
+        internal Vector3 At(float at) => Route?.Invoke(at) ?? start + (Vector3)(Direction * ((at - StartAt) * speed));
 
         /// <summary>晶体在指定时点的最前尖端。</summary>
         /// <param name="at">施放内的时点。</param>
@@ -457,7 +468,7 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
     /// <param name="point">实际相交的位置，飞尽时取尖端。</param>
     /// <param name="target">碰到的人物编号。</param>
     /// <param name="kind">事件类别。</param>
-    private readonly struct Meeting(Flight flight, float at, Vector3 point, long target, EffectEventKind kind)
+    internal readonly struct Meeting(Flight flight, float at, Vector3 point, long target, EffectEventKind kind)
     {
         /// <summary>实际触点所属的晶体、相交时间和位置。</summary>
         internal readonly Flight Flight = flight;
@@ -468,4 +479,7 @@ internal sealed partial class ChaosSplintersCast(ActiveAbilityTarget order) : Pi
         internal readonly long Target = target;
         internal readonly EffectEventKind Kind = kind;
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && ChaosSplintersDrawing.PaintPose(actor, renderer, forward, time);
 }

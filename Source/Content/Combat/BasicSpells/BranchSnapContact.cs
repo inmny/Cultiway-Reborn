@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
@@ -40,7 +41,7 @@ internal sealed partial class BranchSnapCast
         /// <param name="next">本小步原计划的下一枝形。</param>
         /// <param name="fraction">首次接触的时间比例。</param>
         internal BranchPose At(in BranchPose next, float fraction) =>
-            new(Root, Vector3.Lerp(Heel, next.Heel, fraction), Vector3.Lerp(Knuckle, next.Knuckle, fraction),
+            new(Vector3.Lerp(Root, next.Root, fraction), Vector3.Lerp(Heel, next.Heel, fraction), Vector3.Lerp(Knuckle, next.Knuckle, fraction),
                 Vector3.Lerp(Tip, next.Tip, fraction));
 
         /// <summary>将受挡节截到挡面，收掉它外侧的折节。</summary>
@@ -61,7 +62,7 @@ internal sealed partial class BranchSnapCast
     /// <param name="segment">实际碰到的折节。</param>
     /// <param name="point">实际接触的表面位置。</param>
     /// <param name="target">触敌时为人物编号。</param>
-    private readonly struct Touch(float fraction, int segment, Vector3 point, long target)
+    internal readonly struct Touch(float fraction, int segment, Vector3 point, long target)
     {
         /// <summary>小步进度、折节号、实际表面和接触对象。</summary>
         internal readonly float Fraction = fraction;
@@ -72,7 +73,9 @@ internal sealed partial class BranchSnapCast
 
     /// <summary>先从树根露出肩节，随后中段和梢节按时间差翻过折点。</summary>
     /// <param name="at">本次施放已过的世界秒数。</param>
-    private BranchPose Sample(float at)
+    private BranchPose Sample(float at) => Sample(rootPoint, forward, side, lengthScale, at);
+
+    internal static BranchPose Sample(Vector3 root, Vector2 forward, Vector2 side, float lengthScale, float at)
     {
         float shoulder = Ease(at, 0f, Windup + .07f);
         float hinge = Ease(at, .065f, Windup + .16f);
@@ -81,24 +84,26 @@ internal sealed partial class BranchSnapCast
         float kick = Ease(at, Windup + .045f, Windup + .19f);
         float whip = Ease(at, Windup + .082f, Windup + Swing);
 
-        Vector3 heel = rootPoint + SectionOffset(.11f + .61f * shoulder, Mathf.Lerp(54f, 10f, turn),
+        Vector3 heel = root + SectionOffset(.11f + .61f * shoulder, Mathf.Lerp(54f, 10f, turn),
             .06f + .39f * shoulder - .16f * turn);
         Vector3 knuckle = heel + SectionOffset(.81f * hinge, Mathf.Lerp(-109f, 3f, kick),
             (.23f - .31f * kick) * hinge);
         Vector3 end = knuckle + SectionOffset(.85f * tip, Mathf.Lerp(132f, -10f, whip),
             (-.15f + .08f * whip) * tip);
-        return new BranchPose(rootPoint, heel, knuckle, end);
+        return new BranchPose(root, heel, knuckle, end);
+
+        Vector3 SectionOffset(float length, float degrees, float height)
+        {
+            float angle = degrees * Mathf.Deg2Rad;
+            return (Vector3)((forward * Mathf.Cos(angle) + side * Mathf.Sin(angle)) * (length * lengthScale)) +
+                Vector3.forward * height;
+        }
     }
 
-    /// <summary>以锁定来向为基准转动硬节，再抬高或压低该节。</summary>
-    /// <param name="length">本节长度。</param>
-    /// <param name="degrees">朝树根侧面转过的角度。</param>
-    /// <param name="height">该节相对前一个折点的高度。</param>
-    private Vector3 SectionOffset(float length, float degrees, float height)
+    internal static Vector2 BranchSide(Vector2 forward)
     {
-        float angle = degrees * Mathf.Deg2Rad;
-        return (Vector3)((forward * Mathf.Cos(angle) + side * Mathf.Sin(angle)) * (length * lengthScale)) +
-            Vector3.forward * height;
+        Vector2 side = new(-forward.y, forward.x);
+        return side.y > 0f ? -side : side;
     }
 
     /// <summary>在各自的起止拍之间开始和结束转折。</summary>
@@ -111,14 +116,21 @@ internal sealed partial class BranchSnapCast
     /// <param name="striking">是否已经弹节。</param>
     /// <param name="from">小步起点在两次人物采样之间的比例。</param>
     /// <param name="to">小步终点在两次人物采样之间的比例。</param>
-    private Touch FirstTouch(in BranchPose next, bool striking, float from, float to)
+    private Touch FirstTouch(in BranchPose next, bool striking, float from, float to) =>
+        FirstTouch(Map, order.WorldScope, pose, next, striking, from, to, previousBodies, currentBodies);
+
+    internal static Touch FirstTouch(MapBox map, ConstructionWorldScope scope, in BranchPose pose, in BranchPose next,
+        bool striking, float from, float to, IReadOnlyDictionary<long, AbilityCapsule> previousBodies,
+        IReadOnlyDictionary<long, AbilityCapsule> currentBodies)
     {
         Touch first = new(float.PositiveInfinity, 0, default, 0);
+        bool flat = pose.Root.z <= .035f && next.Root.z <= .035f;
         for (int segment = 1; segment <= 3; segment++)
         {
             AbilityCapsule before = pose.Section(segment), after = next.Section(segment);
             if (after.Radius < .01f) continue;
-            if (TryTerrain(pose.Section(segment, true), next.Section(segment, true), out float blocked, out Vector3 wall) &&
+            if (TryTerrain(map, scope, pose.Section(segment, flat), next.Section(segment, flat),
+                    out float blocked, out Vector3 wall) &&
                 (blocked < first.Fraction || blocked == first.Fraction && first.Target != 0))
             {
                 Vector3 axis = before.At(after, blocked).ClosestAxisPoint(wall);
@@ -149,7 +161,11 @@ internal sealed partial class BranchSnapCast
     /// <param name="after">本小步的结束地面范围。</param>
     /// <param name="first">首次受挡的小步进度。</param>
     /// <param name="surface">碰到的真实挡面坐标。</param>
-    private bool TryTerrain(in AbilityCapsule before, in AbilityCapsule after, out float first, out Vector3 surface)
+    private bool TryTerrain(in AbilityCapsule before, in AbilityCapsule after, out float first, out Vector3 surface) =>
+        TryTerrain(Map, order.WorldScope, before, after, out first, out surface);
+
+    internal static bool TryTerrain(MapBox map, ConstructionWorldScope scope, in AbilityCapsule before,
+        in AbilityCapsule after, out float first, out Vector3 surface)
     {
         Bounds bounds = AbilityContactIndex.Swept(before, after);
         first = float.PositiveInfinity;
@@ -157,10 +173,10 @@ internal sealed partial class BranchSnapCast
         for (int row = Mathf.CeilToInt(bounds.min.y) - 1; row <= Mathf.FloorToInt(bounds.max.y); row++)
         for (int column = Mathf.CeilToInt(bounds.min.x) - 1; column <= Mathf.FloorToInt(bounds.max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile?.Type is { block: false, wall: false, mountains: false } &&
                 tile.top_type is not ({ wall: true } or { block: true }) &&
-                order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+                scope?.Allows(AbilityId, tile) != false) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, 0f);
             var wall = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f);

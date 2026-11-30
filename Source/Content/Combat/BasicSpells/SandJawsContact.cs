@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using PixelFx;
@@ -79,7 +80,7 @@ internal sealed partial class SandJawsCast
     /// <param name="point">实际触脚位置。</param>
     /// <param name="time">沿各自轨迹求出的接触时点。</param>
     /// <param name="target">卷到的人物编号。</param>
-    private readonly struct Touch(Board board, Vector2 point, float time, long target)
+    internal readonly struct Touch(Board board, Vector2 point, float time, long target)
     {
         /// <summary>碰到的是哪一扇、哪一双脚，以及发生的时点。</summary>
         internal readonly Board Board = board;
@@ -96,6 +97,10 @@ internal sealed partial class SandJawsCast
     /// <summary>采集各个敌人的实际脚位，跳跃、飞行和跟着载具走的人不参与。</summary>
     /// <param name="output">用来保存这一帧的脚位表。</param>
     private void ReadFeet(Dictionary<long, Vector2> output)
+        => ReadFeet(slot, width, enemies, output, targets);
+
+    internal static void ReadFeet(Vector2 slot, float width, CombatTargeting.CastEnemies enemies,
+        Dictionary<long, Vector2> output, SpellPatternTargets targets = null)
     {
         output.Clear();
         float reach = Mathf.Max(2.5f, new Vector2(Outside + Nose, .83f * width).magnitude + FootRadius);
@@ -147,6 +152,12 @@ internal sealed partial class SandJawsCast
     /// <param name="phase">区分墙、屏障和干地边界的现场记录。</param>
     private float FirstBlock(Board board, in AbilityCapsule from, in AbilityCapsule to, out Vector2 point,
         out Vector2 away, out long tileId, out string phase)
+        => FirstBlock(Map, order.WorldScope, AbilityId, kingdom, sourceId, board, from, to,
+            out point, out away, out tileId, out phase);
+
+    internal static float FirstBlock(MapBox map, ConstructionWorldScope scope, string ability, Kingdom kingdom,
+        long source, Board board, in AbilityCapsule from, in AbilityCapsule to, out Vector2 point,
+        out Vector2 away, out long tileId, out string phase)
     {
         float first = float.PositiveInfinity;
         point = default;
@@ -158,8 +169,8 @@ internal sealed partial class SandJawsCast
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (IsDry(tile) && order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+            WorldTile tile = map.GetTile(column, row);
+            if (IsDry(tile) && scope?.Allows(ability, tile) != false) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, 0f);
             var solid = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, 1f));
@@ -178,7 +189,7 @@ internal sealed partial class SandJawsCast
             phase = IsSolid(tile) ? "砂铰墙挡" : "砂铰到地界";
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, sourceId,
+        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, source,
                 out float barrier, out Vector3 surface) && barrier < first)
         {
             first = barrier;
@@ -199,20 +210,26 @@ internal sealed partial class SandJawsCast
     /// <param name="elapsed">本帧采脚的时点。</param>
     /// <param name="block">挡面在本段中的比例。</param>
     private Touch FirstFoot(Board board, Vector2 start, Vector2 end, float from, float to, float elapsed, float block)
+        => FirstFoot(Map, order.WorldScope, AbilityId, board, start, end, from, to,
+            Mathf.InverseLerp(time, elapsed, from), Mathf.InverseLerp(time, elapsed, to), to == elapsed,
+            previousFeet, feet, block);
+
+    internal static Touch FirstFoot(MapBox map, ConstructionWorldScope scope, string ability, Board board,
+        Vector2 start, Vector2 end, float from, float to, float feetFrom, float feetTo, bool measuredAtEnd,
+        Dictionary<long, Vector2> previousFeet, Dictionary<long, Vector2> feet, float block)
     {
         if (block <= 0f) return default;
         var first = board.Shape(start, edgeOnly: true);
         var last = board.Shape(end, edgeOnly: true);
         Bounds area = AbilityContactIndex.Swept(first, last);
-        float feetFrom = Mathf.InverseLerp(time, elapsed, from), feetTo = Mathf.InverseLerp(time, elapsed, to);
         Touch best = default;
         foreach (var pair in feet)
         {
             Vector2 current = pair.Value;
             if (!previousFeet.TryGetValue(pair.Key, out Vector2 previous))
             {
-                if (to != elapsed || block <= 1f) continue;
-                if (OpenAt(current) && AbilityPairSweep.Find(last, last, Foot(current), Foot(current),
+                if (!measuredAtEnd || block <= 1f) continue;
+                if (OpenAt(map, scope, ability, current) && AbilityPairSweep.Find(last, last, Foot(current), Foot(current),
                         out _, out Vector3 landed, out _))
                 {
                     var touch = new Touch(board, landed, to, pair.Key);
@@ -226,7 +243,7 @@ internal sealed partial class SandJawsCast
             if (!area.Intersects(AbilityContactIndex.Swept(before, after)) ||
                 !AbilityPairSweep.FindWithin(first, last, before, after, 0f, Mathf.Min(block, 1f), block,
                     out float at, out Vector3 point, out _) ||
-                !OpenAt(Vector3.Lerp(before.A, after.A, at))) continue;
+                !OpenAt(map, scope, ability, Vector3.Lerp(before.A, after.A, at))) continue;
             var candidate = new Touch(board, point, Mathf.Lerp(from, to, at), pair.Key);
             if (candidate.Precedes(best)) best = candidate;
         }
@@ -240,9 +257,12 @@ internal sealed partial class SandJawsCast
     /// <summary>核对触脚的位置也落在获准的干地上。</summary>
     /// <param name="position">接触时刻的人物位置。</param>
     private bool OpenAt(Vector2 position)
+        => OpenAt(Map, order.WorldScope, AbilityId, position);
+
+    internal static bool OpenAt(MapBox map, ConstructionWorldScope scope, string ability, Vector2 position)
     {
-        WorldTile tile = TileAt(Map, position);
-        return IsDry(tile) && order.WorldScope?.Allows(AbilityId, tile) != false;
+        WorldTile tile = TileAt(map, position);
+        return IsDry(tile) && scope?.Allows(ability, tile) != false;
     }
 
     /// <summary>从实际地图位置找原版地块。</summary>

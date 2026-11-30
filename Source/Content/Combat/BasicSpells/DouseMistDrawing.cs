@@ -22,7 +22,8 @@ internal sealed partial class DouseMistDrawing : IDisposable
     private readonly PixelWorldCanvas ground, air;
 
     /// <summary>固定落点、画布像素中心及本次水花的种子。</summary>
-    private readonly Vector2 centre;
+    private Vector2 centre;
+    private float widthScale = 1f;
     private readonly Vector2 middle;
     private readonly int seed;
 
@@ -53,6 +54,17 @@ internal sealed partial class DouseMistDrawing : IDisposable
             side, side, Density);
         ground.Place(centre, false);
         air.Place(centre, false);
+    }
+
+    /// <summary>按实际位置移动原水幕，离地高度和地面范围分别变化。</summary>
+    internal void Place(Vector2 point, float lift, float width, float height)
+    {
+        centre = point;
+        widthScale = width;
+        ground.Place(point, false);
+        ground.SetWorldScale(width);
+        air.Place(point + Vector2.up * lift, false);
+        air.SetWorldScale(width, height);
     }
 
     /// <summary>先画脚下范围，再画落水或贴地散开的碎沫，最后让真实熄火点冒汽。</summary>
@@ -90,7 +102,7 @@ internal sealed partial class DouseMistDrawing : IDisposable
             }
             if (after < .14f) DrawFallingSheet(1f, after);
             for (int index = 0; index < extinguished.Count; index++)
-                DrawSteam(extinguished[index] - centre, index, after);
+                DrawSteam((extinguished[index] - centre) / widthScale, index, after);
         }
         ground.Publish();
         air.Publish();

@@ -40,7 +40,7 @@ internal sealed class GroundShadeGrandDrawing(Transform root, Vector2 forward,
     /// <param name="age">走到当前前缘时的离手时长。</param>
     /// <param name="endAge">实际止步后经过的时间。</param>
     internal void Draw(GroundShadeDrawing.Ending ending, Vector2 origin, Vector2 face, float width,
-        float age, float endAge)
+        float age, float endAge, float flightHeight = 0f)
     {
         floor.Clear();
         upright.Clear();
@@ -49,7 +49,7 @@ internal sealed class GroundShadeGrandDrawing(Transform root, Vector2 forward,
         float folding = Mathf.InverseLerp(Hold, Fade, settled);
         centre = Vector2.Lerp(origin, face, .5f) + Vector2.up * 3.1f;
         floor.Place(centre, false);
-        upright.Place(centre, false);
+        upright.Place(centre + Vector2.up * flightHeight, false);
         if (ending == GroundShadeDrawing.Ending.Gliding && age < 0f && openGround(origin))
         {
             float rising = Mathf.InverseLerp(-GroundShadeCast.ReleaseAt, 0f, age);

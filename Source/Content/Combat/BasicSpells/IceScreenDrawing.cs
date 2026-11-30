@@ -115,10 +115,14 @@ namespace Cultiway.Content.Combat.BasicSpells
 
         /// <summary>先落地面窄影，再画立体冰面，最后只在实际触点画裂纹与冰屑。</summary>
         /// <param name="output">本帧提交给原版场景的像素片。</param>
-        public override void Draw(List<PixelDraw> output)
+        public override void Draw(List<PixelDraw> output) => DrawAtAge(output, (float)(now - started));
+
+        /// <summary>用施放给出的起冰进度绘图，裂纹和退场仍沿用共同世界时钟。</summary>
+        /// <param name="output">本帧提交的像素片。</param>
+        /// <param name="age">从起冰开始的画面秒数。</param>
+        internal void DrawAtAge(List<PixelDraw> output, float age)
         {
             if (Completed) return;
-            float age = (float)(now - started);
             float tail = withdrawn >= 0d ? Mathf.Max(0f, (float)(now - withdrawn)) : 0f;
             float rise = PixelMotion.EaseOut(age / IceScreenCast.Rise);
             float shadow = rise * (1f - Mathf.Clamp01(tail / .17f));

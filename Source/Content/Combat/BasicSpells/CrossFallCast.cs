@@ -42,7 +42,7 @@ internal sealed class CrossFallCast(ActiveAbilityTarget order, SpellAppearance a
     internal const float ReleaseAt = .17f, DropFor = .29f, RecoverFor = .25f;
 
     /// <summary>普通地面上方的起落差和高挡面上方留出的下落距离。</summary>
-    private const float DropHeight = 2.65f, WallClearance = .86f;
+    internal const float DropHeight = 2.65f, WallClearance = .86f;
 
     /// <summary>巨幕起得更高，实际水脚仍落在原有折带。</summary>
     private float FallDistance => DropHeight + (Mathf.Clamp(appearance.Target, 1f, 6f) - 1f) * .72f;

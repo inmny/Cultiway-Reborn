@@ -67,7 +67,7 @@ internal sealed class GustPalmCast(ActiveAbilityTarget order, float scale = 1f,
     internal const float Windup = .14f, ContactTime = .075f, RecoverAfter = .14f, FinishAfter = .40f;
 
     /// <summary>脚下保留的小间距，避免停在刚好跨入受阻地块的位置。</summary>
-    private const float StopGap = .015f;
+    internal const float StopGap = .015f;
 
     /// <summary>当前出手使用的固定脚下位置、方向和原版横向朝向。</summary>
     private Vector2 origin, forward;
@@ -164,6 +164,13 @@ internal sealed class GustPalmCast(ActiveAbilityTarget order, float scale = 1f,
         float now = (float)(Map.getCurWorldTime() - started);
         bool pressing = releasedAt >= 0f || now >= Windup && CanRelease();
         float after = releasedAt >= 0f ? now - releasedAt : 0f;
+        return PaintPose(renderer, forward, right, now, pressing ? after : -1f);
+    }
+
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool right, float now, float after)
+    {
+        if (renderer.sprite == null) return false;
+        bool pressing = after >= 0f;
         float load = pressing ? 0f : Mathf.SmoothStep(0f, 1f, now / Windup);
         float drive = pressing ? 1f - Mathf.SmoothStep(0f, 1f, after / RecoverAfter) : 0f;
         Vector2 shift = forward * (.26f * drive - .14f * load);
@@ -184,7 +191,7 @@ internal sealed class GustPalmCast(ActiveAbilityTarget order, float scale = 1f,
 
     /// <summary>选人和当面出掌都要求目标能被沿地推动。</summary>
     /// <param name="actor">瞄准或扫入扇面的人物。</param>
-    private static bool CanPush(Actor actor) => OnGround(actor) &&
+    internal static bool CanPush(Actor actor) => OnGround(actor) &&
         actor.asset.can_be_moved_by_powers && !actor.isImmovable() &&
         !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
 
@@ -207,22 +214,8 @@ internal sealed class GustPalmCast(ActiveAbilityTarget order, float scale = 1f,
             !InFan(Vector2.Dot(offset, forward), forward.x * offset.y - forward.y * offset.x, scale) ||
             TileLimit(origin, start, false) < 1f || !CanTranslate(Source, origin, start)) return;
 
-        float requested = PushDistance * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(Source));
+        float distance = SlideLength(Map, order.WorldScope, Source, actor, forward, out float requested);
         if (requested < StopGap) return;
-
-        Vector2 goal = start + forward * requested;
-        float distance = requested * TileLimit(start, goal, true);
-        if (!CanTranslate(actor, start, start + forward * distance))
-        {
-            float open = 0f, closed = distance;
-            for (int check = 0; check < 7; check++)
-            {
-                float middle = (open + closed) * .5f;
-                if (CanTranslate(actor, start, start + forward * middle)) open = middle;
-                else closed = middle;
-            }
-            distance = Mathf.Max(0f, open - StopGap);
-        }
 
         float height = Mathf.Clamp(SpatialActorPose.Height(actor) * .40f, .23f, .60f);
         Report("排空掌接触", start, releasedAt, forward, actor.id, kind: EffectEventKind.Contact, strength: requested, height: height);
@@ -235,6 +228,25 @@ internal sealed class GustPalmCast(ActiveAbilityTarget order, float scale = 1f,
 
         ConstructedActorImpulse.BeginDirected(actor, forward * (distance / SlideTime), SlideTime, ConstructedAbilityService.BodyTerrain);
         moving.Add((actor.id, start, requested, distance < requested));
+    }
+
+    internal static float SlideLength(MapBox map, ConstructionWorldScope scope, Actor caster, Actor target,
+        Vector2 forward, out float requested)
+    {
+        requested = PushDistance * Mathf.Clamp01(target.GetExtend().ForceResponseScale(caster));
+        if (requested < StopGap) return 0f;
+        Vector2 start = target.current_position, goal = start + forward * requested;
+        float distance = requested * TileLimit(map, scope, start, goal, true);
+        if (CanTranslate(target, start, start + forward * distance)) return distance;
+
+        float open = 0f, closed = distance;
+        for (int check = 0; check < 7; check++)
+        {
+            float middle = (open + closed) * .5f;
+            if (CanTranslate(target, start, start + forward * middle)) open = middle;
+            else closed = middle;
+        }
+        return Mathf.Max(0f, open - StopGap);
     }
 
     /// <summary>只在移动实际结束后对外报告落点及距离。</summary>
@@ -266,7 +278,10 @@ internal sealed class GustPalmCast(ActiveAbilityTarget order, float scale = 1f,
     /// <param name="start">实际起点。</param>
     /// <param name="end">无阻时的候选终点。</param>
     /// <param name="grounded">是否正在把人沿地面推动，需要连续可行走地面。</param>
-    private float TileLimit(Vector2 start, Vector2 end, bool grounded)
+    private float TileLimit(Vector2 start, Vector2 end, bool grounded) =>
+        TileLimit(Map, order.WorldScope, start, end, grounded);
+
+    internal static float TileLimit(MapBox map, ConstructionWorldScope scope, Vector2 start, Vector2 end, bool grounded)
     {
         Vector2 delta = end - start;
         float fraction = 1f;
@@ -276,8 +291,8 @@ internal sealed class GustPalmCast(ActiveAbilityTarget order, float scale = 1f,
             float enter = 0f, leave = 1f;
             if (!ClipAxis(start.x, delta.x, column, ref enter, ref leave) ||
                 !ClipAxis(start.y, delta.y, row, ref enter, ref leave) || leave <= 0f) continue;
-            WorldTile tile = Map.GetTile(column, row);
-            if (tile?.Type is { block: false, wall: false } type && order.WorldScope?.Allows(AbilityId, tile) != false &&
+            WorldTile tile = map.GetTile(column, row);
+            if (tile?.Type is { block: false, wall: false } type && scope?.Allows(AbilityId, tile) != false &&
                 (!grounded || type.ground && !type.liquid && !type.lava && !type.damage_units &&
                     type.walk_multiplier > 0f && !tile.isOnFire())) continue;
             fraction = Mathf.Min(fraction, Mathf.Max(0f, enter - StopGap / delta.magnitude));
@@ -304,7 +319,7 @@ internal sealed class GustPalmCast(ActiveAbilityTarget order, float scale = 1f,
     /// <param name="actor">这条路线使用的人物体型和阵营。</param>
     /// <param name="start">路线起点。</param>
     /// <param name="end">路线终点。</param>
-    private static bool CanTranslate(Actor actor, Vector2 start, Vector2 end)
+    internal static bool CanTranslate(Actor actor, Vector2 start, Vector2 end)
     {
         if (start.Equals(end)) return true;
         var terrain = ConstructedAbilityService.BodyTerrain;

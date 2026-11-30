@@ -42,9 +42,12 @@ internal sealed class HangingBladeGrandDrawing(Transform root, Vector2 centre, i
     /// <param name="age">实际接触之前为负，之后为接触年龄。</param>
     /// <param name="contact">墙、屏障或实地上的真实触点。</param>
     /// <param name="blocked">是否停在墙顶或屏障。</param>
-    internal void Draw(float time, float height, float age, Vector3 contact, bool blocked)
+    internal void Draw(float time, float height, float age, Vector3 contact, bool blocked,
+        Vector2? position = null, float? size = null)
     {
-        float strength = Clamp01((appearance.At(time, appearance.Seconds) - 1f) / 5f);
+        if (position.HasValue) centre = position.Value;
+        float strength = size.HasValue ? (size.Value - 1f) / 5f :
+            Clamp01((appearance.At(time, appearance.Seconds) - 1f) / 5f);
         float opening = SmoothStep(0f, 1f, InverseLerp(.025f, .22f, time));
         float drop = InverseLerp(HangingBladeCast.FallAt, HangingBladeCast.FallAt + HangingBladeCast.FallFor, time);
         ground.Place(centre, false);

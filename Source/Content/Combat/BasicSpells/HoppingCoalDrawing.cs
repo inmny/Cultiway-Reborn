@@ -2,6 +2,7 @@ using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
 
@@ -57,6 +58,37 @@ internal sealed class HoppingCoalDrawing : IDisposable
         ground = new PixelWorldCanvas(root, "跳炭 · 地影", RenderSortingLayerNames.Objects_4, -108, size, size, Density);
         behind = new PixelWorldCanvas(root, "跳炭 · 身后", RenderSortingLayerNames.Objects_4, -62, size, size, Density);
         front = new PixelWorldCanvas(root, "跳炭 · 炭块", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
+    }
+
+    /// <summary>画施术者原来的收身、送力和回正。</summary>
+    /// <param name="renderer">人物的原版整身贴图。</param>
+    /// <param name="forward">实际送炭方向。</param>
+    /// <param name="time">原起手动作中的时间。</param>
+    /// <param name="flipped">人物原来的朝向。</param>
+    internal static bool PaintBody(SpriteRenderer renderer, Vector2 forward, float time, bool flipped)
+    {
+        const float release = HoppingCoalCast.ReleaseAt, recover = HoppingCoalCast.RecoverAt;
+        if (time < 0f || time >= recover || renderer.sprite == null) return false;
+        float pull = Mathf.InverseLerp(0f, .055f, time) * (1f - Mathf.InverseLerp(.055f, .105f, time));
+        float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.07f, release, time)) *
+            (1f - Mathf.InverseLerp(release, recover, time));
+        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
+        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * (.17f * push - .10f * pull),
+            renderer.sprite.bounds.size.y * scale * .55f, renderer.transform.position, scale, null,
+            new Vector2(.08f * push, -.10f * pull), flipX: Mathf.Abs(forward.x) > .02f ? forward.x > 0f : flipped);
+        return true;
+    }
+
+    /// <summary>碎屑收完后，在真实干地落点接着画巨炭窑口的暗火。</summary>
+    /// <param name="point">实际干地落点。</param>
+    /// <param name="forward">实际落炭方向。</param>
+    /// <param name="size">触地时的画面倍率。</param>
+    /// <param name="age">窑口余火经过的秒数。</param>
+    internal void Afterglow(Vector3 point, Vector2 forward, float size, float age)
+    {
+        Clear(point, Screen(point));
+        HoppingCoalAfterglow.DrawGlow(ground, middle, new Vector2(forward.x, -forward.y), Radius * size * Density, age);
+        Publish();
     }
 
     /// <summary>地影贴住脚下，炭块随升降翻面，裂缝轮流吐出短焰。</summary>
@@ -486,7 +518,7 @@ internal sealed class HoppingCoalDrawing : IDisposable
 /// <summary>已结束的干地落点保留一小段贴地余火，交给同一世界时钟清理。</summary>
 internal sealed class HoppingCoalAfterglow : MonoBehaviour
 {
-    private const float Lifetime = .26f;
+    internal const float Lifetime = .26f;
     private PixelWorldCanvas layer;
     private MapBox map;
     private ConstructionWorldScope scope;
@@ -527,10 +559,21 @@ internal sealed class HoppingCoalAfterglow : MonoBehaviour
     private void Draw(float age)
     {
         layer.Clear();
+        DrawGlow(layer, Vector2.one * (HoppingCoalDrawing.GrandSize * .5f), along, span, age);
+        layer.Publish();
+    }
+
+    /// <summary>画不再扩张的焦痕，火色先暗，炭壳随后散去。</summary>
+    /// <param name="layer">窑口所在的贴地画层。</param>
+    /// <param name="centre">画层内的窑口中心。</param>
+    /// <param name="along">在像素画布内的来向。</param>
+    /// <param name="span">以像素表示的焦痕尺度。</param>
+    /// <param name="age">窑口余火经过的秒数。</param>
+    internal static void DrawGlow(PixelWorldCanvas layer, Vector2 centre, Vector2 along, float span, float age)
+    {
         float coal = .55f * (1f - Mathf.InverseLerp(.03f, Lifetime, age));
         float heat = .45f * (1f - Mathf.InverseLerp(0f, .18f, age));
-        HoppingCoalDrawing.DrawFireBelt(layer, Vector2.one * (HoppingCoalDrawing.GrandSize * .5f), along, span, heat, coal);
-        layer.Publish();
+        HoppingCoalDrawing.DrawFireBelt(layer, centre, along, span, heat, coal);
     }
 
     private void OnDestroy() => layer?.Dispose();

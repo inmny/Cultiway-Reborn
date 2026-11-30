@@ -1,13 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.RollingStoneCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>滚石的实体岩面、贴地投影和碎屑。</summary>
-internal sealed partial class RollingStoneCast
+internal sealed class RollingStoneDrawing : IDisposable
 {
     /// <summary>每格的像素数及两张小画布的边长。</summary>
     private const int Density = 12, CanvasSize = 64;
@@ -52,33 +55,48 @@ internal sealed partial class RollingStoneCast
     private readonly Vector2[] triangle = new Vector2[3];
 
     /// <summary>投影始终在地表，岩面与升起的碎片另画。</summary>
-    private PixelWorldCanvas ground, solid;
+    private readonly PixelWorldCanvas ground, solid;
+    private readonly SpellAppearance appearance;
+    private readonly Func<float, Vector3> sampleAt;
+    private readonly Func<float, float> radiusAt, travelAt;
+    private readonly Func<Vector2, bool> passable;
+    private Vector2 origin, forward, blockNormal;
+    private Vector3 impact;
+    private float time, endAt;
+    private bool struck;
 
     /// <summary>两张画布共用的地图中心。</summary>
     private Vector2 canvasCentre;
 
     /// <summary>每次施放固定一套碎裂细节。</summary>
-    private int Seed => unchecked((int)Id * 239);
+    private int Seed { get; }
 
     /// <summary>与前进方向垂直的滚动横轴。</summary>
     private Vector2 Side => new(-forward.y, forward.x);
 
     /// <summary>把两张画层交给本次施放统一清理。</summary>
-    private void CreateDrawing()
+    internal RollingStoneDrawing(Transform root, int seed, SpellAppearance appearance, Func<float, Vector3> sampleAt,
+        Func<float, float> radiusAt, Func<float, float> travelAt, Func<Vector2, bool> passable)
     {
-        ground = Own(new PixelWorldCanvas(Root, "滚石 · 地面", RenderSortingLayerNames.Objects_4, -108,
-            FrameSize, FrameSize, Density));
-        solid = Own(new PixelWorldCanvas(Root, "滚石 · 岩块", RenderSortingLayerNames.EffectsTop_5, 0,
-            FrameSize, FrameSize, Density));
+        Seed = unchecked(seed * 239);
+        this.appearance = appearance;
+        this.sampleAt = sampleAt;
+        this.radiusAt = radiusAt;
+        this.travelAt = travelAt;
+        this.passable = passable;
+        ground = new PixelWorldCanvas(root, "滚石 · 地面", RenderSortingLayerNames.Objects_4, -108,
+            FrameSize, FrameSize, Density);
+        solid = new PixelWorldCanvas(root, "滚石 · 岩块", RenderSortingLayerNames.EffectsTop_5, 0,
+            FrameSize, FrameSize, Density);
     }
 
     /// <summary>用原版整身贴图表现压低重心、送石和回正。</summary>
     /// <param name="actor">当前绘制的人物。</param>
     /// <param name="renderer">原版人物贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {
         const float recover = .41f;
-        if (actor != Source || !SourceAlive || renderer.sprite == null || time >= recover) return false;
+        if (renderer.sprite == null || time >= recover) return false;
         float brace = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
         float push = Mathf.InverseLerp(.12f, ReleaseAt + .06f, time) *
             (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt + .06f, recover, time)));
@@ -86,29 +104,39 @@ internal sealed partial class RollingStoneCast
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
         FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip);
+            scale, null, Vector2.zero, flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
         return true;
     }
 
     /// <summary>画布贴在岩石附近的世界像素格上，主体结束后只画掉落的碎屑。</summary>
     /// <param name="elapsed">施放以来的世界秒数。</param>
-    private void Draw(float elapsed)
+    internal void Draw(float elapsed, Vector2 source, Vector2 direction, bool released, float stoppedAt,
+        Vector3 contact, Vector2 normal, bool hit)
     {
-        Vector2 foot = GroundAt(endAt >= 0f ? endAt : elapsed);
-        canvasCentre = new Vector2(Mathf.Round(foot.x * Density), Mathf.Round(foot.y * Density)) / Density;
+        time = elapsed;
+        origin = source;
+        forward = direction;
+        endAt = stoppedAt;
+        impact = contact;
+        blockNormal = normal;
+        struck = hit;
+        Vector3 foot = sampleAt(endAt >= 0f ? endAt : elapsed);
+        canvasCentre = new Vector2(Mathf.Round(foot.x * Density), Mathf.Round((foot.y + foot.z) * Density)) / Density;
         ground.Place(canvasCentre, false);
         solid.Place(canvasCentre, false);
         ground.Clear();
         solid.Clear();
 
         if (!released)
-            DrawTakeoff(elapsed);
+        {
+            if (foot.z <= .06f) DrawTakeoff(elapsed);
+        }
         else
         {
             DrawGrit(elapsed);
             if (Grand) DrawTreads(elapsed);
             if (endAt < 0f)
-                DrawStone(foot, RadiusAt(elapsed), TravelAt(elapsed) / Radius);
+                DrawStone(foot, radiusAt(elapsed), travelAt(elapsed) / Radius);
             else
                 DrawBreak(elapsed - endAt);
         }
@@ -133,7 +161,7 @@ internal sealed partial class RollingStoneCast
     /// <param name="foot">岩心正下方的地图位置。</param>
     /// <param name="radius">当前实际岩块半径。</param>
     /// <param name="angle">实际滚动过的弧度。</param>
-    private void DrawStone(Vector2 foot, float radius, float angle)
+    private void DrawStone(Vector3 foot, float radius, float angle)
     {
         if (radius * Density < .6f) return;
         float look = LookAt(time);
@@ -149,13 +177,13 @@ internal sealed partial class RollingStoneCast
             if (turned[index].z < turned[lowest].z) lowest = index;
         }
 
-        Vector3 basePoint = (Vector3)foot - Vector3.forward * turned[lowest].z;
+        Vector3 basePoint = foot - Vector3.forward * turned[lowest].z;
         for (int index = 0; index < Hull.Length; index++)
             projected[index] = Screen(basePoint + turned[index]);
 
         float size = radius * Density * look;
-        ground.Disc(Screen(foot), size * .96f, size * .48f, Shade, .46f);
-        ground.Disc(Screen(basePoint + turned[lowest]), size * .51f, size * .24f, Shade, .60f);
+        ground.Disc(Screen((Vector2)foot), size * .96f, size * .48f, Shade, .46f / (1f + foot.z));
+        ground.Disc(Screen((Vector2)(basePoint + turned[lowest])), size * .51f, size * .24f, Shade, .60f / (1f + foot.z));
 
         for (int index = 0; index < Facets.Length; index += 3)
         {
@@ -204,7 +232,9 @@ internal sealed partial class RollingStoneCast
             float born = FullAt + index * interval;
             float age = (at - born) / life;
             float spread = Mathf.Sqrt(LookAt(born)) * .53f;
-            Vector2 foot = GroundAt(born);
+            Vector3 sample = sampleAt(born);
+            if (sample.z > .06f) continue;
+            Vector2 foot = sample;
             for (int flank = -1; flank <= 1; flank += 2)
             {
                 Vector2 mark = foot + Side * (spread * flank) - forward * (.42f + .11f * flank);
@@ -227,8 +257,7 @@ internal sealed partial class RollingStoneCast
         Vector2 outer = point - stem * .49f + edge;
         Vector2 tail = point - stem;
         Vector2 inner = point - stem * .38f - edge * .58f;
-        if (!Passable(TileAt(tip)) || !Passable(TileAt(outer)) ||
-            !Passable(TileAt(tail)) || !Passable(TileAt(inner))) return;
+        if (!passable(tip) || !passable(outer) || !passable(tail) || !passable(inner)) return;
 
         ground.Poly(Shade, .72f * alpha, Screen(tip), Screen(outer), Screen(tail), Screen(inner));
         ground.Poly(Faces[4], .87f * alpha, Screen(tip), Screen(outer),
@@ -246,8 +275,10 @@ internal sealed partial class RollingStoneCast
         {
             float born = FullAt + interval * index, age = (at - born) / lifetime;
             float side = (PixelMotion.Noise(Seed, index) - .5f) * (.65f + .38f * age);
-            Vector2 foot = GroundAt(born) - forward * (.36f + .19f * age) + Side * side;
-            if (!Passable(TileAt(foot))) continue;
+            Vector3 sample = sampleAt(born);
+            if (sample.z > .06f) continue;
+            Vector2 foot = (Vector2)sample - forward * (.36f + .19f * age) + Side * side;
+            if (!passable(foot)) continue;
             Vector2 pixel = Screen(foot);
             ground.Box(pixel.x, pixel.y, 1.5f, 1f, Dust, .68f * (1f - age));
         }
@@ -272,7 +303,7 @@ internal sealed partial class RollingStoneCast
 
         const float gravity = 19f;
         float look = LookAt(endAt);
-        float scale = Mathf.Clamp(RadiusAt(endAt) / Radius, .28f, 1f) * Mathf.Sqrt(look);
+        float scale = Mathf.Clamp(radiusAt(endAt) / Radius, .28f, 1f) * Mathf.Sqrt(look);
         int chips = Grand ? 23 : 9;
         for (int index = 0; index < chips; index++)
         {
@@ -294,7 +325,7 @@ internal sealed partial class RollingStoneCast
             float travel = (air + .42f * hop) * force;
             Vector2 velocity = (scatter * (.55f + 2.25f * pace) + Side * ((bias - .5f) * 4f)) * Mathf.Sqrt(look);
             Vector2 foot = anchor + velocity * travel;
-            if (!Passable(TileAt(foot))) continue;
+            if (!passable(foot)) continue;
             float fade = 1f - Mathf.InverseLerp(heavy ? .53f : .40f, DebrisTime - .012f, age);
             float size = (heavy ? 2.3f + width * 1.45f : .9f + width) * scale;
             ground.Disc(Screen(foot), Mathf.Max(1f, size), Mathf.Max(.7f, size * .50f), Shade, .4f * fade / (1f + height));
@@ -324,4 +355,10 @@ internal sealed partial class RollingStoneCast
     private Vector2 Screen(Vector3 point) =>
         new(FrameSize * .5f + (point.x - canvasCentre.x) * Density,
             FrameSize * .5f - (point.y + point.z - canvasCentre.y) * Density);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        solid.Dispose();
+    }
 }

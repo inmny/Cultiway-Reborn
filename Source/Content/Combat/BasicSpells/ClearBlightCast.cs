@@ -42,10 +42,11 @@ internal sealed partial class ClearBlightCast : PixelWorldCast
     internal const float Cost = 4f, Range = 7f;
 
     /// <summary>原版瘟疫特征编号。</summary>
-    private const string Plague = "plague";
+    internal const string Plague = "plague";
 
     /// <summary>离手、到达肩后、翻到肩前及两种收势的世界秒数。</summary>
-    private const float ReleaseAt = .12f, TurnAt = .34f, ContactAt = .47f, ClearFor = .28f, EmptyFor = .14f;
+    internal const float ReleaseAt = .12f, TurnAt = .34f, ContactAt = .47f, ClearFor = .28f, EmptyFor = .14f;
+    internal const float GrandClear = .62f;
 
     /// <summary>完成头一份净疫后，只能在这一小段距离内从实际触点转递。</summary>
     private const float RelayRange = 2.4f;
@@ -66,11 +67,12 @@ internal sealed partial class ClearBlightCast : PixelWorldCast
     private readonly SpellPatternTargets targets;
 
     /// <summary>远景里的巨叶需要留出一拍，才能看清碎叶从实际触点回落。</summary>
-    private float SettleFor => cleared ? appearance.Target > 1f ? .62f : ClearFor : EmptyFor;
+    private float SettleFor => cleared ? appearance.Target > 1f ? GrandClear : ClearFor : EmptyFor;
 
     /// <summary>离手点、当前叶心、出手方向和受术者朝向。</summary>
     private Vector3 launch, leaf;
     private Vector2 direction, facing;
+    private ClearBlightDrawing drawing;
 
     /// <summary>送叶和收势的实际时点，以及回读确认的结算结果。</summary>
     private bool released, cleared;
@@ -119,7 +121,7 @@ internal sealed partial class ClearBlightCast : PixelWorldCast
     /// <param name="source">施术者。</param>
     /// <param name="actor">指定受术者。</param>
     /// <param name="target">点选时的阵营和世界许可。</param>
-    private static bool CanReach(Actor source, Actor actor, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor source, Actor actor, in ActiveAbilityTarget target) =>
         source?.data != null && source.isAlive() && actor.data != null && actor.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(source, actor, target.AttackKingdom) &&
         (actor.current_position - source.current_position).sqrMagnitude <= Range * Range &&
@@ -134,7 +136,7 @@ internal sealed partial class ClearBlightCast : PixelWorldCast
         if (direction == Vector2.zero) direction = input.Right ? Vector2.right : Vector2.left;
         facing = recipient.flip ? Vector2.right : Vector2.left;
         leaf = launch = SpatialActorPose.Hand(Source, direction, SpatialActorPose.Height(Source) * .32f);
-        CreateDrawing();
+        drawing = Own(new ClearBlightDrawing(Root, appearance));
         Note("净疫聚叶", 0f, EffectEventKind.Preparing);
     }
 
@@ -218,6 +220,11 @@ internal sealed partial class ClearBlightCast : PixelWorldCast
             if (appearance.Target > 1f) Note("净疫巨叶离手", elapsed, EffectEventKind.Released);
         }
 
+        leaf = LeafAt(launch, recipient, age, out facing);
+    }
+
+    internal static Vector3 LeafAt(Vector3 launch, Actor recipient, float age, out Vector2 facing)
+    {
         Vector3 foot = SpatialActorPose.Foot(recipient);
         float height = SpatialActorPose.Height(recipient);
         facing = recipient.flip ? Vector2.right : Vector2.left;
@@ -227,13 +234,16 @@ internal sealed partial class ClearBlightCast : PixelWorldCast
         if (age < TurnAt)
         {
             float flight = Mathf.InverseLerp(ReleaseAt, TurnAt, age);
-            leaf = Vector3.Lerp(launch, back, flight) + Vector3.forward * (.25f * Mathf.Sin(Mathf.PI * flight));
-            return;
+            return Vector3.Lerp(launch, back, flight) + Vector3.forward * (.25f * Mathf.Sin(Mathf.PI * flight));
         }
 
         float turn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(TurnAt, ContactAt, age));
-        leaf = Vector3.Lerp(back, front, turn) + Vector3.forward * (.13f * Mathf.Sin(Mathf.PI * turn));
+        return Vector3.Lerp(back, front, turn) + Vector3.forward * (.13f * Mathf.Sin(Mathf.PI * turn));
     }
+
+    private void Draw(float elapsed) =>
+        drawing.Draw(launch, leaf, direction, facing, poseAt, resolvedAt < 0f ? -1f : elapsed - resolvedAt,
+            SettleFor, released, cleared);
 
     /// <summary>回读原版移除结果，保留此前已有的回满请求，撤掉原版因移除瘟疫新增的回满请求。</summary>
     private bool RemovePlague()
@@ -243,13 +253,19 @@ internal sealed partial class ClearBlightCast : PixelWorldCast
             ? ConstructionResources.TryBegin(Source.GetExtend(), "wakan", paymentCost) : null;
         if (paymentCost > 0f && payment == null) return false;
 
-        bool pendingRefill = recipient.event_full_stats;
-        recipient.removeTrait(Plague);
-        recipient.event_full_stats = pendingRefill;
-        if (recipient.hasTrait(Plague)) return false;
+        if (!ClearPlague(recipient)) return false;
         payment?.Commit();
         targets?.Mark(recipientId);
         return true;
+    }
+
+    internal static bool ClearPlague(Actor recipient)
+    {
+        if (!recipient.hasTrait(Plague)) return false;
+        bool pendingRefill = recipient.event_full_stats;
+        recipient.removeTrait(Plague);
+        recipient.event_full_stats = pendingRefill;
+        return !recipient.hasTrait(Plague);
     }
 
     /// <summary>记录一次确认清除或空收。</summary>

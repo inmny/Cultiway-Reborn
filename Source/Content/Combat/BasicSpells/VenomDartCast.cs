@@ -46,15 +46,15 @@ internal sealed partial class VenomDartCast(ActiveAbilityTarget order, SpellAppe
     internal const float Range = 7f;
 
     /// <summary>矢头半径、矢头中心的起始前伸、整矢长度与飞行速度。</summary>
-    private const float HeadRadius = .22f, LaunchLead = .20f, DartLength = .94f, Speed = 16f;
+    internal const float HeadRadius = .22f, LaunchLead = .20f, DartLength = .94f, Speed = 16f;
 
     /// <summary>出手、回身、飞行上限和各类收尾的世界秒数。</summary>
-    private const float ReleaseAt = .13f, RecoverAt = .29f,
+    internal const float ReleaseAt = .13f, RecoverAt = .29f,
         ReachAt = ReleaseAt + (Range - LaunchLead - HeadRadius) / Speed,
         ImpactTime = .20f, MissTime = .13f, CueTime = .34f;
 
     /// <summary>一次基础伤害、已有毒的标称时长及每秒伤害。</summary>
-    private const float BaseDamage = 10f, PoisonDuration = 2.5f, PoisonPerSecond = 2f;
+    internal const float BaseDamage = 10f, PoisonDuration = 2.5f, PoisonPerSecond = 2f;
 
     /// <summary>同时比较本帧与上一帧的人体边界。</summary>
     private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -62,7 +62,8 @@ internal sealed partial class VenomDartCast(ActiveAbilityTarget order, SpellAppe
     private readonly HashSet<long> excluded = new();
 
     /// <summary>各结局在结束飞行后只播放各自的画面。</summary>
-    private enum FlightEnd { Flying, Enemy, Blocked, Missed }
+    internal enum FlightEnd { Flying, Enemy, Blocked, Missed }
+    private VenomDartDrawing drawing;
 
     /// <summary>战斗入口的敌我、伤害和归属资料。</summary>
     private CombatTargeting.CastEnemies enemies;
@@ -102,7 +103,7 @@ internal sealed partial class VenomDartCast(ActiveAbilityTarget order, SpellAppe
             ElementComposition.Static.Poison, damageOrigin: order.RuntimeData.DamageOrigin);
         CaptureBodies();
         RememberBodies();
-        CreateDrawing();
+        drawing = Own(new VenomDartDrawing(Root, appearance));
         Report("毒矢凝锋", launch, 0f, forward, kind: EffectEventKind.Preparing, height: launch.z);
     }
 
@@ -139,7 +140,7 @@ internal sealed partial class VenomDartCast(ActiveAbilityTarget order, SpellAppe
         {
             float finish = endAt + (ending == FlightEnd.Missed ? MissTime : ImpactTime);
             if (poisonAt >= 0f) finish = Mathf.Max(finish, poisonAt + CueTime);
-            if (appearance.Target > 1f) finish = Mathf.Max(finish, endAt + GrandFade);
+            if (appearance.Target > 1f) finish = Mathf.Max(finish, endAt + VenomDartDrawing.GrandFade);
             if (elapsed >= Mathf.Max(finish, RecoverAt))
             {
                 Report("毒矢收束", endPoint, elapsed, forward, kind: EffectEventKind.Completed, height: endPoint.z);
@@ -147,15 +148,22 @@ internal sealed partial class VenomDartCast(ActiveAbilityTarget order, SpellAppe
                 return;
             }
         }
-        Draw(elapsed);
+        Vector3 centre = ending == FlightEnd.Flying ? released ? CentreAt(elapsed) : launch : endPoint;
+        drawing.Draw(elapsed, centre, launch, forward, ending, endAt, endNormal, released, 1f);
+        if (poisonAt >= 0f) drawing.DrawPoisonCue(elapsed - poisonAt, Map.units.get(victimId), poisonStatus, forward);
     }
 
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && VenomDartDrawing.PaintCaster(actor, renderer, forward, time);
+
     /// <summary>矢头由身体前方、约半身高的位置发出。</summary>
-    private Vector3 LaunchCentre()
+    private Vector3 LaunchCentre() => LaunchCentre(Source, forward);
+
+    internal static Vector3 LaunchCentre(Actor source, Vector2 forward)
     {
-        Vector3 foot = SpatialActorPose.Foot(Source);
+        Vector3 foot = SpatialActorPose.Foot(source);
         return foot + (Vector3)forward * LaunchLead +
-            Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(Source) * .56f, .24f, 1.10f);
+            Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(source) * .56f, .24f, 1.10f);
     }
 
     /// <summary>按共用敌我规则采集射程附近的可受击身体。</summary>
@@ -221,27 +229,33 @@ internal sealed partial class VenomDartCast(ActiveAbilityTarget order, SpellAppe
     /// <param name="first">本段起始矢头。</param><param name="last">本段末端矢头。</param>
     /// <param name="point">实际撞点。</param><param name="normal">由矢头指向格面。</param>
     private float FirstWall(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point, out Vector3 normal)
+        => FirstWall(Map, order.WorldScope, Definition, forward, first, last, out point, out normal);
+
+    internal static float FirstWall(MapBox map, ConstructionWorldScope scope, string ability, Vector2 forward,
+        in AbilityCapsule first, in AbilityCapsule last, out Vector3 point, out Vector3 normal)
     {
         float nearest = float.PositiveInfinity;
         point = normal = default;
-        int left = Mathf.CeilToInt(Mathf.Min(first.A.x, last.A.x) - HeadRadius) - 1;
-        int right = Mathf.FloorToInt(Mathf.Max(first.A.x, last.A.x) + HeadRadius);
-        int bottom = Mathf.CeilToInt(Mathf.Min(first.A.y, last.A.y) - HeadRadius) - 1;
-        int top = Mathf.FloorToInt(Mathf.Max(first.A.y, last.A.y) + HeadRadius);
+        float radius = Mathf.Max(first.Radius, last.Radius);
+        int left = Mathf.CeilToInt(Mathf.Min(first.A.x, last.A.x) - radius) - 1;
+        int right = Mathf.FloorToInt(Mathf.Max(first.A.x, last.A.x) + radius);
+        int bottom = Mathf.CeilToInt(Mathf.Min(first.A.y, last.A.y) - radius) - 1;
+        int top = Mathf.FloorToInt(Mathf.Max(first.A.y, last.A.y) + radius);
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (Allows(tile) && !tile.Type.block && !tile.Type.wall && tile.top_type?.wall != true) continue;
+            WorldTile tile = map.GetTile(column, row);
+            if (tile != null && scope?.Allows(ability, tile) != false &&
+                !tile.Type.block && !tile.Type.wall && tile.top_type?.wall != true) continue;
             Vector3 centre = new(column + .5f, row + .5f, first.A.z);
-            var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, HeadRadius));
+            var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, radius));
             if (!AbilityPairSweep.Find(first, last, cell, cell, out float fraction, out _, out _) || fraction >= nearest)
                 continue;
 
             Vector3 head = Vector3.Lerp(first.A, last.A, fraction);
             Vector3 surface = new(Mathf.Clamp(head.x, column, column + 1f), Mathf.Clamp(head.y, row, row + 1f), head.z);
             Vector3 toward = surface - head;
-            if (fraction == 0f && toward.sqrMagnitude >= (HeadRadius - .00001f) * (HeadRadius - .00001f) &&
+            if (fraction == 0f && toward.sqrMagnitude >= (radius - .00001f) * (radius - .00001f) &&
                 Vector2.Dot(toward, forward) <= 0f) continue;
             nearest = fraction;
             point = surface;
@@ -281,22 +295,26 @@ internal sealed partial class VenomDartCast(ActiveAbilityTarget order, SpellAppe
 
         if (result.HealthLost <= 0 || order.WorldScope?.IsValid() == false) return;
         Actor victim = Map.units.get(victimId);
-        if (victim?.data == null || !victim.isAlive() || !Allows(victim.current_tile) ||
-            victim.hasTrait(S_Trait.poison_immune) || CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out _))
-            return;
-
+        if (!Allows(victim?.current_tile)) return;
         Actor owner = damage.AttackerIsActor ? Map.units.get(damage.AttackerID) : null;
-        poisonStatus = CombatStatusEffects.ApplyConfirmedStatus(victim, StatusEffects.Poison, PoisonDuration,
-            owner, damage.AttackerPowerLevel ?? 0f);
-        if (poisonStatus.IsNull ||
-            !CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out Entity active) || active != poisonStatus) return;
-
-        ref var tick = ref poisonStatus.GetComponent<StatusTickState>();
-        tick.Value = PoisonPerSecond;
-        tick.Element = ElementComposition.Static.Poison;
+        poisonStatus = ApplyPoison(victim, owner, damage.AttackerPowerLevel ?? 0f);
+        if (poisonStatus.IsNull) return;
         poisonAt = at;
         Report("毒矢中毒", endPoint, at, forward, victimId, kind: EffectEventKind.WorldResult,
             strength: poisonStatus.GetComponent<AliveTimeLimit>().value, height: endPoint.z);
+    }
+
+    internal static Entity ApplyPoison(Actor victim, Actor owner, float power)
+    {
+        if (victim?.data == null || !victim.isAlive() || victim.hasTrait(S_Trait.poison_immune) ||
+            CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out _)) return default;
+        Entity poison = CombatStatusEffects.ApplyConfirmedStatus(victim, StatusEffects.Poison, PoisonDuration, owner, power);
+        if (poison.IsNull || !CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out Entity active) ||
+            active != poison) return default;
+        ref var tick = ref poison.GetComponent<StatusTickState>();
+        tick.Value = PoisonPerSecond;
+        tick.Element = ElementComposition.Static.Poison;
+        return poison;
     }
 
     /// <summary>将实际空间位置换算为安全的地图格查询。</summary>

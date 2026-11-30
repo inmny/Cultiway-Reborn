@@ -35,7 +35,7 @@ internal sealed partial class CrawlingBoltCast
         var start = Sample(segment, from);
         var end = Sample(segment, to);
         AbilityCapsule first = Front(start.Point, start.Width), last = Front(end.Point, end.Width);
-        float block = FirstBlock(first, last, out Vector2 wall);
+        float block = FirstBlock(Map, order.WorldScope, first, last, out Vector2 wall);
         float beginFrame = Mathf.InverseLerp(time, elapsed, from), endFrame = Mathf.InverseLerp(time, elapsed, to);
         contacts.Clear();
         foreach (var body in bodies)
@@ -45,13 +45,8 @@ internal sealed partial class CrawlingBoltCast
             if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
             var before = previous.At(current, beginFrame);
             var after = previous.At(current, endFrame);
-            if (!AbilityPairSweep.FindWithin(first, last, before, after, 0f, 1f, block,
-                out float fraction, out Vector3 point, out _)) continue;
-
-            Vector2 head = Vector2.Lerp(start.Point, end.Point, fraction);
-            Vector2 foot = Vector3.Lerp(before.A, after.A, fraction);
-            if (!OpenAt(foot) || !OpenAt(point) ||
-                FirstBlock(Front(head, 0f), Front(foot, 0f), out _) <= 1f) continue;
+            if (!FindBody(Map, order.WorldScope, first, last, before, after, block,
+                    out float fraction, out Vector3 point)) continue;
             contacts.Add((body.Id, fraction, point));
         }
         contacts.Sort(static (left, right) => left.At != right.At
@@ -69,7 +64,8 @@ internal sealed partial class CrawlingBoltCast
     /// <param name="first">查询的前态。</param>
     /// <param name="last">查询的后态。</param>
     /// <param name="point">挡路格上实际接触的地图位置。</param>
-    private float FirstBlock(in AbilityCapsule first, in AbilityCapsule last, out Vector2 point)
+    internal static float FirstBlock(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+        in AbilityCapsule last, out Vector2 point)
     {
         float nearest = float.PositiveInfinity;
         point = default;
@@ -80,7 +76,7 @@ internal sealed partial class CrawlingBoltCast
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            if (OpenTile(Map.GetTile(column, row))) continue;
+            if (OpenTile(map.GetTile(column, row), scope)) continue;
             Vector3 centre = new(column + .5f, row + .5f, HalfWidth);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null,
                 halfExtents: new Vector3(.5f, .5f, HalfWidth));
@@ -111,13 +107,28 @@ internal sealed partial class CrawlingBoltCast
 
     /// <summary>地块类型、地图和任务许可是判定与地面画布共同的裁剪边界。</summary>
     /// <param name="tile">原版地块，地图外为空。</param>
-    private bool OpenTile(WorldTile tile) =>
+    private static bool OpenTile(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.Type is { ground: true, block: false, wall: false, liquid: false, lava: false } &&
-        tile.top_type?.wall != true && order.WorldScope?.Allows(AbilityId, tile) != false;
+        tile.top_type?.wall != true && scope?.Allows(AbilityId, tile) != false;
 
     /// <summary>从实际地图点查脚下的地块。</summary>
     /// <param name="point">要检查的地图位置。</param>
-    private bool OpenAt(Vector2 point) => OpenTile(Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)));
+    private bool OpenAt(Vector2 point) => OpenAt(Map, order.WorldScope, point);
+
+    internal static bool OpenAt(MapBox map, ConstructionWorldScope scope, Vector2 point) =>
+        OpenTile(map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)), scope);
+
+    internal static bool FindBody(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+        in AbilityCapsule last, in AbilityCapsule before, in AbilityCapsule after, float block,
+        out float fraction, out Vector3 point)
+    {
+        if (!AbilityPairSweep.FindWithin(first, last, before, after, 0f, 1f, block,
+                out fraction, out point, out _)) return false;
+        Vector2 head = Vector3.Lerp(first.A, last.A, fraction);
+        Vector2 foot = Vector3.Lerp(before.A, after.A, fraction);
+        return OpenAt(map, scope, foot) && OpenAt(map, scope, point) &&
+               FirstBlock(map, scope, Front(head, 0f), Front(foot, 0f), out _) > 1f;
+    }
 
     /// <summary>与旧落雷共用普通雷伤队列，只根据实际扣血或护盾吸收绘制接触亮点。</summary>
     /// <param name="target">发生接触的人物编号。</param>

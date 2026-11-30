@@ -39,7 +39,8 @@ internal sealed partial class DroppedBellCast(ActiveAbilityTarget order, SpellAp
     internal const float BodyRadius = .25f, EchoRadius = .82f, StunTime = .35f;
 
     /// <summary>出手、落地、回正与短回响的时间，按世界秒计。</summary>
-    private const float ReleaseAt = .12f, LandAt = .40f, RecoverAt = .46f, EchoTime = .17f;
+    internal const float ReleaseAt = .12f, LandAt = .40f, EchoTime = .17f;
+    private const float RecoverAt = .46f;
 
     /// <summary>选点、出手方向，以及铃心和真实触点的世界位置。</summary>
     private Vector2 aim, direction;
@@ -145,13 +146,15 @@ internal sealed partial class DroppedBellCast(ActiveAbilityTarget order, SpellAp
 
     /// <summary>手位从身侧收进，再贴近身前送出。近脚选点时减小前伸。</summary>
     /// <param name="at">本次施放经过的世界秒数。</param>
-    private Vector3 AtHand(float at)
+    private Vector3 AtHand(float at) =>
+        HandAt(Source, direction, Vector2.Distance(Source.current_position, aim), at, Floor(Source.current_position));
+
+    internal static Vector3 HandAt(Actor caster, Vector2 direction, float distance, float at, float floor)
     {
         float extend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.04f, ReleaseAt, at));
-        float distance = Vector2.Distance(Source.current_position, aim);
-        Vector3 point = SpatialActorPose.Hand(Source, direction,
+        Vector3 point = SpatialActorPose.Hand(caster, direction,
             Mathf.Lerp(-.08f, Mathf.Min(.36f, distance * .48f), extend));
-        point.z = Mathf.Max(BodyRadius + .22f, point.z + .10f * extend) + Floor(Source.current_position);
+        point.z = Mathf.Max(BodyRadius + .22f, point.z + .10f * extend) + floor;
         return point;
     }
 
@@ -177,7 +180,7 @@ internal sealed partial class DroppedBellCast(ActiveAbilityTarget order, SpellAp
     /// <summary>脚下确有可站立的干地，且人物在原版中没有离地。</summary>
     /// <param name="map">当前游戏地图。</param>
     /// <param name="actor">需要检查脚位的人物。</param>
-    private static bool IsGrounded(MapBox map, Actor actor) =>
+    internal static bool IsGrounded(MapBox map, Actor actor) =>
         actor.move_jump_offset.y <= .03f && !actor.isAffectedByLiquid() && WallSparkContact.IsGrounded(map, actor);
 
     /// <summary>只看触地当拍最靠近触点的接地敌人；距离相同则选人物编号较小的一名。</summary>
@@ -210,9 +213,7 @@ internal sealed partial class DroppedBellCast(ActiveAbilityTarget order, SpellAp
             Note("落铎错开已晕", SpatialActorPose.Foot(skipped), impactAt, EffectEventKind.Marker, skipped.id);
         if (first == null) return;
         Vector3 foot = SpatialActorPose.Foot(first);
-        bool stunned = !first.hasStatusStunned() &&
-            first.addStatusEffect(WorldboxGame.StatusEffects.Stunned, StunTime, pColorEffect: false) &&
-            first.hasStatusStunned();
+        bool stunned = TryStun(first);
         Report(stunned ? "落铎昏眩" : "落铎未昏眩", foot, impactAt, direction, first.id,
             kind: stunned ? EffectEventKind.Active : EffectEventKind.Marker,
             strength: stunned ? StunTime : 0f, height: foot.z);
@@ -223,18 +224,27 @@ internal sealed partial class DroppedBellCast(ActiveAbilityTarget order, SpellAp
         }
     }
 
+    internal static bool TryStun(Actor actor) => !actor.hasStatusStunned() &&
+        actor.addStatusEffect(WorldboxGame.StatusEffects.Stunned, StunTime, pColorEffect: false) &&
+        actor.hasStatusStunned();
+
     /// <summary>让原版整身在真实脚位上收肩、送铎、回正。</summary>
     /// <param name="actor">当前绘制的人物。</param>
     /// <param name="renderer">原版整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || stance?.IsHeld != true || renderer.sprite == null) return false;
+        return actor == Source && stance?.IsHeld == true && PaintThrow(actor, renderer, direction, time);
+    }
+
+    internal static bool PaintThrow(Actor actor, SpriteRenderer renderer, Vector2 direction, float time)
+    {
+        if (renderer.sprite == null || time < 0f || time >= RecoverAt) return false;
         float pull = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
         float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.055f, .17f, time)) *
             (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.19f, RecoverAt, time)));
         Vector3 shift = (Vector3)direction * (.19f * push - .12f * pull) - Vector3.forward * (.08f * push);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        bool right = Mathf.Abs(direction.x) > .02f ? direction.x > 0f : Source.flip;
+        bool right = Mathf.Abs(direction.x) > .02f ? direction.x > 0f : actor.flip;
         FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .57f,
             renderer.transform.position, scale, null, new Vector2(.08f * push, -.10f * pull), flipX: right);
         return true;

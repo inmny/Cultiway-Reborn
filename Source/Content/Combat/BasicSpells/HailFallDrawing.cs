@@ -1,12 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.HailFallCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class HailFallCast
+/// <summary>雹落的所有画层和雹粒参数，接收实际地图位置与进度。</summary>
+internal sealed partial class HailFallDrawing : IDisposable
 {
     /// <summary>每地块的像素数，两张画布的宽与高，以及空中画布向上的地块偏移。</summary>
     private const int Density = 16, Width = 72, GroundHeight = 72, AirHeight = 112;
@@ -24,17 +28,19 @@ internal sealed partial class HailFallCast
     private PixelWorldCanvas ground, air;
 
     /// <summary>同一簇雹粒在预告、坠落和碎裂时共用的地面位置及画法参数。</summary>
-    private Pellet[] pellets;
-
-    /// <summary>每次施放的固定种子。</summary>
-    private int Seed => unchecked((int)Id);
+    internal Pellet[] Pellets { get; private set; }
+    private Pellet[] pellets => Pellets;
+    private readonly int Seed;
+    private readonly float ImpactRadius;
+    private readonly SpellAppearance appearance;
+    private float time, age, flightOffset;
 
     /// <summary>一枚雹粒的落点偏移、起坠高度、大小和翻面的起始角。</summary>
     /// <param name="offset">此粒的地影与实际触地共用的世界平面偏移。</param>
     /// <param name="height">冰粒起坠时离地面的高度。</param>
     /// <param name="size">用像素表示的冰壳半宽。</param>
     /// <param name="angle">决定冰壳翻面和碎片弹开方向的角度。</param>
-    private readonly struct Pellet(Vector2 offset, float height, float size, float angle)
+    internal readonly struct Pellet(Vector2 offset, float height, float size, float angle)
     {
         /// <summary>离地冰壳与地影共用的世界平面偏移。</summary>
         internal readonly Vector2 Offset = offset;
@@ -43,10 +49,20 @@ internal sealed partial class HailFallCast
         internal readonly float Height = height, Size = size, Angle = angle;
     }
 
-    /// <summary>在圆心周围安排三到五枚小雹粒，地面分布与高度在本次施放中固定。</summary>
-    private void CreateDrawing()
+    /// <summary>选用原雹粒或冰冠画法，根据原来的种子安排每粒冰。</summary>
+    internal HailFallDrawing(Transform root, int seed, float impactRadius, SpellAppearance appearance)
     {
-        pellets = new Pellet[3 + FloorToInt(3f * PixelMotion.Noise(Seed, 0))];
+        Seed = seed;
+        ImpactRadius = impactRadius;
+        this.appearance = appearance;
+        if (appearance.Target > 1f) CreateGrandDrawing(root);
+        else CreateDrawing(root);
+    }
+
+    /// <summary>在圆心周围安排三到五枚小雹粒，地面分布与高度在本次施放中固定。</summary>
+    private void CreateDrawing(Transform root)
+    {
+        Pellets = new Pellet[3 + FloorToInt(3f * PixelMotion.Noise(Seed, 0))];
         float rotation = 2f * PI * PixelMotion.Noise(Seed, 1);
         for (int index = 0; index < pellets.Length; index++)
         {
@@ -58,17 +74,31 @@ internal sealed partial class HailFallCast
                 Lerp(2.5f, 3.65f, PixelMotion.Noise(Seed, sample + 3)), angle);
         }
 
-        ground = Own(new PixelWorldCanvas(Root, "雹落 · 地影", RenderSortingLayerNames.Objects_4, -104,
-            Width, GroundHeight, Density));
-        air = Own(new PixelWorldCanvas(Root, "雹落 · 冰粒", RenderSortingLayerNames.EffectsTop_5, 1,
-            Width, AirHeight, Density));
-        ground.Place(centre, false);
-        air.Place(centre + Vector2.up * AirLift, false);
+        ground = new PixelWorldCanvas(root, "雹落 · 地影", RenderSortingLayerNames.Objects_4, -104,
+            Width, GroundHeight, Density);
+        air = new PixelWorldCanvas(root, "雹落 · 冰粒", RenderSortingLayerNames.EffectsTop_5, 1,
+            Width, AirHeight, Density);
     }
 
     /// <summary>分别更新地影和离地冰粒，触地后的画面以实际结算时点为起点。</summary>
-    private void Draw()
+    internal void Draw(Vector2 centre, float time, float age, float flightOffset = 0f,
+        float widthScale = 1f, float heightScale = 1f)
     {
+        this.time = time;
+        this.age = age;
+        this.flightOffset = flightOffset;
+        ground.Place(centre, false);
+        ground.SetWorldScale(widthScale);
+        air.SetWorldScale(widthScale, heightScale);
+        if (appearance.Target > 1f)
+        {
+            air.Place(centre + Vector2.up * grandAirLift, false);
+            grandCloud.Place(centre + Vector2.up * grandAirLift, false);
+            DrawGrand();
+            return;
+        }
+
+        air.Place(centre + Vector2.up * (AirLift * heightScale), false);
         ground.Clear();
         air.Clear();
         for (int index = 0; index < pellets.Length; index++)
@@ -76,10 +106,10 @@ internal sealed partial class HailFallCast
             Pellet pellet = pellets[index];
             Vector2 foot = PixelsAt(GroundOrigin, pellet.Offset);
             Vector2 overhead = PixelsAt(AirOrigin, pellet.Offset);
-            if (impactAt < 0f)
+            if (age < 0f)
                 DrawFall(pellet, index, foot, overhead);
             else
-                DrawImpact(pellet, index, foot, overhead, time - impactAt);
+                DrawImpact(pellet, index, foot, overhead, age);
         }
         ground.Publish();
         air.Publish();
@@ -102,7 +132,7 @@ internal sealed partial class HailFallCast
             fall < .78f ? Edge : Ice, Lerp(.93f, .55f, fall));
         if (time < start) return;
 
-        float height = pellet.Height * (1f - fall * fall);
+        float height = Max(0f, pellet.Height * (1f - fall * fall) + flightOffset);
         float roll = Sin(pellet.Angle + fall * 4.6f);
         float wide = pellet.Size * Lerp(.77f, 1f, Abs(roll));
         float tall = pellet.Size * Lerp(.90f, 1.21f, fall);
@@ -214,4 +244,12 @@ internal sealed partial class HailFallCast
     /// <summary>由角度得到平面上的单位方向。</summary>
     /// <param name="angle">以弧度表示的角度。</param>
     private static Vector2 Direction(float angle) => new(Cos(angle), Sin(angle));
+
+    /// <summary>释放这一簇雹落的地面和空中画层。</summary>
+    public void Dispose()
+    {
+        ground.Dispose();
+        air.Dispose();
+        grandCloud?.Dispose();
+    }
 }

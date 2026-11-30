@@ -31,6 +31,12 @@ internal sealed class DryShoreDrawing : IDisposable
             Size, Size, Density);
     }
 
+    internal void SizeBy(Vector3 size)
+    {
+        floor.SetWorldScale(size.x, size.y);
+        air.SetWorldScale(size.x, size.y);
+    }
+
     /// <summary>前掌聚起两片参差的热气，地影停在正下方。</summary>
     /// <param name="point">人物前方的热气实际高度与位置。</param>
     /// <param name="facing">原版整身的出手方向。</param>

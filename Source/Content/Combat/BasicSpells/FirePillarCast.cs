@@ -1,8 +1,6 @@
 using System.Linq;
 using Cultiway.Content.Combat.Affixes;
-using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using PixelFx;
@@ -12,9 +10,14 @@ namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>锁住一个地面小圈，只在火柱冲到最高的一拍结算火伤。</summary>
 /// <param name="order">本次实际倍率和任务允许的地块。</param>
+/// <param name="scale">地面作用半径倍率。</param>
+/// <param name="heightScale">命中高度倍率。</param>
+/// <param name="hold">达到峰值后保持柱身的时间。</param>
+/// <param name="warningSeconds">地面预警时间。</param>
 /// <param name="visualScale">柱身和火冠的外观倍率。</param>
 /// <param name="visualGrowth">从起焰开始逐渐长大的时间。</param>
-internal sealed partial class FirePillarCast(ActiveAbilityTarget order, float scale = 1f, float heightScale = 1f,
+/// <param name="scorchOnHit">实际扣血后是否留下附身灼烧。</param>
+internal sealed class FirePillarCast(ActiveAbilityTarget order, float scale = 1f, float heightScale = 1f,
     float hold = 0f, float warningSeconds = FirePillarCast.WarningTime, float visualScale = 1f,
     float visualGrowth = 0f, bool scorchOnHit = false) : PixelWorldCast
 {
@@ -31,14 +34,13 @@ internal sealed partial class FirePillarCast(ActiveAbilityTarget order, float sc
     /// <summary>预警、起焰到峰值，以及峰值后断焰与余烬收完的世界秒数。</summary>
     internal const float WarningTime = .25f, RiseTime = .12f, BreakAfter = .09f, FinishAfter = .69f;
 
-    /// <summary>交给普通抗性和护盾结算的基础火伤。</summary>
-    private const float BaseDamage = 22f;
-
     /// <summary>受理时的落点、朝向和交战阵营。</summary>
     private Vector2 centre, direction;
     private Kingdom kingdom;
     private CombatTargeting.CastEnemies enemies;
-    private readonly SpellAppearance appearance = new(visualScale, visualGrowth);
+
+    /// <summary>原版入口和四代入口共用的画法。</summary>
+    private FirePillarDrawing drawing;
 
     /// <summary>记录实际出火与结算的拍子，负值表示该阶段还未发生。</summary>
     private float time, releaseAt = -1f, peakAt = -1f;
@@ -58,7 +60,8 @@ internal sealed partial class FirePillarCast(ActiveAbilityTarget order, float sc
         direction = (centre - (Vector2)SpatialActorPose.Foot(Source)).normalized;
         kingdom = input.Opponents ?? Source.kingdom;
         enemies = new CombatTargeting.CastEnemies(Source.id, kingdom, order.Object?.getID() ?? 0L);
-        CreateDrawing();
+        drawing = Own(new FirePillarDrawing(Root, unchecked((int)Id),
+            new SpellAppearance(visualScale, visualGrowth), ReportGrowth));
         Draw();
         Report("炎柱锁点", centre, 0f, direction, kind: EffectEventKind.Preparing, strength: Radius * scale);
     }
@@ -111,6 +114,29 @@ internal sealed partial class FirePillarCast(ActiveAbilityTarget order, float sc
         Draw();
     }
 
+    /// <summary>把原施放的时点交给独立画法。</summary>
+    private void Draw()
+    {
+        if (releaseAt < 0f)
+        {
+            drawing.Prepare(centre, scale, Mathf.Clamp01(time / warningSeconds));
+            return;
+        }
+        float releaseAge = time - releaseAt;
+        drawing.Draw(Map.camera, centre, scale, heightScale, time, Mathf.Clamp01(releaseAge / RiseTime), releaseAge,
+            peakAt < 0f ? -1f : time - peakAt, hold);
+    }
+
+    /// <summary>沿用原施放的巨相生长和展幅记录。</summary>
+    /// <param name="size">这一拍的巨相倍率。</param>
+    /// <param name="height">这一拍的可见柱高。</param>
+    /// <param name="span">地面映光的完整宽度。</param>
+    private void ReportGrowth(float size, float height, float span)
+    {
+        Report("炎柱巨相生长", centre, time, direction, kind: EffectEventKind.Active, height: height, strength: size);
+        Report("炎柱巨相展幅", centre, time, direction, kind: EffectEventKind.Active, strength: span);
+    }
+
     /// <summary>验证锁点或人物脚下仍在本次任务允许的地块内。</summary>
     /// <param name="point">实际地图位置。</param>
     private bool Allows(Vector2 point)
@@ -123,9 +149,8 @@ internal sealed partial class FirePillarCast(ActiveAbilityTarget order, float sc
     private void Erupt()
     {
         Report("炎柱喷发", centre, peakAt, direction, kind: EffectEventKind.Active, strength: Radius * scale);
-        GetHitEvent damage = CombatDamageEffects.PrepareDamage(Source,
-            BaseDamage * order.RuntimeData.ResolveEffectScale(), ElementComposition.Static.Fire,
-            damageOrigin: order.RuntimeData.DamageOrigin);
+        GetHitEvent damage = FirePillarEffects.PrepareDamage(Source, order.RuntimeData.ResolveEffectScale(),
+            order.RuntimeData.DamageOrigin);
         bool touched = false;
         foreach (Actor actor in CombatTargeting.EnemiesAround(centre, Radius * scale, enemies)
                      .Distinct().OrderBy(actor => actor.id).ToArray())
@@ -146,11 +171,10 @@ internal sealed partial class FirePillarCast(ActiveAbilityTarget order, float sc
     private bool Strike(GetHitEvent damage, long target, Vector3 foot)
     {
         Vector2 outward = ((Vector2)foot - centre).normalized;
-        if (ConstructedAbilityService.InterceptFireOrb(centre, foot, 0f, kingdom, Source.id, damage.Damage, false,
-                out var barrier, out Vector3 orbit))
+        if (FirePillarEffects.TryBlock(centre, foot, kingdom, Source.id, damage.Damage, out Vector3 point,
+                out bool orbit))
         {
-            Vector3 point = barrier?.Point ?? orbit;
-            Report(barrier == null ? "炎柱遭环火拦截" : "炎柱撞屏障", point, peakAt, outward, target,
+            Report(orbit ? "炎柱遭环火拦截" : "炎柱撞屏障", point, peakAt, outward, target,
                 kind: EffectEventKind.Clash, height: point.z);
             return true;
         }
@@ -164,8 +188,7 @@ internal sealed partial class FirePillarCast(ActiveAbilityTarget order, float sc
                 Report("炎柱受伤", foot, peakAt, outward, target, result.HealthLost, result.ShieldAbsorbed,
                     EffectEventKind.Damage, height: foot.z);
                 ReportResult(SpellResultKind.Damage, foot, outward, target, result.HealthLost);
-                if (scorchOnHit && Map.units.get(target) is { } victim && victim.isAlive() &&
-                    CombatStatusEffects.RefreshContactBurn(victim, Map.units.get(damage.AttackerID), damage))
+                if (scorchOnHit && FirePillarEffects.Scorch(Map, target, damage))
                     Report("炎柱附身灼烧", foot, peakAt, outward, target, kind: EffectEventKind.Active);
             }
             else if (result.ShieldAbsorbed > 0f)

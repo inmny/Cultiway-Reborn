@@ -1,15 +1,18 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SweepRayCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>短白块聚光，实色金刃沿真实扫边掠动，暗金碎边留在刚扫过的位置。</summary>
-internal sealed partial class SweepRayCast
+internal sealed partial class SweepRayDrawing : IDisposable
 {
     /// <summary>以原版地格为单位的像素密度及画布边长。</summary>
     private const float Density = 12f;
@@ -17,44 +20,69 @@ internal sealed partial class SweepRayCast
 
     /// <summary>人物前后各一张画层，暗边在实际扫过的位置保留到自己退光。</summary>
     private PixelWorldCanvas back, front;
-    private (Edge Edge, float At)[] wake;
+    private readonly (Vector3 Pivot, Edge Edge, float At)[] wake;
     private readonly List<Vector2Int> wallTiles = new();
     private int wakeCount;
+    private Vector3 foot, pivot;
+    private readonly Vector2 forward;
+    private readonly float sweepSide, sweepHalfAngle, recovery, fullReach;
+    private readonly SpellAppearance appearance;
+    private readonly MapBox map;
+    private readonly Func<WorldTile, bool> TileAllows;
+    private readonly Func<Vector3, Vector2, float, float> clip;
+    private bool Grand => appearance.Target > 1f;
+    private Vector2 Axis(float angle) => SweepRayCast.Axis(forward, sweepSide, angle);
+    private float GrandGrowth(float age) => appearance.At(age - ReleaseAt, appearance.Seconds);
 
     /// <summary>按世界时点取得下一个暗边片段应出现的位置。</summary>
-    private float NextWakeTime => wakeCount < wake.Length
+    internal float NextWakeTime => wakeCount < wake.Length
         ? Mathf.Lerp(ReleaseAt, recovery, (wakeCount + .64f) / wake.Length)
         : float.PositiveInfinity;
 
     /// <summary>保留那一拍已经按真实墙格和屏障裁过的刃。</summary>
     /// <param name="edge">当时的实际刃向和刃长。</param>
     /// <param name="at">留下片段的时点。</param>
-    private void RememberWake(Edge edge, float at) => wake[wakeCount++] = (edge, at);
+    internal void RememberWake(Vector3 from, Edge edge, float at) => wake[wakeCount++] = (from, edge, at);
 
     /// <summary>两张画层跟随一次施放的生命周期。</summary>
-    private void CreateDrawing()
+    internal SweepRayDrawing(Transform root, Vector3 foot, Vector3 pivot, Vector2 forward, float sweepSide,
+        float sweepHalfAngle, float recovery, SpellAppearance appearance, MapBox map, Func<WorldTile, bool> tileAllows,
+        Func<Vector3, Vector2, float, float> clip, float fullReach)
     {
-        wake = new (Edge, float)[Grand ? 9 : WakeCount];
-        back = Own(new PixelWorldCanvas(Root, "转辉 · 低处暗边", RenderSortingLayerNames.Objects_4, -96,
-            CanvasSize, CanvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "转辉 · 前刃与触光", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
+        this.foot = foot;
+        this.pivot = pivot;
+        this.forward = forward;
+        this.sweepSide = sweepSide;
+        this.sweepHalfAngle = sweepHalfAngle;
+        this.recovery = recovery;
+        this.appearance = appearance;
+        this.map = map;
+        TileAllows = tileAllows;
+        this.clip = clip;
+        this.fullReach = fullReach;
+        wake = new (Vector3, Edge, float)[Grand ? 9 : WakeCount];
+        back = new PixelWorldCanvas(root, "转辉 · 低处暗边", RenderSortingLayerNames.Objects_4, -96,
+            CanvasSize, CanvasSize, Density);
+        front = new PixelWorldCanvas(root, "转辉 · 前刃与触光", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
         back.Place(foot, false);
         front.Place(foot, false);
-        if (Grand) CreateGrandDrawing();
+        if (Grand) CreateGrandDrawing(root);
     }
 
     /// <summary>原版整身略向蓄光侧收，再转肩送出并回正。</summary>
     /// <param name="actor">正在绘制的原版人物。</param>
     /// <param name="renderer">人物的原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float sweepSide, float time,
+        float recovery, float finish, bool grand)
     {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
+        if (renderer.sprite == null) return false;
         float load = Mathf.InverseLerp(.02f, ReleaseAt, time) * (1f - Mathf.InverseLerp(ReleaseAt, .23f, time));
         float drive = Mathf.InverseLerp(ReleaseAt, .26f, time) * (1f - Mathf.InverseLerp(.29f, .45f, time));
-        if (Grand) drive = Mathf.InverseLerp(ReleaseAt, .36f, time) *
+        if (grand) drive = Mathf.InverseLerp(ReleaseAt, .36f, time) *
             (1f - Mathf.InverseLerp(recovery - .10f, finish - .08f, time));
-        Vector2 shift = forward * (.13f * drive - .08f * load) + Tangent(forward) * (.16f * drive - .10f * load);
+        Vector2 shift = forward * (.13f * drive - .08f * load) +
+            new Vector2(-forward.y, forward.x) * (sweepSide * (.16f * drive - .10f * load));
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.045f * drive - .06f * load),
             renderer.sprite.bounds.size.y * scale * .60f, renderer.transform.position, scale,
@@ -64,8 +92,16 @@ internal sealed partial class SweepRayCast
 
     /// <summary>画当前光刃，再补短余边和真实触点。</summary>
     /// <param name="age">当前经过的世界秒数。</param>
-    private void Draw(float age)
+    internal void Draw(Vector3 origin, Vector3 anchor, float age, Edge finalEdge, List<Contact> flashes)
     {
+        if (foot != origin)
+        {
+            foot = origin;
+            back.Place(foot, false);
+            front.Place(foot, false);
+            canopy?.Place(foot, false);
+        }
+        pivot = anchor;
         back.Clear();
         front.Clear();
         if (age < ReleaseAt) DrawCharge(age);
@@ -75,18 +111,18 @@ internal sealed partial class SweepRayCast
         foreach (Contact contact in flashes) DrawContact(contact, age - contact.Time);
         back.Publish();
         front.Publish();
-        if (Grand) DrawGrand(age);
+        if (Grand) DrawGrand(age, finalEdge);
     }
 
     /// <summary>蓄光从人物身侧收往开刃点，放开时与光刃根部接上。</summary>
     /// <param name="charge">从零到一的聚光进度。</param>
-    private Vector2 ChargePoint(float charge) => (Vector2)pivot +
+    internal Vector2 ChargePoint(float charge) => (Vector2)pivot +
         Axis(Mathf.Lerp(-Mathf.Max(68f, sweepHalfAngle + 20f), -sweepHalfAngle, charge)) *
         Mathf.Lerp(.54f, StartAt, charge);
 
     /// <summary>先在脚侧聚光，接到实际离地刃高。</summary>
     /// <param name="charge">聚光进度。</param>
-    private float ChargeHeight(float charge) => pivot.z + foot.z * (1f - charge);
+    internal float ChargeHeight(float charge) => pivot.z + foot.z * (1f - charge);
 
     /// <summary>用小白块带出发力点，两粒暗金沿短斜线收进亮处。</summary>
     /// <param name="age">施放后经过的世界秒数。</param>
@@ -164,7 +200,7 @@ internal sealed partial class SweepRayCast
             wallTiles.Clear();
             for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
             for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
-                if (!TileAllows(Map.GetTile(column, row))) wallTiles.Add(new Vector2Int(column, row));
+                if (!TileAllows(map.GetTile(column, row))) wallTiles.Add(new Vector2Int(column, row));
             layer.CutBehindWalls(origin, wallTiles, Vector2.up * pivot.z, currentStrokesOnly: true);
             return;
         }
@@ -172,7 +208,7 @@ internal sealed partial class SweepRayCast
         {
             Vector2 offset = ScreenAxis(pixel - center) / Density;
             float reach = offset.magnitude;
-            return reach <= 0f || ObstructedReach(offset / reach, reach) >= reach;
+            return reach <= 0f || clip(pivot, offset / reach, reach) >= reach;
         }
         layer.CutVisibility(new RectInt(left, top, right - left, bottom - top), Visible);
     }
@@ -186,7 +222,8 @@ internal sealed partial class SweepRayCast
         float length = (edge.Reach - StartAt) * Density;
         if (age <= .019f || age >= .12f || length < 3f) return;
         Vector2 along = ScreenAxis(edge.Direction);
-        Vector2 root = PixelAt((Vector2)pivot + edge.Direction * StartAt, pivot.z - .09f);
+        Vector3 trace = wake[index].Pivot;
+        Vector2 root = PixelAt((Vector2)trace + edge.Direction * StartAt, trace.z - .09f);
         for (int piece = 0; piece < 2; piece++)
         {
             float endAt = .075f + .028f * piece + .007f * (index % 3);
@@ -236,4 +273,11 @@ internal sealed partial class SweepRayCast
     /// <param name="height">原版相对地表的高度。</param>
     private Vector2 PixelAt(Vector2 point, float height) =>
         Vector2.one * (CanvasSize * .5f) + ScreenAxis(point - (Vector2)foot + Vector2.up * height) * Density;
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
+        canopy?.Dispose();
+    }
 }

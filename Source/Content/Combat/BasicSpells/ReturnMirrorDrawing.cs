@@ -25,7 +25,7 @@ internal sealed class ReturnMirrorDrawing : IDisposable
     private readonly PixelWorldCanvas ground, sheet;
 
     /// <summary>锁定的镜心、正面朝向和本次余屑种子。</summary>
-    private readonly Vector2 centre, facing;
+    private Vector2 centre, facing;
     private readonly int seed;
 
     /// <summary>本次真实屏障相对原术的尺寸与翻立时点。</summary>
@@ -53,8 +53,6 @@ internal sealed class ReturnMirrorDrawing : IDisposable
     internal ReturnMirrorDrawing(Transform root, Vector2 centre, Vector2 facing, int seed, float scale, float rise,
         SpellAppearance appearance)
     {
-        this.centre = centre;
-        this.facing = facing;
         this.seed = seed;
         this.scale = scale;
         this.rise = rise;
@@ -63,6 +61,13 @@ internal sealed class ReturnMirrorDrawing : IDisposable
         origin = new Vector2(side / 2f, side / 2f);
         ground = new PixelWorldCanvas(root, "返镜 · 镜影", RenderSortingLayerNames.Objects_4, -108, side, side, Density);
         sheet = new PixelWorldCanvas(root, "返镜 · 镜片", RenderSortingLayerNames.EffectsTop_5, 0, side, side, Density);
+        Place(centre, facing);
+    }
+
+    internal void Place(Vector2 centre, Vector2 facing)
+    {
+        this.centre = centre;
+        this.facing = facing;
         ground.Place(centre, false);
         sheet.Place(centre, false);
     }

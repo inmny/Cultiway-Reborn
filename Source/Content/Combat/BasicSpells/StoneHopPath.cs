@@ -35,7 +35,7 @@ internal sealed partial class StoneHopCast
 
     /// <summary>能自行起脚的人物在空中同样需要保持自由，离地高度由施放单独核验。</summary>
     /// <param name="actor">实际施术者。</param>
-    private static bool CanHop(Actor actor) =>
+    internal static bool CanHop(Actor actor) =>
         actor?.data != null && actor.asset != null && actor.isAlive() && !actor.under_forces &&
         !actor.isInAir() && !actor.isInsideSomething() && !actor.is_unconscious && !actor.isImmovable() &&
         !actor.mustAvoidGround() && !actor.asset.is_boat && !actor.stats.hasTag(ActorControlTags.Staggered) &&
@@ -47,7 +47,7 @@ internal sealed partial class StoneHopCast
     /// <param name="from">已经确认的脚点。</param>
     /// <param name="to">本小段或点选的终点。</param>
     /// <param name="scope">任务允许经过的地块，普通手动点选可以为空。</param>
-    private static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope)
+    internal static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to, ConstructionWorldScope scope)
     {
         int left = Mathf.FloorToInt(Mathf.Min(from.x, to.x));
         int right = Mathf.FloorToInt(Mathf.Max(from.x, to.x));
@@ -107,7 +107,7 @@ internal sealed partial class StoneHopCast
     /// <param name="map">本次所属地图。</param>
     /// <param name="point">实际要落地的点。</param>
     /// <param name="scope">可选的任务许可。</param>
-    private static bool LandingAllowed(Actor actor, MapBox map, Vector2 point, ConstructionWorldScope scope) =>
+    internal static bool LandingAllowed(Actor actor, MapBox map, Vector2 point, ConstructionWorldScope scope) =>
         TileAllows(TileAt(map, point), scope) && BodyLocomotion.DestinationAllowed?.Invoke(
             new Vector3(point.x, point.y, ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f),
             SpatialActorPose.Height(actor)) != false;

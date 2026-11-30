@@ -15,9 +15,11 @@ internal sealed class FlareLiftDrawing : IDisposable
     private readonly Vector2 middle;
 
     /// <summary>本次点选、弯尖方向及短余屑的固定种子。</summary>
-    private readonly Vector2 root, facing, side;
+    private Vector2 root;
+    private readonly Vector2 facing, side;
     private readonly int seed;
     private readonly float turn, shape;
+    private readonly float canvasOffset;
 
     /// <summary>地影、人物背后的主体以及触身的几粒前侧火星。</summary>
     private readonly PixelWorldCanvas ground, tongue, near;
@@ -29,18 +31,24 @@ internal sealed class FlareLiftDrawing : IDisposable
     /// <param name="seed">短火屑的固定种子。</param>
     internal FlareLiftDrawing(Transform parent, Vector2 root, Vector2 facing, Vector2 side, float shape, int seed)
     {
-        this.root = root;
         this.facing = facing;
         this.side = side;
         this.seed = seed;
         this.shape = shape;
         int size = shape > 1f ? 100 : 76;
         middle = new Vector2(size * .5f, size * .68f);
+        canvasOffset = (middle.y - size * .5f) / Density;
         turn = Abs(facing.x) < .08f ? (facing.y < 0f ? -1f : 1f) : Sign(facing.x);
         ground = new PixelWorldCanvas(parent, "挑焰 · 地影", RenderSortingLayerNames.Objects_4, -108, size, size, Density);
         tongue = new PixelWorldCanvas(parent, "挑焰 · 火舌", RenderSortingLayerNames.Objects_4, -62, size, size, Density);
         near = new PixelWorldCanvas(parent, "挑焰 · 触点", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
-        Vector2 centre = root + Vector2.up * ((middle.y - size * .5f) / Density);
+        Place(root);
+    }
+
+    internal void Place(Vector2 point, float height = 0f)
+    {
+        root = point;
+        Vector2 centre = point + Vector2.up * (canvasOffset + height);
         ground.Place(centre, false);
         tongue.Place(centre, false);
         near.Place(centre, false);

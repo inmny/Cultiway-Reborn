@@ -59,18 +59,24 @@ internal sealed class VeilSelfCast(ActiveAbilityTarget order, SpellAppearance ap
     /// <param name="input">正式入口确认的施放资料。</param>
     protected override void Begin(PixelWorldCastInput input)
     {
-        var status = CombatStatusEffects.ApplyConfirmedStatus(
-            Source, StatusEffects.Concealed, Duration * order.RuntimeData.ResolveEffectScale(),
-            Source, Source.GetExtend().GetPowerLevel());
+        Entity status = ConcealSelf(Source, order.RuntimeData.ResolveEffectScale());
         if (status.IsNull) return;
 
-        status.RemoveComponent<StatusParticleState>();
         concealment = status;
         entry = Source.current_position;
-        Source.updateStats();
         VeilSelfPresentation.Play(Root, Map, Source, Note, appearance);
         Note("藏影生效", 0f, SpatialActorPose.Foot(Source), EffectEventKind.WorldResult,
             status.GetComponent<AliveTimeLimit>().value);
+    }
+
+    internal static Entity ConcealSelf(Actor source, float scale)
+    {
+        Entity status = CombatStatusEffects.ApplyConfirmedStatus(source, StatusEffects.Concealed, Duration * scale,
+            source, source.GetExtend().GetPowerLevel());
+        if (status.IsNull) return status;
+        status.RemoveComponent<StatusParticleState>();
+        source.updateStats();
+        return status;
     }
 
     /// <summary>普通藏影即时收势。带接续的藏影取半格后的第一个实际落脚点。</summary>

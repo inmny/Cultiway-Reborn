@@ -11,13 +11,14 @@ internal sealed class FanEmberFootprint
     internal const float Inner = .43f, HalfAngle = 51f * Mathf.Deg2Rad;
 
     /// <summary>覆盖短扇及其余屑的地块缓存。</summary>
-    private readonly int margin, size, startX, startY;
+    private readonly int margin, size;
+    private int startX, startY;
     private readonly bool[] blocked;
 
     /// <summary>实际脚点、中央方向、两翼使用的横向。</summary>
-    internal Vector2 Origin { get; }
-    internal Vector2 Forward { get; }
-    internal Vector2 Side { get; }
+    internal Vector2 Origin { get; private set; }
+    internal Vector2 Forward { get; private set; }
+    internal Vector2 Side { get; private set; }
     private readonly float halfAngle;
 
     /// <summary>折面允许达到的最远距离。</summary>
@@ -30,16 +31,21 @@ internal sealed class FanEmberFootprint
     /// <param name="grand">收薄巨相两翼的夹角，使三扇仍各有自己的方向。</param>
     internal FanEmberFootprint(Vector2 origin, Vector2 forward, float reach, bool grand)
     {
-        Origin = origin;
-        Forward = forward;
-        Side = new Vector2(-forward.y, forward.x);
         Reach = reach;
         halfAngle = grand ? 44f * Mathf.Deg2Rad : HalfAngle;
-        startX = Mathf.FloorToInt(origin.x);
-        startY = Mathf.FloorToInt(origin.y);
         margin = Mathf.CeilToInt(reach) + 1;
         size = margin * 2 + 1;
         blocked = new bool[size * size];
+        Place(origin, forward);
+    }
+
+    internal void Place(Vector2 origin, Vector2 forward)
+    {
+        Origin = origin;
+        Forward = forward;
+        Side = new Vector2(-forward.y, forward.x);
+        startX = Mathf.FloorToInt(origin.x);
+        startY = Mathf.FloorToInt(origin.y);
     }
 
     /// <summary>检查实地及覆盖其上的原版挡路层。</summary>

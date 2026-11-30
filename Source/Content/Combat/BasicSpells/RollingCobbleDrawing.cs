@@ -1,17 +1,20 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.RollingCobbleCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>不等宽的岩棱沿路翻转，近地暗足及短碎屑保留接触的重量。</summary>
-internal sealed partial class RollingCobbleCast
+internal sealed class RollingCobbleDrawing : IDisposable
 {
     /// <summary>画布保持每格十六像素。巨相半边四十八格，容得下最大石体的屏幕投影。</summary>
     private const int Density = 16, CanvasSize = 48, GrandCanvasSize = 1536;
     /// <summary>滚动停止后的碎屑寿命。</summary>
-    private const float DebrisTime = .34f;
+    internal const float DebrisTime = .34f;
 
     /// <summary>固定石色中的暗根、落土和各档实色岩面。</summary>
     private const string Shade = "#352923", Dirt = "#90724E";
@@ -43,7 +46,13 @@ internal sealed partial class RollingCobbleCast
     private readonly Vector2[] vein = new Vector2[3];
 
     /// <summary>脚边的暗色画在人物后面，实体岩面和碎片另画。</summary>
-    private PixelWorldCanvas ground, solid;
+    private readonly PixelWorldCanvas ground, solid;
+    private readonly SpellAppearance appearance;
+    private readonly Func<Vector2, bool> dryAt;
+    private readonly int seed;
+    private Vector2 forward, stop;
+    private Vector3 contact;
+    private float travel, currentRadius;
 
     /// <summary>两张画布共用的世界像素原点。</summary>
     private Vector2 canvasCentre;
@@ -55,37 +64,44 @@ internal sealed partial class RollingCobbleCast
     private Vector2 Side => new(-forward.y, forward.x);
 
     /// <summary>创建本次独占的地面和实体画布。</summary>
-    private void CreateDrawing()
+    internal RollingCobbleDrawing(Transform root, int seed, SpellAppearance appearance, Func<Vector2, bool> dryAt)
     {
-        ground = Own(new PixelWorldCanvas(Root, "滚砾 · 暗足", RenderSortingLayerNames.Objects_4, -108,
-            DrawingSize, DrawingSize, Density));
-        solid = Own(new PixelWorldCanvas(Root, "滚砾 · 砾石", RenderSortingLayerNames.EffectsTop_5, 0,
-            DrawingSize, DrawingSize, Density));
+        this.appearance = appearance;
+        this.dryAt = dryAt;
+        this.seed = unchecked(seed * 197);
+        ground = new PixelWorldCanvas(root, "滚砾 · 暗足", RenderSortingLayerNames.Objects_4, -108,
+            DrawingSize, DrawingSize, Density);
+        solid = new PixelWorldCanvas(root, "滚砾 · 砾石", RenderSortingLayerNames.EffectsTop_5, 0,
+            DrawingSize, DrawingSize, Density);
     }
 
     /// <summary>用同一实际动点摆放两张画布，到达触点后主体留住一拍并掉出碎屑。</summary>
     /// <param name="elapsed">本次施放已经经过的世界秒数。</param>
-    private void Draw(float elapsed)
+    internal void Draw(Vector3 foot, Vector2 direction, float radius, float distance, float fullRadius, float at,
+        float age, Vector3 touch)
     {
-        bool rolling = observedAt < 0f;
-        Vector2 foot = rolling ? GroundAt(elapsed) : stop;
-        canvasCentre = new Vector2(Mathf.Round(foot.x * Density), Mathf.Round(foot.y * Density)) / Density;
+        forward = direction;
+        travel = distance;
+        currentRadius = radius;
+        stop = foot;
+        contact = touch;
+        bool rolling = age < 0f;
+        canvasCentre = new Vector2(Mathf.Round(foot.x * Density), Mathf.Round((foot.y + foot.z) * Density)) / Density;
         ground.Place(canvasCentre, false);
         solid.Place(canvasCentre, false);
         ground.Clear();
         solid.Clear();
 
-        float at = rolling ? elapsed : stopAt;
-        float age = elapsed - observedAt;
         float growth = appearance.Target > 1f
             ? Mathf.InverseLerp(1f, 4f, appearance.At(at - ReleaseAt, appearance.Seconds)) : 0f;
         float collapse = growth > 0f ? .09f + .13f * growth : .09f;
         if (rolling || age < collapse)
         {
             float press = rolling ? 0f : Mathf.InverseLerp(0f, collapse, age);
-            DrawCobble(foot, RadiusAt(at), TravelAt(at) / cobbleRadius - .44f, press, growth);
+            DrawCobble(foot, radius, travel / fullRadius - .44f, press, growth);
         }
-        if (growth > 0f) DrawRockTrail(at, rolling ? 1f : 1f - Mathf.Clamp01(age / DebrisTime), growth);
+        if (growth > 0f && foot.z <= .06f)
+            DrawRockTrail(rolling ? 1f : 1f - Mathf.Clamp01(age / DebrisTime), growth);
         if (!rolling && growth > 0f) DrawGrandRubble(age, growth);
         if (!rolling) DrawDebris(age, growth);
 
@@ -99,7 +115,7 @@ internal sealed partial class RollingCobbleCast
     /// <param name="angle">随行程增加的翻转角，单位为弧度。</param>
     /// <param name="press">停止后岩片向下压散的进度。</param>
     /// <param name="growth">纵向岩脊和两侧岩层已经长出的比例。</param>
-    private void DrawCobble(Vector2 foot, float radius, float angle, float press, float growth)
+    private void DrawCobble(Vector3 foot, float radius, float angle, float press, float growth)
     {
         if (radius * Density < .6f) return;
         int count = Profile.Length, lowest = 0;
@@ -131,13 +147,13 @@ internal sealed partial class RollingCobbleCast
         for (int index = 1; index < activeCorners; index++)
             if (corners[index].z < corners[lowest].z) lowest = index;
 
-        Vector3 root = (Vector3)foot - Vector3.forward * corners[lowest].z;
+        Vector3 root = foot - Vector3.forward * corners[lowest].z;
         for (int index = 0; index < activeCorners; index++)
             pixels[index] = Screen(root + corners[index]);
 
         float size = radius * Density;
         float alpha = growth > 0f ? 1f - Mathf.InverseLerp(.40f, 1f, press) : 1f - press;
-        ground.Disc(Screen(foot), size * (1.03f + growth * 11.8f), size * (.63f + growth * 7.5f),
+        ground.Disc(Screen((Vector2)foot), size * (1.03f + growth * 11.8f), size * (.63f + growth * 7.5f),
             Shade, .48f * alpha);
         Vector2 toe = Screen(root + corners[lowest]);
         ground.Disc(toe, size * .56f, size * .34f, Shade, .79f * alpha);
@@ -199,7 +215,7 @@ internal sealed partial class RollingCobbleCast
             float outward = Mathf.Abs(column);
             float reach = spread * (row * .42f + .85f);
             Vector2 foot = stop - forward * (row * .76f + outward * .11f) + Side * (column * reach);
-            if (!DryAt(foot)) continue;
+            if (!dryAt(foot)) continue;
 
             Vector2 point = Screen(foot);
             float alpha = spread * fade * (1f - .13f * outward);
@@ -215,19 +231,18 @@ internal sealed partial class RollingCobbleCast
     /// <param name="at">滚动已经抵达的时点。</param>
     /// <param name="fade">停下后的地面余势。</param>
     /// <param name="growth">岩层已经长出的比例。</param>
-    private void DrawRockTrail(float at, float fade, float growth)
+    private void DrawRockTrail(float fade, float growth)
     {
-        float travel = TravelAt(at);
         for (int index = 0; index < 7; index++)
         {
             float distance = .18f + index * .32f;
             if (distance > travel) break;
-            Vector2 foot = GroundAt(at) - forward * distance;
+            Vector2 foot = stop - forward * distance;
             float alpha = fade * growth * (1f - index / 8f);
             for (int bank = -1; bank <= 1; bank++)
             {
                 Vector2 ledge = foot + Side * (bank * (.36f + growth * (1.45f + .23f * index)));
-                if (!DryAt(ledge)) continue;
+                if (!dryAt(ledge)) continue;
                 Vector2 point = Screen(ledge);
                 Vector2 edge = new(forward.x, -forward.y);
                 edge *= bank == 0 ? 8f : 5f;
@@ -267,10 +282,9 @@ internal sealed partial class RollingCobbleCast
     /// <param name="growth">停下时已翻起的岩层大小。</param>
     private void DrawDebris(float age, float growth)
     {
-        int seed = unchecked((int)Id * 197);
-        float size = Mathf.Clamp01(RadiusAt(stopAt) / Radius);
+        float size = Mathf.Clamp01(currentRadius / Radius);
         Vector2 near = (Vector2)contact - forward * .04f;
-        if (DryAt(near))
+        if (dryAt(near))
             ground.Disc(Screen(near - forward * (.06f + age * .55f)), 2.8f + 7f * age, 1.6f + 2.2f * age,
                 Dirt, .62f * size * (1f - Mathf.InverseLerp(.04f, .19f, age)));
 
@@ -286,7 +300,7 @@ internal sealed partial class RollingCobbleCast
             float drift = PixelMotion.EaseOut(Mathf.Clamp01(t / (drop + .055f)));
             Vector2 foot = near - forward * ((.12f + .36f * turn) * drift) +
                 Side * (side * (.14f + (.60f + growth * 5.1f) * drift)) + Vector2.down * (.11f * drift);
-            if (!DryAt(foot)) continue;
+            if (!dryAt(foot)) continue;
 
             float height = (Mathf.Min(.24f, contact.z) * .68f * (1f - progress) +
                 Mathf.Sin(progress * Mathf.PI) * (.04f + .08f * turn)) * size;
@@ -307,4 +321,10 @@ internal sealed partial class RollingCobbleCast
     private Vector2 Screen(Vector3 point) =>
         new(DrawingSize * .5f + (point.x - canvasCentre.x) * Density,
             DrawingSize * .5f - (point.y + point.z - canvasCentre.y) * Density);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        solid.Dispose();
+    }
 }

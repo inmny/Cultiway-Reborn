@@ -45,7 +45,7 @@ internal sealed class GrappleStepCast(ActiveAbilityTarget order, SpellAppearance
     private const float PointPrecision = .0001f;
 
     /// <summary>收身、出索、拉紧、掠行与收索各自所需的世界秒数。</summary>
-    private const float Windup = .07f, CastTime = .11f, TightenTime = .08f, StepTime = .26f, RecoverTime = .14f;
+    internal const float Windup = .07f, CastTime = .11f, TightenTime = .08f, StepTime = .26f, RecoverTime = .14f;
 
     /// <summary>真实起点、目标、方向，以及最近写回原人物的脚点。</summary>
     private Vector2 origin, destination, forward, foot;
@@ -73,7 +73,7 @@ internal sealed class GrappleStepCast(ActiveAbilityTarget order, SpellAppearance
     /// <param name="source">实际施术者。</param>
     /// <param name="from">这一段实际或计划的起点。</param>
     /// <param name="target">作为钉索点和落脚点的坐标，以及任务许可。</param>
-    private static bool CanTraverse(Actor source, Vector2 from, in ActiveAbilityTarget target)
+    internal static bool CanTraverse(Actor source, Vector2 from, in ActiveAbilityTarget target, string ability = AbilityId)
     {
         MapBox map = World.world;
         if (map == null || target.Object != null || !CanStand(source) ||
@@ -83,7 +83,7 @@ internal sealed class GrappleStepCast(ActiveAbilityTarget order, SpellAppearance
         Vector2 end = target.Position;
         float distance = (end - from).magnitude;
         return distance >= MinRange - PointPrecision && distance <= Range + PointPrecision &&
-            WindStepCast.GroundStepPathIsOpen(source, map, from, end, target.WorldScope, AbilityId);
+            WindStepCast.GroundStepPathIsOpen(source, map, from, end, target.WorldScope, ability);
     }
 
     /// <summary>供登记调用的工厂。选点已失效时让支付入口撤销扣费。</summary>
@@ -223,6 +223,12 @@ internal sealed class GrappleStepCast(ActiveAbilityTarget order, SpellAppearance
         float drive = pulledAt < 0f || landedAt >= 0f ? 0f :
             Mathf.Sin(Mathf.PI * Mathf.InverseLerp(pulledAt, pulledAt + StepTime, time));
         float brake = landedAt < 0f ? 0f : 1f - Mathf.InverseLerp(landedAt, landedAt + RecoverTime, time);
+        return PaintPose(renderer, forward, load, brace, drive, brake);
+    }
+
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float load, float brace, float drive, float brake)
+    {
+        if (renderer.sprite == null) return false;
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .62f;
         Vector2 shift = forward * (shoulder * (.32f * drive + .11f * brake - .15f * load - .18f * brace));

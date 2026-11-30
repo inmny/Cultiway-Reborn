@@ -108,27 +108,30 @@ internal sealed class WoodWispDrawing : IDisposable
     /// <param name="time">本次施放已经过去的世界秒数。</param><param name="gather">聚光进度。</param>
     /// <param name="endAt">实际停飞时点，尚未停飞时为负。</param><param name="point">真实接触点或停飞处。</param>
     /// <param name="ending">本次停飞的实际原因。</param>
-    internal void Draw(Vector3 position, Vector2 direction, float time, float gather, float endAt, Vector3 point, Ending ending)
+    internal void Draw(Vector3 position, Vector2 direction, float time, float gather, float endAt, Vector3 point,
+        Ending ending, float? visibleSize = null)
     {
         shadow.Place(position, false);
         air.Place(Project(position), false);
         shadow.Clear();
         air.Clear();
-        float trailLife = appearance.Target > 1f ? .46f : LeafLife;
+        bool canopy = (visibleSize ?? appearance.Target) > 1f;
+        float trailLife = canopy ? .46f : LeafLife;
         while (trail.Count > 0 && time - trail.Peek().At >= trailLife) trail.Dequeue();
         foreach (TrailLeaf leaf in trail)
         {
             if (time - leaf.At < LeafLife) DrawTrail(leaf, position, time);
-            if (appearance.Target > 1f && leaf.Index % 2 == 0)
+            if (canopy && leaf.Index % 2 == 0)
                 DrawCanopyTrail(leaf, position, time, trailLife);
         }
 
         Vector2 axis = new(direction.x, -direction.y);
         float age = endAt < 0f ? 0f : time - endAt;
         float form = Mathf.SmoothStep(0f, 1f, gather);
-        if (appearance.Target > 1f)
+        if (canopy)
         {
-            float growth = Mathf.Min(1.7f, (appearance.At(endAt < 0f ? time : endAt, appearance.Seconds) - 1f) * .38f);
+            float growth = visibleSize.HasValue ? (visibleSize.Value - 1f) * .38f :
+                Mathf.Min(1.7f, (appearance.At(endAt < 0f ? time : endAt, appearance.Seconds) - 1f) * .38f);
             DrawCrown(axis, time, growth * form, endAt < 0f ? -1f : age,
                 Middle + Offset(point, position), ending);
         }

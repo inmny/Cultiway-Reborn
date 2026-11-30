@@ -10,7 +10,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed partial class RockPalmCast
 {
     /// <summary>掌根向后收，前面较宽，近侧沿拇指根外凸。碰撞和绘制共用这一圈棱角。</summary>
-    private static readonly Vector2[] Outline =
+    internal static readonly Vector2[] Outline =
     [
         new(-1f, -.50f), new(-.32f, -1f), new(.36f, -.96f), new(.89f, -.64f),
         new(1f, .05f), new(.89f, .70f), new(.39f, .94f), new(-.68f, .72f)
@@ -37,12 +37,18 @@ internal sealed partial class RockPalmCast
         float travel = Mathf.InverseLerp(Windup, travelEnd, elapsed);
         Vector2 at = foot + forward * Mathf.Lerp(launchDepth * Mathf.Lerp(.52f, 1f, form), endDepth, travel) -
             side * (.29f * (1f - form));
+        return ShapeAt(at, forward, halfLength, widthScale, form);
+    }
+
+    internal static AbilityCapsule ShapeAt(Vector3 foot, Vector2 forward, float halfLength, float width, float form)
+    {
+        Vector2 side = new(-forward.y, forward.x);
         float thickness = Mathf.Lerp(.035f, .26f, form);
-        Vector3 centre = new(at.x, at.y, thickness);
+        Vector3 centre = foot + Vector3.forward * thickness;
         var frame = Matrix4x4.identity;
         frame.SetColumn(0, (Vector3)forward * (halfLength * Mathf.Lerp(.32f, 1f, form)));
         frame.SetColumn(1, Vector3.forward * thickness);
-        frame.SetColumn(2, (Vector3)side * Mathf.Lerp(.14f, .76f * widthScale, form));
+        frame.SetColumn(2, (Vector3)side * Mathf.Lerp(.14f, .76f * width, form));
         frame.SetColumn(3, new Vector4(centre.x, centre.y, centre.z, 1f));
         return new AbilityCapsule(0, centre, centre, 0f, null, prism: new AbilityPrism(Outline, frame));
     }
@@ -56,7 +62,8 @@ internal sealed partial class RockPalmCast
     {
         AbilityCapsule from = stone, to = ShapeAt(end);
         Bounds bounds = AbilityContactIndex.Swept(from, to);
-        float first = FirstWall(from, to, bounds, out Vector3 point, out WorldTile tile, out bool hard);
+        float first = FirstWall(Map, order.WorldScope, kingdom, sourceId, from, to, bounds, false,
+            out Vector3 point, out WorldTile tile, out bool hard);
         float bodyStart = Mathf.InverseLerp(time, elapsed, start), bodyEnd = Mathf.InverseLerp(time, elapsed, end);
         long victim = 0;
 
@@ -68,12 +75,8 @@ internal sealed partial class RockPalmCast
                 AbilityCapsule current = body.Boundary;
                 if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule prior)) prior = current;
                 AbilityCapsule before = prior.At(current, bodyStart), after = prior.At(current, bodyEnd);
-                if (!bounds.Intersects(AbilityContactIndex.Swept(before, after)) ||
-                    !AbilityPairSweep.Find(from, to, before, after, out float at, out Vector3 touch, out _) ||
+                if (!FindBody(Map, order.WorldScope, from, to, bounds, before, after, out float at, out Vector3 touch) ||
                     at > first || at == first && (victim == 0 || body.Id >= victim)) continue;
-
-                WorldTile ground = TileAt(Map, Vector3.Lerp(before.A, after.A, at));
-                if (!Allows(order, ground) || !OpenGround(ground)) continue;
                 first = at;
                 victim = body.Id;
                 point = touch;
@@ -96,6 +99,18 @@ internal sealed partial class RockPalmCast
         }
     }
 
+    internal static bool FindBody(MapBox map, ConstructionWorldScope scope, in AbilityCapsule from,
+        in AbilityCapsule to, Bounds bounds, in AbilityCapsule before, in AbilityCapsule after, out float at,
+        out Vector3 touch)
+    {
+        at = 0f;
+        touch = default;
+        if (!bounds.Intersects(AbilityContactIndex.Swept(before, after)) ||
+            !AbilityPairSweep.Find(from, to, before, after, out at, out touch, out _)) return false;
+        WorldTile ground = TileAt(map, Vector3.Lerp(before.A, after.A, at));
+        return Allowed(scope, ground) && OpenGround(ground);
+    }
+
     /// <summary>扫过真正的原版实格和共用屏障，保留第一处挡住石掌的表面。</summary>
     /// <param name="from">石掌起态。</param>
     /// <param name="to">石掌末态。</param>
@@ -103,7 +118,8 @@ internal sealed partial class RockPalmCast
     /// <param name="point">实际挡面的接触位置。</param>
     /// <param name="tile">挡路的地图格。独立屏障无地图格。</param>
     /// <param name="hard">墙或屏障会崩掉几片石角。</param>
-    private float FirstWall(in AbilityCapsule from, in AbilityCapsule to, Bounds bounds,
+    internal static float FirstWall(MapBox map, ConstructionWorldScope scope, Kingdom kingdom, long sourceId,
+        in AbilityCapsule from, in AbilityCapsule to, Bounds bounds, bool airborne,
         out Vector3 point, out WorldTile tile, out bool hard)
     {
         float closest = float.PositiveInfinity;
@@ -114,12 +130,19 @@ internal sealed partial class RockPalmCast
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile candidate = Map.GetTile(column, row);
-            if (Allows(order, candidate) && OpenGround(candidate)) continue;
+            WorldTile candidate = map.GetTile(column, row);
+            bool allowed = Allowed(scope, candidate);
+            if (allowed && OpenGround(candidate)) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, bounds.center.z);
+            float depth = bounds.extents.z + .01f;
+            if (airborne && allowed)
+            {
+                centre.z = depth = IsSolid(candidate) ? .675f : .015f;
+                if (low.z > centre.z + depth) continue;
+            }
             var wall = new AbilityCapsule(0, centre, centre, 0f, null,
-                halfExtents: new Vector3(.5f, .5f, bounds.extents.z + .01f));
+                halfExtents: new Vector3(.5f, .5f, depth));
             if (!AbilityPairSweep.Find(from, to, wall, wall, out float at, out Vector3 touch, out _) ||
                 at >= closest) continue;
             closest = at;
@@ -150,8 +173,10 @@ internal sealed partial class RockPalmCast
     /// <summary>检查该地图格是否存在且属于本次任务许可。</summary>
     /// <param name="order">施放请求。</param>
     /// <param name="tile">要经过的地图格。</param>
-    private static bool Allows(in ActiveAbilityTarget order, WorldTile tile) =>
-        tile != null && order.WorldScope?.Allows(AbilityId, tile) != false;
+    private static bool Allows(in ActiveAbilityTarget order, WorldTile tile) => Allowed(order.WorldScope, tile);
+
+    private static bool Allowed(ConstructionWorldScope scope, WorldTile tile) =>
+        tile != null && scope?.Allows(AbilityId, tile) != false;
 
     /// <summary>检查是否为能截住石体的实地形、墙或建筑。</summary>
     /// <param name="tile">要检查的地图格。</param>

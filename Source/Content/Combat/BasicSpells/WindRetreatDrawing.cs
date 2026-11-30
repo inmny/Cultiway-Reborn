@@ -12,9 +12,9 @@ internal sealed class WindRetreatDrawing : EffectInstance
 {
     /// <summary>画布尺寸、每格像素数及落脚后的余势秒数。</summary>
     private const int Size = 68, Density = 14;
-    private const float Tail = .23f;
+    internal const float Tail = .23f;
     /// <summary>高翅离开人物后折回地面的时间。</summary>
-    private const float HighWingTail = 1.26f;
+    internal const float HighWingTail = 1.26f;
     /// <summary>高翅支持的最大外观倍率，画布按同一上限留足平面与抬高后的余地。</summary>
     private const float HighWingScaleLimit = 15f;
 

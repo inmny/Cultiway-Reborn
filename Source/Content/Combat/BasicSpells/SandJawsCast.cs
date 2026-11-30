@@ -37,11 +37,11 @@ internal sealed partial class SandJawsCast(ActiveAbilityTarget order, float widt
     /// <summary>两扇各自只滑行一小段，收势只留下很短的落砂。</summary>
     internal const float Stroke = .23f, Crumble = .26f;
     internal const float GrandCrumble = .78f;
-    private const float FirstStroke = .12f;
-    private const float Outside = 1.74f, Inside = .435f, Damage = 13f;
+    internal const float FirstStroke = .12f, SecondStroke = .165f;
+    internal const float Outside = 1.74f, Inside = .435f, Damage = 13f;
 
     /// <summary>两块砂板及相邻两帧的接地脚位。</summary>
-    private readonly Board[] boards = [new(FirstStroke, width), new(.165f, width)];
+    private readonly Board[] boards = [new(FirstStroke, width), new(SecondStroke, width)];
     private Dictionary<long, Vector2> previousFeet = new(), feet = new();
 
     /// <summary>槽口与长轴在受理时固定，出手后沿用同一套敌我规则。</summary>

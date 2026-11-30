@@ -53,10 +53,10 @@ internal sealed class RebuffTideCast(ActiveAbilityTarget order, float size = 1f,
     internal const float Near = .40f, Far = 2.20f, HalfWidth = 1.45f;
 
     /// <summary>蓄起、贴地滑动、回正及散尽使用的世界秒数。</summary>
-    private const float Windup = .20f, SlideTime = .11f, RecoverAfter = .16f, FinishAfter = .40f;
+    internal const float Windup = .20f, SlideTime = .11f, RecoverAfter = .16f, FinishAfter = .40f;
 
     /// <summary>对照脚位与真实停点所用的小间距，单位为格。</summary>
-    private const float StopGap = .016f;
+    internal const float StopGap = .016f;
 
     /// <summary>浪面绘制和挡路采样使用的横向格数。</summary>
     internal const int Lanes = 17;
@@ -203,8 +203,7 @@ internal sealed class RebuffTideCast(ActiveAbilityTarget order, float size = 1f,
             Mathf.Clamp01(actor.GetExtend().ForceResponseScale(Source));
         int mark = drawing.Touch(start, actor.id);
         Report("斥潮触身", start, releasedAt, forward, actor.id, kind: EffectEventKind.Contact, strength: requested);
-        if (requested < StopGap || actor.under_forces || ConstructedActorImpulse.Owns(actor) ||
-            !actor.asset.can_be_moved_by_powers || actor.isImmovable() || BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance))
+        if (requested < StopGap || !CanPush(actor))
         {
             Report("斥潮推不动", start, releasedAt, forward, actor.id, kind: EffectEventKind.Clash);
             return;
@@ -274,11 +273,15 @@ internal sealed class RebuffTideCast(ActiveAbilityTarget order, float size = 1f,
 
     /// <summary>从人物前方探测这一道浪能到的最远位置，边缘能略早收住。</summary>
     /// <param name="lane">横向比例，负一和一是两侧。</param>
-    private float LaneFront(float lane)
+    private float LaneFront(float lane) => LaneFront(Source, origin, forward, lane, size, order.WorldScope, AbilityId);
+
+    internal static float LaneFront(Actor caster, Vector2 origin, Vector2 forward, float lane, float size,
+        ConstructionWorldScope scope, string ability)
     {
+        Vector2 side = new(-forward.y, forward.x);
         Vector2 start = origin + side * (lane * HalfWidth * size) + forward * Near;
-        return GroundPath(Source, origin, start)
-            ? Near + OpenDistance(Source, start, (Far - .34f * lane * lane) * size - Near)
+        return WindStepCast.GroundStepPathIsOpen(caster, World.world, origin, start, scope, ability)
+            ? Near + OpenDistance(caster, start, forward, (Far - .34f * lane * lane) * size - Near, scope, ability)
             : Near;
     }
 
@@ -287,7 +290,11 @@ internal sealed class RebuffTideCast(ActiveAbilityTarget order, float size = 1f,
     /// <param name="start">路径实际起点。</param>
     /// <param name="requested">完整路线长度。</param>
     /// <param name="checkSupport">是否还须核对人物在此高度能踏实。</param>
-    private float OpenDistance(Actor actor, Vector2 start, float requested, bool checkSupport = false)
+    private float OpenDistance(Actor actor, Vector2 start, float requested, bool checkSupport = false) =>
+        OpenDistance(actor, start, forward, requested, order.WorldScope, AbilityId, checkSupport);
+
+    internal static float OpenDistance(Actor actor, Vector2 start, Vector2 forward, float requested,
+        ConstructionWorldScope scope, string ability, bool checkSupport = false)
     {
         if (checkSupport)
         {
@@ -309,15 +316,18 @@ internal sealed class RebuffTideCast(ActiveAbilityTarget order, float size = 1f,
             }
         }
 
-        if (GroundPath(actor, start, start + forward * requested)) return requested;
+        if (Open(requested)) return requested;
         float open = 0f, closed = requested;
         for (int check = 0; check < 8; check++)
         {
             float middle = (open + closed) * .5f;
-            if (GroundPath(actor, start, start + forward * middle)) open = middle;
+            if (Open(middle)) open = middle;
             else closed = middle;
         }
         return Mathf.Max(0f, open - StopGap);
+
+        bool Open(float distance) => WindStepCast.GroundStepPathIsOpen(actor, World.world,
+            start, start + forward * distance, scope, ability);
     }
 
     /// <summary>用已有步法规则核对经过的每一格、真实模型和屏障。</summary>
@@ -329,8 +339,11 @@ internal sealed class RebuffTideCast(ActiveAbilityTarget order, float size = 1f,
 
     /// <summary>鞋底必须贴在原版地面，划船、飘浮及搭乘中的人物不参与。</summary>
     /// <param name="actor">浪内实际人物。</param>
-    private static bool Grounded(Actor actor) => actor.position_height == 0f && !actor.isInAir() &&
+    internal static bool Grounded(Actor actor) => actor.position_height == 0f && !actor.isInAir() &&
         !actor.isInsideSomething() && !actor.asset.is_boat && !actor.mustAvoidGround();
+
+    internal static bool CanPush(Actor actor) => !actor.under_forces && !ConstructedActorImpulse.Owns(actor) &&
+        actor.asset.can_be_moved_by_powers && !actor.isImmovable() && !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
 
     /// <summary>出手前失去站位或许可时，按同一时钟取消压浪。</summary>
     private bool CanRelease() => stance?.IsHeld == true && WindStepCast.CanStartGroundStep(Source) &&
@@ -345,9 +358,15 @@ internal sealed class RebuffTideCast(ActiveAbilityTarget order, float size = 1f,
         if (actor != Source || stance?.IsHeld != true || renderer.sprite == null) return false;
         float now = (float)(Map.getCurWorldTime() - started);
         bool pressing = releasedAt >= 0f || now >= Windup && CanRelease();
-        float load = pressing ? 0f : Mathf.SmoothStep(0f, 1f, now / Windup);
-        float press = pressing ? Mathf.SmoothStep(1f, 0f, Mathf.Max(0f, now - releasedAt) / RecoverAfter) : 0f;
-        if (pressing && releasedAt < 0f) press = 1f;
+        float after = releasedAt >= 0f ? Mathf.Max(0f, now - releasedAt) : pressing ? 0f : -1f;
+        return PaintPose(renderer, forward, facingRight, now, after);
+    }
+
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool facingRight, float elapsed, float after)
+    {
+        if (renderer.sprite == null) return false;
+        float load = after >= 0f ? 0f : Mathf.SmoothStep(0f, 1f, elapsed / Windup);
+        float press = after >= 0f ? Mathf.SmoothStep(1f, 0f, after / RecoverAfter) : 0f;
         Vector2 lean = forward * (.21f * press - .12f * load);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.12f * press),

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
@@ -47,7 +48,8 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
 
     /// <summary>两道刃在地面投影上的交叉位置，以及凝刃、亮棱和余屑的时间。</summary>
     internal const float Crossing = 1.23f, MeetAt = .215f, EdgeOut = .063f, BreakAfter = .082f, FadeAfter = .325f;
-    private const float ReleaseAt = .135f, RecoverAfter = .143f, SeedSize = .045f;
+    internal const float ReleaseAt = .135f, RecoverAfter = .143f;
+    private const float SeedSize = .045f;
 
     /// <summary>从窄尾沿棱背走到斜尖，再沿开锋的一面返回。画面和接触共用这些顶点。</summary>
     internal static readonly Vector2[] Outline =
@@ -82,7 +84,7 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
 
     /// <summary>施术者脚位锁在起手位置。两刃共享当次瞄准方向与敌我规则。</summary>
     private Vector3 foot;
-    private Vector2 forward, across;
+    private Vector2 forward;
     private bool right;
     private Kingdom kingdom;
     private CombatTargeting.CastEnemies enemies;
@@ -131,7 +133,6 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
         foot = SpatialActorPose.Foot(Source);
         forward = (input.Target - (Vector2)foot).normalized;
         if (forward == Vector2.zero) forward = Source.flip ? Vector2.right : Vector2.left;
-        across = new Vector2(-forward.y, forward.x);
         right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
         stance = BodyControlState.TryAcquire(Source.id, BodyOccupancy.Stance, forward);
         if (stance == null) return;
@@ -227,13 +228,17 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
     /// <param name="blade">截断后的真实刃面。</param>
     /// <param name="body">由原版体型和位置得到的身体。</param>
     /// <param name="touch">若碰到，返回表面接触点。</param>
-    private bool Contact(Blade blade, in AbilityCapsule body, out BladeContact touch)
+    private bool Contact(Blade blade, in AbilityCapsule body, out BladeContact touch) =>
+        Contact(blade, body, Map, Allows, out touch);
+
+    internal static bool Contact(Blade blade, in AbilityCapsule body, MapBox map, Func<WorldTile, bool> allows,
+        out BladeContact touch)
     {
         touch = default;
         var shape = blade.Shape;
         if (shape.Prism == null || !shape.Prism.Pose.Bounds().Intersects(AbilityContactIndex.Swept(body, body)) ||
             !AbilityPairSweep.Find(shape, shape, body, body, out _, out Vector3 point, out _) ||
-            !Allows(TileAt(point))) return false;
+            !allows(TileAt(map, point))) return false;
         touch = new BladeContact(point, blade.Axis);
         return true;
     }
@@ -271,12 +276,17 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
     /// <summary>从脚前小棱展开到目标长度。同一片实体先受墙格与敌方屏障裁截。</summary>
     /// <param name="upper">是否取相对较高的一刃。</param>
     /// <param name="size">该刃目前打开的比例。</param>
-    private Blade OpenBlade(bool upper, float size)
+    private Blade OpenBlade(bool upper, float size) =>
+        OpenBlade(upper, size, foot, forward, span, Map, kingdom, Source.id, Allows);
+
+    internal static Blade OpenBlade(bool upper, float size, Vector3 foot, Vector2 forward, float span,
+        MapBox map, Kingdom kingdom, long source, Func<WorldTile, bool> allows)
     {
+        Vector2 across = new(-forward.y, forward.x);
         float slope = (upper ? -.69f : .73f) / (span * span);
         Vector2 axis = (forward + across * slope).normalized;
-        var start = ShapeAt(upper, axis, SeedSize);
-        var end = ShapeAt(upper, axis, size);
+        var start = ShapeAt(upper, axis, SeedSize, foot, forward, across, span);
+        var end = ShapeAt(upper, axis, size, foot, forward, across, span);
         Bounds sweep = AbilityContactIndex.Swept(start, end);
         float limit = 1f;
         Vector3 stop = default;
@@ -284,8 +294,8 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
         for (int row = Mathf.CeilToInt(sweep.min.y) - 1; row <= Mathf.FloorToInt(sweep.max.y); row++)
         for (int column = Mathf.CeilToInt(sweep.min.x) - 1; column <= Mathf.FloorToInt(sweep.max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (Allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
+            WorldTile tile = map.GetTile(column, row);
+            if (allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
                 tile.building?.isAlive() != true) continue;
             Vector3 centre = new(column + .5f, row + .5f, sweep.center.z);
             var wall = new AbilityCapsule(0, centre, centre, 0f, null,
@@ -296,7 +306,7 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
             stop = point;
             block = "交刃墙挡";
         }
-        if (ConstructedAbilityService.TryClipCrossBlades(start, end, kingdom, Source.id,
+        if (ConstructedAbilityService.TryClipCrossBlades(start, end, kingdom, source,
                 out float shieldAt, out Vector3 shieldPoint) && shieldAt <= limit)
         {
             limit = shieldAt;
@@ -311,7 +321,8 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
     /// <param name="upper">是否取相对较高的一刃。</param>
     /// <param name="axis">沿地图的刃长方向。</param>
     /// <param name="size">刃从脚前向外打开的比例。</param>
-    private AbilityCapsule ShapeAt(bool upper, Vector2 axis, float size)
+    private static AbilityCapsule ShapeAt(bool upper, Vector2 axis, float size, Vector3 foot, Vector2 forward,
+        Vector2 across, float span)
     {
         Vector2 side = new(-axis.y, axis.x);
         Vector2 centre = (Vector2)foot + forward * (Crossing * size * span) +
@@ -332,10 +343,16 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
     {
         if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
         float age = (float)(Map.getCurWorldTime() - started);
-        float warmup = age / WindupRatio;
+        return PaintPose(renderer, forward, right, age / WindupRatio, met < 0f ? -1f : (age - met) / TailRatio);
+    }
+
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool right, float warmup, float after)
+    {
+        if (renderer.sprite == null) return false;
+        Vector2 across = new(-forward.y, forward.x);
         float load = Mathf.SmoothStep(0f, 1f, warmup / ReleaseAt) * (1f - Mathf.InverseLerp(ReleaseAt, MeetAt, warmup));
         float drive = Mathf.InverseLerp(ReleaseAt, MeetAt, warmup) *
-            (1f - Mathf.SmoothStep(0f, 1f, (met < 0f ? 0f : age - met) / (RecoverAfter * TailRatio)));
+            (1f - Mathf.SmoothStep(0f, 1f, Mathf.Max(0f, after) / RecoverAfter));
         Vector2 lean = forward * (.21f * drive - .115f * load) + across * (.056f * load);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.055f * load - .04f * drive),
@@ -354,7 +371,9 @@ internal sealed class CrossBladesCast(ActiveAbilityTarget order, float span = 1f
 
     /// <summary>从实际位置取得脚下原版格子。</summary>
     /// <param name="point">世界平面位置。</param>
-    private WorldTile TileAt(Vector2 point) => Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+    private WorldTile TileAt(Vector2 point) => TileAt(Map, point);
+
+    private static WorldTile TileAt(MapBox map, Vector2 point) => map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>格子必须存在且在本次世界任务许可内。</summary>
     /// <param name="tile">位于刃面或人物脚下的格子。</param>

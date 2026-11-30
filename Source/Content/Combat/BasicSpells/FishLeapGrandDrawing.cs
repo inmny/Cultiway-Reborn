@@ -3,11 +3,12 @@ using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.FishLeapCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>以真实起跳、飞行和落岸脚点画出向两翼翻卷的巨相水唇。</summary>
-internal sealed partial class FishLeapCast
+internal sealed partial class FishLeapDrawing
 {
     /// <summary>水唇与贴地湿纹共用的画布尺寸与每格像素数。</summary>
     private const int WakeSize = 640;
@@ -20,14 +21,14 @@ internal sealed partial class FishLeapCast
     private float wakeDrawnAt = -1f;
 
     /// <summary>巨相画布沿用原术路线的实际中点。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        wakeGround = Own(new PixelWorldCanvas(Root, "鱼跃 · 双翼水影", RenderSortingLayerNames.Objects_4,
-            -109, WakeSize, WakeSize, WakeDensity));
+        wakeGround = new PixelWorldCanvas(root, "鱼跃 · 双翼水影", RenderSortingLayerNames.Objects_4,
+            -109, WakeSize, WakeSize, WakeDensity);
         wakeGround.Place(drawingCenter, false);
         if (returning) return;
-        wakeCrest = Own(new PixelWorldCanvas(Root, "鱼跃 · 翻岸水唇", RenderSortingLayerNames.EffectsTop_5,
-            0, WakeSize, WakeSize, WakeDensity));
+        wakeCrest = new PixelWorldCanvas(root, "鱼跃 · 翻岸水唇", RenderSortingLayerNames.EffectsTop_5,
+            0, WakeSize, WakeSize, WakeDensity);
         wakeCrest.Place(drawingCenter, false);
     }
 
@@ -92,7 +93,7 @@ internal sealed partial class FishLeapCast
             wakeCrest.Poly("#ECFFF6", opacity, rootCrown, edgeCrown,
                 Vector2.Lerp(edgeCrown, edgeCurl, .48f), Vector2.Lerp(rootCrown, rootCurl, .62f));
             wakeCrest.Bar(rootCrown, edgeCrown, 3.4f, Glint, opacity);
-            float drift = PixelMotion.Noise(unchecked((int)Id), index + (wing + 1) * segments);
+            float drift = PixelMotion.Noise(seed, index + (wing + 1) * segments);
             Vector2 ribbonStart = Vector2.Lerp(root, edge, .25f + .5f * drift);
             Vector2 ribbonCrest = Vector2.Lerp(rootCrown, edgeCrown, .30f + .5f * drift);
             wakeCrest.Bar(Vector2.Lerp(ribbonStart, ribbonCrest, .26f), ribbonCrest,
@@ -117,7 +118,7 @@ internal sealed partial class FishLeapCast
         if (wakeDrawnAt == time) return;
         wakeDrawnAt = time;
         wakeGround.Clear();
-        if (IsShallow(TileAt(Map, foot)))
+        if (IsShallow(TileAt(map, foot)))
         {
             float settle = landedAt < 0f ? 0f : Mathf.Clamp01((time - landedAt) / ReturnRecovery);
             float span = Mathf.Min(12f, look.Target) * (.23f + settle * .23f);

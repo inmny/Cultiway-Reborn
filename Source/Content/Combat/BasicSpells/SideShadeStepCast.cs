@@ -42,7 +42,7 @@ internal sealed class SideShadeStepCast : PixelWorldCast
 
     /// <summary>整身收劲和踏步各自经过的世界秒数。</summary>
     internal const float Windup = .065f;
-    private const float Travel = .22f;
+    internal const float Travel = .22f;
 
     /// <summary>本次侧移的行进时长，主位可改变步速。</summary>
     private readonly float travelTime;
@@ -124,7 +124,7 @@ internal sealed class SideShadeStepCast : PixelWorldCast
     /// <param name="target">玩家选中的地面坐标。</param>
     /// <param name="side">通过检查的步向。</param>
     /// <param name="ground">包含干地限制和任务边界的地面许可。</param>
-    private static bool TryAim(Actor source, Vector2 start, in ActiveAbilityTarget target, out Vector2 side,
+    internal static bool TryAim(Actor source, Vector2 start, in ActiveAbilityTarget target, out Vector2 side,
         out ConstructionWorldScope ground)
     {
         side = Vector2.zero;
@@ -298,9 +298,14 @@ internal sealed class SideShadeStepCast : PixelWorldCast
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
         if (actor != Source || !SourceAlive || !HoldsFoot || renderer.sprite == null) return false;
+        return PaintPose(actor, renderer, side, faceRight, time, Mathf.InverseLerp(Windup, Windup + travelTime, time));
+    }
 
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 side, bool faceRight,
+        float time, float progress)
+    {
+        if (renderer.sprite == null) return false;
         float load = Mathf.SmoothStep(0f, 1f, time / Windup);
-        float progress = Mathf.InverseLerp(Windup, Windup + travelTime, time);
         float press = load * (1f - Mathf.SmoothStep(0f, 1f, progress / .31f));
         float follow = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.09f, .5f, progress));
         float straighten = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.52f, 1f, progress));

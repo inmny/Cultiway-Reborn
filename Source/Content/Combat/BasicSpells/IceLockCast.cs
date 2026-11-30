@@ -40,7 +40,7 @@ internal sealed class IceLockCast(ActiveAbilityTarget order, float brittleDurati
     internal const float Cost = 5f, Range = 4.5f;
 
     /// <summary>蓄势、基础冻结、散霜和碎冰时长，单位为世界秒。</summary>
-    private const float Windup = .18f, FreezeTime = .8f, FadeTime = .10f, ShatterTime = .26f;
+    internal const float Windup = .18f, FreezeTime = .8f, FadeTime = .10f, ShatterTime = .26f;
 
     /// <summary>主阵位的基础短破甲时长，可在冰棱碎后短暂保留。</summary>
     private const float BrittleTime = 1.2f;

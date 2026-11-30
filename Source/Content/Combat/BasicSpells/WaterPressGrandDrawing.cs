@@ -26,8 +26,8 @@ internal sealed class WaterPressGrandDrawing : IDisposable
 
     /// <summary>地面指示与立体水楔分层，落点始终共用一个坐标。</summary>
     private readonly PixelWorldCanvas ground, air;
-    private readonly Vector2 aim, run, side;
-    private readonly float radius, mirror;
+    private Vector2 aim, run, side;
+    private float radius, mirror;
     private readonly SpellAppearance appearance;
     private readonly int seed;
 
@@ -45,29 +45,48 @@ internal sealed class WaterPressGrandDrawing : IDisposable
     internal WaterPressGrandDrawing(Transform root, Vector2 aim, Vector2 direction, int seed,
         float radius, SpellAppearance appearance)
     {
-        this.aim = aim;
-        this.radius = radius;
         this.seed = seed;
         this.appearance = appearance;
-        run = new Vector2(direction.x, -direction.y);
-        side = new Vector2(-run.y, run.x);
-        mirror = direction.x < 0f ? -1f : 1f;
         ground = new PixelWorldCanvas(root, "压浪巨相 · 地影", RenderSortingLayerNames.Objects_4, -104,
             Size, Size, Density);
         air = new PixelWorldCanvas(root, "压浪巨相 · 水脊", RenderSortingLayerNames.EffectsTop_5, 1,
             Size, Size, Density);
+        Fit(aim, direction, radius);
+    }
+
+    /// <summary>按水脊的真实位置放置空中画层，并把地影留在水脊下方。</summary>
+    /// <param name="tip">水脊尖端的位置，含离地高度。</param>
+    /// <param name="direction">水沿翻开的水平来向。</param>
+    /// <param name="radius">实际选敌半径。</param>
+    internal void Fit(Vector3 tip, Vector2 direction, float radius)
+    {
+        aim = tip;
+        this.radius = radius;
+        run = new Vector2(direction.x, -direction.y);
+        side = new Vector2(-run.y, run.x);
+        mirror = direction.x < 0f ? -1f : 1f;
         ground.Place(aim, false);
-        air.Place(aim, false);
+        air.Place(aim + Vector2.up * (tip.z * .83f), false);
     }
 
     /// <summary>把真实作用区留在脚下。高处水脊先分片聚拢，厚水腹加速砸向同一落点。</summary>
     /// <param name="time">起势后经过的世界秒数。</param>
     internal void Fall(float time)
     {
-        ground.Clear();
-        air.Clear();
         float phase = InverseLerp(.04f, WaterPressCast.LandAt, time);
         float scale = DrawScale(time);
+        Fall(phase, scale, (28f + scale * 11f) * (1f - phase * phase));
+    }
+
+    /// <summary>按真实姿态绘制原有水脊，尺寸仍受画布大小限制。</summary>
+    /// <param name="phase">从水片到厚楔的运动进度。</param>
+    /// <param name="scale">水体显示大小。</param>
+    /// <param name="lift">原式在固定画布内的额外高度。</param>
+    internal void Fall(float phase, float scale, float lift = 0f)
+    {
+        ground.Clear();
+        air.Clear();
+        scale = Min(MaximumAppearance, scale);
         DrawShadow(scale, phase);
         float range = radius * Density;
         ground.Disc(Centre, range, range, Rim, Lerp(.42f, .86f, phase));
@@ -76,7 +95,6 @@ internal sealed class WaterPressGrandDrawing : IDisposable
         if (phase > 0f)
         {
             float body = SmoothStep(0f, 1f, phase * 1.6f);
-            float lift = (28f + scale * 11f) * (1f - phase * phase);
             float width = scale * Lerp(9f, 16.5f, body);
             float height = scale * Lerp(5f, 17.8f, body);
             DrawBody(lift, width, height, phase, Lerp(.68f, 1f, body));
@@ -88,11 +106,17 @@ internal sealed class WaterPressGrandDrawing : IDisposable
     /// <summary>按真实落水拍压扁楔体，先合水脊，再沿推向和两翼流散。</summary>
     /// <param name="age">实际落点确认后经过的时间。</param>
     /// <param name="duration">余浪总寿命。</param>
-    internal void Splash(float age, float duration)
+    internal void Splash(float age, float duration) => Splash(age, duration, DrawScale(WaterPressCast.LandAt));
+
+    /// <summary>在真实触点用落地时的尺寸播放余浪。</summary>
+    /// <param name="age">实际触地后的时间。</param>
+    /// <param name="duration">余浪寿命。</param>
+    /// <param name="scale">触地时的水体大小。</param>
+    internal void Splash(float age, float duration, float scale)
     {
         ground.Clear();
         air.Clear();
-        float scale = DrawScale(WaterPressCast.LandAt);
+        scale = Min(MaximumAppearance, scale);
         float crush = SmoothStep(0f, 1f, age / .18f);
         if (crush < 1f)
         {

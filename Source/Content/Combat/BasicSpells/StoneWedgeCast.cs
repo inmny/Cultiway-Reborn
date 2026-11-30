@@ -31,16 +31,16 @@ internal sealed partial class StoneWedgeCast : PixelWorldCast
     internal const float Cost = 6f, Range = 5f;
 
     /// <summary>石楔开始顶出、抵达建筑以及两种收势的世界秒数。</summary>
-    private const float RiseAt = .11f, HitAt = .25f, HitRecovery = .31f, EmptyRecovery = .23f;
+    internal const float RiseAt = .11f, HitAt = .25f, HitRecovery = .31f, EmptyRecovery = .23f;
 
     /// <summary>巨相命中后留出岩脊逐层回落的时间。</summary>
-    private const float GrandHitRecovery = .62f;
+    internal const float GrandHitRecovery = .62f;
 
     /// <summary>石楔前沿实际接触的离地高度。</summary>
     internal const float ContactHeight = .41f;
 
     /// <summary>一次实际接触交给原版结算的基础伤害。</summary>
-    private const float Damage = 24f;
+    internal const float Damage = 24f;
 
     /// <summary>正式点选和支付时已经锁定的建筑资料、边缘及相邻地面。</summary>
     private readonly ActiveAbilityTarget order;

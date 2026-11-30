@@ -1,14 +1,17 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.IronHammerCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用原版整身动作、转动的槌面和贴地短闪表现同一次落击。</summary>
-internal sealed partial class IronHammerCast
+internal sealed partial class IronHammerDrawing : IDisposable
 {
     /// <summary>一格十二像素，画布留足举槌和散屑的空间。</summary>
     private const int Density = 12, CanvasSize = 96, OvalSides = 16;
@@ -16,7 +19,7 @@ internal sealed partial class IronHammerCast
     private int DrawingSize => Grand ? 576 : CanvasSize;
 
     /// <summary>短柄长度、槌头半高和槌头散开的时长。</summary>
-    private const float ShaftLength = 1.29f, HeadHeight = .33f, FadeAfter = .155f;
+    private const float ShaftLength = 1.29f, FadeAfter = .155f;
 
     /// <summary>钢铁暗缘、各级实色和只在接触一拍出现的亮色。</summary>
     private const string Ink = "#202933", Shade = "#374552", Steel = "#637381",
@@ -32,36 +35,62 @@ internal sealed partial class IronHammerCast
         [(-1f, 1f), (-.66f, 1.08f), (.53f, .97f), (1f, .79f)];
 
     /// <summary>画面按地面、人物后方和人物前方依次叠放。</summary>
-    private PixelWorldCanvas ground, back, front;
+    private readonly PixelWorldCanvas ground, back, front;
 
     /// <summary>相机朝向、环境主光与用作举槌尺度的原版身体高度。</summary>
     private static readonly Vector3 View = new(0f, -1f, 1f);
     private static readonly Vector3 Light = new Vector3(-.45f, -.27f, .85f).normalized;
-    private float bodyHeight;
+    private readonly float bodyHeight;
+    private readonly SpellAppearance appearance;
+    private readonly int seed;
+    private Vector3 foot, stopPoint, blockedHead;
+    private Vector2 impact, forward, side;
+    private float halfDepth, halfWidth, headHeight, blockedPoseAt = -1f;
+    private bool Grand => appearance.Target > 1f;
+    internal float ReleaseTime => Grand ? GrandReleaseAt : ReleaseAt;
+    internal float LandTime => Grand ? GrandLandAt : LandAt;
+    internal float TailTime => Grand ? GrandFinishAfter : FinishAfter;
 
     /// <summary>将投影与槌本身分别建立在脚下的原版图层上。</summary>
-    private void CreateDrawing()
+    internal IronHammerDrawing(Transform root, float bodyHeight, int seed, SpellAppearance appearance)
     {
-        bodyHeight = Clamp(SpatialActorPose.Height(Source), .75f, 1.60f);
-        ground = Own(new PixelWorldCanvas(Root, "铁槌 · 地面", RenderSortingLayerNames.Objects_4, -108,
-            DrawingSize, DrawingSize, Density));
-        back = Own(new PixelWorldCanvas(Root, "铁槌 · 身后", RenderSortingLayerNames.Objects_4, -62,
-            DrawingSize, DrawingSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "铁槌 · 身前", RenderSortingLayerNames.EffectsTop_5, 1,
-            DrawingSize, DrawingSize, Density));
+        this.bodyHeight = Clamp(bodyHeight, .75f, 1.60f);
+        this.seed = seed;
+        this.appearance = appearance;
+        ground = new PixelWorldCanvas(root, "铁槌 · 地面", RenderSortingLayerNames.Objects_4, -108,
+            DrawingSize, DrawingSize, Density);
+        back = new PixelWorldCanvas(root, "铁槌 · 身后", RenderSortingLayerNames.Objects_4, -62,
+            DrawingSize, DrawingSize, Density);
+        front = new PixelWorldCanvas(root, "铁槌 · 身前", RenderSortingLayerNames.EffectsTop_5, 1,
+            DrawingSize, DrawingSize, Density);
+    }
+
+    internal void Place(Vector3 foot, Vector2 impact, Vector2 forward, float halfDepth, float halfWidth, float height)
+    {
+        this.foot = foot;
+        this.impact = impact;
+        this.forward = forward;
+        side = new Vector2(-forward.y, forward.x);
+        this.halfDepth = halfDepth;
+        this.halfWidth = halfWidth;
+        headHeight = height;
+        if (blockedPoseAt < 0f) stopPoint = impact;
         ground.Place(foot, false);
         back.Place(foot, false);
         front.Place(foot, false);
     }
 
-    /// <summary>用原版整张贴图表现后仰举槌、送肩压下和回正。</summary>
-    /// <param name="actor">原版正在画的人物。</param>
-    /// <param name="renderer">原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal void Stop(float pose, Vector3 head, Vector3 contact)
     {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
-        float age = (float)(Map.getCurWorldTime() - started);
-        float after = impactAt < 0f ? -1f : age - impactAt;
+        blockedPoseAt = pose;
+        blockedHead = head;
+        stopPoint = contact;
+    }
+
+    /// <summary>用原版整张贴图表现后仰举槌、送肩压下和回正。</summary>
+    internal bool PaintCaster(SpriteRenderer renderer, float age, float after, bool right)
+    {
+        if (renderer.sprite == null) return false;
         float fall = DropProgress(blockedPoseAt >= 0f ? blockedPoseAt : age);
         float settle = 1f - SmoothStep(0f, 1f, InverseLerp(0f, RecoverAfter, after));
         float load = SmoothStep(0f, 1f, InverseLerp(0f, ReleaseTime, age)) * (1f - fall) * settle;
@@ -77,7 +106,7 @@ internal sealed partial class IronHammerCast
     /// <summary>前段举槌用整块材料翻转，下砸时加速，触地后把槌脚固定在击中区中心。</summary>
     /// <param name="age">施放以来经过的世界秒数。</param>
     /// <param name="after">实际触地后经过的秒数，负值表示仍在空中。</param>
-    private (Vector3 Grip, Vector3 Head, Vector3 Axis, Vector3 Up, float Size) HammerAt(float age, float after)
+    internal (Vector3 Grip, Vector3 Head, Vector3 Axis, Vector3 Up, float Size) HammerAt(float age, float after)
     {
         if (Grand) return GrandHammerAt(age, after);
         if (after >= 0f)
@@ -116,7 +145,7 @@ internal sealed partial class IronHammerCast
     /// <summary>先画地面的落点和投影，再画离地的槌面与已经抛开的碎屑。</summary>
     /// <param name="age">施放以来经过的世界秒数。</param>
     /// <param name="after">实际触地后经过的秒数。</param>
-    private void Draw(float age, float after)
+    internal void Draw(float age, float after)
     {
         ground.Clear();
         back.Clear();
@@ -250,7 +279,7 @@ internal sealed partial class IronHammerCast
     /// <summary>少量钢屑从槌脚两侧飞开，先抬离地影，再向外落回。</summary>
     private void DrawChip(float after, int index)
     {
-        int seed = unchecked((int)Id), key = index * 5;
+        int key = index * 5;
         float age = after - Lerp(0f, .032f, PixelMotion.Noise(seed, key));
         float life = Lerp(.13f, .24f, PixelMotion.Noise(seed, key + 1));
         if (age < 0f || age >= life) return;
@@ -278,4 +307,11 @@ internal sealed partial class IronHammerCast
     /// <summary>离地高度只抬高屏幕坐标，地面坐标仍用于遮挡和结算。</summary>
     private Vector2 Project(Vector3 point) => new(DrawingSize * .5f + (point.x - foot.x) * Density,
         DrawingSize * .5f - (point.y + point.z - foot.y) * Density);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        back.Dispose();
+        front.Dispose();
+    }
 }

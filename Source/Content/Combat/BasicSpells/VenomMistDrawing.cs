@@ -21,8 +21,8 @@ internal sealed partial class VenomMistDrawing : IDisposable
     /// <summary>贴地雾底和卷起的薄层，都在原版人物后面。</summary>
     private readonly PixelWorldCanvas ground, curls;
 
-    /// <summary>落点及本次连续形变的固定种子。</summary>
-    private readonly Vector2 centre;
+    /// <summary>当前雾心及本次连续形变的固定种子。</summary>
+    private Vector2 centre;
     private readonly int seed;
     private readonly float radius;
     private readonly int side;
@@ -45,7 +45,6 @@ internal sealed partial class VenomMistDrawing : IDisposable
     internal VenomMistDrawing(Transform parent, Vector2 centre, int seed, float radius, SpellAppearance appearance,
         float activeDuration)
     {
-        this.centre = centre;
         this.seed = seed;
         this.radius = radius;
         this.appearance = appearance;
@@ -56,8 +55,7 @@ internal sealed partial class VenomMistDrawing : IDisposable
             side, side, Density);
         curls = new PixelWorldCanvas(parent, "蚀雾 · 低卷", RenderSortingLayerNames.Objects_4, -90,
             side, side, Density);
-        ground.Place(centre, false);
-        curls.Place(centre, false);
+        MoveTo(centre);
         if (appearance.Target > 1f) growthLayers = CreateGrowthLayers(parent);
         for (int index = 0; index < rolls.Length; index++)
         {
@@ -69,6 +67,15 @@ internal sealed partial class VenomMistDrawing : IDisposable
             float tear = Lerp(.07f, .43f, PixelMotion.Noise(seed, grain + 4));
             rolls[index] = (new Vector2(Cos(angle), Sin(angle)), width, reach, delay, tear, angle);
         }
+    }
+
+    /// <summary>随本份雾的轨迹移动画层，保留已经记下的世界触点。</summary>
+    /// <param name="position">投影到画面上的雾心。</param>
+    internal void MoveTo(Vector2 position)
+    {
+        centre = position;
+        ground.Place(centre, false);
+        curls.Place(centre, false);
     }
 
     /// <summary>薄雾在落点缩拢并变浓，为出手前留一拍。</summary>
@@ -95,7 +102,7 @@ internal sealed partial class VenomMistDrawing : IDisposable
     internal (float GroundRadius, float Height) Draw(float clock, float front, float fade)
     {
         float opacity = SmoothStep(.58f, 1f, InverseLerp(0f, .8f, front));
-        Paint(clock, front, fade, opacity);
+        float pixelsPerTile = Paint(clock, front, fade, opacity);
         for (int index = touches.Count - 1; index >= 0; index--)
         {
             var touch = touches[index];
@@ -108,7 +115,7 @@ internal sealed partial class VenomMistDrawing : IDisposable
             }
             float flight = Clamp01(age / TouchLife);
             Vector2 point = touch.Point - centre + touch.Outward * Lerp(-.08f, .07f, flight);
-            var pixel = new Vector2(side * .5f + point.x * Density, side * .5f - point.y * Density - 1f);
+            var pixel = new Vector2(side * .5f + point.x * pixelsPerTile, side * .5f - point.y * pixelsPerTile - 1f);
             curls.Disc(pixel, Lerp(1.75f, .72f, flight), 1.1f, "#bdcb78", .61f * (1f - flight) * (1f - fade));
         }
         ground.Publish();
@@ -121,21 +128,26 @@ internal sealed partial class VenomMistDrawing : IDisposable
     /// <param name="front">画面当前的外缘半径。</param>
     /// <param name="fade">扩散结束后逐渐消失的程度。</param>
     /// <param name="opacity">当前雾层成形的程度。</param>
-    private void Paint(float clock, float front, float fade, float opacity)
+    /// <returns>本帧画布的每格像素数。</returns>
+    private float Paint(float clock, float front, float fade, float opacity)
     {
         ground.Clear();
         curls.Clear();
         float remaining = Remaining(opacity, fade);
-        if (front <= 0f || remaining <= 0f) return;
+        if (front <= 0f || remaining <= 0f) return Density;
 
+        float pixelsPerTile = Min(Density, (side - 8f) / (2f * front));
+        ground.SetWorldScale(Density / pixelsPerTile);
+        curls.SetWorldScale(Density / pixelsPerTile);
         float frontLife = 1f - SmoothStep(0f, 1f, InverseLerp(0f, .31f, fade));
         float gathered = .49f * (1f - InverseLerp(.13f, .84f, front));
         float spread = InverseLerp(.38f, 1.3f, front);
-        Rect bounds = MistBounds(side, front * Density);
+        Rect bounds = MistBounds(side, front * pixelsPerTile);
         ground.SpellInk(PixelSpellInk.VenomMist, bounds,
-                new Vector4(side, Density, front, seed), new Vector4(clock, fade, remaining, frontLife),
+                new Vector4(side, pixelsPerTile, front, seed), new Vector4(clock, fade, remaining, frontLife),
                 new Vector4(gathered, spread));
-        PaintRolls(curls, new Vector2(side, Density), clock, front, fade, remaining);
+        PaintRolls(curls, new Vector2(side, pixelsPerTile), clock, front, fade, remaining);
+        return pixelsPerTile;
     }
 
     /// <summary>各股低雾先向外走，再翻出会转向的缺口，散场时从缺口和尾部往里破开。</summary>

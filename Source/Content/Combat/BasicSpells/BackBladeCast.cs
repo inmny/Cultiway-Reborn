@@ -46,10 +46,10 @@ internal sealed partial class BackBladeCast(ActiveAbilityTarget order, float bre
     internal const float Cost = 4f, Range = 1.70f, BaseDamage = 20f;
 
     /// <summary>从收肩到出刃，以及出刃至最远处所用的世界秒数。</summary>
-    private const float ReleaseAt = .115f, Travel = .085f;
+    internal const float ReleaseAt = .115f, Travel = .085f;
 
     /// <summary>第一次接触或挥空后，回正与余屑结束所用的世界秒数。</summary>
-    private const float Recovery = .115f, Fade = .215f;
+    internal const float Recovery = .115f, Fade = .215f;
 
     /// <summary>出手的脚位、刃根、反锋方向与原版人物朝向。</summary>
     private Vector3 foot, root;
@@ -170,6 +170,12 @@ internal sealed partial class BackBladeCast(ActiveAbilityTarget order, float bre
     {
         if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
         float age = (float)(Map.getCurWorldTime() - started);
+        return PaintPose(renderer, reverse, faceRight, age, endedAt);
+    }
+
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 reverse, bool faceRight, float age, float endedAt)
+    {
+        if (renderer.sprite == null) return false;
         float load = age < ReleaseAt ? Mathf.SmoothStep(0f, 1f, age / ReleaseAt) : 0f;
         float drive = age < ReleaseAt ? 0f : 1f - Mathf.SmoothStep(0f, 1f,
             endedAt < 0f ? 0f : (age - endedAt) / Recovery);
@@ -233,7 +239,7 @@ internal sealed partial class BackBladeCast(ActiveAbilityTarget order, float bre
 
     /// <summary>人物仍在原地能脚踏实地发力。</summary>
     /// <param name="source">实际施术者。</param>
-    private static bool IsSteady(Actor source) => !source.isInAir() && source.position_height <= .03f &&
+    internal static bool IsSteady(Actor source) => !source.isInAir() && source.position_height <= .03f &&
         !source.under_forces && !source.isInsideSomething() && !source.isInMagnet();
 
     /// <summary>把本次算出的实点、实际刃向和阶段交给实录。</summary>

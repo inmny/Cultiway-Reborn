@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -46,10 +47,11 @@ internal sealed class ShatterFrostCast(ActiveAbilityTarget order, float spread =
     internal const float FormAt = .12f, CrackAt = .19f, BreakAt = .25f, FrontFor = .14f;
 
     /// <summary>压碎后归还站姿及结束绘制的世界秒数。</summary>
-    private const float RecoverAfter = .19f, FinishAfter = .42f;
+    internal const float RecoverAfter = .19f, FinishAfter = .42f;
 
     /// <summary>冰伤基础值及起手时允许的最高脚点。</summary>
-    private const float BaseDamage = 18f, StandHeight = .10f;
+    internal const float BaseDamage = 18f;
+    private const float StandHeight = .10f;
 
     /// <summary>碎面前后深度、后掠和两侧张开幅度，位置以起脚点为准。</summary>
     private const float FirstDepth = .84f, LastDepth = 2.28f, Thickness = .38f,
@@ -266,7 +268,7 @@ internal sealed class ShatterFrostCast(ActiveAbilityTarget order, float spread =
     /// <param name="first">帧间起点的局部脚点。</param><param name="last">帧间终点的局部脚点。</param>
     /// <param name="from">起点时碎面的推进比例。</param><param name="until">终点时碎面的推进比例。</param>
     /// <param name="enter">首次进入的帧间比例。</param><param name="leave">最后离开的帧间比例。</param>
-    private static bool Overlap(Vector3 first, Vector3 last, float from, float until, out float enter, out float leave)
+    internal static bool Overlap(Vector3 first, Vector3 last, float from, float until, out float enter, out float leave)
     {
         enter = 0f;
         leave = 1f;
@@ -305,25 +307,15 @@ internal sealed class ShatterFrostCast(ActiveAbilityTarget order, float spread =
     /// <param name="leave">最后仍在碎面内的比例。</param><param name="point">许可的世界脚点。</param>
     private bool FindGround(Vector3 first, Vector3 last, ref float enter, float leave, out Vector3 point)
     {
+        return FindGround(first, last, ref enter, leave, AllowsGround, out point);
+    }
+
+    internal static bool FindGround(Vector3 first, Vector3 last, ref float enter, float leave,
+        Func<Vector2, bool> allows, out Vector3 point)
+    {
+        enter = FrostFanCast.FirstAllowed(first, last, enter, leave, allows);
         point = Vector3.Lerp(first, last, enter);
-        if (AllowsGround(point)) return true;
-        Vector3 end = Vector3.Lerp(first, last, leave);
-        float earliest = float.PositiveInfinity;
-        for (int row = Mathf.FloorToInt(Mathf.Min(point.y, end.y)); row <= Mathf.FloorToInt(Mathf.Max(point.y, end.y)); row++)
-        for (int column = Mathf.FloorToInt(Mathf.Min(point.x, end.x)); column <= Mathf.FloorToInt(Mathf.Max(point.x, end.x)); column++)
-        {
-            float inside = enter, outside = leave;
-            if (!Clip(first.x - column, last.x - column, ref inside, ref outside) ||
-                !Clip(column + 1f - first.x, column + 1f - last.x, ref inside, ref outside) ||
-                !Clip(first.y - row, last.y - row, ref inside, ref outside) ||
-                !Clip(row + 1f - first.y, row + 1f - last.y, ref inside, ref outside)) continue;
-            float sample = Mathf.Min(inside + .0001f, outside);
-            if (sample < earliest && AllowsGround(Vector3.Lerp(first, last, sample))) earliest = sample;
-        }
-        if (float.IsPositiveInfinity(earliest)) return false;
-        enter = earliest;
-        point = Vector3.Lerp(first, last, enter);
-        return true;
+        return !float.IsPositiveInfinity(enter);
     }
 
     /// <summary>确认一次碎面接触，将普通冰伤送往正式受击队列。</summary>
@@ -363,12 +355,12 @@ internal sealed class ShatterFrostCast(ActiveAbilityTarget order, float spread =
 
     /// <summary>从原版地图读取实际坐标下的地块。</summary>
     /// <param name="map">本次所在世界。</param><param name="point">地图平面位置。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>要求脚下为可接触的实地。</summary>
     /// <param name="tile">实际脚下的地块。</param>
-    private static bool IsLand(WorldTile tile) =>
+    internal static bool IsLand(WorldTile tile) =>
         tile?.Type is { ground: true, liquid: false, block: false, wall: false } && tile.top_type?.wall != true;
 
     /// <summary>用原版整身贴图表现收身、向前下压和回正。</summary>
@@ -376,6 +368,12 @@ internal sealed class ShatterFrostCast(ActiveAbilityTarget order, float spread =
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
         if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
+        return PaintCaster(renderer, forward, time, brokenAt, facingRight);
+    }
+
+    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float time, float brokenAt, bool facingRight)
+    {
+        if (renderer.sprite == null) return false;
         float windup = Mathf.InverseLerp(0f, BreakAt, time);
         float load = brokenAt < 0f ? Mathf.Sin(windup * Mathf.PI * .7f) : 0f;
         float press = brokenAt < 0f ? Mathf.InverseLerp(.83f, 1f, windup) * .70f :

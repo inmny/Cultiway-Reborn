@@ -1,11 +1,24 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SpiritGuardCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class SpiritGuardCast
+internal readonly struct SpiritGuardPicture(Vector3 foot, float bodyHeight, float capacity, float remaining,
+    float brokenAt, bool frontal, Vector2 facing, Vector2 breakNormal, Vector3 shardStart, Vector2 shardEnd)
+{
+    internal readonly Vector3 Foot = foot, ShardStart = shardStart;
+    internal readonly Vector2 Facing = facing, BreakNormal = breakNormal, ShardEnd = shardEnd;
+    internal readonly float BodyHeight = bodyHeight, Capacity = capacity, Remaining = remaining, BrokenAt = brokenAt;
+    internal readonly bool Frontal = frontal;
+}
+
+internal sealed partial class SpiritGuardDrawing : IDisposable
 {
     /// <summary>每地块像素数、画布边长和半圈罡面上的取样段数。</summary>
     private const int Density = 12, Size = 96, ArcSteps = 12;
@@ -18,38 +31,45 @@ internal sealed partial class SpiritGuardCast
     private static readonly Vector2 BasePixel = new(Size / 2f, Size / 2f + 12f);
 
     /// <summary>原版人物身后的高弧和脚前透光的低弧。</summary>
-    private PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas back, front;
+    private readonly SpellAppearance grandAppearance;
+    private readonly int seed;
+    private SpiritGuardPicture picture;
+    private IReadOnlyList<GuardHit> hits;
 
     /// <summary>半圈罡面的上弧和反向脚边，以及沿同一条弧铺出的窄边。</summary>
     private readonly Vector2[] surface = new Vector2[2 * (ArcSteps + 1)];
     private readonly Vector2[] rimBand = new Vector2[2 * (ArcSteps + 1)];
 
     /// <summary>分别把远侧罡面和脚前罡面放进人物前后画层。</summary>
-    private void CreateDrawing()
+    internal SpiritGuardDrawing(Transform root, int seed, SpellAppearance grandAppearance)
     {
-        back = Own(new PixelWorldCanvas(Root, "护身罡 · 身后", RenderSortingLayerNames.Objects_4, -62,
-            Size, Size, Density));
-        front = Own(new PixelWorldCanvas(Root, "护身罡 · 脚前", RenderSortingLayerNames.EffectsTop_5, 1,
-            Size, Size, Density));
-        if (grandAppearance.Target > 1f) CreateGrandDrawing();
+        this.seed = seed;
+        this.grandAppearance = grandAppearance;
+        back = new PixelWorldCanvas(root, "护身罡 · 身后", RenderSortingLayerNames.Objects_4, -62,
+            Size, Size, Density);
+        front = new PixelWorldCanvas(root, "护身罡 · 脚前", RenderSortingLayerNames.EffectsTop_5, 1,
+            Size, Size, Density);
+        if (grandAppearance.Target > 1f) CreateGrandDrawing(root);
     }
 
     /// <summary>先画贴脚的壳或飞散的碎片，最后把每次真实吸收的亮点画到该击的位置。</summary>
-    /// <param name="age">从施放开始经过的世界秒数。</param>
-    private void Draw(float age)
+    internal void Draw(float age, in SpiritGuardPicture picture, IReadOnlyList<GuardHit> hits)
     {
-        Vector2 center = (Vector2)foot + Vector2.up * (foot.z + 12f / Density);
+        this.picture = picture;
+        this.hits = hits;
+        Vector2 center = (Vector2)picture.Foot + Vector2.up * (picture.Foot.z + 12f / Density);
         back.Place(center, false);
         front.Place(center, false);
         back.Clear();
         front.Clear();
 
-        float height = Mathf.Clamp(bodyHeight * Density, 11f, 34f);
+        float height = Mathf.Clamp(picture.BodyHeight * Density, 11f, 34f);
         float radius = height * .66f + 1.8f;
-        if (brokenAt >= 0f)
+        if (picture.BrokenAt >= 0f)
         {
-            DrawShards(age - brokenAt, radius, height);
-            DrawLandingShard(age - brokenAt);
+            DrawShards(age - picture.BrokenAt, radius, height);
+            DrawLandingShard(age - picture.BrokenAt);
         }
         else
             DrawShell(age, radius, height);
@@ -82,14 +102,14 @@ internal sealed partial class SpiritGuardCast
     private void DrawSurface(PixelWorldCanvas layer, bool foreground, float age, float radius, float height,
         float closing)
     {
-        float charge = remaining / capacity;
+        float charge = picture.Remaining / picture.Capacity;
         float fade = 1f - closing;
         float startAngle = foreground ? 0f : Mathf.PI;
         float sweep = Mathf.PI;
-        if (frontal)
+        if (picture.Frontal)
         {
             sweep = FrontHalfAngle;
-            bool startsAtFacing = foreground == (guardFacing.x > 0f);
+            bool startsAtFacing = foreground == (picture.Facing.x > 0f);
             if (!startsAtFacing) startAngle += Mathf.PI - sweep;
         }
         for (int index = 0; index <= ArcSteps; index++)
@@ -154,7 +174,7 @@ internal sealed partial class SpiritGuardCast
             float progress = Mathf.Clamp01((age - hit.Time) / HitTime);
             float press = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .54f, progress));
             float rebound = .22f * Mathf.Sin(Mathf.PI * Mathf.InverseLerp(.38f, .88f, progress));
-            float strength = Mathf.Lerp(1.6f, 2.6f + .16f * height, Mathf.Sqrt(hit.Amount / capacity));
+            float strength = Mathf.Lerp(1.6f, 2.6f + .16f * height, Mathf.Sqrt(hit.Amount / picture.Capacity));
             bend -= (normal - Vector2.up * .42f) * (side * side * (press - rebound) * strength);
         }
         return Vector2.ClampMagnitude(bend, height * .28f);
@@ -179,13 +199,13 @@ internal sealed partial class SpiritGuardCast
     private void DrawHit(GuardHit hit, float age)
     {
         float progress = Mathf.Clamp01((age - hit.Time) / HitTime);
-        Vector3 offset = hit.Point - foot;
+        Vector3 offset = hit.Point - picture.Foot;
         Vector2 point = BasePixel + new Vector2(offset.x, -offset.y - offset.z) * Density;
         Vector2 normal = new(hit.Outward.x, -hit.Outward.y);
         if (normal == Vector2.zero) normal = Vector2.down;
         Vector2 tangent = new(-normal.y, normal.x);
         PixelWorldCanvas layer = hit.Outward.y > .12f ? back : front;
-        float size = Mathf.Lerp(2.4f, 5.8f, Mathf.Sqrt(hit.Amount / capacity));
+        float size = Mathf.Lerp(2.4f, 5.8f, Mathf.Sqrt(hit.Amount / picture.Capacity));
         float flash = 1f - Mathf.InverseLerp(.16f, .62f, progress);
         float core = 1f - Mathf.InverseLerp(.15f, .35f, progress);
         float spread = size * (1f + .36f * progress);
@@ -217,22 +237,21 @@ internal sealed partial class SpiritGuardCast
     private void DrawShards(float age, float radius, float height)
     {
         const int shardCount = 12;
-        float arc = frontal ? 2f * FrontHalfAngle : 2f * Mathf.PI;
-        float startAngle = frontal ? (guardFacing.x > 0f ? 0f : Mathf.PI) - FrontHalfAngle : 0f;
+        float arc = picture.Frontal ? 2f * FrontHalfAngle : 2f * Mathf.PI;
+        float startAngle = picture.Frontal ? (picture.Facing.x > 0f ? 0f : Mathf.PI) - FrontHalfAngle : 0f;
         float step = arc / shardCount;
-        int seed = unchecked((int)Id);
         float phase = Mathf.Clamp01(age / ShatterTime);
         for (int index = 0; index < shardCount; index++)
         {
             float angle = startAngle + (index + .5f) * step;
             float near = Mathf.Sin(angle);
             Vector2 outward = new(Mathf.Cos(angle), near);
-            float force = .5f + .5f * Vector2.Dot(outward, new Vector2(breakNormal.x, -breakNormal.y));
+            float force = .5f + .5f * Vector2.Dot(outward, new Vector2(picture.BreakNormal.x, -picture.BreakNormal.y));
             float variation = PixelMotion.Noise(seed, index);
             float delay = .19f * (1f - force) + .07f * variation;
             float progress = Mathf.InverseLerp(delay, .78f + .17f * variation, phase);
             float fade = 1f - Mathf.InverseLerp(.36f, 1f, progress);
-            float reach = ShellReach(brokenAt, near);
+            float reach = ShellReach(picture.BrokenAt, near);
             Vector2 travel = new(outward.x, outward.y * .62f);
             PixelWorldCanvas layer = near > 0f ? front : back;
             if (fade > 0f)
@@ -268,15 +287,23 @@ internal sealed partial class SpiritGuardCast
     /// <param name="age">破盾后经过的世界秒数。</param>
     private void DrawLandingShard(float age)
     {
-        if (breakNormal == Vector2.zero || foot.z > .05f) return;
+        if (picture.BreakNormal == Vector2.zero || picture.Foot.z > .05f) return;
         float travel = Mathf.Clamp01(age / ShardFlightTime);
-        Vector3 landing = new(shardEnd.x, shardEnd.y, 0f);
-        Vector3 offset = Vector3.Lerp(shardStart, landing, travel) - foot;
+        Vector3 landing = new(picture.ShardEnd.x, picture.ShardEnd.y, 0f);
+        Vector3 offset = Vector3.Lerp(picture.ShardStart, landing, travel) - picture.Foot;
         offset.z += .22f * Mathf.Sin(Mathf.PI * travel);
         Vector2 point = BasePixel + new Vector2(offset.x, -offset.y - offset.z) * Density;
         Vector2 edge = new Vector2(1f, .8f - 1.18f * travel);
         float fade = 1f - Mathf.InverseLerp(ShardFlightTime, ShatterTime, age);
         front.Poly(Face, fade, point - edge * 3f, point + Vector2.up * 2.25f, point + edge * 3f);
         front.Bar(point - edge * 3f, point + edge * 3f, .7f, Edge, fade);
+    }
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
+        grandBack?.Dispose();
+        grandFront?.Dispose();
     }
 }

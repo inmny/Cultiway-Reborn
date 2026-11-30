@@ -24,7 +24,8 @@ internal sealed partial class BreakScreenDrawing : IDisposable
 
     /// <summary>两张原版画层、固定落点及碎屑的实例种子。</summary>
     private readonly PixelWorldCanvas ground, air;
-    private readonly Vector2 centre;
+    private Vector2 centre;
+    private Vector2 scale = Vector2.one;
     private readonly int seed;
 
     /// <summary>本次压下的实际起点高度。</summary>
@@ -44,7 +45,6 @@ internal sealed partial class BreakScreenDrawing : IDisposable
     /// <param name="appearance">巨楔从原比例展开的曲线。</param>
     internal BreakScreenDrawing(Transform root, Vector2 centre, int seed, float topHeight, SpellAppearance appearance)
     {
-        this.centre = centre;
         this.seed = seed;
         this.topHeight = topHeight;
         this.appearance = appearance;
@@ -56,13 +56,26 @@ internal sealed partial class BreakScreenDrawing : IDisposable
             shadowSize, shadowSize, Density);
         air = new PixelWorldCanvas(root, "破幕 · 钢楔与锡屑", RenderSortingLayerNames.EffectsTop_5, 1,
             airWidth, AirHeight + extraAirPixels, Density);
+        Place(centre);
+    }
+
+    internal void Place(Vector2 point)
+    {
+        centre = point;
         ground.Place(centre, false);
         air.Place(centre + Vector2.up * (AirCentre + extraAirPixels / (2f * Density)), false);
     }
 
+    internal void Fit(Vector3 size)
+    {
+        scale = new Vector2(Sqrt(size.x * size.y), size.z);
+        ground.SetWorldScale(size.x, size.y);
+        air.SetWorldScale(scale.x, scale.y);
+    }
+
     /// <summary>先露暗影，再把上方薄窄的钢面翻成向下的楔。</summary>
     /// <param name="progress">从聚楔开始到压下的进度。</param>
-    internal void Gather(float progress)
+    internal void Gather(float progress, float? actualHeight = null)
     {
         ground.Clear();
         air.Clear();
@@ -78,7 +91,7 @@ internal sealed partial class BreakScreenDrawing : IDisposable
         float turn = SmoothStep(0f, 1f, InverseLerp(.15f, .78f, progress));
         if (turn > 0f)
         {
-            float height = topHeight + .56f * (1f - progress * progress);
+            float height = actualHeight ?? topHeight + .56f * (1f - progress * progress);
             Wedge(PixelAt(centre, height), Lerp(4f, 10.2f, turn), Lerp(3.5f, 13f, turn),
                 Lerp(-3.1f, .7f, turn), false, 1f);
         }
@@ -128,8 +141,9 @@ internal sealed partial class BreakScreenDrawing : IDisposable
     private Vector2 PixelAt(Vector2 point, float height)
     {
         Vector2 offset = point - centre;
-        return new Vector2(airWidth * .5f + offset.x * Density,
-            AirHeight * .5f + extraAirPixels - (offset.y + height - AirCentre) * Density);
+        float vertical = offset.y + height - AirCentre - extraAirPixels / (2f * Density);
+        return new Vector2(airWidth * .5f + offset.x * Density / scale.x,
+            (AirHeight + extraAirPixels) * .5f - vertical * Density / scale.y);
     }
 
     /// <summary>画出压扁的地面暗影，位置始终跟随锁定的地面。</summary>

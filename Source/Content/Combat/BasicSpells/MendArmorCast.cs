@@ -44,7 +44,7 @@ internal sealed partial class MendArmorCast : PixelWorldCast
     internal const float Cost = 3f, Range = 3f;
 
     /// <summary>起片、送出、合缝后收势和空收各用的世界秒数。</summary>
-    private const float GatherTime = .12f, TravelTime = .24f, FinishTime = .29f, EmptyTime = .16f;
+    internal const float GatherTime = .12f, TravelTime = .24f, FinishTime = .29f, EmptyTime = .16f;
 
     /// <summary>原始点选、受术者及其身份，用于认出被游戏复用的对象。</summary>
     private readonly ActiveAbilityTarget order;
@@ -116,9 +116,9 @@ internal sealed partial class MendArmorCast : PixelWorldCast
     /// <param name="caster">施术者。</param>
     /// <param name="receiver">指定的受术者。</param>
     /// <param name="target">本次施放的阵营和区域约束。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && !caster.isRekt() && caster.isAlive() &&
-        receiver.data != null && !receiver.isRekt() && receiver.isAlive() &&
+        receiver?.data != null && !receiver.isRekt() && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
         receiver.current_tile is { } tile &&
@@ -208,14 +208,7 @@ internal sealed partial class MendArmorCast : PixelWorldCast
                 ? ConstructionResources.TryBegin(Source.GetExtend(), "wakan", paymentCost) : null;
             if (paymentCost == 0f || payment != null)
             {
-                var receiver = recipient.GetExtend();
-                while (CombatStatusEffects.TryGetActiveStatus(recipient, StatusEffects.ArmorBreak, out var status))
-                {
-                    receiver.RemoveSharedStatus(status);
-                    if (status.GetIncomingLinks<StatusRelation>().Count == 0)
-                        ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
-                    removed++;
-                }
+                removed = ClearArmorBreak(recipient);
                 if (removed > 0) payment?.Commit();
             }
         }
@@ -230,6 +223,14 @@ internal sealed partial class MendArmorCast : PixelWorldCast
                 armor, Source, new BaseStats { [strings.S.armor] = armor });
             if (reinforced) Note("补甲压上护片", focus, EffectEventKind.WorldResult, armor);
         }
+    }
+
+    internal static int ClearArmorBreak(Actor actor)
+    {
+        int removed = 0;
+        while (CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.ArmorBreak, out var status) &&
+               CombatStatusEffects.DetachSharedStatus(actor, status)) removed++;
+        return removed;
     }
 
     /// <summary>本次动作在原世界被打断时写下最后位置。</summary>

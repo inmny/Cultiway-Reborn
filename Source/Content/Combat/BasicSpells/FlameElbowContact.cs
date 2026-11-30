@@ -53,7 +53,7 @@ namespace Cultiway.Content.Combat.BasicSpells
             AbilityCapsule from = opened.At(closed, Mathf.InverseLerp(begin, finish, start));
             AbilityCapsule to = opened.At(closed, Mathf.InverseLerp(begin, finish, end));
             Bounds bounds = AbilityContactIndex.Swept(from, to);
-            Contact first = FirstObstruction(from, to, bounds);
+            Contact first = FirstObstruction(Map, order.WorldScope, kingdom, Source.id, from, to, bounds);
             float bodyStart = Mathf.InverseLerp(time, elapsed, start), bodyEnd = Mathf.InverseLerp(time, elapsed, end);
             foreach (var body in bodies)
             {
@@ -76,15 +76,16 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="from">短段起态。</param>
         /// <param name="to">短段末态。</param>
         /// <param name="bounds">短段覆盖的实际范围。</param>
-        private Contact FirstObstruction(in AbilityCapsule from, in AbilityCapsule to, Bounds bounds)
+        internal static Contact FirstObstruction(MapBox map, ConstructionWorldScope scope, Kingdom kingdom, long source,
+            in AbilityCapsule from, in AbilityCapsule to, Bounds bounds)
         {
             Contact first = new(float.PositiveInfinity, default, default, End.Open);
             Vector3 low = bounds.min, high = bounds.max;
             for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
             for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
             {
-                WorldTile tile = Map.GetTile(column, row);
-                bool allowed = Allows(tile);
+                WorldTile tile = map.GetTile(column, row);
+                bool allowed = tile != null && scope?.Allows(AbilityId, tile) != false;
                 if (allowed && tile.Type is { block: false, wall: false } &&
                     tile.top_type is not ({ block: true } or { wall: true }) && tile.building?.isAlive() != true) continue;
 
@@ -99,7 +100,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                 first = new Contact(at, point, normal, allowed ? End.Wall : End.Boundary);
             }
 
-            if (ConstructedAbilityService.TryClipFlameElbow(from, to, kingdom, Source.id,
+            if (ConstructedAbilityService.TryClipFlameElbow(from, to, kingdom, source,
                     out float barrierAt, out Vector3 barrierPoint, out Vector3 toward) && barrierAt < first.Fraction)
                 first = new Contact(barrierAt, barrierPoint, toward, End.Barrier);
             return first;

@@ -33,19 +33,27 @@ internal sealed class MoonCrescentDrawing : IDisposable
     private readonly List<Sample> band = new(), exposed = new();
     private readonly bool[] openPixels;
     private readonly Vector2[] mask;
-    private readonly Vector2 forward;
+    private MoonCrescentShape shape;
 
     /// <summary>把弯面压在原版地面和人物脚底之间。</summary>
     /// <param name="root">本次世界的特效根节点。</param>
     /// <param name="shape">画面与伤害共用的真实弯带。</param>
     internal MoonCrescentDrawing(Transform root, MoonCrescentShape shape)
     {
-        forward = shape.Forward;
         canvas = new PixelWorldCanvas(root, "伏月 · 暗弯", RenderSortingLayerNames.Objects_4, -108,
             Size, Size, Density);
-        canvas.Place(shape.Centre, false);
         openPixels = new bool[Size * Size];
         mask = new Vector2[(openPixels.Length + 47) / 48];
+        Place(shape, 0f);
+    }
+
+    internal void Place(MoonCrescentShape next, float height)
+    {
+        canvas.Place(next.Centre + Vector2.up * height, false);
+        if (shape.Forward == next.Forward && shape.Centre == next.Centre) return;
+        shape = next;
+        band.Clear();
+        Array.Clear(openPixels, 0, openPixels.Length);
         for (int row = 0; row < Size; row++)
         for (int column = 0; column < Size; column++)
         {
@@ -83,7 +91,7 @@ internal sealed class MoonCrescentDrawing : IDisposable
         float shadowLimit = Mathf.Lerp(1f, .26f, retreat);
         float opacity = 1f - retreat;
         canvas.SpellInk(PixelSpellInk.MoonCrescent, new Rect(0, 0, Size, Size),
-                new Vector4(forward.x, forward.y, Size, Density), new Vector4(front, outer, shadowLimit, opacity),
+                new Vector4(shape.Forward.x, shape.Forward.y, Size, Density), new Vector4(front, outer, shadowLimit, opacity),
                 new Vector4(age < 0f ? -1f : flash, MoonCrescentShape.SpineRadius, MoonCrescentShape.HalfWidth,
                     MoonCrescentShape.HalfAngle * Mathf.Deg2Rad), mask);
         canvas.Publish();

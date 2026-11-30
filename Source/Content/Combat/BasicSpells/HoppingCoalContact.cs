@@ -1,3 +1,4 @@
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using UnityEngine;
@@ -16,9 +17,38 @@ internal static class HoppingCoalContact
     /// <param name="map">本次所在的世界。</param>
     /// <param name="point">炭块或人物的实际脚点。</param>
     /// <param name="scope">允许作用的地图范围。</param>
-    internal static bool IsDry(MapBox map, Vector2 point, ConstructionWorldScope scope) =>
+    /// <param name="ability">地图许可所识别的当前招式编号。</param>
+    internal static bool IsDry(MapBox map, Vector2 point, ConstructionWorldScope scope, string ability = HoppingCoalCast.AbilityId) =>
         WallSparkContact.TileAt(map, point) is { Type: { ground: true, liquid: false, lava: false } } tile &&
-        !IsWall(tile) && scope?.Allows(HoppingCoalCast.AbilityId, tile) != false;
+        !IsWall(tile) && scope?.Allows(ability, tile) != false;
+
+    /// <summary>找到落点附近最近的干地敌人，同距离时先取编号较小的人物。</summary>
+    /// <param name="map">本次所在的世界。</param>
+    /// <param name="point">已确认的实际落点。</param>
+    /// <param name="radius">地面作用半径。</param>
+    /// <param name="enemies">施放所属的敌我关系。</param>
+    /// <param name="scope">允许作用的地图范围。</param>
+    /// <param name="targets">旧阵法中可选的已受伤名单。</param>
+    /// <param name="ability">地图许可所识别的当前招式编号。</param>
+    internal static Actor ClosestEnemy(MapBox map, Vector3 point, float radius, CombatTargeting.CastEnemies enemies,
+        ConstructionWorldScope scope, SpellPatternTargets targets = null, string ability = HoppingCoalCast.AbilityId)
+    {
+        Actor victim = null;
+        float nearest = float.PositiveInfinity;
+        foreach (Actor actor in CombatTargeting.EnemiesAround(point, radius, enemies))
+        {
+            if (targets?.CanAffect(actor.id) == false) continue;
+            Vector2 foot = actor.current_position;
+            float distance = (foot - (Vector2)point).sqrMagnitude;
+            if (distance > nearest || distance == nearest && actor.id >= victim.id ||
+                !WallSparkContact.IsGrounded(map, actor) || !IsDry(map, foot, scope, ability) ||
+                FirstBlock(map, point, new Vector3(foot.x, foot.y, GroundAt(foot)),
+                    0f, scope, out _, out _, out _, out _, ability)) continue;
+            victim = actor;
+            nearest = distance;
+        }
+        return victim;
+    }
 
     /// <summary>复用已有的投射物与立体格盒扫掠，只返回最早的挡面。</summary>
     /// <param name="map">当前世界。</param>
@@ -30,8 +60,10 @@ internal static class HoppingCoalContact
     /// <param name="point">实际挡面的位置。</param>
     /// <param name="normal">从挡面向外的方向。</param>
     /// <param name="obstacle">拦住炭块的原版格子。</param>
+    /// <param name="ability">地图许可所识别的当前招式编号。</param>
     internal static bool FirstBlock(MapBox map, Vector3 from, Vector3 to, float radius, ConstructionWorldScope scope,
-        out float fraction, out Vector3 point, out Vector3 normal, out WorldTile obstacle)
+        out float fraction, out Vector3 point, out Vector3 normal, out WorldTile obstacle,
+        string ability = HoppingCoalCast.AbilityId)
     {
         var first = new AbilityCapsule(0, from, from, radius, null);
         var last = new AbilityCapsule(0, to, to, radius, null);
@@ -44,7 +76,7 @@ internal static class HoppingCoalContact
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
             WorldTile tile = map.GetTile(column, row);
-            bool allowed = tile != null && scope?.Allows(HoppingCoalCast.AbilityId, tile) != false;
+            bool allowed = tile != null && scope?.Allows(ability, tile) != false;
             if (allowed && !IsWall(tile)) continue;
 
             Vector2 cell = new(column + .5f, row + .5f);

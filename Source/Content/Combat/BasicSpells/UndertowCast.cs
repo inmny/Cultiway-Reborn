@@ -50,10 +50,11 @@ internal sealed class UndertowCast(ActiveAbilityTarget order, SpellAppearance ap
     private const string AbilityId = "basic.undertow";
 
     /// <summary>边缘预警和回抽余波的世界秒数。</summary>
-    private const float PrepareTime = .18f, AfterTime = .44f;
+    internal const float PrepareTime = .18f, AfterTime = .44f;
 
     /// <summary>拉动上限、中心留空和可辨认的最短拉动距离，单位为格。</summary>
-    private const float MaxPull = .90f, CentreGap = .20f, MinPull = .02f;
+    private const float MaxPull = .90f, CentreGap = .20f;
+    internal const float MinPull = .02f;
 
     /// <summary>受理时固定的选点、敌我范围和画层。</summary>
     private Vector2 centre;
@@ -116,59 +117,77 @@ internal sealed class UndertowCast(ActiveAbilityTarget order, SpellAppearance ap
     /// <param name="actor">回抽当时处于实际圈内的敌人。</param>
     private void Pull(Actor actor)
     {
-        Vector2 start = actor.current_position;
         if (targets?.CanAffect(actor.id) == false ||
-            actor.isInAir() || actor.position_height != 0f || actor.under_forces || actor.isInsideSomething() ||
-            actor.isImmovable() || actor.mustAvoidGround() || actor.asset.is_boat || !actor.asset.can_be_moved_by_powers ||
-            BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance) || !TileIsOpen(TileAt(start))) return;
+            !TryPull(Map, order.WorldScope, Source, actor, centre, out PullResult result)) return;
 
-        Vector2 inward = centre - start;
+        if (result.Distance >= MinPull)
+        {
+            targets?.Mark(actor.id);
+            Report("绊流拉动", result.Stop, releasedAt, result.Direction, actor.id,
+                kind: EffectEventKind.WorldResult, strength: result.Distance);
+            ReportResult(SpellResultKind.PullFinished, result.Stop, result.Stop - result.Start, actor.id, result.Distance);
+        }
+        drawing.RecordPull(result.Start, result.Stop, result.Direction, result.Blocked);
+        if (result.Blocked)
+            Report("绊流受阻", result.Stop, releasedAt, result.Direction, actor.id, kind: EffectEventKind.Clash);
+    }
+
+    internal static bool CanPull(MapBox map, ConstructionWorldScope scope, Actor actor) =>
+        actor?.data != null && actor.isAlive() && !actor.isInAir() && actor.position_height == 0f &&
+        !actor.under_forces && !actor.isInsideSomething() && !actor.isImmovable() && !actor.mustAvoidGround() &&
+        !actor.asset.is_boat && actor.asset.can_be_moved_by_powers &&
+        !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance) && TileIsOpen(TileAt(map, actor.current_position), scope);
+
+    internal static bool TryPull(MapBox map, ConstructionWorldScope scope, Actor caster, Actor target, Vector2 centre,
+        out PullResult result)
+    {
+        result = default;
+        if (!CanPull(map, scope, target)) return false;
+        Vector2 start = target.current_position, inward = centre - start;
         float distance = inward.magnitude;
-        float pull = Mathf.Min(distance - CentreGap, MaxPull * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(Source)));
-        if (pull < MinPull) return;
+        float pull = Mathf.Min(distance - CentreGap, MaxPull * Mathf.Clamp01(target.GetExtend().ForceResponseScale(caster)));
+        if (pull < MinPull) return false;
         inward /= distance;
         Vector2 goal = start + inward * pull;
-        Vector2 stop = FindStop(actor, start, goal);
+        Vector2 stop = FindStop(map, scope, target, start, goal);
         bool blocked = !stop.Equals(goal);
         if ((stop - start).sqrMagnitude >= MinPull * MinPull)
         {
-            actor.current_position = stop;
-            actor.setCurrentTile(TileAt(stop));
-            actor.dirty_current_tile = true;
-            actor.checkIsInLiquid();
-            actor.updatePos();
-            ConstructedAbilityService.NotifyActorChanged(actor);
-            stop = actor.current_position;
-            Vector2 moved = stop - start;
-            if (moved.sqrMagnitude >= MinPull * MinPull)
-            {
-                float distanceMoved = moved.magnitude;
-                targets?.Mark(actor.id);
-                Report("绊流拉动", stop, releasedAt, inward, actor.id,
-                    kind: EffectEventKind.WorldResult, strength: distanceMoved);
-                ReportResult(SpellResultKind.PullFinished, stop, moved, actor.id, distanceMoved);
-            }
+            target.current_position = stop;
+            target.setCurrentTile(TileAt(map, stop));
+            target.dirty_current_tile = true;
+            target.checkIsInLiquid();
+            target.updatePos();
+            ConstructedAbilityService.NotifyActorChanged(target);
+            stop = target.current_position;
         }
         else stop = start;
+        result = new PullResult(start, stop, inward, blocked);
+        return true;
+    }
 
-        drawing.RecordPull(start, stop, inward, blocked);
-        if (blocked)
-            Report("绊流受阻", stop, releasedAt, inward, actor.id, kind: EffectEventKind.Clash, strength: 0f);
+    internal readonly struct PullResult(Vector2 start, Vector2 stop, Vector2 direction, bool blocked)
+    {
+        internal Vector2 Start { get; } = start;
+        internal Vector2 Stop { get; } = stop;
+        internal Vector2 Direction { get; } = direction;
+        internal bool Blocked { get; } = blocked;
+        internal float Distance => Vector2.Distance(Start, Stop);
     }
 
     /// <summary>全程可走时取原终点，遇到阻挡时沿同一方向找最后可到达的位置。</summary>
     /// <param name="actor">正在被短拉的人物。</param>
     /// <param name="start">实际脚下的起点。</param>
     /// <param name="goal">未遇阻前希望到达的终点。</param>
-    private Vector2 FindStop(Actor actor, Vector2 start, Vector2 goal)
+    private static Vector2 FindStop(MapBox map, ConstructionWorldScope scope, Actor actor, Vector2 start, Vector2 goal)
     {
-        if (PathIsOpen(actor, start, goal)) return goal;
+        if (PathIsOpen(map, scope, actor, start, goal)) return goal;
 
         float open = 0f, closed = 1f;
         for (int check = 0; check < 7; check++)
         {
             float middle = (open + closed) * .5f;
-            if (PathIsOpen(actor, start, Vector2.Lerp(start, goal, middle))) open = middle;
+            if (PathIsOpen(map, scope, actor, start, Vector2.Lerp(start, goal, middle))) open = middle;
             else closed = middle;
         }
         return Vector2.Lerp(start, goal, open);
@@ -178,7 +197,7 @@ internal sealed class UndertowCast(ActiveAbilityTarget order, SpellAppearance ap
     /// <param name="actor">实际被拉的人物。</param>
     /// <param name="from">已确认的脚下位置。</param>
     /// <param name="to">本次候选终点。</param>
-    private bool PathIsOpen(Actor actor, Vector2 from, Vector2 to)
+    private static bool PathIsOpen(MapBox map, ConstructionWorldScope scope, Actor actor, Vector2 from, Vector2 to)
     {
         int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x)) - 1;
         int bottom = Mathf.CeilToInt(Mathf.Min(from.y, to.y)) - 1;
@@ -190,7 +209,7 @@ internal sealed class UndertowCast(ActiveAbilityTarget order, SpellAppearance ap
             double enter = 0d, leave = 1d;
             if (OverlapsCellAxis(from.x, to.x, column, ref enter, ref leave) &&
                 OverlapsCellAxis(from.y, to.y, row, ref enter, ref leave) && leave > 0d &&
-                !TileIsOpen(Map.GetTile(column, row))) return false;
+                !TileIsOpen(map.GetTile(column, row), scope)) return false;
         }
 
         var terrain = ConstructedAbilityService.BodyTerrain;
@@ -218,11 +237,14 @@ internal sealed class UndertowCast(ActiveAbilityTarget order, SpellAppearance ap
 
     /// <summary>只让贴地拉动经过正常可行走且有许可的地块。</summary>
     /// <param name="tile">脚下或路径上触到的格子。</param>
-    private bool TileIsOpen(WorldTile tile) =>
+    private static bool TileIsOpen(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.Type is { ground: true, block: false, wall: false, liquid: false, lava: false, damage_units: false } type &&
-        type.walk_multiplier > 0f && !tile.isOnFire() && order.WorldScope?.Allows(AbilityId, tile) != false;
+        type.walk_multiplier > 0f && !tile.isOnFire() && scope?.Allows(AbilityId, tile) != false;
 
     /// <summary>按正式选点同样的地块边界取脚下位置。</summary>
     /// <param name="point">实际地图坐标。</param>
-    private WorldTile TileAt(Vector2 point) => Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+    private WorldTile TileAt(Vector2 point) => TileAt(Map, point);
+
+    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+        map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 }

@@ -50,6 +50,18 @@ internal sealed class ThawTileDrawing : IDisposable
         air.Publish();
     }
 
+    /// <summary>在地块结算前保存当拍原版的冻层颜色。</summary>
+    internal void RememberFrost(Color32 ice) => frost = ice;
+
+    /// <summary>从重新读出的真实地色播放原湿痕。</summary>
+    internal void RestoreSurface(Color32 land) => ReadSurface(frost, land);
+
+    /// <summary>把湿痕画在实际接触的地块中。</summary>
+    internal void PlaceGround(Vector2 point) => ground.Place(point, false);
+
+    /// <summary>缩放暖光画法，地块触点仍只占一格。</summary>
+    internal void SetLightSize(Vector3 size) => air.SetWorldScale(size.x, size.z);
+
     /// <summary>掌前的短弧往中间拢，暗缘和折脊先后凝成。</summary>
     /// <param name="point">实际掌前点及高度。</param>
     /// <param name="direction">地图上的出手方向。</param>

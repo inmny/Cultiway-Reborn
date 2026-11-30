@@ -46,13 +46,13 @@ internal sealed class ManaDewCast : PixelWorldCast
     internal const float Cost = 4f, Range = 4f;
 
     /// <summary>一次最多补充的原版法力。</summary>
-    private const int ManaGain = 6;
+    internal const int ManaGain = 6;
 
     /// <summary>余露只从触身处跳给两格内仍在原术距离内的友方。</summary>
     private const float RelayRange = 2f;
 
     /// <summary>聚露、飞行、有增量时的水膜与空收各自用的世界秒数。</summary>
-    private const float GatherTime = .12f, TravelTime = .36f, FilmTime = .29f, FadeTime = .15f;
+    internal const float GatherTime = .12f, TravelTime = .36f, FilmTime = .29f, FadeTime = .15f;
 
     /// <summary>本次点选以及受术者的原始身份。</summary>
     private readonly ActiveAbilityTarget order;
@@ -140,14 +140,17 @@ internal sealed class ManaDewCast : PixelWorldCast
     /// <param name="receiver">本次受术者。</param>
     /// <param name="target">本次点选的阵营及世界许可。</param>
     private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+        CanReachBody(caster, receiver, target) &&
+        receiver.getMaxMana() is > 0 and var maximum && receiver.getMana() < maximum;
+
+    internal static bool CanReachBody(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         receiver != caster && !receiver.isRekt() && receiver.isAlive() &&
         !receiver.isInsideSomething() && !receiver.isInMagnet() &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver) &&
         (target.AttackKingdom == null || SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom)) &&
         receiver.current_tile is { } tile &&
-        (target.WorldScope is not { } scope || scope.IsValid() && scope.Allows(AbilityId, tile)) &&
-        receiver.getMaxMana() is > 0 and var maximum && receiver.getMana() < maximum;
+        (target.WorldScope is not { } scope || scope.IsValid() && scope.Allows(AbilityId, tile));
 
     /// <summary>来源失效时也让已经出现的露滴原地收走。</summary>
     protected override bool SurvivesSource => true;

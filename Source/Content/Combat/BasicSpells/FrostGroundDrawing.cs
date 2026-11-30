@@ -82,6 +82,12 @@ internal sealed class FrostGroundDrawing : IDisposable
         ridges.Place(centre, false);
     }
 
+    internal void Place(Vector3 point, Vector3 size)
+    {
+        ground.Place((Vector2)point + Vector2.up * point.z, false);
+        ground.SetWorldScale(size.x, size.y);
+    }
+
     /// <summary>先铺深蓝的霜心和错时舒展的分枝，边缘在结算时点亮，再先亮后暗地散去。</summary>
     /// <param name="warning">预告完成的比例。</param>
     /// <param name="after">结算后经过的世界秒数，负值表示仍在预告。</param>

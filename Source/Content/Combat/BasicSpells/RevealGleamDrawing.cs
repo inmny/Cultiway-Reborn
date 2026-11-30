@@ -28,7 +28,8 @@ internal sealed class RevealGleamDrawing : IDisposable
     private readonly PixelWorldCanvas ground, lamp;
 
     /// <summary>固定施放中心、扫动方向和与玩法共用的通光判断。</summary>
-    private readonly Vector2 centre, direction;
+    private Vector2 centre;
+    private readonly Vector2 direction;
     private readonly Func<Vector2, bool> exposed;
     private readonly Func<int, int, bool> passes;
     private readonly List<Vector2> gleamData = new();
@@ -42,7 +43,6 @@ internal sealed class RevealGleamDrawing : IDisposable
     internal RevealGleamDrawing(Transform root, Vector2 centre, Vector2 direction, Func<Vector2, bool> exposed,
         Func<int, int, bool> passes, float radius, float band)
     {
-        this.centre = centre;
         this.direction = direction;
         this.exposed = exposed;
         this.passes = passes;
@@ -52,8 +52,15 @@ internal sealed class RevealGleamDrawing : IDisposable
         origin = Vector2.one * (size * .5f);
         ground = new PixelWorldCanvas(root, "照影 · 地面扫光", RenderSortingLayerNames.Objects_4, -108, size, size, Density);
         lamp = new PixelWorldCanvas(root, "照影 · 薄照灯", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
-        ground.Place(centre, false);
-        lamp.Place(centre, false);
+        Place(centre, 0f);
+    }
+
+    internal void Place(Vector2 point, float height)
+    {
+        centre = point;
+        Vector2 screen = point + Vector2.up * height;
+        ground.Place(screen, false);
+        lamp.Place(screen, false);
     }
 
     /// <summary>分别提交贴地色片和有厚度的灯面。</summary>

@@ -17,7 +17,7 @@ internal sealed class MoonCrescentGrandDrawing : IDisposable
     private const int Segments = 40, Density = 10;
 
     /// <summary>真实弯带、外观和墙面检查。</summary>
-    private readonly MoonCrescentShape shape;
+    private MoonCrescentShape shape;
     private readonly SpellAppearance appearance;
     private readonly Func<Vector2, bool> isExposed;
 
@@ -25,6 +25,7 @@ internal sealed class MoonCrescentGrandDrawing : IDisposable
     private readonly PixelWorldCanvas ground, air;
     private readonly bool[] open = new bool[Segments];
     private readonly Vector2 groundMiddle, airMiddle;
+    private readonly float layerLift;
     /// <summary>实际扣血的脚点，用来画出合亮时翻起的月片。</summary>
     private readonly List<Vector2> hits = new();
 
@@ -40,7 +41,6 @@ internal sealed class MoonCrescentGrandDrawing : IDisposable
     internal MoonCrescentGrandDrawing(Transform root, MoonCrescentShape shape,
         SpellAppearance appearance, Func<Vector2, bool> isExposed)
     {
-        this.shape = shape;
         this.appearance = appearance;
         this.isExposed = isExposed;
         float reach = MoonCrescentShape.Reach * shape.Scale;
@@ -50,8 +50,16 @@ internal sealed class MoonCrescentGrandDrawing : IDisposable
         airMiddle = groundMiddle + Vector2.up * lift;
         ground = new PixelWorldCanvas(root, "伏月 · 月影", RenderSortingLayerNames.Objects_4, -108, size, size, Density);
         air = new PixelWorldCanvas(root, "伏月 · 叠月棱", RenderSortingLayerNames.Objects_4, -94, size, size + lift, Density);
-        ground.Place(shape.Centre, false);
-        air.Place(shape.Centre + Vector2.up * (lift / (2f * Density)), false);
+        layerLift = lift / (2f * Density);
+        Place(shape, 0f);
+    }
+
+    internal void Place(MoonCrescentShape next, float height)
+    {
+        shape = next;
+        Vector2 centre = shape.Centre + Vector2.up * height;
+        ground.Place(centre, false);
+        air.Place(centre + Vector2.up * layerLift, false);
     }
 
     /// <summary>逐段剪去隔墙或落不到实地的月棱。</summary>

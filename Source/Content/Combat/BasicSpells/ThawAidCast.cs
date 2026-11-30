@@ -45,7 +45,7 @@ internal sealed partial class ThawAidCast(ActiveAbilityTarget order, float payme
     internal const float Cost = 4f, Range = 4.5f;
 
     /// <summary>聚火、送息、消冰和空收的时长，单位为世界秒。</summary>
-    private const float GatherTime = .14f, TravelTime = .20f, MeltTime = .48f, EmptyTime = .12f;
+    internal const float GatherTime = .14f, TravelTime = .20f, MeltTime = .48f, EmptyTime = .12f;
 
     /// <summary>锁住受理时的目标身份，避免人物对象回收后换了目标。</summary>
     private Actor recipient;
@@ -86,7 +86,7 @@ internal sealed partial class ThawAidCast(ActiveAbilityTarget order, float payme
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">点选的人物。</param>
     /// <param name="target">本次提交的阵营和区域。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         receiver?.data != null && receiver != caster && !receiver.isRekt() && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
@@ -161,9 +161,14 @@ internal sealed partial class ThawAidCast(ActiveAbilityTarget order, float payme
     {
         Vector2 offset = (Vector2)(foot - SpatialActorPose.Foot(Source));
         incoming = offset.sqrMagnitude > .0001f ? offset.normalized : Source.flip ? Vector2.right : Vector2.left;
-        float reach = Mathf.Min(SpatialActorPose.Height(Source) * .26f, .42f, offset.magnitude * .42f);
-        hand = SpatialActorPose.Hand(Source, incoming, reach);
+        hand = ReadHand(Source, incoming, offset.magnitude);
         UpdateIncoming();
+    }
+
+    internal static Vector3 ReadHand(Actor caster, Vector2 direction, float distance)
+    {
+        float reach = Mathf.Min(SpatialActorPose.Height(caster) * .26f, Mathf.Min(.42f, distance * .42f));
+        return SpatialActorPose.Hand(caster, direction, reach);
     }
 
     /// <summary>用离手点到脚点的地图方向，重合时保留上一拍的来向。</summary>
@@ -178,8 +183,10 @@ internal sealed partial class ThawAidCast(ActiveAbilityTarget order, float payme
 
     /// <summary>从实际掌前往脚边走一段低弧。</summary>
     /// <param name="progress">从离手到触脚的进度。</param>
-    private Vector3 BreathPoint(float progress) =>
-        Vector3.Lerp(hand, foot, progress) + Vector3.forward * (.60f * progress * (1f - progress));
+    private Vector3 BreathPoint(float progress) => BreathPoint(hand, foot, progress);
+
+    internal static Vector3 BreathPoint(Vector3 start, Vector3 end, float progress) =>
+        Vector3.Lerp(start, end, progress) + Vector3.forward * (.60f * progress * (1f - progress));
 
     /// <summary>抵达后只走共用入口清除模组冻结，回读确认后才报解冻。</summary>
     /// <param name="arrived">是否触及原目标的脚点。</param>

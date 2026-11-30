@@ -4,11 +4,12 @@ using System.Runtime.CompilerServices;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.WindStepCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>把实际掠过的地面折成双层风帆，帆尖抬高，帆脚跟着转向和收步。</summary>
-internal sealed partial class WindStepCast
+internal sealed partial class WindStepDrawing
 {
     /// <summary>巨相采用固定地图画布，原式仍使用自己的两缕脚后风。</summary>
     private PixelWorldCanvas grandGround, grandAir;
@@ -28,10 +29,10 @@ internal sealed partial class WindStepCast
     }
 
     /// <summary>预留侧向风面和屏幕高度，受阻也在同一块地图上收回。</summary>
-    private void CreateGrandWake()
+    private void CreateGrandWake(Transform root, Action<SpellResult> observer)
     {
         if (appearance.Target <= 1f) return;
-        if (ResultObserver is { } observer) grandRoute = GrandRoutes.GetOrCreateValue(observer);
+        if (observer != null) grandRoute = GrandRoutes.GetOrCreateValue(observer);
         Vector2 low = Vector2.Min(origin, destination), high = Vector2.Max(origin, destination);
         float largest = Mathf.Min(appearance.Target, MaxSailScale);
         if (grandRoute != null)
@@ -44,24 +45,23 @@ internal sealed partial class WindStepCast
         Vector2 area = high - low;
         grandCenter = (low + high) * .5f + Vector2.up * largest * .63f;
         grandSize = Mathf.CeilToInt((Mathf.Max(area.x, area.y) + 5f + largest * 3.5f) * GrandDensity);
-        grandGround = Own(new PixelWorldCanvas(Root, "引风步 · 贴地风帆", RenderSortingLayerNames.Objects_4,
-            -107, grandSize, grandSize, GrandDensity));
-        grandAir = Own(new PixelWorldCanvas(Root, "引风步 · 翻起风帆", RenderSortingLayerNames.EffectsTop_5,
-            0, grandSize, grandSize, GrandDensity));
+        grandGround = new PixelWorldCanvas(root, "引风步 · 贴地风帆", RenderSortingLayerNames.Objects_4,
+            -107, grandSize, grandSize, GrandDensity);
+        grandAir = new PixelWorldCanvas(root, "引风步 · 翻起风帆", RenderSortingLayerNames.EffectsTop_5,
+            0, grandSize, grandSize, GrandDensity);
         grandGround.Place(grandCenter, false);
         grandAir.Place(grandCenter, false);
-        DrawGrandWake();
     }
 
     /// <summary>只有实际抵达的段落才交给下一段保留余帆。</summary>
-    private void RememberGrandStep()
+    internal void Remember(Vector2 position)
     {
         if (position.Equals(destination))
             grandRoute?.Add(new SailStep(origin, position, Mathf.Min(appearance.Target, MaxSailScale)));
     }
 
     /// <summary>沿实走的脚路铺一片相连的帆底，再把两侧帆面向同一条帆脊提起。</summary>
-    private void DrawGrandWake()
+    internal void Grand(Vector2 position, float time, float settledAt)
     {
         if (grandGround == null) return;
         float retreat = settledAt < 0f ? 0f : Mathf.InverseLerp(settledAt, settledAt + Settle, time);
@@ -77,16 +77,16 @@ internal sealed partial class WindStepCast
 
         grandGround.Clear();
         grandAir.Clear();
-        DrawEarlierSails(retreat);
+        DrawEarlierSails(time, retreat);
         DrawSail(origin - forward * gatheredTail, position, crosswind, span, height, opacity);
-        if (settledAt >= 0f) DrawSettlingFringe(crosswind, growth, retreat);
+        if (settledAt >= 0f) DrawSettlingFringe(position, crosswind, growth, retreat);
         grandGround.Publish();
         grandAir.Publish();
     }
 
     /// <summary>让上一折余帆和当前帆短暂相接，更早的折线压在地面，收步时一同退去。</summary>
     /// <param name="retreat">当前收步的进度。</param>
-    private void DrawEarlierSails(float retreat)
+    private void DrawEarlierSails(float time, float retreat)
     {
         if (grandRoute == null) return;
         float fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.44f, 1f, retreat));
@@ -173,7 +173,7 @@ internal sealed partial class WindStepCast
     /// <param name="crosswind">垂直于本段脚路的方向。</param>
     /// <param name="growth">当前的帆面尺度。</param>
     /// <param name="retreat">收步后的退场比例。</param>
-    private void DrawSettlingFringe(Vector2 crosswind, float growth, float retreat)
+    private void DrawSettlingFringe(Vector2 position, Vector2 crosswind, float growth, float retreat)
     {
         float spread = growth * (.24f + .44f * retreat);
         float opacity = Mathf.Sin(Mathf.PI * retreat) * .95f;

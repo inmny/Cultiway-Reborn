@@ -37,13 +37,14 @@ internal sealed class WoodWispCast(ActiveAbilityTarget order, SpellAppearance ap
     internal const float Cost = 5f, Range = 6f;
 
     /// <summary>聚光时间、曲线采样间隔和收尾时间，单位为世界秒。</summary>
-    private const float ReleaseAt = .12f, MaxStep = .025f, FinishAfter = .26f;
+    internal const float ReleaseAt = .12f, FinishAfter = .26f;
+    private const float MaxStep = .025f;
 
     /// <summary>木萤接触半径、最多修正的距离和每秒修正速度。</summary>
-    private const float BodyRadius = .24f, CorrectionRange = 1.35f, CorrectionSpeed = 8f;
+    internal const float BodyRadius = .24f, CorrectionRange = 1.35f, CorrectionSpeed = 8f;
 
     /// <summary>交给正常抗性和护盾处理的基础木伤。</summary>
-    private const float BaseDamage = 18f;
+    internal const float BaseDamage = 18f;
 
     /// <summary>锁定原来的人物和敌我关系，避免改追中途经过的单位。</summary>
     private ActorData targetData;
@@ -122,8 +123,10 @@ internal sealed class WoodWispCast(ActiveAbilityTarget order, SpellAppearance ap
     }
 
     /// <summary>在身体前方约半身高处聚起木萤。</summary>
-    private Vector3 Hand() => SpatialActorPose.Foot(Source) + (Vector3)(direction * .22f) +
-        Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(Source) * .56f, .25f, 1.15f);
+    private Vector3 Hand() => HandAt(Source, direction);
+
+    internal static Vector3 HandAt(Actor actor, Vector2 heading) => SpatialActorPose.Foot(actor) + (Vector3)(heading * .22f) +
+        Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(actor) * .56f, .25f, 1.15f);
 
     /// <summary>重新确认原来的人物，并采集与其他法术共用的身体边界。</summary>
     /// <param name="body">本帧的实际身体边界。</param>
@@ -220,22 +223,26 @@ internal sealed class WoodWispCast(ActiveAbilityTarget order, SpellAppearance ap
     /// <summary>用木萤的实际宽度沿平面扫格，找最早遇到的墙面、地图边缘或任务边界。</summary>
     /// <param name="from">本段木萤中心起点。</param><param name="to">本段木萤中心终点。</param>
     /// <param name="point">第一次碰到的格面位置。</param>
-    private float FirstBlock(Vector3 from, Vector3 to, out Vector3 point)
+    private float FirstBlock(Vector3 from, Vector3 to, out Vector3 point) =>
+        FirstBlock(Map, from, to, BodyRadius, order.WorldScope, Definition, out point);
+
+    internal static float FirstBlock(MapBox map, Vector3 from, Vector3 to, float radius,
+        ConstructionWorldScope scope, string ability, out Vector3 point)
     {
-        int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x) - BodyRadius) - 1;
-        int right = Mathf.FloorToInt(Mathf.Max(from.x, to.x) + BodyRadius);
-        int bottom = Mathf.CeilToInt(Mathf.Min(from.y, to.y) - BodyRadius) - 1;
-        int top = Mathf.FloorToInt(Mathf.Max(from.y, to.y) + BodyRadius);
+        int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x) - radius) - 1;
+        int right = Mathf.FloorToInt(Mathf.Max(from.x, to.x) + radius);
+        int bottom = Mathf.CeilToInt(Mathf.Min(from.y, to.y) - radius) - 1;
+        int top = Mathf.FloorToInt(Mathf.Max(from.y, to.y) + radius);
         Vector3 flatFrom = (Vector2)from, flatTo = (Vector2)to;
-        var first = new AbilityCapsule(0, flatFrom, flatFrom, BodyRadius, null);
-        var last = new AbilityCapsule(0, flatTo, flatTo, BodyRadius, null);
+        var first = new AbilityCapsule(0, flatFrom, flatFrom, radius, null);
+        var last = new AbilityCapsule(0, flatTo, flatTo, radius, null);
         float nearest = float.PositiveInfinity;
         point = default;
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (tile != null && order.WorldScope?.Allows(Definition, tile) != false &&
+            WorldTile tile = map.GetTile(column, row);
+            if (tile != null && scope?.Allows(ability, tile) != false &&
                 !tile.Type.block && !tile.Type.wall && tile.top_type?.wall != true) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, 0f);
@@ -245,7 +252,7 @@ internal sealed class WoodWispCast(ActiveAbilityTarget order, SpellAppearance ap
             Vector3 head = Vector3.Lerp(from, to, fraction);
             Vector3 surface = new(Mathf.Clamp(head.x, column, column + 1f), Mathf.Clamp(head.y, row, row + 1f), head.z);
             Vector2 away = head - surface;
-            if (fraction == 0f && away.sqrMagnitude >= (BodyRadius - .00001f) * (BodyRadius - .00001f) &&
+            if (fraction == 0f && away.sqrMagnitude >= (radius - .00001f) * (radius - .00001f) &&
                 Vector2.Dot(away, flatTo - flatFrom) >= 0f) continue;
             nearest = fraction;
             point = surface;

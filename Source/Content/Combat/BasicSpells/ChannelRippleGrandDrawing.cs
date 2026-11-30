@@ -21,12 +21,12 @@ internal sealed class ChannelRippleGrandDrawing(Transform root, ChannelRipplePat
         -73, Size, Size, Density);
 
     /// <summary>画面随真实浪头走，触足、触岸或走到最远点后把高脊折回水面。</summary>
-    internal void Draw(float distance, float elapsed, float after, Vector2 stop, bool contact)
+    internal void Draw(float distance, float elapsed, float after, Vector2 stop, bool contact, float height = 0f)
     {
         Vector2 head = path.At(distance);
         Vector2 centre = new Vector2(Round(head.x * Density), Round(head.y * Density)) / Density;
-        ground.Place(centre, false);
-        ridge.Place(centre, false);
+        ground.Place(centre + Vector2.up * height, false);
+        ridge.Place(centre + Vector2.up * height, false);
         ground.Clear();
         ridge.Clear();
 
@@ -103,6 +103,8 @@ internal sealed class ChannelRippleGrandDrawing(Transform root, ChannelRipplePat
             return new Vector2(Size * .5f + point.x * Density, Size * .5f - (point.y + height) * Density);
         }
     }
+
+    internal void SetPath(ChannelRipplePath next) => path = next;
 
     public void Dispose()
     {

@@ -35,16 +35,16 @@ internal sealed partial class DuskLullCast : PixelWorldCast
     internal const float Cost = 4f, Range = 4f;
 
     /// <summary>聚影、最长行进、落地、空收及原版睡眠的世界秒数。</summary>
-    private const float GatherTime = .13f, FlightLimit = .46f, SettleTime = .23f, FoldTime = .14f, SleepTime = .65f;
+    internal const float GatherTime = .13f, FlightLimit = .46f, SettleTime = .23f, FoldTime = .14f, SleepTime = .65f;
 
     /// <summary>命中后给巨幕留出翻落、贴地和抽回布角的时间。</summary>
     private float SettleDuration => appearance.Target > 1f ? .57f : SettleTime;
 
     /// <summary>影布前缘每世界秒的移动距离与实际接触半径。</summary>
-    private const float Speed = 12f, EdgeRadius = .07f;
+    internal const float Speed = 12f, EdgeRadius = .07f;
 
     /// <summary>原版睡眠编号。</summary>
-    private const string SleepId = "sleeping";
+    internal const string SleepId = "sleeping";
 
     /// <summary>保留原点选、人物和编号，途中不换目标。</summary>
     private readonly ActiveAbilityTarget order;
@@ -188,9 +188,7 @@ internal sealed partial class DuskLullCast : PixelWorldCast
         {
             edge = point;
             Note("暮眠触及", EffectEventKind.Contact);
-            slept = receiver.makeSleep(SleepTime) &&
-                receiver.getStatusesDict().TryGetValue(SleepId, out Status sleep) &&
-                sleep.sim_object == receiver && !sleep.is_finished && sleep.getRemainingTime() > 0d;
+            slept = TrySleep(receiver);
             Resolve(slept ? "暮眠入睡" : "暮眠未入睡", EffectEventKind.WorldResult, slept ? 1f : 0f);
             // 原版睡眠确实生效时，才允许从受术者脚下接出后招。
             if (slept) ReportResult(SpellResultKind.Arrived, foot, heading, receiverId, 1f);
@@ -202,6 +200,10 @@ internal sealed partial class DuskLullCast : PixelWorldCast
             if (time - releasedAt >= FlightLimit) Resolve("暮眠落空", EffectEventKind.Recovering);
         }
     }
+
+    internal static bool TrySleep(Actor actor) => actor.makeSleep(SleepTime) &&
+        actor.getStatusesDict().TryGetValue(SleepId, out Status sleep) &&
+        sleep.sim_object == actor && !sleep.is_finished && sleep.getRemainingTime() > 0d;
 
     /// <summary>在施术者近脚处折出窄布，保持朝向原点选。</summary>
     /// <param name="foot">目标当前的脚下位置。</param>

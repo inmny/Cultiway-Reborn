@@ -188,7 +188,7 @@ internal sealed class StoneWallCast(ActiveAbilityTarget order, Vector2? formatio
     /// <param name="point">已经选中的墙心。</param>
     /// <param name="facing">与墙身垂直的水平方向。</param>
     /// <param name="scope">本次任务的地块许可。</param>
-    private static bool FootprintAllows(MapBox map, Vector2 point, Vector2 facing, ConstructionWorldScope scope, float widthScale)
+    internal static bool FootprintAllows(MapBox map, Vector2 point, Vector2 facing, ConstructionWorldScope scope, float widthScale)
     {
         if (map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y))?.Type is not
             { ground: true, block: false, liquid: false }) return false;
@@ -278,29 +278,39 @@ internal sealed class StoneWallCast(ActiveAbilityTarget order, Vector2? formatio
     {
         var target = new ActiveAbilityTarget(null, centre, attackKingdom: order.AttackKingdom,
             runtimeData: order.RuntimeData, worldScope: order.WorldScope);
-        var resistance = CombatDamageEffects.PrepareEffect(Source, 36f, ElementComposition.Static.Earth);
-        AbilityDefinition definition = Wall;
-        if (formationNormal.HasValue || TrackBarrier)
-        {
-            definition = ConstructionEditing.Copy(Wall);
-            if (formationNormal.HasValue) definition.ConcurrentLimit = 0;
-            definition.Root.Scale *= widthScale;
-        }
         if (TrackBarrier)
         {
-            if (appearance.Target > 1f)
-            {
-                definition.Root.PixelPainter = Terraced ? StoneWallDrawing.TerracePainterId : StoneWallDrawing.GrandPainterId;
-                definition.Root.Children[0].Scale *= widthScale;
-                definition.Root.Operations[0].Seconds = Mathf.Clamp(appearance.Seconds, Rise, 1.2f);
-            }
-            if (!ConstructedAbilityService.StartTrackedStoneWall(Source, definition, target, resistance, normal, out barrierId))
+            if (!RaiseTracked(Source, target, normal, widthScale, appearance, formationNormal.HasValue, out barrierId))
                 return false;
             ConstructedAbilityService.ActionConfirmed += ObserveBarrier;
             return true;
         }
+        var resistance = CombatDamageEffects.PrepareEffect(Source, 36f, ElementComposition.Static.Earth);
+        AbilityDefinition definition = Wall;
+        if (formationNormal.HasValue)
+        {
+            definition = ConstructionEditing.Copy(Wall);
+            definition.ConcurrentLimit = 0;
+            definition.Root.Scale *= widthScale;
+        }
         return ConstructedAbilityService.StartPrepaid(Source.GetExtend(), definition, target, null,
             damage: resistance, direction: normal, selectionAlreadyChecked: true, cacheDefinition: !formationNormal.HasValue);
+    }
+
+    internal static bool RaiseTracked(Actor source, in ActiveAbilityTarget target, Vector2 normal, float size,
+        SpellAppearance look, bool allowMultiple, out long barrier)
+    {
+        AbilityDefinition definition = ConstructionEditing.Copy(Wall);
+        if (allowMultiple) definition.ConcurrentLimit = 0;
+        definition.Root.Scale *= size;
+        if (look.Target > 1f)
+        {
+            definition.Root.PixelPainter = look.Target >= 3f ? StoneWallDrawing.TerracePainterId : StoneWallDrawing.GrandPainterId;
+            definition.Root.Children[0].Scale *= size;
+            definition.Root.Operations[0].Seconds = Mathf.Clamp(look.Seconds, Rise, 1.2f);
+        }
+        var resistance = CombatDamageEffects.PrepareEffect(source, 36f, ElementComposition.Static.Earth);
+        return ConstructedAbilityService.StartTrackedStoneWall(source, definition, target, resistance, normal, out barrier);
     }
 
     /// <summary>从同一实体墙读取实际挡击与退场，挡击点用于派生接续。</summary>

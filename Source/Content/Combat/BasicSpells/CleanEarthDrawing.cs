@@ -76,6 +76,16 @@ internal sealed class CleanEarthDrawing : IDisposable
         raised.Place(centre, false);
     }
 
+    /// <summary>沿实际路线移动原焦壳画层。</summary>
+    internal void Place(Vector3 point, Vector3 size)
+    {
+        Vector2 centre = (Vector2)point + Vector2.up * point.z;
+        ground.Place(centre, false);
+        ground.SetWorldScale(size.x, size.y);
+        swept?.Place(centre, false);
+        raised?.Place(centre, false);
+    }
+
     /// <summary>焦表错时向内收紧，内沿翘起时露出同为暗色的壳背。</summary>
     /// <param name="age">收拢阶段已经过的世界时间。</param>
     internal void Gather(float age)

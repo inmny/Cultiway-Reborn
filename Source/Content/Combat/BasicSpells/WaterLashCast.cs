@@ -284,7 +284,7 @@ internal sealed class WaterLashCast : PixelWorldCast
 
     /// <summary>取原版脚位和体型构成的三维身体边界。</summary>
     /// <param name="target">本次原选敌。</param>
-    private static AbilityCapsule BodyOf(Actor target) =>
+    internal static AbilityCapsule BodyOf(Actor target) =>
         ActorHitBoundary.Create(SpatialActorPose.Foot(target), SpatialActorPose.Height(target), Vector3.zero);
 
     /// <summary>双方脚距要在受理范围内，指定敌人脚下也要落在任务许可内。</summary>

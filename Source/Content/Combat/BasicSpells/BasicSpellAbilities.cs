@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content.Components;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -26,6 +27,7 @@ internal sealed class BasicSpellAbilities : ICanInit, IActiveAbilityProvider
     /// <summary>登记技能栏来源以及按稳定编号创建实际施放的入口。</summary>
     public void Init()
     {
+        SpellV4Catalog.Register();
         ActiveAbilityService.Register(this);
         foreach (BasicSpellDefinition spell in Entries.Values)
             PixelWorldCast.Algorithms.Register(spell.Id,

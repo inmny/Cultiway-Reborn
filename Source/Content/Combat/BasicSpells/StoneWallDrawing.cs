@@ -53,7 +53,7 @@ namespace Cultiway.Content.Combat.BasicSpells
 
         /// <summary>地面图层及其换算到画布的两个轴。</summary>
         private readonly PixelWorldCanvas ground;
-        private readonly Vector2 centre, along, across;
+        private Vector2 centre, along, across;
         private readonly int seed;
         private readonly float widthScale;
 
@@ -64,14 +64,19 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="seed">本次砂屑的稳定种子。</param>
         internal StoneWallDrawing(Transform parent, Vector2 centre, Vector2 normal, int seed, float widthScale = 1f)
         {
-            this.centre = centre;
             this.seed = seed;
             this.widthScale = widthScale;
+            ground = new PixelWorldCanvas(parent, "岩垒 · 地面", RenderSortingLayerNames.Objects_4, -108, Side, Side, Density);
+            Place(centre, normal);
+            ground.SetWorldScale(widthScale);
+        }
+
+        internal void Place(Vector2 centre, Vector2 normal)
+        {
+            this.centre = centre;
             along = new Vector2(-normal.y, -normal.x) * Density;
             across = new Vector2(normal.x, -normal.y) * Density;
-            ground = new PixelWorldCanvas(parent, "岩垒 · 地面", RenderSortingLayerNames.Objects_4, -108, Side, Side, Density);
             ground.Place(centre, false);
-            ground.SetWorldScale(widthScale);
         }
 
         /// <summary>贴着真实墙带从中心铺向两端，地面仍可通行。</summary>

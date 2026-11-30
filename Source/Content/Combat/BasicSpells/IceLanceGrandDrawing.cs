@@ -1,10 +1,11 @@
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.IceLanceCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class IceLanceCast
+internal sealed partial class IceLanceDrawing
 {
     /// <summary>沿一条射线画地面的压冰和空中的分节晶脊，碎点跟随实际碰撞位置。</summary>
     /// <param name="at">本次施放已经经过的世界秒数。</param>
@@ -18,11 +19,9 @@ internal sealed partial class IceLanceCast
         float fade = endAt < 0f ? 1f : 1f - InverseLerp(.14f, shattered ? ShatterTime : MissTime, after);
         if (fade <= 0f) return;
 
-        Vector2 origin = gathering
-            ? Source.current_position
-            : (Vector2)launchTip - forward * LaunchLead;
-        float reached = gathering ? Range : Clamp(Vector2.Dot((Vector2)point - origin, forward), 0f, Range);
-        float visible = gathering ? Range * PixelMotion.EaseOut(InverseLerp(.02f, ReleaseAt, at)) : reached;
+        Vector2 origin = lineOrigin;
+        float reached = gathering ? guideReach : Clamp(Vector2.Dot((Vector2)point - origin, forward), 0f, guideReach);
+        float visible = gathering ? guideReach * PixelMotion.EaseOut(InverseLerp(.02f, ReleaseAt, at)) : reached;
         float spread = (.20f + size * .30f) * fade;
         DrawGrandFletching(origin, size, gathering ?
             InverseLerp(.04f, ReleaseAt, at) : 1f, fade * (endAt < 0f ? 1f : 1f - InverseLerp(.24f, .72f, after)));
@@ -32,7 +31,7 @@ internal sealed partial class IceLanceCast
             float growth = Clamp01((visible - distance) / .65f);
             if (growth <= 0f) break;
             Vector2 foot = origin + forward * distance;
-            if (!Allows(foot)) continue;
+            if (!allows(foot)) continue;
             float wing = (index % 2 == 0 ? 1f : -1f) * spread * growth;
             float opacity = fade * growth * (gathering ? .68f : .88f);
             Vector2 nose = OnGround(foot + forward * (.61f * growth));
@@ -109,7 +108,7 @@ internal sealed partial class IceLanceCast
             if (open <= 0f) break;
             float opacity = open * fade * Lerp(.92f, .58f, tier);
             Vector2 root = origin - forward * (size * (.07f + tier * 1.30f));
-            if (!Allows(root)) continue;
+            if (!allows(root)) continue;
             for (int side = -1; side <= 1; side += 2)
             {
                 Vector2 edge = root + (-forward * .31f + Side * side * (.22f + tier * .24f)) * (size * open);

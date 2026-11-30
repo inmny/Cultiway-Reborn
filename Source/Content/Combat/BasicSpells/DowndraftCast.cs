@@ -38,10 +38,10 @@ internal sealed class DowndraftCast(ActiveAbilityTarget order, float drawPower =
     internal const float Cost = 5f, Range = 3.8f;
 
     /// <summary>合拢、收风和观察实际落地的世界秒数。</summary>
-    private const float Windup = .24f, Fade = .20f, LandingWatch = .45f;
+    internal const float Windup = .24f, Fade = .20f, LandingWatch = .45f;
 
     /// <summary>厚云压扁后留出的收风时间。</summary>
-    private const float BankFade = .46f;
+    internal const float BankFade = .46f;
 
     /// <summary>目标无抗力时追加的向下及卷近速度。</summary>
     private const float DownSpeed = 5f, DrawSpeed = 3.6f;
@@ -105,7 +105,7 @@ internal sealed class DowndraftCast(ActiveAbilityTarget order, float drawPower =
         width = Mathf.Clamp(SpatialActorPose.Height(target) * .62f, .63f, .90f);
         Vector3 foot = SpatialActorPose.Foot(target);
         Vector3 origin = AimOrigin();
-        point = FirstWall(origin, foot, out Vector3 wall) ? wall : foot;
+        point = FirstWall(Map, origin, foot, out Vector3 wall) ? wall : foot;
         drawing = Own(new DowndraftDrawing(Root, appearance));
         Note("压云起势", point, EffectEventKind.Preparing);
         drawing.Gather(point, width, 0f);
@@ -138,7 +138,7 @@ internal sealed class DowndraftCast(ActiveAbilityTarget order, float drawPower =
         Vector3 origin = AimOrigin();
         float distance = Vector2.Distance(origin, foot);
         Vector3 limit = distance > Range ? Vector3.Lerp(origin, foot, Range / distance) : foot;
-        if (FirstWall(origin, limit, out Vector3 wall))
+        if (FirstWall(Map, origin, limit, out Vector3 wall))
             Resolve(wall, "压云遇墙空收", EffectEventKind.Clash);
         else if (distance > Range)
             Resolve(limit, "压云出界空收", EffectEventKind.Recovering);
@@ -159,13 +159,18 @@ internal sealed class DowndraftCast(ActiveAbilityTarget order, float drawPower =
     /// <param name="foot">结算前采到的真实脚点及离地高度。</param>
     private void Strike(Vector3 foot)
     {
-        float push = DownSpeed * Mathf.Clamp01(target.GetExtend().ForceResponseScale(Source));
-        if (!(push > 0f))
-        {
-            Resolve(foot, "压云受力未成空收", EffectEventKind.Recovering);
-            return;
-        }
+        float change = PressDown(Map, Source, target, order, foot, drawPower, out drawDirection);
+        struck = change > 0f;
+        Resolve(foot, struck ? "压云命中" : "压云受力未成空收",
+            struck ? EffectEventKind.Contact : EffectEventKind.Recovering, struck ? change : null);
+    }
 
+    internal static float PressDown(MapBox map, Actor source, Actor target, in ActiveAbilityTarget request, Vector3 foot,
+        float drawPower, out Vector2 drawDirection)
+    {
+        drawDirection = Vector2.zero;
+        float push = DownSpeed * Mathf.Clamp01(target.GetExtend().ForceResponseScale(source));
+        if (!(push > 0f)) return 0f;
         Vector3 before = ConstructedActorImpulse.Velocity(target);
         if (target.asset.update_z && !ConstructedActorImpulse.Owns(target))
             before.z -= target.stats["mass"] * SimGlobals.m.gravity;
@@ -173,11 +178,11 @@ internal sealed class DowndraftCast(ActiveAbilityTarget order, float drawPower =
         velocity.z = Mathf.Min(0f, before.z) - push;
         if (drawPower > 0f)
         {
-            Vector2 towardSource = (Vector2)Source.current_position - (Vector2)foot;
+            Vector2 towardSource = (Vector2)source.current_position - (Vector2)foot;
             Vector2 groundBias = towardSource.normalized;
             float speed = Mathf.Min(DrawSpeed * drawPower * (push / DownSpeed), towardSource.magnitude / LandingWatch);
             Vector2 expectedEnd = (Vector2)foot + groundBias * (speed * LandingWatch);
-            if (Allows(Map, order, expectedEnd))
+            if (Allows(map, request, expectedEnd))
             {
                 velocity.x += groundBias.x * speed;
                 velocity.y += groundBias.y * speed;
@@ -186,10 +191,7 @@ internal sealed class DowndraftCast(ActiveAbilityTarget order, float drawPower =
         }
         ConstructedActorImpulse.BeginDirected(target, velocity, 0f, ConstructedAbilityService.BodyTerrain);
         ConstructedAbilityService.NotifyActorChanged(target);
-        float change = before.z - ConstructedActorImpulse.Velocity(target).z;
-        struck = change > 0f;
-        Resolve(foot, struck ? "压云命中" : "压云受力未成空收",
-            struck ? EffectEventKind.Contact : EffectEventKind.Recovering, struck ? change : null);
+        return before.z - ConstructedActorImpulse.Velocity(target).z;
     }
 
     /// <summary>把唯一的命中或空收位置同时交给事件和画面。</summary>
@@ -245,7 +247,7 @@ internal sealed class DowndraftCast(ActiveAbilityTarget order, float drawPower =
     /// <param name="from">施术者的起点。</param>
     /// <param name="to">目标脚点或距离上限。</param>
     /// <param name="point">落在第一面墙上的实际接触点。</param>
-    private bool FirstWall(Vector3 from, Vector3 to, out Vector3 point)
+    internal static bool FirstWall(MapBox map, Vector3 from, Vector3 to, out Vector3 point)
     {
         Vector3 low = Vector3.Min(from, to), high = Vector3.Max(from, to);
         var ray = new AbilityCapsule(0, from, to, 0f, null);
@@ -254,7 +256,7 @@ internal sealed class DowndraftCast(ActiveAbilityTarget order, float drawPower =
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            if (Map.GetTile(column, row)?.Type is not { block: true, block_height: > 0f } material) continue;
+            if (map.GetTile(column, row)?.Type is not { block: true, block_height: > 0f } material) continue;
             float half = material.block_height * .5f;
             Vector3 center = new(column + .5f, row + .5f, half);
             var wall = new AbilityCapsule(0, center, center, 0f, null, halfExtents: new Vector3(.5f, .5f, half));
@@ -268,7 +270,7 @@ internal sealed class DowndraftCast(ActiveAbilityTarget order, float drawPower =
 
     /// <summary>可接续普通腾空受力，仍由原有运动维护已经受承托或被其他动作控制的人物。</summary>
     /// <param name="actor">当前点选对象。</param>
-    private static bool CanReceiveForce(Actor actor) =>
+    internal static bool CanReceiveForce(Actor actor) =>
         actor.asset.can_be_moved_by_powers && !actor.isImmovable() &&
         actor.stats["mass"] * SimGlobals.m.gravity > 0f && !BodyControlState.ControlsHeight(actor.id) &&
         !ConstructedActorImpulse.TryBody(actor.id, out _) && !ConstructedActorImpulse.TryGetSurface(actor, out _) &&

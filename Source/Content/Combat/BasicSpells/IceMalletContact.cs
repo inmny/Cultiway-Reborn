@@ -10,7 +10,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed partial class IceMalletCast
 {
     /// <summary>沿出手和横向两轴排列的不规则凸轮廓，供结算及画面共用。</summary>
-    private static readonly Vector2[] Outline =
+    internal static readonly Vector2[] Outline =
     [
         new(-1f, -.51f), new(-.59f, -.90f), new(.43f, -1f), new(.95f, -.58f),
         new(1f, .45f), new(.60f, .85f), new(-.50f, 1f), new(-.94f, .52f)
@@ -27,7 +27,7 @@ internal sealed partial class IceMalletCast
     /// <param name="tile">真实挡路格的编号。</param>
     /// <param name="phase">报告给实录的事件名。</param>
     /// <param name="hard">坚硬挡面会让冰块破裂。</param>
-    private readonly struct Obstruction(float fraction, Vector3 point, long tile, string phase, bool hard)
+    internal readonly struct Obstruction(float fraction, Vector3 point, long tile, string phase, bool hard)
     {
         /// <summary>该段中发生阻挡的比例和实际触面。</summary>
         internal readonly float Fraction = fraction;
@@ -58,11 +58,17 @@ internal sealed partial class IceMalletCast
         Vector2 basePoint = foot + forward * Mathf.Lerp(Mathf.Lerp(.40f, StartDepth, form), EndDepth, travel) -
             side * (.40f * (1f - form));
         Vector3 centre = new(basePoint.x, basePoint.y, Mathf.Lerp(.77f, .47f, form));
+        return ShapeAt(centre, forward, form, headWidthScale);
+    }
+
+    internal static AbilityCapsule ShapeAt(Vector3 centre, Vector2 forward, float form, float width)
+    {
+        Vector2 side = new(-forward.y, forward.x);
         float size = Mathf.Lerp(.20f, 1f, form);
         var frame = Matrix4x4.identity;
         frame.SetColumn(0, ((Vector3)forward * .46f + Vector3.back * Mathf.Lerp(.18f, .08f, form)) * size);
         frame.SetColumn(1, ((Vector3)forward * .035f + Vector3.forward * .31f) * size);
-        frame.SetColumn(2, ((Vector3)side * (.50f * headWidthScale) + Vector3.forward * .04f) * size);
+        frame.SetColumn(2, ((Vector3)side * (.50f * width) + Vector3.forward * .04f) * size);
         frame.SetColumn(3, new Vector4(centre.x, centre.y, centre.z, 1f));
         return new AbilityCapsule(0, centre, centre, 0f, null, prism: new AbilityPrism(Outline, frame));
     }
@@ -89,42 +95,48 @@ internal sealed partial class IceMalletCast
         Obstruction wall = FirstObstruction(first, last, bounds);
         float frameStart = Mathf.InverseLerp(time, elapsed, start);
         float frameEnd = Mathf.InverseLerp(time, elapsed, end);
-        float closest = float.PositiveInfinity;
-        long target = 0;
-        Vector3 point = default;
-
-        foreach (var body in bodies)
-        {
-            Actor actor = Map.units.get(body.Id);
-            if (actor == null || !IsGrounded(actor)) continue;
-            AbilityCapsule current = body.Boundary;
-            if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
-            AbilityCapsule before = previous.At(current, frameStart), after = previous.At(current, frameEnd);
-            if (!bounds.Intersects(AbilityContactIndex.Swept(before, after)) ||
-                !AbilityPairSweep.FindWithin(first, last, before, after, 0f, 1f, wall.Fraction,
-                    out float at, out Vector3 touch, out _) ||
-                at > closest || at == closest && body.Id >= target) continue;
-
-            AbilityCapsule touched = before.At(after, at);
-            Vector2 feet = touched.A;
-            WorldTile tile = TileAt(Map, feet);
-            if (touched.A.z - touched.Radius > GroundTolerance || Vector2.Dot(feet - foot, forward) <= 0f ||
-                !Allows(tile, order.WorldScope) || !OpenGround(tile)) continue;
-            closest = at;
-            target = body.Id;
-            point = touch;
-        }
-
+        long target = FirstGroundedBody(Map, order.WorldScope, foot, forward, first, last, bounds, bodies,
+            previousBodies, frameStart, frameEnd, wall.Fraction, out float closest, out Vector3 point);
         if (target != 0)
         {
             Stop(first.At(last, closest), point, Mathf.Lerp(start, end, closest), elapsed,
                 "冰槌触敌", EffectEventKind.Contact, target);
             Strike(target);
         }
-        else if (wall.Fraction <= 1f)
+        else if (wall.Fraction <= 1f) StopAtWall(first, last, wall, start, end, elapsed);
+    }
+
+    internal static long FirstGroundedBody(MapBox map, ConstructionWorldScope scope, Vector2 foot, Vector2 forward,
+        in AbilityCapsule first, in AbilityCapsule last, Bounds bounds, List<CombatTargeting.TargetBody> bodies,
+        Dictionary<long, AbilityCapsule> previousBodies, float frameStart, float frameEnd, float limit,
+        out float closest, out Vector3 point)
+    {
+        closest = float.PositiveInfinity;
+        long target = 0;
+        point = default;
+        foreach (var body in bodies)
         {
-            StopAtWall(first, last, wall, start, end, elapsed);
+            Actor actor = map.units.get(body.Id);
+            if (actor == null || !IsGrounded(actor)) continue;
+            AbilityCapsule current = body.Boundary;
+            if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
+            AbilityCapsule before = previous.At(current, frameStart), after = previous.At(current, frameEnd);
+            if (!bounds.Intersects(AbilityContactIndex.Swept(before, after)) ||
+                !AbilityPairSweep.FindWithin(first, last, before, after, 0f, 1f, limit,
+                    out float at, out Vector3 touch, out _) ||
+                at > closest || at == closest && body.Id >= target) continue;
+
+            AbilityCapsule touched = before.At(after, at);
+            Vector2 feet = touched.A;
+            WorldTile tile = TileAt(map, feet);
+            if (touched.A.z - touched.Radius > GroundTolerance || Vector2.Dot(feet - foot, forward) <= 0f ||
+                !Allows(tile, scope) || !OpenGround(tile)) continue;
+            closest = at;
+            target = body.Id;
+            point = touch;
         }
+
+        return target;
     }
 
     /// <summary>原版挡面只截停冰槌并反馈触点。</summary>
@@ -144,13 +156,17 @@ internal sealed partial class IceMalletCast
     /// <param name="last">该段冰槌止态。</param>
     /// <param name="bounds">冰槌在该段扫过的共同空间。</param>
     private Obstruction FirstObstruction(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds)
+        => FirstObstruction(Map, order.WorldScope, kingdom, Source.id, first, last, bounds);
+
+    internal static Obstruction FirstObstruction(MapBox map, ConstructionWorldScope scope, Kingdom kingdom, long source,
+        in AbilityCapsule first, in AbilityCapsule last, Bounds bounds)
     {
         Obstruction nearest = new(float.PositiveInfinity, default, 0, null, false);
         for (int row = Mathf.CeilToInt(bounds.min.y) - 1; row <= Mathf.FloorToInt(bounds.max.y); row++)
         for (int column = Mathf.CeilToInt(bounds.min.x) - 1; column <= Mathf.FloorToInt(bounds.max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            bool allowed = Allows(tile, order.WorldScope);
+            WorldTile tile = map.GetTile(column, row);
+            bool allowed = Allows(tile, scope);
             if (allowed && OpenGround(tile)) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, bounds.center.z);
@@ -167,7 +183,7 @@ internal sealed partial class IceMalletCast
             nearest = new Obstruction(at, point, tile?.tile_id ?? 0, phase, hard);
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, Source.id,
+        if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, source,
                 out float shieldAt, out Vector3 shieldPoint) && shieldAt < nearest.Fraction)
             nearest = new Obstruction(shieldAt, shieldPoint, 0, "冰槌撞屏障", true);
         return nearest;

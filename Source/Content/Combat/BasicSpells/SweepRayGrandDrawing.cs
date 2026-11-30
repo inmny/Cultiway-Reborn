@@ -1,11 +1,12 @@
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SweepRayCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>多道折叠的日轮刃面自真实扫线抬起，由光脚到高刃依次熄灭。</summary>
-internal sealed partial class SweepRayCast
+internal sealed partial class SweepRayDrawing
 {
     /// <summary>巨相画布可容纳完整高刃和向扫过一侧弯曲的刃脊。</summary>
     private const int GrandCanvasSize = 512;
@@ -13,16 +14,16 @@ internal sealed partial class SweepRayCast
     private PixelWorldCanvas canopy;
 
     /// <summary>每次起刃只开一张高层画布，随转辉一同回收。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        canopy = Own(new PixelWorldCanvas(Root, "转辉 · 日轮高刃", RenderSortingLayerNames.EffectsTop_5, 1,
-            GrandCanvasSize, GrandCanvasSize, GrandDensity));
+        canopy = new PixelWorldCanvas(root, "转辉 · 日轮高刃", RenderSortingLayerNames.EffectsTop_5, 1,
+            GrandCanvasSize, GrandCanvasSize, GrandDensity);
         canopy.Place(foot, false);
     }
 
     /// <summary>先画已经扫过的余刃，再从本拍仍通行的刃线抬起明亮切面。</summary>
     /// <param name="age">本阵位起手后经过的世界秒数。</param>
-    private void DrawGrand(float age)
+    private void DrawGrand(float age, Edge finalEdge)
     {
         canopy.Clear();
         if (age < ReleaseAt) DrawGrandWarning(age);
@@ -31,9 +32,9 @@ internal sealed partial class SweepRayCast
             var trace = wake[index];
             float life = Mathf.InverseLerp(.026f, .27f, age - trace.At);
             if (age - trace.At <= .026f || life >= 1f) continue;
-            DrawGrandFace(trace.Edge, trace.At, life, false);
+            DrawGrandFace(trace.Edge, trace.Pivot, trace.At, life, false);
         }
-        if (age >= ReleaseAt && age < recovery) DrawGrandFace(finalEdge, age, 0f, true);
+        if (age >= ReleaseAt && age < recovery) DrawGrandFace(finalEdge, pivot, age, 0f, true);
         canopy.Publish();
     }
 
@@ -44,7 +45,8 @@ internal sealed partial class SweepRayCast
         float charge = Mathf.InverseLerp(0f, ReleaseAt, age);
         for (int index = 0; index < 3; index++)
         {
-            Edge edge = EdgeAt(Mathf.Lerp(ReleaseAt, recovery, index / 2f));
+            Vector2 axis = Axis(Mathf.Lerp(-sweepHalfAngle, sweepHalfAngle, index / 2f));
+            var edge = new Edge(axis, clip(pivot, axis, fullReach));
             if (edge.Reach <= StartAt) continue;
             float light = Mathf.Clamp01(charge * 1.6f - index * .22f);
             Vector2 heel = GrandPixel(edge.Direction * StartAt, pivot.z);
@@ -71,7 +73,7 @@ internal sealed partial class SweepRayCast
     /// <param name="at">这一段扫边实际存在的时点。</param>
     /// <param name="fade">旧刃从完整到散去的进度。</param>
     /// <param name="live">是否是当前正在造成作用的刃线。</param>
-    private void DrawGrandFace(Edge edge, float at, float fade, bool live)
+    private void DrawGrandFace(Edge edge, Vector3 trace, float at, float fade, bool live)
     {
         float length = edge.Reach - StartAt;
         if (length <= .18f) return;
@@ -83,8 +85,8 @@ internal sealed partial class SweepRayCast
         float opacity = live ? 1f : .80f * (1f - fade);
         Vector2 side = Tangent(edge.Direction);
         Vector2 Point(float along, float high, float curl = 0f) =>
-            GrandPixel(edge.Direction * (StartAt + length * along) - side * (bow * curl),
-                pivot.z + lift * high);
+            GrandPixel((Vector2)(trace - foot) + edge.Direction * (StartAt + length * along) - side * (bow * curl),
+                trace.z + lift * high);
 
         // 刃脚铺成两道横纹，旧刃从足下散开，仍能看清真正抵达的外沿。
         Vector2 root = Point(0f, 0f), outer = Point(1f, 0f);
@@ -102,7 +104,7 @@ internal sealed partial class SweepRayCast
         canopy.Poly(live ? "#bd693d" : "#904539", opacity, Point(.66f, .23f), Point(1.25f, .52f, -.30f),
             Point(2.28f, .89f, -.56f), Point(1.92f, .97f, -.31f), Point(1.35f, .84f, -.17f),
             Point(.94f, .64f, .08f), Point(1.36f, .56f, -.26f), Point(.86f, .34f));
-        DrawGrandCrown(edge, length, growth, lift, fade, opacity, live);
+        DrawGrandCrown(edge, trace, length, growth, lift, fade, opacity, live);
         if (!live) return;
         canopy.Poly("#ffe290", 1f, Point(.52f, .17f), Point(.69f, .66f, .37f), Point(.86f, .85f, .60f),
             Point(.69f, .91f, .80f), Point(.80f, .93f, .77f), Point(.94f, .79f, .51f),
@@ -121,14 +123,14 @@ internal sealed partial class SweepRayCast
     /// <param name="fade">余刃散去的进度。</param>
     /// <param name="opacity">刃面的明暗程度。</param>
     /// <param name="live">是否是当下的主刃。</param>
-    private void DrawGrandCrown(Edge edge, float length, float growth, float lift, float fade, float opacity, bool live)
+    private void DrawGrandCrown(Edge edge, Vector3 trace, float length, float growth, float lift, float fade, float opacity, bool live)
     {
         float span = Mathf.Min(24f, length * growth * 1.25f) * (1f - .58f * fade);
         Vector2 axis = new(edge.Direction.x, .22f * edge.Direction.y);
-        Vector2 spine = edge.Direction * (StartAt + .53f * length);
+        Vector2 spine = (Vector2)(trace - foot) + edge.Direction * (StartAt + .53f * length);
         Vector2 side = Tangent(edge.Direction);
         Vector2 Crown(float along, float rise, float turn = 0f) =>
-            GrandPixel(spine + axis * (along * span) + side * (turn * length), pivot.z + rise * lift);
+            GrandPixel(spine + axis * (along * span) + side * (turn * length), trace.z + rise * lift);
 
         Vector2 peak = Crown(.99f, .84f, .32f), shoulder = Crown(.56f, .88f, .22f);
         canopy.Poly("#63353a", opacity, Crown(-.22f, .46f, -.52f), Crown(-.16f, .71f, -.4f),

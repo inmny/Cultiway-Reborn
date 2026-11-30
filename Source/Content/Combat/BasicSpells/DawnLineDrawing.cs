@@ -1,12 +1,16 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.DawnLineCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class DawnLineCast
+/// <summary>从实际光沿和收势结果绘制原来的三层曙光。</summary>
+internal sealed partial class DawnLineDrawing : IDisposable
 {
     /// <summary>按原版人物像素大小画一截光带和两片短余光。</summary>
     private const int Density = 16, Size = 48;
@@ -17,26 +21,90 @@ internal sealed partial class DawnLineCast
         Honey = "#F7CE82", Cream = "#FFE8B1", White = "#FFF7DA";
 
     /// <summary>地面反光、人物身后的短片和人物身前的光带。</summary>
-    private PixelWorldCanvas ground, back, front;
+    private readonly PixelWorldCanvas ground, back, front;
 
     /// <summary>巨相画布在接触点两侧留出折扇的展开空间。</summary>
-    private int DrawingSize => IsGrand ? 480 : Size;
+    private readonly int drawingSize;
 
-    /// <summary>创建由本次施放回收的三层原版画布。</summary>
-    private void CreateDrawing()
+    /// <summary>当前这一拍的真实位置、朝向、外观倍率与路线。</summary>
+    private Vector3 head, stop, size;
+    private Vector2 forward;
+    private Func<float, Vector3> path;
+
+    /// <summary>当前画面的已走距离、阶段时钟和实收状态。</summary>
+    private float reach, time, releasedAt, stoppedAt, crownExtent;
+    private bool healed, blocked;
+
+    /// <summary>创建本份独享的三层原版画布。</summary>
+    /// <param name="root">画布所属的根物件。</param>
+    /// <param name="grand">是否为巨相预留空间。</param>
+    internal DawnLineDrawing(Transform root, bool grand)
     {
-        ground = Own(new PixelWorldCanvas(Root, "曙线 · 实地受光", RenderSortingLayerNames.Objects_4,
-            -106, DrawingSize, DrawingSize, Density));
-        back = Own(new PixelWorldCanvas(Root, "曙线 · 后片", RenderSortingLayerNames.Objects_4,
-            -62, DrawingSize, DrawingSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "曙线 · 暖光", RenderSortingLayerNames.EffectsTop_5,
-            1, DrawingSize, DrawingSize, Density));
+        drawingSize = grand ? 480 : Size;
+        ground = new PixelWorldCanvas(root, "曙线 · 实地受光", RenderSortingLayerNames.Objects_4,
+            -106, drawingSize, drawingSize, Density);
+        back = new PixelWorldCanvas(root, "曙线 · 后片", RenderSortingLayerNames.Objects_4,
+            -62, drawingSize, drawingSize, Density);
+        front = new PixelWorldCanvas(root, "曙线 · 暖光", RenderSortingLayerNames.EffectsTop_5,
+            1, drawingSize, drawingSize, Density);
     }
+
+    /// <summary>在即将出光的位置聚起原有金面。</summary>
+    /// <param name="head">即将出光的中心。</param>
+    /// <param name="forward">本份的出手朝向。</param>
+    /// <param name="progress">蓄光比例。</param>
+    /// <param name="size">画面的横向、前向和高度倍率。</param>
+    internal void Prepare(Vector3 head, Vector2 forward, float progress, Vector3 size)
+    {
+        this.head = head;
+        this.forward = forward;
+        this.size = size;
+        reach = StartReach;
+        time = progress * Windup;
+        releasedAt = stoppedAt = -1f;
+        path = null;
+        healed = blocked = false;
+        Draw();
+    }
+
+    /// <summary>沿实际光沿画暖金带，收势时在触点停住。</summary>
+    /// <param name="head">最后到达的光沿中心。</param>
+    /// <param name="forward">光沿朝向。</param>
+    /// <param name="reach">光沿已走过的水平距离。</param>
+    /// <param name="flight">从生发到当前的时间，包含余势。</param>
+    /// <param name="size">画面的横向、前向和高度倍率。</param>
+    /// <param name="crownExtent">巨相折棱的当前倍率。</param>
+    /// <param name="path">按距离读取实际路线，直线可省略。</param>
+    /// <param name="impact">结束时的实际触点。</param>
+    /// <param name="age">从收光起经过的秒数。</param>
+    /// <param name="healed">是否实际恢复生命。</param>
+    /// <param name="blocked">是否被挡面截断。</param>
+    internal void Flight(Vector3 head, Vector2 forward, float reach, float flight, Vector3 size, float crownExtent,
+        Func<float, Vector3> path = null, Vector3? impact = null, float age = 0f, bool healed = false, bool blocked = false)
+    {
+        this.head = head;
+        this.forward = forward;
+        this.reach = reach;
+        this.size = size;
+        this.crownExtent = crownExtent;
+        this.path = path;
+        this.healed = healed;
+        this.blocked = blocked;
+        time = flight;
+        releasedAt = 0f;
+        stoppedAt = impact.HasValue ? Max(0f, flight - age) : -1f;
+        stop = impact.GetValueOrDefault();
+        Draw();
+    }
+
+    /// <summary>同一段路线上的实际位置，旧入口沿原直线取样。</summary>
+    /// <param name="distance">从实际出光处量起的水平距离。</param>
+    private Vector3 Along(float distance) => path?.Invoke(distance) ?? head + (Vector3)forward * (distance - reach);
 
     /// <summary>在实际地图位置重画这一拍，离地部分按原版高度上移。</summary>
     private void Draw()
     {
-        Vector3 anchor = stoppedAt >= 0f ? stop : Along(releasedAt >= 0f ? reach : StartReach);
+        Vector3 anchor = stoppedAt >= 0f ? stop : head;
         Vector2 projected = new(anchor.x, anchor.y + anchor.z);
         ground.Place(anchor, false);
         back.Place(projected, false);
@@ -46,32 +114,33 @@ internal sealed partial class DawnLineCast
         front.Clear();
 
         Vector2 axis = new(forward.x, -forward.y);
-        Vector2 middle = Vector2.one * (DrawingSize * .5f);
-        if (IsGrand) DrawCrown(anchor, middle);
+        Vector2 middle = Vector2.one * (drawingSize * .5f);
+        if (drawingSize > Size) DrawCrown(anchor, middle);
         if (releasedAt < 0f)
         {
             float pull = SmoothStep(0f, 1f, time / Windup);
-            DrawBand(middle, axis, Lerp(2.3f, 4.4f, pull), Lerp(.28f, .70f, pull), .80f * pull, pull * .25f);
+            DrawBand(middle, axis, Lerp(2.3f, 4.4f, pull) * size.y, Lerp(.28f, .70f, pull), .80f * pull, pull * .25f);
         }
         else
         {
             float age = stoppedAt < 0f ? 0f : time - stoppedAt;
             float fold = SmoothStep(0f, 1f, InverseLerp(0f, .12f, age));
             float flight = Clamp01((time - releasedAt) / .14f);
-            Vector3 head = Along(reach) - anchor;
-            Vector2 center = middle + new Vector2(head.x, -head.y - head.z) * Density;
-            float trail = Min(reach, Lerp(.42f, BandLength, flight)) * Density;
+            Vector3 offset = head - anchor;
+            Vector2 center = middle + new Vector2(offset.x, -offset.y - offset.z) * Density;
+            float visibleReach = path == null ? reach : Max(reach, StartReach);
+            float trail = Min(visibleReach, Lerp(.42f, BandLength, flight) * size.y) * Density;
             float flare = 1f - InverseLerp(.035f, .17f, time - releasedAt);
             if (trail >= .65f && fold < 1f)
             {
                 DrawBand(center, axis, trail * Lerp(1f, .48f, fold), Lerp(1f, .53f, fold),
-                    1f - fold, Max(flare, restored > 0f ? 1f - fold * 2f : 0f));
-                Vector2 under = middle + new Vector2(head.x, -head.y) * Density;
-                ground.Bar(under - axis * (trail * .91f), under, Lerp(2.3f, .7f, fold), Bronze,
+                    1f - fold, Max(flare, healed ? 1f - fold * 2f : 0f));
+                Vector2 under = middle + new Vector2(offset.x, -offset.y) * Density;
+                ground.Bar(under - axis * (trail * .91f), under, Lerp(2.3f, .7f, fold) * size.x, Bronze,
                     .26f * (1f - fold) / (1f + Max(0f, anchor.z)));
             }
 
-            if (stoppedAt >= 0f && restored > 0f)
+            if (stoppedAt >= 0f && healed)
                 DrawOpening(middle, axis, age, anchor.z);
             else if (blocked)
                 DrawBlockedLip(middle, axis, age);
@@ -82,6 +151,14 @@ internal sealed partial class DawnLineCast
         front.Publish();
     }
 
+    /// <summary>释放本份曙光的画布。</summary>
+    public void Dispose()
+    {
+        ground.Dispose();
+        back.Dispose();
+        front.Dispose();
+    }
+
     /// <summary>用整个金面生发，前沿保留钝角，后沿卷成较窄的暗边。</summary>
     /// <param name="center">光沿中心在画布上的像素位置。</param><param name="axis">屏幕上的来向。</param>
     /// <param name="length">光沿向后拖出的可见长度。</param><param name="spread">收尖时的横向宽度比例。</param>
@@ -89,9 +166,10 @@ internal sealed partial class DawnLineCast
     private void DrawBand(Vector2 center, Vector2 axis, float length, float spread, float opacity, float heat)
     {
         Vector2 side = new(-axis.y, axis.x);
-        Vector2 wide = side * ((HalfSpan + Rim) * Density * spread);
-        Vector2 lip = center + axis * (Rim * Density * .58f);
-        Vector2 edge = center + axis * (Rim * Density);
+        float rim = Rim * Max(size.y, size.z);
+        Vector2 wide = side * ((HalfSpan * size.x + rim) * Density * spread);
+        Vector2 lip = center + axis * (rim * Density * .58f);
+        Vector2 edge = center + axis * (rim * Density);
         Vector2 tail = center - axis * length;
         Vector2 shoulder = Vector2.Lerp(tail, center, .56f);
         front.Poly(Dark, opacity, edge - wide * .58f, edge + wide * .58f, lip + wide * .83f, center + wide,
@@ -149,7 +227,9 @@ internal sealed partial class DawnLineCast
     /// <param name="age">从挡住到当前的世界秒数。</param>
     private void DrawBlockedLip(Vector2 contact, Vector2 axis, float age)
     {
-        Vector3 inward = HeadAt(reach).ClosestAxisPoint(stop) - stop;
+        Vector3 side = new(-forward.y * HalfSpan * size.x, forward.x * HalfSpan * size.x, 0f);
+        var boundary = new AbilityCapsule(0, head - side, head + side, 0f, null);
+        Vector3 inward = boundary.ClosestAxisPoint(stop) - stop;
         Vector2 backTowardLight = new(inward.x, -inward.y - inward.z);
         backTowardLight = backTowardLight.sqrMagnitude > .0001f ? backTowardLight.normalized : -axis;
         Vector2 edge = new(-backTowardLight.y, backTowardLight.x);

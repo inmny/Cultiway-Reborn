@@ -24,7 +24,7 @@ internal sealed class BarkScaleRidgeDrawing : IDisposable
 
     /// <summary>贴地树根和竖面使用不同画层，让实体木鳞和触点露在前面。</summary>
     private readonly PixelWorldCanvas ground, crest;
-    private readonly BarkScaleShape shape;
+    private BarkScaleShape shape;
     private readonly float reach;
 
     /// <summary>按木鳞朝向铺画布，内圈根脊比外圈略短。</summary>
@@ -39,8 +39,15 @@ internal sealed class BarkScaleRidgeDrawing : IDisposable
             Size, Size, Density);
         crest = new PixelWorldCanvas(parent, "木鳞 · 远景根脊", RenderSortingLayerNames.EffectsTop_5, -1,
             Size, Size, Density);
-        ground.Place(shape.Root, false);
-        crest.Place(shape.Root, false);
+        Place(shape);
+    }
+
+    internal void Place(BarkScaleShape current, float lift = 0f)
+    {
+        shape = current;
+        Vector2 display = shape.Root + Vector2.up * lift;
+        ground.Place(display, false);
+        crest.Place(display, false);
     }
 
     /// <summary>根须先从脚边铺开，竖面逐段拔高，中箭时沿入射方向伏倒，空招则贴着根退回。</summary>

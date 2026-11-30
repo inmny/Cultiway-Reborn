@@ -78,11 +78,11 @@ internal sealed class GroundShadeDrawing : IDisposable
     /// <param name="impact">实际接触面及其高度。</param>
     /// <param name="endAge">停止滑行后经过的世界秒数。</param>
     internal void Draw(Ending ending, Vector2 origin, Vector2 face, float width, float glideAge,
-        Vector3 impact, float endAge)
+        Vector3 impact, float endAge, float lift = 0f)
     {
         Vector2 anchor = ending is Ending.Contact or Ending.Blocked ? (Vector2)impact : face;
         centre = new Vector2(Mathf.Round(anchor.x * Density), Mathf.Round(anchor.y * Density)) / Density;
-        canvas.Place(centre, false);
+        canvas.Place(centre + Vector2.up * lift, false);
         canvas.Clear();
 
         float length = Mathf.Min(1.44f, Vector2.Dot(face - origin, forward));
@@ -112,7 +112,7 @@ internal sealed class GroundShadeDrawing : IDisposable
                 break;
         }
 
-        ClipToGround();
+        if (lift <= .12f) ClipToGround();
         canvas.Publish();
     }
 

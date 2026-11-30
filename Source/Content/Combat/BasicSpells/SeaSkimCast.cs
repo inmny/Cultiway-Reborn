@@ -170,28 +170,8 @@ internal sealed class SeaSkimCast(ActiveAbilityTarget order, SeaSkimPath path, S
         SeaSkimPath.Stop block = path.FirstStop(start, finish, kingdom, caster);
         float from = Mathf.InverseLerp(advanced, frameTime, distance / path.Speed);
         float to = Mathf.InverseLerp(advanced, frameTime, end / path.Speed);
-        float earliest = 1f;
-        Vector3 point = default;
-        long first = 0;
-        foreach (var sample in after)
-        {
-            bool known = before.TryGetValue(sample.Key, out AbilityCapsule last);
-            if (!known && to < 1f) continue;
-
-            AbilityCapsule oldBody = known ? last.At(sample.Value, from) : sample.Value;
-            AbilityCapsule newBody = known ? last.At(sample.Value, to) : sample.Value;
-            bool touched = known
-                ? AbilityPairSweep.Find(start, finish, oldBody, newBody, out float at, out Vector3 touch, out _)
-                : AbilityPairSweep.Find(finish, finish, newBody, newBody, out at, out touch, out _);
-            if (!known) at = 1f;
-            if (!touched || at >= block.At || at > earliest || at == earliest && first != 0 && sample.Key >= first ||
-                !path.IsWater(touch) || !path.IsWater(Vector3.Lerp(oldBody.A, newBody.A, at))) continue;
-
-            first = sample.Key;
-            earliest = at;
-            point = touch;
-        }
-
+        long first = FirstSwimmer(path, start, finish, before, after, from, to, block.At, out float earliest,
+            out Vector3 point);
         if (first != 0)
         {
             distance = Mathf.Lerp(distance, end, earliest);
@@ -210,9 +190,41 @@ internal sealed class SeaSkimCast(ActiveAbilityTarget order, SeaSkimPath path, S
         else distance = end;
     }
 
+    internal static long FirstSwimmer(SeaSkimPath path, in AbilityCapsule start, in AbilityCapsule finish,
+        IReadOnlyDictionary<long, AbilityCapsule> before, IReadOnlyDictionary<long, AbilityCapsule> after,
+        float from, float to, float blockedAt, out float earliest, out Vector3 point)
+    {
+        earliest = 1f;
+        point = default;
+        long first = 0L;
+        foreach (var sample in after)
+        {
+            bool known = before.TryGetValue(sample.Key, out AbilityCapsule last);
+            if (!known && to < 1f) continue;
+
+            AbilityCapsule oldBody = known ? last.At(sample.Value, from) : sample.Value;
+            AbilityCapsule newBody = known ? last.At(sample.Value, to) : sample.Value;
+            bool touched = known
+                ? AbilityPairSweep.Find(start, finish, oldBody, newBody, out float at, out Vector3 touch, out _)
+                : AbilityPairSweep.Find(finish, finish, newBody, newBody, out at, out touch, out _);
+            if (!known) at = 1f;
+            if (!touched || at >= blockedAt || at > earliest || at == earliest && first != 0 && sample.Key >= first ||
+                !path.IsWater(touch) || !path.IsWater(Vector3.Lerp(oldBody.A, newBody.A, at))) continue;
+
+            first = sample.Key;
+            earliest = at;
+            point = touch;
+        }
+
+        return first;
+    }
+
     /// <summary>沿用原版液体判定，让游泳身体的下缘沉在水线下。</summary>
     /// <param name="samples">收集这拍实际游泳敌人的体积。</param>
-    private void Capture(Dictionary<long, AbilityCapsule> samples)
+    private void Capture(Dictionary<long, AbilityCapsule> samples) => Capture(path, enemies, samples);
+
+    internal static void Capture(SeaSkimPath path, in CombatTargeting.CastEnemies enemies,
+        Dictionary<long, AbilityCapsule> samples)
     {
         samples.Clear();
         foreach (Actor actor in CombatTargeting.EnemiesAround(path.Origin, path.Reach + 2f, enemies))

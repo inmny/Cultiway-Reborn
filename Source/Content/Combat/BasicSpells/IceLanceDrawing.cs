@@ -1,12 +1,15 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.IceLanceCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class IceLanceCast
+internal sealed partial class IceLanceDrawing : IDisposable
 {
     /// <summary>原版相机上的整像素密度，地面画布要容下完整的瞄准线。</summary>
     private const int Density = 12;
@@ -20,38 +23,50 @@ internal sealed partial class IceLanceCast
         Crown = "#A2E6F3", Glint = "#F3FCFF", GroundShade = "#223E51";
 
     /// <summary>地面画线与影子，人物背后和面前分别画真正悬空的冰晶。</summary>
-    private PixelWorldCanvas ground, back, front;
+    private readonly PixelWorldCanvas ground, back, front;
+    private readonly SpellAppearance crystalAppearance;
+    private readonly Func<Vector2, bool> allows;
+    private readonly Func<float, Vector3> tipAt;
+    private Vector2 lineOrigin, forward, physical;
+    private Vector3 endPoint;
+    private float endAt, guideReach;
+    private bool shattered;
 
     /// <summary>本帧两种坐标基准，地面不随高度上移。</summary>
     private Vector2 groundCentre, airCentre;
 
     /// <summary>碎屑以施放编号为种子，每次施放的散落略有不同。</summary>
-    private int Seed => unchecked((int)Id * 163);
+    private int Seed { get; }
 
     /// <summary>出手方向的侧边，用于凝晶和碎片偏转。</summary>
     private Vector2 Side => new(-forward.y, forward.x);
 
     /// <summary>将三张画布交给本次施放回收。</summary>
-    private void CreateDrawing()
+    internal IceLanceDrawing(Transform root, int seed, SpellAppearance appearance,
+        Func<Vector2, bool> allows, Func<float, Vector3> tipAt)
     {
-        ground = Own(new PixelWorldCanvas(Root, "冰棱 · 地面", RenderSortingLayerNames.Objects_4, -108,
-            GroundSize, GroundSize, Density));
-        back = Own(new PixelWorldCanvas(Root, "冰棱 · 后层", RenderSortingLayerNames.Objects_4, -62,
-            AirSize, AirSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "冰棱 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
-            AirSize, AirSize, Density));
+        Seed = unchecked(seed * 163);
+        crystalAppearance = appearance;
+        this.allows = allows;
+        this.tipAt = tipAt;
+        ground = new PixelWorldCanvas(root, "冰棱 · 地面", RenderSortingLayerNames.Objects_4, -108,
+            GroundSize, GroundSize, Density);
+        back = new PixelWorldCanvas(root, "冰棱 · 后层", RenderSortingLayerNames.Objects_4, -62,
+            AirSize, AirSize, Density);
+        front = new PixelWorldCanvas(root, "冰棱 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
+            AirSize, AirSize, Density);
     }
 
     /// <summary>收肩、向前送力和回正只改变原版整张人物贴图。</summary>
     /// <param name="actor">原版这一帧要画的人物。</param>
     /// <param name="renderer">原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {
-        if (actor != Source || !SourceAlive || renderer.sprite == null || time >= RecoverAt) return false;
-        Vector3 shift = BodyShift(time);
+        if (renderer.sprite == null || time >= RecoverAt) return false;
+        Vector3 shift = BodyShift(forward, time);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
+        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
         FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
             scale, null, Vector2.zero, flipX: right);
         return true;
@@ -59,7 +74,7 @@ internal sealed partial class IceLanceCast
 
     /// <summary>冰棱与整身动作共用的收势和送势。</summary>
     /// <param name="at">当前动作秒数。</param>
-    private Vector3 BodyShift(float at)
+    private static Vector3 BodyShift(Vector2 forward, float at)
     {
         float pull = PixelMotion.EaseOut(Mathf.InverseLerp(.02f, .22f, at)) *
             (1f - Mathf.InverseLerp(.24f, ReleaseAt, at));
@@ -75,21 +90,27 @@ internal sealed partial class IceLanceCast
 
     /// <summary>从原版脚下和体高取掌前位置，同一个尖端直接进入飞行。</summary>
     /// <param name="at">当前凝晶秒数。</param>
-    private Vector3 ChargeTip(float at) =>
-        SpatialActorPose.Foot(Source) + BodyShift(at) +
+    internal static Vector3 ChargeTip(Actor source, Vector2 forward, float at) =>
+        SpatialActorPose.Foot(source) + BodyShift(forward, at) +
         (Vector3)forward * (LaunchLead - .22f - (Length - ChargeLength(at)) * .56f) +
-        Vector3.forward * (SpatialActorPose.Height(Source) * .60f);
+        Vector3.forward * (SpatialActorPose.Height(source) * .60f);
 
     /// <summary>每帧先摆正地面和高度图层，再画主晶体和对应的余势。</summary>
     /// <param name="elapsed">本次施放经过的世界秒数。</param>
-    private void Draw(float elapsed)
+    internal void Draw(float elapsed, Vector3 point, Vector2 direction, Vector2 line, float reach, Vector2 scale,
+        float stopAt = -1f, bool hit = false)
     {
+        forward = direction;
+        lineOrigin = line;
+        guideReach = reach;
+        physical = scale;
+        endAt = stopAt;
+        endPoint = point;
+        shattered = hit;
         bool gathering = elapsed < ReleaseAt;
-        if (gathering) heldTip = ChargeTip(elapsed);
-        Vector3 point = gathering ? heldTip : endAt >= 0f ? endPoint : TipAt(elapsed);
-        Vector2 groundPoint = gathering ? Source.current_position + forward * (Range * .5f) : (Vector2)point;
+        Vector2 groundPoint = gathering ? lineOrigin + forward * (guideReach * .5f) : (Vector2)point;
         if (!gathering && crystalAppearance.Target > 1f)
-            groundPoint = Vector2.Lerp((Vector2)launchTip - forward * LaunchLead, point, .45f);
+            groundPoint = Vector2.Lerp(lineOrigin, point, .45f);
         groundCentre = Snap(groundPoint);
         airCentre = Snap((Vector2)point + Vector2.up * (shattered ? point.z * .5f : point.z));
         ground.Place(groundCentre, false);
@@ -114,8 +135,8 @@ internal sealed partial class IceLanceCast
             {
                 PixelWorldCanvas layer = forward.y > .3f && elapsed < ReleaseAt + .06f ? back : front;
                 float glint = Mathf.InverseLerp(.02f, .19f, elapsed - ReleaseAt);
-                DrawCrystal(layer, point, forward, Length, HalfWidth, 1f, glint);
-                Shadow(point, Length, 1f);
+                DrawCrystal(layer, point, forward, Length * physical.y, HalfWidth * physical.x, 1f, glint);
+                Shadow(point, Length * physical.y, 1f);
             }
             else if (shattered) DrawShatter(elapsed - endAt);
             else DrawMiss(elapsed - endAt);
@@ -131,19 +152,18 @@ internal sealed partial class IceLanceCast
     /// <param name="tip">实际跟随人物的棱尖。</param>
     private void DrawGather(float at, Vector3 tip)
     {
-        Vector2 source = Source.current_position;
         float alpha = Mathf.InverseLerp(.025f, .20f, at);
-        for (float distance = LaunchLead + .3f; distance < Range - .20f; distance += .88f)
+        for (float distance = LaunchLead + .3f; distance < guideReach - .20f; distance += .88f)
         {
-            Vector2 point = source + forward * distance;
-            if (!Allows(point)) continue;
+            Vector2 point = lineOrigin + forward * distance;
+            if (!allows(point)) continue;
             Vector2 from = OnGround(point), to = OnGround(point + forward * .24f);
             ground.Bar(from, to, .95f, GroundShade, .40f * alpha);
             ground.Bar(from, to, .60f, Crown, .56f * alpha);
         }
 
         PixelWorldCanvas layer = forward.y > .3f ? back : front;
-        float length = ChargeLength(at);
+        float length = ChargeLength(at) * physical.y;
         float join = Mathf.InverseLerp(.035f, .26f, at);
         float afterJoin = 1f - Mathf.InverseLerp(.22f, .29f, at);
         for (int index = 0; index < 3 && afterJoin > 0f; index++)
@@ -155,7 +175,7 @@ internal sealed partial class IceLanceCast
             DrawCrystal(layer, chip, heading, .29f + index * .035f, .09f, afterJoin * alpha, 0f);
         }
 
-        DrawCrystal(layer, tip, forward, length, Mathf.Lerp(.16f, HalfWidth, join), alpha,
+        DrawCrystal(layer, tip, forward, length, Mathf.Lerp(.16f, HalfWidth, join) * physical.x, alpha,
             Mathf.InverseLerp(.20f, ReleaseAt, at));
         Shadow(tip, length, alpha);
     }
@@ -174,7 +194,7 @@ internal sealed partial class IceLanceCast
             float age = Mathf.InverseLerp(born, born + .16f + variety * .10f, elapsed);
             if (age >= 1f) continue;
             float peel = (index % 2 == 0 ? 1f : -1f) * (.11f + variety * .30f * age);
-            Vector3 chip = TipAt(born) + (Vector3)(Side * peel - forward * (Length * .79f + .25f * age));
+            Vector3 chip = tipAt(born) + (Vector3)(Side * peel - forward * (Length * .79f * physical.y + .25f * age));
             chip.z = Mathf.Max(0f, chip.z - .24f * age * age);
             Vector2 streak = InAir(chip), tail = streak - new Vector2(forward.x, -forward.y) * (4f - age * 2.8f);
             front.Bar(tail, streak, .66f, variety > .58f ? Crown : IceFace, .68f * (1f - age));
@@ -231,8 +251,15 @@ internal sealed partial class IceLanceCast
         if (dissolve >= 1f) return;
         float fade = 1f - dissolve;
         Vector3 point = endPoint - Vector3.forward * (.19f * dissolve);
-        DrawCrystal(front, point, forward, Length * fade, HalfWidth * (.2f + .8f * fade), fade, 1f);
-        Shadow(point, Length * fade, fade);
+        DrawCrystal(front, point, forward, Length * physical.y * fade, HalfWidth * physical.x * (.2f + .8f * fade), fade, 1f);
+        Shadow(point, Length * physical.y * fade, fade);
+    }
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        back.Dispose();
+        front.Dispose();
     }
 
     /// <summary>用深边、宽侧面和狭亮面画成有厚度的冰棱，动光只沿一小段棱脊走。</summary>

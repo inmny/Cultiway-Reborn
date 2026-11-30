@@ -38,7 +38,7 @@ internal sealed partial class VoidStepCast(ActiveAbilityTarget order, SpellAppea
     internal const float Cost = 5f, Range = 2.5f;
 
     /// <summary>从收身到换脚点所用的世界秒数。</summary>
-    private const float Windup = .10f;
+    internal const float Windup = .10f;
 
     /// <summary>实际出发脚点、瞄准脚点以及行进方向。</summary>
     private Vector2 origin, destination, forward;
@@ -149,8 +149,13 @@ internal sealed partial class VoidStepCast(ActiveAbilityTarget order, SpellAppea
     /// <param name="renderer">该人物的整身原版贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || !HoldsOrigin || renderer.sprite == null) return false;
-        float load = Mathf.SmoothStep(0f, 1f, time / Windup);
+        return actor == Source && HoldsOrigin && PaintPose(renderer, forward, time / Windup);
+    }
+
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float progress)
+    {
+        if (renderer.sprite == null) return false;
+        float load = Mathf.SmoothStep(0f, 1f, progress);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
         Vector2 shift = forward * (.05f * shoulder * load);

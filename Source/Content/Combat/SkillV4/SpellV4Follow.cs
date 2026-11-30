@@ -1,0 +1,151 @@
+using System;
+using System.Linq;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.SkillLibV4;
+using UnityEngine;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+internal enum FollowPoint { Result, Ground, Caster, OriginalAim, Target, Forward }
+internal enum FollowDirection { Result, Reverse, ToAim, PreviousForward }
+internal enum FollowTarget { None, ResultObject, OriginalTarget, Caster, NearestFriend, NearestEnemy }
+
+internal sealed class SpellV4Follow
+{
+    public string Spell { get; set; }
+    public SpellEventKind On { get; set; }
+    public SpellRepeat Repeat { get; set; } = SpellRepeat.OncePerPart;
+    public FollowPoint Origin { get; set; }
+    public FollowPoint Aim { get; set; }
+    public FollowDirection Direction { get; set; }
+    public FollowTarget Target { get; set; }
+    public FollowPoint? Fallback { get; set; }
+    public float Distance { get; set; } = 5f;
+    public float Offset { get; set; }
+    public float Delay { get; set; }
+    public float Cooldown { get; set; }
+    public bool Decorate { get; set; } = true;
+    public string TileOperation { get; set; }
+
+    internal static SpellV4Follow AtGround(string spell, SpellEventKind on) =>
+        new() { Spell = spell, On = on, Origin = FollowPoint.Ground, Aim = FollowPoint.Ground,
+            Direction = FollowDirection.PreviousForward };
+
+    internal static EffectRule Legacy(SpellEventKind on, SpellRepeat repeat, SpellRecipe recipe) =>
+        new(on, effect => effect.Spawn(recipe, new CastAim(effect.Result.Point, effect.Result.Point,
+            on == SpellEventKind.Intercepted ? effect.Part.Frame.Forward :
+            effect.Result.DirectionOr(effect.Part.Frame.Forward), effect.Result.Target)), repeat);
+
+    internal SpellAffix Build(SpellRecipe recipe, BasicSpellDefinition definition)
+    {
+        if (!Finite(Distance) || Distance < 0f || !Finite(Offset) || !Finite(Delay) || Delay < 0f ||
+            !Finite(Cooldown) || Cooldown < 0f)
+            throw new ArgumentException("接续的距离、偏移或时间无效");
+        if (definition.TargetMode == ActiveAbilityTargetMode.Object && Target == FollowTarget.None)
+            throw new ArgumentException($"后招「{definition.Id}」需要选择对象");
+        if (TileOperation != null) TileOperationV4.Get(TileOperation);
+
+        return new SpellAffix
+        {
+            AddEffects = [new(On, effect =>
+            {
+                if (Delay > 0f) effect.Delay(Delay, continued => Cast(continued, recipe, definition));
+                else Cast(effect, recipe, definition);
+            }, Repeat, cooldown: Cooldown, matches: TileOperation == null ? null :
+                result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
+                decorations: Decorate ? recipe.PublicDecorations : null)],
+        };
+    }
+
+    private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+    private void Cast(SpellEffectContext effect, SpellRecipe recipe, BasicSpellDefinition definition)
+    {
+        var world = (WorldSpellCast)effect.World;
+        BaseSimObject target = Select(world, effect.Result, definition);
+        if (target == null && (definition.TargetMode == ActiveAbilityTargetMode.Object ||
+            Target != FollowTarget.None && !Fallback.HasValue))
+        {
+            world.ReportFollowRejection(effect, definition.Id, "缺少合格目标");
+            return;
+        }
+
+        Vector2 direction = Direction == FollowDirection.PreviousForward ? effect.Part.Frame.Forward :
+            effect.Result.DirectionOr(effect.Part.Step.Forward);
+        if (Direction == FollowDirection.Reverse) direction = -direction;
+        FollowPoint originRule = target == null && Origin == FollowPoint.Target ? Fallback ?? Origin : Origin;
+        FollowPoint aimRule = target == null && Aim == FollowPoint.Target ? Fallback ?? Aim : Aim;
+        Vector3 origin = Point(originRule, effect, world, target, direction, effect.Result.Point);
+        Vector3 aim = Point(aimRule, effect, world, target, direction, origin);
+        if (Direction == FollowDirection.ToAim && ((Vector2)(aim - origin)).sqrMagnitude > 1e-6f)
+            direction = ((Vector2)(aim - origin)).normalized;
+        origin += (Vector3)(direction * Offset);
+        BaseSimObject selected = definition.TargetMode == ActiveAbilityTargetMode.Point ? null : target;
+        var order = new ActiveAbilityTarget(selected, aim, attackKingdom: world.AttackKingdom,
+            runtimeData: world.Order.RuntimeData, worldScope: world.Order.WorldScope);
+        if (definition.Ready?.Invoke(world.Caster) == false ||
+            definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false ||
+            !world.Allows(origin) || !world.Allows(aim))
+        {
+            world.ReportFollowRejection(effect, definition.Id, "施术条件或位置不合格");
+            return;
+        }
+        if (!effect.Spawn(recipe, new CastAim(origin, aim, direction, selected?.getID() ?? 0)))
+            world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");
+    }
+
+    private Vector3 Point(FollowPoint point, SpellEffectContext effect, WorldSpellCast world,
+        BaseSimObject target, Vector2 direction, Vector3 origin) => point switch
+    {
+        FollowPoint.Ground => (Vector2)effect.Result.Point,
+        FollowPoint.Caster => SpatialActorPose.Foot(world.Caster),
+        FollowPoint.OriginalAim => world.Order.Position,
+        FollowPoint.Target when target is Actor actor => SpatialActorPose.Foot(actor),
+        FollowPoint.Target when target != null => (Vector2)target.current_position,
+        FollowPoint.Forward => origin + (Vector3)(direction * Distance),
+        _ => effect.Result.Point,
+    };
+
+    private BaseSimObject Select(WorldSpellCast world, SpellEvent result, BasicSpellDefinition definition)
+    {
+        if (definition.TargetMode == ActiveAbilityTargetMode.Self) return world.Caster;
+        if (Target == FollowTarget.None) return null;
+        if (Target == FollowTarget.Caster) return Accepts(world.Caster) ? world.Caster : null;
+        if (Target == FollowTarget.OriginalTarget) return Accepts(world.Order.Object) ? world.Order.Object : null;
+        if (Target == FollowTarget.ResultObject)
+        {
+            BaseSimObject found = result.Subject switch
+            {
+                SpellSubject.Actor => World.world.units.get(result.Target),
+                SpellSubject.Object => World.world.buildings.get(result.Target),
+                _ => null,
+            };
+            return Accepts(found) ? found : null;
+        }
+
+        bool friendly = Target == FollowTarget.NearestFriend;
+        Actor chosen = null;
+        float nearest = Distance * Distance;
+        var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
+        foreach (Actor actor in CombatTargeting.CandidateChunks(result.Point, Distance))
+        {
+            if (!Accepts(actor)) continue;
+            bool matches = friendly ? actor == world.Caster ||
+                SkillTargetRelationResolver.IsFriendly(world.Caster, actor, world.AttackKingdom) : enemies.Matches(actor);
+            if (!matches) continue;
+            float distance = (actor.current_position - (Vector2)result.Point).sqrMagnitude;
+            if (distance > nearest || distance == nearest && chosen != null && actor.id >= chosen.id) continue;
+            nearest = distance;
+            chosen = actor;
+        }
+        return chosen;
+
+        bool Accepts(BaseSimObject candidate) => candidate != null &&
+            (candidate is not Actor actor || actor.data != null && actor.isAlive() && !actor.isRekt()) &&
+            world.Allows(candidate.current_position) &&
+            (definition.TargetMode == ActiveAbilityTargetMode.Point ||
+             definition.CanPrepareTarget(world.Caster, candidate, world.AttackKingdom));
+    }
+}

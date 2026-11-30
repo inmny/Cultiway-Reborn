@@ -29,9 +29,15 @@ internal sealed partial class FireballDrawing : IDisposable
     /// <summary>根据真实作用区域准备透明绘图范围。</summary>
     internal FireballDrawing(Transform parent, FireballSpec spec, Vector2 source, Vector2 aim, float visualScale,
         FireballRainCanvas sharedRain)
+        : this(parent, spec.Path, source, aim, visualScale, spec.Broad, sharedRain)
     {
-        baseCentre = (source + aim) * .5f + Vector2.up * (spec.Broad ? 3f : 1.6f);
-        style = spec.Path;
+    }
+
+    internal FireballDrawing(Transform parent, FireballPath path, Vector2 source, Vector2 aim, float visualScale,
+        bool broad = false, FireballRainCanvas sharedRain = null, Rect? worldArea = null)
+    {
+        baseCentre = worldArea?.center ?? ((source + aim) * .5f + Vector2.up * (broad ? 3f : 1.6f));
+        style = path;
         this.visualScale = visualScale;
         this.sharedRain = sharedRain;
         if (sharedRain != null)
@@ -41,11 +47,11 @@ internal sealed partial class FireballDrawing : IDisposable
             return;
         }
 
-        density = spec.Broad ? 8f : 12f;
-        float margin = spec.Broad ? 23f + (visualScale - 1f) * 2.5f : 9f;
+        density = broad ? 8f : 12f;
+        float margin = broad ? 23f + (visualScale - 1f) * 2.5f : 9f;
         float dx = Abs(aim.x - source.x), dy = Abs(aim.y - source.y);
-        width = CeilToInt((Max(18f, dx) + margin * 2f) * density);
-        height = CeilToInt((Max(12f, dy) + margin * 2f) * density);
+        width = CeilToInt((worldArea?.width ?? (Max(18f, dx) + margin * 2f)) * density);
+        height = CeilToInt((worldArea?.height ?? (Max(12f, dy) + margin * 2f)) * density);
         ground = new PixelWorldCanvas(parent, "火球 · 地面", RenderSortingLayerNames.Objects_4, -110, width, height, density);
         behind = new PixelWorldCanvas(parent, "火球 · 背面", RenderSortingLayerNames.Objects_4, -62, width, height, density);
         front = new PixelWorldCanvas(parent, "火球 · 前景", RenderSortingLayerNames.EffectsTop_5, 1, width, height, density);
@@ -217,7 +223,7 @@ internal sealed partial class FireballDrawing : IDisposable
 
     /// <summary>向外真实扩张后的收势形态。热区只在还有效时继续亮。</summary>
     internal void Impact(Vector3 at, Vector2 forward, float radius, float limit, float age, int seed,
-        FireballCast.BurstKind kind, float hot, float footprintWidth)
+        FireballCast.BurstKind kind, float hot, float footprintWidth, bool steepFall = false)
     {
         Vector2 p = Air(at), foot = Pixel(at);
         float r = Max(2f, radius * density);
@@ -243,7 +249,7 @@ internal sealed partial class FireballDrawing : IDisposable
             return;
         }
         var shape = new CombatFootprint(axis, footprintWidth);
-        bool meteor = style == FireballPath.Rain;
+        bool meteor = steepFall || style == FireballPath.Rain;
         ground.FireLight(foot, axis, r, area, age, hot, seed, footprintWidth, meteor);
         if (meteor)
             PaintMeteorImpact(p, axis, r, area, age, seed, at.z <= .24f);

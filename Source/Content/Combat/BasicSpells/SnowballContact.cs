@@ -10,7 +10,7 @@ namespace Cultiway.Content.Combat.BasicSpells
     internal sealed partial class SnowballCast
     {
         /// <summary>雪球终点的实际表面种类。</summary>
-        private enum Ending { Ground, Blocked, Ward, Enemy }
+        internal enum Ending { Ground, Blocked, Ward, Enemy }
 
         /// <summary>同一个飞行小段的实际接触结果。</summary>
         /// <param name="fraction">接触时的小段进度。</param>
@@ -18,7 +18,7 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="normal">由触面指向雪球的外侧法线。</param>
         /// <param name="kind">实际遇到的表面。</param>
         /// <param name="target">触敌时的人物编号。</param>
-        private readonly struct Contact(float fraction, Vector3 point, Vector3 normal, Ending kind, long target = 0)
+        internal readonly struct Contact(float fraction, Vector3 point, Vector3 normal, Ending kind, long target = 0)
         {
             /// <summary>触碰时在小段中走过的比例。</summary>
             internal readonly float Fraction = fraction;
@@ -31,11 +31,13 @@ namespace Cultiway.Content.Combat.BasicSpells
         }
 
         /// <summary>非平面地形交给共用曲面扫掠。最低点与球底齐平。</summary>
-        private static readonly BodySurfaceMesh GroundShape = new(
+        private static readonly BodySurfaceMesh GroundShape = CreateGroundShape(Radius);
+
+        internal static BodySurfaceMesh CreateGroundShape(float radius) => new(
             new[]
             {
-                Vector3.back * Radius, Vector3.forward * Radius,
-                Vector3.right * Radius, Vector3.up * Radius, Vector3.left * Radius, Vector3.down * Radius
+                Vector3.back * radius, Vector3.forward * radius,
+                Vector3.right * radius, Vector3.up * radius, Vector3.left * radius, Vector3.down * radius
             },
             new[] { 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 2, 5, 1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 2 });
 
@@ -65,9 +67,8 @@ namespace Cultiway.Content.Combat.BasicSpells
             var after = new AbilityCapsule(0, to, to, Radius, null);
             Bounds bounds = AbilityContactIndex.Swept(before, after);
             bounds.Expand(BodySurfaceSweep.Tolerance * 4f);
-            Contact nearest = new(float.PositiveInfinity, default, default, Ending.Ground);
-            FindGround(from, to, bounds, ref nearest);
-            FindObstruction(before, after, bounds, ref nearest);
+            Contact nearest = FirstSurface(Map, terrain, GroundShape, Radius, before, after, bounds, order.WorldScope,
+                AbilityId, kingdom, sourceId, faces);
 
             float frameStart = Mathf.InverseLerp(time, elapsed, start);
             float frameEnd = Mathf.InverseLerp(time, elapsed, end);
@@ -90,31 +91,42 @@ namespace Cultiway.Content.Combat.BasicSpells
                 Break(nearest, Vector3.Lerp(from, to, nearest.Fraction), Mathf.Lerp(start, end, nearest.Fraction));
         }
 
+        internal static Contact FirstSurface(MapBox map, AbilityHeightField terrain, BodySurfaceMesh shape, float radius,
+            in AbilityCapsule before, in AbilityCapsule after, Bounds bounds, ConstructionWorldScope scope,
+            string ability, Kingdom kingdom, long sourceId, List<int> faces)
+        {
+            Contact nearest = new(float.PositiveInfinity, default, default, Ending.Ground);
+            FindGround(before.A, after.A, bounds, terrain, shape, radius, ref nearest);
+            FindObstruction(before, after, bounds, map, terrain, scope, ability, kingdom, sourceId, faces, ref nearest);
+            return nearest;
+        }
+
         /// <summary>平面按球底取真实触点，起伏地面交给共用曲面查询。</summary>
         /// <param name="from">球心前态。</param>
         /// <param name="to">球心后态。</param>
         /// <param name="bounds">该段扫过的共同空间。</param>
         /// <param name="nearest">当前最早的接触。</param>
-        private void FindGround(Vector3 from, Vector3 to, Bounds bounds, ref Contact nearest)
+        private static void FindGround(Vector3 from, Vector3 to, Bounds bounds, AbilityHeightField terrain,
+            BodySurfaceMesh shape, float radius, ref Contact nearest)
         {
             Vector3 normal = Vector3.forward;
             float offset = 0f;
             if (terrain == null || terrain.Plane(new Rect(bounds.min.x, bounds.min.y, bounds.size.x, bounds.size.y),
                     out normal, out offset, out _, out _))
             {
-                float support = offset + Radius * normal.magnitude;
+                float support = offset + radius * normal.magnitude;
                 float start = Vector3.Dot(from, normal) - support, end = Vector3.Dot(to, normal) - support;
                 if (end > BodySurfaceSweep.Tolerance || end >= start) return;
                 float fraction = Mathf.Clamp01(start / (start - end));
-                Vector3 point = Vector3.Lerp(from, to, fraction) - normal.normalized * Radius;
-                point.z = GroundAt(point);
+                Vector3 point = Vector3.Lerp(from, to, fraction) - normal.normalized * radius;
+                point.z = terrain?.Sample(point.x, point.y) ?? 0f;
                 nearest = new Contact(fraction, point, normal.normalized, Ending.Ground);
                 return;
             }
 
             var before = new BodySurfaceTransform(Vector3.zero, from, Quaternion.identity);
             var after = new BodySurfaceTransform(Vector3.zero, to, Quaternion.identity);
-            if (BodySurfaceSweep.Find(GroundShape, before, after, terrain, Array.Empty<BodySurfaceObstacle>(), out var hit))
+            if (BodySurfaceSweep.Find(shape, before, after, terrain, Array.Empty<BodySurfaceObstacle>(), out var hit))
                 nearest = new Contact(hit.Fraction, hit.Point, hit.Normal, Ending.Ground);
         }
 
@@ -123,7 +135,9 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="after">雪球的后态。</param>
         /// <param name="bounds">本小段的扫掠范围。</param>
         /// <param name="nearest">当前最早的接触。</param>
-        private void FindObstruction(in AbilityCapsule before, in AbilityCapsule after, Bounds bounds, ref Contact nearest)
+        private static void FindObstruction(in AbilityCapsule before, in AbilityCapsule after, Bounds bounds,
+            MapBox map, AbilityHeightField terrain, ConstructionWorldScope scope, string ability, Kingdom kingdom,
+            long sourceId, List<int> faces, ref Contact nearest)
         {
             if (ConstructedAbilityService.TryClipSnowball(before, after, kingdom, sourceId,
                     out float barrierAt, out Vector3 barrierPoint, out Vector3 outward) && barrierAt <= nearest.Fraction)
@@ -147,7 +161,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                 }
             }
 
-            if (order.WorldScope == null) return;
+            if (scope == null) return;
             int left = Mathf.Max(0, Mathf.FloorToInt(bounds.min.x));
             int right = Mathf.Min(MapBox.width - 1, Mathf.FloorToInt(bounds.max.x));
             int bottom = Mathf.Max(0, Mathf.FloorToInt(bounds.min.y));
@@ -155,7 +169,7 @@ namespace Cultiway.Content.Combat.BasicSpells
             for (int row = bottom; row <= top; row++)
             for (int column = left; column <= right; column++)
             {
-                if (order.WorldScope.Allows(AbilityId, Map.GetTileSimple(column, row))) continue;
+                if (scope.Allows(ability, map.GetTileSimple(column, row))) continue;
                 Vector3 centre = new(column + .5f, row + .5f, bounds.center.z);
                 var cell = new AbilityCapsule(0, centre, centre, 0f, null,
                     halfExtents: new Vector3(.5f, .5f, bounds.extents.z));

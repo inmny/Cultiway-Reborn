@@ -13,7 +13,7 @@ internal sealed class BranchSnapGrandDrawing : IDisposable
     private const int Size = 640, Density = 8;
     private const string Shadow = "#272d24", Bark = "#554332", Face = "#926845", Grain = "#d4aa67",
         Sap = "#ffe0a4", Broken = "#a5c478";
-    private readonly Vector3 root;
+    private Vector3 root;
     private readonly PixelWorldCanvas floor, bough, impact;
 
     /// <summary>在本次真实折枝旁建立画稿，收势后跟随原术一起回收。</summary>
@@ -21,13 +21,18 @@ internal sealed class BranchSnapGrandDrawing : IDisposable
     /// <param name="root">真实的树根。</param>
     internal BranchSnapGrandDrawing(Transform parent, Vector3 root)
     {
-        this.root = root;
         floor = new PixelWorldCanvas(parent, "折枝巨相 · 盘根", RenderSortingLayerNames.Objects_4, -112, Size, Size, Density);
         bough = new PixelWorldCanvas(parent, "折枝巨相 · 枝冠", RenderSortingLayerNames.Objects_4, -73, Size, Size, Density);
         impact = new PixelWorldCanvas(parent, "折枝巨相 · 落屑", RenderSortingLayerNames.EffectsTop_5, 0, Size, Size, Density);
-        floor.Place(root, false);
-        bough.Place(root, false);
-        impact.Place(root, false);
+        Place(root);
+    }
+
+    internal void Place(Vector3 point)
+    {
+        root = point;
+        floor.Place(point, false);
+        bough.Place(point, false);
+        impact.Place(point, false);
     }
 
     /// <summary>沿实际三节依次长出根影、主干与分杈，命中时从真实触点落下断屑。</summary>

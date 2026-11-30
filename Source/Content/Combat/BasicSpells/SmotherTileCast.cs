@@ -38,7 +38,7 @@ internal sealed class SmotherTileCast(ActiveAbilityTarget order, bool guardRekin
     internal const float Range = 3.5f;
 
     /// <summary>从拢土到合压触地的世界秒数。</summary>
-    private const float PressTime = .27f;
+    internal const float PressTime = .27f;
 
     /// <summary>从首次熄火起，最多等多久才决定是否二次合土。</summary>
     private const float GuardTime = 1.1f;
@@ -96,17 +96,22 @@ internal sealed class SmotherTileCast(ActiveAbilityTarget order, bool guardRekin
     /// <param name="tile">当前地图里的点选格。</param>
     /// <param name="scope">这次地块作用的许可。</param>
     private static bool CanReach(Actor source, WorldTile tile, ConstructionWorldScope scope) =>
+        CanReachTile(tile, scope) && ((Vector2)tile.posV3 - source.current_position).sqrMagnitude <= Range * Range;
+
+    private static bool CanReachTile(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.main_type is { ground: true, liquid: false, lava: false } &&
         tile.Type is { ground: true, liquid: false, lava: false } &&
-        ((Vector2)tile.posV3 - source.current_position).sqrMagnitude <= Range * Range &&
         scope?.IsValid() != false && scope?.Allows(AbilityId, tile) != false;
 
     /// <summary>只有仍可触及且有原版火的干地能被土盖压熄。</summary>
     /// <param name="source">施术者。</param>
     /// <param name="tile">当前地图里的点选格。</param>
     /// <param name="scope">这次地块作用的许可。</param>
-    private static bool CanPress(Actor source, WorldTile tile, ConstructionWorldScope scope) =>
+    internal static bool CanPress(Actor source, WorldTile tile, ConstructionWorldScope scope) =>
         CanReach(source, tile, scope) && tile.isOnFire();
+
+    internal static bool CanExtinguishTile(WorldTile tile, ConstructionWorldScope scope) =>
+        CanReachTile(tile, scope) && tile.isOnFire();
 
     /// <summary>把两侧土盖都放在这次点选的真实格子里。</summary>
     /// <param name="input">正式入口交付的点选位置。</param>

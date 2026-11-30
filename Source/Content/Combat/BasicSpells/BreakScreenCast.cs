@@ -43,7 +43,7 @@ internal sealed class BreakScreenCast(ActiveAbilityTarget order, float heightSca
 
     /// <summary>聚楔和收束所用的世界秒数。</summary>
     internal const float GatherTime = .19f;
-    private const float SettleTime = .23f;
+    internal const float SettleTime = .23f;
 
     /// <summary>巨楔碎片滑落和退影所用的世界秒数。</summary>
     private const float GrandSettleTime = .94f;
@@ -86,11 +86,11 @@ internal sealed class BreakScreenCast(ActiveAbilityTarget order, float heightSca
     /// <summary>受理和压下时各确认一次地表及任务许可。</summary>
     /// <param name="map">本次施放所在世界。</param><param name="point">锁定的地面坐标。</param>
     /// <param name="target">本次点选请求。</param>
-    private static bool AllowsLand(MapBox map, Vector2 point, in ActiveAbilityTarget target)
+    internal static bool AllowsLand(MapBox map, Vector2 point, in ActiveAbilityTarget target, string ability = AbilityId)
     {
         WorldTile tile = map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
         return tile?.Type is { ground: true, block: false, liquid: false } &&
-               target.WorldScope?.IsValid() != false && target.WorldScope?.Allows(AbilityId, tile) != false;
+               target.WorldScope?.IsValid() != false && target.WorldScope?.Allows(ability, tile) != false;
     }
 
     /// <summary>固定点选及阵营，让地面先出现一小片投影。</summary>

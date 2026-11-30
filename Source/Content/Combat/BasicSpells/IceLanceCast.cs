@@ -34,20 +34,19 @@ internal sealed partial class IceLanceCast(ActiveAbilityTarget order, SpellAppea
     /// <summary>正式入口的瞄准距离，也是棱尖到出手处的最大前向距离，单位为地块。</summary>
     internal const float Range = 10f;
 
-    /// <summary>绘制使用的巨相尺寸曲线。</summary>
-    private readonly SpellAppearance crystalAppearance = appearance;
+    private IceLanceDrawing drawing;
 
     /// <summary>凝晶结束、身姿回正的时间，单位为世界秒。</summary>
-    private const float ReleaseAt = .34f, RecoverAt = .66f;
+    internal const float ReleaseAt = .34f, RecoverAt = .66f;
 
     /// <summary>冰棱离手后的速度、晶体尺寸和出手时棱尖的前伸距离。</summary>
-    private const float Speed = 12f, Length = 1.4f, HalfWidth = .24f, LaunchLead = 1.16f;
+    internal const float Speed = 12f, Length = 1.4f, HalfWidth = .24f, LaunchLead = 1.16f;
 
     /// <summary>棱尖走完整段路径的时间，以及命中和掠空各自的收尾时间。</summary>
-    private const float ReachAt = ReleaseAt + (Range - LaunchLead) / Speed, ShatterTime = .89f, MissTime = .31f;
+    internal const float ReachAt = ReleaseAt + (Range - LaunchLead) / Speed, ShatterTime = .89f, MissTime = .31f;
 
     /// <summary>一次命中的基础冰伤害，仍经过正常减伤和护盾。</summary>
-    private const float BaseDamage = 28f;
+    internal const float BaseDamage = 28f;
 
     /// <summary>按原有规则采集人物，保留上一帧边界以计算同时移动的接触。</summary>
     private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -82,8 +81,8 @@ internal sealed partial class IceLanceCast(ActiveAbilityTarget order, SpellAppea
             ElementComposition.Static.Ice, damageOrigin: order.RuntimeData.DamageOrigin);
         CaptureBodies(Source.current_position);
         RememberBodies();
-        CreateDrawing();
-        heldTip = ChargeTip(0f);
+        drawing = Own(new IceLanceDrawing(Root, (int)Id, appearance, Allows, TipAt));
+        heldTip = IceLanceDrawing.ChargeTip(Source, forward, 0f);
         Report("冰棱短凝", heldTip, 0f, forward, kind: EffectEventKind.Preparing, height: heldTip.z);
         Draw(0f);
     }
@@ -106,7 +105,7 @@ internal sealed partial class IceLanceCast(ActiveAbilityTarget order, SpellAppea
                 FaceAim();
                 if (elapsed >= ReleaseAt)
                 {
-                    launchTip = ChargeTip(ReleaseAt);
+                    launchTip = IceLanceDrawing.ChargeTip(Source, forward, ReleaseAt);
                     released = true;
                     Report("冰棱离手", launchTip, ReleaseAt, forward, kind: EffectEventKind.Released, height: launchTip.z);
                 }
@@ -125,6 +124,18 @@ internal sealed partial class IceLanceCast(ActiveAbilityTarget order, SpellAppea
             return;
         }
         Draw(elapsed);
+    }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && IceLanceDrawing.PaintCaster(actor, renderer, forward, time);
+
+    private void Draw(float elapsed)
+    {
+        bool gathering = elapsed < ReleaseAt;
+        if (gathering) heldTip = IceLanceDrawing.ChargeTip(Source, forward, elapsed);
+        Vector3 point = gathering ? heldTip : endAt >= 0f ? endPoint : TipAt(elapsed);
+        Vector2 line = gathering ? Source.current_position : (Vector2)launchTip - forward * LaunchLead;
+        drawing.Draw(elapsed, point, forward, line, Range, Vector2.one, endAt, shattered);
     }
 
     /// <summary>固定瞄准点仍在正前方，离手后不再调整方向。</summary>
@@ -152,12 +163,16 @@ internal sealed partial class IceLanceCast(ActiveAbilityTarget order, SpellAppea
     /// <summary>较宽的实芯和收尖各用一个小边界，末端接在可见棱尖上。</summary>
     /// <param name="tip">本时点的棱尖。</param>
     /// <param name="pointed">是否取细尖边界。</param>
-    private AbilityCapsule Boundary(Vector3 tip, bool pointed)
+    private AbilityCapsule Boundary(Vector3 tip, bool pointed) => Boundary(tip, forward, pointed, Vector2.one);
+
+    internal static AbilityCapsule Boundary(Vector3 tip, Vector2 forward, bool pointed, Vector2 scale)
     {
         Vector3 axis = forward;
+        float length = Length * scale.y;
+        float width = HalfWidth * scale.x;
         return pointed
-            ? new AbilityCapsule(0, tip - axis * (Length * .54f), tip - axis * .08f, .08f, null)
-            : new AbilityCapsule(0, tip - axis * (Length - HalfWidth), tip - axis * (Length * .52f), HalfWidth, null);
+            ? new AbilityCapsule(0, tip - axis * (length * .54f), tip - axis * (.08f * scale.y), .08f * scale.x, null)
+            : new AbilityCapsule(0, tip - axis * (length - HalfWidth * scale.y), tip - axis * (length * .52f), width, null);
     }
 
     /// <summary>在当前时间段内比较冰棱与敌人同时移动的首次接触，命中即停止飞行。</summary>

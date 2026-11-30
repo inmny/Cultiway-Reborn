@@ -37,14 +37,14 @@ internal sealed partial class DazeShadeCast : PixelWorldCast
     internal const float Cost = 4f, Range = 3.6f;
 
     /// <summary>原版迷乱编号与覆盖本次新状态的世界秒数。</summary>
-    private const string ConfusedId = "confused";
-    private const float ConfusedTime = .90f;
+    internal const string ConfusedId = "confused";
+    internal const float ConfusedTime = .90f;
 
     /// <summary>起影、最长行进和回折的世界秒数。</summary>
-    private const float PrepareTime = .14f, FlightLimit = .45f, FoldTime = .19f;
+    internal const float PrepareTime = .14f, FlightLimit = .45f, FoldTime = .19f;
 
     /// <summary>影带前端的速度与接触半径。</summary>
-    private const float Speed = 10f, TipRadius = .065f;
+    internal const float Speed = 10f, TipRadius = .065f;
 
     /// <summary>施放许可和点选时的原人物身份。</summary>
     private readonly ActiveAbilityTarget order;
@@ -94,13 +94,7 @@ internal sealed partial class DazeShadeCast : PixelWorldCast
     /// <param name="order">点选的人物及本次许可。</param>
     internal static bool CanTarget(Actor source, in ActiveAbilityTarget order)
     {
-        MapBox map = World.world;
-        if (map == null || source?.data == null || order.Object is not Actor { data: not null } actor ||
-            !SkillTargetRelationResolver.IsHostile(source, actor, order.AttackKingdom) ||
-            (actor.current_position - source.current_position).sqrMagnitude > Range * Range ||
-            !WallSparkContact.IsGrounded(map, actor) || actor.hasStatus(ConfusedId) ||
-            order.WorldScope?.IsValid() == false ||
-            order.WorldScope?.Allows(AbilityId, WallSparkContact.TileAt(map, actor.current_position)) == false)
+        if (order.Object is not Actor actor || !CanReach(source, actor, order) || actor.hasStatus(ConfusedId))
             return false;
 
         StatusAsset status = AssetManager.status.get(ConfusedId);
@@ -111,6 +105,16 @@ internal sealed partial class DazeShadeCast : PixelWorldCast
                 if (actor.hasStatus(opposite)) return false;
         return true;
     }
+
+    internal static bool CanReach(Actor source, Actor actor, in ActiveAbilityTarget order) =>
+        World.world is { } map && source?.data != null && actor?.data != null &&
+        SkillTargetRelationResolver.IsHostile(source, actor, order.AttackKingdom) &&
+        (actor.current_position - source.current_position).sqrMagnitude <= Range * Range &&
+        WallSparkContact.IsGrounded(map, actor) && order.WorldScope?.IsValid() != false &&
+        order.WorldScope?.Allows(AbilityId, WallSparkContact.TileAt(map, actor.current_position)) != false;
+
+    internal static bool Confuse(Actor actor) => actor.addStatusEffect(ConfusedId, ConfusedTime, false) &&
+        actor.hasStatus(ConfusedId);
 
     /// <summary>正式入口只为有效点选建立施放。</summary>
     /// <param name="input">施术者与共用施放资料。</param>
@@ -222,7 +226,7 @@ internal sealed partial class DazeShadeCast : PixelWorldCast
         {
             tip = point;
             Note("晃影触及", EffectEventKind.Contact);
-            applied = receiver.addStatusEffect(ConfusedId, ConfusedTime, false) && receiver.hasStatus(ConfusedId);
+            applied = Confuse(receiver);
             Fold(applied ? "晃影迷乱" : "晃影未生效", EffectEventKind.WorldResult);
             if (applied)
                 ReportResult(SpellResultKind.Arrived, tip, forward, receiverId, ConfusedTime, height: tip.z);
@@ -245,10 +249,14 @@ internal sealed partial class DazeShadeCast : PixelWorldCast
     /// <param name="to">这一拍预计抵达的位置。</param>
     /// <param name="point">实际挡面位置。</param>
     /// <param name="reason">实录使用的停止原因。</param>
-    private float FirstStop(in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string reason)
+    private float FirstStop(in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string reason) =>
+        FirstStop(Map, Source, order, AbilityId, from, to, out point, out reason);
+
+    internal static float FirstStop(MapBox map, Actor source, in ActiveAbilityTarget order, string ability,
+        in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string reason)
     {
-        var wall = WallSparkContact.First(Map, from.A, to.A, TipRadius, null,
-            null, order.AttackKingdom ?? Source.kingdom, Source.id);
+        var wall = WallSparkContact.First(map, from.A, to.A, from.Radius, null,
+            null, order.AttackKingdom ?? source.kingdom, source.id);
         float first = wall.Fraction;
         point = wall.Point;
         reason = "晃影受挡";
@@ -258,8 +266,8 @@ internal sealed partial class DazeShadeCast : PixelWorldCast
         for (int row = Mathf.CeilToInt(swept.min.y) - 1; row <= Mathf.FloorToInt(swept.max.y); row++)
         for (int column = Mathf.CeilToInt(swept.min.x) - 1; column <= Mathf.FloorToInt(swept.max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (tile == null || order.WorldScope.Allows(AbilityId, tile)) continue;
+            WorldTile tile = map.GetTile(column, row);
+            if (tile == null || order.WorldScope.Allows(ability, tile)) continue;
             Vector3 centre = new(column + .5f, row + .5f, from.A.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, 1f));
             if (!AbilityPairSweep.Find(from, to, cell, cell, out float fraction, out Vector3 surface, out _) ||

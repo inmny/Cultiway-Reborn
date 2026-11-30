@@ -1,79 +1,104 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.FrostAwlCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>在单独的地面和空中画层绘制斜落、断面和低处余屑。</summary>
-internal sealed partial class FrostAwlCast
+internal sealed class FrostAwlDrawing : IDisposable
 {
     /// <summary>每格的绘画像素数和方形透明画布尺寸。</summary>
     private int Density => GrandCrystal ? 10 : 16;
     private int CanvasSize => GrandCrystal ? 384 : 224;
+    private bool GrandCrystal => appearance.Target > 1f;
+    private readonly SpellAppearance appearance;
+    private readonly int seed;
+    private Vector2 forward, side;
+    private Vector3 impact, impactTip;
+    private float pitch;
+    private bool wallHit;
 
     /// <summary>锥体轮廓各面沿斜轴的深蓝、透蓝和亮冰色。</summary>
     private static readonly string[] RimColors =
         ["#244D82", "#123153", "#1D486E", "#58B9D6", "#3086B6", "#306397"];
 
     /// <summary>投影贴地；冰体、裂片和速带独立抬到实际可见高度。</summary>
-    private PixelWorldCanvas ground, ice;
+    private readonly PixelWorldCanvas ground, ice;
 
     /// <summary>画布围绕短程施放的中点固定摆放。</summary>
-    private Vector2 canvasCentre;
+    private readonly Vector2 canvasCentre;
 
     /// <summary>创建共用原版像素画层，并将画层纳入施放回收。</summary>
-    private void CreateDrawing()
+    internal FrostAwlDrawing(Transform root, int seed, Vector2 foot, Vector2 landing, SpellAppearance appearance)
     {
-        canvasCentre = ((Vector2)landing + foot) * .5f + Vector2.up * (GrandCrystal ? 3.8f : .95f);
-        ground = Own(new PixelWorldCanvas(Root, "霜锥地影", RenderSortingLayerNames.Objects_4, -108,
-            CanvasSize, CanvasSize, Density));
-        ice = Own(new PixelWorldCanvas(Root, "霜锥冰面", RenderSortingLayerNames.Objects_4, -58,
-            CanvasSize, CanvasSize, Density));
+        this.seed = seed;
+        this.appearance = appearance;
+        canvasCentre = (landing + foot) * .5f + Vector2.up * (GrandCrystal ? 3.8f : .95f);
+        ground = new PixelWorldCanvas(root, "霜锥地影", RenderSortingLayerNames.Objects_4, -108,
+            CanvasSize, CanvasSize, Density);
+        ice = new PixelWorldCanvas(root, "霜锥冰面", RenderSortingLayerNames.Objects_4, -58,
+            CanvasSize, CanvasSize, Density);
         ground.Place(canvasCentre, false);
         ice.Place(canvasCentre, false);
     }
 
     /// <summary>先画地影和短速带，再以同一个锥体边界绘制冰面；接触后只留下真实触点的碎片。</summary>
     /// <param name="age">施放以来的世界秒数。</param>
-    private void Draw(float age)
+    internal void Show(Vector3 tip, Vector2 direction, float lean, float shape, float age, float growth, float slip)
     {
+        Face(direction, lean);
         ground.Clear();
         ice.Clear();
-        if (impactAt >= 0f)
-        {
-            DrawBreak(age - impactAt);
-        }
+        float formed = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(growth));
+        float size = Mathf.Lerp(.14f, 1f, formed);
+        tip.z -= .12f * (1f - formed);
+        AbilityPrism.Frame pose = Crystal(tip, forward, pitch, shape, size).Pose;
+        if (GrandCrystal || shape != 1f) DrawGrandShadow(pose, formed);
         else
         {
-            float formed = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / ReleaseAt));
-            float size = Mathf.Lerp(.14f, 1f, formed);
-            Vector3 tip = TipAt(age);
-            tip.z -= .12f * (1f - formed);
-            AbilityPrism.Frame pose = Crystal(tip, size).Pose;
-            if (GrandCrystal || shape != 1f) DrawGrandShadow(pose, formed);
-            else
-            {
-                Vector2 shadow = Project((Vector2)tip - forward * (.50f * size));
-                ground.Disc(shadow, (3.4f + Mathf.Abs(forward.x) * 5.3f) * size,
-                    (2.1f + Mathf.Abs(forward.y) * 4.2f) * size, "#1A3647", (.30f - .06f * tip.z) * formed);
-            }
-            if (age > ReleaseAt) DrawSlip(tip, Mathf.Clamp01((age - ReleaseAt) * 14f));
-            DrawCrystal(pose, formed);
-            if (GrandCrystal) DrawGrandRidges(pose, formed, age);
+            Vector2 shadow = Project((Vector2)tip - forward * (.50f * size));
+            ground.Disc(shadow, (3.4f + Mathf.Abs(forward.x) * 5.3f) * size,
+                (2.1f + Mathf.Abs(forward.y) * 4.2f) * size, "#1A3647", Mathf.Max(0f, .30f - .06f * tip.z) * formed);
         }
+        if (slip > 0f) DrawSlip(tip, slip, shape + Mathf.Max(0f, shape - 1f) * .60f);
+        DrawCrystal(pose, formed);
+        if (GrandCrystal) DrawGrandRidges(pose, formed, age);
         ground.Publish();
         ice.Publish();
+    }
+
+    internal void Break(Vector3 tip, Vector3 point, Vector2 direction, float lean, bool wall, float age)
+    {
+        Face(direction, lean);
+        impactTip = tip;
+        impact = point;
+        wallHit = wall;
+        ground.Clear();
+        ice.Clear();
+        DrawBreak(age);
+        ground.Publish();
+        ice.Publish();
+    }
+
+    private void Face(Vector2 direction, float lean)
+    {
+        forward = direction;
+        side = new Vector2(-forward.y, forward.x);
+        pitch = lean;
     }
 
     /// <summary>用尾背两条短速带勾出运动方向，露出带间的原版地面。</summary>
     /// <param name="tip">当前锥尖的立体位置。</param>
     /// <param name="strength">速带在刚离手时的展开程度。</param>
-    private void DrawSlip(Vector3 tip, float strength)
+    private void DrawSlip(Vector3 tip, float strength, float length)
     {
         Vector3 back = -(Vector3)forward + Vector3.forward * pitch;
-        Vector3 tail = tip + back * (1.02f * CrystalLength);
+        Vector3 tail = tip + back * (1.02f * length);
         Vector2 outer = Project(tail + (Vector3)side * .16f);
         Vector2 inner = Project(tail - (Vector3)side * .13f + Vector3.forward * .09f);
         ice.Bar(outer, Project(tail + back * (.54f * strength) + (Vector3)side * .18f),
@@ -182,8 +207,8 @@ internal sealed partial class FrostAwlCast
         if (GrandCrystal) DrawGrandFracture(age);
         for (int index = 0; index < 9; index++)
         {
-            float seed = PixelMotion.Noise((int)Id, index * 5);
-            float life = Mathf.Lerp(.24f, .46f, PixelMotion.Noise((int)Id, index * 5 + 1));
+            float seed = PixelMotion.Noise(this.seed, index * 5);
+            float life = Mathf.Lerp(.24f, .46f, PixelMotion.Noise(this.seed, index * 5 + 1));
             float local = age - .008f * (index % 3);
             if (local < 0f || local >= life) continue;
 
@@ -218,7 +243,7 @@ internal sealed partial class FrostAwlCast
     {
         for (int facet = 0; facet < 12; facet++)
         {
-            float seed = PixelMotion.Noise((int)Id, 113 + facet);
+            float seed = PixelMotion.Noise(this.seed, 113 + facet);
             float local = age - .025f * (facet % 4);
             float life = .69f + .28f * seed;
             if (local < 0f || local >= life) continue;
@@ -245,4 +270,10 @@ internal sealed partial class FrostAwlCast
     private Vector2 Project(Vector3 point) =>
         new(CanvasSize * .5f + (point.x - canvasCentre.x) * Density,
             CanvasSize * .5f - (point.y - canvasCentre.y + point.z) * Density);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        ice.Dispose();
+    }
 }

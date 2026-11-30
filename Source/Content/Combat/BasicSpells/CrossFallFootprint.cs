@@ -19,17 +19,19 @@ internal readonly struct CrossFallFootprint
 
     /// <summary>本次点选中心、来向和横向。</summary>
     internal readonly Vector2 Centre, Forward, Side;
+    internal float Scale { get; }
 
     /// <summary>用受理时人物的朝向给原地点选确定横向。</summary>
     /// <param name="source">受理时施术者脚点。</param>
     /// <param name="aim">本次点选。</param>
     /// <param name="right">原地点选时人物朝右。</param>
-    internal CrossFallFootprint(Vector2 source, Vector2 aim, bool right)
+    internal CrossFallFootprint(Vector2 source, Vector2 aim, bool right, float scale = 1f)
     {
         Centre = aim;
         Forward = (aim - source).normalized;
         if (Forward == Vector2.zero) Forward = right ? Vector2.right : Vector2.left;
         Side = new Vector2(-Forward.y, Forward.x);
+        Scale = scale;
     }
 
     /// <summary>两端及中间折点的数目。</summary>
@@ -41,14 +43,14 @@ internal readonly struct CrossFallFootprint
     /// <param name="spread">张开到完整宽度的比例。</param>
     /// <returns>此处的实际平面位置。</returns>
     internal Vector2 Point(int index, float depth, float spread = 1f) =>
-        Centre + (Side * Folds[index].x + Forward * (Folds[index].y + depth)) * spread;
+        Centre + (Side * Folds[index].x + Forward * (Folds[index].y + depth)) * (spread * Scale);
 
     /// <summary>检查脚点是否在三段相接的折带里，包括两端。</summary>
     /// <param name="point">实际脚点。</param>
     /// <returns>脚点位于水脚覆盖处。</returns>
     internal bool Contains(Vector2 point)
     {
-        Vector2 offset = point - Centre;
+        Vector2 offset = (point - Centre) / Scale;
         float across = Vector2.Dot(offset, Side);
         if (across < Folds[0].x || across > Folds[^1].x) return false;
 
@@ -65,8 +67,9 @@ internal readonly struct CrossFallFootprint
     internal List<(WorldTile Tile, Vector2 Point)> Capture(MapBox map)
     {
         var cells = new List<(WorldTile, Vector2)>();
-        for (int row = Mathf.FloorToInt(Centre.y - Reach); row <= Mathf.FloorToInt(Centre.y + Reach); row++)
-        for (int column = Mathf.FloorToInt(Centre.x - Reach); column <= Mathf.FloorToInt(Centre.x + Reach); column++)
+        float reach = Reach * Scale;
+        for (int row = Mathf.FloorToInt(Centre.y - reach); row <= Mathf.FloorToInt(Centre.y + reach); row++)
+        for (int column = Mathf.FloorToInt(Centre.x - reach); column <= Mathf.FloorToInt(Centre.x + reach); column++)
         {
             const float inset = .0001f;
             var rect = new Rect(column + inset, row + inset, 1f - 2f * inset, 1f - 2f * inset);

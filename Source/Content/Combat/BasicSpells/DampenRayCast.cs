@@ -46,10 +46,10 @@ internal sealed partial class DampenRayCast(ActiveAbilityTarget order, SpellAppe
     internal const float DamageMultiplierDelta = -.2f;
 
     /// <summary>光签碰撞半宽、轴长和每世界秒前进的距离。</summary>
-    private const float Radius = .14f, ShaftLength = .64f, Speed = 15.5f;
+    internal const float Radius = .14f, ShaftLength = .64f, Speed = 15.5f;
 
     /// <summary>蓄势、人物回正、成功收光和空收的世界秒数。</summary>
-    private const float Windup = .14f, Recovery = .16f, HitFade = .19f, EmptyFade = .13f;
+    internal const float Windup = .14f, Recovery = .16f, HitFade = .19f, EmptyFade = .13f;
 
     /// <summary>巨相折页自然倒下和熄灭所需的世界秒数。</summary>
     private const float GrandHitFade = .92f, GrandEmptyFade = .40f;
@@ -79,10 +79,14 @@ internal sealed partial class DampenRayCast(ActiveAbilityTarget order, SpellAppe
     /// <param name="source">准备施放的人物。</param>
     /// <param name="request">点选对象与本次任务许可。</param>
     internal static bool CanTarget(Actor source, in ActiveAbilityTarget request) =>
+        CanChooseTarget(source, request) &&
+        !CombatStatusEffects.TryGetActiveStatus(request.Object.a, StatusEffects.Weaken, out _);
+
+    /// <summary>检查光签能点选的敌人；当前衰弱状态由衰弱效果自行检查。</summary>
+    internal static bool CanChooseTarget(Actor source, in ActiveAbilityTarget request) =>
         source?.data != null && request.Object is Actor { data: not null } receiver &&
         (receiver.current_position - source.current_position).sqrMagnitude <= Range * Range &&
-        CanReach(source, receiver, World.world, request) &&
-        !CombatStatusEffects.TryGetActiveStatus(receiver, StatusEffects.Weaken, out _);
+        CanReach(source, receiver, World.world, request);
 
     /// <summary>指定已经衰弱的人物时拒绝受理，交由共用支付入口处理。</summary>
     /// <param name="input">正式入口交来的施术者。</param>
@@ -93,7 +97,7 @@ internal sealed partial class DampenRayCast(ActiveAbilityTarget order, SpellAppe
     /// <summary>检查人物仍在本地图、保持敌对并且允许在脚下作用。</summary>
     /// <param name="source">本次施术者。</param><param name="receiver">真正选中的人物。</param>
     /// <param name="map">本次施放所在的地图。</param><param name="request">攻击归属与地块许可。</param>
-    private static bool CanReach(Actor source, Actor receiver, MapBox map, in ActiveAbilityTarget request) =>
+    internal static bool CanReach(Actor source, Actor receiver, MapBox map, in ActiveAbilityTarget request) =>
         map != null && map.units.get(receiver.data.id) == receiver &&
         SkillTargetRelationResolver.IsHostile(source, receiver, request.AttackKingdom) &&
         request.WorldScope?.IsValid() != false && Allows(TileAt(map, receiver.current_position), request);

@@ -45,6 +45,8 @@ internal sealed class CopperRivetDrawing : IDisposable
         this.drawsYoke = drawsYoke;
     }
 
+    internal void SetSize(Vector3 size) => canvas.SetWorldScale(size.x, size.y);
+
     /// <summary>铜帽聚拢时较宽，飞行翻过一面，临墙时露出长一些的铁尖。</summary>
     /// <param name="tip">铆钉实际尖端。</param>
     /// <param name="axis">屏幕上的真实行进方向。</param>

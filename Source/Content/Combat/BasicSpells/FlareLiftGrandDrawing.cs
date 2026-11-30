@@ -18,7 +18,8 @@ internal sealed class FlareLiftGrandDrawing : IDisposable
     private static readonly Vector2 RootPixel = new(Width * .5f, 192f);
 
     /// <summary>真实火根、弯尖方向与原术的火舌高宽比例。</summary>
-    private readonly Vector2 root, facing, side;
+    private Vector2 root;
+    private readonly Vector2 facing, side;
     private readonly float shape, turn;
 
     /// <summary>长成曲线、贴地图的暗根和人物背后的卷边。</summary>
@@ -32,17 +33,22 @@ internal sealed class FlareLiftGrandDrawing : IDisposable
     internal FlareLiftGrandDrawing(Transform parent, Vector2 root, Vector2 facing, Vector2 side,
         float shape, SpellAppearance appearance)
     {
-        this.root = root;
         this.facing = facing;
         this.side = side;
         this.shape = shape;
         this.appearance = appearance;
         turn = Sign(facing.x);
-        Vector2 centre = root + Vector2.up * ((RootPixel.y - Height * .5f) / Density);
         embers = new PixelWorldCanvas(parent, "挑焰巨相 · 暗根", RenderSortingLayerNames.Objects_4, -110,
             Width, Height, Density);
         flames = new PixelWorldCanvas(parent, "挑焰巨相 · 翻冠", RenderSortingLayerNames.Objects_4, -70,
             Width, Height, Density);
+        Place(root);
+    }
+
+    internal void Place(Vector2 point, float height = 0f)
+    {
+        root = point;
+        Vector2 centre = point + Vector2.up * ((RootPixel.y - Height * .5f) / Density + height);
         embers.Place(centre, false);
         flames.Place(centre, false);
     }

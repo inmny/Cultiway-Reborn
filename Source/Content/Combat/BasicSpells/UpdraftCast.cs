@@ -42,7 +42,8 @@ internal sealed class UpdraftCast(ActiveAbilityTarget order, SpellAppearance app
     private const float Lift = .50f, MinLift = .06f, MaxFlight = .45f;
 
     /// <summary>聚风和落地余尘的世界秒数，以及风柱开始收口的起落进度。</summary>
-    private const float GatherTime = .12f, DustTime = .12f, WindFoldsAt = .53f;
+    internal const float GatherTime = .12f, DustTime = .12f;
+    private const float WindFoldsAt = .53f;
 
     /// <summary>远景风带从真实落地点散完，原术仍按短尘收势。</summary>
     private float LandingDustTime => appearance.Target > 1f ? .32f : DustTime;
@@ -78,7 +79,7 @@ internal sealed class UpdraftCast(ActiveAbilityTarget order, SpellAppearance app
     /// <param name="request">指定人物和本次任务许可。</param>
     /// <param name="speed">受理后的世界竖直速度。</param>
     /// <param name="airTime">在当前重力下预计起落所需的世界秒数。</param>
-    private static bool TryPlan(Actor source, in ActiveAbilityTarget request, out float speed, out float airTime)
+    internal static bool TryPlan(Actor source, in ActiveAbilityTarget request, out float speed, out float airTime)
     {
         speed = airTime = 0f;
         if (source?.data == null || request.Object is not Actor { data: not null, asset: not null } actor ||
@@ -231,18 +232,18 @@ internal sealed class UpdraftCast(ActiveAbilityTarget order, SpellAppearance app
 
     /// <summary>飞行、昏迷及已有强制身体动作都让当前法术让路。</summary>
     /// <param name="actor">正在检查的受术者。</param>
-    private static bool IsOccupied(Actor actor) =>
+    internal static bool IsOccupied(Actor actor) =>
         actor.isInAir() || actor.isInsideSomething() || actor.is_unconscious ||
         actor.stats.hasTag(ActorControlTags.Staggered) || BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
 
     /// <summary>从实际脚点所在的世界格读取原版材质。</summary>
     /// <param name="point">人物脚点。</param>
-    private static WorldTile TileAt(Vector2 point) =>
+    internal static WorldTile TileAt(Vector2 point) =>
         World.world?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>只使用有支撑、能站立且不会因落地触发地表伤害的格子。</summary>
     /// <param name="tile">脚点所在的地块。</param>
-    private static bool HasGround(WorldTile tile) =>
+    internal static bool HasGround(WorldTile tile) =>
         tile?.Type is { ground: true, block: false, wall: false, mountains: false, liquid: false,
             lava: false, damage_units: false, walk_multiplier: > 0f } && !tile.isOnFire();
 

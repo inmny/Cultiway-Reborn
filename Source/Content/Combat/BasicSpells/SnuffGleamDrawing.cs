@@ -32,7 +32,8 @@ internal sealed class SnuffGleamDrawing : IDisposable
     /// <param name="flight">影带已经走过的行进比例。</param>
     /// <param name="after">收势进度。</param>
     /// <param name="removed">是否确认原版增益已结束。</param>
-    internal void Draw(Vector3 tip, Vector2 offset, Vector2 direction, float gather, float flight, float after, bool removed)
+    internal void Draw(Vector3 tip, Vector2 offset, Vector2 direction, float gather, float flight, float after,
+        bool removed, Vector3? size = null)
     {
         Vector2 point = (Vector2)tip + Vector2.up * tip.z + offset;
         Vector2 centre = new Vector2(Round(point.x * Density), Round(point.y * Density)) / Density;
@@ -41,6 +42,8 @@ internal sealed class SnuffGleamDrawing : IDisposable
         Vector2 axis = new(direction.x, -direction.y);
         Vector2 side = new(-axis.y, axis.x);
         if (side.y > 0f) side = -side;
+        Vector3 scale = size ?? Vector3.one;
+        canvas.SetWorldScale(Sqrt(scale.x * scale.y), scale.z);
         canvas.Place(centre, false);
         canvas.Clear();
 

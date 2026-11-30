@@ -99,7 +99,7 @@ internal sealed class LoamPressCast(WorldTile site, ConstructionWorldScope scope
     /// <summary>确认本格是裸砂，并同时遵守原版地形保护和本次改地许可。</summary>
     /// <param name="tile">点选格的当前原版资料。</param>
     /// <param name="scope">本次地块作用的许可。</param>
-    private static bool CanPress(WorldTile tile, ConstructionWorldScope scope) =>
+    internal static bool CanPress(WorldTile tile, ConstructionWorldScope scope) =>
         tile != null && tile.main_type == TileLibrary.sand && tile.top_type == null &&
         tile.Type == TileLibrary.sand && !tile.isFrozen() && !tile.hasBuilding() &&
         MapAction.checkTileDamageGaiaCovenant(tile, pDamage: true) &&

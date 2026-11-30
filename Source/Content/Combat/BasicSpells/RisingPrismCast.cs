@@ -43,10 +43,10 @@ internal sealed partial class RisingPrismCast(ActiveAbilityTarget order, float w
     internal const float Cost = 5f, Range = 4.2f;
 
     /// <summary>基础冰伤，以及起手、回正、飞行扫掠和收尾的秒数。</summary>
-    private const float BaseDamage = 20f, Windup = .135f, Recovery = .12f, SweepStep = .018f, Fade = .32f;
+    internal const float BaseDamage = 20f, Windup = .135f, Recovery = .12f, SweepStep = .018f, Fade = .32f;
 
     /// <summary>本招的巨相上限与碎面收势时长。</summary>
-    private const float GrandLimit = 7.2f, GrandFade = .68f;
+    internal const float GrandLimit = 7.2f, GrandFade = .68f;
     private bool IsGrand => appearance.Target > 1f;
 
     /// <summary>局部侧视的三角轮廓，沿横向加厚。画面与接触共用这些角点。</summary>
@@ -197,13 +197,15 @@ internal sealed partial class RisingPrismCast(ActiveAbilityTarget order, float w
 
     /// <summary>让冰棱的长轴贴住实际切线，略侧翻以露出有厚度的斜面。</summary>
     /// <param name="centre">真实冰棱中心。</param><param name="axis">实际来向。</param><param name="size">凝形比例。</param>
-    private AbilityCapsule Prism(Vector3 centre, Vector3 axis, float size)
+    private AbilityCapsule Prism(Vector3 centre, Vector3 axis, float size) =>
+        Prism(centre, axis, size * bodyScale, width * (IsGrand ? 1.6f : 1f));
+
+    internal static AbilityCapsule Prism(Vector3 centre, Vector3 axis, float scale, float width)
     {
         Vector3 along = axis.normalized;
         Vector3 side = Vector3.Cross(Vector3.forward, along).normalized;
         Quaternion rotation = Quaternion.LookRotation(Vector3.Cross(along, side), side) * Quaternion.Euler(19f, 0f, 0f);
-        float scale = size * bodyScale;
-        float thickness = .235f * scale * width * (IsGrand ? 1.6f : 1f);
+        float thickness = .235f * scale * width;
         Matrix4x4 frame = Matrix4x4.TRS(centre, rotation, new Vector3(scale, thickness, scale));
         frame.SetColumn(1, frame.GetColumn(1) + frame.GetColumn(0) * .14f);
         return new AbilityCapsule(0, centre, centre, 0f, null, prism: new AbilityPrism(Outline, frame),
@@ -212,11 +214,14 @@ internal sealed partial class RisingPrismCast(ActiveAbilityTarget order, float w
 
     /// <summary>掌边随施术者脚高移动，按点选远近收住前伸量。</summary>
     /// <param name="lift">收肩至送出的进度。</param>
-    private Vector3 Hand(float lift)
+    private Vector3 Hand(float lift) => Hand(Source, facing, aim, bodyScale, lift) +
+        Vector3.forward * Floor(Source.current_position);
+
+    internal static Vector3 Hand(Actor actor, Vector2 facing, Vector2 aim, float bodyScale, float lift)
     {
-        float reach = Mathf.Min(.38f, Vector2.Distance(Source.current_position, aim) * .55f);
-        Vector3 point = SpatialActorPose.Hand(Source, facing, Mathf.Lerp(-.06f, reach, lift));
-        point.z += Floor(Source.current_position) + bodyScale * Mathf.Lerp(-.14f, .06f, lift);
+        float reach = Mathf.Min(.38f, Vector2.Distance(actor.current_position, aim) * .55f);
+        Vector3 point = SpatialActorPose.Hand(actor, facing, Mathf.Lerp(-.06f, reach, lift));
+        point.z += bodyScale * Mathf.Lerp(-.14f, .06f, lift);
         return point;
     }
 
@@ -226,11 +231,17 @@ internal sealed partial class RisingPrismCast(ActiveAbilityTarget order, float w
     {
         if (actor != Source || !SourceAlive || !stance.IsHeld || renderer.sprite == null) return false;
         float reach = releasedAt < 0f ? time / Windup : 1f - Mathf.Clamp01((time - releasedAt) / Recovery);
+        return PaintPose(actor, renderer, facing, reach);
+    }
+
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 facing, float reach)
+    {
+        if (renderer.sprite == null) return false;
         Vector3 shift = (Vector3)facing * (.13f * reach - .09f * Mathf.Sin(reach * Mathf.PI)) +
             Vector3.forward * (.07f * reach);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .62f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: Mathf.Abs(facing.x) > .01f ? facing.x > 0f : Source.flip);
+            renderer.transform.position, scale, null, Vector2.zero, flipX: Mathf.Abs(facing.x) > .01f ? facing.x > 0f : actor.flip);
         return true;
     }
 

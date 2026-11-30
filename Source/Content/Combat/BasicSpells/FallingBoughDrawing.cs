@@ -45,6 +45,7 @@ internal sealed class FallingBoughDrawing : IDisposable
     private readonly Vector2 run;
     private readonly float side;
     private readonly int seed;
+    private readonly float airLift;
 
     /// <summary>将两张画布都锚定在本次真实落点上。</summary>
     /// <param name="root">本次施放的画布父对象。</param>
@@ -69,7 +70,7 @@ internal sealed class FallingBoughDrawing : IDisposable
         float extent = Max(1f, scale * Pow(appearance.Target, .52f));
         int width = CeilToInt(Width * extent);
         int groundHeight = CeilToInt(GroundHeight * extent), airHeight = CeilToInt(AirHeight * extent);
-        float airLift = AirLift * tallest;
+        airLift = AirLift * tallest;
         groundOrigin = new Vector2(width / 2f, groundHeight / 2f);
         airOrigin = new Vector2(width / 2f, airHeight / 2f + airLift * Density);
         ground = new PixelWorldCanvas(root, "坠枝 · 地影", RenderSortingLayerNames.Objects_4, -104,
@@ -78,6 +79,32 @@ internal sealed class FallingBoughDrawing : IDisposable
             width, airHeight, Density);
         ground.Place(centre, false);
         air.Place(centre + Vector2.up * airLift, false);
+    }
+
+    /// <summary>用同一份折枝画稿，在编排给出的实际坐标上翻落。</summary>
+    internal void DrawRoute(Vector2 aim, Vector3 point, float time, float progress, Vector3 size)
+    {
+        ground.Place(aim, false);
+        air.Place((Vector2)point + Vector2.up * (point.z + airLift), false);
+        ground.SetWorldScale(Max(size.x, size.y));
+        ground.Clear();
+        air.Clear();
+        length = scale * size.x;
+        depth = baseDepth * size.z;
+        DrawShadow(time, Max(0f, progress));
+        if (progress >= 0f) DrawBough(progress, airOrigin, 0f);
+        ground.Publish();
+        air.Publish();
+    }
+
+    /// <summary>在实际触地处沿用原木屑和断面收势。</summary>
+    internal void DrawLand(Vector2 point, float age, Vector3 size)
+    {
+        ground.Place(point, false);
+        air.Place(point + Vector2.up * airLift, false);
+        ground.SetWorldScale(Max(size.x, size.y));
+        air.SetWorldScale(size.x, size.z);
+        Draw(FallingBoughCast.LandAt + age, age);
     }
 
     /// <summary>落地前短影留在地图原处，触地后改画断木和沿来向散开的碎屑。</summary>
@@ -158,6 +185,12 @@ internal sealed class FallingBoughDrawing : IDisposable
         float travel = progress * (.42f + .58f * progress);
         float height = FallHeight * (1f - progress * progress);
         Vector2 foot = airOrigin - run * (FallDistance * Density * (1f - travel));
+        DrawBough(progress, foot, height);
+    }
+
+    /// <summary>从给定的屏幕脚点绘制原枝体和翻滚纹理。</summary>
+    private void DrawBough(float progress, Vector2 foot, float height)
+    {
         Vector2 middle = foot - Vector2.up * (height * Density + 3f * depth);
         float turn = -.86f + progress * 1.14f;
         Vector2 axis = new(side * Cos(turn), Sin(turn));

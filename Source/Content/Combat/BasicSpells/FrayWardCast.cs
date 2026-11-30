@@ -37,28 +37,23 @@ internal sealed class FrayWardCast : PixelWorldCast
     internal const float Cost = 4f, Range = 3.5f;
 
     /// <summary>聚丝、送出和拆片的世界秒数，以及线头的实际长度与半宽。</summary>
-    private const float Gather = .10f, Travel = .29f, Recoil = .22f, EdgeLength = .22f, EdgeRadius = .048f;
+    internal const float Gather = .10f, Travel = .29f, Recoil = .22f, EdgeLength = .22f, EdgeRadius = .048f;
 
     /// <summary>巨相的断丝收尾留出时间，方便从固定远景看清两道裂片。</summary>
-    private const float GrandRecoil = .95f;
+    internal const float GrandRecoil = .95f;
 
     /// <summary>受理时选中的原版人物和护身实例。</summary>
     private readonly ActiveAbilityTarget order;
     private readonly Actor recipient;
     private readonly ActorData identity;
     private readonly long recipientId;
-    private readonly Entity guard;
+    private readonly GuardSnapshot guard;
 
     /// <summary>主阵位能将拆下的护身余劲结在自己身上。</summary>
     private readonly bool braid;
 
     /// <summary>只供画法使用的放大和生长参数。</summary>
     private readonly SpellAppearance look;
-
-    /// <summary>锁定护身的来源、数值和计时，同时辨认原实体内的刷新。</summary>
-    private readonly StatusComponent guardHeader;
-    private readonly float guardDuration, guardArmor, guardPotency;
-    private float guardAge;
 
     /// <summary>固定出手点和瞄点、当前线头、来向，以及目标上一拍的身体边界。</summary>
     private Vector3 origin, aim, tip;
@@ -94,16 +89,11 @@ internal sealed class FrayWardCast : PixelWorldCast
     {
         this.order = order;
         this.recipient = recipient;
-        this.guard = guard;
+        this.guard = new GuardSnapshot(guard);
         this.braid = braid;
         this.look = look;
         identity = recipient.data;
         recipientId = identity.id;
-        guardHeader = guard.GetComponent<StatusComponent>();
-        guardDuration = guard.GetComponent<AliveTimeLimit>().value;
-        guardAge = guard.GetComponent<AliveTimer>().value;
-        guardArmor = ArmorOf(guard);
-        guardPotency = PotencyOf(guard);
     }
 
     /// <summary>供集中登记在支付前检查点选条件。</summary>
@@ -131,7 +121,7 @@ internal sealed class FrayWardCast : PixelWorldCast
     /// <summary>从原有状态顺序中选第一份仍在提供护甲的护身。</summary>
     /// <param name="source">准备施放的人物。</param>
     /// <param name="target">点选对象与世界许可。</param>
-    private static Entity SelectGuard(Actor source, in ActiveAbilityTarget target)
+    internal static Entity SelectGuard(Actor source, in ActiveAbilityTarget target)
     {
         if (target.Object is not Actor actor || !CanReach(source, actor, target)) return default;
         foreach (var relation in actor.GetExtend().E.GetRelations<StatusRelation>())
@@ -144,7 +134,7 @@ internal sealed class FrayWardCast : PixelWorldCast
     /// <param name="source">实际施术者。</param>
     /// <param name="actor">点选的人物。</param>
     /// <param name="target">本次使用的敌我关系与地图边界。</param>
-    private static bool CanReach(Actor source, Actor actor, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor source, Actor actor, in ActiveAbilityTarget target) =>
         source?.data != null && actor.data != null && actor.hasHealth() &&
         SkillTargetRelationResolver.IsHostile(source, actor, target.AttackKingdom) &&
         (actor.current_position - source.current_position).sqrMagnitude <= Range * Range &&
@@ -199,7 +189,7 @@ internal sealed class FrayWardCast : PixelWorldCast
                 Stop("乱线许可终止", EffectEventKind.Interrupted);
             else if (recipient.data != identity || identity.id != recipientId || !CanReach(Source, recipient, order))
                 Stop("乱线失去目标", EffectEventKind.Interrupted);
-            else if (GuardInvalidReason() is { } reason)
+            else if (guard.InvalidReason(recipient) is { } reason)
             {
                 Note(reason, EffectEventKind.Interrupted);
                 Stop("乱线护身已失效", EffectEventKind.Interrupted);
@@ -239,23 +229,42 @@ internal sealed class FrayWardCast : PixelWorldCast
         handOffset = paintOffset = Source.move_jump_offset + Source.shake_offset;
     }
 
-    /// <summary>只检查起手锁定的护身，如有变化，给出实际中止原因。</summary>
-    private string GuardInvalidReason()
+    internal sealed class GuardSnapshot(Entity guard)
     {
-        if (!IsActiveGuard(guard)) return "乱线原护身已到期或回收";
-        var header = guard.GetComponent<StatusComponent>();
-        float age = guard.GetComponent<AliveTimer>().value;
-        if (age < guardAge || guard.GetComponent<AliveTimeLimit>().value != guardDuration)
-            return "乱线原护身计时已改动";
-        if (header.Source != guardHeader.Source || header.SourceActorId != guardHeader.SourceActorId ||
-            header.SourcePowerLevel != guardHeader.SourcePowerLevel)
-            return "乱线原护身来源已改动";
-        if (ArmorOf(guard) != guardArmor || PotencyOf(guard) != guardPotency)
-            return "乱线原护身数值已改动";
-        guardAge = age;
-        foreach (var relation in recipient.GetExtend().E.GetRelations<StatusRelation>())
-            if (relation.status == guard) return null;
-        return "乱线原护身已离开目标";
+        private readonly StatusComponent initial = guard.GetComponent<StatusComponent>();
+        private readonly float duration = guard.GetComponent<AliveTimeLimit>().value;
+        private readonly float potency = PotencyOf(guard);
+        private float seenAge = guard.GetComponent<AliveTimer>().value;
+
+        internal float Armor { get; } = ArmorOf(guard);
+        internal float Remaining => duration - seenAge;
+
+        internal string InvalidReason(Actor recipient)
+        {
+            if (!IsActiveGuard(guard)) return "乱线原护身已到期或回收";
+            var header = guard.GetComponent<StatusComponent>();
+            float age = guard.GetComponent<AliveTimer>().value;
+            if (age < seenAge || guard.GetComponent<AliveTimeLimit>().value != duration)
+                return "乱线原护身计时已改动";
+            if (header.Source != initial.Source || header.SourceActorId != initial.SourceActorId ||
+                header.SourcePowerLevel != initial.SourcePowerLevel)
+                return "乱线原护身来源已改动";
+            if (ArmorOf(guard) != Armor || PotencyOf(guard) != potency)
+                return "乱线原护身数值已改动";
+            seenAge = age;
+            foreach (var relation in recipient.GetExtend().E.GetRelations<StatusRelation>())
+                if (relation.status == guard) return null;
+            return "乱线原护身已离开目标";
+        }
+
+        internal bool Remove(Actor recipient)
+        {
+            if (InvalidReason(recipient) != null) return false;
+            recipient.GetExtend().RemoveSharedStatus(guard);
+            if (guard.GetIncomingLinks<StatusRelation>().Count == 0)
+                ModClass.I.CommandBuffer.AddTag<TagRecycle>(guard.Id);
+            return true;
+        }
     }
 
     /// <summary>用当帧实线与目标移动后的身体做连续碰触，先到的挡面优先。</summary>
@@ -268,8 +277,9 @@ internal sealed class FrayWardCast : PixelWorldCast
         float frame = Mathf.Clamp01((nextTravel - travel) * Travel / step);
         body = previousBody.At(body, frame);
         Vector2 bodyOffset = Vector2.Lerp(previousBodyOffset, recipient.move_jump_offset + recipient.shake_offset, frame);
-        AbilityCapsule from = EdgeAt(tip), to = EdgeAt(nextTip);
-        float blocked = FirstBlock(from, to, out Vector3 wall, out string reason);
+        AbilityCapsule from = EdgeAt(origin, tip, 1f), to = EdgeAt(origin, nextTip, 1f);
+        float blocked = FirstBlock(Map, order.WorldScope, order.AttackKingdom ?? Source.kingdom, Source.id,
+            from, to, out Vector3 wall, out string reason);
         if (AbilityPairSweep.FindWithin(from, to, previousBody, body, 0f, 1f, blocked,
                 out float hit, out Vector3 touch, out _))
         {
@@ -297,11 +307,11 @@ internal sealed class FrayWardCast : PixelWorldCast
 
     /// <summary>前端短线带着真实宽度向前，尾端不越过实际出手点。</summary>
     /// <param name="head">该拍真实线头的位置。</param>
-    private AbilityCapsule EdgeAt(Vector3 head)
+    internal static AbilityCapsule EdgeAt(Vector3 origin, Vector3 head, float scale)
     {
         Vector3 span = head - origin;
-        Vector3 heel = head - span.normalized * Mathf.Min(EdgeLength, span.magnitude);
-        return new AbilityCapsule(0, heel, head, EdgeRadius, null);
+        Vector3 heel = head - span.normalized * Mathf.Min(EdgeLength * scale, span.magnitude);
+        return new AbilityCapsule(0, heel, head, EdgeRadius * scale, null);
     }
 
     /// <summary>比较原版硬墙、任务边界和真实屏障，取当拍的第一个挡面。</summary>
@@ -309,7 +319,8 @@ internal sealed class FrayWardCast : PixelWorldCast
     /// <param name="to">这一拍预计到达的线段。</param>
     /// <param name="point">先碰到的表面位置。</param>
     /// <param name="reason">实录中的真实阻挡原因。</param>
-    private float FirstBlock(in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string reason)
+    internal static float FirstBlock(MapBox map, ConstructionWorldScope scope, Kingdom kingdom, long source,
+        in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string reason)
     {
         Bounds sweep = AbilityContactIndex.Swept(from, to);
         float first = float.PositiveInfinity;
@@ -318,9 +329,9 @@ internal sealed class FrayWardCast : PixelWorldCast
         for (int row = Mathf.CeilToInt(sweep.min.y) - 1; row <= Mathf.FloorToInt(sweep.max.y); row++)
         for (int column = Mathf.CeilToInt(sweep.min.x) - 1; column <= Mathf.FloorToInt(sweep.max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             bool wall = tile?.Type is not { block: false, wall: false } || tile.top_type?.wall == true;
-            if (!wall && order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+            if (!wall && scope?.Allows(AbilityId, tile) != false) continue;
             Vector3 centre = new(column + .5f, row + .5f, sweep.center.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null,
                 halfExtents: new Vector3(.5f, .5f, sweep.extents.z + .01f));
@@ -332,8 +343,8 @@ internal sealed class FrayWardCast : PixelWorldCast
             reason = wall ? "乱线墙挡" : "乱线止界";
         }
 
-        if (ConstructedAbilityService.TryClipDampenRay(from, to, order.AttackKingdom ?? Source.kingdom,
-                Source.id, out float barrierAt, out Vector3 barrier) && barrierAt < first)
+        if (ConstructedAbilityService.TryClipDampenRay(from, to, kingdom, source,
+                out float barrierAt, out Vector3 barrier) && barrierAt < first)
         {
             point = barrier;
             reason = "乱线屏障挡";
@@ -346,12 +357,14 @@ internal sealed class FrayWardCast : PixelWorldCast
     private void RemoveGuard()
     {
         Note("乱线触身", EffectEventKind.Contact);
-        recipient.GetExtend().RemoveSharedStatus(guard);
-        if (guard.GetIncomingLinks<StatusRelation>().Count == 0)
-            ModClass.I.CommandBuffer.AddTag<TagRecycle>(guard.Id);
-        removed = true;
-        Stop("乱线解除护身", EffectEventKind.WorldResult, guardArmor);
-        ReportResult(SpellResultKind.StatusCleared, tip, axis, recipientId, guardArmor, height: tip.z);
+        removed = guard.Remove(recipient);
+        if (!removed)
+        {
+            Stop("乱线护身已失效", EffectEventKind.Interrupted);
+            return;
+        }
+        Stop("乱线解除护身", EffectEventKind.WorldResult, guard.Armor);
+        ReportResult(SpellResultKind.StatusCleared, tip, axis, recipientId, guard.Armor, height: tip.z);
         if (braid) BraidGuard();
     }
 
@@ -362,8 +375,8 @@ internal sealed class FrayWardCast : PixelWorldCast
             CombatStatusEffects.GetStatusRemaining(Source, StatusEffects.GuardBlessing) > 0f)
             return;
 
-        float armor = Mathf.Min(8f, guardArmor * .5f);
-        float duration = Mathf.Min(2f, guardDuration - guardAge);
+        float armor = Mathf.Min(8f, guard.Armor * .5f);
+        float duration = Mathf.Min(2f, guard.Remaining);
         // 已确认施术者没有有效护身。单独交给新状态自己的属性表，防止改到别人的护身。
         Entity braided = CombatStatusEffects.ApplyContactStatus(Source, StatusEffects.GuardBlessing, duration,
             Source, Source.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack,

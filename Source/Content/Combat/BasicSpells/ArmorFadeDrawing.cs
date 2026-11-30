@@ -31,6 +31,13 @@ internal sealed class ArmorFadeDrawing : IDisposable
         near = new PixelWorldCanvas(parent, "蚀甲 · 身侧", RenderSortingLayerNames.EffectsTop_5, 1, Width, Height, Density);
     }
 
+    internal void SetSize(Vector3 size)
+    {
+        ground.SetWorldScale(size.x, size.y);
+        behind.SetWorldScale(size.x, size.y);
+        near.SetWorldScale(size.x, size.y);
+    }
+
     /// <summary>用与作画相同的比例定位主片抬到身侧的触点。</summary>
     /// <param name="side">受术者身侧的左右方向。</param>
     /// <param name="bodyHeight">原版人物的显示高度。</param>

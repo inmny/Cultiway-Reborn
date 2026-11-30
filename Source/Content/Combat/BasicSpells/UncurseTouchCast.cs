@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>在近处友人的前胸合上一片暖光，只结束本次点选确认的原版诅咒。</summary>
-internal sealed partial class UncurseTouchCast : PixelWorldCast
+internal sealed class UncurseTouchCast : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.UncurseTouch", "element_root/pos",
@@ -41,10 +41,10 @@ internal sealed partial class UncurseTouchCast : PixelWorldCast
     internal const float Cost = 4f, Range = 3.6f;
 
     /// <summary>原版持续诅咒在状态库里的编号。</summary>
-    private const string CurseId = "cursed";
+    internal const string CurseId = "cursed";
 
     /// <summary>碰合、分开与空收所用的世界秒数。</summary>
-    private const float ContactTime = .23f, PeelTime = .24f, EmptyTime = .12f;
+    internal const float ContactTime = .23f, PeelTime = .24f, EmptyTime = .12f;
 
     /// <summary>受理时的点选请求、原人物及当时那份诅咒的资料。</summary>
     private readonly ActiveAbilityTarget order;
@@ -52,6 +52,8 @@ internal sealed partial class UncurseTouchCast : PixelWorldCast
     private readonly ActorData recipientData;
     private readonly long recipientId;
     private readonly StatusData curseData;
+    private UncurseTouchDrawing drawing;
+    private Vector2 sourceFoot;
     /// <summary>阵法在实际解除诅咒时支付的灵力。</summary>
     private readonly float paymentCost;
     /// <summary>强于普通散咒的部分用来补伤，实际补伤才另扣灵力。</summary>
@@ -119,7 +121,7 @@ internal sealed partial class UncurseTouchCast : PixelWorldCast
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">点选的另一名人物。</param>
     /// <param name="target">施放所用的阵营和区域。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && caster.isAlive() && receiver != caster &&
         receiver.data != null && receiver.isAlive() && !receiver.isRekt() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
@@ -129,7 +131,7 @@ internal sealed partial class UncurseTouchCast : PixelWorldCast
 
     /// <summary>从原版状态表读取真正仍在生效的持续诅咒。</summary>
     /// <param name="receiver">已确认身份的受术者。</param>
-    private static Status FindCurse(Actor receiver) =>
+    internal static Status FindCurse(Actor receiver) =>
         receiver.getStatusesDict().TryGetValue(CurseId, out Status curse) &&
         curse.asset == AssetManager.status.get(CurseId) && !curse.is_finished && curse.getRemainingTime() > 0d
             ? curse : null;
@@ -139,8 +141,8 @@ internal sealed partial class UncurseTouchCast : PixelWorldCast
     protected override void Begin(PixelWorldCastInput input)
     {
         TrackChest();
-        CreateDrawing();
-        if (appearance.Target > 1f) CreateGrandDrawing();
+        sourceFoot = SpatialActorPose.Foot(Source);
+        drawing = Own(new UncurseTouchDrawing(Root));
         Note("散咒起片", EffectEventKind.Preparing);
         Draw();
     }
@@ -171,8 +173,7 @@ internal sealed partial class UncurseTouchCast : PixelWorldCast
                     bool ended = false;
                     if (paymentCost == 0f || payment != null)
                     {
-                        recipient.finishStatusEffect(CurseId);
-                        ended = curse.is_finished;
+                        ended = ClearCurse(recipient, curse);
                         if (ended) payment?.Commit();
                     }
                     Resolve(ended);
@@ -181,7 +182,7 @@ internal sealed partial class UncurseTouchCast : PixelWorldCast
             }
         }
 
-        float recovery = grandVolume == null ? PeelTime : GrandPeelTime;
+        float recovery = appearance.Target > 1f ? UncurseTouchDrawing.GrandPeelTime : PeelTime;
         if (resolvedAt >= 0f && time - resolvedAt >= (cleared ? recovery : EmptyTime))
         {
             Note("散咒收尽", EffectEventKind.Completed);
@@ -213,7 +214,20 @@ internal sealed partial class UncurseTouchCast : PixelWorldCast
     }
 
     /// <summary>从当前画出的身体原点和头部挂点取胸口高度，前沿随人物朝向翻转。</summary>
-    private void TrackChest()
+    internal static bool ClearCurse(Actor actor, Status curse)
+    {
+        actor.finishStatusEffect(CurseId);
+        return curse.is_finished;
+    }
+
+    private void Draw() =>
+        drawing.Draw(chest, sourceFoot, facing, scale, closing, resolvedAt < 0f ? -1f : time - resolvedAt,
+            cleared, mended > 0f, appearance.Target, appearance.Target > 1f
+                ? appearance.At(Mathf.Min(time, ContactTime), appearance.Seconds) : 1f);
+
+    private void TrackChest() => chest = ChestAt(recipient, out scale, out facing);
+
+    internal static Vector3 ChestAt(Actor recipient, out float scale, out float facing)
     {
         float height = SpatialActorPose.Height(recipient);
         scale = Mathf.Clamp(height, .52f, 1.45f);
@@ -223,12 +237,11 @@ internal sealed partial class UncurseTouchCast : PixelWorldCast
             Vector3 body = recipient.cur_transform_position;
             Vector3 head = recipient.getHeadOffsetPositionForFunRendering();
             float groundY = recipient.current_shadow_position.y;
-            chest = new Vector3(Mathf.Lerp(body.x, head.x, .52f) + facing * height * .17f,
+            return new Vector3(Mathf.Lerp(body.x, head.x, .52f) + facing * height * .17f,
                 groundY, Mathf.Lerp(body.y, head.y, .57f) - groundY);
-            return;
         }
 
-        chest = SpatialActorPose.Foot(recipient) +
+        return SpatialActorPose.Foot(recipient) +
             new Vector3(facing * height * .17f, 0f, height * .49f);
     }
 

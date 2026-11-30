@@ -12,52 +12,118 @@ namespace Cultiway.Content.Combat.BasicSpells.EmberStar;
 internal sealed class EmberStarDrawing : IDisposable
 {
     private const float Density = 12f;
-    private readonly int side;
-    private readonly float fieldScale;
+    private int side;
+    private float fieldScale;
     private readonly SpellAppearance appearance;
-    private readonly PixelWorldCanvas ground, air;
+    private readonly Transform parent;
+    private PixelWorldCanvas ground, air;
     private readonly Vector2[] outline = new Vector2[21];
     private static Sprite icon;
 
     internal static Sprite Icon => icon ??= CreateIcon();
 
-    internal EmberStarDrawing(Transform parent, Vector2 centre, float fieldScale, SpellAppearance appearance)
+    /// <summary>保留原施放已经确定的中心和画布大小。</summary>
+    /// <param name="parent">本次施放的画根。</param>
+    /// <param name="centre">固定的地图中心。</param>
+    /// <param name="fieldScale">地面范围倍率。</param>
+    /// <param name="appearance">暗核的增长倍率和时长。</param>
+    internal EmberStarDrawing(Transform parent, Vector2 centre, float fieldScale, SpellAppearance appearance) : this(parent)
     {
         this.fieldScale = fieldScale;
         this.appearance = appearance;
-        side = CeilToInt(Max(220 * Max(1f, fieldScale), 108 * appearance.Target));
-        ground = new PixelWorldCanvas(parent, "烬星 · 地面", RenderSortingLayerNames.Objects_4, -95, side, side, Density);
-        air = new PixelWorldCanvas(parent, "烬星 · 暗核", RenderSortingLayerNames.EffectsTop_5, 1, side, side, Density);
+        Place(centre, fieldScale, appearance.Target, 0f);
+    }
+
+    /// <summary>四代按当拍的轨迹和尺寸定位原画布。</summary>
+    /// <param name="parent">共用画笔持有的画根。</param>
+    internal EmberStarDrawing(Transform parent) => this.parent = parent;
+
+    /// <summary>按当前世界位置摆放画层，尺寸超过现有画布时扩展。</summary>
+    /// <param name="centre">地面的地图中心。</param>
+    /// <param name="scale">地面范围倍率。</param>
+    /// <param name="growth">暗核的当前外观倍率。</param>
+    /// <param name="lift">轨迹提供的额外离地高度，单位为画布像素。</param>
+    private void Place(Vector2 centre, float scale, float growth, float lift)
+    {
+        int required = CeilToInt(Max(220f * Max(1f, scale), 108f * growth) + lift * 2f);
+        if (required > side)
+        {
+            ground?.Dispose();
+            air?.Dispose();
+            side = Max(required, CeilToInt(side * 1.25f));
+            ground = new PixelWorldCanvas(parent, "烬星 · 地面", RenderSortingLayerNames.Objects_4, -95, side, side, Density);
+            air = new PixelWorldCanvas(parent, "烬星 · 暗核", RenderSortingLayerNames.EffectsTop_5, 1, side, side, Density);
+        }
         ground.Place(centre, false);
         air.Place(centre, false);
     }
 
     public void Dispose()
     {
-        ground.Dispose();
-        air.Dispose();
+        ground?.Dispose();
+        air?.Dispose();
     }
 
     /// <summary>用同一个真实中心画向内收束和坍缩，前沿取实际已生效距离。</summary>
-    internal void Draw(float time, float pull, float front, float burst, float fade)
+    /// <param name="time">凝火以来的世界秒数。</param>
+    /// <param name="pull">牵引阶段的完成比例。</param>
+    /// <param name="front">已扩展到的爆开距离。</param>
+    /// <param name="burst">爆开以来的秒数，未爆开时为负。</param>
+    /// <param name="fade">中断以来的秒数，仍在施放时为负。</param>
+    internal void Draw(float time, float pull, float front, float burst, float fade) =>
+        Paint(time, pull, front, burst, fade, Max(1f, appearance.At(time - Max(0f, burst), appearance.Seconds)), 0f);
+
+    /// <summary>用四代当前的姿态绘制原来的凝聚、坍缩或中断。</summary>
+    /// <param name="position">实际中心与轨迹高度。</param>
+    /// <param name="scale">本帧的地面范围倍率。</param>
+    /// <param name="growth">本帧的暗核外观倍率。</param>
+    /// <param name="time">凝火以来的世界秒数。</param>
+    /// <param name="pull">牵引阶段的完成比例。</param>
+    /// <param name="front">已扩展到的爆开距离。</param>
+    /// <param name="burst">爆开以来的秒数，未爆开时为负。</param>
+    /// <param name="fade">中断以来的秒数，仍在施放时为负。</param>
+    internal void DrawAt(Vector3 position, float scale, float growth, float time, float pull, float front,
+        float burst, float fade)
+    {
+        fieldScale = scale;
+        float lift = Max(0f, position.z) * Density * .83f;
+        Place(position, scale, growth, lift);
+        Paint(time, pull, front, burst, fade, growth, lift);
+    }
+
+    /// <summary>两种施放共用同一套形状和画层。</summary>
+    /// <param name="time">凝火以来的世界秒数。</param>
+    /// <param name="pull">牵引阶段的完成比例。</param>
+    /// <param name="front">已扩展到的爆开距离。</param>
+    /// <param name="burst">爆开以来的秒数，未爆开时为负。</param>
+    /// <param name="fade">中断以来的秒数，仍在施放时为负。</param>
+    /// <param name="growth">暗核当前的外观倍率。</param>
+    /// <param name="lift">轨迹提供的额外离地像素。</param>
+    private void Paint(float time, float pull, float front, float burst, float fade, float growth, float lift)
     {
         ground.Clear();
         air.Clear();
         Vector2 point = Vector2.one * (side * .5f);
-        if (burst >= 0f) Break(point, time, front * Density, burst);
-        else Capture(point, time, pull, fade);
+        if (burst >= 0f) Break(point, front * Density, burst, growth);
+        else Capture(point, time, pull, fade, growth, lift);
         ground.Publish();
         air.Publish();
     }
 
-    private void Capture(Vector2 foot, float time, float progress, float fade)
+    /// <summary>画暗核凝聚、碎屑抬升和中断时的收暗。</summary>
+    /// <param name="foot">画布上的地面中心。</param>
+    /// <param name="time">凝火以来的世界秒数。</param>
+    /// <param name="progress">牵引阶段的完成比例。</param>
+    /// <param name="fade">中断以来的秒数，仍在施放时为负。</param>
+    /// <param name="growth">暗核当前的外观倍率。</param>
+    /// <param name="lift">轨迹提供的额外离地像素。</param>
+    private void Capture(Vector2 foot, float time, float progress, float fade, float growth, float lift)
     {
         float strength = fade < 0f ? Clamp01(time / .4f) : 1f - Clamp01(fade / .38f);
         float lifted = SmoothStep(0f, 1f, Clamp01(progress * 1.15f));
-        float growth = Max(1f, appearance.At(time, appearance.Seconds));
         float size = Lerp(4f, 20f, lifted) * Lerp(1f, growth, .72f);
         float descent = growth > 1f ? SmoothStep(0f, 1f, InverseLerp(.82f, 1f, progress)) : 0f;
-        Vector2 core = foot - Vector2.up * ((4f + lifted * 27f * growth) * (1f - descent));
+        Vector2 core = foot - Vector2.up * ((4f + lifted * 27f * growth) * (1f - descent) + lift);
         if (growth > 1f) Inflow(foot, core, time, growth, lifted, strength);
         ground.Disc(foot, Density * EmberStarCast.PullRadius * fieldScale, Density * EmberStarCast.PullRadius * fieldScale, "#462a38", strength * .20f);
         ground.Disc(foot, size * 1.5f, size * .54f, "#23171f", strength * .66f);
@@ -67,7 +133,7 @@ internal sealed class EmberStarDrawing : IDisposable
             float radius = Density * Lerp(6.25f * fieldScale, .35f, shift);
             float angle = i * 2.39996f + time * .45f + shift * shift * 2.8f;
             Vector2 crumb = foot + new Vector2(Cos(angle), Sin(angle)) * radius;
-            crumb.y -= Clamp01((shift - .74f) / .26f) * lifted * 28f * growth * (1f - descent);
+            crumb.y -= Clamp01((shift - .74f) / .26f) * (lifted * 28f * growth * (1f - descent) + lift);
             float w = i % 5 == 0 ? 3.7f : 1.5f;
             float alpha = strength * Clamp01(shift * 7f) * Clamp01((1f - shift) * 12f);
             air.Poly(i % 5 == 0 ? "#483040" : i % 3 == 0 ? "#df9263" : "#9b423b", alpha,
@@ -97,12 +163,17 @@ internal sealed class EmberStarDrawing : IDisposable
         }
     }
 
-    private void Break(Vector2 foot, float time, float radius, float age)
+    /// <summary>沿实际爆开前沿画冲击、石屑与逐渐变暗的地面。</summary>
+    /// <param name="foot">画布上的地面中心。</param>
+    /// <param name="radius">冲击已经扩展到的像素半径。</param>
+    /// <param name="age">爆开以来的世界秒数。</param>
+    /// <param name="growth">爆开时的暗核外观倍率。</param>
+    private void Break(Vector2 foot, float radius, float age, float growth)
     {
         float strength = 1f - SmoothStep(0f, 1f, Clamp01((age - .09f) / .62f));
-        ground.Disc(foot, radius * .86f, radius * .86f, "#ad4837", Clamp01(1f - age / 3.3f) * .22f);
+        ground.Disc(foot, radius * EmberStarCast.HeatReach, radius * EmberStarCast.HeatReach, "#ad4837",
+            Clamp01(1f - age / EmberStarCast.HeatLifetime) * .22f);
         if (strength <= 0f) return;
-        float growth = Max(1f, appearance.At(time - age, appearance.Seconds));
         if (growth > 1f) Fall(foot, radius, age, growth);
         for (int i = 0; i < 29; i++)
         {

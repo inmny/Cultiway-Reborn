@@ -1,13 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.WoodStitchCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>以原版人物为尺度绘制折向受术者的叶丝，以及接触脚点的小瓣。</summary>
-internal sealed partial class WoodStitchCast
+internal sealed partial class WoodStitchDrawing : IDisposable
 {
     /// <summary>每格像素数和本次透明画布的边长。</summary>
     private const int Density = 12, Size = 96;
@@ -19,24 +22,45 @@ internal sealed partial class WoodStitchCast
     private const string PetalEdge = "#72513D", PetalFace = "#D99159", PetalLight = "#F5BE78", PetalTip = "#FFE9AC";
 
     /// <summary>人物身后的主体和脚前少量花瓣，以及当前画布的世界中心。</summary>
-    private PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas back, front;
     private Vector2 centre;
+    private readonly int seed;
+    private readonly SpellAppearance appearance;
+    private Vector3 hand, foot, tip;
+    private Vector2 forward;
+    private float time, settledAt, releasedAt, footScale, visualSize;
+    private int restored;
+    private Func<float, Vector3> readThread;
 
     /// <summary>巨相为高拱和外展花瓣留出额外画布空间。</summary>
     private int CanvasSize => appearance.Target > 1f ? 768 : Size;
 
     /// <summary>为叶丝和近侧脚瓣建立与本次施放同时回收的画层。</summary>
-    private void CreateDrawing()
+    internal WoodStitchDrawing(Transform root, int seed, SpellAppearance appearance)
     {
-        back = Own(new PixelWorldCanvas(Root, "缝春 · 叶丝", RenderSortingLayerNames.Objects_4, -62,
-            CanvasSize, CanvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "缝春 · 脚前花瓣", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
+        this.seed = seed;
+        this.appearance = appearance;
+        back = new PixelWorldCanvas(root, "缝春 · 叶丝", RenderSortingLayerNames.Objects_4, -62,
+            CanvasSize, CanvasSize, Density);
+        front = new PixelWorldCanvas(root, "缝春 · 脚前花瓣", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
     }
 
     /// <summary>每帧只画当前阶段，结算后把画面留在实际止点。</summary>
-    private void Draw()
+    internal void Draw(Vector3 hand, Vector3 foot, Vector3 tip, Vector2 forward, float time, float releasedAt,
+        float settledAt, int restored, float footScale, Func<float, Vector3> readThread, float visualSize = 1f)
     {
+        this.hand = hand;
+        this.foot = foot;
+        this.tip = tip;
+        this.forward = forward;
+        this.time = time;
+        this.releasedAt = releasedAt;
+        this.settledAt = settledAt;
+        this.restored = restored;
+        this.footScale = footScale * visualSize;
+        this.readThread = readThread;
+        this.visualSize = visualSize;
         centre = settledAt < 0f ? (Project(hand) + Project(foot)) * .5f : Project(tip);
         centre = new Vector2(Round(centre.x * Density), Round(centre.y * Density)) / Density;
         back.Place(centre, false);
@@ -60,7 +84,7 @@ internal sealed partial class WoodStitchCast
             Vector2 root = PixelAt(hand - (Vector3)forward * .12f);
             Vector2 end = PixelAt(hand + (Vector3)forward * Lerp(.03f, .22f, gather) +
                 Vector3.forward * (.15f * gather));
-            DrawLeaf(root, end, Lerp(1.05f, 2.15f, gather), .65f + .35f * gather, true);
+            DrawLeaf(root, end, Lerp(1.05f, 2.15f, gather) * visualSize, .65f + .35f * gather, true);
         }
         else
         {
@@ -75,6 +99,9 @@ internal sealed partial class WoodStitchCast
         front.Publish();
     }
 
+    /// <summary>从旧三段曲线或替换后的四代路线取画布代表点。</summary>
+    private Vector3 ThreadPoint(float progress) => readThread(progress);
+
     /// <summary>绘制当前走过的一段折线，经过的后段收细，领先的一段露出亮脉。</summary>
     /// <param name="start">此段的初始路径进度。</param>
     /// <param name="end">此段的末端路径进度。</param>
@@ -87,7 +114,7 @@ internal sealed partial class WoodStitchCast
         if (from >= to) return;
         float age = Clamp01((head - to) / .49f);
         float slim = Lerp(1f, .51f, age);
-        DrawLeaf(PixelAt(ThreadPoint(from)), PixelAt(ThreadPoint(to)), lean * 2.40f * slim, slim, head <= end);
+        DrawLeaf(PixelAt(ThreadPoint(from)), PixelAt(ThreadPoint(to)), lean * 2.40f * slim * visualSize, slim, head <= end);
     }
 
     /// <summary>把叶片画成偏向一侧的厚暗缘与浅色折面，亮脉只走前缘的一小段。</summary>
@@ -160,7 +187,7 @@ internal sealed partial class WoodStitchCast
         Vector2 side = new(-forward.y, forward.x);
         for (int fleck = 0; fleck < 3; fleck++)
         {
-            float variation = PixelMotion.Noise(unchecked((int)Id), fleck);
+            float variation = PixelMotion.Noise(seed, fleck);
             Vector2 drift = side * ((fleck - 1) * .32f) - forward * Lerp(.06f, .23f, variation);
             Vector2 pixel = PixelAt(tip + (Vector3)(drift * (.25f + PixelMotion.EaseOut(progress))) -
                 Vector3.forward * (Min(.18f, tip.z) * progress));
@@ -179,5 +206,12 @@ internal sealed partial class WoodStitchCast
     {
         Vector2 offset = Project(point) - centre;
         return new Vector2(CanvasSize * .5f + offset.x * Density, CanvasSize * .5f - offset.y * Density);
+    }
+
+    /// <summary>回收叶丝层和脚前花瓣层。</summary>
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
     }
 }

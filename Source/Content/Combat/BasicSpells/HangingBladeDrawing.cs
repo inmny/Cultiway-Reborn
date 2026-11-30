@@ -20,8 +20,8 @@ internal sealed class HangingBladeDrawing : IDisposable
 
     /// <summary>固定地影与随实际高度移动的剑身画层。</summary>
     private readonly PixelWorldCanvas ground, air;
-    private readonly Vector2 centre;
-    private readonly float side;
+    private Vector2 centre;
+    private float side;
     private readonly int seed;
 
     /// <summary>把预警压在实际地面，并为离地铁剑分配独立画层。</summary>
@@ -31,14 +31,21 @@ internal sealed class HangingBladeDrawing : IDisposable
     /// <param name="seed">由真实施放编号决定的屑片种子。</param>
     internal HangingBladeDrawing(Transform root, Vector2 centre, float side, int seed)
     {
-        this.centre = centre;
-        this.side = side;
         this.seed = seed;
         ground = new PixelWorldCanvas(root, "悬剑 · 地影", RenderSortingLayerNames.Objects_4, -104,
             48, 20, Density);
         air = new PixelWorldCanvas(root, "悬剑 · 铁刃", RenderSortingLayerNames.EffectsTop_5, 1,
             56, 96, Density);
+        Place(centre, side, Vector3.one);
+    }
+
+    internal void Place(Vector2 point, float facing, Vector3 size)
+    {
+        centre = point;
+        side = facing;
         ground.Place(centre, false);
+        ground.SetWorldScale(size.x, size.y);
+        air.SetWorldScale(size.x, size.z);
     }
 
     /// <summary>起坠前显示地面短线，触碰后以真实挡点代替预警。</summary>

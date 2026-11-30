@@ -55,7 +55,7 @@ internal sealed class MendTimberCast : PixelWorldCast
     /// <summary>巨相的长短、高度和展开速度。原术保留贴墙的小木楔。</summary>
     private readonly SpellAppearance appearance;
     private MendTimberGrandDrawing grand;
-    private const float GrandSettleTime = .94f;
+    internal const float GrandSettleTime = .94f;
 
     /// <summary>实际修回的血量，空收时为零。</summary>
     internal int RestoredHealth { get; private set; }
@@ -104,7 +104,10 @@ internal sealed class MendTimberCast : PixelWorldCast
     /// <param name="source">用当前位置量距离的施术者。</param>
     /// <param name="tile">本次点中的建筑占地格。</param>
     /// <param name="scope">本次行动的动态许可。</param>
-    private static bool CanRepair(Actor source, WorldTile tile, ConstructionWorldScope scope)
+    internal static bool CanRepair(Actor source, WorldTile tile, ConstructionWorldScope scope) =>
+        CanReachTimber(source, tile, scope) && tile.building.getHealth() < tile.building.getMaxHealth();
+
+    internal static bool CanReachTimber(Actor source, WorldTile tile, ConstructionWorldScope scope)
     {
         Building candidate = tile?.building;
         if (candidate?.data == null || candidate.kingdom == null || candidate.kingdom != source.kingdom ||
@@ -113,7 +116,7 @@ internal sealed class MendTimberCast : PixelWorldCast
             return false;
 
         return IsWoodenBuilding(candidate.asset) &&
-               candidate.getHealth() > 0 && candidate.getHealth() < candidate.getMaxHealth() &&
+               candidate.getHealth() > 0 &&
                ((Vector2)tile.posV3 - source.current_position).sqrMagnitude <= Range * Range &&
                (scope == null || scope.IsValid() && scope.Allows(AbilityId, tile) &&
                    (candidate.current_tile == tile || scope.Allows(AbilityId, candidate.current_tile)));
@@ -167,7 +170,7 @@ internal sealed class MendTimberCast : PixelWorldCast
             resolvedAt = elapsed;
             if (same && CanRepair(Source, tile, scope))
             {
-                RestoredHealth = Repair(guard ? GuardRepairLimit : RepairLimit);
+                RestoredHealth = Repair(building, guard ? GuardRepairLimit : RepairLimit);
                 healthAfterFirstRepair = building.getHealth();
             }
             Note(RestoredHealth > 0 ? "缮木嵌合" : "缮木空收", elapsed, EffectEventKind.WorldResult, RestoredHealth);
@@ -186,7 +189,7 @@ internal sealed class MendTimberCast : PixelWorldCast
         if (resolvedAt >= 0f && waitingForDamage && age >= MendTimberDrawing.SettleTime &&
             building.getHealth() < healthAfterFirstRepair && CanRepair(Source, tile, scope))
         {
-            int restored = Repair(Mathf.Min(GuardRepairLimit, healthAfterFirstRepair - building.getHealth()));
+            int restored = Repair(building, Mathf.Min(GuardRepairLimit, healthAfterFirstRepair - building.getHealth()));
             guardHitAt = elapsed;
             RestoredHealth += restored;
             Note(restored > 0 ? "缮木余楔补伤" : "缮木余楔空收", elapsed, EffectEventKind.WorldResult, restored);
@@ -216,7 +219,7 @@ internal sealed class MendTimberCast : PixelWorldCast
 
     /// <summary>从原版建筑回读本次实际修回的生命。</summary>
     /// <param name="limit">本次最多修回的生命。</param>
-    private int Repair(int limit)
+    internal static int Repair(Building building, int limit)
     {
         int before = building.getHealth();
         building.changeHealth(Mathf.Min(limit, building.getMaxHealth() - before));

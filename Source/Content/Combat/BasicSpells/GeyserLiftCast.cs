@@ -45,14 +45,15 @@ internal sealed class GeyserLiftCast(ActiveAbilityTarget order, float spread = 1
     internal const float Cost = 5f, Range = 4.2f, Radius = .72f;
 
     /// <summary>普通受术者的预定峰值及允许成功托起的最低高度。</summary>
-    private const float Lift = .72f, MinimumLift = .60f;
+    internal const float Lift = .72f, MinimumLift = .60f;
 
     /// <summary>起势、空涌起落、开始退水与水滴收尽的世界秒数。</summary>
-    private const float Windup = .18f, EmptyFlight = .44f, FoldAt = .19f, DrainTime = .46f;
+    internal const float Windup = .18f, EmptyFlight = .44f, FoldAt = .19f, DrainTime = .46f;
 
     /// <summary>收窄时泉顶更高、退水略迟，宽度放大时仍保持原来的竖直力度。</summary>
     private float SelectRadius => Radius * spread;
-    private float LiftGain => 1f + (1f - Mathf.Clamp01(spread)) * 1.1f;
+    private float LiftGain => Gain(spread);
+    internal static float Gain(float spread) => 1f + (1f - Mathf.Clamp01(spread)) * 1.1f;
     private float FlightTimeScale => Mathf.Sqrt(LiftGain);
 
     /// <summary>点选不动。出水前固定一拍，命中后从那一拍的真实足点出水。</summary>
@@ -213,19 +214,23 @@ internal sealed class GeyserLiftCast(ActiveAbilityTarget order, float spread = 1
     /// <param name="actor">当前圈内的敌人。</param>
     /// <param name="point">当前真实脚点。</param>
     /// <param name="speed">交给定向受力入口的世界竖直速度。</param>
-    private bool TryLiftSpeed(Actor actor, Vector2 point, out float speed)
+    private bool TryLiftSpeed(Actor actor, Vector2 point, out float speed) =>
+        TryLiftSpeed(Map, Source, actor, point, order, LiftGain, out speed);
+
+    internal static bool TryLiftSpeed(MapBox map, Actor caster, Actor actor, Vector2 point,
+        in ActiveAbilityTarget order, float gain, out float speed)
     {
         speed = 0f;
         if (actor.under_forces || actor.position_height != 0f || actor.move_jump_offset.y != 0f ||
             actor.isInAir() || actor.is_unconscious || actor.isImmovable() || actor.mustAvoidGround() ||
             actor.asset.is_boat || !actor.asset.can_be_moved_by_powers ||
             actor.stats.hasTag(ActorControlTags.Staggered) || BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance) ||
-            !AllowsGround(Map, point, order)) return false;
+            !AllowsGround(map, point, order)) return false;
 
         float massGravity = Mathf.Min(actor.stats["mass"] * SimGlobals.m.gravity, 20f);
-        float lift = Lift * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(Source));
+        float lift = Lift * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(caster));
         if (!(massGravity > 0f && lift >= MinimumLift)) return false;
-        lift *= LiftGain;
+        lift *= gain;
 
         float ground = ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
         float bodyHeight = SpatialActorPose.Height(actor);
@@ -276,7 +281,7 @@ internal sealed class GeyserLiftCast(ActiveAbilityTarget order, float spread = 1
     /// <param name="map">本次所属的原版世界。</param>
     /// <param name="point">点选或实际脚下。</param>
     /// <param name="target">本次任务许可。</param>
-    private static bool AllowsGround(MapBox map, Vector2 point, in ActiveAbilityTarget target)
+    internal static bool AllowsGround(MapBox map, Vector2 point, in ActiveAbilityTarget target)
     {
         WorldTile tile = map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
         return tile?.Type is { ground: true, block: false, wall: false, mountains: false, liquid: false,

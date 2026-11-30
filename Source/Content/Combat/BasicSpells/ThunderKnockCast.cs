@@ -40,7 +40,7 @@ internal sealed partial class ThunderKnockCast(ActiveAbilityTarget order, float 
     internal const float Cost = 4f, Range = 3.2f;
 
     /// <summary>起势、匀速行进、前缘成形与状态的世界时间。</summary>
-    private const float ReleaseAt = .075f, Speed = 18f, FullAt = ReleaseAt + .40f / Speed;
+    internal const float ReleaseAt = .075f, Speed = 18f, FullAt = ReleaseAt + .40f / Speed;
     private const float StaggerTime = .40f;
 
     /// <summary>宽面牺牲行程换取横向拦截，窄锋保留原有行程。</summary>
@@ -60,7 +60,8 @@ internal sealed partial class ThunderKnockCast(ActiveAbilityTarget order, float 
     private bool openingFaded;
 
     /// <summary>前缘横向半长、圆边半径、恒定离地轴高及贴地判定余量。</summary>
-    private const float EdgeSpan = .43f, EdgeRadius = .15f, EdgeHeight = .16f, FootTolerance = .03f;
+    internal const float EdgeSpan = .43f, EdgeRadius = .15f, EdgeHeight = .16f;
+    private const float FootTolerance = .03f;
 
     /// <summary>附近敌人这一拍与上一拍的身体范围。</summary>
     private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -68,7 +69,7 @@ internal sealed partial class ThunderKnockCast(ActiveAbilityTarget order, float 
     private readonly HashSet<long> excluded = new();
 
     /// <summary>离手时的脚点、固定来向、横向及真实止点。</summary>
-    private Vector2 origin, forward, side;
+    private Vector2 origin, forward;
     private Vector3 stop;
 
     /// <summary>出手人物的编号、敌我规则及受理时的战力。</summary>
@@ -118,7 +119,6 @@ internal sealed partial class ThunderKnockCast(ActiveAbilityTarget order, float 
     {
         origin = Source.current_position;
         forward = (input.Target - origin).normalized;
-        side = new Vector2(-forward.y, forward.x);
         sourceId = Source.id;
         kingdom = input.Opponents ?? order.AttackKingdom ?? Source.kingdom;
         enemies = new CombatTargeting.CastEnemies(sourceId, kingdom);
@@ -222,22 +222,29 @@ internal sealed partial class ThunderKnockCast(ActiveAbilityTarget order, float 
         {
             Stop(point, contactAt, elapsed, ThunderKnockDrawing.Ending.Contact, "叩雷接触", EffectEventKind.Contact, target.id);
         }
-        Actor source = SourceAlive ? Source : null;
-        bool couldCast = target.canUseSpells();
-        var stagger = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Stagger, StaggerTime, source, sourcePower);
-        if (!stagger.IsNull && !stagger.Tags.Has<TagRecycle>())
+        float duration = ApplyStagger(target, SourceAlive ? Source : null, sourcePower, out bool interrupted);
+        if (duration > 0f)
         {
-            target.updateStats();
-            float duration = stagger.GetComponent<AliveTimeLimit>().value;
             Report("叩雷硬直", point, elapsed, forward, target.id, kind: EffectEventKind.WorldResult,
                 strength: duration, height: point.z);
-            if (couldCast && !target.canUseSpells())
+            if (interrupted)
                 ReportResult(SpellResultKind.Intercepted, point, forward, target.id, duration, height: point.z);
         }
         else
         {
             Report("叩雷抵抗", point, elapsed, forward, target.id, kind: EffectEventKind.WorldResult, height: point.z);
         }
+    }
+
+    internal static float ApplyStagger(Actor target, Actor source, float sourcePower, out bool interrupted)
+    {
+        interrupted = false;
+        bool couldCast = target.canUseSpells();
+        var stagger = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Stagger, StaggerTime, source, sourcePower);
+        if (stagger.IsNull || stagger.Tags.Has<TagRecycle>()) return 0f;
+        target.updateStats();
+        interrupted = couldCast && !target.canUseSpells();
+        return stagger.GetComponent<AliveTimeLimit>().value;
     }
 
     /// <summary>保存最先接触的位置，让结算与余形都从同一个点开始。</summary>

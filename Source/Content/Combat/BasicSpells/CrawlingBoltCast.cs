@@ -34,38 +34,24 @@ internal sealed partial class CrawlingBoltCast(ActiveAbilityTarget order, float 
     internal const float Cost = 6f, Range = 6f;
 
     /// <summary>出手时点、分段走完后的最晚余光寿命和单次基础雷伤。</summary>
-    private const float ReleaseAt = .09f, TrailLife = .19f, BaseDamage = 16f;
+    internal const float ReleaseAt = .09f, TrailLife = .19f, BaseDamage = 16f;
 
     /// <summary>贴地前沿最宽处的半径，单位为地块。</summary>
-    private const float HalfWidth = .22f;
+    internal const float HalfWidth = .22f;
 
     /// <summary>巨相允许一列折脊从雷头后方举起，再逐段倒回地面。</summary>
     private bool Grand => appearance.Target > 1f;
-    private float TrailDuration => Grand ? 1.16f : TrailLife;
-    private float FlashDuration => Grand ? .28f : FlashLife;
+    private float TrailDuration => Grand ? CrawlingBoltDrawing.GrandTrailLife : TrailLife;
+    private float FlashDuration => Grand ? CrawlingBoltDrawing.GrandFlashLife : CrawlingBoltDrawing.FlashLife;
 
     /// <summary>巨相将折线的纵深拉开，半宽独立由阵位大小决定。</summary>
     private float PathScale => reachScale * (Grand ? 1.65f : 1f);
-
-    /// <summary>折点的离手秒数、前进距离、横向偏移和作用半宽。</summary>
-    private static readonly (float At, float Ahead, float Across, float Width)[] Knots =
-    [
-        (0f, 0f, 0f, 0f),
-        (.042f, .68f, .05f, .15f),
-        (.088f, 1.38f, -.26f, HalfWidth),
-        (.136f, 2.07f, .31f, .15f),
-        (.174f, 2.64f, -.29f, HalfWidth),
-        (.216f, 3.35f, -.11f, .14f),
-        (.252f, 4.08f, .30f, .20f),
-        (.306f, 4.83f, -.27f, .15f),
-        (.360f, Range - HalfWidth, 0f, HalfWidth)
-    ];
 
     /// <summary>从脚下锁定的地面起点、推出方向和实际结束位置。</summary>
     private Vector2 origin, forward, stopPoint;
 
     /// <summary>固定的折线点和与之对应的当前推进段。</summary>
-    private readonly Vector2[] path = new Vector2[Knots.Length];
+    private readonly CrawlingBoltPath path = new();
     private int segment;
 
     /// <summary>当前施放时钟、已停止扫掠的时点和本次世界时间起点。</summary>
@@ -94,7 +80,7 @@ internal sealed partial class CrawlingBoltCast(ActiveAbilityTarget order, float 
             ElementComposition.Static.Lightning, damageOrigin: order.RuntimeData.DamageOrigin);
         CaptureBodies();
         RememberBodies();
-        CreateDrawing();
+        drawing = Own(new CrawlingBoltDrawing(Root, OpenAt, Seed, reachScale, appearance));
         Report("流雷起势", origin, 0f, forward, kind: EffectEventKind.Preparing);
     }
 
@@ -126,9 +112,9 @@ internal sealed partial class CrawlingBoltCast(ActiveAbilityTarget order, float 
                 Sweep(from, to, elapsed);
                 from = to;
                 if (stopAt >= 0f || to < knotAt) break;
-                if (++segment == path.Length - 1)
+                if (++segment == CrawlingBoltPath.Segments)
                 {
-                    EndSweep(to, path[segment], "流雷力尽", EffectEventKind.Recovering);
+                    EndSweep(to, path.End, "流雷力尽", EffectEventKind.Recovering);
                     ReportResult(SpellResultKind.Arrived, stopPoint, forward);
                 }
             }
@@ -143,43 +129,30 @@ internal sealed partial class CrawlingBoltCast(ActiveAbilityTarget order, float 
             Complete();
             return;
         }
-        Draw();
+        drawing.Draw(path, origin, forward, time, stopAt, released, flashes);
     }
 
     /// <summary>离手时冻结这次路线。折点的小变化随施放编号固定，首尾沿瞄准方向。</summary>
     private void Release()
     {
         released = true;
-        Vector2 side = new(-forward.y, forward.x);
-        float handedness = (Id & 1) == 0 ? 1f : -1f;
-        for (int index = 0; index < path.Length; index++)
-        {
-            var knot = Knots[index];
-            float bend = knot.Across * handedness * Mathf.Lerp(.84f, 1.12f, PixelMotion.Noise(Seed, index));
-            path[index] = origin + forward * (knot.Ahead * PathScale) + side * (bend * reachScale);
-        }
-        PlaceDrawing(origin + forward * (Range * .5f * PathScale));
+        path.Set(origin, forward, Seed, reachScale, PathScale);
         Report("流雷推出", origin, ReleaseAt, forward, kind: EffectEventKind.Released, strength: HalfWidth * 2f * reachScale);
     }
 
     /// <summary>折点在本次施放中的时点。</summary>
     /// <param name="index">从起点开始的折点序号。</param>
-    private float KnotTime(int index) => ReleaseAt + Knots[index].At * PathScale;
+    private float KnotTime(int index) => path.KnotTime(index);
 
     /// <summary>在同一折段内取真实前沿的位置和宽度，碰撞及画布共用。</summary>
     /// <param name="index">当前折段的起点序号。</param>
     /// <param name="at">本次施放的世界秒数。</param>
-    private (Vector2 Point, float Width) Sample(int index, float at)
-    {
-        float part = Mathf.InverseLerp(KnotTime(index), KnotTime(index + 1), at);
-        return (Vector2.Lerp(path[index], path[index + 1], part),
-            Mathf.Lerp(Knots[index].Width, Knots[index + 1].Width, part) * reachScale);
-    }
+    private (Vector2 Point, float Width) Sample(int index, float at) => path.Sample(index, at);
 
     /// <summary>把贴地前沿交给已有连续扫掠。圆芯落在离地一个半径处，底缘贴着地面。</summary>
     /// <param name="point">前沿实际经过的地图位置。</param>
     /// <param name="width">前沿的半宽。</param>
-    private static AbilityCapsule Front(Vector2 point, float width)
+    internal static AbilityCapsule Front(Vector2 point, float width)
     {
         Vector3 centre = new(point.x, point.y, width);
         return new AbilityCapsule(0, centre, centre, width, null);
@@ -206,5 +179,53 @@ internal sealed partial class CrawlingBoltCast(ActiveAbilityTarget order, float 
             Vector2 point = stopAt >= 0f ? stopPoint : released ? Sample(segment, time).Point : origin;
             Report("流雷中止", point, time, forward, kind: EffectEventKind.Interrupted);
         }
+    }
+}
+
+internal sealed class CrawlingBoltPath
+{
+    private static readonly (float At, float Ahead, float Across, float Width)[] Knots =
+    [
+        (0f, 0f, 0f, 0f),
+        (.042f, .68f, .05f, .15f),
+        (.088f, 1.38f, -.26f, CrawlingBoltCast.HalfWidth),
+        (.136f, 2.07f, .31f, .15f),
+        (.174f, 2.64f, -.29f, CrawlingBoltCast.HalfWidth),
+        (.216f, 3.35f, -.11f, .14f),
+        (.252f, 4.08f, .30f, .20f),
+        (.306f, 4.83f, -.27f, .15f),
+        (.360f, CrawlingBoltCast.Range - CrawlingBoltCast.HalfWidth, 0f, CrawlingBoltCast.HalfWidth)
+    ];
+
+    private readonly Vector2[] points = new Vector2[Knots.Length];
+    private float width;
+    private float length;
+    internal static int Segments => Knots.Length - 1;
+    internal Vector2 Centre { get; private set; }
+    internal Vector2 End => points[^1];
+    internal float EndAt => KnotTime(Segments);
+
+    internal void Set(Vector2 origin, Vector2 forward, int seed, float width, float length)
+    {
+        this.width = width;
+        this.length = length;
+        Centre = origin + forward * (CrawlingBoltCast.Range * .5f * length);
+        Vector2 side = new(-forward.y, forward.x);
+        float handedness = (seed & 1) == 0 ? 1f : -1f;
+        for (int index = 0; index < points.Length; index++)
+        {
+            var knot = Knots[index];
+            float bend = knot.Across * handedness * Mathf.Lerp(.84f, 1.12f, PixelMotion.Noise(seed, index));
+            points[index] = origin + forward * (knot.Ahead * length) + side * (bend * width);
+        }
+    }
+
+    internal float KnotTime(int index) => CrawlingBoltCast.ReleaseAt + Knots[index].At * length;
+
+    internal (Vector2 Point, float Width) Sample(int index, float at)
+    {
+        float part = Mathf.InverseLerp(KnotTime(index), KnotTime(index + 1), at);
+        return (Vector2.Lerp(points[index], points[index + 1], part),
+            Mathf.Lerp(Knots[index].Width, Knots[index + 1].Width, part) * width);
     }
 }

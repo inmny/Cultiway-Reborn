@@ -44,10 +44,10 @@ internal sealed class FallingBoughCast(ActiveAbilityTarget order, float scale = 
 
     /// <summary>枝条起坠的离地高度、来向距离和触地时能碰到的脚点高度，单位为地块。</summary>
     internal const float StartHeight = 3.15f, StartDistance = 1.85f;
-    private const float GroundReach = .26f;
+    internal const float GroundReach = .26f;
 
     /// <summary>进入常规防御结算的基础木伤。</summary>
-    private const float BaseDamage = 20f;
+    internal const float BaseDamage = 20f;
 
     /// <summary>固定落点、本次斜落的地图方向和施术者朝向。</summary>
     private Vector2 centre, fallDirection, aimDirection;

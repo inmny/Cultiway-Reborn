@@ -1,13 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.DawnChimeCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>画出由窄到宽的声羽、地面掠光和随收势散落的细屑。</summary>
-internal sealed partial class DawnChimeCast
+internal sealed class DawnChimeDrawing : IDisposable
 {
     /// <summary>单个羽尖附近的像素密度和画布大小。</summary>
     private const int Density = 16, Size = 88;
@@ -20,29 +23,34 @@ internal sealed partial class DawnChimeCast
     private const string Edge = "#775231", Ochre = "#B48548", Gold = "#E6BD71", Ivory = "#FFF0C8";
 
     /// <summary>羽身和人物脚下的两层绘制。</summary>
-    private PixelWorldCanvas feather, ground;
+    private readonly PixelWorldCanvas feather, ground;
+    private Vector2 direction;
+    private float bodyScale;
 
     /// <summary>将短命画层交给本次施放回收。</summary>
-    private void CreateDrawing()
+    internal DawnChimeDrawing(Transform root, bool large)
     {
-        int size = appearance.Target > 1f ? GrandSize : Size;
-        ground = Own(new PixelWorldCanvas(Root, "晓声 · 地面掠光",
-            RenderSortingLayerNames.EffectsBack_3, 1, size, size, Density));
-        feather = Own(new PixelWorldCanvas(Root, "晓声 · 声羽",
-            RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density));
+        int size = large ? GrandSize : Size;
+        ground = new PixelWorldCanvas(root, "晓声 · 地面掠光",
+            RenderSortingLayerNames.EffectsBack_3, 1, size, size, Density);
+        feather = new PixelWorldCanvas(root, "晓声 · 声羽",
+            RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
     }
 
     /// <summary>先画同一位置的地面掠光，再画带厚度的羽身和接触后的余屑。</summary>
-    private void Draw()
+    internal void Draw(Vector3 origin, Vector3 tip, Vector2 bearing, float scale, float time, float travel,
+        float resolvedAt, bool awakened, bool unsealed, int recovered, SpellAppearance appearance)
     {
-        float travel = TravelProgress;
+        direction = bearing;
+        bodyScale = scale;
+        float last = resolvedAt < 0f ? time : resolvedAt;
+        float age = resolvedAt < 0f ? 0f : time - resolvedAt;
         if (appearance.Target > 1f)
         {
-            DrawGrand(travel);
+            DrawGrand(origin, tip, last, age, travel, awakened, appearance);
             return;
         }
-        float gather = Clamp01((resolvedAt < 0f ? time : resolvedAt) / GatherTime);
-        float age = resolvedAt < 0f ? 0f : time - resolvedAt;
+        float gather = Clamp01(last / GatherTime);
         float closing = Clamp01(age / (awakened ? .15f : EmptyTime));
         float opacity = SmoothStep(0f, 1f, gather) * (1f - closing * closing);
         float spread = Lerp(.17f, .75f, SmoothStep(0f, 1f, travel)) * (1f - closing * .88f);
@@ -64,11 +72,10 @@ internal sealed partial class DawnChimeCast
 
     /// <summary>把尖羽沿实际飞路舒开，左右羽枝依次挑高，触及时按结果向人物所在处回落。</summary>
     /// <param name="travel">羽尖沿真实路径行进的比例。</param>
-    private void DrawGrand(float travel)
+    private void DrawGrand(Vector3 origin, Vector3 tip, float last, float age, float travel, bool awakened,
+        SpellAppearance appearance)
     {
-        float last = resolvedAt < 0f ? time : resolvedAt;
         float gather = SmoothStep(0f, 1f, Clamp01(last / GatherTime));
-        float age = resolvedAt < 0f ? 0f : time - resolvedAt;
         float close = SmoothStep(0f, 1f, Clamp01(age / (awakened ? WakeTime : EmptyTime)));
         float gain = Min(MaxGrandGain, appearance.At(last, appearance.Seconds) - 1f);
         float gathered = Min(MaxGrandGain, appearance.Target - 1f) * gather;
@@ -122,6 +129,12 @@ internal sealed partial class DawnChimeCast
         if (awakened) DrawWakeArch(age, gain);
         ground.Publish();
         feather.Publish();
+    }
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        feather.Dispose();
     }
 
     /// <summary>每个真实醒点撑起一道羽拱，外翼先折向地面，最后才落下拱顶。</summary>

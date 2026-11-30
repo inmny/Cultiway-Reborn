@@ -37,7 +37,7 @@ internal sealed class ChannelRippleCast(ActiveAbilityTarget order, SpellAppearan
     internal const float Cost = 4f, Range = 4f, BaseDamage = 16f;
 
     /// <summary>水脉每世界秒走过的格数及散沫时长。</summary>
-    private const float Speed = 8f, Fade = .34f;
+    internal const float Speed = 8f, Fade = .34f;
 
     /// <summary>本次实际水路、画层、敌我范围以及正常伤害资料。</summary>
     private ChannelRipplePath path;
@@ -198,7 +198,7 @@ internal sealed class ChannelRippleCast(ActiveAbilityTarget order, SpellAppearan
 
     /// <summary>取得实际平面脚点，并计入原版跳跃或离地高度。</summary>
     /// <param name="actor">实际人物。</param>
-    private static Vector3 WetFoot(Actor actor)
+    internal static Vector3 WetFoot(Actor actor)
     {
         Vector3 point = SpatialActorPose.Foot(actor);
         point.z = Mathf.Max(0f, point.z) + Mathf.Max(0f, actor.move_jump_offset.y);
@@ -207,7 +207,7 @@ internal sealed class ChannelRippleCast(ActiveAbilityTarget order, SpellAppearan
 
     /// <summary>排除没有可接触脚点的载具、乘员和离水飞行者。</summary>
     /// <param name="actor">本次要核对脚点的原版人物。</param>
-    private static bool HasFeet(Actor actor) =>
+    internal static bool HasFeet(Actor actor) =>
         !actor.asset.is_boat && !actor.isInsideSomething() && !actor.isInAir();
 
     /// <summary>按正式受击回执记录实际扣血或护盾吸收。</summary>

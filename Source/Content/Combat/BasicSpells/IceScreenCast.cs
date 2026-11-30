@@ -47,6 +47,9 @@ namespace Cultiway.Content.Combat.BasicSpells
         internal const float Cost = 6f, Range = 4f;
         private const float MinimumRange = .75f;
 
+        /// <summary>一段冰屏可以吸收的来袭力度。</summary>
+        internal const float Capacity = 12f;
+
         /// <summary>共同冰墙缩小后的半宽、半厚和画面最高处。</summary>
         internal const float Scale = .8f, HalfLength = 2.475f * Scale, HalfDepth = .265f * Scale, Height = 1.3f;
 
@@ -95,18 +98,39 @@ namespace Cultiway.Content.Combat.BasicSpells
             out Vector2 facing)
         {
             facing = default;
-            MapBox map = World.world;
-            if (map == null || source == null || target.WorldScope?.IsValid() == false) return false;
+            if (source == null || target.WorldScope?.IsValid() == false) return false;
             Vector2 point = target.Position;
             Vector2 offset = point - source.current_position;
-            float distance = offset.sqrMagnitude;
-            if (!(distance >= MinimumRange * MinimumRange && distance <= Range * Range)) return false;
+            if (!InRange(offset)) return false;
             facing = formationNormal?.normalized ?? offset.normalized;
             if (facing == Vector2.zero) return false;
 
+            return CanPlaceSurface(point, facing, HalfLength, HalfDepth, target.WorldScope, AbilityId);
+        }
+
+        /// <summary>幕心必须与施术者隔开，并留在原有点选距离内。</summary>
+        /// <param name="offset">从施术者指向幕心的地面距离。</param>
+        internal static bool InRange(Vector2 offset)
+        {
+            float distance = offset.sqrMagnitude;
+            return distance >= MinimumRange * MinimumRange && distance <= Range * Range;
+        }
+
+        /// <summary>检查整条冰带覆盖的干地和任务许可。</summary>
+        /// <param name="point">这段冰屏的幕心。</param>
+        /// <param name="facing">屏面归一化后的正面朝向。</param>
+        /// <param name="halfLength">实际挡面的半宽。</param>
+        /// <param name="halfDepth">实际挡面的半厚。</param>
+        /// <param name="scope">任务允许的地块范围。</param>
+        /// <param name="ability">本次实际施放的法术编号。</param>
+        internal static bool CanPlaceSurface(Vector2 point, Vector2 facing, float halfLength, float halfDepth,
+            ConstructionWorldScope scope, string ability)
+        {
+            MapBox map = World.world;
+            if (map == null) return false;
             var along = new Vector2(-facing.y, facing.x);
-            var extent = new Vector2(Mathf.Abs(along.x) * HalfLength + Mathf.Abs(facing.x) * HalfDepth,
-                Mathf.Abs(along.y) * HalfLength + Mathf.Abs(facing.y) * HalfDepth);
+            var extent = new Vector2(Mathf.Abs(along.x) * halfLength + Mathf.Abs(facing.x) * halfDepth,
+                Mathf.Abs(along.y) * halfLength + Mathf.Abs(facing.y) * halfDepth);
             int left = Mathf.FloorToInt(point.x - extent.x), right = Mathf.FloorToInt(point.x + extent.x);
             int bottom = Mathf.FloorToInt(point.y - extent.y), top = Mathf.FloorToInt(point.y + extent.y);
             if (left < 0 || bottom < 0 || right >= MapBox.width || top >= MapBox.height) return false;
@@ -115,11 +139,11 @@ namespace Cultiway.Content.Combat.BasicSpells
             for (int tileX = left; tileX <= right; tileX++)
             {
                 var tileOffset = new Vector2(tileX + .5f, tileY + .5f) - point;
-                if (Mathf.Abs(Vector2.Dot(tileOffset, facing)) > HalfDepth + tileReach ||
-                    Mathf.Abs(Vector2.Dot(tileOffset, along)) > HalfLength + tileReach) continue;
+                if (Mathf.Abs(Vector2.Dot(tileOffset, facing)) > halfDepth + tileReach ||
+                    Mathf.Abs(Vector2.Dot(tileOffset, along)) > halfLength + tileReach) continue;
                 WorldTile tile = map.GetTileSimple(tileX, tileY);
                 if (tile?.Type is not { ground: true, block: false, liquid: false } ||
-                    target.WorldScope?.Allows(AbilityId, tile) == false) return false;
+                    scope?.Allows(ability, tile) == false) return false;
             }
             return true;
         }
@@ -199,9 +223,6 @@ namespace Cultiway.Content.Skills
     /// <summary>冰屏在自己文件中使用共同构造及已确认的接触结果。</summary>
     public sealed partial class ConstructedAbilityService
     {
-        /// <summary>一点二倍普通箭消耗，可挡两次普通箭或一次强来袭。</summary>
-        private const float IceScreenCapacity = 12f;
-
         /// <summary>采用现有冰墙的接触面，每次登记一段，允许同阵各段同时站立。</summary>
         private static readonly AbilityDefinition IceScreenBarrier = new()
         {
@@ -255,8 +276,8 @@ namespace Cultiway.Content.Skills
         {
             var target = new ActiveAbilityTarget(null, (Vector2)order.Position, attackKingdom: order.AttackKingdom,
                 runtimeData: order.RuntimeData, worldScope: order.WorldScope);
-            var capacity = CombatDamageEffects.PrepareEffect(source, IceScreenCapacity, ElementComposition.Static.empty);
-            capacity.Damage = IceScreenCapacity;
+            var capacity = CombatDamageEffects.PrepareEffect(source, IceScreenCast.Capacity, ElementComposition.Static.empty);
+            capacity.Damage = IceScreenCast.Capacity;
             return Start(source.GetExtend(), ValidateDefinition(IceScreenBarrier), target, order.RuntimeData.Origin,
                 out id, prepaid: true, sourceDamage: capacity, sourceDirection: normal, selectionAlreadyChecked: true);
         }

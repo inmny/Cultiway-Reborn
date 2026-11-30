@@ -1,24 +1,23 @@
+using System.Collections.Generic;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.ChaosSplintersCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class ChaosSplintersCast
+internal sealed partial class ChaosSplintersDrawing
 {
     /// <summary>最后一列晶片收回后，脚下的晶床才完全退去。</summary>
-    private const float GrandWake = 1.38f;
+    internal const float GrandWake = 1.38f;
     private const string CrystalViolet = "#685183", CrystalFace = "#A68BD1", CrystalCut = "#DEC9F2";
-
-    /// <summary>翼阵位首个真实敌人接触点。只有确实触敌才从这里展开侧扇。</summary>
-    private Meeting? grandWingContact;
 
     /// <summary>先描出已飞过的三路晶床，再让两翼外翻，最后让中轴立成高脊。</summary>
     /// <param name="at">从本阵位受理起的世界秒数。</param>
-    private void DrawGrand(float at)
+    private void DrawGrand(float at, IReadOnlyList<Flight> flights, Meeting? grandWingContact)
     {
         float scale = Mathf.Clamp01((appearance.At(at, appearance.Seconds) - 1f) / 6.25f);
         if (scale <= .03f) return;
-        DrawGrandRow(flights[0], at, scale, false);
+        if (flights[0].Index == 0) DrawGrandRow(flights[0], at, scale, false);
         if (seekPrimaryTarget && flights.Count > 2) DrawGrandRow(flights[2], at, scale, true);
         if (grandWingContact is { } contact) DrawContactFan(contact, at, scale);
     }

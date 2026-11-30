@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -11,7 +12,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>在锁定方向上吐出三条共根的火舌，每名敌人只受一次火伤。</summary>
-internal sealed partial class FlameBreathCast : PixelWorldCast
+internal sealed class FlameBreathCast : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new("basic.flame_breath", "Cultiway.BasicSpell.FlameBreath", "element_root/fire",
@@ -42,13 +43,13 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
     private const float HalfAngle = 32f;
 
     /// <summary>火舌根部距脚下中心的前伸量，以及交给标准结算的基础火伤。</summary>
-    private const float MouthOffset = .24f, BaseDamage = 21f;
+    internal const float MouthOffset = .24f, BaseDamage = 21f;
 
     /// <summary>出焰、完全张开、停止接触、人物回正和余烬散尽的世界秒数。</summary>
-    private const float ReleaseAt = .17f, OpenAt = .39f, CoolAt = .43f, BodyUntil = .56f, FinishAt = .68f;
+    internal const float ReleaseAt = .17f, OpenAt = .39f, CoolAt = .43f, BodyUntil = .56f, FinishAt = .68f;
 
     /// <summary>按前伸、张开、翘尖和厚度给出各拍。两拍之间按直线变化，与逐帧求交一致。</summary>
-    private static readonly (float Time, float Reach, float Spread, float Curl, float Depth)[] Motion =
+    internal static readonly (float Time, float Reach, float Spread, float Curl, float Depth)[] Motion =
     [
         (ReleaseAt, .14f, .06f, -.025f, .066f),
         (.235f, .53f, .30f, .075f, .087f),
@@ -58,7 +59,7 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
     ];
 
     /// <summary>中央火舌的两道边从窄根鼓开，最后汇到同一个尖端。</summary>
-    private static readonly Vector2[] Middle =
+    internal static readonly Vector2[] Middle =
     [
         new(0f, -.052f), new(.36f, -.40f), new(.68f, -.50f), new(1f, 0f),
         new(.68f, .44f), new(.36f, .35f), new(0f, .061f)
@@ -72,7 +73,7 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
     ];
 
     /// <summary>外侧舌尖一长一短，中央轴长为全距。每条的长宽和翻卷高度共用于绘制和判断。</summary>
-    private static readonly (Vector2[] Outline, float Reach, float Spread, float Lift)[] Tongues =
+    internal static readonly (Vector2[] Outline, float Reach, float Spread, float Lift)[] Tongues =
     [
         (Wing, .80f * Range * Mathf.Cos(HalfAngle * Mathf.Deg2Rad) - MouthOffset,
             -.80f * Range * Mathf.Sin(HalfAngle * Mathf.Deg2Rad), .66f),
@@ -104,7 +105,7 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
 
     /// <summary>受理时固定的脚下、吐焰口、瞄准方向、横向和原版贴图朝向。</summary>
     private Vector3 foot, mouth;
-    private Vector2 forward, side;
+    private Vector2 forward;
     private bool facingRight;
 
     /// <summary>原版整身占用、本次施放已推进的时间和仍待回报的受击数。</summary>
@@ -115,6 +116,7 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
     /// <summary>沿用交战规则与标准受击结算。</summary>
     private CombatTargeting.CastEnemies enemies;
     private GetHitEvent damage;
+    private FlameBreathDrawing picture;
 
     /// <summary>由基础法术入口创建本次吐焰。</summary>
     /// <param name="order">本次施放的实际来源、倍率和任务边界。</param>
@@ -137,7 +139,6 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
         foot = SpatialActorPose.Foot(Source);
         forward = (input.Target - (Vector2)foot).normalized;
         if (forward == Vector2.zero) forward = Source.flip ? Vector2.right : Vector2.left;
-        side = new Vector2(-forward.y, forward.x);
         facingRight = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
         mouth = foot + (Vector3)(forward * MouthOffset) +
             Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(Source) * .73f, .20f, 1.25f);
@@ -150,7 +151,8 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
             order.Object?.getID() ?? 0L);
         damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
             ElementComposition.Static.Fire, damageOrigin: order.RuntimeData.DamageOrigin);
-        CreateDrawing();
+        picture = Own(new FlameBreathDrawing(Root, unchecked((int)Id), appearance, Allows));
+        picture.Place(mouth, foot, forward, wingSpread, 1f);
         CaptureBodies();
         RememberBodies();
         Report("吐焰收身", foot, 0f, forward, kind: EffectEventKind.Preparing, height: mouth.z);
@@ -192,7 +194,7 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
             Complete();
             return;
         }
-        if (time < FinishAt) Draw(elapsed);
+        if (time < FinishAt) picture.Draw(elapsed, sparks);
         time = elapsed;
     }
 
@@ -202,6 +204,10 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
         if (!Finished && Map == World.world)
             Report("吐焰中断", mouth, time, forward, kind: EffectEventKind.Interrupted, height: mouth.z);
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && stance?.IsHeld == true &&
+        FlameBreathDrawing.PaintPose(renderer, forward, facingRight, time);
 
     /// <summary>采集同一世界里能交战的角色，体型和高度沿用正式身体边界。</summary>
     private void CaptureBodies() => CombatTargeting.CaptureBodies(foot, Range, enemies, touched, bodies);
@@ -220,9 +226,20 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
     /// <param name="elapsed">当前帧时间，用来取出同一段的人物移动。</param>
     private void Sweep(float start, float end, float elapsed)
     {
+        SweepTongues((index, age) => TongueAt(index, age, mouth, forward, wingSpread, 1f), time, start, end, elapsed,
+            bodies, touched, previousBodies, Allows, sweeps, contacts);
+        foreach (var contact in contacts) Strike(contact);
+    }
+
+    internal static void SweepTongues(Func<int, float, AbilityCapsule> tongue, float time, float start, float end,
+        float elapsed, List<CombatTargeting.TargetBody> bodies, HashSet<long> touched,
+        Dictionary<long, AbilityCapsule> previousBodies, Func<Vector2, bool> allows,
+        (AbilityCapsule Before, AbilityCapsule After, Bounds Bounds)[] sweeps,
+        List<(long Target, float Time, Vector3 Point)> contacts)
+    {
         for (int index = 0; index < Tongues.Length; index++)
         {
-            AbilityCapsule before = TongueAt(index, start), after = TongueAt(index, end);
+            AbilityCapsule before = tongue(index, start), after = tongue(index, end);
             sweeps[index] = (before, after, AbilityContactIndex.Swept(before, after));
         }
 
@@ -242,7 +259,7 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
                 if (!path.Intersects(sweep.Bounds) ||
                     !AbilityPairSweep.Find(sweep.Before, sweep.After, first, last,
                         out float fraction, out Vector3 contact, out _) || fraction >= earliest) continue;
-                if (!Allows(contact) || !Allows(Vector3.Lerp(first.A, last.A, fraction))) continue;
+                if (!allows(contact) || !allows(Vector3.Lerp(first.A, last.A, fraction))) continue;
                 earliest = fraction;
                 point = contact;
             }
@@ -252,7 +269,6 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
 
         contacts.Sort(static (left, right) => left.Time == right.Time
             ? left.Target.CompareTo(right.Target) : left.Time.CompareTo(right.Time));
-        foreach (var contact in contacts) Strike(contact);
     }
 
     /// <summary>确认了接触才发火星，后续事件用实际扣血或护盾回报。</summary>
@@ -297,7 +313,8 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
     /// <summary>取出当前火舌的真实实体，轮廓随同一套长宽和高度变化。</summary>
     /// <param name="index">从短侧火舌、长侧火舌到中央火舌的顺序。</param>
     /// <param name="at">需要取样的施放秒数。</param>
-    private AbilityCapsule TongueAt(int index, float at)
+    internal static AbilityCapsule TongueAt(int index, float at, Vector3 mouth, Vector2 forward, float wingSpread,
+        float size)
     {
         int next = 1;
         while (next < Motion.Length - 1 && at > Motion[next].Time) next++;
@@ -314,10 +331,11 @@ internal sealed partial class FlameBreathCast : PixelWorldCast
             length = opened.x - MouthOffset;
             width = opened.y;
         }
-        Vector3 reach = (Vector3)forward * (length * Mathf.Lerp(before.Reach, after.Reach, progress)) +
-            Vector3.forward * (tongue.Lift * Mathf.Lerp(before.Curl, after.Curl, progress));
-        Vector3 spread = (Vector3)side * (width * Mathf.Lerp(before.Spread, after.Spread, progress));
-        float depth = Mathf.Lerp(before.Depth, after.Depth, progress);
+        Vector2 side = new(-forward.y, forward.x);
+        Vector3 reach = ((Vector3)forward * (length * Mathf.Lerp(before.Reach, after.Reach, progress)) +
+            Vector3.forward * (tongue.Lift * Mathf.Lerp(before.Curl, after.Curl, progress))) * size;
+        Vector3 spread = (Vector3)side * (width * Mathf.Lerp(before.Spread, after.Spread, progress) * size);
+        float depth = Mathf.Lerp(before.Depth, after.Depth, progress) * size;
         Matrix4x4 frame = Matrix4x4.identity;
         frame.SetColumn(0, reach);
         frame.SetColumn(1, Vector3.forward * depth);

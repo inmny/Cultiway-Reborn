@@ -2,11 +2,12 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SparkMineCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class SparkMineCast
+internal sealed partial class SparkMineDrawing
 {
     /// <summary>悬壳从同一地面支点向上生长，画布向上留出开壳余量。</summary>
     private const int GrandWidth = 128, GrandHeightPixels = 144;
@@ -15,16 +16,15 @@ internal sealed partial class SparkMineCast
     private const float GrandLift = 2.4f;
 
     /// <summary>巨相空中层与普通鸣珠共用正式锁点，投影和放电另画在原地。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        air = Own(new PixelWorldCanvas(Root, "鸣珠 · 六瓣雷壳", RenderSortingLayerNames.EffectsTop_5, 1,
-            GrandWidth, GrandHeightPixels, Density));
-        air.Place(centre + Vector2.up * GrandLift, false);
+        air = new PixelWorldCanvas(root, "鸣珠 · 六瓣雷壳", RenderSortingLayerNames.EffectsTop_5, 1,
+            GrandWidth, GrandHeightPixels, Density);
     }
 
     /// <summary>把生长参数转换成离地高度，最大高度受画布尺寸约束。</summary>
     /// <param name="elapsed">真实锁点后经过的秒数。</param>
-    private float GrandHeight(float elapsed) => .65f + .8f * GrandGrowth(elapsed);
+    internal float GrandHeight(float elapsed) => .65f + .8f * GrandGrowth(elapsed);
 
     /// <summary>按本珠自身的聚电时间长出悬壳。</summary>
     /// <param name="elapsed">真实锁点后经过的秒数。</param>
@@ -35,9 +35,8 @@ internal sealed partial class SparkMineCast
     {
         ground.Clear();
         air.Clear();
-        bool fired = pulseAt >= 0f;
+        bool fired = age >= 0f;
         float charge = Clamp01(time / ChargeFor);
-        float age = fired ? time - pulseAt : 0f;
         float opening = fired ? SmoothStep(0f, 1f, Clamp01(age / .16f)) : 0f;
         float life = fired ? 1f - Clamp01(age / DischargeDrawingTime) : 1f;
         float growth = GrandGrowth(fired ? ChargeFor : time);

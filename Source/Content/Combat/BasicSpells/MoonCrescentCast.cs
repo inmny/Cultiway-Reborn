@@ -38,7 +38,7 @@ internal sealed class MoonCrescentCast(ActiveAbilityTarget order, float scale = 
     internal const float Cost = 6f, Range = 4f, PulseAt = .30f;
 
     /// <summary>弯面够到的脚点高度和交给普通结算的单次阴伤。</summary>
-    private const float GroundReach = .20f, BaseDamage = 18f;
+    internal const float GroundReach = .20f, BaseDamage = 18f;
 
     /// <summary>固定的出手脚点、弯带与它对应的画层。</summary>
     private Vector2 origin;
@@ -219,7 +219,7 @@ internal sealed class MoonCrescentCast(ActiveAbilityTarget order, float scale = 
     /// <param name="kingdom">本次攻击的阵营。</param>
     /// <param name="source">施术者编号。</param>
     /// <param name="target">本次施放的任务边界。</param>
-    private static bool ClearPath(MapBox map, Vector2 from, Vector2 to, Kingdom kingdom, long source,
+    internal static bool ClearPath(MapBox map, Vector2 from, Vector2 to, Kingdom kingdom, long source,
         in ActiveAbilityTarget target)
     {
         int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x)) - 1, right = Mathf.FloorToInt(Mathf.Max(from.x, to.x));
@@ -249,13 +249,13 @@ internal sealed class MoonCrescentCast(ActiveAbilityTarget order, float scale = 
     /// <summary>弯带只能压在实际地面上。</summary>
     /// <param name="tile">准备承接弯带的地图格。</param>
     /// <param name="target">本次施放的任务边界。</param>
-    private static bool IsLand(WorldTile tile, in ActiveAbilityTarget target) =>
+    internal static bool IsLand(WorldTile tile, in ActiveAbilityTarget target) =>
         Passes(tile, target) && tile.Type is { ground: true, liquid: false, lava: false };
 
     /// <summary>在原版地图上找到准确坐标所落的格子。</summary>
     /// <param name="map">本次施放所在的世界。</param>
     /// <param name="point">待查的地面坐标。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>退出后停止记录旧回执，画层由共用施放入口回收。</summary>

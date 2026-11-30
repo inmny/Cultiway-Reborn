@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -11,7 +12,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>金棱横斩以固定脚下为轴，只有转过近身扇面时才会伤敌。</summary>
-internal sealed partial class MetalSweepCast : PixelWorldCast
+internal sealed class MetalSweepCast : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new("basic.metal_sweep", "Cultiway.BasicSpell.MetalSweep", "element_root/iron",
@@ -35,16 +36,16 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
     internal const float Range = 2.6f;
 
     /// <summary>基础金伤，以及出刃、发力、停止伤敌、碎开和退场的世界秒数。</summary>
-    private const float BaseDamage = 26f;
-    private const float ReleaseAt = .17f, DriveAt = .225f, FollowAt = .28f, RecoverAt = .35f,
+    internal const float BaseDamage = 26f;
+    internal const float ReleaseAt = .17f, DriveAt = .225f, FollowAt = .28f, RecoverAt = .35f,
         BreakAt = .415f, FinishAt = .55f;
 
     /// <summary>扇面各段的首尾角度。中段转得最快，末段压住余势。</summary>
-    private static readonly (float Time, float Angle)[] SweepMotion =
+    internal static readonly (float Time, float Angle)[] SweepMotion =
         [(ReleaseAt, 60f), (DriveAt, 35f), (FollowAt, -33f), (RecoverAt, -60f)];
 
     /// <summary>同一组棱角供实体接触与俯视绘制。横向是向外的距离，纵向是前后刃面。</summary>
-    private static readonly Vector2[] Outline =
+    internal static readonly Vector2[] Outline =
         [new(.24f, -.075f), new(.68f, -.16f), new(.88f, -.14f), new(1f, 0f),
          new(.89f, .145f), new(.39f, .17f), new(.24f, .075f)];
 
@@ -58,7 +59,8 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
     private readonly SpellAppearance appearance;
 
     /// <summary>巨相收刃后多留半拍给落屑和地面扫痕。</summary>
-    private float EndAt => appearance.Target > 1f ? .83f : FinishAt;
+    internal const float GrandEnd = .83f;
+    private float EndAt => appearance.Target > 1f ? GrandEnd : FinishAt;
 
     /// <summary>已经排进受击队列的人物，以及前后两帧中尚能相交的真实身体。</summary>
     private readonly HashSet<long> touched = new();
@@ -83,6 +85,7 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
     /// <summary>共用敌我与受击队列数据。</summary>
     private CombatTargeting.CastEnemies enemies;
     private GetHitEvent damage;
+    private MetalSweepDrawing drawing;
 
     /// <summary>由基础法术入口创建一次横斩。</summary>
     /// <param name="order">正式受理的目标资料。</param>
@@ -115,7 +118,8 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom, order.Object?.getID() ?? 0);
         damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
             ElementComposition.Static.Iron, damageOrigin: order.RuntimeData.DamageOrigin);
-        CreateDrawing();
+        drawing = Own(new MetalSweepDrawing(Root, Id, bladeRange, bladeScale, appearance, Allows));
+        drawing.Place(foot, pivot, forward, turnSide);
         CaptureBodies();
         RememberBodies();
         Report("金棱凝刃", foot, 0f, forward, kind: EffectEventKind.Preparing, height: pivot.z);
@@ -157,7 +161,7 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
             Complete();
             return;
         }
-        if (time < EndAt) Draw(elapsed);
+        if (time < EndAt) drawing.Draw(elapsed, sparks);
         time = elapsed;
     }
 
@@ -167,6 +171,10 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
         if (!Finished && Map == World.world)
             Report("金棱中断", foot, (float)(Map.getCurWorldTime() - started), forward, kind: EffectEventKind.Interrupted);
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && stance?.IsHeld == true && MetalSweepDrawing.PaintPose(renderer, forward,
+            turnSide, (float)(Map.getCurWorldTime() - started));
 
     /// <summary>从共用选敌入口采集实际体型，保留擦到刃尖的大型目标。</summary>
     private void CaptureBodies() => CombatTargeting.CaptureBodies(foot, bladeRange, enemies, touched, bodies);
@@ -186,6 +194,16 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
     private void Sweep(float start, float end, float elapsed)
     {
         AbilityCapsule before = BladeAt(start), after = BladeAt(end);
+        SweepEdge(before, after, time, start, end, elapsed, pivot, turnSide, bodies, previousBodies,
+            touched, Allows, contacts);
+        foreach (Contact contact in contacts) Strike(contact);
+    }
+
+    internal static void SweepEdge(in AbilityCapsule before, in AbilityCapsule after, float time,
+        float start, float end, float elapsed, Vector3 pivot, float turn, List<CombatTargeting.TargetBody> bodies,
+        Dictionary<long, AbilityCapsule> previousBodies, HashSet<long> touched, Func<Vector2, bool> allows,
+        List<Contact> contacts)
+    {
         Bounds swept = AbilityContactIndex.MeasureSweep(before, after, out float speed);
         float from = Mathf.InverseLerp(time, elapsed, start), until = Mathf.InverseLerp(time, elapsed, end);
         contacts.Clear();
@@ -198,15 +216,14 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
             if (!swept.Intersects(AbilityContactIndex.Swept(first, last)) ||
                 !AbilityPairSweep.FindMeasured(before, after, first, last, 0f, 1f, float.PositiveInfinity,
                     speed, float.NaN, out float fraction, out Vector3 point, out _)) continue;
-            if (!Allows(point) || !Allows(Vector3.Lerp(first.A, last.A, fraction))) continue;
+            if (!allows(point) || !allows(Vector3.Lerp(first.A, last.A, fraction))) continue;
             float at = Mathf.Lerp(start, end, fraction);
             Vector2 arm = (Vector2)(point - pivot);
-            contacts.Add(new Contact(body.Id, at, point, Tangent(arm.normalized)));
+            contacts.Add(new Contact(body.Id, at, point, Tangent(arm.normalized, turn)));
         }
 
         contacts.Sort(static (left, right) => left.Time == right.Time
             ? left.Target.CompareTo(right.Target) : left.Time.CompareTo(right.Time));
-        foreach (Contact contact in contacts) Strike(contact);
     }
 
     /// <summary>每人只入队一次。接触位置当场出火星，扣血和护盾记录等真实回执。</summary>
@@ -245,7 +262,10 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
 
     /// <summary>把棱刃放在脚下转轴上。有效期间刃体尺寸固定，转动路径和画法共用。</summary>
     /// <param name="at">施放后的世界秒数。</param>
-    private AbilityCapsule BladeAt(float at)
+    private AbilityCapsule BladeAt(float at) => BladeAt(at, pivot, forward, turnSide, bladeRange, bladeScale);
+
+    internal static AbilityCapsule BladeAt(float at, Vector3 pivot, Vector2 forward, float turnSide, float bladeRange,
+        float bladeScale)
     {
         float angle;
         if (at < ReleaseAt)
@@ -264,7 +284,7 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
         float size = Mathf.SmoothStep(.21f, 1f, Mathf.InverseLerp(.015f, ReleaseAt, at)) *
             Mathf.SmoothStep(1f, .38f, Mathf.InverseLerp(RecoverAt, BreakAt, at));
         Quaternion rotation = Quaternion.AngleAxis(angle * turnSide, Vector3.forward);
-        Vector3 axis = rotation * (Vector3)forward, side = Tangent(axis);
+        Vector3 axis = rotation * (Vector3)forward, side = Tangent(axis, turnSide);
         var frame = Matrix4x4.identity;
         frame.SetColumn(0, axis * (bladeRange * size));
         frame.SetColumn(1, Vector3.forward * (Mathf.Lerp(.045f, .155f, size) * bladeScale));
@@ -278,7 +298,7 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
 
     /// <summary>由径向取出手和火星沿扫动的方向。</summary>
     /// <param name="axis">从脚下指向刃面的位置。</param>
-    private Vector2 Tangent(Vector2 axis) => new Vector2(axis.y, -axis.x) * turnSide;
+    internal static Vector2 Tangent(Vector2 axis, float turnSide) => new Vector2(axis.y, -axis.x) * turnSide;
 
     /// <summary>用与画面同一棱尖记录出刃和收势。</summary>
     /// <param name="phase">录像里的阶段名称。</param>
@@ -287,7 +307,7 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
     private void ReportBlade(string phase, float at, EffectEventKind kind)
     {
         Vector3 point = BladeAt(at).Prism.Pose.Vertex(Outline.Length + 3);
-        Report(phase, point, at, Tangent(((Vector2)(point - pivot)).normalized), kind: kind, height: point.z);
+        Report(phase, point, at, Tangent(((Vector2)(point - pivot)).normalized, turnSide), kind: kind, height: point.z);
     }
 
     /// <summary>一次真实接触的数据。人物、方向和高度都由共同求交给出。</summary>
@@ -295,7 +315,7 @@ internal sealed partial class MetalSweepCast : PixelWorldCast
     /// <param name="time">首次触及的世界秒数。</param>
     /// <param name="point">刃面接触位置和高度。</param>
     /// <param name="direction">当下刃面扫动方向。</param>
-    private readonly struct Contact(long target, float time, Vector3 point, Vector2 direction)
+    internal readonly struct Contact(long target, float time, Vector3 point, Vector2 direction)
     {
         /// <summary>受击人物和刃面实际接触的时点。</summary>
         internal readonly long Target = target;

@@ -1,4 +1,5 @@
 using Cultiway.Content.Skills;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
@@ -12,7 +13,7 @@ internal sealed partial class HeavyDewCast
 
     /// <summary>从共用地面读取当前坐标的高度。</summary>
     /// <param name="point">地面投影。</param>
-    private static float GroundAt(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+    internal static float GroundAt(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
 
     /// <summary>把世界高度换成原版画面使用的离地高度。</summary>
     /// <param name="point">实际空间位置。</param>
@@ -33,19 +34,25 @@ internal sealed partial class HeavyDewCast
     /// <param name="to">这拍预定的底部。</param>
     /// <param name="point">实际挡面上的接触点。</param>
     /// <param name="obstacle">实际挡格，地图外为空。</param>
-    private bool TryBlock(Vector3 from, Vector3 to, out Vector3 point, out WorldTile obstacle)
+    private bool TryBlock(Vector3 from, Vector3 to, out Vector3 point, out WorldTile obstacle) =>
+        TryObstruction(Map, order, from, to, Vector3.one, out point, out obstacle, out _);
+
+    /// <summary>沿原来实际扁盒扫掠障碍并返回首触时点。</summary>
+    internal static bool TryObstruction(MapBox map, in ActiveAbilityTarget order, Vector3 from, Vector3 to,
+        Vector3 size, out Vector3 point, out WorldTile obstacle, out float earliest)
     {
-        var first = DewBody(from);
-        var last = DewBody(to);
+        Vector3 half = Vector3.Scale(Half, size);
+        var first = DewBody(from, half);
+        var last = DewBody(to, half);
         Bounds area = AbilityContactIndex.Swept(first, last);
         Vector3 low = area.min, high = area.max;
-        float earliest = float.PositiveInfinity;
+        earliest = float.PositiveInfinity;
         point = default;
         obstacle = null;
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             bool boundary = tile == null || order.WorldScope?.Allows(AbilityId, tile) == false;
             Building building = tile?.building;
             bool wall = IsWall(tile);
@@ -86,9 +93,9 @@ internal sealed partial class HeavyDewCast
 
     /// <summary>用水团的底部定位共用扫掠所需的扁盒。</summary>
     /// <param name="bottom">本拍露团底部。</param>
-    private static AbilityCapsule DewBody(Vector3 bottom)
+    private static AbilityCapsule DewBody(Vector3 bottom, Vector3 half)
     {
-        Vector3 centre = bottom + Vector3.forward * Half.z;
-        return new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Half);
+        Vector3 centre = bottom + Vector3.forward * half.z;
+        return new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: half);
     }
 }

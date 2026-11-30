@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using UnityEngine;
@@ -46,9 +48,26 @@ internal sealed partial class BackBladeCast
     private void Sweep(float start, float finish, float elapsed)
     {
         AbilityCapsule from = ShapeAt(start), to = ShapeAt(finish);
-        Bounds bounds = AbilityContactIndex.Swept(from, to);
-        Contact first = FirstObstruction(from, to, bounds);
         float bodyFrom = Mathf.InverseLerp(time, elapsed, start), bodyTo = Mathf.InverseLerp(time, elapsed, finish);
+        Contact first = FirstContact(from, to, foot, reverse, bodyFrom, bodyTo, Map, kingdom, Source.id,
+            Allows, bodies, previousBodies);
+        if (!float.IsPositiveInfinity(first.Fraction))
+        {
+            blade = from.At(to, first.Fraction);
+            StopAt(first, Mathf.Lerp(start, finish, first.Fraction));
+            return;
+        }
+
+        blade = to;
+        if (finish >= ReleaseAt + Travel) StopAt(new Contact(1f, Tip(blade), reverse), finish);
+    }
+
+    internal static Contact FirstContact(in AbilityCapsule from, in AbilityCapsule to, Vector3 foot, Vector2 reverse,
+        float bodyFrom, float bodyTo, MapBox map, Kingdom kingdom, long owner, Func<WorldTile, bool> allows,
+        List<CombatTargeting.TargetBody> bodies, Dictionary<long, AbilityCapsule> previousBodies)
+    {
+        Bounds bounds = AbilityContactIndex.Swept(from, to);
+        Contact first = FirstObstruction(from, to, bounds, map, kingdom, owner, reverse, allows);
         foreach (var body in bodies)
         {
             AbilityCapsule current = body.Boundary;
@@ -68,37 +87,29 @@ internal sealed partial class BackBladeCast
             float at = Mathf.Lerp(enters, leaves, rearFraction);
             if (at > first.Fraction || at == first.Fraction && (first.Target == 0 || body.Id >= first.Target)) continue;
             Vector3 centre = Vector3.Lerp(before.A, after.A, at);
-            if (!Allows(TileAt(centre)) || !Allows(TileAt(point))) continue;
+            if (!allows(TileAt(map, centre)) || !allows(TileAt(map, point))) continue;
             first = new Contact(at, point, normal, target: body.Id);
         }
 
-        if (!float.IsPositiveInfinity(first.Fraction))
-        {
-            blade = from.At(to, first.Fraction);
-            StopAt(first, Mathf.Lerp(start, finish, first.Fraction));
-            return;
-        }
-
-        blade = to;
-        if (finish >= ReleaseAt + Travel)
-        {
-            var shape = blade.Prism.Pose;
-            StopAt(new Contact(1f, (shape.Vertex(3) + shape.Vertex(3 + Outline.Length)) * .5f, reverse), finish);
-        }
+        return first;
     }
+
+    internal static Vector3 Tip(in AbilityCapsule shape) =>
+        (shape.Prism.Pose.Vertex(3) + shape.Prism.Pose.Vertex(3 + Outline.Length)) * .5f;
 
     /// <summary>把刀锋和格面做空间相交，直接取实际墙面点。</summary>
     /// <param name="from">本段刃面起态。</param>
     /// <param name="to">本段刃面止态。</param>
     /// <param name="bounds">整段扫过的实际范围。</param>
-    private Contact FirstObstruction(in AbilityCapsule from, in AbilityCapsule to, Bounds bounds)
+    private static Contact FirstObstruction(in AbilityCapsule from, in AbilityCapsule to, Bounds bounds,
+        MapBox map, Kingdom kingdom, long owner, Vector2 reverse, Func<WorldTile, bool> allows)
     {
         Contact first = new(float.PositiveInfinity, default, default);
         for (int row = Mathf.CeilToInt(bounds.min.y) - 1; row <= Mathf.FloorToInt(bounds.max.y); row++)
         for (int column = Mathf.CeilToInt(bounds.min.x) - 1; column <= Mathf.FloorToInt(bounds.max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            bool allowed = Allows(tile);
+            WorldTile tile = map.GetTile(column, row);
+            bool allowed = allows(tile);
             if (allowed && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
                 tile.building?.isAlive() != true) continue;
 
@@ -113,7 +124,7 @@ internal sealed partial class BackBladeCast
             first = new Contact(at, point, normal, allowed ? "反锋墙挡" : "反锋边界挡");
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, Source.id,
+        if (ConstructedAbilityService.TryClipCrossBlades(from, to, kingdom, owner,
                 out float shieldAt, out Vector3 shieldPoint) && shieldAt < first.Fraction)
             first = new Contact(shieldAt, shieldPoint, reverse, "反锋屏障挡");
         return first;
@@ -121,9 +132,11 @@ internal sealed partial class BackBladeCast
 
     /// <summary>保持刃根很短，刃背先露厚，随后随出手向后方打开并压低亮边。</summary>
     /// <param name="at">刃面所在的实际世界秒数。</param>
-    private AbilityCapsule ShapeAt(float at)
+    private AbilityCapsule ShapeAt(float at) =>
+        ShapeAt(root, reverse, breadth, Mathf.InverseLerp(ReleaseAt, ReleaseAt + Travel, at));
+
+    internal static AbilityCapsule ShapeAt(Vector3 root, Vector2 reverse, float breadth, float open)
     {
-        float open = Mathf.InverseLerp(ReleaseAt, ReleaseAt + Travel, at);
         float reach = Range * (1f - .35f * Mathf.Max(0f, breadth - 1f));
         Vector2 side = new(-reverse.y, reverse.x);
         Vector3 heel = root + (Vector3)reverse * .025f;
@@ -139,7 +152,7 @@ internal sealed partial class BackBladeCast
 
     /// <summary>从实际位置取对应的原版地块。</summary>
     /// <param name="point">地块上的实际位置。</param>
-    private WorldTile TileAt(Vector2 point) => Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+    private static WorldTile TileAt(MapBox map, Vector2 point) => map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>地块须存在且在本次施放的世界许可内。</summary>
     /// <param name="tile">实际碰到或途经的地块。</param>

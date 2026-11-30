@@ -1,41 +1,23 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.WarmLanternCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>薄灯的暖色斜面托到肩前，暗槽翻出亮芯，再散成贴着头肩的几点余火。</summary>
 internal sealed partial class WarmLanternCast
 {
-    /// <summary>画布大小与每地块的像素密度。</summary>
-    private const int CanvasSize = 56, Density = 12;
+    private WarmLanternDrawing lantern;
 
-    /// <summary>灯槽、暗铜底、暖面、翻起的金边以及短促的亮芯。</summary>
-    private const string Slot = "#47292A", Copper = "#9D5941", Amber = "#D58B50",
-        Gold = "#F2BA73", Core = "#FFF1CD";
-
-    /// <summary>本次施放唯一的透明画层。</summary>
-    private PixelWorldCanvas lantern;
-
-    /// <summary>画布的屏幕投影中心和随人物大小取值的画笔尺度。</summary>
-    private Vector2 canvasCenter;
-    private float scale;
-
-    /// <summary>建立随本次施放回收的画布。</summary>
     private void CreateDrawing()
     {
-        if (appearance.Target > 1f)
-        {
-            CreateGrandDrawing();
-            return;
-        }
-
-        lantern = Own(new PixelWorldCanvas(Root, "温灯 · 薄盏", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
+        if (appearance.Target > 1f) CreateGrandDrawing();
+        else lantern = Own(new WarmLanternDrawing(Root));
     }
 
-    /// <summary>按真实灯位画亮芯、空收或尚在路上的实色灯面。</summary>
     private void Draw()
     {
         if (appearance.Target > 1f)
@@ -43,31 +25,65 @@ internal sealed partial class WarmLanternCast
             DrawGrandLantern();
             return;
         }
+        float age = resolvedAt >= 0f ? time - resolvedAt : -1f;
+        lantern.Draw(focus, new LanternPose(head, shoulder, seat, side, bodyHeight), Clamp01(time / GatherTime),
+            TravelProgress, age, cleared, restored > 0f, Vector3.one);
+    }
+}
 
-        scale = Clamp(bodyHeight * Density / 12f, .77f, 1.9f);
+internal sealed class WarmLanternDrawing : IDisposable
+{
+    /// <summary>画布大小与每地块的像素密度。</summary>
+    private const int CanvasSize = 56;
+    internal const int Density = 12;
+
+    /// <summary>灯槽、暗铜底、暖面、翻起的金边以及短促的亮芯。</summary>
+    internal const string Slot = "#47292A", Copper = "#9D5941", Amber = "#D58B50",
+        Gold = "#F2BA73", Core = "#FFF1CD";
+
+    /// <summary>本次施放唯一的透明画层。</summary>
+    private readonly PixelWorldCanvas lantern;
+
+    /// <summary>画布的屏幕投影中心和随人物大小取值的画笔尺度。</summary>
+    private Vector2 canvasCenter;
+    private Vector2 drawScale;
+    private float scale, side;
+
+    /// <summary>建立随本次施放回收的画布。</summary>
+    internal WarmLanternDrawing(Transform root) =>
+        lantern = new PixelWorldCanvas(root, "温灯 · 薄盏", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
+
+    /// <summary>按真实灯位画亮芯、空收或尚在路上的实色灯面。</summary>
+    internal void Draw(Vector3 focus, in LanternPose pose, float gather, float travel, float age,
+        bool cleared, bool restored, Vector3 size)
+    {
+        side = pose.Side;
+        scale = Clamp(pose.Height * Density / 12f, .77f, 1.9f);
+        drawScale = new Vector2(Sqrt(size.x * size.y), size.z);
         canvasCenter = Project(focus);
         canvasCenter = new Vector2(Round(canvasCenter.x * Density), Round(canvasCenter.y * Density)) / Density;
+        lantern.SetWorldScale(drawScale.x, drawScale.y);
         lantern.Place(canvasCenter, false);
         lantern.Clear();
 
         if (cleared)
         {
-            float age = time - resolvedAt;
             float opening = Lerp(.48f, 1f, InverseLerp(0f, .065f, age));
             float fold = SmoothStep(0f, 1f, InverseLerp(.06f, .23f, age));
             DrawBowl(ToPixel(focus), Lerp(1f, .25f, fold), .18f + .8f * fold, opening * (1f - fold), 1f - fold);
-            DrawEmbers(age);
-            if (restored > 0f) DrawWarmth(age);
+            DrawEmbers(age, pose.Head, pose.Shoulder);
+            if (restored) DrawWarmth(age, pose.Shoulder);
         }
-        else if (resolvedAt >= 0f)
+        else if (age >= 0f)
         {
-            float fold = SmoothStep(0f, 1f, (time - resolvedAt) / EmptyTime);
+            float fold = SmoothStep(0f, 1f, age / EmptyTime);
             DrawBowl(ToPixel(focus) + Vector2.down * -fold, Lerp(1f, .26f, fold), .15f + fold, 0f, 1f - fold);
         }
         else
         {
-            float gather = SmoothStep(0f, 1f, time / GatherTime);
-            float swing = Sin(TravelProgress * PI);
+            gather = SmoothStep(0f, 1f, gather);
+            float swing = Sin(travel * PI);
             DrawBowl(ToPixel(focus), Lerp(.36f, 1f, gather) - swing * .10f, .75f * (1f - gather) - swing * 1.2f,
                 0f, gather);
         }
@@ -77,7 +93,7 @@ internal sealed partial class WarmLanternCast
 
     /// <summary>回暖确实补回生命时，在肩头画一束向上收起的火光。</summary>
     /// <param name="age">从实际回暖起经过的世界秒数。</param>
-    private void DrawWarmth(float age)
+    private void DrawWarmth(float age, Vector3 shoulder)
     {
         float rise = InverseLerp(0f, .28f, age);
         float alpha = 1f - rise;
@@ -117,7 +133,7 @@ internal sealed partial class WarmLanternCast
 
     /// <summary>从实际肩边和头侧错时向上散出少量暖点。</summary>
     /// <param name="age">从解除虚弱起经过的世界秒数。</param>
-    private void DrawEmbers(float age)
+    private void DrawEmbers(float age, Vector3 head, Vector3 shoulder)
     {
         for (int index = 0; index < 5; index++)
         {
@@ -143,6 +159,8 @@ internal sealed partial class WarmLanternCast
     private Vector2 ToPixel(Vector3 point)
     {
         Vector2 offset = (Project(point) - canvasCenter) * Density;
-        return new Vector2(CanvasSize * .5f + offset.x, CanvasSize * .5f - offset.y);
+        return new Vector2(CanvasSize * .5f + offset.x / drawScale.x, CanvasSize * .5f - offset.y / drawScale.y);
     }
+
+    public void Dispose() => lantern.Dispose();
 }

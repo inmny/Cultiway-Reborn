@@ -37,13 +37,14 @@ internal sealed class MudSnareCast : PixelWorldCast
     internal const float Cost = 4f, Range = 3f;
 
     /// <summary>收泥、送出与原有减速的时长，按世界秒计算。</summary>
-    private const float Windup = .14f, Travel = .24f, SlowDuration = 1f;
+    internal const float Windup = .14f, Travel = .24f, SlowDuration = 1f;
 
     /// <summary>减速保留踏步能力；泥块的半径用于沿途查挡。</summary>
-    private const float MovePenalty = -.35f, MudRadius = .39f;
+    private const float MovePenalty = -.35f;
+    internal const float MudRadius = .39f;
 
     /// <summary>泥丝最多牵连的脚距和时间，从实际减速时点量起。</summary>
-    private const float ThreadReach = .72f, ThreadHold = .22f;
+    internal const float ThreadReach = .72f, ThreadHold = .22f;
 
     /// <summary>保存正式请求和点选时的人物资料，避免对象池换人。</summary>
     private readonly ActiveAbilityTarget order;
@@ -183,9 +184,12 @@ internal sealed class MudSnareCast : PixelWorldCast
         Vector2 toward = target.current_position - (Vector2)foot;
         float distance = toward.magnitude;
         if (distance > .0001f) forward = toward / distance;
-        return foot + (Vector3)(forward * Mathf.Min(distance * .45f, Mathf.Lerp(.27f, .39f, load))) +
-            Vector3.forward * Mathf.Lerp(.16f, .22f, load);
+        return ReadClodStart(foot, forward, distance, load);
     }
+
+    internal static Vector3 ReadClodStart(Vector3 foot, Vector2 forward, float distance, float load) =>
+        foot + (Vector3)(forward * Mathf.Min(distance * .45f, Mathf.Lerp(.27f, .39f, load))) +
+        Vector3.forward * Mathf.Lerp(.16f, .22f, load);
 
     /// <summary>从泥块已抵达的位置扫到下一位置，最后一拍使用目标此刻的脚点。</summary>
     private void Fly()
@@ -210,37 +214,54 @@ internal sealed class MudSnareCast : PixelWorldCast
     /// <param name="to">本步原本会到达的位置。</param>
     private bool TryStopAtBlock(Vector3 from, Vector3 to)
     {
+        float first = FirstBlock(Map, Source, order, attackKingdom, from, to, MudRadius, planar: true);
+        if (first > 1f) return false;
+        point = Vector3.Lerp(from, to, first);
+        Stop("黏泥遇阻", EffectEventKind.Clash);
+        return true;
+    }
+
+    internal static float FirstBlock(MapBox map, Actor source, in ActiveAbilityTarget order, Kingdom kingdom,
+        Vector3 from, Vector3 to, float radius, bool planar)
+    {
         float first = float.PositiveInfinity;
-        int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x) - MudRadius) - 1;
-        int right = Mathf.FloorToInt(Mathf.Max(from.x, to.x) + MudRadius);
-        int bottom = Mathf.CeilToInt(Mathf.Min(from.y, to.y) - MudRadius) - 1;
-        int top = Mathf.FloorToInt(Mathf.Max(from.y, to.y) + MudRadius);
-        Vector3 start = (Vector2)from, end = (Vector2)to;
-        var before = new AbilityCapsule(0, start, start, MudRadius, null);
-        var after = new AbilityCapsule(0, end, end, MudRadius, null);
+        int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x) - radius) - 1;
+        int right = Mathf.FloorToInt(Mathf.Max(from.x, to.x) + radius);
+        int bottom = Mathf.CeilToInt(Mathf.Min(from.y, to.y) - radius) - 1;
+        int top = Mathf.FloorToInt(Mathf.Max(from.y, to.y) + radius);
+        Vector3 start = planar ? (Vector3)(Vector2)from : from, end = planar ? (Vector3)(Vector2)to : to;
+        var before = new AbilityCapsule(0, start, start, radius, null);
+        var after = new AbilityCapsule(0, end, end, radius, null);
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
+            bool permitted = tile != null && order.WorldScope?.Allows(AbilityId, tile) != false;
             if (tile?.Type is { block: false, wall: false, mountains: false } &&
-                tile.top_type?.wall != true && tile.building?.isAlive() != true &&
-                order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+                tile.top_type?.wall != true && tile.building?.isAlive() != true && permitted) continue;
 
-            Vector3 centre = new(column + .5f, row + .5f, 0f);
-            var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f);
+            float low = planar ? -.5f : Mathf.Min(from.z, to.z) - radius - 1f;
+            float high = planar ? .5f : Mathf.Max(from.z, to.z) + radius + 1f;
+            if (!planar && permitted)
+            {
+                Vector2? height = tile.top_type?.wall == true ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
+                float floor = ConstructedAbilityService.BodyTerrain?.Sample(column + .5f, row + .5f) ?? 0f;
+                low = height?.x ?? floor;
+                high = height?.y ?? low + Mathf.Max(tile.Type.block_height, tile.top_type?.block_height ?? 0f,
+                    tile.building?.isAlive() == true ? 1f : .15f);
+            }
+            Vector3 centre = new(column + .5f, row + .5f, (low + high) * .5f);
+            var cell = new AbilityCapsule(0, centre, centre, 0f, null,
+                halfExtents: new Vector3(.5f, .5f, (high - low) * .5f));
             if (AbilityPairSweep.Find(before, after, cell, cell, out float at, out _, out _))
                 first = Mathf.Min(first, at);
         }
 
         float open = Mathf.Min(1f, first);
         if (open > 0f && ConstructedAbilityService.TryClipSweepRay(from, Vector3.Lerp(from, to, open),
-                attackKingdom, Source.id, out float fraction))
+                kingdom, source.id, out float fraction))
             first = open * fraction;
-        if (first > 1f) return false;
-
-        point = Vector3.Lerp(from, to, first);
-        Stop("黏泥遇阻", EffectEventKind.Clash);
-        return true;
+        return first;
     }
 
     /// <summary>先检查各来源的有效减速，再独立加入一份现有减速，让已到期的旧状态照常回收。</summary>
@@ -253,9 +274,7 @@ internal sealed class MudSnareCast : PixelWorldCast
             return;
         }
 
-        slow = CombatStatusEffects.ApplyContactStatus(target, StatusEffects.Slow, SlowDuration,
-            Source, sourcePower, ConstructionStatusApplication.Stack,
-            new BaseStats { [S.multiplier_speed] = MovePenalty });
+        slow = ApplySlow(target, Source, sourcePower);
         if (slow.IsNull)
         {
             Stop("黏泥减速未落上", EffectEventKind.WorldResult);
@@ -269,6 +288,10 @@ internal sealed class MudSnareCast : PixelWorldCast
         Report("黏泥减速", point, time, forward, targetId, kind: EffectEventKind.WorldResult, strength: duration);
         ReportResult(SpellResultKind.Arrived, point, forward, targetId, duration, height: point.z);
     }
+
+    internal static Entity ApplySlow(Actor target, Actor source, float power) =>
+        CombatStatusEffects.ApplyContactStatus(target, StatusEffects.Slow, SlowDuration,
+            source, power, ConstructionStatusApplication.Stack, new BaseStats { [S.multiplier_speed] = MovePenalty });
 
     /// <summary>用实际脚步拉细泥丝；离地、走脱或减速移除后只在原处回缩。</summary>
     /// <param name="after">减速已经确认的世界秒数。</param>
@@ -299,7 +322,7 @@ internal sealed class MudSnareCast : PixelWorldCast
     /// <summary>确认这一拍脚点仍在实地，排除游泳、飞行、抛离地面与乘船的人物。</summary>
     /// <param name="map">当前地图。</param>
     /// <param name="actor">实际目标。</param>
-    private static bool IsGrounded(MapBox map, Actor actor) =>
+    internal static bool IsGrounded(MapBox map, Actor actor) =>
         actor?.data != null && actor.asset?.is_boat == false && actor.isAlive() && !actor.isInAir() &&
         !actor.isFlying() && actor.position_height <= .001f && !actor.isInsideSomething() &&
         !actor.isAffectedByLiquid() && TileAt(map, actor.current_position)?.Type is { ground: true, liquid: false };

@@ -1,11 +1,12 @@
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.SplitFrostCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class SplitFrostCast
+internal sealed partial class SplitFrostDrawing
 {
     /// <summary>从撞碎到最后一块浮冰回落的世界秒数。</summary>
-    private const float GrandBreakLife = .48f;
+    internal const float GrandBreakLife = .48f;
 
     /// <summary>离手前在脚前压出双道冰纹，给即将抬起的冰脊留出可见的根。</summary>
     /// <param name="point">冰叶即将离手的位置。</param>

@@ -22,15 +22,25 @@ internal sealed class BoughCageGrandDrawing : IDisposable
     /// <param name="widthScale">东西边所用的实际锁区倍率。</param>
     /// <param name="primary">主位用双翼架起宽冠，侧位各保留小木笼。</param>
     internal BoughCageGrandDrawing(Transform parent, Vector2 anchor, float widthScale, bool primary)
+        : this(parent, anchor, new Vector2(widthScale, 1f / widthScale), primary)
+    {
+    }
+
+    internal BoughCageGrandDrawing(Transform parent, Vector2 anchor, Vector2 groundScale, bool primary)
     {
         this.primary = primary;
         int size = primary ? GroveSize : Size;
         centre = Vector2.one * (size * .5f);
-        half = new(BoughCageCast.HalfWidth * widthScale, BoughCageCast.HalfDepth / widthScale);
+        half = new(BoughCageCast.HalfWidth * groundScale.x, BoughCageCast.HalfDepth * groundScale.y);
         ground = new PixelWorldCanvas(parent, "木笼 · 盘根", RenderSortingLayerNames.Objects_4, -66,
             size, size, Density);
         crown = new PixelWorldCanvas(parent, "木笼 · 交冠", RenderSortingLayerNames.EffectsTop_5, 2,
             size, size, Density);
+        Place(anchor);
+    }
+
+    internal void Place(Vector2 anchor)
+    {
         ground.Place(anchor, false);
         crown.Place(anchor, false);
     }

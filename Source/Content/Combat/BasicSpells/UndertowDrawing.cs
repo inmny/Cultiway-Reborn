@@ -32,7 +32,7 @@ internal sealed class UndertowDrawing : IDisposable
 
     /// <summary>贴在地图上、绘在人物脚下的水面及本次实际反馈。</summary>
     private readonly PixelWorldCanvas canvas;
-    private readonly Vector2 centre;
+    private Vector2 centre;
     private readonly float phase;
     private readonly float radius, pixelCentre;
     private readonly bool showCurls;
@@ -46,7 +46,6 @@ internal sealed class UndertowDrawing : IDisposable
     /// <param name="showCurls">是否由这层绘制低伏水缘。</param>
     internal UndertowDrawing(Transform parent, Vector2 centre, int seed, float radius, bool showCurls)
     {
-        this.centre = centre;
         this.radius = radius;
         this.showCurls = showCurls;
         phase = PixelMotion.Noise(seed, 0) * (PI * 2f);
@@ -54,7 +53,13 @@ internal sealed class UndertowDrawing : IDisposable
         pixelCentre = size * .5f;
         canvas = new PixelWorldCanvas(parent, "绊流 · 回抽水缘", RenderSortingLayerNames.EffectsBack_3,
             showCurls ? 1 : 2, size, size, Density);
-        canvas.Place(centre, false);
+        Place(centre);
+    }
+
+    internal void Place(Vector3 point)
+    {
+        centre = point;
+        canvas.Place(centre + Vector2.up * point.z, false);
     }
 
     /// <summary>收下实际结果，之后绘制只读这条线和停点。</summary>

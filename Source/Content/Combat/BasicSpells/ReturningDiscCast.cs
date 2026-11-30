@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
@@ -40,14 +41,14 @@ internal sealed partial class ReturningDiscCast(ActiveAbilityTarget order, float
     internal const float Cost = 6f, Range = 5f;
 
     /// <summary>半环的接触半径、掌前距离、弯道侧向幅度与单次基础伤害。</summary>
-    private const float RimRadius = .44f, HandLead = .36f, CurveWidth = 1.65f, BaseDamage = 16f;
+    internal const float RimRadius = .44f, HandLead = .36f, CurveWidth = 1.65f, BaseDamage = 16f;
 
     /// <summary>离手、姿态回正、飞行、折返和抵达的世界秒数。</summary>
-    private const float ReleaseAt = .17f, RecoverAt = .34f, FlightTime = 1.10f,
+    internal const float ReleaseAt = .17f, RecoverAt = .34f, FlightTime = 1.10f,
         TurnAt = ReleaseAt + FlightTime * .5f, ReturnAt = ReleaseAt + FlightTime;
 
     /// <summary>弧线分段的最长时间，以及轮缘抵达后的收拢时间。</summary>
-    private const float SweepStep = .025f, CloseTime = .14f;
+    internal const float SweepStep = .025f, CloseTime = .14f;
 
     /// <summary>本帧和前帧的人体边界、整次飞行已命中的人物及本段接触。</summary>
     private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -60,7 +61,7 @@ internal sealed partial class ReturningDiscCast(ActiveAbilityTarget order, float
     /// <param name="direction">碎屑主要飞离的方向。</param>
     /// <param name="time">碰撞发生的世界秒数。</param>
     /// <param name="blocked">半环是否在此处被拦下。</param>
-    private readonly struct Spark(Vector3 point, Vector2 direction, float time, bool blocked)
+    internal readonly struct Spark(Vector3 point, Vector2 direction, float time, bool blocked)
     {
         /// <summary>实际触点和飞屑方向。</summary>
         internal readonly Vector3 Point = point;
@@ -75,7 +76,7 @@ internal sealed partial class ReturningDiscCast(ActiveAbilityTarget order, float
     private readonly List<Spark> sparks = new();
 
     /// <summary>本次画法的目标大小和长成时间。</summary>
-    private readonly SpellAppearance wheelAppearance = appearance;
+    private ReturningDiscDrawing drawing;
 
     /// <summary>实际归属、敌我筛选和走正常减伤的单笔伤害。</summary>
     private CombatTargeting.CastEnemies enemies;
@@ -110,7 +111,7 @@ internal sealed partial class ReturningDiscCast(ActiveAbilityTarget order, float
             ElementComposition.Static.Iron, damageOrigin: order.RuntimeData.DamageOrigin);
         CaptureBodies();
         RememberBodies();
-        CreateDrawing();
+        drawing = Own(new ReturningDiscDrawing(Root, origin, forward, unchecked((int)Id), appearance, CentreAt, DirectionAt));
         Observe("回金轮蓄势", CentreAt(ReleaseAt), 0f, forward, EffectEventKind.Preparing);
     }
 
@@ -138,15 +139,15 @@ internal sealed partial class ReturningDiscCast(ActiveAbilityTarget order, float
         }
 
         time = elapsed;
-        sparks.RemoveAll(spark => elapsed - spark.Time >= SparkTime);
-        if (endAt >= 0f && elapsed >= Mathf.Max(endAt + GroundWakeTime, RecoverAt) &&
+        sparks.RemoveAll(spark => elapsed - spark.Time >= ReturningDiscDrawing.SparkTime);
+        if (endAt >= 0f && elapsed >= Mathf.Max(endAt + drawing.Linger, RecoverAt) &&
             sparks.Count == 0 && pendingDamage == 0)
         {
             Observe("回金轮收束", endPoint, elapsed, DirectionAt(endAt), EffectEventKind.Completed);
             Complete();
             return;
         }
-        Draw(elapsed);
+        drawing.Draw(elapsed, released, endAt, endPoint, returned, sparks);
     }
 
     /// <summary>将曲线切成短段，精确经过折返点和固定的收轮点。</summary>
@@ -174,15 +175,16 @@ internal sealed partial class ReturningDiscCast(ActiveAbilityTarget order, float
 
     /// <summary>平抛先直送，两个半程沿前向轴分开，最后落回原先掌前。</summary>
     /// <param name="at">取样的世界秒数。</param>
-    private Vector3 CentreAt(float at)
+    private Vector3 CentreAt(float at) => CentreAt(origin, forward, curveScale, Mathf.InverseLerp(ReleaseAt, ReturnAt, at));
+
+    internal static Vector3 CentreAt(Vector3 origin, Vector2 forward, float curveScale, float progress)
     {
-        float progress = Mathf.InverseLerp(ReleaseAt, ReturnAt, at);
         float angle = progress * Mathf.PI;
         float stretch = progress < 1f ? Mathf.Sin(angle) : 0f;
         float along = HandLead + (Range - RimRadius - HandLead) * stretch;
         float cross = CurveWidth * curveScale * stretch * Mathf.Sin(angle * 2f);
         float height = .63f + (.69f - .92f * progress) * progress;
-        return origin + (Vector3)(forward * along + side * cross) + Vector3.forward * height;
+        return origin + (Vector3)(forward * along + new Vector2(-forward.y, forward.x) * cross) + Vector3.forward * height;
     }
 
     /// <summary>求轮心在这一刻的来向，折返点也保持连续。</summary>
@@ -258,7 +260,11 @@ internal sealed partial class ReturningDiscCast(ActiveAbilityTarget order, float
     /// <summary>用轮缘宽度找到墙格、地图边缘或任务边界的第一个接触点。</summary>
     /// <param name="first">半环在本段起点的边界。</param><param name="last">半环在终点的边界。</param>
     /// <param name="point">实际接触的格面。</param><param name="away">从墙面指向外侧的方向。</param>
-    private float FirstWall(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point, out Vector2 away)
+    private float FirstWall(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point, out Vector2 away) =>
+        FirstWall(first, last, Map, Allows, out point, out away);
+
+    internal static float FirstWall(in AbilityCapsule first, in AbilityCapsule last, MapBox map, Func<WorldTile, bool> allows,
+        out Vector3 point, out Vector2 away)
     {
         float nearest = float.PositiveInfinity;
         point = default;
@@ -270,8 +276,8 @@ internal sealed partial class ReturningDiscCast(ActiveAbilityTarget order, float
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (Allows(tile) && !tile.Type.block && !tile.Type.wall && tile.top_type?.wall != true) continue;
+            WorldTile tile = map.GetTile(column, row);
+            if (allows(tile) && !tile.Type.block && !tile.Type.wall && tile.top_type?.wall != true) continue;
             Vector3 centre = new(column + .5f, row + .5f, first.A.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, RimRadius));
             if (!AbilityPairSweep.Find(first, last, cell, cell, out float fraction, out _, out _) || fraction >= nearest)
@@ -336,4 +342,7 @@ internal sealed partial class ReturningDiscCast(ActiveAbilityTarget order, float
         Vector3 point = endAt < 0f ? CentreAt(time) : endPoint;
         Observe("回金轮中止", point, time, DirectionAt(time), EffectEventKind.Interrupted);
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && ReturningDiscDrawing.PaintPose(actor, renderer, forward, time);
 }

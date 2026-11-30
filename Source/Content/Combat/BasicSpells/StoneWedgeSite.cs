@@ -21,7 +21,7 @@ internal sealed partial class StoneWedgeCast
     /// <param name="root">石楔脚下的实地点。</param>
     /// <param name="contact">建筑占地外沿的真实触点。</param>
     /// <param name="forward">石楔从根部顶向建筑的方向。</param>
-    private readonly struct Site(Building building, WorldTile cell, Vector2 root, Vector2 contact, Vector2 forward)
+    internal readonly struct Site(Building building, WorldTile cell, Vector2 root, Vector2 contact, Vector2 forward)
     {
         /// <summary>锁定时的建筑对象、编号和接触格。</summary>
         internal readonly Building Building = building;
@@ -36,7 +36,7 @@ internal sealed partial class StoneWedgeCast
     /// <param name="source">实际施术者，敌我以本人当前阵营为准。</param>
     /// <param name="order">原版地面选点与任务许可。</param>
     /// <param name="site">选中的真实建筑边沿和相邻石脚。</param>
-    private static bool TryLock(Actor source, in ActiveAbilityTarget order, out Site site)
+    internal static bool TryLock(Actor source, in ActiveAbilityTarget order, out Site site)
     {
         site = default;
         MapBox map = World.world;
@@ -77,7 +77,7 @@ internal sealed partial class StoneWedgeCast
     /// <summary>只认当前可受击的敌方结构。篝火倒塌会牵连城墙，因此不作为目标。</summary>
     /// <param name="kingdom">来源当前的真实阵营。</param>
     /// <param name="building">点击格或原锁定格里的建筑。</param>
-    private static bool CanStrike(Kingdom kingdom, Building building)
+    internal static bool CanStrike(Kingdom kingdom, Building building)
     {
         if (kingdom == null || building?.data == null || building.kingdom == null || building.asset.flora ||
             building.asset.type == "type_bonfire" ||
@@ -91,50 +91,52 @@ internal sealed partial class StoneWedgeCast
     /// <param name="foot">施术者此刻的真实脚位。</param>
     /// <param name="stop">最先接触的挡面。</param>
     /// <param name="footing">挡面前可用于局部收势的实地。</param>
-    private bool TryObstruction(Vector2 foot, out Vector2 stop, out Vector2 footing)
+    private bool TryObstruction(Vector2 foot, out Vector2 stop, out Vector2 footing) =>
+        TryObstruction(Source, site, order.WorldScope, foot, out stop, out footing);
+
+    internal static bool TryObstruction(Actor source, in Site site, ConstructionWorldScope scope, Vector2 foot,
+        out Vector2 stop, out Vector2 footing)
     {
-        if (FirstBlock(foot, site.Root, null, .04f, out stop, out float fraction))
+        if (FirstBlock(source, site.Building, scope, AtHeight(foot, .08f), AtHeight(site.Root, .08f), null, .04f,
+                out Vector3 block, out float fraction))
         {
+            stop = block;
             Vector2 span = site.Root - foot;
             footing = Vector2.Lerp(foot, site.Root, fraction - .38f / Mathf.Max(.38f, span.magnitude));
             return true;
         }
 
         footing = site.Root;
-        if (!CanRoot(TileAt(Map, site.Root), order.WorldScope))
+        if (!CanRoot(TileAt(World.world, site.Root), scope))
         {
             stop = site.Root;
             footing = foot;
             return true;
         }
-        return FirstBlock(site.Root, site.Contact, site.Cell, HalfWidth, out stop, out _);
+        bool blocked = FirstBlock(source, site.Building, scope, AtHeight(site.Root, .08f),
+            AtHeight(site.Contact, ContactHeight), site.Cell, HalfWidth, out block, out _);
+        stop = block;
+        return blocked;
     }
 
-    /// <summary>用共用扫掠取原版墙格、其他建筑和敌方屏障的第一处挡面。</summary>
-    /// <param name="from">实际检查段的起点。</param>
-    /// <param name="to">实际检查段的终点。</param>
-    /// <param name="contactCell">该段允许碰到的唯一建筑格。</param>
-    /// <param name="radius">横向检查宽度。</param>
-    /// <param name="stop">最早挡面的世界坐标。</param>
-    /// <param name="fraction">抵达挡面时沿该段推进的比例。</param>
-    private bool FirstBlock(Vector2 from, Vector2 to, WorldTile contactCell, float radius, out Vector2 stop,
-        out float fraction)
+    internal static Vector3 AtHeight(Vector2 point, float height) => new(point.x, point.y, height);
+
+    internal static bool FirstBlock(Actor source, Building target, ConstructionWorldScope scope, Vector3 start,
+        Vector3 end, WorldTile contactCell, float radius, out Vector3 stop, out float fraction)
     {
-        Vector3 start = new(from.x, from.y, .08f);
-        Vector3 end = new(to.x, to.y, contactCell == null ? .08f : ContactHeight);
         var before = new AbilityCapsule(0, start, start, radius, null);
         var after = new AbilityCapsule(0, end, end, radius, null);
         Bounds swept = AbilityContactIndex.Swept(before, after);
         Vector3 low = swept.min, high = swept.max;
         fraction = float.PositiveInfinity;
-        stop = to;
+        stop = end;
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (Allows(tile, order.WorldScope) && !HardGround(tile) &&
+            WorldTile tile = World.world.GetTile(column, row);
+            if (Allows(tile, scope) && !HardGround(tile) &&
                 (tile.building?.isAlive() != true ||
-                 tile == contactCell && ReferenceEquals(tile.building, site.Building))) continue;
+                 tile == contactCell && ReferenceEquals(tile.building, target))) continue;
             Vector3 centre = new(column + .5f, row + .5f, .5f);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f);
             if (!AbilityPairSweep.Find(before, after, cell, cell, out float at, out Vector3 surface, out _) ||
@@ -142,11 +144,11 @@ internal sealed partial class StoneWedgeCast
             fraction = at;
             stop = surface;
         }
-        if (ConstructedAbilityService.TryClipSweepRay(start, end, Source.kingdom, Source.id, out float barrierAt) &&
+        if (ConstructedAbilityService.TryClipSweepRay(start, end, source.kingdom, source.id, out float barrierAt) &&
             barrierAt < fraction)
         {
             fraction = barrierAt;
-            stop = Vector2.Lerp(from, to, barrierAt);
+            stop = Vector3.Lerp(start, end, barrierAt);
         }
         return !float.IsPositiveInfinity(fraction);
     }

@@ -108,7 +108,7 @@ internal sealed class GrainBreathCast : PixelWorldCast
     /// <param name="tile">作物占据的一格田。</param>
     /// <param name="crop">当时占据该格的作物。</param>
     /// <param name="scope">本次施放的世界许可。</param>
-    private static bool CanGrow(WorldTile tile, Building crop, ConstructionWorldScope scope) =>
+    internal static bool CanGrow(WorldTile tile, Building crop, ConstructionWorldScope scope) =>
         GrowthBlock(tile, crop, scope) == null;
 
     /// <summary>在受理和触穗时共用的生长检查。触穗落空时记录实际拦下它的条件。</summary>
@@ -208,12 +208,9 @@ internal sealed class GrainBreathCast : PixelWorldCast
             GrowthBlock(tile, current, scope);
         if (blocked == null)
         {
-            Wheat growth = current.component_wheat;
-            int before = growth.getCurrentLevel();
+            int before = current.component_wheat.getCurrentLevel();
             Note("催穗触穗", air, elapsed, EffectEventKind.Contact, before);
-            float nextStep = current.asset.growth_time * (before + 1);
-            growth.update(Mathf.Max(0f, nextStep - current.data.grow_time));
-            Steps = growth.getCurrentLevel() - before;
+            Steps = AdvanceOneStep(current);
             if (Steps != 1)
                 Note("催穗失效·原版阶段步数异常", air, elapsed, EffectEventKind.WorldResult, Steps);
         }
@@ -221,6 +218,15 @@ internal sealed class GrainBreathCast : PixelWorldCast
         Note(Steps == 1 ? "催穗推进" : "催穗空收", air, elapsed, EffectEventKind.WorldResult, Steps);
         if (Steps == 1)
             ReportResult(SpellResultKind.GroundContact, foot, direction, cropId, Steps, height: air.z);
+    }
+
+    internal static int AdvanceOneStep(Building crop)
+    {
+        Wheat growth = crop.component_wheat;
+        int before = growth.getCurrentLevel();
+        float nextStep = crop.asset.growth_time * (before + 1);
+        growth.update(Mathf.Max(0f, nextStep - crop.data.grow_time));
+        return growth.getCurrentLevel() - before;
     }
 
     /// <summary>把原株编号和画出的风尖交给实录。</summary>

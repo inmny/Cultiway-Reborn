@@ -2,21 +2,22 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.LoosenWindCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>巨相沿脚下低风长出连续折帆，实际解缓后从触点压折并撕开两翼。</summary>
-internal sealed partial class LoosenWindCast
+internal sealed partial class LoosenWindDrawing
 {
     /// <summary>巨相画布边长和每格的像素数。</summary>
     private const int GrandSide = 384, GrandDensity = 10;
 
     /// <summary>远景帆面画在人物身后，原术的小风折仍保留在近脚处。</summary>
-    private PixelWorldCanvas grand;
+    private readonly PixelWorldCanvas grand;
 
     /// <summary>建立跟随本次施放回收的远景画布。</summary>
-    private void CreateGrandDrawing() => grand = Own(new PixelWorldCanvas(Root, "疏风 · 解结长帆",
-        RenderSortingLayerNames.Objects_4, -63, GrandSide, GrandSide, GrandDensity));
+    private static PixelWorldCanvas CreateGrandDrawing(Transform root) => new(root, "疏风 · 解结长帆",
+        RenderSortingLayerNames.Objects_4, -63, GrandSide, GrandSide, GrandDensity);
 
     /// <summary>按真实放风、触脚、解缓或空收的阶段画出折帆。</summary>
     private void DrawGrand()
@@ -24,15 +25,15 @@ internal sealed partial class LoosenWindCast
         grand.Clear();
         grand.Place(centre, false);
         float size = Clamp(appearance.At(time, appearance.Seconds), 1f, 11f);
-        if (resolvedAt < 0f)
+        if (after < 0f)
         {
-            float opening = releasedAt < 0f ? .22f * Clamp01(time / GatherTime) : Lerp(.22f, 1f, TravelProgress);
+            float opening = !released ? .22f * Clamp01(time / GatherTime) : Lerp(.22f, 1f, travelProgress);
             DrawLeadingFold(size, opening, SmoothStep(0f, 1f, Clamp01(time / GatherTime)));
             DrawSails(size, opening, .92f, 0f);
         }
-        else if (removed > 0)
+        else if (cleared)
         {
-            float age = (time - resolvedAt) / RecoveryTime;
+            float age = after / GrandRecovery;
             float split = SmoothStep(0f, 1f, InverseLerp(.17f, .80f, age));
             float fade = 1f - SmoothStep(0f, 1f, InverseLerp(.44f, 1f, age));
             DrawSails(size, Lerp(1f, .56f, split), fade, split);
@@ -40,7 +41,7 @@ internal sealed partial class LoosenWindCast
         }
         else
         {
-            float close = 1f - Clamp01((time - resolvedAt) / EmptyTime);
+            float close = 1f - Clamp01(after / EmptyTime);
             DrawSails(size, .55f * close, .72f * close, 0f);
         }
         grand.Publish();

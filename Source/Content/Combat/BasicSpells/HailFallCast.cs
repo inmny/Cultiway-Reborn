@@ -14,7 +14,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="radiusScale">本阵位实际作用的范围倍率。</param>
 /// <param name="appearance">本阵位的巨相尺寸及成形时间。</param>
 /// <param name="sharedTargets">启用整阵去重时记录已作用的人物。</param>
-internal sealed partial class HailFallCast(ActiveAbilityTarget order, float radiusScale = 1f,
+internal sealed class HailFallCast(ActiveAbilityTarget order, float radiusScale = 1f,
     SpellAppearance appearance = default, SpellPatternTargets sharedTargets = null) : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
@@ -48,14 +48,15 @@ internal sealed partial class HailFallCast(ActiveAbilityTarget order, float radi
 
     /// <summary>首枚起坠、整簇触地、触地亮面退去和余粒收尽的时点，单位为世界秒。</summary>
     internal const float FallAt = .16f, LandAt = .48f;
-    private const float FlashFor = .10f, ScatterFor = .44f;
+    internal const float FlashFor = .10f, ScatterFor = .44f;
 
     /// <summary>经过通常抗性和护盾处理的基础冰伤。</summary>
-    private const float BaseDamage = 22f;
+    internal const float BaseDamage = 22f;
 
     /// <summary>受理时固定的地面圆心和本次选敌规则。</summary>
     private Vector2 centre;
     private CombatTargeting.CastEnemies enemies;
+    private HailFallDrawing drawing;
 
     /// <summary>本帧时点、实际触地时点及尚未回报的结算数。</summary>
     private float time, impactAt = -1f;
@@ -73,8 +74,7 @@ internal sealed partial class HailFallCast(ActiveAbilityTarget order, float radi
     {
         centre = input.Target;
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom);
-        if (appearance.Target > 1f) CreateGrandDrawing();
-        else CreateDrawing();
+        drawing = Own(new HailFallDrawing(Root, unchecked((int)Id), ImpactRadius, appearance));
         Report("雹落预告", centre, 0f, Vector2.zero, kind: EffectEventKind.Preparing, strength: ImpactRadius);
         DrawCurrent();
     }
@@ -95,8 +95,8 @@ internal sealed partial class HailFallCast(ActiveAbilityTarget order, float radi
             }
 
             if (previous < FallAt && time >= FallAt)
-                Report("雹落起坠", centre + pellets[0].Offset, FallAt, Vector2.zero,
-                    kind: EffectEventKind.Released, height: pellets[0].Height);
+                Report("雹落起坠", centre + drawing.Pellets[0].Offset, FallAt, Vector2.zero,
+                    kind: EffectEventKind.Released, height: drawing.Pellets[0].Height);
 
             if (time >= LandAt)
             {
@@ -118,11 +118,7 @@ internal sealed partial class HailFallCast(ActiveAbilityTarget order, float radi
     }
 
     /// <summary>按配方选择原雹粒或巨晶冰冠的画法。</summary>
-    private void DrawCurrent()
-    {
-        if (appearance.Target > 1f) DrawGrand();
-        else Draw();
-    }
+    private void DrawCurrent() => drawing.Draw(centre, time, impactAt < 0f ? -1f : time - impactAt);
 
     /// <summary>整簇共享一个结算圆。雹粒各自的触地点只用于画面和实录。</summary>
     private void Land()
@@ -130,7 +126,7 @@ internal sealed partial class HailFallCast(ActiveAbilityTarget order, float radi
         Report("雹落触地", centre, impactAt, Vector2.zero, kind: EffectEventKind.Active, strength: ImpactRadius);
         if (appearance.Target > 1f)
             Report("雹落巨冠崩裂", centre, impactAt, Vector2.zero, strength: ImpactRadius);
-        foreach (Pellet pellet in pellets)
+        foreach (HailFallDrawing.Pellet pellet in drawing.Pellets)
             Report("雹粒触地", centre + pellet.Offset, impactAt, Vector2.zero);
 
         GetHitEvent damage = CombatDamageEffects.PrepareDamage(Source,
@@ -170,11 +166,13 @@ internal sealed partial class HailFallCast(ActiveAbilityTarget order, float radi
     /// <param name="actor">已通过圆形范围和敌我筛选的人物。</param>
     private bool IsGrounded(Actor actor)
     {
-        if (actor.isInAir() || actor.under_forces || actor.position_height > .0001f || actor.isAffectedByLiquid())
-            return false;
-        WorldTile tile = TileAt(actor.current_position);
-        return tile?.Type.ground == true && Allows(tile);
+        return HasGroundedFoot(actor) && Allows(TileAt(actor.current_position));
     }
+
+    /// <summary>只有未悬空、没有被抛起且脚下是坚实地面的人物在原雹落作用内。</summary>
+    internal static bool HasGroundedFoot(Actor actor) =>
+        !actor.isInAir() && !actor.under_forces && actor.position_height <= .0001f && !actor.isAffectedByLiquid() &&
+        actor.current_tile?.Type.ground == true;
 
     /// <summary>从实际世界平面坐标取地块。</summary>
     /// <param name="point">落点或人物脚下的世界坐标。</param>

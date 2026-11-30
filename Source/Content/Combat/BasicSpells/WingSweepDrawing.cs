@@ -1,13 +1,17 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.WingSweepCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>以原版整身姿态、低位风翼和沿真实弧线消散的余风表现同一次横扫。</summary>
-internal sealed partial class WingSweepCast
+internal sealed class WingSweepDrawing : IDisposable
 {
     /// <summary>像素画布的边长与每格像素数。</summary>
     private const int CanvasSize = 88;
@@ -20,17 +24,34 @@ internal sealed partial class WingSweepCast
     /// <summary>当前画面边长和已展开的巨相大小。</summary>
     private int drawSize;
     private float wingSize;
+    private Vector2 foot;
+    private readonly Vector2 aim;
+    private readonly float HalfSweep;
+    private readonly float[] reach;
+    private readonly SpellAppearance appearance;
+    private readonly int id;
+    private float swept, frontReach;
+    private int reachCount;
+    private float Arc => 2f * HalfSweep;
+    private Vector2 Axis(float angle) => WingSweepCast.Axis(aim, HalfSweep, angle);
 
     /// <summary>按原版人物的前后层次建立低位画布。</summary>
-    private void CreateDrawing()
+    internal WingSweepDrawing(Transform root, Vector2 foot, Vector2 aim, float half, float[] reach,
+        SpellAppearance appearance, int id)
     {
+        this.foot = foot;
+        this.aim = aim;
+        this.reach = reach;
+        this.appearance = appearance;
+        this.id = id;
+        HalfSweep = half;
         drawSize = appearance.Target > 1f
             ? Mathf.CeilToInt(2f * Density * (Outer + (Mathf.Min(appearance.Target, MaxWingSize) - 1f) * 4.35f)) + 24
             : CanvasSize;
-        ground = Own(new PixelWorldCanvas(Root, "拂翼 · 地面与背风", RenderSortingLayerNames.Objects_4, -90,
-            drawSize, drawSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "拂翼 · 前风", RenderSortingLayerNames.EffectsTop_5, 1,
-            drawSize, drawSize, Density));
+        ground = new PixelWorldCanvas(root, "拂翼 · 地面与背风", RenderSortingLayerNames.Objects_4, -90,
+            drawSize, drawSize, Density);
+        front = new PixelWorldCanvas(root, "拂翼 · 前风", RenderSortingLayerNames.EffectsTop_5, 1,
+            drawSize, drawSize, Density);
         ground.Place(foot, false);
         front.Place(foot, false);
     }
@@ -38,10 +59,9 @@ internal sealed partial class WingSweepCast
     /// <summary>整身沿固定脚下从左收肩、向右发力，再回正。</summary>
     /// <param name="actor">原版正在绘制的人物。</param>
     /// <param name="renderer">人物的整张贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 aim, bool facedRight, float age)
     {
-        if (actor != Source || stance?.IsHeld != true || renderer.sprite == null) return false;
-        float age = (float)(Map.getCurWorldTime() - started);
+        if (renderer.sprite == null) return false;
         float load = Mathf.SmoothStep(0f, 1f, age / ReleaseAt) *
             (1f - Mathf.InverseLerp(ReleaseAt, ReleaseAt + .09f, age));
         float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReleaseAt, .29f, age)) *
@@ -55,8 +75,18 @@ internal sealed partial class WingSweepCast
 
     /// <summary>先收起低风，再叠上余风、主翼和脚边的接触画面。</summary>
     /// <param name="age">施放经过的世界秒数。</param>
-    private void Draw(float age)
+    internal void Draw(Vector2 point, float age, float swept, float frontReach, int reachCount,
+        IReadOnlyList<PixelWorldFact> facts)
     {
+        if (foot != point)
+        {
+            foot = point;
+            ground.Place(point, false);
+            front.Place(point, false);
+        }
+        this.swept = swept;
+        this.frontReach = frontReach;
+        this.reachCount = reachCount;
         ground.Clear();
         front.Clear();
         wingSize = appearance.Target > 1f ? Mathf.Min(MaxWingSize, appearance.At(age, appearance.Seconds)) : 1f;
@@ -78,7 +108,7 @@ internal sealed partial class WingSweepCast
             float folding = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SweepEnd, .455f, age));
             if (wingSize > 1f) DrawGrandPlumes(age);
             if (folding < 1f) DrawWing(opening, folding);
-            DrawContacts(age);
+            DrawContacts(age, facts);
         }
         ground.Publish();
         front.Publish();
@@ -194,7 +224,7 @@ internal sealed partial class WingSweepCast
     /// <param name="age">本次动作已经过去的世界秒数。</param>
     private void DrawWake(float age)
     {
-        int seed = unchecked((int)Id);
+        int seed = id;
         int grains = Mathf.CeilToInt(16f * Mathf.Sqrt(Mathf.Clamp(appearance.Target, 1f, MaxWingSize)));
         for (int index = 0; index < grains; index++)
         {
@@ -223,9 +253,9 @@ internal sealed partial class WingSweepCast
 
     /// <summary>在真实触身处压亮前面，在实际停点把同一股风折向来路。</summary>
     /// <param name="age">本次动作已经过去的世界秒数。</param>
-    private void DrawContacts(float age)
+    private void DrawContacts(float age, IReadOnlyList<PixelWorldFact> facts)
     {
-        foreach (var fact in Facts)
+        foreach (var fact in facts)
         {
             if (fact.Phase == "拂翼外拨")
             {
@@ -294,4 +324,10 @@ internal sealed partial class WingSweepCast
     private Vector2 Pixel(Vector2 axis, float radius, float height) =>
         new(drawSize * .5f + axis.x * radius * Density,
             drawSize * .5f - (axis.y * radius + height) * Density);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        front.Dispose();
+    }
 }

@@ -49,10 +49,11 @@ internal sealed class HeavyNailCast(ActiveAbilityTarget order, Actor target, boo
 
     /// <summary>发力、触脚及两种收势所用的世界秒数。</summary>
     internal const float ReleaseAt = .13f, ContactAt = .24f;
-    private const float FinishAfter = .24f, EmptyAfter = .16f;
+    internal const float FinishAfter = .24f, EmptyAfter = .16f;
 
     /// <summary>巨钉多留出一拍举锤与碎铁落地的时间。</summary>
-    private const float GrandTime = 2.15f, GrandFinishAfter = .62f;
+    private const float GrandTime = 2.15f;
+    internal const float GrandFinishAfter = .62f;
 
     /// <summary>保留原人物和攻击阵营，避免对象复用时误扣另一个人的体力。</summary>
     private readonly ActorData targetData = target.data;
@@ -88,10 +89,13 @@ internal sealed class HeavyNailCast(ActiveAbilityTarget order, Actor target, boo
     /// <param name="caster">准备施放的人物。</param>
     /// <param name="request">本次点选请求。</param>
     internal static bool CanTarget(Actor caster, in ActiveAbilityTarget request) =>
+        CanReach(caster, request) && request.Object.a.getStamina() > 0;
+
+    internal static bool CanReach(Actor caster, in ActiveAbilityTarget request) =>
         caster?.data != null && request.Object is Actor { data: not null } receiver &&
         IsInRange(caster, receiver) &&
         SkillTargetRelationResolver.IsHostile(caster, receiver, request.AttackKingdom) &&
-        receiver.getStamina() > 0 && Allows(World.world, request, receiver.current_position);
+        Allows(World.world, request, receiver.current_position);
 
     /// <summary>供基础法术登记使用，在建立施放时再次核对点选。</summary>
     /// <param name="input">共用入口交来的施术资料。</param>
@@ -164,8 +168,8 @@ internal sealed class HeavyNailCast(ActiveAbilityTarget order, Actor target, boo
         Vector3 foot = SpatialActorPose.Foot(target);
         origin = SpatialActorPose.Foot(Source);
         direction = ((Vector2)(foot - origin)).normalized;
-        mirror = Mathf.Abs(direction.x) > .05f ? direction.x < 0f : !target.flip;
-        Vector3 front = foot + new Vector3(mirror ? .23f : -.23f, -.19f, 0f);
+        mirror = Mirrors(target, direction);
+        Vector3 front = StrikeFoot(foot, mirror);
         stopped = "沉钉遇阻空收";
         if (TryBlock(origin, foot, out Vector3 blocked) || TryBlock(origin, front, out blocked))
         {
@@ -176,11 +180,21 @@ internal sealed class HeavyNailCast(ActiveAbilityTarget order, Actor target, boo
         return true;
     }
 
+    internal static bool Mirrors(Actor actor, Vector2 direction) =>
+        Mathf.Abs(direction.x) > .05f ? direction.x < 0f : !actor.flip;
+
+    internal static Vector3 StrikeFoot(Vector3 foot, bool mirror) =>
+        foot + new Vector3(mirror ? .23f : -.23f, -.19f, 0f);
+
     /// <summary>沿近身连线查原版墙格、许可边界和已有敌方屏障。</summary>
     /// <param name="from">施术者实际脚点。</param>
     /// <param name="to">目标脚点或脚前的磕击点。</param>
     /// <param name="touch">从施术者出发遇到的第一处挡面。</param>
-    private bool TryBlock(Vector3 from, Vector3 to, out Vector3 touch)
+    private bool TryBlock(Vector3 from, Vector3 to, out Vector3 touch) =>
+        TryBlock(Map, order.WorldScope, attackKingdom, Source.id, from, to, out touch);
+
+    internal static bool TryBlock(MapBox map, ConstructionWorldScope scope, Kingdom kingdom, long source,
+        Vector3 from, Vector3 to, out Vector3 touch)
     {
         Vector3 low = Vector3.Min(from, to), high = Vector3.Max(from, to);
         var ray = new AbilityCapsule(0, from, to, 0f, null);
@@ -190,9 +204,9 @@ internal sealed class HeavyNailCast(ActiveAbilityTarget order, Actor target, boo
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile?.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
-                order.WorldScope?.Allows(AbilityId, tile) != false)
+                scope?.Allows(AbilityId, tile) != false)
                 continue;
 
             Vector3 center = new(column + .5f, row + .5f, (high.z + low.z) * .5f);
@@ -203,7 +217,7 @@ internal sealed class HeavyNailCast(ActiveAbilityTarget order, Actor target, boo
             touch = surface;
         }
 
-        if (ConstructedAbilityService.TryClipSweepRay(from, touch, attackKingdom, Source.id, out float fraction))
+        if (ConstructedAbilityService.TryClipSweepRay(from, touch, kingdom, source, out float fraction))
         {
             touch = Vector3.Lerp(from, touch, fraction);
             return true;
@@ -218,10 +232,8 @@ internal sealed class HeavyNailCast(ActiveAbilityTarget order, Actor target, boo
         int before = target.getStamina();
         Note("沉钉触脚", EffectEventKind.Contact);
         Note("沉钉扣除前", EffectEventKind.Active, before);
-        target.spendStamina(Mathf.Min(MaxStaminaLoss, before));
-        int after = target.getStamina();
-        spent = Mathf.Max(0, before - after);
-        Note("沉钉扣除后", EffectEventKind.WorldResult, after);
+        spent = DrainStamina(target);
+        Note("沉钉扣除后", EffectEventKind.WorldResult, target.getStamina());
         Note(spent > 0 ? "沉钉实际扣除" : "沉钉空收", EffectEventKind.WorldResult, spent);
         if (spent > 0)
         {
@@ -239,6 +251,13 @@ internal sealed class HeavyNailCast(ActiveAbilityTarget order, Actor target, boo
         slowed = !slow.IsNull;
         if (slowed)
             Note("沉钉绊足", EffectEventKind.WorldResult, CombatStatusEffects.GetStatusRemaining(target, StatusEffects.Slow));
+    }
+
+    internal static int DrainStamina(Actor actor)
+    {
+        int before = actor.getStamina();
+        actor.spendStamina(Mathf.Min(MaxStaminaLoss, before));
+        return Mathf.Max(0, before - actor.getStamina());
     }
 
     /// <summary>让铁钉在最后一个有效位置停手，并记录空收。</summary>

@@ -49,10 +49,10 @@ internal sealed class FoldSailCast(ActiveAbilityTarget order, float paymentPower
     private const float MinimumSpeed = .5f, SpeedKept = .6f;
 
     /// <summary>收拢与退场用的世界秒数。</summary>
-    private const float FoldTime = .10f, SettleTime = .14f;
+    internal const float FoldTime = .10f, SettleTime = .14f;
 
     /// <summary>成功收帆后，至多等这么多世界秒来确认原版落地。</summary>
-    private const float LandingWindow = 3f;
+    internal const float LandingWindow = 3f;
 
     /// <summary>本次的画布、最近一次实际滑行的方向和人物画面尺度。</summary>
     private FoldSailDrawing drawing;
@@ -156,25 +156,28 @@ internal sealed class FoldSailCast(ActiveAbilityTarget order, float paymentPower
             return;
         }
 
-        float before = Horizontal(Source).magnitude;
-        float kept = 1f - Mathf.Clamp01((1f - SpeedKept) * order.RuntimeData.ResolveEffectScale());
-        Source.velocity.x *= kept;
-        Source.velocity.y *= kept;
-        bool turned = false;
-        if (trimSide && Source.velocity.x != 0f && Source.velocity.y != 0f)
-        {
-            if (Mathf.Abs(Source.velocity.x) >= Mathf.Abs(Source.velocity.y))
-                Source.velocity.y = 0f;
-            else
-                Source.velocity.x = 0f;
-            direction = Horizontal(Source).normalized;
-            turned = true;
-        }
+        float reduction = ReduceSlide(Source, order.RuntimeData.ResolveEffectScale(), trimSide, out bool turned);
+        if (turned) direction = Horizontal(Source).normalized;
         payment.Commit();
         braked = true;
         watchLanding = ObservesResults;
         Settle(turned ? "收帆截侧风" : "收帆减速", EffectEventKind.WorldResult,
-            before - Horizontal(Source).magnitude);
+            reduction);
+    }
+
+    internal static float ReduceSlide(Actor actor, float effectScale, bool trimSide, out bool turned)
+    {
+        float before = Horizontal(actor).magnitude;
+        float kept = 1f - Mathf.Clamp01((1f - SpeedKept) * effectScale);
+        actor.velocity.x *= kept;
+        actor.velocity.y *= kept;
+        turned = trimSide && actor.velocity.x != 0f && actor.velocity.y != 0f;
+        if (turned)
+        {
+            if (Mathf.Abs(actor.velocity.x) >= Mathf.Abs(actor.velocity.y)) actor.velocity.y = 0f;
+            else actor.velocity.x = 0f;
+        }
+        return before - Horizontal(actor).magnitude;
     }
 
     /// <summary>原版脚点落地才交出落点。其他招式接管高度或超过观察时限即停止等待。</summary>
@@ -230,7 +233,7 @@ internal sealed class FoldSailCast(ActiveAbilityTarget order, float paymentPower
 
     /// <summary>原版水平位移取速度分量与其倍率的乘积。</summary>
     /// <param name="actor">正在检查的施术者。</param>
-    private static Vector2 Horizontal(Actor actor) => (Vector2)actor.velocity * actor.velocity_speed;
+    internal static Vector2 Horizontal(Actor actor) => (Vector2)actor.velocity * actor.velocity_speed;
 
     /// <summary>原版落地及模组已有承托都结束这次空中收势。</summary>
     /// <param name="actor">正在检查的施术者。</param>

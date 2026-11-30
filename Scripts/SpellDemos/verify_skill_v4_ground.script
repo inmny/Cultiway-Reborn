@@ -1,0 +1,276 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string selection = "__CASES__";
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-v4-ground");
+var selected = new HashSet<string>(selection.Split(',').Where(id => id.Length > 0));
+var results = new List<object>();
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
+    BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+var wetSurface = typeof(CombatDamageEffects).Assembly.GetType("Cultiway.Content.Combat.SkillV4.WetSurface", true);
+var hasWet = wetSurface.GetMethod("Contains", BindingFlags.Static | BindingFlags.NonPublic);
+var markWet = wetSurface.GetMethod("Mark", BindingFlags.Static | BindingFlags.NonPublic);
+var frozen = new BaseStats();
+frozen.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SkillV4.GroundFilm") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SkillV4.GroundFilm").SetStats(frozen).SetDuration(10000).Build();
+var source = new Vector2(65.5f, 77.5f);
+var samples = new[]
+{
+    (id: "v4.poison_pool", check: "poison"),
+    (id: "v4.fireball.poison", check: "poisonFire"),
+    (id: "v4.water_veil.poison", check: "poisonVeil"),
+    (id: "v4.ricochet_needle.fan", check: "fan"),
+    (id: "v4.water_veil.aid", check: "aid"),
+    (id: "v4.lightning_lane", check: "lane"),
+    (id: "v4.lightning.lane", check: "laneCast"),
+    (id: "v4.frost_bank", check: "frost"),
+    (id: "v4.frost_ground.bank", check: "frostCast"),
+    (id: "v4.spring_well", check: "heal"),
+    (id: "v4.spring_ring", check: "ring"),
+    (id: "v4.ember_trail", check: "damage"),
+    (id: "v4.wind_step.ember", check: "trail"),
+    (id: "v4.mud_pool", check: "mud"),
+    (id: "v4.copper_hook.mud", check: "hook"),
+    (id: "v4.healing_rain.firebreak", check: "firebreak"),
+    (id: "v4.loam_press.green_belt", check: "belt"),
+};
+
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.batch.c_action_landed.Remove(actor);
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor actor = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    Place(actor, point);
+    return actor;
+}
+
+bool hidden = Config.ui_main_hidden;
+bool Wet(WorldTile tile) => (bool)hasWet.Invoke(null, new object[] { World.world, tile });
+try
+{
+    Application.runInBackground = true;
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    World.world.console.Hide();
+    Config.ui_main_hidden = true;
+    Config.setWorldSpeed("x1", false);
+    foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, new Vector2(12.5f, 12.5f));
+    foreach (var sample in samples.Where(item => selected.Count == 0 || selected.Contains(item.id)))
+    {
+        for (int row = 73; row <= 84; row++)
+        for (int column = 62; column <= 80; column++)
+        {
+            WorldTile tile = Tile(new Vector2(column, row));
+            if (tile.building != null) tile.building.removeBuildingFinal();
+            tile.stopFire();
+            tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+            tile.removeBurn();
+        }
+        string check = sample.check;
+        Vector2 aim = source + Vector2.right * (check switch
+        {
+            "fan" => 6.55f, "hook" => 3.96f, "belt" => 2f, "trail" => 2.8f, _ => 4f,
+        });
+        Vector2 enemyAt = aim;
+        if (check == "fan") enemyAt = source + new Vector2(.65f, -.62f);
+        if (check is "aid" or "poisonVeil") enemyAt = aim + Vector2.right * 1.45f;
+        if (check == "hook") enemyAt = source + Vector2.right * 2.64f;
+        if (check is "frost" or "mud") enemyAt = aim + Vector2.down * 4.5f;
+        if (check is "lane" or "laneCast") enemyAt = aim - Vector2.right * 2.2f;
+        if (check == "trail") enemyAt = aim + Vector2.right;
+        if (check == "fan")
+            for (int row = 77; row <= 80; row++)
+            foreach (int column in new[] { 64, 68 })
+                Tile(new Vector2(column, row)).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron);
+
+        Actor caster = Make(source, "human");
+        Actor enemy = Make(enemyAt, Actors.Gui.id);
+        caster.addAggro(enemy);
+        enemy.addAggro(caster);
+        Actor ally = Make(aim + Vector2.up * (check == "ring" ? 2f : 1f), "human");
+        ally.setHealth((int)(ally.getHealth() * .45f));
+        float allyBefore = ally.getHealth();
+        Actor center = Make(aim, "human");
+        center.setHealth((int)(center.getHealth() * .45f));
+        float centerBefore = center.getHealth();
+        Actor outside = Make(check == "fan" ? source + new Vector2(.52f, .67f) : aim + Vector2.right * 2.6f, Actors.Gui.id);
+        caster.addAggro(outside);
+        outside.addAggro(caster);
+        if (check is "lane" or "laneCast")
+            for (int row = 75; row <= 80; row++)
+                Tile(aim + new Vector2(1f, row - Mathf.Floor(aim.y))).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron);
+
+        WorldTile[] plots = new[] { aim, aim + Vector2.up, aim + Vector2.right }.Select(Tile).ToArray();
+        if (check == "belt") foreach (WorldTile tile in plots) tile.setTileTypes(TileLibrary.sand, null);
+        if (check == "firebreak")
+            foreach (WorldTile tile in plots)
+            {
+                tile.startFire(pForce: true);
+                tile.setBurnedStage(8);
+            }
+        var owner = caster.GetExtend();
+        if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+        owner.GetCultisys<Xian>().level = 4;
+        owner.SetPowerLevel(4f);
+        owner.MarkCultiwayStatsDirty();
+        owner.GetCultisys<Xian>().wakan = 1000f;
+        var handles = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(owner, handles);
+        var handle = handles.SingleOrDefault(value => value.EntryId == sample.id);
+        if (handle.EntryId != sample.id)
+        {
+            results.Add(new { sample.id, passed = false, error = "技能栏中没有该配方" });
+            continue;
+        }
+        var camera = World.world.camera;
+        camera.transform.position = new Vector3(69f, 80f, camera.transform.position.z);
+        MoveCamera.instance.forceZoom(9f);
+        camera.orthographicSize = 9f;
+        World.world.setZoomOrthographic(9f);
+        string folder = PixelFxExport.Begin(sample.id, 5f, 24, output,
+            new { id = sample.id, camera = new[] { 69f, 80f, 9f } });
+        var order = new ActiveAbilityTarget(null, aim);
+        if (!ActiveAbilityService.TryUse(owner, handle, order, ActiveAbilityUseOrigin.Script))
+        {
+            PixelFxExport.End();
+            await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+            results.Add(new { sample.id, folder, passed = false, error = "正式入口拒绝施放" });
+            foreach (Actor member in new[] { caster, enemy, ally, center, outside }) Place(member, new Vector2(12.5f, 12.5f));
+            continue;
+        }
+        PixelWorldCast cast = casts.Last(value => value.Definition == sample.id);
+        double started = World.world.getCurWorldTime();
+        bool arrow = false, entered = false, left = false, wounded = false, wasWet = false;
+        Config.paused = false;
+        for (int frame = 0; frame < 1400; frame++)
+        {
+            await Game.NextFrame();
+            double elapsed = World.world.getCurWorldTime() - started;
+            if (check == "firebreak" && elapsed > .65 && elapsed < 1.65)
+                wasWet |= plots.All(Wet);
+            if (!wounded && elapsed > .47 && check is "heal" or "ring" or "aid")
+            {
+                ally.setHealth(ally.getMaxHealth() / 2);
+                center.setHealth(center.getMaxHealth() / 2);
+                allyBefore = ally.getHealth();
+                centerBefore = center.getHealth();
+                wounded = true;
+            }
+            if (!arrow && elapsed > .58 && check is "aid" or "poisonVeil")
+            {
+                World.world.projectiles.spawn(enemy, caster, "arrow", enemy.current_position,
+                    caster.current_position, pTargetZ: .55f, pStartPosZ: .55f);
+                arrow = true;
+            }
+            if (!entered && elapsed > .85 && check is "frost" or "mud")
+            {
+                Place(enemy, aim);
+                entered = true;
+            }
+            if (!left && elapsed > 1.65 && check is "frost" or "mud")
+            {
+                Place(enemy, enemyAt);
+                left = true;
+            }
+            if (elapsed >= 4.85) break;
+        }
+        Config.paused = true;
+        PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 1200);
+        int Count(string kind) => cast.Facts.Count(fact => fact.Phase?.StartsWith("V4 " + kind + " ·") == true);
+        int parts = Count("Released");
+        bool passed = check switch
+        {
+            "poison" or "poisonFire" => Count("StatusApplied") > 0,
+            "poisonVeil" => Count("Intercepted") > 0 && Count("StatusApplied") > 0,
+            "fan" => Count("Reflected") > 0 && Count("Damage") > 0 && parts > 1 + 5 * Count("Reflected"),
+            "aid" => Count("Intercepted") > 0 && parts >= 3 && Count("Healed") > 0,
+            "lane" or "laneCast" => Count("Damage") > 0 &&
+                !cast.Facts.Any(fact => fact.Target == outside.id && fact.HealthLost > 0) &&
+                (check == "lane" || parts > 1),
+            "frost" or "mud" => Count("AreaEntered") > 0 && Count("AreaExited") > 0 && Count("StatusApplied") > 0,
+            "frostCast" => parts > 1 && Count("StatusApplied") > 0,
+            "heal" => ally.getHealth() > allyBefore && Count("Healed") > 0,
+            "ring" => ally.getHealth() > allyBefore &&
+                !cast.Facts.Any(fact => fact.Phase.StartsWith("V4 Healed") && fact.Target == center.id),
+            "damage" => Count("Damage") >= 2,
+            "trail" => Count("Travelled") > 0 && parts >= 2,
+            "hook" => Count("Pulled") > 0 && parts >= 2,
+            "firebreak" => Count("TileBatch") >= 2 && Count("Extinguished") >= 3 && parts >= 2 &&
+                wasWet && plots.All(tile => !tile.isOnFire() && tile.burned_stages == 0 && !Wet(tile)),
+            "belt" => Count("TileBatch") >= 2 && parts >= 4 && plots.All(tile => tile.top_type == TopTileLibrary.grass_low),
+            _ => false,
+        };
+        var plotState = plots.Select(tile => new { tile.tile_id, surface = tile.Type.id, fire = tile.isOnFire(),
+            scorch = tile.burned_stages }).ToArray();
+        var health = new { allyBefore, after = ally.getHealth(), centerBefore, centerAfter = center.getHealth() };
+        bool? persisted = null;
+        if (check == "belt" && passed && cast.Finished)
+        {
+            var plotPoints = plots.Select(tile => (Vector2)tile.posV3).ToArray();
+            markWet.Invoke(null, new object[] { World.world, plots[0] });
+            bool activeBeforeSave = Wet(plots[0]);
+            string archive = Path.Combine(folder, "terrain-reload");
+            SaveManager.saveWorldToDirectory(archive);
+            World.world.save_manager.loadWorld(archive);
+            await Game.NextFrame();
+            await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+            for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+            Config.paused = true;
+            persisted = activeBeforeSave && plotPoints.Select(Tile)
+                .All(tile => tile.top_type == TopTileLibrary.grass_low && !Wet(tile));
+        }
+        results.Add(new { sample.id, passed = passed && cast.Finished && persisted != false, finished = cast.Finished, folder,
+            persisted, wasWet,
+            releaseCount = parts, health, plots = plotState,
+            events = cast.Facts.Where(fact => !fact.Phase.StartsWith("V4 Travelled") && !fact.Phase.StartsWith("V4 Pulse"))
+                .Select(fact => new { fact.Phase, fact.Target, x = fact.Point.x, y = fact.Point.y, fact.Strength }).ToArray() });
+        if (persisted.HasValue)
+        {
+            foreach (Actor member in World.world.units.getSimpleList().ToArray()) Place(member, new Vector2(12.5f, 12.5f));
+        }
+        else
+            foreach (Actor member in new[] { caster, enemy, ally, center, outside }) Place(member, new Vector2(12.5f, 12.5f));
+    }
+    return results;
+}
+finally
+{
+    foreach (PixelWorldCast cast in casts.Where(value => samples.Any(sample => sample.id == value.Definition)).ToArray()) cast.Cancel();
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    Config.paused = true;
+    Config.ui_main_hidden = hidden;
+}

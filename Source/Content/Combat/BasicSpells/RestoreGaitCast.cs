@@ -40,7 +40,7 @@ internal sealed partial class RestoreGaitCast : PixelWorldCast
     internal const float Cost = 4f, Range = 4.5f;
 
     /// <summary>成形到接触、亮后收带和空收分别用的世界秒数。</summary>
-    private const float ContactTime = .30f, FoldTime = .27f, EmptyTime = .14f;
+    internal const float ContactTime = .30f, FoldTime = .27f, EmptyTime = .14f;
 
     /// <summary>远景折带压合或空收后沿折痕分节卷回。</summary>
     private const float GrandFold = .88f, GrandEmpty = .32f;
@@ -120,8 +120,8 @@ internal sealed partial class RestoreGaitCast : PixelWorldCast
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">受术者。</param>
     /// <param name="target">点选时采用的阵营和区域。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
-        caster?.data != null && caster.isAlive() && receiver.data != null && receiver != caster && receiver.isAlive() &&
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+        caster?.data != null && caster.isAlive() && receiver?.data != null && receiver != caster && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
         receiver.current_tile is { } tile &&
@@ -179,19 +179,18 @@ internal sealed partial class RestoreGaitCast : PixelWorldCast
     }
 
     /// <summary>用原版当前画面里的脚底和地影定折带的位置与高度。</summary>
-    private void TrackHeel()
+    private void TrackHeel() => heel = ReadHeel(recipient, out scale, out facing);
+
+    internal static Vector3 ReadHeel(Actor recipient, out float scale, out float facing)
     {
         scale = Mathf.Clamp(SpatialActorPose.Height(recipient), .60f, 1.45f);
         facing = recipient.flip ? 1f : -1f;
         if (!recipient.is_visible)
-        {
-            heel = SpatialActorPose.Foot(recipient) - Vector3.right * (facing * scale * .12f);
-            return;
-        }
+            return SpatialActorPose.Foot(recipient) - Vector3.right * (facing * scale * .12f);
 
         Vector3 body = recipient.cur_transform_position;
         float shadowY = recipient.current_shadow_position.y;
-        heel = new Vector3(body.x - facing * scale * .12f, shadowY, Mathf.Max(0f, body.y - shadowY));
+        return new Vector3(body.x - facing * scale * .12f, shadowY, Mathf.Max(0f, body.y - shadowY));
     }
 
     /// <summary>实际合上时只调用一次原版移除入口，由原版按现有属性重算。</summary>
@@ -204,7 +203,7 @@ internal sealed partial class RestoreGaitCast : PixelWorldCast
             using var payment = paymentCost > 0f
                 ? ConstructionResources.TryBegin(Source.GetExtend(), "wakan", paymentCost) : null;
             restored = (paymentCost == 0f || payment != null) &&
-                recipient.removeTrait(injury) && !recipient.hasTrait(injury);
+                RemoveInjury(recipient, injury);
             if (restored)
             {
                 payment?.Commit();
@@ -219,6 +218,9 @@ internal sealed partial class RestoreGaitCast : PixelWorldCast
         }
         if (restored && hastenAfterRestore) ApplyHaste();
     }
+
+    internal static bool RemoveInjury(Actor recipient, ActorTrait injury) =>
+        injury != null && recipient.removeTrait(injury) && !recipient.hasTrait(injury);
 
     /// <summary>给已经恢复脚力的友人加一拍疾行，保留已有疾行。</summary>
     private void ApplyHaste()

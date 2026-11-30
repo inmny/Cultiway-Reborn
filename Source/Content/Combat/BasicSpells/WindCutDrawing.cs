@@ -1,14 +1,17 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.WindCutCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>风切的原版整身动作、共同锋线和独立退场画面。</summary>
-internal sealed partial class WindCutCast
+internal sealed partial class WindCutDrawing : IDisposable
 {
     /// <summary>整像素画布的分辨率和每格像素数。</summary>
     private const int CanvasSize = 96;
@@ -24,25 +27,44 @@ internal sealed partial class WindCutCast
 
     /// <summary>两层同以世界地面位置为基准，锋线层叠上实际高度。</summary>
     private Vector2 drawingCentre;
+    private readonly int seed;
+    private readonly SpellAppearance appearance;
+    private readonly Func<Vector2, bool> Allows;
+    private readonly Func<float, Edge> EdgeAt;
+    private readonly Func<float, float> WorldSeconds;
+    private readonly Func<PixelWorldFact, bool> allowFact;
+    private IReadOnlyList<PixelWorldFact> facts;
+    private double now;
+    private Vector2 origin, forward, side;
+    private float height;
 
     /// <summary>由本次施放统一持有并回收两张原版画布。</summary>
-    private void CreateDrawing()
+    internal WindCutDrawing(Transform root, int seed, SpellAppearance appearance, Func<Vector2, bool> allows,
+        Func<float, Edge> edgeAt, Func<float, float> worldSeconds, Func<PixelWorldFact, bool> allowFact = null)
     {
-        drawingCentre = origin + forward * (Range * .5f);
-        ground = Own(new PixelWorldCanvas(Root, "风切 · 贴地", RenderSortingLayerNames.Objects_4, -96,
-            CanvasSize, CanvasSize, Density));
-        air = Own(new PixelWorldCanvas(Root, "风切 · 锋线", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
-        ground.Place(drawingCentre, false);
-        air.Place(drawingCentre + Vector2.up * height, false);
+        this.seed = seed;
+        this.appearance = appearance;
+        Allows = allows;
+        EdgeAt = edgeAt;
+        WorldSeconds = worldSeconds;
+        this.allowFact = allowFact;
+        if (appearance.Target > 1f)
+        {
+            CreateGrandDrawing(root);
+            return;
+        }
+        ground = new PixelWorldCanvas(root, "风切 · 贴地", RenderSortingLayerNames.Objects_4, -96,
+            CanvasSize, CanvasSize, Density);
+        air = new PixelWorldCanvas(root, "风切 · 锋线", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
     }
 
     /// <summary>用原版整张人物贴图表达短收身和送出，并临时朝向出刃方向。</summary>
     /// <param name="actor">本帧要绘制的人物。</param>
     /// <param name="renderer">原版人物贴图的绘制器。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintGesture(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {
-        if (actor != Source || !SourceAlive || renderer.sprite == null || time >= SlowAt) return false;
+        if (renderer.sprite == null || time >= SlowAt) return false;
         float drawBack = Mathf.Sin(Mathf.PI * .75f * Mathf.InverseLerp(0f, ReleaseAt, time)) *
             (1f - Mathf.InverseLerp(ReleaseAt, OpenAt, time));
         float push = Mathf.InverseLerp(ReleaseAt - .025f, OpenAt, time) *
@@ -50,10 +72,34 @@ internal sealed partial class WindCutCast
         Vector2 shift = forward * (.23f * push - .13f * drawBack);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
+        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.07f * drawBack),
             shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
         return true;
+    }
+
+    /// <summary>按本帧实际锋线、来向和受击位置更新旧画层。</summary>
+    internal void DrawFrame(float elapsed, Vector2 origin, Vector2 forward, float height,
+        IReadOnlyList<PixelWorldFact> facts, double now, Vector2? focus = null)
+    {
+        this.origin = origin;
+        this.forward = forward;
+        side = new Vector2(-forward.y, forward.x);
+        this.height = height;
+        this.facts = facts;
+        this.now = now;
+        if (appearance.Target > 1f)
+        {
+            grandCentre = origin - forward * 3f + Vector2.up * 3f;
+            grandFloor.Place(grandCentre, false);
+            grandAir.Place(grandCentre, false);
+            DrawGrand(elapsed);
+            return;
+        }
+        drawingCentre = focus ?? origin + forward * (WindCutCast.Range * .5f);
+        ground.Place(drawingCentre, false);
+        air.Place(drawingCentre + Vector2.up * height, false);
+        Draw(elapsed);
     }
 
     /// <summary>先画预告或落后的气丝，再盖上真实锋线和局部触感，最后补贴地尘屑。</summary>
@@ -103,7 +149,7 @@ internal sealed partial class WindCutCast
         float radius = segment.Radius * Mathf.Lerp(1f, .64f, fade);
         var ink = Rgba32.Mix(Wind, Wake, fade).WithAlpha((byte)Mathf.Lerp(255f, 120f, fade));
         Stroke(air, segment.A, segment.B, radius, ink,
-            index, pressure, closing);
+            index, pressure, closing, segment.A.z - height);
     }
 
     /// <summary>在两端走过的刃段上留下先后脱开的短气片，逐片变短、回暗。</summary>
@@ -129,18 +175,18 @@ internal sealed partial class WindCutCast
             float visible = Mathf.InverseLerp(birth, birth + .024f, elapsed) * (1f - loose);
             var ink = Rgba32.Mix(Wind, Wake, .34f + .66f * loose).WithAlpha((byte)(219f * visible));
             Stroke(air, Vector3.Lerp(old.A, old.B, place - halfLength), Vector3.Lerp(old.A, old.B, place + halfLength),
-                old.Radius * Mathf.Lerp(index == 0 ? .91f : .72f, .44f, loose), ink);
+                old.Radius * Mathf.Lerp(index == 0 ? .91f : .72f, .44f, loose), ink, lift: old.A.z - height);
         }
     }
 
     /// <summary>在确认扣血或挡下的位置短促压亮，随后让两截气丝沿刃的后侧松开。</summary>
     private void DrawContacts()
     {
-        double now = Map.getCurWorldTime();
-        foreach (var fact in Facts)
+        foreach (var fact in facts)
         {
             float age = (float)(now - fact.WorldTime);
-            if (age < 0f || age >= .13f || fact.HealthLost == 0 && fact.ShieldAbsorbed <= 0f) continue;
+            if (age < 0f || age >= .13f || allowFact?.Invoke(fact) == false ||
+                fact.HealthLost == 0 && fact.ShieldAbsorbed <= 0f) continue;
 
             float lift = fact.Height - height;
             if (age < .045f)
@@ -168,10 +214,10 @@ internal sealed partial class WindCutCast
     /// <param name="elapsed">施放以来的世界秒数。</param>
     private void Dust(float elapsed)
     {
-        int seed = unchecked((int)Id * 71);
+        int grainSeed = unchecked(seed * 71);
         for (int index = 0; index < 7; index++)
         {
-            float variation = PixelMotion.Noise(seed, index);
+            float variation = PixelMotion.Noise(grainSeed, index);
             float born = Mathf.Lerp(SlowAt, RecoverAt, index / 6f);
             float life = Mathf.Lerp(.14f, .27f, variation);
             float age = (elapsed - born) / life;
@@ -179,7 +225,8 @@ internal sealed partial class WindCutCast
 
             var segment = EdgeAt(born).Segment(index % 2 == 0 ? 0 : 2);
             Vector2 start = Vector3.Lerp(segment.A, segment.B, .18f + .72f * variation);
-            if (!Allows(start) || TileAt(start)?.Type.liquid != false) continue;
+            if (!Allows(start) ||
+                World.world.GetTile(Mathf.FloorToInt(start.x), Mathf.FloorToInt(start.y))?.Type.liquid != false) continue;
             Vector2 slide = forward * (.27f + variation * .31f) + side * (index % 2 == 0 ? -.34f : .38f);
             Vector2 point = start + slide * PixelMotion.EaseOut(age);
             float fade = Mathf.Min(age * 6f, 1f - age);
@@ -240,5 +287,14 @@ internal sealed partial class WindCutCast
         layer.SpellInk(PixelSpellInk.WindCut, Rect.MinMaxRect(left, CanvasSize - top - 1, right + 1, CanvasSize - bottom),
             new Vector4(first.x, first.y, axis.x, axis.y), new Vector4(width, closing, pressure, segment),
             new Vector4(body & 0xffffffu, shade & 0xffffffu, lit & 0xffffffu, peak & 0xffffffu), windData);
+    }
+
+    /// <summary>收回风切选用的地面和空中画层。</summary>
+    public void Dispose()
+    {
+        ground?.Dispose();
+        air?.Dispose();
+        grandFloor?.Dispose();
+        grandAir?.Dispose();
     }
 }

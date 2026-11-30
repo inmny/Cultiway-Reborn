@@ -1,13 +1,17 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.MetalNeedlesCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>从聚齐、齐发到锐光退净，画面沿三支针的实际位置和方向推进。</summary>
-internal sealed partial class MetalNeedlesCast
+internal sealed partial class MetalNeedlesDrawing : IDisposable
 {
     /// <summary>每格的画布像素数、画布边长和短尾迹的寿命。</summary>
     private const int Density = 12, CanvasSize = 144;
@@ -20,25 +24,31 @@ internal sealed partial class MetalNeedlesCast
     /// <summary>地面影子和预示线，以及按人物前后放置的针身和锐光。</summary>
     private PixelWorldCanvas ground, back, front;
     private Vector2 groundCentre, airCentre;
+    private Vector3 origin;
+    private Vector2 forward;
+    private readonly SpellAppearance appearance;
+    private readonly Func<Vector2, bool> Allows;
 
     /// <summary>建立由本次施放统一回收的画布。</summary>
-    private void CreateDrawing()
+    internal MetalNeedlesDrawing(Transform root, SpellAppearance appearance, Func<Vector2, bool> allows)
     {
-        ground = Own(new PixelWorldCanvas(Root, "金针 · 地面", RenderSortingLayerNames.Objects_4, -108,
-            CanvasSize, CanvasSize, Density));
-        back = Own(new PixelWorldCanvas(Root, "金针 · 后层", RenderSortingLayerNames.Objects_4, -62,
-            CanvasSize, CanvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "金针 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
-        if (appearance.NeedsScaleDrawing) CreateGrandDrawing();
+        this.appearance = appearance;
+        Allows = allows;
+        ground = new PixelWorldCanvas(root, "金针 · 地面", RenderSortingLayerNames.Objects_4, -108,
+            CanvasSize, CanvasSize, Density);
+        back = new PixelWorldCanvas(root, "金针 · 后层", RenderSortingLayerNames.Objects_4, -62,
+            CanvasSize, CanvasSize, Density);
+        front = new PixelWorldCanvas(root, "金针 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
+        if (appearance.NeedsScaleDrawing) CreateGrandDrawing(root);
     }
 
     /// <summary>用原版整张人物贴图表现短收、快送和回正。</summary>
     /// <param name="actor">当前绘制的人物。</param>
     /// <param name="renderer">原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {
-        if (actor != Source || !SourceAlive || renderer.sprite == null || time >= RecoverAt) return false;
+        if (renderer.sprite == null || time >= RecoverAt) return false;
         float pull = PixelMotion.EaseOut(Mathf.InverseLerp(.02f, .16f, time)) *
             (1f - Mathf.InverseLerp(.17f, ReleaseAt, time));
         float push = Mathf.InverseLerp(.19f, ReleaseAt, time) *
@@ -46,7 +56,7 @@ internal sealed partial class MetalNeedlesCast
         Vector3 shift = (Vector3)forward * (.20f * push - .15f * pull);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
+        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
         FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
             scale, null, Vector2.zero, flipX: right);
         return true;
@@ -55,20 +65,29 @@ internal sealed partial class MetalNeedlesCast
     /// <summary>几片金属向掌前收拢，在齐发时与各自实际飞行起点接上。</summary>
     /// <param name="needle">聚锋时所在的位置。</param>
     /// <param name="at">聚锋阶段经过的世界秒数。</param>
-    private Vector3 ChargeTip(Needle needle, float at)
+    private Vector3 ChargeTip(Needle needle, float at) => ChargeTip(origin, forward, needle, at);
+
+    internal static Vector3 ChargeTip(Vector3 origin, Vector2 forward, Needle needle, float at)
     {
         float open = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, ReleaseAt, at));
         Vector2 side = new(-forward.y, forward.x);
-        return TipAt(needle, ReleaseAt) + (Vector3)((side * (.47f * needle.Lane) -
+        return TipAt(origin, needle, ReleaseAt) + (Vector3)((side * (.47f * needle.Lane) -
             forward * (.51f - .12f * Mathf.Abs(needle.Lane))) * open) +
             Vector3.forward * (.25f * needle.Lane * open);
     }
 
+    private Vector3 TipAt(Needle needle, float at) => TipAt(origin, needle, at);
+
+    private static Vector3 TipAt(Vector3 origin, Needle needle, float at) =>
+        needle.Route?.Invoke(at) ?? origin + (Vector3)(needle.Direction * (LaunchLead + (at - ReleaseAt) * Speed));
+
     /// <summary>依次画出地面方向、针身和实际停止处的短促反馈，再提交到原版相机。</summary>
     /// <param name="at">施放以来经过的世界秒数。</param>
-    private void Draw(float at)
+    internal void Draw(Vector3 releasePoint, Vector2 guide, float at, bool released, IReadOnlyList<Needle> needles, bool rack)
     {
-        groundCentre = (Vector2)origin + forward * (Range * .46f);
+        origin = releasePoint;
+        forward = guide;
+        groundCentre = (Vector2)origin + forward * (MetalNeedlesCast.Range * .46f);
         airCentre = groundCentre + Vector2.up * origin.z;
         ground.Place(groundCentre, false);
         back.Place(airCentre, false);
@@ -84,10 +103,10 @@ internal sealed partial class MetalNeedlesCast
         }
 
         float flash = 1f - Mathf.InverseLerp(ReleaseAt, ReleaseAt + .055f, at);
-        if (released && flash > 0f)
+        if (released && flash > 0f && rack)
         {
             var layer = forward.y > .25f ? back : front;
-            Vector2 point = AirPixel(TipAt(needles[1], ReleaseAt));
+            Vector2 point = AirPixel(TipAt(needles[needles.Count / 2], ReleaseAt));
             Vector2 axis = PixelDirection(forward) * Density;
             PaintFlare(layer, point, axis, .52f, flash, .10f);
         }
@@ -95,7 +114,7 @@ internal sealed partial class MetalNeedlesCast
         ground.Publish();
         back.Publish();
         front.Publish();
-        if (appearance.NeedsScaleDrawing) DrawGrand(at);
+        if (appearance.NeedsScaleDrawing) DrawGrand(at, released, needles, rack);
     }
 
     /// <summary>三段细金属先从两侧合拢，脚下的短划线指向各自将走的直线。</summary>
@@ -111,9 +130,9 @@ internal sealed partial class MetalNeedlesCast
         DrawNeedle(layer, AirPixel(tip), axis, Mathf.Lerp(.34f, Length, settled), show, settled * .72f);
         if (show <= 0f) return;
 
-        for (float distance = 2.25f; distance < Range - .4f; distance += 1.34f)
+        for (float distance = 2.25f; distance < MetalNeedlesCast.Range - .4f; distance += 1.34f)
         {
-            Vector2 point = (Vector2)origin + needle.Direction * distance;
+            Vector2 point = TipAt(needle, ReleaseAt + (distance - LaunchLead) / Speed);
             if (!Allows(point)) continue;
             Vector2 pixel = GroundPixel(point);
             ground.Bar(pixel, pixel + axis * .22f, .8f, Rim, .58f * show);
@@ -237,4 +256,13 @@ internal sealed partial class MetalNeedlesCast
     /// <param name="point">实际地面坐标。</param>
     private Vector2 GroundPixel(Vector2 point) =>
         Vector2.one * (CanvasSize * .5f) + Density * PixelDirection(point - groundCentre);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        back.Dispose();
+        front.Dispose();
+        grandGround?.Dispose();
+        grandAir?.Dispose();
+    }
 }

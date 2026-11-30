@@ -38,7 +38,7 @@ internal sealed class FanEmberCast(ActiveAbilityTarget order, float reachScale =
     internal const float Cost = 4f, Range = 3.65f;
 
     /// <summary>聚火、展开和收屑的世界秒数，以及基础火伤。</summary>
-    private const float Windup = .16f, Unfold = .22f, Cool = .29f, BaseDamage = 14f;
+    internal const float Windup = .16f, Unfold = .22f, Cool = .29f, BaseDamage = 14f;
 
     /// <summary>巨相延长翻折和回落，结算仍等到扇面真正摊开。</summary>
     private bool IsGrand => appearance.Target > 1f;
@@ -215,14 +215,20 @@ internal sealed class FanEmberCast(ActiveAbilityTarget order, float reachScale =
     /// <param name="renderer">这个人物的整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || stance?.IsHeld != true || renderer.sprite == null) return false;
-        float gather = Mathf.SmoothStep(0f, 1f, time / Windup);
-        float send = releasedAt < 0f ? 0f : Mathf.Sin(Mathf.PI * Mathf.Clamp01((time - releasedAt) / OpenTime));
+        return actor == Source && stance?.IsHeld == true && PaintPose(actor, renderer, forward, time,
+            releasedAt < 0f ? 0f : Mathf.Clamp01((time - releasedAt) / OpenTime));
+    }
+
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed, float opened)
+    {
+        if (renderer.sprite == null) return false;
+        float gather = Mathf.SmoothStep(0f, 1f, elapsed / Windup);
+        float send = Mathf.Sin(Mathf.PI * opened);
         Vector2 lean = forward * (.22f * send - .10f * gather * (1f - send));
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.065f * (gather + send)),
             renderer.sprite.bounds.size.y * scale * .65f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip);
+            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
         return true;
     }
 

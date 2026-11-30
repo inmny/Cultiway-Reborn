@@ -53,7 +53,7 @@ internal sealed partial class CleansePoisonCast(ActiveAbilityTarget order, float
     internal const float Range = 8f;
 
     /// <summary>聚息、送出、成功收尾和失败收尾各用的世界秒数。</summary>
-    private const float GatherTime = .26f, TravelTime = .10f, CleanAfter = .46f, EmptyAfter = .13f;
+    internal const float GatherTime = .26f, TravelTime = .10f, CleanAfter = .46f, EmptyAfter = .13f;
 
     /// <summary>巨相留出时间送出折幕，并让离体毒壳翻落收尽。</summary>
     private const float GrandTravel = .36f, GrandAfter = .94f;
@@ -145,11 +145,14 @@ internal sealed partial class CleansePoisonCast(ActiveAbilityTarget order, float
     }
 
     /// <summary>按当前人物身份、友方关系、距离和任务边界检查这次能否触及原目标。</summary>
-    private bool CanReachRecipient() =>
-        recipientData != null && recipient.data == recipientData && !recipient.isRekt() && recipient.isAlive() &&
-        SkillTargetRelationResolver.IsFriendly(Source, recipient, order.AttackKingdom) &&
-        (recipient.current_position - Source.current_position).sqrMagnitude <= Range * Range &&
-        recipient.current_tile is { } tile &&
+    private bool CanReachRecipient() => recipientData != null && recipient.data == recipientData &&
+        CanReach(Source, recipient, order);
+
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget order) =>
+        caster?.data != null && receiver?.data != null && !receiver.isRekt() && receiver.isAlive() &&
+        SkillTargetRelationResolver.IsFriendly(caster, receiver, order.AttackKingdom) &&
+        (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
+        receiver.current_tile is { } tile &&
         (order.WorldScope == null || order.WorldScope.IsValid() && order.WorldScope.Allows(AbilityId, tile));
 
     /// <summary>蓄势时转向原目标，送出后保持发力方向并跟随真实接触位置。</summary>
@@ -159,9 +162,11 @@ internal sealed partial class CleansePoisonCast(ActiveAbilityTarget order, float
         if (releasedAt < 0f && offset.sqrMagnitude > .0001f) forward = offset.normalized;
         recipientHeight = SpatialActorPose.Height(recipient);
         recipientFoot = SpatialActorPose.Foot(recipient);
-        touch = recipientFoot - (Vector3)forward * (recipientHeight * .23f) +
-            Vector3.forward * (recipientHeight * .48f);
+        touch = TouchPoint(recipientFoot, recipientHeight, forward);
     }
+
+    internal static Vector3 TouchPoint(Vector3 foot, float height, Vector2 forward) =>
+        foot - (Vector3)forward * (height * .23f) + Vector3.forward * (height * .48f);
 
     /// <summary>以人物当前掌前和整身重心定位聚息。</summary>
     private void UpdateHand() =>

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
@@ -59,6 +60,7 @@ namespace Cultiway.Content.Combat.BasicSpells
         internal const float Rise = .13f, Lifetime = .69f, Tail = .2f;
 
         private static readonly Dictionary<long, ReturnMirrorCast> mirrors = new();
+        internal static event Action<long, Vector3, Vector3, double, long, float> FireReflected;
 
         /// <summary>本次镜片的画布。</summary>
         private ReturnMirrorDrawing drawing;
@@ -96,16 +98,23 @@ namespace Cultiway.Content.Combat.BasicSpells
             facing = offset.sqrMagnitude > .0001f ? offset.normalized :
                 source.flip ? Vector2.right : Vector2.left;
             centre = source.current_position + facing * Reach;
+            return FitsFace(centre, facing, order.WorldScope, AbilityId, scale);
+        }
+
+        internal static bool FitsFace(Vector2 centre, Vector2 facing, ConstructionWorldScope scope, string ability,
+            float scale)
+        {
+            MapBox map = World.world;
             var extent = new Vector2(Mathf.Abs(facing.y), Mathf.Abs(facing.x)) * HalfWidth +
                          new Vector2(Mathf.Abs(facing.x), Mathf.Abs(facing.y)) * .23f;
             extent *= scale;
             int left = Mathf.FloorToInt(centre.x - extent.x), right = Mathf.FloorToInt(centre.x + extent.x);
             int bottom = Mathf.FloorToInt(centre.y - extent.y), top = Mathf.FloorToInt(centre.y + extent.y);
             if (left < 0 || bottom < 0 || right >= MapBox.width || top >= MapBox.height) return false;
-            if (order.WorldScope == null) return true;
+            if (scope == null) return true;
             for (int tileY = bottom; tileY <= top; tileY++)
             for (int tileX = left; tileX <= right; tileX++)
-                if (!order.WorldScope.Allows(AbilityId, map.GetTileSimple(tileX, tileY))) return false;
+                if (!scope.Allows(ability, map.GetTileSimple(tileX, tileY))) return false;
             return true;
         }
 
@@ -120,12 +129,14 @@ namespace Cultiway.Content.Combat.BasicSpells
         {
             Actor source = input.Source;
             if (!TryPlace(source, order, out Vector2 centre, out Vector2 facing, scale)) return null;
-            float rise = Mathf.Max(.055f, Rise * Mathf.Min(1f, scale * scale));
+            float rise = RiseTime(scale);
             PixelFxPresentation.RegisterReturnMirrorPainter();
             return ConstructedAbilityService.StartReturnMirror(source, order, centre, facing, scale, rise,
                 out long id, out double time)
                 ? new ReturnMirrorCast(id, centre, facing, time, scale, rise, linger ? 2 : 1, appearance) : null;
         }
+
+        internal static float RiseTime(float scale) => Mathf.Max(.055f, Rise * Mathf.Min(1f, scale * scale));
 
         /// <summary>跟随已经受理的屏障翻起镜片，记录起手并让人物朝向点选。</summary>
         /// <param name="input">正式施放资料。</param>
@@ -178,6 +189,8 @@ namespace Cultiway.Content.Combat.BasicSpells
         internal static void ConfirmFireReflection(ConstructedAbilityService.FireBarrierHit hit, long previousOwner,
             Vector3 velocity, float force)
         {
+            FireReflected?.Invoke(hit.ReturnMirrorCastId, hit.Point, velocity, World.world.getCurWorldTime(),
+                previousOwner, force);
             if (!mirrors.TryGetValue(hit.ReturnMirrorCastId, out ReturnMirrorCast mirror) || !mirror.SourceAlive) return;
             mirror.ConfirmReflection(hit.ReturnMirrorCastId, hit.Point, velocity,
                 mirror.Map.getCurWorldTime(), previousOwner, force);
@@ -252,12 +265,12 @@ namespace Cultiway.Content.Skills
         /// <summary>用同一镜形、反射规则和能力编号建立实际截面。</summary>
         /// <param name="scale">镜片相对原术的大小。</param>
         /// <param name="rise">屏障实际翻立所需秒数。</param>
-        private static AbilityDefinition MakeReturnMirrorBarrier(float scale, float rise) => new()
+        private static AbilityDefinition MakeReturnMirrorBarrier(float scale, float rise, bool allowMultiple = false) => new()
         {
             Id = ReturnMirrorCast.BarrierId,
             Name = "返镜",
             Lifetime = ReturnMirrorCast.Lifetime,
-            ConcurrentLimit = 1,
+            ConcurrentLimit = allowMultiple ? 0 : 1,
             Resource = "none",
             Cost = 0f,
             Cooldown = 0f,
@@ -297,15 +310,17 @@ namespace Cultiway.Content.Skills
         /// <param name="id">受理后的屏障编号。</param>
         /// <param name="startedAt">实际受理的世界时点。</param>
         internal static bool StartReturnMirror(Actor source, in ActiveAbilityTarget order, Vector2 centre, Vector2 facing,
-            float scale, float rise, out long id, out double startedAt)
+            float scale, float rise, out long id, out double startedAt, bool allowMultiple = false)
         {
             var target = new ActiveAbilityTarget(null, centre, attackKingdom: order.AttackKingdom,
                 runtimeData: order.RuntimeData, worldScope: order.WorldScope);
             var capacity = CombatDamageEffects.PrepareEffect(source, ReturnMirrorCapacity, ElementComposition.Static.empty);
             capacity.Damage = ReturnMirrorCapacity;
             startedAt = LogicTime;
-            AbilityDefinition barrier = scale == 1f ? ReturnMirrorBarrier : MakeReturnMirrorBarrier(scale, rise);
-            return Start(source.GetExtend(), ValidateDefinition(barrier), target, order.RuntimeData.Origin,
+            AbilityDefinition barrier = scale == 1f && !allowMultiple ? ReturnMirrorBarrier :
+                MakeReturnMirrorBarrier(scale, rise, allowMultiple);
+            return Start(source.GetExtend(), ValidateDefinition(barrier, cache: barrier == ReturnMirrorBarrier),
+                target, order.RuntimeData.Origin,
                 out id, prepaid: true, sourceDamage: capacity, sourceDirection: facing, selectionAlreadyChecked: true);
         }
 

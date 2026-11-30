@@ -1,13 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.LoosenWindCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用实色风带表现低飞、脚边受压和两侧错开散去。</summary>
-internal sealed partial class LoosenWindCast
+internal sealed partial class LoosenWindDrawing : IDisposable
 {
     /// <summary>每格的像素数与单层宽高。</summary>
     private const int Density = 12, Size = 48;
@@ -16,24 +19,38 @@ internal sealed partial class LoosenWindCast
     private const string Edge = "#365F62", Shade = "#61928A", Face = "#A3D8C8", Rim = "#E5F5E5";
 
     /// <summary>主体在人物背后，扫过近脚边的小部分单独放在前层。</summary>
-    private PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas back, front;
+    private readonly SpellAppearance appearance;
 
     /// <summary>画布对齐地图像素，侧向跟随本次气流的来向。</summary>
-    private Vector2 centre, lateral;
+    private Vector2 centre, lateral, incoming;
+    private Vector3 head;
+    private float footScale, time, travelProgress, after;
+    private bool released, cleared;
 
     /// <summary>建立随本次施放统一回收的两张画布。</summary>
-    private void CreateDrawing()
+    internal LoosenWindDrawing(Transform root, SpellAppearance appearance)
     {
-        back = Own(new PixelWorldCanvas(Root, "疏风 · 低风", RenderSortingLayerNames.Objects_4, -62,
-            Size, Size, Density));
-        front = Own(new PixelWorldCanvas(Root, "疏风 · 近脚", RenderSortingLayerNames.EffectsTop_5, 1,
-            Size, Size, Density));
-        if (appearance.Target > 1f) CreateGrandDrawing();
+        this.appearance = appearance;
+        back = new PixelWorldCanvas(root, "疏风 · 低风", RenderSortingLayerNames.Objects_4, -62,
+            Size, Size, Density);
+        front = new PixelWorldCanvas(root, "疏风 · 近脚", RenderSortingLayerNames.EffectsTop_5, 1,
+            Size, Size, Density);
+        if (appearance.Target > 1f) grand = CreateGrandDrawing(root);
     }
 
     /// <summary>飞行按真实轨迹绘制，收势的形状由结算结果决定。</summary>
-    private void Draw()
+    internal void Draw(Vector3 point, Vector2 direction, float scale, float clock, bool launched, float progress,
+        float recovery, bool succeeded)
     {
+        head = point;
+        incoming = direction;
+        footScale = scale;
+        time = clock;
+        travelProgress = progress;
+        after = recovery;
+        released = launched;
+        cleared = succeeded;
         Vector2 projected = Project(head);
         centre = new Vector2(Round(projected.x * Density), Round(projected.y * Density)) / Density;
         lateral = new Vector2(-incoming.y, incoming.x);
@@ -41,17 +58,16 @@ internal sealed partial class LoosenWindCast
         front.Place(centre, false);
         back.Clear();
         front.Clear();
-        if (resolvedAt < 0f)
+        if (after < 0f)
         {
-            if (releasedAt < 0f) DrawGather();
+            if (!released) DrawGather();
             else DrawDrift();
         }
-        else if (removed > 0)
+        else if (cleared)
         {
-            float age = time - resolvedAt;
-            DrawLoadedFold(age);
-            DrawLooseEnd(age, -1f, .09f);
-            DrawLooseEnd(age, 1f, .14f);
+            DrawLoadedFold(after);
+            DrawLooseEnd(after, -1f, .09f);
+            DrawLooseEnd(after, 1f, .14f);
         }
         else DrawEmpty();
 
@@ -64,10 +80,10 @@ internal sealed partial class LoosenWindCast
     private void DrawGather()
     {
         float gather = SmoothStep(0f, 1f, time / GatherTime);
-        Vector2 root = At(origin, -.23f * gather, -.03f);
-        Vector2 bend = At(origin, -.10f, -.14f * gather, .11f * gather);
-        Vector2 tip = At(origin, .13f * gather, -.02f, .15f * gather);
-        Vector2 hem = At(origin, -.02f, .12f * gather);
+        Vector2 root = At(head, -.23f * gather, -.03f);
+        Vector2 bend = At(head, -.10f, -.14f * gather, .11f * gather);
+        Vector2 tip = At(head, .13f * gather, -.02f, .15f * gather);
+        Vector2 hem = At(head, -.02f, .12f * gather);
         back.Poly(Edge, .90f * gather, root, bend, tip, hem);
         back.Poly(Face, .86f * gather, bend, tip, Vector2.Lerp(hem, root, .52f));
     }
@@ -75,7 +91,7 @@ internal sealed partial class LoosenWindCast
     /// <summary>松开的短风带前缘先落低，尾折稍后翻转并漏出地面。</summary>
     private void DrawDrift()
     {
-        float progress = TravelProgress;
+        float progress = travelProgress;
         float opening = SmoothStep(0f, 1f, progress);
         float length = Lerp(.35f, .81f, opening);
         float breadth = Lerp(.16f, .25f, Sin(progress * PI));
@@ -160,7 +176,7 @@ internal sealed partial class LoosenWindCast
     /// <summary>空收时气流的前缘缩回，只剩一小片暗色余风。</summary>
     private void DrawEmpty()
     {
-        float fade = 1f - SmoothStep(0f, 1f, (time - resolvedAt) / EmptyTime);
+        float fade = 1f - SmoothStep(0f, 1f, after / EmptyTime);
         Vector2 root = At(head, -.47f * fade, .025f);
         Vector2 fold = At(head, -.25f * fade, -.15f * fade, .08f * fade);
         Vector2 tip = At(head, -.035f, .015f, .025f * fade);
@@ -184,4 +200,11 @@ internal sealed partial class LoosenWindCast
     /// <summary>沿原版俯视画面的向上方向投影离地高度。</summary>
     /// <param name="point">包括离地高度的真实世界位置。</param>
     private static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z);
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
+        grand?.Dispose();
+    }
 }

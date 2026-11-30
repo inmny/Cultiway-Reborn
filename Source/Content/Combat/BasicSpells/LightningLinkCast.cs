@@ -7,6 +7,7 @@ using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.LightningLinkDrawing;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
@@ -16,7 +17,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="sharedTargets">已由同一阵势预留或命中的人物。</param>
 /// <param name="relayOrigin">外来接续的实际发端。</param>
 /// <param name="appearance">只控制放电画面的尺度和增长。</param>
-internal sealed partial class LightningLinkCast(ActiveAbilityTarget order, bool jumpEnabled = true,
+internal sealed class LightningLinkCast(ActiveAbilityTarget order, bool jumpEnabled = true,
     SpellPatternTargets sharedTargets = null, Vector3? relayOrigin = null, SpellAppearance appearance = default) : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
@@ -47,10 +48,10 @@ internal sealed partial class LightningLinkCast(ActiveAbilityTarget order, bool 
 
     /// <summary>蓄势时长、首击结算到跳闪的间隔，以及施术者出手后的回正时间，单位为世界秒。</summary>
     internal const float ChargeTime = .20f;
-    private const float JumpDelay = .07f, RecoveryTime = .16f;
+    internal const float JumpDelay = .07f, RecoveryTime = .16f;
 
     /// <summary>首击基础雷伤和第二段保留的伤害比例。</summary>
-    private const float BaseDamage = 18f, JumpScale = .65f;
+    internal const float BaseDamage = 18f, JumpScale = .65f;
 
     /// <summary>受理时的世界时间及指定首名敌人的编号。</summary>
     private double startedAt;
@@ -70,6 +71,7 @@ internal sealed partial class LightningLinkCast(ActiveAbilityTarget order, bool 
     /// <summary>首段与可选的第二段电弧，以及当前受击队列的等待状态。</summary>
     private Discharge first, second;
     private bool awaitingDamage, stopped;
+    private LightningLinkDrawing picture;
 
     /// <summary>离手后，已发出的电弧沿记录的接触位置走完。</summary>
     protected override bool SurvivesSource => releasedAt >= 0f;
@@ -87,7 +89,7 @@ internal sealed partial class LightningLinkCast(ActiveAbilityTarget order, bool 
         forward = Source.flip ? Vector2.right : Vector2.left;
         Face(input.Target);
         UpdateHand();
-        CreateChargeDrawing();
+        picture = Own(new LightningLinkDrawing(Root, unchecked((int)Id), appearance));
         Report("牵雷蓄势", hand, 0f, forward, kind: EffectEventKind.Preparing, height: hand.z);
         Draw();
     }
@@ -133,7 +135,18 @@ internal sealed partial class LightningLinkCast(ActiveAbilityTarget order, bool 
 
     /// <summary>依据原版人物的脚位和体型取掌前挂点，跟上整身送力。</summary>
     private void UpdateHand() =>
-        hand = relayOrigin ?? SpatialActorPose.Hand(Source, forward, SpatialActorPose.Height(Source) * .34f) + BodyShift();
+        hand = relayOrigin ?? SpatialActorPose.Hand(Source, forward, SpatialActorPose.Height(Source) * .34f) +
+            BodyShift(Source, forward, time, releasedAt);
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        !relayOrigin.HasValue && actor == Source && SourceAlive && PaintPose(actor, renderer, forward, time, releasedAt);
+
+    private void Draw()
+    {
+        picture.DrawCharge(hand, forward, time, releasedAt, first != null);
+        if (first != null) picture.DrawArc(first, time);
+        if (second != null) picture.DrawArc(second, time);
+    }
 
     /// <summary>只尝试指定首名敌人，出手时超距、失效或已转为友方都会使电势在掌前散开。</summary>
     /// <param name="target">按受理时编号取得的当前人物。</param>
@@ -182,9 +195,9 @@ internal sealed partial class LightningLinkCast(ActiveAbilityTarget order, bool 
 
         sharedTargets?.Mark(target.id);
         awaitingDamage = true;
-        finishAt = Mathf.Max(finishAt, time + (HasGrandArc ? GrandArcTime : ArcTime));
-        CreateArcDrawing(arc);
-        if (HasGrandArc)
+        finishAt = Mathf.Max(finishAt, time + (picture.HasGrandArc ? GrandArcTime : ArcTime));
+        picture.CreateArc(arc);
+        if (picture.HasGrandArc)
             Report("牵雷巨弧展开", arc.From, time, arc.Direction, kind: EffectEventKind.Active, height: arc.From.z);
         if (jump)
             Report("牵雷跳闪", arc.From, time, arc.Direction, kind: EffectEventKind.Active, height: arc.From.z);
@@ -225,7 +238,7 @@ internal sealed partial class LightningLinkCast(ActiveAbilityTarget order, bool 
     /// <param name="target">本段唯一受击的人物编号。</param>
     /// <param name="at">电弧开始的施放秒数。</param>
     /// <param name="jump">是否为二段跳闪。</param>
-    private sealed class Discharge(Vector3 from, Vector3 to, long target, float at, bool jump)
+    internal sealed class Discharge(Vector3 from, Vector3 to, long target, float at, bool jump)
     {
         /// <summary>两个实际世界点及其沿地图的方向。</summary>
         internal readonly Vector3 From = from, To = to;

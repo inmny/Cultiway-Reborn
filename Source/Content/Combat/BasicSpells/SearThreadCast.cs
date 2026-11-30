@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
@@ -45,7 +46,7 @@ internal sealed class SearThreadCast(ActiveAbilityTarget order, float widthScale
     internal const float BurnDuration = 2.4f, BurnPerSecond = 3f;
 
     /// <summary>热丝离地的高度及亮头最大半宽。</summary>
-    private const float Lift = .23f, HalfWidth = .15f;
+    internal const float Lift = .23f, HalfWidth = .15f;
 
     /// <summary>第一次接触前，所有合适的敌人都能参与判断。</summary>
     private static readonly HashSet<long> NoExcludedBodies = new();
@@ -55,7 +56,7 @@ internal sealed class SearThreadCast(ActiveAbilityTarget order, float widthScale
     private readonly List<CombatTargeting.TargetBody> bodies = new();
 
     /// <summary>离手时的地图原点、实际来向和接触截面的横轴。</summary>
-    private Vector2 origin, forward, across;
+    private Vector2 origin, forward;
 
     /// <summary>本次施放固定的敌我与来源战力。</summary>
     private Kingdom kingdom;
@@ -89,7 +90,6 @@ internal sealed class SearThreadCast(ActiveAbilityTarget order, float widthScale
         origin = Source.current_position;
         Vector2 aim = input.Target - origin;
         forward = aim.sqrMagnitude > .00001f ? aim.normalized : Source.flip ? Vector2.right : Vector2.left;
-        across = new Vector2(-forward.y, forward.x);
         kingdom = input.Opponents ?? order.AttackKingdom ?? Source.kingdom;
         enemies = new CombatTargeting.CastEnemies(Source.id, kingdom, order.Object?.getID() ?? 0L);
         sourcePower = Source.GetExtend().GetPowerLevel();
@@ -229,7 +229,10 @@ internal sealed class SearThreadCast(ActiveAbilityTarget order, float widthScale
     /// <param name="away">格面朝外的平面方向。</param>
     /// <param name="isWall">实际碰到墙或硬格。</param>
     private float FirstGroundBlock(in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out Vector2 away,
-        out bool isWall)
+        out bool isWall) => FindGroundBlock(Map, OpenTile, from, to, forward, out point, out away, out isWall);
+
+    internal static float FindGroundBlock(MapBox map, Predicate<WorldTile> open, in AbilityCapsule from,
+        in AbilityCapsule to, Vector2 forward, out Vector3 point, out Vector2 away, out bool isWall)
     {
         Bounds bounds = AbilityContactIndex.Swept(from, to);
         Vector3 min = bounds.min, max = bounds.max;
@@ -240,8 +243,8 @@ internal sealed class SearThreadCast(ActiveAbilityTarget order, float widthScale
         for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)
         for (int column = Mathf.CeilToInt(min.x) - 1; column <= Mathf.FloorToInt(max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            if (OpenTile(tile)) continue;
+            WorldTile tile = map.GetTile(column, row);
+            if (open(tile)) continue;
             Vector3 centre = new(column + .5f, row + .5f, Lift);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f);
             if (!AbilityPairSweep.Find(from, to, cell, cell, out float at, out _, out _) ||
@@ -261,10 +264,11 @@ internal sealed class SearThreadCast(ActiveAbilityTarget order, float widthScale
 
     /// <summary>开放陆地才承接热丝，硬格、墙、建筑、水面和任务边界都当作挡面。</summary>
     /// <param name="tile">实际经过的地图格。</param>
-    private bool OpenTile(WorldTile tile) =>
+    private bool OpenTile(WorldTile tile) => IsOpen(tile) && order.WorldScope?.Allows(Definition, tile) != false;
+
+    internal static bool IsOpen(WorldTile tile) =>
         tile?.Type is { ground: true, block: false, wall: false, mountains: false, liquid: false, lava: false } &&
-        tile.top_type is not ({ wall: true } or { block: true }) && tile.building?.isAlive() != true &&
-        order.WorldScope?.Allows(Definition, tile) != false;
+        tile.top_type is not ({ wall: true } or { block: true }) && tile.building?.isAlive() != true;
 
     /// <summary>只尝试给第一名敌人加一份共享燃烧，已存在的人物燃烧照原本时长推进。</summary>
     /// <param name="target">实触人物编号。</param>
@@ -315,8 +319,11 @@ internal sealed class SearThreadCast(ActiveAbilityTarget order, float widthScale
 
     /// <summary>取实际亮头的横截面，横向点检使用零宽。</summary>
     /// <param name="point">截面中心。</param><param name="halfWidth">截面半宽。</param>
-    private AbilityCapsule Front(Vector3 point, float halfWidth)
+    private AbilityCapsule Front(Vector3 point, float halfWidth) => Front(point, forward, halfWidth);
+
+    internal static AbilityCapsule Front(Vector3 point, Vector2 forward, float halfWidth)
     {
+        Vector2 across = new(-forward.y, forward.x);
         Vector3 side = across * halfWidth;
         return new AbilityCapsule(0, point - side, point + side, 0f, null);
     }

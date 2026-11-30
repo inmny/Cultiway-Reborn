@@ -43,10 +43,10 @@ internal sealed partial class IceMalletCast(ActiveAbilityTarget order, float wid
     internal const float Cost = 4f, Range = 3.4f;
 
     /// <summary>凝冰、推槌、回身和碎片收完的时间，以世界秒计。</summary>
-    private const float ReleaseAt = .22f, TravelTime = .21f, RecoverAfter = .16f, FinishAfter = .39f;
+    internal const float ReleaseAt = .22f, TravelTime = .21f, RecoverAfter = .16f, FinishAfter = .39f;
 
     /// <summary>推出时的冰槌中心行程，以及普通冰伤和贴地余量。</summary>
-    private const float StartDepth = .85f, EndDepth = 2.88f, BaseDamage = 22f, GroundTolerance = .03f;
+    internal const float StartDepth = .85f, EndDepth = 2.88f, BaseDamage = 22f, GroundTolerance = .03f;
 
     /// <summary>冰身、地影和碎片共用的横向宽度倍率。</summary>
     private readonly float headWidthScale = widthScale;
@@ -71,6 +71,7 @@ internal sealed partial class IceMalletCast(ActiveAbilityTarget order, float wid
     private AbilityCapsule stoppedShape;
     private Vector3 contact;
     private bool broken, pendingDamage;
+    private IceMalletDrawing drawing;
 
     /// <summary>选点定向，来源须站在允许施放的地面。可以瞄向墙格。</summary>
     /// <param name="source">准备施放的原版人物。</param>
@@ -111,7 +112,7 @@ internal sealed partial class IceMalletCast(ActiveAbilityTarget order, float wid
         enemies = new CombatTargeting.CastEnemies(Source.id, kingdom);
         damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
             ElementComposition.Static.Ice, damageOrigin: order.RuntimeData.DamageOrigin);
-        CreateDrawing();
+        drawing = Own(new IceMalletDrawing(Root, (int)Id, malletAppearance));
         CaptureBodies();
         Vector3 start = ShapeAt(0f).A;
         Report("冰槌凝成", start, 0f, forward, kind: EffectEventKind.Preparing, height: start.z);
@@ -166,8 +167,14 @@ internal sealed partial class IceMalletCast(ActiveAbilityTarget order, float wid
             Complete();
             return;
         }
-        Draw(elapsed, after);
+        var painted = after < 0f ? ShapeAt(elapsed) : stoppedShape;
+        drawing.Draw(foot, forward, headWidthScale, painted, elapsed, after, stopAt, contact, broken,
+            FlightTime, DebrisTime);
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && stance?.IsHeld == true &&
+        IceMalletDrawing.PaintCaster(renderer, forward, time, stopAt < 0f ? 0f : time - stopFrame);
 
     /// <summary>在实际触面停住冰槌。结算和破裂余形共用这一处坐标。</summary>
     /// <param name="shape">停止时的完整冰槌边界。</param>
@@ -216,13 +223,13 @@ internal sealed partial class IceMalletCast(ActiveAbilityTarget order, float wid
 
     /// <summary>排除飞行、离地、乘船与藏在物体内的原版人物。</summary>
     /// <param name="actor">实际施术者或候选敌人。</param>
-    private static bool IsGrounded(Actor actor) =>
+    internal static bool IsGrounded(Actor actor) =>
         actor.position_height <= GroundTolerance && !actor.isInAir() && !actor.asset.is_boat && !actor.isInsideSomething();
 
     /// <summary>从世界坐标取原版格子。</summary>
     /// <param name="map">本次施放所在的原版地图。</param>
     /// <param name="point">需要检查的脚点或触点。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>格子须存在并属于本次任务许可。</summary>
@@ -233,7 +240,7 @@ internal sealed partial class IceMalletCast(ActiveAbilityTarget order, float wid
 
     /// <summary>只允许原版可通行的地面承载冰槌行程。</summary>
     /// <param name="tile">脚下或扫过的地图格。</param>
-    private static bool OpenGround(WorldTile tile) =>
+    internal static bool OpenGround(WorldTile tile) =>
         tile?.Type is { ground: true, liquid: false, lava: false, block: false, wall: false, mountains: false } &&
         tile.top_type is not ({ wall: true } or { block: true }) && tile.building?.isAlive() != true;
 }

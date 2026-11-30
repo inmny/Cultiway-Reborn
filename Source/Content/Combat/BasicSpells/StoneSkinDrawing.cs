@@ -1,12 +1,14 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.StoneSkinCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>脚下的碎土与身体两侧的石片分层，画面中央留给原版人物。</summary>
-internal sealed partial class StoneSkinCast
+internal sealed partial class StoneSkinDrawing : IDisposable
 {
     /// <summary>贴身画布边长和每地块的像素数。</summary>
     private const int CanvasSize = 80, Density = 12;
@@ -28,33 +30,36 @@ internal sealed partial class StoneSkinCast
     ];
 
     /// <summary>启动时的地面脚位，在人物走动时仍留在取砾的位置。</summary>
-    private Vector2 origin;
+    private readonly Vector2 origin;
 
     /// <summary>按原版站姿换算的像素高度和本次固定的左右方向。</summary>
-    private float bodyPixels;
-    private bool mirror;
+    private readonly float bodyPixels;
+    private readonly bool mirror;
 
     /// <summary>远侧石片随地面画在人物后，近侧石片贴着身体外缘。</summary>
-    private PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas back, front;
+    private readonly Transform parent;
+    private readonly int seed;
 
     /// <summary>准备短动作的画层，随共用施放一起回收。</summary>
-    private void CreateDrawing()
+    internal StoneSkinDrawing(Transform parent, Vector2 origin, float height, bool mirror, int seed)
     {
-        origin = recipient.current_position;
-        bodyPixels = Mathf.Clamp(SpatialActorPose.Height(recipient) * Density, 12f, 30f);
-        mirror = recipient.flip;
-        back = Own(new PixelWorldCanvas(Root, "石肤 · 暗土与远侧碎岩", RenderSortingLayerNames.Objects_4, -62,
-            CanvasSize, CanvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "石肤 · 近侧石片", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
+        this.parent = parent;
+        this.origin = origin;
+        this.mirror = mirror;
+        this.seed = seed;
+        bodyPixels = Mathf.Clamp(height * Density, 12f, 30f);
+        back = new PixelWorldCanvas(parent, "石肤 · 暗土与远侧碎岩", RenderSortingLayerNames.Objects_4, -62,
+            CanvasSize, CanvasSize, Density);
+        front = new PixelWorldCanvas(parent, "石肤 · 近侧石片", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
     }
 
     /// <summary>从固定的脚边地面向实际身体侧面抬升，结算后拼合或掉回地面。</summary>
     /// <param name="after">从实际结算经过的世界秒数。</param>
-    private void Draw(float after)
+    internal void Draw(Vector3 foot, Vector2 bodyOffset, float time, float after, float gatherFor,
+        bool settled, bool applied, bool reinforced)
     {
-        Vector3 foot = SpatialActorPose.Foot(recipient);
-        Vector2 bodyOffset = recipient.move_jump_offset + recipient.shake_offset;
         Vector2 anchor = (Vector2)foot + bodyOffset + Vector2.up * foot.z;
         Vector2 toOrigin = origin - anchor;
         if (mirror) toOrigin.x = -toOrigin.x;
@@ -66,29 +71,29 @@ internal sealed partial class StoneSkinCast
 
         float lockIn = applied ? Mathf.SmoothStep(0f, 1f, after / .044f) : 0f;
         float soften = applied ? Mathf.InverseLerp(.055f, FinishTime, after) : 0f;
-        float drop = settledAt >= 0f && !applied ? Mathf.Clamp01(after / DropTime) : 0f;
+        float drop = settled && !applied ? Mathf.Clamp01(after / DropTime) : 0f;
         float soilAlpha = .76f * (1f - soften) * (1f - drop);
         float pale = applied ? 1f - Mathf.InverseLerp(.046f, .105f, after) : 0f;
 
-        DrawGrit(ground, after, soilAlpha);
+        DrawGrit(ground, after, soilAlpha, applied);
         foreach (StonePiece piece in Pieces)
         {
             Vector2 start = ground + piece.Start * bodyPixels;
             Vector2 seat = Center + piece.Seat * bodyPixels;
-            float lift = PixelMotion.EaseOut(Mathf.InverseLerp(piece.Delay, IsGrand ? GrandGather : GatherTime, time));
+            float lift = PixelMotion.EaseOut(Mathf.InverseLerp(piece.Delay, gatherFor, time));
             Vector2 loose = Vector2.Lerp(start, seat, lift * .70f) +
                 new Vector2(Mathf.Sign(piece.Seat.x) * .12f, .01f) * (lift * bodyPixels);
             Vector2 at = Vector2.Lerp(loose, seat, lockIn);
             at = Vector2.Lerp(at, start, drop * drop);
             at += new Vector2(Mathf.Sign(piece.Seat.x) * .09f, .17f) * (soften * soften * bodyPixels);
 
-            Vector2 size = piece.Size * bodyPixels;
-            size.x *= Mathf.Lerp(1.13f, 1f, lift);
-            size.y *= Mathf.Lerp(.45f, 1f, lift) * (1f - .28f * soften);
+            Vector2 polygon = piece.Size * bodyPixels;
+            polygon.x *= Mathf.Lerp(1.13f, 1f, lift);
+            polygon.y *= Mathf.Lerp(.45f, 1f, lift) * (1f - .28f * soften);
             float tilt = Mathf.Sign(piece.Seat.x) * Mathf.Lerp(.52f, -.10f, lockIn) * lift;
             float opacity = Mathf.Lerp(.84f, 1f, lift) * (1f - soften) * (1f - drop);
             PixelWorldCanvas layer = piece.Seat.x < 0f ? back : front;
-            DrawStone(layer, at, size, tilt, opacity, pale);
+            DrawStone(layer, at, polygon, tilt, opacity, pale);
         }
 
         if (reinforced)
@@ -126,7 +131,7 @@ internal sealed partial class StoneSkinCast
     /// <param name="ground">取砾位置在画布上的坐标。</param>
     /// <param name="after">从实际结算经过的世界秒数。</param>
     /// <param name="alpha">脚下土屑当前的不透明度。</param>
-    private void DrawGrit(Vector2 ground, float after, float alpha)
+    private void DrawGrit(Vector2 ground, float after, float alpha, bool applied)
     {
         Vector2 Point(float x, float y) => ground + new Vector2(x, y) * bodyPixels;
         back.Poly(Soil, alpha, Point(-.97f, .035f), Point(-.70f, -.13f), Point(-.41f, -.10f),
@@ -134,7 +139,6 @@ internal sealed partial class StoneSkinCast
         back.Poly(Soil, alpha, Point(.26f, .22f), Point(.51f, .065f), Point(.76f, .08f),
             Point(.88f, .19f), Point(.67f, .29f), Point(.42f, .29f));
 
-        int seed = unchecked((int)Id);
         for (int index = 0; index < 8; index++)
         {
             float outward = index < 4 ? -1f : 1f;
@@ -145,6 +149,14 @@ internal sealed partial class StoneSkinCast
             Vector2 at = Point(outward * (.35f + .50f * spread + .32f * scatter), .20f * speed - jump);
             back.Box(at.x, at.y, index % 3 == 0 ? 2f : 1f, 1f, index % 2 == 0 ? Crumb : Rock, alpha);
         }
+    }
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
+        grandGround?.Dispose();
+        grandRibs?.Dispose();
     }
 
     /// <summary>一片石头有暗断口、斜切面和顶面，最浅的石色只随成功拼合出现。</summary>

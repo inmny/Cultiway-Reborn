@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
@@ -47,26 +48,19 @@ internal sealed partial class HealingRainCast
     private PixelWorldCanvas ground, back, front;
 
     /// <summary>同一阵雨中错时落地的雨滴，以及实际恢复时才出现的脚边画层。</summary>
-    private readonly RainDrop[] drops = new RainDrop[DropCount];
     private readonly List<PixelWorldCanvas> recoveryLights = new();
+    private RegularRain normalRain;
 
     /// <summary>建立相互独立的画层，提前确定每一滴雨的真实落点。</summary>
     private void CreateDrawing()
     {
-        ground = Own(new PixelWorldCanvas(Root, "润雨 · 雨区与溅花", RenderSortingLayerNames.Objects_4, -103,
-            GroundSize, GroundSize, Density));
-        back = Own(new PixelWorldCanvas(Root, "润雨 · 后侧雨滴", RenderSortingLayerNames.Objects_4, -61,
-            AirWidth, AirHeight, Density));
-        front = Own(new PixelWorldCanvas(Root, "润雨 · 前侧雨滴", RenderSortingLayerNames.EffectsTop_5, 1,
-            AirWidth, AirHeight, Density));
-        ground.Place(centre, false);
-        back.Place(centre, false);
-        front.Place(centre, false);
-        ground.SetWorldScale(WidthScale);
-        back.SetWorldScale(WidthScale);
-        front.SetWorldScale(WidthScale);
+        normalRain = Own(new RegularRain(Root, unchecked((int)Id)));
+        normalRain.Place(centre, Vector3.one * WidthScale);
+    }
 
-        int seed = unchecked((int)Id);
+    private static RainDrop[] BuildDrops(int seed)
+    {
+        var drops = new RainDrop[DropCount];
         float turn = PixelMotion.Noise(seed, DropCount * 5) * 2f * PI;
         for (int index = 0; index < drops.Length; index++)
         {
@@ -80,45 +74,90 @@ internal sealed partial class HealingRainCast
                 Lerp(1.35f, 2.13f, PixelMotion.Noise(seed, sample + 3)),
                 Lerp(.04f, .25f, PixelMotion.Noise(seed, sample + 4)), index % 3 == 0);
         }
+        return drops;
     }
 
     /// <summary>按实际脚部坐标记下这次恢复的闪光位置。</summary>
     /// <param name="foot">实际恢复时脚部的地面位置与离地高度。</param>
     private void MarkRecovery(Vector3 foot)
     {
-        var light = Own(new PixelWorldCanvas(Root, "润雨 · 回血亮点", RenderSortingLayerNames.EffectsTop_5, 2,
-            FootSize, FootSize, Density));
+        if (normalRain != null) normalRain.MarkRecovery(foot);
+        else recoveryLights.Add(Own(RecoveryLight(Root, foot)));
+    }
+
+    private static PixelWorldCanvas RecoveryLight(Transform root, Vector3 foot)
+    {
+        var light = new PixelWorldCanvas(root, "润雨 · 回血亮点", RenderSortingLayerNames.EffectsTop_5, 2,
+            FootSize, FootSize, Density);
         light.Place(new Vector2(foot.x, foot.y + Max(0f, foot.z)), false);
-        recoveryLights.Add(light);
+        return light;
+    }
+
+    private void Draw(float age) => normalRain.Draw(age);
+
+    internal sealed class RegularRain(Transform root, int seed) : IDisposable
+    {
+        private readonly PixelWorldCanvas ground = new(root, "润雨 · 雨区与溅花", RenderSortingLayerNames.Objects_4,
+            -103, GroundSize, GroundSize, Density);
+        private readonly PixelWorldCanvas back = new(root, "润雨 · 后侧雨滴", RenderSortingLayerNames.Objects_4,
+            -61, AirWidth, AirHeight, Density);
+        private readonly PixelWorldCanvas front = new(root, "润雨 · 前侧雨滴", RenderSortingLayerNames.EffectsTop_5,
+            1, AirWidth, AirHeight, Density);
+        private readonly RainDrop[] drops = BuildDrops(seed);
+        private readonly List<PixelWorldCanvas> lights = new();
+
+        internal void Place(Vector3 point, Vector3 size)
+        {
+            Vector2 projected = (Vector2)point + Vector2.up * point.z;
+            ground.Place(projected, false);
+            back.Place(projected, false);
+            front.Place(projected, false);
+            ground.SetWorldScale(size.x, size.y);
+            back.SetWorldScale(size.x, size.y);
+            front.SetWorldScale(size.x, size.y);
+        }
+
+        internal void MarkRecovery(Vector3 foot) => lights.Add(RecoveryLight(root, foot));
+
+        internal void Draw(float age) => PaintRain(age, drops, ground, back, front, lights);
+
+        public void Dispose()
+        {
+            foreach (PixelWorldCanvas light in lights) light.Dispose();
+            front.Dispose();
+            back.Dispose();
+            ground.Dispose();
+        }
     }
 
     /// <summary>先画地面边界，再按每颗雨滴的实际时点画高度或溅花，最后画确认后的恢复高光。</summary>
     /// <param name="age">距实际结算的秒数，起手阶段为负数。</param>
-    private void Draw(float age)
+    private static void PaintRain(float age, RainDrop[] drops, PixelWorldCanvas ground, PixelWorldCanvas back,
+        PixelWorldCanvas front, List<PixelWorldCanvas> lights)
     {
         ground.Clear();
         back.Clear();
         front.Clear();
-        DrawBoundary(age);
+        DrawBoundary(ground, age);
         foreach (RainDrop drop in drops)
         {
             float local = age - drop.Landing;
             if (local >= 0f && local < SplashTime)
-                DrawSplash(drop, local / SplashTime);
+                DrawSplash(ground, drop, local / SplashTime);
             else if (local >= -drop.FallTime && local < 0f)
-                DrawFallingDrop(drop, 1f + local / drop.FallTime);
+                DrawFallingDrop(ground, back, front, drop, 1f + local / drop.FallTime);
         }
 
         ground.Publish();
         back.Publish();
         front.Publish();
-        foreach (PixelWorldCanvas light in recoveryLights)
+        foreach (PixelWorldCanvas light in lights)
             DrawRecovery(light, age);
     }
 
     /// <summary>用短弧交代实际作用圈，在后续水花散开前先淡去。</summary>
     /// <param name="age">距实际结算的秒数。</param>
-    private void DrawBoundary(float age)
+    private static void DrawBoundary(PixelWorldCanvas ground, float age)
     {
         float visible = Lerp(.32f, .92f, InverseLerp(-WindupTime, -.10f, age)) *
             (1f - InverseLerp(-.015f, .15f, age));
@@ -145,7 +184,8 @@ internal sealed partial class HealingRainCast
     /// <summary>雨滴从紧凑亮珠拉成偏斜的水滴，暗面与亮块随同一次下坠移动。</summary>
     /// <param name="drop">这颗雨滴的真实落点及运动数据。</param>
     /// <param name="progress">由高处落到地面的进度。</param>
-    private void DrawFallingDrop(in RainDrop drop, float progress)
+    private static void DrawFallingDrop(PixelWorldCanvas ground, PixelWorldCanvas back, PixelWorldCanvas front,
+        in RainDrop drop, float progress)
     {
         float height = drop.Height * (1f - progress * (.28f + .72f * progress));
         Vector2 point = AirOrigin + new Vector2(drop.Offset.x - drop.Drift * (1f - progress),
@@ -174,7 +214,7 @@ internal sealed partial class HealingRainCast
     /// <summary>水滴打平后在原地撑开矮溅花，暗边散开成两段后收尽。</summary>
     /// <param name="drop">和下坠阶段相同的雨滴与落点。</param>
     /// <param name="progress">溅花从接触到消失的进度。</param>
-    private void DrawSplash(in RainDrop drop, float progress)
+    private static void DrawSplash(PixelWorldCanvas ground, in RainDrop drop, float progress)
     {
         Vector2 point = GroundOrigin + new Vector2(drop.Offset.x, -drop.Offset.y) * Density;
         point = new Vector2(RoundToInt(point.x), RoundToInt(point.y));

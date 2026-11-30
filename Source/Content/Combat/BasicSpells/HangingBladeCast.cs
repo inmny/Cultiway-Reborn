@@ -45,7 +45,7 @@ internal sealed class HangingBladeCast(ActiveAbilityTarget order, SpellAppearanc
     internal const float FallAt = .15f, FallFor = .34f, RecoverFor = .24f;
 
     /// <summary>空地起坠高度、贴地脚位上限和基础金伤。</summary>
-    private const float DropHeight = 3.55f, FootHeight = .15f, BaseDamage = 16f;
+    internal const float DropHeight = 3.55f, FootHeight = .15f, BaseDamage = 16f;
 
     /// <summary>始终固定的地面刃线和初次接触的位置。</summary>
     private Vector2 centre;

@@ -43,7 +43,7 @@ internal sealed class FrostSoilDrawing : IDisposable
     private readonly int airSize;
 
     /// <summary>位置保持在原版格心，触点在格内另算。</summary>
-    private readonly Vector2 centre;
+    private Vector2 centre;
 
     /// <summary>构造本次施放的画布，并让高晶沿格心向上展开。</summary>
     /// <param name="parent">施放所属的世界根节点。</param>
@@ -66,6 +66,17 @@ internal sealed class FrostSoilDrawing : IDisposable
             crown.Place(centre + Vector2.up * CrownLift, false);
         }
     }
+
+    /// <summary>把霜晶限定在实际冻结的那一格。</summary>
+    internal void PlaceGround(Vector2 point)
+    {
+        centre = point;
+        ground.Place(point, false);
+        crown?.Place(point + Vector2.up * CrownLift, false);
+    }
+
+    /// <summary>改变冰息外观尺寸，不扩大地块选择。</summary>
+    internal void SetBreathSize(Vector3 size) => air.SetWorldScale(size.x, size.z);
 
     /// <summary>两丝冷气从嘴边合拢，留出清楚的出手前一拍。</summary>
     /// <param name="point">实际嘴边的地图位置与高度。</param>

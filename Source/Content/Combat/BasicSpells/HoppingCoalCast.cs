@@ -5,7 +5,6 @@ using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
 
@@ -38,10 +37,10 @@ internal sealed class HoppingCoalCast(ActiveAbilityTarget order, SpellAppearance
 
     /// <summary>炭心半径、拱高与减伤前的火伤。</summary>
     internal const float CoalRadius = .29f;
-    private const float Lift = .88f, BaseDamage = 12f;
+    internal const float Lift = .88f, BaseDamage = 12f;
 
     /// <summary>出手、落地、回正、碎屑寿命和墙面扫掠步长，均为世界秒数。</summary>
-    private const float ReleaseAt = .13f, LandAt = .61f, RecoverAt = .30f, Fade = .34f, GrandFade = .68f,
+    internal const float ReleaseAt = .13f, LandAt = .61f, RecoverAt = .30f, Fade = .34f, GrandFade = .68f,
         SweepStep = .02f;
 
     /// <summary>点选和送炭方向，以及离手时锁定的拱线两端。</summary>
@@ -155,18 +154,31 @@ internal sealed class HoppingCoalCast(ActiveAbilityTarget order, SpellAppearance
         Vector2 offset = aim - foot;
         float distance = offset.magnitude;
         forward = distance > .001f ? offset / distance : Source.flip ? Vector2.right : Vector2.left;
+        launch = LaunchPoint(foot, aim, forward, at);
+    }
+
+    /// <summary>从脚前到瞄点之间取炭心起点，近距离也保留前进空间。</summary>
+    /// <param name="foot">实际脚点。</param>
+    /// <param name="aim">这一份炭块的瞄点。</param>
+    /// <param name="forward">送炭方向。</param>
+    /// <param name="at">原起手动作中的时间。</param>
+    internal static Vector3 LaunchPoint(Vector2 foot, Vector2 aim, Vector2 forward, float at)
+    {
         float reach = Mathf.SmoothStep(.08f, .31f, Mathf.InverseLerp(.035f, ReleaseAt, at));
-        Vector2 horizontal = foot + forward * Mathf.Min(reach, distance * .46f);
-        launch = new Vector3(horizontal.x, horizontal.y, HoppingCoalContact.GroundAt(horizontal) + .43f);
+        Vector2 horizontal = foot + forward * Mathf.Min(reach, Vector2.Distance(foot, aim) * .46f);
+        return new Vector3(horizontal.x, horizontal.y, HoppingCoalContact.GroundAt(horizontal) + .43f);
     }
 
     /// <summary>沿固定拱线取炭心。平地落点与最后一拍的炭心底部对齐。</summary>
     /// <param name="at">施放内时点。</param>
-    private Vector3 CoalAt(float at)
-    {
-        float travel = Mathf.InverseLerp(ReleaseAt, LandAt, at);
-        return Vector3.Lerp(launch, landing, travel) + Vector3.forward * (4f * Lift * travel * (1f - travel));
-    }
+    private Vector3 CoalAt(float at) => Arc(launch, landing, Mathf.InverseLerp(ReleaseAt, LandAt, at));
+
+    /// <summary>求原跳炭在两端点之间的拱线位置。</summary>
+    /// <param name="from">起点。</param>
+    /// <param name="to">落点。</param>
+    /// <param name="travel">飞行进度。</param>
+    internal static Vector3 Arc(Vector3 from, Vector3 to, float travel) =>
+        Vector3.Lerp(from, to, travel) + Vector3.forward * (4f * Lift * travel * (1f - travel));
 
     /// <summary>按小段扫过实际墙高，只有完整到点才查询脚下的干地。</summary>
     /// <param name="elapsed">原版当前帧的施放时点。</param>
@@ -209,21 +221,7 @@ internal sealed class HoppingCoalCast(ActiveAbilityTarget order, SpellAppearance
         if (quenched) return;
         ReportResult(SpellResultKind.GroundContact, point, forward);
 
-        Actor victim = null;
-        float nearest = float.PositiveInfinity;
-        foreach (Actor actor in CombatTargeting.EnemiesAround(point, Radius, enemies))
-        {
-            if (targets?.CanAffect(actor.id) == false) continue;
-            Vector2 foot = actor.current_position;
-            float distance = (foot - (Vector2)point).sqrMagnitude;
-            if (distance > nearest || distance == nearest && actor.id >= victim.id ||
-                !WallSparkContact.IsGrounded(Map, actor) || !HoppingCoalContact.IsDry(Map, foot, order.WorldScope) ||
-                HoppingCoalContact.FirstBlock(Map, point, new Vector3(foot.x, foot.y, HoppingCoalContact.GroundAt(foot)),
-                    0f, order.WorldScope, out _, out _, out _, out _)) continue;
-            victim = actor;
-            nearest = distance;
-        }
-
+        Actor victim = HoppingCoalContact.ClosestEnemy(Map, point, Radius, enemies, order.WorldScope, targets);
         if (victim == null) return;
         Vector2 chosen = victim.current_position;
         Vector3 contact = new(chosen.x, chosen.y, HoppingCoalContact.GroundAt(chosen));
@@ -250,15 +248,7 @@ internal sealed class HoppingCoalCast(ActiveAbilityTarget order, SpellAppearance
     /// <param name="renderer">原版整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || !SourceAlive || time >= RecoverAt || renderer.sprite == null) return false;
-        float pull = Mathf.InverseLerp(0f, .055f, time) * (1f - Mathf.InverseLerp(.055f, .105f, time));
-        float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.07f, ReleaseAt, time)) *
-            (1f - Mathf.InverseLerp(ReleaseAt, RecoverAt, time));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * (.17f * push - .10f * pull),
-            renderer.sprite.bounds.size.y * scale * .55f, renderer.transform.position, scale, null,
-            new Vector2(.08f * push, -.10f * pull), flipX: Mathf.Abs(forward.x) > .02f ? forward.x > 0f : Source.flip);
-        return true;
+        return actor == Source && SourceAlive && HoppingCoalDrawing.PaintBody(renderer, forward, time, Source.flip);
     }
 
     /// <summary>把炭心高度、实际触点和进度交给画法。</summary>

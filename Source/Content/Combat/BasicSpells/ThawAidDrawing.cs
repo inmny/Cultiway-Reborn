@@ -1,13 +1,42 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.ThawAidCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>将掌前火芯、低飞暖扇和确认解冻后的脚边折面画在原版人物旁。</summary>
 internal sealed partial class ThawAidCast
+{
+    private ThawAidDrawing drawing;
+
+    private void CreateDrawing() => drawing = Own(new ThawAidDrawing(Root, unchecked((int)Id), appearance));
+
+    private void Draw()
+    {
+        if (resolvedAt >= 0f)
+        {
+            drawing.Finish(stop, foot, incoming, footScale, time, time - resolvedAt, thawed, restored > 0f, Vector3.one);
+            return;
+        }
+        if (releasedAt < 0f)
+        {
+            drawing.Gather(hand, foot, incoming, time, Clamp01(time / GatherTime), Vector3.one);
+            return;
+        }
+        float travel = TravelProgress;
+        float lag = appearance.NeedsScaleDrawing ? .80f :
+            ThawAidDrawing.TailLag(Vector2.Distance(hand, foot));
+        drawing.Travel(hand, foot, BreathPoint(travel), BreathPoint(Max(0f, travel - lag)),
+            incoming, time, travel, Vector3.one);
+    }
+}
+
+internal sealed partial class ThawAidDrawing : IDisposable
 {
     /// <summary>以原版人物为参照的每格像素数与画布大小。</summary>
     private const int Density = 12, Size = 112;
@@ -19,62 +48,95 @@ internal sealed partial class ThawAidCast
     private const string IceEdge = "#355260", IceFace = "#719EAD", IceLight = "#D9DCC1", WetIce = "#506669";
 
     /// <summary>脚边远侧和飞行主体在身后，少量近侧冰片可以越过脚边。</summary>
-    private PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas back, front;
 
     /// <summary>当前画布的世界中心和暖息来向的侧边。</summary>
     private Vector2 centre, lateral;
+    private readonly SpellAppearance appearance;
+    private readonly int seed;
+    private Vector3 hand, foot, stop;
+    private Vector2 incoming;
+    private float time, footScale, plane = 1f, lift = 1f;
 
     /// <summary>画布跟随本次施放统一回收。</summary>
-    private void CreateDrawing()
+    internal ThawAidDrawing(Transform parent, int seed, SpellAppearance appearance = default)
     {
-        back = Own(new PixelWorldCanvas(Root, "暖息 · 暖扇与脚边", RenderSortingLayerNames.Objects_4, -62,
-            CanvasSize, CanvasSize, Density));
-        front = Own(new PixelWorldCanvas(Root, "暖息 · 近侧消冰", RenderSortingLayerNames.EffectsTop_5, 1,
-            CanvasSize, CanvasSize, Density));
+        this.appearance = appearance;
+        this.seed = seed;
+        back = new PixelWorldCanvas(parent, "暖息 · 暖扇与脚边", RenderSortingLayerNames.Objects_4, -62,
+            CanvasSize, CanvasSize, Density);
+        front = new PixelWorldCanvas(parent, "暖息 · 近侧消冰", RenderSortingLayerNames.EffectsTop_5, 1,
+            CanvasSize, CanvasSize, Density);
     }
 
     /// <summary>巨相的画布为高折面和脚边碎冰留出余量。</summary>
     private int CanvasSize => appearance.NeedsScaleDrawing ? 288 : Size;
 
     /// <summary>画当前暖息或实际止点，解冻后的折面与冰屑只接收已确认的结果。</summary>
-    private void Draw()
+    private void Place(Vector2 centre, Vector2 incoming, float time, Vector3 size)
     {
-        centre = resolvedAt < 0f ? (Project(hand) + Project(foot)) * .5f : Project(stop);
-        centre = new Vector2(Round(centre.x * Density), Round(centre.y * Density)) / Density;
+        this.centre = new Vector2(Round(centre.x * Density), Round(centre.y * Density)) / Density;
+        this.incoming = incoming;
+        this.time = time;
+        plane = Sqrt(size.x * size.y);
+        lift = size.z;
         lateral = new Vector2(-incoming.y, incoming.x);
-        back.Place(centre, false);
-        front.Place(centre, false);
+        back.SetWorldScale(plane);
+        front.SetWorldScale(plane);
+        back.Place(this.centre, false);
+        front.Place(this.centre, false);
         back.Clear();
         front.Clear();
+    }
 
-        if (resolvedAt < 0f)
+    internal void Gather(Vector3 hand, Vector3 foot, Vector2 direction, float time, float progress, Vector3 size)
+    {
+        this.hand = hand;
+        Place((Project(hand) + Project(foot)) * .5f, direction, time, size);
+        DrawGather(progress);
+        if (appearance.NeedsScaleDrawing) DrawGrandGather(progress);
+        Publish();
+    }
+
+    internal void Travel(Vector3 hand, Vector3 foot, Vector3 head, Vector3 tail, Vector2 direction,
+        float time, float progress, Vector3 size)
+    {
+        Place((Project(hand) + Project(foot)) * .5f, direction, time, size);
+        if (appearance.NeedsScaleDrawing) DrawGrandBreath(progress, head, tail);
+        else DrawBreath(progress, head, tail);
+        Publish();
+    }
+
+    internal static float TailLag(float distance) => Min(.64f, .94f / Max(.15f, distance));
+
+    internal void Finish(Vector3 stop, Vector3 foot, Vector2 direction, float footScale, float time, float age,
+        bool thawed, bool restored, Vector3 size)
+    {
+        this.stop = stop;
+        this.foot = foot;
+        this.footScale = footScale;
+        Place(Project(stop), direction, time, size);
+        if (thawed)
         {
-            if (releasedAt < 0f)
-            {
-                float gather = Clamp01(time / GatherTime);
-                DrawGather(gather);
-                if (appearance.NeedsScaleDrawing) DrawGrandGather(gather);
-            }
-            else if (appearance.NeedsScaleDrawing) DrawGrandBreath(TravelProgress);
-            else DrawBreath(TravelProgress);
-        }
-        else if (thawed)
-        {
-            float age = time - resolvedAt;
             DrawRefraction(age);
             DrawIce(age);
             DrawVapour(age);
             if (appearance.NeedsScaleDrawing) DrawGrandMelt(age);
-            if (restored > 0f) DrawRecovery(age);
+            if (restored) DrawRecovery(age);
         }
         else
         {
-            float fade = 1f - Clamp01((time - resolvedAt) / EmptyTime);
+            float fade = 1f - Clamp01(age / EmptyTime);
             Vector2 last = PixelAt(stop);
             back.Bar(last - new Vector2(incoming.x, -incoming.y) * (1f + 3f * fade), last,
                 .65f, Amber, .72f * fade);
         }
 
+        Publish();
+    }
+
+    private void Publish()
+    {
         back.Publish();
         front.Publish();
     }
@@ -114,12 +176,8 @@ internal sealed partial class ThawAidCast
 
     /// <summary>火根离手后拖细，前缘贴低并扇开不齐的两翼。</summary>
     /// <param name="travel">当前止于真实脚点的飞行进度。</param>
-    private void DrawBreath(float travel)
+    private void DrawBreath(float travel, Vector3 head, Vector3 tail)
     {
-        Vector3 head = BreathPoint(travel);
-        float distance = Vector2.Distance((Vector2)hand, (Vector2)foot);
-        float lag = Min(travel, Min(.64f, .94f / Max(.15f, distance)));
-        Vector3 tail = BreathPoint(travel - lag);
         float opening = SmoothStep(0f, 1f, travel);
         float width = Lerp(.10f, .36f, opening);
         float crest = Lerp(.28f, .10f, opening);
@@ -169,7 +227,6 @@ internal sealed partial class ThawAidCast
     /// <param name="age">确认解冻后过去的世界秒数。</param>
     private void DrawIce(float age)
     {
-        int seed = unchecked((int)Id);
         for (int chip = 0; chip < 4; chip++)
         {
             float grain = PixelMotion.Noise(seed, 31 + chip);
@@ -225,18 +282,24 @@ internal sealed partial class ThawAidCast
     /// <param name="along">顺来向的地图距离。</param>
     /// <param name="across">横过来向的地图距离。</param>
     /// <param name="lift">多抬高的世界距离。</param>
-    private Vector2 At(Vector3 anchor, float along, float across, float lift = 0f) =>
-        PixelAt(anchor + (Vector3)(incoming * along + lateral * across) + Vector3.forward * lift);
+    private Vector2 At(Vector3 anchor, float along, float across, float height = 0f) =>
+        PixelAt(anchor + (Vector3)(incoming * along + lateral * across) * plane + Vector3.forward * (height * lift));
 
     /// <summary>把世界坐标放进画布，自上往下数像素。</summary>
     /// <param name="point">包含实际高度的世界坐标。</param>
     private Vector2 PixelAt(Vector3 point)
     {
-        Vector2 offset = (Project(point) - centre) * Density;
+        Vector2 offset = (Project(point) - centre) * (Density / plane);
         return new Vector2(CanvasSize * .5f + offset.x, CanvasSize * .5f - offset.y);
     }
 
     /// <summary>离地高度沿原版画面的向上方向投影。</summary>
     /// <param name="point">包含实际高度的世界坐标。</param>
     private static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z);
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
+    }
 }

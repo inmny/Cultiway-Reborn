@@ -1,10 +1,11 @@
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.ChaosRingCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class ChaosRingCast
+internal sealed partial class ChaosRingDrawing
 {
     /// <summary>前缘较短时只有少数折锋，外圈才把各段的中缝都推开。</summary>
     private const int CrestCount = 24;
@@ -13,12 +14,12 @@ internal sealed partial class ChaosRingCast
     /// <param name="at">本阵位的世界经过时间。</param>
     /// <param name="front">与实际触敌共用的前缘半径。</param>
     /// <param name="seed">本阵位的固定纹理种子。</param>
-    private void DrawCrests(float at, float front, int seed)
+    private void DrawCrests(float at, float front, int seed, float sweepEnd, float endAt)
     {
         crests.Place(centre, false);
         crests.Clear();
         float growth = Clamp01((crestAppearance.At(at - ReleaseAt, crestAppearance.Seconds) - 1f) / 3f);
-        float fade = SmoothStep(1f, 0f, InverseLerp(SweepEnd, EndAt, at));
+        float fade = SmoothStep(1f, 0f, InverseLerp(sweepEnd, endAt, at));
         float extent = growth * fade;
         if (extent > 0f && front > .6f)
         {
@@ -56,8 +57,8 @@ internal sealed partial class ChaosRingCast
         Vector2 left = root - tangent * span - radial * .18f;
         Vector2 right = root + tangent * span - radial * .18f;
         Vector2 back = root - radial * depth;
-        if (!Allows(centre + root) || !Allows(centre + left) || !Allows(centre + right) ||
-            !Allows(centre + back)) return;
+        if (!allows(centre + root) || !allows(centre + left) || !allows(centre + right) ||
+            !allows(centre + back)) return;
 
         float alpha = Clamp01(fade * 2f);
         ground.Poly("#362339", alpha, GroundPixel(left), GroundPixel(root), GroundPixel(right), GroundPixel(back));

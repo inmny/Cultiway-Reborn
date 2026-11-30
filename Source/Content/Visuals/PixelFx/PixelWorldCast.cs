@@ -189,7 +189,7 @@ public abstract class PixelWorldCast
         float height = 0f)
     {
         double now = Map.getCurWorldTime();
-        facts.Add(new PixelWorldFact(phase, time, now, target, point, health, shield, height));
+        facts.Add(new PixelWorldFact(phase, time, now, target, point, health, shield, height, strength ?? health));
         var value = new EffectEvent(kind == EffectEventKind.Marker && target != 0 ? EffectEventKind.Contact : kind,
             now, new Point(point.x, point.y, height), new Point(direction.x, direction.y, 0), strength ?? health, -1, facts.Count,
             sourceId, target, phase);
@@ -280,9 +280,10 @@ public readonly struct PixelWorldFact
     public readonly float ShieldAbsorbed;
     /// <summary>高于实际地表的接触高度，默认位于地面。</summary>
     public readonly float Height;
+    public readonly float Strength;
 
     internal PixelWorldFact(string phase, float time, double worldTime, long target, Vector2 point,
-        int healthLost, float shieldAbsorbed, float height)
+        int healthLost, float shieldAbsorbed, float height, float strength)
     {
         Phase = phase;
         Time = time;
@@ -292,5 +293,6 @@ public readonly struct PixelWorldFact
         HealthLost = healthLost;
         ShieldAbsorbed = shieldAbsorbed;
         Height = height;
+        Strength = strength;
     }
 }

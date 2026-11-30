@@ -17,7 +17,7 @@ internal sealed class WashCircleDrawing : IDisposable
     private const float SplitTime = .16f;
 
     /// <summary>实际点选中心、画布左下角和本次潮纹方向。</summary>
-    private readonly Vector2 centre, bottomLeft;
+    private Vector2 centre, bottomLeft;
     private readonly float flowAngle;
     private readonly int size;
     private readonly float radius, spread, drain;
@@ -35,15 +35,20 @@ internal sealed class WashCircleDrawing : IDisposable
     /// <param name="drain">一处水纹退尽的世界秒数。</param>
     internal WashCircleDrawing(Transform root, Vector2 centre, float flowAngle, float radius, float spread, float drain)
     {
-        this.centre = centre;
         this.flowAngle = flowAngle;
         this.radius = radius;
         this.spread = spread;
         this.drain = drain;
         size = 2 * Mathf.CeilToInt(radius * Density) + 2;
+        canvas = new PixelWorldCanvas(root, "返潮 · 浅水", RenderSortingLayerNames.EffectsBack_3, 1, size, size, Density);
+        Place(centre);
+    }
+
+    internal void Place(Vector2 point)
+    {
+        centre = point;
         Vector2 snapped = new(Mathf.Round(centre.x * Density) / Density, Mathf.Round(centre.y * Density) / Density);
         bottomLeft = snapped - Vector2.one * (size * .5f / Density);
-        canvas = new PixelWorldCanvas(root, "返潮 · 浅水", RenderSortingLayerNames.EffectsBack_3, 1, size, size, Density);
         canvas.Place(snapped, false);
     }
 

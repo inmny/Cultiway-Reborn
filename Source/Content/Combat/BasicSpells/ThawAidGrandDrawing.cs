@@ -1,9 +1,10 @@
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.ThawAidCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class ThawAidCast
+internal sealed partial class ThawAidDrawing
 {
     /// <summary>让六道扇肋从掌前上拔，先显出即将送往脚边的折叠形状。</summary>
     /// <param name="gather">掌前聚火的进度。</param>
@@ -25,10 +26,8 @@ internal sealed partial class ThawAidCast
 
     /// <summary>暖扇从离手处逐折撑开，并在触脚前把高折面压回地上。</summary>
     /// <param name="travel">沿真实送息路线前进的比例。</param>
-    private void DrawGrandBreath(float travel)
+    private void DrawGrandBreath(float travel, Vector3 head, Vector3 tail)
     {
-        Vector3 head = BreathPoint(travel);
-        Vector3 tail = BreathPoint(Max(0f, travel - .80f));
         float growth = appearance.At(time, appearance.Seconds);
         float opening = SmoothStep(0f, 1f, travel * 3.2f);
         float spread = (.24f + .87f * opening) * growth;

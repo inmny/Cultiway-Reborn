@@ -56,7 +56,7 @@ internal sealed class SproutPulseDrawing : IDisposable
 
     /// <summary>依次画出抽茎、错开翻叶和弯低回落。</summary>
     /// <param name="age">从实际促进开始经过的世界秒数。</param>
-    internal void Draw(float age)
+    internal void Draw(float age, Vector3? size = null)
     {
         if (appearance.Target > 1f)
         {
@@ -64,6 +64,32 @@ internal sealed class SproutPulseDrawing : IDisposable
             return;
         }
 
+        Vector3 scale = size ?? Vector3.one;
+        float plane = Max(scale.x, scale.y);
+        canvas.SetWorldScale(plane, scale.z);
+        canvas.Place(anchor, false);
+        canvas.Clear();
+        foreach (Vector2 point in grown)
+        {
+            Vector2 offset = point - anchor;
+            Vector2 root = Vector2.one * (Size * .5f) + new Vector2(offset.x / plane, -offset.y / scale.z) * Density;
+            float side = (FloorToInt(point.x + point.y) & 1) == 0 ? 1f : -1f;
+            PaintSprout(root + new Vector2(3f * side, 6f), age, side);
+        }
+        canvas.Publish();
+    }
+
+    internal void DrawMoving(Vector3 position, Vector2 forward, Vector3 size, float progress)
+    {
+        canvas.SetWorldScale(Max(size.x, size.y), size.z);
+        canvas.Place((Vector2)position + Vector2.up * position.z, false);
+        canvas.Clear();
+        PaintSprout(Vector2.one * (Size * .5f), Lerp(.08f, .23f, progress), forward.x < 0f ? -1f : 1f);
+        canvas.Publish();
+    }
+
+    private void PaintSprout(Vector2 root, float age, float side)
+    {
         float rise = PixelMotion.EaseOut(InverseLerp(0f, .14f, age));
         float firstLeaf = PixelMotion.EaseOut(InverseLerp(.035f, .18f, age));
         float secondLeaf = PixelMotion.EaseOut(InverseLerp(.075f, .22f, age));
@@ -71,28 +97,19 @@ internal sealed class SproutPulseDrawing : IDisposable
         float fade = 1f - SmoothStep(0f, 1f, InverseLerp(.32f, Duration, age));
         string face = age < .30f ? NewLeaf : Green;
 
-        canvas.Clear();
-        foreach (Vector2 point in grown)
-        {
-            Vector2 offset = point - anchor;
-            float side = (FloorToInt(point.x + point.y) & 1) == 0 ? 1f : -1f;
-            Vector2 root = new Vector2(Size * .5f + offset.x * Density + 3f * side,
-                Size * .5f - offset.y * Density + 6f);
-            Vector2 tip = root + new Vector2(side * Lerp(.9f, 2.65f, fall), -Lerp(1.4f, 7.4f, rise) + 5.2f * fall);
-            Vector2 joint = Vector2.Lerp(root, tip, .53f) - new Vector2(.55f * side, 0f);
-            canvas.Disc(root, 1.8f, .9f, Dark, .8f * fade);
-            canvas.Bar(root, joint, .75f, Dark, fade);
-            canvas.Bar(joint, tip, .75f, Dark, fade);
-            canvas.Bar(root, joint, .44f, Green, fade);
-            canvas.Bar(joint, tip, .44f, face, fade);
+        Vector2 tip = root + new Vector2(side * Lerp(.9f, 2.65f, fall), -Lerp(1.4f, 7.4f, rise) + 5.2f * fall);
+        Vector2 joint = Vector2.Lerp(root, tip, .53f) - new Vector2(.55f * side, 0f);
+        canvas.Disc(root, 1.8f, .9f, Dark, .8f * fade);
+        canvas.Bar(root, joint, .75f, Dark, fade);
+        canvas.Bar(joint, tip, .75f, Dark, fade);
+        canvas.Bar(root, joint, .44f, Green, fade);
+        canvas.Bar(joint, tip, .44f, face, fade);
 
-            if (firstLeaf > 0f)
-                Leaf(joint, new Vector2(-3.8f * side, Lerp(-2.4f, 1.2f, fall)), firstLeaf, fall, face, fade);
-            if (secondLeaf > 0f)
-                Leaf(tip, new Vector2(Lerp(3.4f, 1.3f, fall) * side, Lerp(-1.2f, 2f, fall)),
-                    secondLeaf, fall, face, fade);
-        }
-        canvas.Publish();
+        if (firstLeaf > 0f)
+            Leaf(joint, new Vector2(-3.8f * side, Lerp(-2.4f, 1.2f, fall)), firstLeaf, fall, face, fade);
+        if (secondLeaf > 0f)
+            Leaf(tip, new Vector2(Lerp(3.4f, 1.3f, fall) * side, Lerp(-1.2f, 2f, fall)),
+                secondLeaf, fall, face, fade);
     }
 
     /// <summary>先沿地面张开分杈麦根，再抽茎翻叶和织出麦穗，最后伏回根部。</summary>

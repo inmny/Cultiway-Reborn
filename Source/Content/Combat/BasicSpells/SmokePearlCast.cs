@@ -44,13 +44,13 @@ internal sealed class SmokePearlCast(ActiveAbilityTarget order, SpellAppearance 
     internal const float Cost = 5f, Range = 4.5f, Duration = 2f;
 
     /// <summary>飞行速度、瞄点补正速度、短弧和接触珠体半径。</summary>
-    private const float Speed = 10f, AimSpeed = 4f, Arc = .12f, Radius = .19f;
+    internal const float Speed = 10f, AimSpeed = 4f, Arc = .12f, Radius = .19f;
 
     /// <summary>碰脚和空收后的绘制时长，以世界秒计。</summary>
-    private const float SplitTime = .42f, FoldTime = .14f;
+    internal const float SplitTime = .42f, FoldTime = .14f;
 
     /// <summary>大烟幕铺开后逐层拆散所需的世界秒数。</summary>
-    private const float CurtainTime = 1.46f;
+    internal const float CurtainTime = 1.46f;
 
     /// <summary>正式点选的人物和原始身份。</summary>
     private readonly Actor recipient = (Actor)order.Object;
@@ -97,11 +97,14 @@ internal sealed class SmokePearlCast(ActiveAbilityTarget order, SpellAppearance 
     /// <param name="target">点选人物。</param>
     /// <param name="request">本次点选及任务范围。</param>
     private static bool CanReach(Actor source, Actor target, in ActiveAbilityTarget request) =>
+        CanDeliverTo(source, target, request) &&
+        !CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Concealed, out _);
+
+    internal static bool CanDeliverTo(Actor source, Actor target, in ActiveAbilityTarget request) =>
         target.data != null && target != source && !target.isRekt() && target.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(source, target, request.AttackKingdom) &&
         (target.current_position - source.current_position).sqrMagnitude <= Range * Range &&
-        request.WorldScope?.IsValid() != false && Allows(World.world, target.current_position, request) &&
-        !CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Concealed, out _);
+        request.WorldScope?.IsValid() != false && Allows(World.world, target.current_position, request);
 
     /// <summary>按实际坐标核对脚点或触点所在的地图格。</summary>
     /// <param name="map">本次施放的世界。</param>
@@ -204,21 +207,28 @@ internal sealed class SmokePearlCast(ActiveAbilityTarget order, SpellAppearance 
     private void Apply(float at)
     {
         Note("烟珠碰脚", contact, at, EffectEventKind.Contact);
-        var status = CombatStatusEffects.ApplyConfirmedStatus(
-            recipient, StatusEffects.Concealed, Duration * strength, Source, Source.GetExtend().GetPowerLevel());
-        if (status.IsNull)
+        float duration = Conceal(Source, recipient, strength);
+        if (duration <= 0f)
         {
             Stop(at);
             return;
         }
 
-        status.RemoveComponent<StatusParticleState>();
-        recipient.updateStats();
         applied = true;
         stoppedAt = at;
-        float duration = status.GetComponent<AliveTimeLimit>().value;
         Note("烟珠隐匿", foot, at, EffectEventKind.WorldResult, duration);
         ReportResult(SpellResultKind.Arrived, foot, direction, recipientId, duration, height: foot.z);
+    }
+
+    internal static float Conceal(Actor source, Actor target, float strength)
+    {
+        if (CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Concealed, out _)) return 0f;
+        var status = CombatStatusEffects.ApplyConfirmedStatus(
+            target, StatusEffects.Concealed, Duration * strength, source, source.GetExtend().GetPowerLevel());
+        if (status.IsNull) return 0f;
+        status.RemoveComponent<StatusParticleState>();
+        target.updateStats();
+        return status.GetComponent<AliveTimeLimit>().value;
     }
 
     /// <summary>在最后的珠心就地收暗。</summary>

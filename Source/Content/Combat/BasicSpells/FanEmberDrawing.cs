@@ -35,7 +35,7 @@ internal sealed class FanEmberDrawing : IDisposable
     private readonly PixelWorldCanvas canvas;
     private readonly FanEmberFootprint footprint;
     private readonly int seed, size;
-    private readonly float nearSide;
+    private float nearSide;
 
     /// <summary>每折当拍的伸展、卷动、火芯亮度和回抽量。</summary>
     private readonly (float Open, float Roll, float Heat, float Retreat)[] folds =
@@ -51,11 +51,16 @@ internal sealed class FanEmberDrawing : IDisposable
     {
         this.footprint = footprint;
         this.seed = seed;
-        nearSide = footprint.Forward.x >= 0f ? -1f : 1f;
         size = Mathf.Max(72, 2 * Mathf.CeilToInt((footprint.Reach + .5f) * Density));
         canvas = new PixelWorldCanvas(root, "扇焰 · 贴地折面", RenderSortingLayerNames.Objects_4, -99,
             size, size, Density);
-        canvas.Place(footprint.Origin, false);
+        Place(0f);
+    }
+
+    internal void Place(float height)
+    {
+        nearSide = footprint.Forward.x >= 0f ? -1f : 1f;
+        canvas.Place(footprint.Origin + Vector2.up * height, false);
     }
 
     /// <summary>先算各折的起落，再画贴地外形，最后放出离开前缘的炭屑。</summary>

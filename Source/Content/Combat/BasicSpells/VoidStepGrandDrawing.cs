@@ -12,7 +12,8 @@ internal sealed class VoidStepGrandDrawing : EffectInstance
 {
     /// <summary>每格的像素数、画布宽高和翻影消退所需的世界秒数。</summary>
     private const int Density = 12, Size = 304;
-    private const float Lifetime = 1.94f, MaxExtent = 6f;
+    internal const float Lifetime = 1.94f;
+    private const float MaxExtent = 6f;
 
     /// <summary>地影、折板截面、正面及裂缝的颜色。</summary>
     private const string Shadow = "#241c36", Edge = "#4e386d", Face = "#7750a1", Seam = "#dbb8fc";

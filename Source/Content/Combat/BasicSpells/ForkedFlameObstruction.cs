@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using UnityEngine;
@@ -13,11 +14,15 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="point">最早触及的阻挡表面。</param>
         /// <param name="phase">相应的实录事件名称。</param>
         /// <param name="limit">遇挡时圆端中心实际能走到的距离。</param>
-        private bool FirstObstruction(Vector2 axis, float tip, out Vector3 point, out string phase, out float limit)
+        private bool FirstObstruction(Vector2 axis, float tip, out Vector3 point, out string phase, out float limit) =>
+            FirstObstruction(foot, axis, tip, Radius, Map, kingdom, Source.id, Allows, out point, out phase, out limit);
+
+        internal static bool FirstObstruction(Vector3 foot, Vector2 axis, float tip, float radius, MapBox map, Kingdom kingdom,
+            long source, Func<WorldTile, bool> allows, out Vector3 point, out string phase, out float limit)
         {
-            Vector3 start = At(axis, RootReach), end = At(axis, tip);
-            var from = new AbilityCapsule(0, start, start, Radius, null);
-            var to = new AbilityCapsule(0, end, end, Radius, null);
+            Vector3 start = At(foot, axis, RootReach), end = At(foot, axis, tip);
+            var from = new AbilityCapsule(0, start, start, radius, null);
+            var to = new AbilityCapsule(0, end, end, radius, null);
             Bounds area = AbilityContactIndex.Swept(from, to);
             Vector3 low = area.min, high = area.max;
             float first = float.PositiveInfinity;
@@ -26,8 +31,8 @@ namespace Cultiway.Content.Combat.BasicSpells
             for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
             for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
             {
-                WorldTile tile = Map.GetTile(column, row);
-                if (Allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
+                WorldTile tile = map.GetTile(column, row);
+                if (allows(tile) && tile.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
                     tile.building?.isAlive() != true) continue;
                 Vector3 center = new(column + .5f, row + .5f, area.center.z);
                 var wall = new AbilityCapsule(0, center, center, 0f, null,
@@ -40,7 +45,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                 phase = "岔火墙挡";
             }
 
-            if (ConstructedAbilityService.TryClipForkedFlame(from, to, kingdom, Source.id, out float barrierAt,
+            if (ConstructedAbilityService.TryClipForkedFlame(from, to, kingdom, source, out float barrierAt,
                     out Vector3 barrierPoint) && barrierAt < first)
             {
                 first = barrierAt;

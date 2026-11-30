@@ -1,12 +1,41 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.StarDropCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 internal sealed partial class StarDropCast
+{
+    private StarDropDrawing drawing;
+
+    private float DropHeight => StartHeight * Max(1f, appearance.Target);
+
+    private void CreateDrawing() => drawing = Own(new StarDropDrawing(Root, unchecked((int)Id), radiusScale,
+        appearance.Seconds > 0f, order.WorldScope == null ? null : Allows));
+
+    internal static float FallDistance(float progress) => progress * (.18f + .82f * progress);
+
+    private void Draw()
+    {
+        float scale = appearance.Target > 1f
+            ? appearance.At((impactAt >= 0f ? impactAt : time) - WarnFor, appearance.Seconds) : 1f;
+        if (impactAt >= 0f)
+        {
+            drawing.Impact(centre, time - impactAt, Vector2.one, Vector3.one * scale);
+            return;
+        }
+        float progress = InverseLerp(WarnFor, WarnFor + FallFor, time);
+        Vector3 tip = (Vector3)centre + Vector3.forward * (DropHeight * (1f - FallDistance(progress)));
+        drawing.Travel(centre, tip, InverseLerp(0f, WarnFor, time), progress, time >= WarnFor, Vector2.one,
+            Vector3.one * scale);
+    }
+}
+
+internal sealed class StarDropDrawing : IDisposable
 {
     /// <summary>地面画布容纳真实的落击圆，星体画布容纳整个剪影和抛开的碎片。</summary>
     private const int Density = 10, GroundSize = 48, AirSize = 64, GrandAirSize = 80;
@@ -23,14 +52,10 @@ internal sealed partial class StarDropCast
     /// <summary>贴地画布的中心，也是触地位置。</summary>
     private Vector2 GroundOrigin => Vector2.one * (GroundSide * .5f);
 
-    /// <summary>大星从更高处起坠，尖端仍落在实际锁点。</summary>
-    private float DropHeight => StartHeight * starScale;
-
-    /// <summary>增长词条使断棱展开，固定大小的旧配方沿用原来的星体。</summary>
-    private bool OpensRidges => appearance.Seconds > 0f;
-
-    /// <summary>未附词条的碎星使用原尺寸。</summary>
-    private float starScale => Max(1f, appearance.Target);
+    private readonly bool OpensRidges;
+    private readonly float radiusScale;
+    private readonly Func<Vector2, bool> allows;
+    private float ImpactRadius => Radius * radiusScale;
 
     /// <summary>黑紫薄缘、深亮相间的紫红断面，以及短促的暖白反光。</summary>
     private const string Ink = "#29152D", Dark = "#502746", Body = "#9C4777",
@@ -40,63 +65,65 @@ internal sealed partial class StarDropCast
     private static readonly float[] ShardAngles = [-.22f, 3.48f, 4.60f, .75f, 2.54f, 5.66f, 1.62f, 3.98f];
 
     /// <summary>影子和预警在人物脚下，坠下的星体和抛起的碎屑在人物前方。</summary>
-    private PixelWorldCanvas ground, air;
+    private readonly PixelWorldCanvas ground, air;
 
     /// <summary>给每次碎星不同的碎屑分布，同次施放的图案保持连贯。</summary>
-    private int Seed => unchecked((int)Id);
+    private readonly int Seed;
 
     /// <summary>建立贴地与离地两张原版画布，交给本次施放回收。</summary>
-    private void CreateDrawing()
+    internal StarDropDrawing(Transform root, int seed, float radiusScale = 1f, bool opensRidges = false,
+        Func<Vector2, bool> allows = null)
     {
-        ground = Own(new PixelWorldCanvas(Root, "碎星 · 地面", RenderSortingLayerNames.Objects_4, -104,
-            GroundSide, GroundSide, Density));
-        air = Own(new PixelWorldCanvas(Root, "碎星 · 星体", RenderSortingLayerNames.EffectsTop_5, 1,
-            AirSide, AirSide, Density));
-        ground.Place(centre, false);
+        this.radiusScale = radiusScale;
+        this.allows = allows;
+        OpensRidges = opensRidges;
+        Seed = seed;
+        ground = new PixelWorldCanvas(root, "碎星 · 地面", RenderSortingLayerNames.Objects_4, -104,
+            GroundSide, GroundSide, Density);
+        air = new PixelWorldCanvas(root, "碎星 · 星体", RenderSortingLayerNames.EffectsTop_5, 1,
+            AirSide, AirSide, Density);
     }
 
-    /// <summary>起初缓落，接近地面时加快，尖端在触地时恰好回到锁点。</summary>
-    /// <param name="progress">起坠到触地的进度。</param>
-    private float HeightAt(float progress) => DropHeight * (1f - progress * (.18f + .82f * progress));
-
     /// <summary>分别推进地面预警、离地实色和触地后的短冲击。</summary>
-    private void Draw()
+    internal void Travel(Vector2 aim, Vector3 tip, float gather, float fall, bool released,
+        Vector2 footprint, Vector3 size)
     {
         ground.Clear();
         air.Clear();
-        if (impactAt >= 0f)
+        ground.SetWorldScale(footprint.x, footprint.y);
+        ground.Place(aim, false);
+        float warning = Lerp(.64f, 1f, gather);
+        DrawWarningRim(warning, aim, released ? Lerp(WarnFor, WarnFor + FallFor, fall) : WarnFor * gather);
+        float weight = Lerp(.32f, .75f, fall);
+        ground.Disc(GroundOrigin, Lerp(7.4f, 4.7f, fall), Lerp(3.4f, 2.3f, fall), Ink, weight);
+        ground.Disc(GroundOrigin, Lerp(4.8f, 2.8f, fall), Lerp(1.9f, 1.1f, fall), Ink, weight);
+        if (released)
         {
-            air.SetWorldScale(StarSizeAt(impactAt));
-            air.Place(centre, false);
-            DrawImpact(time - impactAt);
-        }
-        else
-        {
-            float fall = InverseLerp(WarnFor, WarnFor + FallFor, time);
-            float warning = Lerp(.64f, 1f, InverseLerp(0f, WarnFor, time));
-            DrawWarningRim(warning);
-            float weight = Lerp(.32f, .75f, fall);
-            ground.Disc(GroundOrigin, Lerp(7.4f, 4.7f, fall), Lerp(3.4f, 2.3f, fall), Ink, weight);
-            ground.Disc(GroundOrigin, Lerp(4.8f, 2.8f, fall), Lerp(1.9f, 1.1f, fall), Ink, weight);
-            if (time >= WarnFor)
-            {
-                air.SetWorldScale(StarSizeAt(time));
-                air.Place(centre + Vector2.up * HeightAt(fall), false);
-                DrawStar(fall);
-            }
+            air.SetWorldScale(Sqrt(size.x * size.y), size.z);
+            air.Place((Vector2)tip + Vector2.up * tip.z, false);
+            DrawStar(fall);
         }
         ground.Publish();
         air.Publish();
     }
 
-    /// <summary>从开始起坠一路长到触地，散屑沿用触地那一刻的尺寸。</summary>
-    /// <param name="at">受理后经过的世界秒数。</param>
-    private float StarSizeAt(float at) =>
-        appearance.Target > 1f ? appearance.At(at - WarnFor, appearance.Seconds) : 1f;
+    internal void Impact(Vector2 centre, float age, Vector2 footprint, Vector3 size)
+    {
+        ground.Clear();
+        air.Clear();
+        float plane = Sqrt(size.x * size.y);
+        ground.SetWorldScale(footprint.x, footprint.y);
+        air.SetWorldScale(plane, size.z);
+        ground.Place(centre, false);
+        air.Place(centre, false);
+        DrawImpact(age, centre, ImpactRadius * Max(footprint.x, footprint.y) / plane);
+        ground.Publish();
+        air.Publish();
+    }
 
     /// <summary>沿真实地面圆画出断续边缘，亮面集中在每段的尖端，并服从任务边界。</summary>
     /// <param name="opacity">边缘的可见程度。</param>
-    private void DrawWarningRim(float opacity)
+    private void DrawWarningRim(float opacity, Vector2 centre, float time)
     {
         float phase = (PixelMotion.Noise(Seed, 3) - .5f) * .6f;
         float extent = ImpactRadius * Density;
@@ -116,7 +143,7 @@ internal sealed partial class StarDropCast
                 ground.Poly(Face, opacity, root + side, tip, root + side * 3f);
             }
         }
-        if (order.WorldScope != null) ground.CutTiles(centre, Allows);
+        if (allows != null) ground.CutTiles(centre, allows);
     }
 
     /// <summary>画两片错开的四尖星断面。坠落时暗面掀转，裂口张开，亮面偏向接地尖端。</summary>
@@ -201,7 +228,7 @@ internal sealed partial class StarDropCast
 
     /// <summary>从实落点劈开薄面，最亮的一拍压在地上，星体断片从中间带着暗面翻出去。</summary>
     /// <param name="age">从实际触地算起的秒数。</param>
-    private void DrawImpact(float age)
+    private void DrawImpact(float age, Vector2 centre, float shardReach)
     {
         DrawImpactPlate(age, new Vector2(.98f, -.20f), .96f);
         DrawImpactPlate(age - .014f, new Vector2(-.95f, -.31f), .85f);
@@ -237,11 +264,10 @@ internal sealed partial class StarDropCast
                 PressPoint(11f, -1f), PressPoint(3f, 1f), PressPoint(-2f, 1f), PressPoint(-5f, 2f));
         }
 
-        if (order.WorldScope != null)
-            ClipImpactGround();
+        if (allows != null) ground.CutTiles(centre, allows);
 
         for (int index = 0; index < ShardAngles.Length; index++)
-            DrawShard(age, index);
+            DrawShard(age, index, shardReach);
     }
 
     /// <summary>实撞后由中心压出星纹，星臂逐拍折断并向外退场。</summary>
@@ -334,16 +360,10 @@ internal sealed partial class StarDropCast
             PlatePoint(.92f, -.8f), PlatePoint(.71f, -1.9f));
     }
 
-    /// <summary>有任务边界时，把冲击的贴地颜色裁在对应地块内。</summary>
-    private void ClipImpactGround()
-    {
-        ground.CutTiles(centre, Allows);
-    }
-
     /// <summary>单个混沌断片从触地点弹开，翻过亮面，回到地面时淡出。</summary>
     /// <param name="age">从触地算起的秒数。</param>
     /// <param name="index">该碎片在本次施放中的固定序号。</param>
-    private void DrawShard(float age, int index)
+    private void DrawShard(float age, int index, float shardReach)
     {
         bool heavy = index < 3;
         int key = index * 6 + 9;
@@ -355,7 +375,7 @@ internal sealed partial class StarDropCast
 
         float progress = elapsed / life;
         float lift = Lerp(.48f, heavy ? .82f : 1.13f, PixelMotion.Noise(Seed, key + 3));
-        float reach = ImpactRadius / StarSizeAt(impactAt) * Lerp(heavy ? .79f : .48f, .99f,
+        float reach = shardReach * Lerp(heavy ? .79f : .48f, .99f,
             PixelMotion.Noise(Seed, key + 4));
         float flight = Clamp01(progress / (heavy ? .73f : .87f));
         float falling = 1f - flight;
@@ -381,5 +401,11 @@ internal sealed partial class StarDropCast
             ShardPoint(-.27f, -.27f), ShardPoint(.16f, -.37f));
         air.Poly(Edge, light * opacity, ShardPoint(.66f, -.10f), ShardPoint(.03f, .06f),
             ShardPoint(-.23f, -.17f), ShardPoint(.16f, -.31f));
+    }
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        air.Dispose();
     }
 }

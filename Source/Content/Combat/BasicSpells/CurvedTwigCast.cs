@@ -43,7 +43,7 @@ internal sealed partial class CurvedTwigCast(ActiveAbilityTarget order, SpellApp
     internal const float Cost = 4f, Range = 3.4f, BaseDamage = 16f;
 
     /// <summary>蓄势、飞行、折断和落地收尾的世界秒数。</summary>
-    private const float ReleaseAt = .11f, FlightTime = .39f, BreakTime = .20f, LandTime = .16f;
+    internal const float ReleaseAt = .11f, FlightTime = .39f, BreakTime = .20f, LandTime = .16f;
 
     /// <summary>巨相木冠需要更长的行进和折落时间。</summary>
     private bool HasCanopy => appearance.Target > 1f;
@@ -51,7 +51,7 @@ internal sealed partial class CurvedTwigCast(ActiveAbilityTarget order, SpellApp
     private float SettleTime => HasCanopy ? .62f : ending == End.Land ? LandTime : BreakTime;
 
     /// <summary>停止接触的原因。</summary>
-    private enum End
+    internal enum End
     {
         Flying,
         Enemy,
@@ -78,6 +78,7 @@ internal sealed partial class CurvedTwigCast(ActiveAbilityTarget order, SpellApp
     private Vector3 stopPoint, stopNormal;
     private End ending;
     private bool released, awaitingDamage, cancelled;
+    private CurvedTwigDrawing picture;
 
     /// <summary>硬木已经离手时可以走完本次弯路。</summary>
     protected override bool SurvivesSource => released;
@@ -103,7 +104,8 @@ internal sealed partial class CurvedTwigCast(ActiveAbilityTarget order, SpellApp
         enemies = new CombatTargeting.CastEnemies(casterId, kingdom, order.Object?.getID() ?? 0L);
         damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
             ElementComposition.Static.Wood, damageOrigin: order.RuntimeData.DamageOrigin);
-        CreateDrawing();
+        picture = Own(new CurvedTwigDrawing(Root, appearance));
+        picture.Place((Vector2)foot + forward * ((StartAt + reach) * .5f) + side * (bend * .5f), forward);
         CaptureBodies();
         RememberBodies();
         Note("弯枝起势", PoseAt(0f).Center, 0f, EffectEventKind.Preparing);
@@ -144,8 +146,12 @@ internal sealed partial class CurvedTwigCast(ActiveAbilityTarget order, SpellApp
             Complete();
             return;
         }
-        Draw(elapsed);
+        picture.Draw(elapsed, progress, ending, stoppedAt, stopPoint, stopNormal, SettleTime, TravelTime, PoseAt,
+            Across);
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) => actor == Source && stance?.IsHeld == true &&
+        CurvedTwigDrawing.PaintPose(actor, renderer, forward, PoseAt(0f).Direction, time / ReleaseAt);
 
     /// <summary>沿固定曲线切成小段，确保慢帧也会依次检查整条弯路。</summary>
     /// <param name="elapsed">本帧结束的施放时点。</param>
@@ -234,7 +240,7 @@ internal sealed partial class CurvedTwigCast(ActiveAbilityTarget order, SpellApp
     protected override void OnCancel()
     {
         cancelled = true;
-        if (!Finished && bodyLayer != null && Map == World.world)
+        if (!Finished && picture != null && Map == World.world)
             Note("弯枝中断", ending == End.Flying ? PoseAt(progress).Center : stopPoint, time, EffectEventKind.Interrupted);
     }
 }

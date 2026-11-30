@@ -39,10 +39,10 @@ internal sealed class SproutPulseCast(ActiveAbilityTarget order, float power = 1
     internal const float Range = 8f, Radius = 2f;
 
     /// <summary>受理后到实际催芽的世界秒数。</summary>
-    private const float PulseTime = .12f;
+    internal const float PulseTime = .12f;
 
     /// <summary>本次交给原版更新的生长量占一个阶段的比例。</summary>
-    private const float GrowthFraction = .25f;
+    internal const float GrowthFraction = .25f;
 
     /// <summary>真实点选位置、本次结算时点与成功后的画层。</summary>
     private Vector2 centre;
@@ -133,12 +133,7 @@ internal sealed class SproutPulseCast(ActiveAbilityTarget order, float power = 1
     private bool GrowCrop(WorldTile tile, Vector2 point, float fraction)
     {
         Building crop = tile.building;
-        Wheat wheat = crop.component_wheat;
-        float before = crop.data.grow_time;
-        int stage = wheat.getCurrentLevel();
-        wheat.update(crop.asset.growth_time * fraction);
-        float gained = crop.data.grow_time - before;
-        if (!(gained > 0f) && wheat.getCurrentLevel() <= stage) return false;
+        if (!ApplyGrowth(crop, fraction, out float gained)) return false;
 
         targets?.Mark(crop.id);
         Report("催芽生长", point, appliedAt, Vector2.zero, crop.id, kind: EffectEventKind.WorldResult,
@@ -146,6 +141,16 @@ internal sealed class SproutPulseCast(ActiveAbilityTarget order, float power = 1
         ReportResult(SpellResultKind.GroundContact, point, (centre - (Vector2)Source.current_position).normalized,
             tile.tile_id, 1f);
         return true;
+    }
+
+    internal static bool ApplyGrowth(Building crop, float fraction, out float gained)
+    {
+        Wheat wheat = crop.component_wheat;
+        float before = crop.data.grow_time;
+        int stage = wheat.getCurrentLevel();
+        wheat.update(crop.asset.growth_time * fraction);
+        gained = crop.data.grow_time - before;
+        return gained > 0f || wheat.getCurrentLevel() > stage;
     }
 
     /// <summary>记录本次收束并释放共用施放入口。</summary>

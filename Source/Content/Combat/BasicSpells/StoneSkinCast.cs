@@ -15,7 +15,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="transferTo">转施的友军。</param>
 /// <param name="armorScale">这份护甲的强度倍率。</param>
 /// <param name="appearance">构成岩铠的巨相尺寸与增长时间。</param>
-internal sealed partial class StoneSkinCast(ActiveAbilityTarget order, bool extend = false,
+internal sealed class StoneSkinCast(ActiveAbilityTarget order, bool extend = false,
     SpellPatternTargets sharedTargets = null, Actor transferTo = null, float armorScale = 1f,
     SpellAppearance appearance = default) : PixelWorldCast
 {
@@ -49,13 +49,15 @@ internal sealed partial class StoneSkinCast(ActiveAbilityTarget order, bool exte
 
     /// <summary>聚砾、生效后的收势、未生效时碎砾回落的世界秒数。</summary>
     internal const float GatherTime = .18f;
-    private const float FinishTime = .22f, DropTime = .11f;
+    internal const float FinishTime = .22f, DropTime = .11f;
 
     /// <summary>巨铠起到足以扣合才加甲，碎岩收尽前保留独立画层。</summary>
-    private const float GrandGather = .62f, GrandFinish = 1.38f, GrandDrop = .46f, GrandDebrisAt = 1.04f;
+    internal const float GrandGather = .62f, GrandFinish = 1.38f, GrandDrop = .46f;
+    private const float GrandDebrisAt = 1.04f;
 
     /// <summary>连脊先让三拍岩面扣齐，再落余砾，最后各自收尽。</summary>
-    private const float MantleDebrisAt = 1.12f, MantleFinish = 1.48f;
+    internal const float MantleFinish = 1.48f;
+    private const float MantleDebrisAt = 1.12f;
 
     /// <summary>普通石肤保持原来的节奏。</summary>
     private bool IsGrand => appearance.Target > 1f;
@@ -75,6 +77,8 @@ internal sealed partial class StoneSkinCast(ActiveAbilityTarget order, bool exte
     private Actor recipient;
     /// <summary>是否已检查余砾触地，以及触点是否能承接砂沿。</summary>
     private bool debrisChecked, debrisLanded;
+    private StoneSkinDrawing drawing;
+    private Vector2 grandForward, debrisPoint;
 
     /// <summary>受理时可以直接拒绝；结算时也检查，保留聚砾途中获得的同类状态。</summary>
     /// <param name="actor">准备施法的人物。</param>
@@ -90,11 +94,12 @@ internal sealed partial class StoneSkinCast(ActiveAbilityTarget order, bool exte
     protected override void Begin(PixelWorldCastInput input)
     {
         recipient = transferTo ?? Source;
-        CreateDrawing();
-        if (IsGrand) CreateGrandDrawing();
+        Vector2 origin = recipient.current_position;
+        drawing = Own(new StoneSkinDrawing(Root, origin, SpatialActorPose.Height(recipient), recipient.flip, unchecked((int)Id)));
+        grandForward = (origin - (Vector2)Source.current_position).normalized;
+        if (grandForward == Vector2.zero) grandForward = Source.flip ? Vector2.right : Vector2.left;
         Note("石肤聚砾", EffectEventKind.Preparing);
         Draw(0f);
-        if (IsGrand) DrawGrand(0f);
     }
 
     /// <summary>聚砾到点结算一次，按实际结果收回短动画，护甲交给已有状态继续计时。</summary>
@@ -133,7 +138,6 @@ internal sealed partial class StoneSkinCast(ActiveAbilityTarget order, bool exte
         }
 
         Draw(after);
-        if (IsGrand) DrawGrand(after);
     }
 
     /// <summary>使用同类护甲祝福的正式入口，仅在成功加入时确认亮石面。</summary>
@@ -151,8 +155,7 @@ internal sealed partial class StoneSkinCast(ActiveAbilityTarget order, bool exte
         float armor = ArmorBonus * armorScale;
         bool upgradable = recipient != Source && remaining > 0f &&
             !CombatStatusEffects.HasEqualOrStrongerStatus(recipient, StatusEffects.GuardBlessing, armor);
-        applied = CombatStatusEffects.ApplyStrongestStatus(recipient, StatusEffects.GuardBlessing, duration,
-            armor, Source, new BaseStats { [S.armor] = armor });
+        applied = GiveArmor(Source, recipient, duration, armor);
         if (applied)
         {
             sharedTargets?.Mark(recipient.id);
@@ -165,6 +168,32 @@ internal sealed partial class StoneSkinCast(ActiveAbilityTarget order, bool exte
         }
         else
             Note("石肤未生效", EffectEventKind.WorldResult);
+    }
+
+    internal static bool GiveArmor(Actor source, Actor target, float duration, float armor) =>
+        CombatStatusEffects.ApplyStrongestStatus(target, StatusEffects.GuardBlessing, duration,
+            armor, source, new BaseStats { [S.armor] = armor });
+
+    private void Draw(float after)
+    {
+        bool settled = settledAt >= 0f;
+        drawing.Draw(SpatialActorPose.Foot(recipient), recipient.move_jump_offset + recipient.shake_offset, time, after,
+            IsGrand ? GrandGather : GatherTime, settled, applied, reinforced);
+        if (IsGrand)
+            drawing.DrawGrand(recipient.current_position, grandForward, debrisPoint, time, after, settled, applied,
+                debrisLanded, IsMantle, DebrisDelay, armorScale, appearance);
+    }
+
+    private void LandGrandDebris()
+    {
+        debrisChecked = true;
+        if (!SourceAlive || !recipient.isAlive()) return;
+        WorldTile ground = SpellPatternPlanner.Tile(debrisPoint);
+        if (ground == null || !DistrictSpellCast.OpenGround(ground) ||
+            order.WorldScope is { } scope && (!scope.IsValid() || !scope.Allows(AbilityId, ground))) return;
+        debrisLanded = true;
+        Report("石肤余砾落地", debrisPoint, time, grandForward, recipient.id, kind: EffectEventKind.WorldResult);
+        ReportResult(SpellResultKind.GroundContact, debrisPoint, grandForward, recipient.id);
     }
 
     /// <summary>以实际脚位和世界时钟记录演出和状态时点。</summary>

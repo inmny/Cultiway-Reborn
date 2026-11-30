@@ -38,10 +38,11 @@ internal sealed class PillarFlakeCast : PixelWorldCast
     internal const float Cost = 5f, Range = 5f, Radius = .60f;
 
     /// <summary>距受理开始顶起的时点、顶起所用时间、完整岩片的停顿及碎落时长。</summary>
-    private const float Windup = .20f, RiseFor = .13f, HoldFor = .10f, FallFor = .32f;
+    internal const float Windup = .20f, RiseFor = .13f, HoldFor = .10f, FallFor = .32f;
 
     /// <summary>交给常规抗性和护盾处理的基础土伤，以及脚点判定的浮点容差。</summary>
-    private const float BaseDamage = 12f, GroundTolerance = .0001f;
+    internal const float BaseDamage = 12f;
+    private const float GroundTolerance = .0001f;
 
     /// <summary>受理时的任务许可和伤害倍率，以及真正锁住的原版地格。</summary>
     private readonly ActiveAbilityTarget order;
@@ -193,8 +194,8 @@ internal sealed class PillarFlakeCast : PixelWorldCast
         foreach (Actor actor in CombatTargeting.EnemiesAround(centre, radius, enemies).ToArray())
         {
             Vector3 foot = SpatialActorPose.Foot(actor);
-            float height = Mathf.Max(0f, foot.z) + Mathf.Max(0f, actor.move_jump_offset.y);
-            if (height > GroundTolerance || actor.isInAir() || actor.under_forces || actor.isAffectedByLiquid() ||
+            float height = GroundHeight(actor, foot);
+            if (!HasFooting(actor, height) ||
                 !IsDry(TileAt(Map, foot), order) || !IsExposed(Map, centre, foot, order, kingdom, Source.id) ||
                 targets?.CanAffect(actor.id) == false || !seen.Add(actor.id)) continue;
 
@@ -225,7 +226,7 @@ internal sealed class PillarFlakeCast : PixelWorldCast
     /// <summary>查当前地表及任务许可。只排除不能起岩的地格，不写入地块。</summary>
     /// <param name="tile">实际脚下或选中的原版格。</param>
     /// <param name="order">本次任务许可。</param>
-    private static bool IsDry(WorldTile tile, in ActiveAbilityTarget order) =>
+    internal static bool IsDry(WorldTile tile, in ActiveAbilityTarget order) =>
         !IsBlocked(tile, order) && tile.main_type is { ground: true, liquid: false, lava: false } &&
         tile.Type is { ground: true, liquid: false, lava: false, damage_units: false, walk_multiplier: > 0f };
 
@@ -244,7 +245,7 @@ internal sealed class PillarFlakeCast : PixelWorldCast
     /// <param name="order">本次任务许可。</param>
     /// <param name="kingdom">本次攻击阵营。</param>
     /// <param name="source">施术者编号。</param>
-    private static bool IsExposed(MapBox map, Vector2 from, Vector2 to, in ActiveAbilityTarget order,
+    internal static bool IsExposed(MapBox map, Vector2 from, Vector2 to, in ActiveAbilityTarget order,
         Kingdom kingdom, long source)
     {
         Vector3 start = new(from.x, from.y, .03f), end = new(to.x, to.y, .03f);
@@ -264,8 +265,14 @@ internal sealed class PillarFlakeCast : PixelWorldCast
     /// <summary>从平面坐标读取真正覆盖该点的原版地格。</summary>
     /// <param name="map">施放所在世界。</param>
     /// <param name="point">真实平面位置。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+    internal static float GroundHeight(Actor actor, Vector3 foot) =>
+        Mathf.Max(0f, foot.z) + Mathf.Max(0f, actor.move_jump_offset.y);
+
+    internal static bool HasFooting(Actor actor, float height) =>
+        height <= GroundTolerance && !actor.isInAir() && !actor.under_forces && !actor.isAffectedByLiquid();
 
     /// <summary>中途失去支点时撤掉本次画层，并忽略已经退出的伤害回执。</summary>
     protected override void OnCancel()

@@ -10,14 +10,19 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
+internal interface ISpellDamageGuard
+{
+    void Absorb(ActorExtend target, BaseSimObject attacker, ref float damage);
+}
+
 /// <summary>把基础护盾接到统一的可消耗护盾阶段。</summary>
 internal sealed class SpiritGuardDamageHook : ICanInit
 {
     /// <summary>按受护人物查找正式生效的护盾，包含配方中的独立一拍。</summary>
-    internal static readonly Dictionary<long, SpiritGuardCast> SpiritGuards = new();
+    internal static readonly Dictionary<long, ISpellDamageGuard> SpiritGuards = new();
 
     /// <summary>按受护人物查找正式生效的陶盾，包含配方中的独立一拍。</summary>
-    internal static readonly Dictionary<long, ClayGuardCast> ClayGuards = new();
+    internal static readonly Dictionary<long, ISpellDamageGuard> ClayGuards = new();
 
     /// <summary>由内容初始化统一登记一次受击回调。</summary>
     public void Init() => ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Shield, OnHit);
@@ -35,13 +40,13 @@ internal sealed class SpiritGuardDamageHook : ICanInit
         if (SpiritGuards.TryGetValue(self.Base.id, out var guard))
             guard.Absorb(self, attacker, ref damage);
         else if (ClayGuards.TryGetValue(self.Base.id, out var clay))
-            clay.Absorb(self, ref damage);
+            clay.Absorb(self, attacker, ref damage);
     }
 }
 
 /// <summary>短时护持施术者，罡面随剩余容量变薄。</summary>
 /// <param name="order">正式受理后的自身施放请求。</param>
-internal sealed partial class SpiritGuardCast(ActiveAbilityTarget order) : PixelWorldCast
+internal sealed class SpiritGuardCast(ActiveAbilityTarget order) : PixelWorldCast, ISpellDamageGuard
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.SpiritGuard", "skills/guard_blessing",
@@ -71,16 +76,16 @@ internal sealed partial class SpiritGuardCast(ActiveAbilityTarget order) : Pixel
     internal const string AbilityId = "basic.spirit_guard";
 
     /// <summary>单次施放的固定吸收量和最长有效世界秒数。</summary>
-    private const float Capacity = 30f, Duration = 1.2f;
+    internal const float Capacity = 30f, Duration = 1.2f;
 
     /// <summary>自然收拢、破盾余势和接触痕迹的时长，单位为世界秒。</summary>
-    private const float SettleTime = .26f, ShatterTime = .32f, HitTime = .19f;
+    internal const float SettleTime = .26f, ShatterTime = .32f, HitTime = .19f;
 
     /// <summary>破盾的主碎片抵达脚边地面所需的秒数。</summary>
-    private const float ShardFlightTime = .25f;
+    internal const float ShardFlightTime = .25f;
 
     /// <summary>聚锋护持的半角，命中方向与罡面轮廓使用同一边界。</summary>
-    private const float FrontHalfAngle = Mathf.PI / 3f;
+    internal const float FrontHalfAngle = Mathf.PI / 3f;
 
     /// <summary>本次施放的起点时钟和原人物编号。</summary>
     private double startedAt;
@@ -109,6 +114,7 @@ internal sealed partial class SpiritGuardCast(ActiveAbilityTarget order) : Pixel
 
     /// <summary>仍在可见时段内的真实吸收接触。</summary>
     private readonly List<GuardHit> hits = new();
+    private SpiritGuardDrawing drawing;
 
     /// <summary>若击穿护盾的一击同时击倒人物，仍从破盾位置播放碎片。</summary>
     protected override bool SurvivesSource => brokenAt >= 0f;
@@ -123,7 +129,7 @@ internal sealed partial class SpiritGuardCast(ActiveAbilityTarget order) : Pixel
         bodyHeight = SpatialActorPose.Height(Source);
         foot = SpatialActorPose.Foot(Source);
         guardFacing = Source.flip ? Vector2.right : Vector2.left;
-        CreateDrawing();
+        drawing = Own(new SpiritGuardDrawing(Root, unchecked((int)Id), grandAppearance));
         Note("护身罡成盾", EffectEventKind.Active, 0f, foot, value: capacity);
         Draw(0f);
         SpiritGuardDamageHook.SpiritGuards.Add(actorId, this);
@@ -133,7 +139,7 @@ internal sealed partial class SpiritGuardCast(ActiveAbilityTarget order) : Pixel
     /// <param name="target">实际受击人物。</param>
     /// <param name="attacker">真实来袭者，可能为空。</param>
     /// <param name="damage">当前待结算伤害。</param>
-    internal void Absorb(ActorExtend target, BaseSimObject attacker, ref float damage)
+    void ISpellDamageGuard.Absorb(ActorExtend target, BaseSimObject attacker, ref float damage)
     {
         if (Map != World.world || !SourceAlive || remaining <= 0f || expiring) return;
         float age = (float)(Map.getCurWorldTime() - startedAt);
@@ -145,7 +151,7 @@ internal sealed partial class SpiritGuardCast(ActiveAbilityTarget order) : Pixel
             ? (attacker.current_position - (Vector2)foot).normalized : Vector2.zero;
         Vector2 outward = contact.HasValue ? ((Vector2)(contact.Value - foot)).normalized : towardAttacker;
         if (outward == Vector2.zero) outward = towardAttacker;
-        Vector3 point = contact ?? EstimateContact(outward);
+        Vector3 point = contact ?? EstimateContact(foot, bodyHeight, outward);
         if (frontal && Vector2.Dot(outward, guardFacing) < Mathf.Cos(FrontHalfAngle))
         {
             Note("护身罡侧后漏击", EffectEventKind.WorldResult, age, point, -outward);
@@ -166,14 +172,14 @@ internal sealed partial class SpiritGuardCast(ActiveAbilityTarget order) : Pixel
 
         brokenAt = age;
         breakNormal = outward;
-        shardStart = EstimateContact(outward);
+        shardStart = EstimateContact(foot, bodyHeight, outward);
         shardEnd = (Vector2)foot + outward * Mathf.Clamp(bodyHeight, .55f, 1.15f);
         Note("护身罡破盾", EffectEventKind.Recovering, age, point, -outward);
     }
 
     /// <summary>原版受击缺少撞点时沿来向在盾面取点；无来向时只在脚位留结算记录。</summary>
     /// <param name="outward">从人物朝实际来袭者的方向。</param>
-    private Vector3 EstimateContact(Vector2 outward)
+    internal static Vector3 EstimateContact(Vector3 foot, float bodyHeight, Vector2 outward)
     {
         if (outward == Vector2.zero) return foot;
         float height = Mathf.Lerp(.52f, .28f, Mathf.Max(0f, -outward.y));
@@ -239,9 +245,12 @@ internal sealed partial class SpiritGuardCast(ActiveAbilityTarget order) : Pixel
     {
         if (SpiritGuardDamageHook.SpiritGuards.TryGetValue(actorId, out var current) && current == this)
             SpiritGuardDamageHook.SpiritGuards.Remove(actorId);
-        if (!Finished && back != null && Map == World.world)
+        if (!Finished && drawing != null && Map == World.world)
             Note("护身罡中断", EffectEventKind.Interrupted, (float)(Map.getCurWorldTime() - startedAt), foot);
     }
+
+    private void Draw(float age) => drawing.Draw(age, new SpiritGuardPicture(foot, bodyHeight, capacity, remaining,
+        brokenAt, frontal, guardFacing, breakNormal, shardStart, shardEnd), hits);
 
     /// <summary>用同一个施放编号记录容量、接触和退出。</summary>
     /// <param name="phase">本条记录的含义。</param>
@@ -260,7 +269,7 @@ internal sealed partial class SpiritGuardCast(ActiveAbilityTarget order) : Pixel
     /// <param name="outward">盾面向外的方向。</param>
     /// <param name="time">受击时的施放秒数。</param>
     /// <param name="amount">本次实际吸收量。</param>
-    private readonly struct GuardHit(Vector3 point, Vector2 outward, float time, float amount)
+    internal readonly struct GuardHit(Vector3 point, Vector2 outward, float time, float amount)
     {
         /// <summary>本次受击的世界位置和离地高度。</summary>
         internal readonly Vector3 Point = point;

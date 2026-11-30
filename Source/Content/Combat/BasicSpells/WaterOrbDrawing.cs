@@ -23,7 +23,7 @@ internal sealed partial class WaterOrbDrawing : IDisposable
         Pale = "#98E5EB", Glint = "#DEFEFA";
 
     /// <summary>开招时锁定的落点。</summary>
-    private readonly Vector2 landing;
+    private Vector2 landing;
 
     /// <summary>地面覆盖读取真实伤害半径，空中的水体由巨相外观决定。</summary>
     private readonly float radius;
@@ -114,7 +114,7 @@ internal sealed partial class WaterOrbDrawing : IDisposable
         float length = Lerp(6.1f - .85f * crest - .44f * roll, 11.7f, fall) * size * Pow(giant, .94f);
         float bend = direction.x * Lerp(1.7f * roll, -1.55f, fall) * breadth;
         Vector2 tip = foot + Vector2.up * height;
-        if (flight == 0f) launchOffset = foot - landing;
+        if (flight == 0f) RememberLaunch(foot);
         Vector2 approach = launchOffset + Vector2.up * (height / (1f - flight));
         Vector2 tail = Vector2.Lerp(Vector2.up, approach.normalized, fall).normalized;
         air.Place(tip + tail * (length / Density), false);
@@ -124,6 +124,18 @@ internal sealed partial class WaterOrbDrawing : IDisposable
         ground.Publish();
         shadow.Publish();
         air.Publish();
+    }
+
+    /// <summary>在开始飞行时记下实际出手投影，供临落时的水滴朝向使用。</summary>
+    /// <param name="foot">出手位置的地面投影。</param>
+    internal void RememberLaunch(Vector2 foot) => launchOffset = foot - landing;
+
+    /// <summary>将接地水花放在已经确认的触点。</summary>
+    /// <param name="foot">水团触地的位置。</param>
+    internal void PlaceSplash(Vector2 foot)
+    {
+        landing = foot;
+        ground.Place(foot, false);
     }
 
     /// <summary>沿滴尖到滴尾画水团，水流经过的水身会鼓起，下坠时滴尖收窄。</summary>

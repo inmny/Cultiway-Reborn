@@ -15,8 +15,9 @@ internal sealed class DuneFanDrawing : IDisposable
     /// <summary>每个方向到墙或扇面边界的距离。</summary>
     private readonly float[] limits = new float[RayCount];
 
-    /// <summary>地面起点、朝向、横向和对齐到地块像素的画布中心。</summary>
-    private readonly Vector2 origin, forward, side, centre;
+    /// <summary>地面起点、朝向、横向，以及脚点在画布上的像素偏移。</summary>
+    private Vector2 origin, forward, side, foot;
+    private float scale, height;
 
     /// <summary>固定每次砂脊的细节，一块地面画层与实地上的人物互相遮挡。</summary>
     private readonly int seed;
@@ -24,19 +25,35 @@ internal sealed class DuneFanDrawing : IDisposable
 
     /// <summary>为脚边到扇缘之间的低矮砂层准备世界画布。</summary>
     /// <param name="root">本次施放的原版画面根。</param>
-    /// <param name="origin">人物起脚的世界坐标。</param>
-    /// <param name="forward">本次固定的推出方向。</param>
     /// <param name="seed">本次施放的画面种子。</param>
-    internal DuneFanDrawing(Transform root, Vector2 origin, Vector2 forward, int seed)
+    internal DuneFanDrawing(Transform root, int seed)
     {
+        this.seed = seed;
+        canvas = new PixelWorldCanvas(root, "砂展 · 低砂", RenderSortingLayerNames.Objects_4, -104, Size, Size, Density);
+    }
+
+    /// <summary>按当前砂扇姿态安放画布，姿态变化时需要重读挡点。</summary>
+    /// <param name="origin">砂扇的地面坐标。</param>
+    /// <param name="forward">当前推出方向。</param>
+    /// <param name="scale">扇面的大小倍率。</param>
+    /// <param name="height">砂扇相对地面的高度。</param>
+    internal bool Fit(Vector2 origin, Vector2 forward, float scale, float height = 0f)
+    {
+        if (this.origin.Equals(origin) && this.forward.Equals(forward) && this.scale == scale && this.height == height)
+            return false;
         this.origin = origin;
         this.forward = forward;
-        this.seed = seed;
+        this.scale = scale;
+        this.height = height;
         side = new Vector2(-forward.y, forward.x);
-        Vector2 anchor = (origin + forward * 1.9f) * Density;
-        centre = new Vector2(Mathf.Round(anchor.x), Mathf.Round(anchor.y)) / Density;
-        canvas = new PixelWorldCanvas(root, "砂展 · 低砂", RenderSortingLayerNames.Objects_4, -104, Size, Size, Density);
+        float pixels = Density / scale;
+        Vector2 shown = origin + Vector2.up * (height * .83f);
+        Vector2 anchor = (shown + forward * (1.9f * scale)) * pixels;
+        Vector2 centre = new Vector2(Mathf.Round(anchor.x), Mathf.Round(anchor.y)) / pixels;
+        foot = (shown - centre) * pixels;
+        canvas.SetWorldScale(scale);
         canvas.Place(centre, false);
+        return true;
     }
 
     /// <summary>按真实挡格读各向边界。画面用这一组止步点，命中另按目标的精确方向检查。</summary>
@@ -44,8 +61,13 @@ internal sealed class DuneFanDrawing : IDisposable
     internal void ReadEdge(Func<Vector2, float> reach)
     {
         for (int index = 0; index < limits.Length; index++)
-            limits[index] = Mathf.Min(DuneFanCast.Range, reach(Axis(2f * index / (RayCount - 1) - 1f)));
+            limits[index] = Mathf.Min(DuneFanCast.Range, reach(Axis(2f * index / (RayCount - 1) - 1f)) / scale);
     }
+
+    /// <summary>未被挡住的前缘按原画法先快后慢地展开。</summary>
+    /// <param name="progress">砂层从脚边推出的时间比例。</param>
+    internal static float FrontAt(float progress) =>
+        Mathf.Lerp(DuneFanCast.InnerRange, DuneFanCast.Range, progress * (1.55f - .55f * progress));
 
     /// <summary>先涂连续的矮砂脊，再画滚离前沿的颗粒。</summary>
     /// <param name="progress">砂层从脚边推出的时间比例。</param>
@@ -53,8 +75,7 @@ internal sealed class DuneFanDrawing : IDisposable
     internal void Draw(float progress, float settling)
     {
         canvas.Clear();
-        float front = Mathf.Lerp(DuneFanCast.InnerRange, DuneFanCast.Range, progress * (1.55f - .55f * progress));
-        Vector2 foot = (origin - centre) * Density;
+        float front = FrontAt(progress);
         canvas.Dune(new Vector4(Size * .5f + foot.x, Size * .5f - foot.y, forward.x, forward.y),
                 new Vector4(front, progress, settling, seed),
                 new Vector4(Density, DuneFanCast.HalfAngle * Mathf.Deg2Rad, RayCount, DuneFanCast.InnerRange), limits);
@@ -77,8 +98,7 @@ internal sealed class DuneFanDrawing : IDisposable
 
         float fall = age / life;
         float distance = limit - Mathf.Lerp(.38f, .88f, Noise(sample + 3)) * (1f - fall) - .08f;
-        Vector2 foot = origin + Axis(lane) * distance;
-        Vector2 local = (foot - centre) * Density;
+        Vector2 local = foot + Axis(lane) * (distance * Density);
         float column = Size * .5f + local.x, row = Size * .5f - local.y;
         float lift = Mathf.Lerp(.045f, .15f, Noise(sample + 4)) * (4f * fall * (1f - fall)) * Density;
         float size = Noise(sample + 5) > .66f && fall < .60f ? 2f : 1f;

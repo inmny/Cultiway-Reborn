@@ -40,7 +40,7 @@ internal sealed partial class StoneHopCast(ActiveAbilityTarget order, SpellAppea
     internal const float MinRange = 1f, Range = 2.8f;
 
     /// <summary>压身、受阻后垂直落下和落地回正所用的世界秒数。</summary>
-    private const float Windup = .11f, BlockedFall = .10f, Recovery = .23f;
+    internal const float Windup = .11f, BlockedFall = .10f, Recovery = .23f;
 
     /// <summary>实际起点、点选终点、行进方向和最近写入的地面脚点。</summary>
     private Vector2 origin, destination, forward, position;
@@ -70,9 +70,8 @@ internal sealed partial class StoneHopCast(ActiveAbilityTarget order, SpellAppea
         destination = order.Position;
         Vector2 offset = destination - origin;
         forward = offset.normalized;
-        float distance = Mathf.InverseLerp(MinRange, Range, offset.magnitude);
-        flightTime = Mathf.Lerp(.28f, .36f, distance);
-        peak = Mathf.Lerp(.45f, .8f, distance);
+        flightTime = TimeFor(offset.magnitude);
+        peak = PeakFor(offset.magnitude);
         stance = BodyControlState.TryAcquire(Source.id, BodyOccupancy.Stance, forward, controlsHeight: true);
         if (stance == null) return;
         Own(stance);
@@ -85,6 +84,9 @@ internal sealed partial class StoneHopCast(ActiveAbilityTarget order, SpellAppea
         CreateDrawing();
         Report("跃岩压身", origin, time, forward, kind: EffectEventKind.Preparing);
     }
+
+    internal static float TimeFor(float distance) => Mathf.Lerp(.28f, .36f, Mathf.InverseLerp(MinRange, Range, distance));
+    internal static float PeakFor(float distance) => Mathf.Lerp(.45f, .8f, Mathf.InverseLerp(MinRange, Range, distance));
 
     /// <summary>先核对人物归属，再依次处理起脚、飞行与实际落地后的回正。</summary>
     /// <param name="elapsed">从本次施放受理起算的世界秒数。</param>

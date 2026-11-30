@@ -40,7 +40,7 @@ internal sealed partial class WaveStrideCast(ActiveAbilityTarget order, SpellApp
     internal const float MinRange = 2f, Range = 2.6f;
 
     /// <summary>收身、滑行和压岸各阶段的世界秒数。</summary>
-    private const float Windup = .085f, Travel = .38f, Recovery = .19f;
+    internal const float Windup = .085f, Travel = .38f, Recovery = .19f;
 
     /// <summary>当前一渡的目标、任务许可与浪墙外观。</summary>
     private readonly ActiveAbilityTarget waveOrder = order;
@@ -49,8 +49,11 @@ internal sealed partial class WaveStrideCast(ActiveAbilityTarget order, SpellApp
     /// <summary>本招暂时取得的站姿和高度控制。</summary>
     private BodyControlLease stance;
 
+    /// <summary>两代共用的脚下水花和浪墙。</summary>
+    private WaveStrideDrawing drawing;
+
     /// <summary>点选路线、左右方向、最后一次确认的脚点和干岸。</summary>
-    private Vector2 origin, destination, forward, side, foot, lastBank;
+    private Vector2 origin, destination, forward, foot, lastBank;
 
     /// <summary>最近推进的时点、高度，以及实际起脚、触水和压岸的时点。</summary>
     private float time, height, launchedAt = -1f, wetAt = -1f, landedAt = -1f;
@@ -75,17 +78,14 @@ internal sealed partial class WaveStrideCast(ActiveAbilityTarget order, SpellApp
         origin = foot = lastBank = Source.current_position;
         destination = waveOrder.Position;
         forward = (destination - origin).normalized;
-        side = new Vector2(-forward.y, forward.x);
         stance = BodyControlState.TryAcquire(Source.id, BodyOccupancy.Stance, forward, controlsHeight: true);
         if (stance == null) return;
         Own(stance);
 
-        PathFinder.Instance.Cancel(Source);
-        Source.stopMovement();
-        Source._jump_time = 0f;
-        if (Source.asset.can_flip && Mathf.Abs(forward.x) > .01f) Source.setFlip(forward.x > 0f);
+        StopWalking(Source, forward);
         PlaceFoot(origin, 0f);
-        CreateDrawing();
+        drawing = Own(new WaveStrideDrawing(Root, Map, origin, destination, waveAppearance, waveOrder.WorldScope,
+            AbilityId, unchecked((int)Id)));
         Report("踏浪收身", foot, time, forward, kind: EffectEventKind.Preparing);
     }
 
@@ -161,8 +161,7 @@ internal sealed partial class WaveStrideCast(ActiveAbilityTarget order, SpellApp
                 wetAt = Mathf.Lerp(previous, time, water.Enter);
                 Report("踏浪触水", entry, wetAt, forward, kind: EffectEventKind.Contact);
             }
-            ScatterWake(foot, next, water.Enter, water.Leave, previous);
-            if (grandSurface != null) waterRoot = Vector2.Lerp(foot, next, (water.Enter + water.Leave) * .5f);
+            drawing.NoteWater(foot, next, water.Enter, water.Leave, previous, time);
         }
 
         bool dry = Dry(TileAt(Map, next));
@@ -186,22 +185,61 @@ internal sealed partial class WaveStrideCast(ActiveAbilityTarget order, SpellApp
     /// <param name="rise">原版离地高度。</param>
     private void PlaceFoot(Vector2 point, float rise)
     {
-        Source.current_position = foot = point;
-        Source.position_height = height = rise;
-        Source.setCurrentTile(TileAt(Map, point));
-        Source.dirty_current_tile = true;
-        Source.findCurrentTile(pCheckNeighbours: false);
-        Source.move_jump_offset = Vector2.zero;
-        Source.checkIsInLiquid();
-        Source.updatePos();
+        foot = point;
+        height = rise;
+        MoveFoot(Source, Map, point, rise);
     }
+
+    /// <summary>停止旧寻路与跳步，按新路线转身。</summary>
+    /// <param name="actor">已取得站姿控制的人物。</param>
+    /// <param name="forward">行进方向。</param>
+    internal static void StopWalking(Actor actor, Vector2 forward)
+    {
+        PathFinder.Instance.Cancel(actor);
+        actor.stopMovement();
+        actor._jump_time = 0f;
+        if (actor.asset.can_flip && Mathf.Abs(forward.x) > .01f) actor.setFlip(forward.x > 0f);
+    }
+
+    /// <summary>把已经验证的脚点同步给原版人物、地块与渲染。</summary>
+    /// <param name="actor">已取得站姿控制的人物。</param>
+    /// <param name="map">本次施放所属的地图。</param>
+    /// <param name="point">实际到达的坐标。</param>
+    /// <param name="rise">踏浪暂时维持的离地高度。</param>
+    internal static void MoveFoot(Actor actor, MapBox map, Vector2 point, float rise)
+    {
+        actor.current_position = point;
+        actor.position_height = rise;
+        actor.setCurrentTile(TileAt(map, point));
+        actor.dirty_current_tile = true;
+        actor.findCurrentTile(pCheckNeighbours: false);
+        actor.move_jump_offset = Vector2.zero;
+        actor.checkIsInLiquid();
+        actor.updatePos();
+    }
+
+    /// <summary>沿用共用的原版整身画法。</summary>
+    /// <param name="actor">原版正在绘制的人物。</param>
+    /// <param name="renderer">原版整身画面。</param>
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && OwnsFoot && WaveStrideDrawing.PaintBody(renderer, forward, time / Windup,
+            launchedAt < 0f ? -1f : (time - launchedAt) / Travel, landedAt < 0f ? -1f : (time - landedAt) / Recovery);
+
+    /// <summary>画真实脚点下的水花，并保留原有的浪墙观测。</summary>
+    private void DrawWater() => drawing.Draw(foot, time, landedAt, Recovery, ReportGrandWave);
+
+    /// <summary>记录巨相浪墙长成时的实际宽高。</summary>
+    /// <param name="point">浪墙的水中根点。</param>
+    /// <param name="width">左右两翼的总宽。</param>
+    /// <param name="peak">两翼中最高的一点。</param>
+    private void ReportGrandWave(Vector2 point, float width, float peak) =>
+        Report("踏浪巨相展幅", point, time, forward, kind: EffectEventKind.Active, strength: width, height: peak);
 
     /// <summary>有新障碍就止步。脚下仍是水时，只沿仍畅通的原路退回最后一个干岸脚点。</summary>
     private void StopAtBank()
     {
         Report("踏浪受阻", foot, time, forward, kind: EffectEventKind.Interrupted, height: height);
-        if (!Dry(TileAt(Map, foot)) && Dry(TileAt(Map, lastBank)) &&
-            PathIsOpen(Source, Map, foot, lastBank, waveOrder.WorldScope, out _))
+        if (CanReturnToBank(Source, Map, foot, lastBank, waveOrder.WorldScope))
         {
             PlaceFoot(lastBank, 0f);
             Report("踏浪退岸", foot, time, -forward);
@@ -213,12 +251,18 @@ internal sealed partial class WaveStrideCast(ActiveAbilityTarget order, SpellApp
     /// <summary>撤掉仍属于本招的临时高度。外来的受力、飞行和位置交给它们原有的控制者。</summary>
     protected override void OnCancel()
     {
-        if (Map != World.world || height <= 0f || !OwnsFoot || Source.under_forces ||
-            Source.isInAir() || ConstructedActorImpulse.Owns(Source)) return;
+        if (Map == World.world && height > 0f && OwnsFoot) ClearFootHeight(Source);
+    }
 
-        Source.position_height = 0f;
-        Source.dirty_current_tile = true;
-        Source.checkIsInLiquid();
-        Source.updatePos();
+    /// <summary>仅撤掉踏浪保留的高度。外力已接管时由外力处理。</summary>
+    /// <param name="actor">仍在原脚点且保留本招高度的人物。</param>
+    internal static void ClearFootHeight(Actor actor)
+    {
+        if (actor.under_forces || actor.isInAir() || ConstructedActorImpulse.Owns(actor)) return;
+
+        actor.position_height = 0f;
+        actor.dirty_current_tile = true;
+        actor.checkIsInLiquid();
+        actor.updatePos();
     }
 }

@@ -1,11 +1,14 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.LooseBoughCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class LooseBoughCast
+internal sealed class LooseBoughDrawing : IDisposable
 {
     /// <summary>地块像素密度、画布边长与薄金叶由暗到亮的颜色。</summary>
     private const int Density = 12, Size = 36;
@@ -16,26 +19,40 @@ internal sealed partial class LooseBoughCast
     private const string LeafFace = "#E5AB55", LeafTurn = "#B56846", LeafSpine = "#FFF1BD";
 
     /// <summary>随刃尖移动的脚后层、近脚层和对齐后的画布中心。</summary>
-    private PixelWorldCanvas back, front;
+    private readonly PixelWorldCanvas back, front;
     private Vector2 centre;
+    private readonly SpellAppearance appearance;
+    private Vector3 head;
+    private Vector2 forward;
+    private float time, releasedAt, resolvedAt;
+    private int removed;
+    private bool retreatGranted;
+    private float TravelProgress => Clamp01((time - releasedAt) / TravelTime);
 
     /// <summary>巨相保留低位的真实刃尖，并用独立叶冠表现它的高度。</summary>
     private bool UsesCrown => appearance.Target > 1f;
 
     /// <summary>只画薄叶和其余势，脚前的一小段使用独立画层。</summary>
-    private void CreateDrawing()
+    internal LooseBoughDrawing(Transform root, SpellAppearance appearance)
     {
+        this.appearance = appearance;
         int size = UsesCrown ? CrownSize : Size;
         int density = UsesCrown ? CrownDensity : Density;
-        back = Own(new PixelWorldCanvas(Root, "解缚 · 薄叶", RenderSortingLayerNames.Objects_4, -62,
-            size, size, density));
-        front = Own(new PixelWorldCanvas(Root, "解缚 · 脚边", RenderSortingLayerNames.EffectsTop_5, 1,
-            size, size, density));
+        back = new PixelWorldCanvas(root, "解缚 · 薄叶", RenderSortingLayerNames.Objects_4, -62, size, size, density);
+        front = new PixelWorldCanvas(root, "解缚 · 脚边", RenderSortingLayerNames.EffectsTop_5, 1, size, size, density);
     }
 
     /// <summary>聚成薄叶、低扫，接触后从触点卷开并折落；空收只留下暗折。</summary>
-    private void Draw()
+    internal void Draw(Vector3 head, Vector2 forward, float time, float releasedAt, float resolvedAt, int removed,
+        bool retreatGranted = false)
     {
+        this.head = head;
+        this.forward = forward;
+        this.time = time;
+        this.releasedAt = releasedAt;
+        this.resolvedAt = resolvedAt;
+        this.removed = removed;
+        this.retreatGranted = retreatGranted;
         Vector2 projected = new(head.x, head.y + head.z);
         int density = UsesCrown ? CrownDensity : Density;
         centre = new Vector2(Round(projected.x * density), Round(projected.y * density)) / density;
@@ -67,6 +84,12 @@ internal sealed partial class LooseBoughCast
         if (UsesCrown) DrawCrown();
         back.Publish();
         front.Publish();
+    }
+
+    public void Dispose()
+    {
+        back.Dispose();
+        front.Dispose();
     }
 
     /// <summary>蓄势时卷起叶脉，飞行时铺开宽叶，触脚后按真实结果裂开或折回。</summary>

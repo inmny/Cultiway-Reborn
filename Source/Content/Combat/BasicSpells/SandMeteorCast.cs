@@ -38,13 +38,13 @@ internal sealed partial class SandMeteorCast(ActiveAbilityTarget order, SpellApp
     internal const float Cost = 5f, Range = 4f, Radius = .85f;
 
     /// <summary>起坠时点、正常下降时长、地表下降时的追查时限及碎砂寿命。</summary>
-    private const float FallAt = .14f, FallFor = .38f, FallLimit = .86f, ScatterFor = .34f;
+    internal const float FallAt = .14f, FallFor = .38f, FallLimit = .86f, ScatterFor = .34f;
 
     /// <summary>砂团的水平来路、初始高度、短边半径和前后两端的距离。</summary>
-    private const float Approach = 2.65f, DropHeight = 3.8f, BodyRadius = .23f, BodyLength = .62f;
+    internal const float Approach = 2.65f, DropHeight = 3.8f, BodyRadius = .23f, BodyLength = .62f;
 
     /// <summary>走通常减伤的基础土伤，以及脚点允许离地的最大高度。</summary>
-    private const float BaseDamage = 20f, GroundReach = .08f;
+    internal const float BaseDamage = 20f, GroundReach = .08f;
 
     /// <summary>入射线两端、向后的砂身长轴与本次实际平面来向。</summary>
     private Vector3 launch, landing, rear;
@@ -62,6 +62,7 @@ internal sealed partial class SandMeteorCast(ActiveAbilityTarget order, SpellApp
 
     /// <summary>退出后忽略迟到的受击回报。</summary>
     private bool stopped;
+    private SandMeteorDrawing drawing;
 
     /// <summary>砂团成形后可以脱离施术者自行坠完。</summary>
     protected override bool SurvivesSource => time >= FallAt;
@@ -72,9 +73,24 @@ internal sealed partial class SandMeteorCast(ActiveAbilityTarget order, SpellApp
     {
         terrain = ConstructedAbilityService.BodyTerrain;
         Vector2 aim = input.Target;
-        Vector2 approach = (aim - Source.current_position).normalized;
+        launch = ReadLaunch(Source.current_position, Source.flip, aim, terrain, out landing, out direction);
+        rear = (launch - landing).normalized * BodyLength;
+        groundShape = BuildGroundShape(rear, BodyRadius);
+
+        enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom);
+        damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
+            ElementComposition.Static.Earth, damageOrigin: order.RuntimeData.DamageOrigin);
+        drawing = Own(new SandMeteorDrawing(Root, (int)Id, appearance, FrontAt, TravelAt));
+        Report("陨砂锁点", aim, 0f, direction, kind: EffectEventKind.Preparing, strength: Radius);
+        Draw();
+    }
+
+    internal static Vector3 ReadLaunch(Vector2 source, bool right, Vector2 aim, AbilityHeightField terrain,
+        out Vector3 landing, out Vector2 direction)
+    {
+        Vector2 approach = (aim - source).normalized;
         if (Mathf.Abs(approach.x) < .47f)
-            approach = new Vector2((Source.flip ? 1f : -1f) * .54f, approach.y).normalized;
+            approach = new Vector2((right ? 1f : -1f) * .54f, approach.y).normalized;
 
         Vector2 start = aim - approach * Approach;
         start = new Vector2(Mathf.Clamp(start.x, .7f, MapBox.width - .7f),
@@ -82,18 +98,9 @@ internal sealed partial class SandMeteorCast(ActiveAbilityTarget order, SpellApp
         if (Mathf.Abs(aim.x - start.x) < .32f)
             start.x = aim.x + (aim.x < MapBox.width * .5f ? .5f : -.5f) * Approach;
         direction = (aim - start).normalized;
-        float height = GroundAt(aim);
+        float height = GroundAt(terrain, aim);
         landing = new Vector3(aim.x, aim.y, height + BodyRadius);
-        launch = new Vector3(start.x, start.y, Mathf.Max(height, GroundAt(start)) + DropHeight + BodyRadius);
-        rear = (launch - landing).normalized * BodyLength;
-        groundShape = BuildGroundShape();
-
-        enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom);
-        damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
-            ElementComposition.Static.Earth, damageOrigin: order.RuntimeData.DamageOrigin);
-        CreateDrawing();
-        Report("陨砂锁点", aim, 0f, direction, kind: EffectEventKind.Preparing, strength: Radius);
-        Draw();
+        return new Vector3(start.x, start.y, Mathf.Max(height, GroundAt(terrain, start)) + DropHeight + BodyRadius);
     }
 
     /// <summary>推进斜落，锁定首个触点，随后播放碎砂并等待伤害回报。</summary>
@@ -137,7 +144,7 @@ internal sealed partial class SandMeteorCast(ActiveAbilityTarget order, SpellApp
 
     /// <summary>前段由缓到快，过了原落点后保持末段速度。</summary>
     /// <param name="at">本次施放内的时点。</param>
-    private static float TravelAt(float at)
+    internal static float TravelAt(float at)
     {
         float progress = Mathf.Max(0f, (at - FallAt) / FallFor);
         return progress <= 1f ? progress * (.24f + .76f * progress) : 1f + 1.76f * (progress - 1f);
@@ -148,6 +155,9 @@ internal sealed partial class SandMeteorCast(ActiveAbilityTarget order, SpellApp
     private static float TimeAt(float travel) => FallAt + FallFor * (travel <= 1f
         ? 2f * travel / (.24f + Mathf.Sqrt(.24f * .24f + 3.04f * travel))
         : 1f + (travel - 1f) / 1.76f);
+
+    private void Draw() => drawing.Draw(time, landing, rear, direction, terrain,
+        order.WorldScope, AbilityId, impact, impactAt, Radius, 1f);
 
     /// <summary>只在开放地面首次触地时快照敌人，每个人物最多提交一份土伤。</summary>
     private void Land()

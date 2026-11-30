@@ -62,6 +62,12 @@ internal sealed class ShatterFrostDrawing : IDisposable
     /// <param name="point">实际接触点与高度。</param><param name="at">事件首次被游戏帧读到的时点。</param>
     internal void MarkContact(Vector3 point, float at) => contacts.Add((point, at));
 
+    internal void Offset(Vector2 offset)
+    {
+        air.Place(centre + offset, false);
+        ground.Place(centre + offset, false);
+    }
+
     /// <summary>先铺脚下的层，再提交冰面、裂屑和当帧确认的触点。</summary>
     /// <param name="time">施放已经过的世界秒数。</param><param name="age">从真实压碎算起，蓄势时为负数。</param>
     internal void Draw(float time, float age)

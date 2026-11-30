@@ -1,50 +1,25 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.TwinLeafCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 internal sealed partial class TwinLeafCast
 {
-    /// <summary>固定像素密度，并以脚位到射程中段为画布中心。</summary>
-    private const int Density = 16, CanvasSize = 160, CanopyCanvasSize = 480;
-
-    /// <summary>按画布的三十格宽度限制巨相。六格半的侧翼与约五格的隆起在任意来向仍能装下。</summary>
-    private const float CanopyLimit = 9.5f;
-
-    /// <summary>暗橄榄的上下折面、黄绿叶脊和木芯碎屑。</summary>
-    private const string Edge = "#252D19", Fold = "#414821", Face = "#829346",
-        Ridge = "#D4DE68", Bark = "#79613A", Chip = "#C6A564", Sap = "#ABBB51",
-        GreenHeart = "#61742C";
-
-    /// <summary>运行中的脚下影子和空中木片画层。</summary>
-    private PixelWorldCanvas ground, air;
-    private Vector2 canvasCentre, screenForward, screenCross;
-
-    /// <summary>巨相留出树冠顶部、侧缘和从触点退回的余形空间。</summary>
-    private int DrawingSize => HasLeafCanopy ? CanopyCanvasSize : CanvasSize;
+    private TwinLeafDrawing drawing;
 
     /// <summary>巨相多留一拍让两面卷合，普通叶沿原时点收尽。</summary>
     /// <param name="stop">叶的实际停点及停止原因。</param>
     private float LeafFade(Meeting stop) => stop.Fade + (HasLeafCanopy ? .14f : 0f);
 
     /// <summary>创建两层点采样画布，固定在本次施放的轨迹上。</summary>
-    private void CreateDrawing()
-    {
-        ground = Own(new PixelWorldCanvas(Root, "连叶 · 影", RenderSortingLayerNames.Objects_4, -108,
-            DrawingSize, DrawingSize, Density));
-        air = Own(new PixelWorldCanvas(Root, "连叶 · 木叶", RenderSortingLayerNames.EffectsTop_5, 1,
-            DrawingSize, DrawingSize, Density));
-        Vector2 middle = (Vector2)origin + forward * (Range * .5f);
-        if (HasLeafCanopy) middle.y += 1.2f;
-        canvasCentre = new Vector2(Mathf.Round(middle.x * Density), Mathf.Round(middle.y * Density)) / Density;
-        screenForward = new Vector2(forward.x, -forward.y);
-        screenCross = new Vector2(-screenForward.y, screenForward.x) * (facingRight ? 1f : -1f);
-        ground.Place(canvasCentre, false);
-        air.Place(canvasCentre, false);
-    }
+    private void CreateDrawing() =>
+        drawing = Own(new TwinLeafDrawing(Root, origin, LaunchPoint, forward, facingRight, unchecked((int)Id), appearance));
 
     /// <summary>原版整身在两次离手前各收肩一次，再沿原方向发力和回正。</summary>
     /// <param name="actor">当前绘制的原版人物。</param>
@@ -52,10 +27,19 @@ internal sealed partial class TwinLeafCast
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
         if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
-        float tuck = Pulse(time, FirstRelease - .11f, FirstRelease - .026f, FirstRelease + .018f) +
-                     Pulse(time, SecondRelease - .082f, SecondRelease - .022f, SecondRelease + .018f);
-        float push = Pulse(time, FirstRelease - .012f, FirstRelease + .031f, FirstRelease + .109f) +
-                     Pulse(time, SecondRelease - .012f, SecondRelease + .031f, RecoverAt);
+        return PaintPose(renderer, forward, facingRight, time, true);
+    }
+
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool facingRight, float time, bool second)
+    {
+        if (renderer.sprite == null) return false;
+        float tuck = Pulse(time, FirstRelease - .11f, FirstRelease - .026f, FirstRelease + .018f);
+        float push = Pulse(time, FirstRelease - .012f, FirstRelease + .031f, FirstRelease + .109f);
+        if (second)
+        {
+            tuck += Pulse(time, SecondRelease - .082f, SecondRelease - .022f, SecondRelease + .018f);
+            push += Pulse(time, SecondRelease - .012f, SecondRelease + .031f, RecoverAt);
+        }
         Vector2 lean = forward * (.22f * push - .13f * tuck);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.065f * tuck),
@@ -69,7 +53,7 @@ internal sealed partial class TwinLeafCast
     /// <param name="begin">开始动作。</param>
     /// <param name="peak">动作幅度最大。</param>
     /// <param name="end">动作收完。</param>
-    private static float Pulse(float at, float begin, float peak, float end) =>
+    internal static float Pulse(float at, float begin, float peak, float end) =>
         Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(begin, peak, at)) *
         Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(peak, end, at));
 
@@ -77,10 +61,68 @@ internal sealed partial class TwinLeafCast
     /// <param name="at">本帧的实际时点。</param>
     private void Draw(float at)
     {
+        drawing.Clear();
+        drawing.DrawBeat(false, CentreAt(first, at), at - first.Release, Relative(first));
+        drawing.DrawBeat(true, CentreAt(second, at), at - second.Release, Relative(second));
+        drawing.Publish();
+
+        static Meeting? Relative(Leaf leaf) => leaf.Stop is { } stop
+            ? new Meeting(stop.Time - leaf.Release, stop.Point, stop.Kind, stop.Target) : null;
+    }
+}
+
+internal sealed class TwinLeafDrawing : IDisposable
+{
+    private const int Density = 16, CanvasSize = 160, CanopyCanvasSize = 480;
+    private const float CanopyLimit = 9.5f;
+    private const string Edge = "#252D19", Fold = "#414821", Face = "#829346",
+        Ridge = "#D4DE68", Bark = "#79613A", Chip = "#C6A564", Sap = "#ABBB51", GreenHeart = "#61742C";
+
+    private readonly PixelWorldCanvas ground, air;
+    private readonly Vector2 canvasCentre;
+    private readonly Vector3 origin, launch;
+    private Vector2 forward, screenForward, screenCross;
+    private readonly int seed;
+    private readonly float contactScale;
+    private readonly SpellAppearance appearance;
+    private bool HasLeafCanopy => appearance.Target > 1f;
+    private int DrawingSize => HasLeafCanopy ? CanopyCanvasSize : CanvasSize;
+
+    internal TwinLeafDrawing(Transform root, Vector3 origin, Vector3 launch, Vector2 forward, bool facingRight,
+        int seed, SpellAppearance appearance, float contactScale = 1f)
+    {
+        this.origin = origin;
+        this.launch = launch;
+        this.seed = seed;
+        this.appearance = appearance;
+        this.contactScale = contactScale;
+        FaceAlong(forward, facingRight);
+        ground = new PixelWorldCanvas(root, "连叶 · 影", RenderSortingLayerNames.Objects_4, -108,
+            DrawingSize, DrawingSize, Density);
+        air = new PixelWorldCanvas(root, "连叶 · 木叶", RenderSortingLayerNames.EffectsTop_5, 1,
+            DrawingSize, DrawingSize, Density);
+        Vector2 middle = (Vector2)origin + forward * (TwinLeafCast.Range * .5f);
+        if (HasLeafCanopy) middle.y += 1.2f;
+        canvasCentre = new Vector2(Mathf.Round(middle.x * Density), Mathf.Round(middle.y * Density)) / Density;
+        ground.Place(canvasCentre, false);
+        air.Place(canvasCentre, false);
+    }
+
+    internal void FaceAlong(Vector2 axis, bool right)
+    {
+        forward = axis;
+        screenForward = new Vector2(forward.x, -forward.y);
+        screenCross = new Vector2(-screenForward.y, screenForward.x) * (right ? 1f : -1f);
+    }
+
+    internal void Clear()
+    {
         ground.Clear();
         air.Clear();
-        DrawBeat(first, at);
-        DrawBeat(second, at);
+    }
+
+    internal void Publish()
+    {
         ground.Publish();
         air.Publish();
     }
@@ -88,16 +130,15 @@ internal sealed partial class TwinLeafCast
     /// <summary>先放出手前的一小段折纹，再画飞行实体，最后画实际触点或卷叶。</summary>
     /// <param name="leaf">当前这枚叶以及自己的出手和停点。</param>
     /// <param name="at">当前世界时点相对受理的时间。</param>
-    private void DrawBeat(Leaf leaf, float at)
+    internal void DrawBeat(bool rear, Vector3 centre, float age, Meeting? ended)
     {
-        float age = at - leaf.Release;
         if (age < 0f)
         {
             if (HasLeafCanopy) DrawCanopyGather(age);
             float gather = Pulse(age, -.076f, -.020f, .012f);
             if (gather > 0f)
             {
-                Vector2 hand = AirPixel(LaunchPoint) - screenForward * (6.2f + gather * 1.8f);
+                Vector2 hand = AirPixel(launch) - screenForward * (6.2f + gather * 1.8f);
                 air.Poly(Fold, gather, hand - screenForward * 2.4f,
                     hand - screenCross * 2.2f, hand + screenForward * 3.4f, hand + screenCross);
                 air.Bar(hand - screenForward * 1.4f, hand + screenForward * 2.7f, .55f, Ridge, gather);
@@ -108,19 +149,19 @@ internal sealed partial class TwinLeafCast
         if (age < .054f)
         {
             float kick = 1f - age / .054f;
-            Vector2 hand = AirPixel(LaunchPoint) - screenForward * (7.2f - age * 21f);
+            Vector2 hand = AirPixel(launch) - screenForward * (7.2f - age * 21f);
             air.Poly(Face, kick, hand - screenCross * 2.6f, hand + screenForward * 4.6f,
                 hand + screenCross * 1.7f, hand - screenForward * 3.2f);
             air.Bar(hand, hand + screenForward * 4.6f, .58f, Ridge, kick);
         }
 
-        if (leaf.Stop is { } stop)
+        if (ended is { } stop)
         {
-            float since = at - stop.Time;
-            float fade = LeafFade(stop);
+            float since = age - stop.Time;
+            float fade = stop.Fade + (HasLeafCanopy ? .14f : 0f);
             if (since >= fade) return;
             if (HasLeafCanopy)
-                DrawCanopy(leaf, stop.Point, stop.Time - leaf.Release, since / fade);
+                DrawCanopy(rear, stop.Point, stop.Time, since / fade);
             if (since >= stop.Fade) return;
             if (stop.Kind == EffectEventKind.Recovering)
             {
@@ -129,14 +170,13 @@ internal sealed partial class TwinLeafCast
                 air.Bar(point - screenForward * 3.2f, point + screenCross * 1.8f + screenForward * 2.7f,
                     1.3f - curl * .6f, Fold, 1f - curl);
             }
-            else DrawChips(leaf, stop, since);
+            else DrawChips(rear, stop, since);
             return;
         }
 
-        Vector3 centre = CentreAt(leaf, at);
         Vector2 shadow = GroundPixel(centre);
         ground.Bar(shadow - screenForward * 6f, shadow + screenForward * 6f, 1.1f, Edge, .28f);
-        if (HasLeafCanopy) DrawCanopy(leaf, centre + (Vector3)(forward * HalfLength), age, 0f);
+        if (HasLeafCanopy) DrawCanopy(rear, centre + (Vector3)(forward * HalfLength * contactScale), age, 0f);
         DrawLeaf(centre, age);
     }
 
@@ -161,7 +201,7 @@ internal sealed partial class TwinLeafCast
     /// <param name="tip">飞行中的物理叶尖，或已经确认的接触点。</param>
     /// <param name="age">从离手至当前飞行点的时间。</param>
     /// <param name="fold">接触后从零到一的卷叶进度。</param>
-    private void DrawCanopy(Leaf leaf, Vector3 tip, float age, float fold)
+    private void DrawCanopy(bool rear, Vector3 tip, float age, float fold)
     {
         float growth = Mathf.Min(CanopyLimit, appearance.At(Mathf.Max(0f, age), appearance.Seconds)) - 1f;
         float curl = Mathf.SmoothStep(0f, 1f, fold);
@@ -171,7 +211,6 @@ internal sealed partial class TwinLeafCast
         float width = .27f + spread * .73f;
         float height = spread * .54f;
         float opacity = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(growth)) * (1f - curl);
-        bool rear = leaf == second;
         float roll = Mathf.Sin(age * 13f + (rear ? .65f : 0f)) * height * .18f;
         Vector2 across = new Vector2(-forward.y, forward.x) * (rear ? -1f : 1f);
 
@@ -227,7 +266,7 @@ internal sealed partial class TwinLeafCast
     private void DrawLeaf(Vector3 centre, float age)
     {
         Vector2 pixel = AirPixel(centre);
-        Vector2 axis = screenForward * (HalfLength * Density), side = screenCross * (Radius * Density);
+        Vector2 axis = screenForward * (HalfLength * Density * contactScale), side = screenCross * (Radius * Density * contactScale);
         float open = Mathf.SmoothStep(.55f, 1f, Mathf.InverseLerp(0f, .058f, age));
         float roll = Mathf.Sin(age * 19f) * .28f;
         Vector2 tip = At(1f, 0f), shoulder = At(.02f, .93f + roll),
@@ -248,17 +287,17 @@ internal sealed partial class TwinLeafCast
     /// <param name="leaf">触点所属拍号，用于固定这批碎屑的形状。</param>
     /// <param name="stop">实际交锋点和停止原因。</param>
     /// <param name="age">触点后的世界时间。</param>
-    private void DrawChips(Leaf leaf, Meeting stop, float age)
+    private void DrawChips(bool rear, Meeting stop, float age)
     {
         Vector2 contact = AirPixel(stop.Point);
         float crush = 1f - Mathf.InverseLerp(0f, .064f, age);
         air.Poly(Edge, crush, contact, contact + screenCross * 3.1f,
             contact - screenForward * 7.5f, contact - screenCross * 2.4f);
         air.Bar(contact - screenForward * 3.3f, contact, .72f, Ridge, crush);
-        int seed = unchecked((int)Id) + (leaf == first ? 29 : 113);
+        int chipSeed = seed + (rear ? 113 : 29);
         for (int index = 0; index < 6; index++)
         {
-            float scatter = PixelMotion.Noise(seed, index);
+            float scatter = PixelMotion.Noise(chipSeed, index);
             float delay = (index / 2) * .009f, drift = age - delay;
             if (drift <= 0f) continue;
             float life = stop.Fade - delay - scatter * .028f;
@@ -286,4 +325,10 @@ internal sealed partial class TwinLeafCast
     /// <summary>离地高度抬起空中木片，脚下影子仍用地面坐标。</summary>
     /// <param name="point">带实际高度的地面位置。</param>
     private Vector2 AirPixel(Vector3 point) => GroundPixel((Vector2)point + Vector2.up * point.z);
+
+    public void Dispose()
+    {
+        ground.Dispose();
+        air.Dispose();
+    }
 }

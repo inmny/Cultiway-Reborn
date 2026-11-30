@@ -21,7 +21,8 @@ internal sealed class SmokePearlDrawing : IDisposable
     private readonly Vector2 middle;
     private readonly PixelWorldCanvas back, near;
     private readonly bool curtain;
-    private readonly Vector2 veilForward;
+    private Vector2 veilForward;
+    private bool liveScale;
 
     /// <summary>两层共用本次施放的寿命，近层只提交少量脚边的实色边。</summary>
     /// <param name="root">本次施放的原版画层父物件。</param>
@@ -49,14 +50,17 @@ internal sealed class SmokePearlDrawing : IDisposable
     /// <param name="applied">是否已施加真实隐匿。</param>
     /// <param name="size">这一拍真实增长到的外观倍率。</param>
     internal void Draw(Vector3 position, Vector3 contact, Vector3 foot, Vector2 direction, float time,
-        float age, bool applied, float size)
+        float age, bool applied, float size, bool runtimeSize = false)
     {
         back.Clear();
         near.Clear();
         Vector2 forward = new(direction.x, -direction.y);
+        liveScale = runtimeSize;
+        if (runtimeSize) veilForward = forward;
+        bool useCurtain = curtain || runtimeSize && size > 1f;
         if (applied)
         {
-            if (curtain)
+            if (useCurtain)
             {
                 DrawVeil(foot, age, size);
                 DrawCurtain(foot, forward, age, size);
@@ -66,7 +70,7 @@ internal sealed class SmokePearlDrawing : IDisposable
         else
         {
             DrawPearl(position, forward, time, age);
-            if (curtain && age < 0f)
+            if (useCurtain && age < 0f)
                 DrawStreamer(forward, time, size);
         }
         back.Publish();
@@ -82,7 +86,7 @@ internal sealed class SmokePearlDrawing : IDisposable
         back.Place(Project(foot), false);
         float spread = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.05f, .74f, age));
         if (spread <= 0f) return;
-        float span = Mathf.Min(size, 4.55f);
+        float span = liveScale ? size : Mathf.Min(size, 4.55f);
         Vector2 cross = new(-veilForward.y, veilForward.x);
         Vector2 full = veilForward * (55f * span * spread);
         for (int index = 0; index < 6; index++)
@@ -199,7 +203,7 @@ internal sealed class SmokePearlDrawing : IDisposable
         back.Place(Project(foot), false);
         near.Place(Project(foot), false);
         Vector2 cross = new(-forward.y, forward.x);
-        float span = Mathf.Min(size, 5f);
+        float span = liveScale ? size : Mathf.Min(size, 5f);
         float breadth = 9f + 8f * span;
         for (int side = -1; side <= 1; side += 2)
         {

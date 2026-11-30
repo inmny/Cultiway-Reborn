@@ -42,7 +42,7 @@ internal sealed class EarthSpikeCast(ActiveAbilityTarget order, float radiusScal
     internal const float WarningTime = .36f, FractureAfter = .25f, SettleAfter = .85f;
 
     /// <summary>交给正常抗性及护盾处理的土伤害。</summary>
-    private const float BaseDamage = 26f;
+    internal const float BaseDamage = 26f;
 
     /// <summary>本次实际用于选取敌人和描绘地面预警的半径。</summary>
     private float EffectRadius => Radius * radiusScale;

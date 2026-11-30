@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
@@ -48,7 +49,8 @@ internal sealed class FrostFoldCast(ActiveAbilityTarget order, float widthScale 
 
     /// <summary>展开的霜面尺寸、从脚边伸出的初始距离和单次减速时长。</summary>
     internal const float Length = .74f, HalfWidth = .26f;
-    private const float FirstDepth = .08f, SlowTime = .85f, FootHeight = .06f;
+    internal const float FirstDepth = .08f, SlowTime = .85f;
+    private const float FootHeight = .06f;
 
     /// <summary>以霜面前沿为原点。两侧折面共用这些边角，碰撞读同一轮廓。</summary>
     internal static readonly Vector2[] Outline =
@@ -58,7 +60,7 @@ internal sealed class FrostFoldCast(ActiveAbilityTarget order, float widthScale 
     ];
 
     /// <summary>既有减速本次采用的倍率修正，保留正常走动能力。</summary>
-    private static readonly BaseStats SlowStats = new() { [S.multiplier_speed] = -.35f };
+    internal static readonly BaseStats SlowStats = new() { [S.multiplier_speed] = -.35f };
 
     /// <summary>前后两帧都接地时，才插算人物在这一帧之间的脚步。</summary>
     private Dictionary<long, Vector2> previousFeet = new(), feet = new();
@@ -273,6 +275,14 @@ internal sealed class FrostFoldCast(ActiveAbilityTarget order, float widthScale 
     /// <param name="point">真正接触挡面的地图位置。</param>
     private float FirstBlock(in AbilityCapsule before, in AbilityCapsule after, out Vector2 point)
     {
+        float at = ClipSheet(Map, Allows, before, after, kingdom, Source.id, out Vector3 hit);
+        point = hit;
+        return at;
+    }
+
+    internal static float ClipSheet(MapBox map, Func<Vector2, bool> allows, in AbilityCapsule before,
+        in AbilityCapsule after, Kingdom kingdom, long sourceId, out Vector3 point)
+    {
         float first = float.PositiveInfinity;
         point = default;
         Bounds bounds = before.Prism.Pose.Bounds();
@@ -280,8 +290,8 @@ internal sealed class FrostFoldCast(ActiveAbilityTarget order, float widthScale 
         for (int row = Mathf.CeilToInt(bounds.min.y) - 1; row <= Mathf.FloorToInt(bounds.max.y); row++)
         for (int col = Mathf.CeilToInt(bounds.min.x) - 1; col <= Mathf.FloorToInt(bounds.max.x); col++)
         {
-            WorldTile tile = Map.GetTile(col, row);
-            if (IsOpen(tile) && order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+            WorldTile tile = map.GetTile(col, row);
+            if (IsOpen(tile) && allows(tile.posV3)) continue;
 
             Vector3 centre = new(col + .5f, row + .5f, 0f);
             var wall = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f);
@@ -291,7 +301,7 @@ internal sealed class FrostFoldCast(ActiveAbilityTarget order, float widthScale 
             point = hit;
         }
 
-        if (ConstructedAbilityService.TryClipSnowball(before, after, kingdom, Source.id, out float barrier,
+        if (ConstructedAbilityService.TryClipSnowball(before, after, kingdom, sourceId, out float barrier,
                 out Vector3 surface, out _) && barrier < first)
         {
             first = barrier;
@@ -304,12 +314,16 @@ internal sealed class FrostFoldCast(ActiveAbilityTarget order, float widthScale 
     /// <param name="edge">这一拍的前沿中心。</param>
     /// <param name="distance">从施术脚点量到前沿的距离。</param>
     private AbilityCapsule Sheet(Vector2 edge, float distance)
+        => MakeSheet(edge, Mathf.Clamp(distance, .002f, Length), forward, HalfWidth * widthScale, 1f);
+
+    internal static AbilityCapsule MakeSheet(Vector3 edge, float length, Vector2 forward, float halfWidth, float height)
     {
+        Vector2 side = new(-forward.y, forward.x);
         Matrix4x4 pose = Matrix4x4.identity;
-        pose.SetColumn(0, (Vector3)(forward * Mathf.Clamp(distance, .002f, Length)));
-        pose.SetColumn(1, new Vector4(0f, 0f, .035f, 0f));
-        pose.SetColumn(2, (Vector3)(side * (HalfWidth * widthScale)));
-        pose.SetColumn(3, new Vector4(edge.x, edge.y, .033f, 1f));
+        pose.SetColumn(0, (Vector3)(forward * length));
+        pose.SetColumn(1, new Vector4(0f, 0f, .035f * height, 0f));
+        pose.SetColumn(2, (Vector3)(side * halfWidth));
+        pose.SetColumn(3, new Vector4(edge.x, edge.y, edge.z + .033f * height, 1f));
         return new AbilityCapsule(0, edge, edge, 0f, null, prism: new AbilityPrism(Outline, pose));
     }
 
@@ -336,7 +350,7 @@ internal sealed class FrostFoldCast(ActiveAbilityTarget order, float widthScale 
 
     /// <summary>只有贴着地面的原版人物才参与翻霜或触脚。</summary>
     /// <param name="actor">施术人或本帧候选敌人。</param>
-    private static bool IsGrounded(Actor actor) => actor.asset?.is_boat == false &&
+    internal static bool IsGrounded(Actor actor) => actor.asset?.is_boat == false &&
         actor.position_height <= FootHeight && !actor.isInAir() && !actor.isFlying() &&
         !actor.isInsideSomething() && !actor.under_forces && !actor.isAffectedByLiquid();
 
@@ -360,16 +374,22 @@ internal sealed class FrostFoldCast(ActiveAbilityTarget order, float widthScale 
     /// <param name="renderer">本人的原版整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null || time >= PoseUntil)
-            return false;
+        return actor == Source && SourceAlive && stance?.IsHeld == true &&
+               PaintFold(actor, renderer, forward, time, facingRight);
+    }
 
+    internal static bool PaintFold(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, bool? right = null)
+    {
+        if (time < 0f || renderer.sprite == null || time >= PoseUntil) return false;
+        Vector2 side = new(-forward.y, forward.x);
         float load = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
         float press = Mathf.InverseLerp(.12f, ReleaseAt, time) * (1f - Mathf.InverseLerp(ReleaseAt, PoseUntil, time));
         float scale = Mathf.Abs(renderer.transform.lossyScale.y);
         Vector3 lean = (Vector3)(side * (.10f * load) + forward * (.15f * press - .10f * load)) -
             Vector3.forward * (.08f * press);
         FormNativeSpriteDeformation.SetAction(renderer, lean, renderer.sprite.bounds.size.y * scale * .65f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: facingRight);
+            renderer.transform.position, scale, null, Vector2.zero,
+            flipX: right ?? (Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip));
         return true;
     }
 

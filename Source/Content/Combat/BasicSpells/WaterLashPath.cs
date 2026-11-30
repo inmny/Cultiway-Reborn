@@ -14,6 +14,7 @@ internal sealed class WaterLashPath
     internal readonly Vector3[] Points = new Vector3[Segments + 1];
     internal int Last { get; private set; } = Segments;
     internal Vector3 Tip => Points[Last];
+    internal float WidthScale { get; set; } = 1f;
 
     /// <summary>同一步内的首次相交比例、短段编号与实际表面位置。</summary>
     /// <param name="Fraction">从本步起点开始经过的比例。</param>
@@ -68,6 +69,9 @@ internal sealed class WaterLashPath
         float along = (segment - .5f) / Segments;
         return Mathf.Lerp(.135f, .05f, along) + .13f * Mathf.Sin(Mathf.PI * along);
     }
+
+    /// <summary>绘制和接触都使用这一份水带的真实厚度。</summary>
+    internal float WidthAt(int segment) => HalfWidth(segment) * WidthScale;
 
     /// <summary>只扫鞭梢及它紧邻的一段，用移动中的原目标身体检查首次相交。</summary>
     /// <param name="next">下一小步的鞭形。</param>
@@ -145,6 +149,6 @@ internal sealed class WaterLashPath
     {
         Vector3 start = Points[segment - 1], end = Points[segment];
         if (flat) start.z = end.z = 0f;
-        return new AbilityCapsule(0, start, end, HalfWidth(segment), null);
+        return new AbilityCapsule(0, start, end, WidthAt(segment), null);
     }
 }

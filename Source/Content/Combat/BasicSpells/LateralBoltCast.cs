@@ -37,10 +37,11 @@ internal sealed partial class LateralBoltCast(ActiveAbilityTarget order, SpellAp
     internal const float Cost = 4f, Range = 4.8f, BaseDamage = 9f;
 
     /// <summary>蓄电、飞行、收光及人物贴图回正所用的世界时间。</summary>
-    private const float Windup = .14f, Speed = 18f, Fade = .27f, Recovery = .16f;
+    internal const float Windup = .14f, Speed = 18f, Fade = .27f;
+    private const float Recovery = .16f;
 
     /// <summary>雷头实际参与接触的半径。</summary>
-    private const float Radius = .12f;
+    internal const float Radius = .12f;
 
     /// <summary>点选位置、出手方向、离手后的固定路线及真正停止的位置。</summary>
     private Vector2 aim, forward;
@@ -194,15 +195,22 @@ internal sealed partial class LateralBoltCast(ActiveAbilityTarget order, SpellAp
     /// <summary>蓄势跟随人物，出手时锁住同一高度的发射点与目标点。</summary>
     private void ReadLaunch()
     {
-        Vector3 foot = SpatialActorPose.Foot(Source);
+        var line = ReadLine(Source, aim, forward);
+        launch = line.Start;
+        destination = line.End;
+        forward = line.Direction;
+    }
+
+    internal static (Vector3 Start, Vector3 End, Vector2 Direction) ReadLine(Actor caster, Vector2 aim, Vector2 forward)
+    {
+        Vector3 foot = SpatialActorPose.Foot(caster);
         Vector2 offset = aim - (Vector2)foot;
         float distance = Mathf.Min(offset.magnitude, Range);
         if (offset.sqrMagnitude > .0001f) forward = offset.normalized;
-        float lift = Mathf.Clamp(SpatialActorPose.Height(Source) * .58f, .38f, .86f);
+        float lift = Mathf.Clamp(SpatialActorPose.Height(caster) * .58f, .38f, .86f);
         Vector3 axis = forward;
         Vector3 centre = foot + Vector3.forward * lift;
-        launch = centre + axis * Mathf.Min(.28f, distance * .5f);
-        destination = centre + axis * distance;
+        return (centre + axis * Mathf.Min(.28f, distance * .5f), centre + axis * distance, forward);
     }
 
     /// <summary>只用原版整身贴图做短促后收、送出和回正。</summary>
@@ -210,13 +218,16 @@ internal sealed partial class LateralBoltCast(ActiveAbilityTarget order, SpellAp
     /// <param name="renderer">人物完整贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || renderer.sprite == null || !SourceAlive ||
-            released && time >= Windup + Recovery) return false;
+        return actor == Source && SourceAlive && PaintSend(actor, renderer, forward, time, released);
+    }
 
+    internal static bool PaintSend(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, bool released)
+    {
+        if (time < 0f || renderer.sprite == null || released && time >= Windup + Recovery) return false;
         float lean = released ? .18f * (1f - PixelMotion.EaseOut((time - Windup) / Recovery))
             : -.09f * Mathf.SmoothStep(0f, 1f, time / Windup);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip;
+        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
         FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * lean,
             renderer.sprite.bounds.size.y * scale * .58f, renderer.transform.position, scale, null,
             Vector2.zero, flipX: right);

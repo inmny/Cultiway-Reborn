@@ -1,55 +1,40 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.DazeShadeDrawing;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>同一条影带在原版人物的前后各露一片，共用折脊。</summary>
-internal sealed partial class DazeShadeCast
+internal sealed class DazeShadeDrawing : IDisposable
 {
     /// <summary>每地块的像素数与画布边长。</summary>
     private const int Density = 16, Size = 64;
 
     /// <summary>影带从暗边、紫面到两种反光的颜色。</summary>
-    private const string Edge = "#231330", BackFace = "#4D315E", BackFold = "#6D4A80",
+    internal const string Edge = "#231330", BackFace = "#4D315E", BackFold = "#6D4A80",
         FrontFace = "#674283", FrontFold = "#8E63A6", BackSheen = "#AE87C6", FrontSheen = "#D6AADF";
 
     /// <summary>远片在人物背后，近片从侧面折到脚前。</summary>
-    private PixelWorldCanvas behind, ahead;
-
-    /// <summary>为抬高的折幕和地面两翼留出足够的画布。</summary>
-    private const int CurtainSize = 384;
-
-    /// <summary>巨相的地面影褶、立起的折幕，以及送带当下的真实起点。</summary>
-    private PixelWorldCanvas groundPleats, raisedPleats;
-    private Vector2 curtainRoot;
+    private readonly PixelWorldCanvas behind, ahead;
 
     /// <summary>两片共用施放的生命周期。</summary>
-    private void CreateDrawing()
+    internal DazeShadeDrawing(Transform root)
     {
-        behind = Own(new PixelWorldCanvas(Root, "晃影 · 远折", RenderSortingLayerNames.EffectsBack_3, 0,
-            Size, Size, Density));
-        ahead = Own(new PixelWorldCanvas(Root, "晃影 · 近折", RenderSortingLayerNames.EffectsTop_5, 0,
-            Size, Size, Density));
-        if (appearance.Target > 1f)
-        {
-            curtainRoot = SpatialActorPose.Foot(Source);
-            groundPleats = Own(new PixelWorldCanvas(Root, "晃影巨相 · 伏褶", RenderSortingLayerNames.Objects_4,
-                -105, CurtainSize, CurtainSize));
-            raisedPleats = Own(new PixelWorldCanvas(Root, "晃影巨相 · 翻幕", RenderSortingLayerNames.Objects_4,
-                -65, CurtainSize, CurtainSize));
-        }
+        behind = new PixelWorldCanvas(root, "晃影 · 远折", RenderSortingLayerNames.EffectsBack_3, 0,
+            Size, Size, Density);
+        ahead = new PixelWorldCanvas(root, "晃影 · 近折", RenderSortingLayerNames.EffectsTop_5, 0,
+            Size, Size, Density);
     }
 
     /// <summary>远片先挑起露亮，近片随后翻面，在停点窄折回同一条脊。</summary>
-    private void Draw()
+    internal void Draw(Vector3 tip, Vector2 forward, float foldSide, float gather, float spread, float tuck,
+        bool applied, Vector3 size)
     {
-        float shownAt = folding < 0f ? time : folding;
-        float gather = SmoothStep(0f, 1f, Clamp01(shownAt / PrepareTime));
         float distant = SmoothStep(0f, 1f, spread);
         float near = SmoothStep(0f, 1f, Clamp01((spread - .16f) / .84f));
-        float tuck = folding < 0f ? 0f : Clamp01((time - folding) / FoldTime);
         float close = SmoothStep(0f, 1f, tuck);
         float opacity = gather * (1f - tuck * tuck);
         float reach = Lerp(.34f + gather * .20f, 1.22f, distant) * (1f - close * .86f);
@@ -62,10 +47,13 @@ internal sealed partial class DazeShadeCast
 
         Vector2 point = tip;
         Vector2 centre = new(Round(point.x * Density) / Density, Round(point.y * Density) / Density);
-        Vector2 anchor = Vector2.one * (Size * .5f) + new Vector2(point.x - centre.x, centre.y - point.y) * Density;
+        float plane = Sqrt(size.x * size.y);
+        Vector2 anchor = Vector2.one * (Size * .5f) + new Vector2(point.x - centre.x, centre.y - point.y) * (Density / plane);
         Vector2 axis = new(forward.x, -forward.y);
         Vector2 side = new Vector2(-axis.y, axis.x) * foldSide;
 
+        behind.SetWorldScale(plane);
+        ahead.SetWorldScale(plane);
         behind.Place(centre, false);
         ahead.Place(centre, false);
         behind.Clear();
@@ -97,14 +85,47 @@ internal sealed partial class DazeShadeCast
 
         behind.Publish();
         ahead.Publish();
-        if (raisedPleats != null) DrawCurtain(gather);
 
         /// <summary>将同一条折带的相对坐标放进原版俯视画面。</summary>
         /// <param name="back">离影带前缘的长度比例。</param>
         /// <param name="across">折向两侧的宽度比例。</param>
         /// <param name="lift">原版俯视显示用的离地高度。</param>
         Vector2 At(float back, float across, float lift) =>
-            anchor + Density * (-axis * (back * reach) + side * (across * width) - Vector2.up * lift);
+            anchor + Density * (-axis * (back * reach) + side * (across * width) - Vector2.up * (lift * size.z / plane));
+    }
+
+    public void Dispose()
+    {
+        behind.Dispose();
+        ahead.Dispose();
+    }
+}
+
+internal sealed partial class DazeShadeCast
+{
+    private const int CurtainSize = 384;
+    private PixelWorldCanvas groundPleats, raisedPleats;
+    private Vector2 curtainRoot;
+    private DazeShadeDrawing drawing;
+
+    private void CreateDrawing()
+    {
+        drawing = Own(new DazeShadeDrawing(Root));
+        if (appearance.Target <= 1f) return;
+        curtainRoot = SpatialActorPose.Foot(Source);
+        groundPleats = Own(new PixelWorldCanvas(Root, "晃影巨相 · 伏褶", RenderSortingLayerNames.Objects_4,
+            -105, CurtainSize, CurtainSize));
+        raisedPleats = Own(new PixelWorldCanvas(Root, "晃影巨相 · 翻幕", RenderSortingLayerNames.Objects_4,
+            -65, CurtainSize, CurtainSize));
+    }
+
+    private void Draw()
+    {
+        float shownAt = folding < 0f ? time : folding;
+        float gather = SmoothStep(0f, 1f, Clamp01(shownAt / PrepareTime));
+        float tuck = folding < 0f ? 0f : Clamp01((time - folding) / FoldTime);
+        drawing.Draw(tip, forward, foldSide, gather, spread, tuck, applied, Vector3.one);
+        if (raisedPleats != null) DrawCurtain(gather);
     }
 
     /// <summary>沿实际影带来路铺开暗褶，再由近至远立起三道有内外面的帷幕。</summary>

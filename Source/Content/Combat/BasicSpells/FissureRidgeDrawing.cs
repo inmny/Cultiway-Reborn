@@ -27,7 +27,8 @@ internal sealed class FissureRidgeDrawing : IDisposable
     /// <summary>由施放提供正在生效的地块边界。</summary>
     private readonly Func<Vector2, bool> openAt;
     /// <summary>画布中心对应的脚点和本次裂缝的两个地面方向。</summary>
-    private readonly Vector2 origin, forward, across;
+    private Vector2 origin;
+    private readonly Vector2 forward, across;
     /// <summary>朝向画面下方的一侧和各段碎土的固定种子。</summary>
     private readonly float nearSide;
     private readonly int seed;
@@ -64,6 +65,12 @@ internal sealed class FissureRidgeDrawing : IDisposable
         ground = new PixelWorldCanvas(parent, "裂脊 · 土层", RenderSortingLayerNames.Objects_4, -108,
             side, side, Density);
         ground.Place(origin, false);
+    }
+
+    internal void Place(Vector2 point, float lift)
+    {
+        origin = point;
+        ground.Place(point + Vector2.up * lift, false);
     }
 
     /// <summary>先画正在推进的窄缝，再按前后叠放已抬起的各段，最后画真实挡点土尘。</summary>

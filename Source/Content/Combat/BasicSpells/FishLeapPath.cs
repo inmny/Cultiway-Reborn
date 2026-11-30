@@ -23,7 +23,7 @@ internal sealed partial class FishLeapCast
     /// <param name="start">本段预定或实际起点。</param>
     /// <param name="target">本段终点及任务许可。</param>
     /// <param name="returning">本段是否是干岸下水。</param>
-    private static bool CanTraverse(Actor source, Vector2 start, in ActiveAbilityTarget target, bool returning)
+    internal static bool CanTraverse(Actor source, Vector2 start, in ActiveAbilityTarget target, bool returning)
     {
         MapBox map = World.world;
         if (map == null || target.Object != null || !CanMove(source) || source.position_height != 0f ||
@@ -49,11 +49,11 @@ internal sealed partial class FishLeapCast
     /// <summary>检验此脚点是否属于当前阶段要求的浅水或干岸。</summary>
     /// <param name="tile">脚点地块。</param>
     /// <param name="wet">是否需要浅水。</param>
-    private static bool MatchesFooting(WorldTile tile, bool wet) => wet ? IsShallow(tile) : IsDry(tile);
+    internal static bool MatchesFooting(WorldTile tile, bool wet) => wet ? IsShallow(tile) : IsDry(tile);
 
     /// <summary>只有能自主移动、也能回干地站立的人物可以保持这一动作。</summary>
     /// <param name="actor">实际人物。</param>
-    private static bool CanMove(Actor actor) =>
+    internal static bool CanMove(Actor actor) =>
         actor?.data != null && actor.asset != null && actor.isAlive() && !actor.under_forces &&
         !actor.isInAir() && !actor.isInsideSomething() && !actor.is_unconscious && !actor.isImmovable() &&
         !actor.mustAvoidGround() && !actor.asset.is_boat && !actor.stats.hasTag(ActorControlTags.Staggered) &&
@@ -67,7 +67,7 @@ internal sealed partial class FishLeapCast
     /// <param name="scope">可选的任务许可。</param>
     /// <param name="leaving">退回时允许离开刚被封住的当前格。</param>
     /// <param name="towardsWater">本段是否从干岸前往浅水。</param>
-    private static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to,
+    internal static bool RouteIsOpen(Actor actor, MapBox map, Vector2 from, Vector2 to,
         ConstructionWorldScope scope, WorldTile leaving = null, bool towardsWater = false)
     {
         int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x)) - 1, right = Mathf.FloorToInt(Mathf.Max(from.x, to.x));
@@ -119,7 +119,7 @@ internal sealed partial class FishLeapCast
 
     /// <summary>只认实际露在地图表面的原版浅水。</summary>
     /// <param name="tile">正在检查的地块。</param>
-    private static bool IsShallow(WorldTile tile) => tile?.Type == TileLibrary.shallow_waters && !tile.isOnFire();
+    internal static bool IsShallow(WorldTile tile) => tile?.Type == TileLibrary.shallow_waters && !tile.isOnFire();
 
     /// <summary>真干地能承住人物，排除墙、山和会伤人的地表。</summary>
     /// <param name="tile">正在检查的地块。</param>
@@ -130,14 +130,14 @@ internal sealed partial class FishLeapCast
     /// <summary>用原版格坐标读取脚点实际所在的地面。</summary>
     /// <param name="map">施放所属的地图。</param>
     /// <param name="point">实际脚点。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>确认原人物能在脚点站住或回到浅水，实体模型也须留出空间。</summary>
     /// <param name="actor">实际人物。</param>
     /// <param name="tile">该脚点眼下所属的地块。</param>
     /// <param name="point">实际脚点。</param>
-    private static bool CanSupport(Actor actor, WorldTile tile, Vector2 point) =>
+    internal static bool CanSupport(Actor actor, WorldTile tile, Vector2 point) =>
         (IsDry(tile) || IsShallow(tile)) && BodyLocomotion.DestinationAllowed?.Invoke(
             new Vector3(point.x, point.y, ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f),
             SpatialActorPose.Height(actor)) != false;

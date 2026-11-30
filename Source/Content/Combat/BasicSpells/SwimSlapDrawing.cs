@@ -25,7 +25,7 @@ internal sealed class SwimSlapDrawing : IDisposable
     /// <summary>本次浪的来向、横向、种子与浅水边界。</summary>
     private readonly SwimSlapPath path;
     private readonly SpellAppearance appearance;
-    private readonly Vector2 forward, side;
+    private Vector2 forward, side;
     private readonly int seed;
 
     /// <summary>随浪头移动的画布中心，吸附到原版像素网格。</summary>
@@ -44,10 +44,15 @@ internal sealed class SwimSlapDrawing : IDisposable
         this.appearance = appearance;
         size = appearance.Target > 1f ? 320 : 48;
         density = appearance.Target > 1f ? 8f : 16f;
-        forward = direction;
-        side = new Vector2(-direction.y, direction.x);
+        SetFacing(direction);
         water = new PixelWorldCanvas(root, "泼潮 · 厚水", RenderSortingLayerNames.Objects_4, -91, size, size, density);
         near = new PixelWorldCanvas(root, "泼潮 · 近侧水珠", RenderSortingLayerNames.EffectsTop_5, 1, size, size, density);
+    }
+
+    internal void SetFacing(Vector2 direction)
+    {
+        forward = direction;
+        side = new Vector2(-direction.y, direction.x);
     }
 
     /// <summary>画短浪的抬升和压合，命中才画围绕人物的水珠。</summary>
@@ -60,11 +65,11 @@ internal sealed class SwimSlapDrawing : IDisposable
     /// <param name="height">本次相碰的侧身高度。</param>
     /// <param name="returnFrom">回卷前的实际身位，普通前推不画回流。</param>
     internal void Draw(Vector2 front, float elapsed, float after, bool hit, Vector2 contact, Vector2 swimmer, float height,
-        Vector2? returnFrom)
+        Vector2? returnFrom, float lift = 0f)
     {
         centre = new Vector2(Mathf.Round(front.x * density), Mathf.Round(front.y * density)) / density;
-        water.Place(centre, false);
-        near.Place(centre, false);
+        water.Place(centre + Vector2.up * lift, false);
+        near.Place(centre + Vector2.up * lift, false);
         water.Clear();
         near.Clear();
 

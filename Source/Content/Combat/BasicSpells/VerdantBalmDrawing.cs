@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using Cultiway.Const;
 using Cultiway.Content.CreatureCompositions.Visuals;
 using Cultiway.Content.Visuals.PixelFx;
@@ -18,9 +19,7 @@ internal sealed class VerdantBalmDrawing : IDisposable
     private const string Rim = "#284736", Fold = "#54815d", Face = "#84ae71", Edge = "#c8e59d", Sap = "#e3f2b6";
 
     /// <summary>从真实树干的低处向上取少量连续着色的像素。</summary>
-    private readonly BarkRow[] bark = new BarkRow[9];
-    private int rows;
-    private Sprite trackedSprite;
+    private static readonly ConditionalWeakTable<Sprite, BarkRow[]> barkBySprite = new();
 
     /// <summary>原图在这一行的实色区间，已换算为相对贴图支点的位置。</summary>
     private readonly struct BarkRow(Vector2 centre, float halfWidth)
@@ -31,17 +30,54 @@ internal sealed class VerdantBalmDrawing : IDisposable
     }
 
     /// <summary>原版当前画面的支点、比例和摇晃角度。</summary>
-    private Vector3 position, scale;
-    private Quaternion rotation;
+    private readonly struct BarkPose
+    {
+        /// <summary>原版当前图片的着色行、根部和显示变换。</summary>
+        internal readonly BarkRow[] Rows;
+        internal readonly Vector2 Root;
+        private readonly Vector3 position, scale;
+        private readonly Quaternion rotation;
+
+        /// <summary>记录这一拍的原版植被画面，不分配画布。</summary>
+        /// <param name="plant">要读画面的原版植被。</param>
+        internal BarkPose(Building plant)
+        {
+            Sprite sprite = plant.last_main_sprite ?? plant.calculateMainSprite();
+            Rows = sprite == null ? Array.Empty<BarkRow>() : barkBySprite.GetValue(sprite, ReadBark);
+            position = plant.cur_transform_position;
+            Vector3 shownScale = plant.getCurrentScale();
+            if (plant.flip_x) shownScale.x = -shownScale.x;
+            scale = shownScale;
+            rotation = Quaternion.Euler(plant.current_rotation);
+            Root = (Vector2)plant.current_tile.posV3;
+        }
+
+        /// <summary>把原图局部像素换成游戏中的实际画面位置。</summary>
+        /// <param name="point">相对原图支点的坐标。</param>
+        internal Vector2 WorldPoint(Vector2 point) => position + rotation * Vector3.Scale(point, scale);
+
+        /// <summary>优先取实际树纹，暂时读不到图片时取原株根部。</summary>
+        internal Vector2 Contact => Rows.Length > 0 ? WorldPoint(Rows[0].Centre) : Root;
+    }
+
+    /// <summary>这一帧绿脉所依附的植被画面。</summary>
+    private BarkPose barkPose;
 
     /// <summary>同一张小画布只负责叶片和枝干上的临时绿脉。</summary>
     private readonly PixelWorldCanvas canvas;
 
     /// <summary>真实接触像素，及其下方的原版根部格高度。</summary>
-    internal Vector2 Contact => rows > 0 ? WorldPoint(bark[0].Centre) : rootContact;
-    internal float GroundY { get; private set; }
-    /// <summary>暂时读不到树干像素时，叶片仍能落到同一株的实际根部。</summary>
-    private Vector2 rootContact;
+    internal Vector2 Contact => barkPose.Contact;
+    internal float GroundY => barkPose.Root.y;
+
+    /// <summary>取实际枝干像素，在地图上分开表示根部纵坐标和离地高度。</summary>
+    /// <param name="plant">这枚叶当前所瞄准的植被。</param>
+    internal static Vector3 ReadContact(Building plant)
+    {
+        var pose = new BarkPose(plant);
+        Vector2 contact = pose.Contact;
+        return new Vector3(contact.x, pose.Root.y, contact.y - pose.Root.y);
+    }
 
     /// <summary>准备透明画层，保留原植被图片。</summary>
     /// <param name="root">本次施放的世界画层根。</param>
@@ -53,26 +89,13 @@ internal sealed class VerdantBalmDrawing : IDisposable
 
     /// <summary>读取原版这帧的图片、翻转和摇晃，让叶尖及绿脉贴住这株植被。</summary>
     /// <param name="plant">已确认仍是原来点中的植被。</param>
-    internal void Track(Building plant)
-    {
-        Sprite sprite = plant.last_main_sprite ?? plant.calculateMainSprite();
-        if (sprite != trackedSprite)
-        {
-            trackedSprite = sprite;
-            rows = sprite == null ? 0 : ReadBark(sprite);
-        }
-        position = plant.cur_transform_position;
-        scale = plant.getCurrentScale();
-        if (plant.flip_x) scale.x = -scale.x;
-        rotation = Quaternion.Euler(plant.current_rotation);
-        GroundY = plant.current_tile.posV3.y;
-        rootContact = (Vector2)plant.current_tile.posV3;
-    }
+    internal void Track(Building plant) => barkPose = new BarkPose(plant);
 
     /// <summary>从原图根部向上找连续实色，贴着上一行的树干取下一行。</summary>
     /// <param name="sprite">原版正在绘制的完整植被图片。</param>
-    private int ReadBark(Sprite sprite)
+    private static BarkRow[] ReadBark(Sprite sprite)
     {
+        var bark = new BarkRow[9];
         int width = RoundToInt(sprite.rect.width), height = RoundToInt(sprite.rect.height);
         Color32[] pixels = CreatureAppearanceService.ReadPixels(sprite);
         int near = Clamp(FloorToInt(sprite.pivot.x), 0, width - 1);
@@ -106,12 +129,9 @@ internal sealed class VerdantBalmDrawing : IDisposable
             bark[used++] = new BarkRow(at, across / sprite.pixelsPerUnit);
             if (row - first >= Max(2, RoundToInt(height * .28f))) break;
         }
-        return used;
+        Array.Resize(ref bark, used);
+        return bark;
     }
-
-    /// <summary>从原图局部位置换到游戏实际画面位置。</summary>
-    /// <param name="point">相对原图支点的坐标。</param>
-    private Vector2 WorldPoint(Vector2 point) => position + rotation * Vector3.Scale(point, scale);
 
     /// <summary>送出一片从侧面翻开的薄叶，空收时在原位蜷起。</summary>
     /// <param name="tip">叶尖当下的画面位置。</param>
@@ -149,13 +169,15 @@ internal sealed class VerdantBalmDrawing : IDisposable
             1f - SmoothStep(0f, 1f, age / .18f));
 
         Vector2 previous = Centre;
+        BarkRow[] bark = barkPose.Rows;
+        int rows = bark.Length;
         for (int row = 0; row < rows; row++)
         {
             float amount = Clamp01(opened * rows - row);
             if (amount <= 0f) break;
             float opacity = fade * amount * Lerp(.92f, .63f, row / (float)rows);
             BarkRow track = bark[row];
-            Vector2 next = Centre + ToPixels(WorldPoint(track.Centre) - contact);
+            Vector2 next = Centre + ToPixels(barkPose.WorldPoint(track.Centre) - contact);
             if (row > 0)
                 canvas.Bar(previous, next, .63f, Face, opacity);
             canvas.Disc(next, .65f, .65f, row < 2 ? Sap : Edge, opacity);
@@ -163,7 +185,7 @@ internal sealed class VerdantBalmDrawing : IDisposable
             {
                 float side = row % 4 == 0 ? 1f : -1f;
                 float reach = Min(.12f, track.HalfWidth * .78f) * side * amount;
-                Vector2 branch = Centre + ToPixels(WorldPoint(track.Centre + Vector2.right * reach) - contact);
+                Vector2 branch = Centre + ToPixels(barkPose.WorldPoint(track.Centre + Vector2.right * reach) - contact);
                 canvas.Bar(previous, branch, .49f, Edge, opacity * .73f);
             }
             previous = next;

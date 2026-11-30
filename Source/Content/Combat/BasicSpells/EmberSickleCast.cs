@@ -43,7 +43,7 @@ internal sealed partial class EmberSickleCast(ActiveAbilityTarget order, float s
     internal const float Cost = 4f, Range = 2.1f, BaseDamage = 17f;
 
     /// <summary>人物回正和火片散尽的世界秒数。</summary>
-    private const float RecoverAt = .33f, Fade = .215f;
+    internal const float RecoverAt = .33f, Fade = .215f;
 
     /// <summary>画法与接触共用的展开倍率。</summary>
     private readonly float shapeScale = scale;
@@ -206,8 +206,14 @@ internal sealed partial class EmberSickleCast(ActiveAbilityTarget order, float s
     /// <param name="renderer">原版整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
+        if (actor != Source || !SourceAlive || stance?.IsHeld != true) return false;
         float age = (float)(Map.getCurWorldTime() - began);
+        return PaintSwing(renderer, forward, facingRight, age);
+    }
+
+    internal static bool PaintSwing(SpriteRenderer renderer, Vector2 forward, bool facingRight, float age)
+    {
+        if (renderer.sprite == null || age >= RecoverAt) return false;
         float take = Smooth(Mathf.InverseLerp(0f, ReleaseAt, age)) * (1f - Smooth(Mathf.InverseLerp(.09f, .17f, age)));
         float push = Smooth(Mathf.InverseLerp(.09f, .18f, age)) * (1f - Smooth(Mathf.InverseLerp(.21f, RecoverAt, age)));
         Vector2 lean = forward * (.19f * push - .11f * take);

@@ -16,7 +16,8 @@ internal sealed class BackBladeDrawing : IDisposable
 
     /// <summary>保留脚下投影和原版人物遮挡所用的画层和脚位。</summary>
     private readonly PixelWorldCanvas canvas;
-    private readonly Vector3 foot;
+    private Vector3 foot;
+    private Vector2 anchor;
     private readonly float shoulder;
     private readonly Vector2 reverse;
 
@@ -31,12 +32,18 @@ internal sealed class BackBladeDrawing : IDisposable
     /// <param name="reverse">唯一出刃方向。</param>
     internal BackBladeDrawing(Transform parent, Vector3 foot, float shoulder, Vector2 reverse)
     {
-        this.foot = foot;
         this.shoulder = shoulder;
         this.reverse = reverse;
         canvas = new PixelWorldCanvas(parent, "反锋 · 暗钢与折边", RenderSortingLayerNames.Objects_4, -62,
             Size, Size, Density);
-        canvas.Place(foot, false);
+        Place(foot, false);
+    }
+
+    internal void Place(Vector3 next, bool atHeight)
+    {
+        foot = next;
+        anchor = (Vector2)foot + (atHeight ? Vector2.up * foot.z : Vector2.zero);
+        canvas.Place(anchor, false);
     }
 
     /// <summary>先画实钢面，随后仅从已确认的碰点抖落少量折屑。</summary>
@@ -139,7 +146,7 @@ internal sealed class BackBladeDrawing : IDisposable
     /// <summary>把实际离地高度沿原版画面的上方投影。</summary>
     /// <param name="point">地图实点和它的离地高度。</param>
     private Vector2 Project(Vector3 point) =>
-        new(Size * .5f + (point.x - foot.x) * Density, Size * .5f - (point.y + point.z - foot.y) * Density);
+        new(Size * .5f + (point.x - anchor.x) * Density, Size * .5f - (point.y + point.z - anchor.y) * Density);
 
     /// <summary>退出时交还本次的世界画层。</summary>
     public void Dispose() => canvas.Dispose();

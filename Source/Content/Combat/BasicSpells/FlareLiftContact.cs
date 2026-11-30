@@ -11,7 +11,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal sealed partial class FlareLiftCast
 {
     /// <summary>火尖厚度和单次曲线取样的最长世界秒数。</summary>
-    private const float TipRadius = .135f, SweepStep = .018f;
+    internal const float TipRadius = .135f, SweepStep = .018f;
 
     /// <summary>预先采集的敌人边界与挡面索引。</summary>
     private CombatTargeting.CastEnemies enemies;
@@ -24,7 +24,7 @@ internal sealed partial class FlareLiftCast
     /// <param name="fraction">实际接触在该小段中的比例。</param><param name="point">真实触点。</param>
     /// <param name="kind">接触类型。</param><param name="id">人物或墙格编号。</param>
     /// <param name="foot">碰到人物时的真实脚点和相对脚高。</param>
-    private readonly struct Touch(float fraction, Vector3 point, EndKind kind, long id, Vector3 foot = default)
+    internal readonly struct Touch(float fraction, Vector3 point, EndKind kind, long id, Vector3 foot = default)
     {
         /// <summary>在小段中的首次接触比例。</summary>
         internal readonly float Fraction = fraction;
@@ -91,8 +91,12 @@ internal sealed partial class FlareLiftCast
     /// <param name="before">小段起点的火尖。</param><param name="after">小段终点的火尖。</param>
     /// <param name="first">当前最早挡点。</param>
     private void FindBlock(in AbilityCapsule before, in AbilityCapsule after, ref Touch first)
+        => FindBlock(Map, terrain, kingdom, Source.id, faces, Allows, before, after, ref first);
+
+    internal static void FindBlock(MapBox map, AbilityHeightField terrain, Kingdom kingdom, long source, List<int> faces,
+        Func<WorldTile, bool> allows, in AbilityCapsule before, in AbilityCapsule after, ref Touch first)
     {
-        if (ConstructedAbilityService.TryClipLobStone(before, after, kingdom, Source.id,
+        if (ConstructedAbilityService.TryClipLobStone(before, after, kingdom, source,
                 out float fraction, out Vector3 point, out _))
             first = new Touch(fraction, point, EndKind.Block, 0);
 
@@ -119,8 +123,8 @@ internal sealed partial class FlareLiftCast
         for (int row = Mathf.FloorToInt(low.y); row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.FloorToInt(low.x); column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
-            bool outside = tile == null || order.WorldScope?.Allows(AbilityId, tile) == false;
+            WorldTile tile = map.GetTile(column, row);
+            bool outside = !allows(tile);
             TileTypeBase type = tile?.Type;
             bool solid = type is { block: true, block_height: > 0f };
             if (!outside && !solid && tile.building?.isAlive() != true) continue;
@@ -129,7 +133,7 @@ internal sealed partial class FlareLiftCast
             if (!outside && solid)
             {
                 Vector2? wall = type.wall ? ConstructedAbilityService.BodyWallHeights?.Invoke(tile) : null;
-                bottom = wall?.x ?? Floor(ground);
+                bottom = wall?.x ?? Floor(terrain, ground);
                 top = wall?.y ?? bottom + type.block_height;
             }
             Vector3 centre = new(ground.x, ground.y, (bottom + top) * .5f);
@@ -146,13 +150,21 @@ internal sealed partial class FlareLiftCast
     /// <param name="frameStart">本段前态在游戏帧中的比例。</param><param name="frameEnd">本段后态的比例。</param>
     /// <param name="first">目前最早的挡面或人物。</param>
     private void FindEnemy(in AbilityCapsule before, in AbilityCapsule after, float frameStart, float frameEnd,
-        ref Touch first)
+        ref Touch first) =>
+        FindEnemy(Map, terrain, bodies, previousBodies, Allows, Accepted, before, after, frameStart, frameEnd, ref first);
+
+    private bool Allows(WorldTile tile) => tile != null && order.WorldScope?.Allows(AbilityId, tile) != false;
+    private bool Accepted(long actor) => targets?.CanAffect(actor) != false;
+
+    internal static void FindEnemy(MapBox map, AbilityHeightField terrain, List<CombatTargeting.TargetBody> bodies,
+        Dictionary<long, AbilityCapsule> prior, Func<WorldTile, bool> allows, Predicate<long> accepts,
+        in AbilityCapsule before, in AbilityCapsule after, float frameStart, float frameEnd, ref Touch first)
     {
         foreach (var body in bodies)
         {
-            if (targets?.CanAffect(body.Id) == false) continue;
+            if (accepts?.Invoke(body.Id) == false) continue;
             var current = body.Boundary;
-            if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
+            if (!prior.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
             var start = previous.At(current, frameStart);
             var end = previous.At(current, frameEnd);
             Vector3 footStart = start.A - Vector3.forward * start.Radius;
@@ -162,28 +174,24 @@ internal sealed partial class FlareLiftCast
             float to = footEnd.z >= MinimumAir ? 1f : Mathf.InverseLerp(footStart.z, footEnd.z, MinimumAir);
             if (from > first.Fraction) continue;
 
-            var airStart = WorldBody(start.At(end, from));
-            var airEnd = WorldBody(start.At(end, to));
+            var airStart = WorldBody(terrain, start.At(end, from));
+            var airEnd = WorldBody(terrain, start.At(end, to));
             if (!AbilityPairSweep.Find(before.At(after, from), before.At(after, to), airStart, airEnd,
                 out float step, out Vector3 point, out _)) continue;
             float at = Mathf.Lerp(from, to, step);
             if (at > first.Fraction || at == first.Fraction && (first.Kind == EndKind.Block || body.Id >= first.Id))
                 continue;
-            if (point.z - Floor(point) < MinimumAir - .00001f) continue;
+            if (point.z - Floor(terrain, point) < MinimumAir - .00001f) continue;
             Vector3 foot = Vector3.Lerp(footStart, footEnd, at);
-            if (TileAt(foot) is not { } tile || order.WorldScope?.Allows(AbilityId, tile) == false) continue;
+            if (!allows(map.GetTile(Mathf.FloorToInt(foot.x), Mathf.FloorToInt(foot.y)))) continue;
             first = new Touch(at, point, EndKind.Hit, body.Id, foot);
         }
     }
 
     /// <summary>从人物相对脚高换到墙和火使用的世界高度。</summary>
     /// <param name="body">实际身体边界。</param>
-    private AbilityCapsule WorldBody(in AbilityCapsule body) =>
-        body.At(body, 0f, Vector3.back * Floor(body.A));
-
-    /// <summary>从实际脚点取地块。</summary>
-    /// <param name="point">人物地图位置。</param>
-    private WorldTile TileAt(Vector2 point) => Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+    private static AbilityCapsule WorldBody(AbilityHeightField terrain, in AbilityCapsule body) =>
+        body.At(body, 0f, Vector3.back * Floor(terrain, body.A));
 
     /// <summary>冻结最后到达的一截火尖，只有一次有效触身能向原版受击队列送火伤。</summary>
     /// <param name="at">实际停止时点。</param><param name="hit">挡住、命中或掠空的结果。</param>

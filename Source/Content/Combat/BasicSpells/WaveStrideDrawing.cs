@@ -1,6 +1,9 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
@@ -8,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>保留原版整身，在真实脚点下面翻一层短厚的浪，再让细小余屑留在触过的浅水上。</summary>
-internal sealed partial class WaveStrideCast
+internal sealed partial class WaveStrideDrawing : IDisposable
 {
     /// <summary>画布覆盖整段行程和两侧的碎水。</summary>
     private const int CanvasSize = 80;
@@ -39,38 +42,69 @@ internal sealed partial class WaveStrideCast
     private readonly List<WakeChip> wake = new();
 
     /// <summary>贴地画层、固定在路线中间的坐标，以及下一簇尾屑要走的水面距离。</summary>
-    private PixelWorldCanvas ground;
-    private Vector2 drawingCenter;
+    private readonly PixelWorldCanvas ground;
+    private readonly Vector2 drawingCenter;
     private float wakeDistance = .05f;
 
+    /// <summary>实际经过的世界、行进方向和浪墙外观。</summary>
+    private readonly MapBox map;
+    private readonly Vector2 forward, side;
+    private readonly SpellAppearance appearance;
+    private readonly ConstructionWorldScope scope;
+    private readonly string abilityId;
+    private readonly int seed;
+
+    /// <summary>实际脚点和最近一次绘制的世界秒数。</summary>
+    private Vector2 foot;
+    private float time, wetAt = -1f, landedAt = -1f;
+
     /// <summary>把水的像素交给原版地面画层，人物原图继续在水的上面。</summary>
-    private void CreateDrawing()
+    /// <param name="root">本次施放的画层根。</param>
+    /// <param name="map">本次渡水所用的地图。</param>
+    /// <param name="origin">真实的干岸起点。</param>
+    /// <param name="destination">另一侧干岸的目标脚点。</param>
+    /// <param name="appearance">浪墙的大小与增长时长。</param>
+    /// <param name="scope">可选的任务许可。</param>
+    /// <param name="abilityId">核对地块许可用的法术编号。</param>
+    /// <param name="seed">水屑的随机起点。</param>
+    internal WaveStrideDrawing(Transform root, MapBox map, Vector2 origin, Vector2 destination,
+        SpellAppearance appearance, ConstructionWorldScope scope, string abilityId, int seed)
     {
+        this.map = map;
+        this.appearance = appearance;
+        this.scope = scope;
+        this.abilityId = abilityId;
+        this.seed = seed;
+        forward = (destination - origin).normalized;
+        side = new Vector2(-forward.y, forward.x);
         drawingCenter = (origin + destination) * .5f;
-        ground = Own(new PixelWorldCanvas(Root, "踏浪 · 脚下水花", RenderSortingLayerNames.EffectsBack_3,
-            1, CanvasSize, CanvasSize, Density));
+        ground = new PixelWorldCanvas(root, "踏浪 · 脚下水花", RenderSortingLayerNames.EffectsBack_3,
+            1, CanvasSize, CanvasSize, Density);
         ground.Place(drawingCenter, false);
-        if (waveAppearance.Target > 1f) CreateGrandDrawing();
+        if (appearance.Target > 1f) CreateGrandDrawing(root);
     }
 
     /// <summary>以原版整身做收身、前倾滑行和压岸回正，脚点由实际位移推进。</summary>
-    /// <param name="actor">原版正在绘制的人物。</param>
     /// <param name="renderer">原版整身画面。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    /// <param name="forward">人物沿脚程面对的方向。</param>
+    /// <param name="preparation">收身的线性进度。</param>
+    /// <param name="glide">滑行的线性进度，尚未起脚时小于零。</param>
+    /// <param name="recovery">压岸的线性进度，尚未到岸时小于零。</param>
+    internal static bool PaintBody(SpriteRenderer renderer, Vector2 forward, float preparation, float glide, float recovery)
     {
-        if (actor != Source || !OwnsFoot || renderer.sprite == null) return false;
+        if (renderer.sprite == null) return false;
 
-        float tuck = Mathf.SmoothStep(0f, 1f, time / Windup);
+        float tuck = Mathf.SmoothStep(0f, 1f, preparation);
         float lean = -.10f * tuck, squash = .18f * tuck;
-        if (launchedAt >= 0f)
+        if (glide >= 0f)
         {
-            float glide = Mathf.Clamp01((time - launchedAt) / Travel);
+            glide = Mathf.Clamp01(glide);
             lean = Mathf.Lerp(.25f, .10f, glide);
             squash = .09f + .035f * Mathf.Sin(glide * Mathf.PI * 2f);
         }
-        if (landedAt >= 0f)
+        if (recovery >= 0f)
         {
-            float press = 1f - Mathf.SmoothStep(0f, 1f, (time - landedAt) / Recovery);
+            float press = 1f - Mathf.SmoothStep(0f, 1f, recovery);
             lean = .15f * press;
             squash = .27f * press;
         }
@@ -89,28 +123,39 @@ internal sealed partial class WaveStrideCast
     /// <param name="enter">触到浅水的比例。</param>
     /// <param name="leave">离开浅水的比例。</param>
     /// <param name="previous">这一小步开始的世界秒数。</param>
-    private void ScatterWake(Vector2 from, Vector2 to, float enter, float leave, float previous)
+    /// <param name="elapsed">确认这一小步的世界秒数。</param>
+    internal void NoteWater(Vector2 from, Vector2 to, float enter, float leave, float previous, float elapsed)
     {
+        if (wetAt < 0f) wetAt = Mathf.Lerp(previous, elapsed, enter);
+        waterRoot = Vector2.Lerp(from, to, (enter + leave) * .5f);
         float stride = Vector2.Distance(from, to);
         float distance = stride * (leave - enter);
-        int seed = unchecked((int)Id);
         while (wakeDistance < distance)
         {
             float point = enter + wakeDistance / stride;
             int index = wake.Count;
             float lane = (.17f + .19f * PixelMotion.Noise(seed, 2 * index)) * (index % 2 == 0 ? 1f : -1f);
             float life = .12f + .13f * PixelMotion.Noise(seed, 2 * index + 1);
-            wake.Add(new WakeChip(Vector2.Lerp(from, to, point), Mathf.Lerp(previous, time, point), lane, life));
+            wake.Add(new WakeChip(Vector2.Lerp(from, to, point), Mathf.Lerp(previous, elapsed, point), lane, life));
             wakeDistance += WakeSpacing;
         }
         wakeDistance -= distance;
     }
 
     /// <summary>在原版刚显示的脚点下画这一帧，先落散开的水屑，再压上连续的浪头。</summary>
-    private void DrawWater()
+    /// <param name="point">已确认的真实脚点。</param>
+    /// <param name="elapsed">本渡经过的世界秒数。</param>
+    /// <param name="bankAt">到岸时点，尚未到岸时小于零。</param>
+    /// <param name="recovery">压岸阶段的总时长。</param>
+    /// <param name="markGrandWave">可选的浪墙长成记录，依次交付浪根、宽和高。</param>
+    internal void Draw(Vector2 point, float elapsed, float bankAt, float recovery,
+        Action<Vector2, float, float> markGrandWave = null)
     {
         if (wetAt < 0f) return;
 
+        foot = point;
+        time = elapsed;
+        landedAt = bankAt;
         ground.Clear();
         foreach (WakeChip chip in wake)
         {
@@ -118,19 +163,27 @@ internal sealed partial class WaveStrideCast
             if (age <= 0f || age >= 1f) continue;
 
             Vector2 below = chip.Point - forward * (.08f + .30f * age) + side * (chip.Lane * (1f + .56f * age));
-            if (TileAt(Map, below)?.Type != TileLibrary.shallow_waters) continue;
-            Vector2 point = Pixel(below);
+            if (WaveStrideCast.TileAt(map, below)?.Type != TileLibrary.shallow_waters) continue;
+            Vector2 pixel = Pixel(below);
             float spread = Mathf.Sin(age * Mathf.PI);
             float opacity = 1f - age * age;
-            ground.Disc(point, 1.7f - .65f * age, .84f, Trough, opacity);
-            point.y -= 1.8f * spread;
-            ground.Box(point.x, point.y, age < .48f ? 2f : 1f, 1f, age < .26f ? Crest : Face, opacity);
+            ground.Disc(pixel, 1.7f - .65f * age, .84f, Trough, opacity);
+            pixel.y -= 1.8f * spread;
+            ground.Box(pixel.x, pixel.y, age < .48f ? 2f : 1f, 1f, age < .26f ? Crest : Face, opacity);
         }
 
         if (landedAt < 0f) DrawCrest();
-        else DrawBank(time - landedAt);
+        else DrawBank((time - landedAt) * (WaveStrideCast.Recovery / recovery));
         ground.Publish();
-        if (grandSurface != null) DrawGrandWave();
+        if (grandSurface != null) DrawGrandWave(recovery, markGrandWave);
+    }
+
+    /// <summary>释放这一次渡水的所有画层。</summary>
+    public void Dispose()
+    {
+        grandWall?.Dispose();
+        grandSurface?.Dispose();
+        ground.Dispose();
     }
 
     /// <summary>俯视浪头绕脚折向前方。青白卷面连续，两翼错时翻起，后侧保留较深的水腹。</summary>

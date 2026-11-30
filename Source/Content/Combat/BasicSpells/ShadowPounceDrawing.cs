@@ -48,8 +48,7 @@ internal sealed class ShadowPounceDrawing : IDisposable
             side, side, Density);
         front = new PixelWorldCanvas(parent, "蚀影 · 近侧影片", RenderSortingLayerNames.EffectsTop_5, 1,
             side, side, Density);
-        ground.Place(centre, false);
-        front.Place(centre, false);
+        Place(centre);
 
         for (int index = 0; index < sheets.Length; index++)
         {
@@ -57,6 +56,12 @@ internal sealed class ShadowPounceDrawing : IDisposable
             sheets[index] = (new Vector2(Cos(angle), Sin(angle)),
                 Lerp(0f, .16f, PixelMotion.Noise(seed, index * 2 + 1)));
         }
+    }
+
+    internal void Place(Vector3 centre)
+    {
+        ground.Place(centre, false);
+        front.Place((Vector2)centre + Vector2.up * centre.z, false);
     }
 
     /// <summary>先画原地的暗底与预警外缘，再画薄影的拉伸、翻面和收回。</summary>

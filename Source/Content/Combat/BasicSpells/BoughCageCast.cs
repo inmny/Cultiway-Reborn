@@ -47,7 +47,7 @@ internal sealed class BoughCageCast(ActiveAbilityTarget order, float widthScale,
     internal const float HalfWidth = .68f, HalfDepth = .43f;
 
     /// <summary>开始插枝、完全合拢、束缚和撤枝的世界秒数。</summary>
-    private const float SlideAt = .12f, CloseAt = .32f, HoldFor = .90f, OpenFor = .22f;
+    internal const float SlideAt = .12f, CloseAt = .32f, HoldFor = .90f, OpenFor = .22f;
     /// <summary>大木先解冠再沉根，收尾多留一拍显示拆榫。</summary>
     private float OpenDuration => grand == null ? OpenFor : .40f;
 
@@ -209,9 +209,11 @@ internal sealed class BoughCageCast(ActiveAbilityTarget order, float widthScale,
     }
 
     /// <summary>只读取本次的实际束缚，到期、被驱散或人物离场后松开。</summary>
-    private bool Holding()
+    private bool Holding() => target.data == targetData && Holding(target, bound);
+
+    internal static bool Holding(Actor target, Entity bound)
     {
-        if (bound.IsNull || bound.Tags.Has<TagRecycle>() || target.data != targetData || !target.isAlive() ||
+        if (bound.IsNull || bound.Tags.Has<TagRecycle>() || target?.data == null || !target.isAlive() ||
             bound.GetComponent<AliveTimer>().value >= bound.GetComponent<AliveTimeLimit>().value) return false;
 
         foreach (var relation in target.GetExtend().E.GetRelations<StatusRelation>())
@@ -222,7 +224,9 @@ internal sealed class BoughCageCast(ActiveAbilityTarget order, float widthScale,
     /// <summary>用原版墙格的边界和共用屏障检查施术者到锁区的直线。</summary>
     /// <param name="from">施术者平面脚位。</param>
     /// <param name="to">原锁点或实际触脚点。</param>
-    private bool IsBlocked(Vector2 from, Vector2 to)
+    private bool IsBlocked(Vector2 from, Vector2 to) => IsBlocked(Map, Source, order, from, to);
+
+    internal static bool IsBlocked(MapBox map, Actor caster, in ActiveAbilityTarget order, Vector2 from, Vector2 to)
     {
         int left = Mathf.CeilToInt(Mathf.Min(from.x, to.x)) - 1;
         int right = Mathf.FloorToInt(Mathf.Max(from.x, to.x));
@@ -233,7 +237,7 @@ internal sealed class BoughCageCast(ActiveAbilityTarget order, float widthScale,
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile?.Type is { block: false, wall: false, mountains: false } &&
                 tile.top_type is not ({ wall: true } or { block: true }) &&
                 order.WorldScope?.Allows(AbilityId, tile) != false) continue;
@@ -243,7 +247,8 @@ internal sealed class BoughCageCast(ActiveAbilityTarget order, float widthScale,
             if (AbilityPairSweep.Find(before, after, cell, cell, out _, out _, out _)) return true;
         }
 
-        return ConstructedAbilityService.TryClipSweepRay(from, to, order.AttackKingdom ?? Source.kingdom, Source.id, out _);
+        return ConstructedAbilityService.TryClipSweepRay(from, to, order.AttackKingdom ?? caster.kingdom,
+            caster.id, out _);
     }
 
     /// <summary>只选取站在实地上的人物，并避开已经回收的对象。</summary>

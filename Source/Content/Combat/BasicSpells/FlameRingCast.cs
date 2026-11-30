@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -31,6 +33,9 @@ internal sealed partial class FlameRingCast(ActiveAbilityTarget order) : PixelWo
     private Vector2 centre;
     private CombatTargeting.CastEnemies enemies;
 
+    /// <summary>本次施放持有的三层画布。</summary>
+    private FlameRingDrawing drawing;
+
     /// <summary>真实起翻、结算时点及最近一次推进的世界秒数。</summary>
     private float time, riseAt = -1f, hitAt = -1f;
 
@@ -54,7 +59,7 @@ internal sealed partial class FlameRingCast(ActiveAbilityTarget order) : PixelWo
         centre = SpatialActorPose.Foot(Source);
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom,
             order.Object?.getID() ?? 0L);
-        CreateDrawing();
+        drawing = Own(new FlameRingDrawing(Root, unchecked((int)Id)));
         Draw();
         Report("焰环压红", centre, 0f, Vector2.zero, kind: EffectEventKind.Preparing, strength: OuterRadius);
     }
@@ -100,6 +105,11 @@ internal sealed partial class FlameRingCast(ActiveAbilityTarget order) : PixelWo
         Draw();
     }
 
+    /// <summary>以旧施放的固定脚点和实际阶段时间提交画面。</summary>
+    private void Draw() => drawing.Draw(Map, centre, Vector2.right, Vector3.one, time,
+        Mathf.Clamp01(time / PressTime), riseAt < 0f ? 0f : Mathf.Clamp01((time - riseAt) / RiseTime),
+        hitAt < 0f ? 0f : time - hitAt);
+
     /// <summary>只在峰值当拍检查敌人脚点、高度、地块许可和沿途的墙。</summary>
     private void Strike()
     {
@@ -108,25 +118,15 @@ internal sealed partial class FlameRingCast(ActiveAbilityTarget order) : PixelWo
             ElementComposition.Static.Fire, damageOrigin: order.RuntimeData.DamageOrigin);
         if (!(damage.Damage > 0f)) return;
 
-        foreach (Actor actor in CombatTargeting.EnemiesAround(centre, OuterRadius, enemies)
-                     .Distinct().OrderBy(actor => actor.id).ToArray())
+        var ring = new FlameRingFootprint(centre, Vector2.right, Vector2.one);
+        foreach (var (target, foot, outward, blocked) in ring.Contacts(Map, enemies, point => Allows(Map, point, order)))
         {
-            Vector3 foot = SpatialActorPose.Foot(actor);
-            Vector2 delta = (Vector2)foot - centre;
-            if (delta.sqrMagnitude < InnerRadius * InnerRadius || actor.isInAir() || foot.z > .0001f ||
-                actor.isAffectedByLiquid() || actor.asset.is_boat || TileAt(Map, foot)?.Type.ground != true ||
-                !Allows(Map, foot, order)) continue;
-
-            float distance = delta.magnitude;
-            Vector2 outward = delta / distance;
-            if (FindWall(outward, distance, out float wallDistance))
+            if (blocked)
             {
-                Report("焰环墙挡", centre + outward * wallDistance, hitAt, outward, actor.id,
-                    kind: EffectEventKind.Clash);
+                Report("焰环墙挡", foot, hitAt, outward, target, kind: EffectEventKind.Clash);
                 continue;
             }
 
-            long target = actor.id;
             if (!CombatDamageEffects.QueueContact(damage, target, foot, 1f, result =>
             {
                 pending--;
@@ -144,11 +144,74 @@ internal sealed partial class FlameRingCast(ActiveAbilityTarget order) : PixelWo
         }
     }
 
+    /// <summary>核对当下的世界许可与脚点所在格。</summary>
+    /// <param name="map">本次施放的世界。</param>
+    /// <param name="point">要核对的脚点。</param>
+    /// <param name="request">带有世界许可的请求。</param>
+    private static bool Allows(MapBox map, Vector2 point, in ActiveAbilityTarget request) =>
+        request.WorldScope?.IsValid() != false && FlameRingFootprint.TileAt(map, point) is { } tile &&
+        request.WorldScope?.Allows(AbilityId, tile) != false;
+
+    /// <summary>提前退出时记下中止，画层由共用施放入口回收。</summary>
+    protected override void OnCancel()
+    {
+        stopped = true;
+        if (!Finished && Map == World.world)
+            Report("焰环中止", centre, time, Vector2.zero, kind: EffectEventKind.Interrupted);
+    }
+}
+
+/// <summary>原版焰环的环带和墙面判定，供画面与实际接触共同使用。</summary>
+/// <param name="centre">当前环心的地图坐标。</param>
+/// <param name="forward">环带的前向单位方向。</param>
+/// <param name="size">环带的横向、前向倍率。</param>
+internal readonly struct FlameRingFootprint(Vector2 centre, Vector2 forward, Vector2 size)
+{
+    /// <summary>把本地方向上的大小换算为指定地图方向的半径倍率。</summary>
+    /// <param name="direction">由环心朝外的地图单位方向。</param>
+    internal float ScaleAlong(Vector2 direction)
+    {
+        if (size.x == size.y) return size.x;
+        float side = Vector2.Dot(direction, new Vector2(-forward.y, forward.x)) / size.x;
+        float ahead = Vector2.Dot(direction, forward) / size.y;
+        return 1f / Mathf.Sqrt(side * side + ahead * ahead);
+    }
+
+    /// <summary>按人物编号依次返回真实脚点或实际挡住该方向的墙面。</summary>
+    /// <param name="map">本次施放的地图。</param>
+    /// <param name="enemies">本次施放的敌我范围。</param>
+    /// <param name="allows">该脚点是否在本次施放许可内。</param>
+    internal IEnumerable<(long Target, Vector3 Point, Vector2 Direction, bool Blocked)> Contacts(
+        MapBox map, CombatTargeting.CastEnemies enemies, Func<Vector2, bool> allows)
+    {
+        float reach = FlameRingCast.OuterRadius * Mathf.Max(size.x, size.y);
+        foreach (Actor actor in CombatTargeting.EnemiesAround(centre, reach, enemies)
+                     .Distinct().OrderBy(actor => actor.id))
+        {
+            Vector3 foot = SpatialActorPose.Foot(actor);
+            Vector2 delta = (Vector2)foot - centre;
+            float distance = delta.magnitude;
+            if (distance == 0f) continue;
+            Vector2 direction = delta / distance;
+            float scale = ScaleAlong(direction);
+            if (distance < FlameRingCast.InnerRadius * scale ||
+                distance > FlameRingCast.OuterRadius * scale || actor.isInAir() || foot.z > .0001f ||
+                actor.isAffectedByLiquid() || actor.asset.is_boat || TileAt(map, foot)?.Type.ground != true ||
+                !allows(foot)) continue;
+
+            if (FindWall(map, direction, distance, out float wallDistance))
+                yield return (actor.id, centre + direction * wallDistance, direction, true);
+            else
+                yield return (actor.id, foot, direction, false);
+        }
+    }
+
     /// <summary>沿地面找首先触及的真实墙格，贴到格边或格角也算挡住。</summary>
+    /// <param name="map">本次施放的地图。</param>
     /// <param name="direction">从固定圆心出发的单位方向。</param>
     /// <param name="reach">这条线需要检查到的距离。</param>
     /// <param name="distance">墙面距离，无墙时等于线长。</param>
-    private bool FindWall(Vector2 direction, float reach, out float distance)
+    internal bool FindWall(MapBox map, Vector2 direction, float reach, out float distance)
     {
         Vector2 end = centre + direction * reach;
         Vector2 low = Vector2.Min(centre, end), high = Vector2.Max(centre, end);
@@ -158,7 +221,7 @@ internal sealed partial class FlameRingCast(ActiveAbilityTarget order) : PixelWo
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile == null || tile.Type is not ({ block: true } or { wall: true }) &&
                 tile.top_type is not ({ block: true } or { wall: true })) continue;
 
@@ -174,22 +237,6 @@ internal sealed partial class FlameRingCast(ActiveAbilityTarget order) : PixelWo
     /// <summary>读取实际脚点所在的原版地块。</summary>
     /// <param name="map">本次施放的世界。</param>
     /// <param name="point">地面位置。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-
-    /// <summary>核对当下的世界许可与脚点所在格。</summary>
-    /// <param name="map">本次施放的世界。</param>
-    /// <param name="point">要核对的脚点。</param>
-    /// <param name="request">带有世界许可的请求。</param>
-    private static bool Allows(MapBox map, Vector2 point, in ActiveAbilityTarget request) =>
-        request.WorldScope?.IsValid() != false && TileAt(map, point) is { } tile &&
-        request.WorldScope?.Allows(AbilityId, tile) != false;
-
-    /// <summary>提前退出时记下中止，画层由共用施放入口回收。</summary>
-    protected override void OnCancel()
-    {
-        stopped = true;
-        if (!Finished && Map == World.world)
-            Report("焰环中止", centre, time, Vector2.zero, kind: EffectEventKind.Interrupted);
-    }
 }

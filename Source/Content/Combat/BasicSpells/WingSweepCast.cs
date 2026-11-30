@@ -41,26 +41,27 @@ internal sealed partial class WingSweepCast(ActiveAbilityTarget order, float arc
     internal const float Cost = 4f, Range = 3f;
 
     /// <summary>风翼的内外半径和起始角度，以施放方向的左侧为起点。</summary>
-    private const float Inner = 1.08f, Outer = 2.65f, BaseHalfSweep = 55f;
+    internal const float Inner = 1.08f, Outer = 2.65f, BaseHalfSweep = 55f;
 
     /// <summary>实际扫角与半角，命中和画法使用同一条弧。</summary>
     private float HalfSweep => BaseHalfSweep * arcScale;
     private float Arc => 2f * HalfSweep;
 
     /// <summary>起扫、扫完、回正和余风散尽的世界时刻。</summary>
-    private const float ReleaseAt = .12f, SweepEnd = .36f, RecoverAt = .46f, FinishAt = .64f;
+    internal const float ReleaseAt = .12f, SweepEnd = .36f, RecoverAt = .46f, FinishAt = .64f;
 
     /// <summary>无阻时的最大推距、推行时长及墙前留量。</summary>
-    private const float PushDistance = .72f, SlideTime = .11f, StopGap = .02f;
+    internal const float PushDistance = .72f, SlideTime = .11f, StopGap = .02f;
 
     /// <summary>沿已扫角度保留风翼实际到过的边缘，每隔二点五度采一次。</summary>
-    private const float AngleStep = 2.5f;
+    internal const float AngleStep = 2.5f;
     private readonly float[] reach = new float[Mathf.FloorToInt(2f * BaseHalfSweep * arcScale / AngleStep) + 1];
     private int reachCount;
 
     /// <summary>本次固定的脚下和瞄准方向，以及原版身体的站姿凭据。</summary>
     private Vector2 foot, aim;
     private BodyControlLease stance;
+    private WingSweepDrawing drawing;
     private CombatTargeting.CastEnemies enemies;
     private double started;
     private float swept, frontReach;
@@ -106,7 +107,7 @@ internal sealed partial class WingSweepCast(ActiveAbilityTarget order, float arc
         Source.stopMovement();
         if (Source.asset.can_flip) Source.setFlip(facedRight);
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? order.AttackKingdom ?? Source.kingdom);
-        CreateDrawing();
+        drawing = Own(new WingSweepDrawing(Root, foot, aim, HalfSweep, reach, appearance, unchecked((int)Id)));
         frontReach = OpenDistance(Source, foot, Axis(0f), Outer);
         Report("拂翼起势", foot, 0f, aim, kind: EffectEventKind.Preparing);
     }
@@ -146,7 +147,7 @@ internal sealed partial class WingSweepCast(ActiveAbilityTarget order, float arc
             Complete();
             return;
         }
-        Draw(elapsed);
+        drawing.Draw(foot, elapsed, swept, frontReach, reachCount, Facts);
     }
 
     /// <summary>按连续角度推进风翼，帧间跨过的弧带也会检查脚点。</summary>
@@ -238,7 +239,7 @@ internal sealed partial class WingSweepCast(ActiveAbilityTarget order, float arc
 
     /// <summary>确认脚贴原版地面，排除腾空、漂浮和搭乘中的人物。</summary>
     /// <param name="actor">弧带附近的候选人物。</param>
-    private static bool Grounded(Actor actor) => actor.position_height == 0f && !actor.isInAir() &&
+    internal static bool Grounded(Actor actor) => actor.position_height == 0f && !actor.isInAir() &&
         !actor.isInsideSomething() && !actor.asset.is_boat && !actor.mustAvoidGround();
 
     /// <summary>以已有地面路线查墙、模型、屏障和施放许可。</summary>
@@ -253,14 +254,19 @@ internal sealed partial class WingSweepCast(ActiveAbilityTarget order, float arc
     /// <param name="start">路线起点。</param>
     /// <param name="direction">地图方向。</param>
     /// <param name="distance">期望距离。</param>
-    private float OpenDistance(Actor actor, Vector2 start, Vector2 direction, float distance)
+    private float OpenDistance(Actor actor, Vector2 start, Vector2 direction, float distance) =>
+        OpenDistance(actor, Map, start, direction, distance, order.WorldScope);
+
+    internal static float OpenDistance(Actor actor, MapBox map, Vector2 start, Vector2 direction, float distance,
+        ConstructionWorldScope scope)
     {
-        if (PathOpen(actor, start, start + direction * distance)) return distance;
+        if (WindStepCast.GroundStepPathIsOpen(actor, map, start, start + direction * distance, scope, AbilityId))
+            return distance;
         float open = 0f, closed = distance;
         for (int check = 0; check < 8; check++)
         {
             float middle = (open + closed) * .5f;
-            if (PathOpen(actor, start, start + direction * middle)) open = middle;
+            if (WindStepCast.GroundStepPathIsOpen(actor, map, start, start + direction * middle, scope, AbilityId)) open = middle;
             else closed = middle;
         }
         return Mathf.Max(0f, open - StopGap);
@@ -268,14 +274,20 @@ internal sealed partial class WingSweepCast(ActiveAbilityTarget order, float arc
 
     /// <summary>从固定瞄准方向取顺时针转过指定角度后的径向。</summary>
     /// <param name="travel">由左侧起点已经扫过的角度。</param>
-    private Vector2 Axis(float travel)
+    private Vector2 Axis(float travel) => Axis(aim, HalfSweep, travel);
+
+    internal static Vector2 Axis(Vector2 aim, float half, float travel)
     {
-        float angle = (HalfSweep - travel) * Mathf.Deg2Rad;
+        float angle = (half - travel) * Mathf.Deg2Rad;
         float sine = Mathf.Sin(angle), cosine = Mathf.Cos(angle);
         return new Vector2(aim.x * cosine - aim.y * sine, aim.y * cosine + aim.x * sine);
     }
 
     /// <summary>取这一道径向上实际扫过的顺时针切线。</summary>
     /// <param name="axis">从脚下指向接触点的单位方向。</param>
-    private static Vector2 Tangent(Vector2 axis) => new(axis.y, -axis.x);
+    internal static Vector2 Tangent(Vector2 axis) => new(axis.y, -axis.x);
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && stance?.IsHeld == true &&
+        WingSweepDrawing.PaintPose(renderer, aim, facedRight, (float)(Map.getCurWorldTime() - started));
 }

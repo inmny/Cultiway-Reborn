@@ -21,7 +21,7 @@ internal sealed class ChillLavaDrawing : IDisposable
     private const string SteamShade = "#617481", SteamBody = "#A8C2C8", SteamLight = "#E1F2ED";
 
     /// <summary>本次目标格心、稳定纹路种子与冷却后原版地色。</summary>
-    private readonly Vector2 centre;
+    private Vector2 centre;
     private readonly int seed;
     private Color32 crust, crustEdge;
 
@@ -50,6 +50,16 @@ internal sealed class ChillLavaDrawing : IDisposable
             Density, Density, Density);
         ground.Place(centre, false);
     }
+
+    /// <summary>把余水、蒸汽和冷壳留在实际触地的格子。</summary>
+    internal void PlaceGround(Vector2 point)
+    {
+        centre = point;
+        ground.Place(point, false);
+    }
+
+    /// <summary>改变水团外观尺寸，不扩大地块选择。</summary>
+    internal void SetWaterSize(Vector3 size) => air.SetWorldScale(size.x, size.z);
 
     /// <summary>从已改变的原版地表取得暗壳的深色与亮断面。</summary>
     /// <param name="surface">冷却后实际读到的原版地色。</param>

@@ -37,6 +37,13 @@ internal sealed class LoamPressDrawing : IDisposable
         canvas.Place(centre, false);
     }
 
+    /// <summary>把两片原画土片放到编排的当前位置。</summary>
+    internal void Place(Vector3 point, Vector3 size)
+    {
+        canvas.Place((Vector2)point + Vector2.up * point.z, false);
+        canvas.SetWorldScale(size.x, size.y);
+    }
+
     /// <summary>左片先拢起落定，右片稍后合缝。中断时由最后的实际形状原地退掉。</summary>
     /// <param name="time">形体最后推进过的世界秒数。</param>
     /// <param name="opacity">画层当前的可见程度。</param>

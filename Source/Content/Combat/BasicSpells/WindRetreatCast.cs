@@ -45,7 +45,7 @@ internal sealed class WindRetreatCast : PixelWorldCast
     internal const float RetreatDistance = 1.7f, MinimumRetreat = .5f;
 
     /// <summary>原地收身和实际后退各自经过的世界秒数。</summary>
-    private const float Windup = .075f, Travel = .18f;
+    internal const float Windup = .075f, Travel = .18f;
 
     /// <summary>本次急退的完整距离和行进时长，由步幅和步速共同决定。</summary>
     private readonly float retreatDistance;
@@ -119,7 +119,7 @@ internal sealed class WindRetreatCast : PixelWorldCast
     /// <param name="target">玩家点选的地图位置。</param>
     /// <param name="forward">通过检查的面朝方向。</param>
     /// <param name="ground">本次用于检查后退路径的地面许可。</param>
-    private static bool TryAim(Actor source, in ActiveAbilityTarget target,
+    internal static bool TryAim(Actor source, in ActiveAbilityTarget target,
         out Vector2 forward, out ConstructionWorldScope ground)
     {
         forward = Vector2.zero;
@@ -294,8 +294,14 @@ internal sealed class WindRetreatCast : PixelWorldCast
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
         if (actor != Source || !SourceAlive || !HoldsFoot || renderer.sprite == null) return false;
+        return PaintPose(actor, renderer, forward, faceRight, time, Mathf.InverseLerp(Windup, Windup + travelTime, time));
+    }
+
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, bool faceRight,
+        float time, float travel)
+    {
+        if (renderer.sprite == null) return false;
         float load = Mathf.SmoothStep(0f, 1f, time / Windup);
-        float travel = Mathf.InverseLerp(Windup, Windup + travelTime, time);
         float release = 1f - Mathf.SmoothStep(.15f, 1f, travel);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .64f;

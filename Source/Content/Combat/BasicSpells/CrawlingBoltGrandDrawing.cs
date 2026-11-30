@@ -1,12 +1,14 @@
+using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.CrawlingBoltCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class CrawlingBoltCast
+internal sealed partial class CrawlingBoltDrawing
 {
     /// <summary>较宽的地面雷槽和向上翻起的折脊分层绘制。</summary>
     private const int GrandCanvasSize = 264, GrandDensity = 8;
@@ -14,43 +16,44 @@ internal sealed partial class CrawlingBoltCast
     private Vector2 grandCentre;
 
     /// <summary>为雷槽和竖起的折面各留一层像素画布。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        trench = Own(new PixelWorldCanvas(Root, "流雷 · 雷槽", RenderSortingLayerNames.Objects_4, -109,
-            GrandCanvasSize, GrandCanvasSize, GrandDensity));
-        ridge = Own(new PixelWorldCanvas(Root, "流雷 · 翻起的折脊", RenderSortingLayerNames.Objects_4, -107,
-            GrandCanvasSize, GrandCanvasSize, GrandDensity));
+        trench = new PixelWorldCanvas(root, "流雷 · 雷槽", RenderSortingLayerNames.Objects_4, -109,
+            GrandCanvasSize, GrandCanvasSize, GrandDensity);
+        ridge = new PixelWorldCanvas(root, "流雷 · 翻起的折脊", RenderSortingLayerNames.Objects_4, -107,
+            GrandCanvasSize, GrandCanvasSize, GrandDensity);
     }
 
     /// <summary>只在真实扫过的路段上翻起实色折脊，再按经过先后逐段倒下。</summary>
-    private void DrawGrand()
+    private void DrawGrand(CrawlingBoltPath path, float time, float stopAt,
+        IReadOnlyList<(Vector3 Point, Vector2 Direction, float At, bool Hurt)> flashes)
     {
         trench.Clear();
         ridge.Clear();
-        grandCentre = origin + forward * (Range * .5f * PathScale) + Vector2.up * 3f;
+        grandCentre = path.Centre + Vector2.up * 3f;
         trench.Place(grandCentre, false);
         ridge.Place(grandCentre, false);
         float reachedAt = stopAt < 0f ? time : stopAt;
         float growth = Min(7f, appearance.At(Max(0f, time - ReleaseAt), appearance.Seconds));
-        for (int index = 0; index < path.Length - 1; index++)
+        for (int index = 0; index < CrawlingBoltPath.Segments; index++)
         {
-            float from = Max(KnotTime(index), time - TrailDuration);
-            float to = Min(KnotTime(index + 1), reachedAt);
+            float from = Max(path.KnotTime(index), time - GrandTrailLife);
+            float to = Min(path.KnotTime(index + 1), reachedAt);
             if (to <= from) continue;
 
-            var first = Sample(index, from);
-            var last = Sample(index, to);
+            var first = path.Sample(index, from);
+            var last = path.Sample(index, to);
             Vector2 delta = last.Point - first.Point;
             Vector2 side = new Vector2(-delta.y, delta.x).normalized;
             float age = time - (from + to) * .5f;
-            float freshness = 1f - SmoothStep(0f, 1f, InverseLerp(.25f, TrailDuration, age));
-            float lift = growth * (.83f + .44f * PixelMotion.Noise(Seed, index + 18)) *
+            float freshness = 1f - SmoothStep(0f, 1f, InverseLerp(.25f, GrandTrailLife, age));
+            float lift = growth * (.83f + .44f * PixelMotion.Noise(seed, index + 18)) *
                 SmoothStep(0f, 1f, (to - from) / .12f) * Sqrt(freshness);
             DrawGrandFold(first.Point, last.Point, side, first.Width, last.Width, lift, freshness, index);
         }
         foreach (var flash in flashes)
         {
-            float life = 1f - (time - flash.At) / FlashDuration;
+            float life = 1f - (time - flash.At) / GrandFlashLife;
             if (life is <= 0f or > 1f) continue;
             Vector2 point = flash.Point;
             Vector2 side = new(-flash.Direction.y, flash.Direction.x);
@@ -63,7 +66,7 @@ internal sealed partial class CrawlingBoltCast
                 GrandPixel(point - side * .30f, flash.Point.z + lift * .58f),
                 GrandPixel(point + flash.Direction * .19f, flash.Point.z + lift * .38f));
         }
-        trench.CutTiles(grandCentre, OpenAt);
+        trench.CutTiles(grandCentre, open);
         trench.Publish();
         ridge.Publish();
     }

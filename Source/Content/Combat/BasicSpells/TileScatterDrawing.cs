@@ -1,13 +1,17 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
 using UnityEngine;
+using Object = UnityEngine.Object;
+using static Cultiway.Content.Combat.BasicSpells.TileScatterCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>按实际挂点、短弧和触点绘制厚瓦，用原版投射物影子交代离地距离。</summary>
-internal sealed partial class TileScatterCast
+internal sealed partial class TileScatterDrawing : IDisposable
 {
     /// <summary>画布用与原版像素接近的尺度，无发光层。</summary>
     private const int Size = 160, Density = 16;
@@ -18,31 +22,47 @@ internal sealed partial class TileScatterCast
 
     /// <summary>脚边碎片、人物后侧和人物前侧的原版画层，以及三处原版投影。</summary>
     private PixelWorldCanvas ground, back, front;
-    private readonly SpriteRenderer[] shadows = new SpriteRenderer[3];
+    private readonly SpriteRenderer[] shadows;
     private Vector2 canvasCentre;
+    private readonly Vector2 origin, forward;
+    private readonly int id;
+    private readonly SpellAppearance appearance;
+    private readonly Func<Vector2, float> GroundAt;
+    private readonly Func<Vector3, Vector2, bool> OnSplash;
+    private readonly float radius;
+    private float time;
 
     /// <summary>使用原版投射物的影子贴图和原版影子预制体。</summary>
-    private void CreateDrawing()
+    internal TileScatterDrawing(Transform root, Vector2 origin, Vector2 forward, int count, int id, SpellAppearance appearance,
+        Func<Vector2, float> groundAt, Func<Vector3, Vector2, bool> onSplash, float radius)
     {
+        this.origin = origin;
+        this.forward = forward;
+        this.id = id;
+        this.appearance = appearance;
+        GroundAt = groundAt;
+        OnSplash = onSplash;
+        this.radius = radius;
+        shadows = new SpriteRenderer[count];
         Vector2 centre = origin + forward * 1.8f + Vector2.up * .45f;
         canvasCentre = new(Mathf.Round(centre.x * Density) / Density, Mathf.Round(centre.y * Density) / Density);
-        ground = Own(new PixelWorldCanvas(Root, "瓦雨 · 地碎", RenderSortingLayerNames.Objects_4, -107,
-            Size, Size, Density));
-        back = Own(new PixelWorldCanvas(Root, "瓦雨 · 身后", RenderSortingLayerNames.Objects_4, -62,
-            Size, Size, Density));
-        front = Own(new PixelWorldCanvas(Root, "瓦雨 · 身前", RenderSortingLayerNames.EffectsTop_5, 1,
-            Size, Size, Density));
+        ground = new PixelWorldCanvas(root, "瓦雨 · 地碎", RenderSortingLayerNames.Objects_4, -107,
+            Size, Size, Density);
+        back = new PixelWorldCanvas(root, "瓦雨 · 身后", RenderSortingLayerNames.Objects_4, -62,
+            Size, Size, Density);
+        front = new PixelWorldCanvas(root, "瓦雨 · 身前", RenderSortingLayerNames.EffectsTop_5, 1,
+            Size, Size, Density);
         ground.Place(canvasCentre, false);
         back.Place(canvasCentre, false);
         front.Place(canvasCentre, false);
-        if (appearance.Target > 1f) CreateGrandDrawing();
+        if (appearance.Target > 1f) CreateGrandDrawing(root);
 
         var prefab = Resources.Load<GameObject>("civ/p_shadow");
         Sprite sprite = SpriteTextureLoader.getSprite("shadows/projectiles/shadow_ball");
         if (prefab == null || sprite == null) return;
         for (int index = 0; index < shadows.Length; index++)
         {
-            var shadow = Object.Instantiate(prefab, Root).GetComponent<SpriteRenderer>();
+            var shadow = Object.Instantiate(prefab, root).GetComponent<SpriteRenderer>();
             shadow.sprite = sprite;
             shadow.enabled = false;
             shadows[index] = shadow;
@@ -51,7 +71,7 @@ internal sealed partial class TileScatterCast
 
     /// <summary>从收肩到三拍送腕再回正的同一份偏移，人物与瓦片挂点共用。</summary>
     /// <param name="at">自受理经过的世界秒数。</param>
-    private Vector3 Drive(float at)
+    internal static Vector3 Drive(float at, Vector2 forward, Flight[] flights)
     {
         float first = flights[0].ReleaseAt, last = flights[^1].ReleaseAt;
         float pull = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, first, at));
@@ -67,49 +87,49 @@ internal sealed partial class TileScatterCast
     /// <summary>沿点选方向画原版整身的短收肩和前伸，回正后归还原图。</summary>
     /// <param name="actor">正在绘制的原版人物。</param>
     /// <param name="renderer">人物当前整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, Flight[] flights)
     {
-        if (actor != Source || !SourceAlive || renderer.sprite == null || time >= RecoverAt) return false;
-        Vector3 shift = Drive(time);
+        if (renderer.sprite == null || time >= RecoverAt) return false;
+        Vector3 shift = Drive(time, forward, flights);
         float lean = Vector2.Dot(shift, forward);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
         FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale,
-            null, new Vector2(lean * .26f, shift.z * .45f), flipX: FacesRight);
+            null, new Vector2(lean * .26f, shift.z * .45f), flipX: FacesRight(actor, forward));
         return true;
     }
 
     /// <summary>画持瓦、空中的实瓦和已经发生的真实碎裂，每枚瓦只处于其中一段。</summary>
-    private void Draw()
+    internal void Draw(float at, bool alive, float sourceY, Flight[] flights, Func<float, int, Vector3> handAt,
+        int indexOffset, int stackAbove)
     {
+        time = at;
         ground.Clear();
         back.Clear();
         front.Clear();
-        bool alive = SourceAlive;
-        float sourceY = alive ? Source.current_position.y : origin.y;
         for (int index = 0; index < flights.Length; index++)
         {
             Flight flight = flights[index];
             if (flight.Hit.Kind != Surface.None)
             {
-                DrawShatter(index, flight);
+                DrawShatter(index, indexOffset + index, flight);
                 continue;
             }
 
             if (!flight.Released && (!alive || time < .055f)) continue;
-            Vector3 point = flight.Released ? flight.At(time) : HandAt(time, index);
+            Vector3 point = flight.Released ? flight.At(time) : handAt(time, index);
             float travel = flight.Released ? Mathf.InverseLerp(flight.ReleaseAt, flight.ReleaseAt + flight.Duration, time) : 0f;
             Vector2 direction = flight.Released ? flight.Direction : forward;
             bool behind = point.y > sourceY + .12f || direction.y > .22f && travel < .20f;
-            if (!flight.Released) point.z += .067f * (flights.Length - 1 - index);
-            DrawTile(behind ? back : front, AirPixel(point), direction, travel, index);
+            if (!flight.Released) point.z += .067f * (stackAbove - index);
+            DrawTile(behind ? back : front, AirPixel(point), direction, travel, indexOffset + index);
             if (flight.Released) DrawShadow(index, point, direction);
         }
 
         ground.Publish();
         back.Publish();
         front.Publish();
-        if (grandRoof != null) DrawGrand();
+        if (grandRoof != null) DrawGrand(flights);
     }
 
     /// <summary>以晒亮瓦脊和带厚边的弧面画单瓦，翻转时交替露出宽瓦面和窄暗边。</summary>
@@ -162,7 +182,7 @@ internal sealed partial class TileScatterCast
     /// <summary>在触点先露出几块干白断面，再把小瓦角甩开。地溅沿真正可通的地面铺开。</summary>
     /// <param name="index">瓦片序号，用来改变碎片的稳定形状。</param>
     /// <param name="flight">有真实触点的瓦片。</param>
-    private void DrawShatter(int index, Flight flight)
+    private void DrawShatter(int index, int lane, Flight flight)
     {
         if (shadows[index] != null) shadows[index].enabled = false;
         Impact hit = flight.Hit;
@@ -173,7 +193,7 @@ internal sealed partial class TileScatterCast
         Vector2 outward = hit.Normal;
         outward = landed ? flight.Direction : outward.sqrMagnitude > .01f ? outward.normalized : -flight.Direction;
         Vector2 side = new(-outward.y, outward.x);
-        int seed = unchecked((int)Id * 97 + index * 61);
+        int seed = unchecked(id * 97 + lane * 61);
         float fade = 1f - Mathf.InverseLerp(.11f, DebrisTime, age);
         for (int chip = 0; chip < 8; chip++)
         {
@@ -183,7 +203,7 @@ internal sealed partial class TileScatterCast
                 ? outward * Mathf.Cos(angle) + side * Mathf.Sin(angle)
                 : outward * (.76f + noise * .24f) + side * ((chip - 3.5f) * .25f);
             float travel = PixelMotion.EaseOut(Mathf.Clamp01(age / .18f));
-            float reach = Mathf.Lerp(.36f, Radius * .91f, noise);
+            float reach = Mathf.Lerp(radius * (.36f / Radius), radius * .91f, noise);
             Vector2 point = (Vector2)hit.Point + ray * (.045f + (reach - .045f) * travel);
             if (landed && !OnSplash(hit.Point, point)) continue;
 
@@ -221,8 +241,8 @@ internal sealed partial class TileScatterCast
         {
             float angle = (index + .56f * PixelMotion.Noise(seed, index + 20)) * (Mathf.PI / 6f);
             Vector2 ray = new(Mathf.Cos(angle), Mathf.Sin(angle));
-            Vector2 inner = (Vector2)contact + ray * (.77f * Radius);
-            Vector2 edge = (Vector2)contact + ray * (.98f * Radius);
+            Vector2 inner = (Vector2)contact + ray * (.77f * radius);
+            Vector2 edge = (Vector2)contact + ray * (.98f * radius);
             if (OnSplash(contact, edge))
                 ground.Bar(Pixel(inner), Pixel(edge), .50f, index % 3 == 0 ? Cut : Dust, fade);
         }
@@ -238,8 +258,13 @@ internal sealed partial class TileScatterCast
         new(Size * .5f + (point.x - canvasCentre.x) * Density, Size * .5f - (point.y - canvasCentre.y) * Density);
 
     /// <summary>结束时立即隐藏并回收借用原版材质的三张影子。</summary>
-    private void RemoveShadows()
+    public void Dispose()
     {
+        ground.Dispose();
+        back.Dispose();
+        front.Dispose();
+        grandGround?.Dispose();
+        grandRoof?.Dispose();
         foreach (SpriteRenderer shadow in shadows)
         {
             if (shadow == null) continue;

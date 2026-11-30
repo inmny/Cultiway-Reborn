@@ -44,7 +44,8 @@ internal sealed class DryShoreCast(ActiveAbilityTarget order, WorldTile tile, Wo
     internal const float Range = 3.5f, Cost = 4f;
 
     /// <summary>蓄热、行进、水汽散去和空收的世界秒数。</summary>
-    private const float GatherTime = .17f, TravelTime = .33f, SteamTime = .64f, EmptyTime = .13f;
+    internal const float GatherTime = .17f, TravelTime = .33f, SteamTime = .64f;
+    private const float EmptyTime = .13f;
 
     /// <summary>原版整身的朝向、入水方向，以及干湿交界和实际触点。</summary>
     private Vector2 facing, inward, edge, contact;
@@ -99,7 +100,7 @@ internal sealed class DryShoreCast(ActiveAbilityTarget order, WorldTile tile, Wo
     /// <param name="water">合法时返回点选的浅水格。</param>
     /// <param name="sand">合法时返回锁定的干沙邻格。</param>
     /// <param name="fromBehind">主阵位只能从朝向施术者的邻格借岸。</param>
-    private static bool TryFindShore(Actor source, in ActiveAbilityTarget target, out WorldTile water, out WorldTile sand,
+    internal static bool TryFindShore(Actor source, in ActiveAbilityTarget target, out WorldTile water, out WorldTile sand,
         bool fromBehind = false)
     {
         water = null;
@@ -141,7 +142,7 @@ internal sealed class DryShoreCast(ActiveAbilityTarget order, WorldTile tile, Wo
 
     /// <summary>只认无覆盖、未冻、无建筑的原版裸沙。</summary>
     /// <param name="cell">检查的原版邻格。</param>
-    private static bool IsBareSand(WorldTile cell) =>
+    internal static bool IsBareSand(WorldTile cell) =>
         cell != null && cell.main_type == TileLibrary.sand && cell.Type == TileLibrary.sand &&
         cell.top_type == null && cell.building == null && !cell.isFrozen() && !cell.isOnFire();
 
@@ -297,10 +298,16 @@ internal sealed class DryShoreCast(ActiveAbilityTarget order, WorldTile tile, Wo
     /// <param name="renderer">该人物的整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || renderer.sprite == null || resolvedAt >= 0f) return false;
-        float gather = Mathf.Clamp01(elapsedTime / GatherTime);
-        float send = releasedAt < 0f ? 0f : Mathf.Clamp01((elapsedTime - releasedAt) / .23f);
-        float lean = releasedAt < 0f
+        return actor == Source && resolvedAt < 0f && PaintSending(actor, renderer, facing, elapsedTime, releasedAt);
+    }
+
+    internal static bool PaintSending(Actor actor, SpriteRenderer renderer, Vector2 facing, float elapsed,
+        float released = GatherTime)
+    {
+        if (elapsed < 0f || renderer.sprite == null) return false;
+        float gather = Mathf.Clamp01(elapsed / GatherTime);
+        float send = released < 0f ? 0f : Mathf.Clamp01((elapsed - released) / .23f);
+        float lean = released < 0f || elapsed < released
             ? -.09f * Mathf.Sin(gather * Mathf.PI * .5f)
             : -.09f * (1f - send) + .22f * Mathf.Sin(send * Mathf.PI);
         if (send >= 1f) return false;

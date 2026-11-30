@@ -197,6 +197,16 @@ public static partial class CombatStatusEffects
         return removed;
     }
 
+    internal static bool DetachSharedStatus(Actor target, Entity status)
+    {
+        ActorExtend actor = target.GetExtend();
+        actor.RemoveSharedStatus(status);
+        if (actor.GetStatuses().Contains(status)) return false;
+        if (status.GetIncomingLinks<StatusRelation>().Count == 0)
+            ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
+        return true;
+    }
+
     /// <summary>施加带单项运行时属性覆盖的共享状态。</summary>
     public static void ApplyStatus(
         Actor target,

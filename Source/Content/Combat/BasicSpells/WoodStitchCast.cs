@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
@@ -11,7 +12,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>把叶丝送到一名受伤友方脚边，在接触时恢复一次实际生命。</summary>
-internal sealed partial class WoodStitchCast : PixelWorldCast
+internal sealed class WoodStitchCast : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.WoodStitch", "element_root/wood",
@@ -41,16 +42,16 @@ internal sealed partial class WoodStitchCast : PixelWorldCast
     internal const float Cost = 4f, Range = 3f;
 
     /// <summary>缺足生命时，一次可恢复的点数。</summary>
-    private const int Heal = 12;
+    internal const int Heal = 12;
 
     /// <summary>起手、送丝、开瓣和余丝分别持续的世界秒数。</summary>
-    private const float Windup = .10f, Travel = .24f, PetalTime = .27f, ScatterTime = .16f;
+    internal const float Windup = .10f, Travel = .24f, PetalTime = .27f, ScatterTime = .16f;
 
     /// <summary>巨相的两层大瓣铺开和收拢时需要的额外时间。</summary>
-    private const float GrandPetalSlowdown = 2.25f;
+    internal const float GrandPetalSlowdown = 2.25f;
 
     /// <summary>两处折点在整条叶丝路径上的位置。</summary>
-    private const float FirstBendAt = .31f, SecondBendAt = .64f;
+    internal const float FirstBendAt = .31f, SecondBendAt = .64f;
 
     /// <summary>受理时的请求和选定人物，保留数据身份以识别原版对象回收。</summary>
     private readonly ActiveAbilityTarget order;
@@ -74,6 +75,8 @@ internal sealed partial class WoodStitchCast : PixelWorldCast
     /// <summary>当前动作、实际出手和结算的时点，以及实际增加的生命。</summary>
     private float time, releasedAt = -1f, settledAt = -1f;
     private int restored;
+    private WoodStitchDrawing drawing;
+    private readonly Func<float, Vector3> sample;
 
     /// <summary>施术者倒下时，已经画出的叶丝仍可散尽。</summary>
     protected override bool SurvivesSource => true;
@@ -91,16 +94,21 @@ internal sealed partial class WoodStitchCast : PixelWorldCast
         this.appearance = appearance;
         recipientData = recipient.data;
         recipientId = recipientData.id;
+        sample = ThreadPoint;
     }
 
     /// <summary>支付前确认点选了可达、存活且受伤的另一名友方。</summary>
     /// <param name="caster">准备施法的人物。</param>
     /// <param name="target">本次点选的人物、阵营和区域。</param>
     internal static bool CanTarget(Actor caster, in ActiveAbilityTarget target) =>
+        CanReach(caster, target) && !((Actor)target.Object).hasMaxHealth();
+
+    /// <summary>叶丝的目标本身必须是另一名可达的友方；是否受伤由治疗规则决定。</summary>
+    internal static bool CanReach(Actor caster, in ActiveAbilityTarget target) =>
         caster?.data != null && !caster.isRekt() && caster.isAlive() && caster.hasHealth() &&
         target.Object is Actor receiver && receiver != caster &&
         receiver.data != null && !receiver.isRekt() && receiver.isAlive() &&
-        receiver.hasHealth() && !receiver.hasMaxHealth() &&
+        receiver.hasHealth() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
         receiver.current_tile is { } tile &&
@@ -122,7 +130,7 @@ internal sealed partial class WoodStitchCast : PixelWorldCast
         forward = Source.flip ? Vector2.right : Vector2.left;
         TrackActors();
         tip = hand;
-        CreateDrawing();
+        drawing = Own(new WoodStitchDrawing(Root, unchecked((int)Id), appearance));
         Note("缝春聚丝", hand, EffectEventKind.Preparing);
         Draw();
     }
@@ -183,13 +191,20 @@ internal sealed partial class WoodStitchCast : PixelWorldCast
 
     /// <summary>给丝尖和各段叶丝取同一条折线上的位置。</summary>
     /// <param name="progress">从掌前到脚点的进度。</param>
-    private Vector3 ThreadPoint(float progress)
+    private Vector3 ThreadPoint(float progress) => ReadThread(hand, firstFold, secondFold, foot, progress);
+
+    /// <summary>在三段原叶丝路径中读取一个给定进度。</summary>
+    internal static Vector3 ReadThread(Vector3 hand, Vector3 firstFold, Vector3 secondFold, Vector3 foot, float progress)
     {
         if (progress < FirstBendAt) return Vector3.Lerp(hand, firstFold, progress / FirstBendAt);
         if (progress < SecondBendAt)
             return Vector3.Lerp(firstFold, secondFold, (progress - FirstBendAt) / (SecondBendAt - FirstBendAt));
         return Vector3.Lerp(secondFold, foot, (progress - SecondBendAt) / (1f - SecondBendAt));
     }
+
+    /// <summary>把原版实时掌位、叶丝路径和实收结果交给画稿。</summary>
+    private void Draw() =>
+        drawing.Draw(hand, foot, tip, forward, time, releasedAt, settledAt, restored, footScale, sample);
 
     /// <summary>只在抵达的一帧调用原版生命恢复，用增量确认成功画面。</summary>
     private void Settle()

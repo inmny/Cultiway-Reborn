@@ -38,7 +38,8 @@ internal sealed class NudgeFeatherCast(ActiveAbilityTarget order, bool brake = f
     internal const float Cost = 4f, Range = 3.4f;
 
     /// <summary>送翎、卷边的世界秒数，以及一次追加的水平世界速度。</summary>
-    private const float Travel = .19f, Fade = .19f, NudgeSpeed = 2.25f;
+    internal const float Travel = .19f, Fade = .19f, NudgeSpeed = 2.25f;
+    internal const float GrandFade = .42f;
 
     /// <summary>记住点选身份，经过其他人物时也只认这一人。</summary>
     private readonly Actor target = (Actor)order.Object;
@@ -81,7 +82,7 @@ internal sealed class NudgeFeatherCast(ActiveAbilityTarget order, bool brake = f
     {
         Vector2 offset = target.current_position - Source.current_position;
         direction = offset.sqrMagnitude > .0001f ? offset.normalized : Source.flip ? Vector2.right : Vector2.left;
-        origin = SpatialActorPose.Hand(Source, direction, Mathf.Min(.32f, offset.magnitude * .3f));
+        origin = ReadOrigin(Source, direction, offset.magnitude);
         tip = origin;
         float height = SpatialActorPose.Height(target);
         contactHeight = height * .36f;
@@ -89,6 +90,16 @@ internal sealed class NudgeFeatherCast(ActiveAbilityTarget order, bool brake = f
         drawing = Own(new NudgeFeatherDrawing(Root, Grand));
         Note("拨翎起势", EffectEventKind.Preparing);
         DrawFlight(0f, false);
+    }
+
+    internal static Vector3 ReadOrigin(Actor source, Vector2 direction, float distance) =>
+        SpatialActorPose.Hand(source, direction, Mathf.Min(.32f, distance * .3f));
+
+    internal static Vector3 FlightPoint(Vector3 origin, Vector3 touch, float progress)
+    {
+        Vector3 point = Vector3.Lerp(origin, touch, progress * (2f - progress));
+        point.z = Mathf.Lerp(origin.z, touch.z, Mathf.SmoothStep(0f, 1f, progress));
+        return point;
     }
 
     /// <summary>先核实点选对象仍可触及，再推进羽尖，最后只结算一次接触。</summary>
@@ -99,7 +110,7 @@ internal sealed class NudgeFeatherCast(ActiveAbilityTarget order, bool brake = f
         time = elapsed;
         if (resolvedAt >= 0f)
         {
-            float age = (time - resolvedAt) / (Grand ? .42f : Fade);
+            float age = (time - resolvedAt) / (Grand ? GrandFade : Fade);
             if (age < 1f) DrawFold(age);
             else
             {
@@ -126,9 +137,8 @@ internal sealed class NudgeFeatherCast(ActiveAbilityTarget order, bool brake = f
         bool grounded = OnGround(target);
         Vector3 touch = grounded ? foot : foot + Vector3.forward * contactHeight;
         float progress = Mathf.Clamp01(elapsed / Travel);
-        Vector3 next = Vector3.Lerp(origin, touch, progress * (2f - progress));
-        next.z = Mathf.Lerp(origin.z, touch.z, Mathf.SmoothStep(0f, 1f, progress));
-        if (FirstWall(tip, grounded ? foot : next, out Vector3 wall))
+        Vector3 next = FlightPoint(origin, touch, progress);
+        if (FirstWall(Map, tip, grounded ? foot : next, out Vector3 wall))
             Resolve(wall, "拨翎遇墙截住", EffectEventKind.Clash);
         else if (grounded)
             Resolve(foot, "拨翎提前落地空收", EffectEventKind.Recovering);
@@ -147,51 +157,58 @@ internal sealed class NudgeFeatherCast(ActiveAbilityTarget order, bool brake = f
     /// <param name="touch">短翎此刻的真实接触位置。</param>
     private void Strike(Vector3 touch)
     {
+        float amount = Nudge(Map, target, direction, brake, out Vector2 nudged, out bool blocked);
+        if (amount <= 0f)
+        {
+            Resolve(touch, blocked ? "拨翎横拨遇墙截住" : "拨翎无横势空收",
+                blocked ? EffectEventKind.Clash : EffectEventKind.Recovering);
+            return;
+        }
+        direction = nudged;
+        Resolve(touch, brake ? "拨翎卸势" : "拨翎命中", EffectEventKind.Contact, amount);
+        ReportResult(SpellResultKind.Arrived, touch, direction, targetId, amount, height: touch.z);
+    }
+
+    internal static float Nudge(MapBox map, Actor target, Vector2 direction, bool brake, out Vector2 nudged, out bool blocked)
+    {
+        nudged = direction;
+        blocked = false;
         Vector2 before = (Vector2)target.velocity * target.velocity_speed;
         Vector2 nudge = direction * NudgeSpeed;
         if (brake)
         {
-            if (before.sqrMagnitude < .01f)
-            {
-                Resolve(touch, "拨翎无横势空收", EffectEventKind.Recovering);
-                return;
-            }
+            if (before.sqrMagnitude < .01f) return 0f;
             nudge = -Vector2.ClampMagnitude(before, NudgeSpeed);
         }
         Vector2 after = before + nudge;
-        if (WouldSkipWall(after))
-        {
-            Resolve(touch, "拨翎横拨遇墙截住", EffectEventKind.Clash);
-            return;
-        }
+        blocked = WouldSkipWall(map, target, after);
+        if (blocked) return 0f;
 
         if (target.velocity_speed == 0f) target.velocity_speed = 1f;
         target.velocity.x = after.x / target.velocity_speed;
         target.velocity.y = after.y / target.velocity_speed;
         Vector2 change = (Vector2)target.velocity * target.velocity_speed - before;
-        if (brake) direction = nudge.normalized;
-        float amount = Vector2.Dot(change, direction);
-        Resolve(touch, brake ? "拨翎卸势" : "拨翎命中", EffectEventKind.Contact, amount);
-        if (amount > 0f)
-            ReportResult(SpellResultKind.Arrived, touch, direction, targetId, amount, height: touch.z);
+        if (brake) nudged = nudge.normalized;
+        return Vector2.Dot(change, nudged);
     }
 
     /// <summary>检查下一原版受力步会不会越过一面墙。落点仍在阻挡格内时交给原版反弹。</summary>
     /// <param name="speed">拟叠加后的水平世界速度。</param>
-    private bool WouldSkipWall(Vector2 speed)
+    private static bool WouldSkipWall(MapBox map, Actor target, Vector2 speed)
     {
         Vector2 start = target.current_position;
-        float step = Map.fixed_delta_time;
+        float step = map.fixed_delta_time;
         Vector2 end = start + speed * step;
         WorldTile current = target.current_tile, next = Toolbox.getTileAt(end.x, end.y);
         if (current == next) return false;
+        if (next == null) return true;
 
         float gravity = target.stats["mass"] * SimGlobals.m.gravity;
         float height = target.getHeight() + target.velocity.z * step * Mathf.Min(gravity, 20f);
-        if (target.asset.update_z) height -= Mathf.Min(target.position_height, gravity * Map.elapsed);
+        if (target.asset.update_z) height -= Mathf.Min(target.position_height, gravity * map.elapsed);
         if (NativeBlocks(current, next, height)) return false;
 
-        return FirstWall(new Vector3(start.x, start.y, height), new Vector3(end.x, end.y, height),
+        return FirstWall(map, new Vector3(start.x, start.y, height), new Vector3(end.x, end.y, height),
             out _, current);
     }
 
@@ -200,7 +217,7 @@ internal sealed class NudgeFeatherCast(ActiveAbilityTarget order, bool brake = f
     /// <param name="to">本拍拟到达的位置。</param>
     /// <param name="wall">第一处墙面交点。</param>
     /// <param name="nativeFrom">检查人物位移时使用的原版起始格；风翎也会被脚下的实墙阻挡。</param>
-    private bool FirstWall(Vector3 from, Vector3 to, out Vector3 wall, WorldTile nativeFrom = null)
+    internal static bool FirstWall(MapBox map, Vector3 from, Vector3 to, out Vector3 wall, WorldTile nativeFrom = null)
     {
         Vector3 low = Vector3.Min(from, to), high = Vector3.Max(from, to);
         var ray = new AbilityCapsule(0, from, to, 0f, null);
@@ -209,7 +226,7 @@ internal sealed class NudgeFeatherCast(ActiveAbilityTarget order, bool brake = f
         for (int row = Mathf.FloorToInt(low.y); row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.FloorToInt(low.x); column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile?.Type is not { block: true, block_height: > 0f } type ||
                 nativeFrom != null && !NativeBlocks(nativeFrom, tile, from.z)) continue;
             float half = type.block_height * .5f;
@@ -277,7 +294,7 @@ internal sealed class NudgeFeatherCast(ActiveAbilityTarget order, bool brake = f
 
     /// <summary>只接续原版正在推进的腾空，保留其他能力已经接管的动作。</summary>
     /// <param name="actor">实际点选的人物。</param>
-    private static bool CanNudge(Actor actor) =>
+    internal static bool CanNudge(Actor actor) =>
         !OnGround(actor) && actor.under_forces && actor.asset is { can_be_moved_by_powers: true, is_boat: false } &&
         !actor.isImmovable() && !ConstructedActorImpulse.Owns(actor) && !BodyControlState.ControlsHeight(actor.id);
 

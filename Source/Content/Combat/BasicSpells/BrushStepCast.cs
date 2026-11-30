@@ -43,7 +43,7 @@ internal sealed partial class BrushStepCast : PixelWorldCast
     private const string NativeSlowId = "slowness";
 
     /// <summary>出手、触脚以及成功和空收的世界秒数。</summary>
-    private const float ReleaseTime = .075f, ContactTime = .32f, FinishTime = .28f, EmptyTime = .14f;
+    internal const float ReleaseTime = .075f, ContactTime = .32f, FinishTime = .28f, EmptyTime = .14f;
 
     /// <summary>本次点选和接到它的原人物。</summary>
     private readonly ActiveAbilityTarget order;
@@ -66,6 +66,7 @@ internal sealed partial class BrushStepCast : PixelWorldCast
     /// <summary>本次进度、脚边尺度、收势起点和真实结算结果。</summary>
     private float progress, footSize, settledAt = -1f;
     private bool released, removed;
+    private BrushStepDrawing drawing;
 
     /// <summary>固定可触及的人物和已生效的原版状态。</summary>
     /// <param name="order">正式点选请求。</param>
@@ -111,7 +112,7 @@ internal sealed partial class BrushStepCast : PixelWorldCast
     /// <param name="caster">施术者。</param>
     /// <param name="receiver">受术者。</param>
     /// <param name="target">本次点选的阵营和区域。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && caster.isAlive() && receiver != caster && receiver.data != null && receiver.isAlive() &&
         receiver.current_tile is { } tile && !tile.is_liquid && !receiver.asset.is_boat &&
         receiver.position_height <= 0f && !receiver.isInAir() && !receiver.isInsideSomething() &&
@@ -121,9 +122,16 @@ internal sealed partial class BrushStepCast : PixelWorldCast
 
     /// <summary>读取仍在生效的原版减速，已标记结束或到期的状态不受理。</summary>
     /// <param name="actor">当前受术者。</param>
-    private static Status ReadSlowness(Actor actor) =>
+    internal static Status ReadSlowness(Actor actor) =>
         actor.getStatusesDict().TryGetValue(NativeSlowId, out var slow) && !slow.is_finished &&
         slow.getRemainingTime() > 0 ? slow : null;
+
+    internal static bool ClearSlowness(Actor actor, Status expected, long id)
+    {
+        if (expected == null || expected.id != id || ReadSlowness(actor) != expected) return false;
+        actor.finishStatusEffect(NativeSlowId);
+        return expected.is_finished;
+    }
 
     /// <summary>在施术者脚边起风，复用原版完整人物画面。</summary>
     /// <param name="input">共用施法入口交来的输入。</param>
@@ -133,10 +141,9 @@ internal sealed partial class BrushStepCast : PixelWorldCast
         direction = Source.flip ? Vector2.right : Vector2.left;
         footSize = Mathf.Clamp(SpatialActorPose.Height(receiver), .72f, 1.3f);
         FollowFoot();
-        CreateDrawing();
-        if (appearance.Target > 1f) CreateGrandDrawing();
+        drawing = Own(new BrushStepDrawing(Root, unchecked((int)Id), appearance));
         Note("扫履起风", 0f, EffectEventKind.Preparing);
-        Draw(0f, 0f);
+        Draw(0f, 0f, 0f);
     }
 
     /// <summary>追到同一人的实际脚侧。途中失去原状态时，在上一处画到的位置空收。</summary>
@@ -168,8 +175,7 @@ internal sealed partial class BrushStepCast : PixelWorldCast
                         ? ConstructionResources.TryBegin(Source.GetExtend(), "wakan", paymentCost) : null;
                     if (paymentCost == 0f || payment != null)
                     {
-                        receiver.finishStatusEffect(NativeSlowId);
-                        removed = slow.is_finished;
+                        removed = ClearSlowness(receiver, originalSlow, originalSlowId);
                         if (removed) payment?.Commit();
                     }
                     settledAt = elapsed;
@@ -191,9 +197,12 @@ internal sealed partial class BrushStepCast : PixelWorldCast
             Complete();
             return;
         }
-        Draw(Mathf.Clamp01(elapsed / ReleaseTime), retreat);
-        if (appearance.Target > 1f) DrawGrand(elapsed, retreat);
+        Draw(elapsed, Mathf.Clamp01(elapsed / ReleaseTime), retreat);
     }
+
+    private void Draw(float elapsed, float gather, float retreat) =>
+        drawing.Draw(origin, edge, direction, footSize, progress, removed,
+            Mathf.Min(elapsed, settledAt < 0f ? ContactTime : settledAt), gather, retreat);
 
     /// <summary>按原版当前脚位更新落点，略偏向迎风一侧。</summary>
     private void FollowFoot()

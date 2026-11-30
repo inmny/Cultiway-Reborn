@@ -50,7 +50,7 @@ internal sealed class EmberSnareCast(ActiveAbilityTarget order, SpellAppearance 
     private float TriggerRadius => Radius * radiusScale;
 
     /// <summary>可触发的世界秒数及交给普通减伤的基础火伤。</summary>
-    private const float WaitFor = 1.20f, BaseDamage = 15f;
+    internal const float WaitFor = 1.20f, BaseDamage = 15f;
 
     /// <summary>放下时已经站在圈内的敌人。走出后才可以再次踩入触发。</summary>
     private readonly HashSet<long> occupants = new();
@@ -243,10 +243,12 @@ internal sealed class EmberSnareCast(ActiveAbilityTarget order, SpellAppearance 
 
     /// <summary>确认当前地块既是实地，也在这次行动的许可内。</summary>
     /// <param name="point">实际地面位置。</param>
-    private bool AllowsGround(Vector2 point)
+    private bool AllowsGround(Vector2 point) => AllowsGround(Map, point, order);
+
+    internal static bool AllowsGround(MapBox map, Vector2 point, in ActiveAbilityTarget target)
     {
-        WorldTile tile = TileAt(Map, point);
-        return HasGround(tile) && order.WorldScope?.Allows(AbilityId, tile) != false;
+        WorldTile tile = TileAt(map, point);
+        return HasGround(tile) && target.WorldScope?.Allows(AbilityId, tile) != false;
     }
 
     /// <summary>实地须可站立，排除液体、墙、山体和仍存在的建筑。</summary>

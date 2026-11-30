@@ -49,10 +49,12 @@ internal sealed class InwardCrystalCast(ActiveAbilityTarget order, float shardWi
     private float FadeTime => appearance.Target > 1f ? GrandFadeFor : FadeFor;
 
     /// <summary>晶片中心从外缘走到内尖交叠处。贴地范围只碰得到低于晶片底面的脚。</summary>
-    private const float Outer = 1.4f, Inner = .30f, FootHeight = .12f, Damage = 16f;
+    internal const float Outer = 1.4f, Inner = .30f, FootHeight = .12f, Damage = 16f;
 
     /// <summary>四块晶片共用的绘制和结算资料。四个轮廓都从向心尖端开始绕一圈。</summary>
-    private readonly Shard[] shards =
+    private readonly Shard[] shards = CreateShards();
+
+    internal static Shard[] CreateShards() =>
     [
         new([new(-.43f, -.05f), new(-.17f, -.22f), new(.27f, -.19f), new(.38f, .03f),
             new(.12f, .23f), new(-.19f, .16f)]),
@@ -263,6 +265,10 @@ internal sealed class InwardCrystalCast(ActiveAbilityTarget order, float shardWi
     /// <param name="away">碎屑离开挡面的方向。</param>
     /// <param name="phase">实际阻挡的事件名。</param>
     private float FirstBlock(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point, out Vector2 away,
+        out string phase) => FirstBlock(first, last, Map, order, kingdom, Source.id, out point, out away, out phase);
+
+    internal static float FirstBlock(in AbilityCapsule first, in AbilityCapsule last, MapBox map,
+        in ActiveAbilityTarget order, Kingdom kingdom, long source, out Vector3 point, out Vector2 away,
         out string phase)
     {
         Bounds swept = AbilityContactIndex.Swept(first, last);
@@ -274,7 +280,7 @@ internal sealed class InwardCrystalCast(ActiveAbilityTarget order, float shardWi
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            if (IsOpen(Map.GetTile(column, row), order)) continue;
+            if (IsOpen(map.GetTile(column, row), order)) continue;
             Vector3 cell = new(column + .5f, row + .5f, 0f);
             var wall = new AbilityCapsule(0, cell, cell, 0f, null, halfExtents: new Vector3(.5f, .5f, 1f));
             if (!AbilityPairSweep.Find(first, last, wall, wall, out float fraction, out Vector3 touch, out _) ||
@@ -292,7 +298,7 @@ internal sealed class InwardCrystalCast(ActiveAbilityTarget order, float shardWi
             phase = "合晶墙挡";
         }
 
-        if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, Source.id,
+        if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, source,
                 out float barrierAt, out Vector3 barrier) && barrierAt < limit)
         {
             limit = barrierAt;
@@ -366,7 +372,7 @@ internal sealed class InwardCrystalCast(ActiveAbilityTarget order, float shardWi
 
     /// <summary>用脚点参与已有扫掠，缝边只按晶片本身的宽度计算。</summary>
     /// <param name="point">带高度的脚位。</param>
-    private static AbilityCapsule PointAt(Vector3 point) => new(0, point, point, 0f, null);
+    internal static AbilityCapsule PointAt(Vector3 point) => new(0, point, point, 0f, null);
 
     /// <summary>用原版实际世界坐标找到地块。</summary>
     /// <param name="map">本次施放的地图。</param>
@@ -386,7 +392,7 @@ internal sealed class InwardCrystalCast(ActiveAbilityTarget order, float shardWi
     /// <param name="map">本次施放的地图。</param>
     /// <param name="point">想要压碎的中心。</param>
     /// <param name="order">正式施放的世界范围。</param>
-    private static bool CanForm(MapBox map, Vector2 point, in ActiveAbilityTarget order) =>
+    internal static bool CanForm(MapBox map, Vector2 point, in ActiveAbilityTarget order) =>
         map != null && order.WorldScope?.IsValid() != false && IsOpen(TileAt(map, point), order);
 
     /// <summary>中途退出时留下记录，由共用入口回收绘制。</summary>

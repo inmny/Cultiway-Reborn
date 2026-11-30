@@ -31,17 +31,17 @@ internal sealed partial class CopperHookCast(ActiveAbilityTarget order, Vector2?
 
     /// <summary>收腕、勾扣、贴地拉动和收钩的世界秒数。</summary>
     internal const float Windup = .115f, CaughtBeat = .055f;
-    private const float SlideTime = .12f, ReturnTime = .165f;
+    internal const float SlideTime = .12f, ReturnTime = .165f;
 
     /// <summary>钩头的低飞高度、最大半径和每秒飞过的格数。</summary>
-    private const float HookHeight = .36f, MaxRadius = .235f, Speed = 15f;
+    internal const float HookHeight = .36f, MaxRadius = .235f, Speed = 15f;
     internal const float DistrictSpeed = 25f;
 
     /// <summary>畅通时的拉距，以及停在格边前和区分有效位移所留的余量。</summary>
-    private const float PullDistance = .52f, StopGap = .015f;
+    internal const float PullDistance = .52f, StopGap = .015f;
 
     /// <summary>本次固定出手脚点、瞄准方向、钩头的实际位置和最远到达时间。</summary>
-    private Vector2 foot, forward, side;
+    private Vector2 foot, forward;
     private Vector3 head, impact, caughtHead;
     private float radius, flightDistance, reachAt, time, stoppedAt, pullAt, returnAt;
     private float FlightSpeed => anchor.HasValue ? DistrictSpeed : Speed;
@@ -50,6 +50,7 @@ internal sealed partial class CopperHookCast(ActiveAbilityTarget order, Vector2?
 
     /// <summary>原版整身站姿、敌我归属和本次收钩的原因。</summary>
     private BodyControlLease stance;
+    private CopperHookDrawing drawing;
     private CombatTargeting.CastEnemies enemies;
     private Ending ending;
     private bool released;
@@ -61,7 +62,7 @@ internal sealed partial class CopperHookCast(ActiveAbilityTarget order, Vector2?
     private bool pulling;
 
     /// <summary>区分铜钩仍在外飞、勾扣、撞到硬面或到点落空。</summary>
-    private enum Ending { Flying, Caught, Wall, Empty }
+    internal enum Ending { Flying, Caught, Wall, Empty }
 
     /// <summary>离手后沿已确定的方向完成这一次施放。</summary>
     protected override bool SurvivesSource => released;
@@ -97,7 +98,6 @@ internal sealed partial class CopperHookCast(ActiveAbilityTarget order, Vector2?
         Vector2 aim = input.Target - foot;
         flightDistance = aim.magnitude;
         forward = aim / flightDistance;
-        side = new Vector2(-forward.y, forward.x);
         radius = Mathf.Min(anchor.HasValue ? .40f : MaxRadius, flightDistance * .45f);
         reachAt = Windup + (flightDistance - radius) / FlightSpeed;
         head = AtHeight(foot, HookHeight);
@@ -112,7 +112,10 @@ internal sealed partial class CopperHookCast(ActiveAbilityTarget order, Vector2?
         }
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? order.AttackKingdom ?? Source.kingdom);
         CaptureBodies();
-        CreateDrawing();
+        drawing = Own(new CopperHookDrawing(Root, AtHeight(foot, HookHeight), forward, flightDistance,
+            anchor.HasValue, appearance, (point, crest, breadth) =>
+                Report("铜钩巨相张口", point, time, forward, kind: EffectEventKind.Active,
+                    height: point.z + crest, strength: breadth)));
         Draw();
         Report("铜钩收腕", foot, 0f, forward, kind: EffectEventKind.Preparing);
     }
@@ -168,11 +171,7 @@ internal sealed partial class CopperHookCast(ActiveAbilityTarget order, Vector2?
     /// <summary>沿来向交给现有横推一次。如果人物没站稳或前路被挡，只收钩。</summary>
     private void StartPull()
     {
-        if (caught?.data != caughtData || caught?.isAlive() != true || !enemies.Matches(caught) ||
-            !Grounded(Map, caught) || caught.under_forces || ConstructedActorImpulse.Owns(caught) ||
-            caught.isImmovable() || !caught.asset.can_be_moved_by_powers ||
-            BodyControlState.IsBusy(caught.id, BodyOccupancy.Stance) ||
-            !Allowed(TileAt(Map, caught.current_position), order))
+        if (caught?.data != caughtData || !CanPull(caught, Map, enemies, order.WorldScope, AbilityId))
         {
             returnAt = time;
             return;
@@ -180,7 +179,7 @@ internal sealed partial class CopperHookCast(ActiveAbilityTarget order, Vector2?
 
         pullFoot = caught.current_position;
         float requested = Mathf.Clamp(Vector2.Dot(pullFoot - foot, forward) - .18f, 0f, PullReach);
-        float distance = OpenPullDistance(caught, pullFoot, requested);
+        float distance = OpenPullDistance(caught, Map, pullFoot, forward, requested, order.WorldScope, AbilityId);
         if (distance < StopGap)
         {
             Report("铜钩拉动受阻", pullFoot, time, -forward, caught.id, kind: EffectEventKind.Clash);
@@ -214,5 +213,21 @@ internal sealed partial class CopperHookCast(ActiveAbilityTarget order, Vector2?
                 Report("铜钩拉动受阻", stop, time, -forward, caught.id, kind: EffectEventKind.Clash);
         }
         returnAt = time;
+    }
+
+    /// <summary>原版人物仍持有本次站姿时，沿用收腕、送身和反向重心的画法。</summary>
+    /// <param name="actor">当前绘制的人物。</param>
+    /// <param name="renderer">当前人物的整身贴图。</param>
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && stance?.IsHeld == true &&
+        CopperHookDrawing.PaintBody(renderer, forward, time, Windup, pulling ? time - pullAt : -1f);
+
+    /// <summary>把已经确认的钩头和脚点交给铜钩画层。</summary>
+    private void Draw()
+    {
+        Vector2? pullEnd = pulling && caught?.data == caughtData && caught?.isAlive() == true
+            ? caught.current_position : null;
+        drawing.Draw(head, impact, ending, time, Windup, reachAt - Windup, stoppedAt, returnAt, released,
+            pullFoot, pullEnd, pullAt, PullTime);
     }
 }

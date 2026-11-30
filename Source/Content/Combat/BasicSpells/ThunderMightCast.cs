@@ -12,7 +12,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="order">正式受理后的施放请求。</param>
 /// <param name="appearance">电弧的大小与增长时长。</param>
 /// <param name="transferTo">由正式阵位选中的受术者。</param>
-internal sealed partial class ThunderMightCast(ActiveAbilityTarget order, SpellAppearance appearance = default,
+internal sealed class ThunderMightCast(ActiveAbilityTarget order, SpellAppearance appearance = default,
     Actor transferTo = null) : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
@@ -43,16 +43,16 @@ internal sealed partial class ThunderMightCast(ActiveAbilityTarget order, SpellA
     internal const float Cost = 5f;
 
     /// <summary>转施的最大距离，以地图格为单位。</summary>
-    private const float TransferRange = 11f;
+    internal const float TransferRange = 11f;
 
     /// <summary>普通攻击伤害倍率加成与状态持续的世界秒数。</summary>
     internal const float DamageBonus = .15f, Duration = 1.8f;
 
     /// <summary>聚势、成功收势、空收的世界秒数。</summary>
-    private const float GatherTime = .16f, ReleaseTime = .17f, EmptyTime = .09f;
+    internal const float GatherTime = .16f, ReleaseTime = .17f, EmptyTime = .09f;
 
     /// <summary>聚势期间稳站和前移的位移界限，以地图格为单位。</summary>
-    private const float BraceDistance = .06f, AdvanceDistance = .35f;
+    internal const float BraceDistance = .06f, AdvanceDistance = .35f;
 
     /// <summary>本次经过的时间、实际结算时点及状态是否成功加入。</summary>
     private float time, resolvedAt = -1f;
@@ -65,6 +65,9 @@ internal sealed partial class ThunderMightCast(ActiveAbilityTarget order, SpellA
     private Vector2 gatherFoot;
     private float farthestStep;
     private bool lostFooting;
+    private Vector2 releaseFoot;
+    private bool releaseFlip;
+    private ThunderMightDrawing drawing;
 
     /// <summary>本人已有战意祝福时，保留其强度和剩余时间。</summary>
     /// <param name="actor">准备施法的人物。</param>
@@ -85,8 +88,8 @@ internal sealed partial class ThunderMightCast(ActiveAbilityTarget order, SpellA
     protected override void Begin(PixelWorldCastInput input)
     {
         gatherFoot = Recipient.current_position;
-        lostFooting = !HasFooting();
-        CreateDrawing();
+        lostFooting = !HasFooting(Recipient);
+        drawing = Own(new ThunderMightDrawing(Root, appearance));
         Note("雷励聚势", EffectEventKind.Preparing);
         Draw(0f);
     }
@@ -105,7 +108,7 @@ internal sealed partial class ThunderMightCast(ActiveAbilityTarget order, SpellA
         if (resolvedAt < 0f)
         {
             farthestStep = Mathf.Max(farthestStep, Vector2.Distance(gatherFoot, Recipient.current_position));
-            lostFooting |= !HasFooting();
+            lostFooting |= !HasFooting(Recipient);
             if ((transferTo != null && !CanTransfer(Source, transferTo, order)) ||
                 (order.WorldScope is { } scope &&
                 (!scope.IsValid() || Source.current_tile == null || !scope.Allows(AbilityId, Source.current_tile))))
@@ -123,7 +126,7 @@ internal sealed partial class ThunderMightCast(ActiveAbilityTarget order, SpellA
         }
 
         float after = resolvedAt < 0f ? 0f : time - resolvedAt;
-        float recovery = appearance.Target > 1f ? CrownReleaseTime : ReleaseTime;
+        float recovery = appearance.Target > 1f ? ThunderMightDrawing.CrownReleaseTime : ReleaseTime;
         if (!applied) recovery = EmptyTime;
         if (resolvedAt >= 0f && after >= recovery)
         {
@@ -146,8 +149,7 @@ internal sealed partial class ThunderMightCast(ActiveAbilityTarget order, SpellA
 
         var blessing = StatusEffects.BattleBlessing;
         float bonus = DamageBonus * order.RuntimeData.ResolveEffectScale();
-        applied = CombatStatusEffects.ApplyStrongestStatus(Recipient, blessing, Duration, bonus,
-            Source, new BaseStats { [S.multiplier_damage] = bonus });
+        applied = GiveMight(Source, Recipient, bonus);
         if (!applied)
         {
             Note("雷励未生效", EffectEventKind.WorldResult);
@@ -161,11 +163,19 @@ internal sealed partial class ThunderMightCast(ActiveAbilityTarget order, SpellA
         ReportFootwork();
     }
 
+    internal static bool GiveMight(Actor source, Actor receiver, float bonus) =>
+        CombatStatusEffects.ApplyStrongestStatus(receiver, StatusEffects.BattleBlessing, Duration, bonus,
+            source, new BaseStats { [S.multiplier_damage] = bonus });
+
+    private void Draw(float after) => drawing.Draw(SpatialActorPose.Foot(Recipient),
+        Recipient.move_jump_offset + Recipient.shake_offset, Recipient.flip, SpatialActorPose.Height(Recipient), releaseFoot,
+        releaseFlip, time, resolvedAt < 0f ? -1f : after, applied);
+
     /// <summary>确认当下是人物自己踩在干地上。</summary>
-    private bool HasFooting() =>
-        !Recipient.isInAir() && !Recipient.isFlying() && !Recipient.under_forces &&
-        Recipient.position_height <= .0001f && Recipient.current_tile?.Type.ground == true &&
-        !Recipient.isAffectedByLiquid();
+    internal static bool HasFooting(Actor receiver) =>
+        !receiver.isInAir() && !receiver.isFlying() && !receiver.under_forces &&
+        receiver.position_height <= .0001f && receiver.current_tile?.Type.ground == true &&
+        !receiver.isAffectedByLiquid();
 
     /// <summary>只在战意真正生效后，从站定的脚点或实际步向接出后续。</summary>
     private void ReportFootwork()

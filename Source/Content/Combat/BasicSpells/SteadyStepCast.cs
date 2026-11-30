@@ -39,7 +39,7 @@ internal sealed class SteadyStepCast : PixelWorldCast
     internal const float Cost = 4f, Range = 4f;
 
     /// <summary>两片风合拢、触脚后退回以及中途空收所用的世界秒数。</summary>
-    private const float ContactTime = .16f, ReleaseTime = .29f, EmptyTime = .16f;
+    internal const float ContactTime = .16f, ReleaseTime = .29f, EmptyTime = .16f;
 
     /// <summary>点选请求、原人物和受理时读取的同一次推力。</summary>
     private readonly ActiveAbilityTarget order;
@@ -103,7 +103,7 @@ internal sealed class SteadyStepCast : PixelWorldCast
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">实际受术者。</param>
     /// <param name="target">受理点选时的阵营、区域要求。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && caster.isAlive() && receiver.data != null && receiver != caster && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
         (receiver.current_position - caster.current_position).sqrMagnitude <= Range * Range &&
@@ -154,10 +154,12 @@ internal sealed class SteadyStepCast : PixelWorldCast
     }
 
     /// <summary>触脚时归还原步进，只有成功结束原推力才扣费。</summary>
-    private bool StopSlide()
+    private bool StopSlide() => StopSlide(Source, recipient, push);
+
+    internal static bool StopSlide(Actor caster, Actor receiver, ConstructedActorImpulse.Motion original)
     {
-        using var payment = ConstructionResources.TryBegin(Source.GetExtend(), "wakan", Cost);
-        if (payment == null || !ConstructedActorImpulse.TryEndGroundPush(recipient, push)) return false;
+        using var payment = ConstructionResources.TryBegin(caster.GetExtend(), "wakan", Cost);
+        if (payment == null || !ConstructedActorImpulse.TryEndGroundPush(receiver, original)) return false;
         payment.Commit();
         return true;
     }

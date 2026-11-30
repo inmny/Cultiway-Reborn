@@ -80,6 +80,13 @@ internal sealed class EmberSnareDrawing : IDisposable
         ground.Place(centre, PixelMotion.Noise(seed, 3) < .5f);
     }
 
+    internal void Place(Vector3 point, Vector3 size)
+    {
+        ground.Place((Vector2)point + Vector2.up * point.z, PixelMotion.Noise(seed, 3) < .5f);
+        ground.SetWorldScale(size.x, size.y);
+        flame.SetWorldScale(size.x, size.y);
+    }
+
     /// <summary>炭片贴地，亮处收在内部。到期先冷掉缝里的红光，再原地消隐。</summary>
     /// <param name="fade">从超时开始回暗的进度，零为仍在等待。</param>
     internal void DrawMound(float fade)

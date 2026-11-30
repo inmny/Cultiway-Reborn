@@ -1,12 +1,14 @@
+using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.UnbindVigorCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>绘制由烟金暖色压紧、再从真实肩侧翻出红边的扁折条。</summary>
-internal sealed partial class UnbindVigorCast
+internal sealed partial class UnbindVigorDrawing(Transform root) : IDisposable
 {
     /// <summary>按接近原版人物的粒度铺像素，留出短火根的余量。</summary>
     private const int Density = 20, Extent = 72;
@@ -16,29 +18,35 @@ internal sealed partial class UnbindVigorCast
         Ochre = "#CE9160", Gold = "#F2C38A", Warm = "#FFE1AC";
 
     /// <summary>独立于原版人物整身图的透明特效层。</summary>
-    private PixelWorldCanvas canvas;
-
-    /// <summary>把画层交给共用施放回收。</summary>
-    private void CreateDrawing() => canvas = Own(new PixelWorldCanvas(Root, "展劲 · 暖火折条",
-        RenderSortingLayerNames.EffectsTop_5, 1, Extent, Extent, Density));
+    private readonly PixelWorldCanvas canvas = new(root, "展劲 · 暖火折条",
+        RenderSortingLayerNames.EffectsTop_5, 1, Extent, Extent, Density);
 
     /// <summary>用送片前沿或实际胸肩放置画布，再绘制当前阶段。</summary>
-    private void Draw()
+    internal void Draw(Vector3 tip, in StripPose pose, Vector2 incoming, float gather, float travel, float press,
+        float settle, bool cleared, bool restored, float scale)
     {
-        Vector2 center = Project(pressedAt < 0f ? tip : chest);
+        Vector2 center = Project(press < 0f ? tip : pose.Chest);
         center = new Vector2(Round(center.x * Density), Round(center.y * Density)) / Density;
         canvas.Place(center, false);
         canvas.Clear();
 
-        float size = Clamp(bodyHeight, .65f, 1.75f) * Density;
-        float age = resolvedAt < 0f ? 0f : time - resolvedAt;
-        float visibility = resolvedAt < 0f || cleared ? 1f : 1f - SmoothStep(0f, 1f, age / EmptyTime);
-        if (pressedAt < 0f)
-            DrawFlight(OnCanvas(tip, center), size, visibility);
+        float size = Clamp(pose.Height, .65f, 1.75f) * Density;
+        float age = Max(0f, settle);
+        float visibility = settle < 0f || cleared ? 1f : 1f - SmoothStep(0f, 1f, age / EmptyTime);
+        if (press < 0f)
+            DrawFlight(OnCanvas(tip, center), size, visibility, gather, travel, incoming, pose.Outward);
         else
-            DrawFold(OnCanvas(chest, center), OnCanvas(shoulder, center), size, visibility, age);
+            DrawFold(OnCanvas(pose.Chest, center), OnCanvas(pose.Shoulder, center), size, visibility,
+                pose, press, settle, cleared, restored);
         canvas.Publish();
-        if (grandFold != null) DrawGrand();
+        if (scale > 1f) DrawGrand(tip, pose, incoming, gather, press >= 0f, settle, cleared, scale);
+        else ClearGrand();
+    }
+
+    public void Dispose()
+    {
+        canvas.Dispose();
+        ClearGrand();
     }
 
     /// <summary>把原版世界的纵深与离地高度合成屏幕纵坐标。</summary>
@@ -58,10 +66,10 @@ internal sealed partial class UnbindVigorCast
     /// <param name="front">薄片前沿。</param>
     /// <param name="size">人物大小对应的像素数。</param>
     /// <param name="opacity">空收时的回暗程度。</param>
-    private void DrawFlight(Vector2 front, float size, float opacity)
+    private void DrawFlight(Vector2 front, float size, float opacity, float gather, float travel,
+        Vector2 incoming, Vector2 outward)
     {
-        float gather = SmoothStep(0f, 1f, time / GatherTime);
-        float travel = releasedAt < 0f ? 0f : Travel;
+        gather = SmoothStep(0f, 1f, gather);
         float turn = Sin(travel * PI);
         float arrival = SmoothStep(0f, 1f, InverseLerp(.62f, 1f, travel));
         Vector2 along = new Vector2(incoming.x, -incoming.y * .72f).normalized;
@@ -92,11 +100,15 @@ internal sealed partial class UnbindVigorCast
     /// <param name="size">人物大小对应的像素数。</param>
     /// <param name="opacity">空收时的回暗程度。</param>
     /// <param name="age">结算后经过的世界秒数。</param>
-    private void DrawFold(Vector2 body, Vector2 joint, float size, float opacity, float age)
+    private void DrawFold(Vector2 body, Vector2 joint, float size, float opacity, in StripPose pose,
+        float progress, float settle, bool cleared, bool restored)
     {
+        Vector2 outward = pose.Outward;
+        float side = pose.Side;
+        float age = Max(0f, settle);
         Vector2 away = new(outward.x, -outward.y);
         Vector2 up = new(outward.y * side, -outward.x * side);
-        float press = SmoothStep(0f, 1f, (time - pressedAt) / PressTime);
+        float press = SmoothStep(0f, 1f, progress);
         float peel = cleared ? SmoothStep(0f, 1f, age / .17f) : 0f;
         float burn = cleared ? SmoothStep(0f, 1f, InverseLerp(.12f, PeelTime, age)) : 0f;
         float width = size * Lerp(.20f, .12f, press);
@@ -106,7 +118,7 @@ internal sealed partial class UnbindVigorCast
             up * (size * Lerp(.02f, .28f, peel));
         edge = Vector2.Lerp(edge, joint, burn * .72f);
         float chestInk = opacity * (1f - SmoothStep(0f, 1f, age / .15f));
-        if (cleared || resolvedAt >= 0f) chestInk *= 1f - peel;
+        if (cleared || settle >= 0f) chestInk *= 1f - peel;
         canvas.Poly(Soot, chestInk, clasp + up * width * .48f, crease + up * width, joint,
             crease - up * width * .56f, clasp - up * width * .66f);
         canvas.Poly(Ochre, chestInk, clasp, crease, joint, crease - up * width * .42f, clasp - up * width * .38f);
@@ -125,7 +137,7 @@ internal sealed partial class UnbindVigorCast
 
         canvas.Poly(Ember, outerInk * peel, joint + up * full * .38f, edge, ridge);
         DrawFireRoot(joint, away, up, size, age, outerInk);
-        if (restored > 0f) DrawWarmPulse(body, up, away, size, age);
+        if (restored) DrawWarmPulse(body, up, away, size, age);
     }
 
     /// <summary>确实回暖时，两枚暖色折片向胸口聚拢，方向与向外剥离的火条相反。</summary>

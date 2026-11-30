@@ -36,7 +36,7 @@ internal sealed class FumePodDrawing : IDisposable
     /// <summary>巨相使用独立轮廓，外圈始终跟随真实触脚范围。</summary>
     private readonly SpellAppearance appearance;
     private readonly float triggerRadius;
-    private readonly Vector2 centre;
+    private Vector2 centre;
 
     /// <summary>在实地落点建立小画层，雾层等到真实触脚才提交。</summary>
     /// <param name="parent">专属施放的原版画层根。</param>
@@ -56,6 +56,14 @@ internal sealed class FumePodDrawing : IDisposable
         bed = new PixelWorldCanvas(parent, "蛰雾 · 暗壳", RenderSortingLayerNames.Objects_4, -105, side, side, Density);
         smoke = new PixelWorldCanvas(parent, "蛰雾 · 翻团", RenderSortingLayerNames.EffectsTop_5, 1, side, side, Density);
         bed.Place(centre, mirrorShell);
+    }
+
+    internal void Place(Vector3 point, Vector3 size)
+    {
+        centre = point;
+        bed.Place(centre + Vector2.up * point.z, mirrorShell);
+        bed.SetWorldScale(size.x, size.y);
+        smoke.SetWorldScale(size.x, size.y);
     }
 
     /// <summary>短而窄的缝亮在硬壳内，空收时合缝并缩到贴地。</summary>

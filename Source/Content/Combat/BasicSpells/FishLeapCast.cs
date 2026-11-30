@@ -45,16 +45,17 @@ internal sealed partial class FishLeapCast(ActiveAbilityTarget order, float spee
     internal const float Range = 2.25f;
 
     /// <summary>泳姿收身、跃起和贴岸回正的世界秒数，以及离水的最高高度。</summary>
-    private const float Windup = .10f, Flight = .31f, Recovery = .17f, Peak = .66f;
+    internal const float Windup = .10f, Flight = .31f, Recovery = .17f, Peak = .66f;
 
     /// <summary>滑回浅水时贴地行进，入水后多留一拍稳定泳姿。</summary>
-    private const float ReturnTravel = .34f, ReturnRecovery = .24f;
+    internal const float ReturnTravel = .34f, ReturnRecovery = .24f;
 
     /// <summary>本次离水到压岸的时长，由脚点推进和人物动作共用。</summary>
     private readonly float flightTime = (returning ? ReturnTravel : Flight) / speed;
 
     /// <summary>与原版走路、下落和其他招式共用的站姿凭据。</summary>
     private BodyControlLease stance;
+    private FishLeapDrawing drawing;
 
     /// <summary>实起点、点选终点、方向、最近一次实际脚点，以及上一块已经通过的地面的脚点。</summary>
     private Vector2 origin, destination, forward, foot, previousTileFoot;
@@ -100,8 +101,7 @@ internal sealed partial class FishLeapCast(ActiveAbilityTarget order, float spee
         Source._jump_time = 0f;
         if (Source.asset.can_flip && Mathf.Abs(forward.x) > .01f) Source.setFlip(forward.x > 0f);
         PlaceFoot(origin, 0f);
-        CreateDrawing();
-        if (appearance.Target > 1f) CreateGrandDrawing();
+        drawing = Own(new FishLeapDrawing(Root, origin, destination, returning, flightTime, unchecked((int)Id), appearance));
         Report(returning ? "鱼跃回水收身" : "鱼跃收身", foot, 0f, forward, kind: EffectEventKind.Preparing);
     }
 
@@ -122,12 +122,7 @@ internal sealed partial class FishLeapCast(ActiveAbilityTarget order, float spee
             return;
         }
 
-        DrawWater();
-        if (appearance.Target > 1f)
-        {
-            if (returning) DrawGrandReturn(appearance);
-            else DrawGrandWake(appearance);
-        }
+        drawing.Draw(foot, height, time, launchedAt, landedAt);
         if (elapsed <= time) return;
         time = elapsed;
         WorldTile current = TileAt(Map, foot);
@@ -224,4 +219,8 @@ internal sealed partial class FishLeapCast(ActiveAbilityTarget order, float spee
             !ConstructedActorImpulse.Owns(Source))
             PlaceFoot(foot, 0f);
     }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && TracksPose && FishLeapDrawing.PaintPose(renderer, forward, time, launchedAt, landedAt,
+            flightTime, returning);
 }

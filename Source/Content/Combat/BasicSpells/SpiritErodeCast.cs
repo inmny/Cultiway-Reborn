@@ -48,10 +48,10 @@ namespace Cultiway.Content.Combat.BasicSpells
         internal const float DrainLimit = 4f;
 
         /// <summary>聚粒的实际半径和飞行速度。</summary>
-        private const float Radius = .21f, Speed = 16f;
+        internal const float Radius = .21f, Speed = 16f;
 
         /// <summary>聚粒、施术者回正和亮暗两种退场的世界秒数。</summary>
-        private const float Windup = .16f, Recovery = .14f, Fracture = .23f, Dissolve = .14f;
+        internal const float Windup = .16f, Recovery = .14f, Fracture = .23f, Dissolve = .14f;
 
         /// <summary>目标对象和受理时的原版身份。</summary>
         private readonly Actor target = (Actor)order.Object;
@@ -101,11 +101,15 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="request">本次归属与任务许可。</param>
         private static bool IsEligible(Actor source, Actor receiver, Vector2 origin, MapBox map,
             in ActiveAbilityTarget request) =>
+            CanReach(source, receiver, origin, map, request) && ReadWakan(receiver) > 0f;
+
+        internal static bool CanReach(Actor source, Actor receiver, Vector2 origin, MapBox map,
+            in ActiveAbilityTarget request) =>
             map != null && map.units.get(receiver.data.id) == receiver &&
             SkillTargetRelationResolver.IsHostile(source, receiver, request.AttackKingdom) &&
             (receiver.current_position - origin).sqrMagnitude <= Range * Range &&
             request.WorldScope?.IsValid() != false &&
-            Allows(TileAt(map, receiver.current_position), request) && ReadWakan(receiver) > 0f;
+            Allows(TileAt(map, receiver.current_position), request);
 
         /// <summary>只有已有修仙资料的人物才有可消蚀的灵力，预检不创建人物资料。</summary>
         /// <param name="actor">待检查的人物。</param>
@@ -252,20 +256,25 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="first">本段起始聚粒范围。</param>
         /// <param name="last">本段末端聚粒范围。</param>
         /// <param name="point">格面上实际挡住聚粒的位置。</param>
-        private float FirstWall(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point)
+        private float FirstWall(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point) =>
+            FirstWall(Map, order, first, last, out point);
+
+        internal static float FirstWall(MapBox map, in ActiveAbilityTarget order,
+            in AbilityCapsule first, in AbilityCapsule last, out Vector3 point)
         {
+            float radius = Mathf.Max(first.Radius, last.Radius);
             float nearest = float.PositiveInfinity;
             point = default;
             Vector3 min = Vector3.Min(first.A, last.A), max = Vector3.Max(first.A, last.A);
-            int left = Mathf.CeilToInt(min.x - Radius) - 1, right = Mathf.FloorToInt(max.x + Radius);
-            int bottom = Mathf.CeilToInt(min.y - Radius) - 1, top = Mathf.FloorToInt(max.y + Radius);
+            int left = Mathf.CeilToInt(min.x - radius) - 1, right = Mathf.FloorToInt(max.x + radius);
+            int bottom = Mathf.CeilToInt(min.y - radius) - 1, top = Mathf.FloorToInt(max.y + radius);
             for (int row = bottom; row <= top; row++)
             for (int column = left; column <= right; column++)
             {
-                WorldTile tile = Map.GetTile(column, row);
+                WorldTile tile = map.GetTile(column, row);
                 if (Allows(tile, order) && !tile.Type.block && !tile.Type.wall && tile.top_type?.wall != true) continue;
                 var centre = new Vector3(column + .5f, row + .5f, (min.z + max.z) * .5f);
-                var extent = new Vector3(.5f, .5f, (max.z - min.z) * .5f + Radius);
+                var extent = new Vector3(.5f, .5f, (max.z - min.z) * .5f + radius);
                 var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: extent);
                 if (!AbilityPairSweep.Find(first, last, cell, cell, out float at, out _, out _) || at >= nearest)
                     continue;
@@ -274,7 +283,7 @@ namespace Cultiway.Content.Combat.BasicSpells
                 var surface = new Vector3(Mathf.Clamp(position.x, column, column + 1f),
                     Mathf.Clamp(position.y, row, row + 1f), position.z);
                 Vector3 toward = surface - position;
-                if (at == 0f && toward.sqrMagnitude >= (Radius - .00001f) * (Radius - .00001f) &&
+                if (at == 0f && toward.sqrMagnitude >= (radius - .00001f) * (radius - .00001f) &&
                     Vector3.Dot(toward, last.A - first.A) <= 0f) continue;
                 nearest = at;
                 point = surface;
@@ -287,16 +296,21 @@ namespace Cultiway.Content.Combat.BasicSpells
         private void Settle(Vector3 contact)
         {
             End(contact, "蚀灵触及", EffectEventKind.Contact, identity.id);
+            drained = DrainSpirit(target);
+            Report(drained > 0f ? "蚀灵实际扣灵" : "蚀灵未扣灵", head, time, heading, identity.id,
+                kind: EffectEventKind.WorldResult, strength: drained, height: head.z);
+            if (drained > 0f)
+                ReportResult(SpellResultKind.SpiritDrained, contact, heading, identity.id, drained, height: contact.z);
+        }
+
+        internal static float DrainSpirit(Actor target)
+        {
             float before = ReadWakan(target);
             float requested = Mathf.Min(DrainLimit, before);
             float remaining = before - requested;
             if (remaining < before && before - remaining <= DrainLimit)
                 CombatResourceEffects.DrainWakan(target, requested);
-            drained = Mathf.Max(0f, before - ReadWakan(target));
-            Report(drained > 0f ? "蚀灵实际扣灵" : "蚀灵未扣灵", head, time, heading, identity.id,
-                kind: EffectEventKind.WorldResult, strength: drained, height: head.z);
-            if (drained > 0f)
-                ReportResult(SpellResultKind.SpiritDrained, contact, heading, identity.id, drained, height: contact.z);
+            return Mathf.Max(0f, before - ReadWakan(target));
         }
 
         /// <summary>冻结结果所在的位置，余势结束前不再扫掠。</summary>
@@ -322,13 +336,18 @@ namespace Cultiway.Content.Combat.BasicSpells
             float wind = Mathf.Clamp01(time / Windup);
             float drawBack = releasedAt < 0f ? Mathf.Sin(wind * Mathf.PI * .85f) : 0f;
             float send = releasedAt < 0f ? 0f : 1f - PixelMotion.EaseOut((time - releasedAt) / Recovery);
+            PaintCaster(actor, renderer, heading, drawBack, send);
+            return true;
+        }
+
+        internal static void PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 heading, float drawBack, float send)
+        {
             Vector3 shift = (Vector3)heading * (.16f * send - .10f * drawBack);
             float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
             float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
-            bool right = Mathf.Abs(heading.x) > .01f ? heading.x > 0f : Source.flip;
+            bool right = Mathf.Abs(heading.x) > .01f ? heading.x > 0f : actor.flip;
             FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale,
                 null, Vector2.zero, flipX: right);
-            return true;
         }
 
         /// <summary>画面只取实际位置、经过时间和已经确认的扣灵量。</summary>

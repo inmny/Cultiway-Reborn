@@ -41,13 +41,13 @@ internal sealed partial class StarDropCast(ActiveAbilityTarget order, float radi
     private float ImpactRadius => Radius * radiusScale;
 
     /// <summary>从受理到起坠、从起坠到触地，以及触地后的短闪和余屑时长。</summary>
-    private const float WarnFor = .24f, FallFor = .32f, FlashFor = .10f, SettleAfter = .37f;
+    internal const float WarnFor = .24f, FallFor = .32f, FlashFor = .10f, SettleAfter = .37f;
 
     /// <summary>星体出现时的高度，以及地面冲击能够触及的脚点高度。</summary>
-    private const float StartHeight = 4.6f, GroundReach = .55f;
+    internal const float StartHeight = 4.6f, GroundReach = .55f;
 
     /// <summary>交给通常的抗性和护盾处理的混沌伤害。</summary>
-    private const float BaseDamage = 25f;
+    internal const float BaseDamage = 25f;
 
     /// <summary>全程固定的地面落点。</summary>
     private Vector2 centre;

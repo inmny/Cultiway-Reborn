@@ -21,7 +21,8 @@ internal sealed partial class HeavyDewDrawing : IDisposable
 
     /// <summary>脚边低光、露团主体，以及本次固定的落点和零落水滴种子。</summary>
     private readonly PixelWorldCanvas ground, water, wetFlower;
-    private readonly Vector2 aim, retreat;
+    private Vector2 aim;
+    private readonly Vector2 retreat;
     private readonly float mirror;
     private readonly int seed;
 
@@ -59,6 +60,14 @@ internal sealed partial class HeavyDewDrawing : IDisposable
             wetFlower.Place(aim, false);
         }
         ground.Place(aim, false);
+    }
+
+    /// <summary>把原水叶和亮痕放到水团实际抵达的落点。</summary>
+    internal void PlaceLanding(Vector2 point)
+    {
+        aim = point;
+        ground.Place(point, false);
+        wetFlower?.Place(point, false);
     }
 
     /// <summary>短宽预警留在落点，主体按真实位置和高度下落，前沿逐渐展宽。</summary>

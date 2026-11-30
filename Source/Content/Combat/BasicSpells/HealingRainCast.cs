@@ -49,10 +49,11 @@ internal sealed partial class HealingRainCast(ActiveAbilityTarget order, float w
 
     /// <summary>从起手到结算的时间，以及结算后雨丝散开和画面结束的时间。</summary>
     internal const float WindupTime = .30f;
-    private const float RecoverAfter = .14f, FinishAfter = .34f;
+    private const float RecoverAfter = .14f;
+    internal const float FinishAfter = .34f;
 
     /// <summary>单次恢复占生命上限的比例。</summary>
-    private const float HealRatio = .07f;
+    internal const float HealRatio = .07f;
 
     /// <summary>本次固定的地面落点。</summary>
     private Vector2 centre;

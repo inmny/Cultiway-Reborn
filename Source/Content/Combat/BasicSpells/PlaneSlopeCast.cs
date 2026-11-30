@@ -103,7 +103,7 @@ internal sealed class PlaneSlopeCast(WorldTile site, ConstructionWorldScope scop
     /// <summary>原版降地会先解冻或清掉表层。这里只接受一次能把裸山变成丘地的状态。</summary>
     /// <param name="tile">要检查的原版地图格。</param>
     /// <param name="scope">本次任务当前的改地许可。</param>
-    private static bool CanLower(WorldTile tile, ConstructionWorldScope scope) =>
+    internal static bool CanLower(WorldTile tile, ConstructionWorldScope scope) =>
         tile != null && tile.main_type == TileLibrary.mountains && tile.Type == TileLibrary.mountains &&
         tile.top_type == null && tile.Type.decrease_to == TileLibrary.hills &&
         !tile.isFrozen() && !tile.hasBuilding() &&
@@ -128,9 +128,23 @@ internal sealed class PlaneSlopeCast(WorldTile site, ConstructionWorldScope scop
     /// <param name="input">正式施放的起手资料。</param>
     protected override void Begin(PixelWorldCastInput input)
     {
+        var face = ReadFace(Map, mountain, Source.current_position, needsHillEdge);
+        edge = face.Edge;
+        direction = face.Direction;
+        contact = face.Touch;
+        faceHeight = mountain.Type.block_height;
+        drawing = Own(new PlaneSlopeDrawing(Root, contact, face.Along, face.Outward, direction, faceHeight,
+            unchecked((int)Id), appearance));
+        Note("削坡起势", 0f, EffectEventKind.Preparing);
+    }
+
+    internal static (Vector2Int Edge, Vector2 Touch, Vector2 Along, Vector2 Outward, Vector2 Direction) ReadFace(
+        MapBox map, WorldTile mountain, Vector2 source, bool needsHillEdge)
+    {
         Vector2 centre = (Vector2)mountain.pos + Actor.sprite_offset;
-        Vector2 towardSource = (Source.current_position - centre).normalized;
+        Vector2 towardSource = (source - centre).normalized;
         float best = float.NegativeInfinity;
+        Vector2Int edge = default;
         for (int side = 0; side < 4; side++)
         {
             Vector2Int step = side switch
@@ -140,7 +154,7 @@ internal sealed class PlaneSlopeCast(WorldTile site, ConstructionWorldScope scop
                 2 => Vector2Int.right,
                 _ => Vector2Int.up
             };
-            WorldTile neighbor = Map.GetTile(mountain.x + step.x, mountain.y + step.y);
+            WorldTile neighbor = map.GetTile(mountain.x + step.x, mountain.y + step.y);
             float score = Vector2.Dot(towardSource, (Vector2)step);
             if (!needsHillEdge && neighbor != null && neighbor.Type.height_min < mountain.Type.height_min) score += .65f;
             if (score <= best) continue;
@@ -151,12 +165,9 @@ internal sealed class PlaneSlopeCast(WorldTile site, ConstructionWorldScope scop
         Vector2 outward = edge;
         Vector2 along = new(-outward.y, outward.x);
         if (Vector2.Dot(along, towardSource) > .02f) along = -along;
-        direction = (along - outward * .65f).normalized;
-        contact = centre + outward * .5f + along * .17f;
-        faceHeight = mountain.Type.block_height;
-        drawing = Own(new PlaneSlopeDrawing(Root, contact, along, outward, direction, faceHeight, unchecked((int)Id),
-            appearance));
-        Note("削坡起势", 0f, EffectEventKind.Preparing);
+        Vector2 direction = (along - outward * .65f).normalized;
+        Vector2 contact = centre + outward * .5f + along * .17f;
+        return (edge, contact, along, outward, direction);
     }
 
     /// <summary>持续复核原格，触边时只提交一次原版降地，成功后收掉临时画层。</summary>

@@ -178,18 +178,27 @@ internal sealed class ThunderPalmCast : PixelWorldCast
         if (!enemies.Matches(target) || !InReach(palmRoot, target, order.WorldScope)) return false;
         Vector3 targetFoot = SpatialActorPose.Foot(target);
         Face((Vector2)(targetFoot - palmRoot));
+        return TryPalmContact(Map, palmRoot, target, kingdom, Source.id, order.WorldScope, out contact);
+    }
+
+    internal static bool TryPalmContact(MapBox map, Vector3 palmRoot, Actor target, Kingdom kingdom, long source,
+        ConstructionWorldScope scope, out Vector3 contact)
+    {
+        contact = default;
+        if (!InReach(palmRoot, target, scope)) return false;
+        Vector3 targetFoot = SpatialActorPose.Foot(target);
         Vector3 end = new(targetFoot.x, targetFoot.y, palmRoot.z);
         var ray = new AbilityCapsule(0, palmRoot, end, 0f, null);
         var body = ActorHitBoundary.Create(targetFoot, SpatialActorPose.Height(target), Vector3.zero);
         return AbilityPairSweep.RayEntry(ray, body, out _, out contact, out _) &&
-            PathIsOpen(palmRoot, end) &&
-            !ConstructedAbilityService.ThunderPalmObstructed(palmRoot, contact, kingdom, Source.id);
+            PathIsOpen(map, scope, palmRoot, end) &&
+            !ConstructedAbilityService.ThunderPalmObstructed(palmRoot, contact, kingdom, source);
     }
 
     /// <summary>用共用的线段和方格求交，连擦到的墙角也会挡住掌路。</summary>
     /// <param name="from">掌路起点。</param>
     /// <param name="to">目标的实际脚位投影。</param>
-    private bool PathIsOpen(Vector2 from, Vector2 to)
+    private static bool PathIsOpen(MapBox map, ConstructionWorldScope scope, Vector2 from, Vector2 to)
     {
         var ray = new AbilityCapsule(0, from, to, 0f, null);
         for (int row = Mathf.CeilToInt(Mathf.Min(from.y, to.y)) - 1; row <= Mathf.FloorToInt(Mathf.Max(from.y, to.y)); row++)
@@ -197,9 +206,9 @@ internal sealed class ThunderPalmCast : PixelWorldCast
         {
             if (from.x <= column && to.x < from.x || from.x >= column + 1f && to.x > from.x ||
                 from.y <= row && to.y < from.y || from.y >= row + 1f && to.y > from.y) continue;
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile?.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
-                tile.building?.isAlive() != true && order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+                tile.building?.isAlive() != true && scope?.Allows(AbilityId, tile) != false) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, 0f);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f);
@@ -265,7 +274,14 @@ internal sealed class ThunderPalmCast : PixelWorldCast
     {
         if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
         float now = (float)(Map.getCurWorldTime() - started);
-        float age = now - (releasedAt < 0f ? Windup : releasedAt);
+        return PaintCaster(renderer, forward, now, releasedAt < 0f ? Windup : releasedAt, tracking, right);
+    }
+
+    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float now, float release, bool tracking,
+        bool right)
+    {
+        if (renderer.sprite == null) return false;
+        float age = now - release;
         float load = age < 0f ? Mathf.SmoothStep(0f, 1f, now / Windup) : 0f;
         float drive = age < 0f ? 0f : 1f - Mathf.SmoothStep(0f, 1f, age / Recovery);
         Vector2 lean = forward * ((tracking ? .29f : .17f) * drive - .12f * load);
@@ -303,7 +319,7 @@ internal sealed class ThunderPalmCast : PixelWorldCast
 
     /// <summary>施术者仍站稳现场，没有在原版受力或离地过程中。</summary>
     /// <param name="source">实际出掌的人物。</param>
-    private static bool IsSteady(Actor source) => !source.isInAir() && source.position_height <= .03f &&
+    internal static bool IsSteady(Actor source) => !source.isInAir() && source.position_height <= .03f &&
         !source.under_forces && !source.isInsideSomething();
 
     /// <summary>核对双方实际脚位距离与目标所处地块的许可。</summary>

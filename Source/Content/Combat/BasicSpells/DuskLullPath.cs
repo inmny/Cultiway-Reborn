@@ -1,4 +1,5 @@
 using Cultiway.Content.Skills;
+using Cultiway.Core.SkillLibV3.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
@@ -11,19 +12,23 @@ internal sealed partial class DuskLullCast
     /// <param name="before">上一拍的影布前缘。</param>
     /// <param name="after">本拍预计抵达的前缘。</param>
     /// <param name="wall">停止是否由真实挡面引起。</param>
-    private float FirstStop(in AbilityCapsule before, in AbilityCapsule after, out bool wall)
+    private float FirstStop(in AbilityCapsule before, in AbilityCapsule after, out bool wall) =>
+        FirstStop(Map, Source, order, AbilityId, before, after, out wall);
+
+    internal static float FirstStop(MapBox map, Actor caster, in ActiveAbilityTarget order, string ability,
+        in AbilityCapsule before, in AbilityCapsule after, out bool wall)
     {
-        wall = ConstructedAbilityService.TryClipCrossBlades(before, after, order.AttackKingdom ?? Source.kingdom,
-            Source.id, out float nearest, out _);
+        wall = ConstructedAbilityService.TryClipCrossBlades(before, after, order.AttackKingdom ?? caster.kingdom,
+            caster.id, out float nearest, out _);
         Bounds swept = AbilityContactIndex.Swept(before, after);
         Vector3 low = swept.min, high = swept.max;
         for (int row = Mathf.CeilToInt(low.y) - 1; row <= Mathf.FloorToInt(high.y); row++)
         for (int column = Mathf.CeilToInt(low.x) - 1; column <= Mathf.FloorToInt(high.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             bool solid = tile == null || tile.Type is { block: true } or { wall: true } or { mountains: true } ||
                 tile.top_type is { block: true } or { wall: true } || tile.building?.isAlive() == true;
-            if (!solid && order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+            if (!solid && order.WorldScope?.Allows(ability, tile) != false) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, before.A.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null,

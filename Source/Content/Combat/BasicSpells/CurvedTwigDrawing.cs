@@ -1,12 +1,15 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.CurvedTwigCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用实色画出芽身的木芯、湿皮、翻叶以及真实触点掉下的木屑。</summary>
-internal sealed partial class CurvedTwigCast
+internal sealed partial class CurvedTwigDrawing : IDisposable
 {
     /// <summary>每格像素数和画布边长，覆盖短弧及其贴近身体的余势。</summary>
     private const int Density = 16, CanvasSize = 112;
@@ -18,19 +21,26 @@ internal sealed partial class CurvedTwigCast
     /// <summary>共用同一地图中心的地影与芽身画布。</summary>
     private Vector2 canvasCenter;
     private PixelWorldCanvas shadeLayer, bodyLayer;
+    private readonly SpellAppearance appearance;
+    private bool HasCanopy => appearance.Target > 1f;
 
     /// <summary>巨相的枝冠和原术使用相同像素密度，给更高的木冠留出画面。</summary>
     private int DrawingSize => HasCanopy ? 704 : CanvasSize;
 
     /// <summary>把画布留在施放地点，整段离手动作不会随人移动。</summary>
-    private void CreateDrawing()
+    internal CurvedTwigDrawing(Transform root, SpellAppearance appearance)
     {
-        canvasCenter = (Vector2)foot + forward * ((StartAt + reach) * .5f) + side * (bend * .5f);
+        this.appearance = appearance;
+        shadeLayer = new PixelWorldCanvas(root, "弯枝 · 影", RenderSortingLayerNames.Objects_4, -107,
+            DrawingSize, DrawingSize, Density);
+        bodyLayer = new PixelWorldCanvas(root, "弯枝 · 芽尖", RenderSortingLayerNames.EffectsTop_5, 1,
+            DrawingSize, DrawingSize, Density);
+    }
+
+    internal void Place(Vector2 centre, Vector2 forward)
+    {
+        canvasCenter = centre;
         if (HasCanopy) canvasCenter += forward * 3f + Vector2.up * 5f;
-        shadeLayer = Own(new PixelWorldCanvas(Root, "弯枝 · 影", RenderSortingLayerNames.Objects_4, -107,
-            DrawingSize, DrawingSize, Density));
-        bodyLayer = Own(new PixelWorldCanvas(Root, "弯枝 · 芽尖", RenderSortingLayerNames.EffectsTop_5, 1,
-            DrawingSize, DrawingSize, Density));
         shadeLayer.Place(canvasCenter, false);
         bodyLayer.Place(canvasCenter, false);
     }
@@ -38,42 +48,51 @@ internal sealed partial class CurvedTwigCast
     /// <summary>用原版整身贴图做一次短收和侧向送力。</summary>
     /// <param name="actor">正在绘制的人物。</param>
     /// <param name="renderer">人物的原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, Vector2 first, float amount)
     {
-        if (actor != Source || stance?.IsHeld != true || renderer.sprite == null) return false;
-        float part = Mathf.Clamp01(time / ReleaseAt);
-        Vector2 shift = -forward * (.09f * Mathf.Sin(part * Mathf.PI)) + PoseAt(0f).Direction * (.14f * part * part);
+        if (renderer.sprite == null) return false;
+        float part = Mathf.Clamp01(amount);
+        Vector2 shift = -forward * (.09f * Mathf.Sin(part * Mathf.PI)) + first * (.14f * part * part);
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .62f,
             renderer.transform.position, scale, null, Vector2.zero,
-            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : Source.flip);
+            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
         return true;
     }
 
     /// <summary>从相同的真实位置画出芽身，遇阻时只剩从触点折下的木屑。</summary>
     /// <param name="elapsed">施放经过的世界秒数。</param>
-    private void Draw(float elapsed)
+    internal void Draw(float elapsed, float progress, End ending, float stoppedAt, Vector3 stopPoint,
+        Vector3 stopNormal, float settleTime, float travelTime, Func<float, BudPose> poseAt,
+        Func<Vector2, Vector2> across)
     {
         shadeLayer.Clear();
         bodyLayer.Clear();
-        BudPose pose = PoseAt(progress);
-        if (HasCanopy) DrawCanopy(elapsed, pose);
+        BudPose pose = poseAt(progress);
+        if (HasCanopy) DrawCanopy(elapsed, pose, progress, ending, stoppedAt, stopPoint, settleTime, travelTime,
+            poseAt, across);
         if (ending == End.Flying)
         {
             float grown = Mathf.SmoothStep(.23f, 1f, Mathf.Clamp01(elapsed / ReleaseAt));
-            DrawBud(pose, grown, .84f + .16f * grown, 1f);
+            DrawBud(pose, grown, .84f + .16f * grown, 1f, progress);
         }
         else if (ending == End.Land)
         {
-            float settle = Mathf.Clamp01((elapsed - stoppedAt) / SettleTime);
-            DrawBud(pose, 1f, Mathf.Lerp(1f, .52f, settle), 1f - settle * settle);
+            float settle = Mathf.Clamp01((elapsed - stoppedAt) / settleTime);
+            DrawBud(pose, 1f, Mathf.Lerp(1f, .52f, settle), 1f - settle * settle, progress);
         }
         else
         {
-            DrawBreak(pose, Mathf.Clamp01((elapsed - stoppedAt) / SettleTime));
+            DrawBreak(pose, Mathf.Clamp01((elapsed - stoppedAt) / settleTime), stopPoint, stopNormal);
         }
         shadeLayer.Publish();
         bodyLayer.Publish();
+    }
+
+    public void Dispose()
+    {
+        shadeLayer.Dispose();
+        bodyLayer.Dispose();
     }
 
     /// <summary>先压住湿皮暗底，再从有厚度的外壳里露出成块的硬木和两枚小叶。</summary>
@@ -81,7 +100,7 @@ internal sealed partial class CurvedTwigCast
     /// <param name="size">起势时芽身长成的程度。</param>
     /// <param name="thickness">起势和落地时可见的厚度。</param>
     /// <param name="opacity">落地前后的本色浓淡。</param>
-    private void DrawBud(BudPose pose, float size, float thickness, float opacity)
+    private void DrawBud(BudPose pose, float size, float thickness, float opacity, float progress)
     {
         Vector2 shadow = Pixel(pose.Center - Vector3.forward * pose.Center.z);
         shadeLayer.Disc(shadow, .34f * size * Density, .13f * size * Density, Bark, .39f * opacity);
@@ -143,7 +162,7 @@ internal sealed partial class CurvedTwigCast
     /// <summary>木屑从已确认的触面向来路散开，保留深色断皮和浅色断芯两面。</summary>
     /// <param name="pose">芽身停止时的真实来向和朝向。</param>
     /// <param name="part">折断后经过的比例。</param>
-    private void DrawBreak(BudPose pose, float part)
+    private void DrawBreak(BudPose pose, float part, Vector3 stopPoint, Vector3 stopNormal)
     {
         Vector2 normal = ((Vector2)stopNormal).normalized;
         if (normal == Vector2.zero) normal = pose.Direction;

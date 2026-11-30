@@ -43,10 +43,10 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
     internal const float Cost = 4f, Range = 3.6f;
 
     /// <summary>砾石半径、每世界秒的行程及判定接地的余量。</summary>
-    private const float Radius = .43f, Speed = 3.9f, FootTolerance = .015f;
+    internal const float Radius = .43f, Speed = 3.9f, FootTolerance = .015f;
 
     /// <summary>推出和人物收身的时点，单位为世界秒。</summary>
-    private const float ReleaseAt = .12f, RecoverAt = .32f;
+    internal const float ReleaseAt = .12f, RecoverAt = .32f;
 
     /// <summary>石体实际半径、翻滚速度，以及成形和力尽的时点。</summary>
     private readonly float cobbleRadius = Radius * size;
@@ -56,7 +56,7 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
         Mathf.Min(Range - cobbleRadius, (Range - Radius) / Mathf.Max(1f, size)) / rollSpeed;
 
     /// <summary>平地短推的行程、世界秒数及停在挡面前的余量。</summary>
-    private const float PushDistance = .43f, SlideTime = .11f, StopGap = .012f;
+    internal const float PushDistance = .43f, SlideTime = .11f, StopGap = .012f;
 
     /// <summary>同一批敌人前后两拍的位置和实际身体边界。</summary>
     private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -76,6 +76,7 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
     /// <summary>出手后允许石块离手走完，以及尚待回读的实际推移。</summary>
     private bool released;
     private long pushed;
+    private RollingCobbleDrawing drawing;
 
     /// <summary>砾石离开脚边后自行收束。</summary>
     protected override bool SurvivesSource => released;
@@ -111,7 +112,7 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? order.AttackKingdom ?? Source.kingdom);
         SampleBodies();
         RememberBodies();
-        CreateDrawing();
+        drawing = Own(new RollingCobbleDrawing(Root, (int)Id, appearance, DryAt));
         Report("滚砾起势", origin, 0f, forward, kind: EffectEventKind.Preparing);
     }
 
@@ -153,12 +154,17 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
 
         time = elapsed;
         ReadPush();
-        if (observedAt >= 0f && elapsed - observedAt >= DebrisTime && pushed == 0)
+        if (observedAt >= 0f && elapsed - observedAt >= RollingCobbleDrawing.DebrisTime && pushed == 0)
         {
             Report("滚砾散尽", stop, elapsed, forward, kind: EffectEventKind.Completed);
             Complete();
         }
-        else if (released) Draw(elapsed);
+        else if (released)
+        {
+            float at = observedAt < 0f ? elapsed : stopAt;
+            drawing.Draw(GroundAt(at), forward, RadiusAt(at), TravelAt(at), cobbleRadius, at,
+                observedAt < 0f ? -1f : elapsed - observedAt, contact);
+        }
     }
 
     /// <summary>采集路线附近的实际敌人。</summary>
@@ -201,29 +207,8 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
         AbilityCapsule first = CobbleAt(from), last = CobbleAt(to);
         float blocked = FirstBlock(first, last, out Vector3 wall);
         float frameFrom = Mathf.InverseLerp(time, elapsed, from), frameTo = Mathf.InverseLerp(time, elapsed, to);
-        float earliest = float.PositiveInfinity;
-        Actor target = null;
-        Vector3 touch = default;
-        foreach (var body in bodies)
-        {
-            AbilityCapsule current = body.Boundary;
-            if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
-            var before = previous.At(current, frameFrom);
-            var after = previous.At(current, frameTo);
-            if (!AbilityPairSweep.FindWithin(first, last, before, after, 0f, 1f, blocked,
-                    out float fraction, out Vector3 point, out _) ||
-                fraction > earliest || fraction == earliest && body.Id >= target.id) continue;
-
-            Actor actor = Map.units.get(body.Id);
-            AbilityCapsule atTouch = before.At(after, fraction);
-            if (actor == null || !Grounded(actor) || atTouch.A.z - atTouch.Radius > FootTolerance ||
-                FirstBlock(GroundPoint(point), GroundPoint(atTouch.A), out _) <= 1f ||
-                FirstBlock(GroundPoint(point), GroundPoint(actor.current_position), out _) <= 1f) continue;
-
-            earliest = fraction;
-            target = actor;
-            touch = point;
-        }
+        Actor target = FirstBody(Map, order.WorldScope, first, last, bodies, previousBodies, frameFrom, frameTo,
+            blocked, out float earliest, out Vector3 touch);
 
         if (target != null)
         {
@@ -238,11 +223,44 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
         }
     }
 
+    internal static Actor FirstBody(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+        in AbilityCapsule last, List<CombatTargeting.TargetBody> bodies, Dictionary<long, AbilityCapsule> previousBodies,
+        float frameFrom, float frameTo, float blocked, out float earliest, out Vector3 touch)
+    {
+        earliest = float.PositiveInfinity;
+        Actor target = null;
+        touch = default;
+        foreach (var body in bodies)
+        {
+            AbilityCapsule current = body.Boundary;
+            if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
+            var before = previous.At(current, frameFrom);
+            var after = previous.At(current, frameTo);
+            if (!AbilityPairSweep.FindWithin(first, last, before, after, 0f, 1f, blocked,
+                    out float fraction, out Vector3 point, out _) ||
+                fraction > earliest || fraction == earliest && target != null && body.Id >= target.id) continue;
+
+            Actor actor = map.units.get(body.Id);
+            AbilityCapsule atTouch = before.At(after, fraction);
+            if (actor == null || !Grounded(actor) || atTouch.A.z - atTouch.Radius > FootTolerance ||
+                FirstBlock(map, scope, GroundPoint(point), GroundPoint(atTouch.A), out _) <= 1f ||
+                FirstBlock(map, scope, GroundPoint(point), GroundPoint(actor.current_position), out _) <= 1f) continue;
+            earliest = fraction;
+            target = actor;
+            touch = point;
+        }
+        return target;
+    }
+
     /// <summary>用同一形状扫入原版格子，保留第一个实际碰到的格面或格角。</summary>
     /// <param name="first">从这里开始扫过。</param>
     /// <param name="last">没有遮挡时的终点。</param>
     /// <param name="point">最先碰到的挡面位置。</param>
     private float FirstBlock(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point)
+        => FirstBlock(Map, order.WorldScope, first, last, out point);
+
+    internal static float FirstBlock(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
+        in AbilityCapsule last, out Vector3 point)
     {
         Bounds swept = AbilityContactIndex.Swept(first, last);
         Vector3 min = swept.min, max = swept.max;
@@ -251,7 +269,7 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
         for (int row = Mathf.CeilToInt(min.y) - 1; row <= Mathf.FloorToInt(max.y); row++)
         for (int column = Mathf.CeilToInt(min.x) - 1; column <= Mathf.FloorToInt(max.x); column++)
         {
-            if (IsDry(Map.GetTile(column, row), order.WorldScope)) continue;
+            if (IsDry(map.GetTile(column, row), scope)) continue;
             Vector3 centre = new(column + .5f, row + .5f, .5f);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, .5f));
             if (!AbilityPairSweep.Find(cell, cell, first, last, out float fraction, out Vector3 face, out _) ||
@@ -277,19 +295,23 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
     /// <param name="target">砾石第一个实际碰到的原版人物。</param>
     private void Push(Actor target)
     {
-        if (target.under_forces || !target.asset.can_be_moved_by_powers || target.isImmovable() ||
-            BodyControlState.IsBusy(target.id, BodyOccupancy.Stance)) return;
+        if (Push(Map, order.WorldScope, target, forward, out pushStart)) pushed = target.id;
+    }
 
-        pushStart = target.current_position;
-        if (!DryAt(pushStart)) return;
-        Vector2 goal = pushStart + forward * PushDistance;
-        float block = FirstBlock(GroundPoint(pushStart), GroundPoint(goal), out _);
+    internal static bool Push(MapBox map, ConstructionWorldScope scope, Actor target, Vector2 forward, out Vector2 start)
+    {
+        start = target.current_position;
+        if (target.under_forces || !target.asset.can_be_moved_by_powers || target.isImmovable() ||
+            BodyControlState.IsBusy(target.id, BodyOccupancy.Stance) || !IsDry(TileAt(map, start), scope)) return false;
+
+        Vector2 goal = start + forward * PushDistance;
+        float block = FirstBlock(map, scope, GroundPoint(start), GroundPoint(goal), out _);
         float distance = block <= 1f ? block * PushDistance - StopGap : PushDistance;
-        if (distance <= 0f) return;
+        if (distance <= 0f) return false;
 
         ConstructedActorImpulse.BeginDirected(target, forward * (distance / SlideTime), SlideTime,
             ConstructedAbilityService.BodyTerrain);
-        pushed = target.id;
+        return true;
     }
 
     /// <summary>共用推力收稳后读取原版人物的真实脚点和位移。</summary>
@@ -337,8 +359,11 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
     /// <param name="actor">正由原版绘制的人物。</param>
     /// <param name="renderer">原版整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
+        => actor == Source && PaintCaster(actor, renderer, forward, time);
+
+    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {
-        if (actor != Source || !Grounded(actor) || actor.under_forces || renderer.sprite == null || time >= RecoverAt)
+        if (!Grounded(actor) || actor.under_forces || renderer.sprite == null || time >= RecoverAt)
             return false;
 
         float brace = Mathf.Sin(Mathf.PI * Mathf.Clamp01(time / ReleaseAt));
@@ -353,19 +378,19 @@ internal sealed partial class RollingCobbleCast(ActiveAbilityTarget order, float
 
     /// <summary>排除实际离地、乘船或藏身的人物。</summary>
     /// <param name="actor">当前读取脚点的原版人物。</param>
-    private static bool Grounded(Actor actor) => !actor.isInAir() && actor.position_height <= FootTolerance &&
+    internal static bool Grounded(Actor actor) => !actor.isInAir() && actor.position_height <= FootTolerance &&
         !actor.isInsideSomething() && !actor.asset.is_boat && !actor.mustAvoidGround();
 
     /// <summary>按足下真实坐标读原版格子。</summary>
     /// <param name="map">本次施放的世界。</param>
     /// <param name="point">实际地图位置。</param>
-    private static WorldTile TileAt(MapBox map, Vector2 point) =>
+    internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     /// <summary>墙、建筑、液体以及许可外的格子都不承载滚砾。</summary>
     /// <param name="tile">当前实际地块。</param>
     /// <param name="scope">本次受理的可选地块许可。</param>
-    private static bool IsDry(WorldTile tile, ConstructionWorldScope scope) =>
+    internal static bool IsDry(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.Type is { ground: true, wall: false, block: false, mountains: false, liquid: false, lava: false } &&
         tile.top_type is not ({ wall: true } or { block: true } or { liquid: true } or { lava: true }) &&
         tile.building?.isAlive() != true && scope?.Allows(AbilityId, tile) != false;

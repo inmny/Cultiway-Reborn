@@ -41,6 +41,12 @@ internal sealed class FlareCrackDrawing : IDisposable
         rear = new PixelWorldCanvas(parent, "火裂 · 远焰", RenderSortingLayerNames.Objects_4, -108, size, size, Density);
         front = new PixelWorldCanvas(parent, "火裂 · 近焰", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
         this.size = size;
+        Place(centre);
+    }
+
+    internal void Place(Vector3 point)
+    {
+        Vector2 centre = (Vector2)point + Vector2.up * point.z;
         ground.Place(centre, false);
         rear.Place(centre, false);
         front.Place(centre, false);
@@ -51,13 +57,15 @@ internal sealed class FlareCrackDrawing : IDisposable
     /// <param name="warning">暗红裂缝的成形进度。</param>
     /// <param name="rise">整条裂缝翻开的进度。</param>
     /// <param name="after">实际伤害拍之后已经过的世界秒数。</param>
-    internal void Draw(FlareCrackBand band, float warning, float rise, float after, float closing = FlareCrackCast.CloseTime)
+    internal void Draw(FlareCrackBand band, float warning, float rise, float after,
+        float closing = FlareCrackCast.CloseTime, SpellAppearance? look = null)
     {
         ground.Clear();
         rear.Clear();
         front.Clear();
-        if (appearance.NeedsScaleDrawing)
-            DrawGrand(band, warning, rise, after / closing);
+        var current = look ?? appearance;
+        if (current.NeedsScaleDrawing)
+            DrawGrand(band, warning, rise, after / closing, current);
         else if (after < closing)
         {
             DrawGround(band, warning, rise, after);
@@ -153,7 +161,7 @@ internal sealed class FlareCrackDrawing : IDisposable
     /// <param name="warning">地面预警的生长进度。</param>
     /// <param name="rise">火幕抬升的进度。</param>
     /// <param name="close">结算以后地缝闭合的进度。</param>
-    private void DrawGrand(FlareCrackBand band, float warning, float rise, float close)
+    private void DrawGrand(FlareCrackBand band, float warning, float rise, float close, SpellAppearance current)
     {
         Vector2 Point(float along, float lip, float height)
         {
@@ -164,7 +172,7 @@ internal sealed class FlareCrackDrawing : IDisposable
 
         float extension = Lerp(.14f, 1f, warning);
         float seamWidth = band.Width * Lerp(.38f, 1f, rise) * (1f - .85f * close);
-        float ceiling = appearance.At(rise, 1f);
+        float ceiling = current.At(rise, 1f);
         int count = CeilToInt(band.Length / 1.1f);
         for (int side = -1; side <= 1; side += 2)
         for (int index = 0; index < count; index++)

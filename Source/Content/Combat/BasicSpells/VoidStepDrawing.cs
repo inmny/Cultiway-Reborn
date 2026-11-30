@@ -16,7 +16,7 @@ internal sealed class VoidStepDrawing : EffectInstance
     private static readonly Vector2 Foot = new(Size * .5f, Size * .5f);
 
     /// <summary>落脚后只保留这段短促余势。</summary>
-    private const float Tail = .16f;
+    internal const float Tail = .16f;
 
     /// <summary>冷紫暗缘、背面、主体、亮面和落脚时短亮的芯。</summary>
     private const string Shadow = "#28213F", Fold = "#51417D", Violet = "#8167C8",

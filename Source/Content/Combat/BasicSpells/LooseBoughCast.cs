@@ -19,7 +19,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="binding">受理时已经生效的那份束缚。</param>
 /// <param name="helpRetreat">解缚成功后是否提供短时疾行。</param>
 /// <param name="appearance">薄叶巨相的外观与生长速度。</param>
-internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor recipient, Entity binding,
+internal sealed class LooseBoughCast(ActiveAbilityTarget order, Actor recipient, Entity binding,
     bool helpRetreat = false, SpellAppearance appearance = default) : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
@@ -49,10 +49,10 @@ internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor re
     internal const float Cost = 3f, Range = 4f;
 
     /// <summary>聚叶、飞行、成功余势和空收的世界秒数。</summary>
-    private const float GatherTime = .13f, TravelTime = .28f, OpenTime = .37f, EmptyTime = .14f;
+    internal const float GatherTime = .13f, TravelTime = .28f, OpenTime = .37f, EmptyTime = .14f;
 
     /// <summary>刃尖须进入实际脚点附近的这段距离。</summary>
-    private const float FootReach = .12f;
+    internal const float FootReach = .12f;
 
     /// <summary>脱困疾行的持续秒数和速度增幅。</summary>
     private const float RetreatTime = 1.4f, RetreatSpeed = .20f;
@@ -73,6 +73,7 @@ internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor re
 
     /// <summary>实际给友人施加了疾行才绘制送风余势。</summary>
     private bool retreatGranted;
+    private LooseBoughDrawing drawing;
 
     /// <summary>供共用入口在支付前核对点选对象、关系、射程和有效束缚。</summary>
     /// <param name="source">准备施法的人物。</param>
@@ -89,7 +90,7 @@ internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor re
     /// <param name="source">施术者。</param>
     /// <param name="target">本次点选请求。</param>
     /// <param name="active">实际选中的束缚。</param>
-    private static bool TrySelect(Actor source, in ActiveAbilityTarget target, out Entity active)
+    internal static bool TrySelect(Actor source, in ActiveAbilityTarget target, out Entity active)
     {
         active = default;
         return target.Object is Actor receiver && CanReach(source, receiver, target) &&
@@ -100,7 +101,7 @@ internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor re
     /// <param name="source">本次施术者。</param>
     /// <param name="receiver">实际受术者。</param>
     /// <param name="target">本次使用的阵营和区域许可。</param>
-    private static bool CanReach(Actor source, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor source, Actor receiver, in ActiveAbilityTarget target) =>
         source?.data != null && !source.isRekt() && source.isAlive() &&
         receiver.data != null && !receiver.isRekt() && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(source, receiver, target.AttackKingdom) &&
@@ -116,7 +117,7 @@ internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor re
     {
         forward = input.Right ? Vector2.right : Vector2.left;
         AimFromFeet();
-        CreateDrawing();
+        drawing = Own(new LooseBoughDrawing(Root, appearance));
         Note("解缚聚叶", EffectEventKind.Preparing);
         Draw();
     }
@@ -164,13 +165,18 @@ internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor re
     /// <summary>由实际出手时点得到这一拍的飞行进度。</summary>
     private float TravelProgress => Mathf.Clamp01((time - releasedAt) / TravelTime);
 
+    internal static Vector3 LeafAt(Vector3 origin, Vector3 aim, Vector2 forward, float progress)
+    {
+        float arch = 4f * progress * (1f - progress);
+        Vector3 lateral = new(-forward.y, forward.x, 0f);
+        return Vector3.Lerp(origin, aim, progress) + (lateral * .24f + Vector3.forward * .17f) * arch;
+    }
+
     /// <summary>刃尖沿低位弧线飞行，连续检查这一段与人物脚点是否相触。</summary>
     private void AdvanceLeaf()
     {
         float progress = TravelProgress;
-        float arch = 4f * progress * (1f - progress);
-        Vector3 lateral = new(-forward.y, forward.x, 0f);
-        Vector3 next = Vector3.Lerp(origin, aim, progress) + (lateral * .24f + Vector3.forward * .17f) * arch;
+        Vector3 next = LeafAt(origin, aim, forward, progress);
         Vector3 foot = SpatialActorPose.Foot(recipient);
         if (AbilityPairSweep.Find(PointShape(head), PointShape(next),
                 PointShape(previousFoot, FootReach), PointShape(foot, FootReach), out float contact, out _, out _))
@@ -198,7 +204,7 @@ internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor re
         if (touched)
         {
             Note("解缚触脚", EffectEventKind.Contact);
-            removed = RemoveBinding();
+            removed = RemoveBinding(recipient, binding);
         }
         Note(removed > 0 ? "解缚解除" : "解缚空收", EffectEventKind.WorldResult, removed);
         if (removed == 0) return;
@@ -218,7 +224,7 @@ internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor re
     }
 
     /// <summary>通过共享状态入口移除仍在受术者身上的原束缚，并标记回收。</summary>
-    private int RemoveBinding()
+    internal static int RemoveBinding(Actor recipient, Entity binding)
     {
         if (binding.IsNull || binding.Tags.Has<TagRecycle>() ||
             binding.GetComponent<StatusComponent>().Type != StatusEffects.Bound ||
@@ -230,11 +236,14 @@ internal sealed partial class LooseBoughCast(ActiveAbilityTarget order, Actor re
         {
             if (relation.status != binding) continue;
             receiver.RemoveSharedStatus(binding);
-            ModClass.I.CommandBuffer.AddTag<TagRecycle>(binding.Id);
+            if (binding.GetIncomingLinks<StatusRelation>().Count == 0)
+                ModClass.I.CommandBuffer.AddTag<TagRecycle>(binding.Id);
             return 1;
         }
         return 0;
     }
+
+    private void Draw() => drawing.Draw(head, forward, time, releasedAt, resolvedAt, removed, retreatGranted);
 
     /// <summary>原世界中断时留下停止位置，画层由共用施放回收。</summary>
     protected override void OnCancel()

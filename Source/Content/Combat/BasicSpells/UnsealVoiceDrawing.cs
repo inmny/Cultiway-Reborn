@@ -1,13 +1,16 @@
+using System;
 using Cultiway.Const;
+using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
+using static Cultiway.Content.Combat.BasicSpells.UnsealVoiceCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>两片阳纹在脸侧咬合，解缄时翻出暖金亮面并向两侧退开。</summary>
-internal sealed partial class UnsealVoiceCast
+internal sealed class UnsealVoiceDrawing : IDisposable
 {
     /// <summary>人物旁的像素密度和横向画布大小。</summary>
     private const int Density = 12, Width = 96, Height = 48;
@@ -16,51 +19,70 @@ internal sealed partial class UnsealVoiceCast
     private const string Edge = "#58372B", Amber = "#B87536", Gold = "#F2BD65", Ivory = "#FFF4D2";
 
     /// <summary>固定在投影后触点上的暖金纹画层。</summary>
-    private PixelWorldCanvas seal;
+    private readonly PixelWorldCanvas seal;
 
     /// <summary>巨相分开画贴地引线和从触点立起的金扉。</summary>
-    private PixelWorldCanvas groundSeal, doors;
+    private readonly PixelWorldCanvas groundSeal, doors;
+    private readonly SpellAppearance appearance;
+    private readonly bool primary;
 
     /// <summary>巨相画布的宽高和每格像素数。</summary>
     private const int GateWidth = 448, GateHeight = 368, GateDensity = 10;
 
     /// <summary>引线起点与最后确认可达的受术者脚点。</summary>
     private Vector2 startFoot, recipientFoot;
+    private Vector3 touch;
+    private float bodyHeight;
+    private bool unsealed;
 
     /// <summary>纹片围绕画布中心按人物的实际显示高度缩放。</summary>
     private float scale;
 
     /// <summary>建立与本次施放一起回收的透明画层。</summary>
-    private void CreateDrawing()
+    internal UnsealVoiceDrawing(Transform root, SpellAppearance appearance, bool primary)
     {
-        seal = Own(new PixelWorldCanvas(Root, "解缄 · 阳纹", RenderSortingLayerNames.EffectsTop_5, 1,
-            Width, Height, Density));
+        this.appearance = appearance;
+        this.primary = primary;
+        seal = new PixelWorldCanvas(root, "解缄 · 阳纹", RenderSortingLayerNames.EffectsTop_5, 1,
+            Width, Height, Density);
         if (appearance.Target <= 1f) return;
-        startFoot = Source.current_position;
-        groundSeal = Own(new PixelWorldCanvas(Root, "解缄 · 扉根", RenderSortingLayerNames.Objects_4, -109,
-            GateWidth, GateHeight, GateDensity));
-        doors = Own(new PixelWorldCanvas(Root, "解缄 · 金扉", RenderSortingLayerNames.EffectsTop_5, 0,
-            GateWidth, GateHeight, GateDensity));
+        groundSeal = new PixelWorldCanvas(root, "解缄 · 扉根", RenderSortingLayerNames.Objects_4, -109,
+            GateWidth, GateHeight, GateDensity);
+        doors = new PixelWorldCanvas(root, "解缄 · 金扉", RenderSortingLayerNames.EffectsTop_5, 0,
+            GateWidth, GateHeight, GateDensity);
+    }
+
+    public void Dispose()
+    {
+        seal.Dispose();
+        groundSeal?.Dispose();
+        doors?.Dispose();
     }
 
     /// <summary>按原版头部投影定位，分别画合纹、打开与空收三段。</summary>
-    private void Draw()
+    internal void Draw(Vector2 start, Vector2 foot, Vector3 point, float height, float time, float closed,
+        float after, float recovery, bool released, bool breathed)
     {
+        startFoot = start;
+        recipientFoot = foot;
+        touch = point;
+        bodyHeight = height;
+        unsealed = released;
         scale = Clamp(bodyHeight * Density / 13f, .64f, 2.55f);
         seal.Place(new Vector2(Round(touch.x * Density), Round((touch.y + touch.z) * Density)) / Density, false);
         seal.Clear();
         if (unsealed)
         {
-            float age = time - resolvedAt;
+            float age = Max(0f, after);
             DrawOpening(-1f, age);
             DrawOpening(1f, age - .025f);
             DrawTrace(age);
-            if (weaknessCleared || recovered > 0) DrawBreath(age);
+            if (breathed) DrawBreath(age);
         }
         else
         {
-            float close = Clamp01((resolvedAt < 0f ? time : resolvedAt) / CloseTime);
-            float empty = resolvedAt < 0f ? 0f : Clamp01((time - resolvedAt) / EmptyTime);
+            float close = Clamp01(closed);
+            float empty = Clamp01(after / EmptyTime);
             float alpha = SmoothStep(0f, 1f, close * 4f) * (1f - empty);
             float slide = SmoothStep(0f, 1f, close);
             float gap = Lerp(6.2f, .4f, slide);
@@ -70,11 +92,11 @@ internal sealed partial class UnsealVoiceCast
             DrawLeaf(1f, gap, .38f, length, -tilt, alpha);
         }
         seal.Publish();
-        if (doors != null) DrawGreatSeal();
+        if (doors != null) DrawGreatSeal(time, Max(0f, after), recovery);
     }
 
     /// <summary>沿起脚位置铺地纹，阵位在合纹时立扉，依照实际解除或空收改变退场。</summary>
-    private void DrawGreatSeal()
+    private void DrawGreatSeal(float time, float age, float recovery)
     {
         groundSeal.Place(recipientFoot, false);
         doors.Place(recipientFoot, false);
@@ -86,8 +108,7 @@ internal sealed partial class UnsealVoiceCast
         Vector2 origin = centre + new Vector2(startFoot.x - recipientFoot.x, recipientFoot.y - startFoot.y) * GateDensity;
         float built = PixelMotion.EaseOut(Clamp01(time / CloseTime));
         float growth = Clamp(appearance.At(time, appearance.Seconds) - 1f, 0f, 6f);
-        float age = resolvedAt < 0f ? 0f : time - resolvedAt;
-        float retreat = Clamp01(age / RecoveryTime);
+        float retreat = Clamp01(age / recovery);
         float opacity = built * (1f - SmoothStep(0f, 1f, InverseLerp(.57f, 1f, retreat)));
         float weight = primary ? 1f : .47f;
         float landing = 2f + growth * 2.1f;

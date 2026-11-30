@@ -1,12 +1,14 @@
+using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.ClayGuardCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>把脚前的三片实盾映成逐段起脊、折落成垄的陶岭。</summary>
-internal sealed partial class ClayGuardCast
+internal sealed partial class ClayGuardDrawing
 {
     /// <summary>远景画布和每段陶脊的砖数。</summary>
     private const int GrandCanvasSize = 352, GrandDensity = 6, Courses = 3, Bricks = 5;
@@ -14,30 +16,21 @@ internal sealed partial class ClayGuardCast
     /// <summary>沿用实盾色板，深土背面和浅陶顶面各保留独立画层。</summary>
     private PixelWorldCanvas grandGround, grandRise;
 
-    /// <summary>远景检查记录每面陶岭完整起脊的时点。</summary>
-    private bool grandFormed;
-
     /// <summary>只在巨相配方中建立较大的贴地及立面画布。</summary>
-    private void CreateGrandDrawing()
+    private void CreateGrandDrawing(Transform root)
     {
-        grandGround = Own(new PixelWorldCanvas(Root, "陶盾巨相 · 土垄", RenderSortingLayerNames.Objects_4, -63,
-            GrandCanvasSize, GrandCanvasSize, GrandDensity));
-        grandRise = Own(new PixelWorldCanvas(Root, "陶盾巨相 · 陶脊", RenderSortingLayerNames.Objects_4, -61,
-            GrandCanvasSize, GrandCanvasSize, GrandDensity));
+        grandGround = new PixelWorldCanvas(root, "陶盾巨相 · 土垄", RenderSortingLayerNames.Objects_4, -63,
+            GrandCanvasSize, GrandCanvasSize, GrandDensity);
+        grandRise = new PixelWorldCanvas(root, "陶盾巨相 · 陶脊", RenderSortingLayerNames.Objects_4, -61,
+            GrandCanvasSize, GrandCanvasSize, GrandDensity);
     }
 
     /// <summary>从脚前递开三扇陶岭，挡中时亮出陶芯，退场时各段向外跌回原处。</summary>
-    /// <param name="age">从真实成盾起经过的世界秒数。</param>
-    private void DrawGrand(float age)
+    private void DrawGrand(float age, float releasedAt, IReadOnlyList<ClayHit> hits)
     {
         float formedAt = releasedAt < 0f ? age : releasedAt;
         float grown = appearance.At(formedAt, appearance.Seconds);
         float reach = Mathf.Clamp(grown, 1f, 17f);
-        if (!grandFormed && formedAt >= Mathf.Max(.30f, appearance.Seconds))
-        {
-            grandFormed = true;
-            Note("陶岭成形", EffectEventKind.Active, age, foot, value: reach);
-        }
         Vector2 centre = foot;
         grandGround.Place(centre, false);
         grandRise.Place(centre, false);

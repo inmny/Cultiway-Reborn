@@ -44,11 +44,11 @@ internal sealed partial class ForkedFlameCast(ActiveAbilityTarget order, SpellAp
 
     /// <summary>两支的偏角与厚度。距离上限包含舌尖的圆端。</summary>
     internal const float HalfAngle = 21f, Radius = .22f, RootReach = .26f;
-    private const float Lift = .29f;
+    internal const float Lift = .29f;
 
     /// <summary>从起手量起的出焰、回身时点，以及每支停下后的散尽时长。</summary>
     internal const float ReleaseAt = .165f, Fade = .20f;
-    private const float RecoverAt = .48f;
+    internal const float RecoverAt = .48f;
 
     /// <summary>单支的地图方向、到梢时间及实测伸展长度。</summary>
     /// <param name="axis">以施放朝向为准的斜向。</param>
@@ -65,8 +65,8 @@ internal sealed partial class ForkedFlameCast(ActiveAbilityTarget order, SpellAp
 
         /// <summary>该时刻未考虑阻挡时，火舌圆端的中心距离。</summary>
         /// <param name="time">从起手经过的世界秒数。</param>
-        internal float TipAt(float time) =>
-            Mathf.Lerp(RootReach, Range - Radius, Mathf.InverseLerp(ReleaseAt, ReachAt, time));
+        internal float TipAt(float time, float reach = Range, float radius = Radius) =>
+            Mathf.Lerp(RootReach, reach - radius, Mathf.InverseLerp(ReleaseAt, ReachAt, time));
     }
 
     /// <summary>一支火的实际触点及事件，目标为零时表示遇挡或到梢。</summary>
@@ -151,10 +151,7 @@ internal sealed partial class ForkedFlameCast(ActiveAbilityTarget order, SpellAp
         enemies = new CombatTargeting.CastEnemies(Source.id, kingdom, order.Object?.getID() ?? 0L);
         damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
             ElementComposition.Static.Fire, damageOrigin: order.RuntimeData.DamageOrigin);
-        Vector2 side = new(-forward.y, forward.x);
-        float angle = HalfAngle * Mathf.Deg2Rad;
-        Vector2 ahead = forward * Mathf.Cos(angle), spread = side * Mathf.Sin(angle);
-        branches = [new Branch(ahead + spread, .375f), new Branch(ahead - spread, .355f)];
+        branches = CreateBranches(forward);
         foreach (Branch branch in branches)
             branch.PreviewReach = FirstObstruction(branch.Axis, Range - Radius, out _, out _, out float tip)
                 ? EdgeAt(tip) : Range;
@@ -163,6 +160,14 @@ internal sealed partial class ForkedFlameCast(ActiveAbilityTarget order, SpellAp
         CombatTargeting.CaptureBodies(foot, Range, enemies, touched, bodies);
         RememberBodies();
         Note("岔火蓄势", foot, 0f, forward, EffectEventKind.Preparing);
+    }
+
+    internal static Branch[] CreateBranches(Vector2 forward)
+    {
+        Vector2 side = new(-forward.y, forward.x);
+        float angle = HalfAngle * Mathf.Deg2Rad;
+        Vector2 ahead = forward * Mathf.Cos(angle), spread = side * Mathf.Sin(angle);
+        return [new Branch(ahead + spread, .375f), new Branch(ahead - spread, .355f)];
     }
 
     /// <summary>扫过两支实际路径，按先后提交接触，再更新画面和回身。</summary>
@@ -312,6 +317,12 @@ internal sealed partial class ForkedFlameCast(ActiveAbilityTarget order, SpellAp
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
         if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
+        return PaintPose(renderer, forward, facingRight, time);
+    }
+
+    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool right, float time)
+    {
+        if (renderer.sprite == null) return false;
         float tuck = Mathf.SmoothStep(0f, 1f, time / ReleaseAt) *
             (1f - Mathf.SmoothStep(0f, 1f, (time - ReleaseAt) / .07f));
         float push = Mathf.SmoothStep(0f, 1f, (time - ReleaseAt) / .08f) *
@@ -320,7 +331,7 @@ internal sealed partial class ForkedFlameCast(ActiveAbilityTarget order, SpellAp
         float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
         FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.07f * tuck),
             renderer.sprite.bounds.size.y * scale * .64f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: facingRight);
+            flipX: right);
         return true;
     }
 
@@ -335,17 +346,22 @@ internal sealed partial class ForkedFlameCast(ActiveAbilityTarget order, SpellAp
     /// <summary>沿指定支路取得有真实离地高度的点。</summary>
     /// <param name="axis">单支火舌的地图方向。</param>
     /// <param name="reach">从脚下向前量的距离。</param>
-    private Vector3 At(Vector2 axis, float reach) => foot + (Vector3)(axis * reach) + Vector3.forward * Lift;
+    private Vector3 At(Vector2 axis, float reach) => At(foot, axis, reach);
+
+    internal static Vector3 At(Vector3 foot, Vector2 axis, float reach) =>
+        foot + (Vector3)(axis * reach) + Vector3.forward * Lift;
 
     /// <summary>有限长度的矮火实体，从固定窄根延伸到这一帧的舌尖。</summary>
     /// <param name="axis">单支火舌的方向。</param>
     /// <param name="tip">舌尖圆端的中心距离。</param>
-    private AbilityCapsule Shape(Vector2 axis, float tip) =>
-        new(0, At(axis, RootReach), At(axis, tip), Radius, null);
+    private AbilityCapsule Shape(Vector2 axis, float tip) => Shape(foot, axis, tip, Radius);
+
+    internal static AbilityCapsule Shape(Vector3 foot, Vector2 axis, float tip, float radius) =>
+        new(0, At(foot, axis, RootReach), At(foot, axis, tip), radius, null);
 
     /// <summary>读实际外缘。窄根已在挡面里面时，整支收住。</summary>
     /// <param name="tip">触及挡面时圆端的中心距离。</param>
-    private static float EdgeAt(float tip) => tip > RootReach ? tip + Radius : 0f;
+    internal static float EdgeAt(float tip, float radius = Radius) => tip > RootReach ? tip + radius : 0f;
 
     /// <summary>把施放转折写入原版观测。</summary>
     /// <param name="phase">阶段名称。</param>

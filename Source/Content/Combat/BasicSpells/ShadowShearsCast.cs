@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
@@ -46,7 +47,7 @@ internal sealed class ShadowShearsCast(ActiveAbilityTarget order, Actor recipien
     internal const float Cost = 3f, Range = 3.5f;
 
     /// <summary>起势、送影和收势的世界秒数，以及合口开始和脚边接触的尺度。</summary>
-    private const float Gather = .12f, Travel = .28f, Settle = .20f, CloseFrom = .78f, FootReach = .11f;
+    internal const float Gather = .12f, Travel = .28f, Settle = .20f, CloseFrom = .78f, FootReach = .11f;
 
     /// <summary>较窄的送影少绕一段，落在正在撤步的目标上时更依赖瞄点。</summary>
     private readonly float travel = Travel * Mathf.Lerp(.6f, 1f, scale);
@@ -110,8 +111,8 @@ internal sealed class ShadowShearsCast(ActiveAbilityTarget order, Actor recipien
     /// <param name="source">实际施术者。</param>
     /// <param name="actor">点选的受术者。</param>
     /// <param name="target">本次施放的阵营与地图许可。</param>
-    private static bool CanReach(Actor source, Actor actor, in ActiveAbilityTarget target) =>
-        source?.data != null && actor.data != null &&
+    internal static bool CanReach(Actor source, Actor actor, in ActiveAbilityTarget target) =>
+        source?.data != null && actor?.data != null &&
         SkillTargetRelationResolver.IsHostile(source, actor, target.AttackKingdom) &&
         (actor.current_position - source.current_position).sqrMagnitude <= Range * Range &&
         !actor.isInAir() && !actor.isFlying() && actor.position_height <= .03f &&
@@ -177,12 +178,15 @@ internal sealed class ShadowShearsCast(ActiveAbilityTarget order, Actor recipien
     /// <summary>两片沿同一送影方向运动，先到的一片提前向内扣合。</summary>
     /// <param name="amount">当前飞行的进度。</param>
     /// <param name="late">是否为稍晚合拢的一片。</param>
-    private Vector3 Tip(float amount, bool late)
+    private Vector3 Tip(float amount, bool late) =>
+        Tip(Vector3.Lerp(origin, aim, amount), axis, amount, late, scale);
+
+    internal static Vector3 Tip(Vector3 centre, Vector2 axis, float amount, bool late, float scale)
     {
         float fold = late ? Mathf.InverseLerp(.46f, 1f, amount) : Mathf.InverseLerp(.27f, .86f, amount);
         float opening = (.28f + .52f * Mathf.Sin(Mathf.PI * amount)) * (1f - fold * fold);
         Vector3 side = new(-axis.y, axis.x, 0f);
-        return Vector3.Lerp(origin, aim, amount) + side * ((late ? opening : -opening) * scale) +
+        return centre + side * ((late ? opening : -opening) * scale) +
             Vector3.forward * (.07f * Mathf.Sin(Mathf.PI * amount));
     }
 
@@ -242,16 +246,21 @@ internal sealed class ShadowShearsCast(ActiveAbilityTarget order, Actor recipien
     /// <param name="to">这一帧未受阻的尖端。</param>
     /// <param name="first">到目前为止最早的阻挡比例。</param>
     /// <param name="point">最早的实际挡点。</param>
-    private void FindBlock(Vector3 from, Vector3 to, ref float first, ref Vector3 point)
+    private void FindBlock(Vector3 from, Vector3 to, ref float first, ref Vector3 point) =>
+        FindBlock(Map, from, to, order.AttackKingdom ?? Source.kingdom, Source.id,
+            tile => order.WorldScope?.Allows(AbilityId, tile) != false, ref first, ref point);
+
+    internal static void FindBlock(MapBox map, Vector3 from, Vector3 to, Kingdom kingdom, long source,
+        Func<WorldTile, bool> allows, ref float first, ref Vector3 point)
     {
         AbilityCapsule start = Point(from), end = Point(to);
         Bounds swept = AbilityContactIndex.Swept(start, end);
         for (int row = Mathf.CeilToInt(swept.min.y) - 1; row <= Mathf.FloorToInt(swept.max.y); row++)
         for (int column = Mathf.CeilToInt(swept.min.x) - 1; column <= Mathf.FloorToInt(swept.max.x); column++)
         {
-            WorldTile tile = Map.GetTile(column, row);
+            WorldTile tile = map.GetTile(column, row);
             if (tile?.Type is { block: false, wall: false } && tile.top_type?.wall != true &&
-                order.WorldScope?.Allows(AbilityId, tile) != false) continue;
+                allows(tile)) continue;
 
             Vector3 centre = new(column + .5f, row + .5f, swept.center.z);
             var cell = new AbilityCapsule(0, centre, centre, 0f, null,
@@ -262,8 +271,8 @@ internal sealed class ShadowShearsCast(ActiveAbilityTarget order, Actor recipien
             point = surface;
         }
 
-        if (!ConstructedAbilityService.TryClipDampenRay(start, end, order.AttackKingdom ?? Source.kingdom,
-                Source.id, out float shieldAt, out Vector3 shield) || shieldAt >= first) return;
+        if (!ConstructedAbilityService.TryClipDampenRay(start, end, kingdom,
+                source, out float shieldAt, out Vector3 shield) || shieldAt >= first) return;
         first = shieldAt;
         point = shield;
     }
@@ -271,10 +280,12 @@ internal sealed class ShadowShearsCast(ActiveAbilityTarget order, Actor recipien
     /// <summary>把刃尖和脚点交给共用的连续碰触判断。</summary>
     /// <param name="point">这一帧的真实位置。</param>
     /// <param name="radius">脚点附近的接触范围。</param>
-    private static AbilityCapsule Point(Vector3 point, float radius = 0f) => new(0, point, point, radius, null);
+    internal static AbilityCapsule Point(Vector3 point, float radius = 0f) => new(0, point, point, radius, null);
 
     /// <summary>核对受理时那份疾行仍有效并且还挂在原目标身上。</summary>
-    private bool HasOriginalHaste()
+    private bool HasOriginalHaste() => HasOriginalHaste(recipient, haste);
+
+    internal static bool HasOriginalHaste(Actor recipient, Entity haste)
     {
         if (haste.IsNull || haste.Tags.Has<TagRecycle>() ||
             haste.GetComponent<StatusComponent>().Type != StatusEffects.HasteBlessing ||

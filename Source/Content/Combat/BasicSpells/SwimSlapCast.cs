@@ -43,10 +43,11 @@ internal sealed class SwimSlapCast(ActiveAbilityTarget order, SwimSlapPath path,
 
     /// <summary>起浪、推进、短推和收沫按原版世界时间计算。</summary>
     internal const float Gather = .13f, CrestWidth = .34f;
-    private const float Speed = 4.6f, SlideTime = .12f, Fade = .32f;
+    internal const float Speed = 4.6f, SlideTime = .12f, Fade = .32f;
 
     /// <summary>浪缘厚度、取水长度、完整推距及可确认位移，单位为格。</summary>
-    private const float LipRadius = .065f, Approach = 1.22f, PushDistance = .5f, MinStep = .004f;
+    private const float LipRadius = .065f, Approach = 1.22f, PushDistance = .5f;
+    internal const float MinStep = .004f;
 
     /// <summary>只跟踪点中的原人物及其前一拍的实际位置。</summary>
     private readonly Actor swimmer = order.Object.a;
@@ -98,7 +99,7 @@ internal sealed class SwimSlapCast(ActiveAbilityTarget order, SwimSlapPath path,
     /// <param name="start">前缘起点。</param>
     /// <param name="direction">从施术者指向目标的方向。</param>
     /// <param name="length">短浪可以走的距离。</param>
-    private static bool TryApproach(Actor source, in ActiveAbilityTarget order, Kingdom kingdom,
+    internal static bool TryApproach(Actor source, in ActiveAbilityTarget order, Kingdom kingdom,
         out SwimSlapPath route, out Vector2 start, out Vector2 direction, out float length)
     {
         route = null;
@@ -123,13 +124,13 @@ internal sealed class SwimSlapCast(ActiveAbilityTarget order, SwimSlapPath path,
 
     /// <summary>使用原版的游泳判定，并排除水面上的船、乘客和正在跳起的人物。</summary>
     /// <param name="actor">实际被点中的人物。</param>
-    private static bool IsSwimming(Actor actor) => actor.data != null && actor.isAlive() &&
+    internal static bool IsSwimming(Actor actor) => actor?.data != null && actor.isAlive() &&
         !actor.asset.is_boat && !actor.isInsideSomething() && actor.position_height == 0f &&
         actor.move_jump_offset.y == 0f && actor.isAffectedByLiquid() && SwimSlapPath.IsShallow(actor.current_tile);
 
     /// <summary>取原版游泳帧的头部高度，水花贴其下方的身体侧缘。</summary>
     /// <param name="actor">仍处于原版游泳姿态的人物。</param>
-    private static float SwimHeight(Actor actor) => Mathf.Clamp(
+    internal static float SwimHeight(Actor actor) => Mathf.Clamp(
         (actor.getHeadOffsetPositionForFunRendering().y - actor.cur_transform_position.y) * .42f, .09f, .24f);
 
     /// <summary>在已确认的起水点铺暗水。</summary>
@@ -213,10 +214,12 @@ internal sealed class SwimSlapCast(ActiveAbilityTarget order, SwimSlapPath path,
     /// <summary>浪缘横过近处水面，前端和绘制用同一位置。</summary>
     /// <param name="at">最前缘的位置。</param>
     /// <param name="height">与实际游泳身位相同的接触高度。</param>
-    private AbilityCapsule Lip(Vector2 at, float height)
+    private AbilityCapsule Lip(Vector2 at, float height) => Lip(at, forward, height);
+
+    internal static AbilityCapsule Lip(Vector2 at, Vector2 forward, float height, float width = 1f)
     {
         Vector2 centre = at - forward * LipRadius;
-        Vector2 side = new Vector2(-forward.y, forward.x) * (CrestWidth - LipRadius);
+        Vector2 side = new Vector2(-forward.y, forward.x) * (CrestWidth * width - LipRadius);
         return new AbilityCapsule(0, new Vector3(centre.x - side.x, centre.y - side.y, height),
             new Vector3(centre.x + side.x, centre.y + side.y, height), LipRadius, null);
     }
@@ -225,7 +228,7 @@ internal sealed class SwimSlapCast(ActiveAbilityTarget order, SwimSlapPath path,
     /// <param name="at">该拍的原版人物平面中心。</param>
     /// <param name="height">游泳身位的水线高度。</param>
     /// <param name="radius">从原版人物比例取得的侧缘半径。</param>
-    private static AbilityCapsule Body(Vector2 at, float height, float radius)
+    internal static AbilityCapsule Body(Vector2 at, float height, float radius)
     {
         Vector3 centre = new(at.x, at.y, height);
         return new AbilityCapsule(0, centre, centre, radius, null);
@@ -243,10 +246,9 @@ internal sealed class SwimSlapCast(ActiveAbilityTarget order, SwimSlapPath path,
         pushFrom = lastSwimmer = swimmer.current_position;
         Report("泼潮触身", contact, time, forward, swimmer.id, kind: EffectEventKind.Contact, height: contactHeight);
 
-        if (swimmer.under_forces || ConstructedActorImpulse.Owns(swimmer) || swimmer.isImmovable() ||
-            !swimmer.asset.can_be_moved_by_powers || BodyControlState.IsBusy(swimmer.id, BodyOccupancy.Stance)) return;
+        if (!CanPush(swimmer)) return;
 
-        pushLength = PushDistance * Mathf.Clamp01(swimmer.GetExtend().ForceResponseScale(Source));
+        pushLength = RequestedPush(Source, swimmer);
         Vector2 goal = path.Limit(pushFrom, pushFrom + pushDirection * pushLength);
         float distance = Vector2.Dot(goal - pushFrom, pushDirection);
         if (distance < MinStep)
@@ -258,6 +260,12 @@ internal sealed class SwimSlapCast(ActiveAbilityTarget order, SwimSlapPath path,
         ConstructedActorImpulse.BeginDirected(swimmer, pushVelocity, SlideTime, ConstructedAbilityService.BodyTerrain);
         pushing = true;
     }
+
+    internal static bool CanPush(Actor actor) => !actor.under_forces && !ConstructedActorImpulse.Owns(actor) &&
+        !actor.isImmovable() && actor.asset.can_be_moved_by_powers && !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
+
+    internal static float RequestedPush(Actor source, Actor actor) =>
+        PushDistance * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(source));
 
     /// <summary>读取共用短推的真实停点，只归还这次施放仍持有的控制。</summary>
     /// <param name="elapsed">当前实际采样时刻。</param>

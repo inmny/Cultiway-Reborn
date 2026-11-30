@@ -16,7 +16,7 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="headScale">槌头及真实落击范围的尺寸倍率。</param>
 /// <param name="appearance">铁槌巨相的尺寸和成形速度。</param>
 /// <param name="targets">同一阵中已经受击的人。</param>
-internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float headScale = 1f,
+internal sealed class IronHammerCast(ActiveAbilityTarget order, float headScale = 1f,
     SpellAppearance appearance = default, SpellPatternTargets targets = null) : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
@@ -52,16 +52,18 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
         headHeight = HeadHeight * headScale;
 
     /// <summary>向下发力和触地的时点，以及触地后还身与散尽的时长。</summary>
-    private const float ReleaseAt = .20f, LandAt = .32f, RecoverAfter = .17f, FinishAfter = .31f;
+    internal const float ReleaseAt = .20f, LandAt = .32f, RecoverAfter = .17f, FinishAfter = .31f;
+    internal const float GrandReleaseAt = .74f, GrandLandAt = 1.22f, GrandFinishAfter = .68f;
+    internal const float HeadHeight = .33f;
 
     /// <summary>巨相要在远景留出成形、沉落和看清碎铁散尽的时间。</summary>
     private bool Grand => appearance.Target > 1f;
-    private float ReleaseTime => Grand ? .74f : ReleaseAt;
-    private float LandTime => Grand ? 1.22f : LandAt;
-    private float FinishTime => Grand ? .68f : FinishAfter;
+    private float ReleaseTime => Grand ? GrandReleaseAt : ReleaseAt;
+    private float LandTime => Grand ? GrandLandAt : LandAt;
+    private float FinishTime => Grand ? GrandFinishAfter : FinishAfter;
 
     /// <summary>槌脚够得到的离地高度，以及交给普通减伤和屏障的基础铁伤。</summary>
-    private const float GroundReach = .30f, BaseDamage = 28f;
+    internal const float GroundReach = .30f, BaseDamage = 28f;
 
     /// <summary>受理瞬间的脚下、朝向和真实落点。</summary>
     private Vector3 foot;
@@ -79,8 +81,8 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
     private bool right, recovering, stopped;
 
     /// <summary>遇阻时冻结槌的途中姿态，受阻点和槌头中心各取共同拦截回报。</summary>
-    private float blockedPoseAt = -1f;
-    private Vector3 blockedHead, stopPoint;
+    private Vector3 stopPoint;
+    private IronHammerDrawing drawing;
 
     /// <summary>等待通常伤害队列返回的受击数。</summary>
     private int pending;
@@ -117,7 +119,8 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
         damage = CombatDamageEffects.PrepareDamage(Source,
             BaseDamage * order.RuntimeData.ResolveEffectScale(), ElementComposition.Static.Iron,
             damageOrigin: order.RuntimeData.DamageOrigin);
-        CreateDrawing();
+        drawing = Own(new IronHammerDrawing(Root, SpatialActorPose.Height(Source), unchecked((int)Id), appearance));
+        drawing.Place(foot, impact, forward, halfDepth, halfWidth, headHeight);
         Report("铁槌凝成", impact, 0f, forward, kind: EffectEventKind.Preparing, strength: halfWidth);
     }
 
@@ -133,10 +136,10 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
         if (elapsed <= time) return;
         if (time < ReleaseTime && elapsed >= ReleaseTime)
         {
-            Vector3 head = HammerAt(ReleaseTime, -1f).Head;
+            Vector3 head = drawing.HammerAt(ReleaseTime, -1f).Head;
             if (Grand)
                 Report("铁槌巨相合模", head, ReleaseTime, forward,
-                    kind: EffectEventKind.Active, strength: GrandScale(ReleaseTime), height: head.z);
+                    kind: EffectEventKind.Active, strength: drawing.GrandScale(ReleaseTime), height: head.z);
             Report("铁槌下砸", head, ReleaseTime, forward, kind: EffectEventKind.Released, height: head.z);
         }
         if (impactAt < 0f && elapsed >= ReleaseTime)
@@ -163,7 +166,7 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
             Complete();
             return;
         }
-        Draw(elapsed, after);
+        drawing.Draw(elapsed, after);
     }
 
     /// <summary>触地前失去原站姿、离开原位置或失去落点许可时收招。</summary>
@@ -176,19 +179,19 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
     /// <param name="elapsed">当前实际确认结果的时点。</param>
     private void CheckBarriers(float start, float end, float elapsed)
     {
-        Vector3 from = HammerAt(start, -1f).Head;
+        Vector3 from = drawing.HammerAt(start, -1f).Head;
         while (start < end)
         {
             float next = Mathf.Min(start + .025f, end);
-            Vector3 to = HammerAt(next, -1f).Head;
+            Vector3 to = drawing.HammerAt(next, -1f).Head;
             if (ConstructedAbilityService.InterceptFireOrb(from, to, headHeight, kingdom, Source.id, damage.Damage,
                     false, out var barrier, out Vector3 orbit))
             {
-                blockedHead = barrier?.Centre ?? orbit;
+                Vector3 blockedHead = barrier?.Centre ?? orbit;
                 stopPoint = barrier?.Point ?? orbit;
                 Vector3 step = to - from;
                 float fraction = Mathf.InverseLerp(0f, step.sqrMagnitude, Vector3.Dot(blockedHead - from, step));
-                blockedPoseAt = Mathf.Lerp(start, next, fraction);
+                drawing.Stop(Mathf.Lerp(start, next, fraction), blockedHead, stopPoint);
                 impactAt = elapsed;
                 Report(barrier != null ? "铁槌撞屏障" : "铁槌遭环火拦截", stopPoint, elapsed, forward,
                     kind: EffectEventKind.Clash, height: stopPoint.z);
@@ -202,7 +205,7 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
     /// <summary>取实际瞄准方向，原地选点时沿用人物当前朝向。</summary>
     /// <param name="source">施术者。</param>
     /// <param name="aim">地图上指向的位置。</param>
-    private static Vector2 AimDirection(Actor source, Vector2 aim)
+    internal static Vector2 AimDirection(Actor source, Vector2 aim)
     {
         Vector2 direction = (aim - (Vector2)source.current_position).normalized;
         return direction != Vector2.zero ? direction : source.flip ? Vector2.right : Vector2.left;
@@ -224,7 +227,7 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
 
     /// <summary>用槌脚的长宽判断一个脚点是否位于击中区内。</summary>
     /// <param name="offset">从槌脚中心到脚点的地面偏移。</param>
-    private bool InFootprint(Vector2 offset)
+    internal static bool InFootprint(Vector2 offset, Vector2 forward, Vector2 side, float halfDepth, float halfWidth)
     {
         float depth = Vector2.Dot(offset, forward) / halfDepth;
         float across = Vector2.Dot(offset, side) / halfWidth;
@@ -236,7 +239,8 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
     {
         Report("铁槌触地", impact, impactAt, forward, kind: EffectEventKind.Active, strength: halfWidth);
         var feet = CombatTargeting.EnemiesAround(impact, halfWidth, enemies)
-            .Where(actor => actor.position_height <= GroundReach && InFootprint(actor.current_position - impact) &&
+            .Where(actor => actor.position_height <= GroundReach &&
+                InFootprint(actor.current_position - impact, forward, side, halfDepth, halfWidth) &&
                 Allows(actor.current_position) && targets?.CanAffect(actor.id) != false)
             .Select(actor => (actor.id, Point: SpatialActorPose.Foot(actor)))
             .Distinct().OrderBy(target => target.id).ToArray();
@@ -265,6 +269,13 @@ internal sealed partial class IronHammerCast(ActiveAbilityTarget order, float he
 
         if (pending == 0)
             Report("铁槌落空", impact, impactAt, forward);
+    }
+
+    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    {
+        if (actor != Source || !SourceAlive || stance?.IsHeld != true) return false;
+        float age = (float)(Map.getCurWorldTime() - started);
+        return drawing.PaintCaster(renderer, age, impactAt < 0f ? -1f : age - impactAt, right);
     }
 
     /// <summary>停止接收迟到的回执，站姿和画布由共同施放入口回收。</summary>

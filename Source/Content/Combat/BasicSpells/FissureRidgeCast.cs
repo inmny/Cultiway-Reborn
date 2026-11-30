@@ -47,13 +47,13 @@ internal sealed class FissureRidgeCast(ActiveAbilityTarget order, float scale = 
     internal const float FallAfter = .12f, RidgeLife = .28f, DustLife = .17f;
 
     /// <summary>完整路程的分段数。</summary>
-    private const int SectionCount = 3;
+    internal const int SectionCount = 3;
     /// <summary>出脚、第一段抬起以及后续两段的间隔，单位为世界秒。</summary>
-    private const float SendAt = .06f, FirstLead = .16f, Beat = .17f;
+    internal const float SendAt = .06f, FirstLead = .16f, Beat = .17f;
     /// <summary>留开施术者的脚点，且只把足够长的地缝抬成实土。</summary>
-    private const float FootGap = .16f, MinimumRidge = .32f;
+    internal const float FootGap = .16f, MinimumRidge = .32f;
     /// <summary>走普通减伤和护盾的单次土伤。</summary>
-    private const float BaseDamage = 20f;
+    internal const float BaseDamage = 20f;
 
     /// <summary>巨相分段更宽，留出足够时间让翻起的崖层立稳并回落。</summary>
     private bool Grand => look.NeedsScaleDrawing;
@@ -225,7 +225,7 @@ internal sealed class FissureRidgeCast(ActiveAbilityTarget order, float scale = 
 
     /// <summary>只接触脚点仍贴着地面的敌人。</summary>
     /// <param name="actor">准备选中或结算的人物。</param>
-    private static bool Grounded(Actor actor) =>
+    internal static bool Grounded(Actor actor) =>
         !actor.isInAir() && !actor.isFlying() && actor.position_height <= .0001f;
 
     /// <summary>登记一次接触，扣血和护盾事件由正常结算结果确认。</summary>
@@ -262,9 +262,14 @@ internal sealed class FissureRidgeCast(ActiveAbilityTarget order, float scale = 
     /// <param name="limit">从出发点量的真实前缘。</param>
     /// <param name="contact">带宽内碰到的实际原版格面。</param>
     private bool FirstBlock(float distance, out float limit, out Vector2 contact)
+        => FirstBlock(Map, order.WorldScope, origin, forward, Width, distance, out limit, out contact);
+
+    internal static bool FirstBlock(MapBox map, ConstructionWorldScope scope, Vector2 origin, Vector2 forward,
+        float halfWidth, float distance, out float limit, out Vector2 contact)
     {
-        Vector2 end = At(distance);
-        Vector2 width = across * Width;
+        Vector2 end = origin + forward * distance;
+        Vector2 across = new(-forward.y, forward.x);
+        Vector2 width = across * halfWidth;
         var first = new AbilityCapsule(0, origin - width, origin + width, 0f, null);
         var last = new AbilityCapsule(0, end - width, end + width, 0f, null);
         float padX = Mathf.Abs(width.x), padY = Mathf.Abs(width.y);
@@ -278,7 +283,7 @@ internal sealed class FissureRidgeCast(ActiveAbilityTarget order, float scale = 
         for (int row = bottom; row <= top; row++)
         for (int column = left; column <= right; column++)
         {
-            if (OpenTile(Map.GetTile(column, row))) continue;
+            if (OpenTile(map.GetTile(column, row), scope)) continue;
             Vector2 centre = new(column + .5f, row + .5f);
             if (Vector2.Dot(centre - origin, forward) + halfProjection <= 0f) continue;
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: new Vector3(.5f, .5f, .5f));
@@ -286,11 +291,11 @@ internal sealed class FissureRidgeCast(ActiveAbilityTarget order, float scale = 
                 fraction >= closest) continue;
 
             closest = fraction;
-            Vector2 head = At(distance * fraction);
+            Vector2 head = origin + forward * (distance * fraction);
             Vector2 face = new(Mathf.Clamp(head.x, column, column + 1f), Mathf.Clamp(head.y, row, row + 1f));
             Vector2 offset = face - head;
             contact = Mathf.Abs(Vector2.Dot(offset, forward)) <= .0001f &&
-                Mathf.Abs(Vector2.Dot(offset, across)) <= Width
+                Mathf.Abs(Vector2.Dot(offset, across)) <= halfWidth
                 ? face : new Vector2(Mathf.Clamp(point.x, column, column + 1f), Mathf.Clamp(point.y, row, row + 1f));
         }
         limit = closest <= 1f ? Mathf.Clamp(Vector2.Dot(contact - origin, forward), 0f, distance) : distance;
@@ -312,7 +317,7 @@ internal sealed class FissureRidgeCast(ActiveAbilityTarget order, float scale = 
     /// <summary>选人和推进共用同样的地面与许可规则。</summary>
     /// <param name="tile">实际脚下或即将通过的地块。</param>
     /// <param name="scope">本次施放的地块许可。</param>
-    private static bool OpenTile(WorldTile tile, ConstructionWorldScope scope) =>
+    internal static bool OpenTile(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.Type is { ground: true, block: false, wall: false, mountains: false, liquid: false, lava: false } &&
         tile.top_type is not ({ wall: true } or { block: true }) && scope?.Allows(AbilityId, tile) != false;
 

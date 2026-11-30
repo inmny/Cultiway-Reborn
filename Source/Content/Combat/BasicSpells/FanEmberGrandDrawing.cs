@@ -37,8 +37,13 @@ internal sealed class FanEmberGrandDrawing : IDisposable
             -99, groundSize, groundSize, Density);
         air = new PixelWorldCanvas(root, "扇焰 · 翻卷火背", RenderSortingLayerNames.EffectsTop_5,
             1, airSize, airSize, Density);
-        ground.Place(footprint.Origin, false);
-        air.Place(footprint.Origin + Vector2.up * AirOffset, false);
+        Place(0f);
+    }
+
+    internal void Place(float height)
+    {
+        ground.Place(footprint.Origin + Vector2.up * height, false);
+        air.Place(footprint.Origin + Vector2.up * (height + AirOffset), false);
         for (int i = 0; i <= Strips; i++) directions[i] = footprint.Direction(Lane(i));
     }
 

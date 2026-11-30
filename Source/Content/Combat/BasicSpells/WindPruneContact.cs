@@ -9,7 +9,8 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal static class WindPruneContact
 {
     /// <summary>刃尖的实际厚度，以及让挡面优先的接触误差。</summary>
-    private const float TipRadius = .065f, Tie = .00001f;
+    internal const float TipRadius = .065f;
+    private const float Tie = .00001f;
 
     /// <summary>同一段行程的首个边界及接触结果。</summary>
     /// <param name="fraction">走过本段的比例。</param>
@@ -93,10 +94,10 @@ internal static class WindPruneContact
     /// <param name="source">施术者编号。</param>
     /// <param name="seen">供本帧的建筑扫掠去重。</param>
     internal static Touch First(MapBox map, Vector3 from, Vector3 to, AbilityCapsule section, Building tree,
-        ConstructionWorldScope scope, Kingdom kingdom, long source, HashSet<Building> seen)
+        ConstructionWorldScope scope, Kingdom kingdom, long source, HashSet<Building> seen, float radius = TipRadius)
     {
-        var start = new AbilityCapsule(0, from, from, TipRadius, null);
-        var end = new AbilityCapsule(0, to, to, TipRadius, null);
+        var start = new AbilityCapsule(0, from, from, radius, null);
+        var end = new AbilityCapsule(0, to, to, radius, null);
         Bounds area = AbilityContactIndex.Swept(start, end);
         Vector2 back = ((Vector2)(from - to)).normalized;
         var best = new Touch(float.PositiveInfinity, default, default, 0);

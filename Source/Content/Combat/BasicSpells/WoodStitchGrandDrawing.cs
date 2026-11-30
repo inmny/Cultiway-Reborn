@@ -1,12 +1,13 @@
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.WoodStitchCast;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>巨相把原有三段叶丝画成高拱，确认恢复后在真实脚点展开多层叶瓣。</summary>
-internal sealed partial class WoodStitchCast
+internal sealed partial class WoodStitchDrawing
 {
     /// <summary>分段取叶丝、花瓣与余散，只从实际接触处开花。</summary>
     private void DrawGrand()

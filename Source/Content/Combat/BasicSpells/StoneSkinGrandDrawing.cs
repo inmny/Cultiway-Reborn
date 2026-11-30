@@ -3,62 +3,50 @@ using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
+using static Cultiway.Content.Combat.BasicSpells.StoneSkinCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class StoneSkinCast
+internal sealed partial class StoneSkinDrawing
 {
     /// <summary>逐地块画出聚石坡，另外把向上翻起的楔面放到人物的后方。</summary>
     private const int GrandDensity = 8, GrandCanvas = 176;
     private static readonly Vector2 GrandCenter = new(GrandCanvas * .5f, GrandCanvas * .5f);
     private PixelWorldCanvas grandGround, grandRibs;
-    private Vector2 grandForward, debrisPoint;
 
     /// <summary>阵位从受术者地面脚点生长，碎岩沿原术传递的方向退出。</summary>
     private void CreateGrandDrawing()
     {
-        grandForward = (origin - (Vector2)Source.current_position).normalized;
-        if (grandForward == Vector2.zero) grandForward = Source.flip ? Vector2.right : Vector2.left;
-        grandGround = Own(new PixelWorldCanvas(Root, "石肤 · 地上砾槽", RenderSortingLayerNames.Objects_4, -84,
-            GrandCanvas, GrandCanvas, GrandDensity));
-        grandRibs = Own(new PixelWorldCanvas(Root, "石肤 · 翻起岩肋", RenderSortingLayerNames.Objects_4, -61,
-            GrandCanvas, GrandCanvas, GrandDensity));
-    }
-
-    /// <summary>在加甲之后，让落向前方地面的石屑在真实可用的触点引出后招。</summary>
-    private void LandGrandDebris()
-    {
-        debrisChecked = true;
-        if (!SourceAlive || !recipient.isAlive()) return;
-        WorldTile ground = SpellPatternPlanner.Tile(debrisPoint);
-        if (ground == null || !DistrictSpellCast.OpenGround(ground) ||
-            order.WorldScope is { } scope && (!scope.IsValid() || !scope.Allows(AbilityId, ground))) return;
-        debrisLanded = true;
-        Report("石肤余砾落地", debrisPoint, time, grandForward, recipient.id, kind: EffectEventKind.WorldResult);
-        ReportResult(SpellResultKind.GroundContact, debrisPoint, grandForward, recipient.id);
+        grandGround = new PixelWorldCanvas(parent, "石肤 · 地上砾槽", RenderSortingLayerNames.Objects_4, -84,
+            GrandCanvas, GrandCanvas, GrandDensity);
+        grandRibs = new PixelWorldCanvas(parent, "石肤 · 翻起岩肋", RenderSortingLayerNames.Objects_4, -61,
+            GrandCanvas, GrandCanvas, GrandDensity);
     }
 
     /// <summary>石料在地面向内汇集，岩肋从两侧翘起盖过人物头顶，最后分段剥落。</summary>
     /// <param name="after">从实际加甲开始经过的世界秒数。</param>
-    private void DrawGrand(float after)
+    internal void DrawGrand(Vector2 foot, Vector2 forward, Vector2 debrisPoint, float time, float after, bool settled,
+        bool applied, bool debrisLanded, bool mantle, float debrisDelay, float armorScale, SpellAppearance appearance,
+        float? size = null)
     {
-        Vector2 foot = recipient.current_position;
+        if (grandGround == null) CreateGrandDrawing();
         grandGround.Place(foot, false);
         grandRibs.Place(foot, false);
         grandGround.Clear();
         grandRibs.Clear();
-        float extent = Mathf.Clamp(appearance.At(time, appearance.Seconds), 1f, 5f);
+        float growth = size ?? appearance.At(time, appearance.Seconds);
+        float extent = size.HasValue ? growth : Mathf.Clamp(growth, 1f, 5f);
         float lift = Mathf.SmoothStep(0f, 1f, time / GrandGather);
-        float settle = settledAt < 0f ? 0f : Mathf.SmoothStep(0f, 1f, applied
+        float settle = !settled ? 0f : Mathf.SmoothStep(0f, 1f, applied
             ? Mathf.InverseLerp(.77f, GrandFinish, after)
             : after / GrandDrop);
         float alpha = (1f - settle) * Mathf.SmoothStep(.24f, 1f, lift * 2f);
-        if (IsMantle) DrawMantle(after, lift);
+        if (mantle) DrawMantle(after, lift, Mathf.Clamp(growth, 1f, 7f), forward, settled, applied, armorScale);
         else DrawGrandRibs(extent, lift, settle, alpha);
 
         if (applied)
         {
-            float shove = Mathf.Clamp01(after / DebrisDelay);
+            float shove = Mathf.Clamp01(after / debrisDelay);
             Vector2 footOffset = debrisPoint - foot;
             for (int i = 0; i < 7; i++)
             {

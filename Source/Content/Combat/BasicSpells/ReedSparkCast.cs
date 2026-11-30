@@ -30,7 +30,7 @@ internal sealed class ReedSparkCast(ActiveAbilityTarget order, SpellAppearance a
     internal const float Cost = 3f, Range = 5f;
 
     /// <summary>原版植被着火时挂上的状态编号。</summary>
-    private const string Burning = "burning";
+    internal const string Burning = "burning";
 
     /// <summary>活植被点着后，火穗生长再逐枝收束的时长。</summary>
     private const float BloomTime = 1.85f;
@@ -179,7 +179,7 @@ internal sealed class ReedSparkCast(ActiveAbilityTarget order, SpellAppearance a
     /// <summary>只接受实际占据此格、能燃烧且没有挂上燃烧状态的活植被。</summary>
     /// <param name="tile">当前实际落点格。</param>
     /// <param name="scope">本次世界作用许可。</param>
-    private static Building IgnitablePlant(WorldTile tile, ConstructionWorldScope scope)
+    internal static Building IgnitablePlant(WorldTile tile, ConstructionWorldScope scope)
     {
         if (tile?.building is not { asset: { is_vegetation: true, city_building: false } } plant ||
             IsWall(tile) || !plant.isAlive() || !plant.isBurnable() || plant.hasStatus(Burning) ||
@@ -190,7 +190,7 @@ internal sealed class ReedSparkCast(ActiveAbilityTarget order, SpellAppearance a
     /// <summary>按实际人物尺寸得到出手位置，限制平地上火籽的离地高度。</summary>
     /// <param name="caster">实际施术人物。</param>
     /// <param name="centre">目标格的原版中心。</param>
-    private static Vector3 HandAt(Actor caster, Vector2 centre)
+    internal static Vector3 HandAt(Actor caster, Vector2 centre)
     {
         Vector2 offset = centre - caster.current_position;
         Vector2 aim = offset.normalized;
@@ -210,7 +210,7 @@ internal sealed class ReedSparkCast(ActiveAbilityTarget order, SpellAppearance a
     /// <param name="from">本段实际起点。</param>
     /// <param name="to">本段预计终点。</param>
     /// <param name="fraction">从本段起点到挡面所占的比例。</param>
-    private static WorldTile FirstWall(MapBox map, Vector2 from, Vector2 to, out float fraction)
+    internal static WorldTile FirstWall(MapBox map, Vector2 from, Vector2 to, out float fraction)
     {
         Vector2 delta = to - from;
         float length = delta.magnitude;

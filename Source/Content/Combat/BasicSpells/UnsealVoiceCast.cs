@@ -45,10 +45,10 @@ internal sealed partial class UnsealVoiceCast : PixelWorldCast
     internal const float Cost = 4f, Range = 4.5f;
 
     /// <summary>合纹、打开和空收各持续的世界秒数。</summary>
-    private const float CloseTime = .24f, OpenTime = .38f, EmptyTime = .14f;
+    internal const float CloseTime = .24f, OpenTime = .38f, EmptyTime = .14f;
 
     /// <summary>巨相的重扉翻开后，留下足够时间逐片落回地纹。</summary>
-    private const float GreatOpenTime = .66f;
+    internal const float GreatOpenTime = .66f;
 
     /// <summary>按画法取实际收势时长，只有中央重扉额外停留。</summary>
     private float RecoveryTime => unsealed ? (primary && appearance.Target > 1f ? GreatOpenTime : OpenTime) : EmptyTime;
@@ -85,6 +85,8 @@ internal sealed partial class UnsealVoiceCast : PixelWorldCast
     /// <summary>实际经过的时间、结算时点与禁言移除结果。</summary>
     private float time, resolvedAt = -1f;
     private bool unsealed;
+    private Vector2 startFoot, recipientFoot;
+    private UnsealVoiceDrawing drawing;
 
     /// <summary>锁定已经通过点选检查的受术者。</summary>
     /// <param name="order">点选请求及其阵营和作用区域。</param>
@@ -126,7 +128,7 @@ internal sealed partial class UnsealVoiceCast : PixelWorldCast
     /// <param name="caster">实际施术者。</param>
     /// <param name="receiver">指定的受术者。</param>
     /// <param name="target">点选时使用的阵营和任务区域。</param>
-    private static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
+    internal static bool CanReach(Actor caster, Actor receiver, in ActiveAbilityTarget target) =>
         caster?.data != null && caster.isAlive() && receiver.data != null && receiver != caster &&
         !receiver.isRekt() && receiver.isAlive() &&
         SkillTargetRelationResolver.IsFriendly(caster, receiver, target.AttackKingdom) &&
@@ -141,7 +143,8 @@ internal sealed partial class UnsealVoiceCast : PixelWorldCast
         Vector2 offset = recipient.current_position - Source.current_position;
         direction = offset.sqrMagnitude > .0001f ? offset.normalized : input.Right ? Vector2.right : Vector2.left;
         TrackTouch();
-        CreateDrawing();
+        startFoot = Source.current_position;
+        drawing = Own(new UnsealVoiceDrawing(Root, appearance, primary));
         Note("解缄合纹", EffectEventKind.Preparing);
         Draw();
     }
@@ -179,17 +182,22 @@ internal sealed partial class UnsealVoiceCast : PixelWorldCast
     private void TrackTouch()
     {
         recipientFoot = recipient.current_position;
-        bodyHeight = SpatialActorPose.Height(recipient);
-        if (recipient.getAnimationFrameData() == null)
-        {
-            touch = SpatialActorPose.Foot(recipient) + Vector3.forward * (bodyHeight * .8f);
-            return;
-        }
-
-        Vector3 head = recipient.getHeadOffsetPositionForFunRendering();
-        float groundY = recipient.current_position.y;
-        touch = new Vector3(head.x, groundY, head.y - groundY - bodyHeight * .12f);
+        touch = ReadTouch(recipient, out bodyHeight);
     }
+
+    internal static Vector3 ReadTouch(Actor receiver, out float height)
+    {
+        height = SpatialActorPose.Height(receiver);
+        if (receiver.getAnimationFrameData() == null)
+            return SpatialActorPose.Foot(receiver) + Vector3.forward * (height * .8f);
+        Vector3 head = receiver.getHeadOffsetPositionForFunRendering();
+        float groundY = receiver.current_position.y;
+        return new Vector3(head.x, groundY, head.y - groundY - height * .12f);
+    }
+
+    private void Draw() => drawing.Draw(startFoot, recipientFoot, touch, bodyHeight, time,
+        (resolvedAt < 0f ? time : resolvedAt) / CloseTime, resolvedAt < 0f ? -1f : time - resolvedAt,
+        RecoveryTime, unsealed, weaknessCleared || recovered > 0);
 
     /// <summary>只把仍有效且确实提供施法限制的模组禁言算作可解的禁言。</summary>
     /// <param name="status">人物身上的一份共享状态。</param>
@@ -225,7 +233,7 @@ internal sealed partial class UnsealVoiceCast : PixelWorldCast
     }
 
     /// <summary>优先清除仍在生效的模组禁言，其次走原版已有的状态结束入口。</summary>
-    private bool RemoveSilence()
+    internal static bool RemoveSilence(Actor recipient)
     {
         ActorExtend receiver = recipient.GetExtend();
         bool removed = false;
@@ -277,7 +285,7 @@ internal sealed partial class UnsealVoiceCast : PixelWorldCast
         {
             using var payment = paymentCost > 0f && HasSilence(recipient)
                 ? ConstructionResources.TryBegin(Source.GetExtend(), "wakan", paymentCost) : null;
-            unsealed = (paymentCost == 0f || payment != null) && RemoveSilence();
+            unsealed = (paymentCost == 0f || payment != null) && RemoveSilence(recipient);
             if (unsealed)
             {
                 payment?.Commit();

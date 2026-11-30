@@ -14,7 +14,12 @@ internal sealed partial class BouncingSeedCast
     /// <param name="actor">当前原版人物。</param><param name="renderer">该人物的整身贴图。</param>
     protected override bool Paint(Actor actor, SpriteRenderer renderer)
     {
-        if (actor != Source || !SourceAlive || time >= RecoverAt || renderer.sprite == null) return false;
+        return actor == Source && SourceAlive && PaintCaster(actor, renderer, facing, time);
+    }
+
+    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 facing, float time)
+    {
+        if (time >= RecoverAt || renderer.sprite == null) return false;
         float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.067f, ReleaseAt, time));
         float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .067f, time)) * (1f - drive);
         float push = drive * (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt, RecoverAt, time)));

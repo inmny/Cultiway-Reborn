@@ -50,10 +50,10 @@ internal sealed partial class HeavyDewCast(ActiveAbilityTarget order, SpellPatte
     private float GroundTailTime => appearance.Target > 1f ? 1.02f : GroundTail;
 
     /// <summary>沿用原版攻击伤害倍率，使削弱时的普攻伤害降低两成。</summary>
-    private const float DamageMultiplierDelta = -.2f;
+    internal const float DamageMultiplierDelta = -.2f;
 
     /// <summary>水团成形、触地及两种散开的时长，按世界秒计。</summary>
-    private const float ReleaseAt = .12f, LandAt = .49f, GroundTail = .36f, BlockedTail = .21f;
+    internal const float ReleaseAt = .12f, LandAt = .49f, GroundTail = .36f, BlockedTail = .21f;
 
     /// <summary>起飞投影、计划落点和本次来向。</summary>
     private Vector2 origin, aim, direction;
@@ -92,7 +92,7 @@ internal sealed partial class HeavyDewCast(ActiveAbilityTarget order, SpellPatte
     /// <param name="source">实际施术者。</param>
     /// <param name="point">要落下露团的位置。</param>
     /// <param name="target">正式入口提供的许可。</param>
-    private static bool CanPlaceAt(Actor source, Vector2 point, in ActiveAbilityTarget target) =>
+    internal static bool CanPlaceAt(Actor source, Vector2 point, in ActiveAbilityTarget target) =>
         World.world is { } map && source?.data != null && source.isAlive() && target.Object == null &&
         (point - source.current_position).sqrMagnitude <= Range * Range &&
         target.WorldScope?.IsValid() != false && AllowsGround(map, point, target);
@@ -228,7 +228,7 @@ internal sealed partial class HeavyDewCast(ActiveAbilityTarget order, SpellPatte
     /// <param name="map">本次世界。</param>
     /// <param name="point">要核对的真实地面位置。</param>
     /// <param name="target">本次地图许可。</param>
-    private static bool AllowsGround(MapBox map, Vector2 point, in ActiveAbilityTarget target) =>
+    internal static bool AllowsGround(MapBox map, Vector2 point, in ActiveAbilityTarget target) =>
         WallSparkContact.TileAt(map, point) is { Type: { ground: true, liquid: false, lava: false } } tile &&
         !IsWall(tile) && !IsStructure(tile.building) && target.WorldScope?.Allows(AbilityId, tile) != false;
 

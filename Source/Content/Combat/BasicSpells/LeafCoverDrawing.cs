@@ -25,6 +25,7 @@ internal sealed class LeafCoverDrawing : IDisposable
 
     /// <summary>画布翻转后仍指向实际接续草边的方向。</summary>
     private readonly Vector2 grassEdge;
+    private readonly bool mirror;
 
     /// <summary>把画面放在地表上、人物脚下。</summary>
     /// <param name="parent">本次施放的世界根节点。</param>
@@ -33,9 +34,17 @@ internal sealed class LeafCoverDrawing : IDisposable
     /// <param name="edge">接过卷叶的草边方向，普通施放无草边。</param>
     internal LeafCoverDrawing(Transform parent, Vector2 centre, bool mirror, Vector2Int edge)
     {
+        this.mirror = mirror;
         grassEdge = new Vector2(mirror ? -edge.x : edge.x, edge.y);
         canvas = new PixelWorldCanvas(parent, "铺叶 · 卷叶", RenderSortingLayerNames.Objects_4, -94, Size, Size, Size);
         canvas.Place(centre, mirror);
+    }
+
+    /// <summary>移动原卷叶的支点，保留起手来向。</summary>
+    internal void Place(Vector3 point, Vector3 size)
+    {
+        canvas.Place((Vector2)point + Vector2.up * point.z, mirror);
+        canvas.SetWorldScale(size.x, size.y);
     }
 
     /// <summary>三片叶一片接一片展开，收空时顺原来的折线收回。</summary>

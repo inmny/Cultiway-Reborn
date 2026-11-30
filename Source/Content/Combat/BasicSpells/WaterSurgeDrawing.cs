@@ -27,16 +27,17 @@ internal sealed class WaterSurgeDrawing : IDisposable
     private readonly List<(Vector2 Point, float Height, float Lane, float At)> splashes = new();
 
     /// <summary>固定的出手基准和实例种子。</summary>
-    private readonly Vector2 origin, direction, side;
+    private Vector2 origin, direction, side;
     private readonly int seed;
     /// <summary>实际横扫半宽、可容纳整道浪的画布边长和本次外观增长。</summary>
-    private readonly float halfWidth;
+    private float halfWidth;
     private readonly int canvasSide;
     private readonly SpellAppearance appearance;
     private readonly bool grand;
 
     /// <summary>随浪头移动的像素画布中心，吸附到世界像素网格。</summary>
     private Vector2 centre;
+    private float baseHeight, crestScale = 1f;
 
     /// <summary>将浅水放在脚下，只把卷起的水和碎沫放在人物前层。</summary>
     /// <param name="parent">本世界的画层根。</param>
@@ -62,6 +63,17 @@ internal sealed class WaterSurgeDrawing : IDisposable
         crest = new PixelWorldCanvas(parent, "涌潮 · 翻卷浪唇", RenderSortingLayerNames.EffectsTop_5, 1,
             canvasSide, canvasSide, Density);
         crest.Publish();
+    }
+
+    /// <summary>用实际波前的位置和方向重定位旧画稿，保留后方余水的相对形状。</summary>
+    internal void Follow(Vector3 front, Vector2 forward, float depth, float width, float heightScale)
+    {
+        direction = forward;
+        side = new Vector2(-forward.y, forward.x);
+        origin = (Vector2)front - forward * depth;
+        halfWidth = width;
+        baseHeight = front.z;
+        crestScale = heightScale;
     }
 
     /// <summary>蓄势时只画近脚的浅水沿，两侧向前汇聚。</summary>
@@ -206,14 +218,15 @@ internal sealed class WaterSurgeDrawing : IDisposable
     {
         float bow = lane * lane * Min(front, 5.2f);
         float chop = Min(front, 1f) * .28f * Abs(lane) * Sin(lane * 11f - clock * 7f);
-        return Pixel(origin + direction * (front - bow - chop - depth) + side * (lane * span), height);
+        return Pixel(origin + direction * (front - bow - chop - depth) + side * (lane * span),
+            baseHeight + height * crestScale);
     }
 
     /// <summary>把图层吸附到世界像素网格，挪动画布时水纹依然连续。</summary>
     /// <param name="front">当前波前中央到起点的距离。</param>
     private void BeginFrame(float front)
     {
-        Vector2 ahead = origin + direction * front;
+        Vector2 ahead = origin + direction * front + Vector2.up * baseHeight;
         centre = new Vector2(Round(ahead.x * Density), Round(ahead.y * Density)) / Density;
         ground.Place(centre, false);
         crest.Place(centre, false);
@@ -422,7 +435,8 @@ internal sealed class WaterSurgeDrawing : IDisposable
     /// <param name="depth">向波前后方退多少地块。</param>
     /// <param name="height">离地的高度，地面水纹为零。</param>
     private Vector2 WavePixel(float front, float lane, float depth, float height = 0f) =>
-        Pixel(origin + direction * Max(0f, front - FrontInset(lane) - depth) + side * (lane * halfWidth), height);
+        Pixel(origin + direction * Max(0f, front - FrontInset(lane) - depth) + side * (lane * halfWidth),
+            baseHeight + height * crestScale);
 
     /// <summary>保留原先的起浪宽度，波前越过两侧的后掠距离后便达到全宽。</summary>
     /// <param name="front">浪头中央的推进距离。</param>

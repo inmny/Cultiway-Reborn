@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>风切从出手位置沿固定方向推出一条折刃，每名敌人只会接触一次。</summary>
-internal sealed partial class WindCutCast : PixelWorldCast
+internal sealed class WindCutCast : PixelWorldCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new("basic.wind_cut", "Cultiway.BasicSpell.WindCut", "skills/purification_wave",
@@ -34,7 +34,8 @@ internal sealed partial class WindCutCast : PixelWorldCast
     internal const float Range = 5f;
 
     /// <summary>锋线离手、充分张开、减速、结束伤害和散尽的时间，单位为世界秒。</summary>
-    private const float ReleaseAt = .11f, OpenAt = .17f, SlowAt = .28f, RecoverAt = .39f, FinishAt = .68f;
+    internal const float ReleaseAt = .11f, OpenAt = .17f, SlowAt = .28f, RecoverAt = .39f, FinishAt = .68f;
+    internal const float BaseDamage = 24f;
 
     /// <summary>三段薄刃的四个姿态。段与段之间直线过渡，供画面和逐帧扫掠共同使用。</summary>
     private static readonly (float Time, float Distance, float Spread, float Depth, float HalfWidth)[] Motion =
@@ -67,7 +68,7 @@ internal sealed partial class WindCutCast : PixelWorldCast
     private readonly Dictionary<Vector2Int, bool> allowedCells = new();
 
     /// <summary>固定的推出位置、推进方向和它的左侧方向。</summary>
-    private Vector2 origin, forward, side;
+    private Vector2 origin, forward;
 
     /// <summary>锋线离地高度和已处理的世界秒数。</summary>
     private float height, time;
@@ -75,6 +76,7 @@ internal sealed partial class WindCutCast : PixelWorldCast
     /// <summary>固定来源和目标阵营，以及交给标准受击队列的伤害。</summary>
     private CombatTargeting.CastEnemies enemies;
     private GetHitEvent damage;
+    private WindCutDrawing drawing;
 
     /// <summary>尚未拿回结果的伤害数，以及画布是否已退出。</summary>
     private int pending;
@@ -98,13 +100,11 @@ internal sealed partial class WindCutCast : PixelWorldCast
         origin = Source.current_position;
         forward = (input.Target - origin).normalized;
         if (forward == Vector2.zero) forward = Source.flip ? Vector2.right : Vector2.left;
-        side = new Vector2(-forward.y, forward.x);
         height = Source.position_height + .55f;
         enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom, order.Object?.getID() ?? 0);
-        damage = CombatDamageEffects.PrepareDamage(Source, 24f * order.RuntimeData.ResolveEffectScale(),
+        damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
             ElementComposition.Static.Wind, damageOrigin: order.RuntimeData.DamageOrigin);
-        if (appearance.Target > 1f) CreateGrandDrawing();
-        else CreateDrawing();
+        drawing = Own(new WindCutDrawing(Root, unchecked((int)Id), appearance, Allows, EdgeAt, WorldSeconds));
         CaptureBodies();
         RememberBodies();
         Report("风切起势", origin, 0f, forward, kind: EffectEventKind.Preparing, height: height);
@@ -150,12 +150,13 @@ internal sealed partial class WindCutCast : PixelWorldCast
             return;
         }
         if (time < FinishAt)
-        {
-            if (appearance.Target > 1f) DrawGrand(elapsed);
-            else Draw(elapsed);
-        }
+            drawing.DrawFrame(elapsed, origin, forward, height, Facts, Map.getCurWorldTime());
         time = elapsed;
     }
+
+    /// <summary>沿用原人物收身推刃的动作。</summary>
+    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
+        actor == Source && SourceAlive && WindCutDrawing.PaintGesture(actor, renderer, forward, time);
 
     /// <summary>把折刃内部姿态时点换回实机世界时间。</summary>
     /// <param name="at">原版折刃姿态表中的秒数。</param>
@@ -272,17 +273,34 @@ internal sealed partial class WindCutCast : PixelWorldCast
     /// <param name="at">希望读取的施放秒数。</param>
     private Edge EdgeAt(float at)
     {
+        Vector3 tip = (Vector3)(origin + forward * DistanceAt(at)) + Vector3.forward * height;
+        return BuildEdge(tip, forward, new Vector3(widthScale, 1f, 1f), at);
+    }
+
+    /// <summary>原折刃的前进距离。</summary>
+    internal static float DistanceAt(float at) => ReadMotion(at).Distance;
+
+    /// <summary>从四拍姿态夹出原位移、展开深度与刃厚。</summary>
+    private static (float Distance, float Spread, float Depth, float Width) ReadMotion(float at)
+    {
         int slot = 1;
         while (slot < Motion.Length - 1 && at > Motion[slot].Time) slot++;
         var before = Motion[slot - 1];
         var after = Motion[slot];
         float fraction = Mathf.InverseLerp(before.Time, after.Time, at);
-        Vector2 tip = origin + forward * Mathf.Lerp(before.Distance, after.Distance, fraction);
-        Vector2 spread = side * (widthScale * Mathf.Lerp(before.Spread, after.Spread, fraction));
-        Vector2 depth = forward * Mathf.Lerp(before.Depth, after.Depth, fraction);
+        return (Mathf.Lerp(before.Distance, after.Distance, fraction), Mathf.Lerp(before.Spread, after.Spread, fraction),
+            Mathf.Lerp(before.Depth, after.Depth, fraction), Mathf.Lerp(before.HalfWidth, after.HalfWidth, fraction));
+    }
+
+    /// <summary>把原三段折刃放到实际主锋位置，用于画法和扫掠。</summary>
+    internal static Edge BuildEdge(Vector3 point, Vector2 forward, Vector3 size, float at)
+    {
+        var motion = ReadMotion(at);
+        Vector2 tip = point;
+        Vector2 spread = new Vector2(-forward.y, forward.x) * (size.x * motion.Spread);
+        Vector2 depth = forward * (size.y * motion.Depth);
         return new Edge(tip, tip - depth * 1.43f - spread * 1.21f, tip - depth * .61f - spread * .73f,
-            tip - depth * .33f + spread * .63f, height,
-            widthScale * Mathf.Lerp(before.HalfWidth, after.HalfWidth, fraction));
+            tip - depth * .33f + spread * .63f, point.z, size.x * motion.Width);
     }
 
     /// <summary>一条开放的三段折刃，从细长的后端折到最前方，再转到较短的另一端。</summary>
@@ -292,7 +310,7 @@ internal sealed partial class WindCutCast : PixelWorldCast
     /// <param name="shortEnd">较短的另一端。</param>
     /// <param name="height">共同离地高度。</param>
     /// <param name="halfWidth">中段实际半宽。</param>
-    private readonly struct Edge(Vector2 tip, Vector2 tail, Vector2 bend, Vector2 shortEnd, float height, float halfWidth)
+    internal readonly struct Edge(Vector2 tip, Vector2 tail, Vector2 bend, Vector2 shortEnd, float height, float halfWidth)
     {
         /// <summary>最前方折点在地面上的位置。</summary>
         internal readonly Vector2 Tip = tip;
