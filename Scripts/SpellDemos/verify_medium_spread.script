@@ -19,7 +19,7 @@ Entity Build(SkillEntityAsset asset, string nature, bool conductive = false, boo
     if (daze) builder.AddModifier(new DazeModifier { Duration = 1.5f });
     Entity made = builder.Build(SkillContainerBuildMode.RuleOnly);
     SkillSettingsCompiler.Attach(made, new SkillBlueprint { EntityAssetId = asset.id, NatureId = nature, ContactEnabled = contact, ConductiveWater = conductive, Duration = 15 });
-    string signature = SkillContainerSignature.Build(made); owner.LearnSkillV3(made);
+    string signature = SkillContainerSignature.Build(made); owner.LearnSkill(made);
     return Learned().First(x => SkillContainerSignature.Build(x) == signature);
 }
 AbilityDefinition Convert(Entity skill, string migration)

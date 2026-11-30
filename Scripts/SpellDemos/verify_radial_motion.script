@@ -1,6 +1,6 @@
 // B39：只覆盖持续范围牵引，不重复身体装备或全部来源实机。
 const string section="all";
-var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var allCasts=new List<AbilityCast>();
 var emissions=new List<object>();var forces=new List<(long Target,Vector3 Force,float Slide,double Time,Vector2 Position,Vector3 Centre,float Scale)>();
 bool invalidate=false,scopeValid=true;SkillEmissionResult? lastResult=null;
@@ -20,7 +20,7 @@ Entity Build(float radius=6f,float speed=3f,bool contact=true,bool huge=false)
     if(huge)builder.AddModifier(new HugeModifier{Value=2f});
     Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);
     made.AddComponent(new SkillSettings{Duration=2.4f,PowerMultiplier=1,AreaMultiplier=1,ContactEnabled=contact});
-    string signature=SkillContainerSignature.Build(made);owner.LearnSkillV3(made);
+    string signature=SkillContainerSignature.Build(made);owner.LearnSkill(made);
     return Learned().First(x=>SkillContainerSignature.Build(x)==signature);
 }
 (AbilityDefinition Definition,GetHitEvent Damage) Convert(Entity skill,string migration,float scale=1f)
@@ -81,7 +81,7 @@ var motionType=service.Assembly.GetType("Cultiway.Content.Skills.ConstructedActo
 hook.Patch(motionType.GetMethod("BeginRadial",F),postfix:new HarmonyLib.HarmonyMethod(typeof(RadialMotionProbe).GetMethod("Postfix")));
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.Source!=source)return original(request);if(invalidate)scopeValid=false;
         var result=original(request);lastResult=result;
@@ -158,7 +158,7 @@ try
 finally
 {
     foreach(var cast in allCasts)cast.Cancel();RadialMotionProbe.Applied=null;hook.UnpatchSelf();
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.setWorldSpeed("x1",false);Config.paused=true;
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));

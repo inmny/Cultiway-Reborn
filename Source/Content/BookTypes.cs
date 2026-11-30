@@ -64,7 +64,7 @@ public class BookTypes : ExtendLibrary<BookTypeAsset, BookTypes>
             ModClass.LogError($"Book {book} ({be.E}) does not have Skillbook component!");
             return;
         }
-        ae.LearnSkillV3(be.GetComponent<Skillbook>().SkillContainer, true);
+        ae.LearnSkill(be.GetComponent<Skillbook>().SkillContainer, true);
     }
     private static void LearnElixirbook(Actor actor, Book book, BookTypeAsset asset)
     {

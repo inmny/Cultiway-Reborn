@@ -1,75 +1,14 @@
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class CopperHookCast
+internal static partial class CopperHookCast
 {
-    /// <summary>附近敌人的当前身体与上帧位置，用来检查交错移动。</summary>
-    private readonly List<CombatTargeting.TargetBody> bodies = new();
-    private readonly Dictionary<long, AbilityCapsule> previousBodies = new();
-    private readonly HashSet<long> excluded = new();
-
-    /// <summary>保留前一拍边界，再采集本拍真实人物的位置和体高。</summary>
-    private void CaptureBodies()
-    {
-        previousBodies.Clear();
-        foreach (var body in bodies) previousBodies[body.Id] = body.Boundary;
-        CombatTargeting.CaptureBodies(foot, anchor.HasValue ? flightDistance + .5f : Range, enemies, shared ?? excluded, bodies);
-    }
-
-    /// <summary>同一段里比较墙面和移动人物的首触。墙面同刻优先，钩扣后立即结束去程。</summary>
-    /// <param name="elapsed">本帧世界秒数。</param>
-    private void Sweep(float elapsed)
-    {
-        float start = Mathf.Max(time, Windup), end = Mathf.Min(elapsed, reachAt);
-        Vector3 next = AtHeight(foot + forward * ((end - Windup) * FlightSpeed), HookHeight);
-        var before = new AbilityCapsule(0, head, head, radius, null);
-        var after = new AbilityCapsule(0, next, next, radius, null);
-        float startFrame = Mathf.InverseLerp(time, elapsed, start), endFrame = Mathf.InverseLerp(time, elapsed, end);
-        HookContact hit = FirstContact(Map, order.WorldScope, AbilityId, before, after, bodies, previousBodies,
-            startFrame, endFrame);
-        if (hit.Kind == Ending.Flying && end < reachAt)
-        {
-            head = next;
-            return;
-        }
-
-        stoppedAt = elapsed;
-        returnAt = elapsed;
-        if (hit.Kind == Ending.Caught)
-        {
-            ending = Ending.Caught;
-            returnAt = -1f;
-            head = caughtHead = Vector3.Lerp(head, next, hit.Fraction);
-            impact = hit.Point;
-            caught = hit.Target;
-            shared?.Add(caught.id);
-            caughtData = caught.data;
-            caughtFoot = caught.current_position;
-            Report("铜钩勾扣", impact, Mathf.Lerp(start, end, hit.Fraction), forward, caught.id,
-                kind: EffectEventKind.Contact, height: impact.z);
-        }
-        else if (hit.Kind == Ending.Wall)
-        {
-            ending = Ending.Wall;
-            head = Vector3.Lerp(head, next, hit.Fraction);
-            impact = hit.Point;
-            Report(IsWall(hit.Tile) ? "铜钩撞墙" : "铜钩到地界", impact,
-                Mathf.Lerp(start, end, hit.Fraction), forward, hit.Tile?.tile_id ?? 0,
-                kind: EffectEventKind.Clash, height: impact.z);
-        }
-        else
-        {
-            ending = Ending.Empty;
-            head = next;
-            Report("铜钩落空", head, end, forward, kind: EffectEventKind.Recovering, height: head.z);
-        }
-    }
 
     /// <summary>实墙、地界或人物首次接触的位置及先后。</summary>
     /// <param name="kind">首触种类，仍在飞行表示没有碰到。</param>

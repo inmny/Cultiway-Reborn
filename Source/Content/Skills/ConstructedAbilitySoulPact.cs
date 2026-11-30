@@ -4,7 +4,7 @@ using System.Linq;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Utils.Extension;
 using UnityEngine;

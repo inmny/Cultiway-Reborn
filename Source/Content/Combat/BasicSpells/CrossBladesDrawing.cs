@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -107,16 +106,6 @@ internal sealed class CrossBladesDrawing : IDisposable
             if (high.Block != null) DrawPin(high.Stop, high.Axis, after, false);
             foreach (BladeContact impact in impacts) DrawPin(impact.Point, impact.Axis, after, true);
         }
-        back.Publish();
-        front.Publish();
-    }
-
-    /// <summary>实际刃已散尽，独立的余像继续向地面压低，直至全部消失。</summary>
-    internal void DrawAfterimage(Blade low, Blade high, float age)
-    {
-        back.Clear();
-        front.Clear();
-        PaintAfterimage(low, high, age);
         back.Publish();
         front.Publish();
     }
@@ -378,49 +367,4 @@ internal sealed class CrossBladesDrawing : IDisposable
         front.Dispose();
         back.Dispose();
     }
-}
-
-/// <summary>交锋结束后接管原画布，按世界时间散尽已确认金伤的余像。</summary>
-internal sealed class CrossBladesAfterimage : MonoBehaviour
-{
-    /// <summary>原施放的世界、交锋时点、原画布及已解决遮挡的双刃。</summary>
-    private MapBox map;
-    private double struckAt;
-    private CrossBladesDrawing drawing;
-    private Blade low, high;
-
-    /// <summary>余像挂在原世界特效根下，没有人物控制、伤害或阵位回调。</summary>
-    /// <param name="root">本次施放的世界特效根。</param>
-    /// <param name="map">本次施放的世界。</param>
-    /// <param name="drawing">从已完成的施放接管的画布。</param>
-    /// <param name="low">已交锋的低刃。</param>
-    /// <param name="high">已交锋的高刃。</param>
-    /// <param name="age">交锋以来的世界秒数。</param>
-    internal static void Keep(Transform root, MapBox map, CrossBladesDrawing drawing, Blade low, Blade high, float age)
-    {
-        var node = new GameObject("交刃 · 确伤余像");
-        node.transform.SetParent(root, false);
-        var afterimage = node.AddComponent<CrossBladesAfterimage>();
-        afterimage.map = map;
-        afterimage.struckAt = map.getCurWorldTime() - age;
-        afterimage.drawing = drawing;
-        afterimage.low = low;
-        afterimage.high = high;
-    }
-
-    /// <summary>换世界或余像寿命到期时收回画布。</summary>
-    private void LateUpdate()
-    {
-        if (map != World.world)
-        {
-            Destroy(gameObject);
-            return;
-        }
-        float age = (float)(map.getCurWorldTime() - struckAt);
-        if (age >= CrossBladesDrawing.AfterimageEnd) Destroy(gameObject);
-        else drawing.DrawAfterimage(low, high, age);
-    }
-
-    /// <summary>销毁世界特效根时也归还转交来的两层画布。</summary>
-    private void OnDestroy() => drawing?.Dispose();
 }

@@ -1,14 +1,14 @@
 using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>受理与实际飞行使用同一套地块、模型和动态屏障检查。</summary>
-internal sealed partial class StoneHopCast
+internal static partial class StoneHopCast
 {
     /// <summary>供共用施放入口在支付前检查站姿、点选距离与整段路线。</summary>
     /// <param name="source">要离地的原版人物。</param>

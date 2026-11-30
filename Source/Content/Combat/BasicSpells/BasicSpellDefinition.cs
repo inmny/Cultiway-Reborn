@@ -1,9 +1,8 @@
 using System;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Effects;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Shared.Usage;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
@@ -16,10 +15,10 @@ internal sealed class BasicSpellDefinition(string id, string label, string icon,
     Func<PixelWorldCastInput, ActiveAbilityTarget, PixelWorldCast> start,
     ActiveAbilityTargetMode targetMode = ActiveAbilityTargetMode.ObjectOrPoint)
 {
-    /// <summary>只依赖点选资料的招式可以直接交出构造方法。</summary>
+    /// <summary>由四代配方接入施放的招式资料。</summary>
     internal BasicSpellDefinition(string id, string label, string icon, float cost, float range, float radius,
-        Func<ActiveAbilityTarget, PixelWorldCast> start, ActiveAbilityTargetMode targetMode = ActiveAbilityTargetMode.ObjectOrPoint)
-        : this(id, label, icon, cost, range, radius, (_, target) => start(target), targetMode)
+        ActiveAbilityTargetMode targetMode = ActiveAbilityTargetMode.ObjectOrPoint)
+        : this(id, label, icon, cost, range, radius, null, targetMode)
     {
     }
 
@@ -53,9 +52,6 @@ internal sealed class BasicSpellDefinition(string id, string label, string icon,
 
     /// <summary>由施放在实际生效时支付灵力。</summary>
     internal bool PayOnEffect;
-
-    /// <summary>这招向词条开放的能力。空值表示尚未接入编排。</summary>
-    internal BasicSpellPattern Pattern;
 
     /// <summary>基础术与词条共用点人时的敌友、状态和专有条件。</summary>
     internal bool CanPrepareTarget(Actor caster, BaseSimObject target, Kingdom attackKingdom = null)

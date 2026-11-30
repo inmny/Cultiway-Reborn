@@ -34,7 +34,7 @@ Entity Learn(int index, bool tracking, bool miss)
     if (miss) made.AddComponent(new SkillSettings
         { Duration = .09f, AreaMultiplier = 1, PowerMultiplier = 1, ContactEnabled = true });
     string signature = SkillContainerSignature.Build(made);
-    owner.LearnSkillV3(made);
+    owner.LearnSkill(made);
     var learned = (IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(owner, null);
     var actual = learned.Single(value => SkillContainerSignature.Build(value) == signature);
     Check(actual.GetComponent<SkillContainer>().AnimationIndex == index &&
@@ -208,8 +208,8 @@ async Task VerifySwitch(int index)
         if (payer == source.id) payments++;
     }
 
-    var original = Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = emission =>
+    var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = emission =>
     {
         if (emission.Source != source) return original(emission);
         attempted++;
@@ -235,7 +235,7 @@ async Task VerifySwitch(int index)
     finally
     {
         SkillCastPayment.Committed -= Paid;
-        Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = original;
+        Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
     }
 }
 

@@ -8,7 +8,7 @@ using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class HealingRainCast
+internal static partial class HealingRainCast
 {
     /// <summary>以与人物相近的像素密度绘制雨区、落雨和脚边恢复。</summary>
     private const int Density = 12, GroundSize = 56, AirWidth = 64, AirHeight = 100, FootSize = 16, DropCount = 18;
@@ -44,20 +44,6 @@ internal sealed partial class HealingRainCast
         internal readonly bool Large = large;
     }
 
-    /// <summary>贴地的落点与水花、人物后侧的雨滴和可从人物前方掠过的雨滴。</summary>
-    private PixelWorldCanvas ground, back, front;
-
-    /// <summary>同一阵雨中错时落地的雨滴，以及实际恢复时才出现的脚边画层。</summary>
-    private readonly List<PixelWorldCanvas> recoveryLights = new();
-    private RegularRain normalRain;
-
-    /// <summary>建立相互独立的画层，提前确定每一滴雨的真实落点。</summary>
-    private void CreateDrawing()
-    {
-        normalRain = Own(new RegularRain(Root, unchecked((int)Id)));
-        normalRain.Place(centre, Vector3.one * WidthScale);
-    }
-
     private static RainDrop[] BuildDrops(int seed)
     {
         var drops = new RainDrop[DropCount];
@@ -77,14 +63,6 @@ internal sealed partial class HealingRainCast
         return drops;
     }
 
-    /// <summary>按实际脚部坐标记下这次恢复的闪光位置。</summary>
-    /// <param name="foot">实际恢复时脚部的地面位置与离地高度。</param>
-    private void MarkRecovery(Vector3 foot)
-    {
-        if (normalRain != null) normalRain.MarkRecovery(foot);
-        else recoveryLights.Add(Own(RecoveryLight(Root, foot)));
-    }
-
     private static PixelWorldCanvas RecoveryLight(Transform root, Vector3 foot)
     {
         var light = new PixelWorldCanvas(root, "润雨 · 回血亮点", RenderSortingLayerNames.EffectsTop_5, 2,
@@ -92,8 +70,6 @@ internal sealed partial class HealingRainCast
         light.Place(new Vector2(foot.x, foot.y + Max(0f, foot.z)), false);
         return light;
     }
-
-    private void Draw(float age) => normalRain.Draw(age);
 
     internal sealed class RegularRain(Transform root, int seed) : IDisposable
     {

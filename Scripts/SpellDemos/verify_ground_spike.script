@@ -1,6 +1,6 @@
 // B13：只验证原地刺的真实来源、露出作用、固定落点和结束恢复。
-var manager = Cultiway.ModClass.I.SkillV3;
-var original = Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var manager = Cultiway.ModClass.I.SkillServices;
+var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts = new List<ConstructedCastStarted>(); var casts = new List<AbilityCast>(); var emissions = new List<object>();
 bool invalidate = false, scopeValid = true;
 SkillEmissionResult? lastResult = null;
@@ -25,7 +25,7 @@ Entity Build(bool boosted = false, bool extra = false)
     if (extra) builder.AddModifier(new BurnModifier { Duration = 1, DamageRatio = .1f });
     Entity skill = builder.Build(SkillContainerBuildMode.RuleOnly);
     string signature = SkillContainerSignature.Build(skill);
-    owner.LearnSkillV3(skill); return Learned().First(s => SkillContainerSignature.Build(s) == signature);
+    owner.LearnSkill(skill); return Learned().First(s => SkillContainerSignature.Build(s) == signature);
 }
 var converter = service.Assembly.GetType("Cultiway.Content.Skills.GroundSpikeConstructionMigration").GetMethod("Convert", F);
 AbilityDefinition Convert(Entity skill, out GetHitEvent damage)
@@ -73,7 +73,7 @@ try
     numeric.Advance(definition.Lifetime, Vector3.zero); views.Clear(); numeric.AppendVisuals(views);
     Check(numeric.Finished && views.Count == 0, "自然结束清理全部石体显示与接触");
     Check(Convert(extra, out _) == null, "未映射附加作用明确留在原来源，不静默丢失");
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
     {
         if (request.SkillContainer.GetComponent<SkillContainer>().Asset != SkillEntities.GroundSpike) return original(request);
         if (invalidate) scopeValid = false;
@@ -148,7 +148,7 @@ try
 finally
 {
     File.WriteAllText(Path.Combine(folder, "emissions.json"), JsonConvert.SerializeObject(emissions, Formatting.Indented));
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
     Config.paused = true; ControllableUnit.clear(false);

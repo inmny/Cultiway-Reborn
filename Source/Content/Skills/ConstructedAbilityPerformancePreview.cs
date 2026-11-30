@@ -5,7 +5,7 @@ using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Utils.Extension;
 using UnityEngine;

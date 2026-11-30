@@ -30,7 +30,7 @@ source.attack_timer = 0;
 float balance = owner.GetCultisys<Xian>().wakan;
 Check(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(target, target.GetSimPos()), ActiveAbilityUseOrigin.Script),
     "正式保存前从原法宝实际受理投送");
-Check(BodyControlState.IsBusy(source.id) && artifact.HasComponent<Cultiway.Core.SkillLibV3.Components.SkillExecutionBodyLease>() &&
+Check(BodyControlState.IsBusy(source.id) && artifact.HasComponent<Cultiway.Core.Skills.Shared.Components.SkillExecutionBodyLease>() &&
     balance - owner.GetCultisys<Xian>().wakan == carried.Cost, "保存前真实身体和原法宝都在借用，并只支付一次");
 
 // 沿既有正式保存入口移走接收者、去除测试状态，读档不依赖临时资产注册。
@@ -39,7 +39,7 @@ ControllableUnit.remove(source); source.finishStatusEffect("possessed"); source.
 foreach (Actor actor in World.world.units.getSimpleList().ToArray()) CombatStatusEffects.RemoveStatus(actor, hold);
 SaveManager.saveWorldToDirectory(Path.Combine(folder, "save"));
 Check(File.Exists(Path.Combine(folder, "save/map.wbox")) && BodyControlState.IsBusy(source.id) &&
-    artifact.HasComponent<Cultiway.Core.SkillLibV3.Components.SkillExecutionBodyLease>(), "正式保存保留运行中的实际借用，不提前结束来规避恢复");
+    artifact.HasComponent<Cultiway.Core.Skills.Shared.Components.SkillExecutionBodyLease>(), "正式保存保留运行中的实际借用，不提前结束来规避恢复");
 File.WriteAllText(Path.Combine(folder, "restart-expected.json"), JsonConvert.SerializeObject(new
 {
     process = System.Diagnostics.Process.GetCurrentProcess().Id, actor = source.id, target = target.id,

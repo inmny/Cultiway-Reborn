@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class BranchSnapCast
+internal static partial class BranchSnapCast
 {
     /// <summary>按根到梢的顺序存放三个硬节的真实地图位置和高度。</summary>
     /// <param name="root">与原版树根相连的起点。</param>
@@ -71,10 +71,6 @@ internal sealed partial class BranchSnapCast
         internal readonly long Target = target;
     }
 
-    /// <summary>先从树根露出肩节，随后中段和梢节按时间差翻过折点。</summary>
-    /// <param name="at">本次施放已过的世界秒数。</param>
-    private BranchPose Sample(float at) => Sample(rootPoint, forward, side, lengthScale, at);
-
     internal static BranchPose Sample(Vector3 root, Vector2 forward, Vector2 side, float lengthScale, float at)
     {
         float shoulder = Ease(at, 0f, Windup + .07f);
@@ -110,14 +106,6 @@ internal sealed partial class BranchSnapCast
     /// <param name="at">施放年龄。</param><param name="from">起点。</param><param name="to">终点。</param>
     internal static float Ease(float at, float from, float to) =>
         Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, at));
-
-    /// <summary>从本小步的三节枝形和真实脚点取唯一首次接触。</summary>
-    /// <param name="next">小步结束时的枝形。</param>
-    /// <param name="striking">是否已经弹节。</param>
-    /// <param name="from">小步起点在两次人物采样之间的比例。</param>
-    /// <param name="to">小步终点在两次人物采样之间的比例。</param>
-    private Touch FirstTouch(in BranchPose next, bool striking, float from, float to) =>
-        FirstTouch(Map, order.WorldScope, pose, next, striking, from, to, previousBodies, currentBodies);
 
     internal static Touch FirstTouch(MapBox map, ConstructionWorldScope scope, in BranchPose pose, in BranchPose next,
         bool striking, float from, float to, IReadOnlyDictionary<long, AbilityCapsule> previousBodies,
@@ -155,14 +143,6 @@ internal sealed partial class BranchSnapCast
         }
         return first;
     }
-
-    /// <summary>用原版墙和实心地格的真实边界挡住借树连线或扫过的枝身。</summary>
-    /// <param name="before">本小步的起始地面范围。</param>
-    /// <param name="after">本小步的结束地面范围。</param>
-    /// <param name="first">首次受挡的小步进度。</param>
-    /// <param name="surface">碰到的真实挡面坐标。</param>
-    private bool TryTerrain(in AbilityCapsule before, in AbilityCapsule after, out float first, out Vector3 surface) =>
-        TryTerrain(Map, order.WorldScope, before, after, out first, out surface);
 
     internal static bool TryTerrain(MapBox map, ConstructionWorldScope scope, in AbilityCapsule before,
         in AbilityCapsule after, out float first, out Vector3 surface)

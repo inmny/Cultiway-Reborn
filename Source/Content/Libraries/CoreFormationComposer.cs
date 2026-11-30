@@ -10,8 +10,8 @@ using Cultiway.Content.Semantics;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Utils;
 using strings;
 using UnityEngine;
@@ -980,7 +980,7 @@ public static class CoreFormationComposer
         SkillEntityAsset bestGeneric = null;
         var bestElementalScore = float.MinValue;
         var bestGenericScore = float.MinValue;
-        foreach (var asset in ModClass.I.SkillV3.SkillLib.list)
+        foreach (var asset in ModClass.I.SkillServices.SkillLib.list)
         {
             if (asset == null || !asset.CanBeLearned) continue;
             var semanticSimilarity = ResolveNonElementSemanticSimilarity(snapshotSemantics, asset.Semantics);

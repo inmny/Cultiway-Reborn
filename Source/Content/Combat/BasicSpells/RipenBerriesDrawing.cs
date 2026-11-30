@@ -54,15 +54,6 @@ internal sealed class RipenBerriesDrawing : IDisposable
                Vector2.up * (Sin(PI * flight) * .28f);
     }
 
-    /// <summary>按实际结算时间画出舒叶或回卷，并只给还挂着的果子添亮。</summary>
-    /// <param name="elapsed">从受理起经过的时间。</param>
-    /// <param name="resolvedAt">实际结算时点，尚在飞行时为负值。</param>
-    /// <param name="ripened">是否确实催出了果实。</param>
-    /// <param name="bearingBush">仍有果实的原株，已被采下或移除时为空。</param>
-    /// <param name="healed">仍在原位的枝干是否确实得到了修复。</param>
-    internal void Draw(float elapsed, float resolvedAt, bool ripened, Building bearingBush, bool healed)
-        => DrawAt(null, elapsed, resolvedAt, ripened, bearingBush, healed);
-
     internal void SetSize(Vector3 size) => canvas.SetWorldScale(size.x, size.y);
 
     internal void DrawAt(Vector2? position, float elapsed, float resolvedAt, bool ripened, Building bearingBush, bool healed)

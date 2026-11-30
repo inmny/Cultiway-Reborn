@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>让搭索沿用引风步的站姿和整段地面阻碍判定。</summary>
-internal sealed partial class WindStepCast
+internal static partial class WindStepCast
 {
     /// <summary>核对人物是否能从原版地面主动迈步。</summary>
     /// <param name="actor">本次施术者。</param>

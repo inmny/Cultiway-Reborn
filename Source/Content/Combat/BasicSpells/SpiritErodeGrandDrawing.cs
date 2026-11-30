@@ -12,9 +12,6 @@ internal sealed class SpiritErodeGrandDrawing : System.IDisposable
     /// <summary>贴地暗斑与高空晶片共用的像素密度。</summary>
     private const int Density = 10, Size = 416;
 
-    /// <summary>按最大开裂宽度、倾斜和飞散距离为两张画布保留余量。</summary>
-    internal const float MaxScale = 7.5f;
-
     /// <summary>从暗壳到确认扣灵后才展开的浅紫断面。</summary>
     private const string Shell = "#281633", Back = "#51315F", Face = "#8355A1",
         Fold = "#AC75C4", Fracture = "#D9ACED", Cut = "#F0D7F8";

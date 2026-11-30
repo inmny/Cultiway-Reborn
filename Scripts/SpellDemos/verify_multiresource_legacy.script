@@ -10,8 +10,8 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Content;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Components;
@@ -20,7 +20,7 @@ string root = Cultiway.ModClass.I.GetDeclaration().FolderPath, folder = Path.Com
 var checks = new List<string>(); void Check(bool ok, string name) { if (!ok) throw new InvalidOperationException(name); checks.Add(name); Log.Info(name); }
 Check(System.Diagnostics.Process.GetCurrentProcess().Id != (int)expected["process"], "真正退出后由不同游戏进程恢复资源及材料");
 var stats = new BaseStats { ["mana"] = 1000 }; stats.addTag("frozen_ai"); stats.addTag("immovable"); var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.ResourceChannelsHold") ?? Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.ResourceChannelsHold").SetStats(stats).SetDuration(10000).Build();
-string customId = (string)expected["customId"]; var channel = new SkillCastResourceAsset { id = customId }; channel.Configure(SkillCastResources.Wakan.IsAvailable, SkillCastResources.Wakan.ReadAmount, SkillCastResources.Wakan.WriteAmount, (caster, demand) => demand * 3).ConfigureRecovery(SkillCastResources.Wakan.MaximumAmount); Cultiway.ModClass.I.SkillV3.CastResourceLib.add(channel);
+string customId = (string)expected["customId"]; var channel = new SkillCastResourceAsset { id = customId }; channel.Configure(SkillCastResources.Wakan.IsAvailable, SkillCastResources.Wakan.ReadAmount, SkillCastResources.Wakan.WriteAmount, (caster, demand) => demand * 3).ConfigureRecovery(SkillCastResources.Wakan.MaximumAmount); Cultiway.ModClass.I.SkillServices.CastResourceLib.add(channel);
 var rt = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner"); var runner = rt.GetProperty("Instance").GetValue(null); async Task Boundary() => await Game.WaitUntil(() => (bool)rt.GetProperty("IsAtCycleBoundary").GetValue(runner), 3600); async Task Advance(float seconds) { Config.paused = false; double until = World.world.getCurWorldTime() + seconds; await Game.WaitUntil(() => World.world.getCurWorldTime() >= until, 3600); Config.paused = true; await Boundary(); }
 Config.paused = true; Game.Resume(); ControllableUnit.clear(false); Config.setWorldSpeed("x1", false); World.world.save_manager.loadWorld(Path.Combine(folder, "save")); while (SmoothLoader.isLoading()) { Config.paused = true; await Game.NextFrame(); }
 await Boundary(); World.world.console.Hide(); foreach (var screen in Resources.FindObjectsOfTypeAll<LoadingScreen>()) screen.gameObject.SetActive(false);

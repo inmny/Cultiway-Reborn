@@ -111,7 +111,7 @@ try
         }
         Resolve();
         Entity draft = new SkillContainerBuilder(SkillEntities.SpiritShield).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-        owners[0].LearnSkillV3(draft);
+        owners[0].LearnSkill(draft);
         var shield = Skill(owners[0], "core.learned_skill", SkillEntities.SpiritShield.id);
         for (int attempt = 0; attempt < 30 && State(0).IsNull; attempt++)
         {

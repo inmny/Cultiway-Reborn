@@ -10,8 +10,8 @@ using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using Newtonsoft.Json.Linq;
@@ -2060,7 +2060,7 @@ try
                 if (mirrorShots.ContainsKey(index) || !cast.Facts.Any(fact => fact.Phase == $"V4 Ground · {index}")) continue;
                 Actor shooter = mirrorShooters[index];
                 ActorExtend fireOwner = mirrorOwners[index];
-                var fireball = new ActiveAbilityHandle("content.fireball", fireOwner.E, "fireball.basic");
+                var fireball = new ActiveAbilityHandle("content.basic_spells", fireOwner.E, "v4.fireball");
                 var aim = new ActiveAbilityTarget(null, new Vector2(source.x, shooter.current_position.y),
                     runtimeData: SkillCastRuntimeData.Create(.375f, DamageOrigin.Primary));
                 if (ActiveAbilityService.TryUse(fireOwner, fireball, aim, ActiveAbilityUseOrigin.Script))
@@ -2885,7 +2885,7 @@ try
             "returnMirror" or "returnMirrorVeil" => mirrorShots.Count == sample.parts && returnedShots.Length == sample.parts &&
                 returnedShots.Select(hit => hit.Target).Distinct().Count() == sample.parts &&
                 returnedShots.All(hit => hit.Height > .25f && hit.Strength > 0f &&
-                    mirrorShots.Values.Any(shot => shot.Facts.Any(fact => fact.Phase == "火球反射" &&
+                    mirrorShots.Values.Any(shot => shot.Facts.Any(fact => fact.Phase.StartsWith("V4 Reflected · ") &&
                         Vector2.Distance(fact.Point, hit.Point) < .05f))) &&
                 mirrorFollows == (sample.parts == 1 ? 0 : sample.parts),
             "foldSail" or "foldSailVeil" => sailRejectsFloor && sailFree && sailSamples.Count == sample.parts &&

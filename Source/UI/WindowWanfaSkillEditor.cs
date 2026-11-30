@@ -4,14 +4,14 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Cultiway.Abstract;
-using Cultiway.Core.SkillLibV3.Wanfa;
+using Cultiway.Core.Skills.Shared.Wanfa;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Editor;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Editor;
+using Cultiway.Core.Skills.Shared.Utils;
 using Friflo.Engine.ECS;
 using Newtonsoft.Json;
 using UnityEngine;
@@ -258,7 +258,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
         _draft = (_pendingDraft ?? WanfaPavilionService.Instance.CreateDraft()).DeepClone();
         SkillBlueprintModifierRules.EnsureRequiredModifiers(
             _draft,
-            ModClass.I.SkillV3.SkillLib.get(_draft.EntityAssetId));
+            ModClass.I.SkillServices.SkillLib.get(_draft.EntityAssetId));
         _savedDraft = _draft.DeepClone();
         _isExisting = _pendingExisting;
         _actorEdit = _pendingActorEdit;
@@ -347,7 +347,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
         RefreshRuleName();
         var entity = string.IsNullOrWhiteSpace(_draft.EntityAssetId)
             ? null
-            : ModClass.I.SkillV3.SkillLib.get(_draft.EntityAssetId);
+            : ModClass.I.SkillServices.SkillLib.get(_draft.EntityAssetId);
         if (entity == null || !entity.IsAnimationIndexValid(_draft.AnimationIndex))
         {
             _animationPreview.Clear();
@@ -411,7 +411,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
 
     private void BuildEntityPage()
     {
-        foreach (var entity in ModClass.I.SkillV3.SkillLib.list
+        foreach (var entity in ModClass.I.SkillServices.SkillLib.list
                      .Where(item => item.AvailableInCatalog &&
                                      WanfaPavilionService.Instance.ActivePolicy.IsEntityAvailable(item.id))
                      .OrderBy(item => item.EditorSortOrder))
@@ -484,7 +484,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
 
     private void BuildTrajectoryPage()
     {
-        var trajectoryGroups = ModClass.I.SkillV3.TrajLib.list
+        var trajectoryGroups = ModClass.I.SkillServices.TrajLib.list
             .Where(item => item.EditorSelectable || item.id == _draft.TrajectoryAssetId)
             .GroupBy(item => SkillTrajectoryDomainFormatter.GetPrimary(item.Domains))
             .OrderBy(group => SkillTrajectoryDomainFormatter.GetSortOrder(group.Key));
@@ -527,7 +527,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
     {
         var context = SkillEditContext.Create(_draft);
         var draftValidation = WanfaPavilionService.Instance.Validate(_draft);
-        foreach (var modifier in ModClass.I.SkillV3.ModifierLib.list
+        foreach (var modifier in ModClass.I.SkillServices.ModifierLib.list
                      .Where(item => item.EditorComponentType != null)
                      .Where(item => item.EditorSelectable ||
                                     _draft.Modifiers.Any(spec => spec.AssetId == item.id))
@@ -593,7 +593,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
     private static bool IsMissingModifier(SkillModifierSpec spec)
     {
         if (string.IsNullOrWhiteSpace(spec.AssetId)) return true;
-        var modifier = ModClass.I.SkillV3.ModifierLib.get(spec.AssetId);
+        var modifier = ModClass.I.SkillServices.ModifierLib.get(spec.AssetId);
         return modifier == null || modifier.EditorComponentType == null;
     }
 
@@ -669,7 +669,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
         var requirement = _draft.CastResourceRequirement;
         var selectedIds = requirement.ResourceAssetIds;
         var policy = WanfaPavilionService.Instance.ActivePolicy;
-        var resources = ModClass.I.SkillV3.CastResourceLib.list
+        var resources = ModClass.I.SkillServices.CastResourceLib.list
             .Where(resource => resource.EditorSelectable ||
                                selectedIds.Contains(resource.id, StringComparer.Ordinal) &&
                                resource.EditorPersistWhenHidden)
@@ -684,7 +684,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
             BuildCastResourceRow(resource, requirement);
         }
 
-        foreach (var resourceId in selectedIds.Where(id => ModClass.I.SkillV3.CastResourceLib.get(id) == null))
+        foreach (var resourceId in selectedIds.Where(id => ModClass.I.SkillServices.CastResourceLib.get(id) == null))
         {
             var canRemove = requirement.Mode != SkillCastResourceRequirementMode.Single && selectedIds.Count > 1;
             _rowPool.GetNext().Setup(
@@ -729,7 +729,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
     {
         if (string.IsNullOrWhiteSpace(_draft.EntityAssetId)) return;
 
-        var entity = ModClass.I.SkillV3.SkillLib.get(_draft.EntityAssetId);
+        var entity = ModClass.I.SkillServices.SkillLib.get(_draft.EntityAssetId);
         var defaultRequirement = entity.DefaultCastResourceRequirement;
         var isDefault = CastResourceRequirementsEqual(_draft.CastResourceRequirement, defaultRequirement);
         _rowPool.GetNext().Setup(
@@ -821,7 +821,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
         {
             var container = compiled.Container.GetComponent<SkillContainer>();
             var entity = container.Asset;
-            var trajectory = ModClass.I.SkillV3.TrajLib.get(_draft.TrajectoryAssetId);
+            var trajectory = ModClass.I.SkillServices.TrajLib.get(_draft.TrajectoryAssetId);
             AddOverviewLine("Cultiway.Wanfa.UI.Overview.ItemLevel".Localize(),
                 SkillCastResourceFormatter.FormatItemLevel(container.CastResourceRequirement,
                     compiled.Container.GetComponent<ItemLevel>()));
@@ -889,7 +889,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
         var scale = SkillEffectRadius.ResolveContainer(compiled, 1f);
         foreach (var spec in _draft.Modifiers)
         {
-            var modifier = ModClass.I.SkillV3.ModifierLib.get(spec.AssetId);
+            var modifier = ModClass.I.SkillServices.ModifierLib.get(spec.AssetId);
             var field = modifier?.EditorFields.FirstOrDefault(item => item.ParameterKey == "Radius");
             if (field == null) continue;
             var radius = spec.GetFloat(field.ParameterKey) * scale;
@@ -900,7 +900,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
 
     private float ResolveCollisionRadius(Entity compiled)
     {
-        var entity = ModClass.I.SkillV3.SkillLib.get(_draft.EntityAssetId);
+        var entity = ModClass.I.SkillServices.SkillLib.get(_draft.EntityAssetId);
         if (!entity.PrefabEntity.TryGetComponent(out ColliderSphere collider)) return 0f;
         var radius = collider.Radius;
         return SkillEffectRadius.ResolveContainer(compiled, radius);
@@ -917,10 +917,10 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
     {
         ApplyMutation(() =>
         {
-            var previousEntity = ModClass.I.SkillV3.SkillLib.get(_draft.EntityAssetId);
+            var previousEntity = ModClass.I.SkillServices.SkillLib.get(_draft.EntityAssetId);
             _draft.EntityAssetId = entityId;
             _draft.AnimationIndex = 0;
-            var entity = ModClass.I.SkillV3.SkillLib.get(entityId);
+            var entity = ModClass.I.SkillServices.SkillLib.get(entityId);
             SkillBlueprintModifierRules.RebindEntity(_draft, previousEntity, entity);
             if (!_draft.CastResourceRequirement.IsConfigured)
             {
@@ -985,7 +985,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
     {
         ApplyMutation(() =>
         {
-            var entity = ModClass.I.SkillV3.SkillLib.get(_draft.EntityAssetId);
+            var entity = ModClass.I.SkillServices.SkillLib.get(_draft.EntityAssetId);
             _draft.CastResourceRequirement = entity.DefaultCastResourceRequirement.DeepClone();
         });
     }
@@ -1008,7 +1008,7 @@ public sealed partial class WindowWanfaSkillEditor : AbstractWideWindow<WindowWa
     {
         ApplyMutation(() =>
         {
-            var entity = ModClass.I.SkillV3.SkillLib.get(_draft.EntityAssetId);
+            var entity = ModClass.I.SkillServices.SkillLib.get(_draft.EntityAssetId);
             if (entity?.IsRequiredModifier(modifier.id) == true) return;
             var existing = _draft.Modifiers.FindIndex(item => item.AssetId == modifier.id);
             if (existing >= 0) _draft.Modifiers.RemoveAt(existing);

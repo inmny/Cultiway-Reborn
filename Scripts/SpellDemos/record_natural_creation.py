@@ -47,7 +47,7 @@ def main():
     camera = camera[camera.index('void HideCameraOverlays()'):camera.index('async Task<List<double>> Film')]
     header = '''
 using Cultiway.Content.Libraries;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.UI;
 '''
     settings = '\nstring previousRecording = ' + json.dumps(str(archive) if archive else '') + ';\n'

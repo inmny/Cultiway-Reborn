@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
@@ -7,17 +7,8 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用原版身位和原版地块的当前状态寻找霜锥第一个真实触面。</summary>
-internal sealed partial class FrostAwlCast
+internal static partial class FrostAwlCast
 {
-    /// <summary>前后两帧人物边界，保留移动和离地的原版身位。</summary>
-    private Dictionary<long, AbilityCapsule> bodies = new(), previousBodies = new();
-
-    /// <summary>从路径附近的原版地图分区采集实际身体；敌友都会挡住实体冰锥。</summary>
-    private void CaptureBodies()
-    {
-        (bodies, previousBodies) = (previousBodies, bodies);
-        CaptureBodies(Map, foot, casterId, bodies);
-    }
 
     internal static void CaptureBodies(MapBox map, Vector2 centre, long source, Dictionary<long, AbilityCapsule> output)
     {
@@ -30,47 +21,6 @@ internal sealed partial class FrostAwlCast
                 actor.isInsideSomething() || actor.isInMagnet()) continue;
             output[actor.id] = ActorHitBoundary.Create(SpatialActorPose.Foot(actor), SpatialActorPose.Height(actor),
                 Vector3.zero);
-        }
-    }
-
-    /// <summary>同一时间窗内墙与地面优先于同刻到达的身体，重合的人物按原版编号排序。</summary>
-    /// <param name="start">这一段实际从哪里开始推进。</param>
-    /// <param name="end">推进到当前时间或真实地面，以先到者为准。</param>
-    /// <param name="elapsed">当前实际世界时点，用于配对同时移动的人物边界。</param>
-    private void Sweep(float start, float end, float elapsed)
-    {
-        Vector3 from = TipAt(start), to = TipAt(end);
-        var first = new AbilityCapsule(0, from, from, 0f, null, prism: Crystal(from, forward, pitch, shape));
-        var last = new AbilityCapsule(0, to, to, 0f, null, prism: Crystal(to, forward, pitch, shape));
-        Bounds area = AbilityContactIndex.Swept(first, last);
-        float limit = end >= landAt ? 1f : float.PositiveInfinity;
-        Vector3 point = to;
-        WorldTile tile = WallSparkContact.TileAt(Map, to);
-        bool blocked = FirstWall(Map, order.WorldScope, first, last, area,
-            ref limit, ref point, ref tile, out bool physicalWall);
-        float before = Mathf.InverseLerp(time, elapsed, start), after = Mathf.InverseLerp(time, elapsed, end);
-        long target = FirstBody(first, last, area, bodies, previousBodies, before, after, limit,
-            out float nearest, ref point);
-        if (target != 0)
-        {
-            Shatter(Vector3.Lerp(from, to, nearest), point, Mathf.Lerp(start, end, nearest),
-                "霜锥触身", EffectEventKind.Contact, target);
-            Actor victim = Map.units.get(target);
-            if (enemies.Matches(victim) && order.WorldScope?.Allows(AbilityId, victim.current_tile) != false)
-                Strike(target);
-            else if (victim != null && SourceAlive &&
-                SkillTargetRelationResolver.IsFriendly(Source, victim, order.AttackKingdom))
-                Note("霜锥友军拦截", point, impactAt, EffectEventKind.Clash, target);
-        }
-        else if (limit <= 1f)
-        {
-            wallHit = blocked;
-            string phase = physicalWall ? "霜锥撞墙" : blocked ? "霜锥止于地界" :
-                tile?.is_liquid == true ? "霜锥触水" : "霜锥触地";
-            Shatter(Vector3.Lerp(from, to, limit), point, Mathf.Lerp(start, end, limit),
-                phase, blocked ? EffectEventKind.Clash : EffectEventKind.Contact, tile?.tile_id ?? 0);
-            if (!blocked && tile is { is_liquid: false })
-                ReportResult(SpellResultKind.GroundContact, point, forward, tile.tile_id);
         }
     }
 

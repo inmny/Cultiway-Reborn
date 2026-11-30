@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.SkillLibV4;
 using UnityEngine;
@@ -88,7 +87,7 @@ internal sealed class TileOperationV4(string name, SpellEventKind result, Func<W
             return DryShoreCast.IsBareSand(tile);
         });
     private static readonly TileOperationV4 Wet = new("wet", SpellEventKind.TileChanged,
-        (_, tile) => DistrictSpellCast.OpenGround(tile), tile => WetSurface.Mark(World.world, tile));
+        (_, tile) => GroundCoverageV4.OpenGround(tile), tile => WetSurface.Mark(World.world, tile));
 
     private static readonly Dictionary<string, TileOperationV4> All = new(StringComparer.Ordinal)
     {

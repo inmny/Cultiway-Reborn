@@ -15,7 +15,7 @@ Entity Build(SkillEntityAsset asset, string nature, bool contact = true, bool ex
     if (extra) { builder.AddModifier(new BurnModifier { Duration = 1, DamageRatio = .1f }); builder.AddModifier(new ExplosionModifier { Radius = 2, DamageRatio = .3f }); }
     Entity made = builder.Build(SkillContainerBuildMode.RuleOnly);
     SkillSettingsCompiler.Attach(made, new SkillBlueprint { EntityAssetId = asset.id, NatureId = nature, PowerMultiplier = 1.5f, ContactEnabled = contact });
-    string signature = SkillContainerSignature.Build(made); owner.LearnSkillV3(made);
+    string signature = SkillContainerSignature.Build(made); owner.LearnSkill(made);
     return Learned().First(x => SkillContainerSignature.Build(x) == signature);
 }
 SkillEmission Emission(Entity skill, bool dynamic = false) => new SkillEmission

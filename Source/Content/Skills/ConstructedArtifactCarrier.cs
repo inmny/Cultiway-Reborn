@@ -4,7 +4,7 @@ using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Core.Visuals;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;

@@ -34,7 +34,7 @@ def main():
         helpers = helpers.replace('Path.Combine(root, "Scripts/WorldSaveTests/Fixtures/world-format-1")', 'Path.Combine(folder, "input-world")')
         controls = (scripts / 'verify_process_time_world_editor.script').read_text().split('async Task Frames(', 1)[1].split('ConstructionOperation Native(', 1)[0]
         case = (scripts / 'verify_construction_collection.script').read_text().replace('// COMMON_CONTROLS', 'async Task Frames(' + controls)
-        program = 'using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing Cultiway.Core.SkillLibV3.Wanfa;\nusing UnityEngine.UI;\n' + helpers + '\n' + case
+        program = 'using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing Cultiway.Core.Skills.Shared.Wanfa;\nusing UnityEngine.UI;\n' + helpers + '\n' + case
     script = folder / 'input.script'
     script.write_text(program)
     write_json(folder / 'connection.json', connection)

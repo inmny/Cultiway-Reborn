@@ -105,22 +105,6 @@ namespace Cultiway.Content.Skills
     /// <summary>悬剑沿用正式共同屏障的空间、敌我和剩余容量。</summary>
     public sealed partial class ConstructedAbilityService
     {
-        /// <summary>确认这一段的首个屏障接触并消耗该屏障一次容量。</summary>
-        /// <param name="from">下坠前的绝对世界剑身。</param>
-        /// <param name="to">下坠后的绝对世界剑身，已裁到墙面或地面。</param>
-        /// <param name="kingdom">实际攻击阵营。</param>
-        /// <param name="source">真实施术者编号。</param>
-        /// <param name="force">交由共同屏障处理的冲击量。</param>
-        /// <param name="at">本段的接触比例。</param>
-        /// <param name="point">换回原版相对地面高度的实际触点。</param>
-        internal static bool TryStopHangingBlade(in AbilityCapsule from, in AbilityCapsule to,
-            Kingdom kingdom, long source, float force, out float at, out Vector3 point)
-        {
-            if (!ReadHangingBladeBarrier(from, to, kingdom, source, out at, out point, out Action<float> confirm))
-                return false;
-            confirm(force);
-            return true;
-        }
 
         internal static bool ReadHangingBladeBarrier(in AbilityCapsule from, in AbilityCapsule to,
             Kingdom kingdom, long source, out float at, out Vector3 point, out Action<float> confirm)

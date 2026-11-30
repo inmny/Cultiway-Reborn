@@ -10,7 +10,7 @@ try
     Check(Views(numeric).Count == 1 && Shapes(numeric).Count == 1 && numeric.NodeAge(1) < 0 &&
           Mathf.Abs(Shapes(numeric)[0].Radius - .12f * definition.Root.Scale) < .0001f,
         "分梢只是外观，接触半径保持旧值；无真实接触不提前出现下一段");
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
     {
         if (!Ours(request.SkillContainer.GetComponent<SkillContainer>().Asset)) return original(request);
         var result = original(request);
@@ -54,7 +54,7 @@ try
 finally
 {
     beforeField.SetValue(null, beforeHandler);
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.ContactConfirmed -= Hit;
     ConstructedAbilityService.CastEnded -= Ended;

@@ -1,6 +1,6 @@
 // B33：虚弱、破甲与禁言的命中比例，复用既有世界与人物，不扩大来源实机矩阵。
 const string section="all";
-var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var allCasts=new List<AbilityCast>();
 var emissions=new List<object>();bool invalidate=false,scopeValid=true;
 SkillEmissionResult? lastResult=null;SkillEntityAsset current=SkillEntities.SpiritBolt;
@@ -25,7 +25,7 @@ Entity Build(bool contact=true)
     builder.AddModifier(new SilenceModifier{Duration=3f,DamageReduction=.2f});
     Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);
     if(!contact)made.AddComponent(new SkillSettings{Duration=2.4f,PowerMultiplier=1,AreaMultiplier=1,ContactEnabled=false});
-    string signature=SkillContainerSignature.Build(made);owner.LearnSkillV3(made);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
+    string signature=SkillContainerSignature.Build(made);owner.LearnSkill(made);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
 }
 /// <summary>读取真实来源的普通转换资料，不直接受理替代施放。</summary>
 AbilityDefinition Convert(Entity skill,string migration,float scale=1f)
@@ -72,7 +72,7 @@ void Started(ConstructedCastStarted fact){if(fact.SourceId==source.id)starts.Add
 ConstructedAbilityService.CastStarted+=Started;
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.Source!=source)return original(request);if(invalidate)scopeValid=false;
         var result=original(request);lastResult=result;
@@ -156,7 +156,7 @@ finally
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in allCasts)cast.Cancel();ClearStates(target);ClearStates(outside);owner.SetPowerLevel(0);recipient.SetPowerLevel(0);
     CombatStatusEffects.RemoveStatus(target,targetBuff);
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.paused=true;
 }

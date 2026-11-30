@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -71,11 +70,6 @@ internal sealed class SandJawsDrawing : IDisposable
         foot = point;
         touchedAt = at;
     }
-
-    /// <summary>先画厚根和压起的折面，再加退回地面的粗细砂屑。</summary>
-    /// <param name="elapsed">施放后经过的世界秒数。</param>
-    internal void Draw(float elapsed)
-        => Draw(elapsed, slot, 0f);
 
     internal void Draw(float elapsed, Vector2 position, float lift)
     {

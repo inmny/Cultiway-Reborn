@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using PixelFx;
 using UnityEngine;
@@ -10,13 +9,6 @@ namespace Cultiway.Content.Visuals.PixelFx
 {
     public sealed partial class PixelFxPresentation
     {
-        /// <summary>实体保留共同碰撞，外观只由冰屏的世界特效提交。</summary>
-        internal static void RegisterIceScreenPainter()
-        {
-            if (runtime.Registry.TryPainter(IceScreenDrawing.PainterId, out _)) return;
-            runtime.Registry.AddPainter(IceScreenDrawing.PainterId, static (in EffectPose pose, List<PixelDraw> output) => { });
-            currentPainters = runtime.Registry.CapturePainters();
-        }
     }
 }
 
@@ -25,8 +17,6 @@ namespace Cultiway.Content.Combat.BasicSpells
     /// <summary>在原版场景深度中绘制厚冰、实际触点的裂纹和两种退场。</summary>
     internal sealed class IceScreenDrawing : EffectInstance, IDisposable
     {
-        /// <summary>仅用于冰屏构造形体的画法编号。</summary>
-        internal const string PainterId = "basic.ice_screen.surface";
 
         /// <summary>以同一个像素尺度画冰面、短亮芯和碎片。</summary>
         private const int Panels = 5, FaceWidth = 8, FaceHeight = 12;

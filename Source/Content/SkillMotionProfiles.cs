@@ -1,6 +1,6 @@
 using Cultiway.Abstract;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Motions;
+using Cultiway.Core.Skills.Shared.Motions;
 using UnityEngine;
 using DeliveryTag = Cultiway.Core.Semantics.SkillSemantics.Delivery;
 using FormTag = Cultiway.Core.Semantics.SkillSemantics.Form;

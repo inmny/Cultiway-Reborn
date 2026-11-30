@@ -1,5 +1,5 @@
 using Cultiway.Content.Components.Skill;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Friflo.Engine.ECS;
 using UnityEngine;
 

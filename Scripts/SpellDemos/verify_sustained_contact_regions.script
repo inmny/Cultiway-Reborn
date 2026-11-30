@@ -149,7 +149,7 @@ async Task Original()
     var asset = SkillEntities.SwordQi;
     var made = new SkillContainerBuilder(asset).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
     string signature = SkillContainerSignature.Build(made);
-    owner.LearnSkillV3(made);
+    owner.LearnSkill(made);
     var learned = (IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(owner, null);
     var skill = learned.First(e => SkillContainerSignature.Build(e) == signature);
     Place(source, 64); Place(enemy, 70); source.position_height = enemy.position_height = 0f;

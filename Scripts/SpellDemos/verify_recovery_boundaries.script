@@ -11,7 +11,7 @@ using Cultiway.Content.Skills;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Utils.Extension;
 const BindingFlags F=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance;
 string root=Cultiway.ModClass.I.GetDeclaration().FolderPath,folder=Path.Combine(root,"artifacts/skill_rebuild/recovery");var checks=new List<string>();void Check(bool v,string n){if(!v)throw new Exception(n);checks.Add(n);}Config.paused=true;Game.Resume();Config.setWorldSpeed("x1",false);World.world.save_manager.loadWorld(Path.Combine(root,"Scripts/WorldSaveTests/Fixtures/world-format-1"));await Game.WaitUntil(()=>!SmoothLoader.isLoading(),1800);Config.paused=true;

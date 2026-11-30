@@ -8,63 +8,8 @@ using static Cultiway.Content.Combat.BasicSpells.SpringHealLeaves;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class SpringHealCast
+internal static partial class SpringHealCast
 {
-    /// <summary>基础回春的三层叶片。</summary>
-    private SpringHealLeaves leaves;
-
-    /// <summary>创建三层整像素画面，由共用施放负责回收。</summary>
-    private void CreateDrawing()
-    {
-        leaves = Own(new SpringHealLeaves(Root));
-        if (Transferred)
-            leafFlight = Own(new PixelWorldCanvas(Root, "回春 · 递叶", RenderSortingLayerNames.EffectsTop_5, 0,
-                FlightSize, FlightSize, Density));
-    }
-
-    /// <summary>收息时压低整张人物贴图的上身，结算后迅速回正。</summary>
-    /// <param name="actor">原版当前要画的人物。</param>
-    /// <param name="renderer">该人物的整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
-    {
-        if (actor != Source || !SourceAlive || renderer.sprite == null) return false;
-        float breath = settledAt < 0f ? Mathf.SmoothStep(0f, 1f, time / GatherTime)
-            : 1f - PixelMotion.EaseOut((time - settledAt) / .14f);
-        if (breath <= 0f) return false;
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        Vector3 down = Vector3.back * (shoulder * .12f * breath);
-        FormNativeSpriteDeformation.SetPose(renderer, down, shoulder, renderer.transform.position, scale);
-        return true;
-    }
-
-    /// <summary>把三层贴到脚下，按实际恢复结果选择展开或收尽，然后一起提交。</summary>
-    /// <param name="gather">收息的完成比例。</param>
-    /// <param name="age">实际结算后经过的时间，负值表示仍在收息。</param>
-    private void Draw(float gather, float age)
-    {
-        if (UsesGrove) DrawGrove(gather, age);
-        if (leafFlight != null)
-        {
-            if (age < 0f)
-            {
-                DrawFlight(gather);
-                return;
-            }
-            leafFlight.Hide();
-            leafFlight = null;
-        }
-
-        if (age >= FinishAfter)
-        {
-            leaves.Hide();
-            return;
-        }
-
-        Vector3 anchor = Transferred ? recipientFoot : SpatialActorPose.Foot(Source);
-        float height = Transferred ? recipientHeight : SpatialActorPose.Height(Source);
-        leaves.Draw(anchor, height, gather, age, restored > 0f, Vector3.one);
-    }
 }
 
 /// <summary>用同一套像素画法绘制基础回春的收息、展叶和空收。</summary>
@@ -131,14 +76,6 @@ internal sealed class SpringHealLeaves : IDisposable
         ground.Publish();
         back.Publish();
         front.Publish();
-    }
-
-    /// <summary>暂时收起三层叶片。</summary>
-    internal void Hide()
-    {
-        ground.Hide();
-        back.Hide();
-        front.Hide();
     }
 
     /// <summary>施放结束时归还三层画布。</summary>

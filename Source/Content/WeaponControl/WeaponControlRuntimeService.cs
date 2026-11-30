@@ -8,8 +8,8 @@ using Cultiway.Content.Systems.Logic;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -343,7 +343,7 @@ internal sealed class WeaponControlCastSession : ISkillCastSequenceHooks
             Duration = WeaponControlRules.StrokeSeconds(Caster, category, mode),
             Reach = Mathf.Clamp(Vector2.Distance(Caster.Base.current_position, aim), .38f, range),
             DamageMultiplier = ResolveDamageMultiplier(),
-            Direction = Core.SkillLibV3.Manager.ApplyInitialAngleOffset(direction, emission.InitialAngleOffsetDegrees),
+            Direction = Core.Skills.Shared.Manager.ApplyInitialAngleOffset(direction, emission.InitialAngleOffsetDegrees),
             StartAngle = startAngle,
             EndAngle = endAngle,
         };

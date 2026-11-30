@@ -1,12 +1,12 @@
 using Cultiway.Content.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用露团的扁厚边界扫过原版墙格和建筑占地，读取实际挡面。</summary>
-internal sealed partial class HeavyDewCast
+internal static partial class HeavyDewCast
 {
     /// <summary>成形水团的平面半宽、纵深和一半厚度，按地格计。</summary>
     private static readonly Vector3 Half = new(.52f, .24f, .24f);
@@ -14,10 +14,6 @@ internal sealed partial class HeavyDewCast
     /// <summary>从共用地面读取当前坐标的高度。</summary>
     /// <param name="point">地面投影。</param>
     internal static float GroundAt(Vector2 point) => ConstructedAbilityService.BodyTerrain?.Sample(point.x, point.y) ?? 0f;
-
-    /// <summary>把世界高度换成原版画面使用的离地高度。</summary>
-    /// <param name="point">实际空间位置。</param>
-    private static float Lift(Vector3 point) => point.z - GroundAt(point);
 
     /// <summary>墙和实心格按原版属性进入扫描。</summary>
     /// <param name="tile">要检查的原版格。</param>
@@ -28,14 +24,6 @@ internal sealed partial class HeavyDewCast
     /// <param name="building">格子上实际登记的物件。</param>
     private static bool IsStructure(Building building) => building?.isAlive() == true &&
         (building.asset.city_building || building.asset.building_type is BuildingType.Building_Civ or BuildingType.Building_None);
-
-    /// <summary>比较本拍之前的第一处挡面，先遇到挡面时不再走触地结算。</summary>
-    /// <param name="from">上拍水团底部。</param>
-    /// <param name="to">这拍预定的底部。</param>
-    /// <param name="point">实际挡面上的接触点。</param>
-    /// <param name="obstacle">实际挡格，地图外为空。</param>
-    private bool TryBlock(Vector3 from, Vector3 to, out Vector3 point, out WorldTile obstacle) =>
-        TryObstruction(Map, order, from, to, Vector3.one, out point, out obstacle, out _);
 
     /// <summary>沿原来实际扁盒扫掠障碍并返回首触时点。</summary>
     internal static bool TryObstruction(MapBox map, in ActiveAbilityTarget order, Vector3 from, Vector3 to,

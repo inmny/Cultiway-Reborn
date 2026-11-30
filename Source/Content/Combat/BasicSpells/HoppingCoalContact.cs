@@ -1,4 +1,3 @@
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using UnityEngine;
@@ -28,16 +27,15 @@ internal static class HoppingCoalContact
     /// <param name="radius">地面作用半径。</param>
     /// <param name="enemies">施放所属的敌我关系。</param>
     /// <param name="scope">允许作用的地图范围。</param>
-    /// <param name="targets">旧阵法中可选的已受伤名单。</param>
     /// <param name="ability">地图许可所识别的当前招式编号。</param>
     internal static Actor ClosestEnemy(MapBox map, Vector3 point, float radius, CombatTargeting.CastEnemies enemies,
-        ConstructionWorldScope scope, SpellPatternTargets targets = null, string ability = HoppingCoalCast.AbilityId)
+        ConstructionWorldScope scope, string ability = HoppingCoalCast.AbilityId)
     {
         Actor victim = null;
         float nearest = float.PositiveInfinity;
         foreach (Actor actor in CombatTargeting.EnemiesAround(point, radius, enemies))
         {
-            if (targets?.CanAffect(actor.id) == false) continue;
+
             Vector2 foot = actor.current_position;
             float distance = (foot - (Vector2)point).sqrMagnitude;
             if (distance > nearest || distance == nearest && actor.id >= victim.id ||

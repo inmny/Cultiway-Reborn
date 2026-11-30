@@ -1,6 +1,6 @@
 // B17：只验证三种祝福及本批新增的属性状态资料，不重开身体、装备或支付矩阵。
-var manager = Cultiway.ModClass.I.SkillV3;
-var original = Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var manager = Cultiway.ModClass.I.SkillServices;
+var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts = new List<ConstructedCastStarted>();
 var accepted = new List<AbilityCast>();
 bool invalidate = false, scopeValid = true;
@@ -26,7 +26,7 @@ Entity Build(SkillEntityAsset asset, bool boosted = false, bool extra = false)
     }
     if (extra) b.AddModifier(new BurnModifier { Duration = 1f, DamageRatio = .1f });
     Entity made = b.Build(SkillContainerBuildMode.RuleOnly); string signature = SkillContainerSignature.Build(made);
-    owner.LearnSkillV3(made); return Learned().First(s => SkillContainerSignature.Build(s) == signature);
+    owner.LearnSkill(made); return Learned().First(s => SkillContainerSignature.Build(s) == signature);
 }
 var converter = service.Assembly.GetType("Cultiway.Content.Skills.SupportConstructionMigration").GetMethod("Convert", F);
 AbilityDefinition Convert(Entity skill, float scale = 1f) => (AbilityDefinition)converter.Invoke(null, new object[]
@@ -88,7 +88,7 @@ try
     bool rejected=false;scaled.Impact.Statuses[0].Id="missing.blessing";
     try{AbilityCompiler.Compile(scaled,cache:false);}catch(InvalidDataException){rejected=true;}
     Check(rejected&&Convert(Build(SkillEntities.BattleBlessing,extra:true))==null,"未知状态编号被拒绝，陌生附加作用保留原入口");
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(!Ours(request.SkillContainer.GetComponent<SkillContainer>().Asset))return original(request);
         if(invalidate)scopeValid=false;
@@ -150,7 +150,7 @@ try
 }
 finally
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;
     ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     Config.paused=true;ControllableUnit.clear(false);

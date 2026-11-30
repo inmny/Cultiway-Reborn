@@ -30,9 +30,9 @@ try
     var shapes = new List<AbilityCapsule>();
     var probes = new HashSet<int>();
     AbilityCast outside = null;
-    var manager = typeof(Cultiway.Core.SkillLibV3.Manager);
+    var manager = typeof(Cultiway.Core.Skills.Shared.Manager);
     var barrier = manager.GetField("Barriers", F).GetValue(null);
-    var bridge = manager.Assembly.GetType("Cultiway.Core.SkillLibV3.ISkillBarrierBridge", true);
+    var bridge = manager.Assembly.GetType("Cultiway.Core.Skills.Shared.ISkillBarrierBridge", true);
     var restrict = bridge.GetMethod("RestrictGroundActor", F);
     var present = bridge.GetProperty("HasGroundBarriers", F);
     Vector2 Ground(Vector2 from, Vector2 to) => (Vector2)restrict.Invoke(barrier, new object[] { victim, from, to });

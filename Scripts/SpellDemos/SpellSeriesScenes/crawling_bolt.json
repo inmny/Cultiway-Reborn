@@ -1,8 +1,0 @@
-{
-  "batch_crawling_bolt": {
-    "terrain": [
-      { "at": [-1, -4], "size": [9, 9], "ground": "dry" },
-      { "at": [4, 0], "ground": "wall" }
-    ]
-  }
-}

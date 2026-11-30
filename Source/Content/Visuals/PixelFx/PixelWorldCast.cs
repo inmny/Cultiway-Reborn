@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
-using Cultiway.Content.Combat.BasicSpells.Fireball;
 using PixelFx;
 using UnityEngine;
 using Point = System.Numerics.Vector3;
@@ -71,6 +70,9 @@ public abstract class PixelWorldCast
 
     /// <summary>独立离手的招式可自行结束；默认随来源退出。</summary>
     protected virtual bool SurvivesSource => false;
+
+    /// <summary>已离手并被反弹的投射物不占用接手人物的施法动作。</summary>
+    protected virtual bool HoldsCaster => true;
     /// <summary>退出世界或结束时，一同归还额外登记。</summary>
     protected virtual void OnCancel() { }
 
@@ -86,18 +88,22 @@ public abstract class PixelWorldCast
     internal static bool IsBusy(Actor actor)
     {
         foreach (var item in Active)
-            if (item.Source == actor && item.SourceAlive) return true;
+            if (item.Source == actor && item.SourceAlive && item.HoldsCaster) return true;
         return false;
     }
 
     /// <summary>登记后所有专属招式从此受理并取得唯一施放编号。</summary>
-    public static PixelWorldCast Start(string id, PixelWorldCastInput input)
+    public static PixelWorldCast Start(string id, PixelWorldCastInput input) =>
+        Algorithms.TryGet(id, out var create) ? Start(id, input, create) : null;
+
+    /// <summary>已有能力支付时，按它提供的实际载体受理同一招式。</summary>
+    internal static PixelWorldCast Start(string id, PixelWorldCastInput input, Func<PixelWorldCastInput, PixelWorldCast> create,
+        bool ownsCaster = true)
     {
         Actor source = input.Source;
         MapBox map = World.world;
-        if (map == null || source?.data == null || !source.isAlive() || !MapBox.isRenderGameplay() ||
-            !Algorithms.TryGet(id, out var create)) return null;
-        if (IsBusy(source)) return null;
+        if (map == null || source?.data == null || !source.isAlive() || !MapBox.isRenderGameplay()) return null;
+        if (ownsCaster && IsBusy(source)) return null;
 
         var cast = create(input);
         if (cast == null) return null;
@@ -251,7 +257,6 @@ public abstract class PixelWorldCast
     internal static void Clear()
     {
         while (Active.Count > 0) Active[Active.Count - 1].Cancel();
-        FireballRainCanvas.Clear();
         if (host != null) UnityEngine.Object.Destroy(host.gameObject);
         host = null;
     }
@@ -262,9 +267,7 @@ internal sealed class PixelWorldCastHost : MonoBehaviour
 {
     private void LateUpdate()
     {
-        FireballRainProfile.BeginFrame();
         PixelWorldCast.Tick();
-        FireballRainCanvas.DrawFrame();
     }
 }
 

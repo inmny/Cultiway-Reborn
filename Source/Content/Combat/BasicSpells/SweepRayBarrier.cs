@@ -42,26 +42,11 @@ namespace Cultiway.Content.Skills
 namespace Cultiway.Content.Combat.BasicSpells
 {
     /// <summary>扇区的连续转角、低位刃体和地面遮挡。</summary>
-    internal sealed partial class SweepRayCast
+    internal static partial class SweepRayCast
     {
-        /// <summary>取相对瞄准方向的地图轴，角度随人物左右镜像。</summary>
-        /// <param name="angle">从瞄准方向量起的角度。</param>
-        private Vector2 Axis(float angle) => Axis(forward, sweepSide, angle);
 
         internal static Vector2 Axis(Vector2 forward, float sweepSide, float angle) =>
             Quaternion.AngleAxis(angle * sweepSide, Vector3.forward) * (Vector3)forward;
-
-        /// <summary>当前实际刃向及墙格或屏障截住后的长度。</summary>
-        /// <param name="at">施放后的世界秒数。</param>
-        private Edge EdgeAt(float at)
-        {
-            Vector2 axis = Axis(Mathf.Lerp(-sweepHalfAngle, sweepHalfAngle, Mathf.InverseLerp(ReleaseAt, recovery, at)));
-            return new Edge(axis, ObstructedReach(axis, sweepReach));
-        }
-
-        /// <summary>让共用扫边沿脚下转动，刃尖最远处包含边缘宽度。</summary>
-        /// <param name="edge">该时点的真实刃向和截断距离。</param>
-        private AbilityCapsule Boundary(Edge edge) => Boundary(pivot, edge);
 
         internal static AbilityCapsule Boundary(Vector3 pivot, Edge edge)
         {
@@ -71,16 +56,6 @@ namespace Cultiway.Content.Combat.BasicSpells
             return new AbilityCapsule(0, pivot + (Vector3)edge.Direction * StartAt,
                 pivot + (Vector3)edge.Direction * Mathf.Max(StartAt, edge.Reach - radius), radius, null, sweepPose: pose);
         }
-
-        /// <summary>从共享脚下转轴量到这一拍的最远触点。</summary>
-        /// <param name="edge">截短后的刃。</param>
-        private Vector2 At(Edge edge) => (Vector2)pivot + edge.Direction * edge.Reach;
-
-        /// <summary>取前方最先碰到的硬地格或三维敌方屏障。墙角也可以挡光。</summary>
-        /// <param name="direction">当前位置的单位刃向。</param>
-        /// <param name="reach">本次检查的最远距离。</param>
-        private float ObstructedReach(Vector2 direction, float reach) =>
-            ObstructedReach(pivot, direction, reach, Map, TileAllows, attackKingdom, Source.id);
 
         internal static float ObstructedReach(Vector3 pivot, Vector2 direction, float reach, MapBox map,
             Func<WorldTile, bool> allowed, Kingdom kingdom, long caster)
@@ -126,11 +101,5 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <param name="point">实际接触或人物的位置。</param>
         private static WorldTile TileAt(MapBox map, Vector2 point) =>
             map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-
-        /// <summary>允许通过开放地格，并按本次任务的真实许可裁边。</summary>
-        /// <param name="tile">当前路径经过的地块。</param>
-        private bool TileAllows(WorldTile tile) => tile?.Type is { block: false, wall: false } &&
-            tile.top_type?.wall != true && tile.building?.isAlive() != true &&
-            order.WorldScope?.Allows(AbilityId, tile) != false;
     }
 }

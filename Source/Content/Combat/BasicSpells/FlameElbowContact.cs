@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells
 {
-    internal sealed partial class FlameElbowCast
+    internal static partial class FlameElbowCast
     {
         /// <summary>同一次施放最后可能停在敌身、盾面、硬地或路尽处。</summary>
         internal enum End { Open, Enemy, Wall, Barrier, Boundary, Range }
@@ -26,50 +26,6 @@ namespace Cultiway.Content.Combat.BasicSpells
             /// <summary>拦截原因及人物编号。</summary>
             internal readonly End Kind = kind;
             internal readonly long Target = target;
-        }
-
-        /// <summary>读取周围敌人当前的实际身体范围。</summary>
-        private void CaptureBodies() =>
-            CombatTargeting.CaptureBodies(foot, Range * Mathf.Max(1f, RouteScale), enemies, excluded, bodies);
-
-        /// <summary>保留这一帧的人物位置，下一帧按相同时窗扫掠。</summary>
-        private void RememberBodies()
-        {
-            previousBodies.Clear();
-            foreach (var body in bodies) previousBodies[body.Id] = body.Boundary;
-        }
-
-        /// <summary>截出本帧已走的路，比较挡面和移动中敌身的首触时点。</summary>
-        /// <param name="begin">这一段运动的开始秒数。</param>
-        /// <param name="finish">这一段运动的结束秒数。</param>
-        /// <param name="opened">这一段运动开始时的火舌。</param>
-        /// <param name="closed">这一段运动结束时的火舌。</param>
-        /// <param name="elapsed">当前帧时点。</param>
-        private void Sweep(float begin, float finish, in AbilityCapsule opened, in AbilityCapsule closed, float elapsed)
-        {
-            float start = Mathf.Max(time, begin), end = Mathf.Min(elapsed, finish);
-            if (start > end || !float.IsPositiveInfinity(stopAt)) return;
-
-            AbilityCapsule from = opened.At(closed, Mathf.InverseLerp(begin, finish, start));
-            AbilityCapsule to = opened.At(closed, Mathf.InverseLerp(begin, finish, end));
-            Bounds bounds = AbilityContactIndex.Swept(from, to);
-            Contact first = FirstObstruction(Map, order.WorldScope, kingdom, Source.id, from, to, bounds);
-            float bodyStart = Mathf.InverseLerp(time, elapsed, start), bodyEnd = Mathf.InverseLerp(time, elapsed, end);
-            foreach (var body in bodies)
-            {
-                if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule prior)) prior = body.Boundary;
-                AbilityCapsule before = prior.At(body.Boundary, bodyStart), after = prior.At(body.Boundary, bodyEnd);
-                if (!bounds.Intersects(AbilityContactIndex.Swept(before, after)) ||
-                    !AbilityPairSweep.Find(from, to, before, after, out float fraction, out Vector3 point, out Vector3 normal))
-                    continue;
-                if (fraction > first.Fraction ||
-                    fraction == first.Fraction && (first.Kind != End.Enemy || body.Id >= first.Target)) continue;
-                if (!Allows(TileAt(point)) || !Allows(TileAt(Vector3.Lerp(before.A, after.A, fraction)))) continue;
-                first = new Contact(fraction, point, normal, End.Enemy, body.Id);
-            }
-
-            flame = first.Kind == End.Open ? to : from.At(to, first.Fraction);
-            if (first.Kind != End.Open) Stop(first, Mathf.Lerp(start, end, first.Fraction));
         }
 
         /// <summary>同一火舌扫过地图实格及在场屏障，保留最早挡面。</summary>
@@ -105,14 +61,6 @@ namespace Cultiway.Content.Combat.BasicSpells
                 first = new Contact(barrierAt, barrierPoint, toward, End.Barrier);
             return first;
         }
-
-        /// <summary>取得碰触位置对应的原版地块。</summary>
-        /// <param name="point">地图位置。</param>
-        private WorldTile TileAt(Vector2 point) => Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-
-        /// <summary>各段只能扫到实际存在且本次可用的地块。</summary>
-        /// <param name="tile">实际经过或碰到的地块。</param>
-        private bool Allows(WorldTile tile) => tile != null && order.WorldScope?.Allows(AbilityId, tile) != false;
     }
 }
 

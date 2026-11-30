@@ -1,7 +1,7 @@
 // 通过真实发射队列验证原规则容器的移动领域。编辑器的轨迹许可仍由原资料决定。
 Actor source = Make(60);
 var owner = source.GetExtend();
-var manager = Cultiway.ModClass.I.SkillV3;
+var manager = Cultiway.ModClass.I.SkillServices;
 var birth = new Vector3(60, 72, 0);
 var starts = new Dictionary<long, (ConstructedCastStarted Event, AbilityCast Cast)>();
 var ends = new List<ConstructedCastEnded>();

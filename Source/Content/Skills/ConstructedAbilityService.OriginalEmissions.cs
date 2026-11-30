@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.WeaponControl;
 using Cultiway.Content.Combat.BasicSpells.Fireball;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Content.Skills;
@@ -17,21 +17,8 @@ public sealed partial class ConstructedAbilityService
         {
             { WeaponControlSkills.WeaponControl, WeaponControlSkills.Emit },
             { FireballSeals.FireballSeal, FireballSeals.Emit },
-            { SkillEntities.FoxfireBreath, FoxfireBreathConstruction.Emit },
-            { SkillEntities.SealRelay, SealRelayConstruction.Emit },
-            { SkillEntities.GroundSpike, GroundSpikeConstructionMigration.Emit },
-            { SkillEntities.Rift, RiftConstructionMigration.Emit },
-            { SkillEntities.ChainLightning, ChainConstructionMigration.Emit }
+            { SkillEntities.FoxfireBreath, FoxfireBreathConstruction.Emit }
         };
-        foreach (SkillEntityAsset asset in ModClass.I.SkillV3.SkillLib.list)
-        {
-            if (UtilityConstructionMigration.Supports(asset)) handlers.Add(asset, UtilityConstructionMigration.Emit);
-            if (ProjectileConstructionMigration.Supports(asset)) handlers.Add(asset, ProjectileConstructionMigration.Emit);
-            if (FieldConstructionMigration.Supports(asset)) handlers.Add(asset, FieldConstructionMigration.Emit);
-            if (BarrierConstructionMigration.Supports(asset)) handlers.Add(asset, BarrierConstructionMigration.Emit);
-            if (SupportConstructionMigration.Supports(asset)) handlers.Add(asset, SupportConstructionMigration.Emit);
-            if (BeamConstructionMigration.Supports(asset)) handlers.Add(asset, BeamConstructionMigration.Emit);
-        }
 
         foreach (Entity skill in CoreFormationSkills.RegisteredContainers)
         {

@@ -1,7 +1,7 @@
 using System;
 using ai;
 using Cultiway.Core.Pathfinding;
-using Cultiway.Core.SkillLibV3.Impacts;
+using Cultiway.Core.Skills.Shared.Impacts;
 using UnityEngine;
 
 namespace Cultiway.Core.Combat.Tactical;

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -83,7 +82,6 @@ internal sealed class FrostFanDrawing : IDisposable
     }
 
     /// <summary>同一次重叠去重的阵势共用冰脊记录。记录随该阵势释放。</summary>
-    private static readonly ConditionalWeakTable<SpellPatternTargets, List<GateRidge>> GateRidges = new();
     private readonly List<GateRidge> gate;
     private readonly GateRidge ridge;
     private readonly int earlierRidges;
@@ -107,9 +105,8 @@ internal sealed class FrostFanDrawing : IDisposable
     /// <param name="allowsGround">判定实际地表和任务许可的入口。</param>
     /// <param name="scale">地面锋缘的实际倍率。</param>
     /// <param name="appearance">冰棱外观的目标倍率与增长时间。</param>
-    /// <param name="targets">同次阵势的共同目标记录，用于区分冰门的各次扫锋。</param>
     internal FrostFanDrawing(Transform parent, Vector2 origin, Vector2 forward, Vector2 side, int seed,
-        Func<Vector2, bool> allowsGround, float scale, SpellAppearance appearance, SpellPatternTargets targets)
+        Func<Vector2, bool> allowsGround, float scale, SpellAppearance appearance)
     {
         this.origin = origin;
         this.forward = forward;
@@ -118,17 +115,12 @@ internal sealed class FrostFanDrawing : IDisposable
         this.allowsGround = allowsGround;
         this.scale = scale;
         this.appearance = appearance;
-        bool iceGate = targets != null && appearance.Target >= GateAppearance;
+        bool iceGate = false;
         peak = Clamp(appearance.Target, 1f, iceGate ? 10f : 6f);
         growth = peak > 1f ? Clamp(appearance.Seconds > 0f ? appearance.Seconds : .22f, .08f, .32f) : RiseTime;
         hold = peak > 1f ? growth + .12f : 0f;
         size = iceGate ? GateCanvasSize : peak > 1f || scale > 1f ? 288 : 112;
-        if (iceGate)
-        {
-            gate = GateRidges.GetOrCreateValue(targets);
-            earlierRidges = gate.Count;
-            ridge = new GateRidge(origin, forward, scale, peak, seed);
-        }
+
         Vector2 middle = (origin + forward * (FrostFanCast.Range * scale * .5f) + Vector2.up * (peak - 1f) * .65f) * Density;
         centre = new Vector2(Round(middle.x), Round(middle.y)) / Density;
         ground = new PixelWorldCanvas(parent, "霜棘 · 地面薄锋", RenderSortingLayerNames.Objects_4, -104,

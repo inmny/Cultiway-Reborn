@@ -47,8 +47,8 @@ def main():
                             '    await Game.WaitUntil(() => Time.unscaledTime >= (float)Get("_godToastUntil"), 600);\n'
                             '    object sampler = Get("_sampler");')
     imports = ("using Friflo.Engine.ECS;\nusing Cultiway.Utils;\nusing Cultiway.Core.Components;\n"
-               "using Cultiway.Core.SkillLibV3;\nusing Cultiway.Core.SkillLibV3.Components;\n"
-               "using Cultiway.Core.SkillLibV3.Utils;\n")
+               "using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Components;\n"
+               "using Cultiway.Core.Skills.Shared.Utils;\n")
     path = output / "input.script"
     path.write_text("\n".join([imports + script, f'const string section = "{args.section}";',
                                f'const string recordView = "{args.record or ""}";\nconst bool save = {str(args.save).lower()};',

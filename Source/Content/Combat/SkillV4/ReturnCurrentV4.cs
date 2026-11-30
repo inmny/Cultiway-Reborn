@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
 using Cultiway.Core.SkillLibV4;
@@ -61,7 +60,7 @@ internal static class ReturnCurrentV4
                 Distance = next;
                 if (elapsed < Length / OutSpeed) return;
                 TurnAt = until;
-                GroundedTurn = DistrictSpellCast.OpenGround(TileAt(World.world, Point(Distance)));
+                GroundedTurn = GroundCoverageV4.OpenGround(TileAt(World.world, Point(Distance)));
                 if (GroundedTurn)
                     contacts.Add(new SpellContact(Mathf.InverseLerp(Time, elapsed, TurnAt),
                         new SpellEvent(SpellEventKind.Ground, (Vector2)Point(Distance), direction: -Axis)));

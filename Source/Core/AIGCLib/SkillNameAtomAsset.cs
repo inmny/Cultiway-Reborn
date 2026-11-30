@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Const;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Core.Semantics;
 using Cultiway.Utils.Extension;
 
@@ -71,7 +71,7 @@ public class SkillNameAtomAsset : Asset
         SkillSemanticCollector.CollectAssetSemantics(asset, semantics);
         var trajectory = string.IsNullOrEmpty(trajectoryId)
             ? null
-            : ModClass.I.SkillV3.TrajLib.get(trajectoryId);
+            : ModClass.I.SkillServices.TrajLib.get(trajectoryId);
         if (trajectory != null)
         {
             SkillSemanticCollector.CollectDescriptorSemantics(trajectory.Semantics, semantics);

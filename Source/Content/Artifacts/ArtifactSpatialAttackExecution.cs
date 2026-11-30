@@ -1,7 +1,7 @@
 using Cultiway.Content.Components;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using strings;

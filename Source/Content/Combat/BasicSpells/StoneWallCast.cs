@@ -1,8 +1,7 @@
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals;
 using Cultiway.Core.Visuals.Forms;
@@ -17,42 +16,14 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="formationNormal">阵位指定的墙面朝向。</param>
 /// <param name="widthScale">实体墙带的尺寸倍率。</param>
 /// <param name="appearance">巨垒的层状岩脊和生长时间。</param>
-internal sealed class StoneWallCast(ActiveAbilityTarget order, Vector2? formationNormal = null, float widthScale = 1f,
-    SpellAppearance appearance = default)
-    : PixelWorldCast
+internal static class StoneWallCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.StoneWall", "element_root/earth",
-        6f, Range, 0f, target => new StoneWallCast(target), ActiveAbilityTargetMode.Point)
+        6f, Range, 0f, ActiveAbilityTargetMode.Point)
     {
         AimRule = (caster, target) => CanPlace(caster, target),
     };
-
-    /// <summary>阵位入口的目标搜索、真实挡击和巨垒绘制规则。</summary>
-    internal static BasicSpellDefinition SeriesRegistration
-    {
-        get
-        {
-            BasicSpellDefinition definition = Registration;
-            definition.Pattern = new("#caa16f")
-            {
-                Scale = true,
-                VisualScale = true,
-                VisualGrowth = true,
-                AimAtEnemies = true,
-                Release = 0f,
-                Effect = Warning,
-                HalfLength = StoneWallCast.HalfLength,
-                HalfWidth = StoneWallCast.HalfWidth,
-                Results = [SpellResultKind.Intercepted],
-                CanPlace = (actor, target, normal) => CanPlace(actor, target, normal, 1f),
-                Create = (input, target, part, look, _) => CanPlace(input.Source, target, part.Normal, part.Slot.Scale)
-                    ? new StoneWallCast(target, part.Normal, part.Slot.Scale, look)
-                    : null,
-            };
-            return definition;
-        }
-    }
 
     /// <summary>点选入口所用的编号。</summary>
     internal const string AbilityId = "basic.stone_wall";
@@ -133,32 +104,6 @@ internal sealed class StoneWallCast(ActiveAbilityTarget order, Vector2? formatio
         return [facing.x, facing.y, facing.z];
     }
 
-    /// <summary>锁定的墙心、瞄准方向和贴地画层。</summary>
-    private Vector2 centre, normal;
-    private StoneWallDrawing drawing;
-
-    /// <summary>按本次施放时钟记录的实际起岩时点。</summary>
-    private float raisedAt = -1f;
-
-    /// <summary>只跟踪本段墙的真实构造编号及退场时间。</summary>
-    private long barrierId;
-    private float collapsedAt = -1f;
-    private bool dustCleared;
-
-    /// <summary>最近一次实际挡击的位置、向外方向和发生时点。</summary>
-    private Vector3 clashPoint;
-    private Vector2 clashDirection;
-    private float clashAt = -1f;
-
-    /// <summary>巨垒和有结果接续的阵位一直观察到实体墙退场。</summary>
-    private bool TrackBarrier => ObservesResults || appearance.Target > 1f;
-
-    /// <summary>山垒的宽坡与撞击碎块由专有画法承接。</summary>
-    private bool Terraced => appearance.Target >= 3f;
-
-    /// <summary>岩面离手后，起岩时的碎屑自行落完。</summary>
-    protected override bool SurvivesSource => raisedAt >= 0f;
-
     /// <summary>供点选入口在支付前检查完整墙带所需的位置。</summary>
     /// <param name="source">当前施术者。</param>
     /// <param name="target">本次点选。</param>
@@ -205,98 +150,6 @@ internal sealed class StoneWallCast(ActiveAbilityTarget order, Vector2? formatio
         return true;
     }
 
-    /// <summary>按实际点选锁住墙心和方向，先给出一段地面预警。</summary>
-    /// <param name="input">正式受理后交付的来源和目标。</param>
-    protected override void Begin(PixelWorldCastInput input)
-    {
-        centre = input.Target;
-        normal = formationNormal ?? Aim(Source, centre);
-        if (!CanPlace(Source, order, normal, widthScale)) return;
-
-        PixelFxPresentation.RegisterStoneWallPainter();
-        drawing = Own(new StoneWallDrawing(Root, centre, normal, unchecked((int)Id), widthScale));
-        drawing.DrawWarning(0f);
-        Report("岩垒预警", centre, 0f, normal, kind: EffectEventKind.Preparing, strength: HalfLength * 2f * widthScale);
-    }
-
-    /// <summary>预警后立墙，交给共同屏障独立运行。起岩碎屑落完即结束本次施术动作。</summary>
-    /// <param name="elapsed">施放已经过的世界秒数。</param>
-    protected override void Advance(float elapsed)
-    {
-        if (drawing == null)
-        {
-            Cancel();
-            return;
-        }
-
-        if (raisedAt < 0f)
-        {
-            if (order.WorldScope?.IsValid() == false)
-            {
-                Cancel();
-                return;
-            }
-
-            if (elapsed < Warning)
-            {
-                drawing.DrawWarning(elapsed / Warning);
-                return;
-            }
-
-            if (!FootprintAllows(Map, centre, normal, order.WorldScope, widthScale) || !Raise())
-            {
-                Cancel();
-                return;
-            }
-
-            raisedAt = elapsed;
-            Report("岩垒起岩", centre, elapsed, normal, kind: EffectEventKind.Active, strength: HalfLength * 2f * widthScale);
-        }
-
-        float age = elapsed - raisedAt;
-        float clashAge = elapsed - clashAt;
-        if (clashAt >= 0f && clashAge < DustTime)
-        {
-            drawing.DrawClash(clashPoint, clashDirection, clashAge, Terraced);
-            dustCleared = false;
-        }
-        else if (age < DustTime) drawing.DrawDust(age);
-        else if (TrackBarrier && !dustCleared)
-        {
-            drawing.ClearDust();
-            dustCleared = true;
-        }
-        if (TrackBarrier ? collapsedAt >= 0f && elapsed - collapsedAt >= DustTime : age >= DustTime)
-        {
-            Report("岩垒收势", centre, elapsed, normal, kind: EffectEventKind.Completed);
-            Complete();
-        }
-    }
-
-    /// <summary>把已支付的一段实体墙交给共同构造，容量只用于屏障交锋。</summary>
-    private bool Raise()
-    {
-        var target = new ActiveAbilityTarget(null, centre, attackKingdom: order.AttackKingdom,
-            runtimeData: order.RuntimeData, worldScope: order.WorldScope);
-        if (TrackBarrier)
-        {
-            if (!RaiseTracked(Source, target, normal, widthScale, appearance, formationNormal.HasValue, out barrierId))
-                return false;
-            ConstructedAbilityService.ActionConfirmed += ObserveBarrier;
-            return true;
-        }
-        var resistance = CombatDamageEffects.PrepareEffect(Source, 36f, ElementComposition.Static.Earth);
-        AbilityDefinition definition = Wall;
-        if (formationNormal.HasValue)
-        {
-            definition = ConstructionEditing.Copy(Wall);
-            definition.ConcurrentLimit = 0;
-            definition.Root.Scale *= widthScale;
-        }
-        return ConstructedAbilityService.StartPrepaid(Source.GetExtend(), definition, target, null,
-            damage: resistance, direction: normal, selectionAlreadyChecked: true, cacheDefinition: !formationNormal.HasValue);
-    }
-
     internal static bool RaiseTracked(Actor source, in ActiveAbilityTarget target, Vector2 normal, float size,
         SpellAppearance look, bool allowMultiple, out long barrier)
     {
@@ -312,37 +165,4 @@ internal sealed class StoneWallCast(ActiveAbilityTarget order, Vector2? formatio
         var resistance = CombatDamageEffects.PrepareEffect(source, 36f, ElementComposition.Static.Earth);
         return ConstructedAbilityService.StartTrackedStoneWall(source, definition, target, resistance, normal, out barrier);
     }
-
-    /// <summary>从同一实体墙读取实际挡击与退场，挡击点用于派生接续。</summary>
-    /// <param name="action">共同构造已确认的动作。</param>
-    private void ObserveBarrier(ConstructedActionEvent action)
-    {
-        if (action.CastId != barrierId || action.Fact.Node != 0 || Map != World.world) return;
-        AbilityActionEvent fact = action.Fact;
-        float elapsed = raisedAt + fact.Age;
-        if (fact.Kind == AbilityActionEventKind.Contact && fact.ContactKind == AbilityActionContactKind.Ability)
-        {
-            Vector3 hit = ConstructedAbilityService.StoneWallContactHeight(fact.Point);
-            Vector2 outward = Vector2.Dot((Vector2)hit - centre, normal) >= 0f ? normal : -normal;
-            clashPoint = hit;
-            clashDirection = outward;
-            clashAt = elapsed;
-            Report("岩垒挡击", hit, elapsed, outward, kind: EffectEventKind.Clash, height: hit.z);
-            if (Terraced)
-            {
-                SpatialCombatFeedback.Sound(CombatContactFeedback.Stone, hit);
-                Report("岩垒震裂", hit, elapsed, outward, kind: EffectEventKind.Clash, height: hit.z);
-            }
-            ReportResult(SpellResultKind.Intercepted, hit, outward, amount: 1f, height: hit.z);
-        }
-        else if (fact.Kind == AbilityActionEventKind.Completed)
-        {
-            collapsedAt = elapsed;
-            Report("岩垒垮落", centre, elapsed, normal, kind: EffectEventKind.Recovering);
-        }
-        else if (fact.Kind == AbilityActionEventKind.Interrupted) Cancel();
-    }
-
-    /// <summary>收势或退出时解除本阵位的观察。</summary>
-    protected override void OnCancel() => ConstructedAbilityService.ActionConfirmed -= ObserveBarrier;
 }

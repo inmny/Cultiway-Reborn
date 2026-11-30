@@ -24,15 +24,15 @@ using Cultiway.Core;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Components;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Components.TrajParams;
-using Cultiway.Core.SkillLibV3.Editor;
-using Cultiway.Core.SkillLibV3.Effects;
-using Cultiway.Core.SkillLibV3.Utils;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Components.TrajParams;
+using Cultiway.Core.Skills.Shared.Editor;
+using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Utils.Extension;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Core.Skills;
@@ -214,15 +214,15 @@ public void Install(string testProfile)
     }
 
     var mod = Cultiway.ModClass.I;
-    var modifiers = mod.SkillV3.ModifierLib.list.Where(asset => asset.EditorSelectable && !asset.IsDisabled)
+    var modifiers = mod.SkillServices.ModifierLib.list.Where(asset => asset.EditorSelectable && !asset.IsDisabled)
         .ToArray();
-    var trajectories = mod.SkillV3.TrajLib.list.Where(asset => asset.EditorSelectable).ToArray();
+    var trajectories = mod.SkillServices.TrajLib.list.Where(asset => asset.EditorSelectable).ToArray();
     var techniques = KnightTechniqueCatalog.All.ToDictionary(value => value.id + ".Execution",
         StringComparer.Ordinal);
     var organSkills = new HashSet<string>(Cultiway.Content.Libraries.Manager.CreatureOrganRankLibrary.list
         .SelectMany(rank => rank.SkillContainerIds), StringComparer.Ordinal);
     var rows = new List<object>();
-    foreach (var asset in mod.SkillV3.SkillLib.list.OrderBy(asset => asset.id, StringComparer.Ordinal))
+    foreach (var asset in mod.SkillServices.SkillLib.list.OrderBy(asset => asset.id, StringComparer.Ordinal))
     {
         bool formation = granted.ContainsKey(asset.id), organ = organSkills.Contains(asset.id);
         bool tribulation = asset.id.Contains("BalefulWindTribulation");
@@ -594,7 +594,7 @@ private void WriteMigrationInventory(List<object> demoRows)
     var convertedUtility = (ISet<string>)typeof(ConstructedAbilityService).Assembly
         .GetType("Cultiway.Content.Skills.UtilityConstructionMigration", true).GetField("templates", Flags)
         .GetValue(null);
-    foreach (var asset in mod.SkillV3.SkillLib.list.OrderBy(item => item.id, StringComparer.Ordinal))
+    foreach (var asset in mod.SkillServices.SkillLib.list.OrderBy(item => item.id, StringComparer.Ordinal))
     {
         entries.Add(new
         {
@@ -607,7 +607,7 @@ private void WriteMigrationInventory(List<object> demoRows)
                 asset.CanBeLearned ? "可学习法术" : "内部或专属",
             execution = convertedUtility.Contains(asset.id)
                 ? "原来源收费及发射 → ConstructedAbilityService"
-                : "Cultiway.Core.SkillLibV3.Manager",
+                : "Cultiway.Core.Skills.Shared.Manager",
             persistence = "WorldObjectSaveService",
             trajectory = SkillBlueprintTrajectory.ResolveDefaultId(asset),
             carrier = asset.CarrierRequirement.ToString(),
@@ -1258,8 +1258,8 @@ private IEnumerator RecordConstruction(JObject item)
         plan.Use.Target == ActiveAbilityTargetMode.ObjectOrPoint && aimOffset != null;
     if (aimOffset != null && !pointTarget)
         throw new InvalidOperationException("这项构造不选地块，不能指定 --aim-offset");
-    Actor target = selfTarget || plan.Impact.Targets == Cultiway.Core.SkillLibV3.Usage.SkillUseTargetRelation.Self ? caster :
-        plan.Impact.Targets == Cultiway.Core.SkillLibV3.Usage.SkillUseTargetRelation.Friendly ? friend :
+    Actor target = selfTarget || plan.Impact.Targets == Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Self ? caster :
+        plan.Impact.Targets == Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Friendly ? friend :
         enemies[0];
     if (target == friend) Place(friend, enemies[0].current_position.x, enemies[0].current_position.y);
     if (plan.ContactControl > 0f)
@@ -1371,7 +1371,7 @@ private IEnumerator RecordConstruction(JObject item)
         // 对手也按自己的目标关系施放，自身供水及防护不强塞给敌人。
         Actor rivalTarget =
             AbilityCompiler.Compile(opponent).Impact.Targets ==
-            Cultiway.Core.SkillLibV3.Usage.SkillUseTargetRelation.Hostile
+            Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Hostile
                 ? caster
                 : target;
         opponentUsed = ActiveAbilityService.TryUse(rival,
@@ -2154,7 +2154,7 @@ private void Prepare(JObject item)
         ? KnightTechniqueCatalog.All.Single(value => value.id + ".Execution" == id)
         : null;
     caster.equipment.weapon.takeAwayItem();
-    var spellAsset = mod.SkillV3.SkillLib.get(id);
+    var spellAsset = mod.SkillServices.SkillLib.get(id);
     if (spellAsset != null &&
         spellAsset.DefaultCastResourceRequirement.ResourceAssetIds.Contains(SkillCastResources.Mana.id))
         caster.equipment.setItem(
@@ -2374,7 +2374,7 @@ private IEnumerator Record(JObject item, string folder)
 {
     var mod = Cultiway.ModClass.I;
     string id = (string)item["id"];
-    var asset = mod.SkillV3.SkillLib.get(id);
+    var asset = mod.SkillServices.SkillLib.get(id);
     if (!artifact.IsNull && (id == ArtifactAbilities.SpiritHostManifestation.id ||
                              id == ArtifactAbilities.FiveEssenceOutpouring.id))
     {
@@ -2527,7 +2527,7 @@ private IEnumerator Record(JObject item, string folder)
             ? SkillCastPlanner.CreatePointPlan(owner, skill,
                 caster.GetSimPos() + new Vector3((float)aim[0], (float)aim[1], 0f), steps)
             : SkillCastPlanner.CreatePlan(owner, skill, target, steps);
-        used = mod.SkillV3.StartSkillSequence(owner, skill, plan, SkillContext.DefaultStrength,
+        used = mod.SkillServices.StartSkillSequence(owner, skill, plan, SkillContext.DefaultStrength,
             runtime_data: new SkillCastRuntimeData
             {
                 Origin = ActiveAbilityUseOrigin.Script,
@@ -2697,9 +2697,9 @@ private object ReadMotionFrame(string id, double time)
             }).ToArray()
         });
     }
-    object barriers = typeof(Cultiway.Core.SkillLibV3.Manager).GetField("Barriers", Flags).GetValue(null);
-    bool groundBarrier = barriers != null && (bool)typeof(Cultiway.Core.SkillLibV3.Manager).Assembly
-        .GetType("Cultiway.Core.SkillLibV3.ISkillBarrierBridge", true)
+    object barriers = typeof(Cultiway.Core.Skills.Shared.Manager).GetField("Barriers", Flags).GetValue(null);
+    bool groundBarrier = barriers != null && (bool)typeof(Cultiway.Core.Skills.Shared.Manager).Assembly
+        .GetType("Cultiway.Core.Skills.Shared.ISkillBarrierBridge", true)
         .GetProperty("HasGroundBarriers", Flags).GetValue(barriers);
     return new { time, groundBarrier, bodyBusy = BodyControlState.IsBusy(caster.id),
         source = Point(caster.GetSimPos()), primary = Point(enemies[0].GetSimPos()), samples };
@@ -2761,8 +2761,8 @@ private void CleanExecutions()
     }
 
     artifact = default;
-    typeof(Cultiway.Core.SkillLibV3.Manager).GetMethod("ClearQueuedSkillSequences", Flags)
-        .Invoke(mod.SkillV3, null);
+    typeof(Cultiway.Core.Skills.Shared.Manager).GetMethod("ClearQueuedSkillSequences", Flags)
+        .Invoke(mod.SkillServices, null);
     foreach (Entity entity in mod.W.Query<SkillCastSequence>().Entities.ToArray())
         if (!entity.Tags.Has<TagPrefab>() && !entity.Tags.Has<TagRecycle>())
             entity.AddTag<TagRecycle>();
@@ -3039,7 +3039,7 @@ private void ProbeShield(double elapsed)
         if (incomingSkill.IsAvailable()) retiringSkills.Add(incomingSkill);
         // 临时容器可能已随上一枚石弹回收；重击使用自己的施放资料。
         incomingSkill = new SkillContainerBuilder(SkillEntities.RockProjectile).Build();
-        breakProbeUsed = attacker.CastSkillV3(incomingSkill, caster, barrierLowest * 1.35f + 1f);
+        breakProbeUsed = attacker.CastSkill(incomingSkill, caster, barrierLowest * 1.35f + 1f);
         if (!breakProbeUsed) throw new InvalidOperationException("打穿用石弹未能正式施放");
         return;
     }
@@ -3047,7 +3047,7 @@ private void ProbeShield(double elapsed)
     if (!enemy.HasCultisys<Xian>()) enemy.AddComponent(new Xian { level = 0, wakan = 10000 });
     enemy.GetCultisys<Xian>().wakan = 10000;
     incomingSkill = new SkillContainerBuilder(SkillEntities.RockProjectile).Build();
-    probeUsed = requireBreak ? enemy.CastSkillV3(incomingSkill, caster, 13f) : enemy.CastSkillV3(incomingSkill, caster);
+    probeUsed = requireBreak ? enemy.CastSkill(incomingSkill, caster, 13f) : enemy.CastSkill(incomingSkill, caster);
     if (!probeUsed) throw new InvalidOperationException("迎击用石弹未能正式施放");
 }
 
@@ -3246,7 +3246,7 @@ private void TeachBattleSide(ActorExtend participant, JArray choices)
     foreach (var spell in choices.Where(spell => spell["construction"] == null))
     {
         string id = (string)spell["id"];
-        var asset = Cultiway.ModClass.I.SkillV3.SkillLib.get(id);
+        var asset = Cultiway.ModClass.I.SkillServices.SkillLib.get(id);
         var compiled = new SkillBlueprintCompiler().Compile(
             Blueprint(asset, 0, SkillBlueprintTrajectory.ResolveDefaultId(asset)), SkillBlueprintCompileMode.Runtime);
         if (!compiled.Success || SkillOwnershipService.Learn(participant, compiled.Container) != SkillOwnershipResult.Added)

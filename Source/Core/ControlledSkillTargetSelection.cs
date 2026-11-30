@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Const;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Effects;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Core.Skills;
 using Cultiway.UI;
 using Cultiway.Utils.Extension;

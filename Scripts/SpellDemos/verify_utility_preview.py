@@ -20,9 +20,9 @@ def main():
 
     output = Path(tempfile.mkdtemp(prefix=f'wanfa-preview-{args.skill}-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     script = output / 'input.script'
-    imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.SkillLibV3;\n'
-               'using Cultiway.Core.SkillLibV3.Components;\nusing Cultiway.Core.SkillLibV3.Utils;\n'
-               'using Cultiway.Core.SkillLibV3.Blueprints;\nusing Cultiway.Core.SkillLibV3.Wanfa;\n'
+    imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.Skills.Shared;\n'
+               'using Cultiway.Core.Skills.Shared.Components;\nusing Cultiway.Core.Skills.Shared.Utils;\n'
+               'using Cultiway.Core.Skills.Shared.Blueprints;\nusing Cultiway.Core.Skills.Shared.Wanfa;\n'
                'using Cultiway.Content.Components.Skill;\nusing Cultiway.UI;\nusing UnityEngine.UI;\n')
     setup = f'const bool testFireball = {str(args.skill == "fireball").lower()};\n'
     script.write_text(imports + world_helpers(output, PROJECT / FIXTURE) + setup +

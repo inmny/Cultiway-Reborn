@@ -2,7 +2,7 @@ using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using strings;

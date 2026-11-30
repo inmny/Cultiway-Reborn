@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>逐帧绘制短跳火星、接触亮斑和点着后拔起的小火苗。</summary>
-internal sealed partial class KindleSparkCast
+internal static partial class KindleSparkCast
 {
     /// <summary>每格八个像素，空中画布留出尾屑位置，贴地画布只有一格宽。</summary>
     internal const int Density = 8, AirSize = 40, GroundSize = Density;
@@ -31,22 +31,6 @@ internal sealed partial class KindleSparkCast
             "..oy...", ".oyyo..", ".doyo..", "..od..."
         ]
     ];
-
-    /// <summary>空中画层画火星和火苗，贴地层仅在实际点着后创建。</summary>
-    private PixelWorldCanvas air, ground;
-
-    /// <summary>头部沿弧线拉长，身后只留几枚逐渐变暗的小颗粒。</summary>
-    /// <param name="progress">火星从离手到触地的进度。</param>
-    private void DrawFlight(float progress)
-    {
-        if (Giant)
-        {
-            DrawGiantFlight(progress);
-            return;
-        }
-
-        PaintFlight(air, unchecked((int)Id), progress, FlightAt);
-    }
 
     internal static void PaintFlight(PixelWorldCanvas air, int seed, float progress, Func<float, Vector3> samplePath)
     {
@@ -76,19 +60,6 @@ internal sealed partial class KindleSparkCast
         air.Bar(head, head - tangent * (length - .35f), .75f, "#ff8b35");
         air.Box(head.x, head.y, 1f, 1f, "#fff3b0");
         air.Publish();
-    }
-
-    /// <summary>先压亮格心，再让小火苗翻起并回暗，最后留下几枚短命的余烬。</summary>
-    /// <param name="age">原版确认点着后经过的世界秒数。</param>
-    private void DrawIgnition(float age)
-    {
-        if (Giant)
-        {
-            DrawGiantIgnition(age);
-            return;
-        }
-
-        PaintIgnition(ground, air, unchecked((int)Id), direction, age);
     }
 
     internal static void PaintIgnition(PixelWorldCanvas ground, PixelWorldCanvas air, int seed, Vector2 direction, float age)

@@ -8,17 +8,13 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells
 {
     /// <summary>沿原来的抛物线区分挡面、越界和真正触地。</summary>
-    internal sealed partial class WaterOrbCast
+    internal static partial class WaterOrbCast
     {
         /// <summary>用于拦截的水团半径、原版墙的挡面高度和扫掠步幅。</summary>
         internal const float BodyRadius = .30f, FlightStep = .04f;
 
         /// <summary>原版墙的挡面高度。</summary>
         private const float WallHeight = 1.35f;
-
-        /// <summary>水团沿原抛物线飞行时最低点的位置和离地高度。</summary>
-        /// <param name="flight">从离手到落地的飞行比例。</param>
-        private Vector3 TipAt(float flight) => TipAt(new Vector3(origin.x, origin.y, launchHeight), landing, flight);
 
         /// <summary>按出手点和落点求原抛物线上水团底部的位置。</summary>
         /// <param name="launch">水团底部的出手位置。</param>
@@ -28,45 +24,6 @@ namespace Cultiway.Content.Combat.BasicSpells
         {
             Vector2 foot = Vector2.Lerp(launch, aim, flight);
             return new Vector3(foot.x, foot.y, (launch.z + 4f * ArcLift * flight) * (1f - flight));
-        }
-
-        /// <summary>先比较本段的地图边界与墙，再取更早的敌方屏障。挡下时沿真实触点收住。</summary>
-        /// <param name="from">上一拍已确认的飞行比例。</param>
-        /// <param name="to">本拍预计到达的飞行比例。</param>
-        private bool SweepFlight(float from, float to)
-        {
-            float previous = from;
-            while (from < to)
-            {
-                float end = Mathf.Min(from + FlightStep, to);
-                Vector3 next = TipAt(end);
-                float first = FirstTileStop(Map, Allows, flightTip, next, BodyRadius, out bool outside, out Vector3 point);
-                Vector3 rise = Vector3.forward * BodyRadius;
-                if (ConstructedAbilityService.FindFlightBarrier(flightTip + rise, next + rise, BodyRadius,
-                        kingdom, sourceId, damage.Damage, first, out float at, out Vector3 hit, out Action confirm))
-                {
-                    confirm();
-                    first = at;
-                    point = hit;
-                    outside = false;
-                }
-
-                if (first <= 1f)
-                {
-                    blockedAt = from == previous && first == 0f
-                        ? time : releasedAt + FlightTime * Mathf.Lerp(from, end, first);
-                    blockedPoint = point;
-                    Report(outside ? "水弹越界" : "水弹受阻", point, blockedAt, direction,
-                        kind: outside ? EffectEventKind.Interrupted : EffectEventKind.Clash, height: point.z);
-                    if (outside) Cancel();
-                    else drawing.Blocked(point, direction, 0f);
-                    return true;
-                }
-
-                flightTip = next;
-                from = end;
-            }
-            return false;
         }
 
         /// <summary>以水团前后位置检查墙面，地块许可按水团脚下的投影判断。</summary>
@@ -167,8 +124,10 @@ namespace Cultiway.Content.Skills
         /// <param name="fraction">撞屏障时走过的本段比例。</param>
         /// <param name="point">屏障表面实际触点及离地高度。</param>
         /// <param name="confirm">实际撞上时扣除屏障容量的操作。</param>
+        /// <param name="reflect">实际确认反射后交接的新归属和接触点。</param>
         internal static bool FindFlightBarrier(Vector3 from, Vector3 to, float radius, Kingdom kingdom, long source,
-            float force, float limit, out float fraction, out Vector3 point, out Action confirm)
+            float force, float limit, out float fraction, out Vector3 point, out Action confirm,
+            Action<FlightReflection> reflect = null)
         {
             fraction = float.PositiveInfinity;
             point = default;
@@ -177,22 +136,44 @@ namespace Cultiway.Content.Skills
             var before = new AbilityCapsule(0, start, start, radius, null);
             var after = new AbilityCapsule(0, end, end, radius, null);
             BarrierContact wall = default;
-            bool hasLegacy = barriers.Count != 0 && FindBarrier(before, after, kingdom, source, null, false, out wall,
-                out fraction, out point, out _) && fraction < limit;
+            Vector3 normal = default;
+            bool hasConstructedBarrier = barriers.Count != 0 && FindBarrier(before, after, kingdom, source, null, false, out wall,
+                out fraction, out point, out normal) && fraction < limit;
             Actor actor = source == 0 ? null : World.world.units.get(source);
             if (WorldSpellCast.FindBarrier(actor, source, kingdom, from, to, radius, out var newWall) &&
-                newWall.Fraction < (hasLegacy ? fraction : limit))
+                newWall.Fraction < (hasConstructedBarrier ? fraction : limit))
             {
                 fraction = newWall.Fraction;
                 point = newWall.Point;
                 confirm = () => newWall.Confirm(force);
                 return true;
             }
-            if (!hasLegacy) return false;
+            if (!hasConstructedBarrier) return false;
             Vector3 worldPoint = point;
-            confirm = () => ConsumeBarrier(wall, force, worldPoint);
             point.z -= BodyTerrain?.Sample(point.x, point.y) ?? 0f;
+            Vector3 centre = Vector3.Lerp(from, to, fraction);
+            Vector3 touch = point;
+            confirm = () =>
+            {
+                int node = wall.Shape.Node;
+                Actor defender = wall.Running.Owner(node).Actor;
+                bool reflects = reflect != null && defender?.isAlive() == true &&
+                    wall.Running.Cast.Plan.Nodes[node].Interception == ConstructionInterception.Reflect &&
+                    wall.Running.Cast.RemainingForce(node) >= force && Vector3.Dot(end - start, normal) < -.00001f;
+                ConsumeBarrier(wall, force, worldPoint);
+                if (reflects) reflect(new FlightReflection(defender, wall.Running.Id, centre, touch, normal));
+            };
             return true;
+        }
+        /// <summary>实际接手人物、屏障编号和反弹所需的接触位置。</summary>
+        internal readonly struct FlightReflection(Actor owner, long barrierCast, Vector3 centre,
+            Vector3 point, Vector3 normal)
+        {
+            internal Actor Owner { get; } = owner;
+            internal long BarrierCast { get; } = barrierCast;
+            internal Vector3 Centre { get; } = centre;
+            internal Vector3 Point { get; } = point;
+            internal Vector3 Normal { get; } = normal;
         }
     }
 }

@@ -8,31 +8,10 @@ using static Cultiway.Content.Combat.BasicSpells.StarDropCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class StarDropCast
+internal static partial class StarDropCast
 {
-    private StarDropDrawing drawing;
-
-    private float DropHeight => StartHeight * Max(1f, appearance.Target);
-
-    private void CreateDrawing() => drawing = Own(new StarDropDrawing(Root, unchecked((int)Id), radiusScale,
-        appearance.Seconds > 0f, order.WorldScope == null ? null : Allows));
 
     internal static float FallDistance(float progress) => progress * (.18f + .82f * progress);
-
-    private void Draw()
-    {
-        float scale = appearance.Target > 1f
-            ? appearance.At((impactAt >= 0f ? impactAt : time) - WarnFor, appearance.Seconds) : 1f;
-        if (impactAt >= 0f)
-        {
-            drawing.Impact(centre, time - impactAt, Vector2.one, Vector3.one * scale);
-            return;
-        }
-        float progress = InverseLerp(WarnFor, WarnFor + FallFor, time);
-        Vector3 tip = (Vector3)centre + Vector3.forward * (DropHeight * (1f - FallDistance(progress)));
-        drawing.Travel(centre, tip, InverseLerp(0f, WarnFor, time), progress, time >= WarnFor, Vector2.one,
-            Vector3.one * scale);
-    }
 }
 
 internal sealed class StarDropDrawing : IDisposable

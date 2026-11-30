@@ -4,7 +4,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Systems.Logic;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using strings;

@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Core.SkillLibV4;
 using UnityEngine;
 
@@ -112,8 +111,8 @@ internal static class WearableGuardV4
 
         protected bool OpenLanding(Vector2 point)
         {
-            var tile = SpellPatternPlanner.Tile(point);
-            return DistrictSpellCast.OpenGround(tile) && tile.building?.isAlive() != true && cast.Allows(point);
+            var tile = World.world?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+            return GroundCoverageV4.OpenGround(tile) && tile.building?.isAlive() != true && cast.Allows(point);
         }
 
         public abstract void Absorb(ActorExtend target, BaseSimObject attacker, ref float damage);

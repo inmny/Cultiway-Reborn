@@ -6,8 +6,8 @@ using System.Reflection;
 using UnityEngine;
 using Friflo.Engine.ECS;
 using DebugToolbox.Runtime.Scripting;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Systems;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Systems;
 using Cultiway.Utils;
 
 if (Resources.FindObjectsOfTypeAll<MonoBehaviour>().Any(item => item != null && item.GetType().Name == "CultiwaySpellDemoRunner" &&

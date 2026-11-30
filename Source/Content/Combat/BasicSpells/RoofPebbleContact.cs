@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class RoofPebbleCast
+internal static partial class RoofPebbleCast
 {
     /// <summary>首个实际触点及其朝外方向。只有所选原屋的屋面可结算伤害。</summary>
     /// <param name="fraction">落在本小段上的进度。</param>
@@ -61,9 +61,6 @@ internal sealed partial class RoofPebbleCast
         }
     }
 
-    /// <summary>同一原版图片只取一次像素。建筑位置、翻转和几何体每帧读取。</summary>
-    private readonly RoofProbe probe = new();
-
     /// <summary>从原版图片逐列读取实色顶边，取中央连续实色区中一段较高的屋面。</summary>
     /// <param name="sprite">原版当前的主贴图。</param>
     private static Profile ReadRoof(Sprite sprite)
@@ -103,10 +100,6 @@ internal sealed partial class RoofPebbleCast
         }
         return new Profile(top, -sprite.pivot.x * pixel, pixel, ridge);
     }
-
-    /// <summary>用原版当前贴图和绘制姿态把轮廓放回原位。</summary>
-    /// <param name="building">实际登记在地图上的建筑。</param>
-    private RoofPose RoofFor(Building building) => probe.RoofFor(building);
 
     internal sealed class RoofProbe
     {
@@ -160,9 +153,6 @@ internal sealed partial class RoofPebbleCast
             Quaternion.Euler(building.current_rotation), building.current_tile.posV3.y);
     }
 
-    /// <summary>采集附近在场人物的原版身体位置，人物只阻挡，阵营不影响空间接触。</summary>
-    private void CaptureBodies() => probe.Capture(Map, Source, launch);
-
     private static void CaptureBodies(MapBox map, Actor source, Vector3 launch, Dictionary<long, AbilityCapsule> bodies)
     {
         bodies.Clear();
@@ -176,27 +166,6 @@ internal sealed partial class RoofPebbleCast
             foot.z += GroundAt(foot);
             bodies[actor.id] = ActorHitBoundary.Create(foot, SpatialActorPose.Height(actor), Vector3.zero);
         }
-    }
-
-    /// <summary>保存本帧人物位置，下一帧用前后两态同时比较。</summary>
-    private void RememberBodies() => probe.Remember();
-
-    /// <summary>按真实时间比较墙、建筑和人物的首触点。同一时刻有挡物时先截断弹道。</summary>
-    /// <param name="start">小段的开始时点。</param>
-    /// <param name="end">小段的结束时点。</param>
-    /// <param name="elapsed">当前游戏帧的实际时点。</param>
-    private void Sweep(float start, float end, float elapsed)
-    {
-        Vector3 from = centre, to = CentreAt(end);
-        float frameStart = Mathf.InverseLerp(time, elapsed, start), frameEnd = Mathf.InverseLerp(time, elapsed, end);
-        Touch hit = probe.First(Map, house, kingdom, sourceId, from, to, Radius,
-            Progress(start) >= .64f && to.z < from.z, frameStart, frameEnd);
-        if (hit.Fraction <= 1f)
-        {
-            centre = Vector3.Lerp(from, to, hit.Fraction);
-            Break(hit, Mathf.Lerp(start, end, hit.Fraction));
-        }
-        else centre = to;
     }
 
     /// <summary>复用共同世界的原版墙面、边界和场景实体表面，只读取它们的首个触点。</summary>

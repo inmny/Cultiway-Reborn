@@ -1,5 +1,5 @@
 using Cultiway.Core.Combat;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 

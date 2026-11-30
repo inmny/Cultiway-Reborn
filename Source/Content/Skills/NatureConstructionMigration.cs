@@ -4,9 +4,9 @@ using System.Linq;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Settings;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Settings;
 using Cultiway.Core.Visuals.Forms;
 using Friflo.Engine.ECS;
 

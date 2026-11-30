@@ -1,7 +1,7 @@
 // B31：剩余攻击领域与原人物倍率、本体力量分离，只核对受本批影响的内容。
 const string section="all";
 const string appearanceForm="both";
-var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var activeCasts=new List<AbilityCast>();
 var emissions=new List<object>();var damageEvents=new List<GetHitEvent>();var forceAfterHit=new List<float>();
 SkillEntityAsset currentAsset=SkillEntities.Tornado;bool invalidate=false,scopeValid=true;
@@ -26,7 +26,7 @@ Entity Build(bool boost=false,bool extra=false,bool follow=false,bool contact=tr
     if(follow)builder.AddModifier(new Trajectory{ID=SkillTrajectories.FieldFollowTarget.id});
     Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);
     if(!contact)made.AddComponent(new SkillSettings{Duration=2.4f,AreaMultiplier=1,PowerMultiplier=1,ContactEnabled=false});
-    string signature=SkillContainerSignature.Build(made);owner.LearnSkillV3(made);
+    string signature=SkillContainerSignature.Build(made);owner.LearnSkill(made);
     return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
 }
 var converter=service.Assembly.GetType("Cultiway.Content.Skills.FieldConstructionMigration").GetMethod("Convert",F);
@@ -79,7 +79,7 @@ RemainingFieldDamage.AfterDamage=e=>{if(e.AttackerID==source.id)damageEvents.Add
 hook.Patch(typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve",F),postfix:new HarmonyLib.HarmonyMethod(typeof(RemainingFieldDamage).GetMethod("Postfix")));
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.Source!=source||request.SkillContainer.GetComponent<SkillContainer>().Asset!=currentAsset)return original(request);
         if(invalidate)scopeValid=false;var result=original(request);lastResult=result;
@@ -175,7 +175,7 @@ finally
 {
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in activeCasts)cast.Cancel();RemainingFieldDamage.AfterDamage=null;hook.UnpatchSelf();
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=AfterContact;
     ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;ControllableUnit.clear(false);Config.paused=true;
 }

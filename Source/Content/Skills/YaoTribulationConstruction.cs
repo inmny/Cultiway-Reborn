@@ -1,7 +1,7 @@
 using Cultiway.Const;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 
 namespace Cultiway.Content.Skills;
 

@@ -1,6 +1,6 @@
 // B28：五种刃波保留原人物倍率与本体，宽面扫敌；共用路径只检查一次。
 const string section="all";
-var manager=Cultiway.ModClass.I.SkillV3;var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var manager=Cultiway.ModClass.I.SkillServices;var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var activeCasts=new List<AbilityCast>();
 var emissions=new List<object>();var damageEvents=new List<GetHitEvent>();var forceAfterHit=new List<float>();
 SkillEntityAsset currentAsset=SkillEntities.WindBlade;bool invalidate=false,scopeValid=true,moveOnEmission=false;
@@ -26,7 +26,7 @@ Entity Build(bool boost=false,bool extra=false,bool homing=false)
     if(extra)builder.AddModifier(new BurnModifier{Duration=1,DamageRatio=.1f});
     if(homing)builder.AddModifier(new Trajectory{ID=SkillTrajectories.TowardsTarget.id});
     Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);string signature=SkillContainerSignature.Build(made);
-    owner.LearnSkillV3(made);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
+    owner.LearnSkill(made);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
 }
 var converter=service.Assembly.GetType("Cultiway.Content.Skills.ProjectileConstructionMigration").GetMethod("Convert",F);
 /// <summary>读取实际发射将转换的自足资料。</summary><param name="skill">原已学来源。</param><param name="damage">原本体力量及境界。</param>
@@ -75,7 +75,7 @@ hook.Patch(typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod
     postfix:new HarmonyLib.HarmonyMethod(typeof(BladeDamage).GetMethod("Postfix")));
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.Source!=source||request.SkillContainer.GetComponent<SkillContainer>().Asset!=currentAsset)return original(request);
         if(invalidate)scopeValid=false;var result=original(request);lastResult=result;
@@ -175,7 +175,7 @@ finally
 {
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in activeCasts)cast.Cancel();BladeDamage.AfterDamage=null;hook.UnpatchSelf();
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=AfterContact;
     ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;ControllableUnit.clear(false);Config.paused=true;
 }

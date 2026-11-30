@@ -6,7 +6,7 @@ using System.Reflection;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Core.Semantics;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;

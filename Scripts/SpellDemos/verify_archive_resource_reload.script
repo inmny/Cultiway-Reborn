@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Cultiway.Content;
 using Cultiway.Content.Skills;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Utils.Extension;
@@ -34,7 +34,7 @@ if (Cultiway.ModClass.L.StatusEffectLibrary.get(holdId) == null)
     stats.addTag("immovable");
     Cultiway.Core.Libraries.StatusEffectAsset.StartBuild(holdId).SetStats(stats).SetDuration(10000).Build();
 }
-var assets = mod.SkillV3.CastResourceLib;
+var assets = mod.SkillServices.CastResourceLib;
 if (assets.get(customId) == null)
 {
     var channel = new SkillCastResourceAsset { id = customId };

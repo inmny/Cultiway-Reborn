@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells
 {
     /// <summary>用同一次球体扫掠比较身体、地表和挡面。</summary>
-    internal sealed partial class SnowballCast
+    internal static partial class SnowballCast
     {
         /// <summary>雪球终点的实际表面种类。</summary>
         internal enum Ending { Ground, Blocked, Ward, Enemy }
@@ -30,9 +30,6 @@ namespace Cultiway.Content.Combat.BasicSpells
             internal readonly long Target = target;
         }
 
-        /// <summary>非平面地形交给共用曲面扫掠。最低点与球底齐平。</summary>
-        private static readonly BodySurfaceMesh GroundShape = CreateGroundShape(Radius);
-
         internal static BodySurfaceMesh CreateGroundShape(float radius) => new(
             new[]
             {
@@ -40,56 +37,6 @@ namespace Cultiway.Content.Combat.BasicSpells
                 Vector3.right * radius, Vector3.up * radius, Vector3.left * radius, Vector3.down * radius
             },
             new[] { 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 2, 5, 1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 2 });
-
-        /// <summary>共用地表与前后两帧的人物身体范围。</summary>
-        private AbilityHeightField terrain;
-        private readonly List<CombatTargeting.TargetBody> bodies = new();
-        private readonly Dictionary<long, AbilityCapsule> previous = new();
-        private readonly HashSet<long> excluded = new();
-        private readonly List<int> faces = new();
-
-        /// <summary>收集投掷路线旁的有效敌人，并保留上一帧的位置。</summary>
-        private void CaptureBodies()
-        {
-            previous.Clear();
-            foreach (var body in bodies) previous[body.Id] = body.Boundary;
-            CombatTargeting.CaptureBodies(launch, Range, enemies, excluded, bodies);
-        }
-
-        /// <summary>按最早时点选中唯一触面。同时间先停在地表或挡面。</summary>
-        /// <param name="start">本小段开始的时点。</param>
-        /// <param name="end">本小段结束的时点。</param>
-        /// <param name="elapsed">当前原版帧的世界时点。</param>
-        private void Sweep(float start, float end, float elapsed)
-        {
-            Vector3 from = CentreAt(start), to = CentreAt(end);
-            var before = new AbilityCapsule(0, from, from, Radius, null);
-            var after = new AbilityCapsule(0, to, to, Radius, null);
-            Bounds bounds = AbilityContactIndex.Swept(before, after);
-            bounds.Expand(BodySurfaceSweep.Tolerance * 4f);
-            Contact nearest = FirstSurface(Map, terrain, GroundShape, Radius, before, after, bounds, order.WorldScope,
-                AbilityId, kingdom, sourceId, faces);
-
-            float frameStart = Mathf.InverseLerp(time, elapsed, start);
-            float frameEnd = Mathf.InverseLerp(time, elapsed, end);
-            foreach (var body in bodies)
-            {
-                if (targets?.CanAffect(body.Id) == false) continue;
-                AbilityCapsule last = body.Boundary;
-                if (!previous.TryGetValue(body.Id, out AbilityCapsule first)) first = last;
-                AbilityCapsule bodyBefore = WorldBody(first.At(last, frameStart));
-                AbilityCapsule bodyAfter = WorldBody(first.At(last, frameEnd));
-                if (!AbilityPairSweep.Find(before, after, bodyBefore, bodyAfter, out float fraction,
-                        out Vector3 point, out Vector3 inward) ||
-                    fraction > nearest.Fraction || fraction == nearest.Fraction &&
-                    (nearest.Kind != Ending.Enemy || body.Id >= nearest.Target) ||
-                    !Allows(point) || !Allows(Vector3.Lerp(bodyBefore.A, bodyAfter.A, fraction))) continue;
-                nearest = new Contact(fraction, point, -inward, Ending.Enemy, body.Id);
-            }
-
-            if (nearest.Fraction <= 1f)
-                Break(nearest, Vector3.Lerp(from, to, nearest.Fraction), Mathf.Lerp(start, end, nearest.Fraction));
-        }
 
         internal static Contact FirstSurface(MapBox map, AbilityHeightField terrain, BodySurfaceMesh shape, float radius,
             in AbilityCapsule before, in AbilityCapsule after, Bounds bounds, ConstructionWorldScope scope,
@@ -178,26 +125,6 @@ namespace Cultiway.Content.Combat.BasicSpells
                 AbilityBoxContact.Distance(before, after, cell, cell, fraction, out _, out Vector3 point);
                 nearest = new Contact(fraction, point, -inward, Ending.Blocked);
             }
-        }
-
-        /// <summary>人物采集使用原版离地高度，加上共同地表后才能和球心比较。</summary>
-        /// <param name="body">本时点的人物范围。</param>
-        private AbilityCapsule WorldBody(in AbilityCapsule body)
-        {
-            Vector3 rise = Vector3.forward * GroundAt(body.A);
-            return new AbilityCapsule(0, body.A + rise, body.B + rise, body.Radius, null);
-        }
-
-        /// <summary>取共同地表，原版平面高度为零。</summary>
-        /// <param name="point">地图中的取样位置。</param>
-        private float GroundAt(Vector2 point) => terrain?.Sample(point.x, point.y) ?? 0f;
-
-        /// <summary>检查接触点和人物脚下均属于许可地块。</summary>
-        /// <param name="point">实际世界坐标。</param>
-        private bool Allows(Vector2 point)
-        {
-            WorldTile tile = Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-            return tile != null && order.WorldScope?.Allows(AbilityId, tile) != false;
         }
     }
 }

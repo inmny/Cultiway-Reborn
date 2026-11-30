@@ -12,7 +12,7 @@ var frozen=Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify
     .SetStats(frozenStats).SetDuration(10000).Build();
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.SkillContainer.GetComponent<SkillContainer>().Asset!=wallAsset)return original(request);
         if(invalidate)scopeValid=false;var result=original(request);lastResult=result;
@@ -78,9 +78,9 @@ try
             // 容量损耗走原石锥拦截；不直接改运行时字段制造结果。
             Place(target,64);ConstructedAbilityService.NotifyActorChanged(target);
             Entity made=new SkillContainerBuilder(SkillEntities.StoneCone).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-            string signature=SkillContainerSignature.Build(made);var enemy=target.GetExtend();enemy.LearnSkillV3(made);
+            string signature=SkillContainerSignature.Build(made);var enemy=target.GetExtend();enemy.LearnSkill(made);
             Entity stoneSkill=((IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder",F).Invoke(enemy,null)).First(s=>SkillContainerSignature.Build(s)==signature);
-            Check(enemy.CastSkillV3(stoneSkill, source, strength: 13f, power_level: 0f,
+            Check(enemy.CastSkill(stoneSkill, source, strength: 13f, power_level: 0f,
                 funding_source: SkillCastFundingSource.Prepaid), "实际石锥发射受理");
             await Advance(.45f);float remaining=live.RemainingForce(0);
             Check(Math.Abs(remaining-(initial-13))<.01f,entry.Form+"仍由自身形体防御且消耗真实容量",new{initial,remaining});
@@ -124,7 +124,7 @@ finally
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in activeCasts)cast.Cancel();
     ContactWallDamage.AfterDamage=null;hook.UnpatchSelf();
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.paused=true;
 }

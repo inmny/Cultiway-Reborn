@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -21,7 +21,7 @@ internal sealed class SkillModifierTooltipModel
             return Missing("Cultiway.Wanfa.UI.Overview.Modifier".Localize());
         }
 
-        var modifier = ModClass.I.SkillV3.ModifierLib.get(spec.AssetId);
+        var modifier = ModClass.I.SkillServices.ModifierLib.get(spec.AssetId);
         if (modifier == null) return Missing(spec.AssetId);
 
         var values = new List<string>();

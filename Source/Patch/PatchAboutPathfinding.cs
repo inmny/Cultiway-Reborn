@@ -18,7 +18,7 @@ using life.taxi;
 using strings;
 using tools;
 using UnityEngine;
-using SkillManager = Cultiway.Core.SkillLibV3.Manager;
+using SkillManager = Cultiway.Core.Skills.Shared.Manager;
 
 namespace Cultiway.Patch
 {

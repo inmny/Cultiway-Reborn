@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
@@ -11,18 +10,9 @@ using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class CrawlingBoltCast
+internal static partial class CrawlingBoltCast
 {
     private const float Recovery = .16f;
-    private readonly List<(Vector3 Point, Vector2 Direction, float At, bool Hurt)> flashes = new();
-    private CrawlingBoltDrawing drawing;
-    private int Seed => unchecked((int)Id * 197);
-
-    /// <summary>起势轻收、离手时压向地面，保留原版整身贴图。</summary>
-    /// <param name="actor">本帧原版人物。</param>
-    /// <param name="renderer">该人物的原版贴图绘制器。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
-        actor == Source && SourceAlive && PaintCaster(actor, renderer, forward, time);
 
     internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {

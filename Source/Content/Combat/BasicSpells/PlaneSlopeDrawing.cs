@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -59,18 +58,6 @@ internal sealed class PlaneSlopeDrawing : IDisposable
         stone = new PixelWorldCanvas(parent, "削坡 · 岩面", RenderSortingLayerNames.Objects_4, -105, width, canvasHeight, Density);
         shadow.Place(touch, false);
         stone.Place(touch + Vector2.up * height, false);
-    }
-
-    /// <summary>从暗侧折起一片岩石，再加速贴到山缘，前锋降到实际触边处。</summary>
-    /// <param name="elapsed">已经经过的世界秒数。</param>
-    internal void Approach(float elapsed)
-    {
-        float gather = SmoothStep(0f, 1f, InverseLerp(.015f, PlaneSlopeCast.ReleaseTime, elapsed));
-        float travel = InverseLerp(PlaneSlopeCast.ReleaseTime, PlaneSlopeCast.ContactTime, elapsed);
-        travel *= travel;
-        Vector2 nose = -direction * (1.02f * (1f - travel));
-        float lift = Lerp(.28f, 0f, travel);
-        PaintApproach(gather, travel, nose, lift, elapsed);
     }
 
     internal void Place(Vector3 nose, float surface, Vector3 size)

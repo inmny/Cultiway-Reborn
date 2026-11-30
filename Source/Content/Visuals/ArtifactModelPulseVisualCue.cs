@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Libraries;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared.Visuals;
 using Friflo.Engine.ECS;
 using UnityEngine;
 

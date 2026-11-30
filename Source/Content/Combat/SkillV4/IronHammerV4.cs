@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
@@ -169,11 +168,11 @@ internal static class IronHammerV4
             {
                 float at = Mathf.Min(from + .025f, to);
                 Vector3 next = drawing.HammerAt(at, -1f).Head;
-                if (ConstructedAbilityService.InterceptFireOrb(head, next, HeadHeight * heightScale,
-                        cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, force, false, out var barrier, out var orbit))
+                if (ConstructedAbilityService.InterceptSpellProjectile(head, next, HeadHeight * heightScale,
+                        cast.AttackKingdom ?? cast.Caster.kingdom, cast.Caster.id, force, false, out var barrier))
                 {
-                    Vector3 centre = barrier?.Centre ?? orbit;
-                    point = barrier?.Point ?? orbit;
+                    Vector3 centre = barrier.Centre;
+                    point = barrier.Point;
                     Vector3 step = next - head;
                     float fraction = Mathf.InverseLerp(0f, step.sqrMagnitude, Vector3.Dot(centre - head, step));
                     drawing.Stop(Mathf.Lerp(from, at, fraction), centre, point);

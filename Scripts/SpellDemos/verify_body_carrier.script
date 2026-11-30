@@ -56,15 +56,15 @@ Check(provider.Describe(owner, handle).Name.Contains("法宝承载验证飞剑")
 ConstructedAbilityService.Learn(target.GetExtend(), carried.Id);
 var foreign = new List<ActiveAbilityHandle>(); ActiveAbilityService.Collect(target.GetExtend(), foreign);
 Check(!foreign.Any(h => h.EntryId == carried.Id && h.Source == artifact), "其他修士即使学会同一规则也不能取得本人的法宝入口");
-var held = Cultiway.ModClass.I.W.CreateEntity(new Cultiway.Core.SkillLibV3.Components.SkillExecution());
-Check(Cultiway.Core.SkillLibV3.Components.SkillExecutionLifecycle.TryBorrowBody(held, artifact), "已有执行取得同一原本体");
+var held = Cultiway.ModClass.I.W.CreateEntity(new Cultiway.Core.Skills.Shared.Components.SkillExecution());
+Check(Cultiway.Core.Skills.Shared.Components.SkillExecutionLifecycle.TryBorrowBody(held, artifact), "已有执行取得同一原本体");
 float balance = owner.GetCultisys<Xian>().wakan;
 var choice = new ActiveAbilityTarget(target, target.GetSimPos());
 source.attack_timer = 0;
 Check(!ActiveAbilityService.TryUse(owner, handle, choice, ActiveAbilityUseOrigin.Script) && owner.GetCultisys<Xian>().wakan == balance,
     "法宝已被占用时不支付也不夺取原执行的控制");
-Cultiway.Core.SkillLibV3.Components.SkillExecutionLifecycle.ReleaseBodies(held);
-Cultiway.Core.SkillLibV3.Components.SkillExecutionLifecycle.RequestEnd(held);
+Cultiway.Core.Skills.Shared.Components.SkillExecutionLifecycle.ReleaseBodies(held);
+Cultiway.Core.Skills.Shared.Components.SkillExecutionLifecycle.RequestEnd(held);
 var ended = new List<ConstructedCastEnded>();
 
 /// <summary>实际结束后停止额外自主施放，下次使用仍走正式入口。</summary>
@@ -99,7 +99,7 @@ try
         "离手前作用形体确实位于原法宝，没有退回人物腕点", new
         { age = numeric.Age, actual = P(carrierPoint), forms = views.Select(v => P(v.Transform.GetColumn(3))).ToArray() });
     await Advance(.42f);
-    Check(!artifact.HasComponent<Cultiway.Core.SkillLibV3.Components.SkillExecutionBodyLease>() &&
+    Check(!artifact.HasComponent<Cultiway.Core.Skills.Shared.Components.SkillExecutionBodyLease>() &&
         !BodyControlState.IsBusy(source.id) && !numeric.Finished, "主体离手及身体收势后归还原法宝，独立作用仍在继续");
     await Advance(2f);
     Check(contacts.Count(c => c.AbilityId == carried.Id && c.TargetId == target.id && c.Node >= 0) == 1 &&
@@ -119,7 +119,7 @@ try
     Check(ActiveAbilityService.TryUse(owner, handle, choice, ActiveAbilityUseOrigin.Script), "归还后同一法宝可以再次承载");
     Check(Cultiway.Content.Extensions.ArtifactEquipmentTools.UnequipArtifact(owner, artifact, true), "通过正式入口移除实际装备资格");
     await Advance(.4f);
-    Check(!artifact.HasComponent<Cultiway.Core.SkillLibV3.Components.SkillExecutionBodyLease>() && !BodyControlState.IsBusy(source.id) &&
+    Check(!artifact.HasComponent<Cultiway.Core.Skills.Shared.Components.SkillExecutionBodyLease>() && !BodyControlState.IsBusy(source.id) &&
         ended.Count == 2 && ended[1].Cancelled && artifact.HasComponent<Artifact>(), "离手前失去法宝资格中断依赖并归还双方控制，原物仍存在");
 }
 finally

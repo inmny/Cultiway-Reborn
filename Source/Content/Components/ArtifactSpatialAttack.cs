@@ -29,7 +29,7 @@ public enum ArtifactSpatialAttackMode
 }
 
 /// <summary>
-/// 法宝本体空间攻击执行会话的运动状态。目标与施法者存放在通用 SkillContext 中，命中由 SkillV3 碰撞系统处理。
+/// 法宝本体空间攻击执行会话的运动状态。目标与施法者存放在通用 SkillContext 中，命中由 SkillServices 碰撞系统处理。
 /// </summary>
 public struct ArtifactSpatialAttackMotion : IComponent
 {

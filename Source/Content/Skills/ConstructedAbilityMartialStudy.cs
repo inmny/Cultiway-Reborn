@@ -4,7 +4,7 @@ using System.Linq;
 using Cultiway.Content.Combat;
 using Cultiway.Core;
 using Cultiway.Core.Persistence;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using Newtonsoft.Json.Linq;

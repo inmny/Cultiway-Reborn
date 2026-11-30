@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
@@ -11,11 +10,8 @@ using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class RockPalmCast
+internal static partial class RockPalmCast
 {
-    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
-        actor == Source && SourceAlive && stance?.IsHeld == true &&
-        RockPalmDrawing.PaintCaster(renderer, forward, time, stoppedFrame);
 }
 
 internal sealed class RockPalmDrawing : IDisposable

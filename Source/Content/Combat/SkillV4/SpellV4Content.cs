@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Combat.BasicSpells.Fireball;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.SkillLibV4;
 using Cultiway.Utils.Extension;
 using strings;
@@ -39,7 +42,12 @@ internal static class SpellV4Content
         Contact = new ContactRule(Impact | SpellEventKind.Obstacle | SpellEventKind.Blocked,
             Impact | SpellEventKind.Obstacle | SpellEventKind.Blocked, force: 4f),
         Effects = [new(Impact, FireBlast, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
+        ContactEvents = [new(SpellEventKind.Released, RecordFireballUse, SpellRepeat.OncePerPart)],
     };
+
+    /// <summary>已指定法宝或符箓的出手点时，直接使用该点。</summary>
+    private static readonly SpellRecipe ProjectedFireball = RecipeComposer.Compose(Fireball,
+        new SpellAffix { Origin = SpellOrigins.AtSource });
 
     internal static readonly SpellRecipe WaterVeil = new(new WaterVeilShape())
     {
@@ -57,7 +65,30 @@ internal static class SpellV4Content
     private static readonly SpellRecipe PoisonWaterVeil = RecipeComposer.Compose(WaterVeil, Row, Pushing,
         SpellV4Follow.AtGround(PoisonPoolId, SpellEventKind.Intercepted).Build(PoisonPool, PlainPoison));
 
-    internal static BasicSpellDefinition PlainFire => Register(FireballId, "Fireball", "fire", Fireball, 6f, BlastRadius);
+    internal static BasicSpellDefinition PlainFire => new(FireballId, "Cultiway.SkillV4.Fireball", "element_root/fire",
+        6f, 20f, BlastRadius, (input, aim) => WorldSpellCast.Create(FireballId, Fireball, input.Source, aim, input.Target))
+    {
+        Mobility = ActiveAbilityCastMobility.Mobile,
+        Relation = SkillUseTargetRelation.Hostile,
+        AiWeight = static (_, _) => 20,
+    };
+
+    /// <summary>法宝和符箓已经确认资源，直接从对应载体投出四代火球。</summary>
+    internal static WorldSpellCast ProjectFireball(Actor caster, Vector3 source, in ActiveAbilityTarget target,
+        float? powerLevel = null)
+    {
+        var order = target;
+        var input = new PixelWorldCastInput(caster, target.Position, opponents: target.AttackKingdom, options: target);
+        return PixelWorldCast.Start(FireballId, input,
+            _ => WorldSpellCast.Create(FireballId, ProjectedFireball, caster, order, sourcePoint: source, powerLevel: powerLevel)) as WorldSpellCast;
+    }
+
+    /// <summary>每次主招实际出手只记一次。</summary>
+    private static void RecordFireballUse(SpellEffectContext effect)
+    {
+        if (effect.World is WorldSpellCast world && !effect.Part.IsFollowUp && effect.Part.Step.FormationIndex == 0)
+            FireballSkills.RecordRelease(world.Caster.GetExtend());
+    }
     internal static BasicSpellDefinition PoisonFire => Register(PoisonFireballId, "PoisonFireball", "fire", PoisonFireball, 12f, BlastRadius);
     internal static BasicSpellDefinition PlainWater => Register(WaterVeilId, "WaterVeil", "water", WaterVeil, 6f);
     internal static BasicSpellDefinition PoisonWater => Register(PoisonWaterVeilId, "PoisonWaterVeil", "water", PoisonWaterVeil, 12f);
@@ -79,7 +110,7 @@ internal static class SpellV4Content
         Vector3 point = effect.Result.Point;
         var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
         var payload = CombatDamageEffects.PrepareDamage(world.Caster, 24f * world.EffectScale,
-            ElementComposition.Static.Fire, damageOrigin: world.OriginFor(effect.Part));
+            ElementComposition.Static.Fire, attackerPowerLevel: world.PowerLevel, damageOrigin: world.OriginFor(effect.Part));
         foreach (Actor target in CombatTargeting.EnemiesAround(point, BlastRadius, enemies))
         {
             if (!world.Allows(target.current_position)) continue;

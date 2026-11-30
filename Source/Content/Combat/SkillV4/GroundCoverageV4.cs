@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Core.SkillLibV4;
 using UnityEngine;
 
@@ -11,6 +10,10 @@ internal static class GroundCoverageV4
 
     internal static WorldTile At(Vector2 point) =>
         World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+    /// <summary>核对实际地表是否可以承接地面法术。</summary>
+    internal static bool OpenGround(WorldTile tile) => tile?.Type is { ground: true, liquid: false, lava: false, block: false } &&
+        tile.top_type?.wall != true;
 
     internal static IEnumerable<WorldTile> Cells(WorldSpellCast world, SpellVolume volume, float inner = 0f,
         bool clip = false)
@@ -44,7 +47,7 @@ internal static class GroundCoverageV4
         for (int index = 0; index <= steps; index++)
         {
             Vector2 point = Vector2.Lerp(start, end, index / (float)steps);
-            if (!world.Allows(point) || !DistrictSpellCast.OpenGround(At(point))) return false;
+            if (!world.Allows(point) || !OpenGround(At(point))) return false;
         }
         return true;
     }

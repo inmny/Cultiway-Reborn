@@ -1,9 +1,9 @@
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Impacts;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Impacts;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Content.Components.Skill;
 
 namespace Cultiway.Content;
@@ -177,7 +177,7 @@ public partial class SkillEntities
         SkillModifierAsset modifier,
         SemanticAsset elementSemantic,
         SemanticAsset effectSemantic,
-        Core.SkillLibV3.Visuals.SkillWorldVisualProfile visualProfile,
+        Core.Skills.Shared.Visuals.SkillWorldVisualProfile visualProfile,
         float manaCost)
     {
         ElementComposition element = elementSemantic == SkillSemantics.Element.Earth

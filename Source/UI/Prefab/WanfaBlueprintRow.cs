@@ -1,9 +1,9 @@
 using System;
 using Cultiway.Abstract;
-using Cultiway.Core.SkillLibV3.Wanfa;
+using Cultiway.Core.Skills.Shared.Wanfa;
 using Cultiway.UI.Components;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Blueprints;
+using Cultiway.Core.Skills.Shared.Blueprints;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -75,7 +75,7 @@ public sealed class WanfaBlueprintRow : APrefabPreview<WanfaBlueprintRow>
 
         var entity = string.IsNullOrWhiteSpace(blueprint.EntityAssetId)
             ? null
-            : ModClass.I.SkillV3.SkillLib.get(blueprint.EntityAssetId);
+            : ModClass.I.SkillServices.SkillLib.get(blueprint.EntityAssetId);
         _icon.sprite = entity?.ResolveIcon(blueprint.AnimationIndex);
         UiTooltip.Set(_icon.gameObject, () => SkillTooltip.Show(_icon.gameObject, blueprint));
         SetFavoriteButton(blueprint.Favorite, favorite);

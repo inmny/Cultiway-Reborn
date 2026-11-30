@@ -1,8 +1,7 @@
 using System;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.SkillLibV4;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;

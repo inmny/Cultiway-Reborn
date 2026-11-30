@@ -1,6 +1,6 @@
 using System;
 using Cultiway.Abstract;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.UI.Components;
 using Friflo.Engine.ECS;
 using UnityEngine;

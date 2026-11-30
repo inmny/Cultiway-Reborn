@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.SkillLibV4;
 using Cultiway.Core.Skills;

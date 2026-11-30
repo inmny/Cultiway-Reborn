@@ -1,12 +1,12 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.KnightCombat;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Impacts;
-using Cultiway.Core.SkillLibV3.Settings;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Impacts;
+using Cultiway.Core.Skills.Shared.Settings;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals;
@@ -75,7 +75,7 @@ internal sealed class LegacyBuildingContact
         float chainStartRadius = asset.ImpactProfile.Kind == SkillImpactKind.Chain
             ? SkillEffectRadius.ResolveForCaster(emission.Source.a.GetExtend(), skill, asset.ImpactProfile.CollisionRadius)
             : 0f;
-        string sound = ModClass.I.SkillV3.ResolveGroundEffectElement(skill, emission.RuntimeData)?.ImpactSound;
+        string sound = ModClass.I.SkillServices.ResolveGroundEffectElement(skill, emission.RuntimeData)?.ImpactSound;
         return new LegacyBuildingContact(collider, selected, asset.ImpactProfile.CanResolveAtPosition,
             asset.DealsBaseDamage, heightAllowance, chainStartRadius, sound);
     }

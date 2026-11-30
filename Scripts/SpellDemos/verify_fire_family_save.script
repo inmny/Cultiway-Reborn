@@ -28,7 +28,7 @@ if (caseName == "archive")
             var builder = new SkillContainerBuilder(entry.Asset).UseAnimation(index);
             if (entry.Asset == SkillEntities.Fireball && index == 11)
                 builder.AddModifier(new Trajectory { ID = SkillTrajectories.TowardsTarget.id });
-            owner.LearnSkillV3(builder.Build(SkillContainerBuildMode.RuleOnly));
+            owner.LearnSkill(builder.Build(SkillContainerBuildMode.RuleOnly));
         }
     await Advance(.15f);
     Check(World.world.units.get(source.id) == source && World.world.units.get(target.id) == target &&

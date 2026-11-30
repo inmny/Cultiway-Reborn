@@ -31,7 +31,7 @@ def main():
     helpers = helpers[:start] + helpers[helpers.index('var holdStats', start):]
     helpers = helpers[:helpers.index('var holdStats')]
     helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
-    imports = 'using Friflo.Engine.ECS;\nusing Cultiway.Core.SkillLibV3;\n'
+    imports = 'using Friflo.Engine.ECS;\nusing Cultiway.Core.Skills.Shared;\n'
     script = out / 'input.script'
     script.write_text(imports + helpers + f'long ownerId = {original["actor"]};\n'
                       + Path(__file__).with_suffix('.script').read_text())

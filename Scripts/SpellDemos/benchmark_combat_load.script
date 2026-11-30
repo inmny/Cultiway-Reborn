@@ -16,9 +16,9 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Utils.Extension;
 
@@ -223,8 +223,8 @@ if (autonomous)
             foreach (var actor in new[] { first, second })
             {
                 var owner = actor.GetExtend();
-                owner.LearnSkillV3(new SkillContainerBuilder(SkillEntities.Fireball).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly));
-                owner.LearnSkillV3(new SkillContainerBuilder(SkillEntities.WaterArrow).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly));
+                owner.LearnSkill(new SkillContainerBuilder(SkillEntities.Fireball).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly));
+                owner.LearnSkill(new SkillContainerBuilder(SkillEntities.WaterArrow).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly));
             }
             Oppose(first, second);
         }

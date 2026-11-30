@@ -19,7 +19,7 @@ def main():
     helpers = world_helpers(output, PROJECT / FIXTURE)
     helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
     helpers = helpers.replace('ConstructedAbilityService.ContactConfirmed += Hit;', '')
-    script.write_text('using Cultiway.Core.SkillLibV3;\n' + helpers + Path(__file__).with_suffix('.script').read_text())
+    script.write_text('using Cultiway.Core.Skills.Shared;\n' + helpers + Path(__file__).with_suffix('.script').read_text())
     baseline.connect(False, validate_runtime=False)
     try:
         result = baseline.call('run', str(script), '75000')

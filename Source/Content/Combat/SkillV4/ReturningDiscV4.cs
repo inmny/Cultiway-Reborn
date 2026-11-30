@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
@@ -139,14 +138,14 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellPose, IWorldSpell
                 var last = new AbilityCapsule(0, to, to, radius, null);
                 float stop = FirstWall(first, last, World.world,
                     tile => tile != null && cast.Allows(new Vector2(tile.x + .5f, tile.y + .5f)), out Vector3 point, out Vector2 away);
-                if (ConstructedAbilityService.InterceptFireOrb(from, Vector3.Lerp(from, to, stop), radius, kingdom,
-                        cast.Caster.id, BaseDamage * cast.EffectScale, false, out var barrier, out Vector3 intercepted))
+                if (ConstructedAbilityService.InterceptSpellProjectile(from, Vector3.Lerp(from, to, stop), radius, kingdom,
+                        cast.Caster.id, BaseDamage * cast.EffectScale, false, out var barrier))
                 {
                     Vector2 step = (Vector2)(to - from);
-                    Vector3 centre = barrier?.Centre ?? intercepted;
+                    Vector3 centre = barrier.Centre;
                     stop = Mathf.Min(Mathf.InverseLerp(0f, step.sqrMagnitude, Vector2.Dot((Vector2)(centre - from), step)), stop);
-                    point = barrier?.Point ?? intercepted;
-                    away = barrier == null ? Vector2.zero : (Vector2)barrier.Normal;
+                    point = barrier.Point;
+                    away = (Vector2)barrier.Normal;
                 }
                 float begin = Mathf.InverseLerp(startAge, endAge, age), finish = Mathf.InverseLerp(startAge, endAge, until);
                 foreach (var body in bodies)

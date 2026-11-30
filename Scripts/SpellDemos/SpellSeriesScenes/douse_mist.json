@@ -1,7 +1,0 @@
-{
-  "series_douse_mist_second_rain": {
-    "actions": [
-      { "after": "息火水幕拍地", "time": 0.5, "ignite": { "at": [5, 0] } }
-    ]
-  }
-}

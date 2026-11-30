@@ -3,7 +3,7 @@ using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared.Usage;
 using UnityEngine;
 
 namespace Cultiway.Core.Skills;

@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>沿弯路扫描同一片有厚度的木芽。</summary>
-internal sealed partial class CurvedTwigCast
+internal static partial class CurvedTwigCast
 {
     /// <summary>木芽中心起点离脚的距离和木芽厚度的一半。</summary>
     internal const float StartAt = .40f, HalfDepth = .09f;
@@ -44,32 +44,6 @@ internal sealed partial class CurvedTwigCast
         internal readonly long Target = target;
     }
 
-    /// <summary>附近当前和上一帧的敌对人物边界。</summary>
-    private readonly List<CombatTargeting.TargetBody> bodies = new();
-    private readonly Dictionary<long, AbilityCapsule> previous = new();
-    private readonly HashSet<long> excluded = new();
-
-    /// <summary>从锁定的弧取实际中心、切线和落地前逐步下降的高度。</summary>
-    /// <param name="part">走过路线的比例。</param>
-    private BudPose PoseAt(float part)
-    {
-        Vector2 direction = (forward * (reach - StartAt) + side * (4f * bend * (1f - 2f * part))).normalized;
-        Vector2 point = (Vector2)foot + forward * Mathf.Lerp(StartAt, reach, part) +
-            side * (4f * bend * part * (1f - part));
-        float lift = HalfDepth + (foot.z + .35f) * (1f - part * part * part);
-        Vector3 center = new(point.x, point.y, lift);
-        return new BudPose(center, direction, FrameAt(center, direction));
-    }
-
-    /// <summary>根据左右镜像取得相同一侧的芽身外缘。</summary>
-    /// <param name="direction">此处的飞行方向。</param>
-    private Vector2 Across(Vector2 direction) => new Vector2(-direction.y, direction.x) * mirror;
-
-    /// <summary>把局部的前后、厚度和横向轴放到真实地图位置。</summary>
-    /// <param name="center">芽芯的位置与高度。</param>
-    /// <param name="direction">此处的实际飞行来向。</param>
-    private Matrix4x4 FrameAt(Vector3 center, Vector2 direction) => FrameAt(center, direction, mirror, Vector3.one);
-
     internal static Matrix4x4 FrameAt(Vector3 center, Vector2 direction, float mirror, Vector3 size)
     {
         Vector2 across = new Vector2(-direction.y, direction.x) * mirror;
@@ -79,29 +53,6 @@ internal sealed partial class CurvedTwigCast
         frame.SetColumn(2, new Vector4(across.x, across.y, 0f, 0f) * size.x);
         frame.SetColumn(3, new Vector4(center.x, center.y, center.z, 1f));
         return frame;
-    }
-
-    /// <summary>通过共用敌我和人物轮廓查询读取本帧的敌人。</summary>
-    private void CaptureBodies() => CombatTargeting.CaptureBodies(foot, Range, enemies, excluded, bodies);
-
-    /// <summary>缓存本帧人物位置，下一帧可同时扫描两边的移动。</summary>
-    private void RememberBodies()
-    {
-        previous.Clear();
-        foreach (var body in bodies) previous[body.Id] = body.Boundary;
-    }
-
-    /// <summary>查询整块芽身的最早阻挡和最早触敌。时间相同时让挡面优先。</summary>
-    /// <param name="start">小段起点在整条弧上的位置。</param>
-    /// <param name="finish">小段终点在整条弧上的位置。</param>
-    /// <param name="elapsed">本帧时点，用于同步人物前后帧。</param>
-    private Contact Sweep(float start, float finish, float elapsed)
-    {
-        BudPose first = PoseAt(start), last = PoseAt(finish);
-        float firstSample = Mathf.InverseLerp(time, elapsed, ReleaseAt + TravelTime * start);
-        float lastSample = Mathf.InverseLerp(time, elapsed, ReleaseAt + TravelTime * finish);
-        return Sweep(Map, first, last, kingdom, casterId, bodies, previous, firstSample, lastSample, Open,
-            id => targets?.CanAffect(id) != false);
     }
 
     internal static Contact Sweep(MapBox map, in BudPose first, in BudPose last, Kingdom kingdom, long casterId,
@@ -158,10 +109,6 @@ internal sealed partial class CurvedTwigCast
         }
         return nearest;
     }
-
-    /// <summary>硬地形、活建筑、世界边界和无许可的地块都可挡住芽身。</summary>
-    /// <param name="tile">实际扫及的地图格。</param>
-    private bool Open(WorldTile tile) => OpenTerrain(tile) && order.WorldScope?.Allows(Definition, tile) != false;
 
     internal static bool OpenTerrain(WorldTile tile) =>
         tile?.Type is { block: false, wall: false, mountains: false } &&

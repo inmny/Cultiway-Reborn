@@ -110,23 +110,6 @@ internal sealed class RinseTimberDrawing(Transform root, float approachSide, int
         DrawSheet(point, 1f - .73f * age, .86f * (1f - age));
     }
 
-    /// <summary>薄水沿实际屋缘留成凸起的水袋，等候时缓慢变窄。</summary>
-    /// <param name="contact">此刻仍能触及的屋缘。</param>
-    /// <param name="age">留水等候经过的比例。</param>
-    internal void HoldAtEave(Vector3 contact, float age)
-    {
-        water.Place(Screen(contact), false);
-        water.Clear();
-        float span = Lerp(4.4f, 2.1f, age);
-        Vector2 left = Centre + new Vector2(-span, -.6f);
-        Vector2 right = Centre + new Vector2(span, -.6f);
-        Vector2 bottom = Centre + new Vector2(0f, 2.3f);
-        water.Poly(Ink, .92f, left, Centre + new Vector2(0f, -1.8f), right, bottom);
-        water.Poly(Water, .9f, left + Vector2.right, right + Vector2.left, bottom);
-        water.Bar(left + Vector2.right, right + Vector2.left, .8f, Shine, .9f);
-        water.Publish();
-    }
-
     /// <summary>亮沿贴住真实屋缘翻下，暗面变薄，水珠依次向下分离。</summary>
     /// <param name="contact">确认灭火时的原版屋身接触点。</param>
     /// <param name="age">实际接触后的收势比例。</param>

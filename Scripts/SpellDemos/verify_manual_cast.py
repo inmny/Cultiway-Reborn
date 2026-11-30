@@ -38,7 +38,7 @@ def main():
         shutil.copytree(previous / 'archive', world)
         expected_path = json.dumps(str(previous / 'archive-expected.json'))
         expected = f'JObject.Parse(File.ReadAllText({expected_path}))'
-    script.write_text('using HarmonyLib;\nusing UnityEngine.UI;\nusing Cultiway.Core.SkillLibV3;\n' +
+    script.write_text('using HarmonyLib;\nusing UnityEngine.UI;\nusing Cultiway.Core.Skills.Shared;\n' +
                       world_helpers(output, world, restore=bool(previous)) +
                       f'\nbool firstPerson = {str(args.worldfall).lower()};\n' +
                       f'bool record = {str(args.record).lower()};\n' +

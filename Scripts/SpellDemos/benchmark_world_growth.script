@@ -14,7 +14,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.CollectiveProjects;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 

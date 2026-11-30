@@ -1,7 +1,7 @@
 using Cultiway.Content.Combat;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Systems;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using UnityEngine;
 using strings;
 

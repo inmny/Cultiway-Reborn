@@ -6,16 +6,8 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells
 {
     /// <summary>岔火逐支查询真实墙格和在场屏障。</summary>
-    internal sealed partial class ForkedFlameCast
+    internal static partial class ForkedFlameCast
     {
-        /// <summary>沿圆端真实走过的路查第一处阻挡，包括墙的侧面和格角。</summary>
-        /// <param name="axis">当前这一支的方向。</param>
-        /// <param name="tip">本来能走到的圆端中心距离。</param>
-        /// <param name="point">最早触及的阻挡表面。</param>
-        /// <param name="phase">相应的实录事件名称。</param>
-        /// <param name="limit">遇挡时圆端中心实际能走到的距离。</param>
-        private bool FirstObstruction(Vector2 axis, float tip, out Vector3 point, out string phase, out float limit) =>
-            FirstObstruction(foot, axis, tip, Radius, Map, kingdom, Source.id, Allows, out point, out phase, out limit);
 
         internal static bool FirstObstruction(Vector3 foot, Vector2 axis, float tip, float radius, MapBox map, Kingdom kingdom,
             long source, Func<WorldTile, bool> allows, out Vector3 point, out string phase, out float limit)
@@ -56,14 +48,6 @@ namespace Cultiway.Content.Combat.BasicSpells
             limit = phase == null ? tip : Mathf.Lerp(RootReach, tip, first);
             return phase != null;
         }
-
-        /// <summary>取得触点或人物脚下的原版地图格。</summary>
-        /// <param name="point">世界位置。</param>
-        private WorldTile TileAt(Vector2 point) => Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-
-        /// <summary>读取本次任务的地图权限。</summary>
-        /// <param name="tile">经过或碰到的地块。</param>
-        private bool Allows(WorldTile tile) => tile != null && order.WorldScope?.Allows(AbilityId, tile) != false;
     }
 }
 

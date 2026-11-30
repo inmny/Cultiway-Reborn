@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Impacts;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Impacts;
+using Cultiway.Core.Skills.Shared.Usage;
 using Friflo.Engine.ECS;
 using strings;
 using UnityEngine;

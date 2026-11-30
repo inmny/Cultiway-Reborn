@@ -1,10 +1,10 @@
 using Cultiway.Abstract;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Impacts;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Impacts;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Core.Semantics;
 
 namespace Cultiway.Content;

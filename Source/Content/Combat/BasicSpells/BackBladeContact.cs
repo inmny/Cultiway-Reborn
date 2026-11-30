@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class BackBladeCast
+internal static partial class BackBladeCast
 {
     /// <summary>从刃根绕过肥厚的钝背、短斜尖和内侧开锋面。判定和画布都用这片轮廓。</summary>
     internal static readonly Vector2[] Outline =
@@ -29,37 +29,6 @@ internal sealed partial class BackBladeCast
         /// <summary>记录挡面的阶段或实际受击人物。</summary>
         internal readonly string Phase = phase;
         internal readonly long Target = target;
-    }
-
-    /// <summary>从周围采集当前敌人的实际体型。选中的人物也要经过同一方向与碰撞检查。</summary>
-    private void CaptureBodies() => CombatTargeting.CaptureBodies(foot, Range, enemies, excluded, bodies);
-
-    /// <summary>保留相邻帧的实际身体，供移动中的接触判断。</summary>
-    private void RememberBodies()
-    {
-        previousBodies.Clear();
-        foreach (var body in bodies) previousBodies[body.Id] = body.Boundary;
-    }
-
-    /// <summary>先取墙与屏障的最早碰触，再比较敌人同时移动的身体。挡面同拍时优先。</summary>
-    /// <param name="start">本帧有效刃路起秒。</param>
-    /// <param name="finish">本帧有效刃路止秒。</param>
-    /// <param name="elapsed">此帧的实际世界秒数。</param>
-    private void Sweep(float start, float finish, float elapsed)
-    {
-        AbilityCapsule from = ShapeAt(start), to = ShapeAt(finish);
-        float bodyFrom = Mathf.InverseLerp(time, elapsed, start), bodyTo = Mathf.InverseLerp(time, elapsed, finish);
-        Contact first = FirstContact(from, to, foot, reverse, bodyFrom, bodyTo, Map, kingdom, Source.id,
-            Allows, bodies, previousBodies);
-        if (!float.IsPositiveInfinity(first.Fraction))
-        {
-            blade = from.At(to, first.Fraction);
-            StopAt(first, Mathf.Lerp(start, finish, first.Fraction));
-            return;
-        }
-
-        blade = to;
-        if (finish >= ReleaseAt + Travel) StopAt(new Contact(1f, Tip(blade), reverse), finish);
     }
 
     internal static Contact FirstContact(in AbilityCapsule from, in AbilityCapsule to, Vector3 foot, Vector2 reverse,
@@ -130,11 +99,6 @@ internal sealed partial class BackBladeCast
         return first;
     }
 
-    /// <summary>保持刃根很短，刃背先露厚，随后随出手向后方打开并压低亮边。</summary>
-    /// <param name="at">刃面所在的实际世界秒数。</param>
-    private AbilityCapsule ShapeAt(float at) =>
-        ShapeAt(root, reverse, breadth, Mathf.InverseLerp(ReleaseAt, ReleaseAt + Travel, at));
-
     internal static AbilityCapsule ShapeAt(Vector3 root, Vector2 reverse, float breadth, float open)
     {
         float reach = Range * (1f - .35f * Mathf.Max(0f, breadth - 1f));
@@ -153,8 +117,4 @@ internal sealed partial class BackBladeCast
     /// <summary>从实际位置取对应的原版地块。</summary>
     /// <param name="point">地块上的实际位置。</param>
     private static WorldTile TileAt(MapBox map, Vector2 point) => map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-
-    /// <summary>地块须存在且在本次施放的世界许可内。</summary>
-    /// <param name="tile">实际碰到或途经的地块。</param>
-    private bool Allows(WorldTile tile) => tile != null && order.WorldScope?.Allows(AbilityId, tile) != false;
 }

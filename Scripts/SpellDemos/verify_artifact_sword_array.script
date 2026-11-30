@@ -41,7 +41,7 @@ await Game.NextFrame();
 
 var visuals = service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem").GetField("Meshes", F);
 var renderer = typeof(ArtifactAppearanceRenderer);
-var sweptType = service.Assembly.GetType("Cultiway.Core.SkillLibV3.Components.ColliderSweptBody");
+var sweptType = service.Assembly.GetType("Cultiway.Core.Skills.Shared.Components.ColliderSweptBody");
 var readSwept = typeof(Entity).GetMethods(F).Single(method => method.Name == "TryGetComponent" && method.IsGenericMethod)
     .MakeGenericMethod(sweptType);
 ArtifactAbilityRuntimeEntry Activity() => artifact.GetComponent<ArtifactAbilityRuntime>().abilities.Single();
@@ -147,8 +147,8 @@ try
         "按正式原价格只支付一次", new { expected, paid = expenditures.ToArray() });
     rootExecution = Activity().active_execution;
     Entity[] blades = State().blades.Select(value => value.entity).ToArray();
-    Check(!rootExecution.HasComponent<Cultiway.Core.SkillLibV3.Modifiers.Trajectory>() &&
-        blades.All(blade => !blade.HasComponent<Cultiway.Core.SkillLibV3.Modifiers.Trajectory>()), "阵体和剑影没有旧轨迹");
+    Check(!rootExecution.HasComponent<Cultiway.Core.Skills.Shared.Modifiers.Trajectory>() &&
+        blades.All(blade => !blade.HasComponent<Cultiway.Core.Skills.Shared.Modifiers.Trajectory>()), "阵体和剑影没有旧轨迹");
     var links = rootExecution.GetRelations<SkillExecutionBodyRelation>();
     Check(blades.Length == expectedBlades && blades.Distinct().Count() == expectedBlades &&
         links.Length == expectedBlades && blades.All(blade => blade.GetComponent<SkillExecutionBodyLease>().execution == rootExecution &&

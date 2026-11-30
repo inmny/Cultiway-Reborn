@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -192,15 +191,6 @@ internal sealed partial class StoneWedgeDrawing : IDisposable
             Vector2 point = Forward * along + Across * side;
             return new Vector2(size * .5f + point.x * Density, size * .5f - (point.y + height) * Density);
         }
-    }
-
-    /// <summary>地面发生变化时移去原来的图形。</summary>
-    internal void Clear()
-    {
-        ground.Clear();
-        rock.Clear();
-        ground.Publish();
-        rock.Publish();
     }
 
     /// <summary>归还本次施放的两张临时画布。</summary>

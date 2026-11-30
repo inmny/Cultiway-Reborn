@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
 using Cultiway.Core.SkillLibV4;
@@ -184,7 +183,7 @@ internal static class FrostFanV4
 
         private FrostFanDrawing Make(Vector2 point, in SpellFrame frame, Func<Vector2, bool> allows) =>
             new(root, point, Forward, Side, seed, allows, WorldSpellEffects.GroundScale(frame.ContactSize),
-                new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f), null);
+                new SpellAppearance(frame.Size.z / frame.ContactSize.z, 0f));
 
         public void Dispose()
         {

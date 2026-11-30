@@ -50,14 +50,6 @@ namespace Cultiway.Content.Combat.BasicSpells
             tile.main_type is { liquid: false, lava: false, block: false, wall: false, mountains: false } &&
             permission?.Allows(FlareCrackCast.AbilityId, tile) != false;
 
-        /// <summary>检查一个实际脚点是否仍落在干地。</summary>
-        /// <param name="point">实际地图点。</param>
-        internal bool IsDryAt(Vector2 point) => IsDry(map, point, scope);
-
-        /// <summary>取中心线上指定距离的坐标。</summary>
-        /// <param name="distance">从裂缝中心量出的有符号距离。</param>
-        internal Vector2 At(float distance) => Centre + Axis * distance;
-
         /// <summary>用两条垂直方向读取画布和人物共同的局部位置。</summary>
         /// <param name="point">实际地图点。</param>
         /// <param name="along">在长边上的距离。</param>

@@ -11,10 +11,10 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Utils;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Content;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Components;
@@ -41,7 +41,7 @@ var outsider = Make("human", 66); if (outsider.HasCultisys<Xian>()) outsider.E.R
 var beast = Make("wolf", 62); if (beast.HasCultisys<Xian>()) beast.E.RemoveComponent<Xian>(); if (beast.HasCultisys<Knight>()) beast.E.RemoveComponent<Knight>(); if (beast.HasCultisys<Magic>()) beast.E.RemoveComponent<Magic>(); if (beast.HasCultisys<Yao>()) beast.E.RemoveComponent<Yao>(); Check(YaoAwakeningService.TryAwakenByRain(beast), "真实凡兽通过已有启灵入口获得妖修体系"); beast.MarkCultiwayStatsDirty(); beast.Base.setStatsDirty(); beast.Base.updateStats(); SkillCastResources.YaoPower.WriteAmount(beast, 40); Check(SkillCastResources.YaoPower.ReadAmount(beast) >= 10, "实际妖兽具备可支付妖力");
 // 让原版新生初始化结束后设置受控余额，避免首帧补满覆盖测试费用。
 await Advance(.2f); owner.Base.setMana(100, false); outsider.Base.data.stamina = 50;
-float multiplier = 2; string customId = "test.resource.dynamic"; var dynamicResource = Cultiway.ModClass.I.SkillV3.CastResourceLib.get(customId); if (dynamicResource == null) { dynamicResource = new SkillCastResourceAsset { id = customId }; Cultiway.ModClass.I.SkillV3.CastResourceLib.add(dynamicResource); }
+float multiplier = 2; string customId = "test.resource.dynamic"; var dynamicResource = Cultiway.ModClass.I.SkillServices.CastResourceLib.get(customId); if (dynamicResource == null) { dynamicResource = new SkillCastResourceAsset { id = customId }; Cultiway.ModClass.I.SkillServices.CastResourceLib.add(dynamicResource); }
 dynamicResource.Configure(SkillCastResources.Wakan.IsAvailable, SkillCastResources.Wakan.ReadAmount, SkillCastResources.Wakan.WriteAmount, (caster, demand) => demand * multiplier).ConfigureRecovery(SkillCastResources.Wakan.MaximumAmount);
 AbilityDefinition Def(string suffix, string resource, float demand, bool recover = false, bool leave = false) => new() { Id = "test.resource." + suffix, Name = "资源通道验证·" + suffix, Resource = resource, Cost = demand, Cooldown = 0, Lifetime = .8f, Power = 0, TargetRange = 20, Use = new ConstructionUse { Channels = ActiveAbilityChannel.World, Target = ActiveAbilityTargetMode.Point }, Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Friendly, DamageScale = 0 }, Root = new ConstructionNode { Id = "matter", Form = "sword", Matter = "iron", Operations = leave ? new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Leave, At = .1f, Residue = new ConstructionResidue { Lifetime = 0 } } } : recover ? new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Recover, At = .1f, Seconds = .4f, Recovery = new ConstructionRecovery { Efficiency = .75f } } } : Array.Empty<ConstructionOperation>() } };
 var point = new ActiveAbilityTarget(null, new Vector3(69.5f, 72.5f, 0)); ActiveAbilityHandle Handle(ActorExtend a, string id) => new("content.constructed", a.E, id);

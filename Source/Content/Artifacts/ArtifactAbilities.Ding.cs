@@ -5,16 +5,16 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Semantics;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Usage;
 using NeoModLoader.General;
 using UnityEngine;
 using System;
 using Cultiway.Content.Visuals;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared.Visuals;
 
 namespace Cultiway.Content;
 

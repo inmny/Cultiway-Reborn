@@ -33,7 +33,7 @@ def main():
     helpers = helpers[:helpers.index('for (int x = 60; x <= 75; x++)')]
     helpers = helpers.replace('ConstructedAbilityService.CastEnded += Ended;', '')
     imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.Components;\n'
-               'using Cultiway.Core.SkillLibV3.Components;\n'
+               'using Cultiway.Core.Skills.Shared.Components;\n'
                'using Cultiway.Content.CreatureCompositions.ActiveAbilities;\n')
     script = out / 'input.script'
     script.write_text(imports + helpers + Path(__file__).with_suffix('.script').read_text())

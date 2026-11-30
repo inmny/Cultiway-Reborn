@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class TwinLeafCast
+internal static partial class TwinLeafCast
 {
     /// <summary>记录一枚叶真实停下的位置及原因，按原因保留相应的画面余势。</summary>
     /// <param name="time">从受理到停下的世界秒数。</param>
@@ -23,40 +23,6 @@ internal sealed partial class TwinLeafCast
 
         /// <summary>真触点留木屑，飞尽仅短暂卷叶。</summary>
         internal float Fade => Kind == EffectEventKind.Recovering ? .085f : .20f;
-    }
-
-    /// <summary>用共用敌我与身体范围采集当前可命中的敌人。</summary>
-    private void CaptureBodies() => CombatTargeting.CaptureBodies(origin, Range, enemies, noExclusions, bodies);
-
-    /// <summary>下一帧以同一段世界时间推进人物边界和飞叶。</summary>
-    private void RememberBodies()
-    {
-        previousBodies.Clear();
-        foreach (var body in bodies) previousBodies[body.Id] = body.Boundary;
-    }
-
-    /// <summary>先查当前挡面，再在同一小段时间内找最早触敌。贴着同一点时墙先挡住。</summary>
-    /// <param name="leaf">要独立查询的这一枚。</param>
-    /// <param name="from">本小段的起始时间。</param>
-    /// <param name="to">本小段的终止时间。</param>
-    /// <param name="elapsed">当前帧时点，用于截取同期敌人运动。</param>
-    private Meeting? FindStop(Leaf leaf, float from, float to, float elapsed)
-    {
-        if (leaf.Stop.HasValue) return null;
-        float start = Mathf.Max(from, leaf.Release), reach = leaf.Release + FlightTime, end = Mathf.Min(to, reach);
-        if (end < start) return null;
-
-        var before = Shape(CentreAt(leaf, start));
-        var after = Shape(CentreAt(leaf, end));
-        float head = Mathf.InverseLerp(time, elapsed, start), tail = Mathf.InverseLerp(time, elapsed, end);
-        var hit = FindContact(before, after, forward, Map, kingdom, casterId, order.WorldScope, bodies, previousBodies,
-            head, tail);
-        if (hit.Fraction <= 1f)
-            return new Meeting(Mathf.Lerp(start, end, hit.Fraction), hit.Point,
-                hit.Target == 0 ? EffectEventKind.Clash : EffectEventKind.Contact, hit.Target);
-        return end >= reach
-            ? new Meeting(reach, origin + (Vector3)(forward * Range), EffectEventKind.Recovering)
-            : null;
     }
 
     internal static (float Fraction, long Target, Vector3 Point) FindContact(in AbilityCapsule before, in AbilityCapsule after,
@@ -89,10 +55,6 @@ internal sealed partial class TwinLeafCast
 
         return (nearest, target, point);
     }
-
-    /// <summary>以有长度和宽度的胶囊扫描叶身，沿中心线前后各留一个圆端。</summary>
-    /// <param name="centre">这时木叶的实际中心及高度。</param>
-    private AbilityCapsule Shape(Vector3 centre) => Shape(centre, forward, 1f);
 
     internal static AbilityCapsule Shape(Vector3 centre, Vector2 forward, float scale)
     {

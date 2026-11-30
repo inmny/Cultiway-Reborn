@@ -1,13 +1,13 @@
 using System;
 using System.Linq;
 using Cultiway.Abstract;
-using Cultiway.Core.SkillLibV3.Wanfa;
+using Cultiway.Core.Skills.Shared.Wanfa;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Modifiers;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Modifiers;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared.Utils;
 using Friflo.Engine.ECS;
 using Cultiway.UI.Components;
 using UnityEngine;
@@ -48,7 +48,7 @@ public sealed class SkillImportRow : APrefabPreview<SkillImportRow>
         var modifierCount = container.GetComponentTypes().Count(type =>
         {
             if (!typeof(IModifier).IsAssignableFrom(type) || type == typeof(Trajectory)) return false;
-            var modifier = ModClass.I.SkillV3.ModifierLib.GetByComponentType(type);
+            var modifier = ModClass.I.SkillServices.ModifierLib.GetByComponentType(type);
             return modifier != null && !modifier.EditorDerived;
         });
         var itemLevel = container.GetComponent<ItemLevel>();

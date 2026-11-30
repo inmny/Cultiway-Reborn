@@ -32,7 +32,7 @@ def main():
                                 '    if (!ok) throw new InvalidOperationException(name);')
     else:
         helper = read("verify_source_sessions.script").split("var mutations =", 1)[0]
-        helper = ("using Cultiway.Core.SkillLibV3.Utils;\nusing System.Collections;\n" + helper)
+        helper = ("using Cultiway.Core.Skills.Shared.Utils;\nusing System.Collections;\n" + helper)
         helper = helper.replace('Path.Combine(root, "artifacts/skill_rebuild/source-sessions")', json.dumps(str(folder)))
         helper = helper.replace('Path.Combine(root, "Scripts/WorldSaveTests/Fixtures/world-format-1")', json.dumps(str(fixture)))
         helper = helper.replace('    if (!pass) throw', '    File.WriteAllText(Path.Combine(folder, "checks.json"), JsonConvert.SerializeObject(checks));\n    if (!pass) throw')

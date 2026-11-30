@@ -1,9 +1,8 @@
 using System;
 using System.Collections;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Core.SkillLibV4;
 using UnityEngine;
 
@@ -51,7 +50,7 @@ internal static class WorldSpellEffects
         Vector3 point = context.Result.Point;
         Vector2 direction = context.Part.Frame.Forward;
         if (!cast.Allows(point)) return;
-        if (point.z <= .01f && DistrictSpellCast.OpenGround(World.world.GetTile(Mathf.FloorToInt(point.x),
+        if (point.z <= .01f && GroundCoverageV4.OpenGround(World.world.GetTile(Mathf.FloorToInt(point.x),
                 Mathf.FloorToInt(point.y))))
             context.Emit(new SpellEvent(SpellEventKind.Ground, (Vector2)point, direction: direction));
         Actor caster = cast.Caster;

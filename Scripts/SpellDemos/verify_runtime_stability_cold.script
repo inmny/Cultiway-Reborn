@@ -6,7 +6,7 @@ using System.Reflection;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Utils.Extension;
 using Newtonsoft.Json.Linq;

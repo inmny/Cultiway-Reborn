@@ -4,10 +4,10 @@ using System.Linq;
 using System.IO;
 using Cultiway.Abstract;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core.SkillLibV3.Wanfa;
+using Cultiway.Core.Skills.Shared.Wanfa;
 using Cultiway.UI.Prefab;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Visuals;
 using Cultiway.Core.Skills;
 using UnityEngine;
 using UnityEngine.UI;
@@ -422,7 +422,7 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
 
     private void RefreshEntityIds()
     {
-        _entityIds = ModClass.I.SkillV3.SkillLib.list
+        _entityIds = ModClass.I.SkillServices.SkillLib.list
             .Where(item => item.AvailableInCatalog)
             .OrderBy(item => item.EditorSortOrder)
             .Select(item => item.id)
@@ -432,7 +432,7 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
 
     private void RefreshVfxFilters()
     {
-        _vfxFilters = ModClass.I.SkillV3.VfxElementLib.list
+        _vfxFilters = ModClass.I.SkillServices.VfxElementLib.list
             .Where(item => item != SkillVfxElementLibrary.Generic)
             .ToArray();
         if (_elementFilter > _vfxFilters.Length) _elementFilter = 0;

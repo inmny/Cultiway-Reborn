@@ -149,7 +149,7 @@ try
         // 仍沿旧法宝的正常退场规则归还，并阻止独立原主动能力抢跑下一次测试。
         Cultiway.Content.Extensions.ArtifactEquipmentTools.SetArtifactEquipMode(owner, artifact, ArtifactEquipMode.Standby);
         await Advance(.7f);
-        Check(cast.Finished && !Borrowed() && !artifact.HasComponent<Cultiway.Core.SkillLibV3.Components.SkillExecutionBodyLease>() && Equipped(),
+        Check(cast.Finished && !Borrowed() && !artifact.HasComponent<Cultiway.Core.Skills.Shared.Components.SkillExecutionBodyLease>() && Equipped(),
             "自然结束归还原物，未改变所有权及装备");
         foreach (var ability in artifact.GetComponent<ArtifactAbilitySet>().abilities)
             Cultiway.Content.Artifacts.ArtifactAbilityLifecycle.Recall(artifact, ability.instance_id);

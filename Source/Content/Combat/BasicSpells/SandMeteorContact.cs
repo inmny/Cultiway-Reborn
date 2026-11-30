@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>从同一段斜线取首次真实挡面或地面接触。</summary>
-internal sealed partial class SandMeteorCast
+internal static partial class SandMeteorCast
 {
     /// <summary>区分开放地面、墙、非实地和世界边界。</summary>
     internal enum Surface { Ground, Wall, Loose, Boundary }
@@ -25,36 +25,6 @@ internal sealed partial class SandMeteorCast
 
         /// <summary>触面的种类。</summary>
         internal readonly Surface Kind = kind;
-    }
-
-    /// <summary>起伏地表使用两端相连的紧实轮廓。</summary>
-    private BodySurfaceMesh groundShape;
-
-    /// <summary>比较地表和墙面并锁定第一次触点。只有开阔实地会形成冲砂。</summary>
-    /// <param name="start">本步开始时点。</param>
-    /// <param name="end">本步结束时点。</param>
-    private void Sweep(float start, float end)
-    {
-        Vector3 from = FrontAt(start), to = FrontAt(end);
-        var first = new AbilityCapsule(0, from, from + rear, BodyRadius, null);
-        var last = new AbilityCapsule(0, to, to + rear, BodyRadius, null);
-        Contact hit = FirstContact(Map, order.WorldScope, AbilityId, terrain, rear, first, last, groundShape);
-        if (hit.Fraction > 1f) return;
-
-        impact = hit;
-        impactAt = TimeAt(Mathf.Lerp(TravelAt(start), TravelAt(end), hit.Fraction));
-        if (hit.Kind == Surface.Ground)
-        {
-            Note("陨砂触地", hit.Point, impactAt, EffectEventKind.Active, Radius);
-            Land();
-            return;
-        }
-        Note(hit.Kind switch
-        {
-            Surface.Wall => "陨砂撞墙",
-            Surface.Loose => "陨砂落散",
-            _ => "陨砂遇边"
-        }, hit.Point, impactAt, hit.Kind == Surface.Loose ? EffectEventKind.Contact : EffectEventKind.Clash);
     }
 
     internal static Contact FirstContact(MapBox map, ConstructionWorldScope scope, string ability, AbilityHeightField terrain,
@@ -183,10 +153,6 @@ internal sealed partial class SandMeteorCast
             });
     }
 
-    /// <summary>从实际落点到人物或砂屑，检查全程有没有遇到墙、边界或非实地。</summary>
-    /// <param name="point">要检查的地图位置。</param>
-    private bool OpenPath(Vector2 point) => OpenPath(Map, order.WorldScope, AbilityId, terrain, impact.Point, point);
-
     internal static bool OpenPath(MapBox map, ConstructionWorldScope scope, string ability, AbilityHeightField terrain,
         Vector3 origin, Vector2 point)
     {
@@ -199,22 +165,10 @@ internal sealed partial class SandMeteorCast
         return FindBlock(map, scope, ability, terrain, default, first, last, true).Fraction > 1f;
     }
 
-    /// <summary>读取当前点的原版格子。</summary>
-    /// <param name="point">地图平面坐标。</param>
-    private WorldTile TileAt(Vector2 point) => TileAt(Map, point);
-
     internal static WorldTile TileAt(MapBox map, Vector2 point) =>
         map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
-    /// <summary>读取共用地表高度，原版平地为零。</summary>
-    /// <param name="point">地图平面坐标。</param>
-    private float GroundAt(Vector2 point) => GroundAt(terrain, point);
-
     internal static float GroundAt(AbilityHeightField terrain, Vector2 point) => terrain?.Sample(point.x, point.y) ?? 0f;
-
-    /// <summary>格子须存在，并满足本次任务的地块许可。</summary>
-    /// <param name="tile">正在检查的原版格子。</param>
-    private bool Allows(WorldTile tile) => Allows(order.WorldScope, AbilityId, tile);
 
     private static bool Allows(ConstructionWorldScope scope, string ability, WorldTile tile) =>
         tile != null && scope?.Allows(ability, tile) != false;

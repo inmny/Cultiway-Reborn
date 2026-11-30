@@ -69,14 +69,6 @@ internal sealed class WaterPressDrawing : IDisposable
         air.SetWorldScale(widthScale, heightScale);
     }
 
-    /// <summary>影子先落定，薄水面收成厚楔，再加速压到同一个点。</summary>
-    /// <param name="time">施放以来经过的实际世界秒数。</param>
-    internal void Fall(float time)
-    {
-        float progress = InverseLerp(WaterPressCast.GatherAt, WaterPressCast.LandAt, time);
-        Fall(progress, time >= WaterPressCast.GatherAt, 33f * (1f - progress * progress));
-    }
-
     /// <summary>绘制原来由薄到厚的水楔。四代已经把画布放在实际高度。</summary>
     /// <param name="progress">这一段运动的进度。</param>
     /// <param name="formed">水面是否已经开始成形。</param>

@@ -1,6 +1,6 @@
 using System.Linq;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 
 namespace Cultiway.UI.Prefab;
 
@@ -33,7 +33,7 @@ internal static class SkillCastResourceFormatter
     {
         var separator = requirement.Mode == SkillCastResourceRequirementMode.AllOf ? " + " : " / ";
         var names = requirement.ResourceAssetIds
-            .Select(id => ModClass.I.SkillV3.CastResourceLib.get(id).ItemLevelFormatter(itemLevel))
+            .Select(id => ModClass.I.SkillServices.CastResourceLib.get(id).ItemLevelFormatter(itemLevel))
             .Distinct()
             .ToArray();
         return string.Join(separator, names);

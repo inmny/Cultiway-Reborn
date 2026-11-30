@@ -1,10 +1,10 @@
 using Cultiway.Abstract;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Modifiers;
-using Cultiway.Core.SkillLibV3.Impacts;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Modifiers;
+using Cultiway.Core.Skills.Shared.Impacts;
 using UnityEngine;
 
 namespace Cultiway.Content;

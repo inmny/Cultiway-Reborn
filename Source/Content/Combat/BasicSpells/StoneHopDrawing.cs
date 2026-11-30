@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
@@ -10,23 +9,8 @@ using static Cultiway.Content.Combat.BasicSpells.StoneHopCast;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>原版整身负责起落，另画贴地暗影和两种分量不同的短尘。</summary>
-internal sealed partial class StoneHopCast
+internal static partial class StoneHopCast
 {
-    private StoneHopDrawing drawing;
-    private void CreateDrawing() =>
-        drawing = Own(new StoneHopDrawing(Root, origin, destination, forward, unchecked((int)Id), appearance));
-    private void DrawGround() =>
-        drawing.Draw(position, Source.actor_scale, time, launchedAt, landedAt, blockedAt >= 0f, height, peak);
-
-    /// <summary>只弯动原版整身。收身短促，空中微向前，真正落地再压低回正。</summary>
-    /// <param name="actor">原版正在绘制的人物。</param>
-    /// <param name="renderer">该人物的整身原版画面。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
-    {
-        if (actor != Source || !TracksPose || renderer.sprite == null) return false;
-        return PaintPose(renderer, forward, time, launchedAt >= 0f, Mathf.Clamp01((time - launchedAt) / flightTime),
-            landedAt);
-    }
 
     internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float time, bool launched, float progress,
         float landedAt)

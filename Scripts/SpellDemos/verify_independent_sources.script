@@ -100,7 +100,7 @@ try
         Place(enemy, 72);
         var skill = new SkillContainerBuilder(SkillEntities.Fireball).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
         var signature = SkillContainerSignature.Build(skill);
-        owner.LearnSkillV3(skill);
+        owner.LearnSkill(skill);
         skill = ((IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F)
             .Invoke(owner, null)).Single(value => SkillContainerSignature.Build(value) == signature);
         before = Balance();

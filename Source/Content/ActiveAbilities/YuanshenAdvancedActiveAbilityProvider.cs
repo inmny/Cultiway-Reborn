@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Effects;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Shared.Usage;
 using strings;
 
 namespace Cultiway.Content.ActiveAbilities;

@@ -1,9 +1,0 @@
-{
-  "series_dropped_bell_scorch_threshold": {
-    "actors": [
-      { "reuse": "target", "at": [4.6, 1.5], "relation": "enemy" },
-      { "reuse": "witness", "at": [4.8, -1.5], "relation": "enemy" },
-      { "reuse": "other", "at": [5.4, -2], "relation": "enemy" }
-    ]
-  }
-}

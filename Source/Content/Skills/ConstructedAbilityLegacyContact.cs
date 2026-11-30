@@ -1,6 +1,6 @@
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Visuals;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 
@@ -16,7 +16,7 @@ public sealed partial class ConstructedAbilityService
         SkillEntityAsset asset = skill.GetComponent<SkillContainer>().Asset;
         if (emission.RuntimeData.WorldScope != null || asset.WorldVisualProfile?.SuppressDefaultGroundImpact == true ||
             asset.ImpactProfile.IsBarrier || asset.ImpactProfile.CanResolveAtPosition) return null;
-        SkillVfxElementAsset element = ModClass.I.SkillV3.ResolveGroundEffectElement(skill, emission.RuntimeData);
+        SkillVfxElementAsset element = ModClass.I.SkillServices.ResolveGroundEffectElement(skill, emission.RuntimeData);
         return element?.HasGroundImpact == true ? element : null;
     }
 

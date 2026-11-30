@@ -1,5 +1,5 @@
 using Cultiway.Content.Skills;
-using SkillManager = Cultiway.Core.SkillLibV3.Manager;
+using SkillManager = Cultiway.Core.Skills.Shared.Manager;
 using HarmonyLib;
 using UnityEngine;
 

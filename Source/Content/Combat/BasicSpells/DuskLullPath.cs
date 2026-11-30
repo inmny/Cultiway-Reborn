@@ -1,19 +1,13 @@
 using Cultiway.Content.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>检查刚走过的一小段，保留最先碰到的真实挡面。</summary>
-internal sealed partial class DuskLullCast
+internal static partial class DuskLullCast
 {
-    /// <summary>比较地块、建筑、实体屏障及本次许可，取最早的停止比例。</summary>
-    /// <param name="before">上一拍的影布前缘。</param>
-    /// <param name="after">本拍预计抵达的前缘。</param>
-    /// <param name="wall">停止是否由真实挡面引起。</param>
-    private float FirstStop(in AbilityCapsule before, in AbilityCapsule after, out bool wall) =>
-        FirstStop(Map, Source, order, AbilityId, before, after, out wall);
 
     internal static float FirstStop(MapBox map, Actor caster, in ActiveAbilityTarget order, string ability,
         in AbilityCapsule before, in AbilityCapsule after, out bool wall)

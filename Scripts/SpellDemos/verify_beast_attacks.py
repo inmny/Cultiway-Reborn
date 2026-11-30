@@ -55,7 +55,7 @@ def main():
     camera = camera.replace('    object sampler = Get("_sampler");',
                             '    await Game.WaitUntil(() => Time.unscaledTime >= (float)Get("_godToastUntil"), 600);\n'
                             '    object sampler = Get("_sampler");')
-    imports = "using Friflo.Engine.ECS;\nusing Cultiway.Core.SkillLibV3;\n"
+    imports = "using Friflo.Engine.ECS;\nusing Cultiway.Core.Skills.Shared;\n"
     flags = (f'const string section = "{args.section}";\nconst string recordView = "{args.record or ""}";\n'
              f'const string only = "{args.part or ""}";')
     path = output / "input.script"

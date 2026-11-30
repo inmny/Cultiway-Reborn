@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Content.Components;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Utils.Extension;
 using strings;
 using UnityEngine;
@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Cultiway.Content.Artifacts;
 
 /// <summary>
-/// 为持续空间攻击选择下一目标。实际扫掠命中由 SkillV3 的通用碰撞系统处理。
+/// 为持续空间攻击选择下一目标。实际扫掠命中由 SkillServices 的通用碰撞系统处理。
 /// </summary>
 internal sealed class ArtifactSpatialTargeting
 {

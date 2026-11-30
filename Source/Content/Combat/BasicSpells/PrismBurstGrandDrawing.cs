@@ -1,17 +1,14 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class PrismBurstCast
+internal static partial class PrismBurstCast
 {
-    /// <summary>随本次施放结束而回收的巨相画层。</summary>
-    private PrismBurstGrandDrawing grand;
 }
 
 /// <summary>迸光的亮结长成多面棱晶，爆开时裂出四道落回实际射线的光脊。</summary>

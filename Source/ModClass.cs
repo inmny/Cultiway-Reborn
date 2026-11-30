@@ -20,8 +20,8 @@ using Cultiway.Core.Logging;
 using Cultiway.Core.Pathfinding;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Persistence;
-using Cultiway.Core.SkillLibV3.Systems;
-using Cultiway.Core.SkillLibV3.Wanfa;
+using Cultiway.Core.Skills.Shared.Systems;
+using Cultiway.Core.Skills.Shared.Wanfa;
 using Cultiway.Core.SubWorlds;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.Systems.Logic;
@@ -72,7 +72,7 @@ namespace Cultiway
         /// <summary>随原版世界保存、按玩法分别升级的数据协调器。</summary>
         public WorldSaveCoordinator WorldSaves { get; private set; }
 
-        public Core.SkillLibV3.Manager SkillV3 { get; private set; }
+        public Core.Skills.Shared.Manager SkillServices { get; private set; }
         public WanfaPavilionService Wanfa { get; private set; }
         public BaibaoPavilionService Baibao { get; private set; }
         public Core.GeoLib.Manager Geo { get; private set; }
@@ -528,13 +528,13 @@ namespace Cultiway
             CustomMapModeManager = new();
             CustomMapModeManager.Initialize();
 
-            SkillV3 = new Core.SkillLibV3.Manager(Game);
+            SkillServices = new Core.Skills.Shared.Manager(Game);
             Geo = new Core.GeoLib.Manager(Game);
             _patch = new Patch.Manager();
             _content = new Manager();
 
             _patch.Init();
-            SkillV3.Init();
+            SkillServices.Init();
             _content.Init();
             SubWorldManager = new SubWorldManager(W.JobRunner);
             SimulationTickBenchmark.Initialize();

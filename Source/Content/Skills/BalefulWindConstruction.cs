@@ -1,6 +1,6 @@
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;

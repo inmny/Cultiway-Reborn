@@ -1,6 +1,6 @@
 using System;
 using Cultiway.Core.PixelFx;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using UnityEngine;
 
 namespace Cultiway.UI.Prefab;

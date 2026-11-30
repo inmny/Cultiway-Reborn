@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
 using PixelFx;
@@ -7,7 +6,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class SandJawsCast
+internal static partial class SandJawsCast
 {
     /// <summary>砂板的地面轮廓，前三段向内收成略带斜角的长边。</summary>
     internal const float Nose = .40f;
@@ -94,66 +93,19 @@ internal sealed partial class SandJawsCast
             Target != 0 && (other.Target == 0 || Time < other.Time || Time == other.Time && Target < other.Target);
     }
 
-    /// <summary>采集各个敌人的实际脚位，跳跃、飞行和跟着载具走的人不参与。</summary>
-    /// <param name="output">用来保存这一帧的脚位表。</param>
-    private void ReadFeet(Dictionary<long, Vector2> output)
-        => ReadFeet(slot, width, enemies, output, targets);
-
     internal static void ReadFeet(Vector2 slot, float width, CombatTargeting.CastEnemies enemies,
-        Dictionary<long, Vector2> output, SpellPatternTargets targets = null)
+        Dictionary<long, Vector2> output)
     {
         output.Clear();
         float reach = Mathf.Max(2.5f, new Vector2(Outside + Nose, .83f * width).magnitude + FootRadius);
         foreach (Actor actor in CombatTargeting.EnemiesAround(slot, reach, enemies))
         {
-            if (targets?.CanAffect(actor.id) != false && !actor.isInAir() && !actor.isFlying() &&
+            if (!actor.isInAir() && !actor.isFlying() &&
                 !actor.isInsideSomething() && !actor.asset.is_boat &&
                 actor.position_height <= GroundTolerance && actor.move_jump_offset.y <= GroundTolerance)
                 output[actor.id] = actor.current_position;
         }
     }
-
-    /// <summary>先按整个板体找挡面，再用截短前的同一时间线试内沿与脚掌。</summary>
-    /// <param name="board">正在推进的一扇砂板。</param>
-    /// <param name="from">本段起始时点。</param>
-    /// <param name="to">本段预计结束时点。</param>
-    /// <param name="elapsed">当前帧采集脚位的时点。</param>
-    private Touch Sweep(Board board, float from, float to, float elapsed)
-    {
-        Vector2 start = board.Position;
-        float reach = Mathf.Lerp(Outside, Inside, Mathf.InverseLerp(board.Release, board.End, to));
-        Vector2 end = slot - board.Inward * reach;
-        var startShape = board.Shape(start);
-        var endShape = board.Shape(end);
-        float block = FirstBlock(board, startShape, endShape, out Vector2 point, out Vector2 away,
-            out long tileId, out string phase);
-        Touch touch = contact.Target != 0 || to <= board.Release ? default :
-            FirstFoot(board, start, end, from, to, elapsed, block);
-        board.Position = Vector2.Lerp(start, end, Mathf.Min(1f, block));
-        if (phase != null)
-        {
-            board.Stopped = Mathf.Lerp(from, to, block);
-            board.BlockPoint = point;
-            board.Away = away;
-            board.NeverFormed = to == 0f;
-            Report(phase, point, board.Stopped, board.Inward, tileId,
-                kind: phase == "砂铰到地界" ? EffectEventKind.WorldResult : EffectEventKind.Clash);
-        }
-        return touch;
-    }
-
-    /// <summary>查真实地块和敌方挡面，记下首个表面以及落砂可以退回的方向。</summary>
-    /// <param name="board">被挡的一扇。</param>
-    /// <param name="from">开始处的整个板体。</param>
-    /// <param name="to">计划到达处的板体。</param>
-    /// <param name="point">实际挡面上的触点。</param>
-    /// <param name="away">从表面朝空地的一侧。</param>
-    /// <param name="tileId">挡路的格号，独立屏障为零。</param>
-    /// <param name="phase">区分墙、屏障和干地边界的现场记录。</param>
-    private float FirstBlock(Board board, in AbilityCapsule from, in AbilityCapsule to, out Vector2 point,
-        out Vector2 away, out long tileId, out string phase)
-        => FirstBlock(Map, order.WorldScope, AbilityId, kingdom, sourceId, board, from, to,
-            out point, out away, out tileId, out phase);
 
     internal static float FirstBlock(MapBox map, ConstructionWorldScope scope, string ability, Kingdom kingdom,
         long source, Board board, in AbilityCapsule from, in AbilityCapsule to, out Vector2 point,
@@ -201,19 +153,6 @@ internal sealed partial class SandJawsCast
         return first;
     }
 
-    /// <summary>比较板缘与移动中脚位的真实首触，到达挡面及之后的接触留给挡面。</summary>
-    /// <param name="board">当前砂板。</param>
-    /// <param name="start">实际起点。</param>
-    /// <param name="end">未截短的末点。</param>
-    /// <param name="from">本段起始时点。</param>
-    /// <param name="to">本段结束时点。</param>
-    /// <param name="elapsed">本帧采脚的时点。</param>
-    /// <param name="block">挡面在本段中的比例。</param>
-    private Touch FirstFoot(Board board, Vector2 start, Vector2 end, float from, float to, float elapsed, float block)
-        => FirstFoot(Map, order.WorldScope, AbilityId, board, start, end, from, to,
-            Mathf.InverseLerp(time, elapsed, from), Mathf.InverseLerp(time, elapsed, to), to == elapsed,
-            previousFeet, feet, block);
-
     internal static Touch FirstFoot(MapBox map, ConstructionWorldScope scope, string ability, Board board,
         Vector2 start, Vector2 end, float from, float to, float feetFrom, float feetTo, bool measuredAtEnd,
         Dictionary<long, Vector2> previousFeet, Dictionary<long, Vector2> feet, float block)
@@ -253,11 +192,6 @@ internal sealed partial class SandJawsCast
     /// <summary>把脚掌放在原版脚位的贴地高度上。</summary>
     /// <param name="position">实际地图脚位。</param>
     private static AbilityCapsule Foot(Vector2 position) => new(0, position, position, FootRadius, null);
-
-    /// <summary>核对触脚的位置也落在获准的干地上。</summary>
-    /// <param name="position">接触时刻的人物位置。</param>
-    private bool OpenAt(Vector2 position)
-        => OpenAt(Map, order.WorldScope, AbilityId, position);
 
     internal static bool OpenAt(MapBox map, ConstructionWorldScope scope, string ability, Vector2 position)
     {

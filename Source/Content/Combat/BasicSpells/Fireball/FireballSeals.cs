@@ -1,10 +1,12 @@
 using Cultiway.Abstract;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Impacts;
-using Cultiway.Core.SkillLibV3.Usage;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Impacts;
+using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Core.Semantics;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -16,6 +18,9 @@ namespace Cultiway.Content.Combat.BasicSpells.Fireball;
 [Dependency(typeof(SkillTrajectories), typeof(SkillCastResources))]
 internal sealed class FireballSeals : ExtendLibrary<SkillEntityAsset, FireballSeals>
 {
+    /// <summary>沿用已封存火球符的灵力本金。</summary>
+    private const float CastCost = 4f;
+
     public static SkillEntityAsset FireballSeal { get; private set; }
 
     protected override bool AutoRegisterAssets() => true;
@@ -36,7 +41,7 @@ internal sealed class FireballSeals : ExtendLibrary<SkillEntityAsset, FireballSe
             .SetupUseProfile(SkillUseProfileLibrary.SingleEnemyObjectOrPoint)
             .AcceptTrajectoryDomains(SkillTrajectoryDomain.FlyingBody)
             .RequireCastResource(SkillCastResources.Wakan)
-            .SetBaseCastDemand(FireballSkills.Basis.Cost)
+            .SetBaseCastDemand(CastCost)
             .AllowLearning();
     }
 
@@ -49,13 +54,11 @@ internal sealed class FireballSeals : ExtendLibrary<SkillEntityAsset, FireballSe
         if (step.Source?.a?.isAlive() != true) return SkillEmissionResult.Rejected;
         Vector2 direction = ((Vector2)(step.TargetPos - step.SourcePos)).normalized;
         Vector3 mouth = step.SourcePos + (Vector3)(direction * .55f) + Vector3.forward * .34f;
-        var request = new FireballRequest
-        {
-            Owner = step.Source.a.GetExtend(), Chosen = step.Target as Actor, Scope = step.RuntimeData.WorldScope,
-            Origin = mouth, Prepaid = true, Power = Mathf.Clamp(step.Strength / FireballSkills.Basis.Cost, .4f, 1.7f),
-            Level = step.PowerLevel
-        };
-        var cast = FireballSkills.Start(FireballSkills.Basis, step.TargetPos, step.AttackKingdom, request);
+        var runtimeData = step.RuntimeData;
+        runtimeData.EffectScale = Mathf.Clamp(step.Strength / CastCost, .4f, 1.7f);
+        var target = new ActiveAbilityTarget(step.Target, step.TargetPos, attackKingdom: step.AttackKingdom,
+            runtimeData: runtimeData, worldScope: runtimeData.WorldScope);
+        var cast = SpellV4Content.ProjectFireball(step.Source.a, mouth, target, step.PowerLevel);
         if (cast == null) return SkillEmissionResult.Rejected;
         step.Payment?.Commit();
         step.ReportPreview?.Invoke(() => !cast.Finished);

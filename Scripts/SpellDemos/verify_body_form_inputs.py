@@ -33,7 +33,7 @@ def main():
     program = Path(__file__).with_suffix('.script').read_text()
     if args.section != 'inputs':
         program = ('using Cultiway.Content.Components;\nusing Cultiway.Content.Combat;\n'
-                   'using Cultiway.Core.SkillLibV3.ActiveAbilities;\nusing Cultiway.Core.SkillLibV3.Usage;\n'
+                   'using Cultiway.Core.Skills.Shared.ActiveAbilities;\nusing Cultiway.Core.Skills.Shared.Usage;\n'
                    + program.split('// INPUT_CHECKS', 1)[0] + Path(__file__).with_name('verify_body_form_transform.script').read_text())
     if args.section != 'inputs':
         basis = json.dumps(str(args.basis.resolve())) if args.section == 'cast' else 'null'

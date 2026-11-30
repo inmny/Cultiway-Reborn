@@ -1,6 +1,5 @@
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
@@ -12,26 +11,13 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="scope">发起任务提供的世界许可。</param>
 /// <param name="needsHillEdge">本阵位是否必须沿朝向施术者的丘地切入。</param>
 /// <param name="appearance">本阵位岩削的外观及生长时长。</param>
-internal sealed class PlaneSlopeCast(WorldTile site, ConstructionWorldScope scope, bool needsHillEdge = false,
-    SpellAppearance appearance = default) : PixelWorldCast
+internal static class PlaneSlopeCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.PlaneSlope", "element_root/earth",
-        Cost, Range, 0f, Create, ActiveAbilityTargetMode.Point)
+        Cost, Range, 0f, ActiveAbilityTargetMode.Point)
     {
         AimRule = (caster, target) => CanTarget(caster, target),
-        Pattern = new("#bda287")
-        {
-            DistinctTiles = true,
-            TileCentre = true,
-            Release = ReleaseTime,
-            Effect = ContactTime,
-            VisualScale = true,
-            VisualGrowth = true,
-            Results = [SpellResultKind.GroundContact],
-            Create = (input, aim, part, look, _) => SelectTile(input.Source, aim) is { } tile
-                ? new PlaneSlopeCast(tile, aim.WorldScope, part.Slot.Primary, look) : null,
-        },
     };
 
     /// <summary>基础法术登记和改地许可使用的编号。</summary>
@@ -43,48 +29,10 @@ internal sealed class PlaneSlopeCast(WorldTile site, ConstructionWorldScope scop
     /// <summary>出手、触山和触山后收尽的世界秒数。</summary>
     internal const float ReleaseTime = .15f, ContactTime = .36f, SettleTime = .44f;
 
-    /// <summary>巨刃触山后，厚岩背折回地面所需的世界秒数。</summary>
-    internal const float GrandSettleTime = .70f;
-
-    /// <summary>锁定本格，山曾经被降掉又恢复时也取消。</summary>
-    private readonly WorldTile mountain = site;
-    private readonly double originalChange = site.timestamp_type_changed;
-
-    /// <summary>岩削的实际触点、来向、选中的山缘以及山缘挡高。</summary>
-    private Vector2 contact, direction;
-    private Vector2Int edge;
-    private float faceHeight;
-
-    /// <summary>本次画层和已经发生的阶段。</summary>
-    private PlaneSlopeDrawing drawing;
-    private bool released;
-    private float resolvedAt = -1f;
-
-    /// <summary>只在同一格读回原版丘地后保存的结果。</summary>
-    internal TileReceipt? Receipt { get; private set; }
-
-    /// <summary>改动的格号、坐标和落地后的底层编号。</summary>
-    /// <param name="tile">已经读回的原版丘地。</param>
-    internal readonly struct TileReceipt(WorldTile tile)
-    {
-        /// <summary>格号和地图坐标。</summary>
-        public readonly int TileId = tile.tile_id;
-        public readonly Vector2Int Cell = tile.pos;
-
-        /// <summary>原版底层编号。</summary>
-        public readonly string MainType = tile.main_type.id;
-    }
-
     /// <summary>支付前确认点选、距离、山格和改地许可。</summary>
     /// <param name="source">准备施放的原版人物。</param>
     /// <param name="target">正式施放入口收到的点选。</param>
     internal static bool CanTarget(Actor source, in ActiveAbilityTarget target) => SelectTile(source, target) != null;
-
-    /// <summary>从正式入口建立一次山格施放。</summary>
-    /// <param name="input">施术者及原版施放资料。</param>
-    /// <param name="target">实际点选和许可。</param>
-    internal static PixelWorldCast Create(PixelWorldCastInput input, ActiveAbilityTarget target) =>
-        SelectTile(input.Source, target) is { } tile ? new PlaneSlopeCast(tile, target.WorldScope) : null;
 
     /// <summary>按点选格心量距离，保留确切的原版地图格。</summary>
     /// <param name="source">用于量距离的人物。</param>
@@ -124,20 +72,6 @@ internal sealed class PlaneSlopeCast(WorldTile site, ConstructionWorldScope scop
         return false;
     }
 
-    /// <summary>从靠施术者的真实边里优先挑出露在低地上的一条，让岩削斜向擦入。</summary>
-    /// <param name="input">正式施放的起手资料。</param>
-    protected override void Begin(PixelWorldCastInput input)
-    {
-        var face = ReadFace(Map, mountain, Source.current_position, needsHillEdge);
-        edge = face.Edge;
-        direction = face.Direction;
-        contact = face.Touch;
-        faceHeight = mountain.Type.block_height;
-        drawing = Own(new PlaneSlopeDrawing(Root, contact, face.Along, face.Outward, direction, faceHeight,
-            unchecked((int)Id), appearance));
-        Note("削坡起势", 0f, EffectEventKind.Preparing);
-    }
-
     internal static (Vector2Int Edge, Vector2 Touch, Vector2 Along, Vector2 Outward, Vector2 Direction) ReadFace(
         MapBox map, WorldTile mountain, Vector2 source, bool needsHillEdge)
     {
@@ -169,72 +103,4 @@ internal sealed class PlaneSlopeCast(WorldTile site, ConstructionWorldScope scop
         Vector2 contact = centre + outward * .5f + along * .17f;
         return (edge, contact, along, outward, direction);
     }
-
-    /// <summary>持续复核原格，触边时只提交一次原版降地，成功后收掉临时画层。</summary>
-    /// <param name="elapsed">施放后经过的世界秒数。</param>
-    protected override void Advance(float elapsed)
-    {
-        if (resolvedAt >= 0f)
-        {
-            float age = elapsed - resolvedAt;
-            if (age >= (appearance.Target > 1f ? GrandSettleTime : SettleTime))
-            {
-                Note("削坡收尽", elapsed, EffectEventKind.Completed);
-                Complete();
-            }
-            else drawing.Settle(age);
-            return;
-        }
-
-        WorldTile tile = Map.GetTile(mountain.x, mountain.y);
-        if (tile != mountain || tile.timestamp_type_changed != originalChange || !CanLower(tile, scope) ||
-            tile.Type.block_height != faceHeight ||
-            needsHillEdge && Map.GetTile(mountain.x + edge.x, mountain.y + edge.y)?.Type != TileLibrary.hills)
-        {
-            StopEarly(elapsed);
-            return;
-        }
-
-        if (!released && elapsed >= ReleaseTime)
-        {
-            released = true;
-            Note("削坡出削", elapsed, EffectEventKind.Released);
-        }
-        if (elapsed < ContactTime)
-        {
-            drawing.Approach(elapsed);
-            return;
-        }
-
-        Note("削坡触脊", elapsed, EffectEventKind.Contact);
-        MapAction.decreaseTile(tile, pDamage: true, TerraformLibrary.nothing);
-        if (tile.main_type != TileLibrary.hills || tile.Type != TileLibrary.hills || tile.top_type != null)
-        {
-            StopEarly(elapsed);
-            return;
-        }
-
-        Receipt = new TileReceipt(tile);
-        resolvedAt = elapsed;
-        Note("削坡山变丘", elapsed, EffectEventKind.WorldResult, 1f);
-        ReportResult(SpellResultKind.GroundContact, (Vector2)tile.pos + Actor.sprite_offset,
-            -(Vector2)edge, tile.tile_id, 1f);
-        drawing.Settle(0f);
-    }
-
-    /// <summary>原格或许可失效，清掉岩削画层。</summary>
-    /// <param name="elapsed">发现失效时的世界秒数。</param>
-    private void StopEarly(float elapsed)
-    {
-        Note("削坡取消", elapsed, EffectEventKind.WorldResult);
-        Cancel();
-    }
-
-    /// <summary>记录真实山格和接触位置，给游戏内实录定帧。</summary>
-    /// <param name="phase">已经发生的阶段。</param>
-    /// <param name="elapsed">阶段发生的世界秒数。</param>
-    /// <param name="kind">记录的类别。</param>
-    /// <param name="changed">实际降为丘地的格数。</param>
-    private void Note(string phase, float elapsed, EffectEventKind kind, float changed = 0f) =>
-        Report(phase, contact, elapsed, direction, target: mountain.tile_id, kind: kind, strength: changed, height: faceHeight);
 }

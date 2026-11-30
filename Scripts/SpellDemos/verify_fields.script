@@ -1,6 +1,6 @@
 // B15：原已学领域、真实持续作用、固定/推进/跟随，以及同来源并存上限。
-var manager = Cultiway.ModClass.I.SkillV3;
-var original = Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var manager = Cultiway.ModClass.I.SkillServices;
+var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts = new List<ConstructedCastStarted>(); var accepted = new List<object>(); var emissions = new List<object>();
 bool invalidate = false, scopeValid = true;
 SkillEmissionResult? lastResult = null;
@@ -24,7 +24,7 @@ Entity Build(SkillEntityAsset asset, bool boosted = false, bool extra = false)
     if (extra) builder.AddModifier(new BurnModifier { Duration = 1, DamageRatio = .1f });
     Entity skill = builder.Build(SkillContainerBuildMode.RuleOnly);
     string signature = SkillContainerSignature.Build(skill);
-    owner.LearnSkillV3(skill); return Learned().First(s => SkillContainerSignature.Build(s) == signature);
+    owner.LearnSkill(skill); return Learned().First(s => SkillContainerSignature.Build(s) == signature);
 }
 var converter = service.Assembly.GetType("Cultiway.Content.Skills.FieldConstructionMigration").GetMethod("Convert", F);
 AbilityDefinition Convert(Entity skill, out GetHitEvent damage)
@@ -86,7 +86,7 @@ try
         Check(numeric.Finished && views.Count == 0, "纯数值领域在有限寿命后结束");
     }
     Check(Convert(extra, out _) == null, "未映射的额外作用明确留在原来源");
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
     {
         if (!IsField(request.SkillContainer.GetComponent<SkillContainer>().Asset)) return original(request);
         if (invalidate) scopeValid = false;
@@ -202,7 +202,7 @@ try
 finally
 {
     File.WriteAllText(Path.Combine(folder, "emissions.json"), JsonConvert.SerializeObject(emissions, Formatting.Indented));
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
     Config.paused = true; ControllableUnit.clear(false);

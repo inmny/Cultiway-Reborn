@@ -9,11 +9,11 @@ using Cultiway.Content;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Persistence;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Settings;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Settings;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -27,10 +27,10 @@ var mod = Cultiway.ModClass.I;
 string directory = Path.Combine(mod.GetDeclaration().FolderPath, "artifacts/skill_settings");
 Directory.CreateDirectory(directory);
 Check(typeof(SkillBlueprint).GetField("Recipe") == null &&
-    typeof(SkillBlueprint).Assembly.GetType("Cultiway.Core.SkillLibV3.Recipes.SkillRecipeRuntime") == null,
+    typeof(SkillBlueprint).Assembly.GetType("Cultiway.Core.Skills.Shared.Recipes.SkillRecipeRuntime") == null,
     "游戏仍加载旧配方类型");
 Check(new[] { "Cultiway.RecipeField", "Cultiway.RecipeBurst", "Cultiway.RecipePalm" }
-    .All(id => mod.SkillV3.SkillLib.get(id) == null), "组合专用模板仍登记");
+    .All(id => mod.SkillServices.SkillLib.get(id) == null), "组合专用模板仍登记");
 Config.paused = true;
 World.world.save_manager.loadWorld(Path.Combine(mod.GetDeclaration().FolderPath, "Scripts/WorldSaveTests/Fixtures/world-format-1"));
 await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
@@ -111,7 +111,7 @@ SkillBlueprintCompiler.Recycle(preview.Container);
 
 // 使用当前万法阁的实际定义读取独立旧库，不触碰玩家的全局资料。
 var assembly = typeof(SkillBlueprint).Assembly;
-var saveType = assembly.GetType("Cultiway.Core.SkillLibV3.Wanfa.Persistence.WanfaPavilionSaveDefinition", true);
+var saveType = assembly.GetType("Cultiway.Core.Skills.Shared.Wanfa.Persistence.WanfaPavilionSaveDefinition", true);
 object definition = saveType.GetMethod("Create", BindingFlags.Public | BindingFlags.Static).Invoke(null, null);
 Type dataType = definition.GetType().GetGenericArguments()[0];
 string globalDirectory = Path.Combine(runDirectory, "global");
@@ -167,7 +167,7 @@ ConstructedAbilityService.CastStarted += Observe;
 try
 {
     owner.GetCultisys<Xian>().wakan = 10000;
-    Check(owner.CastSkillV3(fireball, target), "转换后的法术无法实际施放");
+    Check(owner.CastSkill(fireball, target), "转换后的法术无法实际施放");
     Config.paused = false; double until = World.world.getCurWorldTime() + 1;
     while (World.world.getCurWorldTime() < until) await Game.NextFrame();
 }

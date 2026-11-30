@@ -1,4 +1,4 @@
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;

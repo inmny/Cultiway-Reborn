@@ -1,12 +1,12 @@
 using Cultiway.Content.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>从点击格的建筑占地中选一面，沿原版格边界核对真实挡点。</summary>
-internal sealed partial class StoneWedgeCast
+internal static partial class StoneWedgeCast
 {
     /// <summary>石脚退离建筑边缘的距离，以及楔身最大半宽。</summary>
     internal const float Setback = .76f, HalfWidth = .28f;
@@ -86,13 +86,6 @@ internal sealed partial class StoneWedgeCast
         Kingdom owner = building.kingdom;
         return owner != kingdom && !Alliance.isSame(kingdom.getAlliance(), owner.getAlliance()) && kingdom.isEnemy(owner);
     }
-
-    /// <summary>检查到达起楔点的通路，再检查楔身到目标边缘的短段。</summary>
-    /// <param name="foot">施术者此刻的真实脚位。</param>
-    /// <param name="stop">最先接触的挡面。</param>
-    /// <param name="footing">挡面前可用于局部收势的实地。</param>
-    private bool TryObstruction(Vector2 foot, out Vector2 stop, out Vector2 footing) =>
-        TryObstruction(Source, site, order.WorldScope, foot, out stop, out footing);
 
     internal static bool TryObstruction(Actor source, in Site site, ConstructionWorldScope scope, Vector2 foot,
         out Vector2 stop, out Vector2 footing)

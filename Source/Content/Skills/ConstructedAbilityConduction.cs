@@ -5,7 +5,7 @@ using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;

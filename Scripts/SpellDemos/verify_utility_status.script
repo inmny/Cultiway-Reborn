@@ -103,8 +103,8 @@ void AllowMovement(Actor target)
     target.updateStats();
 }
 
-var emit = Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
-Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = request =>
+var emit = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
 {
     if (!IsTest(request.RuntimeData.CorrelationId)) return emit(request);
     int debited = source.getMana();
@@ -461,14 +461,14 @@ try
 }
 finally
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = emit;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = emit;
     ConstructedAbilityService.WorldContactConfirmed -= WorldHit;
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.CastEnded -= Finished;
     ConstructedAbilityService.CastEnded -= Ended;
     foreach (Entity skill in owned)
     {
-        owner.ForgetSkillV3(skill);
+        owner.ForgetSkill(skill);
         SkillBlueprintCompiler.Recycle(skill);
     }
 }

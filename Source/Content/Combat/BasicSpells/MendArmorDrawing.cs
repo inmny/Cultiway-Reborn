@@ -8,14 +8,8 @@ using static Cultiway.Content.Combat.BasicSpells.MendArmorCast;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用两片窄钢表现脚边的合口，闪光留给已经解除的破甲。</summary>
-internal sealed partial class MendArmorCast
+internal static partial class MendArmorCast
 {
-    private MendArmorDrawing drawing;
-
-    private void CreateDrawing() => drawing = Own(new MendArmorDrawing(Root));
-
-    private void Draw() => drawing.Draw(focus, bodyScale, Clamp01(time / GatherTime), TravelProgress,
-        resolvedAt < 0f ? -1f : time - resolvedAt, reached, removed > 0, reinforced, Vector3.one);
 }
 
 internal sealed class MendArmorDrawing : IDisposable

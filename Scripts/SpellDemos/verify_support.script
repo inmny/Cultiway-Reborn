@@ -1,6 +1,6 @@
 // B16：三种真实支持来源、共同定时恢复及优先级净化，不扩展身体装备矩阵。
-var manager = Cultiway.ModClass.I.SkillV3;
-var original = Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var manager = Cultiway.ModClass.I.SkillServices;
+var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts = new List<ConstructedCastStarted>(); var accepted = new List<object>(); var emissions = new List<object>();
 bool invalidate = false, scopeValid = true; int rejectAfterStarts = int.MaxValue;
 SkillEmissionResult? lastResult = null;
@@ -27,7 +27,7 @@ Entity Build(SkillEntityAsset asset, bool boosted = false, bool extra = false)
     if (extra) builder.AddModifier(new BurnModifier { Duration = 1, DamageRatio = .1f });
     Entity skill = builder.Build(SkillContainerBuildMode.RuleOnly);
     string signature = SkillContainerSignature.Build(skill);
-    owner.LearnSkillV3(skill); return Learned().First(s => SkillContainerSignature.Build(s) == signature);
+    owner.LearnSkill(skill); return Learned().First(s => SkillContainerSignature.Build(s) == signature);
 }
 var converter = service.Assembly.GetType("Cultiway.Content.Skills.SupportConstructionMigration").GetMethod("Convert", F);
 AbilityDefinition Convert(Entity skill, float scale = 1f) => (AbilityDefinition)converter.Invoke(null, new object[]
@@ -63,7 +63,7 @@ try
     try { AbilityCompiler.Compile(scaled,cache:false); } catch(System.IO.InvalidDataException) { rejected=true; }
     Check(rejected && Convert(Build(SkillEntities.HealingLight, extra:true)) == null,
         "非法恢复资料拒绝，未知额外作用明确留在原入口");
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
     {
         if (!IsObserved(request.SkillContainer.GetComponent<SkillContainer>().Asset)) return original(request);
         if (invalidate || starts.Count >= rejectAfterStarts) scopeValid=false;
@@ -173,7 +173,7 @@ try
     owner.GetCultisys<Xian>().wakan=source.stats[BaseStatses.MaxWakan.id]*.8f;target.setKingdom(enemy.kingdom);
     var repeatedBuilder=new SkillContainerBuilder(SkillEntities.FlyingSword).UseAnimation(0);
     repeatedBuilder.AddModifier(new SalvoCount{Value=2});Entity made=repeatedBuilder.Build(SkillContainerBuildMode.RuleOnly);
-    string repeatedSignature=SkillContainerSignature.Build(made);owner.LearnSkillV3(made);
+    string repeatedSignature=SkillContainerSignature.Build(made);owner.LearnSkill(made);
     Entity repeatedSkill=Learned().First(s=>SkillContainerSignature.Build(s)==repeatedSignature);
     double stepCost=SkillCastResources.Wakan.Quote(owner,SkillCastCost.CalculateStepDemand(repeatedSkill)*Mathf.Sqrt(SkillEffectRadius.ResolveCasterGrowth(owner,repeatedSkill)));
     float beforeRepeated=owner.GetCultisys<Xian>().wakan;int firstRepeated=starts.Count;
@@ -197,7 +197,7 @@ try
 finally
 {
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;
     ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     Config.paused=true;ControllableUnit.clear(false);

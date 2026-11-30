@@ -5,7 +5,7 @@ using Cultiway.Content.Visuals;
 using Cultiway.Core.Components;
 using UnityEngine;
 using System;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared.Visuals;
 
 namespace Cultiway.Content;
 

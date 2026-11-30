@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.SkillLibV4;
 using Cultiway.Core.Skills;
@@ -55,7 +54,7 @@ internal static class ScourGritV4
         bool skims = part.Recipe.Trajectory == (TrajectoryRule)Skim;
         if (skims) point += (Vector3)part.Frame.Forward * State(part).Radius;
         if (point.z > Height + .01f || !cast.Allows(point) ||
-            !DistrictSpellCast.OpenGround(WallSparkContact.TileAt(World.world, point))) return;
+            !GroundCoverageV4.OpenGround(WallSparkContact.TileAt(World.world, point))) return;
         context.Emit(new SpellEvent(SpellEventKind.Ground, (Vector2)point, direction: part.Frame.Forward));
     }
 

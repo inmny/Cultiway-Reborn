@@ -1,7 +1,7 @@
 using System;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using UnityEngine;

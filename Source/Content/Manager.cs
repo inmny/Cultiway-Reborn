@@ -15,7 +15,7 @@ using Cultiway.Content.Systems.Render;
 using Cultiway.Core;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Pathfinding;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 
 namespace Cultiway.Content;
 
@@ -145,7 +145,6 @@ internal class Manager
         ModClass.I.LogicEventProcessSystemGroup.Add(new CultivationDamageResolvedEventSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatIgnitionSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatGroundHazardSystem());
-        ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.Affixes.DistrictWaterLandingSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatSurfaceStrikeSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new Combat.CombatGroundPullSystem());
         ModClass.I.WorldSaves.WorldCleared += Combat.CombatGroundHazards.Clear;

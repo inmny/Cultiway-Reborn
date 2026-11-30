@@ -90,7 +90,7 @@ Entity Learn(SkillEntityAsset asset, int index, bool tracking, float duration = 
     if (duration > 0f) made.AddComponent(new SkillSettings
         { Duration = duration, AreaMultiplier = 1, PowerMultiplier = 1, ContactEnabled = true });
     string signature = SkillContainerSignature.Build(made);
-    owner.LearnSkillV3(made);
+    owner.LearnSkill(made);
     return Learned().Single(value => SkillContainerSignature.Build(value) == signature);
 }
 
@@ -409,7 +409,7 @@ async Task PlayShield(SkillEntityAsset asset, string form, int index)
         "实际护盾位置、容量和原生命周期一致", new { model, activeEnd, recovery, cast.Plan.Lifetime, center = center.ToString() });
 
     Entity stone = new SkillContainerBuilder(SkillEntities.StoneCone).UseAnimation(0).Build(SkillContainerBuildMode.SourceGranted);
-    Check(target.GetExtend().CastSkillV3(stone, source, strength: 13f, power_level: 0f,
+    Check(target.GetExtend().CastSkill(stone, source, strength: 13f, power_level: 0f,
         funding_source: SkillCastFundingSource.Prepaid), "实际石锥发射受理", model);
     await Advance(.58f);
     float remaining = cast.RemainingForce(0);
@@ -780,12 +780,12 @@ async Task Play(SkillEntityAsset asset, string form, int index)
         await PlaySpike(asset, form, index);
         return;
     }
-    if (asset.ImpactProfile.Kind == Cultiway.Core.SkillLibV3.Impacts.SkillImpactKind.Wall)
+    if (asset.ImpactProfile.Kind == Cultiway.Core.Skills.Shared.Impacts.SkillImpactKind.Wall)
     {
         await PlayWall(asset, form, index);
         return;
     }
-    if (asset.ImpactProfile.Kind == Cultiway.Core.SkillLibV3.Impacts.SkillImpactKind.Shield)
+    if (asset.ImpactProfile.Kind == Cultiway.Core.Skills.Shared.Impacts.SkillImpactKind.Shield)
     {
         await PlayShield(asset, form, index);
         return;
@@ -1053,7 +1053,7 @@ try
     foreach (var entry in catalog)
     {
         var coldVariants = entry.Asset == SkillEntities.LightningStrike ? new[] { 0, 9 } :
-            entry.Asset.ImpactProfile.Kind == Cultiway.Core.SkillLibV3.Impacts.SkillImpactKind.Shield || entry.Asset.ImpactProfile.IsField
+            entry.Asset.ImpactProfile.Kind == Cultiway.Core.Skills.Shared.Impacts.SkillImpactKind.Shield || entry.Asset.ImpactProfile.IsField
                 ? Enumerable.Range(0, entry.Count).ToArray() : new[] { Math.Min(1, entry.Count - 1) };
         var variants = chosenVariants.Length > 0 ? chosenVariants.Distinct() : cold ? coldVariants : Enumerable.Range(0, entry.Count);
         foreach (int index in variants)

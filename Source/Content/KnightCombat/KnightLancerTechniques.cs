@@ -1,9 +1,9 @@
 using Cultiway.Content.Combat;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Impacts;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Impacts;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Utils.Extension;
 using strings;
 using UnityEngine;

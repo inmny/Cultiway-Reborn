@@ -206,7 +206,7 @@ try
     if (section is "all" or "talisman")
     {
         var skill = new SkillContainerBuilder(SkillEntities.Fireball).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-        owner.LearnSkillV3(skill);
+        owner.LearnSkill(skill);
         producer.updateStats();
         var former = new HashSet<Entity>(owner.GetItems().Concat(warehouse.GetItems()));
         float max = producer.stats[BaseStatses.MaxWakan.id];

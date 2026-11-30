@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.Utils;
 
 namespace Cultiway.UI;

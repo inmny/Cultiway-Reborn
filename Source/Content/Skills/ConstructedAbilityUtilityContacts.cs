@@ -3,7 +3,7 @@ using System.Linq;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared.Visuals;
 using Cultiway.Core.Skills;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;

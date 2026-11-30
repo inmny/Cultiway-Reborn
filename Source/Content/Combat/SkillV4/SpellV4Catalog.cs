@@ -4,7 +4,8 @@ using System.IO;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.BasicSpells.EmberStar;
 using Cultiway.Content.Combat.BasicSpells.Lightning;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Core.SkillLibV4;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
@@ -63,11 +64,11 @@ internal static class SpellV4Catalog
     internal static void Register()
     {
         if (bases.Count != 0) return;
-        bases.Add(SpellV4Content.FireballId, (SpellV4Content.PlainFire, SpellV4Content.Fireball, null, null));
-        bases.Add(SpellV4Content.WaterVeilId, (SpellV4Content.PlainWater, SpellV4Content.WaterVeil, null, null));
+        AddPrepared(SpellV4Content.PlainFire, SpellV4Content.Fireball);
+        AddPrepared(SpellV4Content.PlainWater, SpellV4Content.WaterVeil);
         RegisterMigrated();
-        bases.Add(SpellV4Content.PoisonFireballId, (SpellV4Content.PoisonFire, SpellV4Content.PoisonFireRecipe, null, null));
-        bases.Add(SpellV4Content.PoisonWaterVeilId, (SpellV4Content.PoisonWater, SpellV4Content.PoisonWaterRecipe, null, null));
+        AddPrepared(SpellV4Content.PoisonFire, SpellV4Content.PoisonFireRecipe);
+        AddPrepared(SpellV4Content.PoisonWater, SpellV4Content.PoisonWaterRecipe);
         AddBasis(SpellV4Content.PoisonPoolId, SpellV4Content.PlainPoison, SpellV4Content.PoisonPool, "Cultiway.SkillV4.PoisonPool");
         AddGround("lightning_lane", "LightningLane", "thunder", GroundAreaV4.LightningLane, 12f, 5.5f);
         AddGround("frost_bank", "FrostBank", "ice", GroundAreaV4.FrostBank, 9f, 3.1f);
@@ -131,6 +132,13 @@ internal static class SpellV4Catalog
     {
         string id = "v4." + key;
         AddBasis(id, SpellV4Content.Register(id, name, icon, recipe, cost, radius), recipe, "Cultiway.SkillV4." + name);
+    }
+
+    /// <summary>登记已经带有四代施放入口的基础术。</summary>
+    private static void AddPrepared(BasicSpellDefinition definition, SpellRecipe recipe)
+    {
+        bases.Add(definition.Id, (definition, recipe, null, null));
+        BasicSpellCatalog.AddV4(definition);
     }
 
     /// <summary>为已经完成拆分的招式登记基础版本。</summary>
@@ -358,7 +366,7 @@ internal static class SpellV4Catalog
         AddBasis("v4.fire_pillar", FirePillarCast.Registration, FirePillarV4.Recipe, "Cultiway.SkillV4.FirePillar");
         AddBasis("v4.dune_fan", DuneFanCast.Registration, DuneFanV4.Recipe, "Cultiway.SkillV4.DuneFan");
         AddBasis("v4.copper_hook", CopperHookCast.Registration, CopperHookV4.Recipe, "Cultiway.SkillV4.CopperHook");
-        AddBasis("v4.ember_star", EmberStarSkills.PatternRegistration, EmberStarV4.Recipe, "Cultiway.SkillV4.EmberStar");
+        AddBasis("v4.ember_star", EmberStarSkills.Registration, EmberStarV4.Recipe, "Cultiway.SkillV4.EmberStar");
         AddBasis("v4.dawn_line", DawnLineCast.Registration, DawnLineV4.Recipe, "Cultiway.SkillV4.DawnLine");
         AddBasis("v4.gleam_mend", GleamMendCast.Registration, GleamMendV4.Recipe, "Cultiway.SkillV4.GleamMend");
         AddBasis("v4.verdant_balm", VerdantBalmCast.Registration, VerdantBalmV4.Recipe, "Cultiway.SkillV4.VerdantBalm");
@@ -367,7 +375,8 @@ internal static class SpellV4Catalog
         AddBasis("v4.wall_spark", WallSparkCast.Registration, WallSparkV4.Recipe, "Cultiway.SkillV4.WallSpark");
         LightningSpec thunder = LightningSkills.Basic;
         AddBasis("v4.lightning", new BasicSpellDefinition(thunder.Id, thunder.Label, "artifact_atoms/thunder_pattern",
-            thunder.Cost, thunder.Range, thunder.Radius, (_, _) => null, ActiveAbilityTargetMode.Point),
+            thunder.Cost, thunder.Range, thunder.Radius, (_, _) => null, ActiveAbilityTargetMode.ObjectOrPoint)
+            { Relation = SkillUseTargetRelation.Hostile },
             LightningV4.Recipe, "Cultiway.SkillV4.Lightning");
     }
 
@@ -375,7 +384,7 @@ internal static class SpellV4Catalog
     private static void AddBasis(string id, BasicSpellDefinition original, SpellRecipe recipe, string label,
         Func<Actor, ActiveAbilityTarget, bool> replacementAim = null, Func<Actor, BaseSimObject, bool> replacementTarget = null)
     {
-        BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label);
+        BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe, replacementAim, replacementTarget));
         BasicSpellCatalog.AddV4(definition);
     }
@@ -421,7 +430,7 @@ internal static class SpellV4Catalog
     /// <summary>保持原术的正式选点与付费入口。</summary>
     private static BasicSpellDefinition WithRecipe(string id, BasicSpellDefinition original, SpellRecipe recipe, string label,
         Func<Actor, ActiveAbilityTarget, bool> replacementAim = null, Func<Actor, BaseSimObject, bool> replacementTarget = null,
-        bool keepDeferredPayment = true) =>
+        bool keepDeferredPayment = true, bool allowAutonomous = false) =>
         new(id, label, original.Icon, original.Cost, original.Range, original.Radius,
             (input, aim) => WorldSpellCast.Create(id, recipe, input.Source, aim, input.Target), original.TargetMode)
         {
@@ -435,7 +444,7 @@ internal static class SpellV4Catalog
             AlsoCheckDefaultAim = original.AlsoCheckDefaultAim,
             PayOnEffect = original.PayOnEffect && keepDeferredPayment,
             Role = original.Role,
-            AiWeight = static (_, _) => 0,
+            AiWeight = allowAutonomous ? original.AiWeight : static (_, _) => 0,
         };
 
     /// <summary>组合里可以独立选择起点、阵列、轨迹与接在结果上的新效果。</summary>

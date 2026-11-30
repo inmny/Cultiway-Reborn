@@ -7,13 +7,13 @@ using Cultiway.Core.Components;
 using Cultiway.Core.Components.AnimOverwrite;
 using Cultiway.Core.Progression;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Impacts;
-using Cultiway.Core.SkillLibV3.Usage;
-using Cultiway.Core.SkillLibV3.Utils;
-using Cultiway.Core.SkillLibV3.Blueprints;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Impacts;
+using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Shared.Blueprints;
 using Cultiway.Patch;
 using Friflo.Engine.ECS;
 
@@ -180,7 +180,7 @@ public sealed class KnightTechniqueSkills : ICanInit
         asset.PrefabEntity.AddComponent(new AnimAfterimageOverride());
         asset.PrefabEntity.AddComponent(new MotionRibbonTrail());
         asset.PrefabEntity.AddComponent(new MotionRibbonTrailBinder());
-        ModClass.I.SkillV3.SkillLib.add(asset);
+        ModClass.I.SkillServices.SkillLib.add(asset);
         return asset;
     }
 

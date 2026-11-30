@@ -14,9 +14,8 @@ internal sealed partial class FireballDrawing : IDisposable
     private readonly int width, height;
     private float density;
     private readonly float visualScale;
-    private readonly FireballRainCanvas sharedRain;
-    private IPixelWorldMarks GroundMarks => (IPixelWorldMarks)sharedRain?.GroundFx ?? ground;
-    private IPixelWorldMarks FrontMarks => (IPixelWorldMarks)sharedRain?.FrontFx ?? front;
+    private IPixelWorldMarks GroundMarks => ground;
+    private IPixelWorldMarks FrontMarks => front;
     private readonly Vector2 baseCentre;
     private readonly FireballPath style;
     private bool IsSun => style == FireballPath.Sun;
@@ -27,26 +26,12 @@ internal sealed partial class FireballDrawing : IDisposable
     internal static Sprite Icon => icon ??= CreateIcon();
 
     /// <summary>根据真实作用区域准备透明绘图范围。</summary>
-    internal FireballDrawing(Transform parent, FireballSpec spec, Vector2 source, Vector2 aim, float visualScale,
-        FireballRainCanvas sharedRain)
-        : this(parent, spec.Path, source, aim, visualScale, spec.Broad, sharedRain)
-    {
-    }
-
     internal FireballDrawing(Transform parent, FireballPath path, Vector2 source, Vector2 aim, float visualScale,
-        bool broad = false, FireballRainCanvas sharedRain = null, Rect? worldArea = null)
+        bool broad = false, Rect? worldArea = null)
     {
         baseCentre = worldArea?.center ?? ((source + aim) * .5f + Vector2.up * (broad ? 3f : 1.6f));
         style = path;
         this.visualScale = visualScale;
-        this.sharedRain = sharedRain;
-        if (sharedRain != null)
-        {
-            width = FireballRainCanvas.Width;
-            height = FireballRainCanvas.Height;
-            return;
-        }
-
         density = broad ? 8f : 12f;
         float margin = broad ? 23f + (visualScale - 1f) * 2.5f : 9f;
         float dx = Abs(aim.x - source.x), dy = Abs(aim.y - source.y);
@@ -61,12 +46,6 @@ internal sealed partial class FireballDrawing : IDisposable
     /// <summary>环绕时让世界画布随实际施术者移动。</summary>
     internal void Begin(Vector2? orbitCentre = null)
     {
-        if (sharedRain != null)
-        {
-            centre = sharedRain.Centre;
-            density = sharedRain.Density;
-            return;
-        }
         if (orbitCentre.HasValue) Centre(orbitCentre.Value + Vector2.up * 1.2f);
         ground.Clear();
         behind.Clear();
@@ -84,7 +63,6 @@ internal sealed partial class FireballDrawing : IDisposable
 
     public void Dispose()
     {
-        if (sharedRain != null) return;
         front.Dispose();
         behind.Dispose();
         ground.Dispose();
@@ -92,7 +70,6 @@ internal sealed partial class FireballDrawing : IDisposable
 
     internal void Publish()
     {
-        if (sharedRain != null) return;
         ground.Publish();
         behind.Publish();
         front.Publish();
@@ -127,8 +104,6 @@ internal sealed partial class FireballDrawing : IDisposable
         float opacity = Clamp01(progress * 2f);
         if (IsSun)
             SunCore(front, centrePixel, facing, r, time, 3557, Lerp(.72f, .59f, compact), 1f, opacity);
-        else if (sharedRain?.FrontFx is { } fire)
-            fire.Core(centrePixel, ScreenAxis(facing), r, time, Lerp(.90f, .74f, compact), opacity);
         else
             PaintFireCore(front, centrePixel, facing, r, time, 3557, Lerp(.90f, .74f, compact), 0f, opacity);
         Glow(GroundMarks, Pixel(at), radius * density * 1.6f, radius * density * .7f, .17f * progress);
@@ -209,18 +184,6 @@ internal sealed partial class FireballDrawing : IDisposable
         }
     }
 
-    /// <summary>落点预告贴着实际地面，近落时中心渐亮。</summary>
-    internal void Warn(Vector2 point, float radius, float lead, Vector2 forward = default, float width = 1f)
-    {
-        Vector2 p = Pixel(point);
-        float r = radius * density;
-        CombatFootprint shape = new(new Vector2(forward.x, -forward.y), width);
-        GroundArea(p, r, shape, "#bb441b", .22f * (1f - lead) + .15f);
-        GroundArea(p, r * .79f, shape, "#702a1f", .36f);
-        GroundArea(p, Max(2f, r * .27f), shape, "#f98d30", .20f + .32f * (1f - lead));
-        ground.Box(p.x - 1, p.y - 1, 3f, 3f, "#ffbb64", .85f);
-    }
-
     /// <summary>向外真实扩张后的收势形态。热区只在还有效时继续亮。</summary>
     internal void Impact(Vector3 at, Vector2 forward, float radius, float limit, float age, int seed,
         FireballCast.BurstKind kind, float hot, float footprintWidth, bool steepFall = false)
@@ -240,14 +203,6 @@ internal sealed partial class FireballDrawing : IDisposable
 
         float area = limit * density;
         Vector2 axis = ScreenAxis(new Vector2(forward.x, -forward.y));
-        if (sharedRain?.FrontFx is { } fire)
-        {
-            bool grounded = at.z <= .24f;
-            sharedRain.GroundFx.GroundFlash(foot, axis, r, area, age, hot, seed, footprintWidth);
-            fire.Impact(p, axis, r, area, age, seed, grounded);
-            PaintHotFragments(p, axis, r, age, seed, 20, grounded);
-            return;
-        }
         var shape = new CombatFootprint(axis, footprintWidth);
         bool meteor = steepFall || style == FireballPath.Rain;
         ground.FireLight(foot, axis, r, area, age, hot, seed, footprintWidth, meteor);
@@ -255,21 +210,6 @@ internal sealed partial class FireballDrawing : IDisposable
             PaintMeteorImpact(p, axis, r, area, age, seed, at.z <= .24f);
         else
             PaintContactFire(p, axis, shape, r, area, age, seed);
-    }
-
-    private void GroundArea(Vector2 centre, float radius, in CombatFootprint shape, string color, float alpha)
-    {
-        if (shape.Width == 1f)
-        {
-            ground.Disc(centre, radius, radius, color, alpha);
-            return;
-        }
-        for (int i = 0; i < outline.Length; i++)
-        {
-            float a = i * (2f * PI / outline.Length);
-            outline[i] = centre + shape.Project(new Vector2(Cos(a), Sin(a)) * radius);
-        }
-        ground.Poly(color, alpha, outline);
     }
 
     private void OtherImpact(Vector2 p, Vector2 foot, Vector2 forward, float r, float age, int seed,
@@ -297,9 +237,6 @@ internal sealed partial class FireballDrawing : IDisposable
             FrontMarks.Box(point.x, point.y, Max(1f, r * .19f), Max(1f, r * .13f), i % 3 == 0 ? "#ffb84f" : "#981e22", f);
         }
     }
-
-    internal void Dissolve(Vector3 point, float age, float size) =>
-        OtherImpact(Air(point), Pixel(point), Vector2.zero, size * density * 1.6f, age, 53, FireballCast.BurstKind.Ash);
 
     private static void Glow(IPixelWorldMarks canvas, Vector2 p, float rx, float ry, float alpha, string color = "#ff8322")
     {

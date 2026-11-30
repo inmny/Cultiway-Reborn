@@ -1,6 +1,6 @@
 // B42：只验证真实生命及伤害分支，不重复身体装备矩阵。
 const string section = "all";
-var original = Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var allCasts = new List<AbilityCast>();
 var damageEvents = new List<(long Target, long Attacker, float Amount, ElementComposition Element, bool Ignore, int Before, int After, bool Alive)>();
 var emissions = new List<object>();
@@ -19,7 +19,7 @@ Entity Build(bool sentence = false, bool trial = false, bool zero = false)
     if (sentence) builder.AddModifier(new DeathSentenceModifier { ExecuteHealthRatio = .12f, BonusDamageRatio = .5f });
     if (trial) builder.AddModifier(new ReincarnationTrialModifier { DamageRatio = zero ? 0f : .8f, BacklashRatio = .15f, HealRatio = .3f });
     Entity made = builder.Build(SkillContainerBuildMode.RuleOnly);
-    string signature = SkillContainerSignature.Build(made); owner.LearnSkillV3(made);
+    string signature = SkillContainerSignature.Build(made); owner.LearnSkill(made);
     return Learned().First(x => SkillContainerSignature.Build(x) == signature);
 }
 AbilityDefinition Convert(Entity skill, string migration, float scale = 1f)
@@ -82,7 +82,7 @@ hook.Patch(damageType.GetMethod("Resolve", F), prefix: new HarmonyLib.HarmonyMet
     postfix: new HarmonyLib.HarmonyMethod(typeof(ConditionalContactProbe).GetMethod("DamagePostfix")));
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
     {
         if (request.Source != source) return original(request);
         var result = original(request); emissions.Add(new { request.Strength, result = result.ToString() }); return result;
@@ -192,7 +192,7 @@ try
 finally
 {
     foreach (var cast in allCasts) cast.Cancel(); hook.UnpatchSelf(); ConditionalContactProbe.Damaged = null;
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
     ConstructedAbilityService.CastStarted -= Started; ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
     ControllableUnit.clear(false); Config.setWorldSpeed("x1", false); Config.paused = true;
     File.WriteAllText(Path.Combine(folder, "emissions.json"), JsonConvert.SerializeObject(emissions, Formatting.Indented));

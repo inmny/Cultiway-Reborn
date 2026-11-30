@@ -9,7 +9,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.SkillLibV4;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 
@@ -25,6 +25,7 @@ var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SkillV4.Film") 
     Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SkillV4.Film")
         .SetStats(FrozenStats()).SetDuration(10000).Build();
 var result = new List<object>();
+int registered = 0;
 bool hidden = Config.ui_main_hidden;
 bool previousPause = Config.paused;
 bool background = Application.runInBackground;
@@ -158,6 +159,18 @@ try
         target.addAggro(caster);
         var owner = Train(caster);
         var handle = Handle(owner, id);
+        if (id == "v4.fireball")
+        {
+            var handles = new List<ActiveAbilityHandle>();
+            ActiveAbilityService.Collect(owner, handles);
+            var basic = handles.Where(value => value.ProviderId == "content.basic_spells").ToArray();
+            registered = basic.Length;
+            if (basic.Any(value => !value.EntryId.StartsWith("v4.", StringComparison.Ordinal)) || handles.Any(value =>
+                    value.ProviderId is "content.spell_patterns" or "content.fireball" or "content.lightning" or "content.ember_star"))
+                throw new InvalidOperationException("技能栏仍登记了旧版法术");
+            if (ActiveAbilityService.ResolveAiWeight(owner, handle, target) <= 0)
+                throw new InvalidOperationException("修士无法自主选择四代火球");
+        }
         var outside = new ActiveAbilityTarget(null, position + Vector2.right * 28f);
         bool rejected = !ActiveAbilityService.TryUse(owner, handle, outside, ActiveAbilityUseOrigin.Script);
         float before = target.getHealth();
@@ -231,7 +244,7 @@ try
         guardFinished = guard.Finished,
         fireFinished = fire.Finished,
     };
-    return new { sharedDecoration = true, cases = result, exchange };
+    return new { registered, sharedDecoration = true, cases = result, exchange };
 }
 finally
 {

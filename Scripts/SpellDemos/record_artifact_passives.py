@@ -90,7 +90,7 @@ async Task AdvanceWorld(float seconds)''')
     settings = f'const string section = {json.dumps(section)}, view = {json.dumps(view)};\nconst bool shots = false;\n'
     return ('using Cultiway; using Cultiway.Const; using Cultiway.Content.Const; using strings;\n'
             'using Cultiway.Core.Combat; using Cultiway.Content.Events; using Cultiway.Content.Behaviours;\n'
-            'using Cultiway.Core.SkillLibV3.Utils; using Cultiway.Utils;\n'
+            'using Cultiway.Core.Skills.Shared.Utils; using Cultiway.Utils;\n'
             + IMPORTS + helpers + flight_scene + (SCRIPTS / 'verify_artifact_views.script').read_text()
             + settings + Path(__file__).with_suffix('.script').read_text()
             + '\ntry {\n' + body + '''

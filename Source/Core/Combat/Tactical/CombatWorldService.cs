@@ -5,10 +5,10 @@ using ai;
 using Cultiway.Content;
 using Cultiway.Const;
 using Cultiway.Core.Performance;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Effects;
-using Cultiway.Core.SkillLibV3.Impacts;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Shared.Impacts;
 using Cultiway.Patch;
 using Cultiway.Utils.Extension;
 using HarmonyLib;
@@ -570,7 +570,7 @@ public static partial class CombatWorldService
             else
                 continue;
             BaseSimObject actionTarget = candidate.Profile.TargetMode ==
-                                         SkillLibV3.ActiveAbilities.ActiveAbilityTargetMode.Self
+                                         ActiveAbilityTargetMode.Self
                 ? actor
                 : target;
             if (!IsWithinImmediateActionRange(actor, target, actionTarget, candidate))
@@ -590,7 +590,7 @@ public static partial class CombatWorldService
             ImmediateActionChoice choice = choices[i];
             CombatActionCandidate candidate = choice.Candidate;
             BaseSimObject actionTarget = candidate.Profile.TargetMode ==
-                                         SkillLibV3.ActiveAbilities.ActiveAbilityTargetMode.Self
+                                         ActiveAbilityTargetMode.Self
                 ? actor
                 : target;
             var context = new CombatActionExecutionContext(
@@ -2851,7 +2851,7 @@ public static partial class CombatWorldService
             CombatPlannedAction action = plan.ActionSequence[i];
             if (action.Use is not (CombatActionUse.Offense or CombatActionUse.Control) ||
                 action.Candidate.Profile.TargetMode ==
-                SkillLibV3.ActiveAbilities.ActiveAbilityTargetMode.Self)
+                ActiveAbilityTargetMode.Self)
                 continue;
             if (action.Target.Id != plan.PrimaryEnemy.Id) return false;
         }
@@ -2866,7 +2866,7 @@ public static partial class CombatWorldService
     {
         CombatActionCandidate candidate = plannedAction.Candidate;
         if (candidate.Profile.TargetMode ==
-            SkillLibV3.ActiveAbilities.ActiveAbilityTargetMode.Self)
+            ActiveAbilityTargetMode.Self)
             return actor;
         if (plannedAction.Target.Object != null &&
             !plannedAction.Target.Object.isRekt())

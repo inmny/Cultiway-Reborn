@@ -1,7 +1,0 @@
-{
-  "series_reed_spark_light_the_pass": {
-    "actors": [{ "at": [5.6, 0], "species": "human", "relation": "enemy" }],
-    "events": { "炎柱喷发": 1, "炎柱触敌": 1 },
-    "setup": "保留原版施术者脚点和东边树，另放一名敌人在树东约一格半的柱脚。火籽先向东点着树，再在树后拔柱触敌。"
-  }
-}

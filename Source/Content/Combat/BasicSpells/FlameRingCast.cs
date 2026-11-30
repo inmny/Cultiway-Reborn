@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using PixelFx;
 using UnityEngine;
 
@@ -11,11 +11,11 @@ namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>以施放时的脚点压出焰环，火唇翻到峰值时结算一次贴地火伤。</summary>
 /// <param name="order">本次施放的倍率、交战对象及地图许可。</param>
-internal sealed partial class FlameRingCast(ActiveAbilityTarget order) : PixelWorldCast
+internal static partial class FlameRingCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.FlameRing", "element_root/fire",
-        Cost, 0f, OuterRadius, Create, ActiveAbilityTargetMode.Self);
+        Cost, 0f, OuterRadius, ActiveAbilityTargetMode.Self);
 
     /// <summary>供基础法术表和实录使用的编号。</summary>
     internal const string AbilityId = "basic.flame_ring";
@@ -28,137 +28,6 @@ internal sealed partial class FlameRingCast(ActiveAbilityTarget order) : PixelWo
 
     /// <summary>交给正常抗性和护盾结算的基础火伤。</summary>
     internal const float BaseDamage = 20f;
-
-    /// <summary>施放受理时的脚点与敌我关系。</summary>
-    private Vector2 centre;
-    private CombatTargeting.CastEnemies enemies;
-
-    /// <summary>本次施放持有的三层画布。</summary>
-    private FlameRingDrawing drawing;
-
-    /// <summary>真实起翻、结算时点及最近一次推进的世界秒数。</summary>
-    private float time, riseAt = -1f, hitAt = -1f;
-
-    /// <summary>等待普通伤害系统确认的接触数及余火收势标记。</summary>
-    private int pending;
-    private bool folding, stopped;
-
-    /// <summary>已经起翻的焰环在结算后可以自行收完。</summary>
-    protected override bool SurvivesSource => hitAt >= 0f;
-
-    /// <summary>从本人当前脚点发起，地块须在本次施放许可内。</summary>
-    /// <param name="input">正式入口给出的施术者。</param>
-    /// <param name="request">正式入口给出的施放要求。</param>
-    internal static PixelWorldCast Create(PixelWorldCastInput input, ActiveAbilityTarget request) =>
-        Allows(World.world, input.Source.current_position, request) ? new FlameRingCast(request) : null;
-
-    /// <summary>按实际脚点固定画层与环带。</summary>
-    /// <param name="input">正式施放入口给出的来源和交战阵营。</param>
-    protected override void Begin(PixelWorldCastInput input)
-    {
-        centre = SpatialActorPose.Foot(Source);
-        enemies = new CombatTargeting.CastEnemies(Source.id, input.Opponents ?? Source.kingdom,
-            order.Object?.getID() ?? 0L);
-        drawing = Own(new FlameRingDrawing(Root, unchecked((int)Id)));
-        Draw();
-        Report("焰环压红", centre, 0f, Vector2.zero, kind: EffectEventKind.Preparing, strength: OuterRadius);
-    }
-
-    /// <summary>依次推进压红、上折、接地结算和内塌，各拍使用实际世界时间。</summary>
-    /// <param name="elapsed">从受理起经过的世界秒数。</param>
-    protected override void Advance(float elapsed)
-    {
-        if (elapsed <= time) return;
-        time = elapsed;
-        if (hitAt < 0f)
-        {
-            if (!Allows(Map, centre, order))
-            {
-                Cancel();
-                return;
-            }
-
-            if (riseAt < 0f && time >= PressTime)
-            {
-                riseAt = time;
-                Report("焰环上折", centre, time, Vector2.zero, kind: EffectEventKind.Released);
-            }
-            if (riseAt >= 0f && time - riseAt >= RiseTime)
-            {
-                hitAt = time;
-                Strike();
-            }
-        }
-
-        if (hitAt >= 0f && time - hitAt >= .04f && !folding)
-        {
-            folding = true;
-            Report("焰环内塌", centre, time, Vector2.zero, kind: EffectEventKind.Recovering);
-        }
-        if (hitAt >= 0f && time - hitAt >= FinishAfter && pending == 0)
-        {
-            Report("焰环收尽", centre, time, Vector2.zero, kind: EffectEventKind.Completed);
-            Complete();
-            return;
-        }
-
-        Draw();
-    }
-
-    /// <summary>以旧施放的固定脚点和实际阶段时间提交画面。</summary>
-    private void Draw() => drawing.Draw(Map, centre, Vector2.right, Vector3.one, time,
-        Mathf.Clamp01(time / PressTime), riseAt < 0f ? 0f : Mathf.Clamp01((time - riseAt) / RiseTime),
-        hitAt < 0f ? 0f : time - hitAt);
-
-    /// <summary>只在峰值当拍检查敌人脚点、高度、地块许可和沿途的墙。</summary>
-    private void Strike()
-    {
-        Report("焰环翻起", centre, hitAt, Vector2.zero, kind: EffectEventKind.Active, strength: OuterRadius);
-        var damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
-            ElementComposition.Static.Fire, damageOrigin: order.RuntimeData.DamageOrigin);
-        if (!(damage.Damage > 0f)) return;
-
-        var ring = new FlameRingFootprint(centre, Vector2.right, Vector2.one);
-        foreach (var (target, foot, outward, blocked) in ring.Contacts(Map, enemies, point => Allows(Map, point, order)))
-        {
-            if (blocked)
-            {
-                Report("焰环墙挡", foot, hitAt, outward, target, kind: EffectEventKind.Clash);
-                continue;
-            }
-
-            if (!CombatDamageEffects.QueueContact(damage, target, foot, 1f, result =>
-            {
-                pending--;
-                if (stopped || Map != World.world || result.SettledCount == 0) return;
-                if (result.HealthLost > 0)
-                    Report("焰环受伤", foot, hitAt, outward, target, result.HealthLost, result.ShieldAbsorbed,
-                        EffectEventKind.Damage);
-                else if (result.ShieldAbsorbed > 0f)
-                    Report("焰环护盾吸收", foot, hitAt, outward, target, shield: result.ShieldAbsorbed,
-                        kind: EffectEventKind.Clash, strength: result.ShieldAbsorbed);
-            })) continue;
-
-            pending++;
-            Report("焰环触敌", foot, hitAt, outward, target, kind: EffectEventKind.Contact);
-        }
-    }
-
-    /// <summary>核对当下的世界许可与脚点所在格。</summary>
-    /// <param name="map">本次施放的世界。</param>
-    /// <param name="point">要核对的脚点。</param>
-    /// <param name="request">带有世界许可的请求。</param>
-    private static bool Allows(MapBox map, Vector2 point, in ActiveAbilityTarget request) =>
-        request.WorldScope?.IsValid() != false && FlameRingFootprint.TileAt(map, point) is { } tile &&
-        request.WorldScope?.Allows(AbilityId, tile) != false;
-
-    /// <summary>提前退出时记下中止，画层由共用施放入口回收。</summary>
-    protected override void OnCancel()
-    {
-        stopped = true;
-        if (!Finished && Map == World.world)
-            Report("焰环中止", centre, time, Vector2.zero, kind: EffectEventKind.Interrupted);
-    }
 }
 
 /// <summary>原版焰环的环带和墙面判定，供画面与实际接触共同使用。</summary>

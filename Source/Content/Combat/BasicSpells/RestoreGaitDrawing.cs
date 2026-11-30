@@ -8,23 +8,8 @@ using static Cultiway.Content.Combat.BasicSpells.RestoreGaitCast;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>让两片带暗折面的暖金短带在原版人物的脚前脚后合上。</summary>
-internal sealed partial class RestoreGaitCast
+internal static partial class RestoreGaitCast
 {
-    private RestoreGaitDrawing drawing;
-    private PixelWorldCanvas back, front;
-
-    private void CreateDrawing() => drawing = Own(new RestoreGaitDrawing(Root));
-
-    private void Draw()
-    {
-        if (IsGrand)
-        {
-            DrawGrand();
-            return;
-        }
-        drawing.Draw(heel, scale, facing, time, closing, settledAt < 0f ? -1f : time - settledAt, restored, hastened,
-            Vector3.one);
-    }
 }
 
 internal sealed class RestoreGaitDrawing : IDisposable

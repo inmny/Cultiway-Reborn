@@ -48,7 +48,7 @@ def main():
                           'sourceHeight = source.position_height')
     cleanup = '\nfinally\n' + camera.rsplit('\nfinally\n', 1)[1]
     imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Content.KnightCombat;\n'
-               'using Cultiway.Core.SkillLibV3;\nusing Cultiway.Core.SkillLibV3.Utils;\n'
+               'using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Utils;\n'
                'using Cultiway.Core.Combat;\nusing Cultiway.Core.EventSystem.Events;\n'
                'using Cultiway.Core.EventSystem.Systems;\n')
     settings = (f'\nconst string view = "{args.view}";\n'

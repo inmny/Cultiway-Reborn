@@ -150,26 +150,6 @@ internal sealed class MendTimberDrawing : IDisposable
         front.Publish();
     }
 
-    /// <summary>把预留的楔尖留在墙面外，确认新伤后才送进原来的接触点。</summary>
-    /// <param name="wait">守候经过的时间比例。</param>
-    /// <param name="hitAge">第二次修补后经过的时间。还在守候时为负值。</param>
-    internal void DrawHeldWedge(float wait, float hitAge = -1f)
-    {
-        rear.Hide();
-        ground.Hide();
-        if (!MapBox.isRenderGameplay() || !World.world.quality_changer.shouldRenderBuildings())
-        {
-            front.Hide();
-            return;
-        }
-
-        front.Place(housePosition - new Vector3(0f, 0f, .022f));
-        float time = hitAge < 0f ? ContactTime - .06f : ContactTime + hitAge;
-        float opacity = hitAge < 0f ? 1f - SmoothStep(0f, 1f, InverseLerp(.75f, 1f, wait)) : 1f;
-        DrawWedge(front, 0, ContactTime, .68f, time, opacity);
-        front.Publish();
-    }
-
     /// <summary>每枚木楔先抬高尖端，再快速嵌入，最后缩到只剩一小段切面。</summary>
     /// <param name="layer">与该木楔前后关系一致的画层。</param>
     /// <param name="index">木楔对应的屋面接触位置。</param>

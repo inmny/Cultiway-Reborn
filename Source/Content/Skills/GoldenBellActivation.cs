@@ -3,8 +3,8 @@ using Cultiway.Content.Libraries;
 using Cultiway.Core.Components;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Usage;
 
 namespace Cultiway.Content.Skills;
 

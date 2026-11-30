@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Core.SkillLibV4;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
@@ -105,7 +104,7 @@ internal static class GroundAreaV4
                 frame.Forward, kind != Shape.Strip);
 
         public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume) =>
-            DistrictSpellCast.OpenGround(GroundCoverageV4.At(volume.Centre));
+            GroundCoverageV4.OpenGround(GroundCoverageV4.At(volume.Centre));
 
         private float Inner(SpellVolume volume) => kind == Shape.Ring ? Mathf.Min(volume.Half.x, volume.Half.y) * .52f : 0f;
 

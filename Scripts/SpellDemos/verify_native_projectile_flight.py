@@ -55,8 +55,8 @@ def main():
             body = f'bool recallOnly = {recall};\n' + (scripts / 'verify_artifact_sword_array.script').read_text()
     if args.section in ('projectiles', 'bow', 'bow-world'):
         body += (scripts / 'observe_native_projectile_birth.script').read_text()
-    program.write_text('using Friflo.Engine.ECS;\nusing Cultiway.Core.SkillLibV3;\n'
-                       'using Cultiway.Core.SkillLibV3.Components;\n' + imports + base + body)
+    program.write_text('using Friflo.Engine.ECS;\nusing Cultiway.Core.Skills.Shared;\n'
+                       'using Cultiway.Core.Skills.Shared.Components;\n' + imports + base + body)
     try:
         result = baseline.call('run', str(program), '150000')
     except RuntimeError as error:

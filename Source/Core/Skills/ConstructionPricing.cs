@@ -1,3 +1,4 @@
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -331,7 +332,7 @@ public sealed class ConstructionMeasure
         ContactSpreadWork += onceSpreadChannels.Values.Sum();
         ContactGroups = groups.Keys.Select(id => id >= plan.Nodes.Length ? plan.Nodes.Length : id).Distinct().Count();
         // 选取距离与作用形状分别维护；更远投送保留相应控制预算，不扩大接触面。
-        float range = plan.Use.Target == SkillLibV3.ActiveAbilities.ActiveAbilityTargetMode.Self
+        float range = plan.Use.Target == ActiveAbilityTargetMode.Self
             ? 0f
             : plan.Reach.Selection();
         Work = (work + ContactWork) * (1d + range / 120d);
@@ -561,7 +562,7 @@ public static class ConstructionPricing
             throw new InvalidDataException("构造规模：改造后的费用或恢复时间超出可表示范围");
         bool integer = resource is "mana" or "stamina" || resource != null &&
             resource is not ("none" or "wakan" or "vigor" or "yao_power") &&
-            ModClass.I.SkillV3.CastResourceLib.get(resource)?.IntegerAmount == true;
+            ModClass.I.SkillServices.CastResourceLib.get(resource)?.IntegerAmount == true;
         if (!integer) return (float)value;
         double nearest = Math.Round(value);
         return (float)Math.Ceiling(nearest > 0 && Math.Abs(value - nearest) < .000001d ? nearest : value);

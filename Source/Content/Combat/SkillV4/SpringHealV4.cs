@@ -1,5 +1,5 @@
 using Cultiway.Content.Combat.BasicSpells;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Core.SkillLibV4;
 using UnityEngine;
 

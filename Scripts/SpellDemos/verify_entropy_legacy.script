@@ -6,7 +6,7 @@ owner.GetCultisys<Xian>().level = 2;
 owner.MarkCultiwayStatsDirty(); source.setStatsDirty(); source.updateStats();
 var skill = new SkillContainerBuilder(SkillEntities.EntropyField).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
 string signature = SkillContainerSignature.Build(skill);
-owner.LearnSkillV3(skill);
+owner.LearnSkill(skill);
 var learned = (IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(owner, null);
 skill = learned.Single(s => SkillContainerSignature.Build(s) == signature);
 try

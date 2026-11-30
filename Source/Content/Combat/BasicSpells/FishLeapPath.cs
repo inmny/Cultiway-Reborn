@@ -1,14 +1,14 @@
 using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>确认真实出水点、可站的干岸和两者之间的阻挡。</summary>
-internal sealed partial class FishLeapCast
+internal static partial class FishLeapCast
 {
     /// <summary>点选和支付前，核对脚下的原版浅水、距离与完整路线。</summary>
     /// <param name="source">实际施术者。</param>
@@ -37,14 +37,6 @@ internal sealed partial class FishLeapCast
             CanSupport(source, TileAt(map, start), start) &&
             RouteIsOpen(source, map, start, end, target.WorldScope, towardsWater: returning);
     }
-
-    /// <summary>奇数段由岸回水，偶数段从浅水跃向干岸。段号从零开始。</summary>
-    /// <param name="source">实际施术者。</param>
-    /// <param name="start">这一段的起点。</param>
-    /// <param name="target">这一段的目标。</param>
-    /// <param name="index">这一段在配方里的位置。</param>
-    private static bool CanTraversePart(Actor source, Vector2 start, ActiveAbilityTarget target, int index) =>
-        CanTraverse(source, start, target, (index & 1) != 0);
 
     /// <summary>检验此脚点是否属于当前阶段要求的浅水或干岸。</summary>
     /// <param name="tile">脚点地块。</param>

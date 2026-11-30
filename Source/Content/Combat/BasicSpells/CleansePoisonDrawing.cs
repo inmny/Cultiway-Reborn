@@ -9,23 +9,8 @@ using static Cultiway.Content.Combat.BasicSpells.CleansePoisonDrawing;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class CleansePoisonCast
+internal static partial class CleansePoisonCast
 {
-    private CleansePoisonDrawing drawing;
-
-    /// <summary>建立独立画层，方便让人物挡住身后的那半道水纹。</summary>
-    private void CreateDrawing()
-    {
-        drawing = Own(new CleansePoisonDrawing(Root, unchecked((int)Id)));
-        if (IsGrand) CreateGrandDrawing();
-    }
-
-    /// <summary>短蓄时预收重心，送息向前一挪，随后回正。</summary>
-    private Vector3 BodyShift()
-    {
-        float turnAt = releasedAt >= 0f ? releasedAt : resolvedAt;
-        return ShiftAt(Source, forward, time, turnAt, releasedAt >= 0f);
-    }
 
     private static Vector3 ShiftAt(Actor actor, Vector2 forward, float time, float turnAt, bool released)
     {
@@ -33,16 +18,6 @@ internal sealed partial class CleansePoisonCast
             ? Mathf.SmoothStep(0f, -.11f, time / GatherTime)
             : (released ? .13f : -.11f) * (1f - PixelMotion.EaseOut((time - turnAt) / EmptyAfter));
         return (Vector3)forward * (SpatialActorPose.Height(actor) * weight);
-    }
-
-    /// <summary>用原版整身贴图表现施术者的方向和重心。</summary>
-    /// <param name="actor">原版当前绘制的人物。</param>
-    /// <param name="renderer">该人物的贴图绘制器。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
-    {
-        if (actor != Source || !SourceAlive) return false;
-        float turnAt = releasedAt >= 0f ? releasedAt : resolvedAt;
-        return PaintSend(actor, renderer, forward, time, turnAt, releasedAt >= 0f);
     }
 
     internal static bool PaintSend(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, float turnAt,
@@ -57,24 +32,6 @@ internal sealed partial class CleansePoisonCast
             shoulder, renderer.transform.position,
             scale, null, Vector2.zero, flipX: right);
         return true;
-    }
-
-    /// <summary>依次提交施术者净息、受术提示或已经确认的接触画面。</summary>
-    /// <param name="reachable">仍可显示受术提示时为真。</param>
-    private void Draw(bool reachable)
-    {
-        if (resolvedAt < 0f)
-        {
-            bool inFlight = releasedAt >= 0f;
-            float travel = inFlight ? Mathf.Clamp01((time - releasedAt) / FlightTime) : 0f;
-            Vector2 direction = inFlight ? (Project(touch) - Project(hand)).normalized : forward;
-            drawing.Travel(Vector3.Lerp(hand, touch, travel), direction, reachable ? (Vector2?)recipient.current_position : null,
-                recipientHeight, Mathf.Clamp01(time / GatherTime), travel, inFlight, Vector3.one);
-        }
-        else if (removed > 0)
-            drawing.Finish(touch, forward, recipientHeight, time - resolvedAt, true, recovered > 0, Vector3.one);
-        else drawing.Finish(hand, forward, recipientHeight, time - resolvedAt, false, false, Vector3.one);
-        if (IsGrand) DrawGrand(reachable);
     }
 }
 

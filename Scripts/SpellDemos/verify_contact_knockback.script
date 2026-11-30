@@ -1,6 +1,6 @@
 // B38：只覆盖本次接触击退及共同受力，不扩大身体装备样本。
 const string section="all";
-var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var allCasts=new List<AbilityCast>();
 var emissions=new List<object>();var forces=new List<(long Target,Vector3 Force,bool Applied,float Mass,float Scale,double Time,Vector2 Position)>();
 bool invalidate=false,scopeValid=true;SkillEmissionResult? lastResult=null;
@@ -20,7 +20,7 @@ Entity Build(float distance=1f,float height=1f,bool mixed=false,bool contact=tru
     if(mixed){builder.AddModifier(new SlowModifier{Strength=.2f,Duration=2});builder.AddModifier(new MercyModifier{DamageMultiplier=.6f,HealRatio=.25f});}
     Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);
     if(!contact)made.AddComponent(new SkillSettings{Duration=2.4f,PowerMultiplier=1,AreaMultiplier=1,ContactEnabled=false});
-    string signature=SkillContainerSignature.Build(made);owner.LearnSkillV3(made);
+    string signature=SkillContainerSignature.Build(made);owner.LearnSkill(made);
     return Learned().First(x=>SkillContainerSignature.Build(x)==signature);
 }
 (AbilityDefinition Definition,GetHitEvent Damage) Convert(Entity skill,string migration,float scale=1f)
@@ -74,7 +74,7 @@ var motionType=service.Assembly.GetType("Cultiway.Content.Skills.ConstructedActo
 hook.Patch(motionType.GetMethod("BeginCombatDirected",F),postfix:new HarmonyLib.HarmonyMethod(typeof(ContactKnockbackProbe).GetMethod("Postfix")));
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.Source!=source)return original(request);if(invalidate)scopeValid=false;
         var result=original(request);lastResult=result;
@@ -151,7 +151,7 @@ try
 finally
 {
     foreach(var cast in allCasts)cast.Cancel();ContactKnockbackProbe.Applied=null;hook.UnpatchSelf();
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.setWorldSpeed("x1",false);Config.paused=true;
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));

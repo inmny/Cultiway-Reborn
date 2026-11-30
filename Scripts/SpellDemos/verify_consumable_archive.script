@@ -22,7 +22,7 @@ object Record(Entity item)
     {
         identity = Identity(item), version = Version(payload), name = item.HasName ? item.Name.value : "",
         strength = paper ? talisman.Strength : scroll.Strength, power = paper ? talisman.PowerLevel : scroll.PowerLevel,
-        trajectory = Cultiway.Core.SkillLibV3.Blueprints.SkillBlueprintTrajectory.ResolveEffectiveId(payload)
+        trajectory = Cultiway.Core.Skills.Shared.Blueprints.SkillBlueprintTrajectory.ResolveEffectiveId(payload)
     };
 }
 Entity[] Items<T>(ActorExtend actor) where T : struct, IComponent => actor.GetItems().Where(item => item.HasComponent<T>()).ToArray();
@@ -72,7 +72,7 @@ try
         var sealBuilder = new SkillContainerBuilder(SkillEntities.SealRelay).UseAnimation(0);
         sealBuilder.AddModifier(new Trajectory { ID = SkillTrajectories.TowardsDirection.id });
         Entity seal = sealBuilder.Build(SkillContainerBuildMode.RuleOnly);
-        author.LearnSkillV3(seal);
+        author.LearnSkill(seal);
         maker.setStatsDirty();
         maker.updateStats();
         string sealVersion = Version(seal);
@@ -96,13 +96,13 @@ try
         Check(Version(seal) != sealVersion &&
             talismans.All(item => Version(item.GetComponent<Talisman>().SkillContainer) == sealVersion),
             "改动制作者的原轨迹，已做成的符箓继续保留旧版");
-        author.ForgetSkillV3(seal);
+        author.ForgetSkill(seal);
 
         var healingBuilder = new SkillContainerBuilder(SkillEntities.HealingLight).UseAnimation(0);
         healingBuilder.AddModifier(new HealingModifier { Amount = 35f });
         healingBuilder.AddModifier(new Trajectory { ID = SkillTrajectories.TowardsPosition.id });
         Entity heal = healingBuilder.Build(SkillContainerBuildMode.RuleOnly);
-        author.LearnSkillV3(heal);
+        author.LearnSkill(heal);
         string healingVersion = Version(heal);
         var writeScroll = new BehCraftMagicScroll();
         maker.setMana(0, false);

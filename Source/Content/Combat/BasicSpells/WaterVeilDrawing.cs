@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using PixelFx;
 using UnityEngine;
@@ -10,13 +9,6 @@ namespace Cultiway.Content.Visuals.PixelFx
 {
     public sealed partial class PixelFxPresentation
     {
-        /// <summary>水帘用两层专属画布，接触形体沿用共同屏障发布。</summary>
-        internal static void RegisterWaterVeilPainter()
-        {
-            if (runtime.Registry.TryPainter(WaterVeilDrawing.PainterId, out _)) return;
-            runtime.Registry.AddPainter(WaterVeilDrawing.PainterId, static (in EffectPose pose, List<PixelDraw> output) => { });
-            currentPainters = runtime.Registry.CapturePainters();
-        }
     }
 }
 
@@ -27,17 +19,12 @@ namespace Cultiway.Content.Combat.BasicSpells
     /// <summary>内帘贴住挡面，巨相薄水在外侧回落，水沫从真实挡箭触点散开。</summary>
     internal sealed class WaterVeilDrawing : IDisposable
     {
-        /// <summary>共同形体采用专属画布的画法编号。</summary>
-        internal const string PainterId = "basic.water_veil.canvas";
 
         /// <summary>每格的像素数、普通水幕的画布边长和折水段数。</summary>
         private const int Density = 10, Side = 80, Folds = 6;
 
         /// <summary>限制巨相大小，给斜向幕脚和最高的水片一起留边。</summary>
         private const float OverflowLimit = 6f, OverflowCanvasWidth = 6.7f;
-
-        /// <summary>巨相外帘的片数。</summary>
-        private const int OuterSheets = 3;
 
         /// <summary>常规折水的暗影、水面、亮纹及两种水帘共用的触点亮芯。</summary>
         private const string Shade = "#183C53", Deep = "#165A85", Water = "#258DBC", Flow = "#51C5DD",
@@ -46,9 +33,6 @@ namespace Cultiway.Content.Combat.BasicSpells
         /// <summary>巨相薄水的暗影、本色、透水面和水纹。</summary>
         private const string GrandShade = "#245264", GrandDeep = "#236987", GrandWater = "#409BB1",
             GrandFlow = "#72CDDA", GrandRim = "#A4E7EB";
-
-        /// <summary>巨相主帘翻脊的青白水光与紧贴它的青蓝水肩。</summary>
-        private const string Crest = "#CAF8F1", Shoulder = "#278EAF";
 
         /// <summary>画布中心对应地面幕心。</summary>
         private readonly Vector2 origin;
@@ -105,44 +89,6 @@ namespace Cultiway.Content.Combat.BasicSpells
             sheet.Clear();
             DrawStandard(age, falling, PixelMotion.EaseOut(age / rise), half.x, half.y, half.z * 2f, false);
             if (contact.HasValue) DrawContact(contact.Value, sinceContact);
-            ground.Publish();
-            sheet.Publish();
-        }
-
-        /// <summary>按世界时间画落影和水片，收到挡弹事实后在实际触点添短闪和水珠。</summary>
-        /// <param name="age">本次施放已经过的世界秒数。</param>
-        /// <param name="drainingAt">真实的退幕时点，尚未退幕时为负。</param>
-        /// <param name="contact">挡弹时的地图触点及离地高度。</param>
-        /// <param name="struckAt">最近一次实际挡弹的时点。</param>
-        /// <param name="reinforced">合浪仍保留未卸下的外层水。</param>
-        internal void Draw(float age, float drainingAt, Vector3? contact, float struckAt, bool reinforced)
-        {
-            ground.Clear();
-            sheet.Clear();
-            float waterAge = drainingAt < 0f ? age : drainingAt;
-            float falling = drainingAt < 0f ? -1f : Mathf.Max(0f, age - drainingAt);
-            float opening = PixelMotion.EaseOut(waterAge / rise);
-            float length = WaterVeilCast.HalfLength * Mathf.Lerp(.30f, 1f, opening);
-            float depth = WaterVeilCast.HalfDepth * opening;
-            if (wideTarget > 1f)
-            {
-                hadReinforcement |= reinforced;
-                float scale = Mathf.Min(wideTarget, appearance.At(waterAge, appearance.Seconds));
-                float reinforcement = reinforced ? 1f : hadReinforcement
-                    ? 1f - PixelMotion.EaseOut((age - struckAt) / .12f) : 0f;
-                float grandFall = Mathf.Max(0f, falling);
-                DrawFoot(age, grandFall, opening, length, depth, scale);
-                if (scale > 1f) DrawOverflow(age, grandFall, opening, scale, reinforcement);
-                float innerDrain = Mathf.Clamp01(grandFall / .12f);
-                if (opening > 0f && innerDrain < 1f)
-                {
-                    DrawSheet(OuterSheets, age, innerDrain, 0f, length, WaterVeilCast.Height * opening,
-                        depth, 0f, depth, opening * (.69f + .12f * reinforcement));
-                }
-            }
-            else DrawStandard(waterAge, falling, opening, length, depth, WaterVeilCast.Height * opening, reinforced);
-
-            if (contact.HasValue && age >= struckAt) DrawContact(contact.Value, age - struckAt);
             ground.Publish();
             sheet.Publish();
         }
@@ -275,157 +221,6 @@ namespace Cultiway.Content.Combat.BasicSpells
                 sheet.Poly(Foam, alpha, Project(at - width * .17f, inner, 0f),
                     Project(at + width * .17f, inner, 0f), Project(at + width * .12f, outer, 0f),
                     Project(at - width * .07f, outer, 0f));
-            }
-        }
-
-        /// <summary>用实际幕脚连住两边散开的薄水，在地面上逐渐变宽、变淡。</summary>
-        /// <param name="age">本次施放经过的世界秒数。</param>
-        /// <param name="falling">退幕后经过的秒数。</param>
-        /// <param name="opening">内帘的成形比例。</param>
-        /// <param name="length">实际幕脚的半长。</param>
-        /// <param name="depth">实际幕脚的半厚。</param>
-        /// <param name="scale">当下巨相的显示倍率。</param>
-        private void DrawFoot(float age, float falling, float opening, float length, float depth, float scale)
-        {
-            float opacity = opening * (1f - Mathf.Clamp01(falling / .18f));
-            if (opacity <= 0f) return;
-
-            for (int side = -1; side <= 1; side += 2)
-            {
-                float wave = .92f + .08f * Mathf.Sin(age * 7f + side * 1.6f);
-                float fanLength = length * (1f + (scale - 1f) * .40f);
-                float fanDepth = side * (depth + opening * (.15f + (scale - 1f) * .90f)) * wave;
-                Vector2 left = Project(-length, side * depth * .65f, 0f);
-                Vector2 right = Project(length, side * depth * .65f, 0f);
-                ground.Poly(GrandWater, opacity * .23f, left, Project(-fanLength, fanDepth * .42f, 0f),
-                    Project(-fanLength * .34f, fanDepth, 0f), Project(fanLength * .46f, fanDepth * .84f, 0f),
-                    Project(fanLength, fanDepth * .25f, 0f), right);
-            }
-            ground.Poly(GrandShade, opacity * .45f, Project(-length, -depth, 0f), Project(length, -depth, 0f),
-                Project(length, depth, 0f), Project(-length, depth, 0f));
-        }
-
-        /// <summary>三片外帘沿幕身错开起落，两侧更薄，中间留下一条较亮的落水。</summary>
-        /// <param name="age">本次施放经过的世界秒数。</param>
-        /// <param name="falling">退幕后的秒数。</param>
-        /// <param name="opening">内帘的成形比例。</param>
-        /// <param name="scale">当下巨相的显示倍率。</param>
-        /// <param name="reinforcement">实际卸浪前后保有的亮度。</param>
-        private void DrawOverflow(float age, float falling, float opening, float scale, float reinforcement)
-        {
-            float reach = WaterVeilCast.HalfLength * scale;
-            float spacing = reach * Mathf.Lerp(.55f, .86f, Mathf.Abs(along.y) / Density);
-            for (int step = 0; step < OuterSheets; step++)
-            {
-                int index = along.y > 0f ? step : OuterSheets - 1 - step;
-                float offset = index - 1f;
-                float variation = PixelMotion.Noise(seed, index);
-                float start = Mathf.Abs(offset) * (.16f + .19f * variation);
-                float spread = Mathf.InverseLerp(start, 1f, opening);
-                float drain = Mathf.Clamp01((falling - index * .033f - variation * .017f) / .153f);
-                if (spread <= 0f || drain >= 1f) continue;
-
-                float height = WaterVeilCast.Height * scale * spread * (.96f - Mathf.Abs(offset) * .22f + .07f * variation);
-                float opacity = spread * Mathf.Clamp01((scale - 1f) * 1.8f)
-                    * (.42f - .07f * offset + .10f * reinforcement);
-                DrawSheet(index, age, drain, spacing * offset, reach * .44f, height,
-                    scale * spread * (.40f + .05f * variation), scale * spread * offset * .64f,
-                    WaterVeilCast.HalfDepth * .64f * opening, opacity);
-            }
-        }
-
-        /// <summary>用一片透水和相连的亮面定形，卷边及一道下滑水纹共用它的形状。</summary>
-        /// <param name="index">同次施放中这片水的序号。</param>
-        /// <param name="age">水纹流动所用的世界秒数。</param>
-        /// <param name="drain">水片从顶端逐步落空的比例。</param>
-        /// <param name="middle">沿幕身的中心位置。</param>
-        /// <param name="span">沿幕身的半长。</param>
-        /// <param name="height">离地高度。</param>
-        /// <param name="depth">悬空处的半厚。</param>
-        /// <param name="bend">这片水向幕前或幕后卷出的距离。</param>
-        /// <param name="footDepth">幕脚留在真实挡面内的半厚。</param>
-        /// <param name="opacity">整片水的透明度权重。</param>
-        private void DrawSheet(int index, float age, float drain, float middle, float span, float height,
-            float depth, float bend, float footDepth, float opacity)
-        {
-            float variation = PixelMotion.Noise(seed, index);
-            float wave = age * 6.8f + index * 2.1f + variation;
-            bool inner = index == OuterSheets;
-            bool main = index == OuterSheets / 2;
-            float face = along.x * across.x < 0f ? -1f : 1f;
-            float width = Mathf.Abs(along.x) * span + Mathf.Abs(across.x) * depth;
-            Vector2 side = inner ? along * span + across * face * footDepth
-                : new Vector2(1f, .14f * Mathf.Sin(wave)) * width;
-            Vector2 curlDirection = side.normalized;
-            float atFoot = inner ? 1f : Mathf.Abs(across.x) * footDepth / width;
-            float first = drain * drain;
-            float alpha = opacity * (1f - drain * .84f);
-
-            /// <summary>沿同一横向取各段宽度，卷曲向幕脚收回，俯视时水片两边也顺着水流。</summary>
-            /// <param name="drop">沿落水方向离幕顶的比例。</param>
-            (Vector2 Left, Vector2 Right) Slice(float drop)
-            {
-                float aboveFoot = 1f - drop * drop * drop;
-                float ripple = Mathf.Sin(wave - drop * 4.2f);
-                float flare = .78f + .19f * Mathf.Sin(drop * Mathf.PI) + .03f * ripple;
-                Vector2 edge = side * Mathf.Lerp(atFoot, flare, aboveFoot);
-                float curl = inner ? 0f : (bend + depth * .22f * ripple) * across.x * aboveFoot;
-                Vector2 centre = Project(middle, 0f, height * (1f - drop)) + curlDirection * curl;
-                return (centre - edge, centre + edge);
-            }
-
-            var top = Slice(first);
-            var upper = Slice(Mathf.Lerp(first, 1f, .29f));
-            var lower = Slice(Mathf.Lerp(first, 1f, .69f));
-            var foot = Slice(1f);
-            sheet.Poly(GrandDeep, alpha * .67f, top.Left, top.Right, upper.Right, lower.Right, foot.Right,
-                foot.Left, lower.Left, upper.Left);
-
-            float light = .38f + .23f * variation + .10f * Mathf.Sin(wave);
-            sheet.Poly(GrandWater, alpha * .68f, Vector2.Lerp(top.Left, top.Right, light - .17f),
-                Vector2.Lerp(top.Left, top.Right, light + .12f), Vector2.Lerp(upper.Left, upper.Right, light + .26f),
-                Vector2.Lerp(lower.Left, lower.Right, light + .18f), Vector2.Lerp(foot.Left, foot.Right, light + .04f),
-                Vector2.Lerp(lower.Left, lower.Right, light - .22f), Vector2.Lerp(upper.Left, upper.Right, light - .25f));
-
-            float roll = .14f + .12f * variation;
-            if (main)
-            {
-                var lip = Slice(Mathf.Lerp(first, 1f, .075f + .020f * Mathf.Sin(wave)));
-                var fold = Slice(Mathf.Lerp(first, 1f, .13f + .025f * Mathf.Sin(wave - 1.4f)));
-                var shoulderEnd = Slice(Mathf.Lerp(first, 1f, .36f));
-                Vector2 lipLeft = Vector2.Lerp(lip.Left, lip.Right, .08f);
-                Vector2 lipRight = Vector2.Lerp(lip.Left, lip.Right, .94f);
-                Vector2 lipBend = Vector2.Lerp(fold.Left, fold.Right, .48f + .10f * Mathf.Sin(wave));
-                sheet.Poly(Shoulder, alpha * 1.72f, lipLeft, lipBend, lipRight,
-                    Vector2.Lerp(upper.Left, upper.Right, .75f),
-                    Vector2.Lerp(shoulderEnd.Left, shoulderEnd.Right, .48f),
-                    Vector2.Lerp(upper.Left, upper.Right, .22f));
-                sheet.Poly(Crest, alpha * 1.92f, Vector2.Lerp(top.Left, top.Right, .035f),
-                    Vector2.Lerp(top.Left, top.Right, .97f), lipRight, lipBend, lipLeft);
-            }
-            else if (first < roll)
-            {
-                var lip = Slice(roll);
-                float lipSide = index % 2 == 0 ? .24f : .76f;
-                sheet.Poly(GrandFlow, alpha * .56f, Vector2.Lerp(top.Left, top.Right, lipSide - .13f),
-                    Vector2.Lerp(top.Left, top.Right, lipSide + .13f),
-                    Vector2.Lerp(lip.Left, lip.Right, lipSide));
-            }
-
-            float phase = Mathf.Repeat(age * (1.35f + .39f * variation) + index * .27f, 1f);
-            float head = Mathf.Min(1f, phase * (.43f + .79f * phase));
-            float tail = Mathf.Max(first, head - phase * (.24f + .28f * variation));
-            if (head > tail)
-            {
-                var start = Slice(tail);
-                var end = Slice(head);
-                float line = light + .12f * Mathf.Sin(wave - head * 4.2f);
-                float gleam = main ? 1.40f - .51f * head : .71f;
-                sheet.Poly(GrandRim, alpha * Mathf.Sin(phase * Mathf.PI) * gleam,
-                    Vector2.Lerp(start.Left, start.Right, line),
-                    Vector2.Lerp(start.Left, start.Right, line + (main ? .075f : .045f)),
-                    Vector2.Lerp(end.Left, end.Right, line + (main ? .139f : .085f)),
-                    Vector2.Lerp(end.Left, end.Right, line - .018f));
             }
         }
 

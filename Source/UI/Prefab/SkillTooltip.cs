@@ -4,12 +4,12 @@ using System.Globalization;
 using System.Linq;
 using Cultiway.Abstract;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Editor;
-using Cultiway.Core.SkillLibV3.Utils;
-using Cultiway.Core.SkillLibV3.Wanfa;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Editor;
+using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Shared.Wanfa;
 using Cultiway.UI.Components;
 using Cultiway.Utils;
 using Friflo.Engine.ECS;
@@ -139,7 +139,7 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
 
         var entity = string.IsNullOrWhiteSpace(blueprint.EntityAssetId)
             ? null
-            : ModClass.I.SkillV3.SkillLib.get(blueprint.EntityAssetId);
+            : ModClass.I.SkillServices.SkillLib.get(blueprint.EntityAssetId);
         SkillEntityAnimation animation = null;
         if (entity != null && entity.IsAnimationIndexValid(blueprint.AnimationIndex))
         {
@@ -149,7 +149,7 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
 
         var trajectory = string.IsNullOrWhiteSpace(blueprint.TrajectoryAssetId)
             ? null
-            : ModClass.I.SkillV3.TrajLib.get(blueprint.TrajectoryAssetId);
+            : ModClass.I.SkillServices.TrajLib.get(blueprint.TrajectoryAssetId);
         var descriptions = new List<string>();
         if (entity != null && !string.IsNullOrEmpty(entity.EditorDescriptionKey))
         {

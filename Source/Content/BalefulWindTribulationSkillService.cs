@@ -7,7 +7,7 @@ using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 using UnityEngine;
@@ -333,7 +333,7 @@ internal static class BalefulWindTribulationSkillService
                 damagePerWind[wave] = Mathf.Max(1f, actor.getMaxHealth() * ratio) / wave;
             }
             var target = new ActiveAbilityTarget(actor, anchor,
-                runtimeData: new Core.SkillLibV3.Components.SkillCastRuntimeData { CorrelationId = correlationId });
+                runtimeData: new Core.Skills.Shared.Components.SkillCastRuntimeData { CorrelationId = correlationId });
             long wind = ConstructedAbilityService.StartWorld(BalefulWindConstruction.Wave((anchor - planned.Source).normalized), target,
                 planned.Source, Damage(damagePerWind[wave]));
             if (wind == 0) { Fail(actor); return; }
@@ -417,7 +417,7 @@ internal static class BalefulWindTribulationSkillService
         public bool SpawnCenter()
         {
             var target = new ActiveAbilityTarget(null, anchor,
-                runtimeData: new Core.SkillLibV3.Components.SkillCastRuntimeData { CorrelationId = correlationId });
+                runtimeData: new Core.Skills.Shared.Components.SkillCastRuntimeData { CorrelationId = correlationId });
             center = ConstructedAbilityService.StartWorld(BalefulWindConstruction.Center, target, anchor, Damage(0f));
             if (center != 0) sessionsByCast.Add(center, this);
             return center != 0;

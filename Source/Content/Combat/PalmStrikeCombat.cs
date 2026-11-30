@@ -2,8 +2,8 @@ using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 

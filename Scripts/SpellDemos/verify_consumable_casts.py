@@ -40,8 +40,8 @@ def main():
         support += ('var saved = JObject.Parse(File.ReadAllText(' + json.dumps(str(prepared / 'expected.json')) + '));\n'
                     if restoring else 'JObject saved = null;\n')
         name = Path(__file__).with_name('verify_consumable_archive.script')
-    program.write_text(IMPORTS + 'using Cultiway.Const;\nusing Cultiway.Utils;\nusing Cultiway.Core.SkillLibV3.Utils;\n'
-                       + 'using Cultiway.Core.SkillLibV3.Modifiers;\nusing Cultiway.Content.Components.Skill;\n'
+    program.write_text(IMPORTS + 'using Cultiway.Const;\nusing Cultiway.Utils;\nusing Cultiway.Core.Skills.Shared.Utils;\n'
+                       + 'using Cultiway.Core.Skills.Shared.Modifiers;\nusing Cultiway.Content.Components.Skill;\n'
                        + 'using Cultiway.Content.Behaviours;\n'
                        + world_helpers(output, world, restore=restoring) + support
                        + ('' if archival else f'const string section = "{args.section}";\n') + name.read_text())

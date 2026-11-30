@@ -2,13 +2,13 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Libraries;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared.Visuals;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
 namespace Cultiway.Content.Visuals;
 
-/// <summary>复用 SkillLibV3 全局发射器的粒子 cue，可跟随移动锚点持续发射或作为短时爆发。</summary>
+/// <summary>复用 共用技能的全局发射器的粒子 cue，可跟随移动锚点持续发射或作为短时爆发。</summary>
 public sealed class ArtifactParticleVisualCue : IArtifactVisualCue
 {
     public ArtifactVisualAnchorRef anchor = ArtifactVisualAnchorKind.Point;

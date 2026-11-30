@@ -8,27 +8,8 @@ using static Cultiway.Content.Combat.BasicSpells.WarmLanternCast;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>薄灯的暖色斜面托到肩前，暗槽翻出亮芯，再散成贴着头肩的几点余火。</summary>
-internal sealed partial class WarmLanternCast
+internal static partial class WarmLanternCast
 {
-    private WarmLanternDrawing lantern;
-
-    private void CreateDrawing()
-    {
-        if (appearance.Target > 1f) CreateGrandDrawing();
-        else lantern = Own(new WarmLanternDrawing(Root));
-    }
-
-    private void Draw()
-    {
-        if (appearance.Target > 1f)
-        {
-            DrawGrandLantern();
-            return;
-        }
-        float age = resolvedAt >= 0f ? time - resolvedAt : -1f;
-        lantern.Draw(focus, new LanternPose(head, shoulder, seat, side, bodyHeight), Clamp01(time / GatherTime),
-            TravelProgress, age, cleared, restored > 0f, Vector3.one);
-    }
 }
 
 internal sealed class WarmLanternDrawing : IDisposable

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>沿短弧查真实地面和挡格，地溅和画面共用触点。</summary>
-internal sealed partial class TileScatterCast
+internal static partial class TileScatterCast
 {
     /// <summary>分开记录仍在飞行、实地、挡面、水和地图边界。</summary>
     internal enum Surface { None, Ground, Wall, Water, Boundary }
@@ -28,32 +28,6 @@ internal sealed partial class TileScatterCast
         internal readonly Surface Kind = kind;
     }
 
-    /// <summary>查短弧上最早的挡面或地面；经过计划落点的那一拍也单独取样。</summary>
-    /// <param name="flight">正在飞的瓦片。</param>
-    /// <param name="index">瓦片序号，供同帧实际时点排序。</param>
-    /// <param name="elapsed">推进到的世界秒数。</param>
-    private void Sweep(Flight flight, int index, float elapsed)
-    {
-        float planned = flight.ReleaseAt + flight.Duration;
-        for (float start = Mathf.Max(time, flight.ReleaseAt); start < elapsed;)
-        {
-            float end = Mathf.Min(start + SweepStep, elapsed);
-            if (start < planned) end = Mathf.Min(end, planned);
-            Vector3 from = flight.At(start), to = flight.At(end);
-            float fraction = FindImpact(from, to, flight.Direction, Map, terrain, Allows, out Vector3 point,
-                out Vector3 normal, out Surface kind);
-
-            if (kind != Surface.None)
-            {
-                float at = Mathf.Lerp(start, end, fraction);
-                flight.Hit = new Impact(at, point, normal, kind);
-                beats.Add((at, index, false));
-                return;
-            }
-            start = end;
-        }
-    }
-
     internal static float FindImpact(Vector3 from, Vector3 to, Vector2 direction, MapBox map, AbilityHeightField terrain,
         Func<WorldTile, bool> allows, out Vector3 point, out Vector3 normal, out Surface kind)
     {
@@ -71,19 +45,6 @@ internal sealed partial class TileScatterCast
             IsGround(tile) ? Surface.Ground : Surface.Water;
         return ground;
     }
-
-    /// <summary>用共用短段扫掠取首个挡格。飞行考虑实际墙高，地溅检查平面的通路。</summary>
-    /// <param name="from">短段前态的中心。</param>
-    /// <param name="to">短段后态的中心。</param>
-    /// <param name="along">由中心到瓦片两端的轴向距离。</param>
-    /// <param name="radius">瓦片的短边半径，检查地溅通路时为零。</param>
-    /// <param name="planar">是否检查贴地通路。</param>
-    /// <param name="point">实际挡面接触点。</param>
-    /// <param name="normal">从挡面朝向来路的方向。</param>
-    /// <param name="kind">找到的首个挡面种类。</param>
-    private float FirstBlock(Vector3 from, Vector3 to, Vector3 along, float radius, bool planar,
-        out Vector3 point, out Vector3 normal, out Surface kind) =>
-        FirstBlock(from, to, along, radius, planar, Map, terrain, Allows, out point, out normal, out kind);
 
     internal static float FirstBlock(Vector3 from, Vector3 to, Vector3 along, float radius, bool planar,
         MapBox map, AbilityHeightField terrain, Func<WorldTile, bool> allows,
@@ -128,11 +89,6 @@ internal sealed partial class TileScatterCast
         return nearest;
     }
 
-    /// <summary>从真实触点到人物脚下或碎片落点，要求全程为允许作用的开放地面。</summary>
-    /// <param name="contact">实际触地位置。</param>
-    /// <param name="point">将要被地溅触及的世界位置。</param>
-    private bool OnSplash(Vector3 contact, Vector2 point) => OnSplash(contact, point, Map, terrain, Allows, Radius);
-
     internal static bool OnSplash(Vector3 contact, Vector2 point, MapBox map, AbilityHeightField terrain,
         Func<WorldTile, bool> allows, float radius)
     {
@@ -147,15 +103,7 @@ internal sealed partial class TileScatterCast
     /// <param name="point">地图平面位置。</param>
     private static WorldTile TileAt(MapBox map, Vector2 point) => map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
-    /// <summary>取共同地表，原版平地使用零高度。</summary>
-    /// <param name="point">当前采样的地图位置。</param>
-    private float GroundAt(Vector2 point) => HeightAt(terrain, point);
-
     private static float HeightAt(AbilityHeightField terrain, Vector2 point) => terrain?.Sample(point.x, point.y) ?? 0f;
-
-    /// <summary>要求格子存在并处在本次任务许可内。</summary>
-    /// <param name="tile">正在检查的格子。</param>
-    private bool Allows(WorldTile tile) => tile != null && order.WorldScope?.Allows(Definition, tile) != false;
 
     /// <summary>按原版格子实际属性识别铁墙等挡面。</summary>
     /// <param name="tile">已在地图上取得的格子。</param>

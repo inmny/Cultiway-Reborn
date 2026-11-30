@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Core.Components;
 using Friflo.Engine.ECS;
 using PixelFx;

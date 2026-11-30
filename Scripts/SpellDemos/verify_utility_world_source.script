@@ -10,11 +10,11 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Components.Skill;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using UnityEngine;
@@ -65,19 +65,19 @@ owner.AddComponent(new Xian { level = 2, wakan = 500 });
 actor.setStatsDirty();
 actor.updateStats();
 
-var manager = Cultiway.ModClass.I.SkillV3;
+var manager = Cultiway.ModClass.I.SkillServices;
 Entity raise = new SkillContainerBuilder(SkillEntities.RaiseTerrain).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
 Entity field = new SkillContainerBuilder(SkillEntities.CleanLandField).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
 var fieldBuilder = new SkillContainerBuilder(field);
 fieldBuilder.SetModifier(new CleanLandModifier { Duration = 2.2f });
 fieldBuilder.Build(SkillContainerBuildMode.RuleOnly);
-owner.LearnSkillV3(field);
+owner.LearnSkill(field);
 var starts = new List<ConstructedCastStarted>();
 var ends = new List<ConstructedCastEnded>();
 var contacts = new List<ConstructedWorldContact>();
 var charges = new List<object>();
 bool charged = false;
-var constructionEmission = Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var constructionEmission = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 SkillEmissionResult ObserveEmission(SkillEmission emission)
 {
     if (!emission.Sourceless || emission.RuntimeData.CorrelationId < 101301 || emission.RuntimeData.CorrelationId > 101304)
@@ -123,7 +123,7 @@ void Pollute(WorldTile tile)
 ConstructedAbilityService.CastStarted += Started;
 ConstructedAbilityService.CastEnded += Ended;
 ConstructedAbilityService.WorldContactConfirmed += Contact;
-Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = ObserveEmission;
+Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = ObserveEmission;
 try
 {
     actor.setMana(900, false);
@@ -197,11 +197,11 @@ try
 }
 finally
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = constructionEmission;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = constructionEmission;
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.CastEnded -= Ended;
     ConstructedAbilityService.WorldContactConfirmed -= Contact;
     SkillBlueprintCompiler.Recycle(raise);
-    owner.ForgetSkillV3(field);
+    owner.ForgetSkill(field);
     SkillBlueprintCompiler.Recycle(field);
 }

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class SandSpindleCast
+internal static partial class SandSpindleCast
 {
     /// <summary>砂锥俯视的凸形边界，以锥尖为起点，向后逐渐变宽。</summary>
     private static readonly Vector2[] Footprint =
@@ -12,11 +12,6 @@ internal sealed partial class SandSpindleCast
         new(0f, 0f), new(-.89f, .94f), new(-.96f, 1f), new(-1f, .69f),
         new(-1f, -.69f), new(-.96f, -1f), new(-.89f, -.94f)
     ];
-
-    /// <summary>共用选敌的采集结果及前后两帧接地敌人的身体位置。</summary>
-    private readonly HashSet<long> excluded = new();
-    private readonly List<CombatTargeting.TargetBody> nearby = new();
-    private Dictionary<long, AbilityCapsule> previous = new(), current = new();
 
     /// <summary>当前扫掠中碰到的第一格、格面触点及朝外的方向。</summary>
     /// <param name="fraction">这一段的位置比例。</param>
@@ -32,9 +27,6 @@ internal sealed partial class SandSpindleCast
         internal readonly WorldTile Tile = tile;
     }
 
-    /// <summary>沿用共用敌我与身体边界，只保留真正站在地上的敌人。</summary>
-    private void CaptureBodies() => CaptureBodies(Map, hand, Range, enemies, excluded, nearby, current);
-
     internal static void CaptureBodies(MapBox map, Vector2 centre, float reach, CombatTargeting.CastEnemies enemies,
         HashSet<long> excluded, List<CombatTargeting.TargetBody> nearby, Dictionary<long, AbilityCapsule> output)
     {
@@ -48,13 +40,6 @@ internal sealed partial class SandSpindleCast
         }
     }
 
-    /// <summary>保留这一帧的脚位，下一帧能跟上横穿路线的敌人。</summary>
-    private void RememberBodies() => (previous, current) = (current, previous);
-
-    /// <summary>将砂锥低矮的实体边界摆到实际飞行位置。</summary>
-    /// <param name="pose">锥尖、离地高度及成形量。</param>
-    private AbilityCapsule Solid(in SandSpindlePose pose) => Solid(pose, forward);
-
     internal static AbilityCapsule Solid(in SandSpindlePose pose, Vector2 forward)
     {
         Vector2 side = new(-forward.y, forward.x);
@@ -64,22 +49,6 @@ internal sealed partial class SandSpindleCast
         frame.SetColumn(2, (Vector3)(side * (SandSpindlePose.Width * pose.Size)));
         frame.SetColumn(3, new Vector4(pose.Tip.x, pose.Tip.y, pose.Tip.z, 1f));
         return new AbilityCapsule(0, pose.Tip, pose.Tip, 0f, null, prism: new AbilityPrism(Footprint, frame));
-    }
-
-    /// <summary>比较同一时间窗的移动敌体和墙面。相同时先算墙，再按敌人编号排定先后。</summary>
-    /// <param name="from">当前连续飞行段的起始世界秒数。</param>
-    /// <param name="to">当前连续飞行段的结束世界秒数。</param>
-    /// <param name="elapsed">当前原版帧的时点，用来对齐敌人的移动。</param>
-    private void Sweep(float from, float to, float elapsed)
-    {
-        AbilityCapsule first = Solid(PoseAt(from)), last = Solid(PoseAt(to));
-        Bounds bounds = AbilityContactIndex.Swept(first, last);
-        WallStop wall = FirstBlock(first, last, bounds);
-        float start = Mathf.InverseLerp(time, elapsed, from), end = Mathf.InverseLerp(time, elapsed, to);
-        if (FirstBody(Map, order.WorldScope, forward, first, last, bounds, previous, current, start, end,
-                wall.Fraction, out float earliest, out long target, out Vector3 touch))
-            Strike(target, Mathf.Lerp(from, to, earliest), touch);
-        else if (wall.Fraction <= 1f) Block(Mathf.Lerp(from, to, wall.Fraction), wall);
     }
 
     internal static bool FirstBody(MapBox map, ConstructionWorldScope scope, Vector2 forward,
@@ -121,13 +90,6 @@ internal sealed partial class SandSpindleCast
         var end = new AbilityCapsule(0, foot, foot, 0f, null);
         return FirstBlock(map, scope, forward, start, end, AbilityContactIndex.Swept(start, end)).Fraction > 1f;
     }
-
-    /// <summary>用共用连续扫掠找原版格面的首次触点，同时挡住地图外和本次许可外的空间。</summary>
-    /// <param name="first">扫掠开始的实体。</param>
-    /// <param name="last">扫掠结束的实体。</param>
-    /// <param name="bounds">沿途实际覆盖的三维外框。</param>
-    private WallStop FirstBlock(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds)
-        => FirstBlock(Map, order.WorldScope, forward, first, last, bounds);
 
     internal static WallStop FirstBlock(MapBox map, ConstructionWorldScope scope, Vector2 forward,
         in AbilityCapsule first, in AbilityCapsule last, Bounds bounds)

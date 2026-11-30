@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.Effects;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Shared.Visuals;
 using Cultiway.Core.Visuals;
 using Newtonsoft.Json;
 using UnityEngine;
@@ -435,9 +435,7 @@ public sealed partial class ConstructedAbilityService
         {
             running.WorldChanges++;
             ShowTimeWear(hit.Tile, result, LogicTime);
-            if (!AddWorldUtilityVisual(running, node, hit.Tile, result.Flags, LogicTime) &&
-                (node < 0 || !UtilityConstructionMigration.HasTerrainPulse(running.Cast.Plan.Id) ||
-                !AddTerrainChange(running, node, hit.Tile, result.Flags, LogicTime)))
+            if (!AddWorldUtilityVisual(running, node, hit.Tile, result.Flags, LogicTime))
                 ShowWorldChange(result.Flags, hit.Tile.posV3);
         }
         WorldContactConfirmed?.Invoke(new ConstructedWorldContact(running.Id, running.SourceId, owner,

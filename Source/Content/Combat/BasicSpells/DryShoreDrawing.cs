@@ -57,13 +57,6 @@ internal sealed class DryShoreDrawing : IDisposable
         Heat(front, along, Lerp(.10f, .26f, spread), Lerp(.31f, .56f, spread), 1f);
     }
 
-    /// <summary>失效时在最后出现处缩短热根，原地散去。</summary>
-    /// <param name="front">最后已经画出的热气位置和高度。</param>
-    /// <param name="along">热气短边的朝向。</param>
-    /// <param name="progress">空收的经过比例。</param>
-    internal void Empty(Vector3 front, Vector2 along, float progress) =>
-        Heat(front, along, .14f * (1f - progress), .31f * (1f - progress), .65f * (1f - progress));
-
     /// <summary>原版浅水改为裸沙后，热根从两侧熄下，原触点的薄汽错时断开。</summary>
     /// <param name="edge">原版干沙与浅水的真实交界中点。</param>
     /// <param name="inward">从干沙指向浅水的地图方向。</param>

@@ -12,7 +12,7 @@ using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Pathfinding;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;

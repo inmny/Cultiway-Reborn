@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using UnityEngine;
@@ -9,30 +8,8 @@ using static Cultiway.Content.Combat.BasicSpells.WindStepCast;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用原版整身贴图和脚后的一层风痕表现引风步。</summary>
-internal sealed partial class WindStepCast
+internal static partial class WindStepCast
 {
-    private WindStepDrawing drawing;
-    private void CreateDrawing()
-    {
-        drawing = Own(new WindStepDrawing(Root, origin, destination, forward, appearance, ResultObserver));
-        DrawGrandWake();
-    }
-
-    private void DrawWake() => drawing.Wake(position, time, settledAt, Mathf.InverseLerp(Windup, Windup + Travel, time));
-    private void DrawGrandWake() => drawing.Grand(position, time, settledAt);
-    private void RememberGrandStep() => drawing.Remember(position);
-
-    /// <summary>原版贴图的脚底留在原版位置，上身依次后收、前倾、回正。</summary>
-    /// <param name="actor">原版当前要画的人物。</param>
-    /// <param name="renderer">该人物本帧的整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
-    {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || !CanStand(actor) ||
-            !actor.current_position.Equals(position) || renderer.sprite == null)
-            return false;
-
-        return PaintPose(renderer, forward, time, Mathf.InverseLerp(Windup, Windup + Travel, time), settledAt);
-    }
 
     internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float time, float progress, float settledAt)
     {

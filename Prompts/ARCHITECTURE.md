@@ -22,7 +22,7 @@ WorldBox 的修仙玩法模组「修仙[重制]」（mod id `CULTIWAY`）。技�
 6. `ModSaveManager`（独立 JSON 存档库）、Friflo `EntityStore`（唯一世界 `ModClass.I.W`）
 7. `LoadLocales()`（扫描 `Locales/` 全部 csv/json）
 8. 四个 `SystemRoot`：`GeneralLogicSystems / GeneralRenderSystems / TileLogicSystems / TileRenderSystems`，加事件处理组等
-9. `SkillV3.Init()` → `Patch/Manager.Init()`（Harmony 补丁安装）→ `Content/Manager.Init()`（内容库注册 → 内容 ECS 系统 → 内容补丁）——**内容层最后初始化**
+9. `SkillServices.Init()` → `Patch/Manager.Init()`（Harmony 补丁安装）→ `Content/Manager.Init()`（内容库注册 → 内容 ECS 系统 → 内容补丁）——**内容层最后初始化**
 10. 小世界、万法阁/百宝阁服务、寻路等收尾
 
 运行期：渲染系统每帧走 Unity `Update`；逻辑系统按游戏内时间驱动，外面套着帧调度器（`Core/Performance/`）。`Start()` 阶段做资产链接后的 `PostInit`（窗口实例化在这里）。`Reload()` 支持热重载（重扫 `GameResources`、重载本地化、逐库 `ICanReload.OnReload()`）。
@@ -53,7 +53,8 @@ Source/Core/（通用框架，不含具体修仙玩法语义）
   EventSystem/           事件总线 EventSystemHub + 事件定义 + 处理系统
   Libraries/             模组自有资产库（XxxAsset + XxxLibrary 成对）+ Manager
   Persistence/           独立 JSON 存档（ModSaveManager + SaveDocumentDefinition + 迁移链）
-  SkillLibV3/            已学法术、支付、发射、原编号与万法阁
+  Skills/Shared/            共用技能栏、支付、存档读回和万法阁
+  SkillLibV4/            基础法术的词条、形态和执行
   Skills/               构造定义、共用操作、编译和单次运行
   Visuals/Forms/        共用模型、部件、挂点及原版显示；Worldfall接入在内容兼容层
                        资源按版本完整加载和验证；实例从所属资源取材质，重载保留旧施放，失去引用后主线程释放

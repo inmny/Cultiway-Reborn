@@ -12,7 +12,7 @@ FIELDS = dict(learning="学习", casting="施法", payment="支付", action="动
               display="显示", manual="人工使用", autonomous="自主使用", persistence="存档")
 CORE = "Source/Core/"
 CONTENT = "Source/Content/"
-SKILL = CORE + "SkillLibV3/"
+SKILL = CORE + "Skills/Shared/"
 SAVE = CONTENT + "Persistence/"
 ABILITIES = CONTENT + "ActiveAbilities/"
 NEW = CONTENT + "Skills/"
@@ -114,7 +114,7 @@ ORGAN = dict(LEARNED,
                 CONTENT + "CreatureCompositions/Services/CreatureExpressionService.cs", CONTENT + "CreatureCompositions/ActiveAbilities/CreatureOrganSkillRegistry.cs"),
     casting=at("器官与妖丹通过各自来源提供者进入正式发射。",
                CONTENT + "CreatureCompositions/ActiveAbilities/CreaturePhenotypeActiveAbilityProvider.cs::public bool TryUse",
-               CONTENT + "Yao/YaoCoreActiveAbilityProvider.cs::public bool TryUse", CORE + "ActorExtend.cs::public bool CastSkillV3"),
+               CONTENT + "Yao/YaoCoreActiveAbilityProvider.cs::public bool TryUse", CORE + "ActorExtend.cs::public bool CastSkill"),
     payment=at("实际来源容器按 SkillCastCost 支付；身体维持另外由器官维持系统处理，不能用默认法术资源推断妖力费用。",
                SKILL + "SkillCastCost.cs", CONTENT + "Systems/Logic/CreatureOrganUpkeepSystem.cs", CONTENT + "Yao/YaoResourceService.cs"),
     action=at("以器官槽位作为实际发出位置，招式继续使用其声明的共同运动。",

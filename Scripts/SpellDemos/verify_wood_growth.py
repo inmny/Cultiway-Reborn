@@ -20,8 +20,8 @@ def main():
     helpers = helpers.replace(f'Path.Combine(root, "{world}")', json.dumps(str(PROJECT / world)))
     helpers = helpers.replace('fact.AbilityId.StartsWith("test.body-footwork.")', 'fact.AbilityId == SkillEntities.SpiritVine.id')
     helpers = helpers.replace('contact.AbilityId.StartsWith("test.body-footwork.")', 'contact.AbilityId == SkillEntities.SpiritVine.id')
-    imports = ('using Cultiway.Core.SkillLibV3;\nusing Cultiway.Core.SkillLibV3.Blueprints;\n'
-               'using Cultiway.Core.SkillLibV3.Utils;\nusing Cultiway.Content.Components.Skill;\n'
+    imports = ('using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Blueprints;\n'
+               'using Cultiway.Core.Skills.Shared.Utils;\nusing Cultiway.Content.Components.Skill;\n'
                'using Friflo.Engine.ECS;\n')
     script = folder / 'input.script'
     script.write_text(imports + helpers + Path(__file__).with_suffix('.script').read_text())

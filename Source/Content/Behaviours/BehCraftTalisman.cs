@@ -9,7 +9,7 @@ using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Content.Events;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -57,21 +57,21 @@ public class BehCraftTalisman : BehaviourActionActor
         {
             if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) && !container.Asset.Suspended) candidates.Add(skill);
         }
-        Entity skill_v3 = candidates.Any()
+        Entity engravedSkill = candidates.Any()
             ? ConsumableSpellSnapshot.Capture(candidates.GetRandom())
             : FireballSeals.Create();
         WakanResourceService.Spend(ae, ref xian, wakan_to_take);
         var power_level = ae.GetPowerLevel();
-        var skillContainer = skill_v3.GetComponent<SkillContainer>();
+        var skillContainer = engravedSkill.GetComponent<SkillContainer>();
         var colorPalette = skillContainer.ColorPalette;
 
-        string skill_name = skill_v3.HasName ? skill_v3.Name.value : skillContainer.Asset.id;
+        string skill_name = engravedSkill.HasName ? engravedSkill.Name.value : skillContainer.Asset.id;
         var item = SpecialItemUtils.StartBuild(ItemShapes.Talisman, WorldboxGame.I.GetWorldTime(), pObject.getName(), Mathf.Pow(power_level, 2)*10)
             .AddComponent(new Talisman()
             {
                 PowerLevel = power_level - 1,
                 Strength = wakan_to_take,
-                SkillContainer = skill_v3
+                SkillContainer = engravedSkill
             })
             .AddComponent(new ItemIconData()
             {
@@ -83,12 +83,12 @@ public class BehCraftTalisman : BehaviourActionActor
             .Build();
         item.AddRelation(new SkillMasterRelation()
         {
-            SkillContainer = skill_v3
+            SkillContainer = engravedSkill
         });
         ArtifactProductionResultEvent result = ArtifactProductionService.DispatchResult(
             ae,
             ArtifactProductionProcesses.TalismanCrafting,
-            skill_v3,
+            engravedSkill,
             item);
         if (result.QualityBonus != 0)
         {
@@ -103,8 +103,8 @@ public class BehCraftTalisman : BehaviourActionActor
             : ae;
         ArtifactProductionService.AddOutputs(receiver, item, outputCount, clone =>
         {
-            Entity skill = clone.GetComponent<Talisman>().SkillContainer;
-            clone.AddRelation(new SkillMasterRelation { SkillContainer = skill });
+            Entity engravedSkill = clone.GetComponent<Talisman>().SkillContainer;
+            clone.AddRelation(new SkillMasterRelation { SkillContainer = engravedSkill });
         });
         result.Feedback.Publish(ArtifactVisualChannels.CraftResult);
         return BehResult.Continue;

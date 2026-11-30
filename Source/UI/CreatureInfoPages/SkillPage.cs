@@ -1,9 +1,9 @@
 using System.Linq;
 using Cultiway.Abstract;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.Wanfa;
-using Cultiway.Core.SkillLibV3.Utils;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared.Wanfa;
+using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.Core.Skills;
 using Cultiway.UI;
 using Cultiway.UI.Prefab;
@@ -88,7 +88,7 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage
         else if (result.Status == WanfaPavilionSaveStatus.Invalid)
         {
             var error = result.Validation.Issues.First(issue =>
-                issue.Severity == Core.SkillLibV3.Editor.SkillValidationSeverity.Error);
+                issue.Severity == Core.Skills.Shared.Editor.SkillValidationSeverity.Error);
             WorldTip.showNow(error.Message, false, "top", 3f);
         }
         Refresh();

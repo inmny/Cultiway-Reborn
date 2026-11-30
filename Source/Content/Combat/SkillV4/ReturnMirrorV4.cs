@@ -1,9 +1,8 @@
 using System.Collections.Generic;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.SkillLibV4;
 using Cultiway.Core.Skills;
 using UnityEngine;
@@ -83,7 +82,7 @@ internal static class ReturnMirrorV4
             picture.Place(centre, facing);
             ConstructedAbilityService.ActionConfirmed += Observe;
             ConstructedAbilityService.ReflectionConfirmed += ReflectConstruction;
-            FireReflected += ReflectFire;
+            WorldSpellCast.FireReflected += ReflectFire;
             pending.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, centre, direction: facing)));
             return true;
         }
@@ -145,7 +144,7 @@ internal static class ReturnMirrorV4
         {
             ConstructedAbilityService.ActionConfirmed -= Observe;
             ConstructedAbilityService.ReflectionConfirmed -= ReflectConstruction;
-            FireReflected -= ReflectFire;
+            WorldSpellCast.FireReflected -= ReflectFire;
             if (IsPresent) ConstructedAbilityService.Cancel(barrier);
             picture?.Dispose();
         }

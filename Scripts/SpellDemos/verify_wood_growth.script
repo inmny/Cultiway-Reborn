@@ -13,7 +13,7 @@ source.setStatsDirty();
 source.updateStats();
 await Advance(.2f);
 var made = new SkillContainerBuilder(SkillEntities.SpiritVine).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-owner.LearnSkillV3(made);
+owner.LearnSkill(made);
 var known = (IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(owner, null);
 var spell = known.First(skill => SkillContainerSignature.Build(skill) == SkillContainerSignature.Build(made));
 

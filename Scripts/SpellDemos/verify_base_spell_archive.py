@@ -40,7 +40,7 @@ def main():
     start, end = common.index('var catalog ='), common.index('bool CanTestTracking')
     spells = ',\n'.join(f'    (Id: {json.dumps(name)}, Count: {len(indices)})' for name, indices in variants.items())
     entries = 'var catalog = new[]\n{\n' + spells + '\n}.Select(row =>\n{\n'
-    entries += '''    var asset = Cultiway.ModClass.I.SkillV3.SkillLib.get(row.Id);
+    entries += '''    var asset = Cultiway.ModClass.I.SkillServices.SkillLib.get(row.Id);
     Check(asset != null && asset.Animations.Count == row.Count, "旧索引与实际法术登记一致", row);
     return (Asset: asset, Count: row.Count);
 }).ToArray();

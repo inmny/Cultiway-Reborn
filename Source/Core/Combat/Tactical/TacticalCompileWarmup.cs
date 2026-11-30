@@ -18,7 +18,7 @@ public static class TacticalCompileWarmup
     private static readonly string[] NamespacePrefixes =
     [
         "Cultiway.Core.Combat",
-        "Cultiway.Core.SkillLibV3.ActiveAbilities"
+        "Cultiway.Core.Skills.Shared.ActiveAbilities"
     ];
 
     /// <summary>

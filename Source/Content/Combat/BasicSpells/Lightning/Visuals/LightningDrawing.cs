@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -37,9 +36,6 @@ internal sealed partial class LightningDrawing : IDisposable
     private readonly Vector2[] joints = new Vector2[25];
     /// <summary>每条侧弧从主干的哪个拐点分出。</summary>
     private static readonly int[] ForkRoots = [8, 17];
-    private static Sprite icon;
-
-    internal static Sprite Icon => icon ??= CreateIcon();
 
     internal LightningDrawing(Transform parent, Vector2 centre, float height, float radius, int waterReach,
         SpellAppearance appearance)
@@ -57,21 +53,6 @@ internal sealed partial class LightningDrawing : IDisposable
         air = new PixelWorldCanvas(parent, "落雷 · 放电", RenderSortingLayerNames.EffectsTop_5, 1, width, rows, Density);
         ground.Place(anchor, false);
         air.Place(anchor, false);
-    }
-
-    /// <summary>根据真实阶段画预告、一次接触或余电。每个落点都有自己的时钟。</summary>
-    internal void Draw(LightningPoint point, float time, float radius, float interruptedAt, bool finalWave)
-    {
-        if (point.Flashed < 0f)
-        {
-            float strength = interruptedAt >= 0f ? 1f - Clamp01((time - interruptedAt) / .17f) : 1f;
-            float progress = Clamp01(1f - (point.At - time) / .45f);
-            DrawWarning(time, radius, progress, point.Seed, strength, point.Water);
-        }
-        else
-        {
-            DrawImpact(point, time, radius, point.Seed, point.Water, finalWave);
-        }
     }
 
     /// <summary>在已锁定的落点画出蓄势，亮度跟随实际准备进度。</summary>
@@ -345,19 +326,6 @@ internal sealed partial class LightningDrawing : IDisposable
     {
         float t = InverseLerp(from, to, value);
         return t * t * (3f - 2f * t);
-    }
-
-    private static Sprite CreateIcon()
-    {
-        var surface = new PixelRaster(24, 24);
-        Vector2[] flash = [new(13, 2), new(21, 2), new(14, 10), new(18, 10), new(6, 22), new(9, 13), new(4, 13)];
-        surface.Polygon(new Rgba32(131, 149, 243), flash, static p => p.x, static p => p.y);
-        Vector2[] inner = [new(14, 4), new(17, 4), new(12, 11), new(15, 11), new(8, 19), new(11, 12), new(8, 12)];
-        surface.Polygon(new Rgba32(229, 248, 255), inner, static p => p.x, static p => p.y);
-        var texture = new Texture2D(24, 24, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-        texture.SetPixelData(surface.Pixels, 0);
-        texture.Apply(false, true);
-        return Sprite.Create(texture, new Rect(0f, 0f, 24f, 24f), new Vector2(.5f, .5f), 1f);
     }
 
     public void Dispose()

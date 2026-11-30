@@ -22,7 +22,7 @@ Entity Build(float ratio = .5f, bool daze = false)
     var builder = new SkillContainerBuilder(current).UseAnimation(0);
     builder.AddModifier(new ExplosionModifier { Radius = 3, DamageRatio = ratio });
     if (daze) builder.AddModifier(new DazeModifier { Duration = .5f });
-    Entity made = builder.Build(SkillContainerBuildMode.RuleOnly); string signature = SkillContainerSignature.Build(made); owner.LearnSkillV3(made);
+    Entity made = builder.Build(SkillContainerBuildMode.RuleOnly); string signature = SkillContainerSignature.Build(made); owner.LearnSkill(made);
     return Learned().First(x => SkillContainerSignature.Build(x) == signature);
 }
 AbilityDefinition Convert(Entity skill, string migration, float scale = 1f)

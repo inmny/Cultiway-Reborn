@@ -7,10 +7,10 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Core.Semantics;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
@@ -382,7 +382,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
         if (SkillCastResources.Mana == null) return;
 
         var added = 0;
-        foreach (var asset in ModClass.I.SkillV3.SkillLib.list)
+        foreach (var asset in ModClass.I.SkillServices.SkillLib.list)
         {
             if (!asset.AvailableInCatalog || asset.Animations.Count == 0) continue;
 

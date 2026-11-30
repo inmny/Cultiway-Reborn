@@ -1,14 +1,14 @@
 using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>受理和实际换位使用同一条地面路线与现有身体阻挡规则。</summary>
-internal sealed partial class VoidStepCast
+internal static partial class VoidStepCast
 {
     /// <summary>支付前核对站姿、点选距离、两个不同的地块及完整地面路线。</summary>
     /// <param name="source">实际施术的人物。</param>

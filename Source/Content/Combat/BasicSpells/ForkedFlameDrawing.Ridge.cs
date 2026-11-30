@@ -1,4 +1,3 @@
-using Cultiway.Content.Combat.Affixes;
 using PixelFx;
 using UnityEngine;
 

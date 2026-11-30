@@ -75,7 +75,7 @@ try
     var enemy = target.GetExtend();
     Entity incoming = new SkillContainerBuilder(SkillEntities.StoneCone).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
     string signature = SkillContainerSignature.Build(incoming);
-    enemy.LearnSkillV3(incoming);
+    enemy.LearnSkill(incoming);
     incoming = ((IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(enemy, null))
         .First(s => SkillContainerSignature.Build(s) == signature);
     var emit = manager.GetType().GetMethod("EmitSkill", F);

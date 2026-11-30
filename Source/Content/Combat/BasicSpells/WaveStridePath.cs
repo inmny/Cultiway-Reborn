@@ -1,14 +1,14 @@
 using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>沿用跃岩对地块、实际模型和屏障的检查，另确定脚点经过的连续浅水。</summary>
-internal sealed partial class WaveStrideCast
+internal static partial class WaveStrideCast
 {
     /// <summary>支付前预查干岸、距离、连续浅水和整段阻挡。</summary>
     /// <param name="source">实际施术者。</param>

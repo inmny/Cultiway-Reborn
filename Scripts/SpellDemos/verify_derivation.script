@@ -10,7 +10,7 @@ using Newtonsoft.Json.Linq;
 using Cultiway.Core;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
 using Cultiway.Utils.Extension;

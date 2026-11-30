@@ -4,13 +4,13 @@ using Cultiway.Content.Events;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Semantics;
 using Cultiway.Content.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using NeoModLoader.General;
 using UnityEngine;
 using System;
 using Cultiway.Content.Visuals;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared.Visuals;
 using Cultiway.Core.Visuals;
 
 namespace Cultiway.Content;

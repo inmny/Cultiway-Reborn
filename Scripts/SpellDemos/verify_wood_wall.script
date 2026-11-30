@@ -9,7 +9,7 @@ bool Crossed(ConstructedClash clash, long wall, long stone) =>
     clash.LeftCast == wall && clash.RightCast == stone || clash.RightCast == wall && clash.LeftCast == stone;
 Vector3 Middle(AbilityCapsule shape) => (shape.A + shape.B) * .5f;
 var bridge = manager.GetType().GetField("Barriers", F).GetValue(null);
-var restrictGround = service.Assembly.GetType("Cultiway.Core.SkillLibV3.ISkillBarrierBridge").GetMethod("RestrictGroundActor");
+var restrictGround = service.Assembly.GetType("Cultiway.Core.Skills.Shared.ISkillBarrierBridge").GetMethod("RestrictGroundActor");
 float CrossGround()
 {
     Place(target, 64);
@@ -22,7 +22,7 @@ var emit = manager.GetType().GetMethod("EmitSkill", F);
 var enemy = target.GetExtend();
 var stone = new SkillContainerBuilder(SkillEntities.StoneCone).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
 string signature = SkillContainerSignature.Build(stone);
-enemy.LearnSkillV3(stone);
+enemy.LearnSkill(stone);
 stone = ((IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(enemy, null))
     .First(skill => SkillContainerSignature.Build(skill) == signature);
 var camera = World.world.camera;

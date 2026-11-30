@@ -1,15 +1,15 @@
 using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
-using SkillManager = Cultiway.Core.SkillLibV3.Manager;
+using SkillManager = Cultiway.Core.Skills.Shared.Manager;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>选点与实际掠行共用同一条直线路径的地面限制。</summary>
-internal sealed partial class WindStepCast
+internal static partial class WindStepCast
 {
     /// <summary>在受理和支付前检查地面目标、站姿、距离和完整路径。</summary>
     /// <param name="source">将要迈步的原人物。</param>

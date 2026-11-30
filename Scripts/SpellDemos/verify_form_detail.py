@@ -38,8 +38,8 @@ def appearance(section):
         body = body.replace("const bool missOnly = false;", "const bool missOnly = true;")
     if section == "meteor":
         body = body.replace("const bool onlyMeteor = false;", "const bool onlyMeteor = true;")
-    imports = ("using UnityEngine.UI;\nusing Cultiway.Core.SkillLibV3;\nusing Cultiway.Core.SkillLibV3.Components;\n"
-               "using Cultiway.Core.SkillLibV3.Utils;\nusing Cultiway.Core.SkillLibV3.Blueprints;\nusing Friflo.Engine.ECS;\n")
+    imports = ("using UnityEngine.UI;\nusing Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Components;\n"
+               "using Cultiway.Core.Skills.Shared.Utils;\nusing Cultiway.Core.Skills.Shared.Blueprints;\nusing Friflo.Engine.ECS;\n")
     script = folder / "input.script"
     script.write_text(imports + helpers + camera + body)
     write_json(folder / "metadata.json", dict(version=version_stamp()[0], connection=connected))

@@ -1,18 +1,13 @@
 using Cultiway.Content.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells
 {
     /// <summary>用同一截光签与真实墙面比较首次接触。</summary>
-    internal sealed partial class DampenRayCast
+    internal static partial class DampenRayCast
     {
-        /// <summary>从格面、任务边界和敌方屏障中取最早的实际挡点。</summary>
-        /// <param name="from">光签的前态。</param><param name="to">光签的后态。</param>
-        /// <param name="point">真正挡住光的位置。</param><param name="phase">对应实录事件。</param>
-        private float FirstObstruction(in AbilityCapsule from, in AbilityCapsule to, out Vector3 point, out string phase) =>
-            FindObstruction(Map, order, Source, from, to, out point, out phase);
 
         /// <summary>复用原光签的墙格及屏障定位。</summary>
         internal static float FindObstruction(MapBox map, in ActiveAbilityTarget order, Actor caster,

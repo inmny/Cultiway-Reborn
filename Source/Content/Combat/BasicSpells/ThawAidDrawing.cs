@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -10,30 +9,8 @@ using static Cultiway.Content.Combat.BasicSpells.ThawAidCast;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>将掌前火芯、低飞暖扇和确认解冻后的脚边折面画在原版人物旁。</summary>
-internal sealed partial class ThawAidCast
+internal static partial class ThawAidCast
 {
-    private ThawAidDrawing drawing;
-
-    private void CreateDrawing() => drawing = Own(new ThawAidDrawing(Root, unchecked((int)Id), appearance));
-
-    private void Draw()
-    {
-        if (resolvedAt >= 0f)
-        {
-            drawing.Finish(stop, foot, incoming, footScale, time, time - resolvedAt, thawed, restored > 0f, Vector3.one);
-            return;
-        }
-        if (releasedAt < 0f)
-        {
-            drawing.Gather(hand, foot, incoming, time, Clamp01(time / GatherTime), Vector3.one);
-            return;
-        }
-        float travel = TravelProgress;
-        float lag = appearance.NeedsScaleDrawing ? .80f :
-            ThawAidDrawing.TailLag(Vector2.Distance(hand, foot));
-        drawing.Travel(hand, foot, BreathPoint(travel), BreathPoint(Max(0f, travel - lag)),
-            incoming, time, travel, Vector3.one);
-    }
 }
 
 internal sealed partial class ThawAidDrawing : IDisposable

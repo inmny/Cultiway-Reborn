@@ -16,16 +16,6 @@ internal sealed class BoughCageGrandDrawing : IDisposable
     private readonly Vector2 half;
     private readonly bool primary;
 
-    /// <summary>原锁点和实际锁区决定木柱从哪里扎根。</summary>
-    /// <param name="parent">施放的画层根。</param>
-    /// <param name="anchor">固定锁点。</param>
-    /// <param name="widthScale">东西边所用的实际锁区倍率。</param>
-    /// <param name="primary">主位用双翼架起宽冠，侧位各保留小木笼。</param>
-    internal BoughCageGrandDrawing(Transform parent, Vector2 anchor, float widthScale, bool primary)
-        : this(parent, anchor, new Vector2(widthScale, 1f / widthScale), primary)
-    {
-    }
-
     internal BoughCageGrandDrawing(Transform parent, Vector2 anchor, Vector2 groundScale, bool primary)
     {
         this.primary = primary;

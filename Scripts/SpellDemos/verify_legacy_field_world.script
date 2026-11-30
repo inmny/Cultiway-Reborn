@@ -86,7 +86,7 @@ FieldWorldProbe.Push = (actor, damager, accepted, x, y) =>
 };
 FieldWorldProbe.Drop = (tile, id, delta) =>
     drops.Add(JObject.FromObject(new { tile.x, tile.y, id, delta, phase = FieldWorldProbe.Phase }));
-Type fx = typeof(Cultiway.Core.SkillLibV3.Visuals.SkillGroundFx);
+Type fx = typeof(Cultiway.Core.Skills.Shared.Visuals.SkillGroundFx);
 void Patch(MethodInfo originalMethod, string prefix, string postfix) => hook.Patch(originalMethod,
     prefix: new HarmonyLib.HarmonyMethod(typeof(FieldWorldProbe), prefix),
     postfix: new HarmonyLib.HarmonyMethod(typeof(FieldWorldProbe), postfix));
@@ -214,13 +214,13 @@ public static class FieldWorldProbe
     public static Action<Vector3, string, float, Dictionary<string, string>> Write;
     public static Action<Actor, BaseSimObject, bool, float, float> Push;
     public static Action<WorldTile, string, int> Drop;
-    public static void BeforeImpact(Vector3 pos, Cultiway.Core.SkillLibV3.Visuals.SkillVfxElementAsset element,
+    public static void BeforeImpact(Vector3 pos, Cultiway.Core.Skills.Shared.Visuals.SkillVfxElementAsset element,
         BaseSimObject sourceObj, out Dictionary<string, string> __state) => __state = Read?.Invoke(pos, element.id, sourceObj, false);
-    public static void AfterImpact(Vector3 pos, Cultiway.Core.SkillLibV3.Visuals.SkillVfxElementAsset element, float radius,
+    public static void AfterImpact(Vector3 pos, Cultiway.Core.Skills.Shared.Visuals.SkillVfxElementAsset element, float radius,
         Dictionary<string, string> __state) => Complete(pos, element.id, radius, __state);
-    public static void BeforeTravel(Vector3 pos, Cultiway.Core.SkillLibV3.Visuals.SkillVfxElementAsset element,
+    public static void BeforeTravel(Vector3 pos, Cultiway.Core.Skills.Shared.Visuals.SkillVfxElementAsset element,
         out Dictionary<string, string> __state) => __state = Read?.Invoke(pos, element.id, null, true);
-    public static void AfterTravel(Vector3 pos, Cultiway.Core.SkillLibV3.Visuals.SkillVfxElementAsset element,
+    public static void AfterTravel(Vector3 pos, Cultiway.Core.Skills.Shared.Visuals.SkillVfxElementAsset element,
         Dictionary<string, string> __state) => Complete(pos, element.id, 0f, __state);
     private static void Complete(Vector3 pos, string element, float radius, Dictionary<string, string> state)
     {

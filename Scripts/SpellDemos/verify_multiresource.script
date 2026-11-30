@@ -11,8 +11,8 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Content;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
@@ -30,7 +30,7 @@ var manaChange = SimGlobals.m.mana_change; var staminaChange = SimGlobals.m.stam
 var recoveries = new List<ConstructedRecovery>(); void Recovery(ConstructedRecovery r) { if (r.AbilityId.StartsWith("test.multiresource.")) recoveries.Add(r); }
 ConstructedAbilityService.RecoveryConfirmed += Recovery;
 var changes = new List<WorldMaterialChange>(); void Changed(WorldMaterialChange c) => changes.Add(c); WorldMaterialService.Changed += Changed;
-AbilityDefinition D(string suffix, string resource, string[] extra, SkillCastResourceRequirementMode mode, bool leave = false) => new() { Id = "test.multiresource." + suffix, Name = "多资源验证", Resource = resource, AdditionalResources = extra, ResourceMode = mode, Cost = 2.25f, Cooldown = 0, Lifetime = 1.2f, Power = 0, Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source }, Impact = new ConstructionImpact { Targets = Cultiway.Core.SkillLibV3.Usage.SkillUseTargetRelation.Self, DamageScale = 0 }, Root = new ConstructionNode { Id = "matter", Form = "sword", Matter = "iron", ContactRole = ConstructionContactRole.Decoration, Operations = leave ? new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Leave, At = .1f, Residue = new ConstructionResidue { Lifetime = 30 } } } : new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Recover, At = .1f, Seconds = .4f, Recovery = new ConstructionRecovery { Efficiency = .75f } } } } };
+AbilityDefinition D(string suffix, string resource, string[] extra, SkillCastResourceRequirementMode mode, bool leave = false) => new() { Id = "test.multiresource." + suffix, Name = "多资源验证", Resource = resource, AdditionalResources = extra, ResourceMode = mode, Cost = 2.25f, Cooldown = 0, Lifetime = 1.2f, Power = 0, Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source }, Impact = new ConstructionImpact { Targets = Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Self, DamageScale = 0 }, Root = new ConstructionNode { Id = "matter", Form = "sword", Matter = "iron", ContactRole = ConstructionContactRole.Decoration, Operations = leave ? new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Leave, At = .1f, Residue = new ConstructionResidue { Lifetime = 30 } } } : new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Recover, At = .1f, Seconds = .4f, Recovery = new ConstructionRecovery { Efficiency = .75f } } } } };
 bool Fire(AbilityDefinition d) { ConstructedAbilityService.Register(d); ConstructedAbilityService.Learn(owner, d.Id); return ActiveAbilityService.TryUse(owner, new ActiveAbilityHandle("content.constructed", owner.E, d.Id), new ActiveAbilityTarget(actor, actor.GetSimPos()), ActiveAbilityUseOrigin.Script); }
 var saves = Cultiway.ModClass.I.WorldSaves; JObject WorldData() => JObject.Parse(saves.World.Capture(World.world, "multiresource")); JArray Rows() => (JArray)WorldData()["sections"]["world_materials"]["data"]["Records"];
 try

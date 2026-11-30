@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -18,21 +17,6 @@ internal sealed class EmberStarDrawing : IDisposable
     private readonly Transform parent;
     private PixelWorldCanvas ground, air;
     private readonly Vector2[] outline = new Vector2[21];
-    private static Sprite icon;
-
-    internal static Sprite Icon => icon ??= CreateIcon();
-
-    /// <summary>保留原施放已经确定的中心和画布大小。</summary>
-    /// <param name="parent">本次施放的画根。</param>
-    /// <param name="centre">固定的地图中心。</param>
-    /// <param name="fieldScale">地面范围倍率。</param>
-    /// <param name="appearance">暗核的增长倍率和时长。</param>
-    internal EmberStarDrawing(Transform parent, Vector2 centre, float fieldScale, SpellAppearance appearance) : this(parent)
-    {
-        this.fieldScale = fieldScale;
-        this.appearance = appearance;
-        Place(centre, fieldScale, appearance.Target, 0f);
-    }
 
     /// <summary>四代按当拍的轨迹和尺寸定位原画布。</summary>
     /// <param name="parent">共用画笔持有的画根。</param>
@@ -63,15 +47,6 @@ internal sealed class EmberStarDrawing : IDisposable
         ground?.Dispose();
         air?.Dispose();
     }
-
-    /// <summary>用同一个真实中心画向内收束和坍缩，前沿取实际已生效距离。</summary>
-    /// <param name="time">凝火以来的世界秒数。</param>
-    /// <param name="pull">牵引阶段的完成比例。</param>
-    /// <param name="front">已扩展到的爆开距离。</param>
-    /// <param name="burst">爆开以来的秒数，未爆开时为负。</param>
-    /// <param name="fade">中断以来的秒数，仍在施放时为负。</param>
-    internal void Draw(float time, float pull, float front, float burst, float fade) =>
-        Paint(time, pull, front, burst, fade, Max(1f, appearance.At(time - Max(0f, burst), appearance.Seconds)), 0f);
 
     /// <summary>用四代当前的姿态绘制原来的凝聚、坍缩或中断。</summary>
     /// <param name="position">实际中心与轨迹高度。</param>
@@ -254,17 +229,4 @@ internal sealed class EmberStarDrawing : IDisposable
     }
 
     private static float Noise(int i, int seed) => PixelMotion.Noise(seed, i);
-
-    private static Sprite CreateIcon()
-    {
-        var raster = new PixelRaster(24, 24);
-        raster.Disc(12, 12, 8, 7, new Rgba32(137, 65, 56));
-        raster.Disc(12, 11, 7, 6, new Rgba32(38, 26, 40));
-        raster.Box(7, 9, 5, 1, new Rgba32(223, 113, 69));
-        raster.Box(14, 13, 4, 2, new Rgba32(250, 165, 89));
-        var texture = new Texture2D(24, 24, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-        texture.SetPixelData(raster.Pixels, 0);
-        texture.Apply(false, true);
-        return Sprite.Create(texture, new Rect(0, 0, 24, 24), new Vector2(.5f, .5f), 1f);
-    }
 }

@@ -1,6 +1,6 @@
 // B29：原投射及坠落爆发，飞行接触无直接伤害，真实余力在结束处交接。
 const string section="all";
-var manager=Cultiway.ModClass.I.SkillV3;var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var manager=Cultiway.ModClass.I.SkillServices;var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var activeCasts=new List<AbilityCast>();
 var emissions=new List<object>();var damageEvents=new List<GetHitEvent>();var forceAfterHit=new List<float>();
 SkillEntityAsset currentAsset=SkillEntities.Fireball;bool invalidate=false,scopeValid=true,moveOnEmission=false;
@@ -26,7 +26,7 @@ Entity Build(bool boost=false,bool extra=false,bool homing=false,float duration=
     if(extra)builder.AddModifier(new BurnModifier{Duration=1,DamageRatio=.1f});
     if(homing)builder.AddModifier(new Trajectory{ID=SkillTrajectories.TowardsTarget.id});
     Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);if(duration>0)made.AddComponent(new SkillSettings{Duration=duration,AreaMultiplier=1,PowerMultiplier=1,ContactEnabled=true});string signature=SkillContainerSignature.Build(made);
-    owner.LearnSkillV3(made);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
+    owner.LearnSkill(made);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
 }
 var converter=service.Assembly.GetType("Cultiway.Content.Skills.ProjectileConstructionMigration").GetMethod("Convert",F);
 /// <summary>读取实际发射将转换的自足资料。</summary><param name="skill">原已学来源。</param><param name="damage">原本体力量及境界。</param>
@@ -77,7 +77,7 @@ void Clash(ConstructedClash c){if(c.LeftSource==source.id||c.RightSource==source
 ConstructedAbilityService.ClashConfirmed+=Clash;
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.Source!=source||request.SkillContainer.GetComponent<SkillContainer>().Asset!=currentAsset)return original(request);
         if(invalidate)scopeValid=false;var result=original(request);lastResult=result;
@@ -233,7 +233,7 @@ finally
 {
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in activeCasts)cast.Cancel();ImpactDamage.AfterDamage=null;hook.UnpatchSelf();
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=AfterContact;
     ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;ConstructedAbilityService.ClashConfirmed-=Clash;
     ScrollWindow.get(WindowWanfaConstructionEditor.Id)?.gameObject.SetActive(false);

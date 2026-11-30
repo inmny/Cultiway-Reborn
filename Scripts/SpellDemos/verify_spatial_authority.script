@@ -17,7 +17,7 @@ Entity Build(SkillEntityAsset asset)
     var builder = new SkillContainerBuilder(asset).UseAnimation(0);
     if (asset == SkillEntities.HealingLight) builder.AddModifier(new HealingModifier { Amount = 30 });
     Entity made = builder.Build(SkillContainerBuildMode.RuleOnly);
-    string signature = SkillContainerSignature.Build(made); owner.LearnSkillV3(made);
+    string signature = SkillContainerSignature.Build(made); owner.LearnSkill(made);
     return Learned().First(x => SkillContainerSignature.Build(x) == signature);
 }
 void Started(ConstructedCastStarted fact)

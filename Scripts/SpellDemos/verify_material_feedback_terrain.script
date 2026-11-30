@@ -16,7 +16,7 @@ actor.updateStats();
 await Advance(.15f);
 actor.setMana(1800, false);
 var spell = new SkillContainerBuilder(SkillEntities.DrainWater).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-owner.LearnSkillV3(spell);
+owner.LearnSkill(spell);
 var signature = SkillContainerSignature.Build(spell);
 var learned = (IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(owner, null);
 spell = learned.First(s => SkillContainerSignature.Build(s) == signature);

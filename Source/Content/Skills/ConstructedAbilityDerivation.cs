@@ -114,11 +114,11 @@ public sealed partial class ConstructedAbilityService
             choices.Add(("接触频率", () => VaryContactPolicy(draft, random)));
         if (inspiration.Rules >= 17 && resources.WorldActions.Length > 0 && CreationContactSites(draft).Count > 0)
             choices.Add(("世界接触", () => VaryWorldContacts(draft, random, resources)));
-        if (inspiration.Rules >= 15 && CreationContactSites(draft).Any(site => site.Impact.Targets != Core.SkillLibV3.Usage.SkillUseTargetRelation.Self))
+        if (inspiration.Rules >= 15 && CreationContactSites(draft).Any(site => site.Impact.Targets != Core.Skills.Shared.Usage.SkillUseTargetRelation.Self))
             choices.Add(("接触分送", () => VaryContactSpreads(draft, random, inspiration)));
-        if (inspiration.Rules >= 14 && CreationContactSites(draft).Any(site => site.Impact.Targets != Core.SkillLibV3.Usage.SkillUseTargetRelation.Self))
+        if (inspiration.Rules >= 14 && CreationContactSites(draft).Any(site => site.Impact.Targets != Core.Skills.Shared.Usage.SkillUseTargetRelation.Self))
             choices.Add(("接触结果", () => VaryContactResults(draft, random, inspiration)));
-        if (inspiration.Rules >= 13 && CreationContactSites(draft).Any(site => site.Impact.Targets != Core.SkillLibV3.Usage.SkillUseTargetRelation.Self))
+        if (inspiration.Rules >= 13 && CreationContactSites(draft).Any(site => site.Impact.Targets != Core.Skills.Shared.Usage.SkillUseTargetRelation.Self))
             choices.Add(("接触位移", () => VaryContactDisplacement(draft, random)));
         if (inspiration.Rules >= 12 && CreationContactSites(draft).Count > 0)
             choices.Add(("接触作用", () => VaryContactEffects(draft, random, inspiration)));

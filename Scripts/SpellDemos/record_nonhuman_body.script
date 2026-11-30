@@ -84,7 +84,7 @@ if (sample == "parts" && !spatial)
 var otherAbilities = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(source.GetExtend(), otherAbilities);
 foreach (ActiveAbilityHandle ability in otherAbilities)
-    Cultiway.Core.SkillLibV3.SkillCooldownService.Start(source.GetExtend(), ability.Source, 30f);
+    Cultiway.Core.Skills.Shared.SkillCooldownService.Start(source.GetExtend(), ability.Source, 30f);
 source.data.stamina = 80;
 await StartRelationFilm(definition, source, target, prepareOnly: true);
 object simulation = service.GetField("simulation", F).GetValue(null);

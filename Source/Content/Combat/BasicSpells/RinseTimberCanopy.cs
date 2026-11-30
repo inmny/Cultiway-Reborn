@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -181,14 +180,6 @@ internal sealed class RinseTimberCanopy(Transform root, Vector2 direction, int s
     {
         ground.Publish();
         curtain.Publish();
-    }
-
-    /// <summary>巨相余水接入普通守檐动作时先撤去大幕。</summary>
-    internal void Clear()
-    {
-        ground.Clear();
-        curtain.Clear();
-        Publish();
     }
 
     /// <summary>随原术结束回收画层。</summary>

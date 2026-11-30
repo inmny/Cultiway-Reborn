@@ -21,9 +21,9 @@ def main():
 
     output = Path(tempfile.mkdtemp(prefix=f'utility-status-{args.section}-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     script = output / 'input.script'
-    imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.Components;\nusing Cultiway.Core.SkillLibV3;\n'
-               'using Cultiway.Core.SkillLibV3.Blueprints;\nusing Cultiway.Core.SkillLibV3.Components;\n'
-               'using Cultiway.Core.SkillLibV3.Utils;\nusing Cultiway.Content.Components.Skill;\n')
+    imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.Components;\nusing Cultiway.Core.Skills.Shared;\n'
+               'using Cultiway.Core.Skills.Shared.Blueprints;\nusing Cultiway.Core.Skills.Shared.Components;\n'
+               'using Cultiway.Core.Skills.Shared.Utils;\nusing Cultiway.Content.Components.Skill;\n')
     script.write_text(imports + world_helpers(output, PROJECT / FIXTURE) +
                       f'\nstring section = {json.dumps(args.section)};\n' + Path(__file__).with_suffix('.script').read_text())
     baseline.connect(False, validate_runtime=False)

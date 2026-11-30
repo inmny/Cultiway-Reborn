@@ -12,7 +12,7 @@ using Cultiway.Core.Visuals.Forms;
 using Cultiway.Core.Persistence;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Components;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Utils.Extension;
 
 const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;

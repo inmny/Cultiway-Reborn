@@ -8,7 +8,7 @@ using Cultiway.Content;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using Newtonsoft.Json;
@@ -157,9 +157,9 @@ try
     var ordinary = Snapshot(CoreFormationRealm.Jindan, CoreFormationAtoms.ElementEarth, 0, 1);
     ordinary.representative_skill_id = SkillEntities.SpiritShield.id;
     var grantRepresentative = typeof(Cultisyses).GetMethod("GrantRepresentativeSkill", flags);
-    Require((bool)grantRepresentative.Invoke(null, new object[] { owner, ordinary }) &&
-        !(bool)grantRepresentative.Invoke(null, new object[] { owner, ordinary }),
-        "已掌握的代表法术不应重复授予");
+    Require(!(bool)grantRepresentative.Invoke(null, new object[] { owner, ordinary }) &&
+        !owner.all_skills.Any(skill => SkillId(skill) == ordinary.representative_skill_id),
+        "退役的代表法术不应新授予，也不应被记为已授予");
     Require(atoms.Length == 26 && atoms.Sum(atom => atom.effects.Length) == 27, "来源清单数量与本项范围不符");
     Require(skills.Length == 35 && mapped.SetEquals(skills), "派生或主动技能不能全部追溯到原子");
     Require(atoms.SelectMany(atom => atom.effects).Where(effect => effect.active != null)
@@ -168,7 +168,7 @@ try
     File.WriteAllText(report, JsonConvert.SerializeObject(new
     {
         passed = true, atoms = rows, skills, higherRank = SkillId(merged.Definition.TriggerSkill),
-        representativeLearnedOnce = ordinary.representative_skill_id
+        retiredRepresentativeRejected = ordinary.representative_skill_id
     }, Formatting.Indented));
     return new { passed = true, report };
 }

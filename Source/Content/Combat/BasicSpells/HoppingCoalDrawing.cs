@@ -519,49 +519,6 @@ internal sealed class HoppingCoalDrawing : IDisposable
 internal sealed class HoppingCoalAfterglow : MonoBehaviour
 {
     internal const float Lifetime = .26f;
-    private PixelWorldCanvas layer;
-    private MapBox map;
-    private ConstructionWorldScope scope;
-    private Vector2 along;
-    private float span;
-    private double began;
-
-    internal static void Keep(Transform root, MapBox map, Vector2 point, Vector2 forward, float size,
-        ConstructionWorldScope scope)
-    {
-        var node = new GameObject("跳炭 · 窑口余火");
-        node.transform.SetParent(root, false);
-        var glow = node.AddComponent<HoppingCoalAfterglow>();
-        glow.map = map;
-        glow.scope = scope;
-        glow.began = map.getCurWorldTime();
-        glow.span = HoppingCoalCast.CoalRadius * size * HoppingCoalDrawing.Density;
-        glow.along = new Vector2(forward.x, -forward.y);
-        glow.layer = new PixelWorldCanvas(node.transform, "跳炭 · 窑口余火", RenderSortingLayerNames.Objects_4, -109,
-            HoppingCoalDrawing.GrandSize, HoppingCoalDrawing.GrandSize, HoppingCoalDrawing.Density);
-        glow.layer.Place(point, false);
-        glow.Draw(0f);
-    }
-
-    private void LateUpdate()
-    {
-        if (map != World.world || scope?.IsValid() == false)
-        {
-            Destroy(gameObject);
-            return;
-        }
-
-        float age = (float)(map.getCurWorldTime() - began);
-        if (age >= Lifetime) Destroy(gameObject);
-        else Draw(age);
-    }
-
-    private void Draw(float age)
-    {
-        layer.Clear();
-        DrawGlow(layer, Vector2.one * (HoppingCoalDrawing.GrandSize * .5f), along, span, age);
-        layer.Publish();
-    }
 
     /// <summary>画不再扩张的焦痕，火色先暗，炭壳随后散去。</summary>
     /// <param name="layer">窑口所在的贴地画层。</param>
@@ -575,6 +532,4 @@ internal sealed class HoppingCoalAfterglow : MonoBehaviour
         float heat = .45f * (1f - Mathf.InverseLerp(0f, .18f, age));
         HoppingCoalDrawing.DrawFireBelt(layer, centre, along, span, heat, coal);
     }
-
-    private void OnDestroy() => layer?.Dispose();
 }

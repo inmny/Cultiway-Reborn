@@ -23,7 +23,7 @@ def main():
     baseline.connect(False, validate_runtime=False)
     output = Path(tempfile.mkdtemp(prefix='artifact-hit-cast-passives-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     program = output / 'input.script'
-    program.write_text('using strings;\nusing Cultiway.Core.SkillLibV3.Utils;\n'
+    program.write_text('using strings;\nusing Cultiway.Core.Skills.Shared.Utils;\n'
                        + IMPORTS + world_helpers(output, PROJECT / FIXTURE)
                        + (SCRIPTS / 'weapon_flight_scene.script').read_text()
                        + (SCRIPTS / 'verify_artifact_views.script').read_text()

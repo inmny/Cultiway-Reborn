@@ -1,10 +1,10 @@
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Content.Libraries;
 using Friflo.Engine.ECS;
 

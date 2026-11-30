@@ -2,11 +2,11 @@ using System.Collections.Generic;
 using Cultiway.Content.Libraries;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Usage;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 

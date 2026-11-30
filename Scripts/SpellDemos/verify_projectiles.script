@@ -1,6 +1,6 @@
 // B27：只验证普通投射本次的主体、原默认运动、实际首击与结束，土材料只补本次变化。
 const string section="all";
-var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var activeCasts=new List<AbilityCast>();
 var emissions=new List<object>();var damageEvents=new List<GetHitEvent>();
 SkillEntityAsset currentAsset=SkillEntities.SpiritBolt;bool invalidate=false,scopeValid=true,moveOnEmission=false;
@@ -26,7 +26,7 @@ Entity Build(bool boost=false,bool extra=false,string trajectory=null)
     if(extra)builder.AddModifier(new BurnModifier{Duration=1,DamageRatio=.1f});
     if(trajectory!=null)builder.AddModifier(new Trajectory{ID=trajectory});
     Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);string signature=SkillContainerSignature.Build(made);
-    owner.LearnSkillV3(made);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
+    owner.LearnSkill(made);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
 }
 /// <summary>读取本次发射会生成的自足资料，不直接触发伤害。</summary>
 /// <param name="skill">原已学容器。</param><param name="damage">真实本体量和境界。</param>
@@ -68,7 +68,7 @@ hook.Patch(typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod
     postfix:new HarmonyLib.HarmonyMethod(typeof(ProjectileDamage).GetMethod("Postfix")));
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.Source!=source||request.SkillContainer.GetComponent<SkillContainer>().Asset!=currentAsset)return original(request);
         if(invalidate)scopeValid=false;var result=original(request);lastResult=result;
@@ -176,7 +176,7 @@ finally
 {
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in activeCasts)cast.Cancel();ProjectileDamage.AfterDamage=null;hook.UnpatchSelf();
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.paused=true;
 }

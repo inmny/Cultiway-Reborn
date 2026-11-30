@@ -4,29 +4,8 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class ReturnCurrentCast
+internal static partial class ReturnCurrentCast
 {
-    /// <summary>附近敌人的相邻帧真实身体，用于与回锋同时扫掠。</summary>
-    private Dictionary<long, AbilityCapsule> previous = new(), current = new();
-
-    /// <summary>复用共用的人体采样范围，保留探进路线的大体型人物。</summary>
-    private readonly List<CombatTargeting.TargetBody> bodies = new();
-    private readonly HashSet<long> noExclusions = new();
-
-    /// <summary>只有亮锋先碰到的接地敌人算命中。碰墙同拍时由墙先截住。</summary>
-    /// <param name="first">本段起点的亮锋。</param>
-    /// <param name="last">本段预计终点的亮锋。</param>
-    /// <param name="from">本段起始时点。</param>
-    /// <param name="until">本段预计到达末点的时点。</param>
-    /// <param name="elapsed">当前原版帧采样时点。</param>
-    /// <param name="wall">挡面的实际扫掠进度。</param>
-    /// <param name="target">最先碰到的人物编号。</param>
-    /// <param name="touch">触人的实际扫掠进度。</param>
-    /// <param name="point">碰触的人体位置与离地高度。</param>
-    private bool FirstEnemy(in AbilityCapsule first, in AbilityCapsule last,
-        float from, float until, float elapsed, float wall, out long target, out float touch, out Vector3 point)
-        => FirstEnemy(Map, order.WorldScope, first, last, previous, current, Mathf.InverseLerp(time, elapsed, from),
-            Mathf.InverseLerp(time, elapsed, until), until >= elapsed, wall, out target, out touch, out point);
 
     internal static bool FirstEnemy(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
         in AbilityCapsule last, Dictionary<long, AbilityCapsule> previous, Dictionary<long, AbilityCapsule> current,
@@ -63,13 +42,6 @@ internal sealed partial class ReturnCurrentCast
         return target != 0;
     }
 
-    /// <summary>采样实际站在可站地面上的敌人，排除飞行中、悬空或在载具内的对象。</summary>
-    private void CaptureGrounded()
-    {
-        (previous, current) = (current, previous);
-        CaptureGrounded(Map, order.WorldScope, origin, length, enemies, noExclusions, bodies, current);
-    }
-
     internal static void CaptureGrounded(MapBox map, ConstructionWorldScope scope, Vector2 origin,
         float length, CombatTargeting.CastEnemies enemies, HashSet<long> noExclusions,
         List<CombatTargeting.TargetBody> bodies, Dictionary<long, AbilityCapsule> output)
@@ -86,14 +58,6 @@ internal sealed partial class ReturnCurrentCast
             output[body.Id] = body.Boundary;
         }
     }
-
-    /// <summary>用原版格的实体边界求本段第一个挡面，支持同一条线路上的两个方向。</summary>
-    /// <param name="first">起点处的前沿。</param>
-    /// <param name="last">预计末点处的前沿。</param>
-    /// <param name="point">实际挡面的位置和高度。</param>
-    /// <param name="id">原版挡格编号，地图外为零。</param>
-    private float FirstWall(in AbilityCapsule first, in AbilityCapsule last, out Vector3 point, out long id)
-        => FirstWall(Map, order.WorldScope, first, last, out point, out id);
 
     internal static float FirstWall(MapBox map, ConstructionWorldScope scope, in AbilityCapsule first,
         in AbilityCapsule last, out Vector3 point, out long id)
@@ -124,14 +88,6 @@ internal sealed partial class ReturnCurrentCast
         return earliest;
     }
 
-    /// <summary>暗线和亮锋都用同一中心，只有回锋拿它碰人。</summary>
-    /// <param name="along">沿固定路线到起点的距离。</param>
-    private AbilityCapsule Front(float along)
-    {
-        Vector3 point = Point(along);
-        return new AbilityCapsule(0, point, point, Radius, null);
-    }
-
     /// <summary>取地图位置下实际覆盖的一格。</summary>
     /// <param name="map">本次施放的原版地图。</param>
     /// <param name="point">地图上的平面位置。</param>
@@ -144,8 +100,4 @@ internal sealed partial class ReturnCurrentCast
         tile?.Type is { wall: false, block: false, mountains: false } &&
         tile.top_type is not ({ wall: true } or { block: true }) &&
         scope?.Allows(AbilityId, tile) != false;
-
-    /// <summary>墙体和地图边界同时裁去实际接触与对应像素。</summary>
-    /// <param name="point">待检查的实际地图位置。</param>
-    private bool OpenAt(Vector2 point) => IsOpen(TileAt(Map, point), order.WorldScope);
 }

@@ -1,5 +1,4 @@
 using System.Linq;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.SkillLibV4;
 using UnityEngine;
@@ -72,7 +71,7 @@ internal static class FirePillarV4
         var damage = FirePillarEffects.PrepareDamage(caster, world.EffectScale, world.OriginFor(effect.Part));
         if (!(damage.Damage > 0f)) return;
         if (FirePillarEffects.TryBlock(effect.Part.Frame.Position, contact.Point, world.Order.AttackKingdom ?? caster.kingdom,
-                caster.id, damage.Damage, out Vector3 point, out _))
+                caster.id, damage.Damage, out Vector3 point))
         {
             effect.Emit(new SpellEvent(SpellEventKind.Blocked, point, contact.Target));
             return;

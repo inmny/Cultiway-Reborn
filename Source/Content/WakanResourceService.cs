@@ -1,4 +1,4 @@
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using UnityEngine;

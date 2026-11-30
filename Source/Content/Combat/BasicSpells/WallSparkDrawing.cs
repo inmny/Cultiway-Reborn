@@ -1,5 +1,4 @@
 using System;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;

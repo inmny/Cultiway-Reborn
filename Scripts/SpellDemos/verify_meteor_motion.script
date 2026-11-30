@@ -6,7 +6,7 @@ var owner = source.GetExtend(); owner.NewCultisys(Cultisyses.Xian); owner.GetCul
 owner.MarkCultiwayStatsDirty(); source.setStatsDirty(); source.updateStats(); await Advance(.2f);
 PrepareAppearanceBackdrop(62, 76, 68, 77);
 var made = new SkillContainerBuilder(SkillEntities.FlameMeteor).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-string signature = SkillContainerSignature.Build(made); owner.LearnSkillV3(made);
+string signature = SkillContainerSignature.Build(made); owner.LearnSkill(made);
 var skills = (IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(owner, null);
 var skill = skills.First(s => SkillContainerSignature.Build(s) == signature);
 var running = service.GetField("casts", F);

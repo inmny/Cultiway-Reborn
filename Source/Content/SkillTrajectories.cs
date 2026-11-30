@@ -1,9 +1,9 @@
 using Cultiway.Abstract;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Components.TrajParams;
-using Cultiway.Core.SkillLibV3.Editor;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Components.TrajParams;
+using Cultiway.Core.Skills.Shared.Editor;
 using Friflo.Engine.ECS;
 using UnityEngine;
 using MotionTag = Cultiway.Core.Semantics.SkillSemantics.Motion;
@@ -132,7 +132,7 @@ public class SkillTrajectories : ExtendLibrary<TrajectoryAsset, SkillTrajectorie
     {
         trajectory.WithDomains(domains);
         trajectory.EditorDescriptionKey = $"{trajectory.id}.Description";
-        trajectory.EditorSortOrder = ModClass.I.SkillV3.TrajLib.list.IndexOf(trajectory);
+        trajectory.EditorSortOrder = ModClass.I.SkillServices.TrajLib.list.IndexOf(trajectory);
         trajectory.EditorSelectable = selectable;
         trajectory.EditorPersistWhenHidden = persistWhenHidden;
         trajectory.EditorCompatibilityKeys.UnionWith(compatibilityKeys);

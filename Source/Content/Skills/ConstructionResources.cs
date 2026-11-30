@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using Cultiway.Core.Skills;
 using System.IO;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 
 namespace Cultiway.Content.Skills;
 
@@ -22,7 +22,7 @@ internal static class ConstructionResources
         "stamina" => SkillCastResources.Stamina,
         "yao_power" => SkillCastResources.YaoPower,
         null => null,
-        _ => ModClass.I.SkillV3.CastResourceLib.get(id)
+        _ => ModClass.I.SkillServices.CastResourceLib.get(id)
     };
 
     /// <summary>保存边界拒绝缺失通道，免费构造仍只允许零费用。</summary>

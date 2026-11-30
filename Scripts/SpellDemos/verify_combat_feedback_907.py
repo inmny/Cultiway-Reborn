@@ -46,7 +46,7 @@ def main():
                             'Path.Combine(root, "Scripts/WorldSaveTests/Fixtures/world-format-1")')
     helper = helper.replace('Path.Combine(root, "Scripts/WorldSaveTests/Fixtures/world-format-1")',
                             json.dumps(str(PROJECT / 'Scripts/WorldSaveTests/Fixtures/world-format-1')))
-    helper = ('using Cultiway.Core.SkillLibV3.Utils;\nusing System.Collections;\n' if section != 'clash' else '') + helper
+    helper = ('using Cultiway.Core.Skills.Shared.Utils;\nusing System.Collections;\n' if section != 'clash' else '') + helper
     selection = (f'\nstring materialOnly = {json.dumps(args.material)};\n' if section == 'weapon'
                  else f'\nstring part = {json.dumps(args.part)};\n')
     script = folder / 'input.script'

@@ -1,6 +1,6 @@
 // B21：复用原世界与人物准备，核对正式土墙的实际交互。
-var manager=Cultiway.ModClass.I.SkillV3;
-var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var manager=Cultiway.ModClass.I.SkillServices;
+var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();
 var emissions=new List<object>();bool invalidate=false,scopeValid=true;
 SkillEmissionResult? lastResult=null;
@@ -16,7 +16,7 @@ Entity Build(bool boost=false,bool extra=false)
     if(boost){builder.AddModifier(new HugeModifier{Value=1.4f});builder.AddModifier(new EmpowerModifier{SetupBonus=.3f});builder.AddModifier(new HasteModifier{SpeedMultiplier=.5f});}
     if(extra)builder.AddModifier(new BurnModifier{Duration=1,DamageRatio=.1f});
     Entity e=builder.Build(SkillContainerBuildMode.RuleOnly);string signature=SkillContainerSignature.Build(e);
-    owner.LearnSkillV3(e);
+    owner.LearnSkill(e);
     Entity learned = Learned().First(skill => SkillContainerSignature.Build(skill) == signature);
     if (extra) learned.GetComponent<SkillContainer>().OnSetup += _ => { };
     return learned;
@@ -80,7 +80,7 @@ try
     var bad=Convert(normal,out _);bad.Root.ContactRole=ConstructionContactRole.Attack;bool rejected=false;
     try{AbilityCompiler.Compile(bad,cache:false);}catch(InvalidDataException){rejected=true;}
     Check(rejected&&Convert(Build(extra:true),out _)==null,"非屏障阻挡声明与未登记的回调都被拒绝");
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.SkillContainer.GetComponent<SkillContainer>().Asset!=SkillEntities.EarthWall)return original(request);
         if(invalidate)scopeValid=false;var result=original(request);lastResult=result;
@@ -134,7 +134,7 @@ try
     var enemy = target.GetExtend();
     async Task FireStone(float strength)
     {
-        Check(enemy.CastSkillV3(stone, source, strength, power_level: 0f,
+        Check(enemy.CastSkill(stone, source, strength, power_level: 0f,
             funding_source: SkillCastFundingSource.Prepaid), "实际石锥发射受理");
         await Advance(.45f);
     }
@@ -215,7 +215,7 @@ finally
 {
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in activeCasts)cast.Cancel();
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.paused=true;
 }

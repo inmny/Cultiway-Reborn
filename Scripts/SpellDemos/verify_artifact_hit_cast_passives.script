@@ -222,7 +222,7 @@ try
             SetBalance(max * .55f);
             mutations.Clear();
             previousCasts = started.Count;
-            Check(Cultiway.ModClass.I.SkillV3.StartSkillSequence(owner, old, plan, SkillContext.DefaultStrength,
+            Check(Cultiway.ModClass.I.SkillServices.StartSkillSequence(owner, old, plan, SkillContext.DefaultStrength,
                     owner.GetPowerLevel(), options: new SkillCastSequenceOptions { PaymentTiming = SkillCastPaymentTiming.PerEmission }),
                 "原火球从正式旧序列入口受理");
             await WaitFor(() => legacyResults.Any(value => value.skill == old), .78f);

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using Cultiway.Core.SkillLibV3.Wanfa;
+using Cultiway.Core.Skills.Shared.Wanfa;
 using Cultiway.Core.Skills;
 using UnityEngine;
 

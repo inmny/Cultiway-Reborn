@@ -4,7 +4,7 @@ using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Combat;
 using Cultiway.Core.SkillLibV4;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
@@ -70,11 +70,13 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     private readonly Actor caster;
     private readonly ActiveAbilityTarget order;
     private readonly SpellRunner runner;
+    private readonly int reflectionCount;
     private Dictionary<int, IWorldSpellControl> controls;
     private WorldSpellBrush brush;
     private SpellInstance pose;
 
     internal static bool HasActive => active.Count != 0;
+    protected override bool HoldsCaster => reflectionCount == 0;
     protected override bool SurvivesSource => brush?.HasLiveSurface == true;
     internal Actor Caster => caster;
     internal Transform VisualRoot => Root;
@@ -82,6 +84,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     internal ActiveAbilityTarget Order => order;
     internal WorldSpellBrush Visuals => brush;
     internal Kingdom AttackKingdom => order.AttackKingdom;
+    /// <summary>符箓携带的原施术功力，普通出手沿用当前人物功力。</summary>
+    internal float? PowerLevel { get; }
     internal float EffectScale => order.RuntimeData.ResolveEffectScale();
     internal DamageOrigin OriginFor(SpellInstance part) =>
         part.IsFollowUp && !part.Recipe.KeepsCastDamageOrigin ? DamageOrigin.Reaction : order.RuntimeData.DamageOrigin;
@@ -90,8 +94,10 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         Report($"V4 接续取消 · {id} · {reason}", effect.Result.Point, effect.Part.Frame.Age,
             effect.Result.DirectionOr(effect.Part.Frame.Forward), effect.Result.Target, kind: EffectEventKind.Marker);
 
-    private WorldSpellCast(string ability, Actor caster, in ActiveAbilityTarget order)
+    private WorldSpellCast(string ability, Actor caster, in ActiveAbilityTarget order, int reflectionCount, float? powerLevel)
     {
+        this.reflectionCount = reflectionCount;
+        PowerLevel = powerLevel;
         this.ability = ability;
         this.caster = caster;
         this.order = order;
@@ -100,19 +106,19 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     /// <summary>核对整阵坐标后交给通用的正式施放入口。</summary>
     internal static WorldSpellCast Create(string ability, SpellRecipe recipe, Actor caster, in ActiveAbilityTarget order,
-        Vector2? resolvedPoint = null)
+        Vector2? resolvedPoint = null, Vector3? sourcePoint = null, int reflectionCount = 0, float? powerLevel = null)
     {
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe)) return null;
-        var cast = new WorldSpellCast(ability, caster, order);
+        var cast = new WorldSpellCast(ability, caster, order, reflectionCount, powerLevel);
         Vector3 aim = order.Position;
         if (resolvedPoint.HasValue)
         {
             aim.x = resolvedPoint.Value.x;
             aim.y = resolvedPoint.Value.y;
         }
-        Vector2 direction = (Vector2)aim - caster.current_position;
+        Vector3 source = sourcePoint ?? new(caster.current_position.x, caster.current_position.y, caster.position_height);
+        Vector2 direction = aim - source;
         if (direction.sqrMagnitude < 1e-6f) direction = caster.flip ? Vector2.left : Vector2.right;
-        Vector3 source = new(caster.current_position.x, caster.current_position.y, caster.position_height);
         return cast.runner.Schedule(recipe, new CastAim(source, aim, direction, order.Object?.getID() ?? 0))
             ? cast : null;
     }
@@ -247,11 +253,17 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
                 break;
             }
         }
-        if ((query & SpellEventKind.Blocked) != 0 &&
-            ConstructedAbilityService.FindFlightBarrier(from, to, Mathf.Max(first.Half.x, first.Half.y),
-                AttackKingdom ?? Source.kingdom, Source.id, part.ContactForce, float.PositiveInfinity,
-                out float interceptAt, out Vector3 intercepted, out Action confirm))
-            results.Add(new SpellContact(interceptAt, new SpellEvent(SpellEventKind.Blocked, intercepted), confirm));
+        if ((query & SpellEventKind.Blocked) != 0)
+        {
+            Vector3 velocity = next.Velocity;
+            Action<ConstructedAbilityService.FlightReflection> reflect = reflectionCount < 2 &&
+                part.Step.Shape == SpellV4Content.Fireball.Shape
+                ? hit => ReflectFireball(part, hit, velocity) : null;
+            if (ConstructedAbilityService.FindFlightBarrier(from, to, Mathf.Max(first.Half.x, first.Half.y),
+                    AttackKingdom ?? Source.kingdom, Source.id, part.ContactForce, float.PositiveInfinity,
+                    out float interceptAt, out Vector3 intercepted, out Action confirm, reflect))
+                results.Add(new SpellContact(interceptAt, new SpellEvent(SpellEventKind.Blocked, intercepted), confirm));
+        }
         if ((query & SpellEventKind.Actor) == 0) return;
         Vector2 centre = (from + to) * .5f;
         float reach = Vector2.Distance(from, to) * .5f + Mathf.Max(first.Reach, last.Reach) + 2f;
@@ -272,6 +284,37 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Actor, hit, target.id)));
         }
     }
+
+    /// <summary>反弹实际接到另一位施术者时，继续飞行并按新归属结算。</summary>
+    private void ReflectFireball(SpellInstance part, ConstructedAbilityService.FlightReflection hit, Vector3 incoming)
+    {
+        Vector3 outgoing = Vector3.Reflect(incoming, hit.Normal);
+        Vector3 origin = hit.Centre + hit.Normal * .06f;
+        float seconds = Mathf.Clamp(part.Duration - part.Frame.Age, .33f, .8f);
+        Vector3 aim = origin + outgoing * seconds;
+        var recipe = new SpellRecipe(part.Step.Shape)
+        {
+            Origin = SpellOrigins.AtSource,
+            Trajectory = SpellTrajectories.ToAim(seconds),
+            Duration = seconds,
+            Size = part.Frame.Size,
+            VisualScale = part.Recipe.VisualScale,
+            Contact = part.Recipe.Contact,
+            Effects = SpellV4Content.Fireball.Effects,
+        };
+        var runtimeData = order.RuntimeData;
+        var target = new ActiveAbilityTarget(null, aim, attackKingdom: hit.Owner.kingdom,
+            runtimeData: runtimeData, worldScope: order.WorldScope);
+        var input = new PixelWorldCastInput(hit.Owner, aim, opponents: hit.Owner.kingdom, options: target);
+        if (Start(ability, input, _ => Create(ability, recipe, hit.Owner, target, sourcePoint: origin,
+                reflectionCount: reflectionCount + 1), ownsCaster: false) == null) return;
+        Report($"V4 Reflected · {part.Step.Index}", hit.Point, part.Frame.Age, outgoing, Source.id,
+            kind: EffectEventKind.Reflected, strength: part.ContactForce, height: hit.Point.z);
+        FireReflected?.Invoke(hit.BarrierCast, hit.Point, outgoing, Map.getCurWorldTime(), Source.id, part.ContactForce);
+    }
+
+    /// <summary>实际反弹后通知返镜向下一招交接真实结果。</summary>
+    internal static event Action<long, Vector3, Vector3, double, long, float> FireReflected;
 
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {

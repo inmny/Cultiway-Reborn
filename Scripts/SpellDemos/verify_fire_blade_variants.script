@@ -31,7 +31,7 @@ Entity Learn(int index, string trajectory)
     if (trajectory != null) builder.AddModifier(new Trajectory { ID = trajectory });
     var original = builder.Build(SkillContainerBuildMode.RuleOnly);
     string signature = SkillContainerSignature.Build(original);
-    owner.LearnSkillV3(original);
+    owner.LearnSkill(original);
     var learned = (IReadOnlyList<Entity>)typeof(ActorExtend).GetMethod("GetLearnedSkillsInOrder", F).Invoke(owner, null);
     var actual = learned.First(value => SkillContainerSignature.Build(value) == signature);
     Check(actual.GetComponent<SkillContainer>().AnimationIndex == index, "已学容器保留原火刃索引", index);

@@ -1,7 +1,7 @@
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Utils;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Shared.Visuals;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 
@@ -44,7 +44,7 @@ internal sealed class LegacyAreaImpact
         float radius = SkillEffectRadius.ResolveForCaster(emission.Source.a.GetExtend(), skill,
             source.ImpactProfile.EffectRadius * source.ImpactTuning.EffectRadiusMultiplier);
         SkillVfxElementAsset element = source.WorldVisualProfile?.SuppressDefaultGroundImpact == true
-            ? null : ModClass.I.SkillV3.ResolveGroundEffectElement(skill, emission.RuntimeData);
+            ? null : ModClass.I.SkillServices.ResolveGroundEffectElement(skill, emission.RuntimeData);
         return new LegacyAreaImpact(path, radius, source.DealsBaseDamage, element);
     }
 }

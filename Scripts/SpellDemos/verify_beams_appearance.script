@@ -15,7 +15,7 @@ try
               shapes.All(shape => Math.Abs(shape.Radius - legacyBeamSample.Value<float>("radius")) < .0001f),
             "B18 的正式定义仍用原有范围", new { saved.Root.Form, radii = shapes.Select(s => s.Radius).ToArray() });
     }
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
     {
         if (!Ours(request.SkillContainer.GetComponent<SkillContainer>().Asset)) return original(request);
         var result = original(request);
@@ -70,7 +70,7 @@ try
 }
 finally
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission = original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.ContactConfirmed -= Hit;
     ConstructedAbilityService.CastEnded -= Ended;

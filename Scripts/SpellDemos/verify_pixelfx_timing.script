@@ -3,11 +3,11 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Newtonsoft.Json;
 using Cultiway.Core.Components;
 
-var skills = Cultiway.ModClass.I.SkillV3.SkillLib.list.Select(asset => new
+var skills = Cultiway.ModClass.I.SkillServices.SkillLib.list.Select(asset => new
 {
     id = asset.id,
     phases = asset.Animations.Select(animation => new
@@ -30,7 +30,7 @@ Type renderer = typeof(AnimData).Assembly.GetType("Cultiway.Core.Components.Anim
 var components = typeof(Friflo.Engine.ECS.Entity).GetMethods().Single(method =>
     method.Name == "HasComponent" && method.IsGenericMethodDefinition && method.GetGenericArguments().Length == 1);
 int thumbnails = 0;
-foreach (var asset in Cultiway.ModClass.I.SkillV3.SkillLib.list)
+foreach (var asset in Cultiway.ModClass.I.SkillServices.SkillLib.list)
 {
     if (asset.Animations.Count == 0) continue;
     if (asset.PrefabEntity.HasComponent<AnimData>() ||

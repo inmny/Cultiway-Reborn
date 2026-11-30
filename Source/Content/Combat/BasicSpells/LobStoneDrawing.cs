@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
@@ -9,18 +8,8 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>把正式施放的手势、岩心位置和首次触点交给飞岩的画层。</summary>
-internal sealed partial class LobStoneCast
+internal static partial class LobStoneCast
 {
-    /// <summary>本次施放单独持有的像素画布。</summary>
-    private LobStoneDrawing drawing;
-
-    /// <summary>用原版整身贴图表现收肩、前上方送力和回正。</summary>
-    /// <param name="actor">当前绘制的人物。</param>
-    /// <param name="renderer">原版整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
-    {
-        return actor == Source && SourceAlive && PaintThrow(actor, renderer, forward, time);
-    }
 
     internal static bool PaintThrow(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
     {
@@ -37,25 +26,6 @@ internal sealed partial class LobStoneCast
         FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale,
             null, new Vector2(.11f * push, -.10f * pull), flipX: right);
         return true;
-    }
-
-    /// <summary>依实际抛物线或已经发生的接触作画，地面投影始终使用地图坐标。</summary>
-    private void Draw()
-    {
-        if (impactAt >= 0f)
-        {
-            drawing.Breaking(impactCentre, impact.Point, impact.Normal, flightDirection,
-                Mathf.InverseLerp(ReleaseAt, ReleaseAt + flightTime, impactAt),
-                time - impactAt, impactAt, impact.Kind == Ending.Ground, GroundAt);
-            return;
-        }
-
-        float travel = released ? Mathf.InverseLerp(ReleaseAt, ReleaseAt + flightTime, time) : 0f;
-        Vector3 centre = released ? CentreAt(time) : launch;
-        Vector3 trail = released && appearance.Target > 1f ? CentreAt(Mathf.Max(ReleaseAt, time - .11f)) : centre;
-        float form = released ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.012f, .095f, time));
-        drawing.Airborne(centre, GroundAt(centre), trail, GroundAt(trail), released ? flightDirection : forward,
-            travel, form, time, forward.y > .24f && (!released || time < ReleaseAt + .055f));
     }
 }
 

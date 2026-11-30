@@ -38,8 +38,8 @@ def main():
                               'var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ?? '
                               'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')
     imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Content.KnightCombat;\n'
-               'using Cultiway.Core.SkillLibV3;\nusing Cultiway.Core.SkillLibV3.Components;\n'
-               'using Cultiway.Core.SkillLibV3.Utils;\n')
+               'using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Components;\n'
+               'using Cultiway.Core.Skills.Shared.Utils;\n')
     if archive:
         helpers = helpers[:helpers.index('foreach (Actor a in World.world.units.getSimpleList().ToArray())')] + helpers[helpers.index('Actor Make('):]
         settings = f'\nvar saved = JObject.Parse(File.ReadAllText({json.dumps(str(archive / record))}));\n'

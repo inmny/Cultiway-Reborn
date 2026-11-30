@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
 using PixelFx;
@@ -9,26 +8,8 @@ using static Cultiway.Content.Combat.BasicSpells.TwinLeafCast;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class TwinLeafCast
+internal static partial class TwinLeafCast
 {
-    private TwinLeafDrawing drawing;
-
-    /// <summary>巨相多留一拍让两面卷合，普通叶沿原时点收尽。</summary>
-    /// <param name="stop">叶的实际停点及停止原因。</param>
-    private float LeafFade(Meeting stop) => stop.Fade + (HasLeafCanopy ? .14f : 0f);
-
-    /// <summary>创建两层点采样画布，固定在本次施放的轨迹上。</summary>
-    private void CreateDrawing() =>
-        drawing = Own(new TwinLeafDrawing(Root, origin, LaunchPoint, forward, facingRight, unchecked((int)Id), appearance));
-
-    /// <summary>原版整身在两次离手前各收肩一次，再沿原方向发力和回正。</summary>
-    /// <param name="actor">当前绘制的原版人物。</param>
-    /// <param name="renderer">人物的整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
-    {
-        if (actor != Source || !SourceAlive || stance?.IsHeld != true || renderer.sprite == null) return false;
-        return PaintPose(renderer, forward, facingRight, time, true);
-    }
 
     internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool facingRight, float time, bool second)
     {
@@ -56,19 +37,6 @@ internal sealed partial class TwinLeafCast
     internal static float Pulse(float at, float begin, float peak, float end) =>
         Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(begin, peak, at)) *
         Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(peak, end, at));
-
-    /// <summary>每枚叶按自己的离手、实际位置和停点绘制。</summary>
-    /// <param name="at">本帧的实际时点。</param>
-    private void Draw(float at)
-    {
-        drawing.Clear();
-        drawing.DrawBeat(false, CentreAt(first, at), at - first.Release, Relative(first));
-        drawing.DrawBeat(true, CentreAt(second, at), at - second.Release, Relative(second));
-        drawing.Publish();
-
-        static Meeting? Relative(Leaf leaf) => leaf.Stop is { } stop
-            ? new Meeting(stop.Time - leaf.Release, stop.Point, stop.Kind, stop.Target) : null;
-    }
 }
 
 internal sealed class TwinLeafDrawing : IDisposable

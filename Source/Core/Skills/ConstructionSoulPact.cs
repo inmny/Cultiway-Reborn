@@ -1,7 +1,7 @@
 using System.IO;
 using Newtonsoft.Json;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Usage;
 
 namespace Cultiway.Core.Skills;
 

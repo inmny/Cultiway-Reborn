@@ -4,7 +4,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.YaoBeasts;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using UnityEngine;
 
 namespace Cultiway.Content;

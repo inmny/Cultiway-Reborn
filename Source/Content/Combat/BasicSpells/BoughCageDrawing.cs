@@ -32,15 +32,6 @@ internal sealed class BoughCageDrawing : IDisposable
     /// <summary>近梁压在脚前，其余木料和地面标记交给原版整身挡住。</summary>
     private readonly PixelWorldCanvas back, front;
 
-    /// <summary>画布从施放受理开始固定在原锁点。</summary>
-    /// <param name="parent">本次施放的画层根。</param>
-    /// <param name="anchor">锁定时的实际世界脚点。</param>
-    /// <param name="widthScale">东西边拉长比例，南北边按反比收窄。</param>
-    internal BoughCageDrawing(Transform parent, Vector2 anchor, float widthScale)
-        : this(parent, anchor, new Vector2(widthScale, 1f / widthScale))
-    {
-    }
-
     internal BoughCageDrawing(Transform parent, Vector2 anchor, Vector2 groundScale)
     {
         this.groundScale = groundScale;

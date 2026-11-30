@@ -59,8 +59,8 @@ def main():
     imports = 'using Friflo.Engine.ECS;\n'
     if section == 'knight':
         base = base.replace('Cultiway.Body.ShortBlade', 'Cultiway.KnightTechnique.')
-        imports += ('using Cultiway.Core.SkillLibV3;\n'
-                    'using Cultiway.Core.SkillLibV3.Utils;\nusing Cultiway.Content.KnightCombat;\n')
+        imports += ('using Cultiway.Core.Skills.Shared;\n'
+                    'using Cultiway.Core.Skills.Shared.Utils;\nusing Cultiway.Content.KnightCombat;\n')
         script_name = 'verify_knight_duelist.script'
         if move in stance_moves + bulwark_moves:
             script_name = 'verify_knight_stances.script' if move in stance_moves else 'verify_knight_bulwark.script'

@@ -210,13 +210,6 @@ internal sealed class SearThreadDrawing : IDisposable
     /// <param name="distance">沿路线已经走过的距离。</param>
     private static float TailPixels(float distance) => Min(distance, 2.66f) * Density;
 
-    /// <summary>主线已经散尽时清掉画布，留下单独收束的焰梭。</summary>
-    internal void Clear()
-    {
-        canvas.Clear();
-        canvas.Publish();
-    }
-
     /// <summary>释放本次施放的透明画层。</summary>
     public void Dispose() => canvas.Dispose();
 }

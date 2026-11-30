@@ -53,29 +53,6 @@ internal sealed class FrayWardDrawing : IDisposable
         canvas.Publish();
     }
 
-    /// <summary>确实结甲后，两截折丝在施术者掌前合拢。</summary>
-    /// <param name="hand">施术者实际掌位。</param>
-    /// <param name="offset">原版人物实际显示偏移。</param>
-    /// <param name="direction">施放来向。</param>
-    /// <param name="after">拆护身后的收势进度。</param>
-    internal void DrawBraid(Vector3 hand, Vector2 offset, Vector2 direction, float after)
-    {
-        canvas.Place((Vector2)hand + Vector2.up * hand.z + offset, false);
-        canvas.Clear();
-        Vector2 centre = new(Size * .5f, Size * .5f);
-        Vector2 axis = new(direction.x, -direction.y);
-        Vector2 side = new(-axis.y, axis.x);
-        float close = SmoothStep(0f, 1f, InverseLerp(0f, .65f, after));
-        float opacity = 1f - InverseLerp(.65f, 1f, after);
-        Vector2 fold = side * Lerp(6f, 1f, close);
-        canvas.Poly(Ink, opacity, centre - fold - axis * 5f, centre - fold + axis * 3f,
-            centre - fold + axis * 5f + side * 2f, centre - fold - axis * 3f + side);
-        canvas.Poly(Face, opacity, centre + fold + axis * 5f, centre + fold - axis * 3f,
-            centre + fold - axis * 5f - side * 2f, centre + fold + axis * 3f - side);
-        canvas.Bar(centre - axis * 2f, centre + axis * 2f, .9f, Flash, close * opacity);
-        canvas.Publish();
-    }
-
     /// <summary>半拍落后的细芯跨过短结，尾部先留缺口再退成暗片。</summary>
     /// <param name="tip">正在行进的像素尖端。</param>
     /// <param name="axis">线头前进的画布方向。</param>

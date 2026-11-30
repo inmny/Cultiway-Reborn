@@ -1,4 +1,3 @@
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.SkillLibV4;
 using UnityEngine;
@@ -98,7 +97,7 @@ internal static class StoneSkinV4
             if (size <= 1f) return;
             Vector2 debris = (Vector2)foot + frame.Forward * 1.65f;
             float debrisAt = size > 5f ? 1.12f : 1.04f;
-            bool landed = after >= debrisAt && cast.Allows(debris) && DistrictSpellCast.OpenGround(
+            bool landed = after >= debrisAt && cast.Allows(debris) && GroundCoverageV4.OpenGround(
                 World.world.GetTile(Mathf.FloorToInt(debris.x), Mathf.FloorToInt(debris.y)));
             drawing.DrawGrand(foot, frame.Forward, debris, gather * gatherFor + after, after, settled, applied,
                 landed, size > 5f, debrisAt, cast.EffectScale, default, size);

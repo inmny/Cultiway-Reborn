@@ -13,9 +13,9 @@ using Cultiway.Content.Visuals;
 using Cultiway.Core.Components;
 using NeoModLoader.api.attributes;
 using Cultiway.Core.Libraries;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.Core.Combat;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared.Components;
 using Cultiway.Patch;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
@@ -32,7 +32,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
     private static Action<ActorExtend> action_on_update_stats;
     private static Action<ActorExtend, BaseStats> action_on_rebuild_cached_stats;
-    private readonly HashSet<Entity> _learned_skills_v3 = new();
+    private readonly HashSet<Entity> learnedSkills = new();
     private readonly List<Entity> _learned_skill_order = new();
     private readonly BaseStats _cached_cultiway_stats = new();
     private bool _cached_cultiway_stats_dirty = true;
@@ -135,9 +135,9 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
             _master_items = null;
         }
 
-        if (_learned_skills_v3 != null && _learned_skills_v3.Count > 0)
+        if (learnedSkills != null && learnedSkills.Count > 0)
         {
-            _learned_skills_v3.Clear();
+            learnedSkills.Clear();
         }
 
         _learned_skill_order.Clear();
@@ -429,24 +429,24 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         return $"[{e.GetComponent<ActorBinder>().ID}] {Base.getName()}: {e}";
     }
 
-    public void LearnSkillV3(Entity skill_container, bool clone = false)
+    public void LearnSkill(Entity skill_container, bool clone = false)
     {
         SkillOwnershipService.Learn(this, skill_container, clone);
     }
 
-    public bool ForgetSkillV3(Entity skillContainer)
+    public bool ForgetSkill(Entity skillContainer)
     {
         return SkillOwnershipService.Forget(this, skillContainer) == SkillOwnershipResult.Forgotten;
     }
 
-    public bool ReplaceSkillV3(Entity oldContainer, Entity newContainer)
+    public bool ReplaceSkill(Entity oldContainer, Entity newContainer)
     {
         return SkillOwnershipService.Replace(this, oldContainer, newContainer) == SkillOwnershipResult.Replaced;
     }
 
     internal bool OwnsLearnedSkill(Entity container)
     {
-        return _learned_skills_v3.Contains(container);
+        return learnedSkills.Contains(container);
     }
 
     internal IReadOnlyList<Entity> GetLearnedSkillsInOrder()
@@ -456,7 +456,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
     internal void AttachLearnedSkill(Entity container)
     {
-        if (!_learned_skills_v3.Add(container)) return;
+        if (!learnedSkills.Add(container)) return;
         _learned_skill_order.Add(container);
         E.AddRelation(new SkillMasterRelation { SkillContainer = container });
         MarkCultiwaySkillCacheDirty();
@@ -464,7 +464,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
 
     internal bool DetachLearnedSkill(Entity container)
     {
-        if (!_learned_skills_v3.Remove(container)) return false;
+        if (!learnedSkills.Remove(container)) return false;
         _learned_skill_order.Remove(container);
         E.RemoveRelation<SkillMasterRelation>(container);
         MarkCultiwaySkillCacheDirty();
@@ -474,11 +474,11 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     internal bool ReplaceLearnedSkill(Entity oldContainer, Entity newContainer)
     {
         var index = _learned_skill_order.IndexOf(oldContainer);
-        if (index < 0 || !_learned_skills_v3.Add(newContainer)) return false;
+        if (index < 0 || !learnedSkills.Add(newContainer)) return false;
 
         E.AddRelation(new SkillMasterRelation { SkillContainer = newContainer });
         E.RemoveRelation<SkillMasterRelation>(oldContainer);
-        _learned_skills_v3.Remove(oldContainer);
+        learnedSkills.Remove(oldContainer);
         _learned_skill_order[index] = newContainer;
         MarkCultiwaySkillCacheDirty();
         return true;
@@ -637,7 +637,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         if (!_skill_cache_dirty) return;
 
         all_skills.Clear();
-        all_skills.UnionWith(_learned_skills_v3);
+        all_skills.UnionWith(learnedSkills);
 
         all_attack_skills.Clear();
 
@@ -877,7 +877,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         Base.setStatsDirty();
     }
 
-    public bool CastSkillV3(Entity skill, BaseSimObject target, float strength = SkillContext.DefaultStrength,
+    public bool CastSkill(Entity skill, BaseSimObject target, float strength = SkillContext.DefaultStrength,
         float? power_level = null,
         SkillCastFundingSource funding_source = SkillCastFundingSource.CasterResources,
         SkillCastRuntimeData runtime_data = default, Kingdom attack_kingdom = null)
@@ -893,7 +893,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         var plan = SkillCastPlanner.CreatePlan(this, skill, target, stepLimit);
         if (plan.Steps.Count == 0) return false;
 
-        return ModClass.I.SkillV3.StartSkillSequence(this, skill, plan, strength, power_level ?? GetPowerLevel(),
+        return ModClass.I.SkillServices.StartSkillSequence(this, skill, plan, strength, power_level ?? GetPowerLevel(),
             funding_source, attack_kingdom, runtime_data);
     }
 

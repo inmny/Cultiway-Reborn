@@ -8,14 +8,8 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>以原版整身作短抛，像素画层跟随确认的种籽位置和接触时点。</summary>
-internal sealed partial class BouncingSeedCast
+internal static partial class BouncingSeedCast
 {
-    /// <summary>原版人物收肩、送出手势，然后回到原姿态。</summary>
-    /// <param name="actor">当前原版人物。</param><param name="renderer">该人物的整身贴图。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
-    {
-        return actor == Source && SourceAlive && PaintCaster(actor, renderer, facing, time);
-    }
 
     internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 facing, float time)
     {
@@ -31,43 +25,6 @@ internal sealed partial class BouncingSeedCast
         FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale,
             null, new Vector2(.12f * push, -.11f * pull), flipX: right);
         return true;
-    }
-
-    /// <summary>把触地点留在地图上，种身、裂缝和余屑用各自真正的离地高度。</summary>
-    private void Draw()
-    {
-        if (bounceAt >= 0f) drawing.Footprint(bouncePoint, direction, time - bounceAt);
-        float height = Mathf.Max(0f, position.z - GroundAt(position));
-        Vector2 axis = released ? direction : facing;
-        if (grand != null)
-        {
-            float size = Mathf.Min(12f, appearance.At(time, appearance.Seconds));
-            if (bounceAt >= 0f) grand.Press(bouncePoint, axis, size, time - bounceAt);
-            if (endAt < 0f)
-                grand.Flight(position, height, axis, size, time, bounceAt, Mathf.Max(0f, legAt - time));
-            else
-                grand.Break(ending.Point, Mathf.Max(0f, ending.Point.z - GroundAt(ending.Point)), axis,
-                    size, time - endAt, CloseDelay, ending.Surface == Surface.Water);
-        }
-        if (endAt >= 0f)
-        {
-            float touchHeight = Mathf.Max(0f, ending.Point.z - GroundAt(ending.Point));
-            drawing.Finish(ending.Point, touchHeight, axis, time - endAt, FinishTime, ending.Surface == Surface.Water);
-            return;
-        }
-
-        float age = Mathf.Max(0f, time - ReleaseAt);
-        float press = 0f, split = 0f;
-        if (bounceAt >= 0f)
-        {
-            press = .60f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(bounceAt, legAt + .037f, time)));
-            split = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(legAt + .025f, legAt + HopTime * .62f, time));
-        }
-        else if (released && velocity.z < Gravity * age)
-            press = .24f * (1f - Mathf.InverseLerp(Radius, Radius + .20f, height));
-        bool behind = facing.y > .24f && time < ReleaseAt + .048f;
-        float form = Mathf.Lerp(.69f, 1f, Mathf.InverseLerp(0f, ReleaseAt, time));
-        drawing.Flight(position, height, axis, age, press, split, form, behind);
     }
 }
 

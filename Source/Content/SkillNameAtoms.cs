@@ -1,7 +1,7 @@
 using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Core.AIGCLib;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.Core.Semantics;
 using ElementSemantic = Cultiway.Core.Semantics.SkillSemantics.Element;
 using FormSemantic = Cultiway.Core.Semantics.SkillSemantics.Form;

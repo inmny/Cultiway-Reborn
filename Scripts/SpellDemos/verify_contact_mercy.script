@@ -1,6 +1,6 @@
 // B36：只验证慈悲的真实接触与共用恢复，不扩充身体、装备和全部来源实机场景。
 const string section="all";
-var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var allCasts=new List<AbilityCast>();
 var restorations=new List<(long Target,float Amount,int Before,int After)>();
 var emissions=new List<object>();bool invalidate=false,scopeValid=true;
@@ -19,7 +19,7 @@ Entity Build(float damage=.6f,float heal=.25f,bool burning=false,bool contact=tr
     if(burning)builder.AddModifier(new BurnModifier{Duration=3,DamageRatio=.3f});
     Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);
     if(!contact)made.AddComponent(new SkillSettings{Duration=2.4f,PowerMultiplier=1,AreaMultiplier=1,ContactEnabled=false});
-    string signature=SkillContainerSignature.Build(made);owner.LearnSkillV3(made);
+    string signature=SkillContainerSignature.Build(made);owner.LearnSkill(made);
     return Learned().First(x=>SkillContainerSignature.Build(x)==signature);
 }
 /// <summary>检查七条来源的资料换算，实际战斗只选一个灵弹和一个领域。</summary>
@@ -72,7 +72,7 @@ hook.Patch(typeof(CombatResourceEffects).GetMethod("RestoreHealth"),
     postfix:new HarmonyLib.HarmonyMethod(typeof(MercyRestorationProbe).GetMethod("Postfix")));
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.Source!=source)return original(request);if(invalidate)scopeValid=false;
         var result=original(request);lastResult=result;
@@ -185,7 +185,7 @@ finally
     MercyRestorationProbe.After=null;hook.UnpatchSelf();
     foreach(var cast in allCasts)cast.Cancel();
     if(soulCarrier!=null)YuanshenTravelService.CompleteReturn(owner,soulCarrier);
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.paused=true;
 }

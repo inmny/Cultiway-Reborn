@@ -44,7 +44,7 @@ def main():
         last = helpers.index('var holdStats =', first)
         helpers = helpers[:first] + helpers[last:]
     script = folder / 'input.script'
-    imports = 'using Cultiway.Core.SkillLibV3;\nusing Cultiway.Core.SkillLibV3.Utils;\nusing Friflo.Engine.ECS;\n'
+    imports = 'using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Utils;\nusing Friflo.Engine.ECS;\n'
     script.write_text(imports + helpers + f'\nstring section = "{args.section}";\nbool worldfall = {str(args.worldfall).lower()};\n' +
                       (scripts / 'verify_sustained_contact_regions.script').read_text())
     import baseline_scenarios as baseline

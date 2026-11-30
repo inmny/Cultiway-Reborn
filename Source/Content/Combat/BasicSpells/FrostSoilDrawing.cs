@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -115,17 +114,6 @@ internal sealed class FrostSoilDrawing : IDisposable
     internal void Breath(Vector3 tail, Vector3 front, Vector2 direction, float progress) =>
         DrawAir(tail, front, direction,
             crown == null ? Lerp(1.4f, 4.2f, progress) : Lerp(17f, 44f, progress), progress, 1f);
-
-    /// <summary>冰息提前失去目标时，在当前停点卷短并消失。</summary>
-    /// <param name="stop">冰息实际停住的位置和离地高度。</param>
-    /// <param name="direction">当时的来向。</param>
-    /// <param name="progress">空收经过的比例。</param>
-    internal void Empty(Vector3 stop, Vector2 direction, float progress)
-    {
-        float remaining = 1f - progress;
-        DrawAir(stop - (Vector3)(direction * (.35f * remaining)), stop, direction,
-            2.6f * remaining, .8f, remaining);
-    }
 
     /// <summary>在真实触点先压开暗蓝冰面，再逐片提亮立脊，最后露回冻层。</summary>
     /// <param name="contact">原版冻结实际发生的平面位置。</param>

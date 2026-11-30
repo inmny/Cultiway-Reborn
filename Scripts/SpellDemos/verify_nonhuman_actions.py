@@ -63,7 +63,7 @@ def main():
         end = ''
     script = folder / 'input.script'
     ui = (scripts / 'verify_nonhuman_actions_archive.script').read_text()
-    script.write_text('using Friflo.Engine.ECS;\nusing Cultiway.Core.SkillLibV3;\n'
+    script.write_text('using Friflo.Engine.ECS;\nusing Cultiway.Core.Skills.Shared;\n'
                       'using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\n' +
                       helper + setup + initial + ui + begin + run + end)
     try:

@@ -1,4 +1,3 @@
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Components;
 using Cultiway.Core.SkillLibV4;

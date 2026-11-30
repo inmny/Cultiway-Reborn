@@ -1,6 +1,6 @@
 // B41：只检查追加伤害与候选选择，共用状态、受力和身体矩阵不重跑。
 const string section="all";
-var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var allCasts=new List<AbilityCast>();var emissions=new List<object>();
 var choices=new List<(float Chance,int Count,int Selected)>();
 var damageEvents=new List<(long Target,long Attacker,float Amount,ElementComposition Element,int Before,int After,bool Alive)>();
@@ -20,7 +20,7 @@ Entity Build(float chance=1f,bool burnout=true,bool random=true,bool zero=false,
     if(random)builder.AddModifier(new RandomAffixModifier{Chance=chance,EffectPower=2f});
     if(burnout)builder.AddModifier(new BurnoutModifier{DamageRatio=zero?0:.35f,BurnDuration=2f,BurnDamageRatio=zero?0:.2f});
     if(mixed){builder.AddModifier(new SlowModifier{Strength=.2f,Duration=2});builder.AddModifier(new MercyModifier{DamageMultiplier=.6f,HealRatio=.25f});}
-    Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);string signature=SkillContainerSignature.Build(made);owner.LearnSkillV3(made);
+    Entity made=builder.Build(SkillContainerBuildMode.RuleOnly);string signature=SkillContainerSignature.Build(made);owner.LearnSkill(made);
     return Learned().First(x=>SkillContainerSignature.Build(x)==signature);
 }
 AbilityDefinition Convert(Entity skill,string migration,float scale=1f)
@@ -75,7 +75,7 @@ var damageType=typeof(GetHitEvent).Assembly.GetType("Cultiway.Core.EventSystem.S
 hook.Patch(damageType.GetMethod("Resolve",F),prefix:new HarmonyLib.HarmonyMethod(typeof(AdditionalContactProbe).GetMethod("DamagePrefix")),postfix:new HarmonyLib.HarmonyMethod(typeof(AdditionalContactProbe).GetMethod("DamagePostfix")));
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         if(request.Source!=source)return original(request);var result=original(request);
         emissions.Add(new{request.Strength,result=result.ToString()});return result;
@@ -155,7 +155,7 @@ try
 finally
 {
     foreach(var cast in allCasts)cast.Cancel();hook.UnpatchSelf();AdditionalContactProbe.Selected=null;AdditionalContactProbe.Damaged=null;
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.setWorldSpeed("x1",false);Config.paused=true;
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));

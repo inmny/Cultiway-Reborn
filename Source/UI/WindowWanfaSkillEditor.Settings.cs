@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using Cultiway.Core.SkillLibV3.Settings;
+using Cultiway.Core.Skills.Shared.Settings;
 using UnityEngine;
 
 namespace Cultiway.UI;
@@ -21,7 +21,7 @@ public sealed partial class WindowWanfaSkillEditor
                     Label = "Cultiway.SkillSettings.Nature.Inherit".Localize(), Selected = _draft.NatureId == null,
                     Select = () => ApplyMutation(() => _draft.NatureId = null)
                 } }.Concat(SkillNatureCatalog.Natures.Values.Where(nature =>
-                    ModClass.I.SkillV3.SkillLib.get(_draft.EntityAssetId).SupportsNature(nature.Id)).Select(nature => new UiOptionMenuOption
+                    ModClass.I.SkillServices.SkillLib.get(_draft.EntityAssetId).SupportsNature(nature.Id)).Select(nature => new UiOptionMenuOption
                 {
                     Label = nature.NameKey.Localize(), Selected = _draft.NatureId == nature.Id,
                     Select = () => ApplyMutation(() => _draft.NatureId = nature.Id)

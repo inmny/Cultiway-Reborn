@@ -5,87 +5,14 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class ThunderKnockCast
+internal static partial class ThunderKnockCast
 {
-    /// <summary>用共用选敌规则采下当前实际身体范围。</summary>
-    private void CaptureBodies() => CombatTargeting.CaptureBodies(origin, Range, enemies, excluded, bodies);
-
-    /// <summary>保留这一帧的身体边界，供下一帧与行进中的雷面一起扫掠。</summary>
-    private void RememberBodies()
-    {
-        previousBodies.Clear();
-        foreach (var body in bodies) previousBodies[body.Id] = body.Boundary;
-    }
-
-    /// <summary>成形短段内由小点展成雷面，随后保持全宽。</summary>
-    /// <param name="at">本次施放中经过的世界秒数。</param>
-    private static float FormAt(float at) => Mathf.InverseLerp(ReleaseAt, FullAt, at);
-
-    /// <summary>前缘沿同一条水平直线移动，两翼同时展开，轴线始终同高。</summary>
-    /// <param name="at">要取样的施放时点。</param>
-    private AbilityCapsule FrontAt(float at)
-    {
-        float travel = (Mathf.Clamp(at, ReleaseAt, ReachAt) - ReleaseAt) * Speed;
-        Vector2 head = origin + forward * travel;
-        return FaceAt(head, forward, spread, FormAt(at));
-    }
 
     internal static AbilityCapsule FaceAt(Vector2 head, Vector2 forward, float width, float form)
     {
         Vector3 centre = (Vector3)head + Vector3.forward * EdgeHeight;
         Vector3 wing = new Vector3(-forward.y, forward.x) * (EdgeSpan * width * form);
         return new AbilityCapsule(0, centre - wing, centre + wing, EdgeRadius * form, null);
-    }
-
-    /// <summary>在同一段内比较移动人物和阻挡面，同刻碰到时先认阻挡。</summary>
-    /// <param name="from">扫掠段起点的世界秒数。</param>
-    /// <param name="to">扫掠段末尾的世界秒数。</param>
-    /// <param name="elapsed">本帧实际经过的时间，用来对齐人物的移动。</param>
-    private void Sweep(float from, float to, float elapsed)
-    {
-        AbilityCapsule first = FrontAt(from), last = FrontAt(to);
-        float block = FirstWall(Map, order.WorldScope, first, last, out Vector3 wall, out string phase);
-        if (ConstructedAbilityService.TryClipCrossBlades(first, last, kingdom, sourceId,
-                out float barrier, out Vector3 barrierPoint) && barrier < block)
-        {
-            block = barrier;
-            wall = barrierPoint;
-            phase = "叩雷屏障挡";
-        }
-
-        float frameStart = Mathf.InverseLerp(time, elapsed, from), frameEnd = Mathf.InverseLerp(time, elapsed, to);
-        float cursor = 0f;
-        while (stoppedAt < 0f)
-        {
-            float earliest = float.PositiveInfinity;
-            Vector3 contact = default;
-            Actor target = null;
-            foreach (var body in bodies)
-            {
-                if (excluded.Contains(body.Id)) continue;
-                AbilityCapsule current = body.Boundary;
-                if (!previousBodies.TryGetValue(body.Id, out AbilityCapsule previous)) previous = current;
-                AbilityCapsule before = previous.At(current, frameStart), after = previous.At(current, frameEnd);
-                Actor actor = Map.units.get(body.Id);
-                if (!FindBody(Map, order.WorldScope, actor, first, last, before, after, cursor, block,
-                        out float fraction, out Vector3 point) ||
-                    fraction > earliest || fraction == earliest && body.Id >= target.id) continue;
-
-                earliest = fraction;
-                contact = point;
-                target = actor;
-            }
-
-            if (target == null)
-            {
-                if (block <= 1f)
-                    Stop(wall, Mathf.Lerp(from, to, block), elapsed, ThunderKnockDrawing.Ending.Blocked, phase, EffectEventKind.Clash);
-                break;
-            }
-
-            Strike(target, contact, Mathf.Lerp(from, to, earliest), elapsed);
-            cursor = earliest;
-        }
     }
 
     internal static bool FindBody(MapBox map, ConstructionWorldScope scope, Actor actor, in AbilityCapsule first,
@@ -167,10 +94,6 @@ internal sealed partial class ThunderKnockCast
     private static bool IsOpen(WorldTile tile, ConstructionWorldScope scope) =>
         tile?.Type is { ground: true, liquid: false, lava: false } && !IsSolid(tile) &&
         scope?.Allows(AbilityId, tile) != false;
-
-    /// <summary>判定这个地图点的脚下能否承载雷面。</summary>
-    /// <param name="point">画布像素或实际脚点的地图坐标。</param>
-    private bool OpenAt(Vector2 point) => OpenAt(Map, order.WorldScope, point);
 
     internal static bool OpenAt(MapBox map, ConstructionWorldScope scope, Vector2 point) =>
         IsOpen(TileAt(map, point), scope);

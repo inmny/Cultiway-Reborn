@@ -7,8 +7,9 @@ using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Libraries;
 using Cultiway.Core.Progression;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api.attributes;
@@ -219,10 +220,9 @@ public partial class Cultisyses
                 return false;
         }
 
-        var asset = ModClass.I.SkillV3.SkillLib.get(formation.representative_skill_id);
-        if (asset == null || !asset.CanBeLearned) return false;
-        actor.LearnSkillV3(new SkillContainerBuilder(asset).Build());
-        return true;
+        var asset = ModClass.I.SkillServices.SkillLib.get(formation.representative_skill_id);
+        if (asset == null || !asset.CanBeLearned || asset.Suspended || asset.SealedOnly) return false;
+        return SkillOwnershipService.Learn(actor, new SkillContainerBuilder(asset).Build()) == SkillOwnershipResult.Added;
     }
 
     /// <summary>修复金丹境界结构：补齐筑基、补建组合金丹，并移除越级残留的元婴。</summary>

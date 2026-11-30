@@ -1,9 +1,9 @@
 using Cultiway.Content.Artifacts;
-using Cultiway.Content.Combat.BasicSpells.Fireball;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Semantics;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 
@@ -31,7 +31,7 @@ public partial class ArtifactAbilities
             context.GetTrait(ArtifactMaterialTraits.Fire) * context.GetTrait(ArtifactMaterialTraits.Projection);
         FireballProjection.ComposeParameters = context =>
         [
-            ArtifactAbilityValue.Number(AttackRange, FireballSkills.Basis.Range),
+            ArtifactAbilityValue.Number(AttackRange, 9f),
             ArtifactAbilityValue.Number(DamageMultiplier, Mathf.Clamp(context.scales.Potency, .55f, 2.2f)),
             ArtifactAbilityValue.Number(ActivationCost, ScaledCost(context, 4f)),
             ArtifactAbilityValue.Number(Cooldown, ScaledCooldown(context, 4f, 2f))
@@ -64,12 +64,11 @@ public partial class ArtifactAbilities
         Vector2 aim = TargetPosition(target);
         Vector2 direction = (aim - (Vector2)position).normalized;
         Vector3 mouth = position + (Vector3)(direction * .65f) + Vector3.forward * .46f;
-        var request = new FireballRequest
-        {
-            Owner = Controller(context).GetExtend(), Chosen = target.Object as Actor, Scope = target.WorldScope,
-            Prepaid = true, Origin = mouth, Power = ability.GetNumber(DamageMultiplier)
-        };
-        if (FireballSkills.Start(FireballSkills.Basis, aim, target.AttackKingdom, request) == null) return false;
+        var runtimeData = target.RuntimeData;
+        runtimeData.EffectScale = ability.GetNumber(DamageMultiplier);
+        var order = new ActiveAbilityTarget(target.Object, aim, attackKingdom: target.AttackKingdom,
+            runtimeData: runtimeData, worldScope: target.WorldScope);
+        if (SpellV4Content.ProjectFireball(Controller(context), mouth, order) == null) return false;
         ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime, position, direction);
         return true;
     }

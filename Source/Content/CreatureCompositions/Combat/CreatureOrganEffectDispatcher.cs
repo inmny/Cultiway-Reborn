@@ -5,7 +5,7 @@ using Cultiway.Content.CreatureCompositions.Models;
 using Cultiway.Content.CreatureCompositions.Services;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 

@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using strings;
@@ -160,7 +160,7 @@ internal sealed class CoreFormationActiveAbilityProvider : IActiveAbilityProvide
         runtimeData.EffectScale = runtimeData.ResolveEffectScale() * active.Effect.Potency;
         runtimeData.DamageOrigin = DamageOrigin.Primary;
         runtimeData.Origin = origin; runtimeData.WorldScope = target.WorldScope;
-        bool used = ModClass.I.SkillV3.StartSkillSequence(
+        bool used = ModClass.I.SkillServices.StartSkillSequence(
             caster,
             active.Profile.SkillContainer,
             plan,

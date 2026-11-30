@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
@@ -115,15 +114,15 @@ internal static class VenomDartV4
                 actor = body.Id;
             }
             Vector3 limit = Vector3.Lerp(from, to, Mathf.Min(1f, nearest));
-            if (ConstructedAbilityService.InterceptFireOrb(from, limit, radius, kingdom, cast.Caster.id,
-                    flight.Attack.Damage, false, out var barrier, out Vector3 orbit))
+            if (ConstructedAbilityService.InterceptSpellProjectile(from, limit, radius, kingdom, cast.Caster.id,
+                    flight.Attack.Damage, false, out var barrier))
             {
-                Vector3 intercepted = barrier?.Centre ?? orbit;
+                Vector3 intercepted = barrier.Centre;
                 Vector3 travel = to - from;
                 float at = travel.sqrMagnitude > 1e-8f
                     ? Mathf.Clamp01(Vector3.Dot(intercepted - from, travel) / travel.sqrMagnitude) : 0f;
-                Vector2 direction = barrier == null ? next.Forward : -(Vector2)barrier.Normal;
-                contacts.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Blocked, barrier?.Point ?? orbit,
+                Vector2 direction = -(Vector2)barrier.Normal;
+                contacts.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Blocked, barrier.Point,
                     direction: direction)));
             }
             else if (actor != 0)

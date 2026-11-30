@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Const;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Modifiers;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Modifiers;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Utils;
 using Friflo.Engine.ECS;
 using UnityEngine;
@@ -26,7 +26,7 @@ internal static class MagicSpellImprovementPlanner
     {
         var candidates = new List<ImprovementCandidate>();
         var sourceSignature = SkillContainerSignature.Build(source);
-        foreach (var modifier in ModClass.I.SkillV3.ModifierLib.list)
+        foreach (var modifier in ModClass.I.SkillServices.ModifierLib.list)
         {
             // 普通候选必须允许编辑；轨迹改写由独立词条代理，因此作为显式例外参与改进。
             var canImproveTrajectory = modifier == SkillModifierLibrary.SetTrajectory;

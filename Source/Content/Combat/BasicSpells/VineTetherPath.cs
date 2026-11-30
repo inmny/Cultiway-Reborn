@@ -6,11 +6,8 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用原有地面通行条件，求这一次拉动实际可以走的短段。</summary>
-internal sealed partial class VineTetherCast
+internal static partial class VineTetherCast
 {
-    /// <summary>先检查整段，受阻时在同一方向上求最后可通行的位置。</summary>
-    /// <param name="requested">未遇阻时的拉距。</param>
-    private float PullDistance(float requested) => PullDistance(target, Map, pullStart, inward, requested, order.WorldScope);
 
     internal static float PullDistance(Actor target, MapBox map, Vector2 from, Vector2 inward, float requested,
         ConstructionWorldScope scope)

@@ -82,18 +82,6 @@ internal sealed class SmotherTileDrawing : IDisposable
         ground.Publish();
     }
 
-    /// <summary>在格子两侧留下一对待用湿土，正中保持敞开，能看见原版复燃。</summary>
-    /// <param name="progress">本次守候已经过去的比例。</param>
-    internal void Watch(float progress)
-    {
-        ground.Clear();
-        float opacity = SmoothStep(0f, .76f, InverseLerp(0f, .12f, progress)) *
-            (1f - SmoothStep(0f, 1f, InverseLerp(.8f, 1f, progress)));
-        DrawSlab(-1, 6f, 2.7f, 2.6f, .55f, opacity);
-        DrawSlab(1, 6f, 2.7f, 2.6f, .55f, opacity);
-        ground.Publish();
-    }
-
     /// <summary>俯视切出湿土暗脚、厚侧和受光顶面，让压扁和退开改变土片的轮廓。</summary>
     /// <param name="side">来土方向，负值在左。</param>
     /// <param name="gap">本侧合缝离格心的像素数。</param>

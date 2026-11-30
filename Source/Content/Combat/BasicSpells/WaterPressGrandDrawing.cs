@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -69,15 +68,6 @@ internal sealed class WaterPressGrandDrawing : IDisposable
         air.Place(aim + Vector2.up * (tip.z * .83f), false);
     }
 
-    /// <summary>把真实作用区留在脚下。高处水脊先分片聚拢，厚水腹加速砸向同一落点。</summary>
-    /// <param name="time">起势后经过的世界秒数。</param>
-    internal void Fall(float time)
-    {
-        float phase = InverseLerp(.04f, WaterPressCast.LandAt, time);
-        float scale = DrawScale(time);
-        Fall(phase, scale, (28f + scale * 11f) * (1f - phase * phase));
-    }
-
     /// <summary>按真实姿态绘制原有水脊，尺寸仍受画布大小限制。</summary>
     /// <param name="phase">从水片到厚楔的运动进度。</param>
     /// <param name="scale">水体显示大小。</param>
@@ -102,11 +92,6 @@ internal sealed class WaterPressGrandDrawing : IDisposable
         ground.Publish();
         air.Publish();
     }
-
-    /// <summary>按真实落水拍压扁楔体，先合水脊，再沿推向和两翼流散。</summary>
-    /// <param name="age">实际落点确认后经过的时间。</param>
-    /// <param name="duration">余浪总寿命。</param>
-    internal void Splash(float age, float duration) => Splash(age, duration, DrawScale(WaterPressCast.LandAt));
 
     /// <summary>在真实触点用落地时的尺寸播放余浪。</summary>
     /// <param name="age">实际触地后的时间。</param>
@@ -223,10 +208,6 @@ internal sealed class WaterPressGrandDrawing : IDisposable
             air.Bar(point - run * 2.1f, point, 1f + noise, Foam, (1f - flight) * .9f);
         }
     }
-
-    /// <summary>限制画法倍率，使任意朝向的泡沫末端也落在画布内。</summary>
-    /// <param name="time">起势后经过的世界秒数。</param>
-    private float DrawScale(float time) => Min(MaximumAppearance, appearance.At(time, appearance.Seconds));
 
     /// <summary>画出水腹的长投影；实际作用区的亮圈仍单独贴地。</summary>
     /// <param name="scale">这一拍的外观大小。</param>

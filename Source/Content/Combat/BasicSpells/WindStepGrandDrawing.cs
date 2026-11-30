@@ -53,13 +53,6 @@ internal sealed partial class WindStepDrawing
         grandAir.Place(grandCenter, false);
     }
 
-    /// <summary>只有实际抵达的段落才交给下一段保留余帆。</summary>
-    internal void Remember(Vector2 position)
-    {
-        if (position.Equals(destination))
-            grandRoute?.Add(new SailStep(origin, position, Mathf.Min(appearance.Target, MaxSailScale)));
-    }
-
     /// <summary>沿实走的脚路铺一片相连的帆底，再把两侧帆面向同一条帆脊提起。</summary>
     internal void Grand(Vector2 position, float time, float settledAt)
     {

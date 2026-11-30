@@ -5,7 +5,7 @@ using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem.Systems;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.Effects;
 using PixelFx;
 using UnityEngine;
 

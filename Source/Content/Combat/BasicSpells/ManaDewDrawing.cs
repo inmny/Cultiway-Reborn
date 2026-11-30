@@ -114,57 +114,6 @@ internal sealed class ManaDewDrawing : IDisposable
         front.Publish();
     }
 
-    /// <summary>实补后，触点两侧翻开水幕；地面的水影先铺横向，上卷的厚边再升离地面。</summary>
-    /// <param name="tip">用于地面水影的实际触点。</param>
-    /// <param name="projected">触点在人物画面中的位置。</param>
-    /// <param name="side">实际来向决定靠人物哪一侧先翻。</param>
-    /// <param name="size">当前增长倍率。</param>
-    /// <param name="progress">触身以来的收势进度。</param>
-    internal void DrawCanopy(Vector3 tip, Vector2 projected, float side, float size, float progress)
-    {
-        back.Place(tip, false);
-        front.Place(projected, false);
-        back.Clear();
-        front.Clear();
-
-        float reach = size * Lerp(.12f, 1f, PixelMotion.EaseOut(InverseLerp(0f, .32f, progress)));
-        float settle = SmoothStep(0f, 1f, InverseLerp(.55f, 1f, progress));
-        float alpha = 1f - settle;
-        back.Disc(center, 12.8f * reach, 3.8f * reach, Edge, .68f * alpha);
-        back.Disc(center + Vector2.up * reach, 10.7f * reach, 1.45f * reach, Water, .76f * alpha);
-        back.Bar(center - Vector2.right * 9.8f * reach, center + Vector2.right * 9.8f * reach,
-            .16f * reach, Shoulder, .65f * alpha);
-        for (int wing = 0; wing < 2; wing++)
-        {
-            float turn = PixelMotion.EaseOut(InverseLerp(wing * .12f, .46f + wing * .1f, progress));
-            float lateral = reach * Lerp(3.2f, 12.2f, turn) * Lerp(1f, .62f, settle);
-            float lift = reach * Lerp(2.2f, 10.8f - wing * 4.4f, turn) * Lerp(1f, .08f, settle);
-            float sign = side * (wing == 0 ? 1f : -1f);
-            Vector2 At(float x, float y) => center + new Vector2(sign * lateral * x, lift * y);
-            front.Poly(Edge, alpha, At(0f, 0f), At(.16f, .42f), At(.45f, .87f), At(.69f, 1f),
-                At(.88f, .86f), At(1f, .62f), At(.82f, .59f), At(.61f, .67f), At(.34f, .45f), At(.12f, -.08f));
-            front.Poly(wing == 0 ? Water : Deep, alpha, At(.09f, .13f), At(.48f, .82f), At(.68f, .93f),
-                At(.85f, .80f), At(.93f, .66f), At(.81f, .64f), At(.60f, .75f), At(.32f, .47f));
-            front.Bar(At(.55f, .86f), At(.71f, .95f), .48f * reach, Shoulder, alpha * turn);
-            front.Bar(At(.71f, .95f), At(.87f, .78f), .38f * reach, Glint, alpha * turn);
-            front.Bar(At(.22f, .37f), At(.49f, .69f), .39f * reach, Glass, alpha);
-            front.Poly(Glass, .83f * alpha * turn, At(.29f, .49f), At(.51f, .79f), At(.69f, .90f),
-                At(.84f, .78f), At(.68f, .81f), At(.54f, .70f));
-            front.Poly(Deep, .76f * alpha, At(.08f, .08f), At(.35f, .43f), At(.60f, .66f),
-                At(.80f, .59f), At(.58f, .54f), At(.35f, .30f));
-            for (int drop = 0; drop < 4; drop++)
-            {
-                float drain = InverseLerp(.22f + .06f * drop, .85f, progress);
-                float x = .47f + .12f * drop;
-                Vector2 splash = At(x, (1f - drain * drain) * (.86f - .08f * drop));
-                float bead = (.28f + .09f * (drop % 2)) * reach;
-                front.Disc(splash, bead, bead * (1.25f + drain), Shoulder, turn * alpha);
-            }
-        }
-        back.Publish();
-        front.Publish();
-    }
-
     /// <summary>画一段有厚背的弯水膜，让反光沿卷边由膜根移到外侧。</summary>
     /// <param name="layer">水膜所在的前后画层。</param>
     /// <param name="seam">两片相连的实际触点附近。</param>

@@ -7,21 +7,8 @@ using static UnityEngine.Mathf;
 namespace Cultiway.Content.Combat.BasicSpells;
 
 /// <summary>用一片实色影布的薄面、暗厚根和窄冷边画出展开与回折。</summary>
-internal sealed partial class DuskLullCast
+internal static partial class DuskLullCast
 {
-    private DuskLullDrawing drawing;
-
-    private void CreateDrawing() => drawing = Own(new DuskLullDrawing(Root, appearance.Target > 1f));
-
-    private void Draw()
-    {
-        float last = resolvedAt < 0f ? time : resolvedAt;
-        float gather = SmoothStep(0f, 1f, Clamp01(last / GatherTime));
-        float progress = resolvedAt < 0f ? 0f : Clamp01((time - resolvedAt) / (slept ? SettleDuration : FoldTime));
-        drawing.Draw(edge, heading, Vector3.one, gather, opening, progress, slept,
-            appearance.At(last, appearance.Seconds) - 1f,
-            releasedAt < 0f ? 0f : Vector2.Distance(launch, edge), last);
-    }
 }
 
 internal sealed class DuskLullDrawing : IDisposable

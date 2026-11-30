@@ -1,5 +1,5 @@
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Core.EventSystem.Events;

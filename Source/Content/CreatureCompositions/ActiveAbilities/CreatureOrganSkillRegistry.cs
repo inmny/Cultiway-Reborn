@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.YaoBeasts;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Utils;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Content.CreatureCompositions.ActiveAbilities;
@@ -28,7 +28,7 @@ public static class CreatureOrganSkillRegistry
         if (string.IsNullOrWhiteSpace(skillEntityAssetId) || containersBySkillId.ContainsKey(skillEntityAssetId))
             return;
 
-        SkillEntityAsset asset = ModClass.I.SkillV3.SkillLib.get(skillEntityAssetId);
+        SkillEntityAsset asset = ModClass.I.SkillServices.SkillLib.get(skillEntityAssetId);
         if (asset == null)
         {
             ModClass.LogWarning($"器官或妖丹引用了不存在的技能资产 {skillEntityAssetId}");

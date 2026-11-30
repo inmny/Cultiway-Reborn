@@ -9,10 +9,10 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Modifiers;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Modifiers;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Core.Semantics;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
@@ -343,7 +343,7 @@ public static class ActorExtendTools
             if (Randy.randomChance(chance))
             {
                 // 领悟成功，直接学习技能容器（克隆）
-                ae.LearnSkillV3(entry.SkillContainer, true);
+                ae.LearnSkill(entry.SkillContainer, true);
                 Cultiway.Content.Skills.ConstructedAbilityService.NotifyCultivation(ae);
                 return true;
             }
@@ -367,7 +367,7 @@ public static class ActorExtendTools
     /// </summary>
     private static void LearnSkillFromCultibook(this ActorExtend ae, string skillEntityAssetId)
     {
-        var skillEntityAsset = ModClass.I.SkillV3.SkillLib.get(skillEntityAssetId);
+        var skillEntityAsset = ModClass.I.SkillServices.SkillLib.get(skillEntityAssetId);
         if (skillEntityAsset == null)
         {
             ModClass.LogError($"无法找到技能资源: {skillEntityAssetId}");
@@ -378,7 +378,7 @@ public static class ActorExtendTools
         var skillContainer = new SkillContainerBuilder(skillEntityAsset).Build();
 
         // 学习技能
-        ae.LearnSkillV3(skillContainer, false);
+        ae.LearnSkill(skillContainer, false);
 
         ModClass.LogInfo($"[{ae}] 从功法领悟了技能: {skillEntityAssetId}");
     }
@@ -486,7 +486,7 @@ public static class ActorExtendTools
         var candidateAccumWeights = new List<float>();
         float total = 0f;
 
-        foreach (SkillModifierAsset asset in ModClass.I.SkillV3.ModifierLib.list)
+        foreach (SkillModifierAsset asset in ModClass.I.SkillServices.ModifierLib.list)
         {
             if (asset == null) continue;
             if (asset.id == PlaceholderModifier.PlaceholderAssetId) continue;
@@ -613,7 +613,7 @@ public static class ActorExtendTools
                 continue;
             }
 
-            ae.LearnSkillV3(prototype, false);
+            ae.LearnSkill(prototype, false);
             return true;
         }
 
@@ -623,7 +623,7 @@ public static class ActorExtendTools
     private static List<SkillEntityAsset> CollectSameSeriesSkillAssets(SkillEntityAsset sourceAsset)
     {
         var result = new List<SkillEntityAsset>();
-        foreach (var candidate in ModClass.I.SkillV3.SkillLib.list)
+        foreach (var candidate in ModClass.I.SkillServices.SkillLib.list)
         {
             if (candidate == null || !candidate.CanBeLearned) continue;
             if (candidate.PrefabEntity.IsNull || !candidate.PrefabEntity.HasComponent<SkillEntity>()) continue;
@@ -700,7 +700,7 @@ public static class ActorExtendTools
         var keys = new HashSet<SkillConflictKey>();
         foreach (var id in modifierIds)
         {
-            var asset = ModClass.I.SkillV3.ModifierLib.get(id);
+            var asset = ModClass.I.SkillServices.ModifierLib.get(id);
             if (asset == null) continue;
             keys.UnionWith(asset.ConflictKeys);
         }
@@ -713,7 +713,7 @@ public static class ActorExtendTools
         var semantics = SkillSemanticCollector.NewSet();
         foreach (var id in modifierIds)
         {
-            var asset = ModClass.I.SkillV3.ModifierLib.get(id);
+            var asset = ModClass.I.SkillServices.ModifierLib.get(id);
             if (asset == null) continue;
             SkillSemanticCollector.CollectDescriptorSemantics(asset.Semantics, semantics);
         }

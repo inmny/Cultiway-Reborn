@@ -11,9 +11,9 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Usage;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Components;
 using Cultiway.Utils.Extension;
@@ -84,7 +84,7 @@ try
     Check(recovering.Matter(2).Id == "ice" && recovering.OperationStateOf("root/cargo", "recover") == ConstructionStepState.Completed, "资源确认后才放行下一实际转换");
 
     float capacity = 100; string resourceId = "test.world-receipt.capacity"; var channel = new SkillCastResourceAsset { id = resourceId };
-    channel.Configure(Cultiway.Content.SkillCastResources.Wakan.IsAvailable, Cultiway.Content.SkillCastResources.Wakan.ReadAmount, Cultiway.Content.SkillCastResources.Wakan.WriteAmount, (_, amount) => amount).ConfigureRecovery(_ => capacity); Cultiway.ModClass.I.SkillV3.CastResourceLib.add(channel);
+    channel.Configure(Cultiway.Content.SkillCastResources.Wakan.IsAvailable, Cultiway.Content.SkillCastResources.Wakan.ReadAmount, Cultiway.Content.SkillCastResources.Wakan.WriteAmount, (_, amount) => amount).ConfigureRecovery(_ => capacity); Cultiway.ModClass.I.SkillServices.CastResourceLib.add(channel);
     var capped = Recover("test.world-receipt.capped"); capped.Resource = resourceId; Check(Fire(owner, capped), "容量受限通道仍正常支付并开始"); var limited = Find(capped.Id); capacity = (float)channel.ReadAmount(owner.GetExtend()); await Advance(.7f); receiptValues.Clear(); limited.AppendOperationReceipts("root/cargo", "recover", receiptValues);
     Check(receiptValues.Sum(r => r.Requested) > 2.99 && receiptValues.Sum(r => r.Granted) == 0 && limited.Matter(2).Id == "ice", "原通道容量为零时如实返回零入账，已转化材料不重复领取");
 

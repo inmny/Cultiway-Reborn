@@ -9,9 +9,9 @@ Entity Build(SkillEntityAsset asset,TrajectoryAsset trajectory)
 {
     var builder=new SkillContainerBuilder(asset).UseAnimation(0); builder.AddModifier(new Trajectory{ID=trajectory.id});
     if(asset==SkillEntities.HealingLight)builder.AddModifier(new HealingModifier{Amount=35});
-    Entity skill=builder.Build(SkillContainerBuildMode.RuleOnly);string signature=SkillContainerSignature.Build(skill);owner.LearnSkillV3(skill);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
+    Entity skill=builder.Build(SkillContainerBuildMode.RuleOnly);string signature=SkillContainerSignature.Build(skill);owner.LearnSkill(skill);return Learned().First(s=>SkillContainerSignature.Build(s)==signature);
 }
-var original=Cultiway.Core.SkillLibV3.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
 var active=new List<(long Id,string Ability,AbilityCast Cast)>();var emitted=new List<object>();
 var payments=new List<(Entity Skill,SkillCastPayment Payment)>();
 SkillEntityAsset current=SkillEntities.HealingLight;
@@ -50,7 +50,7 @@ void Paid(Entity skill,SkillCastResourceAsset resource,int before)
 }
 try
 {
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
     {
         var result=original(request);
         if(request.Source==source)
@@ -95,6 +95,6 @@ try
 finally
 {
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emitted,Formatting.Indented));
-    Cultiway.Core.SkillLibV3.Manager.ConstructionEmission=original;ConstructedAbilityService.CastStarted-=Started;
+    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;ConstructedAbilityService.CastStarted-=Started;
     ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;Config.paused=true;ControllableUnit.clear(false);
 }

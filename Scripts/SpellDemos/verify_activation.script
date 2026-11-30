@@ -12,7 +12,7 @@ using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Components;

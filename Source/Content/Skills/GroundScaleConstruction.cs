@@ -1,4 +1,4 @@
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 
 namespace Cultiway.Content.Skills;

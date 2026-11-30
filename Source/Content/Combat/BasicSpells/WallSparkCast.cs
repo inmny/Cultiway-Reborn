@@ -1,9 +1,8 @@
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
@@ -16,21 +15,13 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="start">受理时的身前发射点。</param>
 /// <param name="aim">通向墙格中心的路线终点。</param>
 /// <param name="appearance">雷头与墙闪的巨相外观。</param>
-internal sealed class WallSparkCast(ActiveAbilityTarget order, WorldTile tile, Vector3 start, Vector3 aim,
-    SpellAppearance appearance = default) : PixelWorldCast
+internal static class WallSparkCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.WallSpark", "artifact_atoms/thunder_pattern",
-        Cost, Range, 0f, Create, ActiveAbilityTargetMode.Point)
+        Cost, Range, 0f, ActiveAbilityTargetMode.Point)
     {
         AimRule = (caster, target) => CanTarget(caster, target),
-        Pattern = new("#92caff")
-        {
-            Release = ReleaseAt, DistinctTiles = true, Power = true,
-            VisualScale = true, VisualGrowth = true,
-            Create = (input, target, _, look, _) => CreateWithAppearance(input, target, look),
-            Results = [SpellResultKind.Damage, SpellResultKind.GroundContact],
-        },
     };
 
     /// <summary>基础法术编号、灵力消耗和点选距离。</summary>
@@ -43,52 +34,11 @@ internal sealed class WallSparkCast(ActiveAbilityTarget order, WorldTile tile, V
     /// <summary>墙外短闪在正式减伤前的基础雷伤。</summary>
     internal const float BaseDamage = 8f;
 
-    /// <summary>原先点选的墙、发射点及前往格心的路线。</summary>
-    private readonly WorldTile selected = tile;
-    private Vector3 launch = start, end = aim, head;
-    private Vector2 forward;
-
-    /// <summary>本次的敌我归属与一次普通雷伤资料。</summary>
-    private Kingdom kingdom;
-    private long sourceId;
-    private CombatTargeting.CastEnemies enemies;
-    private GetHitEvent damage;
-
-    /// <summary>当前世界时点、停下的时点和实际出手状态。</summary>
-    private float time, stoppedAt = -1f;
-    private bool released, waitingForDamage;
-
-    /// <summary>停点及墙外短闪的三支实际可达端点。</summary>
-    private WallSparkContact.Stop stop;
-    private Vector3 middle, left, right;
-    private bool discharged;
-
-    /// <summary>本次用来画雷头和余光的像素画层。</summary>
-    private WallSparkDrawing drawing;
-
-    /// <summary>离手后沿已锁定的路线自行收束。</summary>
-    protected override bool SurvivesSource => released;
-
     /// <summary>给正式受理使用，提前拒绝空地、错误材质及挡路的点选。</summary>
     /// <param name="source">原版施术者。</param>
     /// <param name="target">地图点选和本次世界范围。</param>
     internal static bool CanTarget(Actor source, in ActiveAbilityTarget target) =>
         TryAim(source, target, target.AttackKingdom ?? source?.kingdom, out _, out _, out _);
-
-    /// <summary>支付落定前再次检查本次实际归属和点选。</summary>
-    /// <param name="input">共用施放入口提供的资料。</param>
-    /// <param name="target">实际点选和本次世界范围。</param>
-    internal static WallSparkCast Create(PixelWorldCastInput input, ActiveAbilityTarget target) =>
-        CreateWithAppearance(input, target, default);
-
-    /// <summary>普通击铜与巨相使用同一次有效墙面和发射路线检查。</summary>
-    /// <param name="input">共用施放入口提供的资料。</param>
-    /// <param name="target">实际点选和本次世界范围。</param>
-    /// <param name="look">选中的外观大小与增长时间。</param>
-    private static WallSparkCast CreateWithAppearance(PixelWorldCastInput input, ActiveAbilityTarget target,
-        SpellAppearance look) =>
-        TryAim(input.Source, target, input.Opponents ?? target.AttackKingdom ?? input.Source?.kingdom,
-            out WorldTile tile, out Vector3 start, out Vector3 aim) ? new WallSparkCast(target, tile, start, aim, look) : null;
 
     /// <summary>把点选落到实际铁墙格，确认它是从脚点出发的首个挡面。</summary>
     /// <param name="source">原版施术者。</param>
@@ -119,167 +69,4 @@ internal sealed class WallSparkCast(ActiveAbilityTarget order, WorldTile tile, V
         start = WallSparkContact.Lead(origin, aim, first);
         return true;
     }
-
-    /// <summary>锁定点选格，先在人物身前收出一拍亮芯。</summary>
-    /// <param name="input">本次正式施放的归属和位置。</param>
-    protected override void Begin(PixelWorldCastInput input)
-    {
-        kingdom = input.Opponents ?? order.AttackKingdom ?? Source.kingdom;
-        sourceId = Source.id;
-        enemies = new CombatTargeting.CastEnemies(sourceId, kingdom);
-        damage = CombatDamageEffects.PrepareDamage(Source, BaseDamage * order.RuntimeData.ResolveEffectScale(),
-            ElementComposition.Static.Lightning, damageOrigin: order.RuntimeData.DamageOrigin);
-        drawing = Own(new WallSparkDrawing(Root, unchecked((int)Id), appearance));
-        head = launch;
-        forward = ((Vector2)(end - launch)).normalized;
-        Note("击铜起势", launch, 0f, forward, EffectEventKind.Preparing, selected.tile_id);
-        drawing.Gather(launch, forward, 0f);
-    }
-
-    /// <summary>先推进雷头并确认首个挡面，结算后只推进像素余光。</summary>
-    /// <param name="elapsed">本次施放经过的世界秒数。</param>
-    protected override void Advance(float elapsed)
-    {
-        if (elapsed <= time) return;
-        if (stoppedAt < 0f) AdvanceHead(elapsed);
-        time = elapsed;
-        if (stoppedAt < 0f) return;
-
-        float age = elapsed - stoppedAt;
-        float fade = discharged && appearance.Target > 1f ? GrandFade : Fade;
-        if (age < fade)
-            drawing.Finish(launch, head, stop.Point, forward, stop.Away, discharged, middle, left, right, age / fade, elapsed);
-        else if (!waitingForDamage)
-        {
-            Note("击铜散尽", stop.Point, elapsed, forward, EffectEventKind.Completed);
-            Complete();
-        }
-    }
-
-    /// <summary>确认原墙仍在，从本帧前态扫至实际下一位置，先撞到别处时立刻收住。</summary>
-    /// <param name="elapsed">当前帧的世界时点。</param>
-    private void AdvanceHead(float elapsed)
-    {
-        if (order.WorldScope?.IsValid() == false || !WallSparkContact.IsIron(selected))
-        {
-            StopEmpty(head, elapsed, "击铜空收", selected.tile_id);
-            return;
-        }
-
-        if (!released)
-        {
-            if (elapsed < ReleaseAt)
-            {
-                drawing.Gather(launch, forward, elapsed / ReleaseAt);
-                return;
-            }
-            if (!TryAim(Source, order, kingdom, out _, out launch, out end))
-            {
-                StopEmpty(head, elapsed, "击铜出手受阻", selected.tile_id);
-                return;
-            }
-            released = true;
-            head = launch;
-            forward = ((Vector2)(end - launch)).normalized;
-            Note("击铜出手", launch, ReleaseAt, forward, EffectEventKind.Released, selected.tile_id);
-        }
-
-        float until = Mathf.Min(elapsed, ReleaseAt + Vector3.Distance(launch, end) / Speed);
-        Vector3 next = Vector3.MoveTowards(launch, end, Speed * (until - ReleaseAt));
-        var obstacle = First(head, next, HeadRadius);
-        if (obstacle.Fraction <= 1f)
-        {
-            float at = Mathf.Lerp(Mathf.Max(ReleaseAt, time), until, obstacle.Fraction);
-            head = Vector3.Lerp(head, next, obstacle.Fraction);
-            stoppedAt = elapsed;
-            stop = obstacle;
-            if (obstacle.Tile == selected && order.WorldScope?.Allows(AbilityId, selected) != false)
-                Discharge(at);
-            else
-                Note("击铜挡住空收", stop.Point, at, forward, EffectEventKind.Clash, obstacle.Tile?.tile_id ?? 0);
-        }
-        else if (next == end)
-            StopEmpty(next, elapsed, "击铜空收", selected.tile_id);
-        else
-        {
-            head = next;
-            drawing.Travel(launch, head + (Vector3)(forward * HeadRadius), forward, elapsed - ReleaseAt);
-        }
-    }
-
-    /// <summary>沿实际墙面外侧挑最近的一名接地敌人，并把同一扇区交给画层。</summary>
-    /// <param name="at">雷头接触到实际墙面的施放时点。</param>
-    private void Discharge(float at)
-    {
-        discharged = true;
-        Note("击铜触铁墙", stop.Point, at, forward, EffectEventKind.Contact, selected.tile_id);
-        Note("击铜墙面出力", stop.Point, at, stop.Away, EffectEventKind.WorldResult, selected.tile_id);
-
-        Vector2 outside = (Vector2)stop.Point + stop.Away * WallSparkContact.Outside;
-        // 接续从墙外一侧起手，城区术会检查这处地面能否施放。
-        ReportResult(SpellResultKind.GroundContact, outside, stop.Away, selected.tile_id, height: stop.Point.z);
-        var flash = WallSparkContact.TraceFlash(Map, stop, WallSparkContact.Reach, enemies,
-            point => order.WorldScope?.Allows(AbilityId, WallSparkContact.TileAt(Map, point)) != false,
-            (from, to) => First(from, to, 0f));
-        (middle, left, right) = (flash.Middle, flash.Left, flash.Right);
-        if (flash.Victim != null) Strike(flash.Victim, middle, at);
-    }
-
-    /// <summary>提交唯一一次接触伤害，实录只使用标准受击回执。</summary>
-    /// <param name="victim">墙外实际选中的接地敌人。</param>
-    /// <param name="point">短雷触到的敌人脚点。</param>
-    /// <param name="at">本次墙面出力的时点。</param>
-    private void Strike(Actor victim, Vector3 point, float at)
-    {
-        long target = victim.id;
-        Note("击铜触敌", point, at, stop.Away, EffectEventKind.Contact, target);
-        waitingForDamage = CombatDamageEffects.QueueContact(damage, target, point, 1f, result =>
-        {
-            if (!waitingForDamage || Map != World.world) return;
-            waitingForDamage = false;
-            bool hurt = result.HealthLost > 0, shielded = result.ShieldAbsorbed > 0f;
-            if (hurt) ReportResult(SpellResultKind.Damage, point, stop.Away, target, result.HealthLost, height: point.z);
-            Report(hurt ? "击铜雷伤" : shielded ? "击铜护盾吸收" : "击铜触而未伤", point, at, stop.Away,
-                target, result.HealthLost, result.ShieldAbsorbed,
-                hurt ? EffectEventKind.Damage : shielded ? EffectEventKind.Clash : EffectEventKind.WorldResult);
-        });
-    }
-
-    /// <summary>选点失效时停在已经到过的位置，只淡出当前雷头。</summary>
-    /// <param name="point">真实停止位置。</param>
-    /// <param name="at">本次施放的世界时点。</param>
-    /// <param name="phase">记录中的结束原因。</param>
-    /// <param name="tile">原先选中的格子编号。</param>
-    private void StopEmpty(Vector3 point, float at, string phase, long tile)
-    {
-        stoppedAt = at;
-        stop = new WallSparkContact.Stop(0f, point, -forward, null);
-        Note(phase, point, at, forward, EffectEventKind.Interrupted, tile);
-    }
-
-    /// <summary>共用雷头前送及墙外短闪的挡面查询。</summary>
-    /// <param name="from">本段起点。</param>
-    /// <param name="to">本段终点。</param>
-    /// <param name="radius">查询的半径。</param>
-    private WallSparkContact.Stop First(Vector3 from, Vector3 to, float radius) =>
-        WallSparkContact.First(Map, from, to, radius, selected, order.WorldScope, kingdom, sourceId);
-
-    /// <summary>用原版整身贴图轻收、前倾和回正，脚位仍由原版决定。</summary>
-    /// <param name="actor">当前原版人物。</param>
-    /// <param name="renderer">当前人物的原版整身。</param>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer) =>
-        actor == Source && SourceAlive && WallSparkDrawing.PaintCaster(actor, renderer, forward, time, ReleaseAt);
-
-    /// <summary>退出时放下回执，画层由共同入口回收。</summary>
-    protected override void OnCancel() => waitingForDamage = false;
-
-    /// <summary>保留接触点的平面坐标和实际离地高度。</summary>
-    /// <param name="phase">游戏内事件名称。</param>
-    /// <param name="point">实际位置。</param>
-    /// <param name="at">本次施放经过的世界秒数。</param>
-    /// <param name="direction">真实出手或墙外方向。</param>
-    /// <param name="kind">事件类别。</param>
-    /// <param name="target">实际点选格或接触人物编号。</param>
-    private void Note(string phase, Vector3 point, float at, Vector2 direction, EffectEventKind kind, long target = 0) =>
-        Report(phase, point, at, direction, target, kind: kind, height: point.z);
 }

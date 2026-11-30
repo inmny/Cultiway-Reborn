@@ -5,7 +5,7 @@ using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV3;
+using Cultiway.Core.Skills.Shared;
 using Cultiway.UI.Components;
 using Cultiway.Utils.Extension;
 using NeoModLoader.General;
@@ -337,7 +337,7 @@ internal static class XianRealmPagePresentation
     /// <summary>解析代表法术实体资产；ID 为空时返回 null。</summary>
     public static SkillEntityAsset ResolveRepresentativeSkill(string skillId)
     {
-        return string.IsNullOrEmpty(skillId) ? null : ModClass.I.SkillV3.SkillLib.get(skillId);
+        return string.IsNullOrEmpty(skillId) ? null : ModClass.I.SkillServices.SkillLib.get(skillId);
     }
 
     /// <summary>取得法术实体的独立 UI 图标。</summary>

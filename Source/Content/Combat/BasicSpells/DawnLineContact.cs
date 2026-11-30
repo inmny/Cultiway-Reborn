@@ -1,77 +1,16 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-internal sealed partial class DawnLineCast
+internal static partial class DawnLineCast
 {
-    /// <summary>沿光沿比较前后两拍的实际人物边界。</summary>
-    private readonly DawnLineSweep bodies = new();
-
-    /// <summary>光沿的真实横向边界，扫过范围由整条暖金宽面决定。</summary>
-    /// <param name="distance">这一拍光沿中心离脚位的距离。</param>
-    private AbilityCapsule HeadAt(float distance)
-    {
-        return DawnLineSweep.Head(Along(distance), forward, Vector3.one);
-    }
-
-    /// <summary>先查挡面，再比较在它之前实际碰到的受伤友方，同点按人物编号排定。</summary>
-    /// <param name="nextReach">这一段未受阻时的光沿末端距离。</param>
-    /// <param name="end">这一段的实际末端时点。</param>
-    /// <param name="bodyProgress">末端时点在前后两帧之间的比例。</param>
-    private void Sweep(float nextReach, float end, float bodyProgress)
-    {
-        AbilityCapsule from = HeadAt(reach), to = HeadAt(nextReach);
-        float blockAt = DawnLineSweep.FirstObstruction(Map, kingdom, Source.id, Allows, from, to,
-            out Vector3 barrierPoint, out DawnLineSweep.Obstruction obstruction);
-        Actor first = bodies.FirstReceiver(from, to, origin, Range, CanReceive, AllowsPoint, bodyProgress,
-            blockAt, out float firstAt, out Vector3 firstPoint);
-
-        float start = releasedAt + Mathf.Max(0f, reach - StartReach) / Speed;
-        if (first != null)
-        {
-            reach = Mathf.Lerp(reach, nextReach, firstAt);
-            Settle(first, firstPoint, Mathf.Lerp(start, end, firstAt));
-        }
-        else if (blockAt <= 1f)
-        {
-            reach = Mathf.Lerp(reach, nextReach, blockAt);
-            string phase = obstruction switch
-            {
-                DawnLineSweep.Obstruction.Wall => "曙线墙挡",
-                DawnLineSweep.Obstruction.Barrier => "曙线屏障挡",
-                _ => "曙线止界",
-            };
-            Stop(barrierPoint, Mathf.Lerp(start, end, blockAt), phase, EffectEventKind.Clash);
-        }
-        else
-        {
-            reach = nextReach;
-        }
-    }
-
-    /// <summary>检查当前仍可受光的友方，并按正式恢复入口读取其生命缺口。</summary>
-    /// <param name="actor">在附近地块索引中找到的人物。</param>
-    private bool CanReceive(Actor actor)
-    {
-        return (receiver == null || receiver == actor && receiverIdentity == actor?.data) &&
-            IsInjuredAlly(Source, actor, kingdom) && Allows(actor.current_tile);
-    }
-
-    /// <summary>阵位从附近选择还缺生命、在原射程内且允许施术的人物。</summary>
-    /// <param name="source">施术者。</param><param name="actor">候选人物。</param>
-    /// <param name="aim">阵营和场地限制。</param>
-    private static bool CanSelectReceiver(Actor source, Actor actor, ActiveAbilityTarget aim) =>
-        IsInjuredAlly(source, actor, aim.AttackKingdom ?? source.kingdom) &&
-        (actor.current_position - source.current_position).sqrMagnitude <= Range * Range &&
-        actor.current_tile != null && aim.WorldScope?.IsValid() != false &&
-        aim.WorldScope?.Allows(AbilityId, actor.current_tile) != false;
 
     /// <summary>点选和分派共用是否可以受到曙线治疗的规则。</summary>
     /// <param name="source">施术者。</param><param name="actor">可能受疗的人物。</param>
@@ -85,18 +24,6 @@ internal sealed partial class DawnLineCast
         return life.Current < life.Maximum;
     }
 
-    /// <summary>在首个触点调用一次正式恢复，实际入账量决定是否展开双片。</summary>
-    /// <param name="actor">最先触及的受伤友方。</param>
-    /// <param name="point">光沿触到实际身体的位置。</param>
-    /// <param name="at">实际接触时点。</param>
-    private void Settle(Actor actor, Vector3 point, float at)
-    {
-        Stop(point, at, "曙线触及", EffectEventKind.Contact, actor.id);
-        restored = Restore(actor, order.RuntimeData.ResolveEffectScale());
-        if (restored > 0f) ReportResult(SpellResultKind.Healed, point, forward, actor.id, restored, height: point.z);
-        Note(restored > 0f ? "曙线实际恢复" : "曙线未恢复", EffectEventKind.WorldResult, point, at, actor.id, restored);
-    }
-
     /// <summary>沿用正式恢复入口并回读实际增加的生命。</summary>
     /// <param name="actor">实际受疗人物。</param>
     /// <param name="scale">本次施放的作用倍率。</param>
@@ -107,15 +34,6 @@ internal sealed partial class DawnLineCast
         CombatResourceEffects.RestoreHealth(actor, amount);
         return Mathf.Max(0f, SpringHealCast.ReadLife(actor).Current - before.Current);
     }
-
-    /// <summary>检查实际触点所在的地格。</summary>
-    /// <param name="point">真实接触点。</param>
-    private bool AllowsPoint(Vector3 point) =>
-        Allows(Map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)));
-
-    /// <summary>检查地格存在且本次任务允许在这里作用。</summary>
-    /// <param name="tile">人物脚下或实际触点处的地格。</param>
-    private bool Allows(WorldTile tile) => tile != null && order.WorldScope?.Allows(AbilityId, tile) != false;
 }
 
 /// <summary>原版曙线的横向光沿，以及两拍之间实际扫到的人物和挡面。</summary>

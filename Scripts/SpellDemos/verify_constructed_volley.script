@@ -12,7 +12,7 @@ using DebugToolbox.Runtime.Scripting;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Combat.Tactical;
-using Cultiway.Core.SkillLibV3.ActiveAbilities;
+using Cultiway.Core.Skills.Shared.ActiveAbilities;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Components;
 using Cultiway.Content.Combat;

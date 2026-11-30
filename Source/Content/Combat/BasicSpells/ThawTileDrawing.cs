@@ -116,20 +116,6 @@ internal sealed class ThawTileDrawing : IDisposable
         DrawGround(direction, 1f, age / ThawTileCast.SettleTime, true);
     }
 
-    /// <summary>在实际停点收掉暖光，提前化开的地表立即露回。</summary>
-    /// <param name="point">提前失效时暖光所在的位置和高度。</param>
-    /// <param name="direction">暖光当时的来向。</param>
-    /// <param name="age">空收后经过的世界秒数。</param>
-    internal void Empty(Vector3 point, Vector2 direction, float age)
-    {
-        PlaceLight(point);
-        float fade = 1f - SmoothStep(0f, 1f, age / ThawTileCast.EmptyTime);
-        DrawLight(ScreenDirection(direction), 7f * fade, 2.5f * fade, -.5f, fade);
-        air.Publish();
-        ground.Clear();
-        ground.Publish();
-    }
-
     /// <summary>俯视显示时，离地高度只往屏幕上方抬。</summary>
     /// <param name="point">地图位置和离地高度。</param>
     private void PlaceLight(Vector3 point)

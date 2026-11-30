@@ -3,14 +3,13 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.BasicSpells;
-using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Modifiers;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Modifiers;
+using Cultiway.Core.Skills.Shared.Utils;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -126,7 +125,7 @@ public sealed partial class ConstructedAbilityService
     internal static bool InterceptProjectile(Projectile projectile, Vector3 from, Vector3 to, out Vector3 hit)
     {
         hit = default;
-        if (barriers.Count == 0 && !FireballCast.HasOrbits && !WorldSpellCast.HasActive || !projectile.canBeCollided()) return false;
+        if (barriers.Count == 0 && !WorldSpellCast.HasActive || !projectile.canBeCollided()) return false;
         Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
         float radius = Mathf.Max(0f, projectile.asset.size);
         var a = new AbilityCapsule(0, start, start, radius, null);
@@ -140,7 +139,6 @@ public sealed partial class ConstructedAbilityService
         bool hasV4 = ordinary && WorldSpellCast.FindBarrier(projectile, sourceId, from, stop, out v4Hit);
         if (hasV4) stop = v4Hit.Point;
         float force = Mathf.Max(1f, projectile.asset.mass * 10f);
-        if (FireballCast.InterceptOrbit(from, stop, radius, projectile.kingdom, sourceId, force, out hit)) return true;
         if (hasV4)
         {
             hit = stop;
@@ -155,13 +153,12 @@ public sealed partial class ConstructedAbilityService
         return true;
     }
 
-    /// <summary>火球借用真实的屏障形状及其本次反射额度。</summary>
-    internal static bool InterceptFireOrb(Vector3 from, Vector3 to, float radius, Kingdom kingdom, long actorId,
-        float force, bool canReflect, out FireBarrierHit hit, out Vector3 orbitHit)
+    /// <summary>法术投射物借用真实的屏障形状及其本次反射额度。</summary>
+    internal static bool InterceptSpellProjectile(Vector3 from, Vector3 to, float radius, Kingdom kingdom, long actorId,
+        float force, bool canReflect, out FireBarrierHit hit)
     {
         hit = default;
-        orbitHit = default;
-        if (barriers.Count == 0 && !FireballCast.HasOrbits && !WorldSpellCast.HasActive) return false;
+        if (barriers.Count == 0 && !WorldSpellCast.HasActive) return false;
         Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
         var a = new AbilityCapsule(0, start, start, radius, null);
         var b = new AbilityCapsule(0, end, end, radius, null);
@@ -171,7 +168,6 @@ public sealed partial class ConstructedAbilityService
         Actor attacker = actorId == 0 ? null : World.world.units.get(actorId);
         bool hasV4 = WorldSpellCast.FindBarrier(attacker, actorId, kingdom, from, boundary, radius, out var v4Wall);
         if (hasV4) boundary = v4Wall.Point;
-        if (FireballCast.InterceptOrbit(from, boundary, radius, kingdom, actorId, force, out orbitHit)) return true;
         if (hasV4)
         {
             hit = new FireBarrierHit(boundary, boundary, (from - to).normalized, null, 0);
@@ -305,7 +301,7 @@ public sealed partial class ConstructedAbilityService
             if (!allowWaterVeil && b.Running.Cast.Plan.Id == WaterVeilCast.BarrierId) continue;
             CastAuthority owner = b.Running.Owner(b.Shape.Node);
             owner.RefreshRelations();
-            bool hostile = actor != null && (kingdom == null || kingdom == actor.kingdom) ? owner.Matches(Core.SkillLibV3.Usage.SkillUseTargetRelation.Hostile, actor)
+            bool hostile = actor != null && (kingdom == null || kingdom == actor.kingdom) ? owner.Matches(Core.Skills.Shared.Usage.SkillUseTargetRelation.Hostile, actor)
                 : owner.IsHostileTo(kingdom, actorId);
             if (!hostile || !AbilityPairSweep.Find(from, to, b.Shape, b.Shape, out float at,
                 out Vector3 contact, out Vector3 normal)) continue;

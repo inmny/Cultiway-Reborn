@@ -98,7 +98,7 @@ def run(args, output):
             'knight': 'ArmorPiercingThrust', 'charge': 'FormationCharge', 'skyfall': 'SkyfallStrike'
         }[args.case.split('-', 1)[0]]
         base = base.replace('"Cultiway.Body.LongSpear"', f'"Cultiway.KnightTechnique.{ability}"')
-        imports += 'using Cultiway.Content.KnightCombat;\nusing Cultiway.Core.SkillLibV3;\nusing Cultiway.Core.SkillLibV3.Utils;\n'
+        imports += 'using Cultiway.Content.KnightCombat;\nusing Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Utils;\n'
     elif args.case in ('edit', 'archive'):
         imports += 'using Cultiway.UI;\nusing Cultiway.UI.Prefab;\nusing UnityEngine.UI;\n'
         helpers = (scripts / 'verify_unarmed_hand_editor.script').read_text().split('\ntry\n', 1)[0]

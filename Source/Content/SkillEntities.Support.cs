@@ -1,8 +1,8 @@
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Impacts;
-using Cultiway.Core.SkillLibV3.Usage;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Impacts;
+using Cultiway.Core.Skills.Shared.Usage;
 using Cultiway.Core.Semantics;
 using Cultiway.Content.Components.Skill;
 
@@ -133,7 +133,7 @@ public partial class SkillEntities
         SkillEntityAsset asset,
         SkillModifierAsset modifier,
         SemanticAsset effectSemantic,
-        Core.SkillLibV3.Visuals.SkillWorldVisualProfile visualProfile,
+        Core.Skills.Shared.Visuals.SkillWorldVisualProfile visualProfile,
         int variantIndex)
     {
         Configure(

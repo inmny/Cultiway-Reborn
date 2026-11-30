@@ -114,17 +114,6 @@ internal sealed class SeaSkimPath(MapBox map, ConstructionWorldScope scope, Vect
         return false;
     }
 
-    /// <summary>给画层取某一横截面的边缘，沿用接触所用的同一轮廓。</summary>
-    /// <param name="back">从梭尖到梭尾的比例。</param>
-    internal static float WidthAt(float back)
-    {
-        for (int edge = 1; edge <= 4; edge++)
-            if (back <= Outline[edge].x)
-                return -Mathf.Lerp(Outline[edge - 1].y, Outline[edge].y,
-                    Mathf.InverseLerp(Outline[edge - 1].x, Outline[edge].x, back));
-        return 0f;
-    }
-
     /// <summary>用原版人物共用的三维接触入口表示水梭的真实厚度。</summary>
     /// <param name="distance">梭尖已经走过的距离。</param>
     internal AbilityCapsule Body(float distance)

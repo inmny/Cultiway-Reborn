@@ -1,6 +1,5 @@
 using System;
 using Cultiway.Const;
-using Cultiway.Content.Combat.Affixes;
 using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
 using UnityEngine;
@@ -69,13 +68,6 @@ internal sealed class ChillLavaDrawing : IDisposable
         crustEdge = Color32.Lerp(new Color32(85, 107, 121, 255), surface, .30f);
     }
 
-    /// <summary>上一团的冷壳已经退完，为第二拍收掉地面画层。</summary>
-    internal void ClearCrust()
-    {
-        ground.Clear();
-        ground.Publish();
-    }
-
     /// <summary>前方局部先亮，两片水面收成一团。</summary>
     /// <param name="point">低位聚水点。</param>
     /// <param name="direction">实际出手来向。</param>
@@ -126,18 +118,6 @@ internal sealed class ChillLavaDrawing : IDisposable
         ground.Clear();
         if (surfaceStillCooled) DrawCrust(direction, age);
         ground.Publish();
-    }
-
-    /// <summary>失去目标时原地缩回几滴冷水。</summary>
-    /// <param name="point">水团实际停点。</param>
-    /// <param name="direction">水团的最后来向。</param>
-    /// <param name="age">发现失效后经过的秒数。</param>
-    internal void Empty(Vector3 point, Vector2 direction, float age)
-    {
-        PlaceAir(point);
-        float fade = 1f - InverseLerp(0f, ChillLavaCast.EmptyTime, age);
-        DrawWater(ScreenDirection(direction), 9f * fade, 3.8f * fade, .17f, fade);
-        air.Publish();
     }
 
     /// <summary>用不对称的暗厚侧、滚动折面和一段短亮脊表现水块。</summary>

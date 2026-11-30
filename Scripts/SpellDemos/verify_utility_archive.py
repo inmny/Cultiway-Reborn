@@ -53,10 +53,10 @@ def main():
     output = Path(tempfile.mkdtemp(prefix=f'utility-archive-{args.case}-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     input_world = output / 'input-world'
     shutil.copytree(world, input_world)
-    imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.SkillLibV3;\n'
-               'using Cultiway.Core.SkillLibV3.Components;\nusing Cultiway.Core.SkillLibV3.Modifiers;\n'
-               'using Cultiway.Core.SkillLibV3.Utils;\nusing Cultiway.Core.SkillLibV3.Blueprints;\n'
-               'using Cultiway.Core.SkillLibV3.Wanfa;\nusing Cultiway.Content.Components.Skill;\n'
+    imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.Skills.Shared;\n'
+               'using Cultiway.Core.Skills.Shared.Components;\nusing Cultiway.Core.Skills.Shared.Modifiers;\n'
+               'using Cultiway.Core.Skills.Shared.Utils;\nusing Cultiway.Core.Skills.Shared.Blueprints;\n'
+               'using Cultiway.Core.Skills.Shared.Wanfa;\nusing Cultiway.Content.Components.Skill;\n'
                'using Cultiway.Content.Extensions;\n')
     script = output / 'input.script'
     setup = f'\nstring stage = "{args.case}";\nJObject expected = JObject.Parse(File.ReadAllText({json.dumps(str(record))}));\n'

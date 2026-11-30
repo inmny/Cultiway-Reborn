@@ -4,9 +4,9 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Effects;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Effects;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using strings;
@@ -535,7 +535,7 @@ internal static class CoreFormationEffectHandlers
         else
             plan = SkillCastPlanner.CreatePointPlan(owner, skill, owner.Base.GetSimPos(), 1);
         if (plan.Steps.Count == 0) return false;
-        return ModClass.I.SkillV3.StartSkillSequence(owner, skill, plan, strength,
+        return ModClass.I.SkillServices.StartSkillSequence(owner, skill, plan, strength,
             funding_source: SkillCastFundingSource.Prepaid, attack_kingdom: owner.Base.kingdom);
     }
 
@@ -554,7 +554,7 @@ internal static class CoreFormationEffectHandlers
         if (owner?.Base == null || owner.Base.isRekt() || skill.IsNull || target.isRekt()) return false;
         var plan = new SkillCastPlan();
         plan.Steps.Add(new SkillCastStep(target, 0f));
-        return ModClass.I.SkillV3.QueueSkillSequence(
+        return ModClass.I.SkillServices.QueueSkillSequence(
             owner,
             skill,
             plan,

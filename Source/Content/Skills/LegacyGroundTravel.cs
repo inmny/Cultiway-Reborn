@@ -1,8 +1,8 @@
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Visuals;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Visuals;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;
@@ -29,7 +29,7 @@ internal sealed class LegacyGroundTravel(SkillVfxElementAsset element, float sta
         if (emission.RuntimeData.WorldScope != null || asset.WorldVisualProfile?.SuppressDefaultFlyOver == true ||
             !asset.PrefabEntity.HasComponent<ColliderSphere>()) return null;
         string trajectory = SkillBlueprintTrajectory.ResolveEffectiveId(skill);
-        var manager = ModClass.I.SkillV3;
+        var manager = ModClass.I.SkillServices;
         if (manager.TrajLib.get(trajectory) is not { } path || (path.Domains & SkillGroundFx.FlyOverDomains) == 0)
             return null;
         SkillVfxElementAsset element = manager.ResolveGroundEffectElement(skill, emission.RuntimeData);

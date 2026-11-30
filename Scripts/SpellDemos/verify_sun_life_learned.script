@@ -1,7 +1,7 @@
-using Cultiway.Core.SkillLibV3;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Components;
-using Cultiway.Core.SkillLibV3.Utils;
+using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Shared.Utils;
 using Cultiway.Content.Components.Skill;
 using Friflo.Engine.ECS;
 
@@ -15,7 +15,7 @@ void Debit(ActorExtend actor, in WakanMutation mutation)
     if (actor.Base == source && mutation.Kind == WakanMutationKind.Spend) spent.Add(-mutation.Delta);
 }
 WakanResourceService.RegisterMutationCommitted(Debit);
-var manager = Cultiway.ModClass.I.SkillV3;
+var manager = Cultiway.ModClass.I.SkillServices;
 IReadOnlyList<Entity> Learned(Actor a) => (IReadOnlyList<Entity>)typeof(ActorExtend)
     .GetMethod("GetLearnedSkillsInOrder", F).Invoke(a.GetExtend(), null);
 Entity Learn(Actor a, SkillEntityAsset asset)
@@ -25,7 +25,7 @@ Entity Learn(Actor a, SkillEntityAsset asset)
     if (asset == SkillEntities.HealingLight) builder.AddModifier(new HealingModifier { Amount = 35f });
     var definition = builder.Build(SkillContainerBuildMode.RuleOnly);
     string signature = SkillContainerSignature.Build(definition);
-    a.GetExtend().LearnSkillV3(definition);
+    a.GetExtend().LearnSkill(definition);
     return Learned(a).First(s => SkillContainerSignature.Build(s) == signature);
 }
 
