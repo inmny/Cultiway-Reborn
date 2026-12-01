@@ -100,7 +100,7 @@ internal sealed class CreaturePhenotypeActiveAbilityProvider : IActiveAbilityPro
         if (!SkillCastCost.CanPayStep(caster, container)) return false;
         if (target == null || target.isRekt()) return false;
         SkillEntityAsset asset = ResolveSkillAsset(handle);
-        if (asset == SkillEntities.FoxfireBreath && !FoxfireBreathConstruction.CanBreathe(caster, target)) return false;
+        if (asset == FoxfireBreathSkill.FoxfireBreath && !FoxfireBreathConstruction.CanBreathe(caster, target)) return false;
         return asset?.Type != SkillEntityType.Attack ||
                SkillTargetRelationResolver.IsHostile(caster.Base, target);
     }

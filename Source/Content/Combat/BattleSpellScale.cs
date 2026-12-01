@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals;
 using Cultiway.Core;
@@ -13,6 +15,12 @@ namespace Cultiway.Content.Combat;
 /// <summary>把境界成长应用到同一真实作用范围，再让显示读取结果，避免大特效和小伤害范围脱节。</summary>
 internal static class BattleSpellScale
 {
+    /// <summary>随境界扩大作用范围的阵法。</summary>
+    private static readonly HashSet<string> scaledSkills = new(StringComparer.Ordinal);
+
+    /// <summary>为阵法启用随境界扩大的作用范围。</summary>
+    internal static void RegisterGrowth(SkillEntityAsset asset) => scaledSkills.Add(asset.id);
+
     /// <summary>接入正式范围成长和换世界时的法相清理。</summary>
     internal static void Initialize()
     {
@@ -39,10 +47,8 @@ internal static class BattleSpellScale
     {
         if(owner==null)return 1f;
         SkillEntityAsset asset=container.GetComponent<SkillContainer>().Asset;
-        if(!OriginalSkillGrowthRules.ScaledSkills.Contains(asset.id) && asset!=SkillEntities.LightningStrike && asset!=SkillEntities.GroundSpike)return 1f;
-        float growth=Resolve(owner);
-        if(asset==SkillEntities.TidalWave || asset==SkillEntities.EarthRidge)
-            growth*=Mathf.Lerp(1f,2f,Mathf.InverseLerp(1f,6.4f,growth));
+        if (!scaledSkills.Contains(asset.id)) return 1f;
+        float growth = Resolve(owner);
         float basis=SkillEffectRadius.ResolveContainer(container,Mathf.Max(asset.ImpactProfile.EffectRadius*asset.ImpactTuning.EffectRadiusMultiplier,asset.ImpactProfile.CollisionRadius));
         return basis>0?Mathf.Max(1f,Mathf.Min(growth,32f/basis)):growth;
     }

@@ -7,9 +7,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Libraries;
 using Cultiway.Core.Progression;
-using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Components;
-using Cultiway.Core.Skills.Utils;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api.attributes;
@@ -142,7 +140,7 @@ public partial class Cultisyses
                 actor.Base);
         }
 
-        GrantRepresentativeSkill(actor, data.Formation);
+        GrantRepresentativeSkill(actor, actor.GetComponent<Jindan>().formation);
     }
 
     /// <summary>按智力和当前淬炼层数判定自然淬炼，并生成成功后的强度倍率。</summary>
@@ -191,14 +189,13 @@ public partial class Cultisyses
         CoreFormationEffectResolver.Synchronize(actor);
     }
 
-    /// <summary>普通淬炼强化法术；觉醒节点优先补充当前组合的代表法术。</summary>
+    /// <summary>组合觉醒时再领悟一招尚未掌握的四代法术。</summary>
     private static void ApplyJindanRefinementReward(ActorExtend actor, CultisysAsset<Xian> cultisys,
                                                     ref Xian component, object payload)
     {
         var data = (JindanRefinementPayload)payload;
         ref Jindan jindan = ref actor.GetComponent<Jindan>();
-        if (!data.FormationEvolved || !GrantRepresentativeSkill(actor, jindan.formation))
-            actor.EnhanceSkillRandomly(SkillEnhanceSources.SmallUpgradeSuccess);
+        if (data.FormationEvolved) GrantRepresentativeSkill(actor, jindan.formation);
     }
 
     /// <summary>金丹淬炼达到上限却仍尝试时保留当前灵气的六成。</summary>
@@ -208,21 +205,18 @@ public partial class Cultisyses
         WakanResourceService.Set(actor, ref component, component.wakan * 0.6f);
     }
 
-    /// <summary>学习组合快照指定的代表法术；已经掌握相同本体时不重复创建。</summary>
+    /// <summary>学习当前组合最契合的未知法术，并登记实际领悟的配方。</summary>
     private static bool GrantRepresentativeSkill(ActorExtend actor, CoreFormationSnapshot formation)
     {
-        if (!GeneralSettings.EnableSkillSystems || string.IsNullOrEmpty(formation.representative_skill_id))
-            return false;
-        foreach (var learned in actor.GetLearnedSkillsInOrder())
-        {
-            if (learned.IsNull || !learned.HasComponent<SkillContainer>()) continue;
-            if (learned.GetComponent<SkillContainer>().SkillEntityAssetID == formation.representative_skill_id)
-                return false;
-        }
+        if (!LearnedSpellV4Abilities.Available(actor)) return false;
+        string id = CoreFormationComposer.ResolveRepresentativeSkill(formation, LearnedSpellV4Abilities.KnownRecipes(actor));
+        if (id == null || !LearnedSpellV4Abilities.TryLearn(actor, id)) return false;
 
-        var asset = ModClass.I.SkillServices.SkillLib.get(formation.representative_skill_id);
-        if (asset == null || !asset.CanBeLearned || asset.Suspended || asset.SealedOnly) return false;
-        return SkillOwnershipService.Learn(actor, new SkillContainerBuilder(asset).Build()) == SkillOwnershipResult.Added;
+        if (formation.realm == CoreFormationRealm.Yuanying)
+            actor.GetComponent<Yuanying>().formation.representative_skill_id = id;
+        else
+            actor.GetComponent<Jindan>().formation.representative_skill_id = id;
+        return true;
     }
 
     /// <summary>修复金丹境界结构：补齐筑基、补建组合金丹，并移除越级残留的元婴。</summary>

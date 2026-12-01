@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core;
+using Cultiway.Core.AIGCLib;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using UnityEngine;
@@ -51,9 +52,11 @@ public sealed partial class ConstructedAbilityService
             if (paintable != null) paintable.PixelPainter = resources.PixelDefinition;
         }
         var plan = ValidateDefinition(definition, cache: false);
-        definition.Name = inspiration.Rules >= ConstructionPricing.DailyUseRules
+        string baseName = inspiration.Rules >= ConstructionPricing.DailyUseRules
             ? DailyUseName(plan) ?? ConstructionPresentation.Name(definition, plan)
             : ConstructionPresentation.Name(definition, plan);
+        definition.Name = SkillNameGenerator.ComposeRuleName(
+            ConstructionPresentation.CreateNamingContext(definition, plan, baseName), actor.Base, baseName);
         return definition;
     }
 

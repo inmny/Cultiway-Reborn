@@ -6,7 +6,7 @@ using Cultiway.Core.CollectiveProjects;
 namespace Cultiway.Content.CollectiveProjects;
 
 /// <summary>注册首批城市功能法术工程；通用内核不依赖城市或魔法类型。</summary>
-[Dependency(typeof(SkillEntities), typeof(ActorJobs), typeof(Decisions))]
+[Dependency(typeof(ActorJobs), typeof(Decisions))]
 internal sealed class MagicUtilityProjectContent : ICanInit
 {
     /// <summary>注册城市发起者、法术执行器、工程定义与两档规划节奏。</summary>

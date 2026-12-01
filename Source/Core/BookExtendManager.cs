@@ -54,6 +54,15 @@ public class BookExtendManager : ExtendComponentManager<BookExtend>
         return _book_to_extend.TryGetValue(book.data, out var val);
     }
 
+    /// <summary>原版清理书物件时释放附加资料，附加实体已经回收时也能移除登记。</summary>
+    internal void Dispose(Book book)
+    {
+        lock (EntityStoreLock.GlobalLock)
+        {
+            if (_book_to_extend.TryRemove(book.data, out var extend)) extend.Dispose();
+        }
+    }
+
     public void Remove(Book book)
     {
         _book_to_extend.TryRemove(book.data, out _);

@@ -66,7 +66,7 @@ public sealed class MagicWebEntryView
 /// 管理当前世界的魔网实体、公开法术去重索引和语义倒排索引。
 /// 被收录的法术容器视为不可变对象；改进法术必须先克隆，再上传新容器。
 /// </summary>
-[Dependency(typeof(SkillEntities), typeof(SkillCastResources))]
+[Dependency(typeof(SkillCastResources))]
 public sealed class MagicWebManager : ICanInit, ICanReload
 {
     private sealed class Entry
@@ -158,8 +158,6 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     public MagicWebPublishResult TryPublish(Entity container, ActorExtend publisher = null)
     {
         if (!EnsureReady()) return new MagicWebPublishResult(MagicWebPublishStatus.Unavailable);
-        if (!container.IsNull && container.TryGetComponent(out SkillContainer skill) && skill.Asset.Suspended)
-            return new MagicWebPublishResult(MagicWebPublishStatus.Invalid);
         var result = Register(container, false, publisher);
         if (result.Success) Changed?.Invoke();
         return result;
@@ -523,7 +521,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     private bool TryGetEntry(Entity container, out Entry entry)
     {
         if (!container.IsNull && _entriesByEntityId.TryGetValue(container.Id, out entry) &&
-            entry.Container == container && container.TryGetComponent(out SkillContainer skill) && !skill.Asset.Suspended)
+            entry.Container == container && container.HasComponent<SkillContainer>())
         {
             return true;
         }

@@ -26,8 +26,7 @@
     "base": "v4.flame_ring",
     "label": "Cultiway.SkillV4.RingToPillar",
     "affixes": ["three_beats"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.spring_heal.rhythm",
@@ -40,8 +39,7 @@
     "base": "v4.wave_stride",
     "label": "Cultiway.SkillV4.BankVeil",
     "affixes": ["straight"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.earth_spike.sky_poison",
@@ -56,8 +54,7 @@
     "base": "v4.earth_spike",
     "label": "Cultiway.SkillV4.EarthSpikePillar",
     "affixes": ["source", "column_three", "straight"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.falling_bough.sky_poison",
@@ -72,8 +69,7 @@
     "base": "v4.falling_bough",
     "label": "Cultiway.SkillV4.FallingBoughPillar",
     "affixes": ["source", "column_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.water_surge.drift_poison",
@@ -88,8 +84,7 @@
     "base": "v4.water_surge",
     "label": "Cultiway.SkillV4.WaterSurgePillar",
     "affixes": ["source", "three_beats", "straight"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.hail_fall.sky_poison",
@@ -104,8 +99,7 @@
     "base": "v4.hail_fall",
     "label": "Cultiway.SkillV4.HailFallPillar",
     "affixes": ["source", "column_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.spark_mine.sky_poison",
@@ -120,8 +114,7 @@
     "base": "v4.spark_mine",
     "label": "Cultiway.SkillV4.SparkMinePillar",
     "affixes": ["source", "column_three", "straight"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wind_prune.sky_poison",
@@ -136,16 +129,14 @@
     "base": "v4.wind_prune",
     "label": "Cultiway.SkillV4.WindPrunePillar",
     "affixes": ["slot", "three_beats", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.douse_mist.water_veil",
     "base": "v4.douse_mist",
     "label": "Cultiway.SkillV4.DouseMistVeil",
     "affixes": ["sky", "row_three", "fall"],
-    "followOn": "Extinguished",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Extinguished", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.douse_mist.poison",
@@ -160,8 +151,7 @@
     "base": "v4.clean_earth",
     "label": "Cultiway.SkillV4.CleanEarthVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "TileChanged",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"TileChanged", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.clean_earth.poison",
@@ -176,8 +166,7 @@
     "base": "v4.smother_tile",
     "label": "Cultiway.SkillV4.SmotherTileVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "Extinguished",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Extinguished", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.smother_tile.poison",
@@ -192,8 +181,7 @@
     "base": "v4.loam_press",
     "label": "Cultiway.SkillV4.LoamPressLeaf",
     "affixes": ["source", "row_three_close", "straight"],
-    "followOn": "TileChanged",
-    "follow": "v4.leaf_cover"
+    "follows": [{"on":"TileChanged", "spell":"v4.leaf_cover", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.loam_press.poison",
@@ -208,8 +196,7 @@
     "base": "v4.leaf_cover",
     "label": "Cultiway.SkillV4.LeafCoverVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "TileChanged",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"TileChanged", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.leaf_cover.poison",
@@ -224,8 +211,7 @@
     "base": "v4.clear_corruption",
     "label": "Cultiway.SkillV4.ClearCorruptionVeil",
     "affixes": ["source", "row_three_close", "arc"],
-    "followOn": "TileChanged",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"TileChanged", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.clear_corruption.sky_poison",
@@ -240,8 +226,7 @@
     "base": "v4.thaw_tile",
     "label": "Cultiway.SkillV4.ThawTileVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "TileChanged",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"TileChanged", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.thaw_tile.arc_poison",
@@ -264,16 +249,14 @@
     "base": "v4.water_lash",
     "label": "Cultiway.SkillV4.WaterLashPillar",
     "affixes": ["source", "three_beats", "straight"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wood_stitch.sky_heal",
     "base": "v4.wood_stitch",
     "label": "Cultiway.SkillV4.WoodStitchHeal",
     "affixes": ["sky", "three_beats", "fall"],
-    "followOn": "Healed",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Healed", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wood_stitch.veil",
@@ -281,8 +264,7 @@
     "label": "Cultiway.SkillV4.WoodStitchVeil",
     "affixes": ["source", "three_beats", "straight"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wind_cut.sky_poison",
@@ -297,8 +279,7 @@
     "base": "v4.wind_cut",
     "label": "Cultiway.SkillV4.WindCutPillar",
     "affixes": ["shoulder", "three_beats", "straight"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.dampen_ray.poison",
@@ -313,16 +294,14 @@
     "base": "v4.dampen_ray",
     "label": "Cultiway.SkillV4.DampenRayVeil",
     "affixes": ["sky", "three_beats", "fall"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.frost_soil.arc_thaw",
     "base": "v4.frost_soil",
     "label": "Cultiway.SkillV4.FrostSoilThaw",
     "affixes": ["source", "row_three_close", "arc"],
-    "followOn": "TileChanged",
-    "follow": "v4.thaw_tile"
+    "follows": [{"on":"TileChanged", "spell":"v4.thaw_tile", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.frost_soil.sky_poison",
@@ -337,8 +316,7 @@
     "base": "v4.chill_lava",
     "label": "Cultiway.SkillV4.ChillLavaVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "TileChanged",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"TileChanged", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.chill_lava.arc_poison",
@@ -361,16 +339,14 @@
     "base": "v4.heavy_dew",
     "label": "Cultiway.SkillV4.HeavyDewVeil",
     "affixes": ["source", "row_three_close", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.ember_snare.drift_pillar",
     "base": "v4.ember_snare",
     "label": "Cultiway.SkillV4.EmberSnarePillar",
     "affixes": ["slot", "row_three_close", "drift"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.ember_snare.line_poison",
@@ -385,8 +361,7 @@
     "base": "v4.fume_pod",
     "label": "Cultiway.SkillV4.FumePodVeil",
     "affixes": ["slot", "row_three_close", "drift"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.fume_pod.line_pillar",
@@ -394,8 +369,7 @@
     "label": "Cultiway.SkillV4.FumePodPillar",
     "affixes": ["source", "row_three_close", "straight_hold"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Actor", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.kindle_spark.sky_poison",
@@ -410,16 +384,14 @@
     "base": "v4.kindle_spark",
     "label": "Cultiway.SkillV4.KindleSparkPillar",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Ignited",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Ignited", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.dry_shore.arc_soil",
     "base": "v4.dry_shore",
     "label": "Cultiway.SkillV4.DryShoreSoil",
     "affixes": ["source", "row_three_close", "arc"],
-    "followOn": "TileChanged",
-    "follow": "v4.loam_press"
+    "follows": [{"on":"TileChanged", "spell":"v4.loam_press", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.dry_shore.sky_poison",
@@ -434,8 +406,7 @@
     "base": "v4.plane_slope",
     "label": "Cultiway.SkillV4.PlaneSlopeVeil",
     "affixes": ["source", "row_three_close", "arc"],
-    "followOn": "TileChanged",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"TileChanged", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.plane_slope.sky_poison",
@@ -458,9 +429,7 @@
     "base": "v4.frost_ground",
     "label": "Cultiway.SkillV4.FrostGroundVeil",
     "affixes": ["source", "row_three", "arc"],
-    "followOn": "StatusApplied",
-    "followRepeat": "OncePerTarget",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"OncePerTarget"}]
   },
   {
     "id": "v4.sear_thread.sky_poison",
@@ -475,17 +444,14 @@
     "base": "v4.sear_thread",
     "label": "Cultiway.SkillV4.SearThreadVeil",
     "affixes": ["shoulder", "row_three_close", "straight"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.healing_rain.arc_veil",
     "base": "v4.healing_rain",
     "label": "Cultiway.SkillV4.HealingRainHealedVeil",
     "affixes": ["source", "row_three", "arc"],
-    "followOn": "Healed",
-    "followRepeat": "OncePerTarget",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Healed", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"OncePerTarget"}]
   },
   {
     "id": "v4.healing_rain.sky_veil",
@@ -493,17 +459,14 @@
     "label": "Cultiway.SkillV4.HealingRainTouchVeil",
     "affixes": ["sky", "row_three", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "followRepeat": "OncePerTarget",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"OncePerTarget"}]
   },
   {
     "id": "v4.mana_dew.line_veil",
     "base": "v4.mana_dew",
     "label": "Cultiway.SkillV4.ManaDewRestore",
     "affixes": ["shoulder", "three_beats", "straight"],
-    "followOn": "ResourceRestored",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"ResourceRestored", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.mana_dew.sky_veil",
@@ -511,16 +474,14 @@
     "label": "Cultiway.SkillV4.ManaDewGuard",
     "affixes": ["sky", "three_beats", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.nourish_dew.line_veil",
     "base": "v4.nourish_dew",
     "label": "Cultiway.SkillV4.NourishDewRestore",
     "affixes": ["source", "three_beats", "straight"],
-    "followOn": "ResourceRestored",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"ResourceRestored", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.nourish_dew.sky_veil",
@@ -528,16 +489,14 @@
     "label": "Cultiway.SkillV4.NourishDewGuard",
     "affixes": ["sky", "three_beats", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.stamina_spring.line_veil",
     "base": "v4.stamina_spring",
     "label": "Cultiway.SkillV4.StaminaSpringRestore",
     "affixes": ["source", "three_beats", "straight"],
-    "followOn": "ResourceRestored",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"ResourceRestored", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.stamina_spring.sky_veil",
@@ -545,16 +504,14 @@
     "label": "Cultiway.SkillV4.StaminaSpringGuard",
     "affixes": ["sky", "three_beats", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.grain_breath.arc_veil",
     "base": "v4.grain_breath",
     "label": "Cultiway.SkillV4.GrainBreathVeil",
     "affixes": ["source", "row_three_close", "arc"],
-    "followOn": "Grown",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Grown", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.grain_breath.sky_poison",
@@ -569,8 +526,7 @@
     "base": "v4.reed_spark",
     "label": "Cultiway.SkillV4.ReedSparkPillar",
     "affixes": ["source", "row_three", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"StatusApplied", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.reed_spark.sky_poison",
@@ -585,8 +541,7 @@
     "base": "v4.copper_rivet",
     "label": "Cultiway.SkillV4.CopperRivetVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Repaired",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Repaired", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.copper_rivet.sky_poison",
@@ -601,8 +556,7 @@
     "base": "v4.frost_footing",
     "label": "Cultiway.SkillV4.FrostFootingVeil",
     "affixes": ["source", "row_three_close", "arc"],
-    "followOn": "TileChanged",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"TileChanged", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.frost_footing.sky_poison",
@@ -617,8 +571,7 @@
     "base": "v4.lateral_bolt",
     "label": "Cultiway.SkillV4.LateralBoltPillar",
     "affixes": ["shoulder", "row_three_close", "straight"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.lateral_bolt.sky_poison",
@@ -633,8 +586,7 @@
     "base": "v4.frost_fold",
     "label": "Cultiway.SkillV4.FrostFoldVeil",
     "affixes": ["source", "row_three_close", "straight"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.frost_fold.sky_poison",
@@ -649,8 +601,7 @@
     "base": "v4.ripen_berries",
     "label": "Cultiway.SkillV4.RipenBerriesVeil",
     "affixes": ["source", "row_three", "arc"],
-    "followOn": "Grown",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Grown", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.ripen_berries.sky_poison",
@@ -665,8 +616,7 @@
     "base": "v4.snowball",
     "label": "Cultiway.SkillV4.SnowballVeil",
     "affixes": ["shoulder", "row_three_close", "level"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.snowball.sky_poison",
@@ -681,8 +631,7 @@
     "base": "v4.lob_stone",
     "label": "Cultiway.SkillV4.LobStonePillar",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.lob_stone.sky_poison",
@@ -697,8 +646,7 @@
     "base": "v4.armor_fade",
     "label": "Cultiway.SkillV4.ArmorFadeVeil",
     "affixes": ["shoulder", "three_beats", "straight"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.armor_fade.sky_poison",
@@ -713,8 +661,7 @@
     "base": "v4.dusk_lull",
     "label": "Cultiway.SkillV4.DuskLullVeil",
     "affixes": ["shoulder", "row_three_close", "level"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.dusk_lull.sky_poison",
@@ -729,8 +676,7 @@
     "base": "v4.snuff_gleam",
     "label": "Cultiway.SkillV4.SnuffGleamVeil",
     "affixes": ["source", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusCleared", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.snuff_gleam.sky_poison",
@@ -745,8 +691,7 @@
     "base": "v4.spirit_pearl",
     "label": "Cultiway.SkillV4.SpiritPearlVeil",
     "affixes": ["shoulder", "three_beats", "level"],
-    "followOn": "ResourceRestored",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"ResourceRestored", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.spirit_pearl.sky_guard",
@@ -754,16 +699,14 @@
     "label": "Cultiway.SkillV4.SpiritPearlGuard",
     "affixes": ["sky", "three_beats", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.star_drop.arc_pillar",
     "base": "v4.star_drop",
     "label": "Cultiway.SkillV4.StarDropPillar",
     "affixes": ["source", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.star_drop.sky_poison",
@@ -778,9 +721,7 @@
     "base": "v4.sprout_pulse",
     "label": "Cultiway.SkillV4.SproutPulseVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Grown",
-    "followRepeat": "OncePerTarget",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Grown", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"OncePerTarget"}]
   },
   {
     "id": "v4.sprout_pulse.sky_poison",
@@ -795,8 +736,7 @@
     "base": "v4.wind_spiral",
     "label": "Cultiway.SkillV4.WindSpiralPillar",
     "affixes": ["shoulder", "row_three", "straight"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wind_spiral.sky_poison",
@@ -811,8 +751,7 @@
     "base": "v4.warm_lantern",
     "label": "Cultiway.SkillV4.WarmLanternVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusCleared", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.warm_lantern.sky_guard",
@@ -820,16 +759,14 @@
     "label": "Cultiway.SkillV4.WarmLanternGuard",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.mend_armor.arc_veil",
     "base": "v4.mend_armor",
     "label": "Cultiway.SkillV4.MendArmorVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusCleared", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.mend_armor.sky_guard",
@@ -837,16 +774,14 @@
     "label": "Cultiway.SkillV4.MendArmorGuard",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.thaw_aid.arc_veil",
     "base": "v4.thaw_aid",
     "label": "Cultiway.SkillV4.ThawAidVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusCleared", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.thaw_aid.sky_guard",
@@ -854,16 +789,14 @@
     "label": "Cultiway.SkillV4.ThawAidGuard",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.daze_shade.arc_veil",
     "base": "v4.daze_shade",
     "label": "Cultiway.SkillV4.DazeShadeVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.daze_shade.sky_poison",
@@ -878,8 +811,7 @@
     "base": "v4.restore_gait",
     "label": "Cultiway.SkillV4.RestoreGaitHeal",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"StatusCleared", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.restore_gait.sky_guard",
@@ -887,16 +819,14 @@
     "label": "Cultiway.SkillV4.RestoreGaitGuard",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.cleanse_poison.arc_heal",
     "base": "v4.cleanse_poison",
     "label": "Cultiway.SkillV4.CleansePoisonHeal",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"StatusCleared", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.cleanse_poison.sky_screen",
@@ -904,16 +834,14 @@
     "label": "Cultiway.SkillV4.CleansePoisonScreen",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.break_screen.arc_veil",
     "base": "v4.break_screen",
     "label": "Cultiway.SkillV4.BreakScreenVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Blocked",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Blocked", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.break_screen.sky_poison",
@@ -928,8 +856,7 @@
     "base": "v4.flare_crack",
     "label": "Cultiway.SkillV4.FlareCrackVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.flare_crack.sky_poison",
@@ -944,8 +871,7 @@
     "base": "v4.pillar_flake",
     "label": "Cultiway.SkillV4.PillarFlakeVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.pillar_flake.sky_poison",
@@ -960,8 +886,7 @@
     "base": "v4.shore_ring",
     "label": "Cultiway.SkillV4.ShoreRingVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.shore_ring.sky_poison",
@@ -976,8 +901,7 @@
     "base": "v4.bark_shelter",
     "label": "Cultiway.SkillV4.BarkShelterVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.bark_shelter.sky_heal",
@@ -985,16 +909,14 @@
     "label": "Cultiway.SkillV4.BarkShelterHeal",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"Actor", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.wood_wisp.arc_veil",
     "base": "v4.wood_wisp",
     "label": "Cultiway.SkillV4.WoodWispVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wood_wisp.sky_poison",
@@ -1009,8 +931,7 @@
     "base": "v4.smoke_pearl",
     "label": "Cultiway.SkillV4.SmokePearlHeal",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"StatusApplied", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.smoke_pearl.sky_screen",
@@ -1018,16 +939,14 @@
     "label": "Cultiway.SkillV4.SmokePearlScreen",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.heavy_nail.arc_pillar",
     "base": "v4.heavy_nail",
     "label": "Cultiway.SkillV4.HeavyNailPillar",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "ResourceDrained",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"ResourceDrained", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.heavy_nail.sky_poison",
@@ -1042,8 +961,7 @@
     "base": "v4.spirit_erode",
     "label": "Cultiway.SkillV4.SpiritErodeScreen",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "ResourceDrained",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"ResourceDrained", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.spirit_erode.sky_poison",
@@ -1059,8 +977,7 @@
     "label": "Cultiway.SkillV4.VeilSelfCanopy",
     "affixes": ["shoulder", "row_three", "arc"],
     "replaceEffects": true,
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.veil_self.sky_poison",
@@ -1075,8 +992,7 @@
     "base": "v4.vine_snap",
     "label": "Cultiway.SkillV4.VineSnapVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.vine_snap.sky_poison",
@@ -1091,8 +1007,7 @@
     "base": "v4.ice_lock",
     "label": "Cultiway.SkillV4.IceLockPillar",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"StatusApplied", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.ice_lock.sky_poison",
@@ -1107,8 +1022,7 @@
     "base": "v4.hanging_blade",
     "label": "Cultiway.SkillV4.HangingBladeVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.hanging_blade.sky_poison",
@@ -1130,16 +1044,14 @@
     "label": "Cultiway.SkillV4.StoneSkinVeil",
     "affixes": ["shoulder", "row_three", "arc"],
     "replaceEffects": true,
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.dropped_bell.arc_veil",
     "base": "v4.dropped_bell",
     "label": "Cultiway.SkillV4.DroppedBellVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.dropped_bell.sky_poison",
@@ -1154,8 +1066,7 @@
     "base": "v4.dawn_chime",
     "label": "Cultiway.SkillV4.DawnChimeHeal",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"StatusCleared", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.dawn_chime.sky_screen",
@@ -1163,16 +1074,14 @@
     "label": "Cultiway.SkillV4.DawnChimeScreen",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.uncurse_touch.arc_heal",
     "base": "v4.uncurse_touch",
     "label": "Cultiway.SkillV4.UncurseTouchHeal",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"StatusCleared", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.uncurse_touch.sky_screen",
@@ -1180,16 +1089,14 @@
     "label": "Cultiway.SkillV4.UncurseTouchScreen",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.mend_timber.arc_veil",
     "base": "v4.mend_timber",
     "label": "Cultiway.SkillV4.MendTimberVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Repaired",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Repaired", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.mend_timber.sky_poison",
@@ -1204,8 +1111,7 @@
     "base": "v4.rinse_timber",
     "label": "Cultiway.SkillV4.RinseTimberMend",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Extinguished",
-    "follow": "v4.mend_timber"
+    "follows": [{"on":"Extinguished", "spell":"v4.mend_timber", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.rinse_timber.sky_veil",
@@ -1213,16 +1119,14 @@
     "label": "Cultiway.SkillV4.RinseTimberVeil",
     "affixes": ["sky", "row_three", "fall"],
     "replaceEffects": true,
-    "followOn": "ObjectContact",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"ObjectContact", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.unbind_vigor.arc_heal",
     "base": "v4.unbind_vigor",
     "label": "Cultiway.SkillV4.UnbindVigorHeal",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"StatusCleared", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.unbind_vigor.sky_screen",
@@ -1230,16 +1134,14 @@
     "label": "Cultiway.SkillV4.UnbindVigorScreen",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wash_circle.arc_heal",
     "base": "v4.wash_circle",
     "label": "Cultiway.SkillV4.WashCircleHeal",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"StatusCleared", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.wash_circle.sky_screen",
@@ -1247,16 +1149,14 @@
     "label": "Cultiway.SkillV4.WashCircleScreen",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.reveal_gleam.arc_pillar",
     "base": "v4.reveal_gleam",
     "label": "Cultiway.SkillV4.RevealGleamPillar",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"StatusCleared", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.reveal_gleam.sky_screen",
@@ -1264,16 +1164,14 @@
     "label": "Cultiway.SkillV4.RevealGleamScreen",
     "affixes": ["sky", "row_three", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.mud_snare.arc_veil",
     "base": "v4.mud_snare",
     "label": "Cultiway.SkillV4.MudSnareVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.mud_snare.sky_poison",
@@ -1288,8 +1186,7 @@
     "base": "v4.venom_pouch",
     "label": "Cultiway.SkillV4.VenomPouchVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.venom_pouch.sky_pillar",
@@ -1297,16 +1194,14 @@
     "label": "Cultiway.SkillV4.VenomPouchPillar",
     "affixes": ["sky", "row_three", "fall"],
     "replaceEffects": true,
-    "followOn": "Ground",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Ground", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.quench_ally.arc_heal",
     "base": "v4.quench_ally",
     "label": "Cultiway.SkillV4.QuenchAllyHeal",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Extinguished",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"Extinguished", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.quench_ally.sky_screen",
@@ -1314,16 +1209,14 @@
     "label": "Cultiway.SkillV4.QuenchAllyScreen",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.unseal_voice.arc_heal",
     "base": "v4.unseal_voice",
     "label": "Cultiway.SkillV4.UnsealVoiceHeal",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"StatusCleared", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.unseal_voice.sky_screen",
@@ -1331,16 +1224,14 @@
     "label": "Cultiway.SkillV4.UnsealVoiceScreen",
     "affixes": ["sky", "row_three_close", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.scour_grit.arc_veil",
     "base": "v4.scour_grit",
     "label": "Cultiway.SkillV4.ScourGritVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.scour_grit.sky_poison",
@@ -1355,8 +1246,7 @@
     "base": "v4.clear_blight",
     "label": "Cultiway.SkillV4.ClearBlightHeal",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.spring_heal"
+    "follows": [{"on":"StatusCleared", "spell":"v4.spring_heal", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.clear_blight.sky_veil",
@@ -1364,16 +1254,14 @@
     "label": "Cultiway.SkillV4.ClearBlightVeil",
     "affixes": ["sky", "row_three", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Actor", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.ground_shade.arc_veil",
     "base": "v4.ground_shade",
     "label": "Cultiway.SkillV4.GroundShadeVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.ground_shade.slot_poison",
@@ -1388,8 +1276,7 @@
     "base": "v4.nudge_feather",
     "label": "Cultiway.SkillV4.NudgeFeatherVeil",
     "affixes": ["source", "row_three_close"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.nudge_feather.sky_screen",
@@ -1397,16 +1284,14 @@
     "label": "Cultiway.SkillV4.NudgeFeatherScreen",
     "affixes": ["sky", "row_three_close", "straight"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.flare_lift.arc_veil",
     "base": "v4.flare_lift",
     "label": "Cultiway.SkillV4.FlareLiftVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.flare_lift.grand",
@@ -1419,8 +1304,7 @@
     "base": "v4.bark_scale",
     "label": "Cultiway.SkillV4.BarkScaleVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Intercepted",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Intercepted", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"PreviousForward", "decorate":false}]
   },
   {
     "id": "v4.bark_scale.grand",
@@ -1433,8 +1317,7 @@
     "base": "v4.shadow_pounce",
     "label": "Cultiway.SkillV4.ShadowPounceVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.shadow_pounce.grand",
@@ -1461,8 +1344,7 @@
     "base": "v4.sunbeam",
     "label": "Cultiway.SkillV4.SunbeamPillar",
     "affixes": ["sky", "row_three", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.sunbeam.grand",
@@ -1489,8 +1371,7 @@
     "base": "v4.sand_spray",
     "label": "Cultiway.SkillV4.SandSprayVeil",
     "affixes": ["sky", "row_three", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.sand_spray.grand",
@@ -1503,8 +1384,7 @@
     "base": "v4.steady_step",
     "label": "Cultiway.SkillV4.SteadyStepVeil",
     "affixes": ["row_three_close"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.steady_step.grand",
@@ -1518,8 +1398,7 @@
     "label": "Cultiway.SkillV4.RouseStanceScreen",
     "affixes": ["sky", "row_three", "fall"],
     "replaceEffects": true,
-    "followOn": "Actor",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Actor", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.rouse_stance.grand",
@@ -1532,8 +1411,7 @@
     "base": "v4.branch_snap",
     "label": "Cultiway.SkillV4.BranchSnapVeil",
     "affixes": ["row_three", "drift"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.branch_snap.grand",
@@ -1547,8 +1425,7 @@
     "label": "Cultiway.SkillV4.StoneWedgeVeil",
     "affixes": ["source_sky", "row_three", "fall"],
     "replaceEffects": true,
-    "followOn": "ObjectContact",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"ObjectContact", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.stone_wedge.grand",
@@ -1561,8 +1438,7 @@
     "base": "v4.gust_palm",
     "label": "Cultiway.SkillV4.GustPalmVeil",
     "affixes": ["sky", "row_three", "fall"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.gust_palm.grand",
@@ -1589,8 +1465,7 @@
     "base": "v4.undertow",
     "label": "Cultiway.SkillV4.UndertowVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Pulled",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Pulled", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.undertow.grand",
@@ -1603,8 +1478,7 @@
     "base": "v4.thunder_might",
     "label": "Cultiway.SkillV4.ThunderMightVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.thunder_might.grand",
@@ -1617,24 +1491,21 @@
     "base": "v4.tailwind",
     "label": "Cultiway.SkillV4.TailwindVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.tailwind.grand",
     "base": "v4.tailwind",
     "label": "Cultiway.SkillV4.TailwindGrand",
     "affixes": ["grand_view"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.channel_ripple.sky_veil",
     "base": "v4.channel_ripple",
     "label": "Cultiway.SkillV4.ChannelRippleVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.channel_ripple.grand",
@@ -1647,8 +1518,7 @@
     "base": "v4.sea_skim",
     "label": "Cultiway.SkillV4.SeaSkimVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.sea_skim.grand",
@@ -1661,8 +1531,7 @@
     "base": "v4.swim_slap",
     "label": "Cultiway.SkillV4.SwimSlapVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "WaterReached",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"WaterReached", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.swim_slap.grand",
@@ -1675,8 +1544,7 @@
     "base": "v4.foam_tide",
     "label": "Cultiway.SkillV4.FoamTideVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.foam_tide.grand",
@@ -1689,8 +1557,7 @@
     "base": "v4.return_current",
     "label": "Cultiway.SkillV4.ReturnCurrentVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.return_current.grand",
@@ -1717,8 +1584,7 @@
     "base": "v4.frost_awl",
     "label": "Cultiway.SkillV4.FrostAwlVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.frost_awl.grand",
@@ -1745,8 +1611,7 @@
     "base": "v4.venom_dart",
     "label": "Cultiway.SkillV4.VenomDartVeil",
     "affixes": ["source_sky", "row_three_close", "fall"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.venom_dart.grand",
@@ -1759,9 +1624,7 @@
     "base": "v4.ember_sickle",
     "label": "Cultiway.SkillV4.EmberSickleVeil",
     "affixes": ["sky", "row_three", "fall"],
-    "followOn": "Damage",
-    "followRepeat": "OncePerTarget",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"OncePerTarget"}]
   },
   {
     "id": "v4.ember_sickle.grand",
@@ -1774,8 +1637,7 @@
     "base": "v4.sand_meteor",
     "label": "Cultiway.SkillV4.SandMeteorVeil",
     "affixes": ["sky", "row_three", "fall"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.sand_meteor.grand",
@@ -1788,8 +1650,7 @@
     "base": "v4.bent_volt",
     "label": "Cultiway.SkillV4.BentVoltPillar",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.bent_volt.grand",
@@ -1802,8 +1663,7 @@
     "base": "v4.loosen_wind",
     "label": "Cultiway.SkillV4.LoosenWindScreen",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"StatusCleared", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.loosen_wind.grand",
@@ -1816,8 +1676,7 @@
     "base": "v4.rolling_stone",
     "label": "Cultiway.SkillV4.RollingStonePillar",
     "affixes": ["source_sky", "three_beats", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.rolling_stone.grand",
@@ -1830,8 +1689,7 @@
     "base": "v4.rolling_cobble",
     "label": "Cultiway.SkillV4.RollingCobbleVeil",
     "affixes": ["slot", "row_three", "drift"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.rolling_cobble.grand",
@@ -1858,8 +1716,7 @@
     "base": "v4.ice_mallet",
     "label": "Cultiway.SkillV4.IceMalletVeil",
     "affixes": ["slot", "row_three_close", "drift"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.ice_mallet.grand",
@@ -1872,8 +1729,7 @@
     "base": "v4.fissure_ridge",
     "label": "Cultiway.SkillV4.FissureRidgeRing",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Ground",
-    "follow": "v4.flame_ring"
+    "follows": [{"on":"Ground", "spell":"v4.flame_ring", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.fissure_ridge.grand_reach",
@@ -1886,8 +1742,7 @@
     "base": "v4.crawling_bolt",
     "label": "Cultiway.SkillV4.CrawlingBoltPillar",
     "affixes": ["source_sky", "row_three_close", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.crawling_bolt.grand",
@@ -1900,8 +1755,7 @@
     "base": "v4.brush_step",
     "label": "Cultiway.SkillV4.BrushStepVeil",
     "affixes": ["source_sky", "row_three_close", "fall"],
-    "followOn": "StatusCleared",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusCleared", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.brush_step.grand",
@@ -1914,8 +1768,7 @@
     "base": "v4.clay_guard",
     "label": "Cultiway.SkillV4.ClayGuardVeil",
     "affixes": ["source_sky", "row_three_close", "fall"],
-    "followOn": "Blocked",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Blocked", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.clay_guard.grand",
@@ -1928,8 +1781,7 @@
     "base": "v4.spirit_guard",
     "label": "Cultiway.SkillV4.SpiritGuardShatter",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.spirit_guard.grand",
@@ -1942,8 +1794,7 @@
     "base": "v4.iron_hammer",
     "label": "Cultiway.SkillV4.IronHammerPillar",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.iron_hammer.grand_reach",
@@ -1970,8 +1821,7 @@
     "base": "v4.thunder_palm",
     "label": "Cultiway.SkillV4.ThunderPalmScreen",
     "affixes": ["source_sky", "row_three_close", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.ice_screen"
+    "follows": [{"on":"Damage", "spell":"v4.ice_screen", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.thunder_palm.grand",
@@ -1984,8 +1834,7 @@
     "base": "v4.updraft",
     "label": "Cultiway.SkillV4.UpdraftRing",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Ground",
-    "follow": "v4.flame_ring"
+    "follows": [{"on":"Ground", "spell":"v4.flame_ring", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.updraft.grand",
@@ -1998,8 +1847,7 @@
     "base": "v4.downdraft",
     "label": "Cultiway.SkillV4.DowndraftVeil",
     "affixes": ["shoulder", "row_three_close", "straight"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.downdraft.grand",
@@ -2012,8 +1860,7 @@
     "base": "v4.thunder_knock",
     "label": "Cultiway.SkillV4.ThunderKnockVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusApplied",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusApplied", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.thunder_knock.grand",
@@ -2026,8 +1873,7 @@
     "base": "v4.flame_elbow",
     "label": "Cultiway.SkillV4.FlameElbowVeil",
     "affixes": ["source_sky", "row_three", "fall"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.flame_elbow.grand",
@@ -2040,8 +1886,7 @@
     "base": "v4.fray_ward",
     "label": "Cultiway.SkillV4.FrayWardVeil",
     "affixes": ["source_sky", "row_three_close", "fall"],
-    "followOn": "StatusCleared",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusCleared", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.fray_ward.grand",
@@ -2054,8 +1899,7 @@
     "base": "v4.frost_fan",
     "label": "Cultiway.SkillV4.FrostFanPillar",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.frost_fan.grand_reach",
@@ -2068,8 +1912,7 @@
     "base": "v4.loose_bough",
     "label": "Cultiway.SkillV4.LooseBoughTailwind",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.tailwind"
+    "follows": [{"on":"StatusCleared", "spell":"v4.tailwind", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "target":"ResultObject"}]
   },
   {
     "id": "v4.loose_bough.grand",
@@ -2096,8 +1939,7 @@
     "base": "v4.prism_burst",
     "label": "Cultiway.SkillV4.PrismBurstVeil",
     "affixes": ["shoulder", "ring_six", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.prism_burst.grand",
@@ -2110,8 +1952,7 @@
     "base": "v4.bouncing_seed",
     "label": "Cultiway.SkillV4.BouncingSeedVeil",
     "affixes": ["sky", "row_three_close", "fall"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.bouncing_seed.grand",
@@ -2124,8 +1965,7 @@
     "base": "v4.rebuff_tide",
     "label": "Cultiway.SkillV4.RebuffTideVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.rebuff_tide.grand",
@@ -2138,8 +1978,7 @@
     "base": "v4.wake_spark",
     "label": "Cultiway.SkillV4.WakeSparkVeil",
     "affixes": ["source_sky", "row_three_close", "fall"],
-    "followOn": "StatusCleared",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusCleared", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wake_spark.grand",
@@ -2152,8 +1991,7 @@
     "base": "v4.roof_pebble",
     "label": "Cultiway.SkillV4.RoofPebbleVeil",
     "affixes": ["sky", "row_three", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.roof_pebble.grand",
@@ -2166,8 +2004,7 @@
     "base": "v4.wind_retreat",
     "label": "Cultiway.SkillV4.WindRetreatVeil",
     "affixes": ["source", "three_steps", "straight"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wind_retreat.grand",
@@ -2180,8 +2017,7 @@
     "base": "v4.side_shade_step",
     "label": "Cultiway.SkillV4.SideShadeStepVeil",
     "affixes": ["source", "three_steps", "straight"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.side_shade_step.grand",
@@ -2194,8 +2030,7 @@
     "base": "v4.wind_step",
     "label": "Cultiway.SkillV4.WindStepVeil",
     "affixes": ["source", "three_waypoints", "straight"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.wind_step.grand",
@@ -2208,8 +2043,7 @@
     "base": "v4.stone_hop",
     "label": "Cultiway.SkillV4.StoneHopVeil",
     "affixes": ["source", "three_hops", "low_arc"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.stone_hop.grand",
@@ -2222,8 +2056,7 @@
     "base": "v4.thunder_stomp",
     "label": "Cultiway.SkillV4.ThunderStompVeil",
     "affixes": ["source", "three_hops", "low_arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.thunder_stomp.grand",
@@ -2250,8 +2083,7 @@
     "base": "v4.geyser_lift",
     "label": "Cultiway.SkillV4.GeyserLiftVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.geyser_lift.grand",
@@ -2264,8 +2096,7 @@
     "base": "v4.feather_brake",
     "label": "Cultiway.SkillV4.FeatherBrakeVeil",
     "affixes": ["shoulder", "row_three_close", "quick_line"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.feather_brake.grand",
@@ -2278,8 +2109,7 @@
     "base": "v4.back_blade",
     "label": "Cultiway.SkillV4.BackBladePillar",
     "affixes": ["source_sky", "row_three", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.fire_pillar"
+    "follows": [{"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.back_blade.grand",
@@ -2292,8 +2122,7 @@
     "base": "v4.cross_blades",
     "label": "Cultiway.SkillV4.CrossBladesVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.cross_blades.grand",
@@ -2320,9 +2149,7 @@
     "base": "v4.forked_flame",
     "label": "Cultiway.SkillV4.ForkedFlameVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "followRepeat": "EveryEvent",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"EveryEvent"}]
   },
   {
     "id": "v4.forked_flame.grand",
@@ -2335,8 +2162,7 @@
     "base": "v4.twin_leaf",
     "label": "Cultiway.SkillV4.TwinLeafVeil",
     "affixes": ["source_sky", "row_three_close", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.twin_leaf.grand",
@@ -2349,8 +2175,7 @@
     "base": "v4.stone_wall",
     "label": "Cultiway.SkillV4.StoneWallVeil",
     "affixes": ["source_sky", "row_three", "fall"],
-    "followOn": "Intercepted",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Intercepted", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"PreviousForward", "decorate":false}]
   },
   {
     "id": "v4.stone_wall.grand",
@@ -2391,8 +2216,7 @@
     "base": "v4.flame_breath",
     "label": "Cultiway.SkillV4.FlameBreathVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.flame_breath.grand",
@@ -2405,8 +2229,7 @@
     "base": "v4.shadow_shears",
     "label": "Cultiway.SkillV4.ShadowShearsVeil",
     "affixes": ["shoulder", "row_three_close", "low_arc"],
-    "followOn": "StatusCleared",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"StatusCleared", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.shadow_shears.grand",
@@ -2419,8 +2242,7 @@
     "base": "v4.void_step",
     "label": "Cultiway.SkillV4.VoidStepVeil",
     "affixes": ["source", "three_waypoints", "straight"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.void_step.grand",
@@ -2433,8 +2255,7 @@
     "base": "v4.metal_sweep",
     "label": "Cultiway.SkillV4.MetalSweepVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.metal_sweep.grand",
@@ -2447,9 +2268,7 @@
     "base": "v4.thorn_pierce",
     "label": "Cultiway.SkillV4.ThornPierceVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Damage",
-    "followRepeat": "EveryEvent",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"EveryEvent"}]
   },
   {
     "id": "v4.thorn_pierce.grand",
@@ -2462,8 +2281,7 @@
     "base": "v4.rising_prism",
     "label": "Cultiway.SkillV4.RisingPrismVeil",
     "affixes": ["shoulder", "row_three_close", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.rising_prism.grand",
@@ -2490,8 +2308,7 @@
     "base": "v4.chaos_ring",
     "label": "Cultiway.SkillV4.ChaosRingVeil",
     "affixes": ["shoulder", "row_three", "arc"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.chaos_ring.grand",
@@ -2504,8 +2321,7 @@
     "base": "v4.flow_silver",
     "label": "Cultiway.SkillV4.FlowSilverVeil",
     "affixes": ["source", "row_three", "straight"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.flow_silver.grand",
@@ -2518,8 +2334,7 @@
     "base": "v4.curved_twig",
     "label": "Cultiway.SkillV4.CurvedTwigVeil",
     "affixes": ["source_sky", "row_three_close", "fall"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.curved_twig.grand",
@@ -2532,8 +2347,7 @@
     "base": "v4.return_mirror",
     "label": "Cultiway.SkillV4.ReturnMirrorVeil",
     "affixes": ["source", "row_three", "straight"],
-    "followOn": "Reflected",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Reflected", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.return_mirror.grand",
@@ -2546,8 +2360,7 @@
     "base": "v4.fold_sail",
     "label": "Cultiway.SkillV4.FoldSailVeil",
     "affixes": ["source", "two_beats"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.fold_sail.grand",
@@ -2560,8 +2373,7 @@
     "base": "v4.vine_tether",
     "label": "Cultiway.SkillV4.VineTetherVeil",
     "affixes": ["shoulder", "row_three_close", "low_arc"],
-    "followOn": "Pulled",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Pulled", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.vine_tether.grand",
@@ -2574,8 +2386,7 @@
     "base": "v4.guide_branch",
     "label": "Cultiway.SkillV4.GuideBranchVeil",
     "affixes": ["shoulder", "row_three_close", "low_arc"],
-    "followOn": "Pulled",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Pulled", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.guide_branch.grand",
@@ -2588,8 +2399,7 @@
     "base": "v4.grapple_step",
     "label": "Cultiway.SkillV4.GrappleStepVeil",
     "affixes": ["source", "two_waypoints", "straight"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.grapple_step.grand",
@@ -2602,8 +2412,7 @@
     "base": "v4.fish_leap",
     "label": "Cultiway.SkillV4.FishLeapVeil",
     "affixes": ["source", "two_waypoints", "low_arc"],
-    "followOn": "Arrived, WaterReached",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Arrived, WaterReached", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.fish_leap.grand",
@@ -2616,8 +2425,7 @@
     "base": "v4.orbit_plate",
     "label": "Cultiway.SkillV4.OrbitPlateVeil",
     "affixes": ["slot", "row_three"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.orbit_plate.grand",
@@ -2630,9 +2438,7 @@
     "base": "v4.ricochet_needle",
     "label": "Cultiway.SkillV4.RicochetNeedleVeil",
     "affixes": ["shoulder", "quick_line", "slender"],
-    "followOn": "Reflected",
-    "follow": "v4.water_veil",
-    "followRepeat": "EveryEvent"
+    "follows": [{"on":"Reflected", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"EveryEvent"}]
   },
   {
     "id": "v4.ricochet_needle.grand",
@@ -2645,9 +2451,7 @@
     "base": "v4.returning_disc",
     "label": "Cultiway.SkillV4.ReturningDiscVeil",
     "affixes": ["shoulder", "two_beats"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil",
-    "followRepeat": "EveryEvent"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"EveryEvent"}]
   },
   {
     "id": "v4.returning_disc.grand",
@@ -2660,9 +2464,7 @@
     "base": "v4.wing_sweep",
     "label": "Cultiway.SkillV4.WingSweepVeil",
     "affixes": ["slot", "row_three", "drift"],
-    "followOn": "Arrived",
-    "follow": "v4.water_veil",
-    "followRepeat": "EveryEvent"
+    "follows": [{"on":"Arrived", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"EveryEvent"}]
   },
   {
     "id": "v4.wing_sweep.grand",
@@ -2675,9 +2477,7 @@
     "base": "v4.sweep_ray",
     "label": "Cultiway.SkillV4.SweepRayVeil",
     "affixes": ["slot", "row_three", "drift"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil",
-    "followRepeat": "EveryEvent"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false, "repeat":"EveryEvent"}]
   },
   {
     "id": "v4.sweep_ray.grand",
@@ -2690,8 +2490,7 @@
     "base": "v4.metal_needles",
     "label": "Cultiway.SkillV4.MetalNeedlesVeil",
     "affixes": ["shoulder", "fan_five", "level"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.metal_needles.grand",
@@ -2704,8 +2503,7 @@
     "base": "v4.tile_scatter",
     "label": "Cultiway.SkillV4.TileScatterVeil",
     "affixes": ["shoulder", "row_three_close", "low_arc", "wide_ground"],
-    "followOn": "Ground",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Ground", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.tile_scatter.grand",
@@ -2718,8 +2516,7 @@
     "base": "v4.split_frost",
     "label": "Cultiway.SkillV4.SplitFrostVeil",
     "affixes": ["shoulder", "two_beats", "level"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.split_frost.grand",
@@ -2738,8 +2535,7 @@
     "base": "v4.chaos_splinters",
     "label": "Cultiway.SkillV4.ChaosSplintersVeil",
     "affixes": ["shoulder", "two_beats", "level"],
-    "followOn": "Damage",
-    "follow": "v4.water_veil"
+    "follows": [{"on":"Damage", "spell":"v4.water_veil", "origin":"Result", "aim":"Result", "direction":"Result", "decorate":false}]
   },
   {
     "id": "v4.chaos_splinters.grand",

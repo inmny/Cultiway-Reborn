@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Content.YaoBeasts;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Utils;
 using Friflo.Engine.ECS;
@@ -8,7 +7,7 @@ using Friflo.Engine.ECS;
 namespace Cultiway.Content.CreatureCompositions.ActiveAbilities;
 
 /// <summary>
-///     器官和妖丹共用的技能容器登记处。每个世界只为每个技能建立一个容器。
+///     器官共用的技能容器登记处。每个世界只为每个技能建立一个容器。
 /// </summary>
 public static class CreatureOrganSkillRegistry
 {
@@ -31,7 +30,7 @@ public static class CreatureOrganSkillRegistry
         SkillEntityAsset asset = ModClass.I.SkillServices.SkillLib.get(skillEntityAssetId);
         if (asset == null)
         {
-            ModClass.LogWarning($"器官或妖丹引用了不存在的技能资产 {skillEntityAssetId}");
+            ModClass.LogWarning($"器官引用了不存在的技能资产 {skillEntityAssetId}");
             return;
         }
 
@@ -40,16 +39,13 @@ public static class CreatureOrganSkillRegistry
             .Build(SkillContainerBuildMode.SourceGranted);
     }
 
-    /// <summary>在首次使用或恢复世界时登记器官和妖丹引用的技能。</summary>
+    /// <summary>在首次使用或恢复世界时登记器官引用的技能。</summary>
     public static void EnsureBuilt()
     {
         if (built) return;
 
         foreach (var rank in Content.Libraries.Manager.CreatureOrganRankLibrary.getArray())
             foreach (string skillId in rank.SkillContainerIds ?? Array.Empty<string>())
-                RegisterSkill(skillId);
-        foreach (YaoCorePatternAsset pattern in YaoCorePatterns.All)
-            foreach (string skillId in pattern.SkillIds)
                 RegisterSkill(skillId);
 
         built = true;

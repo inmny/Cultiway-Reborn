@@ -1,4 +1,4 @@
-const string skill = "Cultiway.PoisonNeedle";
+const string skill = "Cultiway.FoxfireBreath";
 Entity Locate()
 {
     bool found = CreatureOrganSkillRegistry.TryGetContainer(skill, out var source);

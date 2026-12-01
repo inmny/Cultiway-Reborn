@@ -38,13 +38,6 @@ internal static class PatchBook
         bte.instance_read_action?.Invoke(pActor, pBook, bt_asset);
     }
     [HarmonyPrefix, HarmonyPatch(typeof(Book), nameof(Book.Dispose))]
-    private static void Dispose_prefix(Book __instance)
-    {
-        if (!__instance.CheckExtend())
-        {
-            return;
-        }
-        var be = __instance.GetExtend();
-        be.Dispose();
-    }
+    private static void Dispose_prefix(Book __instance) =>
+        ModClass.I.BookExtendManager.Dispose(__instance);
 }

@@ -15,6 +15,9 @@ public enum SkillContainerBuildMode
     Preview,
     RuleOnly,
 
+    /// <summary>创建供读档填充的法术，不为已保存的法术重新取名。</summary>
+    Restored,
+
     /// <summary>
     /// 构建由体系、装备或其他来源直接授予的只读技能。
     /// 这类容器不要求模板可学习，也不会进入随机命名、改进或上传流程。
@@ -200,7 +203,7 @@ public class SkillContainerBuilder
         {
             SkillNameGenerator.Instance.GenerateFor(_containerEntity, namingActor);
         }
-        else if (mode != SkillContainerBuildMode.SourceGranted)
+        else if (mode is SkillContainerBuildMode.RuleOnly or SkillContainerBuildMode.Preview)
         {
             SkillNameGenerator.Instance.GenerateRuleFor(_containerEntity, namingActor);
         }

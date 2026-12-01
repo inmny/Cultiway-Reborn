@@ -320,7 +320,7 @@ public partial class Cultisyses
         formJindan.Requirements.Add(RequireElementRoot);
         formJindan.Transformations.Add(ApplyJindanTransformation);
         formJindan.Rewards.Add(ApplyJindanReward);
-        formJindan.FailureEffects.Add(ApplyLargeBreakthroughFailure);
+        formJindan.FailureEffects.Add(ClearWakanAfterBreakthroughFailure);
 
         var foundationRealm = new RealmProgressionAsset<Xian>(XianLevels.XianBase);
         foundationRealm.Transitions.Add(buildFoundation);
@@ -343,7 +343,7 @@ public partial class Cultisyses
         refineJindan.SuccessCosts.Add(ApplyJindanRefinementCost);
         refineJindan.Transformations.Add(ApplyJindanRefinement);
         refineJindan.Rewards.Add(ApplyJindanRefinementReward);
-        refineJindan.FailureEffects.Add(ApplySmallBreakthroughFailure);
+        refineJindan.FailureEffects.Add(ClearWakanAfterBreakthroughFailure);
         refineJindan.NoProgressEffects.Add(ApplyJindanRefinementCapCost);
 
         var formYuanying = new ProgressionTransitionAsset<Xian>(
@@ -380,7 +380,7 @@ public partial class Cultisyses
         refineYuanying.SuccessCosts.Add(ApplyYuanyingRefinementCost);
         refineYuanying.Transformations.Add(ApplyYuanyingRefinement);
         refineYuanying.Rewards.Add(ApplyYuanyingRefinementReward);
-        refineYuanying.FailureEffects.Add(ApplySmallBreakthroughFailure);
+        refineYuanying.FailureEffects.Add(ClearWakanAfterBreakthroughFailure);
 
         var ascendHuashen = new ProgressionTransitionAsset<Xian>(
             BalefulWindTribulationStage.TransitionId, ProgressionKind.Major, XianLevels.Yuanying,
@@ -464,20 +464,11 @@ public partial class Cultisyses
         return ProgressionResolution.Success();
     }
 
-    /// <summary>小境界失败时清空灵气，并按小突破失败来源随机改进法术。</summary>
-    private static void ApplySmallBreakthroughFailure(ActorExtend actor, CultisysAsset<Xian> cultisys,
+    /// <summary>境界突破或淬炼失败时清空灵气。</summary>
+    private static void ClearWakanAfterBreakthroughFailure(ActorExtend actor, CultisysAsset<Xian> cultisys,
                                                       ref Xian component, object payload)
     {
         WakanResourceService.Clear(actor, ref component);
-        actor.EnhanceSkillRandomly(SkillEnhanceSources.SmallUpgradeFailed);
-    }
-
-    /// <summary>大境界失败时清空灵气，并按大突破失败来源随机改进法术。</summary>
-    private static void ApplyLargeBreakthroughFailure(ActorExtend actor, CultisysAsset<Xian> cultisys,
-                                                      ref Xian component, object payload)
-    {
-        WakanResourceService.Clear(actor, ref component);
-        actor.EnhanceSkillRandomly(SkillEnhanceSources.LargeUpgradeFailed);
     }
 
     /// <summary>传承仙道体系时复制修炼实践、个人资源及各境界的完整成果谱系。</summary>

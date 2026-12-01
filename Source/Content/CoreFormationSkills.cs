@@ -23,7 +23,7 @@ namespace Cultiway.Content;
 /// 金丹与元婴特殊机制使用的明确 SkillEntity 资产。
 /// 每个属性都是一个普通来源授予技能，不通过同步执行器或命名表现通道结算。
 /// </summary>
-[Dependency(typeof(SkillEntities), typeof(SkillVfxElements), typeof(SkillTrajectories), typeof(SkillCastResources), typeof(StatusEffects))]
+[Dependency(typeof(SkillVfxElements), typeof(SkillTrajectories), typeof(SkillCastResources), typeof(StatusEffects))]
 internal sealed class CoreFormationSkills : ICanInit
 {
     internal const string SkillAssetIdPrefix = "Cultiway.CoreFormation.Skill.";
@@ -320,7 +320,7 @@ internal sealed class CoreFormationSkills : ICanInit
                 : VisualRotation.FollowRotation());
         if (id is "BodyCounter" or "PrimalBodyCounter" or "PrimalBody")
             asset.RequireCarrier(SkillCarrierRequirement.PhysicalBody);
-        OriginalSkillGrowthRules.Add(asset);
+        Combat.BattleSpellScale.RegisterGrowth(asset);
         ModClass.I.SkillServices.SkillLib.add(asset);
 
         Entity container = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.SourceGranted);

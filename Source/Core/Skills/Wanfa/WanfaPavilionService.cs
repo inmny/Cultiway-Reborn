@@ -165,7 +165,7 @@ public sealed class WanfaPavilionService
 
     public SkillCompatibilityResult Validate(SkillBlueprint blueprint)
     {
-        var result = ValidateAvailableBlueprint(blueprint);
+        var result = _validator.Validate(blueprint);
         if (result.IsCompatible) result.Merge(ActivePolicy.ValidateBlueprint(blueprint));
         return result;
     }
@@ -184,17 +184,8 @@ public sealed class WanfaPavilionService
 
     public SkillCompatibilityResult ValidateGrant(Actor actor, SkillBlueprint blueprint)
     {
-        var result = ValidateAvailableBlueprint(blueprint);
-        if (result.IsCompatible) result.Merge(ActivePolicy.ValidateGrant(actor, blueprint));
-        return result;
-    }
-
-    /// <summary>实际赐法与制作检查暂停标记，原档读取另沿用原模板验证。</summary>
-    private SkillCompatibilityResult ValidateAvailableBlueprint(SkillBlueprint blueprint)
-    {
         var result = _validator.Validate(blueprint);
-        if (result.IsCompatible && ModClass.I.SkillServices.SkillLib.get(blueprint.EntityAssetId)?.Suspended == true)
-            result.AddError("entity.internal", blueprint.EntityAssetId);
+        if (result.IsCompatible) result.Merge(ActivePolicy.ValidateGrant(actor, blueprint));
         return result;
     }
 

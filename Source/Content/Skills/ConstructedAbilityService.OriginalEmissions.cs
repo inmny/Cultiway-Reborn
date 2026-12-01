@@ -17,7 +17,7 @@ public sealed partial class ConstructedAbilityService
         {
             { WeaponControlSkills.WeaponControl, WeaponControlSkills.Emit },
             { FireballSeals.FireballSeal, FireballSeals.Emit },
-            { SkillEntities.FoxfireBreath, FoxfireBreathConstruction.Emit }
+            { FoxfireBreathSkill.FoxfireBreath, FoxfireBreathConstruction.Emit }
         };
 
         foreach (Entity skill in CoreFormationSkills.RegisteredContainers)

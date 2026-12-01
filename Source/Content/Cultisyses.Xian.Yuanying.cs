@@ -139,7 +139,7 @@ public partial class Cultisyses
                     data.Formation.canonical_name), actor.Base);
         }
 
-        GrantRepresentativeSkill(actor, data.Formation);
+        GrantRepresentativeSkill(actor, actor.GetComponent<Yuanying>().formation);
     }
 
     private static ProgressionResolution ResolveYuanyingRefinement(
@@ -202,8 +202,7 @@ public partial class Cultisyses
     {
         var data = (YuanyingRefinementPayload)payload;
         ref Yuanying yuanying = ref actor.GetComponent<Yuanying>();
-        if (!data.FormationEvolved || !GrantRepresentativeSkill(actor, yuanying.formation))
-            actor.EnhanceSkillRandomly(SkillEnhanceSources.SmallUpgradeSuccess);
+        if (data.FormationEvolved) GrantRepresentativeSkill(actor, yuanying.formation);
     }
 
     /// <summary>同步到元婴境界时补齐完整前置谱系，并保留金丹归档。</summary>

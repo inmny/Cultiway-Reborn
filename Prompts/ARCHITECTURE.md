@@ -68,7 +68,7 @@ Source/Content/（修仙玩法域）
                          手工 Add 内容 ECS 系统，最后装内容补丁
   Actors/Buildings/StatusEffects/GodPowers/...cs   内容侧 ExtendLibrary 注册类
   Cultisyses.Xian.*.cs   按境界拆分的 partial（炼气/筑基/金丹/元婴/化神）
-  SkillEntities.*.cs     按元素拆分的技能定义
+  Combat/SkillV4/        四代法术的配方、领悟和施放
   Components/            内容 ECS 组件；Systems/Logic|Render/  内容 ECS 系统
   Libraries/             内容自有资产库 + Manager
   Artifacts/             法宝全家（能力/原子/外观目录/编排/服务/百宝阁）

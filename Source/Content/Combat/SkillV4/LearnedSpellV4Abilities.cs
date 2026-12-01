@@ -49,18 +49,31 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     }
 
     /// <summary>能以灵力施展这批法术的在世修士。</summary>
-    private static bool Available(ActorExtend caster) => GeneralSettings.EnableSkillSystems &&
+    internal static bool Available(ActorExtend caster) => GeneralSettings.EnableSkillSystems &&
         caster?.Base?.data != null && caster.Base.isAlive() && caster.HasCultisys<Xian>();
+
+    /// <summary>供境界组合评估已经登记的四代法术。</summary>
+    internal static IEnumerable<SkillEntityAsset> LearningAssets => assets.Values;
+
+    /// <summary>判断编号是否对应现役四代配方。</summary>
+    internal static bool IsRecipe(string id) => assets.ContainsKey(id);
+
+    /// <summary>记录人物已掌握的四代配方编号。</summary>
+    internal static HashSet<string> KnownRecipes(ActorExtend actor)
+    {
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Entity skill in actor.GetLearnedSkillsInOrder())
+            if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) && execution.ProviderId == Provider)
+                known.Add(execution.EntryId);
+        return known;
+    }
 
     /// <summary>从尚未领悟的配方中，用本次修炼机会的种子选出一招。</summary>
     internal static bool TryComprehend(ActorExtend actor, int seed)
     {
         if (!Available(actor)) return false;
         var random = new Random(seed);
-        var known = new HashSet<string>(StringComparer.Ordinal);
-        foreach (Entity skill in actor.GetLearnedSkillsInOrder())
-            if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) && execution.ProviderId == Provider)
-                known.Add(execution.EntryId);
+        var known = KnownRecipes(actor);
         string[] candidates = assets.Keys.Where(id => !known.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).ToArray();
         return candidates.Length > 0 && TryLearn(actor, candidates[random.Next(candidates.Length)]);
     }
@@ -85,7 +98,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         if (blueprint.AnimationIndex != 0 || blueprint.Modifiers.Count != 0 ||
             blueprint.TrajectoryAssetId != SkillBlueprintTrajectory.ResolveDefaultId(asset))
             throw new InvalidDataException("四代法术含有不受支持的改造资料：" + blueprint.EntityAssetId);
-        skill = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.RuleOnly);
+        skill = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.Restored);
         return true;
     }
 
@@ -217,7 +230,14 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
             },
         };
         var (form, trajectory) = DescribeMotion(spell, recipe, field);
-        asset.AddSemantics(ResolveElement(spell.Icon), form);
+        var element = ResolveElement(spell.Icon);
+        asset.Element = ResolveComposition(element);
+        asset.AddSemantics(element, form, spell.Role switch
+        {
+            BasicSpellRole.Guard => SkillSemantics.Role.Defensive,
+            BasicSpellRole.Support => SkillSemantics.Role.Support,
+            _ => SkillSemantics.Role.Offensive,
+        });
         asset.RequireCastResource(SkillCastResources.Wakan)
             .SetBaseCastDemand(spell.Cost)
             .SetupSpecializedExecution(Provider, impact, use, trajectory);
@@ -239,6 +259,24 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         _ when recipe.Trajectory == SpellTrajectories.Still => (SkillSemantics.Form.Spell, SkillTrajectories.AppearAtTarget),
         _ => (SkillSemantics.Form.Spell, SkillTrajectories.TowardsPosition),
     };
+
+    /// <summary>用修炼体系已有的配比表示法术元素，供金丹和元婴比较亲和。</summary>
+    private static ElementComposition ResolveComposition(SemanticAsset element)
+    {
+        if (element == SkillSemantics.Element.Iron) return ElementComposition.Static.Iron;
+        if (element == SkillSemantics.Element.Wood) return ElementComposition.Static.Wood;
+        if (element == SkillSemantics.Element.Water) return ElementComposition.Static.Water;
+        if (element == SkillSemantics.Element.Fire) return ElementComposition.Static.Fire;
+        if (element == SkillSemantics.Element.Earth) return ElementComposition.Static.Earth;
+        if (element == SkillSemantics.Element.Neg) return ElementComposition.Static.Neg;
+        if (element == SkillSemantics.Element.Pos) return new ElementComposition(pos: 1f);
+        if (element == SkillSemantics.Element.Entropy) return new ElementComposition(entropy: 1f);
+        if (element == SkillSemantics.Element.Ice) return ElementComposition.Static.Ice;
+        if (element == SkillSemantics.Element.Wind) return ElementComposition.Static.Wind;
+        if (element == SkillSemantics.Element.Lightning) return ElementComposition.Static.Lightning;
+        if (element == SkillSemantics.Element.Poison) return ElementComposition.Static.Poison;
+        return default;
+    }
 
     /// <summary>沿用目录已登记的元素标识，为配方提供现有命名词素。</summary>
     private static SemanticAsset ResolveElement(string icon) => icon.Substring(icon.LastIndexOf('/') + 1) switch

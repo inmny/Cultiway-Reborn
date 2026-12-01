@@ -169,8 +169,7 @@ internal static class FormationProjectileMotion
             if (path == null) return null;
             if (rain)
             {
-                int scatterSeed = container.Asset == SkillEntities.Icefall ? seed ^ emission.StepSeed : seed;
-                var random = new System.Random(scatterSeed);
+                var random = new System.Random(seed);
                 double angle = random.NextDouble() * Math.PI * 2d;
                 float radius = Mathf.Sqrt((float)random.NextDouble()) * 1.4f;
                 spawnOffset = new Vector3(Mathf.Cos((float)angle), Mathf.Sin((float)angle), 0f) * radius;
@@ -231,7 +230,7 @@ internal static class FormationProjectileMotion
             },
             Root = new ConstructionNode
             {
-                Id = container.Asset == SkillEntities.FlyingSword ? "sword" : "projectile", Form = form,
+                Id = "projectile", Form = form,
                 Scale = scale, Rotation = XYZ(facing.eulerAngles), Offset = XYZ(spawnOffset),
                 // 真实到达会提前结束。若途中偏折，有限弧走完后也能收束。
                 DisappearAt = arc ? Mathf.Min(lifetime, arcTime + 1f / 60f) : null,

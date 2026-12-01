@@ -155,11 +155,17 @@ try
     Require(!CoreFormationComposer.ComposeYuanshen(latent).atoms.Any(row => row.atom_id == latent.atoms[0].atom_id),
         "九转尚未显化的原子不应继承到元神");
     var ordinary = Snapshot(CoreFormationRealm.Jindan, CoreFormationAtoms.ElementEarth, 0, 1);
-    ordinary.representative_skill_id = SkillEntities.SpiritShield.id;
+    Install(ordinary, Cultiway.Content.Const.XianLevels.Jindan);
     var grantRepresentative = typeof(Cultisyses).GetMethod("GrantRepresentativeSkill", flags);
-    Require(!(bool)grantRepresentative.Invoke(null, new object[] { owner, ordinary }) &&
-        !owner.all_skills.Any(skill => SkillId(skill) == ordinary.representative_skill_id),
-        "退役的代表法术不应新授予，也不应被记为已授予");
+    Require((bool)grantRepresentative.Invoke(null, new object[] { owner, ordinary }), "金丹未领悟四代法术");
+    string representative = owner.GetComponent<Jindan>().formation.representative_skill_id;
+    Require((bool)grantRepresentative.Invoke(null, new object[] { owner, ordinary }), "金丹未从未知配方继续选取");
+    string nextRepresentative = owner.GetComponent<Jindan>().formation.representative_skill_id;
+    var learned = (IReadOnlyList<Entity>)typeof(ActorExtend)
+        .GetMethod("GetLearnedSkillsInOrder", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(owner, null);
+    Require(representative.StartsWith("v4.") && nextRepresentative.StartsWith("v4.") &&
+        representative != nextRepresentative && learned.Any(skill => SkillId(skill) == representative) &&
+        learned.Any(skill => SkillId(skill) == nextRepresentative), "领悟结果应为两招不同的四代法术");
     Require(atoms.Length == 26 && atoms.Sum(atom => atom.effects.Length) == 27, "来源清单数量与本项范围不符");
     Require(skills.Length == 35 && mapped.SetEquals(skills), "派生或主动技能不能全部追溯到原子");
     Require(atoms.SelectMany(atom => atom.effects).Where(effect => effect.active != null)
@@ -168,7 +174,7 @@ try
     File.WriteAllText(report, JsonConvert.SerializeObject(new
     {
         passed = true, atoms = rows, skills, higherRank = SkillId(merged.Definition.TriggerSkill),
-        retiredRepresentativeRejected = ordinary.representative_skill_id
+        representative, nextRepresentative
     }, Formatting.Indented));
     return new { passed = true, report };
 }

@@ -32,7 +32,7 @@ internal static class FoxfireBreathConstruction
     /// <param name="emission">已到实际出手时点的步骤。</param>
     internal static SkillEmissionResult Emit(SkillEmission emission)
     {
-        if (emission.SkillContainer.GetComponent<SkillContainer>().Asset != SkillEntities.FoxfireBreath)
+        if (emission.SkillContainer.GetComponent<SkillContainer>().Asset != FoxfireBreathSkill.FoxfireBreath)
             return SkillEmissionResult.Rejected;
         if (emission.Sourceless || emission.Source?.isActor() != true || emission.Source != emission.SpatialSource ||
             emission.Source.isRekt()) return SkillEmissionResult.Rejected;

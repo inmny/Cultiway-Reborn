@@ -182,8 +182,11 @@ try
                 owner.GetComponent<Xian>().wakan = actor.stats[Cultiway.Content.BaseStatses.MaxWakan.id] * .95f;
             if (id == "ordinary")
             {
-                owner.LearnSkill(new SkillContainerBuilder(SkillEntities.Fireball).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly));
-                owner.LearnSkill(new SkillContainerBuilder(SkillEntities.WaterArrow).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly));
+                var learn = typeof(ActorExtend).Assembly
+                    .GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true)
+                    .GetMethod("TryLearn", Flags);
+                foreach (string spell in new[] { "v4.fireball", "v4.water_orb" })
+                    Check((bool)learn.Invoke(null, new object[] { owner, spell }), "对练角色掌握 " + spell);
             }
             if (id == "apex")
             {

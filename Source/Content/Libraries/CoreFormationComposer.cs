@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Cultiway.Const;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Semantics;
@@ -969,9 +970,9 @@ public static class CoreFormationComposer
     }
 
     /// <summary>
-    /// 优先按元素相似度和非元素语义契合选择代表法术；通用法术只在没有元素候选时兜底。
+    /// 优先选择元素及用途契合的四代法术，已掌握的配方由调用方排除。
     /// </summary>
-    private static string ResolveRepresentativeSkill(CoreFormationSnapshot snapshot)
+    internal static string ResolveRepresentativeSkill(CoreFormationSnapshot snapshot, HashSet<string> known = null)
     {
         var snapshotSemantics = CollectNonElementSemantics(
             SemanticDescriptor.Weighted(snapshot.semantics ?? []));
@@ -980,9 +981,9 @@ public static class CoreFormationComposer
         SkillEntityAsset bestGeneric = null;
         var bestElementalScore = float.MinValue;
         var bestGenericScore = float.MinValue;
-        foreach (var asset in ModClass.I.SkillServices.SkillLib.list)
+        foreach (var asset in LearnedSpellV4Abilities.LearningAssets)
         {
-            if (asset == null || !asset.CanBeLearned || asset.SpecializedExecution.HasValue) continue;
+            if (known?.Contains(asset.id) == true) continue;
             var semanticSimilarity = ResolveNonElementSemanticSimilarity(snapshotSemantics, asset.Semantics);
             var tieBreak = (NamingRuleUtils.StableHash($"{seed}|{asset.id}") % 1000) / 1000000f;
             if (IsGenericSkill(asset))
@@ -996,7 +997,17 @@ public static class CoreFormationComposer
 
             var similarity = MathUtils.CosineSimilarity(snapshot.composition.AsArray(), asset.Element.AsArray());
             if (float.IsNaN(similarity) || float.IsInfinity(similarity)) similarity = 0f;
-            if (similarity <= 0f) continue;
+            if (similarity <= 0f)
+            {
+                // 同系与通用配方都已学完时，仍可从其余四代配方中领悟。
+                var scoreWithoutAffinity = -1f + semanticSimilarity * RepresentativeSkillSemanticWeight + tieBreak;
+                if (scoreWithoutAffinity > bestGenericScore)
+                {
+                    bestGeneric = asset;
+                    bestGenericScore = scoreWithoutAffinity;
+                }
+                continue;
+            }
             var score = similarity + semanticSimilarity * RepresentativeSkillSemanticWeight + tieBreak;
             if (score <= bestElementalScore) continue;
             bestElemental = asset;

@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Const;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals;
 using Cultiway.Core;
 using Cultiway.Core.Components;
@@ -54,25 +56,6 @@ public static class ActorExtendTools
         return true;
     }
 
-    [Hotfixable]
-    public static void EnhanceSkillRandomly(this ActorExtend ae, string source)
-    {
-        if (!GeneralSettings.EnableSkillSystems) return;
-        if (ae == null || ae.all_skills == null || ae.all_skills.Count == 0) return;
-        
-        var targetSkill = SelectSkillForEnhancement(ae);
-        if (targetSkill.IsNull || !targetSkill.HasComponent<SkillContainer>()) return;
-
-        var skillLevel = GetSkillModifierLevel(targetSkill);
-        var successRate = CalculateEnhanceSuccessRate(ae, source, skillLevel);
-        if (Randy.randomChance(successRate))
-        {
-            if (TryEnhanceSkillContainer(ae, targetSkill)) ae.MarkCultiwaySkillCacheDirty();
-            return;
-        }
-
-        _ = TryCreateBranchPrototype(ae, source, targetSkill, skillLevel);
-    }
     public static bool RestoreWakan(this ActorExtend ae, float value)
     {
         if (value <= 0) return false;
@@ -292,95 +275,47 @@ public static class ActorExtendTools
         return Mathf.Clamp01(baseRate + intelligenceBonus + affinityBonus - levelPenalty);
     }
 
-    /// <summary>
-    /// 尝试领悟法术（从主修功法的法术池中）
-    /// </summary>
+    /// <summary>从当前主修功法领悟一项传承，满足条件但失败时积累进度。</summary>
     public static bool TryComprehendSkill(this ActorExtend ae)
     {
-        var mainCultibook = ae.GetMainCultibook();
-        if (mainCultibook == null) return false;
-        if ((mainCultibook.SkillPool == null || mainCultibook.SkillPool.Count == 0) &&
-            (mainCultibook.ConstructionPool == null || mainCultibook.ConstructionPool.Count == 0)) return false;
+        if (!GeneralSettings.EnableSkillSystems || ae?.Base?.data == null || !ae.Base.isAlive()) return false;
+        var book = ae.GetMainCultibook();
+        if (book == null || !ae.HasComponent<ActorCultibookState>() ||
+            (book.SkillPool?.Count ?? 0) == 0 && (book.ConstructionPool?.Count ?? 0) == 0)
+            return false;
 
-        if (!ae.TryGetComponent(out ActorCultibookState state)) return false;
-        ref var stateRef = ref ae.GetComponent<ActorCultibookState>();
-        stateRef.InitSkillProgress();
-        if (Cultiway.Content.Skills.ConstructedAbilityService.TryComprehend(ae, mainCultibook, ref stateRef))
-            return true;
+        ref var state = ref ae.GetComponent<ActorCultibookState>();
+        state.InitSkillProgress();
+        if (ConstructedAbilityService.TryComprehend(ae, book, ref state)) return true;
+        if (!LearnedSpellV4Abilities.Available(ae) || book.SkillPool == null) return false;
 
-        foreach (var entry in mainCultibook.SkillPool ?? Enumerable.Empty<SkillPoolEntry>())
+        int level = ae.GetCultisys<Xian>().CurrLevel;
+        var known = LearnedSpellV4Abilities.KnownRecipes(ae);
+        foreach (var entry in book.SkillPool)
         {
-            // 检查技能容器是否有效
-            if (entry.SkillContainer.IsNull || !entry.SkillContainer.HasComponent<SkillContainer>()) continue;
-            var skillId = entry.SkillContainer.Id;
+            if (entry == null || entry.SkillContainer.IsNull ||
+                !entry.SkillContainer.TryGetComponent(out SkillContainer skill) ||
+                !LearnedSpellV4Abilities.IsRecipe(skill.SkillEntityAssetID) || known.Contains(skill.SkillEntityAssetID) ||
+                state.MainMastery < entry.MasteryThreshold || level < entry.LevelRequirement) continue;
 
-            // 检查掌握程度阈值
-            if (stateRef.MainMastery < entry.MasteryThreshold) continue;
-
-            // 检查境界要求
-            if (ae.HasCultisys<Xian>())
+            int skillId = entry.SkillContainer.Id;
+            var progress = state.SkillProgress;
+            progress.TryGetValue(skillId, out float accumulated);
+            float chance = entry.BaseChance * (state.MainMastery / 100f) * (ae.GetStat(S.intelligence) / 50f) +
+                           accumulated * .1f;
+            if (!Randy.randomChance(chance))
             {
-                ref var xian = ref ae.GetCultisys<Xian>();
-                if (xian.CurrLevel < entry.LevelRequirement) continue;
+                progress[skillId] = accumulated + entry.BaseChance * .1f;
+                continue;
             }
 
-            // 检查是否已学习
-            if (ae.HasSimilarSkill(entry.SkillContainer)) continue;
-
-            // 计算领悟概率
-            float masteryFactor = stateRef.MainMastery / 100f;
-            float intelligence = ae.GetStat(S.intelligence);
-            float intelligenceFactor = intelligence / 50f;
-            float chance = entry.BaseChance * masteryFactor * intelligenceFactor;
-
-            // 检查领悟进度
-            if (stateRef.SkillProgress != null && stateRef.SkillProgress.TryGetValue(skillId, out var progress))
-            {
-                // 如果已经有进度，增加成功率
-                chance += progress * 0.1f;
-            }
-
-            if (Randy.randomChance(chance))
-            {
-                // 领悟成功，直接学习技能容器（克隆）
-                ae.LearnSkill(entry.SkillContainer, true);
-                Cultiway.Content.Skills.ConstructedAbilityService.NotifyCultivation(ae);
-                return true;
-            }
-            else
-            {
-                // 领悟失败，增加进度
-                if (stateRef.SkillProgress == null) stateRef.SkillProgress = new Dictionary<int, float>();
-                if (!stateRef.SkillProgress.ContainsKey(skillId))
-                {
-                    stateRef.SkillProgress[skillId] = 0;
-                }
-                stateRef.SkillProgress[skillId] += entry.BaseChance * 0.1f;
-            }
+            if (SkillOwnershipService.Learn(ae, entry.SkillContainer, clone: true) != SkillOwnershipResult.Added)
+                continue;
+            progress.Remove(skillId);
+            return true;
         }
 
         return false;
-    }
-
-    /// <summary>
-    /// 从功法中学习技能
-    /// </summary>
-    private static void LearnSkillFromCultibook(this ActorExtend ae, string skillEntityAssetId)
-    {
-        var skillEntityAsset = ModClass.I.SkillServices.SkillLib.get(skillEntityAssetId);
-        if (skillEntityAsset == null)
-        {
-            ModClass.LogError($"无法找到技能资源: {skillEntityAssetId}");
-            return;
-        }
-
-        // 创建技能容器
-        var skillContainer = new SkillContainerBuilder(skillEntityAsset).Build(SkillContainerBuildMode.Runtime, ae.Base);
-
-        // 学习技能
-        ae.LearnSkill(skillContainer, false);
-
-        ModClass.LogInfo($"[{ae}] 从功法领悟了技能: {skillEntityAssetId}");
     }
 
     /// <summary>
@@ -400,378 +335,6 @@ public static class ActorExtendTools
         return false;
     }
 
-
-    private static HashSet<string> CollectModifierIds(Entity skill_container_entity)
-    {
-        var ids = new HashSet<string>();
-        if (skill_container_entity.IsNull) return ids;
-
-        foreach (var component_type in skill_container_entity.GetComponentTypes())
-        {
-            if (!typeof(IModifier).IsAssignableFrom(component_type)) continue;
-            var modifier = (IModifier)skill_container_entity.GetComponent(component_type);
-            ids.Add(modifier.ModifierAsset.id);
-            if (modifier is PlaceholderModifier placeholder && placeholder.ModifierAssetIds != null)
-            {
-                ids.UnionWith(placeholder.ModifierAssetIds);
-            }
-        }
-
-        return ids;
-    }
-
-    private static Entity SelectSkillForEnhancement(ActorExtend ae)
-    {
-        var skillList = new List<Entity>();
-        var accumWeight = new List<float>();
-        float total = 0f;
-
-        foreach (var skill in ae.all_skills)
-        {
-            if (skill.IsNull || !skill.HasComponent<SkillContainer>()) continue;
-            if (skill.GetComponent<SkillContainer>().Asset.SpecializedExecution.HasValue) continue;
-            var level = GetSkillModifierLevel(skill);
-            var weight = 1f / (1f + level * ContentSetting.SkillEnhanceLowLevelWeightFactor);
-            if (weight <= 0f) continue;
-            total += weight;
-            accumWeight.Add(total);
-            skillList.Add(skill);
-        }
-
-        if (skillList.Count == 0) return default;
-        return skillList[RdUtils.RandomIndexWithAccumWeight(accumWeight)];
-    }
-
-    private static int GetSkillModifierLevel(Entity skillContainerEntity)
-    {
-        return CollectModifierIds(skillContainerEntity).Count;
-    }
-
-    private static float CalculateEnhanceSuccessRate(ActorExtend ae, string source, int skillLevel)
-    {
-        var baseChance = source switch
-        {
-            SkillEnhanceSources.SmallUpgradeSuccess => ContentSetting.SkillEnhanceBaseChanceSmallSuccess,
-            SkillEnhanceSources.SmallUpgradeFailed => ContentSetting.SkillEnhanceBaseChanceSmallFailed,
-            SkillEnhanceSources.LargeUpgradeSuccess => ContentSetting.SkillEnhanceBaseChanceLargeSuccess,
-            SkillEnhanceSources.LargeUpgradeFailed => ContentSetting.SkillEnhanceBaseChanceLargeFailed,
-            _ => ContentSetting.SkillEnhanceBaseChanceSmallFailed
-        };
-
-        var intelligence = Mathf.Max(0f, ae.GetStat(S.intelligence));
-        var intelligenceBonus = intelligence * ContentSetting.SkillEnhanceIntelligenceBonusFactor;
-        var levelPenalty = skillLevel * ContentSetting.SkillEnhancePerModifierPenalty;
-        return Mathf.Clamp(baseChance + intelligenceBonus - levelPenalty,
-            ContentSetting.SkillEnhanceChanceMin,
-            ContentSetting.SkillEnhanceChanceMax);
-    }
-
-    private static bool TryEnhanceSkillContainer(ActorExtend ae, Entity targetSkill)
-    {
-        if (!targetSkill.HasComponent<SkillContainer>()) return false;
-
-        var targetContainer = targetSkill.GetComponent<SkillContainer>();
-        var sameEntitySkills = new List<Entity>();
-        foreach (var skill in ae.all_skills)
-        {
-            if (skill.IsNull || skill.Id == targetSkill.Id) continue;
-            if (!skill.HasComponent<SkillContainer>()) continue;
-            var container = skill.GetComponent<SkillContainer>();
-            if (container.SkillEntityAssetID != targetContainer.SkillEntityAssetID) continue;
-            sameEntitySkills.Add(skill);
-        }
-
-        var existingIds = CollectModifierIds(targetSkill);
-        var conflictKeys = CollectConflictKeys(existingIds);
-        var candidateAssets = new List<SkillModifierAsset>();
-        var candidateAccumWeights = new List<float>();
-        float total = 0f;
-
-        foreach (SkillModifierAsset asset in ModClass.I.SkillServices.ModifierLib.list)
-        {
-            if (asset == null) continue;
-            if (asset.id == PlaceholderModifier.PlaceholderAssetId) continue;
-            if (asset.IsDisabled) continue;
-            if (asset.OnAddOrUpgrade == null) continue;
-
-            var baseWeight = asset.Rarity.Weight() * asset.WeightMod;
-            if (baseWeight <= 0f) continue;
-
-            var alreadyHas = existingIds.Contains(asset.id);
-            if (!alreadyHas && asset.ConflictKeys.Any(conflictKeys.Contains)) continue;
-
-            var weight = baseWeight * (alreadyHas
-                ? ContentSetting.SkillEnhanceExistingModifierWeight
-                : ContentSetting.SkillEnhanceNewModifierWeight);
-            weight *= targetContainer.Asset.GetModifierWeightMultiplier(asset);
-            if (weight <= 0f) continue;
-
-            var similarityPenalty = EvaluateCandidateSimilarityPenalty(targetSkill, sameEntitySkills, asset);
-            if (similarityPenalty <= 0f) continue;
-
-            total += weight * similarityPenalty;
-            candidateAccumWeights.Add(total);
-            candidateAssets.Add(asset);
-        }
-
-        if (candidateAssets.Count == 0) return false;
-
-        var chosenAsset = candidateAssets[RdUtils.RandomIndexWithAccumWeight(candidateAccumWeights)];
-        var builder = new SkillContainerBuilder(targetSkill);
-        if (!(chosenAsset.OnAddOrUpgrade?.Invoke(builder) ?? false)) return false;
-
-        builder.Build(SkillContainerBuildMode.Runtime, ae.Base);
-        return true;
-    }
-
-    private static float EvaluateCandidateSimilarityPenalty(Entity targetSkill, IReadOnlyList<Entity> sameEntitySkills, SkillModifierAsset candidate)
-    {
-        var simulated = targetSkill.Store.CloneEntity(targetSkill);
-        try
-        {
-            var builder = new SkillContainerBuilder(simulated);
-            if (!(candidate.OnAddOrUpgrade?.Invoke(builder) ?? false))
-            {
-                return 0f;
-            }
-
-            builder.Build();
-
-            if (sameEntitySkills == null || sameEntitySkills.Count == 0)
-            {
-                return 1f;
-            }
-
-            float maxSimilarity = 0f;
-            foreach (var otherSkill in sameEntitySkills)
-            {
-                if (otherSkill.IsNull || !otherSkill.HasComponent<SkillContainer>()) continue;
-                maxSimilarity = Mathf.Max(maxSimilarity, ComputeSkillSimilarity(simulated, otherSkill));
-            }
-
-            if (maxSimilarity >= ContentSetting.SkillEnhanceSimilarityRejectThreshold)
-            {
-                return 0f;
-            }
-
-            return Mathf.Clamp01(1f - maxSimilarity * ContentSetting.SkillEnhanceSimilarityPenaltyScale);
-        }
-        finally
-        {
-            if (!simulated.IsNull)
-            {
-                simulated.AddTag<TagRecycle>();
-            }
-        }
-    }
-
-    private static bool TryCreateBranchPrototype(ActorExtend ae, string source, Entity sourceSkill, int sourceSkillLevel)
-    {
-        var branchChance = ContentSetting.SkillBranchBaseChanceOnEnhanceFail
-                           + sourceSkillLevel * ContentSetting.SkillBranchPerModifierBonus;
-        if (source == SkillEnhanceSources.LargeUpgradeFailed)
-        {
-            branchChance += 0.15f;
-        }
-        branchChance = Mathf.Clamp(branchChance, 0f, ContentSetting.SkillBranchMaxChance);
-        if (!Randy.randomChance(branchChance)) return false;
-
-        if (!sourceSkill.HasComponent<SkillContainer>()) return false;
-        var sourceAsset = sourceSkill.GetComponent<SkillContainer>().Asset;
-        if (sourceAsset == null) return false;
-
-        var candidates = CollectSameSeriesSkillAssets(sourceAsset);
-        if (candidates.Count == 0) return false;
-
-        candidates.Shuffle();
-        foreach (var candidate in candidates)
-        {
-            var prototype = new SkillContainerBuilder(candidate).Build(SkillContainerBuildMode.Runtime, ae.Base);
-            if (prototype.IsNull || !prototype.HasComponent<SkillContainer>())
-            {
-                if (!prototype.IsNull) prototype.AddTag<TagRecycle>();
-                continue;
-            }
-
-            var duplicated = false;
-            foreach (var ownedSkill in ae.all_skills)
-            {
-                if (ownedSkill.IsNull || !ownedSkill.HasComponent<SkillContainer>()) continue;
-                if (IsSkillStructureDuplicate(prototype, ownedSkill))
-                {
-                    duplicated = true;
-                    break;
-                }
-                var similarity = ComputeSkillSimilarity(prototype, ownedSkill);
-                if (similarity < ContentSetting.SkillBranchDuplicateRejectThreshold) continue;
-                duplicated = true;
-                break;
-            }
-
-            if (duplicated)
-            {
-                prototype.AddTag<TagRecycle>();
-                continue;
-            }
-
-            ae.LearnSkill(prototype, false);
-            return true;
-        }
-
-        return false;
-    }
-
-    private static List<SkillEntityAsset> CollectSameSeriesSkillAssets(SkillEntityAsset sourceAsset)
-    {
-        var result = new List<SkillEntityAsset>();
-        foreach (var candidate in ModClass.I.SkillServices.SkillLib.list)
-        {
-            if (candidate == null || !candidate.CanBeLearned || candidate.SpecializedExecution.HasValue) continue;
-            if (candidate.PrefabEntity.IsNull || !candidate.PrefabEntity.HasComponent<SkillEntity>()) continue;
-            if (candidate.Type != sourceAsset.Type) continue;
-            if (!IsSameSeriesSkillEntity(sourceAsset, candidate)) continue;
-            result.Add(candidate);
-        }
-
-        if (result.Count == 0 && sourceAsset != null)
-        {
-            result.Add(sourceAsset);
-        }
-
-        return result;
-    }
-
-    private static bool IsSkillStructureDuplicate(Entity a, Entity b)
-    {
-        if (!a.HasComponent<SkillContainer>() || !b.HasComponent<SkillContainer>()) return false;
-
-        var containerA = a.GetComponent<SkillContainer>();
-        var containerB = b.GetComponent<SkillContainer>();
-        if (containerA.SkillEntityAssetID != containerB.SkillEntityAssetID) return false;
-
-        var modifiersA = CollectModifierIds(a);
-        var modifiersB = CollectModifierIds(b);
-        if (!modifiersA.SetEquals(modifiersB)) return false;
-
-        var hasTrajectoryA = a.TryGetComponent(out Trajectory trajectoryA);
-        var hasTrajectoryB = b.TryGetComponent(out Trajectory trajectoryB);
-        if (hasTrajectoryA != hasTrajectoryB) return false;
-        if (hasTrajectoryA && trajectoryA.ID != trajectoryB.ID) return false;
-
-        if ((containerA.OnTravel == null) != (containerB.OnTravel == null)) return false;
-        if (containerA.OnTravel != null && containerB.OnTravel != null && containerA.OnTravel != containerB.OnTravel) return false;
-
-        return true;
-    }
-
-    private static bool IsSameSeriesSkillEntity(SkillEntityAsset sourceAsset, SkillEntityAsset candidateAsset)
-    {
-        if (sourceAsset == null || candidateAsset == null) return false;
-        if (sourceAsset == candidateAsset) return true;
-
-        var sourceSemantics = SkillSemanticCollector.NewSet();
-        var candidateSemantics = SkillSemanticCollector.NewSet();
-        SkillSemanticCollector.CollectAssetSemantics(sourceAsset, sourceSemantics);
-        SkillSemanticCollector.CollectAssetSemantics(candidateAsset, candidateSemantics);
-        if (sourceSemantics.Overlaps(candidateSemantics))
-        {
-            return true;
-        }
-
-        return GetPrimaryElementIndex(sourceAsset.Element) == GetPrimaryElementIndex(candidateAsset.Element);
-    }
-
-    private static int GetPrimaryElementIndex(ElementComposition composition)
-    {
-        var values = composition.AsArray();
-        var index = 0;
-        var maxValue = float.MinValue;
-        for (int i = 0; i < values.Length; i++)
-        {
-            if (values[i] <= maxValue) continue;
-            maxValue = values[i];
-            index = i;
-        }
-
-        return index;
-    }
-
-    private static HashSet<SkillConflictKey> CollectConflictKeys(HashSet<string> modifierIds)
-    {
-        var keys = new HashSet<SkillConflictKey>();
-        foreach (var id in modifierIds)
-        {
-            var asset = ModClass.I.SkillServices.ModifierLib.get(id);
-            if (asset == null) continue;
-            keys.UnionWith(asset.ConflictKeys);
-        }
-
-        return keys;
-    }
-
-    private static HashSet<SemanticAsset> CollectModifierSemantics(HashSet<string> modifierIds)
-    {
-        var semantics = SkillSemanticCollector.NewSet();
-        foreach (var id in modifierIds)
-        {
-            var asset = ModClass.I.SkillServices.ModifierLib.get(id);
-            if (asset == null) continue;
-            SkillSemanticCollector.CollectDescriptorSemantics(asset.Semantics, semantics);
-        }
-
-        return semantics;
-    }
-
-    private static float ComputeSkillSimilarity(Entity a, Entity b)
-    {
-        if (!a.HasComponent<SkillContainer>() || !b.HasComponent<SkillContainer>()) return 0f;
-
-        var aModifierIds = CollectModifierIds(a);
-        var bModifierIds = CollectModifierIds(b);
-        var modifierSimilarity = ComputeJaccardSimilarity(aModifierIds, bModifierIds);
-
-        var aSemantics = CollectModifierSemantics(aModifierIds);
-        var bSemantics = CollectModifierSemantics(bModifierIds);
-        var semanticSimilarity = ComputeJaccardSimilarity(aSemantics, bSemantics);
-
-        var hasTrajectoryA = a.TryGetComponent(out Trajectory trajectoryA);
-        var hasTrajectoryB = b.TryGetComponent(out Trajectory trajectoryB);
-        var motionSimilarity = 0f;
-        if (hasTrajectoryA && hasTrajectoryB)
-        {
-            motionSimilarity = trajectoryA.ID == trajectoryB.ID ? 1f : 0f;
-        }
-
-        var aContainer = a.GetComponent<SkillContainer>();
-        var bContainer = b.GetComponent<SkillContainer>();
-        if (aContainer.OnTravel != null && bContainer.OnTravel != null && aContainer.OnTravel == bContainer.OnTravel)
-        {
-            motionSimilarity = Mathf.Max(motionSimilarity, 1f);
-        }
-
-        return Mathf.Clamp01(modifierSimilarity * 0.5f + semanticSimilarity * 0.25f + motionSimilarity * 0.25f);
-    }
-
-    private static float ComputeJaccardSimilarity<T>(HashSet<T> a, HashSet<T> b)
-    {
-        if ((a == null || a.Count == 0) && (b == null || b.Count == 0))
-        {
-            return 0f;
-        }
-
-        int intersection = 0;
-        if (a != null && b != null)
-        {
-            foreach (var value in a)
-            {
-                if (b.Contains(value)) intersection++;
-            }
-        }
-
-        var union = (a?.Count ?? 0) + (b?.Count ?? 0) - intersection;
-        if (union <= 0) return 0f;
-        return intersection / (float)union;
-    }
 
     /// <summary>
     /// 评估功法的综合价值（用于转修决策）

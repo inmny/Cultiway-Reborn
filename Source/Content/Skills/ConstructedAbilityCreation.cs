@@ -5,6 +5,7 @@ using System.IO;
 using Cultiway.Const;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
 using Cultiway.Core;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Progression;
@@ -173,25 +174,29 @@ public sealed partial class ConstructedAbilityService
             OfferCreation(evt.Actor, true);
     }
 
-    /// <summary>先确认生灵与容量，再记录机会及种子；受理只入队，不在活动调用栈编译构造。</summary>
+    /// <summary>先记录本次修炼机会，再分别检查自由创法、四代领悟与功法传承的条件。</summary>
     /// <param name="actor">当前实际修士。</param>
     /// <param name="breakthrough">是否为已经提交的自然突破。</param>
     private static void OfferCreation(ActorExtend actor, bool breakthrough, AbilityDefinition practiced = null)
     {
-        if (!GeneralSettings.EnableSkillSystems || !CanCreate(actor) ||
-            practiced == null && !(actor.HasCultisys<Xian>() && actor.GetCultisys<Xian>().level >= 2 ||
-                                    actor.HasCultisys<Yao>() && actor.GetCultisys<Yao>().CurrLevel >= 2)) return;
+        if (!GeneralSettings.EnableSkillSystems || actor?.Base?.data == null || !actor.Base.isAlive()) return;
         actor.E.TryGetComponent(out ConstructedCreationState state);
-        if (state.Pending || !breakthrough && LogicTime < state.NextOpportunity ||
-            state.Sequence == int.MaxValue) return;
+        if (!breakthrough && LogicTime < state.NextOpportunity || state.Sequence == int.MaxValue) return;
+
+        bool xianReady = actor.HasCultisys<Xian>() && actor.GetCultisys<Xian>().level >= 2;
+        bool yaoReady = actor.HasCultisys<Yao>() && actor.GetCultisys<Yao>().CurrLevel >= 2;
+        bool canCreate = (practiced != null || xianReady || yaoReady) && !state.Pending && CanCreate(actor);
+        bool canLearnRecipe = practiced == null && xianReady;
+        bool canStudyBook = practiced == null && !breakthrough && actor.GetMainCultibook() != null;
+        if (!canCreate && !canLearnRecipe && !canStudyBook) return;
         state.Sequence++;
         state.NextOpportunity = LogicTime + TimeScales.SecPerMonth;
         int seed = unchecked((int)actor.Base.id * 73856093 ^ state.Sequence * 19349663);
-        state.LastFailure = null;
+        if (!state.Pending) state.LastFailure = null;
         var random = new Random(seed);
         double creationChance = breakthrough ? .25d : .015d;
         double roll = random.NextDouble();
-        if (roll < creationChance)
+        if (canCreate && roll < creationChance)
         {
             state.Seed = random.Next();
             state.Origin = practiced != null ? ConstructionCreationOrigin.KnightPractice : breakthrough
@@ -211,13 +216,14 @@ public sealed partial class ConstructedAbilityService
 
             if (!state.Pending) state.LastFailure = "创法等待队列已满，等待下次机会";
         }
-        else if (practiced == null && roll < creationChance * 1.25d)
+        else if (canLearnRecipe && roll >= creationChance && roll < creationChance * 1.25d)
         {
             // 四代配方从这次修炼额外取得机会，已有自由创法仍使用原有抽选区间。
             LearnedSpellV4Abilities.TryComprehend(actor, random.Next());
         }
 
         actor.E.AddComponent(state);
+        if (canStudyBook) actor.TryComprehendSkill();
     }
 
     /// <summary>指定种子也走同一队列与正式生成入口，便于复现自然请求而不强行推进世界。</summary>

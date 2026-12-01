@@ -89,7 +89,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
 
     private static bool CanCraftFromSkill(ActorExtend actor, Entity skill)
     {
-        if (skill.IsNull || !skill.TryGetComponent(out SkillContainer container) || container.Asset.Suspended) return false;
+        if (skill.IsNull || !skill.HasComponent<SkillContainer>()) return false;
         if (!SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)) return false;
         if (!skill.HasComponent<SkillCastParameters>()) return false;
         var manaCost = ResolveManaCost(skill);

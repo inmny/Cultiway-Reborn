@@ -433,11 +433,6 @@ internal static class SpellV4Catalog
             rules.Add(rule);
         }
         if (data.ReplaceEffects) rules.Add(new SpellAffix { ReplaceEffects = Array.Empty<EffectRule>() });
-        if (!string.IsNullOrEmpty(data.Follow))
-        {
-            var follow = resolve(data.Follow);
-            rules.Add(new SpellAffix { AddEffects = [SpellV4Follow.Legacy(data.FollowOn, data.FollowRepeat, follow.Recipe)] });
-        }
         foreach (TileEffectV4 tileEffect in data.TileEffects ?? Array.Empty<TileEffectV4>())
             rules.Add(tileEffect.Build());
         foreach (SpellV4Follow link in data.Follows ?? Array.Empty<SpellV4Follow>())
@@ -482,9 +477,6 @@ internal static class SpellV4Catalog
         public string Label { get; set; }
         public string[] Affixes { get; set; }
         public bool ReplaceEffects { get; set; }
-        public SpellEventKind FollowOn { get; set; }
-        public SpellRepeat FollowRepeat { get; set; } = SpellRepeat.OncePerPart;
-        public string Follow { get; set; }
         public SpellV4Follow[] Follows { get; set; }
         public TileEffectV4[] TileEffects { get; set; }
     }

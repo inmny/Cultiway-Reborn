@@ -131,13 +131,13 @@ public class SkillNameGenerator : EntityNameGenerator<SkillNameGenerator>
     }
 
     /// <summary>生成法术的规则名称。装有中文名时先使用当前世界的命名学。</summary>
-    private static string ComposeRuleName(SkillNamingContext context, Actor namingActor)
+    internal static string ComposeRuleName(SkillNamingContext context, Actor namingActor, string fallback = null)
     {
 #if CHINESENAME
         var result = ChineseNameIntegration.GenerateSpell(context, namingActor);
         if (result.Success) return result.Text;
 #endif
-        return SkillRuleNameComposer.Compose(context);
+        return fallback ?? SkillRuleNameComposer.Compose(context);
     }
 
     public void RequestAiNameFor(Entity skillContainerEntity)

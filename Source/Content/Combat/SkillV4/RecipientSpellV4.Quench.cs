@@ -35,7 +35,7 @@ internal static partial class RecipientSpellV4
         int amount = mod + (native ? 1 : 0);
         if (amount > 0)
             context.Emit(new SpellEvent(SpellEventKind.Extinguished, SpatialActorPose.Foot(actor), actor.id, amount,
-                hit.Direction));
+                hit.Direction, SpellSubject.Actor));
     }
 
     private sealed class QuenchShape() : RecipientShape<QuenchArt>(.24f, FlyQuench, true, chooseAtSlot: true)

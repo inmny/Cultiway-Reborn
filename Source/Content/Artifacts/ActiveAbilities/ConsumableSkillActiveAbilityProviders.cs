@@ -243,7 +243,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
     /// <summary>只有当前可用的封存法术可以进入候选或正式释放。</summary>
     private bool TryEnabledPayload(Entity item, out SkillPayload payload) =>
         TryResolvePayload(item, out payload) && !payload.Skill.IsNull &&
-        payload.Skill.TryGetComponent(out SkillContainer skill) && !skill.Asset.Suspended;
+        payload.Skill.TryGetComponent(out SkillContainer skill) && !skill.Asset.SpecializedExecution.HasValue;
 
     /// <summary>已占用、已支付或正在回收的纸张不会再出现在施法候选中。</summary>
     private static bool IsAvailable(Entity item) => !item.IsNull &&

@@ -56,10 +56,8 @@ public class SkillEntityAsset : Asset
     public string EditorDescriptionKey;
     public int EditorSortOrder;
     public bool EditorSelectable;
-    /// <summary>旧官方法术暂时退出对局，完整模板仍可用于读回存档。</summary>
-    public bool Suspended { get; internal set; }
     /// <summary>能作为新法术的可选入口。</summary>
-    public bool AvailableInCatalog => CanBeLearned && EditorSelectable && !Suspended && !SealedOnly;
+    public bool AvailableInCatalog => CanBeLearned && EditorSelectable && !SealedOnly;
     /// <summary>只供封存载体使用的稳定输入格式。</summary>
     public bool SealedOnly { get; internal set; }
     /// <summary>由专用入口执行的招式只使用此资产记录学习、名称和用途。</summary>

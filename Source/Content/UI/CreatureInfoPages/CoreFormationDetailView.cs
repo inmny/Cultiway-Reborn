@@ -70,7 +70,7 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
         RefreshContext(model);
         RefreshComposition(model.Formation.composition);
         RefreshAtoms(model);
-        representativeSkill.SetSkill(model.Formation.representative_skill_id);
+        representativeSkill.SetSkill(model.Actor, model.Formation.representative_skill_id);
     }
 
     private void CreateContext(Transform parent)

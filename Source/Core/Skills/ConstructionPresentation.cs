@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cultiway.Core.AIGCLib;
+using Cultiway.Core.Semantics;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 
@@ -9,15 +11,55 @@ namespace Cultiway.Core.Skills;
 /// <summary>从确定构造及实际计划生成可读名称和说明，不解释绘制尺寸或战斗结果。</summary>
 public static class ConstructionPresentation
 {
+    /// <summary>从可见主体和实际运动提取世界命名方案需要的资料。</summary>
+    internal static SkillNamingContext CreateNamingContext(AbilityDefinition definition, CompiledAbility plan, string baseName)
+    {
+        CompiledForm subject = MainForm(plan);
+        var element = subject?.Matter.Id switch
+        {
+            "iron" => SkillSemantics.Element.Iron,
+            "wood" => SkillSemantics.Element.Wood,
+            "water" when subject.Matter.State == "solid" => SkillSemantics.Element.Ice,
+            "water" => SkillSemantics.Element.Water,
+            "ice" => SkillSemantics.Element.Ice,
+            "fire" => SkillSemantics.Element.Fire,
+            "earth" or "stone" => SkillSemantics.Element.Earth,
+            _ => SkillSemantics.Element.Generic,
+        };
+        var form = (subject?.Resource.Description.Id ?? plan.Body?.WeaponForm) switch
+        {
+            "sword" => SkillSemantics.Form.Sword,
+            "branch" => SkillSemantics.Form.Pierce,
+            "water_wave" or "water_flow" => SkillSemantics.Form.Wave,
+            "fireball" => SkillSemantics.Form.Ball,
+            "energy_ray" => SkillSemantics.Form.Beam,
+            _ when plan.HasBarrier => SkillSemantics.Form.Shield,
+            _ => SkillSemantics.Form.Spell,
+        };
+        var motion = subject?.Flight?.TurnRate > 0f || subject?.FlightPath?.TurnRate > 0f
+            ? SkillSemantics.Motion.Homing
+            : subject?.Flight != null || subject?.FlightPath != null ? SkillSemantics.Motion.Direct : null;
+        return new SkillNamingContext
+        {
+            Signature = $"construction|{definition.Seed}|{baseName}",
+            BaseName = baseName,
+            ElementSemantic = element,
+            FormSemantic = form,
+            MotionSemantic = motion,
+        };
+    }
+
+    /// <summary>取第一个实际参与施法且可见的主体。</summary>
+    private static CompiledForm MainForm(CompiledAbility plan) =>
+        plan.Nodes.FirstOrDefault(node => node.FragmentSource < 0 && node.Resource.PartCount > 0 &&
+                                          node.ContactRole != ConstructionContactRole.Decoration);
+
     /// <summary>本地规则名固定采用原始术语，不随玩家切换语言而改变未完成创作。</summary>
     /// <param name="definition">本次已经生成的完整构造。</param>
     /// <param name="plan">对应的实际计划。</param>
     public static string Name(AbilityDefinition definition, CompiledAbility plan)
     {
-        CompiledForm subject = plan.Nodes.FirstOrDefault(node => node.FragmentSource < 0 &&
-                                                                 node.Resource.PartCount > 0 &&
-                                                                 node.ContactRole !=
-                                                                 ConstructionContactRole.Decoration);
+        CompiledForm subject = MainForm(plan);
         string material = subject?.Matter.Id switch
         {
             "iron" => "金",

@@ -57,7 +57,6 @@ public class SkillRuntime
         Game = game;
         World = ModClass.I.W;
 
-        //ModClass.I.LogicPrepareRecycleSystemGroup.Add(new RecycleSkillContainerSystem());
         ModClass.I.LogicPrepareRecycleSystemGroup.Add(new ReleaseSkillExecutionBodiesSystem());
         ModClass.I.LogicPrepareRecycleSystemGroup.Add(new RecycleNonMasteredSkillContainerSystem());
         ModClass.I.GeneralLogicSystems.Add(SkillLogicSystemGroup);
@@ -158,7 +157,7 @@ public class SkillRuntime
         SkillCasterContext? frozen_context = null)
     {
         if (caster == null || plan == null || plan.Steps.Count == 0) return false;
-        if (!skill_container.TryGetComponent(out SkillContainer container) || container.Asset.Suspended) return false;
+        if (!skill_container.TryGetComponent(out SkillContainer container)) return false;
         options = SkillCastSequenceOptions.Copy(options);
         SkillCasterContext resolvedContext = frozen_context ?? SkillCasterContextService.Resolve(caster);
         if (carrier != null)
@@ -401,7 +400,7 @@ public class SkillRuntime
     internal bool EmitSkill(SkillEmission request)
     {
         if (request.RuntimeData.WorldScope != null && !request.RuntimeData.WorldScope.IsValid()) return false;
-        if (!request.SkillContainer.TryGetComponent(out SkillContainer container) || container.Asset.Suspended) return false;
+        if (!request.SkillContainer.HasComponent<SkillContainer>()) return false;
         return ConstructionEmission?.Invoke(request) == SkillEmissionResult.Accepted;
     }
 

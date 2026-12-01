@@ -33,11 +33,6 @@ internal sealed class SpellV4Follow
         new() { Spell = spell, On = on, Origin = FollowPoint.Ground, Aim = FollowPoint.Ground,
             Direction = FollowDirection.PreviousForward };
 
-    internal static EffectRule Legacy(SpellEventKind on, SpellRepeat repeat, SpellRecipe recipe) =>
-        new(on, effect => effect.Spawn(recipe, new CastAim(effect.Result.Point, effect.Result.Point,
-            on == SpellEventKind.Intercepted ? effect.Part.Frame.Forward :
-            effect.Result.DirectionOr(effect.Part.Frame.Forward), effect.Result.Target)), repeat);
-
     internal SpellAffix Build(SpellRecipe recipe, BasicSpellDefinition definition)
     {
         if (!Finite(Distance) || Distance < 0f || !Finite(Offset) || !Finite(Delay) || Delay < 0f ||
@@ -73,7 +68,7 @@ internal sealed class SpellV4Follow
         }
 
         Vector2 direction = Direction == FollowDirection.PreviousForward ? effect.Part.Frame.Forward :
-            effect.Result.DirectionOr(effect.Part.Step.Forward);
+            effect.Result.DirectionOr(effect.Part.Frame.Forward);
         if (Direction == FollowDirection.Reverse) direction = -direction;
         FollowPoint originRule = target == null && Origin == FollowPoint.Target ? Fallback ?? Origin : Origin;
         FollowPoint aimRule = target == null && Aim == FollowPoint.Target ? Fallback ?? Aim : Aim;
@@ -85,7 +80,9 @@ internal sealed class SpellV4Follow
         BaseSimObject selected = definition.TargetMode == ActiveAbilityTargetMode.Point ? null : target;
         var order = new ActiveAbilityTarget(selected, aim, attackKingdom: world.AttackKingdom,
             runtimeData: world.Order.RuntimeData, worldScope: world.Order.WorldScope);
-        if (definition.Ready?.Invoke(world.Caster) == false ||
+        Actor readinessActor = definition.TargetMode == ActiveAbilityTargetMode.Self && target is Actor recipient
+            ? recipient : world.Caster;
+        if (definition.Ready?.Invoke(readinessActor) == false ||
             definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false ||
             !world.Allows(origin) || !world.Allows(aim))
         {
@@ -110,8 +107,8 @@ internal sealed class SpellV4Follow
 
     private BaseSimObject Select(WorldSpellCast world, SpellEvent result, BasicSpellDefinition definition)
     {
-        if (definition.TargetMode == ActiveAbilityTargetMode.Self) return world.Caster;
-        if (Target == FollowTarget.None) return null;
+        if (Target == FollowTarget.None)
+            return definition.TargetMode == ActiveAbilityTargetMode.Self ? world.Caster : null;
         if (Target == FollowTarget.Caster) return Accepts(world.Caster) ? world.Caster : null;
         if (Target == FollowTarget.OriginalTarget) return Accepts(world.Order.Object) ? world.Order.Object : null;
         if (Target == FollowTarget.ResultObject)
@@ -146,6 +143,9 @@ internal sealed class SpellV4Follow
             (candidate is not Actor actor || actor.data != null && actor.isAlive() && !actor.isRekt()) &&
             world.Allows(candidate.current_position) &&
             (definition.TargetMode == ActiveAbilityTargetMode.Point ||
-             definition.CanPrepareTarget(world.Caster, candidate, world.AttackKingdom));
+             (definition.TargetMode == ActiveAbilityTargetMode.Self
+                 ? candidate is Actor recipient && (recipient == world.Caster ||
+                     SkillTargetRelationResolver.IsFriendly(world.Caster, recipient, world.AttackKingdom))
+                 : definition.CanPrepareTarget(world.Caster, candidate, world.AttackKingdom)));
     }
 }

@@ -19,30 +19,13 @@ public enum SkillOwnershipResult
 
 public static class SkillOwnershipService
 {
+    /// <summary>把一份还未掌握的法术记到人物身上。</summary>
     public static SkillOwnershipResult Learn(ActorExtend owner, Entity container, bool clone = false)
-        => Learn(owner, container, clone, false);
-
-    /// <summary>原档允许恢复暂时停用的已学关系。</summary>
-    internal static SkillOwnershipResult Restore(ActorExtend owner, Entity container) =>
-        Learn(owner, container, false, true);
-
-    /// <summary>新授予检查是否暂停，恢复保持原来的知识记录。</summary>
-    private static SkillOwnershipResult Learn(ActorExtend owner, Entity container, bool clone, bool restoring)
     {
         if (!GeneralSettings.EnableSkillSystems) return SkillOwnershipResult.Disabled;
         if (container.IsNull || !container.TryGetComponent(out SkillContainer skill) ||
             container.HasComponent<SourceGrantedSkill>()) return SkillOwnershipResult.Invalid;
-        if (!restoring && (skill.Asset.Suspended || skill.Asset.SealedOnly)) return SkillOwnershipResult.Disabled;
-
-        if (clone)
-        {
-            container = container.Store.CloneEntity(container);
-            if (container.Tags.Has<TagOccupied>())
-            {
-                container.RemoveTag<TagOccupied>();
-            }
-            if (container.Tags.Has<TagRecycle>()) container.RemoveTag<TagRecycle>();
-        }
+        if (skill.Asset.SealedOnly) return SkillOwnershipResult.Disabled;
 
         var signature = SkillContainerSignature.Build(container);
         foreach (var owned in owner.GetLearnedSkillsInOrder())
@@ -53,6 +36,7 @@ public static class SkillOwnershipService
             }
         }
 
+        if (clone) container = container.Store.CloneEntity(container);
         if (container.Tags.Has<TagOccupied>()) container.RemoveTag<TagOccupied>();
         if (container.Tags.Has<TagRecycle>()) container.RemoveTag<TagRecycle>();
         owner.AttachLearnedSkill(container);
@@ -71,7 +55,7 @@ public static class SkillOwnershipService
         if (!owner.OwnsLearnedSkill(oldContainer)) return SkillOwnershipResult.NotOwned;
         if (newContainer.IsNull || !newContainer.TryGetComponent(out SkillContainer skill) ||
             newContainer.HasComponent<SourceGrantedSkill>()) return SkillOwnershipResult.Invalid;
-        if (skill.Asset.Suspended || skill.Asset.SealedOnly) return SkillOwnershipResult.Disabled;
+        if (skill.Asset.SealedOnly) return SkillOwnershipResult.Disabled;
 
         var signature = SkillContainerSignature.Build(newContainer);
         foreach (var owned in owner.GetLearnedSkillsInOrder())

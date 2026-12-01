@@ -428,16 +428,17 @@ internal sealed class RepresentativeSkillView
     }
 
     /// <summary>刷新法术首帧、名称和现有编辑器说明。</summary>
-    public void SetSkill(string skillId)
+    public void SetSkill(ActorExtend actor, string skillId)
     {
         SkillEntityAsset asset = XianRealmPagePresentation.ResolveRepresentativeSkill(skillId);
-        name.text = XianRealmPagePresentation.ResolveSkillName(asset);
+        string skillName = XianRealmPagePresentation.ResolveSkillName(actor, asset);
+        name.text = skillName;
         iconObject.SetActive(asset != null);
         if (asset == null) return;
 
         icon.sprite = XianRealmPagePresentation.ResolveSkillPreview(asset);
         UiTooltip.Set(iconObject,
-            XianRealmPagePresentation.ResolveSkillName(asset),
+            skillName,
             XianRealmPagePresentation.ResolveSkillDescription(asset));
     }
 }

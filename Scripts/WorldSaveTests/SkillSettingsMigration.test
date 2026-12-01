@@ -1,9 +1,9 @@
 using System;
 using Cultiway.Content.Persistence;
 using Cultiway.Core.Persistence;
-using Cultiway.Core.SkillLibV3.Blueprints;
-using Cultiway.Core.SkillLibV3.Wanfa.Persistence;
-using Cultiway.Core.SkillLibV3.Wanfa.Persistence.Migrations;
+using Cultiway.Core.Skills.Blueprints;
+using Cultiway.Core.Skills.Wanfa.Persistence;
+using Cultiway.Core.Skills.Wanfa.Persistence.Migrations;
 using Newtonsoft.Json.Linq;
 
 /// <summary>检查实际蓝图转换链，避免清理配方时丢失普通技能参数。</summary>

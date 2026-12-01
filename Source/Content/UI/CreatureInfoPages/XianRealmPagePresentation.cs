@@ -6,6 +6,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Components;
 using Cultiway.UI.Components;
 using Cultiway.Utils.Extension;
 using NeoModLoader.General;
@@ -346,11 +347,15 @@ internal static class XianRealmPagePresentation
         return asset?.ResolveIcon(0);
     }
 
-    /// <summary>取得代表法术的本地化名称。</summary>
-    public static string ResolveSkillName(SkillEntityAsset asset)
+    /// <summary>已学法术显示角色的术名，未领悟时显示配方名。</summary>
+    public static string ResolveSkillName(ActorExtend actor, SkillEntityAsset asset)
     {
         if (asset == null) return "Cultiway.RealmPage.Skill.Empty".Localize();
-        return LM.Has(asset.id) ? LM.Get(asset.id) : asset.id;
+        foreach (var learned in actor.GetLearnedSkillsInOrder())
+            if (!learned.IsNull && learned.HasName && learned.TryGetComponent(out SkillContainer skill) &&
+                skill.SkillEntityAssetID == asset.id)
+                return learned.Name.value;
+        return LMTools.GetOrKey(asset.NamingBaseKey ?? asset.id);
     }
 
     /// <summary>取得代表法术可用于悬停展示的编辑器说明。</summary>

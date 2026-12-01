@@ -190,7 +190,7 @@ public static class MagicScrollStudyService
             scroll.Tags.HasAny(Tags.Get<TagPendingConsumable, TagConsumed, TagRecycle>())) return false;
 
         var skillContainer = scroll.GetComponent<MagicScroll>().SkillContainer;
-        if (skillContainer.IsNull || !skillContainer.TryGetComponent(out SkillContainer spell) || spell.Asset.Suspended)
+        if (skillContainer.IsNull || !skillContainer.HasComponent<SkillContainer>())
             return false;
         if (!SkillCastResourceResolver.UsesResource(skillContainer, SkillCastResources.Mana)) return false;
         if (!MagicAutonomyRules.IsAutonomousStudyCandidate(skillContainer)) return false;

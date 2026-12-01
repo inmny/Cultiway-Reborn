@@ -61,7 +61,6 @@ public sealed partial class ConstructedAbilityService
             {
                 state.ConstructionProgress.Remove(entry.AbilityId);
                 Learn(actor, entry.AbilityId);
-                NotifyCultivation(actor);
                 return true;
             }
 

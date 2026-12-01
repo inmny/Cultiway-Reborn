@@ -20,9 +20,6 @@ public sealed class YaoCorePatternAsset
     /// <summary>方向提供的妖力容量系数。</summary>
     public float PowerCapacityMultiplier;
 
-    /// <summary>方向提供的核心神通技能资产编号。</summary>
-    public string[] SkillIds;
-
     /// <summary>方向对天劫元素的弱抗性语义（劫伤更高的元素）。</summary>
     public string[] WeakAgainstSemantics;
 
@@ -67,7 +64,6 @@ public static class YaoCorePatterns
             NameKey = "Cultiway.Yao.CorePattern.water",
             Tendencies = new[] { ("semantic.element.water", 1f), ("semantic.element.ice", 0.6f) },
             PowerCapacityMultiplier = 1.2f,
-            SkillIds = new[] { "Cultiway.WaterBlade", "Cultiway.WaterCurtain" },
             WeakAgainstSemantics = new[] { "semantic.element.lightning" },
             RequiredStability = 55f,
         });
@@ -77,7 +73,6 @@ public static class YaoCorePatterns
             NameKey = "Cultiway.Yao.CorePattern.poison",
             Tendencies = new[] { ("semantic.element.poison", 1f), ("semantic.element.wood", 0.5f) },
             PowerCapacityMultiplier = 1.1f,
-            SkillIds = new[] { "Cultiway.PoisonMist", "Cultiway.PoisonPool" },
             WeakAgainstSemantics = new[] { "semantic.element.fire" },
             RequiredStability = 50f,
         });
@@ -87,7 +82,6 @@ public static class YaoCorePatterns
             NameKey = "Cultiway.Yao.CorePattern.fire",
             Tendencies = new[] { ("semantic.element.fire", 1f), ("semantic.element.lightning", 0.4f) },
             PowerCapacityMultiplier = 1.3f,
-            SkillIds = new[] { "Cultiway.FireBlade", "Cultiway.Fireball" },
             WeakAgainstSemantics = new[] { "semantic.element.water", "semantic.element.ice" },
             RequiredStability = 60f,
         });
@@ -97,7 +91,6 @@ public static class YaoCorePatterns
             NameKey = "Cultiway.Yao.CorePattern.earth",
             Tendencies = new[] { ("semantic.element.earth", 1f) },
             PowerCapacityMultiplier = 1f,
-            SkillIds = new[] { "Cultiway.GroundSpike", "Cultiway.EarthWall" },
             WeakAgainstSemantics = new[] { "semantic.element.wind" },
             RequiredStability = 45f,
         });

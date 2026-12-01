@@ -29,7 +29,7 @@ internal sealed class LearnedSkillActiveAbilityProvider : IActiveAbilityProvider
         for (int i = 0; i < learnedSkills.Count; i++)
         {
             Entity skill = learnedSkills[i];
-            if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) && !container.Asset.Suspended &&
+            if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
                 !skill.HasComponent<SpecializedActiveAbility>())
             {
                 output.Add(new ActiveAbilityHandle(Id, skill));

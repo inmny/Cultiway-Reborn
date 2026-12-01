@@ -4,7 +4,6 @@ using Cultiway.Content.CreatureCompositions.ActiveAbilities;
 using Cultiway.Content.Systems.Logic;
 using Cultiway.Content.YaoBeasts;
 using Cultiway.Core;
-using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Progression;
 using Cultiway.Patch;
 using Friflo.Engine.ECS;
@@ -12,12 +11,12 @@ using Friflo.Engine.ECS;
 namespace Cultiway.Content.YaoBeasts;
 
 /// <summary>接通妖兽玩法的全部系统、服务与生命周期钩子。</summary>
-[Dependency(typeof(YaoContent), typeof(SkillEntities), typeof(SkillCastResources), typeof(BaseStatses))]
+[Dependency(typeof(YaoContent), typeof(FoxfireBreathSkill), typeof(SkillCastResources), typeof(BaseStatses))]
 public sealed class YaoModule : ICanInit
 {
     public void Init()
     {
-        // 静态技能容器：器官与妖丹引用的技能只建立一次。
+        // 静态技能容器：器官引用的技能只建立一次。
         CreatureOrganSkillRegistry.EnsureBuilt();
 
         // 玩法服务钩子：启灵积累、精华掉落、天劫与涅槃。
@@ -60,9 +59,6 @@ public sealed class YaoModule : ICanInit
         ModClass.I.GeneralLogicSystems.Add(new YaoDigestionSystem());
         ModClass.I.GeneralLogicSystems.Add(new YaoTribulationSystem());
         ModClass.I.GeneralLogicSystems.Add(new NirvanaSystem());
-
-        // 妖丹神通的统一主动能力入口。
-        ActiveAbilityService.Register(new YaoCoreActiveAbilityProvider());
     }
 
     /// <summary>判断当前身体是否拥有指定器官。</summary>

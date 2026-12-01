@@ -23,7 +23,6 @@ CATEGORIES = {
     "器官被动效果": ("妖兽器官", "携带引用该效果族的实际器官等级", "被动事件", ["Source/Content/Yao/YaoOrganEffects.cs"]),
     "修炼形成原子": ("修炼成果组合", "真气、仙基、金丹、元婴及元神形成时按境界、评分和槽位选择", "来源资料", ["Source/Content/CoreFormationAtoms.cs"]),
     "修炼形成效果": ("修炼成果组合", "对应形成原子显化；同效果族按等级合并覆盖", "被动事件", ["Source/Content/CoreFormationAtoms.cs", "Source/Content/CoreFormationEffectHandlers.cs"]),
-    "妖丹神通来源": ("妖丹方向", "凝丹时按语义、血脉及身体稳定度选择方向，授予所列技能", "主动来源", ["Source/Content/Yao/YaoCorePatterns.cs", "Source/Content/Yao/YaoCoreActiveAbilityProvider.cs"]),
     "元神功能命令": ("元神专属", "随元神层数、命魂、聚焦节点、离体或肉身状态开放；不单独学习", "主动命令", []),
     "状态定义": ("附属状态", "由引用该状态的法术、伤害或玩法施加；不是可单独学习的招式", "被动状态", []),
     "丹药效果原子": ("丹药组合", "炼丹时按材料语义、品质和种子组合；使用成品时产生状态、永久收益或恢复", "物品使用效果", ["Source/Content/ElixirEffectAtoms.cs", "Source/Content/Libraries/ElixirEffectComposer.cs"]),
@@ -110,7 +109,7 @@ def entry_files(entry, declarations, types, texts):
                 candidates = {file for file in candidates if
                               ("ArtifactSkillExecutions" in file if entry["id"].startswith("Cultiway.ArtifactSkillExecution.") else
                                "CoreFormationSkills" in file if entry["id"].startswith("Cultiway.CoreFormation.Skill.") else
-                               "SkillEntities" in file or "WeaponControlSkills" in file)}
+                               any(source in file for source in ("FoxfireBreathSkill", "FireballSeals", "WeaponControlSkills")))}
             files.update(candidates)
     if entry["kind"] == "状态定义":
         files.add("Source/Content/CoreFormationSkills.cs" if entry["id"].startswith("CoreFormationState_") else
