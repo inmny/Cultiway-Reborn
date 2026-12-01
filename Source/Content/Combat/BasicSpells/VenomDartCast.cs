@@ -91,12 +91,8 @@ internal static partial class VenomDartCast
     {
         if (victim?.data == null || !victim.isAlive() || victim.hasTrait(S_Trait.poison_immune) ||
             CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out _)) return default;
-        Entity poison = CombatStatusEffects.ApplyConfirmedStatus(victim, StatusEffects.Poison, PoisonDuration, owner, power);
-        if (poison.IsNull || !CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out Entity active) ||
-            active != poison) return default;
-        ref var tick = ref poison.GetComponent<StatusTickState>();
-        tick.Value = PoisonPerSecond;
-        tick.Element = ElementComposition.Static.Poison;
-        return poison;
+        return CombatStatusEffects.ApplyContactStatusValues(victim, StatusEffects.Poison, PoisonDuration, owner, power,
+            ConstructionStatusApplication.Stack, null, tickValue: PoisonPerSecond,
+            tickElement: ElementComposition.Static.Poison).Instance;
     }
 }

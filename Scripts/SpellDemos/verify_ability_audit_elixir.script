@@ -1,5 +1,6 @@
 Actor patient = Make(64.5f);
 ActorExtend owner = patient.GetExtend();
+await Advance(.12f);
 var library = Cultiway.Content.Libraries.Manager.ElixirLibrary;
 var atoms = Cultiway.Content.Libraries.Manager.ElixirEffectAtomLibrary.list.ToArray();
 
@@ -123,6 +124,15 @@ int baseHealth = patient.getMaxHealth();
 CheckDose(body, bodyEffect, 3f);
 patient.updateStats();
 Check(patient.getMaxHealth() > baseHealth, "淬体药效改变人物实际生命上限");
+Entity firstDose = Status(owner, body);
+Entity secondDose = Pill(body, 1f);
+Check(owner.TryConsumeElixir(secondDose) && secondDose.IsNull, "同种临时丹药可再次服用");
+var doses = owner.GetStatuses().Where(item => item.GetComponent<StatusComponent>().id == body.id).ToArray();
+Entity secondEffect = doses.Single(item => item != firstDose);
+Check(doses.Length == 2 && doses.All(item => item.HasComponent<StatusAnimationState>()) &&
+      Close(secondEffect.GetComponent<StatusStatsMultiplier>().Value, 1f + Mathf.Log(2f)),
+    "同种药效各有剂量与计时，并接入状态画面");
+owner.RemoveSharedStatus(secondEffect);
 
 var attribute = Register(ElixirEffectAtoms.Body, ElixirEffectType.DataGain);
 var compound = ElixirEffectComposer.Compose(attribute);

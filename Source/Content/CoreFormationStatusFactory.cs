@@ -48,6 +48,7 @@ internal static class CoreFormationStatusFactory
                     ? StatusSpatialForm.Reserve : StatusSpatialForm.Guard,
             });
         }
+        else builder.SetSpatialVisual(StatusSpatialForm.None);
         return builder.Build();
     }
 }

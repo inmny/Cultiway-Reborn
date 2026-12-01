@@ -5,6 +5,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Content.Extensions;
 using Cultiway.Core;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.Core.Libraries;
 using Friflo.Engine.ECS;
@@ -58,6 +59,7 @@ public static class ElixirEffectGenerator
         var status = StatusEffectAsset.StartBuild(elixir.id)
             .SetDuration(60f)
             .SetStats(bonusStats)
+            .SetSpatialVisual(StatusSpatialForm.Recovery, new Color(.66f, .82f, .44f, .50f))
             .SetName(elixir.name_key + "药效")
             .SetDescription(elixir.description_key)
             .BuildDynamic();
@@ -65,11 +67,10 @@ public static class ElixirEffectGenerator
             elixirEntity.AddComponent(new StatusOverwriteStats { stats = bonusStats });
         elixir.SetupStatusGain((ActorExtend actor, Entity _, ref Elixir component) =>
         {
-            var statusEntity = status.NewEntity();
             var multiplier = PotencyMultiplier(component.value);
-            statusEntity.GetComponent<AliveTimeLimit>().value *= multiplier;
-            statusEntity.AddComponent(new StatusStatsMultiplier { Value = multiplier });
-            actor.AddSharedStatus(statusEntity);
+            StatusService.Apply(actor.Base, status, status.DefaultDuration * multiplier, null,
+                statusEntity => statusEntity.AddComponent(new StatusStatsMultiplier { Value = multiplier }),
+                StatusMerge.Independent);
         });
         elixir.consumable_check_action = null;
     }

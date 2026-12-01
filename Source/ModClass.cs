@@ -503,9 +503,9 @@ namespace Cultiway
             GeneralLogicSystems.Add(new AnimFrameUpdateSystem(W));
 
             GeneralLogicSystems.Add(new AliveTimerSystem());
+            GeneralLogicSystems.Add(new StatusTickSystem());
             GeneralLogicSystems.Add(new AliveTimerCheckSystem());
             GeneralLogicSystems.Add(new DelayActiveCheckSystem());
-            GeneralLogicSystems.Add(new StatusTickSystem());
 
             GeneralLogicSystems.Add(LogicRestoreStatusSystemGroup);
             LogicRestoreStatusSystemGroup.Add(new RestoreHealthSystem());
@@ -522,7 +522,6 @@ namespace Cultiway
 
             GeneralRenderSystems.Add(new RenderAnimFrameSystem(W));
             GeneralRenderSystems.Add(new RenderMotionRibbonTrailSystem());
-            GeneralRenderSystems.Add(new RenderStatusParticleSystem());
             GeneralRenderSystems.Add(new RenderStatusAnimationSystem());
 
             CustomMapModeManager = new();

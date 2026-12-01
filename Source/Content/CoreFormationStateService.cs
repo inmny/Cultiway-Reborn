@@ -107,7 +107,6 @@ internal static class CoreFormationStateService
         {
             if (!status.HasComponent<CoreFormationEffectState>()) continue;
             owner.RemoveSharedStatus(status);
-            ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
         }
     }
 

@@ -8,22 +8,6 @@ using UnityEngine;
 
 namespace Cultiway.Core.Libraries;
 
-public class StatusParticleSettings
-{
-    public bool enabled;
-    public Color color;
-    public int count;
-    public float interval;
-
-    public static StatusParticleSettings Disabled => new()
-    {
-        enabled = false,
-        color = Color.white,
-        count = 1,
-        interval = 0.5f
-    };
-}
-
 public delegate void StatusTickAction(Entity statusEntity, float deltaTime);
 
 public class StatusTickSettings
@@ -53,6 +37,21 @@ public enum StatusSpatialForm
     Freeze,
     /// <summary>实际染毒后贴身消退的黏斑。</summary>
     Poison,
+    /// <summary>贴身持续燃烧的火舌。</summary>
+    Burn,
+    Slow,
+    Haste,
+    Daze,
+    Silence,
+    Fracture,
+    Weaken,
+    Recovery,
+    Curse,
+    Warning,
+    Rally,
+    Battle,
+    /// <summary>画面由专用演出负责，或本状态无需在地图上标记。</summary>
+    None,
 }
 
 /// <summary>状态的空间形式、颜色和相对体型。</summary>
@@ -62,7 +61,7 @@ public sealed class StatusSpatialSettings
     public Color Color;
     /// <summary>相对身体高度的显示半径。</summary>
     public float RadiusRatio = .6f;
-    /// <summary>是否表现为环绕的储备光点。</summary>
+    /// <summary>该状态使用的画法。</summary>
     public StatusSpatialForm Form;
 }
 
@@ -72,9 +71,10 @@ public class StatusEffectAsset : Asset
 
     public BaseStats stats = new();
     public string IconPath;
-    public StatusParticleSettings ParticleSettings { get; private set; } = StatusParticleSettings.Disabled;
     public StatusTickSettings TickSettings { get; private set; } = StatusTickSettings.Disabled;
     public StatusSpatialSettings SpatialSettings { get; private set; }
+    internal bool HasSpatialVisual => SpatialSettings != null && SpatialSettings.Form != StatusSpatialForm.None;
+    internal float DefaultDuration => _prefab.GetComponent<AliveTimeLimit>().value;
     /// <summary>该已登记状态是否提供同类强度与可覆盖属性，供构造资料边界核对。</summary>
     internal bool SupportsStatOverwrite => !_prefab.IsNull && _prefab.HasComponent<StatusPotency>() && _prefab.HasComponent<StatusOverwriteStats>();
 
@@ -132,7 +132,7 @@ public class StatusEffectAsset : Asset
         list.AddTree(entity);
         foreach (var e in list) 
         {
-            ModClass.I.CommandBuffer.RemoveTag<TagPrefab>(e.Id);
+            e.RemoveTag<TagPrefab>();
         }
 
         if (entity.HasComponent<AnimData>())
@@ -158,13 +158,6 @@ public class StatusEffectAsset : Asset
     public static Builder StartBuild(string id)
     {
         return new Builder(id);
-    }
-
-    private static StatusParticleSettings NormalizeParticleSettings(StatusParticleSettings settings)
-    {
-        settings.count = Mathf.Max(1, settings.count);
-        settings.interval = Mathf.Max(0.05f, settings.interval);
-        return settings;
     }
 
     private static StatusTickSettings NormalizeTickSettings(StatusTickSettings settings)
@@ -224,21 +217,6 @@ public class StatusEffectAsset : Asset
             _under_build.IconPath = iconPath;
             return this;
         }
-        public Builder SetParticle(StatusParticleSettings settings)
-        {
-            _under_build.ParticleSettings = NormalizeParticleSettings(settings);
-            return this;
-        }
-        public Builder EnableParticle(Color color, int count = 1, float interval = 0.1f)
-        {
-            return SetParticle(new StatusParticleSettings
-            {
-                enabled = true,
-                color = color,
-                count = count,
-                interval = interval
-            });
-        }
         public Builder SetTick(StatusTickSettings settings)
         {
             _under_build.TickSettings = NormalizeTickSettings(settings);
@@ -260,6 +238,9 @@ public class StatusEffectAsset : Asset
             _under_build.SpatialSettings = settings;
             return this;
         }
+
+        public Builder SetSpatialVisual(StatusSpatialForm form, Color color = default, float radius = .46f) =>
+            SetSpatialVisual(new StatusSpatialSettings { Form = form, Color = color, RadiusRatio = radius });
         /// <summary>向状态预制体加入由具体内容系统解释的运行时组件。</summary>
         public Builder AddComponent<T>(T component) where T : struct, IComponent
         {
@@ -288,15 +269,11 @@ public class StatusEffectAsset : Asset
             }
             _under_build.GetExtend<StatusAssetExtend>().negative = _negative;
 
-            if (_under_build.ParticleSettings.enabled)
-            {
-                _under_build._prefab.AddComponent(new StatusParticleState());
-            }
             if (_under_build.TickSettings.enabled)
             {
                 _under_build._prefab.AddComponent(new StatusTickState());
             }
-            if (_under_build.SpatialSettings != null)
+            if (_under_build.HasSpatialVisual)
             {
                 _under_build._prefab.AddComponent(new StatusAnimationState
                 {

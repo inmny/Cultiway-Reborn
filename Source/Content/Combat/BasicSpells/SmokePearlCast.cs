@@ -75,7 +75,6 @@ internal static class SmokePearlCast
         var status = CombatStatusEffects.ApplyConfirmedStatus(
             target, StatusEffects.Concealed, Duration * strength, source, source.GetExtend().GetPowerLevel());
         if (status.IsNull) return 0f;
-        status.RemoveComponent<StatusParticleState>();
         target.updateStats();
         return status.GetComponent<AliveTimeLimit>().value;
     }

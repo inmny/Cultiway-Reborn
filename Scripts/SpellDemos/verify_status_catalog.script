@@ -1,0 +1,129 @@
+var statusLibrary = Cultiway.ModClass.L.StatusEffectLibrary;
+var statusMeshes = typeof(Cultiway.Core.Systems.Render.RenderStatusAnimationSystem).GetField("Meshes", F);
+int Visible(string form) => ((IList)statusMeshes.GetValue(null)).Cast<object>()
+    .Count(mesh => (string)Field(mesh, "EffectId") == "status:" + form);
+Entity Find(Actor actor, string type) => actor.GetExtend().GetStatuses()
+    .Single(state => state.GetComponent<StatusComponent>().id == type);
+
+var unmarked = statusLibrary.list.Where(definition => definition.SpatialSettings == null && definition != hold)
+    .Select(definition => definition.id).ToArray();
+Check(unmarked.Length == 0, "所有预置模组状态都有明确的画法", unmarked);
+string[] quiet = { "Stagger", "Concealed", "NirvanaStillness" };
+Check(quiet.All(id => statusLibrary.get(id).SpatialSettings.Form.ToString() == "None"),
+    "受击停顿、隐匿、涅槃由原动作或专用演出接管");
+Check(new[] { "KnightGuardStance", "KnightGuardianBulwark", "KnightArmorBreak", "KnightCounterStance" }
+    .All(id => statusLibrary.get(id).SpatialSettings.Form.ToString() != "None"), "骑士四种状态已登记画法");
+var formations = statusLibrary.list.Where(definition => definition.id.StartsWith("CoreFormationState_")).ToArray();
+Check(formations.Length > 0 && formations.Any(asset => asset.SpatialSettings.Form.ToString() == "None") &&
+      formations.Any(asset => asset.SpatialSettings.Form.ToString() != "None"), "法相区分常驻后台效果和可见护持", formations.Length);
+
+Actor source = Make(63f), left = Make(65f), center = Make(69f), right = Make(73f);
+foreach (var actor in new[] { left, center, right })
+{
+    actor.removeTrait("super_health");
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+}
+Application.runInBackground = true;
+World.world.console.Hide();
+WorldTip.hideNow();
+Tooltip.hideTooltipNow();
+Tooltip.blockTooltips(30f);
+Config.ui_main_hidden = true;
+var camera = World.world.camera;
+camera.transform.position = new Vector3(69f, 72f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(7f);
+camera.orthographicSize = 7f;
+World.world.setZoomOrthographic(7f);
+await Game.NextFrame();
+
+void Apply(Actor actor, string id, float time = 2.2f) =>
+    CombatStatusEffects.ApplyStatus(actor, statusLibrary.get(id), time, source);
+string video = Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("状态动画 · 减速、减益和增益", 12f, 24, folder);
+double[] scenes = new double[3];
+await Advance(.20f);
+scenes[0] = World.world.getCurWorldTime();
+Apply(left, "Slow");
+Apply(center, "ArmorBreak");
+CombatStatusEffects.ApplyTickingStatus(right, Cultiway.Content.StatusEffects.EternalCurse, 2.2f, 3f,
+    ElementComposition.Static.Poison, source);
+await Advance(.40f);
+Check(Visible("Slow") == 2 && Visible("Fracture") == 2 && Visible("Curse") == 2,
+    "减速在脚边、破甲与诅咒在身体两侧可见");
+CombatStatusEffects.ApplyStatus(left, Cultiway.Content.StatusEffects.Slow, 2.2f, center);
+await Advance(.14f);
+Check(left.GetExtend().GetStatuses().Count(entry => entry.GetComponent<StatusComponent>().id == "Slow") == 2 &&
+      Visible("Slow") == 2, "同一角色的两层减速合用一份画面");
+await Advance(.58f);
+Check(right.getHealth() < right.getMaxHealth() && Find(right, "EternalCurse").GetComponent<StatusAnimationState>().PulseTime > 0d,
+    "诅咒实际扣血并触发局部反馈");
+Check(CombatStatusEffects.CleanseNegativeStatuses(left) == 2, "净化移除两层减速");
+await Advance(.40f);
+Check(Visible("Slow") == 0 && Visible("Curse") == 2, "减速退场，未解除的诅咒继续显示");
+await Advance(.94f);
+
+left.setHealth(Mathf.Max(1, left.getMaxHealth() - 8));
+int beforeHeal = left.getHealth();
+scenes[1] = World.world.getCurWorldTime();
+CombatStatusEffects.ApplyTickingStatus(left, Cultiway.Content.StatusEffects.Rejuvenating, 2.3f, 4f, default, source);
+Apply(center, "GuardBlessingStatus");
+Apply(right, "HasteBlessingStatus");
+await Advance(.38f);
+Check(Visible("Recovery") == 2 && Visible("Guard") > 0 && Visible("Haste") == 2,
+    "回春、护持、轻身都有地图表现");
+await Advance(.73f);
+Check(left.getHealth() > beforeHeal && Find(left, "Rejuvenating").GetComponent<StatusAnimationState>().PulseTime > 0d,
+    "真实回复才使回春叶光跳动");
+await Advance(1.55f);
+Check(Visible("Recovery") + Visible("Guard") + Visible("Haste") + Visible("Fracture") + Visible("Curse") == 0,
+    "自然到期后跟随画面清理完毕");
+
+scenes[2] = World.world.getCurWorldTime();
+Apply(left, "SignalRally", 1.4f);
+Apply(center, "Daze", 1.4f);
+Apply(right, "Silence", 1.4f);
+await Advance(.38f);
+Check(Visible("Rally") == 1 && Visible("Daze") == 2 && Visible("Silence") == 1, "集结、硬直和禁言在各自位置可见");
+await Advance(1.3f);
+Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 900);
+
+var assembly = typeof(Xian).Assembly;
+var veilMark = assembly.GetType("Cultiway.Content.Components.VeilStatusAppearance");
+var hasVeilMarker = typeof(Entity).GetMethods().Single(method => method.Name == "HasComponent" &&
+    method.IsGenericMethodDefinition && method.GetGenericArguments().Length == 1 && method.GetParameters().Length == 0)
+    .MakeGenericMethod(veilMark);
+bool HasVeil(Entity entity) => (bool)hasVeilMarker.Invoke(entity, null);
+assembly.GetType("Cultiway.Content.Combat.BasicSpells.VeilSelfCast").GetMethod("ConcealSelf", F)
+    .Invoke(null, new object[] { source, 1f });
+assembly.GetType("Cultiway.Content.Combat.BasicSpells.SmokePearlCast").GetMethod("Conceal", F)
+    .Invoke(null, new object[] { source, left, 1f });
+CombatStatusEffects.ApplyStatus(center, Cultiway.Content.StatusEffects.Concealed, 20f, center);
+Apply(right, "Slow", 20f);
+Find(right, "Slow").GetComponent<StatusAnimationState>().ScaleMultiplier = 1.25f;
+await Advance(.36f);
+float elapsed = Find(right, "Slow").GetComponent<AliveTimer>().value;
+long sourceId = source.id, smokeId = left.id, plainId = center.id, slowId = right.id;
+string archive = Path.Combine(folder, "active-status-save");
+SaveManager.saveWorldToDirectory(archive);
+World.world.save_manager.loadWorld(archive);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+Config.paused = true;
+await Game.WaitUntil(Boundary, 1800);
+
+Entity veil = Find(World.world.units.get(sourceId), "Concealed");
+Entity smoke = Find(World.world.units.get(smokeId), "Concealed");
+Entity plain = Find(World.world.units.get(plainId), "Concealed");
+Check(HasVeil(veil) && !HasVeil(smoke) && !HasVeil(plain) && !smoke.HasComponent<StatusAnimationState>(),
+    "本次读档后只有藏影保留专用画面，烟丸和普通隐匿保持静默");
+Entity slow = Find(World.world.units.get(slowId), "Slow");
+var slowSource = slow.GetComponent<StatusComponent>();
+var slowView = slow.GetComponent<StatusAnimationState>();
+Check(slow.GetComponent<AliveTimeLimit>().value == 20f &&
+      Mathf.Abs(slow.GetComponent<AliveTimer>().value - elapsed) < .1f &&
+      slowSource.SourceActorId == sourceId && slowSource.Source?.id == sourceId &&
+      slowView.ScaleMultiplier == 1.25f && !slowView.HasStart,
+    "本次读档保留减速的进度、来源和画面大小，直接进入持续段");
+return new { passed = true, checks, video, scenes,
+    count = statusLibrary.list.Count - 1, exportError = Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError };

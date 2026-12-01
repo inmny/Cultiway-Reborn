@@ -7,6 +7,7 @@ using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using strings;
+using UnityEngine;
 
 namespace Cultiway.Content.KnightCombat;
 
@@ -32,12 +33,13 @@ internal static class KnightTechniqueStatuses
         GuardStance = BuildBoundStatus(
             "KnightGuardStance",
             KnightTechniques.GuardStance,
-            2.5f);
+            2.5f, StatusSpatialForm.Guard, new Color(.72f, .82f, .94f, .55f));
         GuardianBulwark = StatusEffectAsset.StartBuild("KnightGuardianBulwark")
             .SetName(KnightTechniques.GuardianBulwark.ResolveName())
             .SetDescription(KnightTechniques.GuardianBulwark.ResolveDescription())
             .SetIconPath(KnightTechniques.GuardianBulwark.IconPath)
             .SetDuration(4f)
+            .SetSpatialVisual(StatusSpatialForm.Guard, new Color(.8f, .72f, .48f, .62f))
             .Build();
         ArmorBreak = StatusEffectAsset.StartBuild("KnightArmorBreak")
             .SetName(KnightTechniques.ArmorPiercingThrust.ResolveName())
@@ -46,11 +48,12 @@ internal static class KnightTechniqueStatuses
             .SetNegative()
             .SetDuration(3f)
             .SetStats(new BaseStats { [S.armor] = -0.2f })
+            .SetSpatialVisual(StatusSpatialForm.Fracture, new Color(.98f, .76f, .45f, .75f))
             .Build();
         CounterStance = BuildBoundStatus(
             "KnightCounterStance",
             KnightTechniques.CounterStance,
-            3f);
+            3f, StatusSpatialForm.Battle, new Color(.98f, .81f, .49f, .65f));
     }
 
     public static bool TryGetBound(
@@ -78,13 +81,16 @@ internal static class KnightTechniqueStatuses
     private static StatusEffectAsset BuildBoundStatus(
         string id,
         KnightTechniqueAsset technique,
-        float duration)
+        float duration,
+        StatusSpatialForm form,
+        Color color)
     {
         return StatusEffectAsset.StartBuild(id)
             .SetName(technique.ResolveName())
             .SetDescription(technique.ResolveDescription())
             .SetIconPath(technique.IconPath)
             .SetDuration(duration)
+            .SetSpatialVisual(form, color)
             .AddComponent(new KnightBoundWeaponStatus())
             .Build();
     }

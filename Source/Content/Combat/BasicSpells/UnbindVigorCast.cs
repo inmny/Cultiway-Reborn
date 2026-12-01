@@ -1,6 +1,7 @@
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Skills.Effects;
@@ -53,22 +54,11 @@ internal static partial class UnbindVigorCast {
     /// <summary>只查原链接；状态自然到期、被替换或从头计时后立即空收。</summary>
     internal sealed class HeldWeakness(Entity entity)
     {
-        private readonly StatusComponent original = entity.GetComponent<StatusComponent>();
-        private readonly float duration = entity.GetComponent<AliveTimeLimit>().value;
-        private float lastAge = entity.GetComponent<AliveTimer>().value;
+        private readonly int revision = entity.GetComponent<StatusComponent>().ApplicationRevision;
 
-        internal bool StillActive(Actor actor)
-        {
-            if (entity.IsNull || entity.Tags.Has<TagRecycle>() ||
-                !actor.GetExtend().E.TryGetRelation<StatusRelation, Entity>(entity, out _)) return false;
-            StatusComponent current = entity.GetComponent<StatusComponent>();
-            float age = entity.GetComponent<AliveTimer>().value;
-            if (current.Type != StatusEffects.Weaken || current.Source != original.Source ||
-                current.SourceActorId != original.SourceActorId ||
-                entity.GetComponent<AliveTimeLimit>().value != duration || age < lastAge || age >= duration) return false;
-            lastAge = age;
-            return true;
-        }
+        internal bool StillActive(Actor actor) => StatusService.IsActive(entity) &&
+            entity.GetComponent<StatusComponent>().ApplicationRevision == revision &&
+            actor.GetExtend().E.TryGetRelation<StatusRelation, Entity>(entity, out _);
 
         internal bool Clear(Actor actor) => StillActive(actor) && CombatStatusEffects.DetachSharedStatus(actor, entity);
     }

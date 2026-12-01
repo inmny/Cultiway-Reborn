@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.Components;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
@@ -40,14 +40,14 @@ internal static class SearThreadV4
         SpellEvent contact = context.Result;
         Actor actor = World.world.units.get(contact.Target);
         if (actor?.data == null || !world.Allows(contact.Point) || QuenchAllyCast.HasActiveBurning(actor)) return;
-        var status = CombatStatusEffects.ApplyContactStatus(actor, StatusEffects.Burn, BurnDuration,
-            world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null);
-        if (status.IsNull) return;
-        ref var tick = ref status.GetComponent<StatusTickState>();
-        tick.Value = BurnPerSecond;
-        tick.Element = ElementComposition.Static.Fire;
+        var applied = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Burn, BurnDuration,
+            world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null,
+            tickValue: BurnPerSecond, tickElement: ElementComposition.Static.Fire);
+        if (applied.Instance.IsNull) return;
+        if (applied.Created)
+            StatusService.RecordContact(applied.Instance, actor, contact.Point, contact.Direction);
         context.Emit(new SpellEvent(SpellEventKind.StatusApplied, contact.Point, contact.Target,
-            CombatStatusEffects.GetStatusRemaining(actor, StatusEffects.Burn), contact.Direction));
+            applied.Remaining, contact.Direction));
     }
 
     private sealed class PathState

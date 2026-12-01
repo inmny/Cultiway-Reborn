@@ -1166,16 +1166,9 @@ public partial class SkillModifiers : ExtendLibrary<SkillModifierAsset, SkillMod
         var strength = Mathf.Clamp(slow.Strength * context.EffectScale, 0f, 1f);
         if (duration <= 0f || strength <= 0f) return;
 
-        var actorExtend = target.a.GetExtend();
-        var status = StatusEffects.Slow.NewEntity();
-        SetStatusDuration(status, duration);
-        SetStatusSource(status, context.SourceObj, context.PowerLevel);
-        ModClass.I.CommandBuffer.AddComponent(status.Id, new StatusStatsMultiplier
-        {
-            Value = strength
-        });
-        if (!actorExtend.AddSharedStatus(status))
-            ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
+        StatusService.Apply(target.a, StatusEffects.Slow, duration, context.SourceObj,
+            status => status.AddComponent(new StatusStatsMultiplier { Value = strength }),
+            StatusMerge.Independent, context.PowerLevel);
     }
 
     // 击中单位时附加冰冻状态
@@ -1191,12 +1184,8 @@ public partial class SkillModifiers : ExtendLibrary<SkillModifierAsset, SkillMod
         var duration = Mathf.Clamp(freeze.Duration * context.EffectScale, 0f, 999f);
         if (duration <= 0f) return;
 
-        var status = StatusEffects.Freeze.NewEntity();
-        SetStatusDuration(status, duration);
-        SetStatusSource(status, context.SourceObj, context.PowerLevel);
-        ActorExtend actorExtend = target.a.GetExtend();
-        if (!actorExtend.AddSharedStatus(status))
-            ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
+        StatusService.Apply(target.a, StatusEffects.Freeze, duration, context.SourceObj,
+            merge: StatusMerge.Independent, sourcePower: context.PowerLevel);
     }
 
     // 击中单位时施加短暂硬直
@@ -1460,26 +1449,20 @@ public partial class SkillModifiers : ExtendLibrary<SkillModifierAsset, SkillMod
         var duration = Mathf.Clamp(curse.Duration, 0f, 999f);
         if (duration <= 0f) return;
 
-        var actorExtend = target.a.GetExtend();
-        Entity status = GetOrCreateStatus(actorExtend, StatusEffects.EternalCurse, out bool isNewStatus);
-        if (!TryApplyStatusDuration(
-                actorExtend, status, StatusEffects.EternalCurse, duration,
-                context.SourceObj, context.PowerLevel, isNewStatus, out _)) return;
-
         var totalDamage = context.Strength * Mathf.Clamp(curse.DamageRatio, 0f, 20f) * context.EffectScale;
-        if (totalDamage > 0f)
-        {
-            ApplyDamageTickState(ref status, totalDamage / duration,
-                new ElementComposition(neg: 0.5f, entropy: 0.5f, normalize: true), context.SourceObj,
-                context.PowerLevel);
-        }
-
         var debuffRatio = Mathf.Clamp01(curse.DebuffRatio * context.EffectScale);
-        if (debuffRatio <= 0f) return;
-
-        var stats = PrepareOverwriteStats(status);
-        stats[S.damage] = -Mathf.Max(0f, target.stats[S.damage]) * debuffRatio;
-        stats[S.armor] = -Mathf.Max(0f, target.stats[S.armor]) * debuffRatio;
+        StatusService.Apply(target.a, StatusEffects.EternalCurse, duration, context.SourceObj, status =>
+        {
+            if (totalDamage > 0f)
+                SetDamageTick(status, totalDamage / duration,
+                    new ElementComposition(neg: .5f, entropy: .5f, normalize: true));
+            if (debuffRatio <= 0f) return;
+            status.AddComponent(new StatusOverwriteStats { stats = new BaseStats
+            {
+                [S.damage] = -Mathf.Max(0f, target.stats[S.damage]) * debuffRatio,
+                [S.armor] = -Mathf.Max(0f, target.stats[S.armor]) * debuffRatio
+            } });
+        }, StatusMerge.AnySource, context.PowerLevel);
     }
 
     // 击中单位时触发爆炸
@@ -1594,122 +1577,32 @@ public partial class SkillModifiers : ExtendLibrary<SkillModifierAsset, SkillMod
 
         var totalDamage = Mathf.Max(0f, context.Strength * damageRatio * context.EffectScale);
         if (totalDamage <= 0f) return;
-        var element = ElementComposition.Static.Fire;
-        var dps = duration > 0f ? totalDamage / duration : 0f;
-        if (dps <= 0f) return;
-
-        var actorExtend = target.a.GetExtend();
-        Entity burnStatus = default;
-        foreach (var statusEntity in actorExtend.GetStatuses())
-        {
-            if (statusEntity.IsNull || !statusEntity.TryGetComponent(out StatusComponent statusComponent)) continue;
-            if (statusComponent.Type == StatusEffects.Burn)
-            {
-                burnStatus = statusEntity;
-                break;
-            }
-        }
-
-        bool isNewStatus = burnStatus.IsNull;
-        if (isNewStatus) burnStatus = StatusEffects.Burn.NewEntity();
-        if (!TryApplyStatusDuration(
-                actorExtend, burnStatus, StatusEffects.Burn, duration,
-                context.SourceObj, context.PowerLevel, isNewStatus, out _)) return;
-        ApplyDamageTickState(ref burnStatus, dps, element, context.SourceObj, context.PowerLevel);
+        ApplyDamageOverTime(target, StatusEffects.Burn, duration, totalDamage, ElementComposition.Static.Fire,
+            context.SourceObj, context.PowerLevel);
     }
 
     // 击中单位时附加中毒效果
     private static void ApplyPoisonEffect(Entity skillEntity, BaseSimObject target)
     {
         if (!target.isActor()) return;
-
-        if (!skillEntity.TryGetComponent(out SkillEntity skill)) return;
-        var container = skill.SkillContainer;
-        if (container.IsNull || !container.TryGetComponent(out PoisonModifier poison)) return;
-        if (!skillEntity.TryGetComponent(out SkillContext context)) return;
+        if (!TryGetModifierContext<PoisonModifier>(skillEntity, out var poison, out var context, out _)) return;
 
         var duration = Mathf.Clamp(poison.Duration, 0f, 999f);
-        var damageRatio = Mathf.Clamp(poison.DamageRatio, 0f, 1f);
+        var damageRatio = Mathf.Clamp01(poison.DamageRatio);
         var maxStacks = Mathf.Clamp(poison.MaxStacks, 1, 99);
-        if (duration <= 0f || damageRatio <= 0f) return;
-
-        var actorExtend = target.a.GetExtend();
-        List<Entity> poisonStatuses = new();
-        foreach (var statusEntity in actorExtend.GetStatuses())
-        {
-            if (statusEntity.IsNull || !statusEntity.TryGetComponent(out StatusComponent statusComponent)) continue;
-            if (statusComponent.Type == StatusEffects.Poison)
-            {
-                if (statusComponent.Source != context.SourceObj) continue;
-
-                poisonStatuses.Add(statusEntity);
-            }
-        }
-
         var totalDamage = Mathf.Max(0f, context.Strength * damageRatio * context.EffectScale);
-        if (totalDamage <= 0f) return;
-        var element = ElementComposition.Static.Poison;
-        var damagePerSecond = duration > 0f ? totalDamage / duration : 0f;
-        if (damagePerSecond <= 0f) return;
-        if (poisonStatuses.Count >= maxStacks)
-        {
-            RefreshExistingPoison(
-                actorExtend, duration, damagePerSecond, element,
-                context.SourceObj, context.PowerLevel, poisonStatuses);
-            return;
-        }
+        if (duration <= 0f || totalDamage <= 0f) return;
 
-        Entity status = StatusEffects.Poison.NewEntity();
-        if (!TryApplyStatusDuration(
-                actorExtend, status, StatusEffects.Poison, duration,
-                context.SourceObj, context.PowerLevel, true, out _)) return;
-        ApplyDamageTickState(ref status, damagePerSecond, element, context.SourceObj, context.PowerLevel);
+        StatusService.Apply(target.a, StatusEffects.Poison, duration, context.SourceObj,
+            status => SetDamageTick(status, totalDamage / duration, ElementComposition.Static.Poison),
+            StatusMerge.LimitedBySource, context.PowerLevel, limit: maxStacks);
     }
 
-    private static void ApplyDamageTickState(ref Entity status, float dps, ElementComposition element,
-        BaseSimObject source, float? sourcePowerLevel)
+    private static void SetDamageTick(Entity status, float dps, ElementComposition element)
     {
-        ref var tickState = ref status.GetComponent<StatusTickState>();
-        tickState.Value = dps;
-        tickState.Element = element;
-        SetStatusSource(status, source, sourcePowerLevel);
-    }
-
-    /// <summary>刷新同一来源最早加入的中毒层，并重新结算战力等级压制。</summary>
-    /// <param name="actorExtend">承受中毒的目标。</param>
-    /// <param name="duration">压制前持续时间。</param>
-    /// <param name="dps">每秒伤害。</param>
-    /// <param name="element">伤害元素构成。</param>
-    /// <param name="source">中毒来源。</param>
-    /// <param name="sourcePowerLevel">施加中毒时固定的来源战力等级。</param>
-    /// <param name="poisonStatuses">同一来源已有的中毒层。</param>
-    private static void RefreshExistingPoison(
-        ActorExtend actorExtend,
-        float duration,
-        float dps,
-        ElementComposition element,
-        BaseSimObject source,
-        float? sourcePowerLevel,
-        List<Entity> poisonStatuses)
-    {
-        Entity targetStatus = default;
-        float minTimer = float.MaxValue;
-        foreach (var status in poisonStatuses)
-        {
-            if (status.IsNull || !status.TryGetComponent(out AliveTimer timer)) continue;
-            if (timer.value < minTimer)
-            {
-                minTimer = timer.value;
-                targetStatus = status;
-            }
-        }
-
-        if (targetStatus.IsNull ||
-            !TryApplyStatusDuration(
-                actorExtend, targetStatus, StatusEffects.Poison, duration,
-                source, sourcePowerLevel, false, out _)) return;
-
-        ApplyDamageTickState(ref targetStatus, dps, element, source, sourcePowerLevel);
+        ref var tick = ref status.GetComponent<StatusTickState>();
+        tick.Value = dps;
+        tick.Element = element;
     }
 
     // 击中单位时施加击飞效果
@@ -1780,17 +1673,9 @@ public partial class SkillModifiers : ExtendLibrary<SkillModifierAsset, SkillMod
         var attackDelta = attackReduction > 0f ? Mathf.Max(0f, target.stats[S.damage]) * attackReduction : 0f;
         if (attackDelta <= 0f) return;
 
-        var actorExtend = target.a.GetExtend();
-        Entity status = GetOrCreateStatus(actorExtend, StatusEffects.Weaken, out bool isNewStatus);
-        if (!TryApplyStatusDuration(
-                actorExtend, status, StatusEffects.Weaken, duration,
-                context.SourceObj, context.PowerLevel, isNewStatus, out _)) return;
-
-        var stats = PrepareOverwriteStats(status);
-        if (attackDelta > 0f)
-        {
-            stats[S.damage] = -attackDelta;
-        }
+        StatusService.Apply(target.a, StatusEffects.Weaken, duration, context.SourceObj,
+            status => status.AddComponent(new StatusOverwriteStats { stats = new BaseStats { [S.damage] = -attackDelta } }),
+            StatusMerge.AnySource, context.PowerLevel);
     }
 
     // 击中单位时施加破甲效果，降低护甲
@@ -1810,14 +1695,9 @@ public partial class SkillModifiers : ExtendLibrary<SkillModifierAsset, SkillMod
         var armorDelta = reductionRatio > 0f ? Mathf.Max(0f, target.stats[S.armor]) * reductionRatio : 0f;
         if (armorDelta <= 0f) return;
 
-        var actorExtend = target.a.GetExtend();
-        Entity status = GetOrCreateStatus(actorExtend, StatusEffects.ArmorBreak, out bool isNewStatus);
-        if (!TryApplyStatusDuration(
-                actorExtend, status, StatusEffects.ArmorBreak, duration,
-                context.SourceObj, context.PowerLevel, isNewStatus, out _)) return;
-
-        var stats = PrepareOverwriteStats(status);
-        stats[S.armor] = -armorDelta;
+        StatusService.Apply(target.a, StatusEffects.ArmorBreak, duration, context.SourceObj,
+            status => status.AddComponent(new StatusOverwriteStats { stats = new BaseStats { [S.armor] = -armorDelta } }),
+            StatusMerge.AnySource, context.PowerLevel);
     }
 
     // 技能移动时施加引力效果
@@ -1933,157 +1813,30 @@ public partial class SkillModifiers : ExtendLibrary<SkillModifierAsset, SkillMod
     private static float ApplyTimedStatus(ActorExtend actorExtend, StatusEffectAsset effect, float duration,
         BaseSimObject source, float? sourcePowerLevel)
     {
-        if (actorExtend == null || duration <= 0f) return 0f;
-
-        Entity status = GetOrCreateStatus(actorExtend, effect, out bool isNewStatus);
-        return TryApplyStatusDuration(
-            actorExtend, status, effect, duration, source, sourcePowerLevel, isNewStatus,
-            out float appliedDuration)
-            ? appliedDuration
-            : 0f;
+        return StatusService.Apply(actorExtend?.Base, effect, duration, source,
+            merge: StatusMerge.AnySource, sourcePower: sourcePowerLevel).Remaining;
     }
 
     private static void ApplyDamageOverTime(BaseSimObject target, StatusEffectAsset effect, float duration,
         float totalDamage, ElementComposition element, BaseSimObject source, float? sourcePowerLevel)
     {
-        if (!target.isActor()) return;
-        if (duration <= 0f || totalDamage <= 0f) return;
-
-        var actorExtend = target.a.GetExtend();
-        Entity status = GetOrCreateStatus(actorExtend, effect, out bool isNewStatus);
-        if (!TryApplyStatusDuration(
-                actorExtend, status, effect, duration, source, sourcePowerLevel, isNewStatus, out _)) return;
-
-        ApplyDamageTickState(ref status, totalDamage / duration, element, source, sourcePowerLevel);
+        if (!target.isActor() || duration <= 0f || totalDamage <= 0f) return;
+        StatusService.Apply(target.a, effect, duration, source,
+            status => SetDamageTick(status, totalDamage / duration, element), StatusMerge.AnySource, sourcePowerLevel);
     }
 
     private static void ApplyStatDebuff(BaseSimObject target, StatusEffectAsset effect, float duration,
         float attackReduction, float armorReduction, BaseSimObject source, float? sourcePowerLevel)
     {
         if (!target.isActor()) return;
-        if (duration <= 0f) return;
-
-        var actorExtend = target.a.GetExtend();
-        Entity status = GetOrCreateStatus(actorExtend, effect, out bool isNewStatus);
-        if (!TryApplyStatusDuration(
-                actorExtend, status, effect, duration, source, sourcePowerLevel, isNewStatus, out _)) return;
-
-        var stats = PrepareOverwriteStats(status);
-        if (attackReduction > 0f)
+        StatusService.Apply(target.a, effect, duration, source, status =>
         {
-            stats[S.damage] = -Mathf.Max(0f, target.stats[S.damage]) * Mathf.Clamp01(attackReduction);
-        }
-        if (armorReduction > 0f)
-        {
-            stats[S.armor] = -Mathf.Max(0f, target.stats[S.armor]) * Mathf.Clamp01(armorReduction);
-        }
-    }
-
-    /// <summary>写入状态持续时间，并让首次施加和刷新使用同一套战力等级压制。</summary>
-    /// <param name="actorExtend">承受状态的目标。</param>
-    /// <param name="status">准备写入的状态实体。</param>
-    /// <param name="effect">状态类型。</param>
-    /// <param name="duration">压制前持续时间。</param>
-    /// <param name="source">状态来源。</param>
-    /// <param name="sourcePowerLevel">施加状态时固定的来源战力等级。</param>
-    /// <param name="isNewStatus">当前状态是否尚未加入目标。</param>
-    /// <param name="appliedDuration">返回实际写入的持续时间。</param>
-    /// <returns>状态成功施加或刷新时返回真。</returns>
-    private static bool TryApplyStatusDuration(
-        ActorExtend actorExtend,
-        Entity status,
-        StatusEffectAsset effect,
-        float duration,
-        BaseSimObject source,
-        float? sourcePowerLevel,
-        bool isNewStatus,
-        out float appliedDuration)
-    {
-        appliedDuration = 0f;
-        if (isNewStatus)
-        {
-            SetStatusSource(status, source, sourcePowerLevel);
-            SetStatusDuration(status, duration);
-            if (!actorExtend.AddSharedStatus(status))
-            {
-                ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
-                return false;
-            }
-            appliedDuration = status.GetComponent<AliveTimeLimit>().value;
-            return true;
-        }
-
-        if (!StatusEffectSuppression.TryResolveDuration(
-                actorExtend, effect, duration, source, sourcePowerLevel, out appliedDuration)) return false;
-        SetStatusSource(status, source, sourcePowerLevel);
-        SetStatusDuration(status, appliedDuration);
-        return true;
-    }
-
-    /// <summary>重置状态持续时间及其已流逝时间。</summary>
-    /// <param name="status">需要重置的状态实体。</param>
-    /// <param name="duration">需要写入的持续时间。</param>
-    private static void SetStatusDuration(Entity status, float duration)
-    {
-        ref var timeLimit = ref status.GetComponent<AliveTimeLimit>();
-        timeLimit.value = duration;
-        if (!status.HasComponent<AliveTimer>()) return;
-
-        ref var timer = ref status.GetComponent<AliveTimer>();
-        timer.value = 0f;
-    }
-
-    /// <summary>取得目标现有的同类状态，或者创建一个尚未加入目标的新状态。</summary>
-    /// <param name="actorExtend">承受状态的目标。</param>
-    /// <param name="effect">状态类型。</param>
-    /// <param name="isNewStatus">返回状态是否为新建实体。</param>
-    /// <returns>现有或新建的状态实体。</returns>
-    private static Entity GetOrCreateStatus(
-        ActorExtend actorExtend,
-        StatusEffectAsset effect,
-        out bool isNewStatus)
-    {
-        foreach (var status in actorExtend.GetStatuses())
-        {
-            if (status.IsNull || !status.TryGetComponent(out StatusComponent statusComponent)) continue;
-            if (statusComponent.Type != effect) continue;
-            isNewStatus = false;
-            return status;
-        }
-
-        isNewStatus = true;
-        return effect.NewEntity();
-    }
-
-    private static void SetStatusSource(Entity status, BaseSimObject source, float? sourcePowerLevel)
-    {
-        ref var statusComp = ref status.GetComponent<StatusComponent>();
-        statusComp.SetSource(source);
-        statusComp.SourcePowerLevel = sourcePowerLevel;
-    }
-
-    private static BaseStats PrepareOverwriteStats(Entity status)
-    {
-        BaseStats stats;
-        if (!status.HasComponent<StatusOverwriteStats>())
-        {
-            stats = new BaseStats();
-            ModClass.I.CommandBuffer.AddComponent(status.Id, new StatusOverwriteStats
-            {
-                stats = stats
-            });
-        }
-        else
-        {
-            ref var overwrite = ref status.GetComponent<StatusOverwriteStats>();
-            stats = overwrite.stats;
-            if (stats == null)
-            {
-                stats = new BaseStats();
-                overwrite.stats = stats;
-            }
-            stats.clear();
-        }
-        return stats;
+            var stats = new BaseStats();
+            if (attackReduction > 0f)
+                stats[S.damage] = -Mathf.Max(0f, target.stats[S.damage]) * Mathf.Clamp01(attackReduction);
+            if (armorReduction > 0f)
+                stats[S.armor] = -Mathf.Max(0f, target.stats[S.armor]) * Mathf.Clamp01(armorReduction);
+            status.AddComponent(new StatusOverwriteStats { stats = stats });
+        }, StatusMerge.AnySource, sourcePowerLevel);
     }
 }

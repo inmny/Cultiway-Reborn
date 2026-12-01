@@ -100,7 +100,6 @@ public static class CreatureExpressionService
             }
 
             actor.RemoveSharedStatus(status);
-            ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
         }
     }
 

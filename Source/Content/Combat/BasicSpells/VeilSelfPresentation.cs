@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Components;
+using Cultiway.Core.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using PixelFx;
 using UnityEngine;
@@ -18,6 +21,7 @@ internal sealed class VeilSelfPresentation : MonoBehaviour
 
     /// <summary>原身份和世界、画层及实录事件。</summary>
     private Actor actor;
+    private Entity concealment;
     private ActorData identity;
     private MapBox map;
     private VeilSelfDrawing drawing;
@@ -62,6 +66,7 @@ internal sealed class VeilSelfPresentation : MonoBehaviour
         node.transform.SetParent(parent, false);
         var view = node.AddComponent<VeilSelfPresentation>();
         view.actor = source;
+        view.concealment = StatusService.Find(source, StatusEffects.Concealed, source);
         view.identity = source.data;
         view.map = world;
         view.started = world.getCurWorldTime();
@@ -84,7 +89,7 @@ internal sealed class VeilSelfPresentation : MonoBehaviour
         query.ForEachEntity((ref StatusComponent state, ref AliveTimer age, ref AliveTimeLimit limit, Entity entity) =>
         {
             if (state.Type != StatusEffects.Concealed || age.value >= limit.value ||
-                entity.HasComponent<StatusParticleState>()) return;
+                !entity.HasComponent<VeilStatusAppearance>()) return;
 
             foreach (Entity owner in entity.GetIncomingLinks<StatusRelation>().Entities)
             {
@@ -117,7 +122,8 @@ internal sealed class VeilSelfPresentation : MonoBehaviour
 
         float age = (float)(map.getCurWorldTime() - started);
         Vector3 foot = SpatialActorPose.Foot(actor);
-        if (returnAt < 0f && !CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Concealed, out _))
+        if (returnAt < 0f && (!StatusService.IsActive(concealment) ||
+            !actor.GetExtend().E.TryGetRelation<StatusRelation, Entity>(concealment, out _)))
         {
             returnAt = age;
             returnFrom = Opacity;

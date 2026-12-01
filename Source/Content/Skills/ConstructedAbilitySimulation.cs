@@ -1718,8 +1718,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         Entity status;
         if (effect.Application == ConstructionStatusApplication.Strongest)
         {
-            if (!CombatStatusEffects.ApplyStrongestStatus(target, effect.Asset, effect.Duration, effect.Potency, owner.Actor, stats) ||
-                !CombatStatusEffects.TryGetStatus(target, effect.Asset, null, out status)) return default;
+            status = CombatStatusEffects.ApplyStrongestStats(target, effect.Asset, effect.Duration, effect.Potency,
+                owner.Actor, stats);
         }
         else
         {
@@ -1728,7 +1728,15 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             status = CombatStatusEffects.ApplyStatusDeclaration(target, effect, owner.Actor,
                 owner.Damage.AttackerPowerLevel ?? 0f, stats, tickValue);
         }
-        if (effect.WaitForDuration && !status.IsNull) target.makeWait(status.GetComponent<Core.Components.AliveTimeLimit>().value);
+        if (!status.IsNull)
+        {
+            if (effect.WaitForDuration)
+            {
+                status.AddComponent(new Core.Components.StatusActionWait());
+                target.stopMovement();
+            }
+            else status.RemoveComponent<Core.Components.StatusActionWait>();
+        }
         return status;
     }
 

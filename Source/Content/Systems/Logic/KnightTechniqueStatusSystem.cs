@@ -40,7 +40,7 @@ internal sealed class KnightTechniqueStatusSystem : QuerySystem<StatusComponent,
         {
             InvalidStatus item = invalid[i];
             if (item.Owner != null && !item.Owner.isRekt()) item.Owner.GetExtend().RemoveSharedStatus(item.Status);
-            ModClass.I.CommandBuffer.AddTag<TagRecycle>(item.Status.Id);
+            else ModClass.I.CommandBuffer.AddTag<TagRecycle>(item.Status.Id);
         }
     }
 

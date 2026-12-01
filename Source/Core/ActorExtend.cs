@@ -115,6 +115,10 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
             {
                 ModClass.I.CommandBuffer.AddTag<TagRecycle>(item.Id);
             }
+            for (int i = e.GetRelations<StatusRelation>().Length - 1; i >= 0; i--)
+            {
+                StatusService.Detach(this, e.GetRelations<StatusRelation>()[i].status);
+            }
 
             ModClass.I.ActorExtendManager.Remove(Base);
         }
@@ -368,31 +372,11 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     /// <summary>把共享状态加入人物，并在首次加入时结算负面状态的战力等级压制。</summary>
     /// <param name="item">准备加入的共享状态实体。</param>
     /// <returns>状态成功加入时返回真。</returns>
-    public bool AddSharedStatus(Entity item)
-    {
-        if (item.TryGetComponent(out StatusComponent status) &&
-            item.TryGetComponent(out AliveTimeLimit timeLimit))
-        {
-            if (!StatusEffectSuppression.TryResolveDuration(
-                    this,
-                    status.Type,
-                    timeLimit.value,
-                    status.Source,
-                    status.SourcePowerLevel,
-                    out float duration))
-                return false;
-            item.GetComponent<AliveTimeLimit>().value = duration;
-        }
-
-        e.AddRelation(new StatusRelation { status = item });
-        Base.setStatsDirty();
-        return true;
-    }
+    public bool AddSharedStatus(Entity item) => StatusService.AttachPrepared(this, item);
 
     public void RemoveSharedStatus(Entity item)
     {
-        e.RemoveRelation<StatusRelation>(item);
-        Base.setStatsDirty();
+        StatusService.Detach(this, item);
     }
 
     public List<Entity> GetStatuses()
@@ -401,7 +385,8 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         var list = new List<Entity>(status_rels.Length);
         for (int i = 0; i < status_rels.Length; i++)
         {
-            list.Add(status_rels[i].status);
+            if (StatusService.IsActive(status_rels[i].status))
+                list.Add(status_rels[i].status);
         }
 
         return list;

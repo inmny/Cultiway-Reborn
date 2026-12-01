@@ -5,6 +5,7 @@ using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Components;
+using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
@@ -51,13 +52,7 @@ internal static class VenomDartV4
         Actor owner = attack.AttackerIsActor ? World.world.units.get(attack.AttackerID) : null;
         Entity poison = ApplyPoison(victim, owner, attack.AttackerPowerLevel ?? 0f);
         if (poison.IsNull) return;
-        var art = cast.Visuals.FindArt<DartArt>(context.Part.Step.Index);
-        if (art != null)
-        {
-            art.PoisonTarget = hit.Target;
-            art.Poison = poison;
-            art.PoisonAt = World.world.getCurWorldTime();
-        }
+        StatusService.RecordContact(poison, victim, hit.Point, hit.Direction);
         context.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, hit.Target,
             poison.GetComponent<AliveTimeLimit>().value, hit.Direction));
     }
@@ -176,13 +171,8 @@ internal static class VenomDartV4
             float scale = frame.ContactSize.x, clock = ReleaseAt + frame.Age;
             float fade = frame.Size.z > frame.ContactSize.z ? VenomDartDrawing.GrandFade :
                 end == FlightEnd.Enemy ? CueTime + .06f : end == FlightEnd.Blocked ? ImpactTime : MissTime;
-            world.KeepArt(frame.Seed, fade, age =>
-            {
-                drawing.Draw(clock + age, point, origin, forward, end, clock, normal, true, scale);
-                if (art.PoisonTarget != 0)
-                    drawing.DrawPoisonCue((float)(World.world.getCurWorldTime() - art.PoisonAt),
-                        World.world.units.get(art.PoisonTarget), art.Poison, forward);
-            });
+            world.KeepArt(frame.Seed, fade,
+                age => drawing.Draw(clock + age, point, origin, forward, end, clock, normal, true, scale));
         }
 
         private static DartArt Art(WorldSpellBrush world, int index) =>
@@ -192,9 +182,6 @@ internal static class VenomDartV4
     private sealed class DartArt(Transform root) : IDisposable
     {
         internal SpellInstance Part;
-        internal long PoisonTarget;
-        internal Entity Poison;
-        internal double PoisonAt;
         private float visual;
         private VenomDartDrawing drawing;
 
