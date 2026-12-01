@@ -1,4 +1,4 @@
-namespace Cultiway.Content.Visuals.PixelFx;
+namespace Cultiway.Core.Visuals.WorldEffects;
 
 /// <summary>逐像素画法，与着色器的入口编号一致。</summary>
 internal enum PixelSpellInk

@@ -1,5 +1,5 @@
-#if PIXELFX_LIBRARY
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 
 namespace PixelFx;
@@ -141,14 +141,14 @@ public sealed class PixelSurface
     }
 
     /// <summary>把这次的画面固定下来，之后修改画布不会影响它。</summary>
-    public PixelImage Capture() => new(Width, Height, (Rgba32[])pixels.Clone());
+    public PixelImage Capture() => new(Width, Height, pixels);
 }
 
 /// <summary>可由多个显示入口共读的一张像素图。</summary>
 public sealed class PixelImage
 {
     /// <summary>已固定的像素。</summary>
-    private readonly Rgba32[] pixels;
+    private readonly uint[] pixels;
 
     /// <summary>图像像素宽度。</summary>
     public int Width { get; }
@@ -156,15 +156,22 @@ public sealed class PixelImage
     /// <summary>图像像素高度。</summary>
     public int Height { get; }
 
-    /// <summary>接管一份已经复制好的像素。</summary>
+    /// <summary>把素材颜色固定成显卡需要的格式。</summary>
     internal PixelImage(int width, int height, Rgba32[] pixels)
     {
         Width = width;
         Height = height;
-        this.pixels = pixels;
+        this.pixels = new uint[pixels.Length];
+        for (int i = 0; i < pixels.Length; i++) this.pixels[i] = pixels[i].Packed;
     }
 
     /// <summary>读取图像内一点。</summary>
-    public Rgba32 Get(int x, int y) => pixels[y * Width + x];
+    public Rgba32 Get(int x, int y)
+    {
+        uint pixel = pixels[y * Width + x];
+        return new Rgba32((byte)pixel, (byte)(pixel >> 8), (byte)(pixel >> 16), (byte)(pixel >> 24));
+    }
+
+    /// <summary>将素材的原始颜色交给共用着色器。</summary>
+    internal void CopyPackedPixels(List<uint> output) => output.AddRange(pixels);
 }
-#endif

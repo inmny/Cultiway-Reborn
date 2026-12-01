@@ -1,4 +1,3 @@
-#if PIXELFX_LIBRARY
 using System;
 using System.Numerics;
 
@@ -69,4 +68,3 @@ public static class MartialBodyArt
         return time * time * (3f - 2f * time);
     }
 }
-#endif

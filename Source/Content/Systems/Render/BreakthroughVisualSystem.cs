@@ -1,9 +1,8 @@
 using System;
 using Cultiway.Abstract;
-using Cultiway.Const;
 using Cultiway.Content.Components;
-using Cultiway.Core;
 using Cultiway.Core.Components;
+using Cultiway.Content.Visuals;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
 using NeoModLoader.api.attributes;
@@ -22,33 +21,15 @@ public class BreakthroughVisualSystem :
     private const float ParticleSize = 0.25f;
     private const float ParticleLifetime = 2.4f;
     private const float BaseSpeed = 0.35f;
-    private static ParticleSystem _sharedEmitter;
-    private static readonly Gradient FadeOutGradient = new()
-    {
-        colorKeys = new[]
-        {
-            new GradientColorKey(Color.white, 0f),
-            new GradientColorKey(Color.white, 1f)
-        },
-        alphaKeys = new[]
-        {
-            new GradientAlphaKey(1f, 0f),
-            new GradientAlphaKey(0f, 1f)
-        }
-    };
+    /// <summary>粒子共用世界着色器和原有遮挡顺序。</summary>
+    private readonly MapEffectParticles emitter = new(-2, 2048);
 
     public BreakthroughVisualSystem()
     {
         Filter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive, TagRecycle>());
     }
 
-    void IWorldStateClearable.ClearWorldState()
-    {
-        if (_sharedEmitter == null) return;
-        _sharedEmitter.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-        UnityEngine.Object.Destroy(_sharedEmitter.gameObject);
-        _sharedEmitter = null;
-    }
+    void IWorldStateClearable.ClearWorldState() => emitter.Clear();
 
     [Hotfixable]
     protected override void OnUpdate()
@@ -80,27 +61,14 @@ public class BreakthroughVisualSystem :
         CommandBuffer.Playback();
 
         // 第二部分：处理粒子渲染（只在渲染时执行）
+        emitter.Advance();
+        bool visible = MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap();
         var manager = BreakthroughVisualManager.Instance;
-        if (manager == null || !manager.Enabled)
+        if (manager == null || !manager.Enabled || !visible)
         {
+            emitter.Publish(visible);
             return;
         }
-
-        if (!MapBox.isRenderGameplay())
-        {
-            return;
-        }
-
-        var emitter = GetEmitter();
-        if (emitter == null)
-        {
-            return;
-        }
-
-        // 获取游戏倍率并应用到粒子系统
-        var timeScale = Mathf.Max(0.01f, Config.time_scale_asset.multiplier);
-        var main = emitter.main;
-        main.simulationSpeed = timeScale;
 
         Query.ForEachEntity((ref ActorBinder binder, ref RealmVisual visual, ref XianBreakthroughState state, Entity entity) =>
         {
@@ -135,9 +103,10 @@ public class BreakthroughVisualSystem :
                     break;
             }
         });
+        emitter.Publish(true);
     }
 
-    private static void EmitQiToFoundation(ParticleSystem emitter, BreakthroughVisualDefinition def, Vector3 position, float scale, float time)
+    private static void EmitQiToFoundation(MapEffectParticles emitter, BreakthroughVisualDefinition def, Vector3 position, float scale, float time)
     {
         var count = Mathf.Clamp(def.BaseParticleCount, 8, 64);
         var radius = def.Radius * scale;
@@ -174,7 +143,7 @@ public class BreakthroughVisualSystem :
         }
     }
 
-    private static void EmitFoundationToJindan(ParticleSystem emitter, BreakthroughVisualDefinition def, Vector3 position, float scale, float time, ref XianBreakthroughState state)
+    private static void EmitFoundationToJindan(MapEffectParticles emitter, BreakthroughVisualDefinition def, Vector3 position, float scale, float time, ref XianBreakthroughState state)
     {
         var count = Mathf.Clamp(def.BaseParticleCount, 10, 72);
         var funnelRadius = def.Radius * scale * 1.2f;
@@ -229,7 +198,7 @@ public class BreakthroughVisualSystem :
         }
     }
 
-    private static void EmitJindanToYuanying(ParticleSystem emitter, BreakthroughVisualDefinition def, Vector3 position, float scale, float time, ref XianBreakthroughState state)
+    private static void EmitJindanToYuanying(MapEffectParticles emitter, BreakthroughVisualDefinition def, Vector3 position, float scale, float time, ref XianBreakthroughState state)
     {
         var count = Mathf.Clamp(def.BaseParticleCount, 12, 80);
         var radius = def.Radius * scale;
@@ -294,7 +263,7 @@ public class BreakthroughVisualSystem :
         }
     }
 
-    private static void EmitGenericBurst(ParticleSystem emitter, BreakthroughVisualDefinition def, Vector3 position, float scale, float time)
+    private static void EmitGenericBurst(MapEffectParticles emitter, BreakthroughVisualDefinition def, Vector3 position, float scale, float time)
     {
         var count = Mathf.Clamp(def.BaseParticleCount, 6, 48);
         for (var i = 0; i < count; i++)
@@ -306,7 +275,7 @@ public class BreakthroughVisualSystem :
         }
     }
 
-    private static void EmitCloud(ParticleSystem emitter, Vector3 position, float scale, BreakthroughVisualDefinition def)
+    private static void EmitCloud(MapEffectParticles emitter, Vector3 position, float scale, BreakthroughVisualDefinition def)
     {
         // 多圈旋转云环，表现灵气被吸附聚拢
         var baseRadius = def.Radius * scale * 0.85f;
@@ -345,17 +314,9 @@ public class BreakthroughVisualSystem :
         }
     }
 
-    private static void Emit(ParticleSystem emitter, Vector3 position, Color color, float size, float lifetime, Vector3 velocity)
+    private static void Emit(MapEffectParticles emitter, Vector3 position, Color color, float size, float lifetime, Vector3 velocity)
     {
-        var emitParams = new ParticleSystem.EmitParams
-        {
-            position = position,
-            startColor = color,
-            startSize = size,
-            startLifetime = lifetime,
-            velocity = velocity
-        };
-        emitter.Emit(emitParams, 1);
+        emitter.Emit(position, color, size, lifetime, velocity);
     }
 
     private static void SpawnLightning(Vector3 position)
@@ -370,55 +331,4 @@ public class BreakthroughVisualSystem :
         }
     }
 
-    private static ParticleSystem GetEmitter()
-    {
-        if (_sharedEmitter != null)
-        {
-            return _sharedEmitter;
-        }
-
-        var parent = World.world?.transform;
-        if (parent == null)
-        {
-            return null;
-        }
-
-        var emitterObject = new GameObject("Cultiway_BreakthroughParticles_Global");
-        emitterObject.transform.SetParent(parent, false);
-        emitterObject.transform.localPosition = Vector3.zero;
-
-        var particleSystem = emitterObject.AddComponent<ParticleSystem>();
-        var main = particleSystem.main;
-        main.playOnAwake = false;
-        main.loop = false;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.startLifetime = ParticleLifetime;
-        main.startSpeed = 0f;
-        main.startSize = ParticleSize;
-        main.maxParticles = 2048;
-
-        var emission = particleSystem.emission;
-        emission.enabled = false;
-
-        var shape = particleSystem.shape;
-        shape.enabled = false;
-
-        var colorOverLifetime = particleSystem.colorOverLifetime;
-        colorOverLifetime.enabled = true;
-        colorOverLifetime.color = new ParticleSystem.MinMaxGradient(FadeOutGradient);
-
-        var renderer = particleSystem.GetComponent<ParticleSystemRenderer>();
-        renderer.renderMode = ParticleSystemRenderMode.Billboard;
-        renderer.sortingLayerName = RenderSortingLayerNames.EffectsTop_5;
-        Cultiway.Core.Visuals.Forms.FormNativeScenePass.Register(renderer);
-        renderer.sortingOrder = -2;
-        if (LibraryMaterials.instance != null)
-        {
-            renderer.material = LibraryMaterials.instance.mat_world_object;
-        }
-
-        particleSystem.Play();
-        _sharedEmitter = particleSystem;
-        return _sharedEmitter;
-    }
 }

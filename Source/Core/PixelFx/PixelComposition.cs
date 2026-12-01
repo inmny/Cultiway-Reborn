@@ -1,4 +1,3 @@
-#if PIXELFX_LIBRARY
 using System;
 using System.Globalization;
 using System.Linq;
@@ -58,14 +57,6 @@ public sealed class PixelComposition
         algorithms.Register(id, algorithm);
     }
 
-    /// <summary>模块登记成功后才使用的新目录。</summary>
-    public PixelComposition Copy()
-    {
-        var copy = new PixelComposition();
-        foreach (var pair in algorithms.Entries) copy.algorithms.Register(pair.Key, pair.Value);
-        return copy;
-    }
-
     /// <summary>根据当时已登记的算法和种子选出一份可保存的组合。</summary>
     public string Compose(int seed)
     {
@@ -119,4 +110,3 @@ public sealed class PixelComposition
         return true;
     }
 }
-#endif

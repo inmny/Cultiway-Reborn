@@ -1,4 +1,3 @@
-#if PIXELFX_LIBRARY
 using System;
 
 namespace PixelFx;
@@ -101,4 +100,3 @@ public sealed class PixelRaster
     }
 
 }
-#endif

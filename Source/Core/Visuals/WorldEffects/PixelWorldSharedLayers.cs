@@ -1,7 +1,8 @@
 using System.Collections.Generic;
+using Cultiway.Const;
 using UnityEngine;
 
-namespace Cultiway.Content.Visuals.PixelFx;
+namespace Cultiway.Core.Visuals.WorldEffects;
 
 /// <summary>同一地图上相同排序位置的效果共用一次显卡提交。</summary>
 internal static class PixelWorldSharedLayers
@@ -15,6 +16,8 @@ internal static class PixelWorldSharedLayers
         internal readonly (Transform Parent, string SortingLayer, int Order) Key;
         internal readonly List<PixelWorldCanvas> Canvases = new();
         internal readonly PixelWorldBatch Batch;
+        /// <summary>本帧落在人物前层的透明像素素材。</summary>
+        internal readonly List<IReadOnlyList<SpatialVisualMeshInstance>> ImageGroups = new();
         internal bool Dirty = true;
 
         internal Layer((Transform Parent, string SortingLayer, int Order) key, Shader shader)
@@ -43,20 +46,53 @@ internal static class PixelWorldSharedLayers
 
     internal static Layer Join(PixelWorldCanvas canvas, Transform root, Shader shader, string layer, int order)
     {
+        Layer batch = FindOrCreate(root, shader, layer, order);
+        batch.Canvases.Add(canvas);
+        batch.Dirty = true;
+        return batch;
+    }
+
+    /// <summary>让既有像素素材和招式笔画进入同一个前层。</summary>
+    internal static void SetImages(ref Layer current, Transform root, Shader shader,
+        IReadOnlyList<SpatialVisualMeshInstance> images, int order = ActorOverlayOrder)
+    {
+        if (images.Count == 0 || shader == null)
+        {
+            if (current == null) return;
+            current.ImageGroups.Remove(images);
+            ReleaseEmpty(current);
+            current = null;
+            return;
+        }
+        if (current == null)
+        {
+            current = FindOrCreate(root, shader, RenderSortingLayerNames.EffectsTop_5, order);
+            current.ImageGroups.Add(images);
+        }
+        current.Dirty = true;
+    }
+
+    /// <summary>同一世界根、遮挡层和顺序只持有一个批次。</summary>
+    private static Layer FindOrCreate(Transform root, Shader shader, string layer, int order)
+    {
         if (Layers.Count == 0) Camera.onPreCull += Draw;
         var key = (root, layer, order);
         if (!Layers.TryGetValue(key, out Layer batch))
             Layers.Add(key, batch = new Layer(key, shader));
-        batch.Canvases.Add(canvas);
-        batch.Dirty = true;
         return batch;
     }
 
     internal static void Leave(Layer layer, PixelWorldCanvas canvas)
     {
         layer.Canvases.Remove(canvas);
+        ReleaseEmpty(layer);
+    }
+
+    /// <summary>素材和画布都退场后再释放画层。</summary>
+    private static void ReleaseEmpty(Layer layer)
+    {
         layer.Dirty = true;
-        if (layer.Canvases.Count != 0) return;
+        if (layer.Canvases.Count != 0 || layer.ImageGroups.Count != 0) return;
         Layers.Remove(layer.Key);
         layer.Batch.Dispose();
         if (Layers.Count == 0) Camera.onPreCull -= Draw;
@@ -93,9 +129,26 @@ internal static class PixelWorldSharedLayers
             if (layer.Key.Parent == null || !layer.Key.Parent.gameObject.activeInHierarchy) continue;
             if (!moved && !layer.Dirty) continue;
             layer.Batch.Begin();
+            foreach (var group in layer.ImageGroups)
+                foreach (SpatialVisualMeshInstance image in group)
+                    PaintImage(layer.Batch, image, view);
             foreach (PixelWorldCanvas canvas in layer.Canvases) canvas.Submit(layer.Batch, view);
             meshBytes += layer.Batch.Publish();
             layer.Dirty = false;
         }
     }
+
+    /// <summary>保留像素素材在地面、竖面或斜面上的朝向与原版投影。</summary>
+    private static void PaintImage(PixelWorldBatch batch, in SpatialVisualMeshInstance pose, Rect view)
+    {
+        Vector2 right = Project(pose.Rotation * (Vector3.right * pose.Scale.x));
+        Vector2 up = Project(pose.Rotation * (Vector3.up * pose.Scale.y));
+        Vector2 center = Project(pose.Position) - new Vector2(0f, pose.NativeGround);
+        Vector2 span = new(Mathf.Abs(right.x) + Mathf.Abs(up.x), Mathf.Abs(right.y) + Mathf.Abs(up.y));
+        if (!view.Overlaps(new Rect(center - span * .5f, span))) return;
+        batch.Image(pose.Model.Image, center, right, up, pose.Tint, pose.Additive);
+    }
+
+    /// <summary>离地高度加到原版画面的纵向位置。</summary>
+    private static Vector2 Project(Vector3 point) => new(point.x, point.y + point.z);
 }

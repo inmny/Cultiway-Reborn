@@ -1,4 +1,3 @@
-#if PIXELFX_LIBRARY
 namespace PixelFx.Cultiway;
 
 public sealed partial class OfficialEffects
@@ -27,7 +26,7 @@ public sealed partial class OfficialEffects
         "flame_meteor_0" or "flame_meteor_impact" or "flame_meteor_impact_motion" or "fox_breath" or
         "solar_scale_release" => Shape.Flame,
         "poison_mist" or "wind_vortex_dust" => Shape.Vapor,
-        "purification_surge" or "purification_wave" or "sky_furnace_stream" or "tidal_wave" or
+        "pressure_wave" or "purification_surge" or "purification_wave" or "sky_furnace_stream" or "tidal_wave" or
         "tidal_wave_0" or "water_curtain" or "water_flow" or "water_wave" or
         "water_whale_spill" => Shape.Wave,
         "bowing_mountain_slab" or "earth_wall" or "earth_wall_strata" or "earth_wall_strata_motion" or
@@ -62,7 +61,7 @@ public sealed partial class OfficialEffects
         "wind_vortex" or "wind_vortex_lean" or "wind_vortex_open" or "wind_vortex_sweep" or
         "yang_bolt" or "yang_bolt_0" or "yin_bolt" or "yin_bolt_0" or
         "yin_transfer_wrap" => Shape.Orbit,
-        "rift_burst" or "rift_opening" or "ritual_mirror" or "space_fold_gate" => Shape.Portal,
+        "rift_burst" or "rift_opening" or "ritual_mirror" or "space_fold_gate" or "spirit_host_gate" or "truth_mirror" => Shape.Portal,
         "haste_vanes" or "talisman_folded_leaf" or "utility_ripe_grain" => Shape.Leaf,
         "frost_flower" or "healing_seed" or "life_tissue_join" or "rejuvenation_bloom" => Shape.Bloom,
         "baleful_wind_column" or "energy_ray" or "golden_needle" or "ice_lance" or
@@ -77,4 +76,3 @@ public sealed partial class OfficialEffects
         _ => null
     };
 }
-#endif

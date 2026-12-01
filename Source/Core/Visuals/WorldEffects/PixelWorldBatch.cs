@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Cultiway.Core.Visuals;
+using PixelFx;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace Cultiway.Content.Visuals.PixelFx;
+namespace Cultiway.Core.Visuals.WorldEffects;
 
 /// <summary>一个画层只传可见图形的范围、形状与颜色，显卡按世界像素格生成画面。</summary>
 internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
@@ -13,7 +13,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>绘制类别须与着色器入口顺序一致。</summary>
     private enum Mark { Solid, Ellipse, Polygon, Mouth, GroundFlash, Impact, Core, Ember,
         Lightning = 9, LightningTrace, DistrictFront, Pillar, PillarGlow, Copper, Dune, SunGround, SunVolume, Scorch,
-        Storm, WaterCurrent, SpellInk, GroundHazard, PoisonStains }
+        Storm, WaterCurrent, SpellInk, GroundHazard, PoisonStains, Image }
 
     /// <summary>每四个顶点共用一份图形资料。</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -28,6 +28,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     private static readonly int ShapesId = Shader.PropertyToID("_EffectsShapes");
     private static readonly int PointsId = Shader.PropertyToID("_EffectsPoints");
     private static readonly int CutsId = Shader.PropertyToID("_EffectsCuts");
+    private static readonly int PixelsId = Shader.PropertyToID("_EffectsPixels");
     /// <summary>所有画层复用已经加载的世界特效着色器。</summary>
     private static Shader worldEffectsShader;
     private readonly Mesh mesh;
@@ -39,7 +40,10 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     private readonly List<Shape> shapes = new();
     private readonly List<Vector2> points = new();
     private readonly List<Vector4> cuts = new();
-    private ComputeBuffer shapeBuffer, pointBuffer, cutBuffer;
+    /// <summary>当帧每张可见图只上传一次，多个实例共用它在缓冲中的位置。</summary>
+    private readonly Dictionary<PixelImage, int> imageOffsets = new();
+    private readonly List<uint> imagePixels = new();
+    private ComputeBuffer shapeBuffer, pointBuffer, cutBuffer, pixelBuffer;
     private Vector2 origin, worldStep, clipMin, clipMax;
     private float density;
     private Vector4 sandAxis, sandGrid;
@@ -52,7 +56,17 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         return shader.isSupported ? shader : null;
     }
 
-    internal PixelWorldBatch(Transform root, Shader shader, string name, string layer, int order)
+    /// <summary>创建可供游戏地图或预览命令使用的共用网格和材质。</summary>
+    internal PixelWorldBatch(Shader shader, string name)
+    {
+        material = new Material(shader) { hideFlags = HideFlags.DontSave };
+        material.SetFloat("_EffectsLinearColor", QualitySettings.activeColorSpace == ColorSpace.Linear ? 1f : 0f);
+        material.SetColor("_EffectsTint", Color.white);
+        mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
+        mesh.MarkDynamic();
+    }
+
+    internal PixelWorldBatch(Transform root, Shader shader, string name, string layer, int order) : this(shader, name)
     {
         var node = new GameObject(name);
         node.transform.SetParent(root, false);
@@ -62,12 +76,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         renderer.sortingOrder = order;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
-        material = new Material(shader);
-        material.SetFloat("_EffectsLinearColor", QualitySettings.activeColorSpace == ColorSpace.Linear ? 1f : 0f);
-        material.SetColor("_EffectsTint", Color.white);
         renderer.sharedMaterial = material;
-        mesh = new Mesh { name = name };
-        mesh.MarkDynamic();
         node.AddComponent<MeshFilter>().sharedMesh = mesh;
     }
 
@@ -99,6 +108,8 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         points.Clear();
         sandAxis = sandGrid = default;
         cuts.Clear();
+        imageOffsets.Clear();
+        imagePixels.Clear();
         cutIndex = 0;
     }
 
@@ -174,13 +185,39 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         min = Vector2.Max(clipMin, new Vector2(Mathf.Floor(min.x), Mathf.Floor(min.y)));
         max = Vector2.Min(clipMax, new Vector2(Mathf.Ceil(max.x), Mathf.Ceil(max.y)));
         if (min.x >= max.x || min.y >= max.y) return false;
-        int first = vertices.Count;
         Vector2 low = origin + Vector2.Scale(min, worldStep);
         Vector2 high = origin + Vector2.Scale(max, worldStep);
-        vertices.Add(low);
-        vertices.Add(new Vector3(high.x, low.y));
-        vertices.Add(high);
-        vertices.Add(new Vector3(low.x, high.y));
+        Quad(low, new Vector3(high.x, low.y), high, new Vector3(low.x, high.y), min, max);
+        detail.w = cutIndex * 32 + (int)kind;
+        shapes.Add(new Shape(anchor, state, paint, detail));
+        return true;
+    }
+
+    /// <summary>添加一张可旋转的像素素材，与所有程序化形状共用同一份网格。</summary>
+    internal void Image(PixelImage image, Vector3 center, Vector3 right, Vector3 up, Color tint, bool additive)
+    {
+        if (!imageOffsets.TryGetValue(image, out int start))
+        {
+            start = imagePixels.Count;
+            imageOffsets.Add(image, start);
+            image.CopyPackedPixels(imagePixels);
+        }
+        right *= .5f;
+        up *= .5f;
+        Quad(center - right - up, center + right - up, center + right + up, center - right + up,
+            Vector2.zero, new Vector2(image.Width, image.Height));
+        shapes.Add(new Shape(new Vector4(image.Width, image.Height, start, additive ? 1f : 0f), default, tint,
+            new Vector4(0f, 0f, 0f, (int)Mark.Image)));
+    }
+
+    /// <summary>四个顶点共用一份形状数据，局部坐标保留原始像素尺寸。</summary>
+    private void Quad(Vector3 bottomLeft, Vector3 bottomRight, Vector3 topRight, Vector3 topLeft, Vector2 min, Vector2 max)
+    {
+        int first = vertices.Count;
+        vertices.Add(bottomLeft);
+        vertices.Add(bottomRight);
+        vertices.Add(topRight);
+        vertices.Add(topLeft);
         samples.Add(min);
         samples.Add(new Vector2(max.x, min.y));
         samples.Add(max);
@@ -191,9 +228,6 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         triangles.Add(first);
         triangles.Add(first + 2);
         triangles.Add(first + 3);
-        detail.w = cutIndex * 32 + (int)kind;
-        shapes.Add(new Shape(anchor, state, paint, detail));
-        return true;
     }
 
     public void Box(float x, float y, float width, float height, string color, float alpha = 1f)
@@ -387,8 +421,8 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>返回本层本帧传送的网格与形状资料大小。</summary>
     internal int Publish(Bounds? fixedBounds = null)
     {
-        renderer.enabled = vertices.Count != 0;
-        if (!renderer.enabled) return 0;
+        if (renderer != null) renderer.enabled = vertices.Count != 0;
+        if (vertices.Count == 0) return 0;
         mesh.Clear(false);
         mesh.indexFormat = vertices.Count > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16;
         mesh.SetVertices(vertices);
@@ -398,12 +432,18 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         EnsureBuffer(ref shapeBuffer, shapes.Count, ShapeBytes, ShapesId);
         EnsureBuffer(ref pointBuffer, points.Count, 2 * sizeof(float), PointsId);
         EnsureBuffer(ref cutBuffer, cuts.Count, 4 * sizeof(float), CutsId);
+        EnsureBuffer(ref pixelBuffer, imagePixels.Count, sizeof(uint), PixelsId);
         shapeBuffer.SetData(shapes);
         if (points.Count > 0) pointBuffer.SetData(points);
         if (cuts.Count > 0) cutBuffer.SetData(cuts);
+        if (imagePixels.Count > 0) pixelBuffer.SetData(imagePixels);
         return vertices.Count * 5 * sizeof(float) + triangles.Count * (mesh.indexFormat == IndexFormat.UInt32 ? 4 : 2) +
-            shapes.Count * ShapeBytes + points.Count * 2 * sizeof(float) + cuts.Count * 4 * sizeof(float);
+            shapes.Count * ShapeBytes + points.Count * 2 * sizeof(float) + cuts.Count * 4 * sizeof(float) +
+            imagePixels.Count * sizeof(uint);
     }
+
+    /// <summary>预览视口使用同一个着色器，以独立的视角绘制提交好的网格。</summary>
+    internal void Draw(CommandBuffer commands) => commands.DrawMesh(mesh, Matrix4x4.identity, material, 0, 0);
 
     /// <summary>缓存重复使用，场面增大时才扩容。</summary>
     private void EnsureBuffer(ref ComputeBuffer buffer, int count, int stride, int id)
@@ -425,11 +465,15 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
 
     public void Dispose()
     {
-        renderer.enabled = false;
+        if (renderer != null)
+        {
+            renderer.enabled = false;
+            UnityEngine.Object.Destroy(renderer.gameObject);
+        }
         shapeBuffer?.Release();
         pointBuffer?.Release();
         cutBuffer?.Release();
-        UnityEngine.Object.Destroy(renderer.gameObject);
+        pixelBuffer?.Release();
         UnityEngine.Object.Destroy(material);
         UnityEngine.Object.Destroy(mesh);
     }

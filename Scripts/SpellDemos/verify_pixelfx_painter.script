@@ -11,8 +11,7 @@ using UnityEngine;
 
 const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
 var presentation = typeof(PixelFxPresentation);
-var active = presentation.GetField("currentPainters", flags);
-var original = (IReadOnlyDictionary<string, EffectPainter>)active.GetValue(null);
+var runtime = (EffectRuntime)presentation.GetField("runtime", flags).GetValue(null);
 var publish = presentation.GetMethod("Publish", flags);
 var paint = presentation.GetMethod("TryPaint", flags, null,
     new[] { typeof(FormVisualInstance).MakeByRefType(), typeof(double), typeof(List<PixelDraw>) }, null);
@@ -41,30 +40,22 @@ var defaultImage = outputs[0].Image;
 Check(Draw(missingFigure) && outputs.Count == count && ReferenceEquals(defaultImage, outputs[0].Image),
     "缺失画法回到飞石的内建像素画法");
 
-var replacement = original.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 var emptyFigure = Figure("verify:empty-painter");
+var failedFigure = Figure("verify:failed-painter");
 var actualBody = new FormVisualInstance(FormResources.Load("hand"), Matrix4x4.identity, groundActorId: 17);
-replacement["verify:empty-painter"] = (in EffectPose pose, List<PixelDraw> output) => { };
-replacement[fallback] = (in EffectPose pose, List<PixelDraw> output) =>
+runtime.Registry.AddPainter("verify:empty-painter", (in EffectPose pose, List<PixelDraw> output) => { });
+runtime.Registry.AddPainter("verify:failed-painter", (in EffectPose pose, List<PixelDraw> output) =>
 {
     output.Add(default);
     throw new InvalidOperationException("复验用的画法故障");
-};
-active.SetValue(null, replacement);
-try
+});
+Check(Draw(failedFigure) && outputs.Count == count && outputs.All(draw => draw.Image != null) &&
+    ReferenceEquals(defaultImage, outputs[0].Image), "画法输出一部分后抛错，清掉半成品并改用内建画法");
+Check(Draw(emptyFigure) && outputs.Count == 0, "主动空帧保持为空");
+var retained = (FormVisualInstance[])publish.Invoke(null, new object[]
 {
-    Check(Draw(defaultFigure) && outputs.Count == count && outputs.All(draw => draw.Image != null) &&
-        ReferenceEquals(defaultImage, outputs[0].Image), "画法输出一部分后抛错，清掉半成品并改用内建画法");
-    Check(Draw(emptyFigure) && outputs.Count == 0, "主动空帧保持为空");
-    var retained = (FormVisualInstance[])publish.Invoke(null, new object[]
-    {
-        time, null, new[] { defaultFigure, missingFigure, emptyFigure, actualBody }
-    });
-    Check(retained.Length == 1 && retained[0].GroundActorId == actualBody.GroundActorId,
-        "共同发布只交回实际身体，技能均走像素入口");
-}
-finally
-{
-    active.SetValue(null, original);
-}
+    time, null, new[] { defaultFigure, missingFigure, emptyFigure, actualBody }
+});
+Check(retained.Length == 1 && retained[0].GroundActorId == actualBody.GroundActorId,
+    "共同发布只交回实际身体，技能均走像素入口");
 return new { passed = true, results };

@@ -38,6 +38,10 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     private SpatialNativeMeshView view;
     /// <summary>本帧经过原版镜头裁剪的同材质批次。</summary>
     private readonly List<SpatialVisualMeshInstance> nativeBatch = new();
+    /// <summary>已经按深度排好的像素薄片，直接进入共用着色器。</summary>
+    private readonly List<SpatialVisualMeshInstance> images = new();
+    /// <summary>借用人物前层，像素薄片全部退场时归还。</summary>
+    private PixelWorldSharedLayers.Layer imageLayer;
     /// <summary>只登记读取查询，不增加施法、支付与命中入口。</summary>
     /// <param name="world">现有世界实体库。</param>
     internal CombatSpatialVisualSystem(EntityStore world)
@@ -81,10 +85,26 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             SampleArtifacts();
         }
         nativeBatch.Clear();
+        images.Clear();
+        Shader shader = drawNative ? PixelWorldBatch.SupportedShader() : null;
         foreach (SpatialVisualMeshInstance instance in Meshes)
-            if (drawNative && instance.DrawNative && IsNativeVisible(instance)) nativeBatch.Add(instance);
+        {
+            if (!drawNative || !instance.DrawNative || !IsNativeVisible(instance)) continue;
+            if (shader != null && instance.Model.Image != null) images.Add(instance);
+            else nativeBatch.Add(instance);
+        }
+        images.Sort(static (left, right) => NativeDepth(left).CompareTo(NativeDepth(right)));
+        PixelWorldSharedLayers.SetImages(ref imageLayer,
+            images.Count == 0 ? null : PixelWorldCast.WorldEffectRoot(World.world), shader, images);
         if (nativeBatch.Count > 0 && view == null) view = SpatialNativeMeshView.Create(root);
         if (view != null) view.DrawBatch(nativeBatch);
+    }
+
+    /// <summary>和原来的原版空间画面使用相同的前后顺序。</summary>
+    private static float NativeDepth(in SpatialVisualMeshInstance pose)
+    {
+        Vector3 center = pose.TransformPoint(pose.Model.Bounds.center);
+        return center.z - center.y - pose.NativeGround;
     }
 
     /// <summary>单帧真实武器与纸符不会被当作整张法术动画处理。</summary>
@@ -171,6 +191,8 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     void IWorldStateClearable.ClearWorldState()
     {
         Meshes.Clear();
+        images.Clear();
+        PixelWorldSharedLayers.SetImages(ref imageLayer, null, null, images);
         SpatialSpriteMesh.Clear();
         SpatialCombatFeedback.Clear();
         SkillParticleEmitter.ClearWorldState();

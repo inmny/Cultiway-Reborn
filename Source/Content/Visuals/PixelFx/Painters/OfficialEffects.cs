@@ -1,4 +1,3 @@
-#if PIXELFX_LIBRARY
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -6,8 +5,8 @@ using PixelFx;
 
 namespace PixelFx.Cultiway;
 
-/// <summary>模组默认的像素表现，外部模块可登记自己的部位画法。</summary>
-public sealed partial class OfficialEffects : IPixelFxModule
+/// <summary>游戏内共用的形体和接触画法。</summary>
+public sealed partial class OfficialEffects
 {
     /// <summary>施放当中的形体画法。</summary>
     private enum Shape
@@ -36,33 +35,8 @@ public sealed partial class OfficialEffects : IPixelFxModule
         RegisterArtifactPainters(registry);
     }
 
-    /// <summary>按作用形体选像素轮廓。精确编号允许由作者直接登记覆盖。</summary>
-    public static string ShapeFor(string form)
-    {
-        if (PublishedShape(form) is Shape published) return Key(published);
-        if (Has(form, "water_whale")) return Key(Shape.Whale);
-        if (Has(form, "colossus", "thunder_god")) return Key(Shape.Colossus);
-        if (Has(form, "palm")) return Key(Shape.Palm);
-        if (Has(form, "sword_grave", "sword_curtain", "flying_sword", "short_sword", "shared_sword", "energy_sword") ||
-            form == "sword") return Key(Shape.Sword);
-        if (Has(form, "blade", "sword_qi", "shear", "scythe", "entropy_wedge")) return Key(Shape.Blade);
-        if (Has(form, "aegis", "shield", "ice_shell", "entropy_guard")) return Key(Shape.Shield);
-        if (Has(form, "wall", "curtain", "bulwark")) return Key(Shape.Wall);
-        if (Has(form, "wave", "surge", "spill", "water_flow", "sky_furnace_stream")) return Key(Shape.Wave);
-        if (Has(form, "ridge", "folding_ground", "earth_spikes", "mountain_slab", "fracture", "terrain_")) return Key(Shape.Crack);
-        if (Has(form, "lightning", "thunder", "electric")) return Key(Shape.Lightning);
-        if (Has(form, "ray", "beam", "column", "solar_scale")) return Key(Shape.Beam);
-        if (Has(form, "fireball", "flame", "fire_burst", "fox_breath", "sky_furnace")) return Key(Shape.Flame);
-        if (Has(form, "fog", "mist", "cloud", "steam", "drape")) return Key(Shape.Vapor);
-        if (Has(form, "gate", "mirror", "rift_opening", "space_fold")) return Key(Shape.Portal);
-        if (Has(form, "tree", "vine", "branch", "root", "timber")) return Key(Shape.Growth);
-        if (Has(form, "leaf", "haste_vanes")) return Key(Shape.Leaf);
-        if (Has(form, "healing", "rejuvenation", "frost_flower", "tissue", "life_wood")) return Key(Shape.Bloom);
-        if (Has(form, "field", "pool", "domain", "pit", "mantle", "ground", "arena")) return Key(Shape.Field);
-        if (Has(form, "seal", "talisman", "packet", "signal", "ritual")) return Key(Shape.Seal);
-        if (Has(form, "orb", "vortex", "pole", "yin_transfer", "five_phase", "polarity")) return Key(Shape.Orbit);
-        return Key(Shape.Shard);
-    }
+    /// <summary>正式形体按登记取画法，未登记的草稿使用基础碎片。</summary>
+    public static string ShapeFor(string form) => Key(PublishedShape(form) ?? Shape.Shard);
 
     /// <summary>按用途选取色阶主色，已有显式染色时可被覆盖。</summary>
     public static Rgba32 ColorFor(string form)
@@ -412,4 +386,3 @@ public sealed partial class OfficialEffects : IPixelFxModule
         return flat.LengthSquared() > .0001f ? Vector3.Normalize(flat) : Vector3.UnitX;
     }
 }
-#endif

@@ -222,7 +222,7 @@ internal sealed class PixelFxRecorder : MonoBehaviour
         double[] times = frameTimes.ToArray();
         float[] display = displayTimes.ToArray();
         string[] views = frameViews.ToArray();
-        string[] modules = PixelFxPresentation.Modules.ToArray();
+        string[] modules = [typeof(PixelFxPresentation).Assembly.ManifestModule.ModuleVersionId.ToString()];
         Task<string> finish = Task.Run(() => WriteExport(error, facts, times, display, views, modules));
         while (!finish.IsCompleted) yield return null;
         string failure = finish.IsFaulted ? finish.Exception?.GetBaseException().Message : finish.Result;

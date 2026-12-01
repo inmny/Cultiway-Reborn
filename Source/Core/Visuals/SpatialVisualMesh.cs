@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Core.Visuals;
@@ -22,6 +23,8 @@ internal sealed class SpatialVisualMesh
     internal readonly Color32[] VertexColors;
     /// <summary>主体使用的表面质感，两个视角均可读取。</summary>
     internal readonly SpatialSurface Surface;
+    /// <summary>薄片的原始像素，供地图和预览着色器直接取色。</summary>
+    internal readonly PixelImage Image;
 
     /// <summary>接收已经完成的几何资料，两个显示方式共享同一份内容。</summary>
     /// <param name="name">模型名称。</param>
@@ -30,7 +33,8 @@ internal sealed class SpatialVisualMesh
     /// <param name="triangles">三角形索引。</param>
     /// <param name="colors">各三角形的材质色。</param>
     /// <param name="surface">主体表面类型。</param>
-    internal SpatialVisualMesh(string name, Vector3[] vertices, Vector3[] normals, int[] triangles, Color32[] colors, SpatialSurface surface = SpatialSurface.None)
+    internal SpatialVisualMesh(string name, Vector3[] vertices, Vector3[] normals, int[] triangles, Color32[] colors,
+        SpatialSurface surface = SpatialSurface.None, PixelImage image = null)
     {
         Name = name;
         Vertices = vertices;
@@ -38,6 +42,7 @@ internal sealed class SpatialVisualMesh
         Triangles = triangles;
         Colors = colors;
         Surface = surface;
+        Image = image;
         VertexColors = new Color32[vertices.Length];
         for(int i=0;i<triangles.Length;i++)VertexColors[triangles[i]]=colors[i/3];
         Bounds bounds = new(vertices[0], Vector3.zero);
@@ -169,6 +174,6 @@ internal sealed class SpatialVisualMeshBuilder
     /// <summary>完成后冻结资料，不再逐帧重建模型。</summary>
     /// <param name="name">完成后模型的名称。</param>
     /// <param name="surface">主体表面质感。</param>
-    internal SpatialVisualMesh Build(string name, SpatialSurface surface = SpatialSurface.None) =>
-        new(name, vertices.ToArray(), normals.ToArray(), triangles.ToArray(), colors.ToArray(), surface);
+    internal SpatialVisualMesh Build(string name, SpatialSurface surface = SpatialSurface.None, PixelImage image = null) =>
+        new(name, vertices.ToArray(), normals.ToArray(), triangles.ToArray(), colors.ToArray(), surface, image);
 }

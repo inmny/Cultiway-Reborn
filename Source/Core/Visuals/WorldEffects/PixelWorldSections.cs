@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Cultiway.Content.Visuals.PixelFx;
+namespace Cultiway.Core.Visuals.WorldEffects;
 
 /// <summary>将离地画面按世界坐标分块，只重画进入镜头的部分。</summary>
 internal sealed class PixelWorldSections(Transform root, string name, string layer, int order) : IDisposable

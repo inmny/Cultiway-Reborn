@@ -19,13 +19,11 @@ internal sealed class FormPreviewViewport : IDisposable
     private readonly List<Vector3> lines = new();
     private readonly List<int> lineIndices = new();
     private readonly Mesh outline = new() { name = "Cultiway.PreviewContacts", hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
-    private readonly Mesh pixelMesh = new() { name = "Cultiway.PreviewPixels", hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
     private readonly List<FormVisualInstance> remaining = new();
     private readonly List<PixelDraw> pixels = new();
     private readonly List<SpatialVisualMeshInstance> pixelPoses = new();
-    private readonly List<Vector3> pixelVertices = new();
-    private readonly List<Color32> pixelColors = new();
-    private readonly List<int> pixelTriangles = new();
+    /// <summary>预览与地图共用像素材质，分别保留各自的相机和网格。</summary>
+    private PixelWorldBatch pixelBatch;
     private readonly Material wire;
     private Bounds bounds;
 
@@ -38,7 +36,6 @@ internal sealed class FormPreviewViewport : IDisposable
         wire.SetInt("_ZTest", (int)CompareFunction.Always);
         wire.SetInt("_ZWrite", 0);
         outline.MarkDynamic();
-        pixelMesh.MarkDynamic();
     }
 
     internal void Draw(IReadOnlyList<FormVisualInstance> visuals, IReadOnlyList<AbilityCapsule> contacts, float time, bool showContacts)
@@ -146,33 +143,27 @@ internal sealed class FormPreviewViewport : IDisposable
     private void DrawPixels(Vector3 eye)
     {
         pixelPoses.Clear();
-        PixelFxMeshView.Append(pixels, null, pixelPoses);
+        PixelFxMeshView.Append(pixels, null, pixelPoses, preview: true);
         if (pixelPoses.Count == 0) return;
-        pixelVertices.Clear();
-        pixelColors.Clear();
-        pixelTriangles.Clear();
+        if (pixelBatch == null)
+        {
+            Shader shader = PixelWorldBatch.SupportedShader();
+            if (shader == null) return;
+            pixelBatch = new PixelWorldBatch(shader, "Cultiway.PreviewPixels");
+        }
+        pixelBatch.Begin();
         foreach (SpatialVisualMeshInstance part in pixelPoses)
         {
-            int offset = pixelVertices.Count;
             Quaternion rotation = part.Rotation;
             if (part.Billboard)
             {
                 Vector3 right = Vector3.Cross(Vector3.forward, eye - part.Position);
                 rotation = PixelFxMeshView.Rotation(right, Vector3.forward);
             }
-            var transform = Matrix4x4.TRS(part.Position, rotation, part.Scale);
-            for (int index = 0; index < part.Model.Vertices.Length; index++)
-            {
-                pixelVertices.Add(transform.MultiplyPoint3x4(part.Model.Vertices[index]));
-                pixelColors.Add((Color)part.Model.VertexColors[index] * part.Tint);
-            }
-            foreach (int index in part.Model.Triangles) pixelTriangles.Add(index + offset);
+            pixelBatch.Image(part.Model.Image, part.Position, rotation * (Vector3.right * part.Scale.x),
+                rotation * (Vector3.up * part.Scale.y), part.Tint, part.Additive);
         }
-        pixelMesh.Clear();
-        pixelMesh.SetVertices(pixelVertices);
-        pixelMesh.SetColors(pixelColors);
-        pixelMesh.SetTriangles(pixelTriangles, 0);
-        commands.DrawMesh(pixelMesh, Matrix4x4.identity, WorldVisualResources.TransparentSpriteMaterial);
+        if (pixelBatch.Publish() != 0) pixelBatch.Draw(commands);
     }
 
     private static bool Opaque(in FormVisualInstance visual, Material material) =>
@@ -231,7 +222,7 @@ internal sealed class FormPreviewViewport : IDisposable
         Image.Release();
         UnityEngine.Object.Destroy(Image);
         UnityEngine.Object.Destroy(outline);
-        UnityEngine.Object.Destroy(pixelMesh);
+        pixelBatch?.Dispose();
         UnityEngine.Object.Destroy(wire);
     }
 }

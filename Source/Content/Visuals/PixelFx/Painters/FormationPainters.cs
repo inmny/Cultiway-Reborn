@@ -1,4 +1,3 @@
-#if PIXELFX_LIBRARY
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -226,4 +225,3 @@ public sealed partial class OfficialEffects
         }
     }
 }
-#endif

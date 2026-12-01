@@ -22,9 +22,9 @@
 | --- | --- |
 | 连续更新位置和姿态的主体 | `EffectRegistry.AddPainter`。从 `EffectPose` 取得实际中心、朝向、尺寸和成形进度，生成绘制结果。 |
 | 有状态的蓄势、分裂或余势 | `EffectRegistry.Add` 登记 `EffectInstance` 工厂。用 `OnEvent` 接事、`Update` 推进、`Draw` 作画并报告 `Completed`。用 `EffectStart.Playback.Spawn` 启动后续效果，明确哪些余势可独立结束。 |
-| 修士可选的主体或细节算法 | 在 `IPixelFxModule.Register` 内调用 `registry.Compositions.Register`，提供稳定编号与版本。生成时固定选中的算法、参数和种子，存档恢复已选结果及原有代价。 |
+| 修士可选的主体或细节算法 | 在 `Source/` 的画法登记中调用 `registry.Compositions.Register`，提供稳定编号与版本。生成时固定选中的算法、参数和种子，存档恢复已选结果及原有代价。 |
 
-同接口的 C# 模块引用 `PixelFx.Lib` 和 `PixelFx.Runtime`，通过 `IPixelFxModule.Register` 向宿主登记。正式能力实例按 `cast:<能力编号>` 绑定，独立事件按 `event:<能力或法术编号>` 接收实际动作。已登记的实例由宿主统一推进，`Update` 接收当前世界时间，`Draw` 提交这一时刻的绘制指令。需要施放结束后继续播放时，用 `KeepAfterEnd` 保留实例，由 `Completed` 结束余势并经 `Dispose` 回收。[C# 运行时接口](../../../../PixelFX/Runtime/EffectRuntime.cs)
+画法随 `Source/` 由模组加载器编译。正式能力实例按 `cast:<能力编号>` 绑定，独立事件按 `event:<能力或法术编号>` 接收实际动作。`Update` 接收世界时间，`Draw` 提交这一刻的画稿。需要施放结束后继续播放时，用 `KeepAfterEnd` 保留实例，由 `Completed` 结束余势并经 `Dispose` 回收。[内置效果运行器](../../../../Source/Core/PixelFx/EffectRuntime.cs)
 
 基础术由 `PixelWorldCast` 按世界时间推进，以 `Own` 管理画稿和部件。地图特效优先用 `PixelWorldCanvas` 的共享画层。`Report` 记录确认后的事件。自然收势走 `Complete`，中途受阻走 `Cancel`，两者都会退出并回收托管资源。实机测试中断时，用中断记录、施放已退出和人物恢复控制共同确认收尾。`Finished` 只表示自然完成。[原版专属施放](../../../../Source/Content/Visuals/PixelFx/PixelWorldCast.cs)
 

@@ -43,6 +43,11 @@ Note("束缚施加", bound);
 await Advance(.45f);
 Check(Visible("Burn") == 3 && Visible("Freeze") == 4 && Visible("Bind") == 3, "三种状态在正常镜头都有自己的主体",
     new { burn = Visible("Burn"), freeze = Visible("Freeze"), bind = Visible("Bind") });
+var drawing = GameObject.Find("Cultiway.WorldEffects").GetComponentsInChildren<MeshRenderer>().Single(renderer =>
+    renderer.sortingLayerName == Cultiway.Const.RenderSortingLayerNames.EffectsTop_5 && renderer.sortingOrder == 1);
+Check(drawing.enabled && drawing.sharedMaterial.shader.name == "Cultiway/WorldEffects" &&
+      drawing.GetComponent<MeshFilter>().sharedMesh.vertexCount == 4 * (Visible("Burn") + Visible("Freeze") + Visible("Bind")),
+    "三种状态在同一个渲染物件内提交，每张素材只占四个顶点");
 CombatStatusEffects.ApplyTickingStatus(burning, burn, 2.8f, 4f, ElementComposition.Static.Fire, frozen);
 Check(burning.GetExtend().GetStatuses().Count(status => status.GetComponent<StatusComponent>().Type == burn) == 2,
     "两名来源分别保留灼烧实例");

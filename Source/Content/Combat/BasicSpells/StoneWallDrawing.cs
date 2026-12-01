@@ -19,7 +19,6 @@ namespace Cultiway.Content.Visuals.PixelFx
             runtime.Registry.AddPainter(StoneWallDrawing.GrandPainterId, StoneWallDrawing.DrawGrandWall);
             runtime.Registry.AddPainter(StoneWallDrawing.TerracePainterId, StoneWallDrawing.DrawTerracedWall);
             runtime.Registry.AddPainter(StoneWallDrawing.RubblePainterId, StoneWallDrawing.DrawRubble);
-            currentPainters = runtime.Registry.CapturePainters();
         }
     }
 }

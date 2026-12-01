@@ -1,0 +1,48 @@
+Actor actor = Make(69f);
+ActorExtend owner = actor.GetExtend();
+owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 3;
+owner.GetOrAddComponent<ElementRoot>() = new ElementRoot(new[] { 1f, 1f, .5f, .5f, .5f, 0f, 0f, 0f });
+actor.setStatsDirty();
+actor.updateStats();
+Application.runInBackground = true;
+World.world.console.Hide();
+Config.ui_main_hidden = true;
+var camera = World.world.camera;
+camera.transform.position = new Vector3(69f, 72f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(6f);
+camera.orthographicSize = 6f;
+World.world.setZoomOrthographic(6f);
+await Advance(.22f);
+owner.GetOrAddComponent<RealmVisual>() = new RealmVisual
+{
+    definition_index = 3,
+    indicator_flags = RealmVisual.IndicatorFlagYuanying,
+    has_element_root = true
+};
+owner.GetOrAddComponent<XianBreakthroughState>() = new XianBreakthroughState { visual_level = 1, visual_timer = 2f };
+actor.data.addFlag(Cultiway.Content.Const.ContentActorDataKeys.IsFlying_flag);
+string video = Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("境界、灵根、突破与飞行", 4f, 24, folder);
+for (int frame = 0; frame < 6; frame++) await Game.NextFrame();
+var worldEffects = GameObject.Find("Cultiway.WorldEffects");
+var layers = (worldEffects == null ? Array.Empty<MeshRenderer>() : worldEffects.GetComponentsInChildren<MeshRenderer>()).Where(draw =>
+    draw.sharedMaterial.shader.name == "Cultiway/WorldEffects" &&
+    draw.sortingLayerName == Cultiway.Const.RenderSortingLayerNames.EffectsTop_5).ToArray();
+Check(new[] { -5, -3, -2, 0, 5 }.All(order => layers.Count(layer => layer.enabled && layer.sortingOrder == order) == 1),
+    "气息、灵根、突破、飞行和境界标记使用共用着色器，沿用各自的遮挡顺序",
+    new { visible = actor.is_visible, gameplay = MapBox.isRenderGameplay(), realm = owner.E.HasComponent<RealmVisual>(),
+        position = actor.cur_transform_position.ToString(), camera = camera.transform.position.ToString(),
+        layers = layers.Select(layer => new { layer.sortingOrder, layer.enabled, vertices = layer.GetComponent<MeshFilter>().sharedMesh.vertexCount }).ToArray() });
+actor.data.removeFlag(Cultiway.Content.Const.ContentActorDataKeys.IsFlying_flag);
+owner.E.RemoveComponent<XianBreakthroughState>();
+owner.E.RemoveComponent<RealmVisual>();
+await Game.NextFrame();
+await Game.NextFrame();
+Check(!worldEffects.GetComponentsInChildren<MeshRenderer>().Any(draw => draw.enabled &&
+    draw.sortingOrder is -5 or 0 or 5), "飞行和跟随贴图在相应状态移除后回收");
+await Game.WaitUntil(() => !worldEffects.GetComponentsInChildren<MeshRenderer>().Any(draw => draw.enabled &&
+    draw.sortingOrder is -3 or -2), 900);
+Check(true, "已经发出的粒子自然退场");
+Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 900);
+return new { passed = true, video, checks };

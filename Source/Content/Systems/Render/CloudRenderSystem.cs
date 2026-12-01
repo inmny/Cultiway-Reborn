@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using Cultiway.Abstract;
-using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Core.Components;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
+using Cultiway.Content.Visuals;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
 using NeoModLoader.api.attributes;
@@ -14,86 +14,47 @@ using UnityEngine;
 
 namespace Cultiway.Content.Systems.Render;
 
-public class CloudRenderSystem : QuerySystem<ActorBinder, Xian>
+public class CloudRenderSystem : QuerySystem<ActorBinder, Xian>, IWorldStateClearable
 {
     private const float BaseBottomOpaqueSpan = 6f;
 
     private readonly Dictionary<Sprite, float> _fly_visual_scale_cache = new();
-    private MonoObjPool<Cloud> _pool;
-    private Sprite _cloud_sprite;
-    public CloudRenderSystem()
-    {
-        var obj = new GameObject("xian_clouds");
-        obj.transform.SetParent(World.world.transform);
-        obj.transform.localPosition = Vector3.zero;
-        obj.transform.localScale = Vector3.one;
+    /// <summary>飞行云朵与御剑素材共用世界覆盖层。</summary>
+    private readonly MapSpriteEffects drawing = new(0);
+    private readonly Sprite cloudSprite = SpriteTextureLoader.getSprite("cultiway/special_effects/clouds/simple_cloud");
 
-        var prefab = ModClass.NewPrefabPreview("XianCloud").AddComponent<Cloud>();
-        prefab.sprite_renderer = prefab.GetComponent<SpriteRenderer>();
-        prefab.sprite_renderer.sortingLayerName = RenderSortingLayerNames.EffectsTop_5;
-        Cultiway.Core.Visuals.Forms.FormNativeScenePass.Register(prefab.sprite_renderer);
-        prefab.sprite_renderer.sprite = SpriteTextureLoader.getSprite("cultiway/special_effects/clouds/simple_cloud");
-        _cloud_sprite = prefab.sprite_renderer.sprite;
-        _pool = new(prefab, obj.transform,
-            active_action: [Hotfixable](cloud) => { cloud.transform.localScale = Vector3.one * 0.01f; });
-    }
+    void IWorldStateClearable.ClearWorldState() => drawing.Clear();
 
     [Hotfixable]
     protected override void OnUpdate()
     {
-        _pool.ResetToStart();
+        drawing.Begin();
         if (!MapBox.isRenderMiniMap())
             Query.ForEachEntity([Hotfixable](ref ActorBinder actor_binder, ref Xian xian, Entity e) =>
             {
                 Actor a = actor_binder.Actor;
                 if (a == null || !a.isAlive()) return;
                 if (!a.is_visible || !a.data.hasFlag(ContentActorDataKeys.IsFlying_flag)) return;
-                Cloud cloud = _pool.GetNext();
-                var sprite_renderer = cloud.sprite_renderer;
-                var transform = cloud.transform;
-                float visual_scale = GetFlyVisualScale(a);
-                transform.localScale = Vector3.one * visual_scale;
-                
-                if (a.GetExtend().GetCultisys<Xian>().CurrLevel >= XianSetting.CloudFlyLevel)
+                float scale = GetFlyVisualScale(a);
+                Vector3 position = a.cur_transform_position;
+                if (a.GetExtend().GetCultisys<Xian>().CurrLevel >= XianSetting.CloudFlyLevel || !a.hasWeapon())
                 {
-                    sprite_renderer.sprite = _cloud_sprite;
-                    sprite_renderer.flipX = a.flip;
-                    transform.localPosition = actor_binder.Actor.cur_transform_position;
-                    transform.localRotation = Quaternion.Euler(0, 0, 0);
+                    drawing.Add(cloudSprite, position, scale, Color.white, a.flip);
+                    return;
                 }
-                else if (a.hasWeapon())
-                {
-                    var weapon_sprite = ItemRendering.getItemMainSpriteFrame(a.getWeaponAsset());
-                    sprite_renderer.sprite = weapon_sprite;
-                    if (weapon_sprite.rect.width >= weapon_sprite.rect.height)
-                    {
-                        sprite_renderer.flipX = a.flip;
-                        var flip_mul = a.flip ? -1 : 1;
-                        var x_offset = 0.5f * weapon_sprite.rect.width - weapon_sprite.pivot.x;
-                        transform.localRotation = Quaternion.Euler(0, 0, 0);
-                        transform.localPosition = actor_binder.Actor.cur_transform_position + new Vector3(x_offset * visual_scale * flip_mul, 0, 0);
-                    }
-                    else
-                    {
-                        sprite_renderer.flipX = !a.flip;
-                        var flip_mul = a.flip ? -1 : 1;
 
-                        var x_offset = 0.5f * weapon_sprite.rect.height - weapon_sprite.pivot.y;
-                        transform.localRotation = Quaternion.Euler(0, 0, 90 * flip_mul);
-                        transform.localPosition = actor_binder.Actor.cur_transform_position + new Vector3(x_offset * visual_scale * flip_mul, 0, 0);
-                    }
-                }
-                else
-                {
-                    sprite_renderer.sprite = _cloud_sprite;
-                    sprite_renderer.flipX = a.flip;
-                    transform.localPosition = actor_binder.Actor.cur_transform_position;
-                    transform.localRotation = Quaternion.Euler(0, 0, 0);
-                }
-                //cloud.sprite_renderer.flipX = a.flip;
+                Sprite weapon = ItemRendering.getItemMainSpriteFrame(a.getWeaponAsset());
+                if (weapon == null) return;
+                bool horizontal = weapon.rect.width >= weapon.rect.height;
+                bool flip = horizontal ? a.flip : !a.flip;
+                int side = flip ? -1 : 1;
+                float offset = horizontal ? .5f * weapon.rect.width - weapon.pivot.x :
+                    .5f * weapon.rect.height - weapon.pivot.y;
+                position.x += offset * scale * side;
+                drawing.Add(weapon, position, scale, Color.white, flip, horizontal ? 0f : 90f * side);
             });
 
-        _pool.ClearUnsed();
+        drawing.Publish();
     }
 
     /// <summary>
@@ -133,11 +94,5 @@ public class CloudRenderSystem : QuerySystem<ActorBinder, Xian>
         if (frames is { Length: > 0 }) return frames[0];
 
         return actor.calculateMainSprite();
-    }
-
-    [RequireComponent(typeof(SpriteRenderer))]
-    class Cloud : MonoBehaviour
-    {
-        public SpriteRenderer sprite_renderer;
     }
 }

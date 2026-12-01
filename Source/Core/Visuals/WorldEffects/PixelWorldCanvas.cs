@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace Cultiway.Content.Visuals.PixelFx;
+namespace Cultiway.Core.Visuals.WorldEffects;
 
 /// <summary>保留画师的像素坐标。形状和着色规则直接交给显卡。</summary>
 internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks

@@ -34,6 +34,7 @@ Shader "Cultiway/WorldEffects"
             StructuredBuffer<Shape> _EffectsShapes;
             StructuredBuffer<float2> _EffectsPoints;
             StructuredBuffer<float4> _EffectsCuts;
+            StructuredBuffer<uint> _EffectsPixels;
             float _EffectsLinearColor;
             float4 _EffectsTint;
 
@@ -153,6 +154,16 @@ Shader "Cultiway/WorldEffects"
                 if (kind == 21u) return BasicSpellInk(pixel, shape);
                 if (kind == 22u && hasGroundGrid) return GroundHazardInk(pixel, shape, groundPoint, groundEdge, groundDensity);
                 if (kind == 23u) return PoisonStainsInk(pixel, shape);
+                if (kind == 24u)
+                {
+                    uint2 sampleAt = (uint2)clamp(floor(input.pixel), 0.0, shape.anchor.xy - 1.0);
+                    uint packed = _EffectsPixels[(uint)shape.anchor.z + sampleAt.x + sampleAt.y * (uint)shape.anchor.x];
+                    float4 color = float4(packed & 255u, (packed >> 8u) & 255u, (packed >> 16u) & 255u, packed >> 24u) / 255.0;
+                    float4 result = Paint(color.rgb * shape.paint.rgb, color.a * shape.paint.a);
+                    // 叠加亮光仍贡献颜色，保留后方素材原有的透明度。
+                    if (shape.anchor.w > 0.5) result.a = 0.0;
+                    return result;
+                }
                 return 0.0;
             }
             ENDCG

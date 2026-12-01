@@ -1,9 +1,6 @@
-#if PIXELFX_LIBRARY
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Numerics;
-using System.Reflection;
 
 namespace PixelFx;
 
@@ -194,22 +191,15 @@ public sealed class EffectPlayback
     }
 }
 
-/// <summary>第三方与内置程序集共用的登记入口。</summary>
-public interface IPixelFxModule
-{
-    /// <summary>将这个模块的 C# 工厂和绘制函数登记到目录。</summary>
-    void Register(EffectRegistry registry);
-}
-
 /// <summary>稳定编号所对应的当前绘制函数与构造函数。</summary>
 public sealed class EffectRegistry
 {
-    /// <summary>作者公开给游戏内创作的 C# 算法，包括运行中加载的模块。</summary>
-    public PixelComposition Compositions { get; private set; } = new();
+    /// <summary>游戏内创作可以选用的内置算法。</summary>
+    public PixelComposition Compositions { get; } = new();
     /// <summary>当前可用的工厂。</summary>
-    private Dictionary<string, Func<EffectStart, EffectInstance>> factories = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Func<EffectStart, EffectInstance>> factories = new(StringComparer.Ordinal);
     /// <summary>当前可用的连续画法。</summary>
-    private Dictionary<string, EffectPainter> painters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, EffectPainter> painters = new(StringComparer.Ordinal);
 
     /// <summary>登记或替换一项效果。已经开始的实例留用原对象。</summary>
     public void Add(string id, Func<EffectStart, EffectInstance> factory)
@@ -232,33 +222,9 @@ public sealed class EffectRegistry
     /// <summary>查找一个可以直接采样的画法。</summary>
     public bool TryPainter(string id, out EffectPainter painter) => painters.TryGetValue(id, out painter);
 
-    /// <summary>冻结当前画法，已经出手的能力可继续使用这一版。</summary>
-    public IReadOnlyDictionary<string, EffectPainter> CapturePainters() =>
-        new ReadOnlyDictionary<string, EffectPainter>(new Dictionary<string, EffectPainter>(painters, StringComparer.Ordinal));
+    /// <summary>万法阁可以选用的内置画法编号。</summary>
+    public IEnumerable<string> PainterIds => painters.Keys;
 
-    /// <summary>把模块先装入独立目录，完成后一起替换。</summary>
-    public int LoadModule(Assembly assembly)
-    {
-        var candidate = new EffectRegistry
-        {
-            factories = new(factories, StringComparer.Ordinal),
-            painters = new(painters, StringComparer.Ordinal),
-            Compositions = Compositions.Copy()
-        };
-        int loaded = 0;
-        foreach (Type type in assembly.GetExportedTypes())
-        {
-            if (!type.IsClass || type.IsAbstract || !typeof(IPixelFxModule).IsAssignableFrom(type)) continue;
-            ((IPixelFxModule)Activator.CreateInstance(type)).Register(candidate);
-            loaded++;
-        }
-
-        if (loaded == 0) throw new InvalidOperationException("程序集没有公开的 PixelFX 登记类");
-        factories = candidate.factories;
-        painters = candidate.painters;
-        Compositions = candidate.Compositions;
-        return loaded;
-    }
 }
 
 /// <summary>保存效果实例并发布完整一帧，显示端可以多次读取。</summary>
@@ -393,4 +359,3 @@ public sealed class EffectRuntime
         clearing = false;
     }
 }
-#endif

@@ -16,6 +16,7 @@ def main():
     section = parser.add_mutually_exclusive_group()
     section.add_argument('--catalog', action='store_true', help='试演剩余状态并检查本次保存后读回')
     section.add_argument('--poison', action='store_true', help='核对毒矢与中毒的共用画层')
+    section.add_argument('--ambient', action='store_true', help='核对飞行、突破和境界的画层')
     args = parser.parse_args()
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
@@ -26,6 +27,8 @@ def main():
         scenario = scenario.with_name('verify_status_catalog.script')
     if args.poison:
         scenario = scenario.with_name('verify_status_poison.script')
+    if args.ambient:
+        scenario = scenario.with_name('verify_ambient_effects.script')
     script.write_text(IMPORTS + world_helpers(output, PROJECT / FIXTURE) + scenario.read_text())
     baseline.connect(False, validate_runtime=False)
     result = baseline.call('run', str(script), '90000')

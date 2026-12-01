@@ -188,7 +188,6 @@ namespace Cultiway.Content.Visuals.PixelFx
         {
             if (runtime.Registry.TryPainter(ReturnMirrorCast.PainterId, out _)) return;
             runtime.Registry.AddPainter(ReturnMirrorCast.PainterId, static (in EffectPose pose, List<PixelDraw> output) => { });
-            currentPainters = runtime.Registry.CapturePainters();
         }
     }
 }

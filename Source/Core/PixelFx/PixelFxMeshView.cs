@@ -8,11 +8,13 @@ using Point = System.Numerics.Vector3;
 
 namespace Cultiway.Core.PixelFx;
 
-/// <summary>把像素图交给原版场景绘制。</summary>
+/// <summary>为地图、预览和可选空间视角准备同一份像素素材。</summary>
 internal static class PixelFxMeshView
 {
-    /// <summary>只按图像复用像素片，大小、方向与颜色由实例决定。</summary>
+    /// <summary>着色器视图只需要素材和紧贴内容的边界。</summary>
     private static ConditionalWeakTable<PixelImage, ImageMesh> images = new();
+    /// <summary>需要空间投影的外部视图继续取得逐像素几何。</summary>
+    private static ConditionalWeakTable<PixelImage, ImageMesh> spatialImages = new();
     /// <summary>符箓与实际装备的像素颜色从原精灵取得一次。</summary>
     private static ConditionalWeakTable<Sprite, PixelImage> sprites = new();
 
@@ -29,12 +31,14 @@ internal static class PixelFxMeshView
     /// <summary>追加已经绘制完成的像素画面。</summary>
     internal static void Append(IReadOnlyList<PixelDraw> frame, AbilityHeightField terrain,
         List<SpatialVisualMeshInstance> output, Vector2? anchor = null, Actor actor = null, string effectId = null,
-        bool drawNative = true)
+        bool drawNative = true, bool preview = false)
     {
+        if (frame.Count == 0) return;
+        bool needsGeometry = !preview && (SpatialVisualEffects.HasSpatialView || PixelWorldBatch.SupportedShader() == null);
         foreach (PixelDraw draw in frame)
         {
             if (draw.Image == null || draw.Tint.A == 0) continue;
-            SpatialVisualMesh mesh = images.GetValue(draw.Image, Build).Mesh;
+            SpatialVisualMesh mesh = needsGeometry ? spatialImages.GetValue(draw.Image, BuildSpatialImage).Mesh : ModelFor(draw.Image);
             if (mesh == null) continue;
             Vector3 point = Game(draw.Position);
             Vector3 right = Game(draw.Right), up = Game(draw.Up);
@@ -52,6 +56,9 @@ internal static class PixelFxMeshView
         }
     }
 
+    /// <summary>为同一张图复用尺寸和只读资料。</summary>
+    internal static SpatialVisualMesh ModelFor(PixelImage image) => images.GetValue(image, BuildImageBounds).Mesh;
+
     /// <summary>相机面对像素片时，世界高度仍沿真正的垂直方向。</summary>
     internal static Quaternion Rotation(Vector3 right, Vector3 up)
     {
@@ -63,6 +70,7 @@ internal static class PixelFxMeshView
     internal static void Clear()
     {
         images = new();
+        spatialImages = new();
         sprites = new();
     }
 
@@ -90,8 +98,30 @@ internal static class PixelFxMeshView
     /// <summary>从共用世界坐标恢复 Unity 向量。</summary>
     private static Vector3 Game(Point point) => new(point.X, point.Y, point.Z);
 
-    /// <summary>把一行中连续同色的像素合成同一段薄片。</summary>
-    private static ImageMesh Build(PixelImage image)
+    /// <summary>原版和万法阁用着色器直接读素材，只保留裁剪和排序所需的边界。</summary>
+    private static ImageMesh BuildImageBounds(PixelImage image)
+    {
+        int left = image.Width, right = -1, bottom = image.Height, top = -1;
+        for (int y = 0; y < image.Height; y++)
+        for (int x = 0; x < image.Width; x++)
+        {
+            if (image.Get(x, y).A == 0) continue;
+            left = Mathf.Min(left, x);
+            right = Mathf.Max(right, x);
+            bottom = Mathf.Min(bottom, y);
+            top = Mathf.Max(top, y);
+        }
+        if (right < left) return new ImageMesh(null);
+        float x0 = left / (float)image.Width - .5f, x1 = (right + 1f) / image.Width - .5f;
+        float y0 = bottom / (float)image.Height - .5f, y1 = (top + 1f) / image.Height - .5f;
+        var mesh = new SpatialVisualMeshBuilder();
+        mesh.AddFace(new[] { new Vector3(x0, y0), new Vector3(x1, y0), new Vector3(x1, y1), new Vector3(x0, y1) },
+            new Color32(255, 255, 255, 255));
+        return new ImageMesh(mesh.Build("pixel_fx", image: image));
+    }
+
+    /// <summary>外部空间视图需要逐色几何时，把一行中连续同色的像素合成同一段薄片。</summary>
+    private static ImageMesh BuildSpatialImage(PixelImage image)
     {
         var builder = new SpatialVisualMeshBuilder();
         float dx = 1f / image.Width, dy = 1f / image.Height;
@@ -116,6 +146,6 @@ internal static class PixelFxMeshView
             }
         }
 
-        return new ImageMesh(hasPixels ? builder.Build("pixel_fx") : null);
+        return new ImageMesh(hasPixels ? builder.Build("pixel_fx", image: image) : null);
     }
 }

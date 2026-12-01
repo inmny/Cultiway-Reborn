@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace Cultiway.Content.Visuals.PixelFx;
+namespace Cultiway.Core.Visuals.WorldEffects;
 
 /// <summary>同一份像素轮廓可交给画布或显卡。</summary>
 internal interface IPixelWorldMarks

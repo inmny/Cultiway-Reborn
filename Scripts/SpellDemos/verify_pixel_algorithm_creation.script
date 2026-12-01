@@ -133,11 +133,12 @@ try
     var leaving = PixelWorldCast.Start("rice-field.palm", artInput);
     Check(leaving != null && PixelWorldCast.Start("rice-field.palm", artInput) == null,
         "专属施放受理后拒绝同一人物的重复动作");
+    var oldWorldEffects = GameObject.Find("Cultiway.WorldEffects");
     // 原版载入最后几帧可能运行逻辑。先保留等待请求以直接观察其保存资料。
     GeneralSettings.SwitchSkillSystems(false);
     await Load(pendingSave);
-    Check(!leaving.Finished && leaving.Facts.Count == 0 &&
-        GameObject.Find("Cultiway.WorldEffects") == null, "换世界会取消动作并回收整个画布根");
+    Check(!leaving.Finished && leaving.Facts.Count == 0 && oldWorldEffects == null,
+        "换世界会取消动作并回收旧世界的画布根");
     source = World.world.units.get(sourceId);
     owner = source.GetExtend();
     var loaded = owner.GetComponent<ConstructedCreationState>();

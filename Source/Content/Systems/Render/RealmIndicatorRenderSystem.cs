@@ -1,7 +1,7 @@
 using Cultiway.Abstract;
-using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Core.Components;
+using Cultiway.Content.Visuals;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
 using NeoModLoader.api.attributes;
@@ -10,29 +10,12 @@ using UnityEngine;
 
 namespace Cultiway.Content.Systems.Render;
 
-public class RealmIndicatorRenderSystem : QuerySystem<ActorBinder, RealmVisual>
+public class RealmIndicatorRenderSystem : QuerySystem<ActorBinder, RealmVisual>, IWorldStateClearable
 {
-    private readonly MonoObjPool<IndicatorRenderer> _pool;
+    /// <summary>同层境界画面共用一次着色器提交。</summary>
+    private readonly MapSpriteEffects drawing = new(5);
 
-    public RealmIndicatorRenderSystem()
-    {
-        var root = new GameObject("realm_indicators");
-        root.transform.SetParent(World.world.transform);
-        root.transform.localPosition = Vector3.zero;
-        root.transform.localScale = Vector3.one;
-
-        var prefab = ModClass.NewPrefabPreview(nameof(RealmIndicatorRenderSystem) + "_Indicator")
-            .AddComponent<IndicatorRenderer>();
-        prefab.sprite_renderer = prefab.GetComponent<SpriteRenderer>();
-        prefab.sprite_renderer.sortingLayerName = RenderSortingLayerNames.EffectsTop_5;
-        Cultiway.Core.Visuals.Forms.FormNativeScenePass.Register(prefab.sprite_renderer);
-        prefab.sprite_renderer.sortingOrder = 5;
-
-        _pool = new MonoObjPool<IndicatorRenderer>(
-            prefab,
-            root.transform,
-            active_action: indicator => indicator.transform.localScale = Vector3.one * 0.1f);
-    }
+    void IWorldStateClearable.ClearWorldState() => drawing.Clear();
 
     [Hotfixable]
     protected override void OnUpdate()
@@ -40,12 +23,11 @@ public class RealmIndicatorRenderSystem : QuerySystem<ActorBinder, RealmVisual>
         var manager = RealmVisualManager.Instance;
         if (manager == null || !manager.IndicatorEnabled)
         {
-            _pool.ResetToStart();
-            _pool.ClearUnsed();
+            drawing.Clear();
             return;
         }
 
-        _pool.ResetToStart();
+        drawing.Begin();
         if (!MapBox.isRenderMiniMap())
         {
             Query.ForEachEntity((ref ActorBinder binder, ref RealmVisual visual, Entity entity) =>
@@ -83,13 +65,9 @@ public class RealmIndicatorRenderSystem : QuerySystem<ActorBinder, RealmVisual>
                     alpha = Mathf.Min(alpha + 0.15f, 1f);
                 }
 
-                var indicator = _pool.GetNext();
-                indicator.sprite_renderer.sprite = sprite;
-                
                 // 设置半透明颜色
                 var color = Color.white;
                 color.a = alpha;
-                indicator.sprite_renderer.color = color;
 
                 var actorScale = Mathf.Max(actor.stats[S.scale], 0.1f) * Mathf.Max(def.ScaleMultiplier, 0.1f);
                 
@@ -104,22 +82,12 @@ public class RealmIndicatorRenderSystem : QuerySystem<ActorBinder, RealmVisual>
                 // 根据sprite实际尺寸调整，确保不同尺寸的图标显示大小一致
                 var finalScale = baseScale * sizeRatio;
                 
-                indicator.transform.localScale = Vector3.one * finalScale;
-
                 var position = actor.cur_transform_position;
                 position.y += 0.2f * actorScale;
-                indicator.transform.localPosition = position;
-                indicator.transform.localRotation = Quaternion.identity;
+                drawing.Add(sprite, position, finalScale, color);
             });
         }
 
-        _pool.ClearUnsed();
-    }
-
-    [RequireComponent(typeof(SpriteRenderer))]
-    private class IndicatorRenderer : MonoBehaviour
-    {
-        public SpriteRenderer sprite_renderer;
+        drawing.Publish();
     }
 }
-

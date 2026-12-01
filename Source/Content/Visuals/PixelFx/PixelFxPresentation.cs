@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Reflection;
 using Cultiway.Abstract;
 using Cultiway.Content.Combat.Demos;
 using Cultiway.Content.Skills;
@@ -29,11 +27,6 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static readonly Dictionary<string, string> shapeKeys = new(StringComparer.Ordinal);
     /// <summary>正式施放对应的可持续运行的作者效果。</summary>
     private static readonly Dictionary<long, long> effects = new();
-    /// <summary>内建画法保留到整个会话，供缺失或异常的模块画法回退。</summary>
-    private static IReadOnlyDictionary<string, EffectPainter> officialPainters;
-    /// <summary>模块热换只改变之后受理的施放。</summary>
-    private static IReadOnlyDictionary<string, EffectPainter> currentPainters;
-    private static readonly Dictionary<long, IReadOnlyDictionary<string, EffectPainter>> castPainters = new();
     /// <summary>自主画法从本次受理时点开始推进。</summary>
     private static readonly Dictionary<long, double> castStarts = new();
     /// <summary>延迟伤害回到原始的接触位置。</summary>
@@ -42,18 +35,13 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static readonly HashSet<(long, int, int, int)> worldBursts = new();
     /// <summary>与当前共同画面配对的世界地表。</summary>
     private static AbilityHeightField terrain;
-    /// <summary>运行中替换的模块版本供导出记录。</summary>
-    private static readonly List<string> modules = new();
     /// <summary>记录过异常的效果工厂。</summary>
     private static readonly HashSet<string> failed = new();
     /// <summary>记录本轮出现异常的画法，保留同编号其他版本的执行资格。</summary>
     private static readonly HashSet<EffectPainter> failedPainters = new();
 
-    /// <summary>已装载的特效程序集及版本。</summary>
-    public static IReadOnlyList<string> Modules => modules;
-
-    /// <summary>编辑器可选的当前 C# 画法编号。</summary>
-    internal static IEnumerable<string> Painters => currentPainters.Keys;
+    /// <summary>万法阁可选的内置画法编号。</summary>
+    internal static IEnumerable<string> Painters => runtime.Registry.PainterIds;
 
     /// <summary>最近一次共用画面里的像素片数。</summary>
     public static int PublishedCount => runtime.Frame.Count;
@@ -69,13 +57,12 @@ public sealed partial class PixelFxPresentation : ICanInit
     internal static bool TryPaint(string id, in EffectPose pose, List<PixelDraw> output)
     {
         int first = output.Count;
-        return (TryDraw(currentPainters, id, in pose, output) || TryDraw(officialPainters, id, in pose, output)) &&
-               output.Count > first;
+        return TryDraw(id, in pose, output) && output.Count > first;
     }
 
-    private static bool TryDraw(IReadOnlyDictionary<string, EffectPainter> painters, string id, in EffectPose pose, List<PixelDraw> output)
+    private static bool TryDraw(string id, in EffectPose pose, List<PixelDraw> output)
     {
-        if (painters == null || !painters.TryGetValue(id, out var painter) || failedPainters.Contains(painter)) return false;
+        if (!runtime.Registry.TryPainter(id, out var painter) || failedPainters.Contains(painter)) return false;
         int first = output.Count;
         try
         {
@@ -98,8 +85,6 @@ public sealed partial class PixelFxPresentation : ICanInit
         CityArtCast.Register();
         PixelFxCreationDraw.Init(CreationAlgorithms);
         new OfficialEffects().Register(runtime.Registry);
-        officialPainters = currentPainters = runtime.Registry.CapturePainters();
-        TrackModule(typeof(OfficialEffects).Assembly);
         runtime.Error += error => UnityEngine.Debug.LogException(error);
         ConstructedAbilityService.CastStarted += Started;
         ConstructedAbilityService.ActionConfirmed += Action;
@@ -111,21 +96,6 @@ public sealed partial class PixelFxPresentation : ICanInit
         ConstructedAbilityService.CastEnded += Ended;
         PatchMapBox.RegisterActionOnClearWorld(Clear);
     }
-
-    /// <summary>游戏内显式装载作者选择的本地程序集，失败时旧目录仍能使用。</summary>
-    public static int LoadModule(string path)
-    {
-        Assembly assembly = Assembly.Load(File.ReadAllBytes(path));
-        int count = runtime.Registry.LoadModule(assembly);
-        currentPainters = runtime.Registry.CapturePainters();
-        TrackModule(assembly);
-        failed.Clear();
-        failedPainters.Clear();
-        return count;
-    }
-
-    private static void TrackModule(Assembly assembly) =>
-        modules.Add(assembly.FullName + " / " + assembly.ManifestModule.ModuleVersionId);
 
     /// <summary>将已完成的像素画面提交给原版绘制。</summary>
     internal static void Append(List<SpatialVisualMeshInstance> output) =>
@@ -176,11 +146,10 @@ public sealed partial class PixelFxPresentation : ICanInit
             PixelFxMeshView.Shared(forward), PixelFxMeshView.Shared(size), palette, instance.BuildProgress, time,
             instance.Terrain == null && instance.Geometry == null, appearance);
 
-        if (!castPainters.TryGetValue(instance.CastId, out var painters)) painters = currentPainters;
         string chosen = instance.PixelPainter ?? id;
         double age = castStarts.TryGetValue(instance.CastId, out double started) ? time - started : time;
         if (PixelFxCreationDraw.Draw(CreationAlgorithms, chosen, age, in pose, output)) return true;
-        if (TryDraw(painters, chosen, in pose, output)) return true;
+        if (TryDraw(chosen, in pose, output)) return true;
         if (instance.Layer != null)
         {
             PixelFxGroundLayers.Append(instance.Layer, palette, output);
@@ -188,8 +157,7 @@ public sealed partial class PixelFxPresentation : ICanInit
         }
 
         if (!shapeKeys.TryGetValue(id, out string key)) shapeKeys.Add(id, key = OfficialEffects.ShapeFor(id));
-        if (key != chosen && TryDraw(painters, key, in pose, output)) return true;
-        TryDraw(officialPainters, key, in pose, output);
+        if (key != chosen) TryDraw(key, in pose, output);
         return true;
     }
 
@@ -205,7 +173,6 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>支持与正式能力编号绑定的作者工厂。</summary>
     private static void Started(ConstructedCastStarted value)
     {
-        castPainters[value.CastId] = currentPainters;
         castStarts[value.CastId] = value.WorldTime;
         string key = "cast:" + value.AbilityId;
         Actor source = World.world.units.get(value.SourceId);
@@ -296,7 +263,6 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>结束消息可交付余势，清掉对应施放的持续实例。</summary>
     private static void Ended(ConstructedCastEnded value)
     {
-        castPainters.Remove(value.CastId);
         castStarts.Remove(value.CastId);
         var input = new EffectEvent(EffectEventKind.Ended, value.WorldTime, default, default, value.Cancelled ? 0 : 1);
         PixelFxExport.Note(value.AbilityId, value.CastId, in input);
@@ -336,7 +302,6 @@ public sealed partial class PixelFxPresentation : ICanInit
         shapes.Clear();
         retained.Clear();
         effects.Clear();
-        castPainters.Clear();
         castStarts.Clear();
         pendingDamage.Clear();
         worldBursts.Clear();

@@ -1,4 +1,3 @@
-#if PIXELFX_LIBRARY
 using System;
 using System.Numerics;
 
@@ -77,4 +76,3 @@ public readonly struct PixelDraw
         RelativeHeight = relativeHeight;
     }
 }
-#endif

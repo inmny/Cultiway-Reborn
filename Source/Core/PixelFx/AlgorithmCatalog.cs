@@ -1,4 +1,3 @@
-#if PIXELFX_LIBRARY
 using System;
 using System.Collections.Generic;
 
@@ -24,4 +23,3 @@ public sealed class AlgorithmCatalog<T> where T : class
     /// <summary>查找稳定编号对应的当前算法。</summary>
     public bool TryGet(string id, out T algorithm) => entries.TryGetValue(id, out algorithm);
 }
-#endif

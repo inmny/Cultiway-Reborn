@@ -12,7 +12,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <DisableHandlePackageFileConflicts>true</DisableHandlePackageFileConflicts>
         <!-- 测试游戏副本不能作为项目文件或依赖程序集候选参与开发构建。 -->
-        <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;PixelFX/**</DefaultItemExcludes>
+        <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**</DefaultItemExcludes>
         <GameRootPath Condition="'$(GameRootPath)' == ''">$(MSBuildThisFileDirectory)..\..\</GameRootPath>
         <GameManagedPath>$(GameRootPath)/worldbox_Data/Managed/</GameManagedPath>
         <FrameworkPathOverride>$(GameManagedPath)</FrameworkPathOverride>
@@ -21,10 +21,6 @@
         <!-- 评审/临时脚本目录不入编译 -->
         <Compile Remove="Temp/**/*.cs" />
         <Compile Remove="artifacts/**/*.cs" />
-        <Compile Remove="PixelFX/**/*.cs" />
-    </ItemGroup>
-    <ItemGroup>
-        <ProjectReference Include="PixelFX/Effects/Cultiway/PixelFx.Cultiway.csproj" />
     </ItemGroup>
     <ItemGroup>
         <Content Include="mod.json"/>
@@ -140,13 +136,4 @@
         <Folder Include="GameResources\cultiway\icons\stats\"/>
         <Folder Include="Source\Core\GeoLib\Components\"/>
     </ItemGroup>
-    <!-- NML 从 Assemblies 读取独立特效库。 -->
-    <Target Name="CopyPixelFxForModLoader" AfterTargets="Build">
-        <ItemGroup>
-            <PixelFxLibraries Include="@(ReferenceCopyLocalPaths)"
-                              Condition="'%(Extension)' == '.dll' and $([System.String]::Copy('%(Filename)').StartsWith('PixelFx.'))" />
-        </ItemGroup>
-        <Copy SourceFiles="@(PixelFxLibraries)" DestinationFolder="$(MSBuildProjectDirectory)/Assemblies"
-              SkipUnchangedFiles="true" />
-    </Target>
 </Project>
