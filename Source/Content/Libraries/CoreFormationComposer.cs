@@ -982,7 +982,7 @@ public static class CoreFormationComposer
         var bestGenericScore = float.MinValue;
         foreach (var asset in ModClass.I.SkillServices.SkillLib.list)
         {
-            if (asset == null || !asset.CanBeLearned) continue;
+            if (asset == null || !asset.CanBeLearned || asset.SpecializedExecution.HasValue) continue;
             var semanticSimilarity = ResolveNonElementSemanticSimilarity(snapshotSemantics, asset.Semantics);
             var tieBreak = (NamingRuleUtils.StableHash($"{seed}|{asset.id}") % 1000) / 1000000f;
             if (IsGenericSkill(asset))

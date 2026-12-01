@@ -8,15 +8,22 @@ using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 
 const string fixture = "__FIXTURE__";
+const string learnedProvider = "content.learned_spell_v4";
 string output = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
 if (string.IsNullOrEmpty(output)) throw new InvalidOperationException("需要独立游戏环境");
 string clips = Path.Combine(output, "skill-v4");
+var tryLearn = typeof(ActorExtend).Assembly
+    .GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true)
+    .GetMethod("TryLearn", BindingFlags.Static | BindingFlags.NonPublic, null,
+        new[] { typeof(ActorExtend), typeof(string) }, null)
+    ?? throw new InvalidOperationException("找不到四代法术的测试授予方法");
 var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
     BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
 var activeStatus = typeof(CombatStatusEffects).GetMethod("TryGetActiveStatus",
@@ -108,11 +115,17 @@ ActorExtend Train(Actor actor)
     return owner;
 }
 
-ActiveAbilityHandle Handle(ActorExtend owner, string id)
+ActiveAbilityHandle PrepareLearnedSpell(ActorExtend owner, string id)
 {
+    // 反射授予只负责准备测试角色，句柄由正式技能栏提供。
+    if (!(bool)tryLearn.Invoke(null, new object[] { owner, id }))
+        throw new InvalidOperationException("测试授予失败：" + id);
     var handles = new List<ActiveAbilityHandle>();
     ActiveAbilityService.Collect(owner, handles);
-    return handles.Single(value => value.EntryId == id);
+    var handle = handles.SingleOrDefault(value => value.ProviderId == learnedProvider && value.EntryId == id);
+    if (handle.Source.IsNull || handle.Source == owner.E || !handle.Source.HasComponent<SkillContainer>())
+        throw new InvalidOperationException("技能栏缺少角色独立的已学法术：" + id);
+    return handle;
 }
 
 bool HasPoison(Actor actor) => (bool)activeStatus.Invoke(null, new object[] { actor, Cultiway.Content.StatusEffects.Poison, null });
@@ -158,16 +171,24 @@ try
         caster.addAggro(target);
         target.addAggro(caster);
         var owner = Train(caster);
-        var handle = Handle(owner, id);
         if (id == "v4.fireball")
         {
             var handles = new List<ActiveAbilityHandle>();
             ActiveAbilityService.Collect(owner, handles);
-            var basic = handles.Where(value => value.ProviderId == "content.basic_spells").ToArray();
-            registered = basic.Length;
-            if (basic.Any(value => !value.EntryId.StartsWith("v4.", StringComparison.Ordinal)) || handles.Any(value =>
-                    value.ProviderId is "content.spell_patterns" or "content.fireball" or "content.lightning" or "content.ember_star"))
+            if (handles.Any(value => value.ProviderId == learnedProvider ||
+                    value.EntryId.StartsWith("v4.", StringComparison.Ordinal)))
+                throw new InvalidOperationException("未学习的修士已有四代法术");
+            if (handles.Any(value => value.ProviderId is "content.basic_spells" or "content.spell_patterns" or
+                    "content.fireball" or "content.lightning" or "content.ember_star"))
                 throw new InvalidOperationException("技能栏仍登记了旧版法术");
+        }
+        var handle = PrepareLearnedSpell(owner, id);
+        if (id == "v4.fireball")
+        {
+            var handles = new List<ActiveAbilityHandle>();
+            ActiveAbilityService.Collect(owner, handles);
+            registered = handles.Count(value => value.ProviderId == learnedProvider);
+            if (registered != 1) throw new InvalidOperationException("授予火球后出现了其他四代法术");
             if (ActiveAbilityService.ResolveAiWeight(owner, handle, target) <= 0)
                 throw new InvalidOperationException("修士无法自主选择四代火球");
         }
@@ -216,14 +237,24 @@ try
     var guardOwner = Train(defender);
     var fireOwner = Train(thrower);
     string guardId = "v4.water_veil.poison", fireId = "v4.fireball";
-    if (!ActiveAbilityService.TryUse(guardOwner, Handle(guardOwner, guardId), new ActiveAbilityTarget(null, aim), ActiveAbilityUseOrigin.Script))
+    var guardHandle = PrepareLearnedSpell(guardOwner, guardId);
+    var fireHandle = PrepareLearnedSpell(fireOwner, fireId);
+    var guardFireball = PrepareLearnedSpell(guardOwner, fireId);
+    var borrowTarget = new ActiveAbilityTarget(null, aim);
+    // 两个角色学会同一招，用同一个目标确认自己的句柄可用，别人的句柄会被拒绝。
+    if (!ActiveAbilityService.CanUse(guardOwner, guardFireball, borrowTarget))
+        throw new InvalidOperationException("四代交锋中防守方自己的火球无法使用");
+    if (guardFireball.Source == fireHandle.Source ||
+        ActiveAbilityService.TryUse(guardOwner, fireHandle, borrowTarget, ActiveAbilityUseOrigin.Script))
+        throw new InvalidOperationException("两名修士共用同一个火球容器，或能使用对方的火球句柄");
+    if (!ActiveAbilityService.TryUse(guardOwner, guardHandle, new ActiveAbilityTarget(null, aim), ActiveAbilityUseOrigin.Script))
         throw new InvalidOperationException("四代交锋中无法立幕");
     PixelWorldCast guard = casts.Last(value => value.Definition == guardId);
     Config.paused = false;
     double defended = World.world.getCurWorldTime();
     await Game.WaitUntil(() => World.world.getCurWorldTime() - defended >= .57, 500);
     float defenseHealth = defender.getHealth();
-    if (!ActiveAbilityService.TryUse(fireOwner, Handle(fireOwner, fireId),
+    if (!ActiveAbilityService.TryUse(fireOwner, fireHandle,
             new ActiveAbilityTarget(null, defender.current_position), ActiveAbilityUseOrigin.Script))
         throw new InvalidOperationException("四代交锋中无法投射火球");
     PixelWorldCast fire = casts.Last(value => value.Definition == fireId);

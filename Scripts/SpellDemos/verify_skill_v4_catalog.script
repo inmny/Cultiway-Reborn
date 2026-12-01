@@ -19,7 +19,13 @@ using UnityEngine;
 
 const string fixture = "__FIXTURE__";
 const string selection = "__CASES__";
+const string learnedProvider = "content.learned_spell_v4";
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "skill-v4-catalog");
+var tryLearn = typeof(ActorExtend).Assembly
+    .GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true)
+    .GetMethod("TryLearn", BindingFlags.Static | BindingFlags.NonPublic, null,
+        new[] { typeof(ActorExtend), typeof(string) }, null)
+    ?? throw new InvalidOperationException("找不到四代法术的测试授予方法");
 var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
     BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
 var activeStatus = typeof(CombatStatusEffects).GetMethod("TryGetActiveStatus",
@@ -642,6 +648,17 @@ ActorExtend Train(Actor actor)
     return owner;
 }
 
+bool TryPrepareLearnedSpell(ActorExtend owner, string id, out ActiveAbilityHandle handle)
+{
+    // 反射授予只负责准备测试角色，句柄由正式技能栏提供。
+    handle = default;
+    if (!(bool)tryLearn.Invoke(null, new object[] { owner, id })) return false;
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, handles);
+    handle = handles.SingleOrDefault(value => value.ProviderId == learnedProvider && value.EntryId == id);
+    return !handle.Source.IsNull && handle.Source != owner.E && handle.Source.HasComponent<SkillContainer>();
+}
+
 void SetCamera()
 {
     var camera = World.world.camera;
@@ -1223,15 +1240,12 @@ try
             caster.setStatsDirty();
             caster.updateStats();
         }
-        var handles = new List<ActiveAbilityHandle>();
-        ActiveAbilityService.Collect(owner, handles);
-        if (!handles.Any(handle => handle.EntryId == sample.id))
+        if (!TryPrepareLearnedSpell(owner, sample.id, out ActiveAbilityHandle handle))
         {
-            results.Add(new { sample.id, passed = false, error = "技能栏里没有这个编号" });
+            results.Add(new { sample.id, passed = false, error = "测试授予失败，或技能栏缺少角色独立的已学法术" });
             ClearActors();
             continue;
         }
-        ActiveAbilityHandle handle = handles.Single(value => value.EntryId == sample.id);
         if (heals || shadowSiphon || shadowShears || skySpear || vineTether || friendly || shadow || nudgeFeather || flareLift)
         {
             Config.paused = false;
@@ -1807,9 +1821,8 @@ try
             foreach (Actor defender in formationTargets)
             {
                 ActorExtend defenderOwner = Train(defender);
-                var defenderSkills = new List<ActiveAbilityHandle>();
-                ActiveAbilityService.Collect(defenderOwner, defenderSkills);
-                ActiveAbilityHandle ward = defenderSkills.Single(skill => skill.EntryId == "v4.water_veil");
+                if (!TryPrepareLearnedSpell(defenderOwner, "v4.water_veil", out ActiveAbilityHandle ward))
+                    throw new InvalidOperationException("破幕案例未能准备防守方的水幕");
                 Vector2 gate = new(point.x, defender.current_position.y);
                 if (ActiveAbilityService.TryUse(defenderOwner, ward, new ActiveAbilityTarget(null, gate),
                         ActiveAbilityUseOrigin.Script))
@@ -1944,14 +1957,16 @@ try
         var mirrorShooters = returnMirror ? formationTargets.OrderBy(member => member.current_position.y).ToArray() :
             Array.Empty<Actor>();
         var mirrorShots = new Dictionary<int, PixelWorldCast>();
-        var mirrorOwners = mirrorShooters.Select(shooter =>
+        var mirrorCasters = mirrorShooters.Select(shooter =>
         {
             ActorExtend trained = Train(shooter);
             trained.GetCultisys<Xian>().level = 2;
             trained.SetPowerLevel(2f);
             shooter.setStatsDirty();
             shooter.updateStats();
-            return trained;
+            if (!TryPrepareLearnedSpell(trained, "v4.fireball", out ActiveAbilityHandle fireball))
+                throw new InvalidOperationException("返镜案例未能准备投射方的火球");
+            return (owner: trained, fireball);
         }).ToArray();
         var guardStrikes = new HashSet<(long Target, bool After)>();
         var guardSettlements = new Dictionary<(long Target, bool After), DamageSettlement>();
@@ -2059,8 +2074,7 @@ try
             {
                 if (mirrorShots.ContainsKey(index) || !cast.Facts.Any(fact => fact.Phase == $"V4 Ground · {index}")) continue;
                 Actor shooter = mirrorShooters[index];
-                ActorExtend fireOwner = mirrorOwners[index];
-                var fireball = new ActiveAbilityHandle("content.basic_spells", fireOwner.E, "v4.fireball");
+                var (fireOwner, fireball) = mirrorCasters[index];
                 var aim = new ActiveAbilityTarget(null, new Vector2(source.x, shooter.current_position.y),
                     runtimeData: SkillCastRuntimeData.Create(.375f, DamageOrigin.Primary));
                 if (ActiveAbilityService.TryUse(fireOwner, fireball, aim, ActiveAbilityUseOrigin.Script))

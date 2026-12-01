@@ -21,6 +21,23 @@ internal static class SpellV4Catalog
         Func<Actor, ActiveAbilityTarget, bool> ReplacementAim, Func<Actor, BaseSimObject, bool> ReplacementTarget)> bases =
         new(StringComparer.Ordinal);
 
+    /// <summary>供学习资料登记和正式施放使用的完整配方。</summary>
+    internal static IEnumerable<(BasicSpellDefinition Definition, SpellRecipe Recipe)> Recipes
+    {
+        get
+        {
+            foreach (var entry in bases.Values) yield return (entry.Definition, entry.Recipe);
+        }
+    }
+
+    /// <summary>按已经记录在人物身上的稳定编号读取招式。</summary>
+    internal static bool TryGet(string id, out BasicSpellDefinition definition)
+    {
+        bool found = bases.TryGetValue(id, out var entry);
+        definition = entry.Definition;
+        return found;
+    }
+
     /// <summary>每条词条只负责自己的设置，效果也可由配置指定接到哪一种实际事件上。</summary>
     private static readonly IReadOnlyDictionary<string, SpellAffix> affixes = new Dictionary<string, SpellAffix>
     {
@@ -146,11 +163,8 @@ internal static class SpellV4Catalog
     }
 
     /// <summary>登记已经带有四代施放入口的基础术。</summary>
-    private static void AddPrepared(BasicSpellDefinition definition, SpellRecipe recipe)
-    {
+    private static void AddPrepared(BasicSpellDefinition definition, SpellRecipe recipe) =>
         bases.Add(definition.Id, (definition, recipe, null, null));
-        BasicSpellCatalog.Add(definition);
-    }
 
     /// <summary>为一项新编写的基础术绑定默认的四代施放入口。</summary>
     private static void AddBasis(BasicSpellDefinition definition, SpellRecipe recipe) =>
@@ -401,7 +415,6 @@ internal static class SpellV4Catalog
     {
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe, replacementAim, replacementTarget));
-        BasicSpellCatalog.Add(definition);
     }
 
     /// <summary>从词条组合出完整配方。接出的下一招从当前真实结果开始。</summary>
@@ -438,7 +451,6 @@ internal static class SpellV4Catalog
         BasicSpellDefinition definition = WithRecipe(data.Id, basis.Definition, recipe, data.Label,
             data.ReplaceEffects ? basis.ReplacementAim : null, data.ReplaceEffects ? basis.ReplacementTarget : null,
             keepDeferredPayment: !data.ReplaceEffects);
-        BasicSpellCatalog.Add(definition);
         return (definition, recipe);
     }
 

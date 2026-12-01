@@ -103,7 +103,7 @@ public static class SkillCastPlanner
     public static bool CanCast(ActorExtend caster, Entity skill)
     {
         if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
-            (container.Asset.Suspended || caster != null &&
+            (container.Asset.Suspended || container.Asset.SpecializedExecution.HasValue || caster != null &&
                 container.Asset.CarrierRequirement == SkillCarrierRequirement.PhysicalBody &&
                 Cultiway.Core.Skills.BodyControlState.IsBusy(caster.Base.id))) return false;
         if (castValidator == null) return true;

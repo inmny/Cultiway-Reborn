@@ -9,13 +9,20 @@ using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Libraries;
 using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 
 const string fixture = "__FIXTURE__";
+const string learnedProvider = "content.learned_spell_v4";
 var ids = new[] { "time_stop", "revive_ally", "black_hole", "fire_tornado", "blizzard_vortex", "thunder_cloud",
     "petrify", "charm", "spirit_summon", "ally_portal", "homing_volley" };
 var areaSpells = new[] { "black_hole", "fire_tornado", "blizzard_vortex", "thunder_cloud", "homing_volley" };
+var tryLearn = typeof(ActorExtend).Assembly
+    .GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true)
+    .GetMethod("TryLearn", BindingFlags.Static | BindingFlags.NonPublic, null,
+        new[] { typeof(ActorExtend), typeof(string) }, null)
+    ?? throw new InvalidOperationException("找不到四代法术的测试授予方法");
 var casts = (List<PixelWorldCast>)typeof(PixelWorldCast)
     .GetField("Active", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
 var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SkillV4.ProbeHold") ??
@@ -95,11 +102,24 @@ try
     var owner = Train(source);
     var handles = new List<ActiveAbilityHandle>();
     ActiveAbilityService.Collect(owner, handles);
-    var basic = handles.Where(value => value.ProviderId == "content.basic_spells").ToDictionary(value => value.EntryId);
+    Require(!handles.Any(value => value.ProviderId == learnedProvider ||
+        value.EntryId.StartsWith("v4.", StringComparison.Ordinal)), "未学习的修士已有四代法术");
+
+    // 脚本指定本次要验证的招式，随后从正式技能栏取得已学句柄。
     foreach (string name in ids)
     {
         string id = "v4." + name;
-        Require(basic.TryGetValue(id, out var handle), "技能栏缺少 " + id);
+        Require((bool)tryLearn.Invoke(null, new object[] { owner, id }), "测试授予失败 " + id);
+    }
+    ActiveAbilityService.Collect(owner, handles);
+    var learned = handles.Where(value => value.ProviderId == learnedProvider).ToDictionary(value => value.EntryId);
+    Require(learned.Count == ids.Length, "已学四代法术的数量和测试授予数量不一致");
+    foreach (string name in ids)
+    {
+        string id = "v4." + name;
+        Require(learned.TryGetValue(id, out var handle), "技能栏缺少已学法术 " + id);
+        Require(!handle.Source.IsNull && handle.Source != owner.E && handle.Source.HasComponent<SkillContainer>(),
+            "已学法术缺少角色独立的技能容器 " + id);
         var descriptor = ActiveAbilityService.Describe(owner, handle);
         Require(!string.IsNullOrEmpty(descriptor.Name) && !descriptor.Name.StartsWith("Cultiway."),
             "技能名称未读到 " + id);
@@ -109,7 +129,7 @@ try
     foreach (string name in areaSpells)
     {
         string id = "v4." + name;
-        var handle = basic[id];
+        var handle = learned[id];
         Vector2 victimStart = name == "black_hole" ? centre + Vector2.up * 1.65f : centre;
         var victim = Make(Actors.Gui.id, victimStart);
         source.addAggro(victim);
@@ -136,7 +156,7 @@ try
             events = facts.Select(fact => fact.Phase).ToArray() });
         victim.dieAndDestroy(AttackType.Other);
     }
-    return new { registered = basic.Count, newSpells = ids, cases = result };
+    return new { registered = learned.Count, newSpells = ids, cases = result };
 }
 finally
 {

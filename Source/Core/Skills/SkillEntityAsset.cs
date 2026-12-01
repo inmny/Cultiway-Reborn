@@ -62,6 +62,10 @@ public class SkillEntityAsset : Asset
     public bool AvailableInCatalog => CanBeLearned && EditorSelectable && !Suspended && !SealedOnly;
     /// <summary>只供封存载体使用的稳定输入格式。</summary>
     public bool SealedOnly { get; internal set; }
+    /// <summary>由专用入口执行的招式只使用此资产记录学习、名称和用途。</summary>
+    internal SpecializedActiveAbility? SpecializedExecution { get; private set; }
+    /// <summary>供取名使用的原型词条，未指定时使用资产编号。</summary>
+    internal string NamingBaseKey { get; set; }
     /// <summary>技能列表、编辑器与主动能力入口使用的独立图标。</summary>
     public Sprite Icon { get; internal set; }
     /// <summary>技能在世界中结算时使用的结构化视觉配置。</summary>
@@ -215,6 +219,19 @@ public class SkillEntityAsset : Asset
             throw new InvalidOperationException($"{id} 缺少可接受的轨迹运行形态");
         CanBeLearned = true;
         return this;
+    }
+
+    /// <summary>为自行推进画面和效果的招式登记学习资料。</summary>
+    internal SkillEntityAsset SetupSpecializedExecution(string providerId, SkillImpactProfileAsset impact,
+        SkillUseProfileAsset use, TrajectoryAsset trajectory)
+    {
+        SpecializedExecution = new SpecializedActiveAbility { ProviderId = providerId, EntryId = id };
+        PrefabEntity = World.CreateEntity(new SkillEntity { Asset = this },
+            new Trajectory { ID = trajectory.id }, Tags.Get<TagPrefab>());
+        ImpactProfile = impact;
+        UseProfile = use;
+        AcceptedTrajectoryDomains = trajectory.Domains;
+        return AllowLearning();
     }
 
     /// <summary>该法术实体允许采用的运行形态轨迹。</summary>

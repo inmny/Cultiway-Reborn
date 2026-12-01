@@ -121,14 +121,17 @@ public class SkillContainerBuilder
         _modifiersToRemove.Add(typeof(TModifier), default(TModifier));
     }
 
-    public Entity Build(SkillContainerBuildMode mode = SkillContainerBuildMode.Runtime)
+    public Entity Build(SkillContainerBuildMode mode = SkillContainerBuildMode.Runtime) => Build(mode, null);
+
+    /// <summary>构建法术。创法者可为生成名称提供文化和语言。</summary>
+    public Entity Build(SkillContainerBuildMode mode, Actor namingActor)
     {
         ApplyRequiredModifiers();
         if (_containerEntity.IsNull)
         {
             if (mode != SkillContainerBuildMode.SourceGranted && !_entityAsset.CanBeLearned)
                 throw new InvalidOperationException($"技能实体 {_entityAsset.id} 未声明为可学习技能模板");
-            if (_entityAsset.Animations.Count == 0)
+            if (_entityAsset.Animations.Count == 0 && !_entityAsset.SpecializedExecution.HasValue)
                 throw new InvalidOperationException($"技能实体 {_entityAsset.id} 没有可用动画");
 
             var castResourceRequirement = _castResourceRequirement ?? _entityAsset.DefaultCastResourceRequirement;
@@ -138,9 +141,7 @@ public class SkillContainerBuilder
             var animationIndex = _animationIndex;
             if (animationIndex < 0)
             {
-                animationIndex = _entityAsset.Animations.Count == 0
-                    ? -1
-                    : mode == SkillContainerBuildMode.Runtime
+                animationIndex = mode == SkillContainerBuildMode.Runtime && !_entityAsset.SpecializedExecution.HasValue
                     ? _entityAsset.GetRandomAnimationIndex()
                     : 0;
             }
@@ -152,6 +153,8 @@ public class SkillContainerBuilder
                 AnimationIndex = animationIndex,
                 CastResourceRequirement = castResourceRequirement.DeepClone()
             });
+            if (_entityAsset.SpecializedExecution is { } execution)
+                _containerEntity.AddComponent(execution);
         }
         // 增删词条组件会触发 archetype 迁移，不能跨结构变更持有组件引用。
         var skill_container = _containerEntity.GetComponent<SkillContainer>();
@@ -195,11 +198,11 @@ public class SkillContainerBuilder
         SkillContainerEvaluator.Refresh(_containerEntity);
         if (mode == SkillContainerBuildMode.Runtime)
         {
-            SkillNameGenerator.Instance.GenerateFor(_containerEntity);
+            SkillNameGenerator.Instance.GenerateFor(_containerEntity, namingActor);
         }
         else if (mode != SkillContainerBuildMode.SourceGranted)
         {
-            SkillNameGenerator.Instance.GenerateRuleFor(_containerEntity);
+            SkillNameGenerator.Instance.GenerateRuleFor(_containerEntity, namingActor);
         }
 
         if (mode == SkillContainerBuildMode.Preview)

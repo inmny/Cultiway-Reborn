@@ -3,6 +3,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 using Cultiway.Const;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Core.Persistence;
@@ -188,7 +189,9 @@ public sealed partial class ConstructedAbilityService
         int seed = unchecked((int)actor.Base.id * 73856093 ^ state.Sequence * 19349663);
         state.LastFailure = null;
         var random = new Random(seed);
-        if (random.NextDouble() < (breakthrough ? .25d : .015d))
+        double creationChance = breakthrough ? .25d : .015d;
+        double roll = random.NextDouble();
+        if (roll < creationChance)
         {
             state.Seed = random.Next();
             state.Origin = practiced != null ? ConstructionCreationOrigin.KnightPractice : breakthrough
@@ -207,6 +210,11 @@ public sealed partial class ConstructedAbilityService
             }
 
             if (!state.Pending) state.LastFailure = "创法等待队列已满，等待下次机会";
+        }
+        else if (practiced == null && roll < creationChance * 1.25d)
+        {
+            // 四代配方从这次修炼额外取得机会，已有自由创法仍使用原有抽选区间。
+            LearnedSpellV4Abilities.TryComprehend(actor, random.Next());
         }
 
         actor.E.AddComponent(state);

@@ -375,7 +375,7 @@ public static class ActorExtendTools
         }
 
         // 创建技能容器
-        var skillContainer = new SkillContainerBuilder(skillEntityAsset).Build();
+        var skillContainer = new SkillContainerBuilder(skillEntityAsset).Build(SkillContainerBuildMode.Runtime, ae.Base);
 
         // 学习技能
         ae.LearnSkill(skillContainer, false);
@@ -429,6 +429,7 @@ public static class ActorExtendTools
         foreach (var skill in ae.all_skills)
         {
             if (skill.IsNull || !skill.HasComponent<SkillContainer>()) continue;
+            if (skill.GetComponent<SkillContainer>().Asset.SpecializedExecution.HasValue) continue;
             var level = GetSkillModifierLevel(skill);
             var weight = 1f / (1f + level * ContentSetting.SkillEnhanceLowLevelWeightFactor);
             if (weight <= 0f) continue;
@@ -519,7 +520,7 @@ public static class ActorExtendTools
         var builder = new SkillContainerBuilder(targetSkill);
         if (!(chosenAsset.OnAddOrUpgrade?.Invoke(builder) ?? false)) return false;
 
-        builder.Build();
+        builder.Build(SkillContainerBuildMode.Runtime, ae.Base);
         return true;
     }
 
@@ -585,7 +586,7 @@ public static class ActorExtendTools
         candidates.Shuffle();
         foreach (var candidate in candidates)
         {
-            var prototype = new SkillContainerBuilder(candidate).Build();
+            var prototype = new SkillContainerBuilder(candidate).Build(SkillContainerBuildMode.Runtime, ae.Base);
             if (prototype.IsNull || !prototype.HasComponent<SkillContainer>())
             {
                 if (!prototype.IsNull) prototype.AddTag<TagRecycle>();
@@ -625,7 +626,7 @@ public static class ActorExtendTools
         var result = new List<SkillEntityAsset>();
         foreach (var candidate in ModClass.I.SkillServices.SkillLib.list)
         {
-            if (candidate == null || !candidate.CanBeLearned) continue;
+            if (candidate == null || !candidate.CanBeLearned || candidate.SpecializedExecution.HasValue) continue;
             if (candidate.PrefabEntity.IsNull || !candidate.PrefabEntity.HasComponent<SkillEntity>()) continue;
             if (candidate.Type != sourceAsset.Type) continue;
             if (!IsSameSeriesSkillEntity(sourceAsset, candidate)) continue;

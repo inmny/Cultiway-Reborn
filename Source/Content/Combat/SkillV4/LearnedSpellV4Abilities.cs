@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Cultiway.Abstract;
+using Cultiway.Const;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.Core.Semantics;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Blueprints;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Impacts;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Skills.Usage;
+using Cultiway.Core.Skills.Utils;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using Random = System.Random;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+/// <summary>用人物已经领悟的法术记录受理四代施放。</summary>
+[Dependency(typeof(SkillCastResources), typeof(SkillTrajectories))]
+internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
+{
+    /// <summary>已学四代法术在主动能力系统中的来源。</summary>
+    private const string Provider = "content.learned_spell_v4";
+
+    /// <summary>配方对应的学习模板，人物各自持有独立记录。</summary>
+    private static readonly Dictionary<string, SkillEntityAsset> assets = new(StringComparer.Ordinal);
+
+    /// <summary>供战斗和玩家能力栏识别。</summary>
+    public string Id => Provider;
+
+    /// <summary>登记学习资料和已学施放入口。</summary>
+    public void Init()
+    {
+        SpellV4Catalog.Register();
+        foreach (var (spell, recipe) in SpellV4Catalog.Recipes)
+            assets.Add(spell.Id, RegisterAsset(spell, recipe));
+        ActiveAbilityService.Register(this);
+    }
+
+    /// <summary>能以灵力施展这批法术的在世修士。</summary>
+    private static bool Available(ActorExtend caster) => GeneralSettings.EnableSkillSystems &&
+        caster?.Base?.data != null && caster.Base.isAlive() && caster.HasCultisys<Xian>();
+
+    /// <summary>从尚未领悟的配方中，用本次修炼机会的种子选出一招。</summary>
+    internal static bool TryComprehend(ActorExtend actor, int seed)
+    {
+        if (!Available(actor)) return false;
+        var random = new Random(seed);
+        var known = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Entity skill in actor.GetLearnedSkillsInOrder())
+            if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) && execution.ProviderId == Provider)
+                known.Add(execution.EntryId);
+        string[] candidates = assets.Keys.Where(id => !known.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        return candidates.Length > 0 && TryLearn(actor, candidates[random.Next(candidates.Length)]);
+    }
+
+    /// <summary>把确定的配方记到人物身上，并用现有规则为新法术取名。</summary>
+    internal static bool TryLearn(ActorExtend actor, string id)
+    {
+        if (!Available(actor) || !assets.TryGetValue(id, out SkillEntityAsset asset) ||
+            actor.GetLearnedSkillsInOrder().Any(skill => !skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
+                container.SkillEntityAssetID == id)) return false;
+        Entity learned = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.RuleOnly, actor.Base);
+        if (SkillOwnershipService.Learn(actor, learned) == SkillOwnershipResult.Added) return true;
+        SkillBlueprintCompiler.Recycle(learned);
+        return false;
+    }
+
+    /// <summary>读回已学的固定配方，存档中的名字由统一物件存档恢复。</summary>
+    internal static bool TryRestore(SkillBlueprint blueprint, out Entity skill)
+    {
+        skill = default;
+        if (!assets.TryGetValue(blueprint.EntityAssetId, out SkillEntityAsset asset)) return false;
+        if (blueprint.AnimationIndex != 0 || blueprint.Modifiers.Count != 0 ||
+            blueprint.TrajectoryAssetId != SkillBlueprintTrajectory.ResolveDefaultId(asset))
+            throw new InvalidDataException("四代法术含有不受支持的改造资料：" + blueprint.EntityAssetId);
+        skill = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.RuleOnly);
+        return true;
+    }
+
+    /// <summary>只公开当前角色自己的已学四代法术。</summary>
+    public void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output)
+    {
+        if (!Available(caster)) return;
+        foreach (Entity skill in caster.GetLearnedSkillsInOrder())
+            if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) && execution.ProviderId == Provider)
+                output.Add(new ActiveAbilityHandle(Provider, skill, execution.EntryId));
+    }
+
+    /// <summary>读取法术本身登记的操作入口。</summary>
+    public ActiveAbilityChannel GetChannels(ActorExtend caster, ActiveAbilityHandle handle) =>
+        Resolve(caster, handle)?.Channel ?? ActiveAbilityChannel.None;
+
+    /// <summary>将本招的目标方式、移动限制及敌友关系交给技能栏。</summary>
+    public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        BasicSpellDefinition spell = Resolve(caster, handle);
+        if (spell == null) return default;
+        Entity skill = handle.Source;
+        string name = skill.HasName ? skill.Name.value : string.Empty;
+        return new ActiveAbilityDescriptor(name, assets[spell.Id].Icon,
+            spell.Channel, spell.TargetMode, ActiveAbilityActivationMode.Instant,
+            castMobility: spell.Mobility, targetRelation: spell.Relation);
+    }
+
+    /// <summary>检查人物当前动作、本招的自身条件和灵力余额。</summary>
+    public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        BasicSpellDefinition spell = Resolve(caster, handle);
+        if (spell == null ||
+            PixelWorldCast.IsBusy(caster.Base) || BodyControlState.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false)
+            return new(ActiveAbilityControlBlockReason.Unavailable);
+        return ConstructionResources.CanPay(caster, "wakan", spell.Cost)
+            ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.InsufficientResource);
+    }
+
+    /// <summary>选中对象时先用法术专有条件，否则按通用的目标方式检查。</summary>
+    public bool CanPrepare(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target)
+        => ResolveControlState(caster, handle).CanUse && Resolve(caster, handle).CanPrepareTarget(caster.Base, target);
+
+    /// <summary>先确认目标和任务仍有效，再按本招登记的条件核对实际瞄准。</summary>
+    public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)
+        => ResolveControlState(caster, handle).CanUse && target.WorldScope?.IsValid() != false &&
+            Resolve(caster, handle).CanPrepareTarget(caster.Base, target.Object, target.AttackKingdom) &&
+            Resolve(caster, handle).CanAim(caster.Base, target);
+
+    /// <summary>正常受理时支付灵力，登记为生效时支付的法术在自己的动作中结算。</summary>
+    public bool TryUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target, ActiveAbilityUseOrigin origin)
+    {
+        if (!CanUse(caster, handle, target)) return false;
+        BasicSpellDefinition spell = Resolve(caster, handle);
+        var input = new PixelWorldCastInput(caster.Base, spell.AimPoint(caster.Base, target), opponents: target.AttackKingdom, options: target);
+        ActiveAbilityTarget order = target;
+        PixelWorldCast Start(PixelWorldCastInput value) => spell.Start(value, order);
+        if (spell.PayOnEffect) return PixelWorldCast.Start(spell.Id, input, Start) != null;
+        using var payment = ConstructionResources.TryBegin(caster, "wakan", spell.Cost);
+        if (payment == null || PixelWorldCast.Start(spell.Id, input, Start) == null) return false;
+        payment.Commit();
+        return true;
+    }
+
+    /// <summary>有明确战斗目标时使用法术登记的选招权重。</summary>
+    public int ResolveAiWeight(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target) =>
+        target == null ? 0 : Resolve(caster, handle)?.AiWeight(caster.Base, target) ?? 0;
+
+    /// <summary>读取基础术的战斗用途与实际消耗。</summary>
+    public ActiveAbilityTacticalProfile ResolveTacticalProfile(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target) =>
+        Resolve(caster, handle)?.TacticalProfile ?? default;
+
+    /// <summary>实际可接受的瞄准距离。</summary>
+    public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target = null) =>
+        Resolve(caster, handle)?.Range ?? 0f;
+
+    /// <summary>仅以圆形落点作用的法术提供圆形范围预览。</summary>
+    public float ResolveEffectRadius(ActorExtend caster, ActiveAbilityHandle handle) => Resolve(caster, handle)?.Radius ?? 0f;
+
+    /// <summary>凭人物真实已学记录和一致的招式编号取得施放资料。</summary>
+    private static BasicSpellDefinition Resolve(ActorExtend caster, ActiveAbilityHandle handle)
+    {
+        Entity skill = handle.Source;
+        return Available(caster) && !skill.IsNull && caster.OwnsLearnedSkill(skill) &&
+               skill.TryGetComponent(out SpecializedActiveAbility execution) &&
+               execution.ProviderId == Provider && execution.EntryId == handle.EntryId &&
+               SpellV4Catalog.TryGet(handle.EntryId, out BasicSpellDefinition spell) ? spell : null;
+    }
+
+    /// <summary>把实战的元素、用途、范围和轨迹交给原有的技能记录和取名流程。</summary>
+    private static SkillEntityAsset RegisterAsset(BasicSpellDefinition spell, SpellRecipe recipe)
+    {
+        SkillUseTargetRelation relation = spell.Relation ?? SkillUseTargetRelation.Hostile;
+        bool field = recipe.Trajectory == SpellTrajectories.Still && spell.Radius > 0f;
+        var use = new SkillUseProfileAsset
+        {
+            TargetMode = spell.TargetMode,
+            TargetRelation = relation,
+            Channels = spell.Channel,
+            Multiplicity = SkillUseMultiplicity.Single,
+            Placement = relation switch
+            {
+                SkillUseTargetRelation.Self => SkillUsePlacement.CasterSelf,
+                SkillUseTargetRelation.Friendly => spell.TargetMode == ActiveAbilityTargetMode.Object
+                    ? SkillUsePlacement.FriendlyObject : SkillUsePlacement.FriendlyPoint,
+                SkillUseTargetRelation.WorldTile => SkillUsePlacement.WorldPoint,
+                _ => spell.TargetMode == ActiveAbilityTargetMode.Point
+                    ? SkillUsePlacement.EnemyPoint : SkillUsePlacement.EnemyObjectOrPoint,
+            },
+        };
+        var impact = new SkillImpactProfileAsset
+        {
+            Kind = field ? SkillImpactKind.Field : SkillImpactKind.Projectile,
+            EffectRadius = spell.Radius,
+            Lifetime = recipe.Duration,
+            ExpectedTargets = Mathf.Max(1f, recipe.Count),
+            CostMultiplier = 1f,
+        };
+        var asset = new SkillEntityAsset
+        {
+            id = spell.Id,
+            NamingBaseKey = spell.Label,
+            Icon = SpriteTextureLoader.getSprite("cultiway/icons/" + spell.Icon),
+            Type = spell.Role switch
+            {
+                BasicSpellRole.Guard => SkillEntityType.Defense,
+                BasicSpellRole.Support => SkillEntityType.Support,
+                _ => relation == SkillUseTargetRelation.WorldTile ? SkillEntityType.Utility : SkillEntityType.Attack,
+            },
+        };
+        var (form, trajectory) = DescribeMotion(spell, recipe, field);
+        asset.AddSemantics(ResolveElement(spell.Icon), form);
+        asset.RequireCastResource(SkillCastResources.Wakan)
+            .SetBaseCastDemand(spell.Cost)
+            .SetupSpecializedExecution(Provider, impact, use, trajectory);
+        ModClass.I.SkillServices.SkillLib.add(asset);
+        return asset;
+    }
+
+    /// <summary>从配方取形态和运动，已知的特殊运动使用现有的精确语义。</summary>
+    private static (SemanticAsset Form, TrajectoryAsset Trajectory) DescribeMotion(
+        BasicSpellDefinition spell, SpellRecipe recipe, bool field) => spell.Id switch
+    {
+        "v4.ally_portal" => (SkillSemantics.Form.Rift, SkillTrajectories.AppearAtTarget),
+        "v4.homing_volley" => (SkillSemantics.Form.Ball, SkillTrajectories.TowardsTarget),
+        "v4.black_hole" or "v4.fire_tornado" or "v4.blizzard_vortex" =>
+            (SkillSemantics.Form.Aoe, SkillTrajectories.SlowVortex),
+        "v4.thunder_cloud" => (SkillSemantics.Form.Aoe, SkillTrajectories.RainFall),
+        "v4.fireball" or "v4.fireball.poison" => (SkillSemantics.Form.Ball, SkillTrajectories.ArcToPosition),
+        _ when field => (SkillSemantics.Form.Aoe, SkillTrajectories.FieldAtTarget),
+        _ when recipe.Trajectory == SpellTrajectories.Still => (SkillSemantics.Form.Spell, SkillTrajectories.AppearAtTarget),
+        _ => (SkillSemantics.Form.Spell, SkillTrajectories.TowardsPosition),
+    };
+
+    /// <summary>沿用目录已登记的元素标识，为配方提供现有命名词素。</summary>
+    private static SemanticAsset ResolveElement(string icon) => icon.Substring(icon.LastIndexOf('/') + 1) switch
+    {
+        "fire" => SkillSemantics.Element.Fire,
+        "ice" => SkillSemantics.Element.Ice,
+        "water" => SkillSemantics.Element.Water,
+        "wind" => SkillSemantics.Element.Wind,
+        "lightning" or "thunder" or "thunder_pattern" => SkillSemantics.Element.Lightning,
+        "iron" => SkillSemantics.Element.Iron,
+        "wood" => SkillSemantics.Element.Wood,
+        "earth" => SkillSemantics.Element.Earth,
+        "poison" => SkillSemantics.Element.Poison,
+        "yin" or "neg" => SkillSemantics.Element.Neg,
+        "yang" or "pos" => SkillSemantics.Element.Pos,
+        "entropy" => SkillSemantics.Element.Entropy,
+        _ => SkillSemantics.Element.Generic,
+    };
+}

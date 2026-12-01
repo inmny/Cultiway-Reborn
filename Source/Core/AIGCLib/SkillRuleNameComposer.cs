@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Blueprints;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Modifiers;
 using Cultiway.Core.Skills.Utils;
@@ -32,7 +33,7 @@ internal static class SkillRuleNameComposer
             Signature = signature,
             StoreKey = $"skill-name-v3|{signature}",
             Asset = asset,
-            BaseName = TrimKnownSuffix(LMTools.GetOrKey(asset.id), "术"),
+            BaseName = TrimKnownSuffix(LMTools.GetOrKey(asset.NamingBaseKey ?? asset.id), "术"),
             ElementSemantic = atomLibrary.ResolveElementSemantic(asset),
             FormSemantic = atomLibrary.ResolveFormSemantic(asset),
             MotionSemantic = atomLibrary.ResolveMotionSemantic(asset, trajectoryId),
@@ -81,6 +82,13 @@ internal static class SkillRuleNameComposer
         if (param == null || param.Length == 0 || string.IsNullOrWhiteSpace(param[0])) return "法术";
         return FinalizeName(TrimKnownSuffix(param[0], "术"));
     }
+
+#if CHINESENAME
+    /// <summary>选出最能代表此法术效果的命名词条。</summary>
+    internal static SkillNameAtomAsset PrimaryModifier(SkillNamingContext context) =>
+        SelectModifierAtoms(context).OrderByDescending(candidate => candidate.Score)
+            .ThenByDescending(candidate => candidate.Atom.priority).FirstOrDefault()?.Atom;
+#endif
 
     public static string BuildPrompt(SkillNamingContext context)
     {
@@ -517,7 +525,10 @@ internal static class SkillRuleNameComposer
             return trajectory.ID;
         }
 
-        return string.Empty;
+        var asset = skillContainerEntity.GetComponent<SkillContainer>().Asset;
+        return asset.SpecializedExecution.HasValue
+            ? SkillBlueprintTrajectory.ResolveDefaultId(asset)
+            : string.Empty;
     }
 
     private static string SafeGetValue(IModifier modifier)

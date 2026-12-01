@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Cultiway.Abstract;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Extensions;
@@ -162,7 +163,8 @@ internal static partial class WorldObjectSaveService
                 }
                 else if (record.Skill != null)
                 {
-                    if (!KnightTechniqueSkills.TryRestoreSavedContainer(record.Skill, out entity))
+                    if (!KnightTechniqueSkills.TryRestoreSavedContainer(record.Skill, out entity) &&
+                        !LearnedSpellV4Abilities.TryRestore(record.Skill, out entity))
                     {
                         SkillBlueprintCompileResult compiled = compiler.Compile(record.Skill, SkillBlueprintCompileMode.Runtime);
                         if (!compiled.Success) throw new InvalidDataException(string.Join("、", compiled.Validation.Issues.Select(issue => issue.Message)));
