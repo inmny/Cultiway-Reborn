@@ -2,6 +2,7 @@ using ai.behaviours;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Content.Const;
+using Cultiway.Content.Systems.Render;
 using Cultiway.Content.YaoBeasts;
 using Cultiway.Core.Progression;
 using Cultiway.Utils.Extension;
@@ -88,7 +89,11 @@ public sealed class BehYaoMeditate : BehaviourActionActor
 
         float before = yao.yao_power;
         YaoResourceService.Gain(extend, ref yao, maximum * 0.05f);
-        if (yao.yao_power > before) Skills.ConstructedAbilityService.NotifyCultivation(extend);
+        if (yao.yao_power > before)
+        {
+            Skills.ConstructedAbilityService.NotifyCultivation(extend);
+            CultivationPulseRenderSystem.ShowPractice(pActor, Cultisyses.Yao);
+        }
         return BehResult.Continue;
     }
 }

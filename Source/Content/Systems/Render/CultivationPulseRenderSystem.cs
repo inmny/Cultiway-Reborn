@@ -3,6 +3,7 @@ using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content.Visuals;
 using Cultiway.Core.Components;
+using Cultiway.Core.Libraries;
 using Cultiway.Core.Visuals;
 using Cultiway.Core.WorldTools;
 using Friflo.Engine.ECS.Systems;
@@ -29,9 +30,14 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
             Pulses.Add(new Pulse(actor.current_position, .85f, 1.45f, root, PulseKind.Root));
     }
 
-    /// <summary>闭关开始或达到表现间隔时，记录一次脚下纳气。</summary>
-    internal static void ShowPractice(Actor actor, float size) =>
-        Pulses.Add(new Pulse(actor.current_position, size * 2.6f, 1.16f, default, PulseKind.Practice));
+    /// <summary>闭关、操练或小层次修成后，在真实位置画一次对应体系的短反馈。</summary>
+    internal static void ShowPractice(Actor actor, BaseCultisysAsset system, float size = 0f)
+    {
+        if (RealmVisualManager.Instance?.VisualEnabled != true || !actor.is_visible || actor.isInsideSomething()) return;
+        float radius = (size > 0f ? size : Mathf.Clamp(actor.actor_scale, .35f, .8f)) * 2.6f;
+        Pulses.Add(new Pulse(actor.current_position, radius, 1.16f, default, PulseKind.Practice,
+            CultivationVisualProfile.For(system)));
+    }
 
     /// <summary>最后一股煞风结算以后才显示退云与碎光。</summary>
     internal static void ShowTribulationEnd(Actor actor, float size) =>
@@ -49,8 +55,10 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
         if (draw)
         {
             foreach (RainDrop entry in falling) DrawRain(entry);
+            bool showPractice = RealmVisualManager.Instance.VisualEnabled;
             foreach (Pulse entry in Pulses)
-                if (SpatialVisualEffects.IsRelevant(entry.Center, entry.Radius * 2f))
+                if ((entry.Kind != PulseKind.Practice || showPractice) &&
+                    SpatialVisualEffects.IsRelevant(entry.Center, entry.Radius * 2f))
                     DrawPulse(entry, Mathf.Clamp01((float)(now - entry.Started) / entry.Duration));
         }
         ground.Publish();
@@ -103,9 +111,16 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
                 }
                 break;
             default:
-                ground.Stamp(CultivationInk.RealmSeal(1), at, radius * (2.1f - step), new Color(.60f, 1f, .88f, alpha * .64f));
-                CultivationInk.Arc(ground, at + Vector2.up * (step * .45f), radius * (1.1f - step * .63f),
-                    .40f, step * 1.8f, 4.6f, 8, radius * .51f, new Color(.66f, .96f, 1f, alpha));
+                Color baseTint = BreakthroughDrawing.WithAlpha(entry.Profile.Primary, alpha * .64f);
+                Color tipTint = BreakthroughDrawing.WithAlpha(entry.Profile.Highlight, alpha);
+                ground.Stamp(CultivationInk.RealmSeal(1), at, radius * (2.1f - step), baseTint);
+                Vector2 rim = at + Vector2.up * (step * .45f);
+                float span = radius * (1.1f - step * .63f);
+                CultivationInk.Arc(ground, rim, span, .40f, step * 1.8f, 4.6f, 8, radius * .51f, tipTint);
+                if (entry.Profile.Drawing != CultivationVisualProfile.Form.Xian)
+                    for (int i = 0; i < 2; i++)
+                        ground.Stamp(entry.Profile.Emblem, rim + CultivationInk.Orbit(step * 3f + i * Mathf.PI, span),
+                            radius * .37f, tipTint);
                 break;
         }
     }
@@ -131,15 +146,19 @@ internal sealed class CultivationPulseRenderSystem : BaseSystem, IWorldStateClea
         internal readonly ElementRoot Root;
         internal readonly int RootCount;
         internal readonly PulseKind Kind;
+        /// <summary>练习反馈使用的体系画风。</summary>
+        internal readonly CultivationVisualProfile Profile;
 
         /// <summary>当实际事件发生时记录时间，并统计参与落地画面的元素。</summary>
-        internal Pulse(Vector2 center, float radius, float duration, ElementRoot root, PulseKind kind)
+        internal Pulse(Vector2 center, float radius, float duration, ElementRoot root, PulseKind kind,
+            CultivationVisualProfile profile = null)
         {
             Center = center;
             Radius = radius;
             Duration = duration;
             Root = root;
             Kind = kind;
+            Profile = profile;
             Started = World.world.getCurWorldTime();
             RootCount = 0;
             RootWeight = 0f;

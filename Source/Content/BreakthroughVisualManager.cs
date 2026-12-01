@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using Cultiway.Abstract;
 using Cultiway.Content.Const;
+using Cultiway.Content.Visuals;
+using Cultiway.Core.Libraries;
 using Newtonsoft.Json;
 using UnityEngine;
 
@@ -34,10 +36,17 @@ internal sealed class BreakthroughVisualManager : ICanInit, ICanReload
         LoadConfig();
     }
 
-    public BreakthroughVisualDefinition GetDefinition(byte toLevel)
+    /// <summary>仙道沿用逐境界的专属时长，其余体系随当前实际境界逐步加长。</summary>
+    internal float GetDuration(BaseCultisysAsset system, int level)
     {
-        return _definitions.TryGetValue(toLevel, out var def) ? def : null;
+        var definition = GetXianDefinition(system, level);
+        return definition?.Duration ?? 2.3f + CultivationVisualProfile.Tier(system, level) * .34f;
     }
+
+    /// <summary>只在仙道上使用现有的四段专属演出配置。</summary>
+    internal BreakthroughVisualDefinition GetXianDefinition(BaseCultisysAsset system, int toLevel) =>
+        system == Cultisyses.Xian && toLevel >= 0 && toLevel <= byte.MaxValue &&
+        _definitions.TryGetValue((byte)toLevel, out var def) ? def : null;
 
     private void LoadConfig()
     {

@@ -141,11 +141,20 @@ internal sealed class RealmVisualDefinition
         int baseParticleCount,
         float breathSpeed,
         float breathAmplitude)
+        : this(realmLevel, ParseColor(colorHex), alphaRange?.ElementAtOrDefault(0) ?? 0f,
+            alphaRange?.Count > 1 ? alphaRange[1] : alphaRange?.ElementAtOrDefault(0) ?? 0f,
+            scaleMultiplier, baseParticleCount, breathSpeed, breathAmplitude)
+    {
+    }
+
+    /// <summary>为共用画面直接提供最终色彩和呼吸幅度。</summary>
+    internal RealmVisualDefinition(int realmLevel, Color color, float alphaMin, float alphaMax,
+        float scaleMultiplier, int baseParticleCount, float breathSpeed, float breathAmplitude)
     {
         RealmLevel = realmLevel;
-        AuraColor = ParseColor(colorHex);
-        AlphaMin = alphaRange != null && alphaRange.Count > 0 ? alphaRange[0] : 0f;
-        AlphaMax = alphaRange != null && alphaRange.Count > 1 ? alphaRange[1] : AlphaMin;
+        AuraColor = color;
+        AlphaMin = alphaMin;
+        AlphaMax = alphaMax;
         ScaleMultiplier = Mathf.Max(scaleMultiplier, 0f);
         BaseParticleCount = Mathf.Max(0, baseParticleCount);
         BreathSpeed = Mathf.Max(breathSpeed, 0.01f);

@@ -3,6 +3,7 @@ using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Content.KnightCombat;
+using Cultiway.Content.Systems.Render;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api.attributes;
 using UnityEngine;
@@ -29,7 +30,9 @@ public class BehKnightTrain : BehCityActor
         }
 
         var monthly_gain = maxVigor * KnightSetting.PracticeVigorGainRatioPerMonth;
-        knight.vigor = Mathf.Min(knight.vigor + monthly_gain, maxVigor);
+        float before = knight.vigor;
+        knight.vigor = Mathf.Min(before + monthly_gain, maxVigor);
+        if (knight.vigor > before) CultivationPulseRenderSystem.ShowPractice(pObject, Cultisyses.Knight);
 
         var skillSystemsEnabled = GeneralSettings.EnableSkillSystems;
         var weaponResolved = KnightTechniqueAccessService.TryResolveWeapon(

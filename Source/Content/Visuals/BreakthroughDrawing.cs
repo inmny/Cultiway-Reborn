@@ -1,4 +1,3 @@
-using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using PixelFx;
 using UnityEngine;
@@ -10,19 +9,18 @@ internal static class BreakthroughDrawing
 {
     /// <summary>先铺脚下的灵印，再画境界主体，最后加短暂的雷云和离场残光。</summary>
     internal static void Draw(MapSpriteEffects drawing, Actor actor, BreakthroughVisualDefinition def,
-        in XianBreakthroughState state)
+        float t, int seed, float horizontalOffset)
     {
-        float t = Mathf.Clamp01(1f - state.visual_timer / def.Duration);
         float settle = Rise(t, 0f, .15f) * (1f - Rise(t, .72f, 1f));
         float energy = Mathf.Clamp01(.72f + def.ExtraIntensity * .24f);
         float size = Mathf.Max(.32f, actor.actor_scale);
         float radius = def.Radius * size;
-        Vector2 foot = actor.cur_transform_position;
+        Vector2 foot = (Vector2)actor.cur_transform_position + Vector2.right * horizontalOffset;
         float head = Mathf.Max(5f, actor.getAnimationFrameData()?.size_unit.y ?? 8f) * actor.actor_scale;
         Vector2 above = foot + Vector2.up * (head + .45f * radius + def.HeightOffset * size);
         Color primary = WithAlpha(def.PrimaryColor, settle * energy);
         Color secondary = WithAlpha(def.SecondaryColor, settle);
-        float turn = t * 5f + PixelMotion.Noise(state.rng_seed, 0) * 6.28f;
+        float turn = t * 5f + PixelMotion.Noise(seed, 0) * 6.28f;
 
         drawing.Stamp(CultivationInk.RealmSeal(def.ToLevel), foot - Vector2.up * .13f,
             radius * Mathf.Lerp(2.2f, 1.3f, Rise(t, .08f, .46f)), WithAlpha(def.SecondaryColor, settle * .46f));
@@ -42,7 +40,7 @@ internal static class BreakthroughDrawing
                 break;
         }
 
-        float weather = PixelMotion.Noise(state.rng_seed, 1);
+        float weather = PixelMotion.Noise(seed, 1);
         if (def.UseCloud && (def.ToLevel != XianLevels.Yuanying || weather < def.LightningChance + .3f))
             Clouds(drawing, above, radius, t, turn, primary);
         if (weather < def.LightningChance && def.ToLevel >= XianLevels.Yuanying)
@@ -63,8 +61,8 @@ internal static class BreakthroughDrawing
         int flecks = Mathf.Clamp(def.BaseParticleCount / 4, 4, 20);
         for (int i = 0; i < flecks; i++)
         {
-            float angle = i * 2.39996f + PixelMotion.Noise(state.rng_seed, i + 13) * .55f;
-            float distance = radius * spread * (.5f + PixelMotion.Noise(state.rng_seed, i + 39) * .85f);
+            float angle = i * 2.39996f + PixelMotion.Noise(seed, i + 13) * .55f;
+            float distance = radius * spread * (.5f + PixelMotion.Noise(seed, i + 39) * .85f);
             Vector2 origin = def.ToLevel == XianLevels.XianBase ? foot : Vector2.Lerp(above, foot, spread);
             Vector2 offset = CultivationInk.Orbit(angle, distance, .54f);
             offset.y += Mathf.Sin(spread * Mathf.PI) * radius * .42f;

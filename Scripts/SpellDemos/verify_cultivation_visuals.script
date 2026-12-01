@@ -1,0 +1,163 @@
+for (int x = 59; x <= 81; x++)
+for (int y = 68; y <= 77; y++)
+{
+    WorldTile tile = World.world.GetTileSimple(x, y);
+    tile.Height = 140;
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+Actor immortal = Make(62.5f), wizard = Make(67.5f), knight = Make(72.5f), beast = Make(77.5f, "wolf");
+var actors = new[] { immortal, wizard, knight, beast };
+var systems = new Cultiway.Core.Libraries.BaseCultisysAsset[]
+    { Cultisyses.Xian, Cultisyses.Magic, Cultisyses.Knight, Cultisyses.Yao };
+Check(YaoAwakeningService.TryAwakenByRain(beast.GetExtend()), "真实狼形已启灵");
+var sourceLevels = new[] { 1, 7, 7, 2 };
+for (int i = 0; i < actors.Length; i++)
+{
+    var owner = actors[i].GetExtend();
+    owner.GetOrAddComponent<ElementRoot>() = new ElementRoot(new[] { 0f, 1.5f, 2.5f, 0f, 0f, 0f, 0f, 1f });
+    if (i == 3)
+    {
+        // 放好已完成淬血的试演角色，再由正式入口提交进入妖躯。
+        systems[i].GrantNextRealm(owner);
+        owner.GetCultisys<Yao>().MinorLevel = Cultiway.Content.Const.YaoSetting.QuenchBloodSteps;
+    }
+    var result = systems[i].GrantToRealm(owner, sourceLevels[i]);
+    Check(systems[i].GetCurrentLevel(owner) == sourceLevels[i], "按正式规则准备前一境界",
+        new { system = systems[i].id, result.Reason });
+    if (owner.E.HasComponent<CultivationBreakthroughState>()) owner.E.RemoveComponent<CultivationBreakthroughState>();
+    actors[i].setStatsDirty();
+    actors[i].updateStats();
+    actors[i].finishScale();
+}
+Check(YaoCoreService.TryStartPreparation(beast.GetExtend()), "妖修已确定实际凝丹方向");
+Application.runInBackground = true;
+World.world.console.Hide();
+Config.ui_main_hidden = true;
+var camera = World.world.camera;
+void SetView(float x, float y, float zoom)
+{
+    camera.transform.position = new Vector3(x, y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+SetView(70, 73.85f, 6.4f);
+await Advance(.30f);
+
+CultivationBreakthroughCue[] Cues(Actor actor) => actor.GetExtend().E.TryGetComponent(out CultivationBreakthroughState state)
+    ? state.Cues.ToArray() : Array.Empty<CultivationBreakthroughCue>();
+MeshRenderer Layer(int order) => GameObject.Find("Cultiway.WorldEffects")?.GetComponentsInChildren<MeshRenderer>()
+    .FirstOrDefault(draw => draw.enabled && draw.sortingOrder == order && draw.sharedMaterial.shader.name == "Cultiway/WorldEffects" &&
+                            draw.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0);
+async Task Frames(int count = 4)
+{
+    for (int i = 0; i < count; i++) await Game.NextFrame();
+}
+async Task WaitReal(float seconds)
+{
+    float until = Time.unscaledTime + seconds;
+    await Game.WaitUntil(() => Time.unscaledTime >= until, 3600);
+}
+async Task EndCapture()
+{
+    Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+    await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 1200);
+    Check(Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError == null, "实机录像完成");
+}
+
+wizard.GetExtend().GetCultisys<Magic>().spirit = 0f;
+var blocked = Cultisyses.Magic.TryAdvanceNaturally(wizard.GetExtend());
+Check(!blocked.Changed && Cues(wizard).Length == 0 && Layer(-2) == null, "精神力不足不播突破演出");
+Check(Layer(-5) != null && Layer(-3) != null && Layer(5) != null, "已修炼角色的常驻显示和灵根进入共用画层");
+
+var clips = new List<string>();
+clips.Add(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("仙道、魔法、骑士、妖修（从左至右）", 6f, 24, folder));
+await WaitReal(.24f);
+for (int i = 0; i < actors.Length; i++)
+{
+    var owner = actors[i].GetExtend();
+    if (i == 1) owner.GetCultisys<Magic>().spirit = wizard.stats[BaseStatses.MaxSpirit.id];
+    var result = i == 1 ? systems[i].TryAdvanceNaturally(owner) : systems[i].GrantNextRealm(owner);
+    Check(result.Changed && Cues(actors[i]).Single().SystemId == systems[i].id &&
+        Cues(actors[i]).Single().Level == sourceLevels[i] + 1,
+        "共用入口按真实进阶登记对应体系演出", new { system = systems[i].id, result.Code, result.Reason });
+}
+Config.paused = false;
+await WaitReal(1.15f);
+Check(Layer(-2) != null, "四套演出提交同一张地图画层");
+await Game.WaitUntil(() => actors.All(actor => Cues(actor).Length == 0), 1800);
+await Frames();
+Check(Layer(-2) == null && Layer(5) != null, "突破播完后只保留常驻标记");
+await EndCapture();
+
+// 让三套体系执行自己的日常修炼入口，随后展示真实化形和兼修标记。
+clips.Add(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("冥想、操练、休整、化形与兼修", 8f, 24, folder));
+await WaitReal(.20f);
+new Cultiway.Content.Behaviours.BehMagicMeditate().execute(wizard);
+new Cultiway.Content.Behaviours.BehKnightTrain().execute(knight);
+float previousYaoPower = beast.GetExtend().GetCultisys<Yao>().yao_power;
+new Cultiway.Content.Behaviours.BehYaoMeditate().execute(beast);
+await WaitReal(.30f);
+Check(wizard.GetExtend().GetCultisys<Magic>().spirit > 0f && knight.GetExtend().GetCultisys<Knight>().vigor > 0f &&
+    beast.GetExtend().GetCultisys<Yao>().yao_power > previousYaoPower && Layer(-4) != null,
+    "实际冥想、操练与妖修休整进入共用短演出");
+await Game.WaitUntil(() => Layer(-4) == null, 900);
+Check(Cultisyses.Yao.GrantNextRealm(beast.GetExtend()).Changed && Cues(beast).Single().Level == 4 &&
+    beast.GetExtend().GetComponent<YaoBody>().TryGetForm(YaoFormIds.HumanForm, out _),
+    "妖修正式获得人形后播放化形异象");
+await WaitReal(1.3f);
+ActorExtend hybrid = immortal.GetExtend();
+Cultisyses.Xian.GrantNextRealm(hybrid);
+Cultisyses.Magic.GrantToRealm(hybrid, 3);
+Cultisyses.Magic.GrantNextRealm(hybrid);
+Check(Cues(immortal).Select(cue => cue.SystemId).OrderBy(id => id)
+    .SequenceEqual(new[] { Cultisyses.Magic.id, Cultisyses.Xian.id }.OrderBy(id => id)),
+    "兼修分别保留两套演出，同一体系连跳时只保留最新一级");
+await Frames();
+await EndCapture();
+
+// 用正式世界文件保存仍在播放的两套演出，并验证旧格式能自动转换。
+Config.paused = true;
+await Game.WaitUntil(Boundary, 900);
+Cultisyses.Magic.GrantNextRealm(hybrid);
+Cultisyses.Xian.GrantNextRealm(hybrid);
+var expected = Cues(immortal);
+Check(expected.Length == 2, "同一角色有两套正在播放的突破可写入正式存档");
+long hybridId = immortal.id;
+string archive = Path.Combine(folder, "archive");
+foreach (Actor actor in World.world.units.getSimpleList().ToArray()) CombatStatusEffects.RemoveStatus(actor, hold);
+World.world.units.checkContainer();
+SaveManager.saveWorldToDirectory(archive);
+MeshRenderer previous = Layer(5);
+World.world.save_manager.loadWorld(archive);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+Actor restored = World.world.units.get(hybridId);
+var restoredCues = Cues(restored);
+Check(expected.Length == restoredCues.Length && expected.All(saved => restoredCues.Any(cue =>
+    cue.SystemId == saved.SystemId && cue.Level == saved.Level && cue.Seed == saved.Seed &&
+    cue.Remaining > 0f && cue.Remaining <= saved.Remaining)), "读档恢复同一体系、级别、动画种子与剩余时间",
+    new { expected, restoredCues });
+await Frames();
+Check(previous == null || !previous.enabled, "换世界回收旧画层");
+
+var partsType = typeof(Cultisyses).Assembly.GetType("Cultiway.Content.Persistence.WorldObjectSaveService");
+var parts = (Cultiway.Core.Persistence.SaveSectionRegistry<Entity>)partsType.GetField("Parts", F).GetValue(null);
+var oldPayload = new JObject
+{
+    ["formatVersion"] = 1,
+    ["sections"] = new JObject
+    {
+        ["cultivation.breakthrough"] = new JObject
+        {
+            ["version"] = 1,
+            ["data"] = new JObject { ["Value"] = new JObject { ["visual_level"] = 4, ["visual_timer"] = 2.25f, ["rng_seed"] = 713 } }
+        }
+    }
+};
+var report = new Cultiway.Core.Persistence.SaveLoadReport();
+parts.Restore(restored.GetExtend().E, oldPayload.ToString(), report, "旧突破测试");
+var migrated = Cues(restored).Single();
+Check(report.Upgraded == 1 && report.Skipped.Count == 0 && migrated.SystemId == Cultisyses.Xian.id &&
+    migrated.Level == 4 && Mathf.Abs(migrated.Remaining - 2.25f) < .001f && migrated.Seed == 713,
+    "旧存档里的仙道演出自动进入新格式");
+return new { passed = true, clips, checks };

@@ -115,7 +115,15 @@ internal static partial class WorldObjectSaveService
         Component<YuanshenArtifactAnchorBinding>("yuanshen.anchor-binding");
         Component<YuanshenArtifactRescueCooldown>("yuanshen.rescue-cooldown");
         Tag<TimedCultivationTag>("cultivation.timed-tags");
-        Component<XianBreakthroughState>("cultivation.breakthrough");
+        Parts.Register(new SaveSection<Entity, ComponentSaveValue<CultivationBreakthroughState>>(
+            "cultivation.breakthrough", "境界突破演出", 2,
+            entity => entity.TryGetComponent(out CultivationBreakthroughState state) && state.Cues?.Count > 0
+                ? new ComponentSaveValue<CultivationBreakthroughState> { Value = state } : null,
+            (entity, data) => entity.AddComponent(data.Value),
+            validate: data => Require(data.Value.Cues != null && data.Value.Cues.All(cue =>
+                !string.IsNullOrEmpty(cue.SystemId) && !float.IsNaN(cue.Remaining) && !float.IsInfinity(cue.Remaining)),
+                "突破演出缺少体系或有效时间"),
+            migrations: [new CultivationBreakthroughV1ToV2()], settings: Json.Settings));
         Component<Elixir>("elixir", value => Require(Libraries.Manager.ElixirLibrary.get(value.elixir_id) != null, "丹方已移除"));
         Component<ArtifactAbilityRuntime>("artifact.runtime", normalize: NormalizeAbilities);
         Tag<TagIngredient>("ingredient");

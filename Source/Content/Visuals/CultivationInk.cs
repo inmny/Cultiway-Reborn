@@ -118,7 +118,7 @@ internal static class CultivationInk
     }
 
     /// <summary>从顶行向下录入像素轮廓。</summary>
-    private static PixelImage Ink(params string[] rows)
+    internal static PixelImage Ink(params string[] rows)
     {
         var image = new PixelSurface(rows[0].Length, rows.Length);
         for (int y = 0; y < rows.Length; y++)

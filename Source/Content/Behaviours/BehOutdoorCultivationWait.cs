@@ -68,7 +68,7 @@ public class BehOutdoorCultivationWait : BehaviourActionActor
         if (nextEffectTime > now) return;
 
         var scale = Mathf.Clamp(actor.stats["scale"], 0.35f, 0.8f);
-        CultivationPulseRenderSystem.ShowPractice(actor, scale);
+        CultivationPulseRenderSystem.ShowPractice(actor, Cultisyses.Xian, scale);
 
         var nextTime = now + Randy.randomFloat(EffectIntervalMin, EffectIntervalMax);
         actor.data.set(ContentActorDataKeys.NextOutdoorCultivationEffectTime_float, nextTime);

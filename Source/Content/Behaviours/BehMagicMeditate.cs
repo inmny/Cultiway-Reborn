@@ -2,6 +2,7 @@ using ai.behaviours;
 using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
+using Cultiway.Content.Systems.Render;
 using Cultiway.Core.Components;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api.attributes;
@@ -50,6 +51,7 @@ public class BehMagicMeditate : BehCityActor
                     monthly_gain / TimeScales.SecPerMonth * TickInterval,
                     max_spirit - magic.spirit);
                 magic.spirit += gain;
+                if (gain > 0f) CultivationPulseRenderSystem.ShowPractice(pObject, Cultisyses.Magic);
             }
 
             // 资源积累和进阶结算分离；满值后退出，让工作选择器调度统一进阶任务。

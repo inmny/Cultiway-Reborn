@@ -14,7 +14,7 @@ for (int i = 0; i < actors.Length; i++)
     xian.GrantToRealm(owners[i], i);
     Check(owners[i].HasCultisys<Xian>() && owners[i].GetCultisys<Xian>().CurrLevel == i,
         "以正式授予准备前一境界", i);
-    if (owners[i].E.HasComponent<XianBreakthroughState>()) owners[i].E.RemoveComponent<XianBreakthroughState>();
+    if (owners[i].E.HasComponent<CultivationBreakthroughState>()) owners[i].E.RemoveComponent<CultivationBreakthroughState>();
     actors[i].setStatsDirty();
     actors[i].updateStats();
     actors[i].finishScale();
@@ -64,8 +64,8 @@ await WaitReal(.3f);
 for (int i = 0; i < actors.Length; i++)
 {
     var result = xian.GrantToRealm(owners[i], i + 1);
-    Check(result.Changed && owners[i].E.HasComponent<XianBreakthroughState>() &&
-        owners[i].E.GetComponent<XianBreakthroughState>().visual_level == i + 1,
+    Check(result.Changed && owners[i].E.HasComponent<CultivationBreakthroughState>() &&
+        owners[i].E.GetComponent<CultivationBreakthroughState>().Cues.Any(cue => cue.SystemId == xian.id && cue.Level == i + 1),
         "正式大境界提交开启异象", new { realm = i + 1, code = result.Code.ToString(), result.Reason });
 }
 Config.paused = false;
@@ -73,7 +73,7 @@ await WaitReal(1.8f);
 Check(new[] { -5, -3, -2, 5 }.All(order => Layers().Count(layer => layer.sortingOrder == order) == 1),
     "境界、灵根、突破和标记各自在共用画层提交实际画面",
     new { visible = actors.Select(a => a.is_visible), layers = Layers().Select(layer => layer.sortingOrder).ToArray() });
-await Game.WaitUntil(() => owners.All(owner => !owner.E.HasComponent<XianBreakthroughState>()), 1800);
+await Game.WaitUntil(() => owners.All(owner => !owner.E.HasComponent<CultivationBreakthroughState>()), 1800);
 await WaitReal(.65f);
 Check(!HasLayer(-2) && HasLayer(-5) && HasLayer(-3) && HasLayer(5), "四段突破自然退场，保留常驻境界展示");
 await EndCapture();

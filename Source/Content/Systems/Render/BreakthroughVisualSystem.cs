@@ -1,15 +1,17 @@
+using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals;
 using Cultiway.Core.Components;
+using Cultiway.Core.Progression;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
 using UnityEngine;
 
 namespace Cultiway.Content.Systems.Render;
 
-/// <summary>读取已提交的大境界突破，用同一个进度播放并回收异象。</summary>
-public class BreakthroughVisualSystem : QuerySystem<ActorBinder, XianBreakthroughState>, IWorldStateClearable
+/// <summary>各体系成功后共用计时、画层、退场和换世界清理。</summary>
+public class BreakthroughVisualSystem : QuerySystem<ActorBinder, CultivationBreakthroughState>, IWorldStateClearable
 {
     /// <summary>突破异象共用一层地图画稿。</summary>
     private readonly MapSpriteEffects drawing = new(-2);
@@ -20,26 +22,50 @@ public class BreakthroughVisualSystem : QuerySystem<ActorBinder, XianBreakthroug
     /// <summary>换世界时归还画层。</summary>
     void IWorldStateClearable.ClearWorldState() => drawing.Clear();
 
-    /// <summary>即使镜头离开或玩家关闭特效，突破也沿原有时钟走完。</summary>
+    /// <summary>先清掉失效演出，再画仍属于角色当前境界的异象。</summary>
     protected override void OnUpdate()
     {
         var manager = BreakthroughVisualManager.Instance;
-        bool draw = manager.Enabled && MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap();
+        bool draw = manager.Enabled && MapBox.isRenderGameplay();
         float delta = Tick.deltaTime > 0f ? Tick.deltaTime : Time.deltaTime;
         drawing.Begin();
-        Query.ForEachEntity((ref ActorBinder binder, ref XianBreakthroughState state, Entity entity) =>
+        Query.ForEachEntity((ref ActorBinder binder, ref CultivationBreakthroughState state, Entity entity) =>
         {
             Actor actor = binder.Actor;
-            state.visual_timer -= delta;
-            if (state.visual_timer <= 0f || actor == null || !actor.isAlive())
+            List<CultivationBreakthroughCue> cues = state.Cues;
+            if (actor == null || !actor.isAlive() || cues == null)
             {
-                CommandBuffer.RemoveComponent<XianBreakthroughState>(entity.Id);
+                CommandBuffer.RemoveComponent<CultivationBreakthroughState>(entity.Id);
+                return;
+            }
+
+            for (int i = cues.Count - 1; i >= 0; i--)
+            {
+                var cue = cues[i];
+                cue.Remaining -= delta;
+                var system = ProgressionService.GetRegistered(cue.SystemId);
+                if (cue.Remaining <= 0f || system == null || system.GetCurrentLevel(binder.AE) != cue.Level)
+                    cues.RemoveAt(i);
+                else cues[i] = cue;
+            }
+            if (cues.Count == 0)
+            {
+                CommandBuffer.RemoveComponent<CultivationBreakthroughState>(entity.Id);
                 return;
             }
             if (!draw || !actor.is_visible || actor.isInsideSomething()) return;
 
-            var def = manager.GetDefinition(state.visual_level);
-            if (def != null) BreakthroughDrawing.Draw(drawing, actor, def, state);
+            float spacing = Mathf.Max(1.15f, actor.actor_scale * 7f);
+            for (int i = 0; i < cues.Count; i++)
+            {
+                var cue = cues[i];
+                var system = ProgressionService.GetRegistered(cue.SystemId);
+                float offset = (i - (cues.Count - 1) * .5f) * spacing;
+                float progress = Mathf.Clamp01(1f - cue.Remaining / manager.GetDuration(system, cue.Level));
+                var xian = manager.GetXianDefinition(system, cue.Level);
+                if (xian != null) BreakthroughDrawing.Draw(drawing, actor, xian, progress, cue.Seed, offset);
+                else CultivationBreakthroughDrawing.Draw(drawing, actor, entity, system, cue, progress, offset);
+            }
         });
         CommandBuffer.Playback();
         drawing.Publish();
