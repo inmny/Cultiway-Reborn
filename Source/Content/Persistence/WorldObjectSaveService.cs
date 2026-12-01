@@ -234,8 +234,24 @@ internal static partial class WorldObjectSaveService
                 continue;
             }
             if (entity.HasComponent<SpecialItem>()) entity.GetComponent<SpecialItem>().self = entity;
-            if (entity.TryGetComponent(out StatusComponent status) && status.SourceActorId == 0 && status.Source is Actor source)
-                entity.GetComponent<StatusComponent>().SourceActorId = source.id;
+            if (entity.TryGetComponent(out StatusComponent status))
+            {
+                if (status.SourceActorId == 0 && status.Source is Actor source)
+                    entity.GetComponent<StatusComponent>().SourceActorId = source.id;
+                // 旧版藏影用缺少粒子和自身来源识别画法。其余隐匿保留各自的原显示。
+                if (status.Type == StatusEffects.Concealed && !entity.HasComponent<StatusParticleState>() &&
+                    status.SourceActorId != 0 && !entity.HasComponent<VeilStatusAppearance>())
+                {
+                    foreach (Entity owner in entity.GetIncomingLinks<StatusRelation>().Entities)
+                    {
+                        if (owner.TryGetComponent(out ActorBinder binder) && binder.ID == status.SourceActorId)
+                        {
+                            entity.AddComponent(new VeilStatusAppearance());
+                            break;
+                        }
+                    }
+                }
+            }
             if (entity.TryGetComponent(out BookBinder book)) RestoreKnowledge(book.BE, record.Knowledge);
         }
         // 缺失定义的物件整件丢弃，关系不会接到半件法宝或失效丹药上。

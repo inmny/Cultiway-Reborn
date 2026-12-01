@@ -2017,6 +2017,7 @@ public partial class SkillModifiers : ExtendLibrary<SkillModifierAsset, SkillMod
                 actorExtend, effect, duration, source, sourcePowerLevel, out appliedDuration)) return false;
         SetStatusSource(status, source, sourcePowerLevel);
         SetStatusDuration(status, appliedDuration);
+        status.GetComponent<StatusComponent>().ApplicationRevision++;
         return true;
     }
 

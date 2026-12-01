@@ -113,10 +113,7 @@ internal static class FrayWardCast {
         internal bool Remove(Actor recipient)
         {
             if (InvalidReason(recipient) != null) return false;
-            recipient.GetExtend().RemoveSharedStatus(guard);
-            if (guard.GetIncomingLinks<StatusRelation>().Count == 0)
-                ModClass.I.CommandBuffer.AddTag<TagRecycle>(guard.Id);
-            return true;
+            return CombatStatusEffects.DetachSharedStatus(recipient, guard);
         }
     }
 

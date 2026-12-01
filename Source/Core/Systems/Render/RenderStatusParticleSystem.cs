@@ -1,4 +1,5 @@
 using Cultiway.Core.Components;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Visuals;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
@@ -19,7 +20,7 @@ public class RenderStatusParticleSystem : QuerySystem<StatusComponent, StatusPar
         Query.ForEachEntity((ref StatusComponent status, ref StatusParticleState state, Entity entity) =>
         {
             var settings = status.Type.ParticleSettings;
-            if (!settings.enabled || settings.count <= 0) return;
+            if (!StatusService.IsActive(entity) || !settings.enabled || settings.count <= 0) return;
             float interval = Mathf.Max(.05f, settings.interval);
             if (state.NextAt == 0d)
             {

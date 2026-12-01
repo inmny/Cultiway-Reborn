@@ -36,4 +36,7 @@ public struct StatusComponent : IComponent
     }
     [Ignore]
     public float? SourcePowerLevel;
+
+    /// <summary>确认刷新后递增，供已经锁定某一批状态的技能核对。</summary>
+    [Ignore] internal int ApplicationRevision;
 }

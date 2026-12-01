@@ -52,16 +52,5 @@ internal static partial class LoosenWindCast {
 
     internal static float FootScale(Actor actor) => Mathf.Clamp(SpatialActorPose.Height(actor) * .70f, .68f, 1.10f);
 
-    internal static int RemoveSlow(Actor actor)
-    {
-        var receiver = actor.GetExtend();
-        int count = 0;
-        while (CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Slow, out var slow))
-        {
-            receiver.RemoveSharedStatus(slow);
-            ModClass.I.CommandBuffer.AddTag<TagRecycle>(slow.Id);
-            count++;
-        }
-        return count;
-    }
+    internal static int RemoveSlow(Actor actor) => CombatStatusEffects.RemoveStatus(actor, StatusEffects.Slow);
 }

@@ -67,11 +67,11 @@ internal static class GroundAreaV4
         SpellEvent contact = context.Result;
         Actor target = World.world.units.get(contact.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(contact.Point)) return;
-        var applied = CombatStatusEffects.ApplyContactStatus(target, StatusEffects.Slow, 1.3f, world.Caster,
+        var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.3f, world.Caster,
             world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = -.26f });
-        if (!applied.IsNull)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, contact.Point, contact.Target, 1.3f, contact.Direction));
+        if (!applied.Instance.IsNull)
+            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, contact.Point, contact.Target, applied.Remaining, contact.Direction));
     }
 
     private static void Restore(SpellEffectContext context)

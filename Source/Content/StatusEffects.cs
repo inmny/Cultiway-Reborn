@@ -83,7 +83,8 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .SetNegative()
             .SetIconPath("cultiway/icons/element_root/fire")
             .SetDuration(4f)
-            .EnableParticle(new Color(1f, 0.4f, 0.1f), 1, 0.1f)
+            .SetSpatialVisual(new StatusSpatialSettings
+                { Form = StatusSpatialForm.Burn, Color = new Color(1f, 1f, 1f, .9f), RadiusRatio = .46f })
             .EnableTick(TickInterval, CombatStatusEffects.DamageTick(AttackType.Fire))
             .Build();
         Poison = StatusEffectAsset.StartBuild(nameof(Poison))
@@ -100,8 +101,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .SetDuration(3f)
             .SetStats(CreateFreezeStats())
             .SetSpatialVisual(new StatusSpatialSettings
-                { Form = StatusSpatialForm.Freeze, Color = new Color(.5f, .8f, 1f, .4f), RadiusRatio = .45f })
-            .EnableParticle(new Color(0.5f, 0.8f, 1f), 1, 0.1f)
+                { Form = StatusSpatialForm.Freeze, Color = new Color(1f, 1f, 1f, .86f), RadiusRatio = .49f })
             .Build();
         Weaken = StatusEffectAsset.StartBuild(nameof(Weaken))
             .SetNegative()
@@ -151,7 +151,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .SetNegative().SetIconPath("cultiway/icons/element_root/entropy")
             .SetDuration(1f).SetStats(CreateReactionStats(true))
             .SetSpatialVisual(new StatusSpatialSettings
-                { Form = StatusSpatialForm.Bind, Color = new Color(.55f, .35f, .85f, .45f), RadiusRatio = .45f })
+                { Form = StatusSpatialForm.Bind, Color = new Color(1f, 1f, 1f, .91f), RadiusRatio = .43f })
             .Build();
         NirvanaStillness = StatusEffectAsset.StartBuild(nameof(NirvanaStillness))
             .SetIconPath("cultiway/icons/iconCultivation")
@@ -176,8 +176,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .SetDuration(2f)
             .SetStats(CreateFreezeStats())
             .SetSpatialVisual(new StatusSpatialSettings
-                { Form = StatusSpatialForm.Bind, Color = new Color(.55f, .35f, .85f, .45f), RadiusRatio = .45f })
-            .EnableParticle(new Color(0.55f, 0.35f, 0.85f), 2, 0.08f)
+                { Form = StatusSpatialForm.Bind, Color = new Color(1f, 1f, 1f, .91f), RadiusRatio = .48f })
             .Build();
         LayeredWard = StatusEffectAsset.StartBuild(nameof(LayeredWard))
             .SetIconPath("cultiway/icons/element_root/earth")

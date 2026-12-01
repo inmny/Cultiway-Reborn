@@ -58,6 +58,12 @@ public static partial class CombatStatusEffects
             if (attackType.HasValue)
             {
                 damage.TargetID = target.id;
+                if (status.HasComponent<StatusAnimationState>())
+                    damage.Observation = new DamageObservation(damage.AttackerID, target.id, result =>
+                    {
+                        if (result.HealthLost > 0 && StatusService.IsActive(status))
+                            status.GetComponent<StatusAnimationState>().PulseTime = World.world.getCurWorldTime();
+                    }) { Pending = true };
                 EventSystemHub.Publish(damage);
             }
             else ConstructedAbilityService.RestoreLivingActor(target, amount);

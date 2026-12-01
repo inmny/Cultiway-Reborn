@@ -106,10 +106,7 @@ ActiveAbilityTargetMode.Object)
         foreach (Entity status in receiver.GetStatuses())
         {
             if (!IsActiveModSilence(status)) continue;
-            receiver.RemoveSharedStatus(status);
-            if (status.GetIncomingLinks<StatusRelation>().Count == 0)
-                ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
-            removed = true;
+            removed |= CombatStatusEffects.DetachSharedStatus(recipient, status);
         }
         if (removed) return true;
 

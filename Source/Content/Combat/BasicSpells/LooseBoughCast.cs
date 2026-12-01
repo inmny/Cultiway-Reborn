@@ -86,15 +86,6 @@ internal static class LooseBoughCast
             binding.TryGetComponent(out AliveTimeLimit limit) && binding.GetComponent<AliveTimer>().value >= limit.value)
             return 0;
 
-        var receiver = recipient.GetExtend();
-        foreach (var relation in receiver.E.GetRelations<StatusRelation>())
-        {
-            if (relation.status != binding) continue;
-            receiver.RemoveSharedStatus(binding);
-            if (binding.GetIncomingLinks<StatusRelation>().Count == 0)
-                ModClass.I.CommandBuffer.AddTag<TagRecycle>(binding.Id);
-            return 1;
-        }
-        return 0;
+        return CombatStatusEffects.DetachSharedStatus(recipient, binding) ? 1 : 0;
     }
 }

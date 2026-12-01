@@ -53,6 +53,8 @@ public enum StatusSpatialForm
     Freeze,
     /// <summary>实际染毒后贴身消退的黏斑。</summary>
     Poison,
+    /// <summary>贴身持续燃烧的火舌。</summary>
+    Burn,
 }
 
 /// <summary>状态的空间形式、颜色和相对体型。</summary>
@@ -132,7 +134,7 @@ public class StatusEffectAsset : Asset
         list.AddTree(entity);
         foreach (var e in list) 
         {
-            ModClass.I.CommandBuffer.RemoveTag<TagPrefab>(e.Id);
+            e.RemoveTag<TagPrefab>();
         }
 
         if (entity.HasComponent<AnimData>())

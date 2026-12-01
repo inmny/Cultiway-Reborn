@@ -1,0 +1,95 @@
+Actor source = Make(65f), burning = Make(66f), frozen = Make(69f), bound = Make(72f);
+var burn = Cultiway.Content.StatusEffects.Burn;
+var freeze = Cultiway.Content.StatusEffects.Freeze;
+var bind = Cultiway.Content.StatusEffects.Bound;
+var statusMesh = typeof(Cultiway.Core.Systems.Render.RenderStatusAnimationSystem).GetField("Meshes", F);
+int Visible(string name) => ((IList)statusMesh.GetValue(null)).Cast<object>()
+    .Count(mesh => (string)Field(mesh, "EffectId") == "status:" + name);
+
+source.GetExtend().SetPowerLevel(0f);
+frozen.GetExtend().SetPowerLevel(2f);
+CombatStatusEffects.ApplyStatus(frozen, freeze, 2f, source);
+Check(!CombatStatusEffects.HasStatus(frozen, freeze), "境界压制拒绝施加冰冻");
+frozen.GetExtend().SetPowerLevel(0f);
+foreach (Actor actor in new[] { burning, frozen, bound })
+{
+    actor.removeTrait("super_health");
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+}
+Application.runInBackground = true;
+World.world.console.Hide();
+WorldTip.hideNow();
+Tooltip.hideTooltipNow();
+Tooltip.blockTooltips(30f);
+Config.ui_main_hidden = true;
+var camera = World.world.camera;
+camera.transform.position = new Vector3(69f, 72f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(7f);
+camera.orthographicSize = 7f;
+World.world.setZoomOrthographic(7f);
+await Game.NextFrame();
+string video = Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("状态动画 · 灼烧、冰冻和束缚", 6f, 24, folder);
+var events = new List<object>();
+void Note(string label, Actor actor) => events.Add(new { label, actor = actor.id, time = World.world.getCurWorldTime() });
+var originalHealth = burning.getHealth();
+await Advance(.24f);
+CombatStatusEffects.ApplyTickingStatus(burning, burn, 2.8f, 4f, ElementComposition.Static.Fire, source);
+Note("灼烧施加", burning);
+CombatStatusEffects.ApplyStatus(frozen, freeze, 1.85f, source);
+Note("冰冻施加", frozen);
+CombatStatusEffects.ApplyStatus(bound, bind, 3f, source);
+Note("束缚施加", bound);
+await Advance(.45f);
+Check(Visible("Burn") == 3 && Visible("Freeze") == 4 && Visible("Bind") == 3, "三种状态在正常镜头都有自己的主体",
+    new { burn = Visible("Burn"), freeze = Visible("Freeze"), bind = Visible("Bind") });
+CombatStatusEffects.ApplyTickingStatus(burning, burn, 2.8f, 4f, ElementComposition.Static.Fire, frozen);
+Check(burning.GetExtend().GetStatuses().Count(status => status.GetComponent<StatusComponent>().Type == burn) == 2,
+    "两名来源分别保留灼烧实例");
+await Advance(.68f);
+Check(Visible("Burn") <= 4 && burning.getHealth() < originalHealth, "两层灼烧共用画面，持续伤害真实扣血");
+Note("确认灼烧已扣血", burning);
+Check(CombatStatusEffects.RemoveStatus(bound, bind, source) == 1 && !CombatStatusEffects.HasStatus(bound, bind), "解除指定来源的束缚");
+Note("束缚解除", bound);
+await Advance(.37f);
+Check(Visible("Bind") == 0 && CombatStatusEffects.HasStatus(frozen, freeze), "束缚退场结束，冰冻仍生效");
+await Advance(.72f);
+Check(!CombatStatusEffects.HasStatus(frozen, freeze), "冰冻自然到期");
+Note("冰冻到期", frozen);
+Check(CombatStatusEffects.CleanseNegativeStatuses(burning) == 2, "净化解除两层灼烧");
+Note("灼烧净化", burning);
+await Advance(.41f);
+Check(Visible("Burn") + Visible("Bind") + Visible("Freeze") == 0, "有界余势全部结束");
+Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 900);
+File.WriteAllText(Path.Combine(video, "status-events.json"), JsonConvert.SerializeObject(events, Formatting.Indented));
+
+CombatStatusEffects.ApplyTickingStatus(burning, burn, 2.8f, 4f, ElementComposition.Static.Fire, source);
+await Advance(.34f);
+Entity FindBurn(Actor actor) => actor.GetExtend().GetStatuses()
+    .Single(state => state.GetComponent<StatusComponent>().Type == burn);
+float tick = FindBurn(burning).GetComponent<StatusTickState>().Timer;
+int healthBeforeSave = burning.getHealth();
+long burnedId = burning.id, sourceId = source.id;
+string archive = Path.Combine(folder, "active-status-save");
+SaveManager.saveWorldToDirectory(archive);
+World.world.save_manager.loadWorld(archive);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+Config.paused = true;
+await Game.WaitUntil(Boundary, 1800);
+Actor loaded = World.world.units.get(burnedId);
+Entity loadedBurn = FindBurn(loaded);
+float loadedTick = loadedBurn.GetComponent<StatusTickState>().Timer;
+Check(loadedBurn.GetComponent<StatusComponent>().Source?.id == sourceId &&
+      loadedTick >= tick && loadedTick - tick < .025f &&
+      loaded.getHealth() == healthBeforeSave && Visible("Bind") + Visible("Freeze") == 0,
+    "换世界并读回余焰，保留来源和周期进度，而且旧画面已清掉",
+    new { sourceId, actualSource = loadedBurn.GetComponent<StatusComponent>().Source?.id, tick,
+        loadedTick, healthBeforeSave,
+        loadedHealth = loaded.getHealth(), bound = Visible("Bind"), frost = Visible("Freeze") });
+await Advance(Mathf.Max(.05f, .90f - loadedTick));
+Check(loaded.getHealth() == healthBeforeSave, "读档没有提前补发伤害");
+await Advance(.24f);
+Check(loaded.getHealth() < healthBeforeSave, "读档后在原有周期继续扣血");
+return new { passed = true, video, checks, events, exportError = Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError };

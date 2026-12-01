@@ -1,0 +1,178 @@
+using System;
+using Cultiway.Core.Components;
+using Cultiway.Core.Libraries;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+namespace Cultiway.Core.Combat;
+
+/// <summary>多次施加同一状态时，选择哪一份状态参与合并。</summary>
+internal enum StatusMerge
+{
+    SameSource, AnySource, Independent, LimitedBySource, Strongest
+}
+
+/// <summary>一次施加真正生效的实例及结果。</summary>
+internal readonly struct StatusApplication(Entity instance, bool created, float remaining)
+{
+    /// <summary>实际生效的状态。</summary>
+    internal Entity Instance { get; } = instance;
+    /// <summary>是否新建了状态。</summary>
+    internal bool Created { get; } = created;
+    /// <summary>施加后的实际剩余秒数。</summary>
+    internal float Remaining { get; } = remaining;
+}
+
+/// <summary>施加、查询和解除角色身上的模组状态。</summary>
+internal static class StatusService
+{
+    /// <summary>实际解除后的画面通知。自然到期由状态时钟停下。</summary>
+    internal static event Action<long, string> Detached;
+
+    /// <summary>状态已经启用，且仍处于有效时限内。</summary>
+    internal static bool IsActive(Entity status) => IsPresent(status) &&
+        (!status.TryGetComponent(out AliveTimeLimit limit) || status.GetComponent<AliveTimer>().value < limit.value);
+
+    /// <summary>排除尚未启用和正在回收的状态。</summary>
+    internal static bool IsPresent(Entity status) => !status.IsNull &&
+        !status.Tags.HasAny(Tags.Get<TagPrefab, TagInactive, TagRecycle, TagReadyRecycle>());
+
+    /// <summary>返回此刻到期前的世界秒数。</summary>
+    internal static float Remaining(Entity status) => status.TryGetComponent(out AliveTimeLimit limit)
+        ? Mathf.Max(0f, limit.value - status.GetComponent<AliveTimer>().value)
+        : float.PositiveInfinity;
+
+    /// <summary>保存真实触点，供跟随该持有者的成形画面使用。</summary>
+    internal static void RecordContact(Entity status, Actor owner, Vector3 point, Vector2 direction)
+    {
+        ref StatusAnimationState view = ref status.GetComponent<StatusAnimationState>();
+        view.ContactDirection = direction;
+        view.ContactOffset = point - new Vector3(owner.current_position.x, owner.current_position.y, owner.position_height);
+    }
+
+    /// <summary>查找仍有效的实例。传入人物时按稳定编号匹配来源。</summary>
+    internal static Entity Find(Actor target, StatusEffectAsset effect, Actor source = null)
+    {
+        if (target == null || target.isRekt() || effect == null) return default;
+        foreach (StatusRelation relation in target.GetExtend().E.GetRelations<StatusRelation>())
+        {
+            Entity status = relation.status;
+            if (!IsActive(status)) continue;
+            StatusComponent data = status.GetComponent<StatusComponent>();
+            if (data.Type == effect && (source == null || MatchesSource(data, source))) return status;
+        }
+        return default;
+    }
+
+    /// <summary>匹配施加时的人物身份，兼容未登记来源编号的旧状态。</summary>
+    internal static bool MatchesSource(StatusComponent data, Actor source) =>
+        source == null ? data.Source == null && data.SourceActorId == 0 :
+        data.SourceActorId != 0 ? source.data?.id == data.SourceActorId : data.Source == source;
+
+    /// <summary>找出有效状态中强度最高的一份。</summary>
+    internal static Entity Strongest(Actor target, StatusEffectAsset effect, out float strength)
+    {
+        strength = float.MinValue;
+        if (target == null || target.isRekt() || effect == null) return default;
+        Entity found = default;
+        foreach (StatusRelation relation in target.GetExtend().E.GetRelations<StatusRelation>())
+        {
+            Entity status = relation.status;
+            if (!IsActive(status) || status.GetComponent<StatusComponent>().Type != effect) continue;
+            float candidate = status.TryGetComponent(out StatusPotency potency) ? potency.Value : 0f;
+            if (!found.IsNull && candidate <= strength) continue;
+            found = status;
+            strength = candidate;
+        }
+        return found;
+    }
+
+    /// <summary>结算压制、选出需要更新的实例，再一次性写入并生效。</summary>
+    internal static StatusApplication Apply(Actor target, StatusEffectAsset effect, float duration, Actor source,
+        Action<Entity, float> configure, StatusMerge merge = StatusMerge.SameSource, float? sourcePower = null,
+        bool keepLonger = false, int limit = 0, float strength = 0f, BaseStats refreshStats = null)
+    {
+        if (target == null || target.isRekt() || effect == null ||
+            source == null && !sourcePower.HasValue || source != null && source.isRekt()) return default;
+        ActorExtend owner = target.GetExtend();
+        if (!StatusEffectSuppression.TryResolveDuration(owner, effect, duration, source, sourcePower, out duration))
+            return default;
+
+        Entity status;
+        if (merge == StatusMerge.Strongest)
+        {
+            status = Strongest(target, effect, out float current);
+            if (!status.IsNull && current > strength + .0001f) return default;
+        }
+        else status = FindMergeTarget(owner, effect, source, merge, limit);
+
+        bool created = status.IsNull;
+        if (created) status = effect.NewEntity();
+        else if (keepLonger) duration = Mathf.Max(duration, Remaining(status));
+        configure(status, duration);
+        status.GetComponent<StatusComponent>().ApplicationRevision++;
+        if (merge == StatusMerge.Strongest) status.AddComponent(new StatusPotency { Value = strength });
+        if (!created && refreshStats != null && status.HasComponent<StatusOverwriteStats>())
+        {
+            ref StatusOverwriteStats stats = ref status.GetComponent<StatusOverwriteStats>();
+            stats.stats ??= new BaseStats();
+            stats.stats.clear();
+            stats.stats.mergeStats(refreshStats);
+        }
+        if (created) Attach(owner, status);
+        else target.setStatsDirty();
+        return new StatusApplication(status, created, Remaining(status));
+    }
+
+    /// <summary>按来源和层数选择刷新对象。有限叠层保持原先的选择顺序。</summary>
+    private static Entity FindMergeTarget(ActorExtend owner, StatusEffectAsset effect, Actor source,
+        StatusMerge merge, int limit)
+    {
+        if (merge == StatusMerge.Independent) return default;
+        Entity youngest = default;
+        float youngestAge = float.MaxValue;
+        int count = 0;
+        foreach (StatusRelation relation in owner.E.GetRelations<StatusRelation>())
+        {
+            Entity status = relation.status;
+            if (!IsActive(status)) continue;
+            StatusComponent data = status.GetComponent<StatusComponent>();
+            if (data.Type != effect || merge != StatusMerge.AnySource && !MatchesSource(data, source)) continue;
+            if (merge != StatusMerge.LimitedBySource) return status;
+            count++;
+            float age = status.GetComponent<AliveTimer>().value;
+            if (age >= youngestAge) continue;
+            youngest = status;
+            youngestAge = age;
+        }
+        return count >= limit ? youngest : default;
+    }
+
+    /// <summary>把已经结算成功的状态接到真实持有者。</summary>
+    internal static void Attach(ActorExtend owner, Entity status)
+    {
+        owner.E.AddRelation(new StatusRelation { status = status });
+        if (status.HasComponent<StatusAnimationState>())
+        {
+            ref StatusAnimationState view = ref status.GetComponent<StatusAnimationState>();
+            view.HasStart = true;
+            view.StartTime = World.world.getCurWorldTime();
+        }
+        owner.Base.setStatsDirty();
+    }
+
+    /// <summary>解除一份持有关系。最后一位持有者脱离后回收状态。</summary>
+    internal static bool Detach(ActorExtend owner, Entity status)
+    {
+        if (status.IsNull || !owner.E.TryGetRelation<StatusRelation, Entity>(status, out _)) return false;
+        Actor actor = owner.Base;
+        if (actor?.data != null && IsActive(status) && status.HasComponent<StatusAnimationState>())
+            Detached?.Invoke(actor.id, status.GetComponent<StatusComponent>().id);
+        owner.E.RemoveRelation<StatusRelation>(status);
+        actor?.setStatsDirty();
+        if (status.GetIncomingLinks<StatusRelation>().Count == 0)
+            ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
+        return true;
+    }
+}

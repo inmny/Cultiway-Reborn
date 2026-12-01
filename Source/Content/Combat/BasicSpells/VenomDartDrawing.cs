@@ -2,7 +2,6 @@ using System;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Visuals.Forms;
-using Friflo.Engine.ECS;
 using PixelFx;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.VenomDartCast;
@@ -12,16 +11,15 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <summary>用短促的实体矢头、贴地影子和分开的接触画面交代毒矢的实际结果。</summary>
 internal sealed partial class VenomDartDrawing : IDisposable
 {
-    /// <summary>每格的整数像素数、飞行画布与人物提示画布的边长。</summary>
-    private const int Density = 14, CanvasSize = 48, CueSize = 32;
+    /// <summary>每格的整数像素数与飞行画布的边长。</summary>
+    private const int Density = 14, CanvasSize = 48;
 
     /// <summary>暗紫边、紫色实面、浅紫棱面，以及受光的毒绿。</summary>
     private const string Ink = "#2B193F", Plum = "#674285", Lilac = "#C393DC", Glint = "#F3DCF7",
         Moss = "#4D693F", Leaf = "#97C755", Lime = "#E2F69D";
 
-    /// <summary>地面窄影、出手时的人物后层、前层，以及成功施毒后才建立的贴身提示。</summary>
+    /// <summary>地面窄影、出手时的人物后层与前层。</summary>
     private readonly PixelWorldCanvas shadow, behind, front;
-    private PixelWorldCanvas cue;
     private readonly Transform root;
     private readonly SpellAppearance appearance;
     private Vector3 launch, endNormal;
@@ -179,44 +177,11 @@ internal sealed partial class VenomDartDrawing : IDisposable
         }
     }
 
-    /// <summary>短暂的绿毒块贴着目标上移，确有这次状态且仍有效时才显示。</summary>
-    /// <param name="age">从确认施毒起算的世界秒数。</param>
-    internal void DrawPoisonCue(float age, Actor victim, Entity poison, Vector2 direction)
-    {
-        cue?.Clear();
-        if (age < CueTime && victim?.data != null && victim.isAlive() &&
-            CombatStatusEffects.TryGetActiveStatus(victim, StatusEffects.Poison, out Entity active) && active == poison)
-        {
-            cue ??= new PixelWorldCanvas(root, "毒矢 · 中毒提示", RenderSortingLayerNames.EffectsTop_5, 2,
-                CueSize, CueSize, Density);
-            Vector3 foot = SpatialActorPose.Foot(victim);
-            float chest = SpatialActorPose.Height(victim) * .62f;
-            cue.Place((Vector2)foot + Vector2.up * (foot.z + chest), false);
-            float outward = direction.x < 0f ? -1f : 1f;
-            for (int index = 0; index < 2; index++)
-            {
-                float delay = index * .057f;
-                float progress = Mathf.InverseLerp(delay, CueTime - delay * .23f, age);
-                float opacity = 1f - Mathf.InverseLerp(.49f, 1f, progress);
-                if (age < delay || opacity <= 0f) continue;
-                Vector2 spot = Vector2.one * (CueSize * .5f) + new Vector2(
-                    outward * (2f + index * 4f + progress * (2f + index)), 2f - progress * (7f + index * 2f));
-                float width = Mathf.Lerp(index == 0 ? 2.8f : 2.1f, .8f, progress);
-                cue.Disc(spot, width, width * .80f, Ink, opacity);
-                cue.Disc(spot + new Vector2(-.35f, -.45f), width * .65f, width * .54f,
-                    progress < .48f ? Leaf : Moss, opacity);
-                if (progress < .32f) cue.Box(spot.x - 1f, spot.y - 1.5f, 1, 1, Lime, opacity);
-            }
-        }
-        cue?.Publish();
-    }
-
     public void Dispose()
     {
         shadow.Dispose();
         behind.Dispose();
         front.Dispose();
-        cue?.Dispose();
         grandGround?.Dispose();
         grandBody?.Dispose();
     }
