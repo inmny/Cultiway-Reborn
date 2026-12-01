@@ -1,5 +1,6 @@
 using ai.behaviours;
 using Cultiway.Content.Const;
+using Cultiway.Content.Systems.Render;
 using NeoModLoader.api.attributes;
 using UnityEngine;
 
@@ -67,7 +68,7 @@ public class BehOutdoorCultivationWait : BehaviourActionActor
         if (nextEffectTime > now) return;
 
         var scale = Mathf.Clamp(actor.stats["scale"], 0.35f, 0.8f);
-        EffectsLibrary.spawnAt("fx_cast_ground_blue", actor.current_position, scale);
+        CultivationPulseRenderSystem.ShowPractice(actor, scale);
 
         var nextTime = now + Randy.randomFloat(EffectIntervalMin, EffectIntervalMax);
         actor.data.set(ContentActorDataKeys.NextOutdoorCultivationEffectTime_float, nextTime);

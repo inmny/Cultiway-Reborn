@@ -1,228 +1,120 @@
-using System;
 using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content.MapModeVisuals;
 using Cultiway.Content.SpiritVeins;
+using Cultiway.Content.Visuals;
 using Cultiway.Core;
+using Cultiway.Core.Visuals;
 using Friflo.Engine.ECS.Systems;
+using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Systems.Render;
 
-/// <summary>在普通地图上为主穴和高阶副穴显示克制的自然征兆。</summary>
+/// <summary>普通地图上的灵穴征兆跟随蓄灵、纯度和穴中主元素。</summary>
 internal sealed class SpiritVeinWorldSignSystem : BaseSystem, IWorldStateClearable
 {
-    private readonly List<WorldSignVisual> visuals = new();
-    private SpiritVeinManager manager;
-    private GameObject root;
+    /// <summary>脚下灵穴和修士法印占用不同的遮挡顺序。</summary>
+    private readonly MapSpriteEffects drawing = new(-8);
+    /// <summary>灵脉地形变化时重建位置与材质，储量单独读当前值。</summary>
+    private readonly List<WorldSign> signs = new();
+    /// <summary>已画出位置的灵脉拓扑版本。</summary>
     private int topologyRevision = -1;
-    private int displayRevision = -1;
 
+    /// <summary>灵脉专用地图开启时收起普通地图的征兆。</summary>
     protected override void OnUpdateGroup()
     {
-        EnsureRoot();
-        if (root == null) return;
-        manager = WorldboxGame.I?.SpiritVeins;
-        bool mapModeActive = MapModes.SpiritVein != null &&
-                             PlayerConfig.optionBoolEnabled(MapModes.SpiritVein.toggle_name);
-        bool show = manager?.IsReady == true && !mapModeActive && !MapBox.isRenderMiniMap();
-        root.SetActive(show);
-        if (!show) return;
-        if (topologyRevision != manager.TopologyRevision)
+        var manager = WorldboxGame.I?.SpiritVeins;
+        bool mapModeActive = MapModes.SpiritVein != null && PlayerConfig.optionBoolEnabled(MapModes.SpiritVein.toggle_name);
+        drawing.Begin();
+        if (manager?.IsReady == true && !mapModeActive && MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
         {
-            Rebuild();
-            topologyRevision = manager.TopologyRevision;
-            displayRevision = -1;
+            if (topologyRevision != manager.TopologyRevision) Rebuild(manager);
+            float time = (float)(World.world.getCurWorldTime() % 4096d);
+            foreach (WorldSign sign in signs)
+                if (SpatialVisualEffects.IsRelevant(sign.Position, sign.Width)) Draw(sign, time);
         }
-        if (displayRevision != manager.DisplayRevision)
-        {
-            RefreshColors();
-            displayRevision = manager.DisplayRevision;
-        }
-        Animate();
+        drawing.Publish();
     }
 
+    /// <summary>保留主穴、交龙地和上品以上副穴，原址枯竭时由实际余量压低画面。</summary>
+    private void Rebuild(SpiritVeinManager manager)
+    {
+        signs.Clear();
+        topologyRevision = manager.TopologyRevision;
+        foreach (GatheringGround ground in manager.Grounds)
+        {
+            if (ground.Kind == GatheringGroundKind.Remnant) continue;
+            if (ground.Kind is not (GatheringGroundKind.Main or GatheringGroundKind.Crossing) &&
+                ground.Quality < GatheringGroundQuality.Upper) continue;
+            SpiritVeinEye eye = manager.GetEye(ground.EyeId);
+            signs.Add(new WorldSign(ground, eye, manager.GetSection(ground.SectionId)));
+        }
+    }
+
+    /// <summary>脚下留下地纹，穴中冒出与地脉材质对应的短纹，满溢时亮一些。</summary>
+    private void Draw(in WorldSign sign, float time)
+    {
+        float pulse = time * .71f + sign.Phase;
+        float state = Mathf.Lerp(.08f, 1f, sign.Ground.FillRatio) * Mathf.Lerp(.2f, 1f, sign.Ground.Purity);
+        ElementComposition composition = sign.Eye?.Composition ?? sign.Section?.Composition ?? default;
+        Color ink = SpiritVeinMapRenderer.ResolveInkColor(composition, sign.Ground.Purity);
+        Color bed = Color.Lerp(ink, Color.white, .18f);
+        bed.a = .45f * state;
+        drawing.Stamp(CultivationInk.RealmSeal(sign.Ground.Kind == GatheringGroundKind.Main ? 3 : 1),
+            sign.Position, sign.Width, bed);
+        for (int i = 0; i < 3; i++)
+        {
+            float age = Mathf.Repeat(pulse * .32f + i / 3f, 1f);
+            float offset = Mathf.Sin(pulse + i * 2.2f) * sign.Width * (.14f + age * .23f);
+            Vector2 at = sign.Position + new Vector2(offset, age * sign.Width * .46f);
+            Color tint = Color.Lerp(ink, Color.white, .36f);
+            tint.a = Mathf.Sin(age * Mathf.PI) * state * .69f;
+            drawing.Stamp(sign.Material, at, sign.Width * (.25f - age * .09f), tint, Mathf.Sin(pulse + i) * 22f);
+        }
+    }
+
+    /// <summary>清除旧世界的画稿和地脉引用。</summary>
     void IWorldStateClearable.ClearWorldState()
     {
-        visuals.Clear();
+        signs.Clear();
         topologyRevision = -1;
-        displayRevision = -1;
-        manager = null;
-        if (root != null) UnityEngine.Object.Destroy(root);
-        root = null;
+        drawing.Clear();
     }
 
-    private void EnsureRoot()
+    /// <summary>一处灵穴的稳定位置和画面素材。</summary>
+    private readonly struct WorldSign
     {
-        if (root != null || World.world == null) return;
-        root = new GameObject("[layer] Spirit Ground Omens");
-        root.transform.SetParent(World.world.transform, false);
-    }
+        internal readonly GatheringGround Ground;
+        internal readonly SpiritVeinEye Eye;
+        internal readonly SpiritVeinSection Section;
+        internal readonly Vector2 Position;
+        internal readonly PixelImage Material;
+        internal readonly float Width, Phase;
 
-    private void Rebuild()
-    {
-        IReadOnlyList<GatheringGround> grounds = manager.Grounds;
-        var visibleGrounds = new List<GatheringGround>();
-        for (int i = 0; i < grounds.Count; i++)
+        /// <summary>按穴型选择不同轮廓，地块位置和品级取自灵脉本身。</summary>
+        internal WorldSign(GatheringGround ground, SpiritVeinEye eye, SpiritVeinSection section)
         {
-            GatheringGround ground = grounds[i];
-            bool important = ground.Kind == GatheringGroundKind.Main ||
-                             ground.Kind == GatheringGroundKind.Crossing ||
-                             ground.Quality >= GatheringGroundQuality.Upper;
-            if (important && ground.Kind != GatheringGroundKind.Remnant) visibleGrounds.Add(ground);
-        }
-        EnsureVisualCount(visibleGrounds.Count);
-        for (int i = 0; i < visuals.Count; i++)
-        {
-            WorldSignVisual visual = visuals[i];
-            if (i >= visibleGrounds.Count)
+            Ground = ground;
+            Eye = eye;
+            Section = section;
+            int tile = eye?.TileId ?? ground.CenterTileId;
+            Position = new Vector2(tile % MapBox.width + .5f, tile / MapBox.width + .5f);
+            Width = Mathf.Clamp(1.5f + (int)ground.Quality * .47f, 1.6f, 3.7f);
+            Phase = PixelMotion.Noise(tile, ground.Id) * 6.28f;
+            Material = eye?.Manifestation switch
             {
-                visual.Root.SetActive(false);
-                continue;
-            }
-            GatheringGround ground = visibleGrounds[i];
-            SpiritVeinEye eye = manager.GetEye(ground.EyeId);
-            visual.Ground = ground;
-            visual.Eye = eye;
-            visual.Phase = Stable01(ground.CenterTileId, ground.Id * 29);
-            int tileId = eye?.TileId ?? ground.CenterTileId;
-            visual.Root.transform.localPosition = new Vector3(
-                tileId % MapBox.width + 0.5f,
-                tileId / MapBox.width + 0.5f,
-                0f);
-            visual.Pattern.sprite = SpiritVeinMapRenderer.ResolveManifestationSprite(
-                eye?.Manifestation ?? SpiritEyeManifestation.EarthBreath);
-            float qualityScale = 1.25f + (int)ground.Quality * 0.32f;
-            if (ground.Kind == GatheringGroundKind.Main) qualityScale *= 1.15f;
-            visual.BaseScale = Mathf.Clamp(qualityScale, 1.4f, 3.4f);
-            visual.Mist.transform.localScale = new Vector3(visual.BaseScale * 1.4f, visual.BaseScale, 1f);
-            visual.Pattern.transform.localScale = Vector3.one * visual.BaseScale;
-            visual.Core.transform.localScale = Vector3.one * visual.BaseScale * 0.32f;
-            visual.Root.SetActive(true);
-        }
-        RefreshColors();
-    }
-
-    private void EnsureVisualCount(int count)
-    {
-        while (visuals.Count < count)
-        {
-            GameObject visualRoot = new("SpiritGroundOmen_" + visuals.Count);
-            visualRoot.transform.SetParent(root.transform, false);
-            SpriteRenderer mist = CreateRenderer(
-                visualRoot.transform,
-                "Mist",
-                SpiritVeinVisualResources.Mist,
-                -9);
-            SpriteRenderer pattern = CreateRenderer(
-                visualRoot.transform,
-                "Manifestation",
-                SpiritVeinVisualResources.Breath,
-                -8);
-            SpriteRenderer core = CreateRenderer(
-                visualRoot.transform,
-                "Core",
-                SpiritVeinVisualResources.Core,
-                -7);
-            visuals.Add(new WorldSignVisual(visualRoot, mist, pattern, core));
-        }
-    }
-
-    private void RefreshColors()
-    {
-        for (int i = 0; i < visuals.Count; i++)
-        {
-            WorldSignVisual visual = visuals[i];
-            if (!visual.Root.activeSelf || visual.Ground == null) continue;
-            SpiritVeinSection section = manager.GetSection(visual.Ground.SectionId);
-            ElementComposition composition = visual.Eye?.Composition ?? section?.Composition ?? default;
-            Color color = SpiritVeinMapRenderer.ResolveInkColor(composition, visual.Ground.Purity);
-            float state = Mathf.Lerp(0.08f, 1f, visual.Ground.FillRatio) *
-                          Mathf.Lerp(0.2f, 1f, visual.Ground.Purity);
-            Color mist = Color.Lerp(color, Color.white, 0.28f);
-            mist.a = 0.065f * state;
-            visual.Mist.color = mist;
-            Color pattern = Color.Lerp(color, Color.white, 0.18f);
-            pattern.a = 0.14f * state;
-            visual.Pattern.color = pattern;
-            Color core = Color.Lerp(color, Color.white, 0.46f);
-            core.a = 0.24f * state;
-            visual.Core.color = core;
-        }
-    }
-
-    private void Animate()
-    {
-        float time = Time.unscaledTime;
-        for (int i = 0; i < visuals.Count; i++)
-        {
-            WorldSignVisual visual = visuals[i];
-            if (!visual.Root.activeSelf || visual.Ground == null) continue;
-            float phase = time + visual.Phase * 6.28f;
-            SpiritEyeManifestation manifestation = visual.Eye?.Manifestation ?? SpiritEyeManifestation.EarthBreath;
-            float breath = 1f + Mathf.Sin(phase * 0.55f) * 0.06f;
-            visual.Mist.transform.localScale = new Vector3(
-                visual.BaseScale * 1.4f * breath,
-                visual.BaseScale / breath,
-                1f);
-            float speed = manifestation switch
-            {
-                SpiritEyeManifestation.WindEye => 5f,
-                SpiritEyeManifestation.ChaosBreath => -3.5f,
-                SpiritEyeManifestation.SpiritSpring => 1f,
-                _ => 0.35f
+                SpiritEyeManifestation.SpiritSpring => CultivationInk.Element(ElementIndex.Water),
+                SpiritEyeManifestation.StoneMarrow => CultivationInk.Element(ElementIndex.Earth),
+                SpiritEyeManifestation.WoodBloom => CultivationInk.Element(ElementIndex.Wood),
+                SpiritEyeManifestation.WindEye => CultivationInk.Stream,
+                SpiritEyeManifestation.FireCave => CultivationInk.Element(ElementIndex.Fire),
+                SpiritEyeManifestation.YinPool => CultivationInk.Element(ElementIndex.Neg),
+                SpiritEyeManifestation.YangPool => CultivationInk.Element(ElementIndex.Pos),
+                SpiritEyeManifestation.ChaosBreath => CultivationInk.Element(ElementIndex.Entropy),
+                _ => CultivationInk.Star
             };
-            visual.Pattern.transform.localRotation = Quaternion.Euler(0f, 0f, phase * speed);
-            float pulse = manifestation == SpiritEyeManifestation.FireCave
-                ? 0.88f + Mathf.Abs(Mathf.Sin(phase * 1.8f)) * 0.18f
-                : 0.96f + Mathf.Sin(phase * 0.72f) * 0.06f;
-            visual.Pattern.transform.localScale = Vector3.one * visual.BaseScale * pulse;
         }
-    }
-
-    private static SpriteRenderer CreateRenderer(
-        Transform parent,
-        string name,
-        Sprite sprite,
-        int order)
-    {
-        GameObject gameObject = new(name, typeof(SpriteRenderer));
-        gameObject.transform.SetParent(parent, false);
-        SpriteRenderer renderer = gameObject.GetComponent<SpriteRenderer>();
-        renderer.sprite = sprite;
-        renderer.sortingLayerName = RenderSortingLayerNames.EffectsTop_5;
-        Cultiway.Core.Visuals.Forms.FormNativeScenePass.Register(renderer);
-        renderer.sortingOrder = order;
-        return renderer;
-    }
-
-    private static float Stable01(int seed, int value)
-    {
-        unchecked
-        {
-            uint mixed = (uint)seed * 1664525u + (uint)value * 1013904223u;
-            mixed ^= mixed >> 16;
-            return (mixed & 0x00ffffffu) / 16777215f;
-        }
-    }
-
-    private sealed class WorldSignVisual
-    {
-        internal WorldSignVisual(GameObject root, SpriteRenderer mist, SpriteRenderer pattern, SpriteRenderer core)
-        {
-            Root = root;
-            Mist = mist;
-            Pattern = pattern;
-            Core = core;
-        }
-        internal GameObject Root { get; }
-        internal SpriteRenderer Mist { get; }
-        internal SpriteRenderer Pattern { get; }
-        internal SpriteRenderer Core { get; }
-        internal GatheringGround Ground { get; set; }
-        internal SpiritVeinEye Eye { get; set; }
-        internal float BaseScale { get; set; }
-        internal float Phase { get; set; }
     }
 }

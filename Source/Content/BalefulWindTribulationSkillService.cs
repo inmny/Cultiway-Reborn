@@ -4,6 +4,7 @@ using System.Linq;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Systems.Render;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
@@ -250,8 +251,7 @@ internal static class BalefulWindTribulationSkillService
     {
         if (!MapBox.isRenderGameplay() || !actor.is_visible) return;
         float scale = Mathf.Max(0.35f, actor.actor_scale);
-        EffectsLibrary.spawnAt("fx_teleport_singularity", actor.current_position, scale * 0.9f);
-        EffectsLibrary.spawnAt("fx_cast_ground_blue", actor.current_position, scale * 1.4f);
+        CultivationPulseRenderSystem.ShowTribulationEnd(actor, scale);
     }
 
     private sealed class TribulationSequenceSession

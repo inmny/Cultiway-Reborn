@@ -1,48 +1,159 @@
-Actor actor = Make(69f);
-ActorExtend owner = actor.GetExtend();
-owner.NewCultisys(Cultisyses.Xian);
-owner.GetCultisys<Xian>().level = 3;
-owner.GetOrAddComponent<ElementRoot>() = new ElementRoot(new[] { 1f, 1f, .5f, .5f, .5f, 0f, 0f, 0f });
-actor.setStatsDirty();
-actor.updateStats();
+for (int x = 60; x <= 80; x++)
+for (int y = 68; y <= 77; y++)
+{
+    WorldTile tile = World.world.GetTileSimple(x, y);
+    tile.Height = 140;
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+Actor[] actors = { Make(62.5f), Make(67.5f), Make(72.5f), Make(77.5f) };
+var owners = actors.Select(actor => actor.GetExtend()).ToArray();
+var xian = Cultisyses.Xian;
+for (int i = 0; i < actors.Length; i++)
+{
+    owners[i].GetOrAddComponent<ElementRoot>() = new ElementRoot(new[] { 2f, 2f, 2f, 2f, 2f, 2f, 2f, 2f });
+    xian.GrantToRealm(owners[i], i);
+    Check(owners[i].HasCultisys<Xian>() && owners[i].GetCultisys<Xian>().CurrLevel == i,
+        "以正式授予准备前一境界", i);
+    if (owners[i].E.HasComponent<XianBreakthroughState>()) owners[i].E.RemoveComponent<XianBreakthroughState>();
+    actors[i].setStatsDirty();
+    actors[i].updateStats();
+    actors[i].finishScale();
+}
 Application.runInBackground = true;
 World.world.console.Hide();
 Config.ui_main_hidden = true;
 var camera = World.world.camera;
-camera.transform.position = new Vector3(69f, 72f, camera.transform.position.z);
-MoveCamera.instance.forceZoom(6f);
-camera.orthographicSize = 6f;
-World.world.setZoomOrthographic(6f);
-await Advance(.22f);
-owner.GetOrAddComponent<RealmVisual>() = new RealmVisual
+void SetView(float x, float y, float zoom)
 {
-    definition_index = 3,
-    indicator_flags = RealmVisual.IndicatorFlagYuanying,
-    has_element_root = true
-};
-owner.GetOrAddComponent<XianBreakthroughState>() = new XianBreakthroughState { visual_level = 1, visual_timer = 2f };
-actor.data.addFlag(Cultiway.Content.Const.ContentActorDataKeys.IsFlying_flag);
-string video = Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("境界、灵根、突破与飞行", 4f, 24, folder);
-for (int frame = 0; frame < 6; frame++) await Game.NextFrame();
-var worldEffects = GameObject.Find("Cultiway.WorldEffects");
-var layers = (worldEffects == null ? Array.Empty<MeshRenderer>() : worldEffects.GetComponentsInChildren<MeshRenderer>()).Where(draw =>
-    draw.sharedMaterial.shader.name == "Cultiway/WorldEffects" &&
-    draw.sortingLayerName == Cultiway.Const.RenderSortingLayerNames.EffectsTop_5).ToArray();
-Check(new[] { -5, -3, -2, 0, 5 }.All(order => layers.Count(layer => layer.enabled && layer.sortingOrder == order) == 1),
-    "气息、灵根、突破、飞行和境界标记使用共用着色器，沿用各自的遮挡顺序",
-    new { visible = actor.is_visible, gameplay = MapBox.isRenderGameplay(), realm = owner.E.HasComponent<RealmVisual>(),
-        position = actor.cur_transform_position.ToString(), camera = camera.transform.position.ToString(),
-        layers = layers.Select(layer => new { layer.sortingOrder, layer.enabled, vertices = layer.GetComponent<MeshFilter>().sharedMesh.vertexCount }).ToArray() });
-actor.data.removeFlag(Cultiway.Content.Const.ContentActorDataKeys.IsFlying_flag);
-owner.E.RemoveComponent<XianBreakthroughState>();
-owner.E.RemoveComponent<RealmVisual>();
-await Game.NextFrame();
-await Game.NextFrame();
-Check(!worldEffects.GetComponentsInChildren<MeshRenderer>().Any(draw => draw.enabled &&
-    draw.sortingOrder is -5 or 0 or 5), "飞行和跟随贴图在相应状态移除后回收");
-await Game.WaitUntil(() => !worldEffects.GetComponentsInChildren<MeshRenderer>().Any(draw => draw.enabled &&
-    draw.sortingOrder is -3 or -2), 900);
-Check(true, "已经发出的粒子自然退场");
-Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
-await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 900);
-return new { passed = true, video, checks };
+    camera.transform.position = new Vector3(x, y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+SetView(70, 73.65f, 6.4f);
+await Advance(.2f);
+
+MeshRenderer[] Layers()
+{
+    var effects = GameObject.Find("Cultiway.WorldEffects");
+    return effects == null ? Array.Empty<MeshRenderer>() : effects.GetComponentsInChildren<MeshRenderer>()
+        .Where(draw => draw.enabled && draw.sharedMaterial.shader.name == "Cultiway/WorldEffects" &&
+                       draw.sortingLayerName == Cultiway.Const.RenderSortingLayerNames.EffectsTop_5 &&
+                       draw.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0).ToArray();
+}
+bool HasLayer(int order) => Layers().Any(layer => layer.sortingOrder == order);
+async Task Frames(int count = 4)
+{
+    for (int i = 0; i < count; i++) await Game.NextFrame();
+}
+async Task WaitReal(float seconds)
+{
+    float until = Time.unscaledTime + seconds;
+    await Game.WaitUntil(() => Time.unscaledTime >= until, 3600);
+}
+async Task EndCapture()
+{
+    Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+    await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 1200);
+    Check(Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError == null, "实机录像完成");
+}
+
+var clips = new List<string>();
+clips.Add(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("筑基、结丹、破丹成婴、元婴化神（从左至右）", 9f, 24, folder));
+await WaitReal(.3f);
+for (int i = 0; i < actors.Length; i++)
+{
+    var result = xian.GrantToRealm(owners[i], i + 1);
+    Check(result.Changed && owners[i].E.HasComponent<XianBreakthroughState>() &&
+        owners[i].E.GetComponent<XianBreakthroughState>().visual_level == i + 1,
+        "正式大境界提交开启异象", new { realm = i + 1, code = result.Code.ToString(), result.Reason });
+}
+Config.paused = false;
+await WaitReal(1.8f);
+Check(new[] { -5, -3, -2, 5 }.All(order => Layers().Count(layer => layer.sortingOrder == order) == 1),
+    "境界、灵根、突破和标记各自在共用画层提交实际画面",
+    new { visible = actors.Select(a => a.is_visible), layers = Layers().Select(layer => layer.sortingOrder).ToArray() });
+await Game.WaitUntil(() => owners.All(owner => !owner.E.HasComponent<XianBreakthroughState>()), 1800);
+await WaitReal(.65f);
+Check(!HasLayer(-2) && HasLayer(-5) && HasLayer(-3) && HasLayer(5), "四段突破自然退场，保留常驻境界展示");
+await EndCapture();
+
+// 两名角色使用实际飞行标志，另两名留下普通地面参照。
+Config.paused = true;
+await Game.WaitUntil(Boundary, 900);
+Actor swordsman = actors[0], cloudRider = actors[3], rainTarget = actors[1], practice = actors[2];
+swordsman.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("sword_iron"), pActor: swordsman), swordsman);
+var flight = typeof(Cultisyses).Assembly.GetType("Cultiway.Content.Patch.PatchAboutFly");
+foreach (Actor flying in new[] { swordsman, cloudRider })
+{
+    Check((bool)flight.GetMethod("StartCultiwayFlight", F).Invoke(null, new object[] { flying }), "正式飞行入口开始飞行");
+    flying.position_height = 1.08f;
+    flying.updatePos();
+}
+SetView(70f, 73.65f, 6.4f);
+clips.Add(Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("境界法印、八种灵根、闭关、御剑乘云与灵根雨", 6f, 24, folder));
+await Frames();
+Check(HasLayer(0) && swordsman.hasWeapon(), "御剑和乘云随飞行标志显示",
+    new { sword = swordsman.hasWeapon(), layers = Layers().Select(layer => layer.sortingOrder).ToArray() });
+await WaitReal(.60f);
+foreach (Actor flying in new[] { swordsman, cloudRider })
+{
+    flight.GetMethod("StopCultiwayFlight", F).Invoke(null, new object[] { flying, true });
+    flying.updatePos();
+}
+await Frames();
+Check(!HasLayer(0), "落地后立即归还飞行画层");
+Config.paused = false;
+Cultiway.Content.Behaviours.BehOutdoorCultivationWait.TrySpawnVisibleCultivationEffect(practice, (float)World.world.getCurWorldTime());
+await WaitReal(.28f);
+Check(HasLayer(-4), "真实闭关入口提交脚边纳气纹");
+
+var rain = Cultiway.Core.WorldTools.ElementRootRainService.Settings;
+var rainPower = Cultiway.WorldboxGame.GodPowers.ElementRootRain;
+var rainButton = Cultiway.Content.UI.Manager.Instance.ElementRootRainButton;
+PowerButtonSelector.instance.setPower(rainButton);
+Check(rainPower.isSelected(), "维持灵根雨选中直到真实落地");
+for (int i = 0; i < 8; i++) rain.SetRatio(i, 0f);
+Check(!Cultiway.Core.WorldTools.ElementRootRainService.TrySpawn(rainTarget.current_tile, rainPower.id) && !HasLayer(2),
+    "无有效配方时拒绝投放，也没有雨滴画面");
+rain.SetRatio(2, 45f);
+rain.SetRatio(5, 30f);
+rain.SetRatio(7, 25f);
+rain.SetStrength(12f);
+Check(Cultiway.Core.WorldTools.ElementRootRainService.TrySpawn(rainTarget.current_tile, rainPower.id), "真实灵根雨进入飞行");
+await Game.WaitUntil(() => HasLayer(2), 240);
+Check(HasLayer(2), "雨滴位置由原版下落过程驱动，画面进入共用层");
+await Game.WaitUntil(() => Mathf.Abs(rainTarget.GetExtend().GetComponent<ElementRoot>().GetStrength() - 12f) < .01f, 900);
+await WaitReal(.28f);
+Check(!HasLayer(2) && HasLayer(-4) && rainTarget.GetExtend().GetComponent<ElementRoot>().Iron == 0f,
+    "雨滴实际落地并更新灵根，随后只留下对应颜色的落地余势");
+await WaitReal(1.65f);
+Check(!HasLayer(-4), "闭关与灵根雨余势自然消退");
+await EndCapture();
+
+var realmSettings = Cultiway.ModClass.I.GetConfig()["RealmVisualSettings"];
+realmSettings["PARTICLE_ENABLED"].SetValue(false);
+await Frames();
+Check(!HasLayer(-3) && HasLayer(-5) && HasLayer(5), "灵根开关单独回收画面");
+realmSettings["PARTICLE_ENABLED"].SetValue(true);
+await Frames();
+Check(HasLayer(-3), "恢复开关后立即读取当前灵根");
+
+var veins = Cultiway.WorldboxGame.I.SpiritVeins;
+var ground = veins.Grounds.First(site => site.Kind != Cultiway.Content.SpiritVeins.GatheringGroundKind.Remnant &&
+    (site.Kind is Cultiway.Content.SpiritVeins.GatheringGroundKind.Main or Cultiway.Content.SpiritVeins.GatheringGroundKind.Crossing ||
+     site.Quality >= Cultiway.Content.SpiritVeins.GatheringGroundQuality.Upper));
+int eye = veins.GetEye(ground.EyeId)?.TileId ?? ground.CenterTileId;
+SetView(eye % MapBox.width + .5f, eye / MapBox.width + .5f, 6.4f);
+await Frames();
+Check(HasLayer(-8), "真实灵穴的征兆进入共用世界画层");
+SetView(70, 73.65f, 6.4f);
+await Frames();
+
+// 正常读档会清除旧世界的所有临时画稿。
+MeshRenderer[] prior = Layers().Where(layer => layer.sortingOrder is -5 or -3 or 5).ToArray();
+World.world.save_manager.loadWorld(fixture);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+await Frames();
+Check(prior.All(layer => layer == null || !layer.enabled), "换世界回收旧人物与相应画层");
+return new { passed = true, clips, checks };

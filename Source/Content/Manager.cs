@@ -129,9 +129,8 @@ internal class Manager
         ModClass.I.GeneralLogicSystems.Add(new KnightTechniqueStatusSystem());
         ModClass.I.GeneralRenderSystems.Add(new BreakthroughVisualSystem());
         ModClass.I.GeneralRenderSystems.Add(new CloudRenderSystem());
-        ModClass.I.GeneralRenderSystems.Add(new RealmAuraRenderSystem());
-        ModClass.I.GeneralRenderSystems.Add(new RealmElementParticleRenderSystem());
-        ModClass.I.GeneralRenderSystems.Add(new RealmIndicatorRenderSystem());
+        ModClass.I.GeneralRenderSystems.Add(new RealmDisplayRenderSystem());
+        ModClass.I.GeneralRenderSystems.Add(new CultivationPulseRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new SpiritVeinWorldSignSystem());
         ModClass.I.GeneralRenderSystems.Add(new ArtifactManifestationSystem());
         ModClass.I.GeneralRenderSystems.Add(new ArtifactSectManifestationSystem());

@@ -165,6 +165,12 @@ public static class ElementRootRainService
     private static bool _modeWasActive;
     private static int _sessionGeneration;
 
+    /// <summary>真实雨滴创建后，把位置来源和冻结的配方交给画面。</summary>
+    internal static event Action<Drop, float[]> DropLaunched;
+
+    /// <summary>只在人物实际获得新灵根后通知画面。</summary>
+    internal static event Action<Actor, ElementRoot> RootApplied;
+
     /// <summary>配置窗口与后续每次投放使用的共享设置。</summary>
     public static ElementRootRainSettings Settings { get; } = new();
 
@@ -220,7 +226,8 @@ public static class ElementRootRainService
             SessionGeneration = _sessionGeneration,
             ExpiresAt = Time.realtimeSinceStartup + PayloadLifetime
         };
-        World.world.drop_manager.spawn(tile, WorldboxGame.Drops.ElementRootRain, pCasterId: token);
+        Drop drop = World.world.drop_manager.spawn(tile, WorldboxGame.Drops.ElementRootRain, pCasterId: token);
+        DropLaunched?.Invoke(drop, configuration.Composition);
         _modeWasActive = true;
         return true;
     }
@@ -257,6 +264,7 @@ public static class ElementRootRainService
             actor.AddComponent(root);
         actor.MarkCultiwayStatsDirty();
         if (!hadCultisys) Cultisyses.RecheckAvailableCultisyses(actor);
+        RootApplied?.Invoke(actor.Base, root);
     }
 
     private static bool MatchesFilter(Actor actor, ActorFilterToken[] compiledExpression)

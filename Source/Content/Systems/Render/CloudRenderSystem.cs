@@ -21,7 +21,6 @@ public class CloudRenderSystem : QuerySystem<ActorBinder, Xian>, IWorldStateClea
     private readonly Dictionary<Sprite, float> _fly_visual_scale_cache = new();
     /// <summary>飞行云朵与御剑素材共用世界覆盖层。</summary>
     private readonly MapSpriteEffects drawing = new(0);
-    private readonly Sprite cloudSprite = SpriteTextureLoader.getSprite("cultiway/special_effects/clouds/simple_cloud");
 
     void IWorldStateClearable.ClearWorldState() => drawing.Clear();
 
@@ -29,17 +28,24 @@ public class CloudRenderSystem : QuerySystem<ActorBinder, Xian>, IWorldStateClea
     protected override void OnUpdate()
     {
         drawing.Begin();
-        if (!MapBox.isRenderMiniMap())
+        if (MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
+        {
+            float time = (float)(World.world.getCurWorldTime() % 4096d);
             Query.ForEachEntity([Hotfixable](ref ActorBinder actor_binder, ref Xian xian, Entity e) =>
             {
                 Actor a = actor_binder.Actor;
                 if (a == null || !a.isAlive()) return;
-                if (!a.is_visible || !a.data.hasFlag(ContentActorDataKeys.IsFlying_flag)) return;
+                if (!a.is_visible || a.isInsideSomething() || !a.data.hasFlag(ContentActorDataKeys.IsFlying_flag)) return;
                 float scale = GetFlyVisualScale(a);
-                Vector3 position = a.cur_transform_position;
-                if (a.GetExtend().GetCultisys<Xian>().CurrLevel >= XianSetting.CloudFlyLevel || !a.hasWeapon())
+                Vector2 position = a.cur_transform_position;
+                float sideDirection = a.flip ? 1f : -1f;
+                float phase = time * 2.4f + (a.data.id & 31) * .51f;
+                bool ridingCloud = a.GetExtend().GetCultisys<Xian>().CurrLevel >= XianSetting.CloudFlyLevel || !a.hasWeapon();
+                DrawWake(position, scale, phase, sideDirection, ridingCloud);
+                if (ridingCloud)
                 {
-                    drawing.Add(cloudSprite, position, scale, Color.white, a.flip);
+                    drawing.Stamp(CultivationInk.Cloud, position - Vector2.up * (scale * 1.45f), 14f * scale,
+                        new Color(.85f, .95f, 1f, .98f));
                     return;
                 }
 
@@ -53,8 +59,23 @@ public class CloudRenderSystem : QuerySystem<ActorBinder, Xian>, IWorldStateClea
                 position.x += offset * scale * side;
                 drawing.Add(weapon, position, scale, Color.white, flip, horizontal ? 0f : 90f * side);
             });
+        }
 
         drawing.Publish();
+    }
+
+    /// <summary>脚下的云尾逐股散开，御剑则只沿剑身留下细光。</summary>
+    private void DrawWake(Vector2 position, float scale, float phase, float side, bool cloud)
+    {
+        for (int i = 2; i >= 0; i--)
+        {
+            float drift = Mathf.Repeat(phase * .45f + i / 3f, 1f);
+            Vector2 offset = new(side * scale * (4f + 12f * drift), -scale * (1.6f + drift * 2f));
+            float width = scale * (cloud ? 4.8f + drift * 2.4f : 4.4f - drift * 1.8f);
+            Color tint = new(.64f, .89f, 1f, (1f - drift) * (cloud ? .63f : .85f));
+            drawing.Stamp(cloud ? CultivationInk.Cloud : CultivationInk.Stream, position + offset, width, tint,
+                cloud ? 0f : side * 9f);
+        }
     }
 
     /// <summary>
