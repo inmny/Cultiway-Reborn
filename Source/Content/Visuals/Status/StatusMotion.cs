@@ -4,7 +4,7 @@ using PixelFx;
 using UnityEngine;
 using Point = System.Numerics.Vector3;
 
-namespace Cultiway.Core.Systems.Render;
+namespace Cultiway.Content.Visuals.Status;
 
 /// <summary>跟随状态阶段变化的像素画法。素材首次使用时生成，之后复用。</summary>
 internal static class StatusMotion

@@ -2,7 +2,7 @@ Actor source = Make(65f), burning = Make(66f), frozen = Make(69f), bound = Make(
 var burn = Cultiway.Content.StatusEffects.Burn;
 var freeze = Cultiway.Content.StatusEffects.Freeze;
 var bind = Cultiway.Content.StatusEffects.Bound;
-var statusMesh = typeof(Cultiway.Core.Systems.Render.RenderStatusAnimationSystem).GetField("Meshes", F);
+var statusMesh = typeof(Cultiway.Content.Visuals.Status.RenderStatusAnimationSystem).GetField("Meshes", F);
 int Visible(string name) => ((IList)statusMesh.GetValue(null)).Cast<object>()
     .Count(mesh => (string)Field(mesh, "EffectId") == "status:" + name);
 

@@ -37,7 +37,7 @@ internal sealed partial class VenomDartDrawing : IDisposable
             CanvasSize, CanvasSize, Density);
         behind = new PixelWorldCanvas(root, "毒矢 · 后层", RenderSortingLayerNames.Objects_4, -62,
             CanvasSize, CanvasSize, Density);
-        front = new PixelWorldCanvas(root, "毒矢 · 前层", RenderSortingLayerNames.EffectsTop_5, 1,
+        front = new PixelWorldCanvas(root, "毒矢 · 前层", RenderSortingLayerNames.EffectsTop_5, PixelWorldSharedLayers.ActorOverlayOrder,
             CanvasSize, CanvasSize, Density);
     }
 

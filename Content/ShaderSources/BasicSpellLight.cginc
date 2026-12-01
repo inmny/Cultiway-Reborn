@@ -34,7 +34,7 @@ float4 SunbeamInk(float2 pixel, Shape shape, bool floorPass)
         absAcross / lerp(0.32, 0.48, spread));
     for (uint index = 0u; index < (uint)shape.detail.z && shape.paint.z > 0.0; index++)
     {
-        float2 offset = abs(float2(fromStart, across) - _RainPoints[(uint)shape.detail.y + index]);
+        float2 offset = abs(float2(fromStart, across) - _EffectsPoints[(uint)shape.detail.y + index]);
         float distance = offset.x / lerp(0.86, 1.22, spread) + offset.y / lerp(0.29, 0.48, spread);
         heat = max(heat, shape.paint.z * (1.0 - distance));
     }
@@ -99,18 +99,18 @@ float4 CrawlingBoltInk(float2 pixel, Shape shape)
     for (uint index = 0u; index < (uint)shape.detail.z; index += 7u)
     {
         uint start = (uint)shape.detail.y + index;
-        float2 offset = sampleAt - _RainPoints[start];
-        float2 direction = _RainPoints[start + 1u];
-        float2 span = _RainPoints[start + 2u];
+        float2 offset = sampleAt - _EffectsPoints[start];
+        float2 direction = _EffectsPoints[start + 1u];
+        float2 span = _EffectsPoints[start + 2u];
         float cross = abs(dot(offset, float2(direction.y, -direction.x)));
         float part = span.x > 0.0001 ? saturate((dot(offset, direction) + cross * span.y) / span.x) : 1.0;
-        float2 widthAt = _RainPoints[start + 3u];
+        float2 widthAt = _EffectsPoints[start + 3u];
         float width = lerp(widthAt.x, widthAt.y, part);
         float distance = length(offset - direction * (span.x * part));
         if (distance > width || width <= 0.0) continue;
-        float2 clock = _RainPoints[start + 4u];
-        float4 color = CrawlingBoltColor((int)_RainPoints[start + 6u].x, lerp(clock.x, clock.y, part),
-            distance / width, _RainPoints[start + 5u], shape);
+        float2 clock = _EffectsPoints[start + 4u];
+        float4 color = CrawlingBoltColor((int)_EffectsPoints[start + 6u].x, lerp(clock.x, clock.y, part),
+            distance / width, _EffectsPoints[start + 5u], shape);
         if (color.a > brightest.a) brightest = color;
     }
     return Paint(brightest.rgb / 255.0, brightest.a / 255.0);
@@ -139,7 +139,7 @@ float4 PrismRayInk(float2 pixel, Shape shape)
     }
     for (uint index = 0u; index < (uint)shape.detail.z; index++)
     {
-        float2 delta = offset - _RainPoints[(uint)shape.detail.y + index];
+        float2 delta = offset - _EffectsPoints[(uint)shape.detail.y + index];
         if (abs(dot(delta, side)) + abs(dot(delta, axis)) * 0.70 < 0.12)
             return SpellColor(floor(lerp(pearl, butter, age / 0.069)));
     }
@@ -211,9 +211,9 @@ float4 RevealGleamInk(float2 pixel, Shape shape)
     for (uint index = 0u; index < (uint)shape.detail.z; index += 2u)
     {
         uint start = (uint)shape.detail.y + index;
-        float2 delta = abs(offset - _RainPoints[start]);
+        float2 delta = abs(offset - _EffectsPoints[start]);
         float local = delta.x + 1.55 * delta.y;
-        float2 gleam = _RainPoints[start + 1u];
+        float2 gleam = _EffectsPoints[start + 1u];
         if (local > gleam.x) continue;
         color = local < gleam.x * 0.65 ? float4(255, 239, 165, floor(248.0 * gleam.y)) :
             float4(119, 69, 49, floor(215.0 * gleam.y));
@@ -224,13 +224,13 @@ float4 RevealGleamInk(float2 pixel, Shape shape)
 float4 WindCutInk(float2 pixel, Shape shape)
 {
     uint start = (uint)shape.detail.y;
-    float2 settings = _RainPoints[start + 1u];
+    float2 settings = _EffectsPoints[start + 1u];
     float2 sampleAt = float2(pixel.x, settings.y - pixel.y);
     float2 axis = shape.anchor.zw;
     float2 offset = sampleAt - shape.anchor.xy;
     float along = saturate(dot(offset, axis) / max(0.0001, dot(axis, axis)));
     float2 cross = offset - axis * along;
-    float facing = dot(cross, _RainPoints[start]);
+    float facing = dot(cross, _EffectsPoints[start]);
     float fold = saturate((along - 0.10) / 0.39) * (1.0 - 0.46 * saturate((along - 0.76) / 0.24));
     float width = shape.state.x, closing = shape.state.y, pressure = shape.state.z;
     int segment = (int)shape.state.w;
@@ -241,10 +241,10 @@ float4 WindCutInk(float2 pixel, Shape shape)
         width *= 1.0 - saturate((along - 0.08) / (0.92 - 0.54 * closing));
     if (width <= 0.0 || dot(cross, cross) > width * width) discard;
 
-    float2 grid = _RainPoints[start + 4u];
-    int2 cell = (int2)(floor(_RainPoints[start + 2u] + sampleAt / grid.y) - _RainPoints[start + 3u]);
+    float2 grid = _EffectsPoints[start + 4u];
+    int2 cell = (int2)(floor(_EffectsPoints[start + 2u] + sampleAt / grid.y) - _EffectsPoints[start + 3u]);
     uint index = (uint)(cell.x + cell.y * (int)grid.x);
-    float2 open = _RainPoints[start + 5u + index / 2u];
+    float2 open = _EffectsPoints[start + 5u + index / 2u];
     if (((index & 1u) == 0u ? open.x : open.y) < 0.5) discard;
 
     float packed = shape.paint.x;
@@ -256,15 +256,15 @@ float4 WindCutInk(float2 pixel, Shape shape)
 
 uint LightningMaterial(float2 pixel, uint start)
 {
-    float2 offset = pixel - _RainPoints[start + 1u];
-    float2 surface = _RainPoints[start + 2u];
+    float2 offset = pixel - _EffectsPoints[start + 1u];
+    float2 surface = _EffectsPoints[start + 2u];
     if (dot(offset, offset) >= surface.x) return 0u;
-    float2 world = _RainPoints[start] + offset * float2(1.0, -1.0) / surface.y;
-    float2 cell = floor(world) - _RainPoints[start + 3u];
-    float2 size = _RainPoints[start + 4u];
+    float2 world = _EffectsPoints[start] + offset * float2(1.0, -1.0) / surface.y;
+    float2 cell = floor(world) - _EffectsPoints[start + 3u];
+    float2 size = _EffectsPoints[start + 4u];
     if (any(cell < 0.0) || any(cell >= size)) return 0u;
     uint index = (uint)cell.y * (uint)size.x + (uint)cell.x;
-    float2 material = _RainPoints[start + 5u + index / 2u];
+    float2 material = _EffectsPoints[start + 5u + index / 2u];
     return (uint)((index & 1u) == 0u ? material.x : material.y);
 }
 
@@ -300,7 +300,7 @@ float4 LightningGroundInk(float2 pixel, Shape shape)
     float amount;
     if (material == 3u)
     {
-        float2 world = _RainPoints[start] * _RainPoints[start + 2u].y + delta * float2(1.0, -1.0);
+        float2 world = _EffectsPoints[start] * _EffectsPoints[start + 2u].y + delta * float2(1.0, -1.0);
         float drift = shape.state.z * 17.0;
         float ripple = sin(world.y * 1.48 + sin(world.x * 0.20 + drift * 0.26) * 0.90 - drift);
         float ribbon = sin(world.x * 0.43 - world.y * 0.20 + drift * 0.26);

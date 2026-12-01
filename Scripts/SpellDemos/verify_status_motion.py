@@ -13,7 +13,9 @@ from verify_weapon_flight_archive import FIXTURE, IMPORTS, world_helpers
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--catalog', action='store_true', help='试演剩余状态并检查本次保存后读回')
+    section = parser.add_mutually_exclusive_group()
+    section.add_argument('--catalog', action='store_true', help='试演剩余状态并检查本次保存后读回')
+    section.add_argument('--poison', action='store_true', help='核对毒矢与中毒的共用画层')
     args = parser.parse_args()
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
@@ -22,6 +24,8 @@ def main():
     scenario = Path(__file__).with_suffix('.script')
     if args.catalog:
         scenario = scenario.with_name('verify_status_catalog.script')
+    if args.poison:
+        scenario = scenario.with_name('verify_status_poison.script')
     script.write_text(IMPORTS + world_helpers(output, PROJECT / FIXTURE) + scenario.read_text())
     baseline.connect(False, validate_runtime=False)
     result = baseline.call('run', str(script), '90000')

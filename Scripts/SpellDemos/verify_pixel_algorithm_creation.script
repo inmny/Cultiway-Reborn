@@ -137,7 +137,7 @@ try
     GeneralSettings.SwitchSkillSystems(false);
     await Load(pendingSave);
     Check(!leaving.Finished && leaving.Facts.Count == 0 &&
-        GameObject.Find("Cultiway.PixelFx.World") == null, "换世界会取消动作并回收整个画布根");
+        GameObject.Find("Cultiway.WorldEffects") == null, "换世界会取消动作并回收整个画布根");
     source = World.world.units.get(sourceId);
     owner = source.GetExtend();
     var loaded = owner.GetComponent<ConstructedCreationState>();

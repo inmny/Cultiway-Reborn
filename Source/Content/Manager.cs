@@ -12,6 +12,7 @@ using Cultiway.Content.Sects;
 using Cultiway.Content.SpiritVeins;
 using Cultiway.Content.Systems.Logic;
 using Cultiway.Content.Systems.Render;
+using Cultiway.Content.Visuals.Status;
 using Cultiway.Core;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Pathfinding;
@@ -136,6 +137,7 @@ internal class Manager
         ModClass.I.GeneralRenderSystems.Add(new ArtifactSectManifestationSystem());
         ModClass.I.GeneralRenderSystems.Add(new ArtifactWorldRenderSystem());
         ModClass.I.GeneralRenderSystems.Add(new ArtifactAbilityVisualSystem());
+        ModClass.I.GeneralRenderSystems.Add(new RenderStatusAnimationSystem());
         ModClass.I.GeneralRenderSystems.Add(new Combat.CombatSpatialVisualSystem(ModClass.I.W));
         ModClass.I.LogicEventProcessSystemGroup.Add(new GeoRegionsReadyGenerateSpiritVeinsEventSystem());
         ModClass.I.LogicEventProcessSystemGroup.Add(new StableTerrainChangesSpiritVeinEventSystem());

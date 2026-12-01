@@ -6,7 +6,7 @@ float4 SpellColor(float3 rgb, float alpha = 1.0)
 bool SpellMaskAllows(uint start, uint cell)
 {
     uint word = cell / 24u;
-    float2 mask = _RainPoints[start + word / 2u];
+    float2 mask = _EffectsPoints[start + word / 2u];
     uint bits = (uint)((word & 1u) != 0u ? mask.y : mask.x);
     return (bits & (1u << (cell % 24u))) != 0u;
 }
@@ -28,14 +28,14 @@ void CutSpellInk(float2 pixel, float4 cut)
     else if (cut.w == -2.0)
     {
         uint first = (uint)cut.z;
-        float2 grid = _RainPoints[first];
+        float2 grid = _EffectsPoints[first];
         float2 local = float2(pixel.x, grid.y - pixel.y) / grid.x;
-        float2 edge = _RainPoints[first + 3u];
-        float2 delta = local - _RainPoints[first + 5u];
-        if (dot(delta, _RainPoints[first + 4u]) >= edge.y) discard;
-        int2 cell = (int2)(floor(local + _RainPoints[first + 1u]) - _RainPoints[first + 2u]);
+        float2 edge = _EffectsPoints[first + 3u];
+        float2 delta = local - _EffectsPoints[first + 5u];
+        if (dot(delta, _EffectsPoints[first + 4u]) >= edge.y) discard;
+        int2 cell = (int2)(floor(local + _EffectsPoints[first + 1u]) - _EffectsPoints[first + 2u]);
         uint index = (uint)(cell.x + cell.y * (int)edge.x);
-        float2 tiles = _RainPoints[first + 6u + index / 2u];
+        float2 tiles = _EffectsPoints[first + 6u + index / 2u];
         clip(((index & 1u) == 0u ? tiles.x : tiles.y) - 0.5);
     }
     else if (cut.w == -3.0)
@@ -46,8 +46,8 @@ void CutSpellInk(float2 pixel, float4 cut)
     else if (cut.w == -4.0)
     {
         uint start = (uint)cut.z;
-        float2 local = pixel - _RainPoints[start];
-        float2 size = _RainPoints[start + 1u];
+        float2 local = pixel - _EffectsPoints[start];
+        float2 size = _EffectsPoints[start + 1u];
         if (all(local >= 0.0) && all(local < size))
         {
             uint cell = (uint)local.x + (uint)local.y * (uint)size.x;
@@ -63,8 +63,8 @@ void CutSpellInk(float2 pixel, float4 cut)
         for (uint index = 0; index < count; index++)
         {
             uint start = (uint)cut.z + 2u * index;
-            float2 low = _RainPoints[start] - cut.xy;
-            float2 high = _RainPoints[start + 1u] - cut.xy;
+            float2 low = _EffectsPoints[start] - cut.xy;
+            float2 high = _EffectsPoints[start + 1u] - cut.xy;
             if (any(parallel && (low > 0.0 || high < 0.0))) continue;
             float2 first = low * inverse, last = high * inverse;
             float2 enter = min(first, last), exitAt = max(first, last);
@@ -408,7 +408,7 @@ float4 EmberBedInk(float2 pixel, Shape shape)
 {
     uint2 cell = (uint2)(pixel - shape.anchor.xy);
     uint start = (uint)shape.detail.y + 2u * cell.y;
-    float2 row = _RainPoints[start + (cell.x >= 16u ? 1u : 0u)];
+    float2 row = _EffectsPoints[start + (cell.x >= 16u ? 1u : 0u)];
     uint packed = (uint)(cell.x >= 8u && cell.x < 16u ? row.y : row.x);
     uint index = (packed >> (3u * (cell.x & 7u))) & 7u;
     if (index == 0u) discard;
@@ -449,6 +449,7 @@ float4 MoonCrescentInk(float2 pixel, Shape shape)
 
 #include "BasicSpellWater.cginc"
 #include "BasicSpellMist.cginc"
+#include "WorldEffectVenom.cginc"
 #include "BasicSpellLight.cginc"
 #include "BasicSpellFlame.cginc"
 

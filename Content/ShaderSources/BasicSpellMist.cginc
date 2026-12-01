@@ -7,24 +7,24 @@ float4 GustPuffsInk(float2 pixel, Shape shape)
     for (uint index = 0u; index < (uint)shape.detail.z; index += 5u)
     {
         uint start = (uint)shape.detail.y + index;
-        float2 delta = (sampleAt - _RainPoints[start]) / shape.anchor.z;
-        float2 size = _RainPoints[start + 1u];
+        float2 delta = (sampleAt - _EffectsPoints[start]) / shape.anchor.z;
+        float2 size = _EffectsPoints[start + 1u];
         float2 profile = float2(dot(delta, axis), dot(delta, side)) / size;
         float depth = dot(profile, profile);
         if (depth > 1.19) continue;
-        float2 shapeAt = _RainPoints[start + 4u];
+        float2 shapeAt = _EffectsPoints[start + 4u];
         float angle = atan2(profile.y, profile.x);
         float edge = 1.0 + 0.11 * cos(angle * 5.0 + shapeAt.x) + 0.065 * sin(angle * 3.0 - shapeAt.x);
         if (depth > edge) continue;
         if (shapeAt.y > 0.5)
         {
-            float2 foot = _RainPoints[start + 2u] + delta;
+            float2 foot = _EffectsPoints[start + 2u] + delta;
             float distance = dot(foot, foot);
             float along = dot(foot, axis);
             if (along <= 0.0 || distance < shape.state.x || distance > shape.state.y ||
                 abs(dot(foot, side)) > along * shape.state.z) continue;
         }
-        float2 light = _RainPoints[start + 3u];
+        float2 light = _EffectsPoints[start + 3u];
         float lit = profile.x * 0.73 + delta.y * 0.42 / size.y +
             0.21 * sin(profile.y * 3.6 - profile.x * 1.8 + shapeAt.x);
         float3 color = lit < -0.27 ? shade : (lit < 0.24 ? float3(132, 182, 168) : float3(207, 231, 198));
@@ -41,55 +41,6 @@ float4 GustPuffsInk(float2 pixel, Shape shape)
         result = float4(floor(lerp(color, result.rgb, weight / coverage)), round(coverage));
     }
     return Paint(result.rgb / 255.0, result.a / 255.0);
-}
-
-float4 VenomDropInk(float2 pixel, Shape shape)
-{
-    float size = shape.state.x;
-    float2 offset = (float2(pixel.x, size - pixel.y) - size * 0.5) / shape.anchor.z;
-    float2 axis = shape.anchor.xy;
-    float along = dot(offset, axis), across = dot(offset, float2(-axis.y, axis.x));
-    float pull = shape.anchor.w;
-    float2 headAt = (float2(along, across) - float2(0.22, 0.02)) / lerp(float2(0.83, 0.96), float2(0.78, 0.82), pull);
-    float2 tailAt = (float2(along, across) + float2(lerp(0.22, 0.48, pull), -shape.state.y)) /
-        lerp(float2(0.76, 0.69), float2(0.99, 0.50), pull);
-    float head = dot(headAt, headAt), depth = min(head, dot(tailAt, tailAt));
-    clip(1.0 - depth);
-    float light = dot(offset, float2(-0.48, 0.66)) + 0.12 * along;
-    if (head < 0.68 && light > 0.41)
-        return SpellColor(light > 0.62 && head < 0.53 ? float3(223, 234, 113) : float3(190, 211, 68));
-    const float3 olive = float3(85, 104, 30);
-    return SpellColor(depth > 0.79 ? (light > 0.51 ? olive : float3(28, 36, 15)) :
-        (light < -0.24 ? float3(52, 62, 21) : (light < 0.14 ? olive : float3(133, 155, 40))));
-}
-
-float4 VenomSplashInk(float2 pixel, Shape shape)
-{
-    float size = shape.anchor.z;
-    float2 sampleAt = float2(pixel.x, size - pixel.y);
-    uint count = (uint)shape.state.w, start = (uint)shape.detail.y;
-    uint cell = (uint)sampleAt.x + (uint)sampleAt.y * (uint)size;
-    if (!SpellMaskAllows(start + 3u * count, cell)) discard;
-
-    float retreat = shape.state.z;
-    float2 offset = (sampleAt - size * 0.5) / shape.anchor.w;
-    float2 core = (offset - 0.075 * shape.anchor.xy) / lerp(float2(0.43, 0.34), float2(0.23, 0.16), retreat);
-    float depth = dot(core, core);
-    for (uint index = 0u; index < count; index++, start += 3u)
-    {
-        float2 axis = _RainPoints[start];
-        float2 delta = offset - _RainPoints[start + 1u];
-        float2 local = float2(dot(delta, axis), dot(delta, float2(-axis.y, axis.x))) / _RainPoints[start + 2u];
-        depth = min(depth, dot(local, local));
-    }
-    clip(1.0 - depth);
-    float age = shape.state.x;
-    float lit = dot(offset, float2(-0.42, 0.67)) + 0.12 * dot(offset, shape.anchor.xy);
-    float3 color = depth > 0.77 ? float3(28, 36, 15) : (lit < -0.11 ? float3(52, 62, 21) : float3(85, 104, 30));
-    if (depth < 0.73 && lit > -0.06 + 0.30 * shape.state.y) color = float3(133, 155, 40);
-    if (depth < 0.56 && age < 0.105 && lit > 0.075 + 1.1 * age) color = float3(190, 211, 68);
-    if (dot(offset, offset) < 0.065 && age < 0.048 && lit > 0.025 && depth < 0.52) color = float3(223, 234, 113);
-    return Paint(color / 255.0, floor(255.0 * (1.0 - 0.93 * retreat)) / 255.0);
 }
 
 float MistBankNoise(float2 position, int seed)
@@ -133,23 +84,23 @@ float4 VenomRollsInk(float2 pixel, Shape shape)
     for (uint index = 0u; index < (uint)shape.detail.z; index += 7u)
     {
         uint start = (uint)shape.detail.y + index;
-        float2 origin = _RainPoints[start];
-        float2 axis = _RainPoints[start + 1u];
-        float2 span = _RainPoints[start + 2u];
+        float2 origin = _EffectsPoints[start];
+        float2 axis = _EffectsPoints[start + 1u];
+        float2 span = _EffectsPoints[start + 2u];
         float2 offset = position - origin;
         float along = dot(offset, axis) / span.x;
         float tail = saturate(-along);
-        float2 shapeAt = _RainPoints[start + 4u];
+        float2 shapeAt = _EffectsPoints[start + 4u];
         float across = dot(offset, float2(-axis.y, axis.x)) / span.y + shapeAt.x * tail * tail;
         float ripple = 0.13 * sin(3.2 * along + 4.7 * across + shapeAt.y);
         float outer = 1.0 - along * along - across * across + ripple;
-        float2 bite = (float2(along, across) - _RainPoints[start + 3u]) * float2(1.77, 1.68);
+        float2 bite = (float2(along, across) - _EffectsPoints[start + 3u]) * float2(1.77, 1.68);
         float hollow = dot(bite, bite) - 1.0;
-        float2 edge = _RainPoints[start + 5u];
+        float2 edge = _EffectsPoints[start + 5u];
         float thickness = min(outer, hollow) - edge.x * (0.48 + 0.39 * tail);
         if (thickness <= 0.0) continue;
         bool lit = along > -0.23 && across > -0.48 && hollow < edge.y && outer > 0.18;
-        float cover = shape.anchor.w * _RainPoints[start + 6u].x * lerp(0.22, 0.89, saturate(thickness / 0.36));
+        float cover = shape.anchor.w * _EffectsPoints[start + 6u].x * lerp(0.22, 0.89, saturate(thickness / 0.36));
         cover *= lit ? 1.10 : 1.0;
         if (cover * 255.0 <= color.a) continue;
         color.rgb = lit ? (hollow < 0.48 && along > 0.12 ? float3(212, 224, 116) : float3(157, 173, 64)) :

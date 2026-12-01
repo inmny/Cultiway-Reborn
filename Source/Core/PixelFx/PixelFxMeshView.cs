@@ -28,7 +28,8 @@ internal static class PixelFxMeshView
 
     /// <summary>追加已经绘制完成的像素画面。</summary>
     internal static void Append(IReadOnlyList<PixelDraw> frame, AbilityHeightField terrain,
-        List<SpatialVisualMeshInstance> output, Vector2? anchor = null, Actor actor = null, string effectId = null)
+        List<SpatialVisualMeshInstance> output, Vector2? anchor = null, Actor actor = null, string effectId = null,
+        bool drawNative = true)
     {
         foreach (PixelDraw draw in frame)
         {
@@ -46,7 +47,7 @@ internal static class PixelFxMeshView
             var color = new Color32(draw.Tint.R, draw.Tint.G, draw.Tint.B, draw.Tint.A);
             float ground = draw.RelativeHeight ? 0 : terrain?.Sample(point.x, point.y) ?? 0;
             output.Add(new SpatialVisualMeshInstance(mesh, point, rotation, new Vector3(width, height, 1),
-                color, drawNative: true, emissive: true, groundAnchor: anchor, groundActor: actor, additive: draw.Light,
+                color, drawNative: drawNative, emissive: true, groundAnchor: anchor, groundActor: actor, additive: draw.Light,
                 absoluteHeight: !draw.RelativeHeight, nativeGround: ground, billboard: billboard, pixelFx: true, effectId: effectId));
         }
     }

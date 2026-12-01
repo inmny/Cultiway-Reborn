@@ -13,7 +13,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>绘制类别须与着色器入口顺序一致。</summary>
     private enum Mark { Solid, Ellipse, Polygon, Mouth, GroundFlash, Impact, Core, Ember,
         Lightning = 9, LightningTrace, DistrictFront, Pillar, PillarGlow, Copper, Dune, SunGround, SunVolume, Scorch,
-        Storm, WaterCurrent, SpellInk, GroundHazard }
+        Storm, WaterCurrent, SpellInk, GroundHazard, PoisonStains }
 
     /// <summary>每四个顶点共用一份图形资料。</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -22,12 +22,14 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         internal readonly Vector4 Anchor = anchor, State = state, Paint = paint, Detail = detail;
     }
 
-    private const string ShaderPath = "Assets/Cultiway/Shaders/CityRainEffects.shader";
+    private const string ShaderPath = "Assets/Cultiway/Shaders/WorldEffects.shader";
     internal const float GroundHazardGrid = -.5f;
     private const int ShapeBytes = 16 * sizeof(float);
-    private static readonly int ShapesId = Shader.PropertyToID("_RainShapes");
-    private static readonly int PointsId = Shader.PropertyToID("_RainPoints");
-    private static readonly int CutsId = Shader.PropertyToID("_RainCuts");
+    private static readonly int ShapesId = Shader.PropertyToID("_EffectsShapes");
+    private static readonly int PointsId = Shader.PropertyToID("_EffectsPoints");
+    private static readonly int CutsId = Shader.PropertyToID("_EffectsCuts");
+    /// <summary>所有画层复用已经加载的世界特效着色器。</summary>
+    private static Shader worldEffectsShader;
     private readonly Mesh mesh;
     private readonly MeshRenderer renderer;
     private readonly Material material;
@@ -46,7 +48,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>返回当前显卡支持的法术着色器。</summary>
     internal static Shader SupportedShader()
     {
-        Shader shader = WorldVisualResources.LoadShader(ShaderPath);
+        Shader shader = worldEffectsShader ??= WorldVisualResources.LoadShader(ShaderPath);
         return shader.isSupported ? shader : null;
     }
 
@@ -61,8 +63,8 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         renderer.receiveShadows = false;
         material = new Material(shader);
-        material.SetFloat("_RainLinearColor", QualitySettings.activeColorSpace == ColorSpace.Linear ? 1f : 0f);
-        material.SetColor("_RainTint", Color.white);
+        material.SetFloat("_EffectsLinearColor", QualitySettings.activeColorSpace == ColorSpace.Linear ? 1f : 0f);
+        material.SetColor("_EffectsTint", Color.white);
         renderer.sharedMaterial = material;
         mesh = new Mesh { name = name };
         mesh.MarkDynamic();
@@ -73,7 +75,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     internal void Place(Vector3 position, Color tint)
     {
         renderer.transform.position = position;
-        material.SetColor("_RainTint", tint);
+        material.SetColor("_EffectsTint", tint);
     }
 
     /// <summary>暂时隐藏有独立排序深度的批次。</summary>
@@ -154,8 +156,12 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     internal void SpellInk(PixelSpellInk ink, Rect bounds, Vector4 anchor, Vector4 state, Vector4 palette,
         IReadOnlyList<Vector2> data, int start, int count)
     {
-        Mark mark = ink is >= PixelSpellInk.HazardBed and <= PixelSpellInk.HazardArc
-            ? Mark.GroundHazard : Mark.SpellInk;
+        Mark mark = ink switch
+        {
+            >= PixelSpellInk.HazardBed and <= PixelSpellInk.HazardArc => Mark.GroundHazard,
+            PixelSpellInk.PoisonStains => Mark.PoisonStains,
+            _ => Mark.SpellInk
+        };
         if (!Add(mark, bounds.min, bounds.max, anchor, state, palette,
                 new Vector4((float)ink, points.Count, count))) return;
         for (int index = start; index < start + count; index++) points.Add(data[index]);

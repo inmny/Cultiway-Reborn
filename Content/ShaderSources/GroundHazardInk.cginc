@@ -28,7 +28,7 @@ float4 HazardBed(float2 at, float2 pixel, Shape shape, float edge, float2 grid)
     float ribbon = sin(offset.y * 5.8 + offset.x * 1.9 + bend * 1.1 - age * 2.8);
     float gaps = sin(offset.x * 4.1 - offset.y * 2.2 - phase + age * 1.6);
     float bed = saturate((ribbon * 0.61 + gaps * 0.39 + grain * 0.13 - 0.53 + fire * 0.14) * 2.0);
-    float2 light = _RainPoints[(uint)shape.detail.y];
+    float2 light = _EffectsPoints[(uint)shape.detail.y];
     float warm = bed * (0.42 + 0.29 * fire + 0.29 * light.x);
     float3 color = lerp(float3(87, 33, 24), float3(216, 83, 31), warm);
     return SpellColor(floor(color), (62.0 + 46.0 * warm) * bed * edge * edge * reach * light.y / 255.0);
@@ -99,8 +99,8 @@ float4 HazardArc(float2 at, Shape shape, float edge)
 
 void CutGroundHazard(float2 pixel, uint grid, out float2 at, out float edge, out float2 density)
 {
-    int2 size = (int2)_RainPoints[grid];
-    density = _RainPoints[grid + 1u];
+    int2 size = (int2)_EffectsPoints[grid];
+    density = _EffectsPoints[grid + 1u];
     at = float2(pixel.x, density.y - pixel.y) / density.x;
     int2 cell = (int2)floor(at);
     if (!HazardTile(grid, size, cell)) discard;

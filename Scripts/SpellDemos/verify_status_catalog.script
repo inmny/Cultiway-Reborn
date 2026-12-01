@@ -1,5 +1,5 @@
 var statusLibrary = Cultiway.ModClass.L.StatusEffectLibrary;
-var statusMeshes = typeof(Cultiway.Core.Systems.Render.RenderStatusAnimationSystem).GetField("Meshes", F);
+var statusMeshes = typeof(Cultiway.Content.Visuals.Status.RenderStatusAnimationSystem).GetField("Meshes", F);
 int Visible(string form) => ((IList)statusMeshes.GetValue(null)).Cast<object>()
     .Count(mesh => (string)Field(mesh, "EffectId") == "status:" + form);
 Entity Find(Actor actor, string type) => actor.GetExtend().GetStatuses()

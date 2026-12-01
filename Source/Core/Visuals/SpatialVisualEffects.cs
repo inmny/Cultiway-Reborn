@@ -37,6 +37,8 @@ internal static class SpatialVisualEffects
     private static float reach;
     /// <summary>最近一次空间收集所在显示帧。</summary>
     private static int viewFrame = -10;
+    /// <summary>可选空间视角正在接收世界画面。</summary>
+    internal static bool HasSpatialView => Time.frameCount - viewFrame <= 2;
     /// <summary>供验收检查回收是否完成。</summary>
     internal static int Count => effects.Count;
 
@@ -51,7 +53,7 @@ internal static class SpatialVisualEffects
     /// <param name="position">作用位置。</param><param name="radius">装饰外缘。</param>
     internal static bool IsRelevant(Vector3 position, float radius = 0f)
     {
-        if (Time.frameCount - viewFrame <= 2) return Vector2.Distance(position, eye) <= reach + radius;
+        if (HasSpatialView) return Vector2.Distance(position, eye) <= reach + radius;
         if (!MapBox.isRenderGameplay()) return false;
         Camera camera = World.world.camera;
         Vector3 p = camera.WorldToViewportPoint(new Vector3(position.x, position.y + position.z));

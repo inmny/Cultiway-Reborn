@@ -522,7 +522,6 @@ namespace Cultiway
 
             GeneralRenderSystems.Add(new RenderAnimFrameSystem(W));
             GeneralRenderSystems.Add(new RenderMotionRibbonTrailSystem());
-            GeneralRenderSystems.Add(new RenderStatusAnimationSystem());
 
             CustomMapModeManager = new();
             CustomMapModeManager.Initialize();

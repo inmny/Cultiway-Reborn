@@ -107,16 +107,21 @@ public abstract class PixelWorldCast
 
         var cast = create(input);
         if (cast == null) return null;
+        cast.Open(id, input, map, WorldEffectRoot(map));
+        if (!cast.stopped) Active.Add(cast);
+        return cast;
+    }
+
+    /// <summary>让招式和随身效果在同一个世界节点下共用画层。</summary>
+    internal static Transform WorldEffectRoot(MapBox map)
+    {
         if (host == null)
         {
-            var node = new GameObject("Cultiway.PixelFx.World");
+            var node = new GameObject("Cultiway.WorldEffects");
             node.transform.SetParent(map.transform, false);
             host = node.AddComponent<PixelWorldCastHost>();
         }
-
-        cast.Open(id, input, map, host.transform);
-        if (!cast.stopped) Active.Add(cast);
-        return cast;
+        return host.transform;
     }
 
     /// <summary>由已受理的整组招式启动一份独立作用，沿用该组的世界和画根。</summary>

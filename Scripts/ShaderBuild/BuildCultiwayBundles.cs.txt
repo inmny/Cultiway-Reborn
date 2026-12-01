@@ -25,7 +25,7 @@ namespace CultiwayAssets.Editor
             "Assets/Cultiway/Shaders/SubWorldOverview.shader",
             "Assets/Cultiway/Shaders/SpatialSurface.shader",
             "Assets/Cultiway/Shaders/CityRainCloud.shader",
-            "Assets/Cultiway/Shaders/CityRainEffects.shader",
+            "Assets/Cultiway/Shaders/WorldEffects.shader",
         };
 
         /// <summary>供 Unity 批处理模式调用，并把各平台 Bundle 复制到 -bundleOutput 指定目录。</summary>

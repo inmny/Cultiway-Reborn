@@ -5,6 +5,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Systems.Render;
 using Cultiway.Content.Visuals;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Content.Visuals.Status;
 using Cultiway.Content.Utils;
 using Cultiway.Core;
 using Cultiway.Core.Components;
@@ -71,7 +72,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime(), ref detailBudget);
             MagicShieldVfx.Append(mages, Meshes);
             TalismanVfxManager.Append(Meshes);
-            Meshes.AddRange(Core.Systems.Render.RenderStatusAnimationSystem.Meshes);
+            Meshes.AddRange(RenderStatusAnimationSystem.Meshes);
             SampleSpriteBodies();
             SampleProjections();
             WeaponControl.WeaponControlFlight.AppendSpatial(Meshes);

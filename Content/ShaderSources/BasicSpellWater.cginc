@@ -74,9 +74,9 @@ float4 WaterLashInk(float2 pixel, Shape shape)
     for (uint index = 0u; index < (uint)shape.state.x; index++)
     {
         uint start = (uint)shape.detail.y + 3u * index;
-        float2 offset = pixel - _RainPoints[start];
-        float2 delta = _RainPoints[start + 1u];
-        float2 span = _RainPoints[start + 2u];
+        float2 offset = pixel - _EffectsPoints[start];
+        float2 delta = _EffectsPoints[start + 1u];
+        float2 span = _EffectsPoints[start + 2u];
         float part = span.x > 0.0001 ? saturate(dot(offset, delta) / span.x) : 0.0;
         float2 cross = offset - delta * part;
         float distance = dot(cross, cross) / (span.y * span.y);
@@ -99,10 +99,10 @@ float4 WaterLashInk(float2 pixel, Shape shape)
 
 float SkimmerWidth(uint profileAt, float back)
 {
-    float2 first = _RainPoints[profileAt];
+    float2 first = _EffectsPoints[profileAt];
     for (uint index = 1u; index <= 4u; index++)
     {
-        float2 next = _RainPoints[profileAt + index];
+        float2 next = _EffectsPoints[profileAt + index];
         if (back <= next.x) return -lerp(first.y, next.y, saturate((back - first.x) / (next.x - first.x)));
         first = next;
     }
@@ -112,7 +112,7 @@ float SkimmerWidth(uint profileAt, float back)
 float4 SeaSkimInk(float2 pixel, Shape shape)
 {
     uint start = (uint)shape.detail.y;
-    float2 settings = _RainPoints[start];
+    float2 settings = _EffectsPoints[start];
     float fold = settings.x, height = shape.paint.z, flow = shape.paint.w;
     float2 viewAt = shape.anchor.xy + (pixel - shape.anchor.zz) * float2(1.0, -1.0) / shape.anchor.w;
     float2 axis = shape.state.zw, side = float2(-axis.y, axis.x);
@@ -129,9 +129,9 @@ float4 SeaSkimInk(float2 pixel, Shape shape)
         float crown = (0.60 + 0.40 * (1.0 - rim)) * (0.78 + 0.22 * ripple);
         if (rim > 1.0 || (slice > 0 && lift > height * crown)) continue;
 
-        int2 tile = (int2)(floor(foot) - _RainPoints[start + 1u]);
+        int2 tile = (int2)(floor(foot) - _EffectsPoints[start + 1u]);
         uint index = (uint)(tile.x + tile.y * (int)settings.y);
-        float2 tiles = _RainPoints[start + 7u + index / 2u];
+        float2 tiles = _EffectsPoints[start + 7u + index / 2u];
         if (((index & 1u) == 0u ? tiles.x : tiles.y) < 0.5) continue;
 
         float4 color = slice < 0 || rim > 0.84 ? float4(21, 77, 125, 102) : float4(49, 135, 185, 148);
@@ -179,12 +179,12 @@ float4 WashCircleInk(float2 pixel, Shape shape)
     for (uint index = 0u; index < (uint)shape.detail.z; index += 3u)
     {
         uint start = (uint)shape.detail.y + index;
-        float2 delta = offset - _RainPoints[start];
+        float2 delta = offset - _EffectsPoints[start];
         if (dot(delta, delta) > 0.12) continue;
-        float2 axis = _RainPoints[start + 1u];
+        float2 axis = _EffectsPoints[start + 1u];
         float along = dot(delta, axis);
         float side = abs(dot(delta, float2(-axis.y, axis.x)));
-        float progress = _RainPoints[start + 2u].x;
+        float progress = _EffectsPoints[start + 2u].x;
         float opening = saturate(progress) * (2.0 - saturate(progress));
         float reach = lerp(0.10, 0.25, opening);
         if (along < -0.21 || along > reach) continue;
@@ -244,7 +244,7 @@ float4 ChannelRippleInk(float2 pixel, Shape shape)
     }
 
     uint start = (uint)shape.detail.y;
-    float2 touch = _RainPoints[start], contact = _RainPoints[start + 1u];
+    float2 touch = _EffectsPoints[start], contact = _EffectsPoints[start + 1u];
     float age = contact.x;
     if (age >= 0.0)
     {
@@ -273,13 +273,13 @@ float4 ChannelRippleInk(float2 pixel, Shape shape)
 float ShoreLimit(float2 axis, Shape shape)
 {
     uint start = (uint)shape.detail.y;
-    float radius = _RainPoints[start + 2u].x;
+    float radius = _EffectsPoints[start + 2u].x;
     float first = radius + 1.0;
     bool2 parallel = abs(axis) < 0.00001;
     float2 inverse = rcp(float2(parallel.x ? 1.0 : axis.x, parallel.y ? 1.0 : axis.y));
     for (uint index = 3u; index + 1u < (uint)shape.detail.z; index += 2u)
     {
-        float2 low = _RainPoints[start + index], high = _RainPoints[start + index + 1u];
+        float2 low = _EffectsPoints[start + index], high = _EffectsPoints[start + index + 1u];
         if (any(parallel && (low > 0.0 || high < 0.0))) continue;
         float2 near = min(low * inverse, high * inverse), far = max(low * inverse, high * inverse);
         float enter = max(0.0, max(parallel.x ? 0.0 : near.x, parallel.y ? 0.0 : near.y));
@@ -293,7 +293,7 @@ float4 ShoreWaveColor(float2 offset, float limit, int cell, int above, Shape sha
 {
     const float3 body = float3(28, 104, 129), face = float3(47, 148, 177), ice = float3(149, 217, 240);
     uint start = (uint)shape.detail.y;
-    float2 pressAt = _RainPoints[start], travel = _RainPoints[start + 1u], range = _RainPoints[start + 2u];
+    float2 pressAt = _EffectsPoints[start], travel = _EffectsPoints[start + 1u], range = _EffectsPoints[start + 2u];
     float radius = length(offset), front = shape.state.w;
     if (radius > front) return 0.0;
     float endAt = pressAt.y + travel.x * saturate((min(limit, range.x) - pressAt.x) / (range.x - pressAt.x));
@@ -334,7 +334,7 @@ float4 ShoreWaveColor(float2 offset, float limit, int cell, int above, Shape sha
 float4 ShoreRingInk(float2 pixel, Shape shape)
 {
     uint start = (uint)shape.detail.y;
-    float2 range = _RainPoints[start + 2u];
+    float2 range = _EffectsPoints[start + 2u];
     float4 water = 0.0;
     int maxLift = (int)ceil(range.y * shape.anchor.z);
     int x = (int)pixel.x, size = (int)shape.anchor.w;

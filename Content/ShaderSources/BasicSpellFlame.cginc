@@ -27,9 +27,9 @@ float4 FanEmberInk(float2 pixel, Shape shape)
     if (abs(angle) >= 1.0 || radial < shape.paint.y) discard;
     int panel = min(3, (int)floor((angle + 1.0) * 2.0));
     uint start = (uint)shape.detail.y + 5u * (uint)panel;
-    float2 tip = _RainPoints[start], bend = _RainPoints[start + 1u];
-    float spur = _RainPoints[start + 2u].x;
-    float2 foldAt = _RainPoints[start + 3u], heat = _RainPoints[start + 4u];
+    float2 tip = _EffectsPoints[start], bend = _EffectsPoints[start + 1u];
+    float spur = _EffectsPoints[start + 2u].x;
+    float2 foldAt = _EffectsPoints[start + 3u], heat = _EffectsPoints[start + 4u];
     float laneFold = frac((lane + 1.0) * 2.0);
     float lobe = min(laneFold / 0.72, (1.0 - laneFold) / 0.28);
     float farEdge = shape.paint.w - 0.27 * abs(lane + 0.14) - 0.40 * (1.0 - lobe);

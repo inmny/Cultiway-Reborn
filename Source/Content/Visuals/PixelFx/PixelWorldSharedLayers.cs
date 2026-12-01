@@ -3,9 +3,12 @@ using UnityEngine;
 
 namespace Cultiway.Content.Visuals.PixelFx;
 
-/// <summary>同一地图上相同排序位置的法术共用一次显卡提交。</summary>
+/// <summary>同一地图上相同排序位置的效果共用一次显卡提交。</summary>
 internal static class PixelWorldSharedLayers
 {
+    /// <summary>位于原版角色上方的普通效果顺序。</summary>
+    internal const int ActorOverlayOrder = 1;
+
     /// <summary>一个批次保留原版排序层和顺序，成员退场时清掉对应画面。</summary>
     internal sealed class Layer
     {
@@ -17,7 +20,7 @@ internal static class PixelWorldSharedLayers
         internal Layer((Transform Parent, string SortingLayer, int Order) key, Shader shader)
         {
             Key = key;
-            Batch = new PixelWorldBatch(key.Parent, shader, $"法术共用画层 · {key.SortingLayer} {key.Order}",
+            Batch = new PixelWorldBatch(key.Parent, shader, $"特效共用画层 · {key.SortingLayer} {key.Order}",
                 key.SortingLayer, key.Order);
         }
     }

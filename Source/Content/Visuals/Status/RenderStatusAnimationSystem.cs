@@ -12,7 +12,7 @@ using PixelFx;
 using PixelFx.Cultiway;
 using UnityEngine;
 
-namespace Cultiway.Core.Systems.Render;
+namespace Cultiway.Content.Visuals.Status;
 
 /// <summary>按实际持有关系收集贴身画面，再为已结束的状态播放有限余势。</summary>
 public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, StatusAnimationState>, IWorldStateClearable
@@ -92,6 +92,7 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
             else Draw(release.Cue, release.Time, age, release.RemovedEarly);
         }
         (previous, current) = (current, previous);
+        PoisonStatusDrawing.FinishFrame();
     }
 
     /// <summary>使用持有者实际位置、比例和离地高度提交画面。</summary>
@@ -117,11 +118,20 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
         if (color.a <= 0f) return;
 
         Color32 colorBytes = color;
+        float age = (float)System.Math.Max(0d, now - cue.Started);
+        float pulse = cue.Pulse > 0d ? (float)(now - cue.Pulse) : float.PositiveInfinity;
+        bool drawNativeMesh = true;
+        if (form == StatusSpatialForm.Poison && PixelWorldBatch.SupportedShader() != null)
+        {
+            if (MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
+                PoisonStatusDrawing.Draw(cue.ActorId, foot, width, height, color, age, now, release, pulse,
+                    cue.Direction, cue.Offset);
+            if (!SpatialVisualEffects.HasSpatialView) return;
+            drawNativeMesh = false;
+        }
         var tint = new Rgba32(colorBytes.r, colorBytes.g, colorBytes.b, colorBytes.a);
         var center = PixelFxMeshView.Shared(foot);
         var offset = PixelFxMeshView.Shared(cue.Offset);
-        float age = (float)System.Math.Max(0d, now - cue.Started);
-        float pulse = cue.Pulse > 0d ? (float)(now - cue.Pulse) : float.PositiveInfinity;
         drawing.Clear();
         if (StatusMotion.Handles(form))
         {
@@ -141,7 +151,7 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
             if (form == StatusSpatialForm.Poison && release < 0f)
                 StatusMotion.DrawPoisonAccent(drawing, center, offset, width, height, age, pulse, cue.Direction);
         }
-        PixelFxMeshView.Append(drawing, null, Meshes, actor.current_position, actor, $"status:{form}");
+        PixelFxMeshView.Append(drawing, null, Meshes, actor.current_position, actor, $"status:{form}", drawNativeMesh);
     }
 
     /// <summary>换世界后舍弃旧画面和对原持有者的引用。</summary>
@@ -154,6 +164,7 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
         releases.Clear();
         controlled.Clear();
         detached.Clear();
+        PoisonStatusDrawing.FinishFrame();
     }
 
     /// <summary>一名人物的一种状态画面。</summary>

@@ -5,10 +5,9 @@ Place(side, 69, 75.25f); Place(outside, 68.2f, 78.1f);
 var spreads = new List<ConstructedSpread>();
 void Spread(ConstructedSpread fact) { if (seen.ContainsKey(fact.CastId)) spreads.Add(fact); }
 ConstructedAbilityService.SpreadConfirmed += Spread;
-var frames = (IList)typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Systems.Render.RenderStatusAnimationSystem")
-    .GetField("Meshes", F).GetValue(null);
-bool Marked(Actor actor) => frames.Cast<object>().Any(item => ReferenceEquals(Field(item, "GroundActor"), actor) &&
-    (bool)Field(item, "PixelFx") && (bool)Field(item, "Billboard") && ((Color)Field(item, "Tint")).a > .01f);
+var poisonCanvases = (IDictionary)typeof(AbilityCast).Assembly.GetType("Cultiway.Content.Visuals.Status.PoisonStatusDrawing")
+    .GetField("Canvases", F).GetValue(null);
+bool Marked(Actor actor) => poisonCanvases.Contains(actor.id);
 bool Poisoned(Actor actor) => CombatStatusEffects.HasStatus(actor, StatusEffects.Poison, source);
 int initial = victim.data.health, sideInitial = side.data.health;
 try
