@@ -49,6 +49,16 @@ public interface ISpellWorldMotion
     Vector3 PositionAt(SpellInstance part, float age, Vector3 planned);
 }
 
+/// <summary>游戏可以暂缓依赖身体的动作，也可以在飞行途中截停法术的时钟。</summary>
+internal interface ISpellWorldTime
+{
+    /// <summary>本份动作要用的身体此刻是否暂停。</summary>
+    bool HoldBody(SpellInstance part);
+
+    /// <summary>返回这一步还能走的比例。零表示保持当前位置和飞行时点。</summary>
+    float TravelFraction(SpellInstance part, Vector3 from, Vector3 to);
+}
+
 /// <summary>给实际效果的上下文。后招与异步结算沿同一轮施放排队。</summary>
 public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part, SpellEvent result)
 {
@@ -77,6 +87,9 @@ public sealed class SpellInstance
     internal bool Started, Released, Ended;
     internal readonly bool TracksTravel;
     internal float NextPulse;
+
+    /// <summary>本份动作已经跳过的世界秒数，离开暂停后沿原时点继续。</summary>
+    internal float PausedSeconds;
 
     public CastStep Step { get; private set; }
     public SpellFrame Frame { get; internal set; }
@@ -246,6 +259,7 @@ public sealed class SpellRunner(ISpellWorld world)
     public void Tick(float elapsed)
     {
         if (cancelled) return;
+        float previous = current;
         current = Mathf.Max(current, elapsed);
         for (int index = 0; index < delayed.Count;)
         {
@@ -266,10 +280,18 @@ public sealed class SpellRunner(ISpellWorld world)
         }
 
         int count = parts.Count;
+        var time = World as ISpellWorldTime;
         for (int index = 0; index < count; index++)
         {
             SpellInstance part = parts[index];
-            if (part.Ended || current < part.Step.Start - part.Recipe.Windup) continue;
+            if (part.Ended) continue;
+            if (time?.HoldBody(part) == true)
+            {
+                part.PausedSeconds += current - previous;
+                continue;
+            }
+            float local = current - part.PausedSeconds;
+            if (local < part.Step.Start - part.Recipe.Windup) continue;
             if (!part.Started)
             {
                 part.Started = true;
@@ -280,7 +302,7 @@ public sealed class SpellRunner(ISpellWorld world)
                 }
             }
             if (!part.Released) WorldParts?.UpdatePreparation(part);
-            if (current >= part.Step.Start) Advance(part);
+            if (local >= part.Step.Start) Advance(part, local - part.Step.Start, time);
         }
         if (WorldParts is { } hosted)
             foreach (SpellInstance part in parts)
@@ -294,10 +316,10 @@ public sealed class SpellRunner(ISpellWorld world)
         Dispatch(part, new SpellEvent(SpellEventKind.Interrupted, part.Frame.Position));
     }
 
-    private void Advance(SpellInstance part)
+    private void Advance(SpellInstance part, float requestedAge, ISpellWorldTime time)
     {
         SpellRecipe recipe = part.Recipe;
-        if (part.Released && current - part.Step.Start <= part.Frame.Age) return;
+        if (part.Released && requestedAge <= part.Frame.Age) return;
         if (!part.Released)
         {
             if (!(WorldParts?.CanRelease(part) ?? World.CanPlace(part.Step, part.Volume)))
@@ -315,9 +337,18 @@ public sealed class SpellRunner(ISpellWorld world)
         }
 
         float total = part.Duration + recipe.AfterTravel;
-        float age = Mathf.Min(current - part.Step.Start, total);
+        float age = Mathf.Min(requestedAge, total);
         Vector3 destination = PositionAt(part, age);
         Vector3 previous = part.Frame.Position;
+        float fraction = time?.TravelFraction(part, previous, destination) ?? 1f;
+        if (fraction < 1f)
+        {
+            // 先前进到边界，再扣掉这一步在边界等待的时间。接触检测只看真正经过的一段。
+            age = Mathf.Lerp(part.Frame.Age, age, fraction);
+            part.PausedSeconds += requestedAge - age;
+            if (fraction <= 0f) return;
+            destination = Vector3.Lerp(previous, destination, fraction);
+        }
         SpellFrame next = part.FrameAt(destination, age);
         if (recipe.Contact.Query != SpellEventKind.None)
         {
@@ -399,12 +430,13 @@ public sealed class SpellRunner(ISpellWorld world)
             EffectRule rule = rules[index];
             if ((rule.Events & result.Kind) == 0 || rule.Matches?.Invoke(result) == false) continue;
             int key = offset + index;
-            if (rule.Cooldown > 0f && part.IsCoolingDown(key, current)) continue;
+            float local = current - part.PausedSeconds;
+            if (rule.Cooldown > 0f && part.IsCoolingDown(key, local)) continue;
             bool accepted = rule.Repeat == SpellRepeat.OncePerFormationTarget
                 ? (formationEffects ??= new()).Add((part.Step.Index - part.Step.FormationIndex, key, result.Target))
                 : part.AcceptEffect(key, rule.Repeat, result.Target);
             if (!accepted) continue;
-            if (rule.Cooldown > 0f) part.SetCooldown(key, current + rule.Cooldown);
+            if (rule.Cooldown > 0f) part.SetCooldown(key, local + rule.Cooldown);
             rule.Apply(new SpellEffectContext(this, part, result));
         }
     }
@@ -465,7 +497,7 @@ public sealed class SpellRunner(ISpellWorld world)
         {
             if (part.Ended) continue;
             if (part.Released) part.Draw(brush, decorations);
-            else part.DrawPreparation(current, brush);
+            else part.DrawPreparation(current - part.PausedSeconds, brush);
         }
     }
 

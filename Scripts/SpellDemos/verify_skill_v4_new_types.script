@@ -1,0 +1,145 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Libraries;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+var ids = new[] { "time_stop", "revive_ally", "black_hole", "fire_tornado", "blizzard_vortex", "thunder_cloud",
+    "petrify", "charm", "spirit_summon", "ally_portal", "homing_volley" };
+var areaSpells = new[] { "black_hole", "fire_tornado", "blizzard_vortex", "thunder_cloud", "homing_volley" };
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast)
+    .GetField("Active", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SkillV4.ProbeHold") ??
+    StatusEffectAsset.StartBuild("Cultiway.SkillV4.ProbeHold").SetStats(HoldStats()).SetDuration(10000).Build();
+var result = new List<object>();
+bool paused = Config.paused, background = Application.runInBackground;
+
+BaseStats HoldStats()
+{
+    var stats = new BaseStats();
+    stats.addTag("frozen_ai");
+    return stats;
+}
+
+void Require(bool ok, string message)
+{
+    if (!ok) throw new InvalidOperationException(message);
+}
+
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(string species, Vector2 point)
+{
+    Actor actor = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    Place(actor, point);
+    return actor;
+}
+
+ActorExtend Train(Actor actor)
+{
+    var owner = actor.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.SetPowerLevel(4f);
+    owner.MarkCultiwayStatsDirty();
+    owner.GetCultisys<Xian>().wakan = 1000f;
+    return owner;
+}
+
+try
+{
+    Application.runInBackground = true;
+    Config.paused = true;
+    World.world.save_manager.loadWorld(fixture);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2400);
+    for (int frame = 0; frame < 7; frame++) await Game.NextFrame();
+    Config.paused = true;
+    Config.setWorldSpeed("x1", false);
+    foreach (Actor existing in World.world.units.getSimpleList().ToArray()) Place(existing, new Vector2(12.5f, 12.5f));
+    for (int row = 70; row <= 86; row++)
+    for (int column = 59; column <= 88; column++)
+    {
+        WorldTile tile = Tile(new Vector2(column, row));
+        if (tile.building != null) tile.building.removeBuildingFinal();
+        if (tile.Type.liquid || tile.Type.block) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    }
+
+    Vector2 start = new(64.5f, 77.5f), centre = new(71.5f, 77.5f);
+    var source = Make("human", start);
+    var owner = Train(source);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, handles);
+    var basic = handles.Where(value => value.ProviderId == "content.basic_spells").ToDictionary(value => value.EntryId);
+    foreach (string name in ids)
+    {
+        string id = "v4." + name;
+        Require(basic.TryGetValue(id, out var handle), "技能栏缺少 " + id);
+        var descriptor = ActiveAbilityService.Describe(owner, handle);
+        Require(!string.IsNullOrEmpty(descriptor.Name) && !descriptor.Name.StartsWith("Cultiway."),
+            "技能名称未读到 " + id);
+        Require(descriptor.Icon != null, "技能图标未加载 " + id);
+    }
+
+    foreach (string name in areaSpells)
+    {
+        string id = "v4." + name;
+        var handle = basic[id];
+        Vector2 victimStart = name == "black_hole" ? centre + Vector2.up * 1.65f : centre;
+        var victim = Make(Actors.Gui.id, victimStart);
+        source.addAggro(victim);
+        victim.addAggro(source);
+        await Game.NextFrame();
+        float balance = owner.GetCultisys<Xian>().wakan;
+        Require(!ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(null, start + Vector2.right * 40),
+            ActiveAbilityUseOrigin.Script), "超距施法通过 " + id);
+        Require(owner.GetCultisys<Xian>().wakan == balance, "拒绝后仍扣费 " + id);
+        BaseSimObject target = ActiveAbilityService.Describe(owner, handle).TargetMode == ActiveAbilityTargetMode.Point
+            ? null : victim;
+        Require(ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(target, centre),
+            ActiveAbilityUseOrigin.Script), "技能栏施法被拒绝 " + id);
+        var cast = casts.Last(value => value.Definition == id);
+        Config.paused = false;
+        await Game.WaitUntil(() => cast.Finished, 1500);
+        Config.paused = true;
+        var facts = cast.Facts.ToArray();
+        int hits = facts.Count(fact => fact.Target == victim.id && fact.HealthLost > 0);
+        bool moved = (victim.current_position - victimStart).sqrMagnitude > .1f;
+        Require(hits > 0 || name == "black_hole" && moved,
+            "没有确认目标受到作用 " + id + " " + string.Join(", ", facts.Select(fact => fact.Phase)));
+        result.Add(new { id, hits, moved, parts = facts.Count(fact => fact.Phase.StartsWith("V4 Released")),
+            events = facts.Select(fact => fact.Phase).ToArray() });
+        victim.dieAndDestroy(AttackType.Other);
+    }
+    return new { registered = basic.Count, newSpells = ids, cases = result };
+}
+finally
+{
+    Config.paused = paused;
+    Application.runInBackground = background;
+}

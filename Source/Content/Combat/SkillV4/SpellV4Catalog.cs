@@ -76,6 +76,17 @@ internal static class SpellV4Catalog
         AddGround("spring_ring", "SpringRing", "wood", GroundAreaV4.SpringRing, 10f, 3.1f);
         AddGround("ember_trail", "EmberTrail", "fire", GroundAreaV4.EmberTrail, 6f, 1.25f);
         AddGround("mud_pool", "MudPool", "earth", GroundAreaV4.MudPool, 8f, 2.8f);
+        AddPrepared(TimeStopV4.Definition, TimeStopV4.Recipe);
+        AddPrepared(ReviveAllyV4.Definition, ReviveAllyV4.Recipe);
+        AddPrepared(BlackHoleV4.Definition, BlackHoleV4.Recipe);
+        AddBasis(ElementalStormsV4.FireDefinition, ElementalStormsV4.FireRecipe);
+        AddBasis(ElementalStormsV4.IceDefinition, ElementalStormsV4.IceRecipe);
+        AddBasis(ElementalStormsV4.ThunderDefinition, ElementalStormsV4.ThunderRecipe);
+        AddPrepared(StoneAndCharmV4.StoneDefinition, StoneAndCharmV4.StoneRecipe);
+        AddPrepared(StoneAndCharmV4.CharmDefinition, StoneAndCharmV4.CharmRecipe);
+        AddPrepared(SummonAndPortalV4.SummonDefinition, SummonAndPortalV4.SummonRecipe);
+        AddPrepared(SummonAndPortalV4.PortalDefinition, SummonAndPortalV4.PortalRecipe);
+        AddPrepared(HomingVolleyV4.Definition, HomingVolleyV4.Recipe);
 
         string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "SkillV4Combinations.json");
         if (!File.Exists(path)) return;
@@ -140,6 +151,10 @@ internal static class SpellV4Catalog
         bases.Add(definition.Id, (definition, recipe, null, null));
         BasicSpellCatalog.Add(definition);
     }
+
+    /// <summary>为一项新编写的基础术绑定默认的四代施放入口。</summary>
+    private static void AddBasis(BasicSpellDefinition definition, SpellRecipe recipe) =>
+        AddBasis(definition.Id, definition, recipe, definition.Label);
 
     /// <summary>为已经完成拆分的招式登记基础版本。</summary>
     private static void RegisterMigrated()

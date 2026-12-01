@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Skills;
 using UnityEngine;
 
@@ -266,6 +267,24 @@ internal static partial class ConstructedActorImpulse
         return UpdateAt(actor, World.world.getCurWorldTime());
     }
 
+    /// <summary>人物已冻结时，保留原受力进度并顺延世界时间上的结束点。</summary>
+    internal static void HoldTime(Actor actor, double now)
+    {
+        if (motions.TryGetValue(actor.id, out Motion motion) && !motion.Supported && motion.Body == null &&
+            Matches(actor, motion))
+            HoldTime(motion, now);
+    }
+
+    /// <summary>挪动起止时间，让恢复后从同一个轨迹位置继续。</summary>
+    private static void HoldTime(Motion motion, double now)
+    {
+        double delay = now - motion.SampledAt;
+        if (delay <= 0d) return;
+        motion.StartedAt += delay;
+        motion.SampledAt = now;
+        if (motion.SlideUntil > 0d) motion.SlideUntil += delay;
+    }
+
     /// <summary>共用同一阻挡和结束过程，只让范围运动采用已经确认的共同时间。</summary>
     /// <param name="actor">实际人物。</param><param name="now">本次推进到的世界时间。</param>
     private static bool UpdateAt(Actor actor, double now)
@@ -281,6 +300,11 @@ internal static partial class ConstructedActorImpulse
 
         // 离手身体由共同接触步骤推进；原版回调只让位，不能提前移动到本帧终点。
         if (motion.Body != null) return true;
+        if (TimeStopV4.StopsActor(actor))
+        {
+            if (!motion.Supported) HoldTime(motion, now);
+            return true;
+        }
         if (motion.Supported) return UpdateSurface(actor);
 
         if (World.world.isPaused()) return true;

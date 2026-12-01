@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using Cultiway.Const;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Const;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Persistence;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+/// <summary>在原地唤回近期战死的同国或同盟人物。</summary>
+internal static class ReviveAllyV4
+{
+    /// <summary>正式编号。</summary>
+    private const string Id = "v4.revive_ally";
+    /// <summary>单次复活的灵力消耗。</summary>
+    private const float Cost = 28f;
+    /// <summary>施术者到战死位置的最大距离。</summary>
+    private const float Range = 14f;
+    /// <summary>点选尸体附近地面时允许的偏差。</summary>
+    private const float PickRadius = 1.6f;
+    /// <summary>战死记录保留的游戏秒数。</summary>
+    private const float DeathWindow = 24f;
+    /// <summary>成功后火种升起并化成余烬的时间。</summary>
+    private const float Afterglow = .88f;
+
+    /// <summary>当前世界中等待唤回的人物，以原版人物编号索引。</summary>
+    private static readonly Dictionary<long, Fallen> deaths = new();
+    /// <summary>用于分批清除过期记录的编号。</summary>
+    private static readonly List<long> expired = new();
+    /// <summary>每份施放只认受理时选中的那一次死亡。</summary>
+    private static ConditionalWeakTable<WorldSpellCast, Fallen> targets = new();
+    /// <summary>下次清理过期记录的游戏时间。</summary>
+    private static double nextPrune;
+
+    /// <summary>在人物操控技能栏选择回生，再点选战死位置附近的地面。</summary>
+    internal static BasicSpellDefinition Definition { get; } = new(Id, "Cultiway.SkillV4.ReviveAlly",
+        "element_root/wood", Cost, Range, PickRadius, Start, ActiveAbilityTargetMode.Point)
+    {
+        AimRule = static (caster, aim) => Find(caster, aim) != null,
+        AlsoCheckDefaultAim = true,
+        PayOnEffect = true,
+        Role = BasicSpellRole.Support,
+        AiWeight = static (_, _) => 0,
+    };
+
+    /// <summary>在尸体所在格聚拢火种，唤回后才报告人物已返回。</summary>
+    internal static SpellRecipe Recipe { get; } = new(new ReturnShape())
+    {
+        Origin = SpellOrigins.AtSlot,
+        Trajectory = SpellTrajectories.Still,
+        Windup = .66f,
+        Duration = .025f,
+        Effects = [new(SpellEventKind.Expired, Raise, SpellRepeat.OncePerPart, emits: SpellEventKind.Arrived)],
+    };
+
+    /// <summary>一次已发生的死亡与从原版对象脱离的人物资料。</summary>
+    internal sealed class Fallen(long id, long kingdomId, WorldTile tile, double until, JObject snapshot)
+    {
+        /// <summary>人物在原版档案中的编号。</summary>
+        internal long Id { get; } = id;
+        /// <summary>死亡前所属的国家编号。</summary>
+        internal long KingdomId { get; } = kingdomId;
+        /// <summary>原版恢复人物时采用的格子坐标。</summary>
+        internal Vector3 Point { get; } = tile.posV3;
+        /// <summary>超过这个游戏时间后移除记录。</summary>
+        internal double Until { get; } = until;
+        /// <summary>从原版保存资料复制出来的快照。</summary>
+        internal JObject Snapshot { get; } = snapshot;
+        /// <summary>原版和模组已完成旧人物的清理。</summary>
+        internal bool Released { get; set; }
+    }
+
+    /// <summary>仍能读取人物归属时留存资料，死亡是否成功由原版调用结束后确认。</summary>
+    /// <param name="actor">受到致命伤的人物。</param>
+    /// <param name="attack">原版登记的致命伤类型。</param>
+    internal static Fallen Capture(Actor actor, AttackType attack)
+    {
+        if (!GeneralSettings.EnableSkillSystems || !MapBox.isRenderGameplay() ||
+            actor.data == null || !actor.isAlive() || actor.hasHealth() ||
+            !actor.isSapient() || actor.kingdom?.isCiv() != true || actor.current_tile == null ||
+            actor.attackedBy == null || actor.attackedBy == actor ||
+            attack is not (AttackType.Weapon or AttackType.Other or AttackType.Fire or
+                AttackType.Acid or AttackType.Explosion or AttackType.Water)) return null;
+
+        actor.prepareForSave();
+        JObject snapshot = JObject.FromObject(actor.data, JsonHelper.writer);
+        snapshot.Remove(nameof(ActorData.saved_items));
+        snapshot.Remove(nameof(ActorData.inventory));
+        return new Fallen(actor.id, actor.kingdom.id, actor.current_tile, World.world.getCurWorldTime() + DeathWindow, snapshot);
+    }
+
+    /// <summary>实际死亡才进入回生窗口。</summary>
+    /// <param name="fallen">原版死亡前采集的人物资料。</param>
+    internal static void Remember(Fallen fallen) => deaths[fallen.Id] = fallen;
+
+    /// <summary>原版已移除并清理人物后才允许唤回。</summary>
+    /// <param name="id">刚完成清理的人物编号。</param>
+    internal static void Release(long id)
+    {
+        if (deaths.TryGetValue(id, out Fallen fallen)) fallen.Released = true;
+    }
+
+    /// <summary>按游戏时间清除过期的资料，暂停游戏时保留剩余时间。</summary>
+    internal static void Prune()
+    {
+        if (deaths.Count == 0) return;
+        double now = World.world.getCurWorldTime();
+        if (now < nextPrune) return;
+        nextPrune = now + 1d;
+        foreach (Fallen fallen in deaths.Values)
+            if (fallen.Until <= now) expired.Add(fallen.Id);
+        foreach (long id in expired) deaths.Remove(id);
+        expired.Clear();
+    }
+
+    /// <summary>换世界或读档时清除死亡资料及尚未生效的请求。</summary>
+    internal static void Clear()
+    {
+        deaths.Clear();
+        expired.Clear();
+        targets = new();
+        nextPrune = 0d;
+    }
+
+    /// <summary>在点选半径内选最近的友方记录，重合时优先最近一次死亡。</summary>
+    private static Fallen Find(Actor caster, in ActiveAbilityTarget aim)
+    {
+        Fallen selected = null;
+        float nearest = PickRadius * PickRadius;
+        foreach (Fallen fallen in deaths.Values)
+        {
+            float distance = ((Vector2)(fallen.Point - aim.Position)).sqrMagnitude;
+            if (distance > nearest || !CanRaise(caster, aim, fallen)) continue;
+            if (distance == nearest && selected != null &&
+                (fallen.Until < selected.Until || fallen.Until == selected.Until && fallen.Id > selected.Id)) continue;
+            nearest = distance;
+            selected = fallen;
+        }
+        return selected;
+    }
+
+    /// <summary>在受理和生效时都核对原人物已回收、关系仍有效、原地仍可站立。</summary>
+    private static bool CanRaise(Actor caster, in ActiveAbilityTarget aim, Fallen fallen)
+    {
+        MapBox map = World.world;
+        if (map == null || !fallen.Released || fallen.Until <= map.getCurWorldTime() ||
+            !deaths.TryGetValue(fallen.Id, out Fallen current) || current != fallen ||
+            map.units.get(fallen.Id) != null || caster.id == fallen.Id ||
+            ((Vector2)fallen.Point - caster.current_position).sqrMagnitude > Range * Range) return false;
+
+        // 玩家操控时的临时攻击阵营不能替代人物的真实国家。
+        Kingdom source = caster.kingdom;
+        Kingdom ally = map.kingdoms.get(fallen.KingdomId);
+        if (source?.isCiv() != true || ally == null || !ally.isAlive() || source.isEnemy(ally)) return false;
+        if (source != ally && (source.getAlliance() is not { } alliance || alliance != ally.getAlliance()))
+            return false;
+
+        WorldTile tile = map.GetTile((int)fallen.Point.x, (int)fallen.Point.y);
+        return tile != null && tile.Type.ground && !tile.Type.block && tile.top_type?.wall != true &&
+               aim.WorldScope?.IsValid() != false && aim.WorldScope?.Allows(Id, tile) != false;
+    }
+
+    /// <summary>将这次施放固定到受理时所选的战死位置和人物。</summary>
+    private static PixelWorldCast Start(PixelWorldCastInput input, ActiveAbilityTarget aim)
+    {
+        Fallen fallen = Find(input.Source, aim);
+        if (fallen == null) return null;
+        var cast = WorldSpellCast.Create(Id, Recipe, input.Source, aim, (Vector2)fallen.Point);
+        if (cast != null) targets.Add(cast, fallen);
+        return cast;
+    }
+
+    /// <summary>预留灵力，恢复同一人物，并在确认存活后扣费和报告。</summary>
+    private static void Raise(SpellEffectContext effect)
+    {
+        if (effect.World is not WorldSpellCast cast || !targets.TryGetValue(cast, out Fallen fallen)) return;
+        targets.Remove(cast);
+        if (!CanRaise(cast.Caster, cast.Order, fallen)) return;
+
+        using var payment = ConstructionResources.TryBegin(cast.Caster.GetExtend(), "wakan", Cost);
+        if (payment == null) return;
+
+        ActorData data = fallen.Snapshot.ToObject<ActorData>(JsonHelper.reader);
+        data.health = 1;
+        data.died_time = 0d;
+        data.transportID = -1;
+        data.homeBuildingID = -1;
+        data.plot = -1;
+        data.removeFlag(ContentActorDataKeys.IsFlying_flag);
+        data.get(WorldSaveCoordinator.ActorDataKey, out string saved, "");
+        if (!string.IsNullOrEmpty(saved))
+        {
+            // 战死者重新站在原版地面，不沿用旧模型承托和待恢复的精确位置。
+            JObject modData = JObject.Parse(saved);
+            (modData["sections"] as JObject)?.Remove("position");
+            data.set(WorldSaveCoordinator.ActorDataKey, modData.ToString(Formatting.None));
+        }
+
+        // 原版载入过程中若触发其他回调，同一次死亡已不能再次被认领。
+        deaths.Remove(fallen.Id);
+        Actor actor = World.world.units.loadObject(data);
+        if (actor == null)
+        {
+            data.Dispose();
+            return;
+        }
+        if (!actor.isAlive() || actor.id != fallen.Id) return;
+
+        actor.setHealth(Mathf.Max(1, actor.getMaxHealthPercent(.35f)));
+        payment.Commit();
+        effect.Emit(new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(actor), actor.id, actor.getHealth()));
+    }
+
+    /// <summary>以尸体所在格为中心聚拢余火，生效时才点亮回生火种。</summary>
+    private sealed class ReturnShape : SpellShape
+    {
+        /// <summary>仅检查复活格，不沿画面的光晕扩大地图范围。</summary>
+        public override SpellVolume Measure(in SpellFrame frame) =>
+            new(frame.Position, new Vector3(.04f, .04f, .02f), frame.Forward, false);
+
+        /// <summary>蓄势只显示低亮的收拢画面。</summary>
+        public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
+        {
+            if (brush is WorldSpellBrush world)
+                world.UseArt(frame.Seed, static root => new ReturnArt(root)).Gather(frame.Position, frame.Progress);
+        }
+
+        /// <summary>等待原版恢复结果，空放时画稿会自然清走。</summary>
+        public override void Draw(in SpellFrame frame, ISpellBrush brush) { }
+
+        /// <summary>实际站起的人物脚下点亮主火种。</summary>
+        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        {
+            if (result.Kind != SpellEventKind.Arrived || brush is not WorldSpellBrush world) return;
+            Vector3 point = result.Point;
+            var art = world.UseArt(frame.Seed, static root => new ReturnArt(root));
+            world.KeepArt(frame.Seed, Afterglow, age => art.Light(point, age));
+        }
+    }
+
+    /// <summary>低处的余火向内收拢，站起时绽成向上翻开的金色火种。</summary>
+    private sealed class ReturnArt(Transform root) : IDisposable
+    {
+        /// <summary>脚下的炉影和散开的暗色火块。</summary>
+        private readonly PixelWorldCanvas ground = new(root, "回生 · 炉影", RenderSortingLayerNames.Objects_4, -91,
+            64, 64, 10f);
+        /// <summary>浮出地面的火种以及最后散开的亮屑。</summary>
+        private readonly PixelWorldCanvas flame = new(root, "回生 · 火种", RenderSortingLayerNames.EffectsTop_5, 1,
+            64, 64, 10f);
+
+        /// <summary>将几块低亮余火依次收向尸体所在格。</summary>
+        internal void Gather(Vector3 point, float progress)
+        {
+            ground.Place(point, false);
+            ground.Clear();
+            ground.Disc(new Vector2(32, 32), 8f, 4f, "#16182B", .6f * progress);
+            for (int i = 0; i < 8; i++)
+            {
+                float phase = Mathf.Clamp01((progress - i * .035f) * 1.5f);
+                float angle = Mathf.PI * .25f * i;
+                Vector2 centre = new(32f + Mathf.Cos(angle) * Mathf.Lerp(15f, 3f, phase),
+                    32f + Mathf.Sin(angle) * Mathf.Lerp(8f, 2f, phase));
+                ground.Box(centre.x - 1f, centre.y, 3f, 2f, "#493A61", phase);
+                ground.Box(centre.x, centre.y, 1f, 1f, "#92BBAC", phase);
+            }
+            ground.Publish();
+        }
+
+        /// <summary>从确认过的脚点抬高亮芯，两侧稍迟翻开并散成亮屑。</summary>
+        internal void Light(Vector3 point, float age)
+        {
+            float t = Mathf.Clamp01(age / Afterglow);
+            float fade = 1f - t;
+            float spread = 1f - fade * fade * fade;
+            ground.Place(point, false);
+            ground.Clear();
+            ground.Disc(new Vector2(32, 32), 8f + 9f * spread, 4f + 4f * spread, "#241F40", .88f * fade);
+            ground.Disc(new Vector2(32, 32), 5f + 4f * spread, 2f + 2f * spread, "#C99862", fade * fade);
+            ground.Publish();
+
+            flame.Place(point, false);
+            flame.Clear();
+            float tip = 28f - 20f * spread;
+            float shoulder = 3f + 7f * spread;
+            flame.Poly("#4F3D63", fade, new(32f, 35f), new(30f - shoulder, 27f),
+                new(31f - shoulder, 21f - 7f * spread), new(32f, tip), new(34f + shoulder, 24f), new(34f, 31f));
+            flame.Poly("#E5AC65", fade, new(32f, 33f), new(33f - shoulder * .7f, 25f),
+                new(32f, tip + 2f), new(30f + shoulder * .7f, 24f), new(34f, 29f));
+            flame.Poly("#FFF1BB", fade * fade, new(32f, 31f), new(30f, 25f),
+                new(32f, tip + 4f), new(34f, 24f));
+            for (int i = 0; i < 6; i++)
+            {
+                float motion = Mathf.Clamp01((t - .09f * (i % 3)) * 1.28f);
+                float x = 32f + (i % 2 == 0 ? -1f : 1f) * (4f + (7f + i) * motion);
+                float y = 29f - (17f + i) * motion + 10f * motion * motion;
+                flame.Box(x, y, 2f, 2f, i % 2 == 0 ? "#FFE799" : "#A5E0B3", (1f - motion) * spread);
+            }
+            flame.Publish();
+        }
+
+        /// <summary>结束或换世界时释放两层画稿。</summary>
+        public void Dispose()
+        {
+            ground.Dispose();
+            flame.Dispose();
+        }
+    }
+}

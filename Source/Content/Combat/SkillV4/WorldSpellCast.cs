@@ -63,7 +63,7 @@ internal interface IWorldSpellControl : IDisposable
 }
 
 /// <summary>把四代的通用施放接到游戏地图、像素画层、战斗结算及实机记录。</summary>
-internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldParts, ISpellWorldMotion
+internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldParts, ISpellWorldMotion, ISpellWorldTime
 {
     private static readonly List<WorldSpellCast> active = new();
     private readonly string ability;
@@ -71,12 +71,14 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     private readonly ActiveAbilityTarget order;
     private readonly SpellRunner runner;
     private readonly int reflectionCount;
+    /// <summary>已经独立生效的时停区域可以让施术者继续用其他招式。</summary>
+    private bool detached;
     private Dictionary<int, IWorldSpellControl> controls;
     private WorldSpellBrush brush;
     private SpellInstance pose;
 
     internal static bool HasActive => active.Count != 0;
-    protected override bool HoldsCaster => reflectionCount == 0;
+    protected override bool HoldsCaster => reflectionCount == 0 && !detached;
     protected override bool SurvivesSource => brush?.HasLiveSurface == true;
     internal Actor Caster => caster;
     internal Transform VisualRoot => Root;
@@ -87,6 +89,10 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     /// <summary>符箓携带的原施术功力，普通出手沿用当前人物功力。</summary>
     internal float? PowerLevel { get; }
     internal float EffectScale => order.RuntimeData.ResolveEffectScale();
+
+    /// <summary>效果已经离开身体，归还后续出手所需的占用。</summary>
+    internal void ReleaseCaster() => detached = true;
+
     internal DamageOrigin OriginFor(SpellInstance part) =>
         part.IsFollowUp && !part.Recipe.KeepsCastDamageOrigin ? DamageOrigin.Reaction : order.RuntimeData.DamageOrigin;
 
@@ -161,7 +167,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             float angle = (pose.Recipe.Count - 1) * .5f * pose.Recipe.Spacing;
             forward = Quaternion.AngleAxis(angle, Vector3.forward) * (Vector3)forward;
         }
-        return drawing.PaintCaster(caster, renderer, forward, brush.Clock - (pose.Step.Start - pose.Recipe.Windup));
+        return drawing.PaintCaster(caster, renderer, forward,
+            brush.Clock - pose.PausedSeconds - (pose.Step.Start - pose.Recipe.Windup));
     }
 
     bool ISpellWorldParts.BeginPart(SpellInstance part)
@@ -190,8 +197,18 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     Vector3 ISpellWorldMotion.PositionAt(SpellInstance part, float age, Vector3 planned) =>
         part.Step.Shape is IWorldSpellMotion motion ? motion.PositionAt(this, part, age, planned) : planned;
 
+    bool ISpellWorldTime.HoldBody(SpellInstance part) =>
+        (!part.Released && !part.IsFollowUp && reflectionCount == 0 || part.Step.Shape is IWorldSpellBody) &&
+        TimeStopV4.StopsActor(caster);
+
+    float ISpellWorldTime.TravelFraction(SpellInstance part, Vector3 from, Vector3 to) =>
+        part.Step.Shape is IWorldSpellBody || part.Frame.Age >= part.Duration ||
+        part.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still && from == to
+            ? 1f : TimeStopV4.TravelFraction(from, to);
+
     void ISpellWorldParts.EndPart(SpellInstance part)
     {
+        TimeStopV4.End(part);
         if (controls == null || !controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)) return;
         controls.Remove(part.Step.Index);
         control.Dispose();
