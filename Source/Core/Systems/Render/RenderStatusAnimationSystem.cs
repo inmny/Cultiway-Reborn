@@ -15,7 +15,7 @@ using UnityEngine;
 namespace Cultiway.Core.Systems.Render;
 
 /// <summary>按实际持有关系收集贴身画面，再为已结束的状态播放有限余势。</summary>
-public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent>, IWorldStateClearable
+public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, StatusAnimationState>, IWorldStateClearable
 {
     /// <summary>两个视角共用的状态画面。</summary>
     internal static readonly List<SpatialVisualMeshInstance> Meshes = new();
@@ -40,11 +40,10 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent>, 
         current.Clear();
         controlled.Clear();
         double now = World.world.getCurWorldTime();
-        Query.ForEachEntity((ref StatusComponent status, Entity entity) =>
+        Query.ForEachEntity((ref StatusComponent status, ref StatusAnimationState state, Entity entity) =>
         {
             StatusSpatialSettings settings = status.Type.SpatialSettings;
             if (!status.Type.HasSpatialVisual || !StatusService.IsActive(entity)) return;
-            entity.TryGetComponent(out StatusAnimationState state);
             foreach (Entity owner in entity.GetIncomingLinks<StatusRelation>().Entities)
             {
                 if (!owner.TryGetComponent(out ActorBinder binder)) continue;

@@ -65,10 +65,10 @@ internal static class StatusService
         return default;
     }
 
-    /// <summary>匹配施加时的人物身份，兼容未登记来源编号的旧状态。</summary>
+    /// <summary>人物按施加时的编号匹配，其他来源按实际对象匹配。</summary>
     internal static bool MatchesSource(StatusComponent data, BaseSimObject source) =>
-        data.SourceActorId != 0 ? source is Actor actor && actor.data?.id == data.SourceActorId :
-        data.Source == source;
+        source is Actor actor ? data.SourceActorId != 0 && actor.data?.id == data.SourceActorId :
+        data.SourceActorId == 0 && data.Source == source;
 
     /// <summary>找出有效状态中强度最高的一份。</summary>
     internal static Entity Strongest(Actor target, StatusEffectAsset effect, out float strength)

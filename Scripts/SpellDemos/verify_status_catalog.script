@@ -4,27 +4,6 @@ int Visible(string form) => ((IList)statusMeshes.GetValue(null)).Cast<object>()
     .Count(mesh => (string)Field(mesh, "EffectId") == "status:" + form);
 Entity Find(Actor actor, string type) => actor.GetExtend().GetStatuses()
     .Single(state => state.GetComponent<StatusComponent>().id == type);
-var veilMark = typeof(Xian).Assembly.GetType("Cultiway.Content.Components.VeilStatusAppearance");
-bool HasVeil(Entity entity) => (bool)typeof(Entity).GetMethods().Single(method => method.Name == "HasComponent" &&
-    method.IsGenericMethodDefinition && method.GetGenericArguments().Length == 1 && method.GetParameters().Length == 0)
-    .MakeGenericMethod(veilMark).Invoke(entity, null);
-
-if (legacyActors != null)
-{
-    var legacyVeil = Find(World.world.units.get(legacyActors[0]), "Concealed");
-    var smoke = Find(World.world.units.get(legacyActors[1]), "Concealed");
-    var generic = Find(World.world.units.get(legacyActors[2]), "Concealed");
-    var legacySlow = Find(World.world.units.get(legacyActors[3]), "Slow");
-    Check(HasVeil(legacyVeil) && !HasVeil(smoke) && !HasVeil(generic), "旧档只给施在自身的旧藏影补上画面标记");
-    Check(legacySlow.GetComponent<AliveTimeLimit>().value == 20f &&
-          legacySlow.GetComponent<StatusComponent>().SourceActorId == legacyActors[0] &&
-          legacySlow.HasComponent<StatusAnimationState>() && !legacySlow.GetComponent<StatusAnimationState>().HasStart,
-        "旧减速保留时长和来源，读档直接进入持续段");
-    await Game.NextFrame();
-    string archive = Path.Combine(folder, "migrated-save");
-    SaveManager.saveWorldToDirectory(archive);
-    return new { passed = true, checks, archive };
-}
 
 var unmarked = statusLibrary.list.Where(definition => definition.SpatialSettings == null && definition != hold)
     .Select(definition => definition.id).ToArray();
@@ -109,14 +88,42 @@ await Advance(1.3f);
 Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
 await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 900);
 
-CombatStatusEffects.ApplyStatus(source, Cultiway.Content.StatusEffects.Concealed, 20f, source);
-CombatStatusEffects.ApplyStatus(left, Cultiway.Content.StatusEffects.Concealed, 20f, source);
+var assembly = typeof(Xian).Assembly;
+var veilMark = assembly.GetType("Cultiway.Content.Components.VeilStatusAppearance");
+var hasVeilMarker = typeof(Entity).GetMethods().Single(method => method.Name == "HasComponent" &&
+    method.IsGenericMethodDefinition && method.GetGenericArguments().Length == 1 && method.GetParameters().Length == 0)
+    .MakeGenericMethod(veilMark);
+bool HasVeil(Entity entity) => (bool)hasVeilMarker.Invoke(entity, null);
+assembly.GetType("Cultiway.Content.Combat.BasicSpells.VeilSelfCast").GetMethod("ConcealSelf", F)
+    .Invoke(null, new object[] { source, 1f });
+assembly.GetType("Cultiway.Content.Combat.BasicSpells.SmokePearlCast").GetMethod("Conceal", F)
+    .Invoke(null, new object[] { source, left, 1f });
 CombatStatusEffects.ApplyStatus(center, Cultiway.Content.StatusEffects.Concealed, 20f, center);
 Apply(right, "Slow", 20f);
-Check(!Find(left, "Concealed").HasComponent<StatusAnimationState>() && !HasVeil(Find(center, "Concealed")),
-    "普通隐匿和烟丸式隐匿没有跟随标记或藏影专用画面");
-long[] legacyIds = { source.id, left.id, center.id, right.id };
-string prepared = Path.Combine(folder, "migration-seed");
-SaveManager.saveWorldToDirectory(prepared);
-return new { passed = true, checks, video, legacyIds, prepared, scenes,
+Find(right, "Slow").GetComponent<StatusAnimationState>().ScaleMultiplier = 1.25f;
+await Advance(.36f);
+float elapsed = Find(right, "Slow").GetComponent<AliveTimer>().value;
+long sourceId = source.id, smokeId = left.id, plainId = center.id, slowId = right.id;
+string archive = Path.Combine(folder, "active-status-save");
+SaveManager.saveWorldToDirectory(archive);
+World.world.save_manager.loadWorld(archive);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+Config.paused = true;
+await Game.WaitUntil(Boundary, 1800);
+
+Entity veil = Find(World.world.units.get(sourceId), "Concealed");
+Entity smoke = Find(World.world.units.get(smokeId), "Concealed");
+Entity plain = Find(World.world.units.get(plainId), "Concealed");
+Check(HasVeil(veil) && !HasVeil(smoke) && !HasVeil(plain) && !smoke.HasComponent<StatusAnimationState>(),
+    "本次读档后只有藏影保留专用画面，烟丸和普通隐匿保持静默");
+Entity slow = Find(World.world.units.get(slowId), "Slow");
+var slowSource = slow.GetComponent<StatusComponent>();
+var slowView = slow.GetComponent<StatusAnimationState>();
+Check(slow.GetComponent<AliveTimeLimit>().value == 20f &&
+      Mathf.Abs(slow.GetComponent<AliveTimer>().value - elapsed) < .1f &&
+      slowSource.SourceActorId == sourceId && slowSource.Source?.id == sourceId &&
+      slowView.ScaleMultiplier == 1.25f && !slowView.HasStart,
+    "本次读档保留减速的进度、来源和画面大小，直接进入持续段");
+return new { passed = true, checks, video, scenes,
     count = statusLibrary.list.Count - 1, exportError = Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError };
