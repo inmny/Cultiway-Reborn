@@ -169,8 +169,7 @@ public static partial class CombatStatusEffects
         float scale = ResolveCurrentCarrierScale(source);
         statValue *= scale;
         return ApplyConfiguredStatus(target, effect, duration, source,
-            (status, resolvedDuration) =>
-                ConfigureStatus(status, resolvedDuration, statId, statValue, source));
+            status => ConfigureStatusStat(status, statId, statValue));
     }
 
     /// <summary>施加只使用状态资产固有属性的共享状态。</summary>
@@ -178,7 +177,7 @@ public static partial class CombatStatusEffects
     {
         duration *= ResolveCurrentCarrierScale(source);
         ApplyConfiguredStatus(target, effect, duration, source,
-            (status, resolvedDuration) => ConfigureStatusHeader(status, resolvedDuration, source), effect?.stats);
+            defaultStats: effect?.stats);
     }
 
     /// <summary>真实接触使用受理时固定的来源境界；同源再次接触不缩短已有控制。</summary>
@@ -186,11 +185,8 @@ public static partial class CombatStatusEffects
     /// <param name="duration">构造声明的世界秒数。</param><param name="source">仍未被对象池换人的来源，可为空。</param>
     /// <param name="sourcePowerLevel">本次施放保存的来源境界。</param>
     public static Entity ApplyConfirmedStatus(Actor target, StatusEffectAsset effect, float duration, Actor source,
-        float sourcePowerLevel) => ApplyConfiguredStatus(target, effect, duration, source, (status, resolved) =>
-    {
-        ConfigureStatusHeader(status, resolved, source);
-        status.GetComponent<StatusComponent>().SourcePowerLevel = sourcePowerLevel;
-    }, effect?.stats, sourcePowerLevel, true);
+        float sourcePowerLevel) => ApplyConfiguredStatus(target, effect, duration, source,
+        defaultStats: effect?.stats, sourcePowerLevel: sourcePowerLevel, keepLonger: true);
 
     /// <summary>已确认接触沿用状态的叠加或同类刷新，不重新读取来源当前倍率。</summary>
     /// <param name="target">实际目标。</param><param name="effect">已登记状态。</param>
@@ -219,10 +215,8 @@ public static partial class CombatStatusEffects
         float sourcePowerLevel, ConstructionStatusApplication application, BaseStats stats, int stackLimit = 0,
         float? tickValue = null, ElementComposition tickElement = default)
     {
-        return StatusService.Apply(target, effect, duration, source, (status, resolved) =>
+        return StatusService.Apply(target, effect, duration, source, status =>
         {
-            ConfigureStatusHeader(status, resolved, source);
-            status.GetComponent<StatusComponent>().SourcePowerLevel = sourcePowerLevel;
             if (tickValue.HasValue)
             {
                 ref var tick = ref status.GetComponent<StatusTickState>();
@@ -256,11 +250,7 @@ public static partial class CombatStatusEffects
         Action<Entity> configure)
     {
         duration *= ResolveCurrentCarrierScale(source);
-        return ApplyConfiguredStatus(target, effect, duration, source, (status, resolvedDuration) =>
-        {
-            ConfigureStatusHeader(status, resolvedDuration, source);
-            configure?.Invoke(status);
-        }, effect?.stats);
+        return ApplyConfiguredStatus(target, effect, duration, source, configure, effect?.stats);
     }
 
     /// <summary>施加带独立周期强度和元素构成的持续状态。</summary>
@@ -274,9 +264,8 @@ public static partial class CombatStatusEffects
     {
         float scale = ResolveCurrentCarrierScale(source);
         tickValue *= scale;
-        ApplyConfiguredStatus(target, effect, duration, source, (status, resolvedDuration) =>
+        ApplyConfiguredStatus(target, effect, duration, source, status =>
         {
-            ConfigureStatusHeader(status, resolvedDuration, source);
             ref StatusTickState tick = ref status.GetComponent<StatusTickState>();
             tick.Value = tickValue;
             tick.Element = element;
@@ -288,21 +277,16 @@ public static partial class CombatStatusEffects
     {
         const float duration = 3.6f, ratioPerSecond = .28f;
         float strength = hit.Damage * ratioPerSecond;
-        var status = ApplyConfiguredStatus(target, StatusEffects.Burn, duration, source, (entity, remaining) =>
+        Entity existing = StatusService.Find(target, StatusEffects.Burn);
+        bool weaker = !existing.IsNull && existing.GetComponent<StatusTickState>().Value > strength;
+        var result = StatusService.Apply(target, StatusEffects.Burn, duration, source, entity =>
         {
+            if (weaker) return;
             ref StatusTickState tick = ref entity.GetComponent<StatusTickState>();
-            if (tick.Value > strength)
-            {
-                entity.GetComponent<AliveTimeLimit>().value = remaining;
-                entity.GetComponent<AliveTimer>().value = 0f;
-                return;
-            }
-            ConfigureStatusHeader(entity, remaining, source);
-            entity.GetComponent<StatusComponent>().SourcePowerLevel = hit.AttackerPowerLevel;
             tick.Value = strength;
             tick.Element = hit.Element;
-        }, sourcePowerLevel: hit.AttackerPowerLevel, keepLonger: true, matchAnySource: true);
-        return !status.IsNull;
+        }, StatusMerge.AnySource, hit.AttackerPowerLevel, keepLonger: true, keepExistingSource: weaker);
+        return !result.Instance.IsNull;
     }
 
     /// <summary>判断目标是否已经持有强度不低于给定值的同类全局状态。</summary>
@@ -373,22 +357,17 @@ public static partial class CombatStatusEffects
     /// <param name="duration">原始秒数。</param><param name="source">来源人物。</param>
     /// <param name="configure">写入实际运行资料。</param><param name="defaultStats">需要恢复的默认属性。</param>
     /// <param name="sourcePowerLevel">可选的已固定来源境界。</param><param name="keepLonger">同源刷新是否保留较长剩余时间。</param>
-    /// <param name="matchAnySource">刷新同类状态时允许改由本次来源接管。</param>
     private static Entity ApplyConfiguredStatus(
-        Actor target, StatusEffectAsset effect, float duration, Actor source, Action<Entity, float> configure,
-        BaseStats defaultStats = null, float? sourcePowerLevel = null, bool keepLonger = false, bool matchAnySource = false) =>
-        StatusService.Apply(target, effect, duration, source, configure,
-            matchAnySource ? StatusMerge.AnySource : StatusMerge.SameSource,
-            sourcePowerLevel, keepLonger, refreshStats: defaultStats).Instance;
+        Actor target, StatusEffectAsset effect, float duration, Actor source, Action<Entity> configure = null,
+        BaseStats defaultStats = null, float? sourcePowerLevel = null, bool keepLonger = false) =>
+        StatusService.Apply(target, effect, duration, source, configure, sourcePower: sourcePowerLevel,
+            keepLonger: keepLonger, refreshStats: defaultStats).Instance;
 
     /// <summary>按全局强度比较，只修改已受理的状态。</summary>
     private static Entity ApplyStrongestConfiguredStatus(Actor target, StatusEffectAsset effect, float duration,
         float potency, Actor source, Action<Entity> configure) =>
-        StatusService.Apply(target, effect, duration, source, (status, actualDuration) =>
-        {
-            ConfigureStatusHeader(status, actualDuration, source);
-            configure(status);
-        }, StatusMerge.Strongest, strength: Mathf.Max(0f, potency)).Instance;
+        StatusService.Apply(target, effect, duration, source, configure,
+            StatusMerge.Strongest, strength: Mathf.Max(0f, potency)).Instance;
 
     /// <summary>查找目标身上指定类型的最强状态。</summary>
     private static bool TryGetStrongestStatus(Actor target, StatusEffectAsset effect, out Entity status, out float strength)
@@ -420,15 +399,9 @@ public static partial class CombatStatusEffects
         return 10;
     }
 
-    /// <summary>写入共享状态头部和单项属性覆盖。</summary>
-    private static void ConfigureStatus(
-        Entity status,
-        float duration,
-        string statId,
-        float statValue,
-        Actor source)
+    /// <summary>写入共享状态的单项属性覆盖。</summary>
+    private static void ConfigureStatusStat(Entity status, string statId, float statValue)
     {
-        ConfigureStatusHeader(status, duration, source);
         BaseStats stats;
         if (status.HasComponent<StatusOverwriteStats>())
         {
@@ -459,15 +432,5 @@ public static partial class CombatStatusEffects
         }
 
         return 1f;
-    }
-
-    /// <summary>重置共享状态的持续时间、来源与来源功率等级。</summary>
-    private static void ConfigureStatusHeader(Entity status, float duration, Actor source)
-    {
-        status.GetComponent<AliveTimeLimit>().value = duration;
-        status.GetComponent<AliveTimer>().value = 0f;
-        ref StatusComponent component = ref status.GetComponent<StatusComponent>();
-        component.SetSource(source);
-        component.SourcePowerLevel = source?.GetExtend().GetPowerLevel();
     }
 }

@@ -3,6 +3,7 @@ using System.Reflection;
 using Cultiway.Abstract;
 using Cultiway.Content.Attributes;
 using Cultiway.Core;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.Core.Libraries;
 using Cultiway.UI;
@@ -124,24 +125,8 @@ public class Drops : ExtendLibrary<DropAsset, Drops>
         {
             foreach (Actor a in Finder.getUnitsFromChunk(tile, 1, 3f, false))
             {
-                var statuses = a.GetExtend().GetStatuses();
-                bool has_status = false;
-                foreach (var status_entity in statuses)
-                {
-                    if (status_entity.GetComponent<StatusComponent>().Type == status)
-                    {
-                        has_status = true;
-                        status_entity.GetComponent<AliveTimer>().value = status.ParticleSettings.interval;
-                        addition_action?.Invoke(status_entity);
-                        break;
-                    }
-                }
-                if (!has_status)
-                {
-                    var status_entity = status.NewEntity();
-                    addition_action?.Invoke(status_entity);
-                    a.GetExtend().AddSharedStatus(status_entity);
-                }
+                StatusService.Apply(a, status, status.DefaultDuration, null, addition_action,
+                    StatusMerge.AnySource, keepExistingSource: true);
                 a.startColorEffect();
             }
         };

@@ -372,25 +372,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     /// <summary>把共享状态加入人物，并在首次加入时结算负面状态的战力等级压制。</summary>
     /// <param name="item">准备加入的共享状态实体。</param>
     /// <returns>状态成功加入时返回真。</returns>
-    public bool AddSharedStatus(Entity item)
-    {
-        if (item.TryGetComponent(out StatusComponent status) &&
-            item.TryGetComponent(out AliveTimeLimit timeLimit))
-        {
-            if (!StatusEffectSuppression.TryResolveDuration(
-                    this,
-                    status.Type,
-                    timeLimit.value,
-                    status.Source,
-                    status.SourcePowerLevel,
-                    out float duration))
-                return false;
-            item.GetComponent<AliveTimeLimit>().value = duration;
-        }
-
-        StatusService.Attach(this, item);
-        return true;
-    }
+    public bool AddSharedStatus(Entity item) => StatusService.AttachPrepared(this, item);
 
     public void RemoveSharedStatus(Entity item)
     {

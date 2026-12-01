@@ -1,4 +1,3 @@
-using Cultiway.Content.Skills;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.Core.EventSystem;
@@ -66,7 +65,13 @@ public static partial class CombatStatusEffects
                     }) { Pending = true };
                 EventSystemHub.Publish(damage);
             }
-            else ConstructedAbilityService.RestoreLivingActor(target, amount);
+            else
+            {
+                int before = target.getHealth();
+                CombatResourceEffects.RestoreHealth(target, amount);
+                if (target.getHealth() > before && status.HasComponent<StatusAnimationState>())
+                    status.GetComponent<StatusAnimationState>().PulseTime = World.world.getCurWorldTime();
+            }
         }
     }
 }

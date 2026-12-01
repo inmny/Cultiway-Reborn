@@ -39,7 +39,6 @@ internal static class VeilSelfCast
         Entity status = CombatStatusEffects.ApplyConfirmedStatus(source, StatusEffects.Concealed, Duration * scale,
             source, source.GetExtend().GetPowerLevel());
         if (status.IsNull) return status;
-        status.RemoveComponent<StatusParticleState>();
         status.AddComponent(new VeilStatusAppearance());
         source.updateStats();
         return status;

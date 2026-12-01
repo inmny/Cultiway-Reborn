@@ -73,8 +73,6 @@ internal static partial class WorldObjectSaveService
         Component<StatusAnimationState>("status.animation");
         Component<StatusActionWait>("status.wait");
         Component<VeilStatusAppearance>("status.veil-appearance");
-        // 粒子只需重建发射能力，不延续按画面时间推进的发射计时。
-        Component<StatusParticleState>("status.particle", normalize: _ => new StatusParticleState());
         Component<CreatureEffectStatusSource>("status.organ-source");
         Component<KnightBoundWeaponStatus>("status.knight-weapon", value => Require(
             value.Weapon != null && value.Technique != null, "战技状态的武器或定义已移除"));

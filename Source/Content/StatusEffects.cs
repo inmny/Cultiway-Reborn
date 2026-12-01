@@ -67,7 +67,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
         Enlighten = StatusEffectAsset.StartBuild(nameof(Enlighten))
             .SetIconPath("cultiway/icons/iconWakan")
             .SetDuration(60)
-            .EnableParticle(new Color(1f, 0.85f, 0.35f), 1, 0.1f)
+            .SetSpatialVisual(StatusSpatialForm.Recovery, new Color(1f, .83f, .37f, .66f))
             .Build();
         Slow = StatusEffectAsset.StartBuild(nameof(Slow))
             .SetNegative()
@@ -77,7 +77,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             {
                 [S.multiplier_speed] = -1f
             })
-            .EnableParticle(new Color(0.4f, 0.6f, 1f), 1, 0.1f)
+            .SetSpatialVisual(StatusSpatialForm.Slow, new Color(.49f, .72f, .95f, .72f))
             .Build();
         Burn = StatusEffectAsset.StartBuild(nameof(Burn))
             .SetNegative()
@@ -111,7 +111,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             {
                 [S.damage] = -0.2f
             })
-            .EnableParticle(new Color(0.55f, 0.55f, 0.6f), 1, 0.1f)
+            .SetSpatialVisual(StatusSpatialForm.Weaken, new Color(.68f, .66f, .73f, .67f))
             .Build();
         ArmorBreak = StatusEffectAsset.StartBuild(nameof(ArmorBreak))
             .SetNegative()
@@ -121,32 +121,45 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             {
                 [S.armor] = -0.2f
             })
-            .EnableParticle(new Color(1f, 0.75f, 0.25f), 1, 0.1f)
+            .SetSpatialVisual(StatusSpatialForm.Fracture, new Color(1f, .76f, .35f, .78f))
             .Build();
         Daze = StatusEffectAsset.StartBuild(nameof(Daze))
             .SetNegative()
             .SetIconPath("cultiway/icons/element_root/pos")
             .SetDuration(1f)
             .SetStats(CreateFreezeStats())
-            .EnableParticle(new Color(0.95f, 0.95f, 0.45f), 1, 0.1f)
+            .SetSpatialVisual(StatusSpatialForm.Daze, new Color(1f, .92f, .49f, .83f), .39f)
             .Build();
         Stagger = StatusEffectAsset.StartBuild(nameof(Stagger))
             .SetNegative().SetIconPath("cultiway/icons/element_root/pos")
-            .SetDuration(.2f).SetStats(CreateReactionStats(false)).Build();
+            .SetDuration(.2f).SetStats(CreateReactionStats(false))
+            // 受击动作已给出短硬直反馈。
+            .SetSpatialVisual(StatusSpatialForm.None)
+            .Build();
         BodyStrain = StatusEffectAsset.StartBuild(nameof(BodyStrain))
             .SetNegative().SetIconPath("cultiway/icons/element_root/neg")
-            .SetDuration(2f).SetStats(new BaseStats { [S.damage] = -.3f }).Build();
+            .SetDuration(2f).SetStats(new BaseStats { [S.damage] = -.3f })
+            .SetSpatialVisual(StatusSpatialForm.Weaken, new Color(.79f, .52f, .43f, .55f))
+            .Build();
         BodyExposure = StatusEffectAsset.StartBuild(nameof(BodyExposure))
             .SetNegative().SetIconPath("cultiway/icons/stats/IronArmor")
-            .SetDuration(3f).SetStats(new BaseStats { [S.armor] = -.2f }).Build();
+            .SetDuration(3f).SetStats(new BaseStats { [S.armor] = -.2f })
+            .SetSpatialVisual(StatusSpatialForm.Fracture, new Color(.98f, .71f, .43f, .56f))
+            .Build();
         CultivationFocus = StatusEffectAsset.StartBuild(nameof(CultivationFocus))
             .SetDuration(4f).SetIconPath("cultiway/icons/iconCultivation")
             .AddComponent(new StatusPotency())
-            .AddComponent(new StatusOverwriteStats { stats = new BaseStats() }).Build();
+            .AddComponent(new StatusOverwriteStats { stats = new BaseStats() })
+            .SetSpatialVisual(StatusSpatialForm.Recovery, new Color(.60f, .83f, .95f, .53f))
+            .Build();
         SignalWarning = StatusEffectAsset.StartBuild(nameof(SignalWarning))
-            .SetDuration(3f).SetIconPath("cultiway/icons/element_root/neg").Build();
+            .SetDuration(3f).SetIconPath("cultiway/icons/element_root/neg")
+            .SetSpatialVisual(StatusSpatialForm.Warning, new Color(1f, .61f, .32f, .88f), .36f)
+            .Build();
         SignalRally = StatusEffectAsset.StartBuild(nameof(SignalRally))
-            .SetDuration(3f).SetIconPath("cultiway/icons/element_root/pos").Build();
+            .SetDuration(3f).SetIconPath("cultiway/icons/element_root/pos")
+            .SetSpatialVisual(StatusSpatialForm.Rally, new Color(.50f, .84f, 1f, .83f), .36f)
+            .Build();
         Bound = StatusEffectAsset.StartBuild(nameof(Bound))
             .SetNegative().SetIconPath("cultiway/icons/element_root/entropy")
             .SetDuration(1f).SetStats(CreateReactionStats(true))
@@ -156,19 +169,23 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
         NirvanaStillness = StatusEffectAsset.StartBuild(nameof(NirvanaStillness))
             .SetIconPath("cultiway/icons/iconCultivation")
             .SetDuration(YaoBeasts.YaoNirvanaService.StillnessDuration)
-            .SetStats(CreateReactionStats(true)).Build();
+            .SetStats(CreateReactionStats(true))
+            // 涅槃过程有自己的身体演出。
+            .SetSpatialVisual(StatusSpatialForm.None)
+            .Build();
         Silence = StatusEffectAsset.StartBuild(nameof(Silence))
             .SetNegative()
             .SetIconPath("cultiway/icons/element_root/neg")
             .SetDuration(4f)
             .SetStats(CreateSilenceStats())
-            .EnableParticle(new Color(0.55f, 0.35f, 0.85f), 1, 0.12f)
+            .SetSpatialVisual(StatusSpatialForm.Silence, new Color(.79f, .61f, .95f, .81f), .38f)
             .Build();
         Concealed = StatusEffectAsset.StartBuild(nameof(Concealed))
             .SetIconPath("cultiway/icons/element_root/entropy")
             .SetDuration(4f)
             .SetStats(CreateConcealmentStats())
-            .EnableParticle(new Color(0.58f, 0.72f, 0.82f), 1, 0.16f)
+            // 藏影和烟丸各自负责画面。
+            .SetSpatialVisual(StatusSpatialForm.None)
             .Build();
         Imprisoned = StatusEffectAsset.StartBuild(nameof(Imprisoned))
             .SetNegative()
@@ -181,60 +198,60 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
         LayeredWard = StatusEffectAsset.StartBuild(nameof(LayeredWard))
             .SetIconPath("cultiway/icons/element_root/earth")
             .SetDuration(2f)
-            .EnableParticle(new Color(0.85f, 0.7f, 0.28f), 1, 0.12f)
+            .SetSpatialVisual(StatusSpatialForm.Guard, new Color(.93f, .75f, .36f, .64f))
             .Build();
         DeathSentence = StatusEffectAsset.StartBuild(nameof(DeathSentence))
             .SetNegative()
             .SetIconPath("cultiway/icons/element_root/entropy")
             .SetDuration(3f)
-            .EnableParticle(new Color(0.45f, 0.05f, 0.05f), 1, 0.08f)
+            .SetSpatialVisual(StatusSpatialForm.Curse, new Color(.97f, .27f, .31f, .87f), .51f)
             .Build();
         EternalCurse = StatusEffectAsset.StartBuild(nameof(EternalCurse))
             .SetNegative()
             .SetIconPath("cultiway/icons/element_root/neg")
             .SetDuration(8f)
-            .EnableParticle(new Color(0.25f, 0.05f, 0.45f), 1, 0.12f)
+            .SetSpatialVisual(StatusSpatialForm.Curse, new Color(.73f, .39f, .88f, .76f))
             .EnableTick(TickInterval, CombatStatusEffects.DamageTick(AttackType.Other))
             .Build();
         Rejuvenating = StatusEffectAsset.StartBuild(nameof(Rejuvenating))
             .SetIconPath("cultiway/icons/skills/rejuvenation_field")
             .SetDuration(1.25f)
-            .EnableParticle(new Color(0.35f, 1f, 0.55f), 1, 0.16f)
+            .SetSpatialVisual(StatusSpatialForm.Recovery, new Color(.46f, .93f, .59f, .66f))
             .EnableTick(TickInterval, CombatStatusEffects.RestorationTick)
             .AddComponent(new StatusPotency())
             .Build();
         BattleBlessing = StatusEffectAsset.StartBuild("BattleBlessingStatus")
             .SetIconPath("cultiway/icons/skills/battle_blessing")
             .SetDuration(8f)
-            .EnableParticle(new Color(1f, 0.3f, 0.2f), 1, 0.16f)
+            .SetSpatialVisual(StatusSpatialForm.Battle, new Color(1f, .48f, .36f, .70f))
             .AddComponent(new StatusPotency())
             .AddComponent(new StatusOverwriteStats { stats = new BaseStats() })
             .Build();
         GuardBlessing = StatusEffectAsset.StartBuild("GuardBlessingStatus")
             .SetIconPath("cultiway/icons/skills/guard_blessing")
             .SetDuration(8f)
-            .EnableParticle(new Color(0.35f, 0.7f, 1f), 1, 0.16f)
+            .SetSpatialVisual(StatusSpatialForm.Guard, new Color(.48f, .78f, 1f, .66f))
             .AddComponent(new StatusPotency())
             .AddComponent(new StatusOverwriteStats { stats = new BaseStats() })
             .Build();
         HasteBlessing = StatusEffectAsset.StartBuild("HasteBlessingStatus")
             .SetIconPath("cultiway/icons/skills/haste_blessing")
             .SetDuration(8f)
-            .EnableParticle(new Color(1f, 0.9f, 0.3f), 1, 0.14f)
+            .SetSpatialVisual(StatusSpatialForm.Haste, new Color(1f, .87f, .38f, .76f))
             .AddComponent(new StatusPotency())
             .AddComponent(new StatusOverwriteStats { stats = new BaseStats() })
             .Build();
         YuanyingEscape = StatusEffectAsset.StartBuild(nameof(YuanyingEscape))
             .SetIconPath("cultiway/icons/achievements/nascent_soul_formed")
             .SetDuration(YuanyingPossessionRules.SoulLifetime)
-            .EnableParticle(new Color(0.55f, 0.9f, 1f), 1, 0.12f)
+            .SetSpatialVisual(StatusSpatialForm.Reserve, new Color(.59f, .91f, 1f, .56f))
             .Build();
         BodyDisharmony = StatusEffectAsset.StartBuild(nameof(BodyDisharmony))
             .SetNegative()
             .SetIconPath("cultiway/icons/achievements/nascent_soul_formed")
             .SetDuration(YuanyingPossessionRules.BodyDisharmonyDuration)
             .SetStats(CreateBodyDisharmonyStats())
-            .EnableParticle(new Color(0.65f, 0.45f, 0.85f), 1, 0.2f)
+            .SetSpatialVisual(StatusSpatialForm.Weaken, new Color(.72f, .54f, .86f, .52f))
             .Build();
         BodyReconstructionWeakness = StatusEffectAsset.StartBuild(nameof(BodyReconstructionWeakness))
             .SetNegative()
@@ -246,14 +263,14 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
                 [S.multiplier_damage] = -0.35f,
                 [WorldboxGame.BaseStats.StatsToModStats[WorldboxGame.BaseStats.MaxSoul.id]] = -0.2f
             })
-            .EnableParticle(new Color(0.55f, 0.85f, 0.8f), 1, 0.2f)
+            .SetSpatialVisual(StatusSpatialForm.Weaken, new Color(.56f, .77f, .74f, .48f))
             .Build();
         SoulTrauma = StatusEffectAsset.StartBuild(nameof(SoulTrauma))
             .SetNegative()
             .SetIconPath("cultiway/icons/artifact_atoms/soul_crystal")
             .SetDuration(YuanyingPossessionRules.SoulTraumaDuration)
             .SetStats(CreateSoulTraumaStats())
-            .EnableParticle(new Color(0.35f, 0.2f, 0.55f), 1, 0.16f)
+            .SetSpatialVisual(StatusSpatialForm.Weaken, new Color(.75f, .47f, .88f, .55f))
             .Build();
     }
 

@@ -66,9 +66,9 @@ internal static class StatusService
     }
 
     /// <summary>匹配施加时的人物身份，兼容未登记来源编号的旧状态。</summary>
-    internal static bool MatchesSource(StatusComponent data, Actor source) =>
-        source == null ? data.Source == null && data.SourceActorId == 0 :
-        data.SourceActorId != 0 ? source.data?.id == data.SourceActorId : data.Source == source;
+    internal static bool MatchesSource(StatusComponent data, BaseSimObject source) =>
+        data.SourceActorId != 0 ? source is Actor actor && actor.data?.id == data.SourceActorId :
+        data.Source == source;
 
     /// <summary>找出有效状态中强度最高的一份。</summary>
     internal static Entity Strongest(Actor target, StatusEffectAsset effect, out float strength)
@@ -89,12 +89,18 @@ internal static class StatusService
     }
 
     /// <summary>结算压制、选出需要更新的实例，再一次性写入并生效。</summary>
-    internal static StatusApplication Apply(Actor target, StatusEffectAsset effect, float duration, Actor source,
-        Action<Entity, float> configure, StatusMerge merge = StatusMerge.SameSource, float? sourcePower = null,
-        bool keepLonger = false, int limit = 0, float strength = 0f, BaseStats refreshStats = null)
+    internal static StatusApplication Apply(Actor target, StatusEffectAsset effect, float duration, BaseSimObject source,
+        Action<Entity> configure = null, StatusMerge merge = StatusMerge.SameSource, float? sourcePower = null,
+        bool keepLonger = false, int limit = 0, float strength = 0f, BaseStats refreshStats = null,
+        bool keepExistingSource = false)
     {
-        if (target == null || target.isRekt() || effect == null ||
-            source == null && !sourcePower.HasValue || source != null && source.isRekt()) return default;
+        if (target == null || target.isRekt() || effect == null) return default;
+        if (source != null && source.isRekt())
+        {
+            if (!sourcePower.HasValue) return default;
+            source = null;
+        }
+        sourcePower ??= (source as Actor)?.GetExtend().GetPowerLevel();
         ActorExtend owner = target.GetExtend();
         if (!StatusEffectSuppression.TryResolveDuration(owner, effect, duration, source, sourcePower, out duration))
             return default;
@@ -110,8 +116,16 @@ internal static class StatusService
         bool created = status.IsNull;
         if (created) status = effect.NewEntity();
         else if (keepLonger) duration = Mathf.Max(duration, Remaining(status));
-        configure(status, duration);
-        status.GetComponent<StatusComponent>().ApplicationRevision++;
+        status.GetComponent<AliveTimeLimit>().value = duration;
+        status.GetComponent<AliveTimer>().value = 0f;
+        ref StatusComponent data = ref status.GetComponent<StatusComponent>();
+        if (created || !keepExistingSource)
+        {
+            data.SetSource(source);
+            data.SourcePowerLevel = sourcePower;
+        }
+        data.ApplicationRevision++;
+        configure?.Invoke(status);
         if (merge == StatusMerge.Strongest) status.AddComponent(new StatusPotency { Value = strength });
         if (!created && refreshStats != null && status.HasComponent<StatusOverwriteStats>())
         {
@@ -126,7 +140,7 @@ internal static class StatusService
     }
 
     /// <summary>按来源和层数选择刷新对象。有限叠层保持原先的选择顺序。</summary>
-    private static Entity FindMergeTarget(ActorExtend owner, StatusEffectAsset effect, Actor source,
+    private static Entity FindMergeTarget(ActorExtend owner, StatusEffectAsset effect, BaseSimObject source,
         StatusMerge merge, int limit)
     {
         if (merge == StatusMerge.Independent) return default;
@@ -149,8 +163,23 @@ internal static class StatusService
         return count >= limit ? youngest : default;
     }
 
+    /// <summary>对外保留已经配置好、尚待挂到角色身上的状态入口。</summary>
+    internal static bool AttachPrepared(ActorExtend owner, Entity status)
+    {
+        if (status.TryGetComponent(out StatusComponent data) && status.TryGetComponent(out AliveTimeLimit timeLimit))
+        {
+            if (!StatusEffectSuppression.TryResolveDuration(
+                    owner, data.Type, timeLimit.value, data.Source, data.SourcePowerLevel, out float duration))
+                return false;
+            status.GetComponent<AliveTimeLimit>().value = duration;
+        }
+
+        Attach(owner, status);
+        return true;
+    }
+
     /// <summary>把已经结算成功的状态接到真实持有者。</summary>
-    internal static void Attach(ActorExtend owner, Entity status)
+    private static void Attach(ActorExtend owner, Entity status)
     {
         owner.E.AddRelation(new StatusRelation { status = status });
         if (status.HasComponent<StatusAnimationState>())

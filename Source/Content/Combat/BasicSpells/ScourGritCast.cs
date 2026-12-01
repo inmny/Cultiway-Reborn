@@ -53,12 +53,9 @@ internal static class ScourGritCast
 
     internal static float ApplyBreak(Actor victim, Actor source, float power)
     {
-        CombatStatusEffects.TryGetStatus(victim, StatusEffects.ArmorBreak, source, out var existing);
         var status = CombatStatusEffects.ApplyConfirmedStatus(victim, StatusEffects.ArmorBreak,
             BreakDuration, source, power);
-        if (status.IsNull) return 0f;
-        if (status != existing) status.RemoveComponent<StatusParticleState>();
-        return status.GetComponent<AliveTimeLimit>().value;
+        return status.IsNull ? 0f : status.GetComponent<AliveTimeLimit>().value;
     }
 
     internal static bool DrawCastingPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, bool released)

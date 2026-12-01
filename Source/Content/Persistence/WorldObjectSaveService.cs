@@ -238,19 +238,8 @@ internal static partial class WorldObjectSaveService
             {
                 if (status.SourceActorId == 0 && status.Source is Actor source)
                     entity.GetComponent<StatusComponent>().SourceActorId = source.id;
-                // 旧版藏影用缺少粒子和自身来源识别画法。其余隐匿保留各自的原显示。
-                if (status.Type == StatusEffects.Concealed && !entity.HasComponent<StatusParticleState>() &&
-                    status.SourceActorId != 0 && !entity.HasComponent<VeilStatusAppearance>())
-                {
-                    foreach (Entity owner in entity.GetIncomingLinks<StatusRelation>().Entities)
-                    {
-                        if (owner.TryGetComponent(out ActorBinder binder) && binder.ID == status.SourceActorId)
-                        {
-                            entity.AddComponent(new VeilStatusAppearance());
-                            break;
-                        }
-                    }
-                }
+                if (status.Type.HasSpatialVisual && !entity.HasComponent<StatusAnimationState>())
+                    entity.AddComponent(new StatusAnimationState { ScaleMultiplier = 1f });
             }
             if (entity.TryGetComponent(out BookBinder book)) RestoreKnowledge(book.BE, record.Knowledge);
         }

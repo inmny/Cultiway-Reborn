@@ -43,7 +43,7 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent>, 
         Query.ForEachEntity((ref StatusComponent status, Entity entity) =>
         {
             StatusSpatialSettings settings = status.Type.SpatialSettings;
-            if (settings == null || !StatusService.IsActive(entity)) return;
+            if (!status.Type.HasSpatialVisual || !StatusService.IsActive(entity)) return;
             entity.TryGetComponent(out StatusAnimationState state);
             foreach (Entity owner in entity.GetIncomingLinks<StatusRelation>().Entities)
             {
@@ -81,8 +81,7 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent>, 
         foreach (var entry in previous)
         {
             Cue cue = entry.Value;
-            if (!current.ContainsKey(entry.Key) && cue.HasActor &&
-                (StatusMotion.Handles(cue.Settings.Form) || cue.Settings.Form == StatusSpatialForm.Poison))
+            if (!current.ContainsKey(entry.Key) && cue.HasActor)
                 releases.Add(new Release(cue, now, detached.Contains(entry.Key)));
         }
         detached.Clear();
@@ -111,6 +110,10 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent>, 
             color.a *= release < 0f
                 ? Mathf.SmoothStep(.38f, 1f, Mathf.Clamp01((float)(cue.Until - now) / .65f))
                 : Mathf.Lerp(.5f, 0f, release / StatusMotion.ReleaseTime);
+        if (form is StatusSpatialForm.Guard or StatusSpatialForm.Reserve)
+            color.a *= release < 0f
+                ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((float)(now - cue.Started) / StatusMotion.SettleTime))
+                : 1f - release / StatusMotion.ReleaseTime;
         if (controlled.Contains(cue.ActorId) && form is not (StatusSpatialForm.Bind or StatusSpatialForm.Freeze)) color.a *= .7f;
         if (color.a <= 0f) return;
 

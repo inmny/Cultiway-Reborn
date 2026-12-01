@@ -9,7 +9,7 @@ public sealed partial class OfficialEffects
 {
     /// <summary>人物状态附着在实际持有者，护持大小由游戏提供。</summary>
     public const string StatusReserve = "cultiway:status/reserve", StatusPoison = "cultiway:status/poison",
-        StatusBind = "cultiway:status/bind", StatusFreeze = "cultiway:status/freeze", StatusGuard = "cultiway:status/guard";
+        StatusGuard = "cultiway:status/guard";
 
     /// <summary>分光剑影与钟罩共用的能力画法编号。</summary>
     public const string ArrayBlade = "cultiway:skill/array-blade", BellWard = "cultiway:ward/bell",
@@ -21,10 +21,6 @@ public sealed partial class OfficialEffects
     {
         registry.AddPainter(StatusReserve, DrawReserve);
         registry.AddPainter(StatusPoison, DrawPoison);
-        registry.AddPainter(StatusBind, (in EffectPose pose, List<PixelDraw> output) =>
-            DrawHeldStatus(Shape.Binding, in pose, output));
-        registry.AddPainter(StatusFreeze, (in EffectPose pose, List<PixelDraw> output) =>
-            DrawHeldStatus(Shape.Frost, in pose, output));
         registry.AddPainter(StatusGuard, DrawGuard);
         registry.AddPainter(ArrayBlade, DrawArrayBlade);
         registry.AddPainter(BellWard, DrawBell);
@@ -53,21 +49,6 @@ public sealed partial class OfficialEffects
         output.Add(new PixelDraw(Get(Shape.PoisonStain, phase), pose.Center + Vector3.UnitZ * pose.Size.Z * .46f,
             Vector3.UnitX * pose.Size.X, Vector3.UnitZ * pose.Size.Z * .8f, PixelPlacement.Billboard, pose.Tint,
             relativeHeight: pose.RelativeHeight));
-    }
-
-    /// <summary>束缚扣环与冰晶从脚边生起，位置跟随实际身体。</summary>
-    private void DrawHeldStatus(Shape shape, in EffectPose pose, List<PixelDraw> output)
-    {
-        float height = pose.Size.Z * (shape == Shape.Frost ? .69f : .41f);
-        float width = pose.Size.X * (shape == Shape.Frost ? .37f : .43f);
-        for (int i = 0; i < 3; i++)
-        {
-            float angle = i * 2.0943951f;
-            var direction = new Vector3((float)Math.Cos(angle), (float)Math.Sin(angle), 0);
-            Vector3 center = pose.Center + direction * pose.Size.X * .35f + Vector3.UnitZ * height * .48f;
-            output.Add(new PixelDraw(Get(shape, 0), center, new Vector3(-direction.Y, direction.X, 0) * width,
-                Vector3.UnitZ * height, PixelPlacement.Oriented, pose.Tint, relativeHeight: pose.RelativeHeight));
-        }
     }
 
     /// <summary>护持以脚下范围为底，高处的短弧随世界时间缓慢转动。</summary>
