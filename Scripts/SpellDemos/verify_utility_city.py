@@ -35,9 +35,9 @@ def main():
     input_world = output / 'input-world'
     shutil.copytree(world, input_world)
     imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.CollectiveProjects;\n'
-               'using Cultiway.Core.Semantics;\nusing Cultiway.Core.Skills.Shared;\n'
-               'using Cultiway.Core.Skills.Shared.Components;\nusing Cultiway.Core.Skills.Shared.Utils;\n'
-               'using Cultiway.Core.Skills.Shared.Blueprints;\nusing Cultiway.Content.Components.Skill;\n')
+               'using Cultiway.Core.Semantics;\nusing Cultiway.Core.Skills;\n'
+               'using Cultiway.Core.Skills.Components;\nusing Cultiway.Core.Skills.Utils;\n'
+               'using Cultiway.Core.Skills.Blueprints;\nusing Cultiway.Content.Components.Skill;\n')
     script = output / 'input.script'
     body_name = 'verify_utility_city_work' if args.section in city_work else 'verify_utility_city'
     if args.section == 'ecology':

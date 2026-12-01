@@ -3,7 +3,7 @@ using Cultiway.Content.Components;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content;

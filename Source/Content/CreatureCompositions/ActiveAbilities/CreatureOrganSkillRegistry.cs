@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.YaoBeasts;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Utils;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Content.CreatureCompositions.ActiveAbilities;

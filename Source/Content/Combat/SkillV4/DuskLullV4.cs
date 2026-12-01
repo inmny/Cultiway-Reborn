@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using UnityEngine;
 

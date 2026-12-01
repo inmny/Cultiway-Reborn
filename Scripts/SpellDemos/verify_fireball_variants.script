@@ -208,8 +208,8 @@ async Task VerifySwitch(int index)
         if (payer == source.id) payments++;
     }
 
-    var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = emission =>
+    var original = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
     {
         if (emission.Source != source) return original(emission);
         attempted++;
@@ -235,7 +235,7 @@ async Task VerifySwitch(int index)
     finally
     {
         SkillCastPayment.Committed -= Paid;
-        Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
+        Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = original;
     }
 }
 

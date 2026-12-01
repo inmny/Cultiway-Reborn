@@ -1,9 +1,9 @@
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Utils;
 using Cultiway.Patch;
 using Friflo.Engine.ECS;
 using UnityEngine;

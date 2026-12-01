@@ -10,11 +10,10 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Components.Skill;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Blueprints;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Blueprints;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Utils;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using UnityEngine;
@@ -77,7 +76,7 @@ var ends = new List<ConstructedCastEnded>();
 var contacts = new List<ConstructedWorldContact>();
 var charges = new List<object>();
 bool charged = false;
-var constructionEmission = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var constructionEmission = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 SkillEmissionResult ObserveEmission(SkillEmission emission)
 {
     if (!emission.Sourceless || emission.RuntimeData.CorrelationId < 101301 || emission.RuntimeData.CorrelationId > 101304)
@@ -123,7 +122,7 @@ void Pollute(WorldTile tile)
 ConstructedAbilityService.CastStarted += Started;
 ConstructedAbilityService.CastEnded += Ended;
 ConstructedAbilityService.WorldContactConfirmed += Contact;
-Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = ObserveEmission;
+Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = ObserveEmission;
 try
 {
     actor.setMana(900, false);
@@ -197,7 +196,7 @@ try
 }
 finally
 {
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = constructionEmission;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = constructionEmission;
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.CastEnded -= Ended;
     ConstructedAbilityService.WorldContactConfirmed -= Contact;

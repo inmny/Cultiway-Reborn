@@ -3,7 +3,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Progression;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using UnityEngine;

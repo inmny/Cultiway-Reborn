@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.Usage;
 using Newtonsoft.Json;
 using UnityEngine;
 

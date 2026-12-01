@@ -1,6 +1,6 @@
 // B40：真实接触换位，只取一个已学来源和一个真实身体动作。
 const string section="all";
-var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var allCasts=new List<AbilityCast>();
 var emissions=new List<object>();var placements=new List<(long Actor,Vector2 Before,Vector2 Destination,Vector2 After,float Wait)>();
 var attempts=new List<object>();
@@ -77,7 +77,7 @@ var motionType=service.Assembly.GetType("Cultiway.Content.Skills.ConstructedActo
 hook.Patch(motionType.GetMethod("BeginCombatDirected",F),postfix:new HarmonyLib.HarmonyMethod(typeof(ContactExchangeProbe).GetMethod("ForcePostfix")));
 try
 {
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=request=>
     {
         if(request.Source!=source)return original(request);var result=original(request);
         if(result==SkillEmissionResult.Accepted)
@@ -170,7 +170,7 @@ try
 finally
 {
     foreach(var cast in allCasts)cast.Cancel();hook.UnpatchSelf();ContactExchangeProbe.Attempted=null;ContactExchangeProbe.Placed=null;ContactExchangeProbe.Released=null;ContactExchangeProbe.Forced=null;
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.setWorldSpeed("x1",false);Config.paused=true;
     File.WriteAllText(Path.Combine(folder,"attempts.json"),JsonConvert.SerializeObject(attempts,Formatting.Indented));

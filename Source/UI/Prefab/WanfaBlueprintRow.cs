@@ -1,9 +1,9 @@
 using System;
 using Cultiway.Abstract;
-using Cultiway.Core.Skills.Shared.Wanfa;
+using Cultiway.Core.Skills.Wanfa;
 using Cultiway.UI.Components;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Blueprints;
 using UnityEngine;
 using UnityEngine.UI;
 

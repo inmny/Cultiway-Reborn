@@ -30,7 +30,7 @@ def main():
     shutil.copytree(archive / 'archive', world)
     script = folder / 'input.script'
     imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.CollectiveProjects;\n'
-               'using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Components;\nusing Cultiway.Core.Skills.Shared.Utils;\n')
+               'using Cultiway.Core.Skills;\nusing Cultiway.Core.Skills.Components;\nusing Cultiway.Core.Skills.Utils;\n')
     script.write_text(imports + world_helpers(folder, world, restore=True)
                       + f'\nlong sourceId = {prepared["actor"]};\n'
                       + progress_helpers(args.record) + Path(__file__).with_suffix('.script').read_text())

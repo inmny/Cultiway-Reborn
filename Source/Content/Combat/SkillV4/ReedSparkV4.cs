@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;

@@ -1,5 +1,5 @@
 using Cultiway.Abstract;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 
 namespace Cultiway.Content.Artifacts.ActiveAbilities;
 

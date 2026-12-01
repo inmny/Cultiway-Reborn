@@ -5,7 +5,7 @@ using Cultiway.Content.CreatureCompositions.Visuals;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Visuals.Forms;
 using Friflo.Engine.ECS;
 using UnityEngine;

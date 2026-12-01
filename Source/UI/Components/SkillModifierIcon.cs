@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Blueprints;
 using UnityEngine;
 using UnityEngine.UI;
 

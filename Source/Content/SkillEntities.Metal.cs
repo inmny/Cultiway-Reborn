@@ -1,7 +1,7 @@
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Impacts;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Impacts;
+using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Semantics;
 
 namespace Cultiway.Content;

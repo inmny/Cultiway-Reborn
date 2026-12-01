@@ -1,8 +1,8 @@
 using System;
 using System.Linq;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Settings;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Settings;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Content.Skills;

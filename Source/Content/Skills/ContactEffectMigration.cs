@@ -2,9 +2,8 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Components.Skill;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Modifiers;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Modifiers;
 using Friflo.Engine.ECS;
 using UnityEngine;
 using strings;
@@ -220,9 +219,9 @@ internal static partial class ContactEffectMigration
             BindNode(definition.Root, statuses.ToArray(), healing, knockback, exchange, additionalDamage.ToArray(), randomContact, conditional, spreads, includeRoot);
         if (skill.TryGetComponent(out GravityModifier gravity))
         {
-            float original = Core.Skills.Shared.Utils.SkillEffectRadius.ResolveContainer(skill, 1f);
+            float original = Core.Skills.Utils.SkillEffectRadius.ResolveContainer(skill, 1f);
             var asset = skill.GetComponent<SkillContainer>().Asset;
-            float growth = Core.Skills.Shared.Utils.SkillEffectRadius.ResolveCasterGrowth(caster, skill);
+            float growth = Core.Skills.Utils.SkillEffectRadius.ResolveCasterGrowth(caster, skill);
             float basis = Mathf.Max(asset.ImpactProfile.EffectRadius, asset.ImpactProfile.CollisionRadius);
             if (basis > 0f) growth = Mathf.Max(1f, Mathf.Min(growth, 32f / (basis * original)));
             definition.Root.RadialMotion = new ConstructionRadialMotion

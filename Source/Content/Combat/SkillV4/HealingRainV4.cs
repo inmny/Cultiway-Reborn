@@ -1,7 +1,7 @@
 using Cultiway.Content.Combat.BasicSpells;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Effects;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;

@@ -1,6 +1,6 @@
 // B2—B12：共用真实旧已学来源、普通构造接管和原逐发支付；周期模式另外检查路径。
 var manager = Cultiway.ModClass.I.SkillServices;
-var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var original = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var starts = new List<ConstructedCastStarted>(); var observed = new List<object>();
 var snapObserved = new List<AbilityCast>();
 var groundObserved = new List<AbilityCast>();
@@ -113,7 +113,7 @@ try
     var births = new List<(bool Passed, object Data)>();
     void Started(ConstructedCastStarted fact) { if (fact.AbilityId == SkillEntities.FlyingSword.id) starts.Add(fact); }
 ConstructedAbilityService.CastStarted += Started;
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = request =>
     {
         if (request.SkillContainer.GetComponent<SkillContainer>().Asset != SkillEntities.FlyingSword) return original(request);
         if (invalidate) scopeValid = false;
@@ -273,7 +273,7 @@ ConstructedAbilityService.CastStarted += Started;
 finally
 {
     File.WriteAllText(Path.Combine(folder, "partial-emissions.json"), JsonConvert.SerializeObject(observed, Formatting.Indented));
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = original;
     ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
     Config.paused = true; ControllableUnit.clear(false);
 }

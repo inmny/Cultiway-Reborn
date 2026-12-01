@@ -16,7 +16,7 @@ DESTINATION = PROJECT / "Doc/技能系统全面重构/全部能力登记表.md"
 
 # 这些是取得方式的说明，不是新增的游戏登记，也不表示已迁入新系统。
 CATEGORIES = {
-    "技能资产": ("旧技能容器", "由来源授予或学习服务取得", "内部执行", ["Source/Core/Skills/Shared/Manager.cs"]),
+    "技能资产": ("旧技能容器", "由来源授予或学习服务取得", "内部执行", ["Source/Core/Skills/SkillRuntime.cs"]),
     "法宝能力": ("法宝组合", "炼器组合生成能力实例；取得并控制对应法宝", "被动", ["Source/Content/Artifacts/ArtifactAbilityDispatcher.cs"]),
     "战技定义": ("骑士流派", "对应流派、武器和等级条件下学习战技", "主动", ["Source/Content/KnightCombat/KnightTechniqueSkills.cs"]),
     "器官等级": ("妖兽身体组成", "初始身体、血脉成长或吞噬炼化形成器官", "被动身体属性", ["Source/Content/Yao/YaoContent.cs"]),

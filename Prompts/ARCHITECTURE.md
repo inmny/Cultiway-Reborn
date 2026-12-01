@@ -53,9 +53,11 @@ Source/Core/（通用框架，不含具体修仙玩法语义）
   EventSystem/           事件总线 EventSystemHub + 事件定义 + 处理系统
   Libraries/             模组自有资产库（XxxAsset + XxxLibrary 成对）+ Manager
   Persistence/           独立 JSON 存档（ModSaveManager + SaveDocumentDefinition + 迁移链）
-  Skills/Shared/            共用技能栏、支付、存档读回和万法阁
-  SkillLibV4/            基础法术的词条、形态和执行
-  Skills/               构造定义、共用操作、编译和单次运行
+  Skills/                技能资料、施法顺序、构造定义与运行
+    ActiveAbilities/     主动能力的选择和使用
+    Casting/             施法资源与支付
+    Spells/              基础法术的配方、词条、形态和执行
+    Wanfa/               万法阁及其存档
   Visuals/Forms/        共用模型、部件、挂点及原版显示；Worldfall接入在内容兼容层
                        资源按版本完整加载和验证；实例从所属资源取材质，重载保留旧施放，失去引用后主线程释放
   SubWorlds/ GeoLib/ Combat/ Performance/ Pathfinding/ Logging/ Localization/

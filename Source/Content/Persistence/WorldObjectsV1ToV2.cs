@@ -1,7 +1,7 @@
 using System;
 using System.Linq;
 using Cultiway.Core.Persistence;
-using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Blueprints;
 using Newtonsoft.Json.Linq;
 
 namespace Cultiway.Content.Persistence;

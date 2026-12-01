@@ -1,6 +1,6 @@
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.FlameRingCast;
 

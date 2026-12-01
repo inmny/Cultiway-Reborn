@@ -11,11 +11,10 @@ using Friflo.Engine.ECS;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Systems;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Systems;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Utils;
 using Cultiway.Content;
 using Cultiway.Content.Components;
 using Cultiway.Content.Combat;
@@ -116,14 +115,14 @@ void Tick(Entity e, float seconds = .5f) => typeof(LogicSkillCastSequenceSystem)
     .Invoke(null, new object[] { e, e.GetComponent<SkillCastSequence>(), seconds });
 
 var acceptedSteps = new List<Entity>();
-var originalEmitter = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 SkillEmissionResult ObserveEmission(SkillEmission request)
 {
     var result = originalEmitter(request);
     if (result == SkillEmissionResult.Accepted) acceptedSteps.Add(request.SkillContainer);
     return result;
 }
-Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = ObserveEmission;
+Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = ObserveEmission;
 var completed = new List<(Entity Skill, int Count, int Accepted)>();
 var completeField = typeof(ActorExtend).GetField("action_on_skill_cast_completed", F);
 var originalComplete = completeField.GetValue(null);
@@ -209,7 +208,7 @@ try
     skill = Container();
     balance = 10000;
     hooks = new SequenceAdmissionHooks();
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = request =>
         request.SkillContainer == skill ? SkillEmissionResult.Rejected : ObserveEmission(request);
     Check(
         manager.StartSkillSequence(owner, skill, Plan(1), 1,
@@ -220,12 +219,12 @@ try
         hooks.Result.Value.Reason == SkillCastSequenceEndReason.ExecutionRejected &&
         hooks.Result.Value.EmittedCount == 0 && Near(balance, 10000) && !acceptedSteps.Contains(skill),
         "明确拒绝撤销本步扣费且不增加发射计数");
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = ObserveEmission;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = ObserveEmission;
     skill = Container();
     balance = 10000;
     hooks = new SequenceAdmissionHooks();
     int startsBeforeFailure = starts.Count;
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = request =>
         request.SkillContainer == skill ? throw new InvalidOperationException("test.admission.emission")
             : ObserveEmission(request);
     Check(
@@ -251,7 +250,7 @@ try
     Check(
         starts.Count == startsBeforeFailure && !acceptedSteps.Contains(skill),
         "发射异常没有发布开始或记录受理");
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = ObserveEmission;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = ObserveEmission;
     skill = Container();
     balance = 10000;
     bool live = true;
@@ -353,15 +352,15 @@ try
     plan = Plan(1);
     Check(manager.QueueSkillSequence(owner, skill, plan, 1), "标准请求可以进入现有主线程队列");
     plan.Steps.Clear();
-    typeof(Cultiway.Core.Skills.Shared.Manager).GetMethod("FlushQueuedSkillSequences", F).Invoke(manager, null);
+    typeof(Cultiway.Core.Skills.SkillRuntime).GetMethod("FlushQueuedSkillSequences", F).Invoke(manager, null);
     sequence = Sequence(skill);
     Check(sequence.GetComponent<SkillCastSequence>().Steps.Length == 1, "排队后改动原计划不会改写已提交输入");
     Tick(sequence);
     skill = Container();
     balance = 10000;
     Check(manager.QueueSkillSequence(owner, skill, Plan(1), 1), "准备跨世界队列检查");
-    typeof(Cultiway.Core.Skills.Shared.Manager).GetMethod("ClearQueuedSkillSequences", F).Invoke(manager, null);
-    typeof(Cultiway.Core.Skills.Shared.Manager).GetMethod("FlushQueuedSkillSequences", F).Invoke(manager, null);
+    typeof(Cultiway.Core.Skills.SkillRuntime).GetMethod("ClearQueuedSkillSequences", F).Invoke(manager, null);
+    typeof(Cultiway.Core.Skills.SkillRuntime).GetMethod("FlushQueuedSkillSequences", F).Invoke(manager, null);
     Check(
         Near(balance, 10000) && !Cultiway.ModClass.I.W.Query<SkillCastSequence>().Entities
             .Any(e => e.GetComponent<SkillCastSequence>().SkillContainer == skill), "切世界丢弃旧请求，不收费或生成序列");
@@ -379,7 +378,7 @@ try
 }
 finally
 {
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = originalEmitter;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = originalEmitter;
     completeField.SetValue(null, originalComplete);
     ConstructedAbilityService.CastStarted -= Started;
     SimGlobals.m.mana_change = manaChange;

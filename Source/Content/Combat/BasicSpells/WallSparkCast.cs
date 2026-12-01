@@ -2,7 +2,7 @@ using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;

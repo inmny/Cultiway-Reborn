@@ -2,7 +2,7 @@ using Cultiway.Content.Combat;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Visuals;
 using Cultiway.Utils.Extension;
 using UnityEngine;

@@ -4,9 +4,9 @@ using System.IO;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.BasicSpells.EmberStar;
 using Cultiway.Content.Combat.BasicSpells.Lightning;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Usage;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
+using Cultiway.Core.Skills.Spells;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using UnityEngine;
@@ -138,7 +138,7 @@ internal static class SpellV4Catalog
     private static void AddPrepared(BasicSpellDefinition definition, SpellRecipe recipe)
     {
         bases.Add(definition.Id, (definition, recipe, null, null));
-        BasicSpellCatalog.AddV4(definition);
+        BasicSpellCatalog.Add(definition);
     }
 
     /// <summary>为已经完成拆分的招式登记基础版本。</summary>
@@ -386,7 +386,7 @@ internal static class SpellV4Catalog
     {
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe, replacementAim, replacementTarget));
-        BasicSpellCatalog.AddV4(definition);
+        BasicSpellCatalog.Add(definition);
     }
 
     /// <summary>从词条组合出完整配方。接出的下一招从当前真实结果开始。</summary>
@@ -423,7 +423,7 @@ internal static class SpellV4Catalog
         BasicSpellDefinition definition = WithRecipe(data.Id, basis.Definition, recipe, data.Label,
             data.ReplaceEffects ? basis.ReplacementAim : null, data.ReplaceEffects ? basis.ReplacementTarget : null,
             keepDeferredPayment: !data.ReplaceEffects);
-        BasicSpellCatalog.AddV4(definition);
+        BasicSpellCatalog.Add(definition);
         return (definition, recipe);
     }
 

@@ -32,9 +32,9 @@ def run(asset_ids, body_path, variants, case='hit', archive=None):
                               'var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ?? '
                               'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')
     imports = ('using Cultiway.Content.Components.Skill;\nusing Cultiway.Core.Components;\n'
-               'using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Components;\n'
-               'using Cultiway.Core.Skills.Shared.Modifiers;\nusing Cultiway.Core.Skills.Shared.Settings;\n'
-               'using Cultiway.Core.Skills.Shared.Utils;\nusing Cultiway.Core.Skills.Shared.Blueprints;\nusing Friflo.Engine.ECS;\n')
+               'using Cultiway.Core.Skills;\nusing Cultiway.Core.Skills.Components;\n'
+               'using Cultiway.Core.Skills.Modifiers;\nusing Cultiway.Core.Skills.Settings;\n'
+               'using Cultiway.Core.Skills.Utils;\nusing Cultiway.Core.Skills.Blueprints;\nusing Friflo.Engine.ECS;\n')
     inputs = 'int[] chosenVariants = { ' + ', '.join(map(str, variants)) + ' };\n'
     inputs += f'string[] chosenAssets = {{ {identifiers} }};\n'
     inputs += f'const string caseName = {json.dumps(case)};\n'

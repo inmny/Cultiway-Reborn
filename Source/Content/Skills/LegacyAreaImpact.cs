@@ -1,7 +1,7 @@
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Utils;
-using Cultiway.Core.Skills.Shared.Visuals;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Utils;
+using Cultiway.Core.Skills.Visuals;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 

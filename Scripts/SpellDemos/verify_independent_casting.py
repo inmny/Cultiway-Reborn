@@ -86,7 +86,7 @@ def main():
         body = 'verify_facility_nodes.script'
     else:
         body = 'verify_independent_casting.script' if section == 'soul' else 'verify_independent_sources.script'
-    script.write_text(IMPORTS + 'using Cultiway.Core.Skills.Shared.Utils;\n' + helpers
+    script.write_text(IMPORTS + 'using Cultiway.Core.Skills.Utils;\n' + helpers
                       + f'const string section = "{section}";\n' + scene + Path(__file__).with_name(body).read_text())
     baseline.connect(False, validate_runtime=False)
     try:

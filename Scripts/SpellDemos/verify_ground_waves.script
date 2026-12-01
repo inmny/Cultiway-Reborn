@@ -1,7 +1,7 @@
 // B30：原地面推进保留实际贴地、前后扫敌与一次费用。
 const string section="all";
 const bool capturePair = false;
-var manager=Cultiway.ModClass.I.SkillServices;var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var manager=Cultiway.ModClass.I.SkillServices;var original=Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var activeCasts=new List<AbilityCast>();
 var emissions=new List<object>();var damageEvents=new List<GetHitEvent>();var forceAfterHit=new List<float>();
 SkillEntityAsset currentAsset=SkillEntities.EarthRidge;bool invalidate=false,scopeValid=true,moveOnEmission=false;
@@ -102,7 +102,7 @@ hook.Patch(typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod
     postfix:new HarmonyLib.HarmonyMethod(typeof(GroundWaveDamage).GetMethod("Postfix")));
 try
 {
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=request=>
     {
         if(request.Source!=source||request.SkillContainer.GetComponent<SkillContainer>().Asset!=currentAsset)return original(request);
         if(invalidate)scopeValid=false;var result=original(request);lastResult=result;
@@ -289,7 +289,7 @@ finally
     // 归还场景
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in activeCasts)cast.Cancel();GroundWaveDamage.AfterDamage=null;hook.UnpatchSelf();
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=AfterContact;
     ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;ControllableUnit.clear(false);Config.paused=true;
 }

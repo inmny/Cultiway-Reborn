@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Threading.Tasks;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.Wanfa;
+using Cultiway.Core.Skills.Wanfa;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.UI;
 using Cultiway.UI.Prefab;

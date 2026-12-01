@@ -41,12 +41,12 @@ bool Use(Entity skill)
     return accepted;
 }
 
-TravelProbe.ReadTile = pos => Cultiway.Core.Skills.Shared.Visuals.SkillGroundFx.GetTile(pos) is { } tile ? State(tile) : null;
+TravelProbe.ReadTile = pos => Cultiway.Core.Skills.Visuals.SkillGroundFx.GetTile(pos) is { } tile ? State(tile) : null;
 TravelProbe.Record = (pos, element, before, after) => samples.Add(JObject.FromObject(new
 {
     x = pos.x, y = pos.y, z = pos.z, element, before, after, age = World.world.getCurWorldTime() - started
 }));
-hook.Patch(typeof(Cultiway.Core.Skills.Shared.Visuals.SkillGroundFx).GetMethod("OnFlyOver", F),
+hook.Patch(typeof(Cultiway.Core.Skills.Visuals.SkillGroundFx).GetMethod("OnFlyOver", F),
     prefix: new HarmonyLib.HarmonyMethod(typeof(TravelProbe), nameof(TravelProbe.Before)),
     postfix: new HarmonyLib.HarmonyMethod(typeof(TravelProbe), nameof(TravelProbe.After)));
 ConstructedAbilityService.CastStarted += Started;
@@ -127,7 +127,7 @@ public static class TravelProbe
     public static Func<Vector3, string> ReadTile;
     public static Action<Vector3, string, string, string> Record;
     public static void Before(Vector3 pos, out string __state) => __state = ReadTile?.Invoke(pos);
-    public static void After(Vector3 pos, Cultiway.Core.Skills.Shared.Visuals.SkillVfxElementAsset element, string __state)
+    public static void After(Vector3 pos, Cultiway.Core.Skills.Visuals.SkillVfxElementAsset element, string __state)
     {
         if (__state != null) Record?.Invoke(pos, element.id, __state, ReadTile(pos));
     }

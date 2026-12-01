@@ -780,12 +780,12 @@ async Task Play(SkillEntityAsset asset, string form, int index)
         await PlaySpike(asset, form, index);
         return;
     }
-    if (asset.ImpactProfile.Kind == Cultiway.Core.Skills.Shared.Impacts.SkillImpactKind.Wall)
+    if (asset.ImpactProfile.Kind == Cultiway.Core.Skills.Impacts.SkillImpactKind.Wall)
     {
         await PlayWall(asset, form, index);
         return;
     }
-    if (asset.ImpactProfile.Kind == Cultiway.Core.Skills.Shared.Impacts.SkillImpactKind.Shield)
+    if (asset.ImpactProfile.Kind == Cultiway.Core.Skills.Impacts.SkillImpactKind.Shield)
     {
         await PlayShield(asset, form, index);
         return;
@@ -1053,7 +1053,7 @@ try
     foreach (var entry in catalog)
     {
         var coldVariants = entry.Asset == SkillEntities.LightningStrike ? new[] { 0, 9 } :
-            entry.Asset.ImpactProfile.Kind == Cultiway.Core.Skills.Shared.Impacts.SkillImpactKind.Shield || entry.Asset.ImpactProfile.IsField
+            entry.Asset.ImpactProfile.Kind == Cultiway.Core.Skills.Impacts.SkillImpactKind.Shield || entry.Asset.ImpactProfile.IsField
                 ? Enumerable.Range(0, entry.Count).ToArray() : new[] { Math.Min(1, entry.Count - 1) };
         var variants = chosenVariants.Length > 0 ? chosenVariants.Distinct() : cold ? coldVariants : Enumerable.Range(0, entry.Count);
         foreach (int index in variants)

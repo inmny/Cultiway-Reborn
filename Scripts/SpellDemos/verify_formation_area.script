@@ -81,7 +81,7 @@ try
     CoreFormationEffectResolver.Resolve(owner, effects);
     Check(granted.Length == 3 && chosenAssets.All(id => granted.Any(handle => Id(handle) == id)) &&
         ally.kingdom == source.kingdom &&
-        Cultiway.Core.Skills.Shared.Effects.SkillTargetRelationResolver.IsHostile(source, enemy),
+        Cultiway.Core.Skills.Effects.SkillTargetRelationResolver.IsHostile(source, enemy),
         "取得原修炼主动入口以及真实同国友军和敌人");
 
     owner.GetCultisys<Xian>().wakan = 10000;

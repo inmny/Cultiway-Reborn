@@ -1,6 +1,6 @@
 // B35：永恒诅咒的属性与周期组合，复用既有世界与人物，不扩大来源实机矩阵。
 const string section="all";
-var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var allCasts=new List<AbilityCast>();
 var emissions=new List<object>();bool invalidate=false,scopeValid=true;
 SkillEmissionResult? lastResult=null;SkillEntityAsset current=SkillEntities.SpiritBolt;
@@ -85,7 +85,7 @@ void Started(ConstructedCastStarted fact){if(fact.SourceId==source.id)starts.Add
 ConstructedAbilityService.CastStarted+=Started;
 try
 {
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=request=>
     {
         if(request.Source!=source)return original(request);if(invalidate)scopeValid=false;
         var result=original(request);lastResult=result;
@@ -180,7 +180,7 @@ finally
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in allCasts)cast.Cancel();ClearStates(target);ClearStates(outside);owner.SetPowerLevel(0);target.GetExtend().SetPowerLevel(0);
     CombatStatusEffects.RemoveStatus(target,targetBuff);
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.paused=true;
 }

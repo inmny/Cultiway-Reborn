@@ -1,5 +1,5 @@
 using Cultiway.Abstract;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills;
 using Friflo.Engine.ECS;
 using UnityEngine;
 using DeliveryTag = Cultiway.Core.Semantics.SkillSemantics.Delivery;

@@ -15,7 +15,7 @@ using Cultiway.Content.Systems.Render;
 using Cultiway.Core;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Pathfinding;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 
 namespace Cultiway.Content;
 

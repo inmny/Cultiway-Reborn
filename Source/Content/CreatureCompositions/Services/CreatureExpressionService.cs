@@ -6,7 +6,7 @@ using Cultiway.Content.CreatureCompositions.Services;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Content.CreatureCompositions.Events;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 

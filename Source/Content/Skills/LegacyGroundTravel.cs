@@ -1,8 +1,8 @@
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Blueprints;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Visuals;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Blueprints;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Visuals;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;

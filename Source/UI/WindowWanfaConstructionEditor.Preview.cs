@@ -5,7 +5,7 @@ using System.Linq;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Utils.Extension;
 using UnityEngine;

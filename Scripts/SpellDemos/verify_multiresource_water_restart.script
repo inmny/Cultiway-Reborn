@@ -10,7 +10,6 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
 using Cultiway.Content;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;

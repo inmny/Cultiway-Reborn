@@ -108,8 +108,8 @@ try
     // Keep the spell's ordinary enemy check while giving the walking actor no enemy to chase.
     target.setKingdom(source.kingdom);
     source.addAggro(target);
-    Check(Cultiway.Core.Skills.Shared.Effects.SkillTargetRelationResolver.IsHostile(source, target) &&
-          !Cultiway.Core.Skills.Shared.Effects.SkillTargetRelationResolver.IsHostile(target, source),
+    Check(Cultiway.Core.Skills.Effects.SkillTargetRelationResolver.IsHostile(source, target) &&
+          !Cultiway.Core.Skills.Effects.SkillTargetRelationResolver.IsHostile(target, source),
         "受术者仍是有效敌对目标，自己不回头反击");
     await Cast(focus.x + 1.85f);
     object escaped = Running();

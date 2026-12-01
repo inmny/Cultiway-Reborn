@@ -5,9 +5,9 @@ using System.Text;
 using System.Threading.Tasks;
 using Cultiway.Core.EventSystem;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Modifiers;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Modifiers;
+using Cultiway.Core.Skills.Utils;
 using Friflo.Engine.ECS;
 using UnityEngine;
 

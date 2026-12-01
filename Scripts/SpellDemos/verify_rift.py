@@ -34,9 +34,9 @@ def main():
     helpers = helpers.replace('var hold = Cultiway.Core.Libraries.StatusEffectAsset.StartBuild',
                               'var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ?? '
                               'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')
-    imports = ('using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Components;\n'
-               'using Cultiway.Core.Skills.Shared.Utils;\nusing Cultiway.Core.Skills.Shared.Modifiers;\n'
-               'using Cultiway.Core.Skills.Shared.Settings;\nusing Cultiway.Core.Skills.Shared.Blueprints;\n'
+    imports = ('using Cultiway.Core.Skills;\nusing Cultiway.Core.Skills.Components;\n'
+               'using Cultiway.Core.Skills.Utils;\nusing Cultiway.Core.Skills.Modifiers;\n'
+               'using Cultiway.Core.Skills.Settings;\nusing Cultiway.Core.Skills.Blueprints;\n'
                'using Cultiway.Content.Components.Skill;\nusing Cultiway.Core.EventSystem.Events;\n'
                'using Friflo.Engine.ECS;\n')
     script = folder / 'input.script'

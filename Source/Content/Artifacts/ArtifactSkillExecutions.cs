@@ -3,8 +3,8 @@ using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Components;
 using Friflo.Engine.ECS;
 using UnityEngine;
 

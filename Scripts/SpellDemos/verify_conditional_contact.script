@@ -1,6 +1,6 @@
 // B42：只验证真实生命及伤害分支，不重复身体装备矩阵。
 const string section = "all";
-var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var original = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var allCasts = new List<AbilityCast>();
 var damageEvents = new List<(long Target, long Attacker, float Amount, ElementComposition Element, bool Ignore, int Before, int After, bool Alive)>();
 var emissions = new List<object>();
@@ -82,7 +82,7 @@ hook.Patch(damageType.GetMethod("Resolve", F), prefix: new HarmonyLib.HarmonyMet
     postfix: new HarmonyLib.HarmonyMethod(typeof(ConditionalContactProbe).GetMethod("DamagePostfix")));
 try
 {
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = request =>
     {
         if (request.Source != source) return original(request);
         var result = original(request); emissions.Add(new { request.Strength, result = result.ToString() }); return result;
@@ -192,7 +192,7 @@ try
 finally
 {
     foreach (var cast in allCasts) cast.Cancel(); hook.UnpatchSelf(); ConditionalContactProbe.Damaged = null;
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = original;
     ConstructedAbilityService.CastStarted -= Started; ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
     ControllableUnit.clear(false); Config.setWorldSpeed("x1", false); Config.paused = true;
     File.WriteAllText(Path.Combine(folder, "emissions.json"), JsonConvert.SerializeObject(emissions, Formatting.Indented));

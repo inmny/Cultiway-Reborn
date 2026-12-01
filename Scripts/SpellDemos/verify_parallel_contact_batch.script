@@ -12,7 +12,7 @@ using Cultiway.Core;
 using Cultiway.Content.Combat;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Content.Skills;
 using Cultiway.Utils.Extension;
 using DebugToolbox.Runtime.Tracing;

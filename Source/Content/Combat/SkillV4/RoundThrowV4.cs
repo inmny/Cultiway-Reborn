@@ -5,7 +5,7 @@ using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using UnityEngine;

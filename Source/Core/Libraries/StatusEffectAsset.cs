@@ -1,6 +1,6 @@
 using System;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using NeoModLoader.General;

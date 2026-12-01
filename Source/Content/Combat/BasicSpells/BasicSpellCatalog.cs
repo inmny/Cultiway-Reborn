@@ -11,6 +11,6 @@ internal static class BasicSpellCatalog
 
     internal static IReadOnlyDictionary<string, BasicSpellDefinition> Entries => entries;
 
-    /// <summary>在技能栏登记前加入经过四代配方检查的招式。</summary>
-    internal static void AddV4(BasicSpellDefinition spell) => entries.Add(spell.Id, spell);
+    /// <summary>将配方检查通过的法术加入目录，供技能栏与施放入口查找。</summary>
+    internal static void Add(BasicSpellDefinition spell) => entries.Add(spell.Id, spell);
 }

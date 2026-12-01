@@ -1,7 +1,7 @@
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Components;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;

@@ -9,10 +9,10 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Blueprints;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Modifiers;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Blueprints;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Modifiers;
 using Cultiway.Core.Semantics;
 using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
@@ -412,7 +412,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
             });
             name = exported.Blueprint == null
                 ? entityId.Localize()
-                : Core.Skills.Shared.Wanfa.WanfaPavilionService.Instance.GetDisplayName(exported.Blueprint);
+                : Core.Skills.Wanfa.WanfaPavilionService.Instance.GetDisplayName(exported.Blueprint);
         }
 
         var itemLevel = container.TryGetComponent(out ItemLevel resolvedLevel)

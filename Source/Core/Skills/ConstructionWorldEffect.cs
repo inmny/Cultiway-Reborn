@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Effects;
 using Newtonsoft.Json;
 
 namespace Cultiway.Core.Skills;

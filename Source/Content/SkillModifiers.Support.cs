@@ -1,8 +1,8 @@
 using Cultiway.Content.Combat;
 using Cultiway.Content.Components.Skill;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Semantics;
 using Friflo.Engine.ECS;
 using strings;

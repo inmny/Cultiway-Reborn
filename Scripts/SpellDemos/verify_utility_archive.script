@@ -77,9 +77,9 @@ void WorldHit(ConstructedWorldContact fact)
 }
 ConstructedAbilityService.CastStarted += Started;
 ConstructedAbilityService.WorldContactConfirmed += WorldHit;
-var originalEmission = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var originalEmission = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var paymentField = typeof(SkillEmission).GetField("Payment", F);
-Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
+Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = request =>
 {
     if (request.Source != source || request.SkillContainer != skill ||
         request.RuntimeData.CorrelationId != replayCorrelation) return originalEmission(request);
@@ -132,5 +132,5 @@ finally
 {
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.WorldContactConfirmed -= WorldHit;
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = originalEmission;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = originalEmission;
 }

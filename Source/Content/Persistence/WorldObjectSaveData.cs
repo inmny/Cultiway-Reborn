@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Cultiway.Core.Skills.Shared.Blueprints;
+using Cultiway.Core.Skills.Blueprints;
 using Friflo.Engine.ECS;
 using Newtonsoft.Json.Linq;
 

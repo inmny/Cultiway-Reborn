@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using Cultiway.Core.Skills.Shared.Settings;
+using Cultiway.Core.Skills.Settings;
 using UnityEngine;
 
 namespace Cultiway.UI;

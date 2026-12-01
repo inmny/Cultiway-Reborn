@@ -7,7 +7,7 @@ using Cultiway.Content.Const;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills;
 using Cultiway.Core.Semantics;
 using Friflo.Engine.ECS;
 using UnityEngine;

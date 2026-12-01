@@ -10,8 +10,7 @@ using Newtonsoft.Json;
 using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Content;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
@@ -84,7 +83,7 @@ foreach (var channel in new[] { SkillCastResources.Wakan, SkillCastResources.Vig
     Check(Near(channel.ReadAmount(owner), before), "启动撤销按原余额恢复，不当作容量受限回能：" + channel.id);
 }
 Check(SkillCastResources.NativeMana.BalanceId == SkillCastResources.Mana.BalanceId, "原版与魔法体系法力声明同一真实存量身份");
-AbilityDefinition Definition(string suffix, bool recover) => new() { Id = "test.payments.formal." + suffix, Resource = partial.id, Cost = 1, Cooldown = 0, Lifetime = .8f, Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source }, Impact = new ConstructionImpact { Targets = Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Self, DamageScale = 0 }, Root = new ConstructionNode { Id = "matter", Form = "sword", ContactRole = ConstructionContactRole.Decoration, Offset = new[] { 2f, 0, .5f }, Operations = recover ? new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Recover, Seconds = .4f, Recovery = new ConstructionRecovery { Efficiency = .75f } } } : Array.Empty<ConstructionOperation>() } };
+AbilityDefinition Definition(string suffix, bool recover) => new() { Id = "test.payments.formal." + suffix, Resource = partial.id, Cost = 1, Cooldown = 0, Lifetime = .8f, Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source }, Impact = new ConstructionImpact { Targets = Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Self, DamageScale = 0 }, Root = new ConstructionNode { Id = "matter", Form = "sword", ContactRole = ConstructionContactRole.Decoration, Offset = new[] { 2f, 0, .5f }, Operations = recover ? new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Recover, Seconds = .4f, Recovery = new ConstructionRecovery { Efficiency = .75f } } } : Array.Empty<ConstructionOperation>() } };
 AbilityCast Running(string id) => ((IEnumerable)typeof(ConstructedAbilityService).GetField("casts", Flags).GetValue(null)).Cast<object>().Select(row => (AbilityCast)row.GetType().GetField("Cast", Flags).GetValue(row)).First(cast => cast.Plan.Id == id);
 bool Fire(AbilityDefinition d, Actor target = null) { ConstructedAbilityService.Register(d); ConstructedAbilityService.Learn(owner, d.Id); return ActiveAbilityService.TryUse(owner, new ActiveAbilityHandle("content.constructed", owner.E, d.Id), new ActiveAbilityTarget(target ?? actor, (target ?? actor).GetSimPos()), ActiveAbilityUseOrigin.Script); }
 var begins = new List<long>(); var ends = new List<ConstructedCastEnded>(); var recoveries = new List<ConstructedRecovery>(); bool committedAtStart = true;

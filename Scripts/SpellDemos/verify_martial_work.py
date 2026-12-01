@@ -32,7 +32,7 @@ def main():
     start = helpers.index('for (int x = 60; x <= 75; x++)')
     helpers = helpers[:start] + helpers[helpers.index('var holdStats', start):]
     imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.CollectiveProjects;\n'
-               'using Cultiway.Core.Semantics;\nusing Cultiway.Core.Skills.Shared;\n')
+               'using Cultiway.Core.Semantics;\nusing Cultiway.Core.Skills;\n')
     reference = Path(__file__).with_name('verify_body_footwork.script').read_text()
     motions = 'AbilityDefinition Motion(' + reference.split('AbilityDefinition Motion(', 1)[1].split('var movementType =', 1)[0]
     script = output / 'input.script'

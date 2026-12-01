@@ -11,8 +11,7 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Content;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
@@ -30,7 +29,7 @@ var manaChange = SimGlobals.m.mana_change; var staminaChange = SimGlobals.m.stam
 var recoveries = new List<ConstructedRecovery>(); void Recovery(ConstructedRecovery r) { if (r.AbilityId.StartsWith("test.multiresource.")) recoveries.Add(r); }
 ConstructedAbilityService.RecoveryConfirmed += Recovery;
 var changes = new List<WorldMaterialChange>(); void Changed(WorldMaterialChange c) => changes.Add(c); WorldMaterialService.Changed += Changed;
-AbilityDefinition D(string suffix, string resource, string[] extra, SkillCastResourceRequirementMode mode, bool leave = false) => new() { Id = "test.multiresource." + suffix, Name = "多资源验证", Resource = resource, AdditionalResources = extra, ResourceMode = mode, Cost = 2.25f, Cooldown = 0, Lifetime = 1.2f, Power = 0, Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source }, Impact = new ConstructionImpact { Targets = Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Self, DamageScale = 0 }, Root = new ConstructionNode { Id = "matter", Form = "sword", Matter = "iron", ContactRole = ConstructionContactRole.Decoration, Operations = leave ? new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Leave, At = .1f, Residue = new ConstructionResidue { Lifetime = 30 } } } : new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Recover, At = .1f, Seconds = .4f, Recovery = new ConstructionRecovery { Efficiency = .75f } } } } };
+AbilityDefinition D(string suffix, string resource, string[] extra, SkillCastResourceRequirementMode mode, bool leave = false) => new() { Id = "test.multiresource." + suffix, Name = "多资源验证", Resource = resource, AdditionalResources = extra, ResourceMode = mode, Cost = 2.25f, Cooldown = 0, Lifetime = 1.2f, Power = 0, Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source }, Impact = new ConstructionImpact { Targets = Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Self, DamageScale = 0 }, Root = new ConstructionNode { Id = "matter", Form = "sword", Matter = "iron", ContactRole = ConstructionContactRole.Decoration, Operations = leave ? new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Leave, At = .1f, Residue = new ConstructionResidue { Lifetime = 30 } } } : new[] { new ConstructionOperation { Kind = ConstructionOperationKind.Recover, At = .1f, Seconds = .4f, Recovery = new ConstructionRecovery { Efficiency = .75f } } } } };
 bool Fire(AbilityDefinition d) { ConstructedAbilityService.Register(d); ConstructedAbilityService.Learn(owner, d.Id); return ActiveAbilityService.TryUse(owner, new ActiveAbilityHandle("content.constructed", owner.E, d.Id), new ActiveAbilityTarget(actor, actor.GetSimPos()), ActiveAbilityUseOrigin.Script); }
 var saves = Cultiway.ModClass.I.WorldSaves; JObject WorldData() => JObject.Parse(saves.World.Capture(World.world, "multiresource")); JArray Rows() => (JArray)WorldData()["sections"]["world_materials"]["data"]["Records"];
 try
@@ -38,7 +37,7 @@ try
     owner.GetCultisys<Xian>().wakan = 100; actor.setMana(100, false);
     foreach (var input in new[] { (Name: "a", Demand: 1.1f), (Name: "b", Demand: 1.25f) })
     {
-        var d = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "Doc/技能系统全面重构/构造输入/跨区留水.json"))); d.Id = "test.multiresource.water." + input.Name; d.Cost = input.Demand; d.Resource = "wakan"; d.AdditionalResources = new[] { "mana" }; d.ResourceMode = SkillCastResourceRequirementMode.AllOf; d.Impact.Targets = Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Self;
+        var d = JsonConvert.DeserializeObject<AbilityDefinition>(File.ReadAllText(Path.Combine(root, "Doc/技能系统全面重构/构造输入/跨区留水.json"))); d.Id = "test.multiresource.water." + input.Name; d.Cost = input.Demand; d.Resource = "wakan"; d.AdditionalResources = new[] { "mana" }; d.ResourceMode = SkillCastResourceRequirementMode.AllOf; d.Impact.Targets = Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Self;
         d.Root.Operations = d.Root.Operations.Where(o => o.Kind != ConstructionOperationKind.Fly).ToArray(); d.Root.Operations.First(o => o.Flow != null).Flow.Gravity = 0;
         Check(Fire(d), "实际支付并留置组成不同的水：" + input.Name); await Advance(1.4f);
     }

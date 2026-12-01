@@ -6,9 +6,9 @@ using Cultiway.Content.Semantics;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using NeoModLoader.General;
@@ -16,7 +16,7 @@ using strings;
 using UnityEngine;
 using System;
 using Cultiway.Content.Visuals;
-using Cultiway.Core.Skills.Shared.Visuals;
+using Cultiway.Core.Skills.Visuals;
 
 namespace Cultiway.Content;
 

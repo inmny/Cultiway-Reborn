@@ -1,6 +1,5 @@
 using System;
 using Newtonsoft.Json;
-using Cultiway.Core.Skills.Shared;
 
 namespace Cultiway.Core.Skills;
 

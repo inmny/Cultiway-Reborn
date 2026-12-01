@@ -1,6 +1,6 @@
 using System;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Components;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Core;

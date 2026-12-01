@@ -164,7 +164,7 @@ try
     Place(target, 71.2f, 74.1f);
     var first = strokes[0];
     Check(!first.Entity.HasComponent<SkillEntity>() &&
-          !first.Entity.HasComponent<Cultiway.Core.Skills.Shared.Modifiers.Trajectory>(),
+          !first.Entity.HasComponent<Cultiway.Core.Skills.Modifiers.Trajectory>(),
         "正式御器使用原器物刃端，脱离旧法术实体和轨迹");
     Vector3 tip = Vector3.zero, position = Vector3.zero;
     bool activeTip = false;

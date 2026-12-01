@@ -1,4 +1,4 @@
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using System;
 using System.Collections.Generic;
 using System.IO;

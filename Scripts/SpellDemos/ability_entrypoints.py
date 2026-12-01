@@ -12,7 +12,7 @@ FIELDS = dict(learning="学习", casting="施法", payment="支付", action="动
               display="显示", manual="人工使用", autonomous="自主使用", persistence="存档")
 CORE = "Source/Core/"
 CONTENT = "Source/Content/"
-SKILL = CORE + "Skills/Shared/"
+SKILL = CORE + "Skills/"
 SAVE = CONTENT + "Persistence/"
 ABILITIES = CONTENT + "ActiveAbilities/"
 NEW = CONTENT + "Skills/"
@@ -33,7 +33,7 @@ LEARNED = {
                    SKILL + "SkillOwnershipService.cs::Learn(", CONTENT + "Magic/MagicWebStudyService.cs",
                    CONTENT + "Magic/MagicScrollStudyService.cs", SKILL + "Wanfa/WanfaGrantSession.cs"),
     "casting": at("已学提供者形成计划，交由正式发射入口。", SKILL + "ActiveAbilities/LearnedSkillActiveAbilityProvider.cs::public bool TryUse",
-                  SKILL + "Manager.cs::public bool StartSkillSequence"),
+                  SKILL + "SkillRuntime.cs::public bool StartSkillSequence"),
     "payment": at("按实际容器、词条、计划和资源绑定报价；序列按来源选择预付或逐发支付。资产默认资源不等于本次实际扣费。",
                   SKILL + "SkillCastCost.cs::public static bool TryPay", SKILL + "Casting/SkillCastResourceResolver.cs",
                   SKILL + "Systems/LogicSkillCastSequenceSystem.cs::manager.EmitSkill"),

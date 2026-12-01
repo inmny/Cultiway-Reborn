@@ -6,13 +6,13 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Semantics;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using NeoModLoader.General;
 using strings;
 using UnityEngine;
 using System;
 using Cultiway.Content.Visuals;
-using Cultiway.Core.Skills.Shared.Visuals;
+using Cultiway.Core.Skills.Visuals;
 
 namespace Cultiway.Content;
 

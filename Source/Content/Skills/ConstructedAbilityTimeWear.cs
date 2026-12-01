@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Visuals.Forms;
 using UnityEngine;
 

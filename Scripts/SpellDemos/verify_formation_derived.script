@@ -364,8 +364,8 @@ try
         Place(outside, 70f, 72.5f);
         foreach (Actor actor in new[] { source, enemy, ally, outside }) ConstructedAbilityService.NotifyActorChanged(actor);
         var emissions = new List<SkillEmission>();
-        var originalEmitter = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
-        Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = emission =>
+        var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
+        Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
             if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
@@ -451,7 +451,7 @@ try
         }
         finally
         {
-            Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = originalEmitter;
+            Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = originalEmitter;
         }
     }
     if (caseName == "status" || Allowed("armor") || Allowed("poison") || Allowed("frost") || Allowed("burn"))
@@ -460,8 +460,8 @@ try
         Place(outside, enemy.current_position.x, enemy.current_position.y);
         ConstructedAbilityService.NotifyActorChanged(outside);
         var emissions = new List<SkillEmission>();
-        var originalEmitter = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
-        Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = emission =>
+        var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
+        Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
             if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
@@ -582,7 +582,7 @@ try
         }
         finally
         {
-            Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = originalEmitter;
+            Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = originalEmitter;
         }
     }
     if (Allowed("sword-flight") || Allowed("yin-flight") || caseName is "tracking" or "flight-lost")
@@ -602,8 +602,8 @@ try
         int neighborHealth = outside.data.health;
 
         var emissions = new List<SkillEmission>();
-        var originalEmitter = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
-        Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = emission =>
+        var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
+        Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
             if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
@@ -775,7 +775,7 @@ try
         }
         finally
         {
-            Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = originalEmitter;
+            Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = originalEmitter;
         }
     }
     if (Allowed("counters"))
@@ -789,8 +789,8 @@ try
         CombatStatusEffects.ApplyStatus(enemy, calm, 10000, enemy);
         enemy.updateStats();
         var emissions = new List<SkillEmission>();
-        var originalEmitter = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
-        Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = emission =>
+        var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
+        Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
             if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
@@ -887,7 +887,7 @@ try
         }
         finally
         {
-            Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = originalEmitter;
+            Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = originalEmitter;
             CombatStatusEffects.RemoveStatus(enemy, calm);
             CombatStatusEffects.ApplyStatus(enemy, hold, 10000, enemy);
             enemy.updateStats();
@@ -1057,8 +1057,8 @@ try
         }
         WakanResourceService.RegisterMutationCommitted(Gain);
         var emissions = new List<SkillEmission>();
-        var originalEmitter = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
-        Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = emission =>
+        var originalEmitter = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
+        Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = emission =>
         {
             if (emission.Source == source && chosenAssets.Contains(emission.SkillContainer.GetComponent<SkillContainer>().Asset.id))
                 emissions.Add(emission);
@@ -1163,7 +1163,7 @@ try
         }
         finally
         {
-            Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = originalEmitter;
+            Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = originalEmitter;
         }
     }
     return new { passed = true, resultRows, checks };

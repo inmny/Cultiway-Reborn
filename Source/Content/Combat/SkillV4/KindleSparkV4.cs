@@ -3,7 +3,7 @@ using Cultiway.Const;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Utils.Extension;
 using PixelFx;
 using strings;

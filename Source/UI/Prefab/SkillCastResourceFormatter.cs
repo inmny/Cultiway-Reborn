@@ -1,6 +1,6 @@
 using System.Linq;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills;
 
 namespace Cultiway.UI.Prefab;
 

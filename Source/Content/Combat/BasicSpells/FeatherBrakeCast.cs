@@ -1,9 +1,9 @@
 using Cultiway.Content.Const;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Usage;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
+using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;

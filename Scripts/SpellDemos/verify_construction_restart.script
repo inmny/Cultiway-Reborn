@@ -6,7 +6,7 @@ using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 

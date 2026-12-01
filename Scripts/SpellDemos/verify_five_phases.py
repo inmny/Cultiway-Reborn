@@ -35,9 +35,9 @@ def main():
     shared = shared.replace('const string recordView = "";', 'const string recordView = ' + json.dumps(args.record or '') + ';')
     shared = shared.replace('Cultiway.Verify.Wind.Mana', 'Cultiway.Verify.FivePhases.Mana')
     shared = shared.replace('if (fact.SourceId != source.id) return;', 'if (fact.SourceId != source.id && fact.SourceId != victim.id) return;')
-    imports = ('using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Components;\n'
-               'using Cultiway.Core.Skills.Shared.Utils;\nusing Cultiway.Core.Skills.Shared.Settings;\n'
-               'using Cultiway.Core.Skills.Shared.Blueprints;\nusing Cultiway.Content.Components.Skill;\n'
+    imports = ('using Cultiway.Core.Skills;\nusing Cultiway.Core.Skills.Components;\n'
+               'using Cultiway.Core.Skills.Utils;\nusing Cultiway.Core.Skills.Settings;\n'
+               'using Cultiway.Core.Skills.Blueprints;\nusing Cultiway.Content.Components.Skill;\n'
                'using Friflo.Engine.ECS;\n')
     script = output / 'input.script'
     entry = 'verify_five_phases_editor.script' if args.section == 'editor' else 'verify_five_phases.script'

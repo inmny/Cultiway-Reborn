@@ -56,8 +56,8 @@ try
     CombatStatusEffects.ApplyStatus(target, hold, 10000, target); target.updateStats();
     var waiting = active.Last(value => value.Source == target.id).Cast;
     await Advance(.1f);
-    Check(first.HasComponent<Cultiway.Core.Skills.Shared.Components.SkillExecutionBodyLease>() &&
-        second.HasComponent<Cultiway.Core.Skills.Shared.Components.SkillExecutionBodyLease>() && waiting.StepStateOf("spend") == ConstructionStepState.Waiting,
+    Check(first.HasComponent<Cultiway.Core.Skills.Components.SkillExecutionBodyLease>() &&
+        second.HasComponent<Cultiway.Core.Skills.Components.SkillExecutionBodyLease>() && waiting.StepStateOf("spend") == ConstructionStepState.Waiting,
         "另一正常施放真实借用两件原材料并等待后续消耗");
     var expire = InventoryAgingDefinition(); expire.Id += ".expire"; expire.Impact.InventoryAging.Seconds = 1000; AgingInput(expire, "expire");
     await Use(expire);

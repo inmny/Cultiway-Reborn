@@ -24,18 +24,17 @@ using Cultiway.Core;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Components;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Blueprints;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Components.TrajParams;
-using Cultiway.Core.Skills.Shared.Editor;
-using Cultiway.Core.Skills.Shared.Effects;
-using Cultiway.Core.Skills.Shared.Utils;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Blueprints;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Components.TrajParams;
+using Cultiway.Core.Skills.Editor;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Utils;
+using Cultiway.Core.Skills.Usage;
 using Cultiway.Utils.Extension;
 using Cultiway.Core.Visuals.Forms;
-using Cultiway.Core.Skills;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.YaoBeasts;
@@ -607,7 +606,7 @@ private void WriteMigrationInventory(List<object> demoRows)
                 asset.CanBeLearned ? "可学习法术" : "内部或专属",
             execution = convertedUtility.Contains(asset.id)
                 ? "原来源收费及发射 → ConstructedAbilityService"
-                : "Cultiway.Core.Skills.Shared.Manager",
+                : "Cultiway.Core.Skills.SkillRuntime",
             persistence = "WorldObjectSaveService",
             trajectory = SkillBlueprintTrajectory.ResolveDefaultId(asset),
             carrier = asset.CarrierRequirement.ToString(),
@@ -1258,8 +1257,8 @@ private IEnumerator RecordConstruction(JObject item)
         plan.Use.Target == ActiveAbilityTargetMode.ObjectOrPoint && aimOffset != null;
     if (aimOffset != null && !pointTarget)
         throw new InvalidOperationException("这项构造不选地块，不能指定 --aim-offset");
-    Actor target = selfTarget || plan.Impact.Targets == Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Self ? caster :
-        plan.Impact.Targets == Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Friendly ? friend :
+    Actor target = selfTarget || plan.Impact.Targets == Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Self ? caster :
+        plan.Impact.Targets == Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Friendly ? friend :
         enemies[0];
     if (target == friend) Place(friend, enemies[0].current_position.x, enemies[0].current_position.y);
     if (plan.ContactControl > 0f)
@@ -1371,7 +1370,7 @@ private IEnumerator RecordConstruction(JObject item)
         // 对手也按自己的目标关系施放，自身供水及防护不强塞给敌人。
         Actor rivalTarget =
             AbilityCompiler.Compile(opponent).Impact.Targets ==
-            Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Hostile
+            Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Hostile
                 ? caster
                 : target;
         opponentUsed = ActiveAbilityService.TryUse(rival,
@@ -2697,9 +2696,9 @@ private object ReadMotionFrame(string id, double time)
             }).ToArray()
         });
     }
-    object barriers = typeof(Cultiway.Core.Skills.Shared.Manager).GetField("Barriers", Flags).GetValue(null);
-    bool groundBarrier = barriers != null && (bool)typeof(Cultiway.Core.Skills.Shared.Manager).Assembly
-        .GetType("Cultiway.Core.Skills.Shared.ISkillBarrierBridge", true)
+    object barriers = typeof(Cultiway.Core.Skills.SkillRuntime).GetField("Barriers", Flags).GetValue(null);
+    bool groundBarrier = barriers != null && (bool)typeof(Cultiway.Core.Skills.SkillRuntime).Assembly
+        .GetType("Cultiway.Core.Skills.ISkillBarrierBridge", true)
         .GetProperty("HasGroundBarriers", Flags).GetValue(barriers);
     return new { time, groundBarrier, bodyBusy = BodyControlState.IsBusy(caster.id),
         source = Point(caster.GetSimPos()), primary = Point(enemies[0].GetSimPos()), samples };
@@ -2761,7 +2760,7 @@ private void CleanExecutions()
     }
 
     artifact = default;
-    typeof(Cultiway.Core.Skills.Shared.Manager).GetMethod("ClearQueuedSkillSequences", Flags)
+    typeof(Cultiway.Core.Skills.SkillRuntime).GetMethod("ClearQueuedSkillSequences", Flags)
         .Invoke(mod.SkillServices, null);
     foreach (Entity entity in mod.W.Query<SkillCastSequence>().Entities.ToArray())
         if (!entity.Tags.Has<TagPrefab>() && !entity.Tags.Has<TagRecycle>())

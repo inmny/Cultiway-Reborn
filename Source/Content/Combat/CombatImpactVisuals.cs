@@ -1,6 +1,6 @@
 using Cultiway.Core;
 using Cultiway.Content.Visuals;
-using Cultiway.Core.Skills.Shared.Visuals;
+using Cultiway.Core.Skills.Visuals;
 using Cultiway.Core.Visuals;
 using Cultiway.Utils.Extension;
 using UnityEngine;

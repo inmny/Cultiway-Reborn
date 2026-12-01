@@ -5,8 +5,8 @@ using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;

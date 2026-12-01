@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Visuals.PixelFx;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Spells;
 using PixelFx;
 using UnityEngine;
 using Point = System.Numerics.Vector3;

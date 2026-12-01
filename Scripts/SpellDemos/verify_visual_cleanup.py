@@ -30,8 +30,8 @@ def main():
         camera = ""
         body = read("verify_visual_cleanup_seams.script")
     else:
-        helper = ("using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Utils;\n"
-                  "using Cultiway.Core.Skills.Shared.Blueprints;\nusing Friflo.Engine.ECS;\n")
+        helper = ("using Cultiway.Core.Skills;\nusing Cultiway.Core.Skills.Utils;\n"
+                  "using Cultiway.Core.Skills.Blueprints;\nusing Friflo.Engine.ECS;\n")
         helper += read("verify_body_footwork.script").split("var bindingType =", 1)[0]
         helper = helper.replace('Path.Combine(root, "artifacts/skill_rebuild/body-footwork")', json.dumps(str(folder)))
         helper = helper.replace('Path.Combine(root, "Scripts/WorldSaveTests/Fixtures/world-format-1")', json.dumps(str(fixture)))

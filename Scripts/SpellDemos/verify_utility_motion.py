@@ -20,9 +20,9 @@ def main():
 
     output = Path(tempfile.mkdtemp(prefix=f'utility-motion-{args.section}-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     script = output / 'input.script'
-    imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.Skills.Shared;\n'
-               'using Cultiway.Core.Skills.Shared.Components;\nusing Cultiway.Core.Skills.Shared.Utils;\n'
-               'using Cultiway.Core.Skills.Shared.Blueprints;\nusing Cultiway.Core.Skills.Shared.Modifiers;\n'
+    imports = ('using Friflo.Engine.ECS;\nusing Cultiway.Core.Skills;\n'
+               'using Cultiway.Core.Skills.Components;\nusing Cultiway.Core.Skills.Utils;\n'
+               'using Cultiway.Core.Skills.Blueprints;\nusing Cultiway.Core.Skills.Modifiers;\n'
                'using Cultiway.Content.Components.Skill;\n')
     script.write_text(imports + world_helpers(output, PROJECT / FIXTURE) +
                       f'\nstring section = "{args.section}";\n' + Path(__file__).with_suffix('.script').read_text())

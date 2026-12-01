@@ -1,6 +1,6 @@
 using System.IO;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
 
 namespace Cultiway.Core.Skills;
 

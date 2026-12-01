@@ -3,9 +3,9 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Effects;
 using Cultiway.Utils.Extension;
 using strings;
 

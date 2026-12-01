@@ -5,7 +5,7 @@ using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Visuals;
 using UnityEngine;
 

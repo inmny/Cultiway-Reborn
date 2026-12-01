@@ -2,7 +2,7 @@ using System;
 using System.Collections;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Components;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Spells;
 using Friflo.Engine.ECS;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.TailwindCast;

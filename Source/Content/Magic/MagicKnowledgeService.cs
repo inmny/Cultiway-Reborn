@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Content;

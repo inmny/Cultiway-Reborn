@@ -1,6 +1,6 @@
 using Cultiway.Abstract;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Progression;
 using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;

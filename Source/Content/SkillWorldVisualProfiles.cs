@@ -1,4 +1,4 @@
-using Cultiway.Core.Skills.Shared.Visuals;
+using Cultiway.Core.Skills.Visuals;
 using UnityEngine;
 
 namespace Cultiway.Content;

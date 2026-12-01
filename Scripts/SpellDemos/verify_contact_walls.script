@@ -12,7 +12,7 @@ var frozen=Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify
     .SetStats(frozenStats).SetDuration(10000).Build();
 try
 {
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=request=>
     {
         if(request.SkillContainer.GetComponent<SkillContainer>().Asset!=wallAsset)return original(request);
         if(invalidate)scopeValid=false;var result=original(request);lastResult=result;
@@ -124,7 +124,7 @@ finally
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     foreach(var cast in activeCasts)cast.Cancel();
     ContactWallDamage.AfterDamage=null;hook.UnpatchSelf();
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.paused=true;
 }

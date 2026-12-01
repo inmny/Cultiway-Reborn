@@ -1,10 +1,10 @@
 using Cultiway.Content.Combat;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Impacts;
-using Cultiway.Core.Skills.Shared.Effects;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Impacts;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Usage;
 using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.KnightCombat;

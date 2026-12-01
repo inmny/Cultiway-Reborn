@@ -1,6 +1,6 @@
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using PixelFx;

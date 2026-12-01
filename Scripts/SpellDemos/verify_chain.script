@@ -1,6 +1,6 @@
 // B19：验证原连锁的真实接触、附近选敌、实际伤害和退出；不重跑共用格挡及身体装备矩阵。
 var manager = Cultiway.ModClass.I.SkillServices;
-var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var original = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var starts = new List<ConstructedCastStarted>();
 var accepted = new List<AbilityCast>();
 var emissions = new List<object>();
@@ -96,7 +96,7 @@ try
     var invalid=Convert(skills[0],out _);invalid.Root.Children[0].Activation.Target.Radius=0f;bool rejected=false;
     try{AbilityCompiler.Compile(invalid,cache:false);}catch(InvalidDataException){rejected=true;}
     Check(rejected&&Convert(Build(SkillEntities.ChainLightning,extra:true),out _)==null,"非法选敌参数拒绝，陌生附加作用保留原入口");
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=request=>
     {
         if(!Ours(request.SkillContainer.GetComponent<SkillContainer>().Asset))return original(request);
         if(invalidate)scopeValid=false;var result=original(request);lastResult=result;
@@ -140,7 +140,7 @@ finally
 {
     beforeField.SetValue(null,beforeHandler);
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;
     ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     Config.paused=true;ControllableUnit.clear(false);

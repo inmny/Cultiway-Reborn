@@ -5,7 +5,7 @@ using Cultiway.Content.UI.CreatureInfoPages;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Components;
 using Cultiway.UI;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api.attributes;

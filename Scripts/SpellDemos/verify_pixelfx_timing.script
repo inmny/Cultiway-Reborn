@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills;
 using Newtonsoft.Json;
 using Cultiway.Core.Components;
 

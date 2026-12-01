@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Cultiway.Content.SpiritVeins;
 using Cultiway.Const;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared.Visuals;
+using Cultiway.Core.Skills.Visuals;
 using Cultiway.Core.Visuals;
 using UnityEngine;
 

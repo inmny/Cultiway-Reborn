@@ -4,7 +4,7 @@ using Cultiway.Content.CreatureCompositions.ActiveAbilities;
 using Cultiway.Content.Systems.Logic;
 using Cultiway.Content.YaoBeasts;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Progression;
 using Cultiway.Patch;
 using Friflo.Engine.ECS;

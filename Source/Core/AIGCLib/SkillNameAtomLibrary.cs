@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills;
 using Cultiway.Core.Semantics;
 
 namespace Cultiway.Core.AIGCLib;

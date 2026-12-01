@@ -45,7 +45,7 @@ def main():
             for name in ('recording.json', 'result.json', 'checks.json', 'error.json'):
                 (folder / name).unlink(missing_ok=True)
             helpers = Path(__file__).with_name('verify_body_organs.script').read_text().split('var editor =', 1)[0]
-            helpers = 'using Friflo.Engine.ECS;\nusing Cultiway.Core.Components;\nusing Cultiway.Core.Skills.Shared.Components;\n' + helpers
+            helpers = 'using Friflo.Engine.ECS;\nusing Cultiway.Core.Components;\nusing Cultiway.Core.Skills.Components;\n' + helpers
             helpers = helpers.replace('artifacts/skill_rebuild/body-organs', str(folder.relative_to(PROJECT)))
             helpers = helpers.replace('async Task Advance(', 'bool filmCapturing = false;\nasync Task Advance(', 1)
             helpers = helpers.replace('    Config.paused = false;\n    double until', '    await Game.WaitUntil(() => !filmCapturing, 1800);\n    Config.paused = false;\n    double until', 1)

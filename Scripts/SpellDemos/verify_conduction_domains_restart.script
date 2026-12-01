@@ -12,8 +12,8 @@ using UnityEngine;
 using Cultiway.Core.Skills;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Components;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
 using Cultiway.Utils.Extension;
 const BindingFlags F=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance|BindingFlags.Static;
 JObject SavedMaterial(JToken token){var data=new JObject{["Records"]=new JArray(new JObject{["Material"]=token.DeepClone()})};if(token["ShapeHeld"]==null){var migration=(Cultiway.Core.Persistence.ISaveMigration)Activator.CreateInstance(typeof(AbilityCast).Assembly.GetType("Cultiway.Content.Skills.WorldMaterialsV3ToV4"),true);data=migration.Apply(data);}return JObject.FromObject(data["Records"][0]["Material"].ToObject<AbilityMaterialData>());}

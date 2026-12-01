@@ -93,7 +93,7 @@ hook.Patch(typeof(Building).GetMethods(F).Single(method => method.Name == "getHi
     postfix: new HarmonyLib.HarmonyMethod(typeof(BuildingFlightProbe), nameof(BuildingFlightProbe.After)));
 hook.Patch(typeof(SkillCastPayment).GetMethod("Commit", F),
     postfix: new HarmonyLib.HarmonyMethod(typeof(BuildingFlightProbe), nameof(BuildingFlightProbe.AfterPayment)));
-hook.Patch(typeof(Cultiway.Core.Skills.Shared.Visuals.SkillGroundFx).GetMethod("ApplyImpact", F),
+hook.Patch(typeof(Cultiway.Core.Skills.Visuals.SkillGroundFx).GetMethod("ApplyImpact", F),
     postfix: new HarmonyLib.HarmonyMethod(typeof(BuildingFlightProbe), nameof(BuildingFlightProbe.AfterGround)));
 ConstructedAbilityService.CastStarted += Started;
 ConstructedAbilityService.ActionConfirmed += OnAction;

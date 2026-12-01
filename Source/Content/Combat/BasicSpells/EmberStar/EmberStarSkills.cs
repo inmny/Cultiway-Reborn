@@ -4,7 +4,7 @@ using Cultiway.Content.Skills;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core;
 using Cultiway.Core.Persistence;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 

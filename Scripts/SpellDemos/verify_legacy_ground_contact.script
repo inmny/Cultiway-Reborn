@@ -74,7 +74,7 @@ GroundContactProbe.Settled = (damage, result) => settlements.Add(JObject.FromObj
     requested = damage.Damage, effect = damage.DamageOrigin.ToString(),
     attack = damage.AttackType.ToString(), loss = result.HealthLost
 }));
-Type groundFx = typeof(Cultiway.Core.Skills.Shared.Visuals.SkillGroundFx);
+Type groundFx = typeof(Cultiway.Core.Skills.Visuals.SkillGroundFx);
 hook.Patch(groundFx.GetMethod("ApplyImpact", F),
     prefix: new HarmonyLib.HarmonyMethod(typeof(GroundContactProbe), nameof(GroundContactProbe.Before)),
     postfix: new HarmonyLib.HarmonyMethod(typeof(GroundContactProbe), nameof(GroundContactProbe.After)));
@@ -164,7 +164,7 @@ public static class GroundContactProbe
     public static Action<Cultiway.Core.EventSystem.Events.GetHitEvent, Cultiway.Core.Combat.DamageSettlement> Settled;
     public static void Before(Vector3 pos, BaseSimObject sourceObj, bool isArea, out Dictionary<string, string> __state) =>
         __state = BeforeTile?.Invoke(pos, sourceObj, isArea);
-    public static void After(Vector3 pos, Cultiway.Core.Skills.Shared.Visuals.SkillVfxElementAsset element, float radius,
+    public static void After(Vector3 pos, Cultiway.Core.Skills.Visuals.SkillVfxElementAsset element, float radius,
         Dictionary<string, string> __state)
     {
         if (__state != null) AfterTile?.Invoke(pos, element.id, radius, __state);

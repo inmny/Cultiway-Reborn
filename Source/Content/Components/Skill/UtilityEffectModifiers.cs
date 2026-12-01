@@ -1,5 +1,5 @@
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Modifiers;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Modifiers;
 
 namespace Cultiway.Content.Components.Skill;
 

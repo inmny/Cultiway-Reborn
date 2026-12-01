@@ -1,4 +1,4 @@
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Effects;
 using System;
 using System.Collections.Generic;
 using Cultiway.Const;

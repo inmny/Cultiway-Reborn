@@ -7,8 +7,8 @@ using Cultiway.Content.CreatureCompositions.Visuals;
 using Cultiway.Content.Systems.Logic;
 using Cultiway.Core;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Patch;
 
 namespace Cultiway.Content.CreatureCompositions;

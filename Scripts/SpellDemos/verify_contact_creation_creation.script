@@ -18,8 +18,8 @@ try
             var generated = ConstructedAbilityService.Generate(owner, seed, inspiration, resources: resources);
             Check(JToken.DeepEquals(Canon(generated), Canon(ConstructedAbilityService.Generate(owner, seed, inspiration, resources: resources))), "同一冻结输入重现完整结果 " + seed);
             var impacts = Nodes(generated.Root).Select(n => n.Impact ?? generated.Impact).Where(v => v != null).Concat(generated.Body?.Impact == null ? Array.Empty<ConstructionImpact>() : new[] { generated.Body.Impact }).ToArray();
-            if (impacts.Any(v => v.Targets == Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Hostile && v.Statuses?.Length > 0)) representatives["hostile"] = generated;
-            if (impacts.Any(v => v.Targets == Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Friendly && (v.Restoration != null || v.Statuses?.Length > 0))) representatives["support"] = generated;
+            if (impacts.Any(v => v.Targets == Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Hostile && v.Statuses?.Length > 0)) representatives["hostile"] = generated;
+            if (impacts.Any(v => v.Targets == Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Friendly && (v.Restoration != null || v.Statuses?.Length > 0))) representatives["support"] = generated;
             attempts.Add(new { seed, generated.Id, generated.Cost });
         }
         catch (InvalidDataException error) { attempts.Add(new { seed, rejected = error.Message }); }

@@ -1,6 +1,6 @@
 // B37：每次发射只抽一次，运行只使用普通运动及本体数值。
 const string section="all";
-var original=Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var original=Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var starts=new List<ConstructedCastStarted>();var accepted=new List<AbilityCast>();var allCasts=new List<AbilityCast>();
 var emissions=new List<object>();var samples=new List<(float Force,float Speed,float Angle)>();var damageEvents=new List<GetHitEvent>();
 var definitions=new List<AbilityDefinition>();var observations=new List<(bool Passed,string Name,object Data)>();bool invalidate=false,scopeValid=true;
@@ -76,7 +76,7 @@ hook.Patch(service.GetMethod("StartPrepaid",F),prefix:new HarmonyLib.HarmonyMeth
 hook.Patch(typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve",F),postfix:new HarmonyLib.HarmonyMethod(typeof(ChaosSetupProbe).GetMethod("Postfix")));
 try
 {
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=request=>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=request=>
     {
         if(request.Source!=source)return original(request);if(invalidate)scopeValid=false;
         var expected=Expected(request.SkillContainer);var result=original(request);lastResult=result;
@@ -172,7 +172,7 @@ finally
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
     File.WriteAllText(Path.Combine(folder,"actual-definitions.json"),JsonConvert.SerializeObject(definitions,Formatting.Indented));
     foreach(var cast in allCasts)cast.Cancel();ChaosSetupProbe.Before=null;ChaosSetupProbe.Damage=null;hook.UnpatchSelf();
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     ControllableUnit.clear(false);Config.paused=true;
 }

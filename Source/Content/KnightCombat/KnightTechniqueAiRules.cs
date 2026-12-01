@@ -1,7 +1,7 @@
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Effects;
 using Cultiway.Utils.Extension;
 using strings;
 using UnityEngine;

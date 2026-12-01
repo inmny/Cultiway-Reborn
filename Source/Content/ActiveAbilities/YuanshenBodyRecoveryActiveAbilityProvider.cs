@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
 using strings;
 
 namespace Cultiway.Content.ActiveAbilities;

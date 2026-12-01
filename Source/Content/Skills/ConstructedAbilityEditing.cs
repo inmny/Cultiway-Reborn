@@ -4,8 +4,7 @@ using System.IO;
 using System.Linq;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 
 namespace Cultiway.Content.Skills;
 

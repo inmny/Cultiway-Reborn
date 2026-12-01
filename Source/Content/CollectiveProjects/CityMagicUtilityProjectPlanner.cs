@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Core.CollectiveProjects;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Effects;
 using UnityEngine;
 using static Cultiway.Content.CollectiveProjects.CityMagicUtilityProjectPlannerSearch;
 

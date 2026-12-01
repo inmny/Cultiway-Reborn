@@ -9,7 +9,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Persistence;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Components;
 using Friflo.Engine.ECS;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;

@@ -1,12 +1,12 @@
 using Cultiway.Abstract;
 using Cultiway.Content.Combat.SkillV4;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Impacts;
-using Cultiway.Core.Skills.Shared.Usage;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Impacts;
+using Cultiway.Core.Skills.Usage;
+using Cultiway.Core.Skills.Utils;
 using Cultiway.Core.Semantics;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;

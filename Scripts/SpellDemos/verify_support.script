@@ -1,6 +1,6 @@
 // B16：三种真实支持来源、共同定时恢复及优先级净化，不扩展身体装备矩阵。
 var manager = Cultiway.ModClass.I.SkillServices;
-var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var original = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var starts = new List<ConstructedCastStarted>(); var accepted = new List<object>(); var emissions = new List<object>();
 bool invalidate = false, scopeValid = true; int rejectAfterStarts = int.MaxValue;
 SkillEmissionResult? lastResult = null;
@@ -63,7 +63,7 @@ try
     try { AbilityCompiler.Compile(scaled,cache:false); } catch(System.IO.InvalidDataException) { rejected=true; }
     Check(rejected && Convert(Build(SkillEntities.HealingLight, extra:true)) == null,
         "非法恢复资料拒绝，未知额外作用明确留在原入口");
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = request =>
     {
         if (!IsObserved(request.SkillContainer.GetComponent<SkillContainer>().Asset)) return original(request);
         if (invalidate || starts.Count >= rejectAfterStarts) scopeValid=false;
@@ -197,7 +197,7 @@ try
 finally
 {
     File.WriteAllText(Path.Combine(folder,"emissions.json"),JsonConvert.SerializeObject(emissions,Formatting.Indented));
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission=original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission=original;
     ConstructedAbilityService.CastStarted-=Started;
     ConstructedAbilityService.ContactConfirmed-=Hit;ConstructedAbilityService.CastEnded-=Ended;
     Config.paused=true;ControllableUnit.clear(false);

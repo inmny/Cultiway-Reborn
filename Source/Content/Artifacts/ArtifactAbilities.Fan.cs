@@ -4,9 +4,9 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Semantics;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Usage;
 using NeoModLoader.General;
 using UnityEngine;
 

@@ -16,11 +16,10 @@ using Cultiway.Core.Persistence;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Effects;
-using Cultiway.Core.Skills.Shared.Usage;
-using Cultiway.Core.Skills.Shared.Visuals;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Usage;
+using Cultiway.Core.Skills.Visuals;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Patch;
 using Cultiway.Utils.Extension;
@@ -78,7 +77,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     public static void Initialize()
     {
         SkillModifiers.RegisterConstructionWorldEffects();
-        Core.Skills.Shared.Manager.ConstructionEmission = BindOriginalEmissions();
+        Core.Skills.SkillRuntime.ConstructionEmission = BindOriginalEmissions();
         ConstructedInventoryInputs.Initialize();
         ConstructedRainClouds.Initialize();
         ConstructedMatterCatalog.Initialize();
@@ -88,7 +87,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Transfer, ShareSoulPactDamage);
         ConstructionEditing.Access = service;
         simulation = service;
-        Core.Skills.Shared.Manager.Barriers = service;
+        Core.Skills.SkillRuntime.Barriers = service;
         ModClass.I.GeneralLogicSystems.Add(service);
         ActiveAbilityService.Register(service);
         FormResources.ValidatingReload += ValidateReloadedResources;

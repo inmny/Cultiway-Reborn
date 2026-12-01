@@ -5,7 +5,7 @@ using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.UI.CreatureInfoPages;

@@ -127,14 +127,14 @@ Set("Lift", "0.4");
 Set("StaggerSeconds", "0.3");
 Set("BindSeconds", "0.7");
 Check(
-    Session().Draft.Impact.Targets == Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Friendly &&
+    Session().Draft.Impact.Targets == Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Friendly &&
     Session().Draft.Impact.DamageScale == 0 && Session().Draft.Impact.Force == -8, "真实表单设置友方纯牵引");
 ToggleValue("NodeImpact", true);
 Choose("NodeTargets", T("Relation.Hostile"));
 Set("NodeForce", "9");
 Choose("NodeForceOrigin", T("ForceOrigin.Shape"));
 Check(
-    Session().Draft.Root.Impact.Targets == Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Hostile &&
+    Session().Draft.Root.Impact.Targets == Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Hostile &&
     Session().Draft.Root.Impact.Origin == ConstructionForceOrigin.Shape &&
     Session().Draft.Root.Impact.Lift == .4f, "部位覆盖从整招独立复制并可选择自己的关系和中心");
 Set("NodeLift", "0");
@@ -178,7 +178,7 @@ WindowWanfaConstructionEditor.Open(id, actor);
 await Frames();
 Click("Page4");
 Check(
-    Session().Draft.Impact.Targets == Cultiway.Core.Skills.Shared.Usage.SkillUseTargetRelation.Friendly &&
+    Session().Draft.Impact.Targets == Cultiway.Core.Skills.Usage.SkillUseTargetRelation.Friendly &&
     Session().Draft.Root.Impact.Force == 9, "重新打开恢复筛选、推拉和部位覆盖");
 Check(
     Session().Draft.Impact.StaggerSeconds == .3f && Session().Draft.Root.Impact.BindSeconds == .2f &&

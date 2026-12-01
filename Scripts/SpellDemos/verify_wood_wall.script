@@ -9,7 +9,7 @@ bool Crossed(ConstructedClash clash, long wall, long stone) =>
     clash.LeftCast == wall && clash.RightCast == stone || clash.RightCast == wall && clash.LeftCast == stone;
 Vector3 Middle(AbilityCapsule shape) => (shape.A + shape.B) * .5f;
 var bridge = manager.GetType().GetField("Barriers", F).GetValue(null);
-var restrictGround = service.Assembly.GetType("Cultiway.Core.Skills.Shared.ISkillBarrierBridge").GetMethod("RestrictGroundActor");
+var restrictGround = service.Assembly.GetType("Cultiway.Core.Skills.ISkillBarrierBridge").GetMethod("RestrictGroundActor");
 float CrossGround()
 {
     Place(target, 64);

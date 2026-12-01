@@ -5,7 +5,7 @@ using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills;
 using Friflo.Engine.ECS;
 using PixelFx;

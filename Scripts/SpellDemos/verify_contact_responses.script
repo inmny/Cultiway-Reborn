@@ -11,7 +11,7 @@ using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Components;
 using Cultiway.Content.Combat;

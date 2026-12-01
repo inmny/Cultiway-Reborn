@@ -111,7 +111,7 @@ public static class ConstructionPresentation
         return names.Length == 1
             ? names[0]
             : string.Join(
-                T(plan.ResourceMode == Cultiway.Core.Skills.Shared.SkillCastResourceRequirementMode.AnyOf
+                T(plan.ResourceMode == Cultiway.Core.Skills.SkillCastResourceRequirementMode.AnyOf
                     ? "PaymentAny"
                     : "PaymentAll"), names);
     }

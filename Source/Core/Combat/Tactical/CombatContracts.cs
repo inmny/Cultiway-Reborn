@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Impacts;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Impacts;
 using UnityEngine;
 
 namespace Cultiway.Core.Combat.Tactical;

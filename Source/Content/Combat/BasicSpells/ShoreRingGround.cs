@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills;
 using UnityEngine;
 

@@ -1,0 +1,105 @@
+using UnityEngine;
+
+namespace Cultiway.Core.Skills.Spells;
+
+/// <summary>形态在某个时刻的值。Z 是离地高度，尺寸沿本地三个方向分别增长。</summary>
+public readonly struct SpellFrame(Vector3 position, Vector2 forward, Vector3 size, float age, float progress, int seed,
+    Vector3 velocity = default, Vector3 aim = default, float landedAge = -1f, Vector3? contactSize = null)
+{
+    public Vector3 Position { get; } = position;
+    public Vector2 Forward { get; } = forward;
+    public Vector3 Size { get; } = size;
+    public Vector3 ContactSize { get; } = contactSize ?? size;
+    public float Age { get; } = age;
+    public float Progress { get; } = progress;
+    public int Seed { get; } = seed;
+    public Vector3 Velocity { get; } = velocity;
+    public Vector3 Aim { get; } = aim;
+    public float LandedAge { get; } = landedAge;
+    public Vector2 Side => new(-Forward.y, Forward.x);
+
+    /// <summary>将局部的横向、前向和竖向位置放入世界。</summary>
+    public Vector3 Point(Vector3 local) =>
+        Position + (Vector3)(Side * local.x + Forward * local.y) + Vector3.forward * local.z;
+}
+
+/// <summary>按形态实际轮廓绘图所需的世界坐标画笔。</summary>
+public interface ISpellBrush
+{
+    void Disc(Vector3 centre, Vector2 radius, string color, float alpha = 1f);
+    void Line(Vector3 from, Vector3 to, float width, string color, float alpha = 1f);
+}
+
+/// <summary>基础法术只定义空间形状以及各尺寸各阶段的画法。</summary>
+public abstract class SpellShape
+{
+    public abstract SpellVolume Measure(in SpellFrame frame);
+    public abstract void Draw(in SpellFrame frame, ISpellBrush brush);
+    public virtual void DrawPreparation(in SpellFrame frame, ISpellBrush brush) { }
+    public virtual void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush) { }
+}
+
+/// <summary>当前形态的有向长方体或椭球。绘制和接触使用同一份尺寸和朝向。</summary>
+public readonly struct SpellVolume(Vector3 centre, Vector3 half, Vector2 forward, bool round)
+{
+    public Vector3 Centre { get; } = centre;
+    public Vector3 Half { get; } = half;
+    public Vector2 Forward { get; } = forward;
+    public bool Round { get; } = round;
+    public float Reach => Mathf.Sqrt(Half.x * Half.x + Half.y * Half.y);
+    public float Bottom => Centre.z - Half.z;
+
+    /// <summary>用一致的局部坐标给装饰取环绕位置。长方体在边线上取样。</summary>
+    public Vector3 Rim(float angle, float height, float padding = 1f)
+    {
+        float side = Mathf.Cos(angle), ahead = Mathf.Sin(angle);
+        float norm = Round ? Mathf.Sqrt(Mathf.Max(0f, 1f - height * height)) :
+            1f / Mathf.Max(Mathf.Abs(side), Mathf.Abs(ahead));
+        return Centre + (Vector3)(new Vector2(-Forward.y, Forward.x) * (side * Half.x * norm * padding) +
+            Forward * (ahead * Half.y * norm * padding)) + Vector3.forward * (Half.z * height);
+    }
+
+    /// <summary>求沿线移动的小物体与扩展轮廓的首次接触。</summary>
+    public bool SweepPoint(Vector3 from, Vector3 to, float radius, out float at)
+    {
+        Vector3 start = Local(from - Centre), end = Local(to - Centre);
+        Vector3 extent = Half + Vector3.one * radius;
+        if (Round)
+        {
+            Vector3 position = Divide(start, extent), delta = Divide(end - start, extent);
+            float offset = position.sqrMagnitude - 1f;
+            at = 0f;
+            if (offset <= 0f) return true;
+            float length = delta.sqrMagnitude, projection = Vector3.Dot(position, delta);
+            float discriminant = projection * projection - length * offset;
+            if (length <= 1e-8f || discriminant < 0f) return false;
+            at = (-projection - Mathf.Sqrt(discriminant)) / length;
+            return at >= 0f && at <= 1f;
+        }
+
+        at = 0f;
+        float until = 1f;
+        return Clip(start.x, end.x, extent.x, ref at, ref until) &&
+               Clip(start.y, end.y, extent.y, ref at, ref until) &&
+               Clip(start.z, end.z, extent.z, ref at, ref until);
+    }
+
+    private Vector3 Local(Vector3 value) => new(Vector2.Dot(value, new Vector2(-Forward.y, Forward.x)),
+        Vector2.Dot(value, Forward), value.z);
+
+    private static Vector3 Divide(Vector3 value, Vector3 extent) =>
+        new(value.x / extent.x, value.y / extent.y, value.z / extent.z);
+
+    private static bool Clip(float from, float to, float extent, ref float enter, ref float exit)
+    {
+        float delta = to - from;
+        if (Mathf.Abs(delta) < 1e-6f) return Mathf.Abs(from) <= extent;
+        float first = (-extent - from) / delta, second = (extent - from) / delta;
+        enter = Mathf.Max(enter, Mathf.Min(first, second));
+        exit = Mathf.Min(exit, Mathf.Max(first, second));
+        return enter <= exit;
+    }
+}
+
+/// <summary>一种视觉属性的共同画法。可在任何基础形态的轮廓上绘制。</summary>
+public delegate void SpellDecoration(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush);

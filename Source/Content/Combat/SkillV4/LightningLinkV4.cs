@@ -4,7 +4,7 @@ using System.Linq;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.LightningLinkCast;
 using static Cultiway.Content.Combat.BasicSpells.LightningLinkDrawing;

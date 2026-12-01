@@ -10,9 +10,8 @@ using Newtonsoft.Json.Linq;
 using UnityEngine;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Utils;
 using Cultiway.Content;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
@@ -232,7 +231,7 @@ try
         filter.WithoutAnyTags(Friflo.Engine.ECS.Tags.Get<Cultiway.Core.Components.TagPrefab,
             Cultiway.Core.Components.TagInactive, Cultiway.Core.Components.TagRecycle,
             Cultiway.Core.Components.TagReadyRecycle>());
-        var query = Cultiway.ModClass.I.W.Query<Cultiway.Core.Skills.Shared.Components.SkillEntity>(filter);
+        var query = Cultiway.ModClass.I.W.Query<Cultiway.Core.Skills.Components.SkillEntity>(filter);
         var runningCasts = (System.Collections.IList)typeof(ConstructedAbilityService).GetField("casts", Flags).GetValue(null);
         var cloudTable = (System.Collections.IDictionary)typeof(ConstructedAbilityService).Assembly
             .GetType("Cultiway.Content.Skills.ConstructedRainClouds").GetField("Clouds", Flags).GetValue(null);
@@ -259,7 +258,7 @@ try
     ConstructedAbilityService.CastEnded += Ended;
     ConstructedAbilityService.ContactConfirmed += Hit;
     ConstructedAbilityService.ClashConfirmed += Clash;
-    using var oldCasts = Trace.Method(typeof(Cultiway.Core.Skills.Shared.Manager), "StartSkillSequence");
+    using var oldCasts = Trace.Method(typeof(Cultiway.Core.Skills.SkillRuntime), "StartSkillSequence");
     var cloudsType = typeof(ConstructedAbilityService).Assembly.GetType("Cultiway.Content.Skills.ConstructedRainClouds");
     JObject Weather() => JObject.FromObject(cloudsType.GetMethod("Capture", Flags).Invoke(null, null));
     try

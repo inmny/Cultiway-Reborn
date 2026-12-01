@@ -70,11 +70,11 @@ pavilion.TestCastCompleted += Returned;
 try
 {
     string power = Cultiway.WorldboxGame.GodPowers.WanfaGrant.id;
-    var grant = typeof(WanfaPavilionService).Assembly.GetType("Cultiway.Core.Skills.Shared.Wanfa.WanfaGrantSession");
+    var grant = typeof(WanfaPavilionService).Assembly.GetType("Cultiway.Core.Skills.Wanfa.WanfaGrantSession");
     var select = grant.GetMethod("TrySpawnBrush", F);
     bool PressSource() => (bool)select.Invoke(null, new object[] { source.current_tile, power });
     await SelectSource();
-    var session = grant.Assembly.GetType("Cultiway.Core.Skills.Shared.Wanfa.WanfaTestCastSession");
+    var session = grant.Assembly.GetType("Cultiway.Core.Skills.Wanfa.WanfaTestCastSession");
     Check((bool)session.GetProperty("IsActive", F).GetValue(null) && ActionLibrary.getActorFromTile(source.current_tile) == source,
         "地图试放选择已开启，原选人方法能读到指定人物",
         new { selected = ActionLibrary.getActorFromTile(source.current_tile)?.id, source.id, returns });

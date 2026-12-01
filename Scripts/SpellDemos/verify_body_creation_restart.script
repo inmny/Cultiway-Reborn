@@ -79,10 +79,10 @@ source.data.stamina = 100; source.finishAngryStatus(); source.clearAttackTarget(
 ControllableUnit.setControllableCreatureAndSelected(source);
 typeof(ControllableUnit).GetMethod("addStatus", F).Invoke(null, new object[] { source });
 source.attack_timer = 0; source.addAggro(target); target.addAggro(source);
-var handle = new Cultiway.Core.Skills.Shared.ActiveAbilities.ActiveAbilityHandle("content.constructed", owner.E, definitionId);
-Check(Cultiway.Core.Skills.Shared.ActiveAbilities.ActiveAbilityService.TryUse(owner, handle,
-    new Cultiway.Core.Skills.Shared.ActiveAbilities.ActiveAbilityTarget(target, target.GetSimPos()),
-    Cultiway.Core.Skills.Shared.ActiveAbilities.ActiveAbilityUseOrigin.Script), "恢复后的同一实际骨段与命名足过程可再次正式施放");
+var handle = new Cultiway.Core.Skills.ActiveAbilities.ActiveAbilityHandle("content.constructed", owner.E, definitionId);
+Check(Cultiway.Core.Skills.ActiveAbilities.ActiveAbilityService.TryUse(owner, handle,
+    new Cultiway.Core.Skills.ActiveAbilities.ActiveAbilityTarget(target, target.GetSimPos()),
+    Cultiway.Core.Skills.ActiveAbilities.ActiveAbilityUseOrigin.Script), "恢复后的同一实际骨段与命名足过程可再次正式施放");
 await Advance(.2f); long oldActor = source.id;
 Check(BodyControlState.IsBusy(oldActor), "换世界前真实身体仍在运行");
 ControllableUnit.remove(source); source.finishStatusEffect("possessed"); source.setPossessedMovement(false);

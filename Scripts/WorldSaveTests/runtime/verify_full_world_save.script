@@ -18,10 +18,10 @@ using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Semantics;
-using Cultiway.Core.Skills.Shared.Utils;
-using Cultiway.Core.Skills.Shared;
+using Cultiway.Core.Skills.Utils;
+using Cultiway.Core.Skills;
 using Cultiway.Content.CreatureCompositions.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 
@@ -102,9 +102,9 @@ status.AddComponent(new AliveTimeLimit { value = 60 });
 extend.E.AddRelation(new StatusRelation { status = status });
 Cultiway.ModClass.I.CommandBuffer.Playback();
 Entity granted = default;
-foreach (Entity candidate in Cultiway.ModClass.I.W.Query<Cultiway.Core.Skills.Shared.Components.SkillContainer, SourceGrantedSkill>().Entities)
+foreach (Entity candidate in Cultiway.ModClass.I.W.Query<Cultiway.Core.Skills.Components.SkillContainer, SourceGrantedSkill>().Entities)
 {
-    var current = candidate.GetComponent<Cultiway.Core.Skills.Shared.Components.SkillContainer>();
+    var current = candidate.GetComponent<Cultiway.Core.Skills.Components.SkillContainer>();
     if (!CreatureOrganSkillRegistry.TryGetContainer(current.SkillEntityAssetID, out Entity organ) || organ != candidate) continue;
     granted = candidate;
     break;
@@ -229,7 +229,7 @@ var expectedVitals = beforeMap.actors_data.Where(actor => new[] { owner.id, stud
 JObject before = Read(beforeMap);
 File.WriteAllText(Path.Combine(directory, "before.json"), before.ToString());
 File.WriteAllText(Path.Combine(directory, "actors.json"), JsonConvert.SerializeObject(new { owner = owner.data.id, student = student.data.id, soul = soul.data.id, seed = seed.data.id, instance, vitals = expectedVitals }));
-string grantedAsset = granted.GetComponent<Cultiway.Core.Skills.Shared.Components.SkillContainer>().SkillEntityAssetID;
+string grantedAsset = granted.GetComponent<Cultiway.Core.Skills.Components.SkillContainer>().SkillEntityAssetID;
 World.world.save_manager.loadWorld(savePath);
 await Game.WaitUntil(() => !SmoothLoader.isLoading(),3600);
 Config.paused = true;

@@ -5,7 +5,7 @@ using Cultiway.Content.Utils;
 using Cultiway.Content.Visuals;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals;
 using Cultiway.Utils;

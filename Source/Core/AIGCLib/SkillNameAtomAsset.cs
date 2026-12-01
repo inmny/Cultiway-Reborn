@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Const;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Utils;
 using Cultiway.Core.Semantics;
 using Cultiway.Utils.Extension;
 

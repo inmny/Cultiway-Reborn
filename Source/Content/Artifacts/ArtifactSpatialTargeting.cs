@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Content.Components;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Effects;
 using Cultiway.Utils.Extension;
 using strings;
 using UnityEngine;

@@ -2,8 +2,8 @@ using System;
 using System.Collections;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared.Effects;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;

@@ -6,10 +6,9 @@ using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Modifiers;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Modifiers;
+using Cultiway.Core.Skills.Utils;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -301,7 +300,7 @@ public sealed partial class ConstructedAbilityService
             if (!allowWaterVeil && b.Running.Cast.Plan.Id == WaterVeilCast.BarrierId) continue;
             CastAuthority owner = b.Running.Owner(b.Shape.Node);
             owner.RefreshRelations();
-            bool hostile = actor != null && (kingdom == null || kingdom == actor.kingdom) ? owner.Matches(Core.Skills.Shared.Usage.SkillUseTargetRelation.Hostile, actor)
+            bool hostile = actor != null && (kingdom == null || kingdom == actor.kingdom) ? owner.Matches(Core.Skills.Usage.SkillUseTargetRelation.Hostile, actor)
                 : owner.IsHostileTo(kingdom, actorId);
             if (!hostile || !AbilityPairSweep.Find(from, to, b.Shape, b.Shape, out float at,
                 out Vector3 contact, out Vector3 normal)) continue;

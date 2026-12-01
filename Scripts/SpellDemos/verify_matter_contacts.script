@@ -11,7 +11,7 @@ using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.EventSystem.Systems;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Visuals.Forms;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Combat;

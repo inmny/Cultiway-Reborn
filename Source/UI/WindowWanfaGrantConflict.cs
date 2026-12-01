@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Cultiway.Core.Skills.Shared.Wanfa;
+using Cultiway.Core.Skills.Wanfa;
 using NeoModLoader.General.UI.Window;
 using NeoModLoader.api;
 using Cultiway.Abstract;

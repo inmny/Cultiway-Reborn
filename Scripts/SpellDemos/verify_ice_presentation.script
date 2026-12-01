@@ -41,8 +41,8 @@ List<AbilityCapsule> Shapes(AbilityCast cast)
     cast.AppendContacts(shapes);
     return shapes;
 }
-var barrierManager = typeof(Cultiway.Core.Skills.Shared.Manager);
-var restriction = barrierManager.Assembly.GetType("Cultiway.Core.Skills.Shared.ISkillBarrierBridge")
+var barrierManager = typeof(Cultiway.Core.Skills.SkillRuntime);
+var restriction = barrierManager.Assembly.GetType("Cultiway.Core.Skills.ISkillBarrierBridge")
     .GetMethod("RestrictGroundActor", F);
 float Walk(Vector2 from, Vector2 into) => ((Vector2)restriction.Invoke(
     barrierManager.GetField("Barriers", F).GetValue(null), new object[] { target, from, into })).x;

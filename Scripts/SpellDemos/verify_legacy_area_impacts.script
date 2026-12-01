@@ -75,7 +75,7 @@ AreaGroundProbe.RecordPayment = (payer, payment) =>
 };
 observer.Patch(typeof(SkillCastPayment).GetMethod("Commit", F),
     postfix: new HarmonyLib.HarmonyMethod(typeof(AreaGroundProbe), nameof(AreaGroundProbe.AfterPayment)));
-Type groundFx = typeof(Cultiway.Core.Skills.Shared.Visuals.SkillGroundFx);
+Type groundFx = typeof(Cultiway.Core.Skills.Visuals.SkillGroundFx);
 observer.Patch(groundFx.GetMethod("ApplyImpact", F),
     prefix: new HarmonyLib.HarmonyMethod(typeof(AreaGroundProbe), nameof(AreaGroundProbe.BeforeGround)),
     postfix: new HarmonyLib.HarmonyMethod(typeof(AreaGroundProbe), nameof(AreaGroundProbe.AfterGround)));
@@ -245,12 +245,12 @@ finally
 public static class AreaGroundProbe
 {
     public static Func<bool, BaseSimObject, Dictionary<string, string>> ReadBefore;
-    public static Action<Vector3, Cultiway.Core.Skills.Shared.Visuals.SkillVfxElementAsset, float, Dictionary<string, string>> ReadAfter;
+    public static Action<Vector3, Cultiway.Core.Skills.Visuals.SkillVfxElementAsset, float, Dictionary<string, string>> ReadAfter;
     public static Action<Building, float, float, BaseSimObject> RecordBuilding;
     public static Action<ActorExtend, SkillCastPayment> RecordPayment;
     public static void BeforeGround(bool isArea, BaseSimObject sourceObj, out Dictionary<string, string> __state) =>
         __state = ReadBefore?.Invoke(isArea, sourceObj);
-    public static void AfterGround(Vector3 pos, Cultiway.Core.Skills.Shared.Visuals.SkillVfxElementAsset element, float radius,
+    public static void AfterGround(Vector3 pos, Cultiway.Core.Skills.Visuals.SkillVfxElementAsset element, float radius,
         Dictionary<string, string> __state)
     {
         if (__state != null) ReadAfter?.Invoke(pos, element, radius, __state);

@@ -22,7 +22,7 @@ object Record(Entity item)
     {
         identity = Identity(item), version = Version(payload), name = item.HasName ? item.Name.value : "",
         strength = paper ? talisman.Strength : scroll.Strength, power = paper ? talisman.PowerLevel : scroll.PowerLevel,
-        trajectory = Cultiway.Core.Skills.Shared.Blueprints.SkillBlueprintTrajectory.ResolveEffectiveId(payload)
+        trajectory = Cultiway.Core.Skills.Blueprints.SkillBlueprintTrajectory.ResolveEffectiveId(payload)
     };
 }
 Entity[] Items<T>(ActorExtend actor) where T : struct, IComponent => actor.GetItems().Where(item => item.HasComponent<T>()).ToArray();

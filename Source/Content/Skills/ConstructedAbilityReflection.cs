@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.Effects;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Usage;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;

@@ -9,7 +9,7 @@ using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Content.Events;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared.Components;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;

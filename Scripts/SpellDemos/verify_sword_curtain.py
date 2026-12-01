@@ -25,9 +25,9 @@ def main():
     helpers = helpers.replace(f'Path.Combine(root, "{world}")', json.dumps(str(PROJECT / world)))
     wall = (directory / 'verify_wall_migration.script').read_text().split('/// <summary>只保存本批主体画面。', 1)[0]
     wall = wall.replace('SkillEntities.EarthWall', 'SkillEntities.SwordCurtain')
-    imports = ('using Cultiway.Core.Skills.Shared;\nusing Cultiway.Core.Skills.Shared.Components;\n'
-               'using Cultiway.Core.Skills.Shared.Utils;\nusing Cultiway.Core.Skills.Shared.Modifiers;\n'
-               'using Cultiway.Core.Skills.Shared.Blueprints;\nusing Cultiway.Core.Skills.Shared.Settings;\n'
+    imports = ('using Cultiway.Core.Skills;\nusing Cultiway.Core.Skills.Components;\n'
+               'using Cultiway.Core.Skills.Utils;\nusing Cultiway.Core.Skills.Modifiers;\n'
+               'using Cultiway.Core.Skills.Blueprints;\nusing Cultiway.Core.Skills.Settings;\n'
                'using Cultiway.Content.Components.Skill;\nusing Cultiway.Core.EventSystem.Events;\n'
                'using Friflo.Engine.ECS;\n')
     script = folder / 'input.script'

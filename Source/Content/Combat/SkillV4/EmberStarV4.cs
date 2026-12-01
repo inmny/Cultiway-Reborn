@@ -5,7 +5,7 @@ using Cultiway.Content.Combat.BasicSpells.EmberStar;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem;
 using Cultiway.Core.EventSystem.Events;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.EmberStar.EmberStarCast;

@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Effects;
-using Cultiway.Core.SkillLibV4;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.UpdraftCast;

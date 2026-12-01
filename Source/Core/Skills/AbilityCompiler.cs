@@ -2,9 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Visuals.Forms;
 using Newtonsoft.Json;
 using UnityEngine;
@@ -771,10 +770,10 @@ public static partial class AbilityCompiler
             Fail("ConcurrentLimit", "并存上限须为零至1024，零表示不限");
         if (!Finite(definition.Cost) || definition.Cost < 0) Fail("Cost", "费用须为非负有限数");
         if (definition.AdditionalResources == null || definition.AdditionalResources.Length > 15 ||
-            !Enum.IsDefined(typeof(Cultiway.Core.Skills.Shared.SkillCastResourceRequirementMode),
+            !Enum.IsDefined(typeof(Cultiway.Core.Skills.SkillCastResourceRequirementMode),
                 definition.ResourceMode) ||
             definition.AdditionalResources.Length > 0 && (definition.Resource == "none" || definition.ResourceMode ==
-                Cultiway.Core.Skills.Shared.SkillCastResourceRequirementMode.Single) ||
+                Cultiway.Core.Skills.SkillCastResourceRequirementMode.Single) ||
             definition.AdditionalResources.Any(string.IsNullOrWhiteSpace) ||
             definition.AdditionalResources.Contains("none"))
             Fail("ResourceMode / AdditionalResources", "最多16个实际通道；额外通道须明确采用任选或全部，不能混入无消耗");

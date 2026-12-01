@@ -8,7 +8,7 @@ using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 

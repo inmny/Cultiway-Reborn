@@ -1,9 +1,9 @@
 using Cultiway.Abstract;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared;
-using Cultiway.Core.Skills.Shared.Components;
-using Cultiway.Core.Skills.Shared.Components.TrajParams;
-using Cultiway.Core.Skills.Shared.Editor;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Components.TrajParams;
+using Cultiway.Core.Skills.Editor;
 using Friflo.Engine.ECS;
 using UnityEngine;
 using MotionTag = Cultiway.Core.Semantics.SkillSemantics.Motion;

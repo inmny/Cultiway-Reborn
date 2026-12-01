@@ -44,7 +44,7 @@ var original = Equip(owner);
 var other = Equip(foe);
 await Game.NextFrame();
 await Game.NextFrame();
-var colliderType = typeof(SkillContext).Assembly.GetType("Cultiway.Core.Skills.Shared.Components.ColliderSweptBody");
+var colliderType = typeof(SkillContext).Assembly.GetType("Cultiway.Core.Skills.Components.ColliderSweptBody");
 var swept = typeof(Entity).GetMethods(F).Single(method => method.Name == "TryGetComponent" &&
     method.IsGenericMethodDefinition && method.GetParameters().Length == 1).MakeGenericMethod(colliderType);
 var incoming = new List<float>();
@@ -86,7 +86,7 @@ try
     var execution = Current(original).active_execution;
     Check(!execution.IsNull && execution.TryGetComponent(out ArtifactSpatialAttackMotion motion) &&
           motion.mode == ArtifactSpatialAttackMode.StrikeAndReturn &&
-          !execution.HasComponent<Cultiway.Core.Skills.Shared.Modifiers.Trajectory>() &&
+          !execution.HasComponent<Cultiway.Core.Skills.Modifiers.Trajectory>() &&
           (bool)swept.Invoke(execution, new object[] { null }) &&
           original.HasComponent<SkillExecutionBodyLease>() &&
           execution.GetComponent<SkillContext>().RuntimeData.DamageOrigin == DamageOrigin.Reaction &&

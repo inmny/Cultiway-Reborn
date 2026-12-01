@@ -14,8 +14,8 @@ SCRIPTS = Path(__file__).parent
 FIXTURE = 'Scripts/WorldSaveTests/Fixtures/world-format-1'
 IMPORTS = ('using Friflo.Engine.ECS;\nusing Cultiway.Content.Artifacts;\nusing Cultiway.Content.Artifacts.Baibao;\n'
            'using Cultiway.Content.Extensions;\nusing Cultiway.Content.Libraries;\n'
-           'using Cultiway.Core.Components;\nusing Cultiway.Core.Skills.Shared;\n'
-           'using Cultiway.Core.Skills.Shared.Components;\n')
+           'using Cultiway.Core.Components;\nusing Cultiway.Core.Skills;\n'
+           'using Cultiway.Core.Skills.Components;\n')
 
 
 def world_helpers(output, world, restore=False):

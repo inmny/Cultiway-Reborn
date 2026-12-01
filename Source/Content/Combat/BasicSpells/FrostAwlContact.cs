@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using Cultiway.Core.Skills.Shared.Effects;
+using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills;
 using PixelFx;
 using UnityEngine;

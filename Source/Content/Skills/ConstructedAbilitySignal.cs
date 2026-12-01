@@ -4,7 +4,7 @@ using Cultiway.Content.Combat;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.Usage;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 

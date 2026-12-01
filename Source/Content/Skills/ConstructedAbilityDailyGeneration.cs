@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Skills;
-using Cultiway.Core.Skills.Shared.ActiveAbilities;
-using Cultiway.Core.Skills.Shared.Usage;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Usage;
 using Newtonsoft.Json.Linq;
 
 namespace Cultiway.Content.Skills;

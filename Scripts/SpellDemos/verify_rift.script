@@ -1,6 +1,6 @@
 // 原已学裂隙、混沌伤害、固定落点与一次旧范围爆发。
 var manager = Cultiway.ModClass.I.SkillServices;
-var original = Cultiway.Core.Skills.Shared.Manager.ConstructionEmission;
+var original = Cultiway.Core.Skills.SkillRuntime.ConstructionEmission;
 var starts = new List<ConstructedCastStarted>(); var casts = new List<AbilityCast>(); var emissions = new List<object>();
 bool invalidate = false, scopeValid = true;
 SkillEmissionResult? lastResult = null;
@@ -89,7 +89,7 @@ try
     Check(numeric.Finished && views.Count == 0, "自然结束清理裂隙显示与接触");
     Check(Convert(extra, out _).Root.Children.Single(node => node.Id == "burst").Impact.Statuses.Length > 0,
         "已映射的灼烧词条附在真实爆发上");
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = request =>
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = request =>
     {
         if (request.SkillContainer.GetComponent<SkillContainer>().Asset != SkillEntities.Rift) return original(request);
         if (invalidate) scopeValid = false;
@@ -173,7 +173,7 @@ try
 finally
 {
     File.WriteAllText(Path.Combine(folder, "emissions.json"), JsonConvert.SerializeObject(emissions, Formatting.Indented));
-    Cultiway.Core.Skills.Shared.Manager.ConstructionEmission = original;
+    Cultiway.Core.Skills.SkillRuntime.ConstructionEmission = original;
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.ContactConfirmed -= Hit; ConstructedAbilityService.CastEnded -= Ended;
     Config.paused = true; ControllableUnit.clear(false);

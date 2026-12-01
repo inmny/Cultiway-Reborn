@@ -3,7 +3,7 @@ using Cultiway.Content;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Shared.Utils;
+using Cultiway.Core.Skills.Utils;
 using Cultiway.Debug;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;

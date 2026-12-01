@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using Cultiway.Core.Skills;
 using System.IO;
 using Cultiway.Core;
-using Cultiway.Core.Skills.Shared;
 
 namespace Cultiway.Content.Skills;
 
