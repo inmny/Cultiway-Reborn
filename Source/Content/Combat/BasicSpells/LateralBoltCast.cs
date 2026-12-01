@@ -71,16 +71,4 @@ internal static partial class LateralBoltCast
         return (centre + axis * Mathf.Min(.28f, distance * .5f), centre + axis * distance, forward);
     }
 
-    internal static bool PaintSend(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, bool released)
-    {
-        if (time < 0f || renderer.sprite == null || released && time >= Windup + Recovery) return false;
-        float lean = released ? .18f * (1f - PixelMotion.EaseOut((time - Windup) / Recovery))
-            : -.09f * Mathf.SmoothStep(0f, 1f, time / Windup);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * lean,
-            renderer.sprite.bounds.size.y * scale * .58f, renderer.transform.position, scale, null,
-            Vector2.zero, flipX: right);
-        return true;
-    }
 }

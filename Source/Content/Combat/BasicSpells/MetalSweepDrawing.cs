@@ -64,26 +64,6 @@ internal sealed class MetalSweepDrawing : IDisposable
     private AbilityCapsule BladeAt(float at) => MetalSweepCast.BladeAt(at, pivot, forward, turnSide, bladeRange, bladeScale);
     private Vector2 Tangent(Vector2 axis) => MetalSweepCast.Tangent(axis, turnSide);
 
-    /// <summary>原版整身围绕固定的脚下后收、送肩、接住余势后回正。</summary>
-    /// <param name="actor">原版当前要画的人物。</param>
-    /// <param name="renderer">原版整张人物贴图。</param>
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float turnSide, float age)
-    {
-        if (renderer.sprite == null || age >= BreakAt) return false;
-
-        float load = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, ReleaseAt, age)) *
-            (1f - Mathf.InverseLerp(ReleaseAt, DriveAt, age));
-        float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReleaseAt, (DriveAt + FollowAt) * .5f, age)) *
-            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(FollowAt, BreakAt, age)));
-        Vector2 shift = forward * (.24f * drive - .14f * load) +
-            MetalSweepCast.Tangent(forward, turnSide) * (.095f * drive - .085f * load);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.10f * load - .045f * drive),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: turnSide > 0f);
-        return true;
-    }
-
     /// <summary>按世界时间重画。先是地面的读招标记，再是对应高度的刃面和火星。</summary>
     /// <param name="age">施放已经经过的秒数。</param>
     internal void Draw(float age, IReadOnlyList<Contact> sparks)

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -61,5 +62,5 @@ internal static partial class VineTetherCast
 
     internal static bool CanPull(Actor target) => !target.under_forces && !ConstructedActorImpulse.Owns(target) &&
         !target.isImmovable() && target.asset.can_be_moved_by_powers &&
-        !BodyControlState.IsBusy(target.id, BodyOccupancy.Stance);
+        !ActorActionControl.IsBusy(target.id);
 }

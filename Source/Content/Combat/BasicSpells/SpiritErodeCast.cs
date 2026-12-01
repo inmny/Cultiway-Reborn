@@ -111,16 +111,6 @@ namespace Cultiway.Content.Combat.BasicSpells
             return Mathf.Max(0f, before - ReadWakan(target));
         }
 
-        internal static void PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 heading, float drawBack, float send)
-        {
-            Vector3 shift = (Vector3)heading * (.16f * send - .10f * drawBack);
-            float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-            float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
-            bool right = Mathf.Abs(heading.x) > .01f ? heading.x > 0f : actor.flip;
-            FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale,
-                null, Vector2.zero, flipX: right);
-        }
-
         /// <summary>按原版地图坐标取格。</summary>
         /// <param name="map">正在施放的地图。</param>
         /// <param name="position">实际脚点或触点。</param>

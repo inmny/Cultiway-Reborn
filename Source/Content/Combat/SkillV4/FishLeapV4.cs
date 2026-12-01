@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Pathfinding;
@@ -65,7 +66,7 @@ internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, IWorldSpell
         part.MoveOrigin(foot, direction, goal);
         float travel = part.Recipe.DurationByStep?.Invoke(part.Step) ?? part.Duration;
         if (!FitsRoute(part.Recipe, part.Step, travel)) return null;
-        BodyControlLease stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, direction, controlsHeight: true);
+        ActorActionControl stance = ActorActionControl.TryStart(actor.id, controlsHeight: true);
         if (stance == null) return null;
         PathFinder.Instance.Cancel(actor);
         actor.stopMovement();
@@ -95,7 +96,7 @@ internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, IWorldSpell
             leap.Draw(leap.Windup + frame.Age, leap.Windup);
     }
 
-    private sealed class Leap(Transform root, WorldSpellCast cast, SpellInstance part, BodyControlLease stance,
+    private sealed class Leap(Transform root, WorldSpellCast cast, SpellInstance part, ActorActionControl stance,
         ConstructionWorldScope scope, bool returning, float travel, SpellAppearance look) : IWorldSpellControl
     {
         private readonly Actor actor = cast.Caster;
@@ -166,13 +167,6 @@ internal sealed class FishLeapV4 : SpellShape, IWorldSpellPlacement, IWorldSpell
         }
 
         internal void Draw(float time, float launched) => art.Draw(foot, foot.z, time, launched, land < 0f ? -1f : Windup + land);
-
-        public bool PaintBody(Actor member, SpriteRenderer renderer, float elapsed)
-        {
-            float age = elapsed - part.Step.Start;
-            return member == actor && OwnsPose && FishLeapDrawing.PaintPose(renderer, Direction,
-                Windup + age, age < 0f ? -1f : Windup, land < 0f ? -1f : Windup + land, travel, returning);
-        }
 
         public void Dispose()
         {

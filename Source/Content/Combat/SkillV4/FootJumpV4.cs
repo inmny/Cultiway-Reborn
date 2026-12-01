@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -106,7 +107,7 @@ internal static class FootJumpV4
             float peak = FindPeak(part.Recipe, part.Step, duration);
             if (peak <= 0f) return null;
 
-            BodyControlLease stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, direction, controlsHeight: true);
+            ActorActionControl stance = ActorActionControl.TryStart(actor.id, controlsHeight: true);
             if (stance == null) return null;
             var control = new JumpControl(cast, part, stance, scope, thunder, Recovery, peak);
             PathFinder.Instance.Cancel(actor);
@@ -148,7 +149,7 @@ internal static class FootJumpV4
         }
     }
 
-    private sealed class JumpControl(WorldSpellCast cast, SpellInstance part, BodyControlLease stance,
+    private sealed class JumpControl(WorldSpellCast cast, SpellInstance part, ActorActionControl stance,
         ConstructionWorldScope scope, bool thunder, float recovery, float peak) : IWorldSpellControl
     {
         internal Actor Actor { get; } = cast.Caster;
@@ -234,16 +235,6 @@ internal static class FootJumpV4
             Actor.move_jump_offset = Vector2.zero;
             Actor.checkIsInLiquid();
             Actor.updatePos();
-        }
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (actor != Actor || !OwnsPose) return false;
-            float age = elapsed - part.Step.Start;
-            float local = age + Windup;
-            float landed = Landed ? landedAt + Windup : -1f;
-            return thunder ? ThunderStompCast.PaintPose(renderer, Direction, local, age >= 0f, landed, Foot.z) :
-                StoneHopCast.PaintPose(renderer, Direction, local, age >= 0f, Mathf.Clamp01(age / part.Duration), landed);
         }
 
         public void Dispose()

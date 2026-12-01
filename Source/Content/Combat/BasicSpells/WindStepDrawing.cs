@@ -11,21 +11,6 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal static partial class WindStepCast
 {
 
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float time, float progress, float settledAt)
-    {
-        if (renderer.sprite == null) return false;
-        float load = Mathf.InverseLerp(0f, Windup, time) *
-            (1f - Mathf.InverseLerp(Windup, Windup + .045f, time));
-        float drive = settledAt < 0f ? Mathf.Sin(Mathf.PI * progress) : 0f;
-        float brake = settledAt < 0f ? 0f : 1f - Mathf.InverseLerp(settledAt, settledAt + .095f, time);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        Vector2 shift = forward * (shoulder * (.28f * drive + .12f * brake - .14f * load));
-        FormNativeSpriteDeformation.SetAction(renderer,
-            new Vector3(shift.x, shift.y, -shoulder * (.19f * load + .09f * drive + .13f * brake)),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero);
-        return true;
-    }
 }
 
 internal sealed partial class WindStepDrawing : IDisposable

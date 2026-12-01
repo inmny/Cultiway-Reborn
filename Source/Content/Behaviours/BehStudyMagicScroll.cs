@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using ai.behaviours;
 using Cultiway.Const;
 using Cultiway.Content.Components;
@@ -59,6 +60,7 @@ public sealed class BehStudyMagicScroll : BehaviourActionActor
         }
 
         pObject.timer_action = TickInterval;
+        ActorActions.Play(pObject, ActorActionId.Study, ActorActionSource.Activity, duration: TickInterval + .02f);
         return BehResult.RepeatStep;
     }
 }

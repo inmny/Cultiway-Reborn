@@ -1,3 +1,5 @@
+using UnityEngine;
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -68,7 +70,11 @@ public class TeleportArraySystem : BaseSystem
         _worldGeneration = worldGeneration;
         _states.Clear();
         _pendingActorIds.Clear();
-        foreach (PendingTeleport pending in _pendingTeleports) pending.Stance.Dispose();
+        foreach (PendingTeleport pending in _pendingTeleports)
+        {
+            pending.Stance.Dispose();
+            pending.Action?.Dispose();
+        }
         _pendingTeleports.Clear();
         _graphDirty = true;
     }
@@ -277,11 +283,12 @@ public class TeleportArraySystem : BaseSystem
         Actor passenger, WorldTile sourceTile, WorldTile targetTile, double now)
     {
         var actorId = passenger.data.id;
-        BodyControlLease stance = BodyControlState.TryAcquire(actorId, BodyOccupancy.Stance);
+        ActorActionControl stance = ActorActionControl.TryStart(actorId);
         if (stance == null) return;
         _pendingActorIds.Add(actorId);
         var pending = new PendingTeleport(request, entry, exit, passenger, stance, sourceTile, targetTile, now);
         _pendingTeleports.Add(pending);
+        pending.Action = ActorActions.Begin(passenger, ActorActionId.Teleport, Vector2.zero);
         HoldPassenger(passenger);
         pending.EntryVisual = TeleportArrayConstruction.Charge(sourceTile, targetTile, actorId);
         pending.ExitVisual = TeleportArrayConstruction.Charge(targetTile, sourceTile, actorId);
@@ -303,9 +310,13 @@ public class TeleportArraySystem : BaseSystem
             {
                 RemovePendingTeleportAt(i);
                 CompletePendingTeleport(pending);
+                if (pending.Passenger.data?.id == pending.ActorId)
+                    ActorActions.Play(pending.Passenger, ActorActionId.Land, ActorActionSource.Reaction);
                 continue;
             }
 
+            float seconds = TeleportArrayConstruction.ChargeSeconds;
+            pending.Action?.Set(ActorActionPhase.Prepare, 1f - (float)(pending.TransferAt - now) / seconds, Vector2.zero);
             HoldPassenger(pending.Passenger);
         }
     }
@@ -371,6 +382,7 @@ public class TeleportArraySystem : BaseSystem
     {
         PendingTeleport pending = _pendingTeleports[index];
         pending.Stance.Dispose();
+        pending.Action?.Dispose();
         _pendingActorIds.Remove(pending.ActorId);
         _pendingTeleports.RemoveAt(index);
     }
@@ -422,7 +434,7 @@ public class TeleportArraySystem : BaseSystem
     private sealed class PendingTeleport
     {
         public PendingTeleport(PortalRequest request, PortalRequest.SinglePortal entry, PortalRequest.SinglePortal exit,
-            Actor passenger, BodyControlLease stance, WorldTile sourceTile, WorldTile targetTile, double now)
+            Actor passenger, ActorActionControl stance, WorldTile sourceTile, WorldTile targetTile, double now)
         {
             Request = request;
             Entry = entry;
@@ -447,7 +459,9 @@ public class TeleportArraySystem : BaseSystem
         /// <summary>取入站时指定的原出口建筑编号。</summary>
         public long ExitId { get; }
         /// <summary>只有这段充能占用旅客站姿。</summary>
-        public BodyControlLease Stance { get; }
+        public ActorActionControl Stance { get; }
+        /// <summary>本次充能的整身动作。</summary>
+        public ActorAction Action { get; set; }
         public WorldTile SourceTile { get; }
         public WorldTile TargetTile { get; }
         public double TransferAt { get; }

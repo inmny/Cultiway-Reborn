@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -34,11 +35,11 @@ internal static class ShatterFrostV4
         {
             Actor actor = cast.Caster;
             FrostArt art = Art(cast.Visuals, part.Step.Index);
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtFoot)
             {
                 if (!CanStart(actor)) return null;
-                stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
                 if (actor.asset.can_flip && Mathf.Abs(part.Step.Forward.x) > .01f) actor.setFlip(part.Step.Forward.x > 0f);
@@ -87,22 +88,13 @@ internal static class ShatterFrostV4
             root => new FrostArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class FrostControl(WorldSpellCast cast, SpellInstance part, FrostArt art, BodyControlLease stance,
+    private sealed class FrostControl(WorldSpellCast cast, SpellInstance part, FrostArt art, ActorActionControl stance,
         Vector2 foot) : IWorldSpellControl
     {
         public bool CanRelease() =>
             (stance == null || stance.IsHeld && CanStart(cast.Caster) &&
                 (cast.Caster.current_position - foot).sqrMagnitude <= .20f * .20f) &&
             cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (actor != cast.Caster || stance?.IsHeld != true) return false;
-            float local = elapsed - (part.Step.Start - part.Recipe.Windup);
-            bool right = Mathf.Abs(art.Axis.x) > .01f ? art.Axis.x > 0f : actor.flip;
-            return ShatterFrostCast.PaintCaster(renderer, art.Axis, local,
-                local < part.Recipe.Windup ? -1f : part.Recipe.Windup, right);
-        }
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

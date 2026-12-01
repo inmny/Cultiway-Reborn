@@ -41,21 +41,4 @@ internal static class WaterSurgeCast
     /// <param name="lane">横向位置除以半宽，左右边缘分别为负一和一。</param>
     internal static float FrontInset(float lane) => .56f * lane * lane;
 
-    /// <summary>按原身法画出收手、推浪和回正，供共用施放入口调用。</summary>
-    internal static bool PaintGesture(Actor actor, SpriteRenderer renderer, Vector2 direction, float time)
-    {
-        const float settle = .21f;
-        if (renderer.sprite == null || time >= Windup + settle) return false;
-
-        float load = Mathf.Sin(Mathf.InverseLerp(0f, Windup, time) * Mathf.PI);
-        float push = Mathf.InverseLerp(Windup - .06f, Windup, time) *
-            (1f - Mathf.InverseLerp(Windup + .04f, Windup + settle, time));
-        bool right = Mathf.Abs(direction.x) > .01f ? direction.x > 0f : actor.flip;
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .65f;
-        FormNativeSpriteDeformation.SetAction(renderer,
-            new Vector3((.18f * push - .11f * load) * (right ? 1f : -1f), 0f, -.10f * load),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
 }

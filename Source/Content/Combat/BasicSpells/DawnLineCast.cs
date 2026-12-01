@@ -41,22 +41,4 @@ ActiveAbilityTargetMode.Point)
     internal static Vector3 LightOrigin(Actor actor) =>
         SpatialActorPose.Foot(actor) + Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(actor) * .32f, .23f, .45f);
 
-    /// <summary>按真实朝向给整身贴图画收身、送光和回正。</summary>
-    /// <param name="actor">显示的人物。</param>
-    /// <param name="renderer">整身贴图。</param>
-    /// <param name="direction">本束光的出手方向。</param>
-    /// <param name="gather">蓄光的完成比例。</param>
-    /// <param name="flight">生发后经过的世界秒数，蓄光时为负。</param>
-    internal static bool PaintBody(Actor actor, SpriteRenderer renderer, Vector2 direction, float gather, float flight)
-    {
-        if (renderer.sprite == null || flight >= Recovery) return false;
-        float lean = flight < 0f ? -.10f * Mathf.SmoothStep(0f, 1f, gather)
-            : .21f * (1f - PixelMotion.EaseOut(flight / Recovery));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
-        bool right = Mathf.Abs(direction.x) > .01f ? direction.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)direction * lean,
-            shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
 }

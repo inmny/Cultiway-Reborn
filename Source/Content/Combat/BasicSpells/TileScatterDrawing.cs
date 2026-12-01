@@ -83,21 +83,6 @@ internal sealed partial class TileScatterDrawing : IDisposable
             Vector3.forward * (.045f * taps - .065f * pull);
     }
 
-    /// <summary>沿点选方向画原版整身的短收肩和前伸，回正后归还原图。</summary>
-    /// <param name="actor">正在绘制的原版人物。</param>
-    /// <param name="renderer">人物当前整身贴图。</param>
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, Flight[] flights)
-    {
-        if (renderer.sprite == null || time >= RecoverAt) return false;
-        Vector3 shift = Drive(time, forward, flights);
-        float lean = Vector2.Dot(shift, forward);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale,
-            null, new Vector2(lean * .26f, shift.z * .45f), flipX: FacesRight(actor, forward));
-        return true;
-    }
-
     /// <summary>画持瓦、空中的实瓦和已经发生的真实碎裂，每枚瓦只处于其中一段。</summary>
     internal void Draw(float at, bool alive, float sourceY, Flight[] flights, Func<float, int, Vector3> handAt,
         int indexOffset, int stackAbove)

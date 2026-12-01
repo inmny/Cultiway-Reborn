@@ -245,8 +245,6 @@ internal sealed class WeaponControlCastSession : ISkillCastSequenceHooks
         ProjectileAsset projectile = AssetManager.projectiles.get(weaponAsset.projectile);
         if (!string.IsNullOrEmpty(projectile?.sound_launch))
             MusicBox.playSound(projectile.sound_launch, Caster.Base.current_position.x, Caster.Base.current_position.y, true);
-        if (mode != WeaponControlCastMode.ArrowRain) return;
-
         Vector3 targetPosition = emission.Target.isRekt()
             ? emission.TargetPos
             : emission.Target.current_position;

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -132,7 +133,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     {
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (spell == null ||
-            PixelWorldCast.IsBusy(caster.Base) || BodyControlState.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false)
+            PixelWorldCast.IsBusy(caster.Base) || ActorActionControl.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false)
             return new(ActiveAbilityControlBlockReason.Unavailable);
         return ConstructionResources.CanPay(caster, "wakan", spell.Cost)
             ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.InsufficientResource);

@@ -13,7 +13,7 @@
     "Grip": "grip",
     "ActiveFrom": 0.19,
     "ActiveUntil": 0.33,
-    "Occupancy": 5,
+    "StopMovement": true,
     "Keys": [
       {
         "At": 0,

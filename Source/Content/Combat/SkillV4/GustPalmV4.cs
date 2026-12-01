@@ -73,17 +73,13 @@ internal static class GustPalmV4
         });
     }
 
-    private sealed class PalmShape : SpellShape, IWorldSpellLaunch, IWorldSpellPose
+    private sealed class PalmShape : SpellShape, IWorldSpellLaunch
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
                 part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            elapsed < Windup + RecoverAfter && PaintPose(renderer, forward,
-                Mathf.Abs(forward.x) > .01f ? forward.x > 0f : caster.flip, elapsed, elapsed - Windup);
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             WorldSpellEffects.GroundVolume(frame, GustPalmCast.Range);

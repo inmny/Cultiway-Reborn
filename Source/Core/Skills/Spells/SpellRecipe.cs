@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -117,6 +118,8 @@ public sealed class SpellRecipe(SpellShape shape)
     public float Interval;
     public float Windup;
     public bool PoseOncePerFormation;
+    /// <summary>正式施法提供的整身动作。词条复制时沿用。</summary>
+    internal ActorActionId? ActorAction;
     internal bool KeepsCastDamageOrigin;
     public float Duration = 1f;
     public Func<CastStep, float> DurationByStep;

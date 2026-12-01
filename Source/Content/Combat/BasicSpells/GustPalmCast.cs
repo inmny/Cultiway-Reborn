@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Skills;
@@ -54,20 +55,7 @@ internal static class GustPalmCast
 
     /// <summary>正式入口可在支付前确认施术者能原地发力。</summary>
     /// <param name="actor">准备施放的人物。</param>
-    internal static bool CanStart(Actor actor) => OnGround(actor) && !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
-
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool right, float now, float after)
-    {
-        if (renderer.sprite == null) return false;
-        bool pressing = after >= 0f;
-        float load = pressing ? 0f : Mathf.SmoothStep(0f, 1f, now / Windup);
-        float drive = pressing ? 1f - Mathf.SmoothStep(0f, 1f, after / RecoverAfter) : 0f;
-        Vector2 shift = forward * (.26f * drive - .14f * load);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.07f * load),
-            renderer.sprite.bounds.size.y * scale * .64f, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
+    internal static bool CanStart(Actor actor) => OnGround(actor) && !ActorActionControl.IsBusy(actor.id);
 
     /// <summary>有实际地面支撑且没有现成受力的人物才参与这次贴地动作。</summary>
     /// <param name="actor">施术者或被推的人物。</param>
@@ -78,7 +66,7 @@ internal static class GustPalmCast
     /// <param name="actor">瞄准或扫入扇面的人物。</param>
     internal static bool CanPush(Actor actor) => OnGround(actor) &&
         actor.asset.can_be_moved_by_powers && !actor.isImmovable() &&
-        !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
+        !ActorActionControl.IsBusy(actor.id);
 
     /// <summary>判断同一扇面内的脚下位置，出手方向也是所有推力的方向。</summary>
     /// <param name="depth">点在施放方向上的距离。</param>

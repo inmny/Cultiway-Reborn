@@ -134,7 +134,7 @@ public sealed class ConstructionSimilarity
                 };
             body["Effector"] = plan.Body.Effector;
             body["Grip"] = plan.Body.Grip;
-            body["Occupancy"] = (int)plan.Body.Occupancy;
+            body["StopMovement"] = plan.Body.ControlsStance;
             foreach (var key in body["Keys"].OfType<JObject>()) key.Remove("Id");
             body["Construction"] = BodyStructure(definition.Body, plan.Body);
             if (!plan.Body.HasStages) body.Remove("Stages");

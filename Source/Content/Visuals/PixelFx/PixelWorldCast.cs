@@ -171,22 +171,6 @@ public abstract class PixelWorldCast
     /// <summary>推进已经过去的实际世界秒数。</summary>
     protected abstract void Advance(float elapsed);
 
-    /// <summary>默认沿用原版人物绘制。</summary>
-    protected virtual bool Paint(Actor actor, SpriteRenderer renderer) => false;
-
-    /// <summary>组内当前仍在行动的一份可以覆盖原版姿态。</summary>
-    internal bool PaintPart(Actor actor, SpriteRenderer renderer) => !stopped && Paint(actor, renderer);
-
-    /// <summary>从共用的原版回调交付当前整身姿态，施术者动作优先于他招余势。</summary>
-    internal static bool PaintBody(Actor actor, SpriteRenderer renderer)
-    {
-        foreach (var cast in Active)
-            if (cast.Source == actor && cast.Paint(actor, renderer)) return true;
-        foreach (var cast in Active)
-            if (cast.Source != actor && cast.Paint(actor, renderer)) return true;
-        return false;
-    }
-
     /// <summary>把本招持有的资源挂到同一个回收入口。</summary>
     protected T Own<T>(T layer) where T : IDisposable
     {

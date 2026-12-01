@@ -163,8 +163,11 @@ internal static class SpellV4Catalog
     }
 
     /// <summary>登记已经带有四代施放入口的基础术。</summary>
-    private static void AddPrepared(BasicSpellDefinition definition, SpellRecipe recipe) =>
+    private static void AddPrepared(BasicSpellDefinition definition, SpellRecipe recipe)
+    {
+        recipe.ActorAction = SpellActorActions.Resolve(definition.Id, recipe);
         bases.Add(definition.Id, (definition, recipe, null, null));
+    }
 
     /// <summary>为一项新编写的基础术绑定默认的四代施放入口。</summary>
     private static void AddBasis(BasicSpellDefinition definition, SpellRecipe recipe) =>
@@ -413,6 +416,7 @@ internal static class SpellV4Catalog
     private static void AddBasis(string id, BasicSpellDefinition original, SpellRecipe recipe, string label,
         Func<Actor, ActiveAbilityTarget, bool> replacementAim = null, Func<Actor, BaseSimObject, bool> replacementTarget = null)
     {
+        recipe.ActorAction = SpellActorActions.Resolve(id, recipe);
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe, replacementAim, replacementTarget));
     }

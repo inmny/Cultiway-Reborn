@@ -85,17 +85,4 @@ internal static class SandSprayCast
         return enter <= leave;
     }
 
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed, float sinceRelease,
-        float travel, bool? face = null)
-    {
-        if (renderer.sprite == null) return false;
-        float load = sinceRelease < 0f ? Mathf.Sin(Mathf.PI * .5f * Mathf.Clamp01(elapsed / Windup)) : 0f;
-        float push = sinceRelease < 0f ? 0f : 1f - Mathf.InverseLerp(.035f, travel + RecoverAfter, sinceRelease);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        Vector3 lean = (Vector3)(forward * (.17f * push - .10f * load)) - Vector3.forward * (.08f * load + .05f * push);
-        bool right = face ?? (Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
-        FormNativeSpriteDeformation.SetAction(renderer, lean, renderer.sprite.bounds.size.y * scale * .65f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
 }

@@ -66,22 +66,6 @@ internal sealed class ReturningDiscDrawing : IDisposable
         front.Place(airCentre, false);
     }
 
-    /// <summary>用原版整身贴图表现短收、向所指方向平送、随后回正。</summary>
-    /// <param name="actor">正在绘制的人物。</param><param name="renderer">原版整身贴图。</param>
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        if (renderer.sprite == null || time >= RecoverAt) return false;
-        float pull = Mathf.InverseLerp(0f, .09f, time) * (1f - Mathf.InverseLerp(.09f, ReleaseAt, time));
-        float push = Mathf.InverseLerp(.09f, ReleaseAt, time) * (1f - Mathf.InverseLerp(ReleaseAt, RecoverAt, time));
-        Vector3 shift = (Vector3)forward * (.17f * push - .12f * pull);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .57f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     /// <summary>先画已走过的路，再画地影、实体半环和各处接触火星。</summary>
     /// <param name="at">当前施放的世界秒数。</param>
     internal void Draw(float at, bool released, float endAt, Vector3 endPoint, bool returned, List<Spark> sparks)

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem.Events;
@@ -39,7 +40,7 @@ internal static partial class RockPalmCast
     {
         MapBox map = World.world;
         if (map == null || source?.data == null || !source.isAlive() || !Steady(source) ||
-            BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) || order.Object != null ||
+            ActorActionControl.IsBusy(source.id) || order.Object != null ||
             order.WorldScope?.IsValid() == false) return false;
 
         Vector2 foot = source.current_position;

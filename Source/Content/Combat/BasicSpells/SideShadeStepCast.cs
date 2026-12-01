@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Pathfinding;
@@ -54,7 +55,7 @@ internal static class SideShadeStepCast {
         MapBox map = World.world;
         ConstructionWorldScope scope = target.WorldScope;
         if (map == null || target.Object != null || !CanStand(source) ||
-            BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) || scope?.IsValid() == false)
+            ActorActionControl.IsBusy(source.id) || scope?.IsValid() == false)
             return false;
 
         Vector2 aim = target.Position;
@@ -88,23 +89,4 @@ internal static class SideShadeStepCast {
     private static WorldTile TileAt(MapBox map, Vector2 point) =>
         map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 side, bool faceRight,
-        float time, float progress)
-    {
-        if (renderer.sprite == null) return false;
-        float load = Mathf.SmoothStep(0f, 1f, time / Windup);
-        float press = load * (1f - Mathf.SmoothStep(0f, 1f, progress / .31f));
-        float follow = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.09f, .5f, progress));
-        float straighten = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.52f, 1f, progress));
-        float stride = follow * (1f - straighten);
-        float plant = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(.54f, 1f, progress));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        Vector2 shift = side * (shoulder * (.33f * stride - .16f * press));
-        FormNativeSpriteDeformation.SetAction(renderer,
-            new Vector3(shift.x, shift.y, -shoulder * (.19f * press + .15f * plant)),
-            shoulder, renderer.transform.position, scale, null, new Vector2(-.18f * stride, 0f),
-            actor.asset.can_flip ? faceRight : null);
-        return true;
-    }
 }

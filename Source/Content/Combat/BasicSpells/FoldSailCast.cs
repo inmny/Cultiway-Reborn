@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -81,7 +82,7 @@ internal static class FoldSailCast
         actor.under_forces &&
         actor.asset is { can_be_moved_by_powers: true, is_boat: false } &&
         !actor.isInAir() && !actor.isInsideSomething() &&
-        !ConstructedActorImpulse.Owns(actor) && !BodyControlState.ControlsHeight(actor.id) &&
+        !ConstructedActorImpulse.Owns(actor) && !ActorActionControl.ControlsHeight(actor.id) &&
         Horizontal(actor).sqrMagnitude >= MinimumSpeed * MinimumSpeed;
 
     /// <summary>确认人物所在的实际格子仍在本次施放许可内。</summary>

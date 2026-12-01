@@ -55,39 +55,6 @@ internal sealed partial class FishLeapDrawing : IDisposable
         if (appearance.Target > 1f) CreateGrandDrawing(root);
     }
 
-    /// <summary>用原版泳姿收身，跃起后整张贴图送向干岸，脚碰岸才压实回正。</summary>
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float time, float launchedAt,
-        float landedAt, float flightTime, bool returning)
-    {
-        if (renderer.sprite == null) return false;
-        float lean, tuck;
-        if (landedAt >= 0f)
-        {
-            float press = 1f - Mathf.SmoothStep(0f, 1f, (time - landedAt) / (returning ? ReturnRecovery : Recovery));
-            lean = .16f * press;
-            tuck = .25f * press;
-        }
-        else if (launchedAt >= 0f)
-        {
-            float air = Mathf.Clamp01((time - launchedAt) / flightTime);
-            lean = Mathf.Lerp(.29f, .10f, air);
-            tuck = Mathf.Lerp(-.16f, .06f, air);
-        }
-        else
-        {
-            float load = Mathf.SmoothStep(0f, 1f, time / Windup);
-            lean = -.08f * load;
-            tuck = .16f * load;
-        }
-
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .63f;
-        Vector2 shift = forward * (shoulder * lean);
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -shoulder * tuck),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero);
-        return true;
-    }
-
     internal void Draw(Vector2 point, float rise, float age, float launch, float land)
     {
         foot = point;

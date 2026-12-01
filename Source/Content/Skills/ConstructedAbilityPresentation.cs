@@ -31,6 +31,7 @@ public sealed partial class ConstructedAbilityService
             if (running.Cast.Plan.UsesHeldWeapon) (releasedWeapons ??= new()).Add(running.SourceId);
             if (running.BodyControlled)
             {
+                PublishActorAction(running);
                 (bodies ??= new()).TryGetValue(running.SourceId, out PresentedBody previous);
                 bodies[running.SourceId] = new PresentedBody(previous, running.Cast.BodyPose.Value,
                     running.Cast.Plan.Body, running.Body.Weapon != null, running.Body.Organ);
@@ -58,39 +59,10 @@ public sealed partial class ConstructedAbilityService
     /// <param name="pose">已经完成的共同姿态。</param>
     public static bool TryGetBodyPose(long actor, out BodyPose pose) => TryGetBodyPose(actor, out pose, out _);
 
-    /// <summary>同时取得共同身体及同轮地表换算的原版脚下，不混用新地形或人物位置。</summary>
-    /// <param name="actor">真实身体编号。</param><param name="pose">完成的绝对高度姿态。</param>
-    /// <param name="foot">原版使用的离地高度与地图位置。</param>
-    internal static bool TryGetBodyRoot(long actor, out BodyPose pose, out UnityEngine.Vector3 foot)
-    {
-        PresentedFrame frame = presentation;
-        if (!frame.Bodies.TryGetValue(actor, out PresentedBody body))
-        {
-            pose = default;
-            foot = default;
-            return false;
-        }
-
-        pose = body.Pose;
-        foot = pose.Foot;
-        foot.z -= frame.Terrain?.Sample(foot.x, foot.y) ?? 0f;
-        return true;
-    }
-
     /// <summary>原版平面绘制使用已发布的同轮脚下地表。</summary>
     /// <param name="foot">共同姿态的承托位置。</param>
     internal static float NativeBodyGround(UnityEngine.Vector3 foot) =>
         presentation.Terrain?.Sample(foot.x, foot.y) ?? 0f;
-
-    /// <summary>像素身体从已发布的出手时点取样全身动作幅度。</summary>
-    /// <param name="actor">真实人物编号。</param>
-    internal static UnityEngine.Vector2 NativeBodyAccent(long actor)
-    {
-        if (!presentation.Bodies.TryGetValue(actor, out PresentedBody body)) return default;
-        var style = MartialBodyArt.Strike(body.Pose.WorldAge, body.Action.ReleaseAt,
-            body.Action.ActiveUntil, body.Action.Duration);
-        return new UnityEngine.Vector2(style.X, style.Y);
-    }
 
     /// <summary>一次读取同一轮的姿态与接管部位，避免遮蔽部位与显示手臂来自不同轮次。</summary>
     /// <param name="actor">真实身体编号。</param>

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
@@ -55,7 +56,7 @@ internal static class FrostFoldCast
     {
         MapBox map = World.world;
         if (map == null || source?.data == null || !source.isAlive() || !IsGrounded(source) ||
-            target.Object != null || BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) ||
+            target.Object != null || ActorActionControl.IsBusy(source.id) ||
             target.WorldScope?.IsValid() == false) return false;
 
         WorldTile foot = TileAt(map, source.current_position);
@@ -123,18 +124,4 @@ internal static class FrostFoldCast
         actor.position_height <= FootHeight && !actor.isInAir() && !actor.isFlying() &&
         !actor.isInsideSomething() && !actor.under_forces && !actor.isAffectedByLiquid();
 
-    internal static bool PaintFold(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, bool? right = null)
-    {
-        if (time < 0f || renderer.sprite == null || time >= PoseUntil) return false;
-        Vector2 side = new(-forward.y, forward.x);
-        float load = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
-        float press = Mathf.InverseLerp(.12f, ReleaseAt, time) * (1f - Mathf.InverseLerp(ReleaseAt, PoseUntil, time));
-        float scale = Mathf.Abs(renderer.transform.lossyScale.y);
-        Vector3 lean = (Vector3)(side * (.10f * load) + forward * (.15f * press - .10f * load)) -
-            Vector3.forward * (.08f * press);
-        FormNativeSpriteDeformation.SetAction(renderer, lean, renderer.sprite.bounds.size.y * scale * .65f,
-            renderer.transform.position, scale, null, Vector2.zero,
-            flipX: right ?? (Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip));
-        return true;
-    }
 }

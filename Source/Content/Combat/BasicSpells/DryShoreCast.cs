@@ -109,20 +109,4 @@ internal static class DryShoreCast
         return true;
     }
 
-    internal static bool PaintSending(Actor actor, SpriteRenderer renderer, Vector2 facing, float elapsed,
-        float released = GatherTime)
-    {
-        if (elapsed < 0f || renderer.sprite == null) return false;
-        float gather = Mathf.Clamp01(elapsed / GatherTime);
-        float send = released < 0f ? 0f : Mathf.Clamp01((elapsed - released) / .23f);
-        float lean = released < 0f || elapsed < released
-            ? -.09f * Mathf.Sin(gather * Mathf.PI * .5f)
-            : -.09f * (1f - send) + .22f * Mathf.Sin(send * Mathf.PI);
-        if (send >= 1f) return false;
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, facing * lean,
-            renderer.sprite.bounds.size.y * scale * .65f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: Mathf.Abs(facing.x) > .01f ? facing.x > 0f : actor.flip);
-        return true;
-    }
 }

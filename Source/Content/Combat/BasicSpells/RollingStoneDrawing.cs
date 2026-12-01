@@ -89,24 +89,6 @@ internal sealed class RollingStoneDrawing : IDisposable
             FrameSize, FrameSize, Density);
     }
 
-    /// <summary>用原版整身贴图表现压低重心、送石和回正。</summary>
-    /// <param name="actor">当前绘制的人物。</param>
-    /// <param name="renderer">原版人物贴图。</param>
-    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        const float recover = .41f;
-        if (renderer.sprite == null || time >= recover) return false;
-        float brace = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
-        float push = Mathf.InverseLerp(.12f, ReleaseAt + .06f, time) *
-            (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt + .06f, recover, time)));
-        Vector3 shift = (Vector3)forward * (.20f * push - .10f * brace) - Vector3.forward * (.09f * brace);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
-        return true;
-    }
-
     /// <summary>画布贴在岩石附近的世界像素格上，主体结束后只画掉落的碎屑。</summary>
     /// <param name="elapsed">施放以来的世界秒数。</param>
     internal void Draw(float elapsed, Vector2 source, Vector2 direction, bool released, float stoppedAt,

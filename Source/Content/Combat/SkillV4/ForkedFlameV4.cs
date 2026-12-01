@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -33,10 +34,10 @@ internal static class ForkedFlameV4
             art.Axis = part.Step.Forward;
             Actor actor = cast.Caster;
             Vector3 foot = SpatialActorPose.Foot(actor);
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
             {
-                stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
             }
@@ -77,20 +78,12 @@ internal static class ForkedFlameV4
             world.UseArt(index, root => new FireArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class FireControl(WorldSpellCast cast, SpellInstance part, FireArt art, BodyControlLease stance,
+    private sealed class FireControl(WorldSpellCast cast, SpellInstance part, FireArt art, ActorActionControl stance,
         Vector3 foot) : IWorldSpellControl
     {
         private bool Stable => stance == null || stance.IsHeld &&
             (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .0225f;
         public bool CanRelease() => Stable && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (actor != cast.Caster || stance?.IsHeld != true) return false;
-            Vector2 axis = part.Step.Forward;
-            bool right = Mathf.Abs(axis.x) > .01f ? axis.x > 0f : actor.flip;
-            return PaintPose(renderer, axis, right, elapsed - (part.Step.Start - part.Recipe.Windup));
-        }
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

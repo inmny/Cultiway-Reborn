@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -33,10 +34,10 @@ internal static class MetalSweepV4
             Vector3 foot = SpatialActorPose.Foot(actor);
             bool local = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource;
             bool right = Mathf.Abs(part.Step.Forward.x) > .01f ? part.Step.Forward.x > 0f : actor.flip;
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (local && part.Recipe.Count == 1)
             {
-                stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
                 part.MoveOrigin(foot, part.Step.Forward);
@@ -61,20 +62,13 @@ internal static class MetalSweepV4
         }
     }
 
-    private sealed class EdgeControl(WorldSpellCast cast, SpellInstance part, EdgeArt art, BodyControlLease stance,
+    private sealed class EdgeControl(WorldSpellCast cast, SpellInstance part, EdgeArt art, ActorActionControl stance,
         Vector3 atStart) : IWorldSpellControl
     {
         private bool SameFoot => stance == null || stance.IsHeld &&
             (SpatialActorPose.Foot(cast.Caster) - atStart).sqrMagnitude <= .0144f;
 
         public bool CanRelease() => SameFoot && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (actor != cast.Caster || stance?.IsHeld != true) return false;
-            return MetalSweepDrawing.PaintPose(renderer, part.Step.Forward, art.Turn,
-                elapsed - (part.Step.Start - part.Recipe.Windup));
-        }
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

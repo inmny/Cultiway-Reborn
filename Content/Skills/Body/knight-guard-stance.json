@@ -15,7 +15,6 @@
     "Effector": "hand.right",
     "WeaponForm": "warhammer",
     "Grip": "grip",
-    "Occupancy": 1,
     "ActiveFrom": 0.06,
     "ActiveUntil": 0.095,
     "Keys": [

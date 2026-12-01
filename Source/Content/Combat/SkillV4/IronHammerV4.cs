@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -37,10 +38,10 @@ internal static class IronHammerV4
             Vector3 foot = SpatialActorPose.Foot(actor);
             HammerArt art = Art(cast.Visuals, part.Step.Index);
             art.Forward = part.Step.Forward;
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtImpact)
             {
-                stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
             }
@@ -87,7 +88,7 @@ internal static class IronHammerV4
             root => new HammerArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class HammerControl(WorldSpellCast cast, SpellInstance part, HammerArt art, BodyControlLease stance,
+    private sealed class HammerControl(WorldSpellCast cast, SpellInstance part, HammerArt art, ActorActionControl stance,
         Vector3 foot) : IWorldSpellControl
     {
         private float previousDrop;
@@ -97,16 +98,6 @@ internal static class IronHammerV4
             (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .12f * .12f;
 
         public bool CanRelease() => BodyReady && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (actor != cast.Caster || stance?.IsHeld != true || art.Drawing == null) return false;
-            float pose = part.Frame.Age == 0f
-                ? art.Drawing.ReleaseTime * Mathf.InverseLerp(part.Step.Start - part.Recipe.Windup, part.Step.Start, elapsed)
-                : art.Pose;
-            bool right = Mathf.Abs(art.Forward.x) > .01f ? art.Forward.x > 0f : actor.flip;
-            return art.Drawing.PaintCaster(renderer, pose, art.After, right);
-        }
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

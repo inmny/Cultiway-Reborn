@@ -23,7 +23,7 @@
     "ReleaseAt": 0.09,
     "ActiveFrom": 0.112,
     "ActiveUntil": 0.161,
-    "Occupancy": 5,
+    "StopMovement": true,
     "ImpactRecoil": 0.055,
     "RecoilSeconds": 0.034,
     "Contact": {"Mode": "Once"},

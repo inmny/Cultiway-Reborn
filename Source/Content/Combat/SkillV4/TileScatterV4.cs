@@ -10,7 +10,7 @@ using static Cultiway.Content.Combat.BasicSpells.TileScatterCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
 {
     private const SpellEventKind Stop = SpellEventKind.Obstacle | SpellEventKind.Ground | SpellEventKind.WaterReached;
     private const float Beat = .095f;
@@ -51,9 +51,6 @@ internal sealed class TileScatterV4 : SpellShape, IWorldSpellLaunch, IWorldSpell
     {
         Art(cast.Visuals, part).Prepare();
     }
-
-    public bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-        TileScatterDrawing.PaintPose(actor, renderer, forward, elapsed, volley);
 
     public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next, List<SpellContact> results)
     {

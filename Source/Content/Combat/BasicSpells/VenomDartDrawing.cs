@@ -41,23 +41,6 @@ internal sealed partial class VenomDartDrawing : IDisposable
             CanvasSize, CanvasSize, Density);
     }
 
-    /// <summary>原版整身贴图短收、快送，再回到原姿态。</summary>
-    /// <param name="actor">当前绘制的人物。</param><param name="renderer">原版整身贴图。</param>
-    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        if (time >= RecoverAt || renderer.sprite == null) return false;
-        float pull = Mathf.InverseLerp(0f, .07f, time) * (1f - Mathf.InverseLerp(.07f, ReleaseAt, time));
-        float push = Mathf.InverseLerp(.09f, ReleaseAt, time) *
-            (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt, RecoverAt, time)));
-        Vector3 shift = (Vector3)forward * (.17f * push - .10f * pull);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .56f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     /// <summary>先画地面影子与空中矢身，再按实际结局画触点或跟随角色的提示。</summary>
     /// <param name="at">从受理至当前帧的世界秒数。</param>
     internal void Draw(float at, Vector3 centre, Vector3 origin, Vector2 direction, FlightEnd end, float stop,

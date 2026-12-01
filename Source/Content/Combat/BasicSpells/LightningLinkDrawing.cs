@@ -88,21 +88,6 @@ internal sealed class LightningLinkDrawing(Transform root, int seed, SpellAppear
         return (Vector3)forward * (SpatialActorPose.Height(actor) * weight);
     }
 
-    /// <summary>只改变原版整身贴图的朝向和姿态。</summary>
-    /// <param name="actor">本帧将要绘制的人物。</param>
-    /// <param name="renderer">原版整身贴图的绘制器。</param>
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, float releasedAt)
-    {
-        if (renderer.sprite == null ||
-            releasedAt >= 0f && time >= releasedAt + RecoveryTime) return false;
-        float scale = Max(.03f, Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        bool right = Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, BodyShift(actor, forward, time, releasedAt), shoulder, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     /// <summary>两侧短碎光往掌前收拢。落空时只在掌前短闪并退暗。</summary>
     internal void DrawCharge(Vector3 hand, Vector2 forward, float time, float releasedAt, bool connected)
     {

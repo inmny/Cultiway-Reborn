@@ -129,14 +129,6 @@ internal sealed partial class BodyActionBinding
     /// <param name="action">当前编译动作。</param>
     internal static bool CanBind(ActorExtend actor, CompiledBodyAction action) => InputProblem(actor, action) == null;
 
-    /// <summary>实际绑定补上承接身体的控制，其他预留仍由共同构造推导。</summary>
-    /// <param name="actor">实际身体。</param><param name="action">本次构造。</param>
-    internal static BodyOccupancy Occupancy(Actor actor, CompiledBodyAction action) => action.Occupancy |
-        (action.Part.IsOrgan ? BodyOrganBinding.Occupancy(actor, action.Part.OrganPath) : BodyOccupancy.None);
-
-    /// <summary>本次已绑定实际身体需要的控制。</summary>
-    internal BodyOccupancy RequiredOccupancy => action.Occupancy | (Organ?.RequiredOccupancy ?? BodyOccupancy.None);
-
     /// <summary>同一检查用于施放与预演；返回缺项名称，通过时返回空。</summary>
     /// <param name="actor">实际身体。</param><param name="action">本次动作。</param>
     /// <param name="boundGrip">旧施放已经取得的握持；新施放为空。</param>
@@ -253,7 +245,7 @@ internal sealed partial class BodyActionBinding
         this.supportFit = supportFit;
         nativeHead = action.Part.IsHead ? CaptureNativeHead(actor) : null;
         Direction = direction;
-        Facing = BodyControlState.Facing(actor.id, direction);
+        Facing = direction;
         aimHeight = targetFoot.z + targetHeight * .55f;
         aimPoint = targetFoot;
         if (action.Part.HasPartRotation) return;

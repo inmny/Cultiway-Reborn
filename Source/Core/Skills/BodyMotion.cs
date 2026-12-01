@@ -84,8 +84,9 @@ public sealed class BodyActionDefinition
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public BodyActionStage[] Stages;
 
-    /// <summary>在实际动作所需部位之外额外预留的控制，零表示仅由真实资料推导。</summary>
-    public BodyOccupancy Occupancy;
+    /// <summary>本次动作显式暂停原版步行。实际步法和支撑也可以接管移动。</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool StopMovement;
 
     /// <summary>身体实际接触的完整作用覆盖；空值继承整招，生成主体仍采用各自规则。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -616,11 +617,8 @@ public sealed partial class CompiledBodyAction
     /// <summary>实际末端部位。</summary>
     public string Effector { get; }
 
-    /// <summary>实际需要占用的身体及支撑。</summary>
-    public BodyOccupancy Occupancy { get; }
-
-    /// <summary>是否实际控制躯干与支撑；局部肢体动作不占公共恢复和身体朝向。</summary>
-    public bool ControlsStance => (Occupancy & BodyOccupancy.Stance) != 0;
+    /// <summary>动作是否控制实际步伐或支撑。</summary>
+    public bool ControlsStance { get; }
 
     /// <summary>已经编译的出手时点，与有效和收势采用同一世界时钟。</summary>
     public float ReleaseAt { get; }
@@ -704,11 +702,8 @@ public sealed partial class CompiledBodyAction
             throw new InvalidDataException("Body/Keys：需要2至128个实际动作关键点");
         if (!Finite(definition.ActiveFrom) || !Finite(definition.ActiveUntil) ||
             definition.ActiveFrom < 0 || definition.ActiveFrom >= definition.ActiveUntil ||
-            definition.ActiveUntil > lifetime ||
-            (definition.Occupancy &
-                                                           ~(BodyOccupancy.RightArm | BodyOccupancy.LeftArm |
-                                                             BodyOccupancy.Stance | BodyOccupancy.Head)) != 0)
-            throw new InvalidDataException("Body/ActiveFrom / ActiveUntil / Occupancy：预留须为已知部位，有效时段须在整次寿命内递增");
+            definition.ActiveUntil > lifetime)
+            throw new InvalidDataException("Body/ActiveFrom / ActiveUntil：有效时段须在整次寿命内递增");
         keys = new Key[definition.Keys.Length];
         for (int i = 0; i < keys.Length; i++)
         {
@@ -814,14 +809,10 @@ public sealed partial class CompiledBodyAction
         ReleaseAt = definition.ReleaseAt ?? definition.ActiveFrom;
         if (!Finite(ReleaseAt) || ReleaseAt < 0f || ReleaseAt > definition.ActiveFrom)
             throw new InvalidDataException("Body/ReleaseAt：出手时点须从零开始且不晚于有效窗口起点");
-        Occupancy = definition.Occupancy | Part.Occupancy;
-        if (UsesSupportingGrip) Occupancy |= BodyOccupancy.LeftArm;
-        // 实际资料带动躯干时必须取得全身控制，不能靠省略声明让两个动作同时扭动身体。
-        if (Part.IsLeg || Part.Contact == BodyContactPart.Shoulder || Construction.HasSupport ||
-            Construction.HasControlRelations ||
-            Construction.HasFootwork || HasSupportMotion || definition.ForceResponse != null ||
-            keys.Any(key => key.Torso != Vector3.zero || key.Turn != 0f))
-            Occupancy |= BodyOccupancy.Stance;
+        ControlsStance = definition.StopMovement || Part.Occupancy == BodyOccupancy.Stance ||
+            Part.IsLeg || Part.Contact == BodyContactPart.Shoulder || Construction.HasSupport ||
+            Construction.HasControlRelations || Construction.HasFootwork || HasSupportMotion ||
+            definition.ForceResponse != null || keys.Any(key => key.Torso != Vector3.zero || key.Turn != 0f);
         if (definition.ForceResponse != null)
         {
             ForceResponse = new CompiledBodyForceResponse(definition.ForceResponse);

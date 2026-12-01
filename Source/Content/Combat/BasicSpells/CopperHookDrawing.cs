@@ -92,29 +92,6 @@ internal sealed partial class CopperHookDrawing : IDisposable
         metal.Place(centre, false);
     }
 
-    /// <summary>原版整身先收腕、再送身，最后以一次短促的反向重心交代拽动。</summary>
-    /// <param name="renderer">原版整身贴图。</param>
-    /// <param name="forward">从手边指向瞄点的方向。</param>
-    /// <param name="time">从收腕起经过的世界秒数。</param>
-    /// <param name="windup">蓄势时长。</param>
-    /// <param name="pullAge">开始拉动后经过的时间，负数表示尚未拉动。</param>
-    internal static bool PaintBody(SpriteRenderer renderer, Vector2 forward, float time, float windup, float pullAge)
-    {
-        if (renderer.sprite == null) return false;
-
-        float throwBeat = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(windup - .045f, windup + .045f, time));
-        float load = Mathf.InverseLerp(0f, windup * .6f, time) * (1f - throwBeat);
-        float reach = throwBeat * (1f - Mathf.InverseLerp(windup + .035f, windup + .17f, time));
-        float tug = pullAge >= 0f ? 1f - Mathf.SmoothStep(0f, 1f, pullAge / .18f) : 0f;
-        Vector3 shift = (Vector3)(forward * (.20f * reach - .14f * load - .19f * tug)) -
-            Vector3.forward * (.06f * load + .045f * tug);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .62f,
-            renderer.transform.position, scale, null, new Vector2(0f, -.05f * tug),
-            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : null);
-        return true;
-    }
-
     /// <summary>画出扬起、翻扣和收回的同一枚铜钩。短绳随着真实止点而收紧或垂落。</summary>
     /// <param name="head">当前的实际钩头。</param>
     /// <param name="impact">第一次接触的位置。</param>

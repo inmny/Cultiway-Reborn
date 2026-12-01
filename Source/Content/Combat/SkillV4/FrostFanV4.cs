@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -32,11 +33,11 @@ internal static class FrostFanV4
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
             Actor caster = cast.Caster;
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)FromFoot)
             {
                 if (!CanStart(caster)) return null;
-                stance = BodyControlState.TryAcquire(caster.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(caster.id);
                 if (stance == null) return null;
                 caster.stopMovement();
             }
@@ -82,19 +83,12 @@ internal static class FrostFanV4
             root => new FanArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class FanControl(WorldSpellCast cast, SpellInstance part, FanArt art, BodyControlLease stance)
+    private sealed class FanControl(WorldSpellCast cast, SpellInstance part, FanArt art, ActorActionControl stance)
         : IWorldSpellControl
     {
         public bool CanRelease() =>
             (stance == null || stance.IsHeld && CanStart(cast.Caster)) &&
             cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (actor != cast.Caster || stance?.IsHeld != true) return false;
-            bool right = Mathf.Abs(art.Forward.x) > .01f ? art.Forward.x > 0f : actor.flip;
-            return FrostFanCast.PaintCaster(renderer, art.Forward, elapsed - (part.Step.Start - part.Recipe.Windup), right);
-        }
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

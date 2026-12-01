@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -56,7 +57,7 @@ internal static class WaveStrideV4
         if (!CanPlace(part.Step, caster, cast.Order, cast.WorldAbility) || !IsGroundRoute(part.Recipe, part.Step))
             return null;
 
-        BodyControlLease stance = BodyControlState.TryAcquire(caster.id, BodyOccupancy.Stance, direction, controlsHeight: true);
+        ActorActionControl stance = ActorActionControl.TryStart(caster.id, controlsHeight: true);
         if (stance == null) return null;
 
         var crossing = new Crossing(part, caster, World.world, stance, direction, cast.Order.WorldScope, cast.WorldAbility);
@@ -206,7 +207,7 @@ internal static class WaveStrideV4
         private readonly MapBox map;
 
         /// <summary>本渡实际持有的站姿和离地控制，以及朝向。</summary>
-        private readonly BodyControlLease stance;
+        private readonly ActorActionControl stance;
         private readonly Vector2 forward;
 
         /// <summary>任务对路线和浪墙使用的地图许可。</summary>
@@ -233,7 +234,7 @@ internal static class WaveStrideV4
         /// <param name="forward">从原脚点朝向落岸处的方向。</param>
         /// <param name="scope">可选的任务许可。</param>
         /// <param name="ability">核对地块用的施放编号。</param>
-        internal Crossing(SpellInstance part, Actor actor, MapBox map, BodyControlLease stance, Vector2 forward,
+        internal Crossing(SpellInstance part, Actor actor, MapBox map, ActorActionControl stance, Vector2 forward,
             ConstructionWorldScope scope, string ability)
         {
             this.part = part;
@@ -322,22 +323,6 @@ internal static class WaveStrideV4
                 results.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Arrived, end, actor.id),
                     firstWater ? null : ConfirmStep));
             else if (!firstWater) results.Add(new SpellContact(1f, default, ConfirmStep));
-        }
-
-        /// <summary>沿实际脚点和阶段给原版整身做收身、前倾或压岸。</summary>
-        /// <param name="person">原版当前正在绘制的人物。</param>
-        /// <param name="renderer">人物的原版整身画面。</param>
-        /// <param name="elapsed">四代施放以来经过的世界秒数。</param>
-        public bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed)
-        {
-            if (person != actor || !OwnsFoot) return false;
-            float windup = part.Recipe.Windup;
-            float sinceRelease = elapsed - part.Step.Start;
-            float glide = sinceRelease < 0f || part.Recipe.Trajectory == (TrajectoryRule)GlideToBank
-                ? sinceRelease / Travel : travelled;
-            return WaveStrideDrawing.PaintBody(renderer, forward,
-                windup > 0f ? (sinceRelease + windup) / windup : 1f, glide,
-                arrivedAt < 0f ? -1f : Mathf.InverseLerp(arrivedAt, part.Recipe.Duration, sinceRelease));
         }
 
         /// <summary>将已确认的位置和高度交给原版人物。</summary>

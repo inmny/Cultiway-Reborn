@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
@@ -47,7 +48,7 @@ internal static partial class CopperHookCast
     {
         MapBox map = World.world;
         if (map == null || target.Object != null || target.WorldScope?.IsValid() == false ||
-            !WindStepCast.CanStartGroundStep(source) || BodyControlState.IsBusy(source.id, BodyOccupancy.Stance))
+            !WindStepCast.CanStartGroundStep(source) || ActorActionControl.IsBusy(source.id))
             return false;
 
         Vector2 start = source.current_position;

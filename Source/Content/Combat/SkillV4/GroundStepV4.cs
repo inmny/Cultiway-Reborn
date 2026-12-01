@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -115,7 +116,7 @@ internal static class GroundStepV4
 
             bool right = kind != StepKind.Shade && Mathf.Abs(heading.x) > .01f ? heading.x > 0f : actor.flip;
             Vector2 facing = kind == StepKind.Shade ? right ? Vector2.right : Vector2.left : heading;
-            BodyControlLease stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, facing);
+            ActorActionControl stance = ActorActionControl.TryStart(actor.id);
             if (stance == null) return null;
             PathFinder.Instance.Cancel(actor);
             actor.stopMovement();
@@ -175,7 +176,7 @@ internal static class GroundStepV4
     private static bool Stable(Actor actor, StepKind kind) => kind == StepKind.Void ? VoidStepCast.CanStand(actor) :
         WindStepCast.CanStartGroundStep(actor) && !ConstructedActorImpulse.Owns(actor);
 
-    private sealed class FootControl(WorldSpellCast cast, SpellInstance part, BodyControlLease stance,
+    private sealed class FootControl(WorldSpellCast cast, SpellInstance part, ActorActionControl stance,
         bool right, StepKind kind, Vector2 heading, ConstructionWorldScope ground) : IWorldSpellControl
     {
         private readonly Actor actor = cast.Caster;
@@ -265,33 +266,6 @@ internal static class GroundStepV4
             actor.move_jump_offset = Vector2.zero;
             actor.checkIsInLiquid();
             actor.updatePos();
-        }
-
-        public bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed)
-        {
-            if (person != actor || !OwnsFoot) return false;
-            float time = elapsed - (part.Step.Start - part.Recipe.Windup);
-            float progress = Mathf.Clamp01((time - part.Recipe.Windup) / part.Duration);
-            return kind switch
-            {
-                StepKind.Retreat => WindRetreatCast.PaintPose(actor, renderer, heading, right, time, progress),
-                StepKind.Shade => SideShadeStepCast.PaintPose(actor, renderer, heading, right, time, progress),
-                StepKind.Void => VoidStepCast.PaintPose(renderer, heading, time / part.Recipe.Windup),
-                StepKind.Grapple => PaintGrapple(renderer, time),
-                _ => WindStepCast.PaintPose(renderer, heading, time, progress, settledAt),
-            };
-        }
-
-        private bool PaintGrapple(SpriteRenderer renderer, float time)
-        {
-            float age = time - part.Recipe.Windup;
-            float load = Mathf.Clamp01(time / part.Recipe.Windup) * (1f - Mathf.Clamp01(age / .07f));
-            float brace = age < AnchorDelay ? Mathf.InverseLerp(GrappleStepCast.CastTime, AnchorDelay, age) :
-                1f - Mathf.InverseLerp(AnchorDelay, AnchorDelay + .07f, age);
-            float drive = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(AnchorDelay, part.Duration, age));
-            float brake = settledAt < 0f ? 0f : 1f - Mathf.InverseLerp(settledAt,
-                settledAt + GrappleStepCast.RecoverTime, time);
-            return GrappleStepCast.PaintPose(renderer, heading, load, brace, drive, brake);
         }
 
         public void Dispose() => stance.Dispose();

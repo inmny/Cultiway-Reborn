@@ -124,18 +124,4 @@ internal static class ShatterFrostCast
     internal static bool IsLand(WorldTile tile) =>
         tile?.Type is { ground: true, liquid: false, block: false, wall: false } && tile.top_type?.wall != true;
 
-    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float time, float brokenAt, bool facingRight)
-    {
-        if (renderer.sprite == null) return false;
-        float windup = Mathf.InverseLerp(0f, BreakAt, time);
-        float load = brokenAt < 0f ? Mathf.Sin(windup * Mathf.PI * .7f) : 0f;
-        float press = brokenAt < 0f ? Mathf.InverseLerp(.83f, 1f, windup) * .70f :
-            1f - Mathf.SmoothStep(0f, 1f, (time - brokenAt) / RecoverAfter);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        Vector3 lean = (Vector3)(forward * (.19f * press - .11f * load)) -
-            Vector3.forward * (.05f * load + .13f * press);
-        FormNativeSpriteDeformation.SetAction(renderer, lean, renderer.sprite.bounds.size.y * scale * .65f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: facingRight);
-        return true;
-    }
 }

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Linq;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Skills;
@@ -44,7 +45,7 @@ internal static class UndertowCast
         actor?.data != null && actor.isAlive() && !actor.isInAir() && actor.position_height == 0f &&
         !actor.under_forces && !actor.isInsideSomething() && !actor.isImmovable() && !actor.mustAvoidGround() &&
         !actor.asset.is_boat && actor.asset.can_be_moved_by_powers &&
-        !TimeStopV4.StopsActor(actor) && !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance) &&
+        !TimeStopV4.StopsActor(actor) && !ActorActionControl.IsBusy(actor.id) &&
         TileIsOpen(TileAt(map, actor.current_position), scope);
 
     internal static bool TryPull(MapBox map, ConstructionWorldScope scope, Actor caster, Actor target, Vector2 centre,

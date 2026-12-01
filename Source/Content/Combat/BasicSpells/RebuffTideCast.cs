@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Skills;
@@ -47,7 +48,7 @@ internal static class RebuffTideCast
     /// <param name="actor">本次实际施术者。</param>
     internal static bool CanStart(Actor actor) =>
         WindStepCast.CanStartGroundStep(actor) && !ConstructedActorImpulse.Owns(actor) &&
-        !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
+        !ActorActionControl.IsBusy(actor.id);
 
     internal static float LaneFront(Actor caster, Vector2 origin, Vector2 forward, float lane, float size,
         ConstructionWorldScope scope, string ability)
@@ -102,17 +103,6 @@ internal static class RebuffTideCast
         !actor.isInsideSomething() && !actor.asset.is_boat && !actor.mustAvoidGround();
 
     internal static bool CanPush(Actor actor) => !actor.under_forces && !ConstructedActorImpulse.Owns(actor) &&
-        actor.asset.can_be_moved_by_powers && !actor.isImmovable() && !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
+        actor.asset.can_be_moved_by_powers && !actor.isImmovable() && !ActorActionControl.IsBusy(actor.id);
 
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool facingRight, float elapsed, float after)
-    {
-        if (renderer.sprite == null) return false;
-        float load = after >= 0f ? 0f : Mathf.SmoothStep(0f, 1f, elapsed / Windup);
-        float press = after >= 0f ? Mathf.SmoothStep(1f, 0f, after / RecoverAfter) : 0f;
-        Vector2 lean = forward * (.21f * press - .12f * load);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.12f * press),
-            renderer.sprite.bounds.size.y * scale * .64f, renderer.transform.position, scale, null, Vector2.zero, flipX: facingRight);
-        return true;
-    }
 }

@@ -42,25 +42,6 @@ internal sealed partial class MetalNeedlesDrawing : IDisposable
         if (appearance.NeedsScaleDrawing) CreateGrandDrawing(root);
     }
 
-    /// <summary>用原版整张人物贴图表现短收、快送和回正。</summary>
-    /// <param name="actor">当前绘制的人物。</param>
-    /// <param name="renderer">原版整身贴图。</param>
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        if (renderer.sprite == null || time >= RecoverAt) return false;
-        float pull = PixelMotion.EaseOut(Mathf.InverseLerp(.02f, .16f, time)) *
-            (1f - Mathf.InverseLerp(.17f, ReleaseAt, time));
-        float push = Mathf.InverseLerp(.19f, ReleaseAt, time) *
-            (1f - PixelMotion.EaseOut(Mathf.InverseLerp(.30f, RecoverAt, time)));
-        Vector3 shift = (Vector3)forward * (.20f * push - .15f * pull);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     /// <summary>几片金属向掌前收拢，在齐发时与各自实际飞行起点接上。</summary>
     /// <param name="needle">聚锋时所在的位置。</param>
     /// <param name="at">聚锋阶段经过的世界秒数。</param>

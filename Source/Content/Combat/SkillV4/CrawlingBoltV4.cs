@@ -25,7 +25,7 @@ internal static class CrawlingBoltV4
 
     private static Vector3 FromFoot(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
-    private sealed class BoltShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class BoltShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -33,9 +33,6 @@ internal static class CrawlingBoltV4
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromFoot)
                 part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            CrawlingBoltCast.PaintCaster(caster, renderer, forward, elapsed);
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

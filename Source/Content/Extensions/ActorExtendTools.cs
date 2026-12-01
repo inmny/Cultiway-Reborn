@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -51,6 +52,7 @@ public static class ActorExtendTools
         }
 
         ModClass.LogInfo($"[{ae}] consumes {elixir_entity.Id}({elixir.elixir_id})");
+        ActorActions.Play(ae.Base, ActorActionId.Drink, ActorActionSource.Activity);
         SpecialItemIconVfx.QueueConsumeElixir(ae.Base, elixir_entity);
         elixir_entity.DeleteEntity();
         return true;

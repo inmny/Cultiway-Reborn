@@ -9,6 +9,7 @@ using Cultiway.Content.Extensions;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.ControlledTasks;
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using NeoModLoader.api.attributes;
@@ -136,6 +137,7 @@ public class BehCraftArtifact : BehCityActor
             Randy.randomFloat(1f, 3f));
         crafting.progress += Math.Max(1, step.ProgressGain);
         actor.timer_action = Mathf.Max(0.15f, step.Duration);
+        ActorActions.Play(actor, ActorActionId.Work, ActorActionSource.Activity, duration: actor.timer_action);
         step.Feedback.Publish(ArtifactVisualChannels.CraftStep, actor.timer_action, craftingItem);
         return BehResult.RepeatStep;
     }

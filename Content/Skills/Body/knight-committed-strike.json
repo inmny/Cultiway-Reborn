@@ -16,7 +16,7 @@
     "WeaponForm": "sword",
     "Grip": "grip",
     "WeaponObstacle": true,
-    "Occupancy": 5,
+    "StopMovement": true,
     "ReleaseAt": 0.22,
     "ActiveFrom": 0.272,
     "ActiveUntil": 0.352,

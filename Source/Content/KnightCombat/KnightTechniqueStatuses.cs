@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
@@ -121,7 +122,7 @@ internal static class KnightTechniqueStatuses
     /// <param name="bound">已经绑定的武器及原战技。</param>
     internal static bool IsStanceCurrent(ActorExtend actor, KnightBoundWeaponStatus bound) =>
         bound.Technique != null && KnightTechniqueRuntimeService.IsCurrentTechniqueWeapon(actor, bound.Technique,
-            bound.Weapon, BodyControlState.IsBusy(actor.Base.id) &&
+            bound.Weapon, ActorActionControl.IsBusy(actor.Base.id) &&
                           ConstructedAbilityService.IsBodyControlledBy(actor.Base.id, bound.PreparationCastId));
 
 }

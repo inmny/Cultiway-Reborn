@@ -302,12 +302,6 @@ internal static class EmberStarV4
                 results.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, part.Frame.Position)));
         }
 
-        /// <summary>烬星只画场上的暗核，不接管人物贴图。</summary>
-        /// <param name="person">原版正在绘制的人物。</param>
-        /// <param name="renderer">人物贴图。</param>
-        /// <param name="elapsed">本次施放已过去的时间。</param>
-        public bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed) => false;
-
         /// <summary>收到真实扣血时立即停止等待中的牵引，下一拍让四代结束凝火。</summary>
         /// <param name="actor">真实扣血的人物。</param>
         /// <param name="attacker">伤害来源。</param>

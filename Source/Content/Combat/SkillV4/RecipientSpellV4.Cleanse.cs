@@ -41,16 +41,12 @@ internal static partial class RecipientSpellV4
     }
 
     private sealed class CleanseShape()
-        : RecipientShape<CleanseArt>(.29f, FlyCleanse, true, chooseAtSlot: true), IWorldSpellPose
+        : RecipientShape<CleanseArt>(.29f, FlyCleanse, true, chooseAtSlot: true)
     {
         protected override float Tail => CleansePoisonCast.CleanAfter;
         protected override float Fade => CleansePoisonCast.EmptyAfter;
         protected override float Radius => .09f;
         protected override SpellEventKind Success => SpellEventKind.StatusCleared;
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            CleansePoisonCast.PaintSend(caster, renderer, forward, elapsed, elapsed < CleansePoisonCast.GatherTime
-                ? -1f : CleansePoisonCast.GatherTime, elapsed >= CleansePoisonCast.GatherTime);
 
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             CleansePoisonCast.CanReach(caster, actor, target);

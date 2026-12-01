@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Pathfinding;
@@ -50,7 +51,7 @@ internal static class GrappleStepCast
     {
         MapBox map = World.world;
         if (map == null || target.Object != null || !CanStand(source) ||
-            BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) || target.WorldScope?.IsValid() == false)
+            ActorActionControl.IsBusy(source.id) || target.WorldScope?.IsValid() == false)
             return false;
 
         Vector2 end = target.Position;
@@ -64,15 +65,4 @@ internal static class GrappleStepCast
     private static bool CanStand(Actor actor) =>
         WindStepCast.CanStartGroundStep(actor) && !ConstructedActorImpulse.Owns(actor);
 
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float load, float brace, float drive, float brake)
-    {
-        if (renderer.sprite == null) return false;
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .62f;
-        Vector2 shift = forward * (shoulder * (.32f * drive + .11f * brake - .15f * load - .18f * brace));
-        FormNativeSpriteDeformation.SetAction(renderer,
-            new Vector3(shift.x, shift.y, -shoulder * (.14f * load + .08f * brace + .12f * brake)),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero);
-        return true;
-    }
 }

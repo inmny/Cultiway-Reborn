@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -46,10 +47,10 @@ internal static class IceMalletV4
         {
             Actor caster = cast.Caster;
             Vector2 foot = caster.current_position;
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtShoulder && part.Recipe.Count == 1)
             {
-                stance = BodyControlState.TryAcquire(caster.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(caster.id);
                 if (stance == null) return null;
                 caster.stopMovement();
             }
@@ -101,7 +102,7 @@ internal static class IceMalletV4
             world.UseArt(index, root => new MalletArt(root, world.Cast, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class MalletControl(WorldSpellCast cast, SpellInstance part, MalletArt art, BodyControlLease stance,
+    private sealed class MalletControl(WorldSpellCast cast, SpellInstance part, MalletArt art, ActorActionControl stance,
         Vector2 start) : IWorldSpellControl
     {
         private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -110,10 +111,6 @@ internal static class IceMalletV4
             ((Vector2)cast.Caster.current_position - start).sqrMagnitude <= .0225f;
 
         public bool CanRelease() => BodyReady && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed) =>
-            actor == cast.Caster && stance?.IsHeld == true &&
-            IceMalletDrawing.PaintCaster(renderer, part.Step.Forward, elapsed - (part.Step.Start - ReleaseAt), 0f);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

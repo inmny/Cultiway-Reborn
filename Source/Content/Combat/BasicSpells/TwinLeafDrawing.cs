@@ -11,24 +11,6 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal static partial class TwinLeafCast
 {
 
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool facingRight, float time, bool second)
-    {
-        if (renderer.sprite == null) return false;
-        float tuck = Pulse(time, FirstRelease - .11f, FirstRelease - .026f, FirstRelease + .018f);
-        float push = Pulse(time, FirstRelease - .012f, FirstRelease + .031f, FirstRelease + .109f);
-        if (second)
-        {
-            tuck += Pulse(time, SecondRelease - .082f, SecondRelease - .022f, SecondRelease + .018f);
-            push += Pulse(time, SecondRelease - .012f, SecondRelease + .031f, RecoverAt);
-        }
-        Vector2 lean = forward * (.22f * push - .13f * tuck);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.065f * tuck),
-            renderer.sprite.bounds.size.y * scale * .64f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: facingRight);
-        return true;
-    }
-
     /// <summary>由收起、最明显动作和回正三个时点取得整身动作的幅度。</summary>
     /// <param name="at">当前时间。</param>
     /// <param name="begin">开始动作。</param>

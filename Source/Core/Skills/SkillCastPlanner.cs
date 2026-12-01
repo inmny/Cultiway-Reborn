@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -105,7 +106,7 @@ public static class SkillCastPlanner
         if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
             (container.Asset.SpecializedExecution.HasValue || caster != null &&
                 container.Asset.CarrierRequirement == SkillCarrierRequirement.PhysicalBody &&
-                Cultiway.Core.Skills.BodyControlState.IsBusy(caster.Base.id))) return false;
+                ActorActionControl.IsBusy(caster.Base.id))) return false;
         if (castValidator == null) return true;
         Delegate[] validators = castValidator.GetInvocationList();
         for (var i = 0; i < validators.Length; i++)

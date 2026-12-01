@@ -12,31 +12,6 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal static partial class StoneHopCast
 {
 
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float time, bool launched, float progress,
-        float landedAt)
-    {
-        if (renderer.sprite == null) return false;
-        float load = Mathf.SmoothStep(0f, 1f, time / Windup);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = scale * renderer.sprite.bounds.size.y * .64f;
-        float lean = -.11f * load, squash = .22f * load;
-        if (launched)
-        {
-            lean = Mathf.Lerp(.24f, .09f, progress);
-            squash = -.07f * (1f - progress);
-        }
-        if (landedAt >= 0f)
-        {
-            float recoil = 1f - Mathf.SmoothStep(0f, 1f, (time - landedAt) / .16f);
-            lean = .16f * recoil;
-            squash = .27f * recoil;
-        }
-
-        Vector2 shift = forward * (shoulder * lean);
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -shoulder * squash),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero);
-        return true;
-    }
 }
 
 internal sealed partial class StoneHopDrawing : IDisposable

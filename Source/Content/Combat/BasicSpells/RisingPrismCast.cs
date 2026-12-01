@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -41,7 +42,7 @@ internal static partial class RisingPrismCast
     internal static bool CanAim(Actor source, in ActiveAbilityTarget request)
     {
         if (source?.data == null || request.WorldScope?.IsValid() == false ||
-            BodyControlState.IsBusy(source.id, BodyOccupancy.Stance)) return false;
+            ActorActionControl.IsBusy(source.id)) return false;
         Vector2 point = request.Position;
         float distance = (point - source.current_position).sqrMagnitude;
         return distance >= .36f * .36f && distance <= Range * Range && Allows(World.world, request, point);
@@ -65,17 +66,6 @@ internal static partial class RisingPrismCast
         Vector3 point = SpatialActorPose.Hand(actor, facing, Mathf.Lerp(-.06f, reach, lift));
         point.z += bodyScale * Mathf.Lerp(-.14f, .06f, lift);
         return point;
-    }
-
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 facing, float reach)
-    {
-        if (renderer.sprite == null) return false;
-        Vector3 shift = (Vector3)facing * (.13f * reach - .09f * Mathf.Sin(reach * Mathf.PI)) +
-            Vector3.forward * (.07f * reach);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .62f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: Mathf.Abs(facing.x) > .01f ? facing.x > 0f : actor.flip);
-        return true;
     }
 
     /// <summary>核对选点或实际受击位置上的地块许可。</summary>

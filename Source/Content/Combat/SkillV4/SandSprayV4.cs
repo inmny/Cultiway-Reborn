@@ -45,17 +45,13 @@ internal static class SandSprayV4
         }
     }
 
-    private sealed class SandFan : SpellShape, IWorldSpellLaunch, IWorldSpellPose
+    private sealed class SandFan : SpellShape, IWorldSpellLaunch
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
                 part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            elapsed < Windup + Travel + RecoverAfter && PaintPose(caster, renderer, forward, elapsed,
-                elapsed < Windup ? -1f : elapsed - Windup, Travel);
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             WorldSpellEffects.GroundVolume(frame, SandSprayCast.Range);

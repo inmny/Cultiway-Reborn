@@ -326,15 +326,6 @@ internal static class WallSparkV4
                 stop.Away, discharged, flash.Middle, flash.Left, flash.Right, age / fade, elapsed + age));
         }
 
-        /// <summary>原版整身姿态随手发阵位收力和前倾，其余阵位只画雷头。</summary>
-        /// <param name="person">当前要画的人物。</param>
-        /// <param name="renderer">人物的原版整身贴图。</param>
-        /// <param name="elapsed">这一整次施放经过的世界秒数。</param>
-        public bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed) =>
-            hand && person == cast.Caster && person.isAlive() &&
-            WallSparkDrawing.PaintCaster(person, renderer, part.Step.Forward,
-                elapsed - part.Step.Start + part.Recipe.Windup, part.Recipe.Windup);
-
         /// <summary>阵位结束后归还姿态和飞行状态，余光由画笔管理。</summary>
         public void Dispose() => parts.Remove(part.Step.Index);
     }

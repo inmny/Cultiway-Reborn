@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
@@ -24,7 +25,7 @@ internal static partial class VoidStepCast
     {
         MapBox map = World.world;
         if (map == null || target.Object != null || !CanStand(source) ||
-            BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) || target.WorldScope?.IsValid() == false)
+            ActorActionControl.IsBusy(source.id) || target.WorldScope?.IsValid() == false)
             return false;
 
         Vector2 end = target.Position;

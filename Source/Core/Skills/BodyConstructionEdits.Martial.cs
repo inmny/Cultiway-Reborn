@@ -64,11 +64,6 @@ public static partial class BodyConstructionEdits
             }
         }
 
-        const BodyOccupancy arms = BodyOccupancy.LeftArm | BodyOccupancy.RightArm;
-        BodyOccupancy occupied = body.Occupancy;
-        body.Occupancy = occupied & ~arms;
-        if ((occupied & BodyOccupancy.LeftArm) != 0) body.Occupancy |= BodyOccupancy.RightArm;
-        if ((occupied & BodyOccupancy.RightArm) != 0) body.Occupancy |= BodyOccupancy.LeftArm;
         foreach (BodyMotionKey key in body.Keys)
         {
             Reflect(key.Hand);

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
@@ -56,7 +57,7 @@ internal static class WaterPressEffects
     /// <summary>推移前再核对人物能移动，且站姿和受力没有被其它动作接管。</summary>
     internal static bool CanPush(Actor actor) =>
         WindStepCast.CanStartGroundStep(actor) && actor.asset.can_be_moved_by_powers &&
-        !ConstructedActorImpulse.Owns(actor) && !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
+        !ConstructedActorImpulse.Owns(actor) && !ActorActionControl.IsBusy(actor.id);
 
     /// <summary>按人物的实际抗力计算无障碍时的推距。</summary>
     internal static float Distance(Actor target, Actor source) =>

@@ -43,25 +43,6 @@ internal sealed class WallSparkDrawing : IDisposable
             size, size, Density);
     }
 
-    /// <summary>按真实出手方向画原来的整身收力、前倾和回正。</summary>
-    /// <param name="actor">画姿态的施术者。</param>
-    /// <param name="renderer">施术者的原版整身贴图。</param>
-    /// <param name="forward">出手方向。</param>
-    /// <param name="time">这一份法术的局部时间。</param>
-    /// <param name="windup">蓄势到出手的秒数。</param>
-    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, float windup)
-    {
-        if (time < 0f || time >= windup + .18f || renderer.sprite == null) return false;
-        float pull = Mathf.InverseLerp(0f, windup, time) * (1f - Mathf.InverseLerp(windup, windup + .05f, time));
-        float drive = Mathf.InverseLerp(windup - .025f, windup + .04f, time) *
-            (1f - Mathf.InverseLerp(windup + .04f, windup + .18f, time));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * (.18f * drive - .1f * pull),
-            renderer.sprite.bounds.size.y * scale * .58f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: Mathf.Abs(forward.x) > .02f ? forward.x > 0f : actor.flip);
-        return true;
-    }
-
     /// <summary>起手时，身前两截冷光逐渐合成一粒硬亮芯。</summary>
     /// <param name="point">人物身前的初始发射点。</param>
     /// <param name="forward">地图上的出手方向。</param>

@@ -328,19 +328,6 @@ internal static class DawnLineV4
             return path.Count != 0 ? path[path.Count - 1].Point : part.Step.Origin;
         }
 
-        /// <summary>脚边送光沿用人物的原收身和回正动作。</summary>
-        /// <param name="person">正在绘制的人物。</param>
-        /// <param name="renderer">人物的整身贴图。</param>
-        /// <param name="elapsed">从施放开始经过的秒数。</param>
-        public bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed)
-        {
-            if (person != cast.Caster || part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtFeet) return false;
-            float age = elapsed - Start;
-            float windup = part.Recipe.Windup;
-            float gather = windup > 0f ? 1f + age / windup : 1f;
-            return DawnLineCast.PaintBody(person, renderer, part.Step.Forward, gather, age);
-        }
-
         /// <summary>结束扫掠时交回人物画面并释放前后两拍的身体快照。</summary>
         public void Dispose() => sweep = null;
     }

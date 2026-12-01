@@ -42,17 +42,13 @@ internal static class WaterSurgeV4
     }
 
     /// <summary>保留原贴地弧面，按新轨迹的位置、速度和方向扫过。</summary>
-    private sealed class WaveShape : SpellShape, IWorldSpellContacts, IWorldSpellPose
+    private sealed class WaveShape : SpellShape, IWorldSpellContacts
     {
         /// <summary>给共用装饰和阵位检查提供浪头范围。</summary>
         public override SpellVolume Measure(in SpellFrame frame) => new(
             frame.Position + Vector3.forward * (CrestHeight * frame.Size.z * .5f),
             new Vector3(HalfWidth * frame.Size.x, ContactDepth * frame.Size.y, CrestHeight * frame.Size.z * .5f),
             frame.Forward, false);
-
-        /// <summary>沿用原施术者推浪动作。</summary>
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            PaintGesture(caster, renderer, forward, elapsed);
 
         /// <summary>从两帧间扫过的真实波前带取触点。</summary>
         public SpellEventKind CollectContacts(WorldSpellCast world, SpellInstance part, in SpellFrame next,

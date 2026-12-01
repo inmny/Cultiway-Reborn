@@ -31,7 +31,8 @@ public sealed partial class WindowWanfaConstructionEditor
             body.WeaponForm == null
                 ? T(rotating ? "NaturalPart" : "BareHand")
                 : T("Form." + body.WeaponForm) + " / " + (previewPlan?.Body?.Grip ?? body.Grip));
-        BodyOccupancyRows();
+        Toggle("BodyStopMovement", session.Draft.Body.StopMovement,
+            value => session.Draft.Body.StopMovement = value);
         if (rotating) ActualPartRows(effector);
         MartialBindingRows(previewPlan?.Body);
         Number("BodyActiveFrom", body.ActiveFrom, value => body.ActiveFrom = value);

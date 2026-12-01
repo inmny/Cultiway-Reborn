@@ -53,16 +53,13 @@ internal static class BouncingSeedV4
     private static Vector3 Ballistic(Vector3 from, Vector3 end, float duration, float age) =>
         Vector3.LerpUnclamped(from, end, age / duration) + Vector3.forward * (.5f * Gravity * age * (duration - age));
 
-    private sealed class SeedShape : SpellShape, IWorldSpellLaunch, IWorldSpellPose, IWorldSpellContacts, IWorldSpellMotion
+    private sealed class SeedShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             Vector2 axis = part.Step.Forward;
             if (UsesHand(part)) part.MoveOrigin(Hand(cast.Caster, axis, 1f), axis);
         }
-
-        public bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            BouncingSeedCast.PaintCaster(actor, renderer, forward, elapsed);
 
         public Vector3 PositionAt(WorldSpellCast cast, SpellInstance part, float age, Vector3 planned)
         {

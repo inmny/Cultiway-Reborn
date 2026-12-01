@@ -34,7 +34,7 @@ internal static class RollingStoneV4
         return new AbilityCapsule(0, centre, centre, radius, null);
     }
 
-    private sealed class StoneShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class StoneShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -42,9 +42,6 @@ internal static class RollingStoneV4
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromFoot)
                 part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            RollingStoneDrawing.PaintCaster(caster, renderer, forward, elapsed);
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -82,7 +83,7 @@ internal static class UpdraftCast
     /// <param name="actor">正在检查的受术者。</param>
     internal static bool IsOccupied(Actor actor) =>
         actor.isInAir() || actor.isInsideSomething() || actor.is_unconscious ||
-        actor.stats.hasTag(ActorControlTags.Staggered) || BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
+        actor.stats.hasTag(ActorControlTags.Staggered) || ActorActionControl.IsBusy(actor.id);
 
     /// <summary>从实际脚点所在的世界格读取原版材质。</summary>
     /// <param name="point">人物脚点。</param>

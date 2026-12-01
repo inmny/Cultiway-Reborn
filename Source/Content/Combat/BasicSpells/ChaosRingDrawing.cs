@@ -48,21 +48,6 @@ internal sealed partial class ChaosRingDrawing : IDisposable
                 CrestCanvasSize, CrestCanvasSize, Density);
     }
 
-    /// <summary>用原版整身贴图表现脚下蓄力和出手后回正。</summary>
-    /// <param name="actor">正在绘制的人物。</param>
-    /// <param name="renderer">原版人物整身的绘制器。</param>
-    internal static bool PaintPose(SpriteRenderer renderer, float time)
-    {
-        if (renderer.sprite == null || time >= SlowAt) return false;
-        float brace = time < ReleaseAt ? SmoothStep(0f, 1f, time / ReleaseAt) :
-            1f - PixelMotion.EaseOut(InverseLerp(ReleaseAt, SlowAt, time));
-        float scale = Max(.03f, Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        FormNativeSpriteDeformation.SetAction(renderer, Vector3.back * (.14f * shoulder * brace),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero);
-        return true;
-    }
-
     /// <summary>先确定当前前缘，再逐像素画出贴地实色和已经扫过的余纹。</summary>
     /// <param name="at">当前施放时点。</param>
     internal void Draw(Vector2 centre, float at, float front, float turn, float sweepEnd, float endAt)

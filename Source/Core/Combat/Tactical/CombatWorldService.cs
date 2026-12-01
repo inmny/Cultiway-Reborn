@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -458,8 +459,7 @@ public static partial class CombatWorldService
     internal static bool ShouldPauseMovement(Actor actor)
     {
         return actor.under_forces || actor.isImmovable() || actor.stats.hasTag(ActorControlTags.Staggered) ||
-               Cultiway.Core.Skills.BodyControlState.HasControl(actor.getID(),
-                   Cultiway.Core.Skills.BodyOccupancy.Stance) ||
+               ActorActionControl.StopsMovement(actor.getID()) ||
                ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime) &&
                CombatMovementService.ShouldPause(runtime, CurrentTime);
     }

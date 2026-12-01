@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -136,7 +137,7 @@ internal static class NudgeFeatherCast
     /// <param name="actor">实际点选的人物。</param>
     internal static bool CanNudge(Actor actor) =>
         !OnGround(actor) && actor.under_forces && actor.asset is { can_be_moved_by_powers: true, is_boat: false } &&
-        !actor.isImmovable() && !ConstructedActorImpulse.Owns(actor) && !BodyControlState.ControlsHeight(actor.id);
+        !actor.isImmovable() && !ConstructedActorImpulse.Owns(actor) && !ActorActionControl.ControlsHeight(actor.id);
 
     /// <summary>以当前两人的地图距离判断近身。</summary>
     /// <param name="source">实际施术者。</param>

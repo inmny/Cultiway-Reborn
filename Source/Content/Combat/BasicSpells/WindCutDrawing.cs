@@ -58,25 +58,6 @@ internal sealed partial class WindCutDrawing : IDisposable
             CanvasSize, CanvasSize, Density);
     }
 
-    /// <summary>用原版整张人物贴图表达短收身和送出，并临时朝向出刃方向。</summary>
-    /// <param name="actor">本帧要绘制的人物。</param>
-    /// <param name="renderer">原版人物贴图的绘制器。</param>
-    internal static bool PaintGesture(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        if (renderer.sprite == null || time >= SlowAt) return false;
-        float drawBack = Mathf.Sin(Mathf.PI * .75f * Mathf.InverseLerp(0f, ReleaseAt, time)) *
-            (1f - Mathf.InverseLerp(ReleaseAt, OpenAt, time));
-        float push = Mathf.InverseLerp(ReleaseAt - .025f, OpenAt, time) *
-            (1f - Mathf.InverseLerp(OpenAt, SlowAt, time));
-        Vector2 shift = forward * (.23f * push - .13f * drawBack);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.07f * drawBack),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     /// <summary>按本帧实际锋线、来向和受击位置更新旧画层。</summary>
     internal void DrawFrame(float elapsed, Vector2 origin, Vector2 forward, float height,
         IReadOnlyList<PixelWorldFact> facts, double now, Vector2? focus = null)

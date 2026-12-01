@@ -46,23 +46,6 @@ internal sealed class RockPalmDrawing : IDisposable
             canvasSize, canvasSize, Density);
     }
 
-    /// <summary>让原版整身先向后收、再向前压，脚点保持原位。</summary>
-    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float time, float stoppedFrame)
-    {
-        if (renderer.sprite == null) return false;
-
-        float push = SmoothStep(0f, 1f, InverseLerp(Windup - .04f, Windup + .045f, time));
-        float load = SmoothStep(0f, 1f, InverseLerp(0f, Windup - .04f, time)) * (1f - push);
-        float returnAt = stoppedFrame < 0f ? Windup : Min(Windup, stoppedFrame);
-        float back = 1f - SmoothStep(0f, 1f, InverseLerp(returnAt + .045f, returnAt + Recover, time));
-        Vector3 shift = ((Vector3)forward * (.24f * push - .15f * load) -
-            Vector3.forward * (.07f * push + .025f * load)) * back;
-        float scale = Max(.03f, Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .61f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: Abs(forward.x) > .01f ? forward.x > 0f : null);
-        return true;
-    }
-
     /// <summary>保留活动石体的真轮廓，停下后压低石面，再让碎角落完。</summary>
     internal void Draw(Vector2 anchor, Vector2 forward, in AbilityCapsule stone, Vector3 contact,
         float time, float stoppedFrame, float after, bool chipped)

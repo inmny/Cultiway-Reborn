@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Linq;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
@@ -61,7 +62,7 @@ ActiveAbilityTargetMode.Point)
     {
         MapBox map = World.world;
         if (map == null || target.Object != null || !CanHop(source) || source.position_height != 0f ||
-            BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) || target.WorldScope?.IsValid() == false)
+            ActorActionControl.IsBusy(source.id) || target.WorldScope?.IsValid() == false)
             return false;
 
         Vector2 end = target.Position;
@@ -98,30 +99,4 @@ ActiveAbilityTargetMode.Point)
         return ConstructedAbilityService.GroundMovementAllowed(actor, start, end, bodyHeight);
     }
 
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float time, bool launched, float landedAt,
-        float height)
-    {
-        if (renderer.sprite == null) return false;
-        float load = Mathf.SmoothStep(0f, 1f, time / Windup);
-        float lean = -.13f * load, squash = .22f * load;
-        if (launched)
-        {
-            float lift = Mathf.Clamp01(height / Peak);
-            lean = .10f + .22f * lift;
-            squash = -.10f * lift;
-        }
-        if (landedAt >= 0f)
-        {
-            float recoil = 1f - Mathf.SmoothStep(0f, 1f, (time - landedAt) / Recovery);
-            lean = .18f * recoil;
-            squash = .32f * recoil;
-        }
-
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        Vector2 shift = forward * (shoulder * lean);
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -shoulder * squash),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero);
-        return true;
-    }
 }

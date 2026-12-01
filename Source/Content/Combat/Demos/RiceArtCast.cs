@@ -6,7 +6,7 @@ using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Skills.Effects;
-using Cultiway.Core.Visuals.Forms;
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Utils.Extension;
 using PixelFx;
 using UnityEngine;
@@ -19,13 +19,13 @@ internal sealed class RiceArtCast : PixelWorldCast
 {
     /// <summary>每式自行组合接触、动作、画法和原稿时钟。</summary>
     private sealed class Art(Vector2 origin, float hold, Func<float, float> foot,
-        Func<float, (float Lean, float Crouch)> pose, Action<RiceArtCast> contact,
+        ActorActionId action, Action<RiceArtCast> contact,
         Action<RiceArtCast> draw, ElementComposition element)
     {
         internal readonly Vector2 Origin = origin;
         internal readonly float Hold = hold;
         internal readonly Func<float, float> Foot = foot;
-        internal readonly Func<float, (float Lean, float Crouch)> Pose = pose;
+        internal readonly ActorActionId Action = action;
         internal readonly Action<RiceArtCast> Contact = contact;
         internal readonly Action<RiceArtCast> Draw = draw;
         internal readonly ElementComposition Element = element;
@@ -39,6 +39,7 @@ internal sealed class RiceArtCast : PixelWorldCast
     private Vector2 start, origin;
     private float direction, previous = -1f, time, distance;
     private bool palmHit;
+    private ActorAction action;
 
     private RiceArtCast(Art art) => this.art = art;
 
@@ -46,13 +47,13 @@ internal sealed class RiceArtCast : PixelWorldCast
     internal static void Register()
     {
         Register("palm", new Art(PalmOrigin, .068f, t => PalmBody(t).X,
-            t => (PalmBody(t).Lean, PalmBody(t).Crouch), cast => cast.TouchPalm(),
+            ActorActionId.Unarmed, cast => cast.TouchPalm(),
             cast => Palm(cast.ground, cast.front, cast.time, cast.palmHit), ElementComposition.Static.Earth));
         Register("sword", new Art(SwordOrigin, .079f, t => SwordOrigin.x + 4f * Brace(t) - 2f * Ease(t, .57f, 1.18f),
-            t => (.27f * Brace(t), 0f), cast => cast.TouchSword(),
+            ActorActionId.Slash, cast => cast.TouchSword(),
             cast => Sword(cast.ground, cast.front, cast.time), ElementComposition.Static.Iron));
         Register("thunder", new Art(ThunderOrigin, .107f, t => ThunderOrigin.x + 3f * Collect(t),
-            t => (-.17f * Collect(t), 1.5f * Collect(t)), cast => cast.TouchThunder(),
+            ActorActionId.Heavy, cast => cast.TouchThunder(),
             cast => Thunder(cast.ground, cast.front, cast.time), ElementComposition.Static.Lightning));
     }
 
@@ -67,6 +68,7 @@ internal sealed class RiceArtCast : PixelWorldCast
         start = Source.current_position;
         origin = art.Origin;
         direction = input.Right ? 1f : -1f;
+        action = ActorActions.Begin(Source, art.Action, Vector2.right * direction);
         ground = Own(new PixelWorldCanvas(Root, "Ground", RenderSortingLayerNames.Objects_4, -100));
         front = Own(new PixelWorldCanvas(Root, "Effect", RenderSortingLayerNames.EffectsTop_5, 0));
         Vector2 center = ToWorld(P(PixelWorldCanvas.Width * .5f, PixelWorldCanvas.Height * .5f));
@@ -85,6 +87,23 @@ internal sealed class RiceArtCast : PixelWorldCast
 
         if (time < 3f) Move(Source, ToWorld(P(art.Foot(time), origin.y)));
         art.Contact(this);
+        if (action != null)
+        {
+            ActorActionPhase phase = time < Impact ? ActorActionPhase.Prepare : time < Impact + .22f
+                ? ActorActionPhase.Act : ActorActionPhase.Recover;
+            float progress = phase switch
+            {
+                ActorActionPhase.Prepare => time / Impact,
+                ActorActionPhase.Act => (time - Impact) / .22f,
+                _ => (time - Impact - .22f) / .38f
+            };
+            action.Set(phase, progress, Vector2.right * direction);
+            if (phase == ActorActionPhase.Recover && progress >= 1f)
+            {
+                action.Dispose();
+                action = null;
+            }
+        }
         if (time >= 4.2f)
         {
             Complete();
@@ -177,41 +196,8 @@ internal sealed class RiceArtCast : PixelWorldCast
         return contacted;
     }
 
-    /// <summary>原版当前完整贴图只做重心变化和受击侧倾。</summary>
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
-    {
-        if (actor == Source)
-        {
-            (float lean, float crouch) = art.Pose(time);
-            if (Mathf.Abs(lean) + Mathf.Abs(crouch) < .01f) return false;
-            Pose(renderer, direction > 0f, lean * direction, crouch, 0f);
-            return true;
-        }
-
-        foreach (Reaction reaction in reactions)
-        {
-            if (reaction.Target != actor || reaction.Data != actor.data) continue;
-            float age = time - reaction.At;
-            if (age < 0 || age >= .88f) continue;
-            float recovery = 1f - Ease(age, .25f, .88f);
-            float lean = .47f * Ease(age, 0, .12f) * recovery * direction;
-            float lift = Mathf.Max(0, (18 - age * 38) * age) * (reaction.Travel / 2.5f);
-            Pose(renderer, reaction.FacingRight, lean, 3f * Out(age / .53f) * recovery, lift / 8f);
-            return true;
-        }
-
-        return false;
-    }
-
-    /// <summary>复用原版整身图片的显示接入口。</summary>
-    private static void Pose(SpriteRenderer renderer, bool facingRight, float lean, float crouch, float lift)
-    {
-        Vector3 root = renderer.transform.position + Vector3.up * lift;
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean, 0, -crouch / 8f),
-            shoulder, root, scale, null, Vector2.zero, flipX: facingRight);
-    }
+    /// <summary>结束试演时释放人物动作，击退仍使用已经结算的位置。</summary>
+    protected override void OnCancel() => action?.Dispose();
 
     /// <summary>真实落脚点仍须是地图上的可站地面。</summary>
     private void Move(Actor actor, Vector2 point)
@@ -246,8 +232,6 @@ internal sealed class RiceArtCast : PixelWorldCast
     {
         internal readonly Actor Target;
         internal readonly ActorData Data;
-        /// <summary>受击时人物的实际朝向，退步过程中按这一面绘制。</summary>
-        internal readonly bool FacingRight;
         internal readonly float At, Travel;
         internal readonly Vector2 Foot;
 
@@ -255,7 +239,6 @@ internal sealed class RiceArtCast : PixelWorldCast
         {
             Target = target;
             Data = target.data;
-            FacingRight = target.flip;
             At = at;
             Foot = foot;
             Travel = travel;

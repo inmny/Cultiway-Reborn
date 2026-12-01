@@ -44,3 +44,40 @@ internal sealed class CreationV6ToV7 : ISaveMigration
         return data;
     }
 }
+
+/// <summary>正式世界仅保留旧声明是否要求停步。</summary>
+internal sealed class ConstructionsV16ToV17 : ISaveMigration
+{
+    public int FromVersion => 16;
+
+    public JObject Apply(JObject data)
+    {
+        if (data["Definitions"] is JArray definitions)
+            foreach (JObject definition in definitions.Children<JObject>()) Convert(definition);
+        return data;
+    }
+
+    /// <summary>从旧部位标记读取全身停步位，并删除这组标记。</summary>
+    internal static void Convert(JObject definition)
+    {
+        if (definition?["Body"] is not JObject body || body["Occupancy"] is not JValue value) return;
+        if (value.Type == JTokenType.Integer && (value.Value<int>() & 4) != 0) body["StopMovement"] = true;
+        body.Remove("Occupancy");
+    }
+}
+
+/// <summary>已受理的创法输入一起移除旧分部位预留。</summary>
+internal sealed class CreationV37ToV38 : ISaveMigration
+{
+    public int FromVersion => 37;
+
+    public JObject Apply(JObject data)
+    {
+        ConstructionsV16ToV17.Convert(data["Source"] as JObject);
+        if (data["Resources"] is not JObject resources) return data;
+        if (resources["Bodies"] is JArray bodies)
+            foreach (JObject definition in bodies.Children<JObject>()) ConstructionsV16ToV17.Convert(definition);
+        ConstructionsV16ToV17.Convert(resources["MartialBody"] as JObject);
+        return data;
+    }
+}

@@ -12,7 +12,7 @@
     "Effector": "hand.right",
     "WeaponForm": "warhammer",
     "Grip": "grip",
-    "Occupancy": 5,
+    "StopMovement": true,
     "ReleaseAt": 0.34,
     "ActiveFrom": 0.50,
     "ActiveUntil": 0.57,

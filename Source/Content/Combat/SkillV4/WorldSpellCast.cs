@@ -1,7 +1,9 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -41,12 +43,6 @@ internal interface IWorldSpellMotion
     Vector3 PositionAt(WorldSpellCast cast, SpellInstance part, float age, Vector3 planned);
 }
 
-/// <summary>原画稿附带的施法动作，只调整人物画面。</summary>
-internal interface IWorldSpellPose
-{
-    bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed);
-}
-
 /// <summary>需要移动实际人物的形态，按自己的路线限制接受配方。</summary>
 internal interface IWorldSpellBody
 {
@@ -59,7 +55,6 @@ internal interface IWorldSpellControl : IDisposable
 {
     bool CanRelease();
     void CollectContacts(in SpellFrame next, List<SpellContact> results, WorldSpellBrush brush);
-    bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed);
 }
 
 /// <summary>把四代的通用施放接到游戏地图、像素画层、战斗结算及实机记录。</summary>
@@ -75,7 +70,10 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     private bool detached;
     private Dictionary<int, IWorldSpellControl> controls;
     private WorldSpellBrush brush;
-    private SpellInstance pose;
+    private SpellInstance actionPart;
+    private ActorAction actorAction;
+    private ActorActionControl casterActionControl;
+    private bool cancelling;
 
     internal static bool HasActive => active.Count != 0;
     protected override bool HoldsCaster => reflectionCount == 0 && !detached;
@@ -91,7 +89,11 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     internal float EffectScale => order.RuntimeData.ResolveEffectScale();
 
     /// <summary>效果已经离开身体，归还后续出手所需的占用。</summary>
-    internal void ReleaseCaster() => detached = true;
+    internal void ReleaseCaster()
+    {
+        detached = true;
+        FinishActorAction(actionPart?.Released == true, actionPart?.Frame.Age ?? 0f);
+    }
 
     internal DamageOrigin OriginFor(SpellInstance part) =>
         part.IsFollowUp && !part.Recipe.KeepsCastDamageOrigin ? DamageOrigin.Reaction : order.RuntimeData.DamageOrigin;
@@ -144,6 +146,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         }
         brush.Begin(elapsed);
         runner.Tick(elapsed);
+        AdvanceActorAction(elapsed);
         runner.Draw(brush, SpellV4Content.Decorations);
         brush.Publish();
         if (runner.Completed && !brush.HasAftermath) Complete();
@@ -151,36 +154,72 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     protected override void OnCancel()
     {
+        cancelling = true;
+        FinishActorAction(false, 0f);
         active.Remove(this);
         runner.Cancel();
     }
 
-    protected override bool Paint(Actor actor, SpriteRenderer renderer)
+    /// <summary>人物动作随真实准备、释放和持续阶段推进。</summary>
+    private void AdvanceActorAction(float elapsed)
     {
-        if (controls != null)
-            foreach (IWorldSpellControl control in controls.Values)
-                if (control.PaintBody(actor, renderer, brush.Clock)) return true;
-        if (actor != caster || !SourceAlive || pose?.Step.Shape is not IWorldSpellPose drawing) return false;
-        Vector2 forward = pose.Step.Forward;
-        if (pose.Recipe.PoseOncePerFormation && pose.Recipe.Layout == SpellLayout.Fan)
+        if (actorAction == null) return;
+        SpellInstance part = actionPart;
+        Vector2 direction = part.Step.Forward;
+        if (part.Recipe.PoseOncePerFormation && part.Recipe.Layout == SpellLayout.Fan)
         {
-            float angle = (pose.Recipe.Count - 1) * .5f * pose.Recipe.Spacing;
-            forward = Quaternion.AngleAxis(angle, Vector3.forward) * (Vector3)forward;
+            float angle = (part.Recipe.Count - 1) * .5f * part.Recipe.Spacing;
+            direction = Quaternion.AngleAxis(angle, Vector3.forward) * (Vector3)direction;
         }
-        return drawing.PaintCaster(caster, renderer, forward,
-            brush.Clock - pose.PausedSeconds - (pose.Step.Start - pose.Recipe.Windup));
+        if (!part.Released)
+        {
+            float windup = part.Recipe.Windup;
+            float age = elapsed - part.PausedSeconds - (part.Step.Start - windup);
+            actorAction.Set(ActorActionPhase.Prepare, windup > 0f ? age / windup : 1f, direction);
+            return;
+        }
+        bool holdsBody = part.Step.Shape is IWorldSpellBody || actorAction.Id == ActorActionId.Channel;
+        float duration = holdsBody ? part.Duration : actorAction.Clip.Action;
+        float progress = duration > 0f ? part.Frame.Age / duration : 1f;
+        actorAction.Set(ActorActionPhase.Act, progress, direction);
+        if (!holdsBody && progress >= 1f) FinishActorAction(true, part.Frame.Age);
+    }
+
+    /// <summary>释放以后继续收势，未出手就被打断时马上交还人物。</summary>
+    private void FinishActorAction(bool released, float actionAge)
+    {
+        ActorAction action = actorAction;
+        actorAction = null;
+        actionPart = null;
+        casterActionControl?.Dispose();
+        casterActionControl = null;
+        if (action == null) return;
+        if (released && SourceAlive && !cancelling)
+            action.ReleaseToRecovery(Map.getCurWorldTime(), actionAge);
+        else action.Dispose();
     }
 
     bool ISpellWorldParts.BeginPart(SpellInstance part)
     {
         if (!SourceAlive) return false;
-        if (!part.IsFollowUp && part.Step.Shape is IWorldSpellPose &&
-            (!part.Recipe.PoseOncePerFormation || part.Step.FormationIndex == 0))
-            pose = part;
-        if (part.Step.Shape is not IWorldSpellBody body) return true;
-        IWorldSpellControl control = body.Prepare(part, this);
-        if (control == null) return false;
-        (controls ??= new()).Add(part.Step.Index, control);
+        var body = part.Step.Shape as IWorldSpellBody;
+        if (body != null)
+        {
+            IWorldSpellControl control = body.Prepare(part, this);
+            if (control == null) return false;
+            (controls ??= new()).Add(part.Step.Index, control);
+        }
+        if (actionPart == null && !part.IsFollowUp && reflectionCount == 0 && !detached && PowerLevel == null &&
+            (part.Step.FormationIndex == 0 || body != null && !part.Recipe.PoseOncePerFormation))
+        {
+            if (body == null)
+            {
+                casterActionControl = ActorActionControl.TryStart(caster.id, stopMovement: false);
+                if (casterActionControl == null) return false;
+            }
+            actionPart = part;
+            actorAction = ActorActions.Begin(caster, SpellActorActions.Resolve(ability, part.Recipe), part.Step.Forward);
+        }
         return true;
     }
 
@@ -189,10 +228,14 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (part.Step.Shape is IWorldSpellLaunch launch) launch.UpdateLaunch(this, part);
     }
 
-    bool ISpellWorldParts.CanRelease(SpellInstance part) =>
-        controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)
+    bool ISpellWorldParts.CanRelease(SpellInstance part)
+    {
+        if (!part.IsFollowUp && reflectionCount == 0 && !detached &&
+            (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered))) return false;
+        return controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)
             ? control.CanRelease()
             : ((ISpellWorld)this).CanPlace(part.Step, part.Volume);
+    }
 
     Vector3 ISpellWorldMotion.PositionAt(SpellInstance part, float age, Vector3 planned) =>
         part.Step.Shape is IWorldSpellMotion motion ? motion.PositionAt(this, part, age, planned) : planned;
@@ -209,6 +252,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     void ISpellWorldParts.EndPart(SpellInstance part)
     {
         TimeStopV4.End(part);
+        if (actionPart == part) FinishActorAction(part.Released, part.Frame.Age);
         if (controls == null || !controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)) return;
         controls.Remove(part.Step.Index);
         control.Dispose();

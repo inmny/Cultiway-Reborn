@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using Cultiway.Content.Combat;
 using Cultiway.Core;
@@ -36,7 +37,7 @@ public sealed partial class ConstructedAbilityService
         BodySurfaceBinding binding;
         BodySurfacePose basis;
         BodySurfaceMesh geometry;
-        BodyControlLease lease;
+        ActorActionControl lease;
         BodySurfaceTransform pose;
         Vector3 angular;
         long cast;

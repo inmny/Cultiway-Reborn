@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Pathfinding;
@@ -40,7 +41,7 @@ internal static class GuideBranchCast {
         World.world is { } map && target.Object is Actor ally && ally != source &&
         WindStepCast.CanStartGroundStep(source) && WindStepCast.CanStartGroundStep(ally) &&
         !ally.isAiFrozen() && ally.asset.can_be_moved_by_powers && !ConstructedActorImpulse.Owns(ally) &&
-        !BodyControlState.IsBusy(ally.id, BodyOccupancy.Stance) && !PixelWorldCast.IsBusy(ally) &&
+        !ActorActionControl.IsBusy(ally.id) && !PixelWorldCast.IsBusy(ally) &&
         SameSide(source, ally) && target.WorldScope?.IsValid() != false &&
         (ally.current_position - source.current_position).sqrMagnitude is > BodyGap * BodyGap and <= Range * Range &&
         Standable(map, ally.current_position, target.WorldScope);

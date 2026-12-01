@@ -49,7 +49,7 @@ internal static class RoofPebbleV4
             context.Emit(new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, damage, contact.Direction));
     }
 
-    private sealed class RoofShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class RoofShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume)
         {
@@ -62,9 +62,6 @@ internal static class RoofPebbleV4
             sites.GetValue(cast, static _ => new()).Add(step.Index, site);
             return true;
         }
-
-        public bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            RoofPebbleCast.PaintCaster(actor, renderer, forward, elapsed);
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {

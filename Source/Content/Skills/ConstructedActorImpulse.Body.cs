@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills;
@@ -16,7 +17,7 @@ internal static partial class ConstructedActorImpulse
         /// <summary>原施放及来源身份。</summary>
         internal readonly long CastId, SourceId;
         /// <summary>离手前已经取得的同一控制。</summary>
-        internal readonly BodyControlLease Lease;
+        internal readonly ActorActionControl Lease;
         /// <summary>实际资源、原姿态与真实几何。</summary>
         internal readonly BodySurfaceBinding Binding;
         /// <summary>抓住时的完整表面。</summary>
@@ -38,7 +39,7 @@ internal static partial class ConstructedActorImpulse
         /// <param name="motion">原版受力记录。</param><param name="cast">原施放。</param><param name="source">原来源。</param>
         /// <param name="lease">原控制。</param><param name="binding">同一资源。</param><param name="basis">原表面。</param>
         /// <param name="geometry">同一几何。</param><param name="flight">离手轨迹。</param><param name="impact">冻结撞击来源。</param><param name="recovery">已经采集的恢复肢链。</param>
-        internal BodyFlight(Motion motion, long cast, long source, BodyControlLease lease, BodySurfaceBinding binding,
+        internal BodyFlight(Motion motion, long cast, long source, ActorActionControl lease, BodySurfaceBinding binding,
             BodySurfacePose basis, BodySurfaceMesh geometry, BodyRigidFlight flight, BodyImpactSource impact, IBodyRecoveryRig recovery = null)
         {
             Motion = motion; CastId = cast; SourceId = source; Lease = lease; Binding = binding;
@@ -72,7 +73,7 @@ internal static partial class ConstructedActorImpulse
     /// <param name="geometry">冻结几何。</param><param name="pose">离手时确认姿态。</param>
     /// <param name="velocity">中心线速度。</param><param name="angular">世界角速度。</param>
     /// <param name="time">真实离手时间。</param><param name="terrain">共同地表。</param><param name="impact">冻结撞击来源。</param>
-    internal static void BeginBody(Actor actor, long cast, long source, BodyControlLease lease, BodySurfaceBinding binding,
+    internal static void BeginBody(Actor actor, long cast, long source, ActorActionControl lease, BodySurfaceBinding binding,
         BodySurfacePose basis, BodySurfaceMesh geometry, BodySurfaceTransform pose, Vector3 velocity, Vector3 angular,
         double time, AbilityHeightField terrain, BodyImpactSource impact)
     {

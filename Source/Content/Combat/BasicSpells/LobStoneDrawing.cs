@@ -11,22 +11,6 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal static partial class LobStoneCast
 {
 
-    internal static bool PaintThrow(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        if (time < 0f || time >= RecoverAt || renderer.sprite == null) return false;
-        float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .075f, time)) *
-            (1f - Mathf.InverseLerp(.075f, ReleaseAt, time));
-        float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.075f, ReleaseAt, time)) *
-            (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt, RecoverAt, time)));
-        Vector3 shift = (Vector3)forward * (.24f * push - .15f * pull) +
-            Vector3.forward * (.12f * push - .09f * pull);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale,
-            null, new Vector2(.11f * push, -.10f * pull), flipX: right);
-        return true;
-    }
 }
 
 /// <summary>飞岩的实色石面、贴地影子和从真实触点散开的石屑。</summary>

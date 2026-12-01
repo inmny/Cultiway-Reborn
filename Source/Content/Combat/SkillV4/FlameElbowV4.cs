@@ -31,7 +31,7 @@ internal static class FlameElbowV4
     private static Vector3 AtMouth(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)(aim.Forward * Lead) + Vector3.forward * Lift;
 
-    private sealed class ElbowShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class ElbowShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -41,10 +41,6 @@ internal static class FlameElbowV4
                 part.MoveOrigin(SpatialActorPose.Foot(cast.Caster) + (Vector3)(part.Step.Forward * Lead) +
                     Vector3.forward * Lift, part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            elapsed < RecoverAt && FlameElbowCast.PaintCaster(renderer, forward, elapsed,
-                Mathf.Abs(forward.x) > .02f ? forward.x > 0f : caster.flip);
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

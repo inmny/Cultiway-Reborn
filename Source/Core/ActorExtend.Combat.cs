@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -127,8 +128,6 @@ public partial class ActorExtend
         if (!attack_action_pool.Any() && basic_attack_action == null) return false;
 
         actor.startAttackCooldown();
-        actor.punchTargetAnimation(target.current_position, true, actor.hasRangeAttack());
-
         CombatActionAsset combatAction = null;
         bool combatActionDone = false;
         if (attack_action_pool.Any())
@@ -149,6 +148,8 @@ public partial class ActorExtend
             combatActionDone = combatAction.action(attack_data);
         }
         
+        if (combatActionDone)
+            actor.punchTargetAnimation(target.current_position, true, actor.hasRangeAttack());
         finishAttackAttempt(combatAction, combatActionDone);
         NotifyCombatActionStarted(target);
         return true;
@@ -628,7 +629,17 @@ public partial class ActorExtend
             pAttackType: attack_type_for_vanilla,
             pAttacker: attributionAttacker);
         if (lost > 0)
+        {
+            if (victim.data?.id == victimId && attacker != null)
+                ActorActions.Play(victim, ActorActionId.Recoil, ActorActionSource.Reaction,
+                    attacker.current_position - victim.current_position);
             HealthLossConfirmed?.Invoke(victim.data?.id == victimId ? victim : null, attacker, lost, contactPoint);
+        }
+        else if (shield.Absorbed > 0f && victim.data?.id == victimId)
+        {
+            Vector2 direction = attacker == null ? Vector2.zero : attacker.current_position - victim.current_position;
+            ActorActions.Play(victim, ActorActionId.Guard, ActorActionSource.Reaction, direction);
+        }
         CombatImpactVisuals.OnHealthLost(this, attacker, lost, damage_composition, attack_type_for_vanilla, metallic_weapon);
         RestoreSpatialRetaliationTarget(attacker, attributionAttacker);
         return new DamageSettlement(lost, shield.Absorbed);

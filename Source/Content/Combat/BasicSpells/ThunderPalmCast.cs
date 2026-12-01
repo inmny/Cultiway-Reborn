@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -35,7 +36,7 @@ internal static class ThunderPalmCast {
     /// <param name="source">准备出掌的人物。</param>
     /// <param name="order">附带指定对象的请求。</param>
     internal static bool CanTarget(Actor source, in ActiveAbilityTarget order) =>
-        source?.isAlive() == true && IsSteady(source) && !BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) &&
+        source?.isAlive() == true && IsSteady(source) && !ActorActionControl.IsBusy(source.id) &&
         order.Object?.isActor() == true && SkillTargetRelationResolver.IsHostile(source, order.Object, order.AttackKingdom) &&
         InReach(source.current_position, order.Object.a, order.WorldScope);
 
@@ -72,20 +73,6 @@ internal static class ThunderPalmCast {
             var cell = new AbilityCapsule(0, centre, centre, 0f, null, halfExtents: Vector3.one * .5f);
             if (AbilityPairSweep.RayEntry(ray, cell, out _, out _, out _)) return false;
         }
-        return true;
-    }
-
-    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float now, float release, bool tracking,
-        bool right)
-    {
-        if (renderer.sprite == null) return false;
-        float age = now - release;
-        float load = age < 0f ? Mathf.SmoothStep(0f, 1f, now / Windup) : 0f;
-        float drive = age < 0f ? 0f : 1f - Mathf.SmoothStep(0f, 1f, age / Recovery);
-        Vector2 lean = forward * ((tracking ? .29f : .17f) * drive - .12f * load);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.04f * load),
-            renderer.sprite.bounds.size.y * scale * .64f, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
         return true;
     }
 

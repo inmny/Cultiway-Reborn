@@ -10,7 +10,7 @@ using static Cultiway.Content.Combat.BasicSpells.ReturningDiscCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellPose, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellLaunch
+internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellLaunch
 {
     private const SpellEventKind Stop = SpellEventKind.Obstacle | SpellEventKind.Arrived;
 
@@ -38,9 +38,6 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellPose, IWorldSpell
         Vector3 anchor = part.Step.Origin - (Vector3)axis * HandLead - Vector3.forward * .63f;
         return CentreAt(anchor, axis, WorldSpellEffects.GroundScale(part.Frame.ContactSize), Mathf.Clamp01(age / part.Duration));
     }
-
-    public bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-        ReturningDiscDrawing.PaintPose(actor, renderer, forward, elapsed);
 
     public void UpdateLaunch(WorldSpellCast cast, SpellInstance part) =>
         Art(cast.Visuals, part.Step.Index).Open(part);

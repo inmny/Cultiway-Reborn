@@ -49,24 +49,6 @@ internal sealed partial class ChaosSplintersDrawing : IDisposable
             CanvasSize, CanvasSize, Density);
     }
 
-    /// <summary>沿真实出手方向用整张原版人物贴图短推，随后让人物回正。</summary>
-    /// <param name="actor">本次正在绘制的人物。</param>
-    /// <param name="renderer">人物原版整身贴图。</param>
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        const float recoverAt = .24f;
-        if (renderer.sprite == null || time >= recoverAt) return false;
-        float tuck = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
-        float send = Mathf.InverseLerp(.066f, ReleaseAt, time) *
-            (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt, recoverAt, time)));
-        Vector3 shift = forward * (.16f * send - .085f * tuck);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .58f;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale, null,
-            Vector2.zero, flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
-        return true;
-    }
-
     /// <summary>先画飞过的位置和阴影，再画仍有实体的晶体和已发生的真实触点。</summary>
     /// <param name="at">从受理起的世界秒数。</param>
     internal void Draw(Vector3 anchor, Vector3 launch, Vector2 heading, float at, float splitAt,

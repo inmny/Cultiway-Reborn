@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -137,7 +138,7 @@ internal sealed partial class GroundWeaponService : BaseSystem
     internal static bool TryPickUp(Actor actor, long itemId)
     {
         if (!entries.TryGetValue(itemId, out Entry entry) || !entry.Data.Resting || actor.isRekt() ||
-            !actor.isAlive() || actor.hasWeapon() || BodyControlState.IsBusy(actor.id, BodyOccupancy.RightArm) ||
+            !actor.isAlive() || actor.hasWeapon() || ActorActionControl.IsBusy(actor.id) ||
             !actor.asset.use_items || !entry.Item.isAlive() || entry.Item.hasActor() || entry.Item.hasCity()) return false;
         Vector3 foot = SpatialActorPose.Foot(actor);
         float floor = Floor(foot.x, foot.y), height = SpatialActorPose.Height(actor);

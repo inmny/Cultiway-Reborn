@@ -76,18 +76,4 @@ internal static class WindPruneCast {
             ? Mathf.Clamp(SpatialActorPose.Height(caster) * .78f, .45f, 1.3f)
             : Mathf.Clamp(SpatialActorPose.Height(caster) * .37f, .25f, .62f));
 
-    /// <summary>沿用原来的轻收与斜送动作，脚位仍由原版人物保留。</summary>
-    internal static bool PaintGesture(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, bool released)
-    {
-        if (time >= .28f || renderer.sprite == null) return false;
-        float pull = Mathf.InverseLerp(0f, .08f, time) * (1f - Mathf.InverseLerp(.08f, .15f, time));
-        float push = released
-            ? Mathf.InverseLerp(.09f, .15f, time) * (1f - Mathf.InverseLerp(.15f, .28f, time))
-            : 0f;
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * (.19f * push - .10f * pull),
-            renderer.sprite.bounds.size.y * scale * .56f, renderer.transform.position, scale, null,
-            Vector2.zero, flipX: Mathf.Abs(forward.x) > .02f ? forward.x > 0f : actor.flip);
-        return true;
-    }
 }

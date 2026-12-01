@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -33,7 +34,7 @@ public sealed partial class ConstructedAbilityService
         bool Valid() => generation == worldGeneration && actor.data?.id == id && actor.isAlive() && actor.hasHealth() &&
                         actor.ai.task == task && actor.current_tile == tile && actor.position_height <= 0f &&
                         !actor.under_forces && !actor.isInMagnet() && !actor.hasTag("frozen_ai") &&
-                        !ControllableUnit.isControllingUnit(actor) && !BodyControlState.IsBusy(id) &&
+                        !ControllableUnit.isControllingUnit(actor) && !ActorActionControl.IsBusy(id) &&
                         actor.attack_target.isRekt() && !CombatWorldService.IsEngaged(actor);
         if (!Valid()) return;
         float capacity = actor.stats[BaseStatses.MaxWakan.id] - owner.GetCultisys<Xian>().wakan;

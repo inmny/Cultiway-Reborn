@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -82,7 +83,7 @@ internal static class FoldSailV4
             }
             else if (!art.CheckedLanding && art.Reduced > 0f)
             {
-                bool changedMotion = ConstructedActorImpulse.Owns(actor) || BodyControlState.ControlsHeight(actor.id) ||
+                bool changedMotion = ConstructedActorImpulse.Owns(actor) || ActorActionControl.ControlsHeight(actor.id) ||
                     actor.isInAir() || actor.isInsideSomething();
                 bool landed = actor.position_height <= 0f;
                 art.CheckedLanding = changedMotion || landed || next.LandedAge >= LandingWindow ||

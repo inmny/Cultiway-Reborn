@@ -48,24 +48,6 @@ internal sealed partial class SunbeamDrawing : IDisposable
             CanvasSize, CanvasSize, Density);
     }
 
-    /// <summary>用整身原版贴图朝向照射方向，轻收肩、送身，再回正。</summary>
-    /// <param name="actor">本帧正在绘制的人物。</param>
-    /// <param name="renderer">原版整身贴图的绘制器。</param>
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, float age)
-    {
-        if (renderer.sprite == null || age >= BeamTime) return false;
-
-        float brace = age < 0f ? SmoothStep(0f, 1f, time / WarningTime) : 0f;
-        float lean = age < 0f ? 0f : 1f - SmoothStep(0f, 1f, age / BeamTime);
-        float scale = Max(.03f, Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        Vector2 shift = forward * (shoulder * (.24f * lean - .17f * brace));
-        bool right = Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.10f * shoulder * brace),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     /// <summary>先取实际落点和当前光势，再在同一条带内分别画地面和离地光。</summary>
     /// <param name="warning">预告已经经过的比例。</param>
     /// <param name="age">离闪通过去的世界秒数，负值表示预告。</param>

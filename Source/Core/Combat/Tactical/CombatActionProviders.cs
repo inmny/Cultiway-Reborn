@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -190,7 +191,7 @@ internal sealed class PhysicalCombatActionProvider : ICombatActionProvider
         if (!actor.isAttackPossible() || !CombatWorldService.CanDamageTarget(actor, target))
             return CombatExecutionStatus.Invalid;
 
-        if (BodyControlState.IsBusy(actor.id))
+        if (ActorActionControl.IsBusy(actor.id))
             return CombatExecutionStatus.TemporarilyBlocked;
 
         var action = candidate.Payload as CombatActionAsset;

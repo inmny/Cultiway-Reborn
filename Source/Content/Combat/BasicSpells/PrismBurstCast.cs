@@ -76,22 +76,6 @@ internal static partial class PrismBurstCast
         internal readonly Vector2 Offset = offset;
     }
 
-    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, float age)
-    {
-        if (renderer.sprite == null || age >= .16f) return false;
-
-        float lean = age < 0f
-            ? -.13f * Mathf.SmoothStep(0f, 1f, time / GatherFor)
-            : .18f * (1f - Mathf.SmoothStep(0f, 1f, age / .16f));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        Vector2 shift = forward * (shoulder * lean);
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, 0f), shoulder,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     internal static Ray Trace(MapBox map, in ActiveAbilityTarget order, Kingdom kingdom, long source,
         Vector2 centre, Vector2 direction, float rayLength, float rayHalfWidth)
     {

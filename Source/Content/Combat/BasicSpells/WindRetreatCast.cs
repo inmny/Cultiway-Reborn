@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Pathfinding;
@@ -53,7 +54,7 @@ ActiveAbilityTargetMode.Point)
         MapBox map = World.world;
         ConstructionWorldScope scope = target.WorldScope;
         if (map == null || target.Object != null || !CanStand(source) ||
-            BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) || scope?.IsValid() == false)
+            ActorActionControl.IsBusy(source.id) || scope?.IsValid() == false)
             return false;
 
         Vector2 start = source.current_position, aim = target.Position;
@@ -86,18 +87,4 @@ ActiveAbilityTargetMode.Point)
     private static WorldTile TileAt(MapBox map, Vector2 point) =>
         map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, bool faceRight,
-        float time, float travel)
-    {
-        if (renderer.sprite == null) return false;
-        float load = Mathf.SmoothStep(0f, 1f, time / Windup);
-        float release = 1f - Mathf.SmoothStep(.15f, 1f, travel);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        Vector2 shift = -forward * (shoulder * load * release * (.20f + .20f * Mathf.Sin(Mathf.PI * travel)));
-        FormNativeSpriteDeformation.SetAction(renderer,
-            new Vector3(shift.x, shift.y, -shoulder * .20f * load * release), shoulder,
-            renderer.transform.position, scale, null, Vector2.zero, actor.asset.can_flip ? faceRight : null);
-        return true;
-    }
 }

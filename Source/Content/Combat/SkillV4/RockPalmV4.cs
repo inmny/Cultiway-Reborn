@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -49,10 +50,10 @@ internal static class RockPalmV4
         {
             Actor caster = cast.Caster;
             Vector2 foot = caster.current_position;
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)PalmOrigin && part.Recipe.Count == 1)
             {
-                stance = BodyControlState.TryAcquire(caster.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(caster.id);
                 if (stance == null) return null;
                 caster.stopMovement();
             }
@@ -105,7 +106,7 @@ internal static class RockPalmV4
             root => new PalmArt(root, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class PalmControl(WorldSpellCast cast, SpellInstance part, PalmArt art, BodyControlLease stance,
+    private sealed class PalmControl(WorldSpellCast cast, SpellInstance part, PalmArt art, ActorActionControl stance,
         Vector2 foot) : IWorldSpellControl
     {
         private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -116,10 +117,6 @@ internal static class RockPalmV4
             (cast.Caster.current_position - foot).sqrMagnitude <= .12f * .12f;
 
         public bool CanRelease() => Stable && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed) =>
-            actor == cast.Caster && stance?.IsHeld == true && RockPalmDrawing.PaintCaster(renderer, part.Step.Forward,
-                elapsed - (part.Step.Start - part.Recipe.Windup), -1f);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

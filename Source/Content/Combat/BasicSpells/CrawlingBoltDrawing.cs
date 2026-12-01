@@ -14,18 +14,6 @@ internal static partial class CrawlingBoltCast
 {
     private const float Recovery = .16f;
 
-    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        if (renderer.sprite == null || time >= ReleaseAt + Recovery) return false;
-        float travel = time >= ReleaseAt ? .13f * (1f - PixelMotion.EaseOut((time - ReleaseAt) / Recovery)) :
-            -SmoothStep(0f, .075f, time / ReleaseAt);
-        float scale = Max(.03f, Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        bool right = Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)(forward * travel), shoulder,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
 }
 
 internal sealed partial class CrawlingBoltDrawing : IDisposable

@@ -68,24 +68,6 @@ internal sealed class FlameBreathDrawing : IDisposable
         crown?.Place(canvasCenter, false);
     }
 
-    /// <summary>原版整张身体贴图压低后收，向锁定方向前倾吐气，断流后回正。</summary>
-    /// <param name="actor">正在画的原版人物。</param>
-    /// <param name="renderer">原版整身贴图。</param>
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool facingRight, float time)
-    {
-        if (renderer.sprite == null) return false;
-        float tuck = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, ReleaseAt, time)) *
-            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReleaseAt, .228f, time)));
-        float lean = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.145f, .235f, time)) *
-            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(CoolAt, BodyUntil, time)));
-        Vector2 shift = forward * (.22f * lean - .16f * tuck);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.14f * tuck - .028f * lean),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: facingRight);
-        return true;
-    }
-
     /// <summary>先画蓄势或真正有效的主体，再画脱落火屑与实际接触的细小火星。</summary>
     /// <param name="age">本次施放经过的世界秒数。</param>
     internal void Draw(float age, IReadOnlyList<(long Target, float Time, Vector3 Point)> sparks)

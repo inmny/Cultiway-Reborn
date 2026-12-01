@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -39,21 +40,7 @@ internal static partial class BackBladeCast
     /// <summary>检查施术者能否原地收肩。</summary>
     /// <param name="source">当前准备出手的人物。</param>
     internal static bool CanStart(Actor source) => source?.isAlive() == true && IsSteady(source) &&
-        !BodyControlState.IsBusy(source.id, BodyOccupancy.Stance);
-
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 reverse, bool faceRight, float age, float endedAt)
-    {
-        if (renderer.sprite == null) return false;
-        float load = age < ReleaseAt ? Mathf.SmoothStep(0f, 1f, age / ReleaseAt) : 0f;
-        float drive = age < ReleaseAt ? 0f : 1f - Mathf.SmoothStep(0f, 1f,
-            endedAt < 0f ? 0f : (age - endedAt) / Recovery);
-        Vector2 lean = reverse * (.17f * drive - .12f * load);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.08f * load - .035f * drive),
-            renderer.sprite.bounds.size.y * scale * .64f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: faceRight);
-        return true;
-    }
+        !ActorActionControl.IsBusy(source.id);
 
     /// <summary>人物仍在原地能脚踏实地发力。</summary>
     /// <param name="source">实际施术者。</param>
