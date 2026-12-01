@@ -24,7 +24,10 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
         ApplyMoveCommands();
         Query.ForEachEntity((ref Position position, ref SubWorldMovement movement, Entity entity) =>
         {
+            int destination = movement.TargetTileIndex;
             UpdateEntity(entity, ref position, ref movement);
+            if (destination >= 0 && movement.TargetTileIndex < 0)
+                runtime.NotifyMovementEnded(entity, movement.CurrentTileIndex);
         });
     }
 
@@ -44,13 +47,28 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
             if (entity.IsNull || entity.Store != runtime.EntityStore || !entity.HasComponent<Position>() ||
                 !entity.HasComponent<SubWorldMovement>()) continue;
 
-            ref SubWorldMovement movement = ref entity.GetComponent<SubWorldMovement>();
-            CancelHandle(movement.Handle);
-            movement.ClearRoute();
-            movement.SetTarget(command.TargetTileIndex);
+            StartMove(entity, command.TargetTileIndex);
         }
 
         latestMoveCommands.Clear();
+    }
+
+    /// <summary>更换目标时保留已经开始的移动段。</summary>
+    internal void StartMove(Entity entity, int target)
+    {
+        ref SubWorldMovement movement = ref entity.GetComponent<SubWorldMovement>();
+        CancelHandle(movement.Handle);
+        movement.ClearRoute();
+        movement.SetTarget(target);
+    }
+
+    /// <summary>停止意图与后续路线，已经开始的移动段安全收尾。</summary>
+    internal void Stop(Entity entity)
+    {
+        ref SubWorldMovement movement = ref entity.GetComponent<SubWorldMovement>();
+        CancelHandle(movement.Handle);
+        movement.ClearRoute();
+        movement.SetTarget(-1);
     }
 
     private void UpdateEntity(Entity entity, ref Position position, ref SubWorldMovement movement)

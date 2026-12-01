@@ -22,5 +22,7 @@ internal enum SubWorldVisualState : byte
     Default,
     Ruin,
     Disabled,
-    Special
+    Special,
+    Construction,
+    Abandoned
 }

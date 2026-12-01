@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using Cultiway.Core.ActorAI;
+using Cultiway.Core.Pathfinding;
+using Cultiway.Core.Performance;
+using Cultiway.Core.SubWorlds.Generation;
+using Cultiway.Core.SubWorlds.Objects;
+using Cultiway.Core.SubWorlds.Runtime;
+using Friflo.Engine.ECS;
+using UnityEngine;
+
+namespace Cultiway.Core.SubWorlds;
+
+/// <summary>把主世界人物借给一个小世界。唯一的原人物继续留在原版存档登记中。</summary>
+internal sealed partial class SubWorldManager
+{
+    private readonly Dictionary<long, Visitor> visitors = new();
+    private readonly BatchActors parked = new();
+
+    /// <summary>原版人物仍保留身份，但此时由小世界负责行动。</summary>
+    internal bool IsAway(Actor actor) => actor?.data != null && visitors.ContainsKey(actor.getID());
+
+    /// <summary>把现有原版建筑设为一个小世界的入口。</summary>
+    internal bool TrySetEntrance(long instanceId, Building building)
+    {
+        if (building == null || !building.isUsable() || !runtimes.TryGetValue(instanceId, out var runtime)) return false;
+        long buildingId = building.getID();
+        foreach (SubWorldRuntime other in runtimes.Values)
+            if (other != runtime && other.EntranceId == buildingId) return false;
+        runtime.EntranceId = buildingId;
+        return true;
+    }
+
+    /// <summary>位于入口附近的真实人物进入小世界。</summary>
+    internal bool TryEnter(long instanceId, Actor actor)
+    {
+        if (actor?.data == null || !actor.isAlive() || actor.batch == null || actor.current_tile == null ||
+            actor.isInsideSomething() || actor.isInMagnet() || IsAway(actor) ||
+            !runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime)) return false;
+        Building entrance = World.world.buildings.get(runtime.EntranceId);
+        if (entrance == null || !entrance.isUsable()) return false;
+        WorldTile point = entrance.current_tile;
+        if (point == null || Math.Abs(actor.current_tile.x - point.x) > 2 ||
+            Math.Abs(actor.current_tile.y - point.y) > 2 ||
+            !runtime.SpawnPoints.TryGet(SubWorldSpawnPointNames.Entry, out int tile) ||
+            !runtime.Navigation.IsTerrainPassable(tile)) return false;
+
+        CooperativeSimulationRunner.Instance.DrainToBoundary();
+        if (!actor.isAlive() || actor.batch == null || !entrance.isUsable() || actor.isInsideSomething() ||
+            actor.current_tile == null || Math.Abs(actor.current_tile.x - point.x) > 2 ||
+            Math.Abs(actor.current_tile.y - point.y) > 2) return false;
+        long id = actor.getID();
+        if (!actor.asset.has_sprite_renderer) return false;
+        float speed = Mathf.Max(0.5f, actor.stats["speed"] * PathfindingConfig.Default.WalkSpeedScale);
+        WorldTile origin = actor.current_tile;
+        Entity local = runtime.AddActor(actor.asset.id, runtime.GetTileCenter(tile), new SubWorldVisual(),
+            new SubWorldMovement(speed, tile), sourceActorId: id);
+        Suspend(runtime, actor, local, origin.x, origin.y);
+        return true;
+    }
+
+    /// <summary>正常从小世界出口返回。需要人物已经走到出口。</summary>
+    internal bool TryLeave(long id)
+    {
+        if (!visitors.TryGetValue(id, out Visitor visitor) ||
+            !visitor.Runtime.SpawnPoints.TryGet(SubWorldSpawnPointNames.Exit, out int exit) ||
+            visitor.Local.GetComponent<SubWorldMovement>().CurrentTileIndex != exit) return false;
+        CooperativeSimulationRunner.Instance.DrainToBoundary();
+        WorldTile landing = GetLanding(visitor);
+        if (landing == null) return false;
+        Return(visitor, landing);
+        return true;
+    }
+
+    /// <summary>查询本地人物是否来自主世界，供世界操作入口使用。</summary>
+    internal bool TryGetVisitor(long id, out long instance, out long local)
+    {
+        instance = local = 0;
+        if (!visitors.TryGetValue(id, out Visitor visitor)) return false;
+        instance = visitor.Runtime.InstanceId;
+        local = visitor.Local.GetComponent<SubWorldActor>().LocalId;
+        return true;
+    }
+
+    /// <summary>把身份和返回位置加入自然存档记录。</summary>
+    private void CaptureVisitor(long id, SubWorldActorSaveData snapshot)
+    {
+        if (!visitors.TryGetValue(id, out Visitor visitor)) return;
+        snapshot.ReturnX = visitor.ReturnX;
+        snapshot.ReturnY = visitor.ReturnY;
+    }
+
+    /// <summary>恢复目的地与人物的关系，原版人物在其他存档阶段已经创建。</summary>
+    private void RestoreVisitor(SubWorldRuntime runtime, Entity entity, SubWorldActorSaveData snapshot)
+    {
+        Actor actor = World.world.units.get(snapshot.Source);
+        if (actor?.data == null || actor.batch == null || !actor.isAlive() || IsAway(actor))
+        {
+            runtime.RemoveActor(entity);
+            return;
+        }
+        Suspend(runtime, actor, entity, snapshot.ReturnX, snapshot.ReturnY);
+    }
+
+    /// <summary>把原人物从所有原版生物更新批次移到独立暂存批次。</summary>
+    private void Suspend(SubWorldRuntime runtime, Actor actor, Entity local, int x, int y)
+    {
+        MainWorldActorTasks.Instance.Cancel(actor);
+        if (ControllableUnit.isControllingUnit(actor)) ControllableUnit.clear(false);
+        actor.cancelAllBeh();
+        PathFinder.Instance.Cancel(actor);
+        actor.is_visible = false;
+        World.world.units.getJobManager().removeObject(actor, actor.batch);
+        parked.add(actor);
+        visitors.Add(actor.getID(), new Visitor(runtime, actor, local, x, y));
+    }
+
+    /// <summary>销毁实例前先确定所有人物可落脚，再统一归还。</summary>
+    private bool TryReturnVisitors(SubWorldRuntime runtime, bool clearing = false)
+    {
+        if (visitors.Count == 0) return true;
+        var returns = new List<(Visitor Visitor, WorldTile Landing)>();
+        foreach (Visitor visitor in visitors.Values)
+        {
+            if (visitor.Runtime != runtime) continue;
+            WorldTile landing = GetLanding(visitor);
+            if (!clearing && landing == null) return false;
+            returns.Add((visitor, landing));
+        }
+        foreach (var item in returns) Return(item.Visitor, item.Landing);
+        return true;
+    }
+
+    /// <summary>优先沿当前入口返回。入口拆除后使用进入时的主世界地块。</summary>
+    private static WorldTile GetLanding(Visitor visitor)
+    {
+        Building entrance = World.world.buildings.get(visitor.Runtime.EntranceId);
+        WorldTile point = entrance != null && entrance.isUsable() ? entrance.current_tile : null;
+        return FindGround(point?.x ?? visitor.ReturnX, point?.y ?? visitor.ReturnY) ??
+               FindGround(visitor.ReturnX, visitor.ReturnY);
+    }
+
+    /// <summary>选择同一区域内离目标最近的一块安全地面。</summary>
+    private static WorldTile FindGround(int x, int y)
+    {
+        for (int radius = 0; radius <= 8; radius++)
+        for (int dy = -radius; dy <= radius; dy++)
+        for (int dx = -radius; dx <= radius; dx++)
+        {
+            if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != radius) continue;
+            WorldTile tile = World.world.GetTile(x + dx, y + dy);
+            if (tile != null && tile.Type.ground && !tile.Type.block && !tile.Type.damage_units) return tile;
+        }
+        return null;
+    }
+
+    /// <summary>撤掉本地人物，让原人物恢复自己的原版批次和当前位置。</summary>
+    private void Return(Visitor visitor, WorldTile landing)
+    {
+        visitor.Runtime.RemoveActor(visitor.Local);
+        Actor actor = visitor.Actor;
+        visitors.Remove(actor.getID());
+        if (actor.batch != parked) return;
+        parked.remove(actor);
+        parked.main.checkAddRemove();
+        if (landing != null) actor.setCurrentTilePosition(landing);
+        World.world.units.getJobManager().addNewObject(actor);
+        actor.dirty_current_tile = true;
+        actor.updatePos();
+    }
+
+    /// <summary>主世界身份与小世界实例对应关系。</summary>
+    private sealed class Visitor(SubWorldRuntime runtime, Actor actor, Entity local, int x, int y)
+    {
+        internal readonly SubWorldRuntime Runtime = runtime;
+        internal readonly Actor Actor = actor;
+        internal readonly Entity Local = local;
+        internal readonly int ReturnX = x;
+        internal readonly int ReturnY = y;
+    }
+}

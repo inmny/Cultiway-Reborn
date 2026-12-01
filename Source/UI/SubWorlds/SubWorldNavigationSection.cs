@@ -23,6 +23,11 @@ internal sealed class SubWorldNavigationSection
     private const string SpeedEntryId = "subworld.controls.speed2_speed4";
     private const string FocusPawnEntryId = "subworld.controls.focus_pawn";
 
+    private const string BuildingsEntryId = "subworld.buildings";
+    private const string EntranceEntryId = "subworld.entrance";
+    private const string ExitEntryId = "subworld.exit";
+    private const string FacilityEntryId = "subworld.facility";
+
     private readonly SubWorldManager manager;
     private readonly SortedDictionary<long, PowerButton> runtimeButtons = new();
     private PowerButton createButton;
@@ -150,6 +155,14 @@ internal sealed class SubWorldNavigationSection
         Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldSubWorlds, 1200,
             FocusPawnEntryId, focusPawnButton);
 
+        AddToolPair(BuildingsEntryId, 1300, "Buildings", UiIcons.Add, () => manager.Tools.OpenBuildings(),
+            "RemoveBuilding", UiIcons.Cancel, () => manager.Tools.RemoveBuilding());
+        AddToolPair(EntranceEntryId, 1400, "SetEntrance", UiIcons.World, () => manager.Tools.SetEntrance(),
+            "Enter", UiIcons.Select, () => manager.Tools.Enter());
+        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldSubWorlds, 1450, ExitEntryId,
+            CreateControlButton("Leave", UiIcons.World, () => manager.Tools.Leave(), "Cultiway.SubWorld.Leave"));
+        AddToolPair(FacilityEntryId, 1500, "Facility", UiIcons.Options, () => manager.Tools.AssignFacility(),
+            "CancelTask", UiIcons.Cancel, () => manager.Tools.CancelTask());
         built = true;
         navigationVisible = true;
         controlsVisible = true;
@@ -157,6 +170,15 @@ internal sealed class SubWorldNavigationSection
         SetControlsVisible(false);
         SetFocusPawnVisible(false);
         SetNavigationVisible(true);
+    }
+
+    /// <summary>登记一组使用原版神力按钮的工具。</summary>
+    private void AddToolPair(string id, int order, string first, string firstIcon, UnityEngine.Events.UnityAction firstAction,
+        string second, string secondIcon, UnityEngine.Events.UnityAction secondAction)
+    {
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldSubWorlds, order, id,
+            CreateControlButton(first, firstIcon, firstAction, $"Cultiway.SubWorld.{first}"),
+            CreateControlButton(second, secondIcon, secondAction, $"Cultiway.SubWorld.{second}"));
     }
 
     private void OpenCreationWindow()
@@ -218,6 +240,9 @@ internal sealed class SubWorldNavigationSection
         controlsVisible = visible;
         Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, PauseSpeedEntryId, visible);
         Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, SpeedEntryId, visible);
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, BuildingsEntryId, visible);
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, EntranceEntryId, visible);
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, ExitEntryId, visible);
     }
 
     private void SetFocusPawnVisible(bool visible)

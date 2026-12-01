@@ -519,6 +519,7 @@ namespace Cultiway
 
             GeneralLogicSystems.Add(new WaterConnectivitySystem());
             GeneralLogicSystems.Add(PortalManager.Instance);
+            GeneralLogicSystems.Add(Core.ActorAI.MainWorldActorTasks.Instance);
 
             GeneralRenderSystems.Add(new RenderAnimFrameSystem(W));
             GeneralRenderSystems.Add(new RenderMotionRibbonTrailSystem());

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cultiway.Core.ActorAI;
 using Cultiway.Core.Components;
 using Cultiway.Core.Pathfinding;
 using Cultiway.Core.SubWorlds.Generation;
@@ -14,12 +15,13 @@ namespace Cultiway.Core.SubWorlds.Runtime;
 /// <summary>
 /// 拥有一个小世界实例的地图、ECS、时钟和边界队列。
 /// </summary>
-internal sealed class SubWorldRuntime
+internal sealed partial class SubWorldRuntime
 {
     private const int MaxCommandsPerBoundary = 32;
 
     private readonly EntityStore entityStore;
     private readonly SystemRoot systemRoot;
+    private readonly SubWorldMovementSystem movementSystem;
     private Entity debugControllableActor;
     private bool sceneInitialized;
 
@@ -62,7 +64,9 @@ internal sealed class SubWorldRuntime
         systemRoot = new SystemRoot(entityStore, $"SubWorld.{instanceId}");
         LocalObjectIds = new SubWorldLocalObjectIdAllocator();
         Buildings = new SubWorldBuildingSpatialIndex(this, Grid.TileCount);
-        systemRoot.Add(new SubWorldMovementSystem(this));
+        movementSystem = new SubWorldMovementSystem(this);
+        systemRoot.Add(movementSystem);
+        Tasks = new ActorTaskRunner(this);
 
         State = SubWorldRuntimeState.Created;
         Revision = 0;
@@ -80,6 +84,9 @@ internal sealed class SubWorldRuntime
 
     /// <summary>实例在主世界中的入口锚点。</summary>
     internal SubWorldAnchor Anchor { get; }
+
+    /// <summary>主世界入口使用的原版建筑编号。</summary>
+    internal long EntranceId { get; set; }
 
     /// <summary>实例当前的生命周期状态。</summary>
     internal SubWorldRuntimeState State { get; private set; }
@@ -134,20 +141,14 @@ internal sealed class SubWorldRuntime
         for (int i = 0; i < scene.BuildingPlacements.Length; i++)
         {
             SubWorldBuildingPlacement placement = scene.BuildingPlacements[i];
-            Vector3 position = GetTileCenter(placement.AnchorTileIndex);
-            Entity building = entityStore.CreateEntity(
-                new Position(position),
-                new SubWorldBuilding(placement.LocalObjectId, placement.BuildingAssetId),
+            AddBuilding(placement.LocalObjectId, placement.BuildingAssetId, GetTileCenter(placement.AnchorTileIndex),
                 new SubWorldVisual(placement.VisualVariantIndex, placement.VisualState));
-            Buildings.Register(building);
         }
 
         for (int i = 0; i < scene.ActorPlacements.Length; i++)
         {
             SubWorldActorPlacement placement = scene.ActorPlacements[i];
-            Entity actor = entityStore.CreateEntity(
-                new Position(GetTileCenter(placement.TileIndex)),
-                new SubWorldActor(placement.ActorAssetId),
+            Entity actor = AddActor(placement.ActorAssetId, GetTileCenter(placement.TileIndex),
                 new SubWorldVisual(placement.VisualVariantIndex, placement.VisualState),
                 new SubWorldMovement(placement.MoveSpeedTilesPerSecond, placement.TileIndex));
             if (placement.DebugControllable) SetDebugControllableActor(actor);
@@ -156,7 +157,7 @@ internal sealed class SubWorldRuntime
         sceneInitialized = true;
     }
 
-    private Vector3 GetTileCenter(int tileIndex)
+    internal Vector3 GetTileCenter(int tileIndex)
     {
         return new Vector3(Grid.GetX(tileIndex) + 0.5f, Grid.GetY(tileIndex) + 0.5f, 0f);
     }
@@ -215,6 +216,7 @@ internal sealed class SubWorldRuntime
     internal void RunTick()
     {
         var tick = new UpdateTick(Clock.Profile.fixed_step, (float)Clock.NextLocalTime);
+        Tasks.Tick(Clock.NextLocalTime);
         systemRoot.Update(tick);
         Clock.CompleteTick();
     }
@@ -241,6 +243,9 @@ internal sealed class SubWorldRuntime
     {
         if (State == SubWorldRuntimeState.Collapsed) return;
         PathFinder.Instance.CancelWorld(Navigation.WorldKey, PathFailureReason.ClearWorld);
+        Tasks.Clear();
+        actors.Clear();
+        taskMoves.Clear();
         Buildings.Clear();
         debugControllableActor = default;
         EntityList entities = entityStore.Entities.ToEntityList();
@@ -289,6 +294,7 @@ internal sealed class SubWorldRuntime
         Entity entity = command.Entity;
         if (entity.IsNull || entity.Store != entityStore || !entity.HasComponent<Position>() ||
             !entity.HasComponent<SubWorldMovement>()) return;
+        if (entity.HasComponent<SubWorldActor>()) Tasks.Cancel(entity.GetComponent<SubWorldActor>().LocalId);
         MoveCommandQueue.Enqueue(command);
     }
 }

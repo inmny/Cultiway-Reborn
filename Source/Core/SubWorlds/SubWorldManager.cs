@@ -46,6 +46,9 @@ internal sealed partial class SubWorldManager
     /// <summary>当前会话内存活的小世界实例数量。</summary>
     internal int Count => runtimes.Count;
 
+    /// <summary>小世界神力栏和地图编辑共用的鼠标工具。</summary>
+    internal SubWorldWorldInputRouter Tools => inputRouter;
+
     /// <summary>WORLD 神力分区当前选中的小世界；为空表示主世界。</summary>
     internal long? FocusedInstanceId => cameraNavigator.FocusedInstanceId;
 
@@ -202,6 +205,7 @@ internal sealed partial class SubWorldManager
     internal bool Destroy(long instanceId)
     {
         if (!runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime)) return false;
+        if (!TryReturnVisitors(runtime, !acceptingOperations)) return false;
         worldViews[instanceId].Destroy();
         worldViews.Remove(instanceId);
         spatialLayout.Release(instanceId);
@@ -336,8 +340,10 @@ internal sealed partial class SubWorldManager
                 Destroy(instanceIds[i]);
             }
             worldViews.Clear();
+            parked.clear();
             spatialLayout.Clear();
             navigationSection.Clear();
+            inputRouter.Clear();
             cameraNavigator.Reset();
             nextInstanceId = 0;
         }

@@ -8,6 +8,7 @@ using Cultiway.Core.SubWorlds.Objects;
 using Cultiway.Core.SubWorlds.Runtime;
 using Cultiway.UI.SubWorlds;
 using Friflo.Engine.ECS;
+using UnityEngine;
 
 namespace Cultiway.Core.SubWorlds;
 
@@ -23,7 +24,8 @@ internal sealed partial class SubWorldManager
             var record = new SubWorldInstanceSaveData
             {
                 Id = runtime.InstanceId, Template = runtime.TemplateId, Seed = runtime.Seed,
-                AnchorX = runtime.Anchor.X, AnchorY = runtime.Anchor.Y, Map = runtime.MapData,
+                AnchorX = runtime.Anchor.X, AnchorY = runtime.Anchor.Y, Entrance = runtime.EntranceId, Map = runtime.MapData,
+                LastActorId = runtime.LastActorId,
                 SpawnPoints = runtime.SpawnPoints.CaptureWorldSave(), NextObjectId = runtime.LocalObjectIds.NextValue
             };
             runtime.Clock.CaptureWorldSave(record);
@@ -33,14 +35,18 @@ internal sealed partial class SubWorldManager
                 var movement = entity.GetComponent<SubWorldMovement>();
                 var position = entity.GetComponent<Position>();
                 var visual = entity.GetComponent<SubWorldVisual>();
-                record.Actors.Add(new SubWorldActorSaveData
+                var actor = entity.GetComponent<SubWorldActor>();
+                var snapshot = new SubWorldActorSaveData
                 {
-                    Asset = entity.GetComponent<SubWorldActor>().ActorAssetId,
+                    Id = actor.LocalId, Source = actor.SourceActorId, Asset = actor.ActorAssetId,
+                    Task = runtime.Tasks.Capture(actor.LocalId, runtime.Clock.LocalTime),
                     X = position.x, Y = position.y, Z = position.z,
                     Speed = movement.MoveSpeedTilesPerSecond, Tile = movement.CurrentTileIndex,
                     Target = movement.TargetTileIndex, NextTile = movement.NextTileIndex,
                     Variant = visual.VariantIndex, Visual = visual.State, Controllable = entity == controllable
-                });
+                };
+                CaptureVisitor(actor.SourceActorId, snapshot);
+                record.Actors.Add(snapshot);
             }
             foreach (Entity entity in runtime.EntityStore.Query<SubWorldBuilding, Position>().Entities)
             {
@@ -50,7 +56,8 @@ internal sealed partial class SubWorldManager
                 record.Buildings.Add(new SubWorldBuildingSaveData
                 {
                     Id = building.LocalObjectId.Value, Asset = building.BuildingAssetId,
-                    X = position.x, Y = position.y, Z = position.z, Variant = visual.VariantIndex, Visual = visual.State
+                    X = position.x, Y = position.y, Z = position.z, Variant = visual.VariantIndex, Visual = visual.State,
+                    Flip = building.Flip, Color = building.Color, AppearanceTime = building.AppearanceTime
                 });
             }
             data.Instances.Add(record);
@@ -94,6 +101,8 @@ internal sealed partial class SubWorldManager
             if (AssetManager.tiles.get(tile.MainAssetId) == null ||
                 !string.IsNullOrEmpty(tile.TopAssetId) && AssetManager.top_tiles.get(tile.TopAssetId) == null)
                 throw new InvalidDataException("小世界地形资产已移除");
+        if (record.Actors.Where(actor => actor.Id > 0).GroupBy(actor => actor.Id).Any(group => group.Count() > 1))
+            throw new InvalidDataException("小世界人物编号重复");
         foreach (var actor in record.Actors)
             if (AssetManager.actor_library.get(actor.Asset) == null || (uint)actor.Tile >= (uint)count || actor.Speed <= 0 ||
                 actor.NextTile < -1 || actor.NextTile >= count || actor.Target < -1 || actor.Target >= count)
@@ -107,7 +116,10 @@ internal sealed partial class SubWorldManager
         var scene = new SubWorldGeneratedScene(record.Map,
             record.SpawnPoints.Select(entry => new SubWorldSpawnPoint(entry.Key, entry.Value)).ToArray());
         var runtime = new SubWorldRuntime(record.Id, template, record.Seed,
-            new Model.SubWorldAnchor(record.AnchorX, record.AnchorY), scene, clock, visual, jobRunner);
+            new Model.SubWorldAnchor(record.AnchorX, record.AnchorY), scene, clock, visual, jobRunner)
+        {
+            EntranceId = record.Entrance, LastActorId = record.LastActorId
+        };
         bool allocated = false;
         SubWorldWorldView view = null;
         try
@@ -115,22 +127,25 @@ internal sealed partial class SubWorldManager
             runtime.InitializeScene(scene);
             foreach (var building in record.Buildings)
             {
-                Entity entity = runtime.EntityStore.CreateEntity(new Position(building.X, building.Y, building.Z),
-                    new SubWorldBuilding(new LocalObjectId(building.Id), building.Asset), new SubWorldVisual(building.Variant, building.Visual));
-                runtime.Buildings.Register(entity);
+                runtime.AddBuilding(new LocalObjectId(building.Id), building.Asset,
+                    new Vector3(building.X, building.Y, building.Z), new SubWorldVisual(building.Variant, building.Visual),
+                    building.Flip, building.Color, building.AppearanceTime);
             }
             runtime.LocalObjectIds.RestoreNextValue(record.NextObjectId);
-            foreach (var actor in record.Actors)
+            runtime.Clock.RestoreWorldSave(record);
+            foreach (var actor in record.Actors.OrderByDescending(actor => actor.Id > 0))
             {
                 var movement = new SubWorldMovement(actor.Speed, actor.Tile)
                 {
                     TargetTileIndex = actor.Target, NextTileIndex = actor.NextTile
                 };
-                Entity entity = runtime.EntityStore.CreateEntity(new Position(actor.X, actor.Y, actor.Z),
-                    new SubWorldActor(actor.Asset), new SubWorldVisual(actor.Variant, actor.Visual), movement);
+                Entity entity = runtime.AddActor(actor.Asset, new Vector3(actor.X, actor.Y, actor.Z),
+                    new SubWorldVisual(actor.Variant, actor.Visual), movement, actor.Id, actor.Source);
+                if (actor.Source > 0) RestoreVisitor(runtime, entity, actor);
+                if (entity.IsNull) continue;
                 if (actor.Controllable) runtime.SetDebugControllableActor(entity);
+                runtime.Tasks.Restore(entity.GetComponent<SubWorldActor>().LocalId, actor.Task, record.LocalTime);
             }
-            runtime.Clock.RestoreWorldSave(record);
             runtime.Start();
             var slot = spatialLayout.Allocate(record.Id, record.Map.Width, record.Map.Height);
             allocated = true;
@@ -141,6 +156,7 @@ internal sealed partial class SubWorldManager
         }
         catch
         {
+            TryReturnVisitors(runtime, true);
             view?.Destroy();
             if (allocated) spatialLayout.Release(record.Id);
             runtime.Destroy();

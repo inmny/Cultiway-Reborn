@@ -17,6 +17,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
     private readonly SubWorldRenderState state;
     private readonly Transform buildingsRoot;
     private readonly MonoObjPool<SubWorldBuildingView> pool;
+    private readonly MonoObjPool<SubWorldBuildingView> shadows;
     private readonly Dictionary<string, BuildingAsset> assets = new(StringComparer.Ordinal);
 
     internal SubWorldBuildingRenderSystem(SubWorldRenderState state, Transform parent)
@@ -34,12 +35,25 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         prefab.Bind(renderer);
         prefabObject.SetActive(false);
         pool = new MonoObjPool<SubWorldBuildingView>(prefab, buildingsRoot);
+        GameObject shadowObject = new("SubWorldBuildingShadow", typeof(SpriteRenderer));
+        shadowObject.transform.SetParent(buildingsRoot, false);
+        SpriteRenderer shadow = shadowObject.GetComponent<SpriteRenderer>();
+        var originalShadow = Resources.Load<QuantumSprite>("civ/p_shadow").GetComponent<SpriteRenderer>();
+        shadow.sortingLayerID = originalShadow.sortingLayerID;
+        shadow.sortingOrder = originalShadow.sortingOrder;
+        shadow.sharedMaterial = originalShadow.sharedMaterial;
+        shadow.color = originalShadow.color;
+        shadowObject.SetActive(false);
+        var shadowPrefab = shadowObject.AddComponent<SubWorldBuildingView>();
+        shadowPrefab.Bind(shadow);
+        shadows = new MonoObjPool<SubWorldBuildingView>(shadowPrefab, buildingsRoot);
         buildings.SetActive(false);
     }
 
     void IWorldStateClearable.ClearWorldState()
     {
         pool.Clear();
+        shadows.Clear();
         assets.Clear();
     }
 
@@ -48,26 +62,43 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         if (buildingsRoot.gameObject.activeSelf != state.GameplayVisible)
             buildingsRoot.gameObject.SetActive(state.GameplayVisible);
         pool.ResetToStart();
-        if (state.GameplayVisible)
+        shadows.ResetToStart();
+        var quality = World.world.quality_changer;
+        if (state.GameplayVisible && quality.shouldRenderBuildings())
         {
+            float zoomScale = quality.getTweenBuildingsValue();
+            bool drawShadows = quality.shouldRenderBuildingShadows();
             Query.ForEachEntity((ref Position position, ref SubWorldBuilding building, ref SubWorldVisual visual,
                 Entity _) =>
             {
                 BuildingAsset asset = GetAsset(building.BuildingAssetId);
-                BuildingAnimationData animation = GetAnimation(asset, visual.VariantIndex);
-                Sprite[] frames = GetFrames(asset, animation, visual.State);
-                int frameIndex = frames.Length == 1
-                    ? 0
-                    : Mathf.FloorToInt(Tick.time * asset.animation_speed) % frames.Length;
+                Sprite main = SelectSprite(asset, visual, building, Tick.time);
+                if (main == null) return;
 
                 SubWorldBuildingView view = pool.GetNext();
-                view.Renderer.sprite = frames[frameIndex];
-                view.Renderer.sortingOrder = -Mathf.RoundToInt(position.value.y * 10f);
-                view.transform.localPosition = position.value;
-                view.transform.localScale = new Vector3(asset.scale_base.x, asset.scale_base.y, 1f);
+                ColorAsset color = building.Color == null ? null : AssetManager.kingdom_colors_library.get(building.Color);
+                view.Renderer.sprite = asset.atlas_asset == null ? main :
+                    DynamicSprites.getRecoloredBuilding(main, color, asset.atlas_asset);
+                string material = visual.State == SubWorldVisualState.Ruin || !BuildingRendererSettings.wobbly_material_enabled
+                    ? BuildingRendererSettings.cur_default_material : asset.material;
+                if (LibraryMaterials.instance.dict.TryGetValue(material, out Material sharedMaterial))
+                    view.Renderer.sharedMaterial = sharedMaterial;
+                view.Renderer.flipX = building.Flip;
+                Vector3 point = new(position.x, position.y, -0.2f + asset.bonus_z);
+                Vector3 scale = new(asset.scale_base.x * zoomScale, asset.scale_base.y * zoomScale, 1f);
+                view.transform.localPosition = point;
+                view.transform.localScale = scale;
+
+                Sprite shadow = drawShadows ? DynamicSprites.getShadowBuilding(asset, main) : null;
+                if (shadow == null) return;
+                SubWorldBuildingView shadowView = shadows.GetNext();
+                shadowView.Renderer.sprite = shadow;
+                shadowView.transform.localPosition = point;
+                shadowView.transform.localScale = scale;
             });
         }
         pool.ClearUnsed();
+        shadows.ClearUnsed();
     }
 
     private BuildingAsset GetAsset(string buildingAssetId)
@@ -79,33 +110,37 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         return asset;
     }
 
-    private static BuildingAnimationData GetAnimation(BuildingAsset asset, int variantIndex)
+    /// <summary>优先取原版状态对应的帧组，再使用正常画面。</summary>
+    internal static Sprite SelectSprite(BuildingAsset asset, SubWorldVisual visual, SubWorldBuilding building, double time)
     {
-        if ((uint)variantIndex >= (uint)asset.building_sprites.animation_data.Count ||
-            asset.building_sprites.animation_data[variantIndex] == null)
-            throw new InvalidOperationException(
-                $"SubWorld Building 视觉变体不存在: asset={asset.id}, variant={variantIndex}");
-        return asset.building_sprites.animation_data[variantIndex];
+        if (visual.State == SubWorldVisualState.Construction && asset.building_sprites.construction != null)
+            return asset.building_sprites.construction;
+        var animations = asset.building_sprites.animation_data;
+        if ((uint)visual.VariantIndex >= (uint)animations.Count || animations[visual.VariantIndex] == null) return null;
+        BuildingAnimationData data = animations[visual.VariantIndex];
+        if (visual.State == SubWorldVisualState.Default && building.AppearanceTime >= 0 &&
+            data.spawn is { Length: > 0 } && asset.animation_speed > 0)
+        {
+            double age = time - building.AppearanceTime;
+            double secondsPerFrame = asset.animation_speed / 60d;
+            if (age >= 0 && age < secondsPerFrame * data.spawn.Length)
+                return data.spawn[(int)(age / secondsPerFrame)];
+        }
+        Sprite[] frames = visual.State switch
+        {
+            SubWorldVisualState.Ruin => data.ruins,
+            SubWorldVisualState.Disabled or SubWorldVisualState.Abandoned => data.main_disabled,
+            SubWorldVisualState.Special => data.special,
+            _ => data.main
+        };
+        if (frames is not { Length: > 0 }) frames = data.main;
+        if (frames is not { Length: > 0 }) return null;
+        if (visual.State is SubWorldVisualState.Ruin or SubWorldVisualState.Abandoned || frames.Length == 1)
+            return frames[0];
+        int frame = (int)((time * asset.animation_speed + building.LocalObjectId.Value) % frames.Length);
+        return frames[frame];
     }
 
-    private static Sprite[] GetFrames(
-        BuildingAsset asset,
-        BuildingAnimationData animation,
-        SubWorldVisualState visualState)
-    {
-        Sprite[] frames = visualState switch
-        {
-            SubWorldVisualState.Default => animation.main,
-            SubWorldVisualState.Ruin => animation.ruins,
-            SubWorldVisualState.Disabled => animation.main_disabled,
-            SubWorldVisualState.Special => animation.special,
-            _ => null
-        };
-        if (frames == null || frames.Length == 0)
-            throw new InvalidOperationException(
-                $"SubWorld Building 缺少视觉阶段 Sprite: asset={asset.id}, state={visualState}");
-        return frames;
-    }
 }
 
 internal sealed class SubWorldBuildingView : MonoBehaviour

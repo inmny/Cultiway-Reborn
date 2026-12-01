@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cultiway.Core.ActorAI;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Objects;
 
@@ -28,6 +29,8 @@ internal sealed class SubWorldInstanceSaveData
     public int AnchorX;
     /// <summary>主世界入口纵坐标。</summary>
     public int AnchorY;
+    /// <summary>主世界中绑定的入口建筑编号。</summary>
+    public long Entrance;
     /// <summary>实际修改后的地块。</summary>
     public SubWorldMapData Map;
     /// <summary>命名出生点。</summary>
@@ -44,6 +47,8 @@ internal sealed class SubWorldInstanceSaveData
     public float RunningSpeed;
     /// <summary>本地建筑编号分配器。</summary>
     public int NextObjectId;
+    /// <summary>最后分配的本地人物编号。</summary>
+    public long LastActorId;
     /// <summary>本地人物及其移动目标。</summary>
     public List<SubWorldActorSaveData> Actors = new();
     /// <summary>本地建筑及其稳定编号。</summary>
@@ -53,6 +58,14 @@ internal sealed class SubWorldInstanceSaveData
 /// <summary>本地人物当前状态，不保存寻路后台句柄。</summary>
 internal sealed class SubWorldActorSaveData
 {
+    /// <summary>本地人物编号。</summary>
+    public long Id;
+    /// <summary>若为访客，保存原人物编号和返回点。</summary>
+    public long Source;
+    public int ReturnX;
+    public int ReturnY;
+    /// <summary>设施任务当前步骤。</summary>
+    public ActorTaskSave Task;
     /// <summary>人物资产编号。</summary>
     public string Asset;
     /// <summary>当前位置横坐标。</summary>
@@ -94,4 +107,9 @@ internal sealed class SubWorldBuildingSaveData
     public int Variant;
     /// <summary>显示阶段。</summary>
     public SubWorldVisualState Visual;
+    /// <summary>原版朝向和可选染色。</summary>
+    public bool Flip;
+    public string Color;
+    /// <summary>实例建成时间，负值为场景已存在建筑。</summary>
+    public double AppearanceTime = -1;
 }
