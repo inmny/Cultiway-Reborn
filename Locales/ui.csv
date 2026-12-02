@@ -421,6 +421,7 @@ Cultiway.Sect.Affair.OrganizeScripture.Info,整理宗门典籍并积累贡献
 Cultiway.Sect.Affair.LectureCultibook,宗门讲法
 Cultiway.Sect.Affair.LectureCultibook.Info,为同宗成员讲解功法，使其了解或学会新功法
 Cultiway.WorldLog.SectFounded,$actor$ 创立了 $sect$，立下主修传承：$value$
+Cultiway.WorldLog.SectDomainOpened,$actor$ 在灵眼旁为 $sect$ 开辟了云台洞天
 Cultiway.WorldLog.SectJoined,$actor$ 加入了 $sect$，身份：$value$
 Cultiway.WorldLog.SectPromoted,$sect$ 提拔 $actor$ 为 $value$
 Cultiway.WorldLog.SectSuccession,$actor$ 继任为 $sect$ 掌门
@@ -1785,6 +1786,13 @@ Cultiway.SubWorld.Purpose.Ruins,遗迹
 Cultiway.SubWorld.Purpose.Ruins.Description,派人物进入，指定可见的资源点进行采集
 Cultiway.SubWorld.Purpose.Ecology,生态小世界
 Cultiway.SubWorld.Purpose.Ecology.Description,观察自然环境和本地动物的活动
+Cultiway.SubWorld.Purpose.SectDomain,宗门洞天
+Cultiway.SubWorld.Template.CloudTerrace,云台洞天
+Cultiway.SubWorld.Observe.SectDomain,观察洞天
+Cultiway.SubWorld.Observe.SectEntrance,查看洞天入口
+Cultiway.SubWorld.Observe.Locate,定位
+Cultiway.SubWorld.Observe.Follow,跟随人物
+Cultiway.SubWorld.Observe.Follow.Description,点击洞天内的人物，在此跟随或停止跟随
 Cultiway.SubWorld.Template.RuinedDaoGround,残破古修道场
 Cultiway.SubWorld.Template.RuinedDaoGround.Description,废弃道场里散落着可采集的材料
 Cultiway.SubWorld.DutyPost,设置值守岗位

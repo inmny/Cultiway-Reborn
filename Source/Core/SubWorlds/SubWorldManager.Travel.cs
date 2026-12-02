@@ -17,6 +17,41 @@ internal sealed partial class SubWorldManager
     private readonly Dictionary<long, Visitor> visitors = new();
     private readonly BatchActors parked = new();
 
+    /// <summary>登记洞天的固定入口，人物交接仍走共用入口。</summary>
+    internal bool BindPermanentEntrance(long instanceId, Building building)
+    {
+        if (!runtimes.TryGetValue(instanceId, out var runtime) || runtime.Purpose != Model.SubWorldPurpose.SectDomain ||
+            runtime.EntranceId > 0 || building?.current_tile == null ||
+            building.current_tile.x != runtime.Anchor.X || building.current_tile.y != runtime.Anchor.Y) return false;
+        return TrySetEntrance(instanceId, building);
+    }
+
+    /// <summary>洞天门绑定后一直由原宗门持有。</summary>
+    internal bool IsPermanentEntrance(Building building)
+    {
+        if (building?.data == null) return false;
+        foreach (var runtime in runtimes.Values)
+            if (runtime.Purpose == Model.SubWorldPurpose.SectDomain && runtime.EntranceId == building.getID()) return true;
+        return false;
+    }
+
+    /// <summary>保留门的占地及门外三乘三格的落脚台。</summary>
+    internal bool IsProtectedEntranceTile(WorldTile tile)
+    {
+        if (tile == null) return false;
+        if (tile.hasBuilding() && IsPermanentEntrance(tile.building)) return true;
+        foreach (var runtime in runtimes.Values)
+            if (runtime.Purpose == Model.SubWorldPurpose.SectDomain && runtime.EntranceId > 0 &&
+                Math.Abs(tile.x - runtime.Anchor.X) <= 1 && Math.Abs(tile.y - (runtime.Anchor.Y - 1)) <= 1)
+                return true;
+        return false;
+    }
+
+    /// <summary>主世界人物赴门前使用的步行格。</summary>
+    internal static WorldTile EntranceApproach(Building building) => building?.current_tile == null
+        ? null
+        : World.world.GetTile(building.current_tile.x, building.current_tile.y - 1);
+
     /// <summary>原版人物仍保留身份，但此时由小世界负责行动。</summary>
     internal bool IsAway(Actor actor) => actor?.data != null && visitors.ContainsKey(actor.getID());
 
@@ -24,7 +59,8 @@ internal sealed partial class SubWorldManager
     internal bool TrySetEntrance(long instanceId, Building building)
     {
         if (building == null || !building.isUsable() || !runtimes.TryGetValue(instanceId, out var runtime) ||
-            !runtime.AllowsVisitors) return false;
+            !runtime.AllowsVisitors || runtime.Purpose == Model.SubWorldPurpose.SectDomain && runtime.EntranceId > 0)
+            return false;
         long buildingId = building.getID();
         foreach (SubWorldRuntime other in runtimes.Values)
             if (other != runtime && other.EntranceId == buildingId) return false;
@@ -49,6 +85,7 @@ internal sealed partial class SubWorldManager
 
         CooperativeSimulationRunner.Instance.DrainToBoundary();
         if (!actor.isAlive() || actor.batch == null || !entrance.isUsable() || actor.isInsideSomething() ||
+            !runtime.AllowsMember(actor) ||
             actor.current_tile == null || Math.Abs(actor.current_tile.x - point.x) > 2 ||
             Math.Abs(actor.current_tile.y - point.y) > 2) return false;
         long id = actor.getID();
@@ -57,7 +94,14 @@ internal sealed partial class SubWorldManager
         WorldTile origin = actor.current_tile;
         Entity local = runtime.AddActor(actor.asset.id, runtime.GetTileCenter(tile), new SubWorldVisual(),
             new SubWorldMovement(speed, tile), sourceActorId: id);
+        bool following = MoveCamera.isCameraFollowingUnit(actor);
         Suspend(runtime, actor, local, origin.x, origin.y);
+        runtime.GateRippleAt = runtime.Clock.LocalTime;
+        if (following)
+        {
+            cameraNavigator.ToggleFollow(instanceId, spatialLayout.Get(instanceId), local);
+            navigationSection.Refresh();
+        }
         return true;
     }
 
@@ -70,6 +114,7 @@ internal sealed partial class SubWorldManager
         CooperativeSimulationRunner.Instance.DrainToBoundary();
         WorldTile landing = GetLanding(visitor);
         if (landing == null) return false;
+        visitor.Runtime.GateRippleAt = visitor.Runtime.Clock.LocalTime;
         Return(visitor, landing);
         return true;
     }
@@ -82,9 +127,15 @@ internal sealed partial class SubWorldManager
             long source = runtime.Withdrawals.Dequeue();
             if (!visitors.TryGetValue(source, out Visitor visitor) || visitor.Runtime != runtime) continue;
             long local = visitor.Local.GetComponent<SubWorldActor>().LocalId;
+            bool following = cameraNavigator.IsFollowing(visitor.Local);
             bool selected = inputRouter.IsSelected(runtime.InstanceId, visitor.Local);
             if (!TryLeave(source)) runtime.FailWithdrawal(local, "NoLanding");
-            else if (selected) inputRouter.ShowReturned();
+            else if (following)
+            {
+                cameraNavigator.Reset();
+                MoveCamera.instance.focusOnAndFollow(visitor.Actor, null, null);
+            }
+            else if (selected && !runtime.Automatic) inputRouter.ShowReturned();
         }
     }
 
@@ -100,6 +151,14 @@ internal sealed partial class SubWorldManager
         instance = visitor.Runtime.InstanceId;
         local = visitor.Local.GetComponent<SubWorldActor>().LocalId;
         return true;
+    }
+
+    /// <summary>列出这个世界内的原人物和本地编号，供宗门和遗迹续派差事。</summary>
+    internal IEnumerable<(Actor Actor, long Local)> GetVisitors(SubWorldRuntime runtime)
+    {
+        foreach (Visitor visitor in visitors.Values)
+            if (visitor.Runtime == runtime)
+                yield return (visitor.Actor, visitor.Local.GetComponent<SubWorldActor>().LocalId);
     }
 
     /// <summary>把身份和返回位置加入自然存档记录。</summary>
@@ -155,7 +214,10 @@ internal sealed partial class SubWorldManager
     private static WorldTile GetLanding(Visitor visitor)
     {
         Building entrance = World.world.buildings.get(visitor.Runtime.EntranceId);
-        WorldTile point = entrance != null && entrance.isUsable() ? entrance.current_tile : null;
+        WorldTile point = entrance != null && entrance.isUsable()
+            ? visitor.Runtime.Purpose == Model.SubWorldPurpose.SectDomain
+                ? EntranceApproach(entrance) : entrance.current_tile
+            : null;
         return FindGround(point?.x ?? visitor.ReturnX, point?.y ?? visitor.ReturnY) ??
                FindGround(visitor.ReturnX, visitor.ReturnY);
     }

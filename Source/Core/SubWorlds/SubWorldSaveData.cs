@@ -26,6 +26,10 @@ internal sealed class SubWorldInstanceSaveData
     /// <summary>玩法用途和驻点所属宗门。</summary>
     public SubWorldPurpose Purpose;
     public long SectId;
+    /// <summary>由世界生成或宗门开辟的正式实例。</summary>
+    public bool Automatic;
+    /// <summary>宗门驻地正在进行的建设与当前设施。</summary>
+    public SubWorldSettlement Settlement;
     /// <summary>本地建筑的岗位标记和有限资源。</summary>
     public List<int> DutyPosts = new();
     public Dictionary<int, SubWorldResourceState> Resources = new();
@@ -59,6 +63,37 @@ internal sealed class SubWorldInstanceSaveData
     public List<SubWorldActorSaveData> Actors = new();
     /// <summary>本地建筑及其稳定编号。</summary>
     public List<SubWorldBuildingSaveData> Buildings = new();
+}
+
+/// <summary>宗门洞天内已经落成和正在建造的设施。</summary>
+internal sealed class SubWorldSettlement
+{
+    /// <summary>主世界开辟者的稳定编号和宗门名称。</summary>
+    public long Founder;
+    public string Name;
+    /// <summary>门、正殿、库房、藏书阁及住房的本地建筑编号。</summary>
+    public int Gate = 1;
+    public int Hall;
+    public int Storehouse;
+    public int Library;
+    public List<int> Homes = new();
+    /// <summary>已经亲自走到住处的本地弟子。</summary>
+    public HashSet<long> MovedIn = new();
+    /// <summary>同一时间只有一个工地。每次到岗施工贡献一份进度。</summary>
+    public int Worksite;
+    public int WorkDone;
+    /// <summary>宗门迁驻完成后，原驻点只保留门。</summary>
+    public bool Relocated;
+    /// <summary>本地灵泉剩余灵气。</summary>
+    public float SpringWakan = 120;
+    /// <summary>复制存档时冻结住房列表和当前数据。</summary>
+    internal SubWorldSettlement Copy()
+    {
+        var copy = (SubWorldSettlement)MemberwiseClone();
+        copy.Homes = new List<int>(Homes);
+        copy.MovedIn = new HashSet<long>(MovedIn);
+        return copy;
+    }
 }
 
 /// <summary>本地人物当前状态，不保存寻路后台句柄。</summary>

@@ -177,6 +177,7 @@ internal static class PatchMapBox
     private static void clearWorld_prefix()
     {
         Core.ActorAI.MainWorldActorTasks.Instance.Clear();
+        ModClass.I?.SubWorldStories.Clear();
         ModClass.I?.SubWorldManager?.Clear();
         EventSystemHub.PauseAndClear();
         ModClass.I.CommandBuffer.Clear();

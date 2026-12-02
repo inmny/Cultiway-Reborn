@@ -143,7 +143,7 @@ string ResourceLayout(object runtime)
 }
 int ruinSeed = (int)Get(ruin, "Seed");
 long RepeatRuins(int seed) => (long)Call(manager, "Create", SubWorldTemplates.RuinedDaoGround.id,
-    Get(ruin, "Anchor"), seed, null, Purpose("Ruins"), 0L);
+    Get(ruin, "Anchor"), seed, null, Purpose("Ruins"), 0L, false);
 long repeated = RepeatRuins(ruinSeed);
 Check(ResourceLayout(Runtime(repeated)) == ResourceLayout(ruin), "相同种子抽到同一组资源");
 Call(manager, "Destroy", repeated);

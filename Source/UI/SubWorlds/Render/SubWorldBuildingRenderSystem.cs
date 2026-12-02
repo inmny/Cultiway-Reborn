@@ -85,19 +85,22 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         shadows.ResetToStart();
         markers?.ResetToStart();
         var quality = World.world.quality_changer;
-        if (state.GameplayVisible && quality.shouldRenderBuildings())
+        if (state.GameplayVisible && (state.KeepLocalDetail || quality.shouldRenderBuildings()))
         {
-            float zoomScale = quality.getTweenBuildingsValue();
+            float zoomScale = state.KeepLocalDetail ? 1f : quality.getTweenBuildingsValue();
             bool drawShadows = quality.shouldRenderBuildingShadows();
+            // 原版 civ 建筑用调色标记表示屋顶，洞天使用原版的青蓝配色。
+            ColorAsset domainColor = runtime.Settlement == null ? null : AssetManager.kingdom_colors_library.get("navy");
             Query.ForEachEntity((ref Position position, ref SubWorldBuilding building, ref SubWorldVisual visual,
                 Entity _) =>
             {
                 BuildingAsset asset = GetAsset(building.BuildingAssetId);
-                Sprite main = SelectSprite(asset, visual, building, Tick.time);
+                Sprite main = SelectSprite(asset, visual, building, runtime.Clock.LocalTime);
                 if (main == null) return;
 
                 SubWorldBuildingView view = pool.GetNext();
-                ColorAsset color = building.Color == null ? null : AssetManager.kingdom_colors_library.get(building.Color);
+                ColorAsset color = building.Color == null
+                    ? domainColor : AssetManager.kingdom_colors_library.get(building.Color);
                 view.Renderer.sprite = asset.atlas_asset == null ? main :
                     DynamicSprites.getRecoloredBuilding(main, color, asset.atlas_asset);
                 string material = visual.State == SubWorldVisualState.Ruin || !BuildingRendererSettings.wobbly_material_enabled

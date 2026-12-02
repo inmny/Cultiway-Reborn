@@ -69,7 +69,7 @@ internal sealed partial class SubWorldRuntime
         Tasks = new ActorTaskRunner(this);
         Tasks.Finished += OnTaskFinished;
         Tasks.ClaimReleased += () => nextDutyCheck = 0;
-        Tasks.Interact = GatherResource;
+        Tasks.Interact = FinishUse;
 
         State = SubWorldRuntimeState.Created;
         Revision = 0;
@@ -196,6 +196,11 @@ internal sealed partial class SubWorldRuntime
             throw new InvalidOperationException($"SubWorld Runtime 不能从当前状态启动: instance={InstanceId}, state={State}");
         if (!sceneInitialized)
             throw new InvalidOperationException($"SubWorld Runtime 尚未完成场景物化: instance={InstanceId}");
+        if (Settlement != null)
+        {
+            Navigation.BlocksBuilding = tile => !Grid.GetTerrainType(tile).ground || Buildings.TryGetAtTile(tile, out _);
+            Navigation.PublishTerrainChange();
+        }
         State = SubWorldRuntimeState.Running;
     }
 
@@ -234,6 +239,7 @@ internal sealed partial class SubWorldRuntime
     /// <summary>通过单一边界修改 terrain，并同步发布导航与版本。</summary>
     internal void SetTile(int tileIndex, SubWorldTile tile)
     {
+        if (IsProtectedLocalTile(tileIndex)) return;
         Grid.SetTile(tileIndex, tile);
         Navigation.PublishTerrainChange();
         MapRevision++;

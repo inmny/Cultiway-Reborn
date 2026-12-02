@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Core.ActorAI;
+using Cultiway.Core.Performance;
+using Cultiway.Core.SubWorlds;
+using Cultiway.Core.SubWorlds.Model;
+using Cultiway.Core.SubWorlds.Runtime;
+using Cultiway.Utils.Extension;
+
+namespace Cultiway.Content.SubWorlds;
+
+/// <summary>在世界更新边界安排开辟、进出和把正在运行的差事接起来。</summary>
+internal sealed partial class SubWorldSimulation
+{
+    /// <summary>赴门或运功结束后，等到主世界逻辑步结束再改变人物归属。</summary>
+    private readonly Queue<Action> arrivals = new();
+    /// <summary>登记正在走向同一洞天或遗迹的人。</summary>
+    private readonly Dictionary<long, long> travelling = new();
+    /// <summary>同一宗门同时只准备一次开辟。</summary>
+    private readonly HashSet<long> opening = new();
+    /// <summary>本轮数据所属地图，换图后重新评估所有差事。</summary>
+    private int generation = -1;
+    /// <summary>低频检查日期，按世界逻辑时间推进。</summary>
+    private double nextVisit;
+    private double nextCreation;
+
+    /// <summary>世界切换和读档时忘掉主世界正在筹备的临时差事。</summary>
+    internal void Clear()
+    {
+        arrivals.Clear();
+        travelling.Clear();
+        opening.Clear();
+        nextVisit = nextCreation = 0;
+    }
+
+    /// <summary>玩家是否在看小世界不影响各个实例的事务推进。</summary>
+    internal void Update(SubWorldManager worlds)
+    {
+        if (generation != SimulationTime.Generation)
+        {
+            Clear();
+            generation = SimulationTime.Generation;
+        }
+        while (arrivals.Count > 0) arrivals.Dequeue()();
+        double time = SimulationTime.Now;
+        if (time < nextVisit) return;
+        nextVisit = time + 1;
+
+        var domains = new Dictionary<long, SubWorldRuntime>();
+        foreach (SubWorldRuntime runtime in worlds.Worlds)
+        {
+            if (runtime.Settlement != null)
+            {
+                domains[runtime.SectId] = runtime;
+                UpdateDomain(worlds, runtime, WorldboxGame.I.Sects.get(runtime.SectId));
+            }
+            else if (runtime.Automatic && runtime.Purpose == SubWorldPurpose.Ruins)
+                UpdateRuin(worlds, runtime);
+        }
+        if (time < nextCreation || WorldboxGame.I.SpiritVeins?.IsReady != true) return;
+        nextCreation = time + 8;
+        PopulateWorld(worlds);
+        foreach (Sect sect in WorldboxGame.I.Sects)
+            if (!domains.ContainsKey(sect.getID()) && !opening.Contains(sect.getID())) ConsiderOpening(worlds, sect);
+    }
+
+    /// <summary>修士按差事走到门前，真正到场才进入小世界。</summary>
+    private bool SendVisitor(SubWorldManager worlds, SubWorldRuntime runtime, Actor actor, WorldTile point,
+        Action<long> entered = null)
+    {
+        long id = actor.getID();
+        if (travelling.ContainsKey(id) || !MainWorldActorTasks.Instance.TryJourney(actor, point, false, result =>
+            arrivals.Enqueue(() =>
+            {
+                travelling.Remove(id);
+                if (result == ActorTaskResult.Completed && worlds.TryEnter(runtime.InstanceId, actor) &&
+                    worlds.TryGetVisitor(id, out _, out long local)) entered?.Invoke(local);
+            }))) return false;
+        travelling.Add(id, runtime.InstanceId);
+        return true;
+    }
+
+    /// <summary>寻找处于主世界、可以领取远行差事的真实人物。</summary>
+    private static bool CanTravel(SubWorldManager worlds, Actor actor, WorldTile point) =>
+        CanDepart(worlds, actor) && actor.current_tile.region != null && point?.region != null &&
+        actor.current_tile.isSameIsland(point);
+
+    /// <summary>先检查人物能否出发，选址另按实际可达地面判断。</summary>
+    private static bool CanDepart(SubWorldManager worlds, Actor actor) =>
+        actor?.current_tile != null &&
+        actor.asset.has_sprite_renderer && actor.isAlive() && actor.isAdult() &&
+        !worlds.IsAway(actor) && !actor.has_attack_target && !actor.isInsideSomething() &&
+        !ControllableUnit.isControllingUnit(actor) && !MainWorldActorTasks.Instance.Owns(actor);
+
+    /// <summary>在 3×3 安全落脚台和无占用的门基上放石门。</summary>
+    private static bool CanPlaceEntrance(SubWorldManager worlds, WorldTile center, BuildingAsset asset)
+    {
+        if (center == null || asset?.fundament == null) return false;
+        var baseShape = asset.fundament;
+        for (int y = center.y - Math.Max(2, baseShape.bottom); y <= center.y + baseShape.top; y++)
+        for (int x = center.x - Math.Max(1, baseShape.left); x <= center.x + Math.Max(1, baseShape.right); x++)
+        {
+            WorldTile tile = World.world.GetTile(x, y);
+            if (tile == null || !tile.Type.ground || tile.Type.block || tile.Type.damage_units || tile.hasBuilding() ||
+                worlds.IsProtectedEntranceTile(tile)) return false;
+        }
+        return World.world.buildings.canBuildFrom(center, asset, null);
+    }
+
+    /// <summary>根据主世界和地点得到可重现的地图种子。</summary>
+    private static int SiteSeed(long key) => unchecked((int)(World.world.map_stats.life_dna ^ key * 397L));
+
+    /// <summary>计算主世界两点的直角距离，用于筛选少量候选。</summary>
+    private static int Distance(WorldTile left, WorldTile right) =>
+        Math.Abs(left.x - right.x) + Math.Abs(left.y - right.y);
+
+    /// <summary>洞天灵气结算仍写入原人物的真元资料。</summary>
+    internal static float Cultivate(Actor actor, float amount)
+    {
+        ActorExtend member = actor.GetExtend();
+        if (!member.HasCultisys<Xian>()) return 0;
+        return WakanResourceService.Gain(member, ref member.GetCultisys<Xian>(), amount);
+    }
+}

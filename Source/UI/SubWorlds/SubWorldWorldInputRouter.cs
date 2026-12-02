@@ -63,6 +63,8 @@ internal sealed class SubWorldWorldInputRouter
                 }
                 return true;
             }
+            if (InputHelpers.GetMouseButtonUp(0) && manager.ObserveEntrance(World.world.getMouseTilePos()?.building))
+                return true;
             return false;
         }
 
@@ -87,13 +89,13 @@ internal sealed class SubWorldWorldInputRouter
         if (InputHelpers.GetMouseButtonUp(0))
         {
             manager.SelectFromWorldView(runtime.InstanceId);
-            if (!runtime.AllowsVisitors) return;
-            if (toolWorld == runtime.InstanceId && UseTool(runtime, tile)) return;
+            if (Config.isEditor && !runtime.Automatic && toolWorld == runtime.InstanceId && UseTool(runtime, tile)) return;
             runtime.TryGetActorAtTile(tile, out selectedLocal);
             selectedWorld = runtime.InstanceId;
             Inspect(runtime, tile);
         }
-        if (!runtime.AllowsVisitors || !InputHelpers.mouseSupported || !InputHelpers.GetMouseButtonUp(1)) return;
+        if (!Config.isEditor || runtime.Automatic || !runtime.AllowsVisitors || !InputHelpers.mouseSupported ||
+            !InputHelpers.GetMouseButtonUp(1)) return;
         if (tool != WorldTool.None)
         {
             tool = WorldTool.None;
@@ -317,7 +319,7 @@ internal sealed class SubWorldWorldInputRouter
     }
 
     /// <summary>优先采用手动选中的人物，开发地图上也可直接操作原有测试角色。</summary>
-    private Entity GetSelected(SubWorldRuntime runtime)
+    internal Entity GetSelected(SubWorldRuntime runtime)
     {
         if (selectedWorld == runtime.InstanceId && !selectedLocal.IsNull) return selectedLocal;
         return runtime.TryGetDebugControllableActor(out Entity debug) ? debug : default;

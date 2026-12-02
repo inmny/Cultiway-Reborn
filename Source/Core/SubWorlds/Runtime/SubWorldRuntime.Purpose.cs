@@ -21,7 +21,11 @@ internal sealed partial class SubWorldRuntime
     internal SubWorldPurpose Purpose { get; set; }
     internal long SectId { get; set; }
     internal bool AllowsVisitors => Purpose != SubWorldPurpose.Ecology;
-    internal bool AllowsBuilding => Purpose is SubWorldPurpose.Station or SubWorldPurpose.Sandbox;
+    internal bool AllowsBuilding => Purpose is SubWorldPurpose.Station or SubWorldPurpose.Sandbox or SubWorldPurpose.SectDomain;
+    /// <summary>正式实例的行为由世界自行安排。</summary>
+    internal bool Automatic { get; set; }
+    /// <summary>正式宗门洞天的本地位置与存档数据。</summary>
+    internal SubWorldSettlement Settlement { get; set; }
 
     /// <summary>以本地建筑编号登记岗位和遗迹材料。</summary>
     internal HashSet<int> DutyPosts { get; } = new();
@@ -42,7 +46,8 @@ internal sealed partial class SubWorldRuntime
 
     /// <summary>驻点入口只接纳所属宗门的弟子。</summary>
     internal bool AllowsMember(Actor actor) =>
-        Purpose != SubWorldPurpose.Station || actor.GetExtend().sect?.getID() == SectId;
+        Purpose is not (SubWorldPurpose.Station or SubWorldPurpose.SectDomain) ||
+        actor.GetExtend().sect?.getID() == SectId && WorldboxGame.I.Sects.get(SectId)?.isRekt() == false;
 
     /// <summary>切换某座本地建筑是否发布值守工作。</summary>
     internal bool ToggleDutyPost(int id)
@@ -97,39 +102,50 @@ internal sealed partial class SubWorldRuntime
     }
 
     /// <summary>查询到达这个格子的所有安全步行位置，供初始布置和野生动物使用。</summary>
-    internal List<int> ReachableGround(int origin, int radius = int.MaxValue)
+    internal List<int> ReachableGround(int origin, int radius = int.MaxValue) => GroundRoutes(origin, radius).Tiles;
+
+    /// <summary>记录最短步行路中每格的来路，供选址检查和铺石径使用。</summary>
+    internal (List<int> Tiles, Dictionary<int, int> Previous) GroundRoutes(int origin,
+        int radius = int.MaxValue, SubWorldBuildingBounds? reserved = null)
     {
         var tiles = new List<int>();
-        var visited = new HashSet<int>();
+        var previous = new Dictionary<int, int>();
         int x = Grid.GetX(origin);
         int y = Grid.GetY(origin);
-        Add(x, y);
+        Add(x, y, -1);
         for (int i = 0; i < tiles.Count; i++)
         {
             int px = Grid.GetX(tiles[i]);
             int py = Grid.GetY(tiles[i]);
-            Add(px + 1, py);
-            Add(px - 1, py);
-            Add(px, py + 1);
-            Add(px, py - 1);
+            Add(px + 1, py, tiles[i]);
+            Add(px - 1, py, tiles[i]);
+            Add(px, py + 1, tiles[i]);
+            Add(px, py - 1, tiles[i]);
         }
-        return tiles;
+        return (tiles, previous);
 
-        void Add(int px, int py)
+        void Add(int px, int py, int from)
         {
             if (!Grid.Contains(px, py) || Math.Abs(px - x) + Math.Abs(py - y) > radius) return;
+            if (reserved is { } block && px >= block.MinX && px <= block.MaxX &&
+                py >= block.MinY && py <= block.MaxY) return;
             int tile = Grid.GetIndex(px, py);
-            if (!visited.Add(tile)) return;
+            if (previous.ContainsKey(tile)) return;
             var terrain = Grid.GetTerrainType(tile);
             if (terrain.ground && !terrain.damage_units && Navigation.IsTerrainPassable(tile) &&
-                !Buildings.TryGetAtTile(tile, out _)) tiles.Add(tile);
+                !Buildings.TryGetAtTile(tile, out _))
+            {
+                previous.Add(tile, from);
+                tiles.Add(tile);
+            }
         }
     }
 
     /// <summary>使用现有步长推进本世界产生的任务。</summary>
     private void TickPurpose(double time)
     {
-        if (Purpose == SubWorldPurpose.Station && time >= nextDutyCheck) AssignDuty(time);
+        if (Settlement != null) RechargeSpring();
+        if (Purpose is (SubWorldPurpose.Station or SubWorldPurpose.SectDomain) && time >= nextDutyCheck) AssignDuty(time);
         if (Purpose == SubWorldPurpose.Ecology) AssignRoaming(time);
     }
 
@@ -232,6 +248,8 @@ internal sealed partial class SubWorldRuntime
                     (entity.GetComponent<SubWorldMovement>().CurrentTileIndex, useTile, MapRevision);
             else DutyRoster[actor] = Clock.NextLocalTime + DutyRestSeconds;
         }
+        else if (plan == ActorTaskPlan.MoveIn && result == ActorTaskResult.Completed)
+            Settlement?.MovedIn.Add(actor);
         else if (plan == ActorTaskPlan.Withdraw)
         {
             if (result == ActorTaskResult.Completed && TryGetActor(actor, out Entity entity))
@@ -239,8 +257,11 @@ internal sealed partial class SubWorldRuntime
             else if (result == ActorTaskResult.MoveFailed) FailWithdrawal(actor, "NoExitPath");
         }
         else if (plan == ActorTaskPlan.Gather && result != ActorTaskResult.Cancelled)
+        {
+            if (Automatic) TryWithdraw(actor);
             TaskFeedback?.Invoke(actor, result == ActorTaskResult.Completed ? "Gathered" :
                 Resources.TryGetValue((int)target, out var resource) && resource.Depleted ? "Depleted" : "GatherFailed");
+        }
         else if (plan == ActorTaskPlan.Roam && Animals.TryGetValue(actor, out var activity))
         {
             var random = new Random(unchecked(Seed ^ (int)actor * 397 ^ activity.Sequence));

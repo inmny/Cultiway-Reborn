@@ -8,6 +8,39 @@ float StormNoise(float2 coordinate, int seed)
         lerp(SeededNoise(seed, index + 157), SeededNoise(seed, index + 158), weight.x), weight.y);
 }
 
+// 地景里的雾、水与门光共享天气的平滑噪声和像素取样。
+float4 Landscape(float2 pixel, Shape shape)
+{
+    float2 local = (pixel - shape.anchor.xy) / max(shape.anchor.zw, float2(1.0, 1.0));
+    float time = shape.state.x;
+    int mode = (int)shape.state.y;
+    int seed = (int)shape.state.z;
+    float soft = saturate(1.0 - dot(local, local));
+    float alpha;
+    if (mode == 1)
+    {
+        float band = StormNoise(float2(local.x * 8.0, local.y * 3.0 - time * 2.2), seed);
+        alpha = smoothstep(0.0, 0.6, soft) * (0.24 + band * 0.76);
+    }
+    else if (mode == 2)
+    {
+        alpha = smoothstep(0.0, 0.48, soft) * pow(saturate(1.0 - abs(local.x)), 1.9);
+        alpha *= 0.78 + 0.22 * sin(time * 2.0 + seed);
+    }
+    else if (mode == 3)
+    {
+        alpha = smoothstep(0.22, 0.32, soft) * (1.0 - smoothstep(0.33, 0.48, soft));
+    }
+    else
+    {
+        float2 wind = float2(local.x * 3.0 - time * 0.13, local.y * 2.3);
+        float fold = StormNoise(wind, seed);
+        float edge = StormNoise(wind * 2.2, seed + 19);
+        alpha = smoothstep(0.0, 0.7, soft) * smoothstep(0.26, 0.68, fold * 0.76 + edge * 0.24);
+    }
+    return Paint(shape.paint.rgb, alpha * shape.paint.a);
+}
+
 float CloudMass(float2 position, Shape shape, out float tone)
 {
     int seed = (int)shape.anchor.w;

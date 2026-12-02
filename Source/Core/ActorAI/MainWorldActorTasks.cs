@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using ai;
 using Cultiway.Core.Pathfinding;
@@ -12,9 +13,34 @@ internal sealed class MainWorldActorTasks : BaseSystem, IActorTaskWorld
     internal static MainWorldActorTasks Instance { get; } = new();
     private readonly ActorTaskRunner runner;
     private readonly Dictionary<long, (long Version, int Tile)> moves = new();
+    /// <summary>主世界差事等待完成的通知。</summary>
+    private readonly Dictionary<long, Action<ActorTaskResult>> journeys = new();
     private readonly List<long> poll = new();
 
-    private MainWorldActorTasks() => runner = new ActorTaskRunner(this);
+    private MainWorldActorTasks()
+    {
+        runner = new ActorTaskRunner(this);
+        runner.Finished += (actor, _, _, result) =>
+        {
+            if (!journeys.TryGetValue(actor, out var finished)) return;
+            journeys.Remove(actor);
+            finished(result);
+        };
+    }
+
+    /// <summary>让人物自行走到现场，开辟时到场后还需运功。回调只记录结果。</summary>
+    internal bool TryJourney(Actor actor, WorldTile destination, bool prepare, Action<ActorTaskResult> finished)
+    {
+        if (destination == null || actor?.data == null || !actor.isAlive() || actor.isInsideSomething() ||
+            actor.isInMagnet() || ControllableUnit.isControllingUnit(actor) ||
+            !runner.TryStart(prepare ? ActorTaskPlan.PrepareAtSite : ActorTaskPlan.Roam,
+                actor.getID(), TileIndex(destination))) return false;
+        journeys.Add(actor.getID(), finished);
+        actor.cancelAllBeh();
+        PathFinder.Instance.Cancel(actor);
+        actor.stopMovement();
+        return true;
+    }
 
     /// <summary>给选定的原版角色接一次试点任务。</summary>
     internal bool TryAssign(Actor actor, Building building)

@@ -6,5 +6,6 @@ internal enum SubWorldPurpose : byte
     Sandbox,
     Station,
     Ruins,
-    Ecology
+    Ecology,
+    SectDomain
 }

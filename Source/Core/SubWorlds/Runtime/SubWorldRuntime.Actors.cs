@@ -53,6 +53,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
         long id = entity.GetComponent<SubWorldActor>().LocalId;
         CancelTask(id);
         DutyRoster.Remove(id);
+        Settlement?.MovedIn.Remove(id);
         Animals.Remove(id);
         movementSystem.Stop(entity);
         actors.Remove(id);
@@ -81,6 +82,9 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
     bool IActorTaskWorld.TryGetUseTile(long actor, long target, out int tile)
     {
         tile = -1;
+        if (Settlement != null && target == SpringWork)
+            return SpawnPoints.TryGet(Generation.SubWorldSpawnPointNames.Spring, out tile) &&
+                   Navigation.IsTerrainPassable(tile);
         return (!Resources.TryGetValue((int)target, out var resource) || !resource.Depleted) &&
                TryGetUseTile(target, out tile);
     }

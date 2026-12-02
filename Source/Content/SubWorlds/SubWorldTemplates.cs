@@ -61,12 +61,24 @@ public sealed class SubWorldTemplates : ExtendLibrary<SubWorldTemplateAsset, Sub
     /// <summary>残破古修道场模板。</summary>
     public static SubWorldTemplateAsset RuinedDaoGround { get; private set; }
 
+    /// <summary>由化神修士开辟的云台洞天。</summary>
+    public static SubWorldTemplateAsset CloudTerrace { get; private set; }
+
     protected override bool AutoRegisterAssets() => true;
     protected override string Prefix() => "Cultiway.SubWorld.Template";
 
     protected override void ActionAfterCreation(PropertyInfo property, SubWorldTemplateAsset asset)
     {
         asset.clock_profile_id = SubWorldClockProfileLibrary.StandardId;
+        if (property.Name == nameof(CloudTerrace))
+        {
+            asset.sect_domain_layout = true;
+            asset.width = asset.height = CloudTerraceGenerator.Size;
+            asset.generator_id = SubWorldGenerators.CloudTerrace.id;
+            asset.visual_profile_id = SubWorldVisualProfileLibrary.StandardId;
+            asset.display_name_key = "Cultiway.SubWorld.Template.CloudTerrace";
+            return;
+        }
         if (property.Name == nameof(RuinedDaoGround))
         {
             asset.ruin_layout = true;

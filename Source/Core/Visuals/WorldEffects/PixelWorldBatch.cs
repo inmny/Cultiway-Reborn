@@ -13,7 +13,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>绘制类别须与着色器入口顺序一致。</summary>
     private enum Mark { Solid, Ellipse, Polygon, Mouth, GroundFlash, Impact, Core, Ember,
         Lightning = 9, LightningTrace, DistrictFront, Pillar, PillarGlow, Copper, Dune, SunGround, SunVolume, Scorch,
-        Storm, WaterCurrent, SpellInk, GroundHazard, PoisonStains, Image }
+        Storm, WaterCurrent, SpellInk, GroundHazard, PoisonStains, Image, Landscape }
 
     /// <summary>每四个顶点共用一份图形资料。</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -354,6 +354,13 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         Vector2 centre = new(anchor.x, anchor.y);
         Vector2 span = Vector2.one * (state.z * .5f);
         Add(Mark.WaterCurrent, centre - span, centre + span, anchor, state, default);
+    }
+
+    /// <summary>低云、流水和门光使用同一个地景画层及像素格。</summary>
+    internal void Landscape(Vector4 bounds, Vector4 state, string color, float opacity)
+    {
+        Vector2 centre = new(bounds.x, bounds.y), reach = new(bounds.z, bounds.w);
+        Add(Mark.Landscape, centre - reach, centre + reach, bounds, state, ColorOf(color, opacity));
     }
 
     /// <summary>每个仍有效的地块交给一片火，熄灭后本帧不再提交该格。</summary>

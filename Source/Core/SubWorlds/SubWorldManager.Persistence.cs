@@ -25,6 +25,7 @@ internal sealed partial class SubWorldManager
             {
                 Id = runtime.InstanceId, Template = runtime.TemplateId, Seed = runtime.Seed,
                 Purpose = runtime.Purpose, SectId = runtime.SectId,
+                Automatic = runtime.Automatic, Settlement = runtime.Settlement?.Copy(),
                 DutyPosts = runtime.DutyPosts.OrderBy(id => id).ToList(),
                 Resources = runtime.Resources.ToDictionary(pair => pair.Key, pair => new SubWorldResourceState
                     { Material = pair.Value.Material, Depleted = pair.Value.Depleted }),
@@ -131,6 +132,7 @@ internal sealed partial class SubWorldManager
         {
             EntranceId = record.Entrance, LastActorId = record.LastActorId,
             Purpose = record.Purpose, SectId = record.SectId, GiveResource = GiveResource,
+            Automatic = record.Automatic, Settlement = record.Settlement, CultivateAtSpring = cultivate,
             TaskFeedback = (actor, reason) => inputRouter.ShowTaskFeedback(record.Id, actor, reason)
         };
         bool allocated = false;

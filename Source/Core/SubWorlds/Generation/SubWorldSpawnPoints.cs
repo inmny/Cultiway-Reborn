@@ -58,4 +58,6 @@ internal static class SubWorldSpawnPointNames
 {
     internal const string Entry = "Entry";
     internal const string Exit = "Exit";
+    /// <summary>洞天灵泉南岸的落脚位置。</summary>
+    internal const string Spring = "Spring";
 }

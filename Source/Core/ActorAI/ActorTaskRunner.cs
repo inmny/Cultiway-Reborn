@@ -271,7 +271,8 @@ internal sealed class ActorTaskRunner
                 End(order, success ? ActorTaskResult.Completed : ActorTaskResult.TargetUnavailable);
                 break;
             case ActorTaskAction.Use:
-                if (!world.TryGetActorTile(order.Actor, out int current) || current != tile)
+                int useTileIndex = order.Plan[order.Step].NeedsTarget ? tile : (int)order.Target;
+                if (!world.TryGetActorTile(order.Actor, out int current) || current != useTileIndex)
                 {
                     End(order, ActorTaskResult.TargetUnavailable);
                     return;

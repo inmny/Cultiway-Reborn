@@ -23,6 +23,8 @@ internal sealed class SubWorldNavigationSection
     private const string PauseSpeedEntryId = "subworld.controls.pause_speed1";
     private const string SpeedEntryId = "subworld.controls.speed2_speed4";
     private const string FocusPawnEntryId = "subworld.controls.focus_pawn";
+    /// <summary>跟随自然活动的人物和动物。</summary>
+    private const string FollowEntryId = "subworld.observe.follow";
 
     private const string BuildingsEntryId = "subworld.buildings";
     private const string EntranceEntryId = "subworld.entrance";
@@ -64,7 +66,7 @@ internal sealed class SubWorldNavigationSection
             runtime.VisualProfile.navigation_icon_path, () => manager.Focus(instanceId));
         UiTooltip.Set(button.gameObject,
             string.Format("Cultiway.SubWorld.Navigation.NamedRuntime".Localize(),
-                $"Cultiway.SubWorld.Purpose.{runtime.Purpose}".Localize(), instanceId),
+                runtime.Settlement?.Name ?? $"Cultiway.SubWorld.Purpose.{runtime.Purpose}".Localize(), instanceId),
             "Cultiway.SubWorld.Navigation.Runtime.Description".Localize());
         runtimeButtons.Add(instanceId, button);
         Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldSubWorlds, 200, entryId, button);
@@ -95,9 +97,11 @@ internal sealed class SubWorldNavigationSection
         }
 
         bool hasFocusedRuntime = focused.HasValue && runtimeButtons.ContainsKey(focused.Value);
-        SetControlsVisible(hasFocusedRuntime);
-        SetFocusPawnVisible(hasFocusedRuntime && manager.HasDebugControllableActor(focused.Value));
         SubWorldRuntime runtime = hasFocusedRuntime ? manager.Get(focused.Value) : null;
+        SetControlsVisible(Config.isEditor && runtime is { Automatic: false });
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, FollowEntryId, runtime?.Automatic == true);
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, CreateEntryId, Config.isEditor);
+        SetFocusPawnVisible(hasFocusedRuntime && manager.HasDebugControllableActor(focused.Value));
         SetToolVisibility(runtime);
         if (runtime == null) return;
 
@@ -160,6 +164,11 @@ internal sealed class SubWorldNavigationSection
             SpeedEntryId, speedTwoButton, speedFourButton);
         Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldSubWorlds, 1200,
             FocusPawnEntryId, focusPawnButton);
+        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldSubWorlds, 1250,
+            FollowEntryId, CreateControlButton("FollowSelected", UiIcons.Select, manager.FollowSelected,
+                "Cultiway.SubWorld.Observe.Follow"));
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, FollowEntryId, false);
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, CreateEntryId, Config.isEditor);
 
         AddToolPair(BuildingsEntryId, 1300, "Buildings", UiIcons.Add, () => manager.Tools.OpenBuildings(),
             "RemoveBuilding", UiIcons.Cancel, () => manager.Tools.RemoveBuilding());
@@ -256,12 +265,13 @@ internal sealed class SubWorldNavigationSection
     /// <summary>按所看世界展示可用的玩家命令。</summary>
     private static void SetToolVisibility(SubWorldRuntime runtime)
     {
-        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, BuildingsEntryId, runtime?.AllowsBuilding == true);
-        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, EntranceEntryId, runtime?.AllowsVisitors == true);
-        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, ExitEntryId, runtime?.AllowsVisitors == true);
-        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, FacilityEntryId, runtime == null || runtime.AllowsBuilding);
-        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, DutyEntryId, runtime?.Purpose == SubWorldPurpose.Station);
-        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, GatherEntryId, runtime?.Purpose == SubWorldPurpose.Ruins);
+        bool debug = Config.isEditor && runtime?.Automatic != true;
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, BuildingsEntryId, debug && runtime?.AllowsBuilding == true);
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, EntranceEntryId, debug && runtime?.AllowsVisitors == true);
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, ExitEntryId, debug && runtime?.AllowsVisitors == true);
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, FacilityEntryId, debug && (runtime == null || runtime.AllowsBuilding));
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, DutyEntryId, debug && runtime?.Purpose == SubWorldPurpose.Station);
+        Cultiway.UI.Manager.SetEntryActive(TabButtonType.WORLD, GatherEntryId, debug && runtime?.Purpose == SubWorldPurpose.Ruins);
     }
 
     private void SetFocusPawnVisible(bool visible)

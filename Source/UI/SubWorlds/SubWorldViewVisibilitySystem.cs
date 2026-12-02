@@ -9,12 +9,17 @@ internal sealed class SubWorldViewVisibilitySystem
     internal void Update(Camera camera, IReadOnlyDictionary<long, SubWorldWorldView> worldViews)
     {
         Rect visibleBounds = GetVisibleBounds(camera);
+        bool visible = false;
         foreach (SubWorldWorldView worldView in worldViews.Values)
         {
             bool intersects = visibleBounds.Overlaps(worldView.WorldBounds);
             bool visibilityChanged = worldView.SetVisible(intersects);
             if (intersects || visibilityChanged) worldView.SyncVisibleState();
+            worldView.DrawLandscape();
+            visible |= intersects;
         }
+        // 镜头完全离开主地图后，仍需把原版建筑和人物的新图集上传到显卡。
+        if (visible) AssetManager.dynamic_sprites_library.checkDirty();
     }
 
     private static Rect GetVisibleBounds(Camera camera)

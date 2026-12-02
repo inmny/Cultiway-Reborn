@@ -64,7 +64,7 @@ internal static class WorldEnvironmentSaveService
     /// <param name="world">当前主世界。</param>
     private static SectWorldSaveData CaptureSects(MapBox world)
     {
-        var data = new SectWorldSaveData();
+        var data = new SectWorldSaveData { NextId = world.map_stats.GetAnyExtend<MapStats, MapStatsExtend>().IdSect };
         foreach (Sect sect in WorldboxGame.I.Sects)
         {
             if (!sect.isAlive()) continue;
@@ -91,6 +91,8 @@ internal static class WorldEnvironmentSaveService
             records.Add(record);
         }
         WorldboxGame.I.Sects.loadFromSave(records);
+        world.map_stats.GetAnyExtend<MapStats, MapStatsExtend>().IdSect =
+            Math.Max(data.NextId, records.Select(record => record.id).DefaultIfEmpty(-1).Max() + 1);
         foreach (var entry in data.Members)
         {
             Actor actor = world.units.get(entry.Key);
@@ -202,6 +204,8 @@ internal static class WorldEnvironmentSaveService
 /// <summary>宗门资料和人物归属。</summary>
 internal sealed class SectWorldSaveData
 {
+    /// <summary>保留已分配过的宗门编号，解散后也不会被新宗门占用。</summary>
+    public long NextId;
     /// <summary>原版格式的宗门基础资料。</summary>
     public List<JObject> Sects = new();
     /// <summary>人物编号到宗门编号。</summary>

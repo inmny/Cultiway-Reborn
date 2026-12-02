@@ -1,0 +1,195 @@
+// 从满足条件的宗门开始，只推进时间，检查自动开辟、施工、迁入和当前版本存读档。
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+object Get(object value, string name) => value.GetType().GetProperty(name, Flags).GetValue(value);
+object Field(object value, string name) => value.GetType().GetField(name, Flags).GetValue(value);
+object Call(object value, string name, params object[] args) =>
+    value.GetType().GetMethod(name, Flags).Invoke(value, args);
+void Check(bool valid, string description)
+{
+    if (!valid) throw new InvalidOperationException(description);
+    Log.Info(description);
+}
+
+string output = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+async System.Threading.Tasks.Task Load(string path)
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(path);
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+    await Game.NextFrame();
+    Config.paused = true;
+}
+void ResumeWorld()
+{
+    Config.paused = false;
+    Game.Resume();
+}
+async System.Threading.Tasks.Task<string> Capture(string name, float zoom)
+{
+    MoveCamera.instance.forceZoom(zoom);
+    float ready = Time.unscaledTime + .65f;
+    await Game.WaitUntil(() => Time.unscaledTime >= ready, 180);
+    return Screen.Capture(Path.Combine(output, name));
+}
+ResumeWorld();
+Randy.resetSeed(82417);
+Config.current_map_template = "continent";
+World.world.generateNewMap();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+object worlds = Get(Cultiway.ModClass.I, "SubWorldManager");
+object[] Instances(string purpose) => ((IEnumerable)Get(worlds, "Worlds")).Cast<object>()
+    .Where(runtime => Get(runtime, "Purpose").ToString() == purpose && (bool)Get(runtime, "Automatic")).ToArray();
+ResumeWorld();
+await Game.WaitUntil(() => WorldboxGame.I.SpiritVeins.IsReady && Instances("Ecology").Length == 1, 2800);
+Config.paused = true;
+var simulationType = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.SubWorlds.SubWorldSimulation");
+var canPlace = simulationType.GetMethod("CanPlaceEntrance", BindingFlags.Static | BindingFlags.NonPublic);
+var gateAsset = AssetManager.buildings.get("monolith");
+object initialRuin = Instances("Ruins").SingleOrDefault();
+WorldTile ruinPoint = initialRuin == null ? null : World.world.buildings.get((long)Get(initialRuin, "EntranceId"))?.current_tile;
+var gateSite = WorldboxGame.I.SpiritVeins.Eyes.Select(eye => World.world.tiles_list[eye.TileId])
+    .SelectMany(eye => Enumerable.Range(-8, 17).SelectMany(dx => Enumerable.Range(-8, 17)
+        .Select(dy => (Tile: World.world.GetTile(eye.x + dx, eye.y + dy), Distance: Math.Abs(dx) + Math.Abs(dy))))
+        .OrderBy(place => place.Distance).Select(place => place.Tile))
+    .First(tile => (bool)canPlace.Invoke(null, new[] { worlds, tile, gateAsset }) &&
+        World.world.GetTile(tile.x, tile.y - 2).region != null &&
+        (ruinPoint == null || Math.Abs(tile.x - ruinPoint.x) + Math.Abs(tile.y - ruinPoint.y) > 24));
+
+Actor Spawn(WorldTile tile) => World.world.units.createNewUnit("human", tile, pAdultAge: true);
+Actor founder = Spawn(World.world.GetTile(gateSite.x, gateSite.y - 2));
+Actor disciple = Spawn(World.world.GetTile(gateSite.x + 1, gateSite.y - 2));
+Actor outsider = Spawn(World.world.GetTile(gateSite.x - 1, gateSite.y - 2));
+var sect = WorldboxGame.I.Sects.newObject();
+sect.Setup(founder);
+sect.data.ResidenceTileID = founder.current_tile.x + founder.current_tile.y * MapBox.width;
+sect.JoinSect(disciple);
+long sectId = sect.getID();
+long founderId = founder.getID();
+long discipleId = disciple.getID();
+var elder = founder.GetExtend();
+elder.AddComponent(new Xian { level = XianLevels.Huashen });
+elder.AddComponent(new Yuanshen
+{
+    formation = new CoreFormationSnapshot
+    {
+        version = CoreFormationSnapshot.CurrentVersion,
+        signature = "verify.cloud_terrace",
+        canonical_name = "洞天实机验收",
+        finalized = true,
+        realm = CoreFormationRealm.Yuanshen,
+        strength = 3,
+        refinement = 9,
+        composition = ElementComposition.Static.Earth,
+        atoms = new[] { new CoreFormationAtomState { atom_id = CoreFormationAtoms.ElementEarth.id, weight = 1f } }
+    },
+    original_body = new PhysicalBodySnapshot { actor_asset_id = "human" }
+});
+elder.MarkCultiwayStatsDirty();
+founder.setStatsDirty();
+founder.updateStats();
+// 让修士已有足够开辟的真元，同时避开满灵力触发的其他突破。
+elder.GetCultisys<Xian>().wakan = founder.stats[BaseStatses.MaxWakan.id] * .82f;
+var learner = disciple.GetExtend();
+learner.AddComponent(new Xian { level = XianLevels.XianBase });
+
+object Domain() => Call(worlds, "GetSectDomain", sectId);
+object State() => Get(Domain(), "Settlement");
+bool Away(Actor actor) => (bool)Call(worlds, "IsAway", actor);
+ResumeWorld();
+try { await Game.WaitUntil(() => Domain() != null, 4200); }
+catch (TimeoutException cause)
+{
+    var mainType = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.ActorAI.MainWorldActorTasks");
+    var main = mainType.GetProperty("Instance", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
+    var result = Get(Field(main, "runner"), "LastResult");
+    var stories = Field(Cultiway.ModClass.I, "SubWorldStories");
+    const BindingFlags methods = BindingFlags.Static | BindingFlags.NonPublic;
+    var eligible = simulationType.GetMethod("EligibleFounder", methods).Invoke(null, new object[] { founder, sect });
+    var leisure = simulationType.GetMethod("CanDepart", methods).Invoke(null, new[] { worlds, founder });
+    throw new InvalidOperationException($"化神开辟未完成。位置 {founder.current_tile.x},{founder.current_tile.y}，" +
+        $"目标 {founder.tile_target?.tile_id}，灵气 {elder.GetCultisys<Xian>().wakan}，任务回报 {result}。" +
+        $"可出发 {leisure}，开辟资格 {eligible}，成员数 {sect.GetLivingMembers().Count}，" +
+        $"世界时间 {World.world.getCurWorldTime()}，下次检查 {Field(stories, "nextCreation")}", cause);
+}
+Check(Instances("SectDomain").Length == 1 && (long)Field(State(), "Founder") == founderId,
+    "化神修士自行踏勘开门，同宗仅开一座");
+Check(elder.GetCultisys<Xian>().wakan < founder.stats[BaseStatses.MaxWakan.id] * .55f,
+    "洞天开成后扣除了施术者的灵气");
+object cave = Domain();
+long caveId = (long)Get(cave, "InstanceId");
+long gateId = (long)Get(cave, "EntranceId");
+Building gate = World.world.buildings.get(gateId);
+var landing = World.world.GetTile(gate.current_tile.x, gate.current_tile.y - 1);
+var landType = landing.Type;
+gate.getHitFullHealth(AttackType.Divine);
+gate.startDestroyBuilding();
+landing.setTileType(AssetManager.tiles.get("deep_ocean"));
+Check(gate.isUsable() && landing.Type == landType, "洞天门抗伤害和拆除，落脚台拒绝改为水地");
+outsider.setCurrentTilePosition(landing);
+Check(!(bool)Call(worlds, "TryEnter", caveId, outsider), "洞天入口拒绝外宗人物");
+
+Call(Get(cave, "Clock"), "TrySetLocalSpeed", 4f);
+await Game.WaitUntil(() => Away(founder) && Away(disciple) && (int)Field(State(), "WorkDone") > 0, 4400);
+Check(Away(founder) && Away(disciple) && (int)Field(State(), "Hall") > 0, "两名弟子自己走入洞天，工地开始积累进度");
+Call(worlds, "FocusSectDomain", sectId, false);
+string workImage = await Capture("云台洞天-施工.png", 12f);
+Call(worlds, "FocusMainWorld");
+await Game.WaitUntil(() => (bool)Field(State(), "Relocated"), 5400);
+Check((bool)Field(State(), "Relocated") && (int)Field(State(), "Storehouse") > 0 &&
+    ((IList)Field(State(), "Homes")).Count > 0 &&
+    ((IEnumerable)Field(State(), "MovedIn")).Cast<long>().Count() == 2,
+    "镜头在主世界时工地仍完工，两名修士自行走到住处完成迁驻");
+var posts = (IEnumerable)Get(cave, "DutyPosts");
+Check(posts.Cast<int>().Contains((int)Field(State(), "Gate")), "门台自动发布轮值岗位");
+Call(worlds, "FocusSectDomain", sectId, false);
+string hallImage = await Capture("云台洞天-迁驻.png", 15f);
+Call(worlds, "Focus", caveId);
+string overviewImage = await Capture("云台洞天-山水.png", 29f);
+
+string saved = Path.Combine(output, "subworld-observation-save");
+Directory.CreateDirectory(saved);
+SaveManager.saveWorldToDirectory(saved);
+await Load(saved);
+founder = World.world.units.get(founderId);
+disciple = World.world.units.get(discipleId);
+Check(Domain() != null && (bool)Field(State(), "Relocated") && Away(disciple) &&
+    (long)Get(Domain(), "EntranceId") == gateId && World.world.buildings.get(gateId).isUsable(),
+    "读档恢复同一个入口、驻地、弟子及施工状态");
+ResumeWorld();
+object reloaded = Domain();
+double before = (double)Get(Get(reloaded, "Clock"), "LocalTime");
+await Game.WaitUntil(() => (double)Get(Get(reloaded, "Clock"), "LocalTime") > before + 3, 1400);
+Check(Instances("Ecology").Length == 1 && Instances("Ruins").Length == 1 && Instances("SectDomain").Length == 1,
+    "生态、遗迹和洞天读档后继续运行，实例未重复生成");
+
+Config.paused = true;
+object ruin = Instances("Ruins").Single();
+var ruinGate = World.world.buildings.get((long)Get(ruin, "EntranceId"));
+Actor gatherer = Spawn(World.world.GetTile(ruinGate.current_tile.x, ruinGate.current_tile.y - 1));
+var visitingSect = WorldboxGame.I.Sects.newObject();
+visitingSect.Setup(gatherer);
+Check(visitingSect.getID() != sectId, "读档后新宗门不会占用已有洞天的归属编号");
+gatherer.GetExtend().AddComponent(new Xian { level = XianLevels.XianBase });
+int originalItems = gatherer.GetExtend().GetItems().Count();
+Call(Get(ruin, "Clock"), "TrySetLocalSpeed", 4f);
+ResumeWorld();
+await Game.WaitUntil(() => Away(gatherer), 2600);
+Check(Away(gatherer), "靠近已知入口的筑基修士自行接取定点采集");
+await Game.WaitUntil(() => !Away(gatherer) && gatherer.GetExtend().GetItems().Count() > originalItems, 4300);
+Check(!Away(gatherer) && gatherer.GetExtend().GetItems().Count() == originalItems + 1,
+    "修士采完一份材料从原门自动返回，材料留在原人物随身物品里");
+return new { caveId, sectId, gateId, founderAway = Away(founder), discipleAway = Away(disciple),
+    workImage, hallImage, overviewImage };

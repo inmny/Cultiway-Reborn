@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using Cultiway.Core.Components;
 using Cultiway.Core.SubWorlds.Generation;
 using Cultiway.Core.SubWorlds.Objects;
@@ -16,8 +18,16 @@ internal sealed partial class SubWorldRuntime
         if (!AllowsBuilding || State != SubWorldRuntimeState.Running || (uint)anchorTile >= (uint)Grid.TileCount)
             return false;
         BuildingAsset asset = AssetManager.buildings.get(assetId);
+        if (!CanPlaceBuilding(asset, anchorTile, out _)) return false;
+        return PlaceBuilding(asset, anchorTile, out id);
+    }
+
+    /// <summary>检查占地与场地，修士选址和实际动工共用。</summary>
+    internal bool CanPlaceBuilding(BuildingAsset asset, int anchorTile, out SubWorldBuildingBounds bounds)
+    {
+        bounds = default;
         if (asset?.fundament == null) return false;
-        var bounds = SubWorldBuildingGeometry.GetBounds(Grid.GetX(anchorTile), Grid.GetY(anchorTile), asset.fundament);
+        bounds = SubWorldBuildingGeometry.GetBounds(Grid.GetX(anchorTile), Grid.GetY(anchorTile), asset.fundament);
         if (!Grid.Contains(bounds.MinX, bounds.MinY) || !Grid.Contains(bounds.MaxX, bounds.MaxY)) return false;
 
         bool ground = false;
@@ -27,7 +37,7 @@ internal sealed partial class SubWorldRuntime
         {
             int tile = Grid.GetIndex(x, y);
             var terrain = Grid.GetTerrainType(tile);
-            if (Buildings.TryGetAtTile(tile, out _) ||
+            if (IsProtectedLocalTile(tile) || Buildings.TryGetAtTile(tile, out _) ||
                 terrain.block && !asset.can_be_placed_on_blocks ||
                 terrain.liquid && !asset.can_be_placed_on_liquid ||
                 terrain.ocean && asset.destroy_on_liquid || terrain.lava && asset.affected_by_lava ||
@@ -38,8 +48,13 @@ internal sealed partial class SubWorldRuntime
             ground |= terrain.ground;
             ocean |= terrain.ocean;
         }
-        if (asset.docks && !(ground && ocean)) return false;
+        return !asset.docks || ground && ocean;
+    }
 
+    /// <summary>从原版外观选择实际实例使用的变体并登记建筑。</summary>
+    private bool PlaceBuilding(BuildingAsset asset, int anchorTile, out LocalObjectId id)
+    {
+        id = default;
         asset.checkSpritesAreLoaded();
         var animations = asset.building_sprites?.animation_data;
         if (animations == null || animations.Count == 0) return false;
@@ -55,8 +70,9 @@ internal sealed partial class SubWorldRuntime
         }
         if (variant < 0) return false;
         id = LocalObjectIds.Allocate();
-        AddBuilding(id, assetId, GetTileCenter(anchorTile), new SubWorldVisual(variant),
+        AddBuilding(id, asset.id, GetTileCenter(anchorTile), new SubWorldVisual(variant),
             asset.random_flip && !asset.shadow && (roll & 2) != 0, null, Clock.LocalTime);
+        if (Settlement != null) Navigation.PublishTerrainChange();
         nextDutyCheck = 0;
         return true;
     }
@@ -78,13 +94,14 @@ internal sealed partial class SubWorldRuntime
     /// <summary>通过建筑占地选中并拆除一座建筑，同时释放它的使用任务。</summary>
     internal bool TryRemoveBuildingAt(int tile)
     {
-        if (!AllowsBuilding || !Buildings.TryGetAtTile(tile, out Entity entity)) return false;
+        if (!AllowsBuilding || IsProtectedLocalTile(tile) || !Buildings.TryGetAtTile(tile, out Entity entity)) return false;
         LocalObjectId id = entity.GetComponent<SubWorldBuilding>().LocalObjectId;
         Buildings.Unregister(id);
         DutyPosts.Remove(id.Value);
         nextDutyCheck = 0;
         Tasks.RemoveTarget(id.Value);
         entity.DeleteEntity();
+        if (Settlement != null) Navigation.PublishTerrainChange();
         return true;
     }
 
@@ -109,5 +126,35 @@ internal sealed partial class SubWorldRuntime
     {
         tile = Grid.Contains(x, y) ? Grid.GetIndex(x, y) : -1;
         return tile >= 0 && Navigation.IsTerrainPassable(tile) && !Buildings.TryGetAtTile(tile, out _);
+    }
+
+    /// <summary>洞天内门、落脚台和泉眼留给出入和修炼。</summary>
+    private bool IsProtectedLocalTile(int tile)
+    {
+        if (Settlement == null) return false;
+        int entry = SpawnPoints.GetRequired(SubWorldSpawnPointNames.Entry);
+        return Math.Abs(Grid.GetX(tile) - Grid.GetX(entry)) <= 1 &&
+               Math.Abs(Grid.GetY(tile) - Grid.GetY(entry)) <= 1 ||
+               Buildings.TryGetAtTile(tile, out Entity entity) &&
+               entity.GetComponent<SubWorldBuilding>().LocalObjectId.Value == Settlement.Gate ||
+               tile == SpawnPoints.GetRequired(SubWorldSpawnPointNames.Spring);
+    }
+
+    /// <summary>将已走通的路线铺成石径，整条路只发布一次导航更新。</summary>
+    internal void PaveRoad(IEnumerable<int> route)
+    {
+        bool changed = false;
+        foreach (int tile in route)
+        {
+            var current = Grid.GetTile(tile);
+            if (IsProtectedLocalTile(tile) || current.TopAssetId == "road") continue;
+            Grid.SetTile(tile, new Model.SubWorldTile(current.MainAssetId, "road"));
+            changed = true;
+        }
+        if (!changed) return;
+        Navigation.PublishTerrainChange();
+        MapRevision++;
+        Revision++;
+        nextDutyCheck = 0;
     }
 }

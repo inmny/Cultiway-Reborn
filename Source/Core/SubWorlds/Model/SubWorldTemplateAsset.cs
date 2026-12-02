@@ -49,12 +49,16 @@ public sealed class SubWorldTemplateAsset : Asset
     /// <summary>这个场景模板适用于遗迹。</summary>
     internal bool ruin_layout;
 
+    /// <summary>这个场景仅由宗门开辟。</summary>
+    internal bool sect_domain_layout;
+
     /// <summary>地图形状独立于用途。驻点和生态空间可共用自然模板。</summary>
     internal bool AllowsPurpose(SubWorldPurpose purpose) => purpose switch
     {
         SubWorldPurpose.Sandbox => true,
         SubWorldPurpose.Station or SubWorldPurpose.Ecology => allow_user_creation && !ruin_layout,
         SubWorldPurpose.Ruins => allow_user_creation && ruin_layout,
+        SubWorldPurpose.SectDomain => sect_domain_layout,
         _ => false
     };
 

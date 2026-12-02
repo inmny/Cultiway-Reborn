@@ -45,6 +45,23 @@ internal sealed class ActorTaskPlan(string id, double useSeconds, params ActorTa
     /// <summary>动物去指定格子，停留由下一轮活动的时间决定。</summary>
     internal static ActorTaskPlan Roam { get; } = new("roam", 0, Withdraw.rules);
 
+    /// <summary>修士到场后停下来运功。</summary>
+    internal static ActorTaskPlan PrepareAtSite { get; } = new("prepare_at_site", 4,
+        new(ActorTaskAction.Travel, false, 1),
+        new(ActorTaskAction.Use, false, 2),
+        new(ActorTaskAction.Complete, false, 2));
+
+    /// <summary>弟子到工地后施工，结束时提交进度。</summary>
+    internal static ActorTaskPlan Build { get; } = new("build", 8, Gather.rules);
+
+    /// <summary>修士前往灵泉并静修一段时间。</summary>
+    internal static ActorTaskPlan Cultivate { get; } = new("cultivate", 12, Gather.rules);
+
+    /// <summary>迁居的弟子走到分给自己的住处。</summary>
+    internal static ActorTaskPlan MoveIn { get; } = new("move_in", 0,
+        new(ActorTaskAction.Approach, true, 1),
+        new(ActorTaskAction.Complete, false, 1));
+
     /// <summary>读取任务步骤；工作线程使用同一份只读定义。</summary>
     internal ActorTaskRule this[int index] => rules[index];
 
@@ -56,6 +73,10 @@ internal sealed class ActorTaskPlan(string id, double useSeconds, params ActorTa
         "gather" => Gather,
         "withdraw" => Withdraw,
         "roam" => Roam,
+        "prepare_at_site" => PrepareAtSite,
+        "build" => Build,
+        "cultivate" => Cultivate,
+        "move_in" => MoveIn,
         _ => null
     };
 

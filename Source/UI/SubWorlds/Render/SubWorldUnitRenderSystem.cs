@@ -68,7 +68,21 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                     speed = definition.WalkSpeed;
                 }
                 int frame = (int)(runtime.Clock.LocalTime * speed % frames.Length);
-                view.setSprite(frames[frame]);
+                Sprite sprite = frames[frame];
+                if (actor.SourceActorId > 0 && World.world.units.get(actor.SourceActorId) is Actor source)
+                {
+                    // 用原人物的头部、肤色与体型生成画面，原版模板帧只用于选动作。
+                    var animation = source.animation_container;
+                    if (animation != null && source.kingdom != null)
+                    {
+                        var sourceFrames = movement.NextTileIndex >= 0 && animation.walking?.frames is { Length: > 0 }
+                            ? animation.walking.frames : animation.idle?.frames;
+                        if (sourceFrames is { Length: > 0 })
+                            sprite = DynamicActorSpriteCreatorUI.getUnitSpriteForUI(source,
+                                sourceFrames[frame % sourceFrames.Length]);
+                    }
+                }
+                view.setSprite(sprite);
                 Vector3 renderPosition = position.value;
                 view.setPosOnly(ref renderPosition);
                 Vector3 scale = new(definition.Scale, definition.Scale, 1f);

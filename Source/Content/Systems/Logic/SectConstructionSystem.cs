@@ -32,6 +32,7 @@ public class SectConstructionSystem : BaseSystem
         manager.beginChecksBuildings();
         foreach (Sect sect in manager)
         {
+            if (ModClass.I.SubWorldManager?.GetSectDomain(sect.getID())?.Settlement.Relocated == true) continue;
             sect.RefreshSectJobs();
             SectConstructionService.TryOpen(sect);
         }
