@@ -130,7 +130,8 @@ public static partial class ConstructionMagnitudeEdits
                 result.Body.Hold.Seconds *= factor;
             }
 
-            foreach (BodyMotionKey key in result.Body.Keys) key.At *= factor;
+            if (result.Body.Strike != null) result.Body.Strike.Seconds *= factor;
+            else foreach (BodyMotionKey key in result.Body.Keys) key.At *= factor;
             if (result.Body.Construction?.Footwork != null)
             {
                 result.Body.Construction.Footwork.TurnRate /= factor;

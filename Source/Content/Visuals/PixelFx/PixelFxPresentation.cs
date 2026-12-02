@@ -29,8 +29,6 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static readonly Dictionary<long, long> effects = new();
     /// <summary>自主画法从本次受理时点开始推进。</summary>
     private static readonly Dictionary<long, double> castStarts = new();
-    /// <summary>延迟伤害回到原始的接触位置。</summary>
-    private static readonly Dictionary<(long, int, long, int), Vector3> pendingDamage = new();
     /// <summary>同一次世界推进合并邻近地块的视觉余势。</summary>
     private static readonly HashSet<(long, int, int, int)> worldBursts = new();
     /// <summary>与当前共同画面配对的世界地表。</summary>
@@ -216,11 +214,10 @@ public sealed partial class PixelFxPresentation : ICanInit
     private static void Contact(ConstructedContact value)
     {
         bool blocked = value.Result is ApplyAttackState.Block or ApplyAttackState.Deflect;
+        if (!blocked && value.Result != ApplyAttackState.Hit) return;
         Signal(value.CastId, value.AbilityId, value.WorldTime, value.Position, value.Normal,
             blocked ? EffectEventKind.Clash : EffectEventKind.Contact, true, 1f, value.Node,
             value.TargetContactNumber, value.SourceId, value.TargetId);
-        if (value.DamagePending)
-            pendingDamage[(value.CastId, value.Node, value.TargetId, value.TargetContactNumber)] = value.Position;
         if (value.Damage.HealthLost > 0)
             Signal(value.CastId, value.AbilityId, value.WorldTime, value.Position, value.Normal,
                 EffectEventKind.Damage, false, value.Damage.HealthLost, value.Node,
@@ -230,13 +227,10 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>队列伤害确实发生后在同一个接触点交付。</summary>
     private static void Damage(ConstructedQueuedDamage value)
     {
-        var key = (value.CastId, value.Node, value.TargetId, value.TargetContactNumber);
-        if (!pendingDamage.TryGetValue(key, out Vector3 point)) return;
-        pendingDamage.Remove(key);
         if (value.Damage.HealthLost > 0)
-            Signal(value.CastId, value.AbilityId, value.WorldTime, point, Vector3.zero,
+            Signal(value.CastId, value.AbilityId, value.WorldTime, value.Position, value.Normal,
                 EffectEventKind.Damage, false, value.Damage.HealthLost, value.Node, value.TargetContactNumber,
-                target: value.TargetId);
+                value.SourceId, value.TargetId);
     }
 
     /// <summary>同一次交锋只绘制一份共用接触余势。</summary>
@@ -303,7 +297,6 @@ public sealed partial class PixelFxPresentation : ICanInit
         retained.Clear();
         effects.Clear();
         castStarts.Clear();
-        pendingDamage.Clear();
         worldBursts.Clear();
         failed.Clear();
         failedPainters.Clear();

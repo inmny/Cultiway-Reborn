@@ -56,21 +56,6 @@ internal sealed partial class IceLanceDrawing : IDisposable
             AirSize, AirSize, Density);
     }
 
-    /// <summary>收肩、向前送力和回正只改变原版整张人物贴图。</summary>
-    /// <param name="actor">原版这一帧要画的人物。</param>
-    /// <param name="renderer">原版整身贴图。</param>
-    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        if (renderer.sprite == null || time >= RecoverAt) return false;
-        Vector3 shift = BodyShift(forward, time);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     /// <summary>冰棱与整身动作共用的收势和送势。</summary>
     /// <param name="at">当前动作秒数。</param>
     private static Vector3 BodyShift(Vector2 forward, float at)

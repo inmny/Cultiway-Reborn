@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
@@ -13,7 +14,7 @@ internal static class KnightTechniqueRuntimeService
     public static bool CanAct(ActorExtend caster, bool allowOwnedStance = false)
     {
         return caster != null && !caster.Base.isRekt() && !caster.Base.isFlying() &&
-               (allowOwnedStance || !Core.Skills.BodyControlState.IsBusy(caster.Base.id)) &&
+               (allowOwnedStance || !ActorActionControl.IsBusy(caster.Base.id)) &&
                !caster.Base.stats.hasTag("frozen_ai") && !caster.Base.stats.hasTag("immovable");
     }
 

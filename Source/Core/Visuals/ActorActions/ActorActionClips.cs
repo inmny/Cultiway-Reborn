@@ -1,0 +1,181 @@
+using System;
+using System.IO;
+using UnityEngine;
+
+namespace Cultiway.Core.Visuals.ActorActions;
+
+/// <summary>整身动作编号。相同动作可以从日常行为、装备或招式使用。</summary>
+internal enum ActorActionId
+{
+    Unarmed, Thrust, Slash, Heavy, Guard, Shoot, Throw, Cast, Channel, Ward, Summon,
+    Dash, Leap, Land, Pull, Recoil, Meditate, Study, Work, Carry, Drink, Teleport,
+    StraightPunch, PalmPush, FoldedElbow, RisingKnee, LowSweep, LongSpearThrust
+}
+
+/// <summary>执行者确认的动作段落。</summary>
+internal enum ActorActionPhase { Prepare, Act, Recover, Contact }
+
+/// <summary>用当前帧、站立帧或步态帧摆出完整轮廓。</summary>
+internal enum ActorActionFrame { Current, Stand, Step }
+
+/// <summary>一帧整身姿态和持物转角。位移以当前精灵的高度为单位。</summary>
+internal readonly struct ActorActionPose(float lean, float width, float height, float reach = 0f,
+    float itemAngle = 0f, ActorActionFrame frame = ActorActionFrame.Current, int beats = 1)
+{
+    internal float Lean { get; } = lean;
+    internal Vector2 Scale { get; } = new(width, height);
+    internal float Reach { get; } = reach;
+    internal float ItemAngle { get; } = itemAngle;
+    internal ActorActionFrame Frame { get; } = frame;
+    /// <summary>原地站直的空拍可接回当前步态或对敌姿势。</summary>
+    internal bool AtRest => Lean == 0f && Reach == 0f && ItemAngle == 0f && Scale == Vector2.one;
+    /// <summary>这张姿态在本段占的拍数，平分时每张一拍。</summary>
+    internal int Beats { get; } = beats;
+}
+
+/// <summary>同一原版整身帧可出现在不同拍子，兵器转角跟随当前拍。</summary>
+internal sealed class ActorActionClip(float preparationSeconds, float actionSeconds, float recoverySeconds,
+    ActorActionPose[] prepare, ActorActionPose[] act, ActorActionPose[] recover, bool followsAim = false,
+    float missHold = 0f, ActorActionPose? contactPose = null)
+{
+    internal float Preparation { get; } = preparationSeconds;
+    internal float Action { get; } = actionSeconds;
+    internal float Recovery { get; } = recoverySeconds;
+    internal float Total => Preparation + Action + Recovery;
+
+    /// <summary>重心沿地图上的发力方向偏移，包括向地图前后方出手。</summary>
+    internal bool FollowsAim { get; } = followsAim;
+    /// <summary>空挥时在收势开头保持伸展的秒数，占用原有收势时间。</summary>
+    internal float MissHold { get; } = missHold;
+    /// <summary>作用段碰实后顶住的姿态，空挥继续沿原来方向伸展。</summary>
+    internal ActorActionPose? ContactPose { get; } = contactPose;
+    /// <summary>登记时算好各段总拍数。</summary>
+    private readonly int prepareBeats = CountBeats(prepare), actBeats = CountBeats(act), recoverBeats = CountBeats(recover);
+
+    /// <summary>累加本段每张姿态的停留拍数。</summary>
+    private static int CountBeats(ActorActionPose[] poses)
+    {
+        int total = 0;
+        foreach (ActorActionPose pose in poses) total += pose.Beats;
+        return total;
+    }
+
+    /// <summary>按真实进度选择整身帧。分段以外的停留自然保持末帧。</summary>
+    internal ActorActionPose Sample(ActorActionPhase phase, float progress)
+    {
+        if (phase == ActorActionPhase.Contact && ContactPose is { } braced) return braced;
+        var (frames, beats) = phase switch
+        {
+            ActorActionPhase.Prepare => (prepare, prepareBeats),
+            ActorActionPhase.Act or ActorActionPhase.Contact => (act, actBeats),
+            _ => (recover, recoverBeats)
+        };
+        float beat = progress * beats;
+        for (int i = 0; i < frames.Length - 1; i++)
+        {
+            if (beat < frames[i].Beats) return frames[i];
+            beat -= frames[i].Beats;
+        }
+        return frames[frames.Length - 1];
+    }
+}
+
+/// <summary>以原版完整贴图制作常用动作。各招决定何时跨段。</summary>
+internal static class ActorActionClips
+{
+    /// <summary>战斗空隙沿用人物自己的原版步态，长杆保持斜持，其他持物沿用自然握姿。</summary>
+    internal static ActorActionPose Ready(bool polearm) => polearm
+        ? Frame(7, 1.02f, .94f, .025f, 36) : Frame(5, 1.03f, .93f, .015f);
+    private static readonly ActorActionPose upright = Frame(0, 1, 1);
+    private static readonly ActorActionPose drawBack = Frame(-12, .91f, .92f, -.06f, 32);
+    private static readonly ActorActionPose crouch = Frame(-3, 1.1f, .77f, -.03f, 11, ActorActionFrame.Stand);
+    private static readonly ActorActionPose step = Frame(11, .95f, .96f, .04f, 0, ActorActionFrame.Step);
+    private static readonly ActorActionPose forward = Frame(22, 1.14f, .89f, .14f, -16, ActorActionFrame.Step);
+    private static readonly ActorActionPose stand = Frame(0, 1, 1, frame: ActorActionFrame.Stand);
+    private static readonly ActorActionPose brace = Frame(-8, 1.12f, .84f, -.05f, 64);
+    private static readonly ActorActionPose lift = Frame(-9, .91f, 1.13f, -.02f, 57, ActorActionFrame.Stand);
+    private static readonly ActorActionPose settle = Frame(6, 1.04f, .94f, .025f, -4);
+    private static readonly ActorActionPose[] recover = [settle, upright];
+    private static readonly ActorActionPose[] recoverBraced = [crouch, settle, upright];
+
+    private static readonly ActorActionClip[] clips =
+    [
+        new(.09f, .12f, .15f, [drawBack], [forward, settle], recover), // 拳掌
+        new(.16f, .12f, .19f, [step, drawBack], [Frame(27, 1.16f, .86f, .19f, -24, ActorActionFrame.Step), forward], recover), // 刺
+        new(.14f, .16f, .19f, [drawBack, lift], [Frame(24, 1.08f, .94f, .11f, -72), Frame(15, 1.12f, .86f, .105f, -35)], recover), // 横斩
+        new(.28f, .15f, .27f, [drawBack, lift, Frame(-19, .91f, 1.15f, -.04f, 96)], [Frame(34, 1.22f, .79f, .17f, -87), crouch], recoverBraced), // 重击
+        new(.1f, .24f, .15f, [crouch, brace], [brace, Frame(-13, 1.16f, .79f, -.075f, 68)], recoverBraced), // 架挡
+        new(.13f, .09f, .17f, [stand, drawBack], [Frame(-12, .94f, 1.07f, -.025f, -19), Frame(5, 1, 1, .035f, -6)], recover), // 射击
+        new(.19f, .11f, .19f, [drawBack, lift], [forward, Frame(18, 1.08f, .97f, .097f, -52)], recover), // 投掷
+        new(.17f, .12f, .18f, [stand, drawBack, lift], [Frame(17, 1.10f, 1.04f, .095f, 12), forward], recover), // 引诀
+        new(.23f, .32f, .21f, [crouch, lift], [Frame(10, .98f, 1.05f, .045f, 20), forward, Frame(8, 1.04f, 1.03f, .06f, 15)], recover), // 持续施法
+        new(.22f, .18f, .19f, [stand, brace], [Frame(-5, 1.13f, 1.04f, .025f, 72), brace], recoverBraced), // 护体
+        new(.27f, .22f, .25f, [crouch, drawBack, lift], [Frame(-18, .93f, 1.19f, -.045f, 94), lift, stand], recover), // 召唤
+        new(.11f, .21f, .16f, [crouch, step], [Frame(28, 1.08f, .78f, .105f, 22, ActorActionFrame.Step), forward, step], recoverBraced), // 步法
+        new(.12f, .23f, .18f, [crouch, step], [Frame(18, .87f, 1.21f, .055f, 14, ActorActionFrame.Step), lift, step], recoverBraced), // 腾跃
+        new(0f, .085f, .16f, [crouch], [Frame(9, 1.21f, .69f, .022f, -9), crouch], recoverBraced), // 落地
+        new(.18f, .22f, .21f, [forward, step], [Frame(-29, 1.04f, .88f, -.085f, 42), drawBack], recover), // 牵拉
+        new(0f, .085f, .17f, [upright], [Frame(-28, 1.14f, .82f, -.13f, 21), drawBack], recover), // 受击
+        new(.18f, .48f, .18f, [stand, crouch], [Frame(0, 1.06f, .77f, frame: ActorActionFrame.Stand), Frame(0, 1.02f, .81f, frame: ActorActionFrame.Stand)], [crouch, stand]), // 修炼
+        new(.16f, .32f, .16f, [stand, step], [Frame(12, 1, .89f, .025f, 54, ActorActionFrame.Stand), Frame(6, 1, .93f, 0, 48, ActorActionFrame.Stand)], recover), // 研读
+        new(.10f, .12f, .19f, [lift, drawBack], [Frame(28, 1.09f, .84f, .075f, -58), crouch], recover), // 劳作
+        new(.13f, .25f, .15f, [crouch, lift], [Frame(-6, 1.02f, .90f, -.01f, 69, ActorActionFrame.Step), step], recover), // 搬运
+        new(.12f, .19f, .18f, [stand, lift], [Frame(-8, .97f, 1.04f, 0, 83, ActorActionFrame.Stand), lift], recover), // 服用
+        new(.21f, .16f, .20f, [crouch, lift], [Frame(0, .78f, 1.15f, frame: ActorActionFrame.Stand), lift], recoverBraced), // 传送
+
+        // 贯锋直拳：肩线先回扣，再沿一条直线送出；命中后迅速立稳。
+        new(.20f, .14f, .34f,
+            [stand, Frame(-16, .88f, .97f, -.07f, frame: ActorActionFrame.Stand, beats: 2)],
+            [step, Frame(24, 1.10f, .93f, .095f, frame: ActorActionFrame.Step, beats: 3)],
+            [settle, Frame(0, 1, 1, frame: ActorActionFrame.Stand, beats: 4)], followsAim: true, missHold: .065f),
+        // 拦门推掌：宽站沉腰，保持前压到作用窗口闭合，再分两拍卸力。
+        new(.23f, .22f, .34f,
+            [stand, Frame(-5, 1.22f, .72f, -.035f, frame: ActorActionFrame.Stand, beats: 3)],
+            [Frame(10, 1.22f, .78f, .04f), Frame(20, 1.26f, .82f, .085f, frame: ActorActionFrame.Stand, beats: 4)],
+            [Frame(12, 1.15f, .83f, .045f, frame: ActorActionFrame.Stand, beats: 2), settle, stand], followsAim: true),
+        // 贴身折肘：收窄轮廓蓄住，近身短转，急停时仍收着肘。
+        new(.20f, .23f, .35f,
+            [Frame(4, .84f, 1.02f), Frame(-19, .73f, .96f, -.02f, frame: ActorActionFrame.Stand, beats: 2)],
+            [Frame(28, .93f, .88f, .025f, frame: ActorActionFrame.Step, beats: 2), Frame(11, .77f, .95f, .015f, beats: 3)],
+            [Frame(-6, .82f, .98f, frame: ActorActionFrame.Stand), stand], followsAim: true),
+        // 托山提膝：脚下压低再拔高，保持单步剪影，落回宽站。
+        new(.24f, .28f, .49f,
+            [settle, Frame(8, 1.18f, .64f, .018f, frame: ActorActionFrame.Stand, beats: 3)],
+            [Frame(2, 1.04f, .86f), Frame(-12, .79f, 1.23f, .025f, frame: ActorActionFrame.Step, beats: 3)],
+            [Frame(-4, .89f, 1.08f, frame: ActorActionFrame.Step), crouch, stand], followsAim: true),
+        // 贴地扫足：先折低，随地图上的扫角横压，再从低处逐拍起身。
+        new(.24f, .31f, .49f,
+            [crouch, Frame(-22, 1.09f, .62f, -.045f, frame: ActorActionFrame.Step, beats: 2)],
+            [Frame(12, 1.21f, .60f, .045f, frame: ActorActionFrame.Step),
+             Frame(31, 1.34f, .58f, .105f, frame: ActorActionFrame.Step, beats: 3)],
+            [Frame(16, 1.18f, .68f, .04f, frame: ActorActionFrame.Step, beats: 2), crouch, stand], followsAim: true),
+        // 引杆送锋：沉身蓄住，随枪尖开放踏出；刺空多留半拍，随后抽杆回正。
+        new(.29f, .21f, .56f,
+            [Frame(-5, 1.03f, .94f, -.03f, 48, ActorActionFrame.Stand),
+             Frame(-19, 1.09f, .77f, -.16f, 62, ActorActionFrame.Stand, beats: 3)],
+            [Frame(8, 1.09f, .81f, .03f, 78, ActorActionFrame.Step),
+             Frame(32, 1.11f, .86f, .24f, 58, ActorActionFrame.Step, beats: 3)],
+            [Frame(20, 1.11f, .85f, .13f, 65, ActorActionFrame.Step),
+             Frame(7, 1.05f, .89f, .04f, 66, ActorActionFrame.Step),
+             Frame(-6, .98f, .96f, -.035f, 36, ActorActionFrame.Stand), stand],
+            followsAim: true, missHold: .09f,
+            contactPose: Frame(24, 1.20f, .75f, .15f, 66, ActorActionFrame.Step))
+    ];
+
+    /// <summary>读取共享的动作资料。</summary>
+    internal static ActorActionClip Get(ActorActionId id) => clips[(int)id];
+
+    /// <summary>在编译招式时按固定名称查动作。省略时由上一层决定。</summary>
+    /// <param name="name">随招式保存的动作名。</param><param name="path">填写动作名的位置。</param>
+    internal static ActorActionId? Resolve(string name, string path)
+    {
+        if (name == null) return null;
+        if (Enum.IsDefined(typeof(ActorActionId), name)) return (ActorActionId)Enum.Parse(typeof(ActorActionId), name);
+        throw new InvalidDataException(path + "：未知整身动作 " + name);
+    }
+
+    /// <summary>登记一帧完整姿态。</summary>
+    private static ActorActionPose Frame(float tilt, float width, float height, float reach = 0f,
+        float item = 0f, ActorActionFrame frame = ActorActionFrame.Current, int beats = 1) =>
+        new(tilt, width, height, reach, item, frame, beats);
+}

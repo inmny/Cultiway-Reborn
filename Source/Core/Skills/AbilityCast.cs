@@ -698,7 +698,16 @@ public sealed partial class AbilityCast
             step = Mathf.Min(step, Plan.Body.FootworkStep(Age));
             for (int i = 0; i < Plan.Body.RelationMarkers.Count; i++) Include(Plan.Body.RelationMarkers[i]);
             if (Plan.Body.MaximumAngularRate > 0f && !(Age >= Plan.Body.HoldAt && Age < Plan.Body.HoldUntil))
-                step = Mathf.Min(step, 6f / Plan.Body.MaximumAngularRate);
+            {
+                // 整身扫击只在本段接触窗口内转动。起手、段间和收势仍精确停在上面的边界。
+                if (Plan.Body.Strike is { } strike)
+                {
+                    CompiledBodyStage stage = Plan.Body.Stages[Plan.Body.StageAt(Age)];
+                    if (Age >= stage.From && Age < stage.Until)
+                        step = Mathf.Min(step, 6f * (stage.Until - stage.From) / Mathf.Abs(strike.Arc));
+                }
+                else step = Mathf.Min(step, 6f / Plan.Body.MaximumAngularRate);
+            }
         }
 
         // 局部动作能拆出比总时钟精度更短的步长。跨过这种边界，否则姿态可能一直停在同一刻。
@@ -1223,8 +1232,9 @@ public sealed partial class AbilityCast
             if (BodyPose.HasValue)
             {
                 if (bodyContactAt < 0f) bodyContactAt = Age;
-                RecordActionContact(-1, point ?? BodyPose.Value.Hand, AbilityActionContactKind.Actor, targetId);
-                SignalEvent(-1, ConstructionChangeTrigger.ActorContact, point ?? BodyPose.Value.Hand);
+                Vector3 contact = point ?? ContactOrigin(-1);
+                RecordActionContact(-1, contact, AbilityActionContactKind.Actor, targetId);
+                SignalEvent(-1, ConstructionChangeTrigger.ActorContact, contact);
             }
 
             FlushBirths(inputs.Target);

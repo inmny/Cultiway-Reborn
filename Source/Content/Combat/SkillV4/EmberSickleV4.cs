@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -59,11 +60,11 @@ internal static class EmberSickleV4
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             Vector3 foot = SpatialActorPose.Foot(cast.Caster);
             if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtChest)
             {
-                stance = BodyControlState.TryAcquire(cast.Caster.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(cast.Caster.id);
                 if (stance == null) return null;
                 cast.Caster.stopMovement();
             }
@@ -112,7 +113,7 @@ internal static class EmberSickleV4
             world.UseArt(index, root => new ArcArt(root, unchecked((int)world.Cast.Id - index)));
     }
 
-    private sealed class SickleControl(WorldSpellCast cast, SpellInstance part, ArcArt art, BodyControlLease stance,
+    private sealed class SickleControl(WorldSpellCast cast, SpellInstance part, ArcArt art, ActorActionControl stance,
         Vector3 foot) : IWorldSpellControl
     {
         private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -122,11 +123,6 @@ internal static class EmberSickleV4
 
         public bool CanRelease() => cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim) &&
             (stance == null || stance.IsHeld && (SpatialActorPose.Foot(cast.Caster) - foot).sqrMagnitude <= .0225f);
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed) =>
-            actor == cast.Caster && stance?.IsHeld == true &&
-            PaintSwing(renderer, part.Step.Forward, art.Facing(cast, part.Step.Forward),
-                elapsed - (part.Step.Start - ReleaseAt));
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

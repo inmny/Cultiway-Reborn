@@ -57,17 +57,4 @@ internal static class ScourGritCast
             BreakDuration, source, power);
         return status.IsNull ? 0f : status.GetComponent<AliveTimeLimit>().value;
     }
-
-    internal static bool DrawCastingPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, bool released)
-    {
-        if (renderer.sprite == null || time >= Windup + .16f) return false;
-        float load = released ? 0f : Mathf.SmoothStep(0f, 1f, time / Windup);
-        float push = released ? 1f - PixelMotion.EaseOut((time - Windup) / .16f) : 0f;
-        Vector3 lean = (Vector3)forward * (.15f * push - .08f * load) - Vector3.forward * (.08f * push);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, lean, renderer.sprite.bounds.size.y * scale * .60f,
-            renderer.transform.position, scale, null, Vector2.zero,
-            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
-        return true;
-    }
 }

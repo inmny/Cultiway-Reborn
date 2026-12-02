@@ -21,7 +21,7 @@ internal static class ChaosRingV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, new ElementComposition(entropy: 1f))],
     };
 
-    private sealed class RingShape : SpellShape, IWorldSpellContacts, IWorldSpellLaunch, IWorldSpellPose
+    private sealed class RingShape : SpellShape, IWorldSpellContacts, IWorldSpellLaunch
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -29,9 +29,6 @@ internal static class ChaosRingV4
                 part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
             Art(cast.Visuals, part);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            ChaosRingDrawing.PaintPose(renderer, elapsed);
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             WorldSpellEffects.GroundVolume(frame, Radius);

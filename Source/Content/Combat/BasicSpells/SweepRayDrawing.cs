@@ -69,26 +69,6 @@ internal sealed partial class SweepRayDrawing : IDisposable
         if (Grand) CreateGrandDrawing(root);
     }
 
-    /// <summary>原版整身略向蓄光侧收，再转肩送出并回正。</summary>
-    /// <param name="actor">正在绘制的原版人物。</param>
-    /// <param name="renderer">人物的原版整身贴图。</param>
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, float sweepSide, float time,
-        float recovery, float finish, bool grand)
-    {
-        if (renderer.sprite == null) return false;
-        float load = Mathf.InverseLerp(.02f, ReleaseAt, time) * (1f - Mathf.InverseLerp(ReleaseAt, .23f, time));
-        float drive = Mathf.InverseLerp(ReleaseAt, .26f, time) * (1f - Mathf.InverseLerp(.29f, .45f, time));
-        if (grand) drive = Mathf.InverseLerp(ReleaseAt, .36f, time) *
-            (1f - Mathf.InverseLerp(recovery - .10f, finish - .08f, time));
-        Vector2 shift = forward * (.13f * drive - .08f * load) +
-            new Vector2(-forward.y, forward.x) * (sweepSide * (.16f * drive - .10f * load));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.045f * drive - .06f * load),
-            renderer.sprite.bounds.size.y * scale * .60f, renderer.transform.position, scale,
-            null, Vector2.zero, flipX: sweepSide > 0f);
-        return true;
-    }
-
     /// <summary>画当前光刃，再补短余边和真实触点。</summary>
     /// <param name="age">当前经过的世界秒数。</param>
     internal void Draw(Vector3 origin, Vector3 anchor, float age, Edge finalEdge, List<Contact> flashes)

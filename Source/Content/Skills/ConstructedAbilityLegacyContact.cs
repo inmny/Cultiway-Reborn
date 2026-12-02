@@ -42,6 +42,7 @@ public sealed partial class ConstructedAbilityService
         if (actor.isImmovable() || !actor.GetExtend().TryGetForce(source, x, y, 0f)) return false;
         Cultiway.Content.Persistence.ActorPositionSaveService.Remember(actor.GetExtend());
         ConstructedActorImpulse.BeginCombat(actor, .4f, simulation.terrain);
+        ConstructedActorImpulse.ShowReaction(actor);
         return true;
     }
 }

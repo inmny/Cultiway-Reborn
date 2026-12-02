@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -106,7 +107,7 @@ internal static class SwimSlapCast
     }
 
     internal static bool CanPush(Actor actor) => !actor.under_forces && !ConstructedActorImpulse.Owns(actor) &&
-        !actor.isImmovable() && actor.asset.can_be_moved_by_powers && !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
+        !actor.isImmovable() && actor.asset.can_be_moved_by_powers && !ActorActionControl.IsBusy(actor.id);
 
     internal static float RequestedPush(Actor source, Actor actor) =>
         PushDistance * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(source));

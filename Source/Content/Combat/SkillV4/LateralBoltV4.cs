@@ -46,7 +46,7 @@ internal static class LateralBoltV4
         internal ConstructionWorldScope Scope { get; } = scope;
     }
 
-    private sealed class BoltShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class BoltShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
@@ -55,9 +55,6 @@ internal static class LateralBoltV4
             var launch = LateralBoltCast.ReadLine(world.Caster, step.Aim, step.Forward);
             part.MoveOrigin(launch.Start, launch.Direction, part.Recipe.Trajectory == (TrajectoryRule)Fly ? launch.End : step.Aim);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            LateralBoltCast.PaintSend(caster, renderer, forward, elapsed, elapsed >= LateralBoltCast.Windup);
 
         public SpellEventKind CollectContacts(WorldSpellCast world, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

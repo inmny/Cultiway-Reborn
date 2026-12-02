@@ -14,7 +14,7 @@ internal abstract partial class BodySurfaceBinding
     private sealed partial class Native
     {
         /// <summary>同一图片的四种臂链遮挡布局，姿态改变只更新变换。</summary>
-        private readonly Dictionary<BodyOccupancy, BodySurfacePart[]> armShadows = new();
+        private readonly Dictionary<ArmSurfaceReplacement, BodySurfacePart[]> armShadows = new();
 
         /// <summary>原身体与真正出招臂链的遮挡布局。</summary>
         private BodySurfaceComposition actionShadow;
@@ -29,16 +29,16 @@ internal abstract partial class BodySurfaceBinding
             foreach (BodySurfacePose action in actions)
                 if (action.Opaque?.Parts.Length > 0) sources.Add(action.Opaque);
             if (sources.Count == 1) return body;
-            if (actionShadow == null || !actionShadow.Matches(sources, BodyOccupancy.None, false))
-                actionShadow = new BodySurfaceComposition(sources, BodyOccupancy.None, false);
+            if (actionShadow == null || !actionShadow.Matches(sources, ArmSurfaceReplacement.None, false))
+                actionShadow = new BodySurfaceComposition(sources, ArmSurfaceReplacement.None, false);
             return OccludeHeld(body.WithOpaque(actionShadow.Sample(sources)));
         }
 
         /// <summary>只按实际接管裁切原图透明度，不让旧手臂留下隐形遮挡。</summary>
         /// <param name="basis">同轮原遮挡。</param><param name="arms">实际接管。</param>
-        private BodySurfacePose ArmShadow(BodySurfacePose basis, BodyOccupancy arms)
+        private BodySurfacePose ArmShadow(BodySurfacePose basis, ArmSurfaceReplacement arms)
         {
-            if (basis == null || basis.Parts.Length == 0 || arms == BodyOccupancy.None) return basis;
+            if (basis == null || basis.Parts.Length == 0 || arms == ArmSurfaceReplacement.None) return basis;
             if (!armShadows.TryGetValue(arms, out BodySurfacePart[] parts))
             {
                 byte[] alpha = NativeBodyRegions.CutAlpha(Actor, sprite, nativeFrame, bodyAlpha, arms);

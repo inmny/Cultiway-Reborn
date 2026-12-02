@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -48,10 +49,10 @@ internal static class CurvedTwigV4
         {
             Actor actor = cast.Caster;
             Vector3 foot = SpatialActorPose.Foot(actor);
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand && part.Recipe.Count == 1)
             {
-                stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
             }
@@ -105,7 +106,7 @@ internal static class CurvedTwigV4
         }
     }
 
-    private sealed class TwigControl(WorldSpellCast cast, SpellInstance part, TwigArt art, BodyControlLease stance,
+    private sealed class TwigControl(WorldSpellCast cast, SpellInstance part, TwigArt art, ActorActionControl stance,
         Vector3 foot) : IWorldSpellControl
     {
         public bool CanRelease() => (stance == null || stance.IsHeld &&
@@ -117,10 +118,6 @@ internal static class CurvedTwigV4
             stance?.Dispose();
             art.Check(part.Frame, next, contacts);
         }
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed) => actor == cast.Caster &&
-            stance?.IsHeld == true && CurvedTwigDrawing.PaintPose(actor, renderer, part.Step.Forward,
-                art.At(0f).Direction, (elapsed - part.Step.Start + part.Recipe.Windup) / part.Recipe.Windup);
 
         public void Dispose() => stance?.Dispose();
     }

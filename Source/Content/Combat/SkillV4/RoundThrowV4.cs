@@ -300,19 +300,16 @@ internal static class RoundThrowV4
         protected override FlightArt CreateArt(Transform root, int seed) => new SnowArt(new SnowballDrawing(root, seed, Floor));
     }
 
-    private sealed class RockShape() : RoundShape(LobStoneCast.Radius, LobStoneCast.Range), IWorldSpellPose
+    private sealed class RockShape() : RoundShape(LobStoneCast.Radius, LobStoneCast.Range)
     {
         protected override float Fade => LobStoneCast.DebrisTime;
         protected override Vector3 Hand(Actor caster, Vector2 foot, Vector2 forward, float distance, float time) =>
             LobStoneCast.HandAt(caster, forward, distance, time, Floor(foot));
 
         protected override FlightArt CreateArt(Transform root, int seed) => new RockArt(new LobStoneDrawing(root, seed, default));
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            LobStoneCast.PaintThrow(caster, renderer, forward, elapsed);
     }
 
-    private sealed class BellShape() : RoundShape(DroppedBellCast.BodyRadius, DroppedBellCast.Range), IWorldSpellPlacement,
-        IWorldSpellPose
+    private sealed class BellShape() : RoundShape(DroppedBellCast.BodyRadius, DroppedBellCast.Range), IWorldSpellPlacement
     {
         protected override float Fade => DroppedBellCast.EchoTime;
         protected override float FadeLength(in SpellFrame frame, bool landed) => !landed ? .085f :
@@ -323,9 +320,6 @@ internal static class RoundThrowV4
 
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             HangingBladeContact.IsOpenGround(World.world, step.Aim);
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            DroppedBellCast.PaintThrow(caster, renderer, forward, elapsed);
 
         protected override void ReadBodies(WorldSpellCast cast, SpellInstance part, Vector2 middle, float reach,
             List<CombatTargeting.TargetBody> found)

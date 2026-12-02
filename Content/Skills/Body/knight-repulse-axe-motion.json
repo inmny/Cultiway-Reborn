@@ -2,7 +2,7 @@
   "Effector": "hand.right",
   "WeaponForm": "war_axe",
   "Grip": "grip",
-  "Occupancy": 5,
+  "StopMovement": true,
   "ReleaseAt": 0.12,
   "ActiveFrom": 0.16,
   "ActiveUntil": 0.26,

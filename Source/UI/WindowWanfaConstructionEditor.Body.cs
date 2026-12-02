@@ -20,6 +20,22 @@ public sealed partial class WindowWanfaConstructionEditor
             return;
         }
 
+        if (body.Strike is { } strike)
+        {
+            Row("Effector", T(previewPlan?.Body?.Part.Label ?? "BareHand"));
+            Toggle("BodyStopMovement", body.StopMovement, value => body.StopMovement = value);
+            Number("StrikeRelease", body.ReleaseAt ?? body.ActiveFrom, value => body.ReleaseAt = value);
+            Number("BodyActiveFrom", body.ActiveFrom, value => body.ActiveFrom = value);
+            Number("BodyActiveUntil", body.ActiveUntil, value => body.ActiveUntil = value);
+            Number("StrikeSeconds", strike.Seconds, value => strike.Seconds = value);
+            Number("StrikeNear", strike.Near, value => strike.Near = value);
+            Number("StrikeFar", strike.Far, value => strike.Far = value);
+            Number("StrikeRadius", strike.Radius, value => strike.Radius = value);
+            Number("StrikeHeight", strike.Height, value => strike.Height = value);
+            Number("StrikeArc", strike.Arc, value => strike.Arc = value);
+            return;
+        }
+
         string effector = previewPlan?.Body?.Effector ?? body.Construction?.Parts.FirstOrDefault(part => part.Id == body.Effector)?.Part ?? body.Effector;
         bool rotating = previewPlan?.Body?.Part.HasPartRotation == true || body.Keys.Any(key => key.PartRotation != null);
         Row("Effector",
@@ -31,7 +47,8 @@ public sealed partial class WindowWanfaConstructionEditor
             body.WeaponForm == null
                 ? T(rotating ? "NaturalPart" : "BareHand")
                 : T("Form." + body.WeaponForm) + " / " + (previewPlan?.Body?.Grip ?? body.Grip));
-        BodyOccupancyRows();
+        Toggle("BodyStopMovement", session.Draft.Body.StopMovement,
+            value => session.Draft.Body.StopMovement = value);
         if (rotating) ActualPartRows(effector);
         MartialBindingRows(previewPlan?.Body);
         Number("BodyActiveFrom", body.ActiveFrom, value => body.ActiveFrom = value);

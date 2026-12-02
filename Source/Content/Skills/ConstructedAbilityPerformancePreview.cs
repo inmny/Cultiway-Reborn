@@ -80,7 +80,8 @@ public sealed partial class ConstructedAbilityService
             binding.WeaponInConstruction = plan.UsesHeldWeapon;
             body = binding.Frame(source, height);
             if (!binding.CanStart(body.Value)) return "PreviewBodyStance";
-            if (plan.Body.ControlsStance && (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion))
+            if (!plan.Body.Strike.HasValue && plan.Body.ControlsStance &&
+                (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion))
             {
                 movement = new BodyLocomotion(actor, plan.Body, body.Value, terrain, binding.Joint);
                 if (!movement.CanStart(terrain)) return "PreviewBodyStance";
@@ -142,7 +143,8 @@ public sealed partial class ConstructedAbilityService
             var pose = Cast.BodyPose.Value;
             binding.WeaponReleased = Cast.Plan.UsesHeldWeapon && !Cast.IsInputAttached;
             if (actor.data != null && actor.isAlive()) binding.AppendVisuals(actor, in pose, visuals, terrain);
-            binding.AppendContactShapes(in pose, contacts, false);
+            if (!Cast.Plan.Body.Strike.HasValue || Cast.BodyShapeContactEnabled(false))
+                binding.AppendContactShapes(in pose, contacts, false);
         }
     }
 }

@@ -133,16 +133,4 @@ internal static class FrostFanCast
     internal static bool IsLow(Actor actor) => actor.position_height <= GroundHeight &&
         !actor.isInAir() && !actor.under_forces && !actor.isAffectedByLiquid();
 
-    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float time, bool facingRight)
-    {
-        if (renderer.sprite == null || time >= PoseUntil) return false;
-        float load = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
-        float press = Mathf.InverseLerp(ReleaseAt - .055f, ReleaseAt, time) *
-            (1f - Mathf.InverseLerp(ReleaseAt + .035f, PoseUntil, time));
-        float bodyScale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        Vector3 lean = (Vector3)(forward * (.17f * press - .10f * load)) - Vector3.forward * (.08f * load + .10f * press);
-        FormNativeSpriteDeformation.SetAction(renderer, lean, renderer.sprite.bounds.size.y * bodyScale * .65f,
-            renderer.transform.position, bodyScale, null, Vector2.zero, flipX: facingRight);
-        return true;
-    }
 }

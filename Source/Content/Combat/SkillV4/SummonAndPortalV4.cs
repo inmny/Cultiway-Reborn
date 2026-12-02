@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Combat.BasicSpells;
@@ -373,7 +374,7 @@ internal static class SummonAndPortalV4
             {
                 if (arrived.ContainsKey(actor.id) || !InRange(actor.current_position, from, EntryRadius) ||
                     !VoidStepCast.CanStand(actor) || actor.isInMagnet() || TimeStopV4.StopsActor(actor) ||
-                    BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance) ||
+                    ActorActionControl.IsBusy(actor.id) ||
                     !SkillTargetRelationResolver.IsFriendly(Source, actor, kingdom) ||
                     SkillTargetRelationResolver.HasHostileRelation(actor, Source) ||
                     !VoidStepCast.RouteIsOpen(actor, Map, actor.current_position, from, scope, Definition) ||

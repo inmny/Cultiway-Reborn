@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using Cultiway.Content.Combat;
 using Cultiway.Core;
@@ -36,7 +37,7 @@ public sealed partial class ConstructedAbilityService
         BodySurfaceBinding binding;
         BodySurfacePose basis;
         BodySurfaceMesh geometry;
-        BodyControlLease lease;
+        ActorActionControl lease;
         BodySurfaceTransform pose;
         Vector3 angular;
         long cast;
@@ -67,7 +68,15 @@ public sealed partial class ConstructedAbilityService
                     running.Cast.Plan.Body.ControlsStance && running.BodyLease.IsHeld && running.Body.IsCurrent(actor) &&
                     Vector2.Distance(running.Cast.BodyPose.Value.Foot, actor.current_position) < .0001f)
                 { source = running; break; }
-            if (source == null || !PrepareBodySurface(actor)) return null;
+            if (source == null) return null;
+            if (source.Cast.Plan.Body.Strike.HasValue)
+            {
+                // 整身战技交回原动作即可。已经受理的滑行或腾起继续用人物脚点和原版高度推进。
+                source.Cast.InterruptBody();
+                ReleaseBody(source);
+                return null;
+            }
+            if (!PrepareBodySurface(actor)) return null;
             binding = bodySurfaces[actor.id];
             binding.Capture(source.Cast.BodyPose.Value.Foot, source.LastSourceHeight, LogicTime);
             basis = BodySurfaceAt(actor.id, LogicTime);

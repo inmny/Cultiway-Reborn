@@ -29,7 +29,7 @@ public static partial class BodyConstructionEdits
         result.TargetRange = null;
         result.Body.MatchDistance = false;
         result.Lifetime = Math.Max(result.Lifetime,
-            result.Body.Keys.Last().At + propagation.Range / propagation.Speed + propagation.Seconds);
+            result.Body.EndAt + propagation.Range / propagation.Speed + propagation.Seconds);
         result.Root = new ConstructionNode
         {
             Id = "ground", Form = form, Matter = matter, Surface = surface,

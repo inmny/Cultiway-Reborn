@@ -57,7 +57,7 @@ internal static class LightningLinkV4
         }, new CastAim(hit.Point, target.current_position, axis, target.id));
     }
 
-    private sealed class LinkShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class LinkShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -82,9 +82,6 @@ internal static class LightningLinkV4
             art.Launch = part.Step.Origin;
             art.Jump = part.IsFollowUp;
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            PaintPose(caster, renderer, forward, elapsed, elapsed < ChargeTime ? -1f : ChargeTime);
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, frame.Size * .11f, frame.Forward, true);

@@ -57,6 +57,7 @@ public sealed partial class ConstructedAbilityService
             var hit = owner.Damage;
             hit.TargetID = id;
             hit.Damage = running.Cast.DamageForce(node) * (formation.DragonDamage / hit.Damage);
+            hit.ContactOwnsFeedback = true;
             result = GetHitEventSystem.Resolve(hit);
         }
         if (worldGeneration != generation || target.data?.id != id || !target.isAlive())

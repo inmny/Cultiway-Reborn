@@ -1,0 +1,179 @@
+// 两边只在布置时安排站位、学习和第一枪。随后每帧只读取双方的位置和实际结算。
+const string thrustId = "Cultiway.Body.LongSpearThrust", stepId = "v4.side_shade_step";
+Randy.resetSeed(1312);
+Actor fighter = Make(65.35f), defender = Make(67f);
+var attacker = fighter.GetExtend();
+var owner = defender.GetExtend();
+for (int x = 63; x <= 71; x++)
+for (int y = 69; y <= 75; y++)
+    World.world.GetTileSimple(x, y).building?.removeBuildingFinal();
+CameraAt(66.4f, 72.8f, 3.8f);
+await Advance(.18f);
+await Settle(5f);
+defender.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+var spear = Equip(fighter, "spear_iron");
+float height = (float)assembly.GetType("Cultiway.Content.Combat.SpatialActorPose", true)
+    .GetMethod("Height", F).Invoke(null, new object[] { fighter });
+Place(fighter, 65.35f, 72.4f);
+Place(defender, 65.35f + 2.02f * height, 72.4f);
+var learn = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true)
+    .GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000f;
+bool interference = scene == "interference";
+bool withStep = scene != "pressure";
+if (withStep) Check((bool)learn.Invoke(null, new object[] { owner, stepId }), "守方已领悟侧移");
+Check((bool)learn.Invoke(null, new object[] { owner, "v4.venom_dart" }), "守方已领悟法术回手");
+ConstructedAbilityService.Learn(owner, "Cultiway.Body.PalmPush");
+ConstructedAbilityService.Learn(attacker, thrustId);
+foreach (Actor member in new[] { fighter, defender })
+{
+    CombatStatusEffects.RemoveStatus(member, hold);
+    member.cancelAllBeh();
+    member.setStatsDirty(); member.updateStats();
+    member.attack_timer = 0f;
+    member.data.stamina = 100;
+}
+fighter.addAggro(defender); defender.addAggro(fighter);
+fighter.setAttackTarget(defender); defender.setAttackTarget(fighter);
+Actor ally = null;
+ActiveAbilityHandle volley = default;
+if (interference)
+{
+    ally = Make(70.6f);
+    Place(ally, 70.6f, 72.4f);
+    ally.setKingdom(fighter.kingdom);
+    CombatStatusEffects.RemoveStatus(ally, hold);
+    ally.cancelAllBeh(); ally.setStatsDirty(); ally.updateStats();
+    var companion = ally.GetExtend();
+    companion.NewCultisys(Cultisyses.Xian);
+    companion.GetCultisys<Xian>().level = 4;
+    companion.SetPowerLevel(4f);
+    companion.MarkCultiwayStatsDirty();
+    companion.GetCultisys<Xian>().wakan = 1000f;
+    Check((bool)learn.Invoke(null, new object[] { companion, "v4.homing_volley" }), "第三人学过追星矢");
+    var learned = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(companion, learned);
+    volley = learned.Single(h => h.EntryId == "v4.homing_volley");
+    ally.addAggro(defender); ally.setAttackTarget(defender);
+}
+var thrust = new ActiveAbilityHandle("content.constructed", attacker.E, thrustId);
+var choices = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(owner, choices);
+var initial = defender.current_position;
+bool CanStep(Vector2 axis) => withStep && ActiveAbilityService.CanUse(owner,
+    choices.Single(value => value.EntryId == stepId), new ActiveAbilityTarget(null, initial + axis));
+Check(!withStep || CanStep(Vector2.up) || CanStep(Vector2.down), "开场站位满足已学步法的正式选点",
+    new { defender.under_forces, defender.position_height, immovable = defender.isImmovable(), initial.x, initial.y });
+var starts = new List<ConstructedCastStarted>();
+var ends = new List<ConstructedCastEnded>();
+var exchange = new List<CombatExchangeObservation>();
+var spells = new Dictionary<long, Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
+var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
+var samples = new List<object>();
+void Start(ConstructedCastStarted fact) => starts.Add(fact);
+void Hit(ConstructedContact fact) => contacts.Add(fact);
+void End(ConstructedCastEnded fact) => ends.Add(fact);
+void Observe(CombatExchangeObservation fact) => exchange.Add(fact);
+ConstructedAbilityService.CastStarted += Start;
+ConstructedAbilityService.ContactConfirmed += Hit;
+ConstructedAbilityService.CastEnded += End;
+CombatWorldService.ExchangeObserved += Observe;
+double began = World.world.getCurWorldTime();
+var video = startRecording(interference ? "自主交锋 · 第三人入场" :
+    withStep ? "自主交锋 · 已学侧步" : "自主交锋 · 未学侧步", 24);
+float staminaBefore = fighter.getStamina(), staminaAfter = staminaBefore;
+bool unitTooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
+bool sawThrust = false, bracedOnContact = false;
+float narrowestWindup = 1f;
+int windupFrames = 0;
+try
+{
+    PlayerConfig.setOptionBool("tooltip_units", false);
+    Tooltip.hideTooltipNow();
+    Check(ActiveAbilityService.TryUse(attacker, thrust, new ActiveAbilityTarget(defender, defender.GetSimPos()),
+        ActiveAbilityUseOrigin.Script), "开场铁枪正式受理");
+    staminaAfter = fighter.getStamina();
+    if (interference) Check(ActiveAbilityService.TryUse(ally.GetExtend(), volley,
+        new ActiveAbilityTarget(null, defender.GetSimPos()), ActiveAbilityUseOrigin.Script), "第三人正式发出追星矢");
+    Config.paused = false;
+    while (World.world.getCurWorldTime() - began < 3.2d)
+    {
+        await Game.NextFrame();
+        if (World.world.getCurWorldTime() - began < .55d)
+        {
+            object[] read = { fighter, World.world.getCurWorldTime(), null };
+            if ((bool)readAction.Invoke(null, read) && Field(read[2], "Id").ToString() == "LongSpearThrust")
+            {
+                sawThrust = true;
+                bracedOnContact |= Field(read[2], "phase").ToString() == "Contact";
+                if (World.world.getCurWorldTime() - began is > .08d and < .29d)
+                {
+                    var manager = World.world.units;
+                    int slot = Array.IndexOf(manager.visible_units.array, fighter, 0, manager.visible_units.count);
+                    if (slot >= 0)
+                    {
+                        float angle = manager.render_data.rotations[slot].y * Mathf.Deg2Rad;
+                        narrowestWindup = Mathf.Min(narrowestWindup, Mathf.Abs(Mathf.Cos(angle)));
+                        windupFrames++;
+                    }
+                }
+            }
+        }
+        foreach (Cultiway.Content.Visuals.PixelFx.PixelWorldCast spell in active)
+            spells[spell.Id] = spell;
+        samples.Add(new { t = World.world.getCurWorldTime() - began, ax = fighter.current_position.x,
+            ay = fighter.current_position.y, bx = defender.current_position.x, by = defender.current_position.y,
+            hpA = fighter.data.health, hpB = defender.data.health, wakan = owner.GetCultisys<Xian>().wakan,
+            staminaA = fighter.getStamina(), staminaB = defender.getStamina() });
+    }
+}
+finally
+{
+    Config.paused = true;
+    ConstructedAbilityService.CastStarted -= Start;
+    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ConstructedAbilityService.CastEnded -= End;
+    CombatWorldService.ExchangeObserved -= Observe;
+    PlayerConfig.setOptionBool("tooltip_units", unitTooltips);
+    await Finish();
+}
+var opening = starts.First(f => f.SourceId == fighter.id && f.AbilityId == thrustId);
+bool openHit = contacts.Any(f => f.CastId == opening.CastId && f.TargetId == defender.id);
+bool sideUsed = spells.Values.Any(f => f.Definition == stepId);
+var firstWindow = exchange.Where(f => f.CastId == opening.CastId && f.ObserverId == defender.id).ToArray();
+var spellFacts = spells.Values.Select(f => new { id = f.Id, f.Definition, f.Finished, events = f.Facts.Select(
+    e => new { e.Phase, t = e.WorldTime - began, x = e.Point.x, y = e.Point.y, e.Target, e.HealthLost }) });
+var record = new { began, fighter = fighter.id, defender = defender.id, video, sideUsed, openHit,
+    sawThrust, bracedOnContact, narrowestWindup, windupFrames, staminaBefore, staminaAfter, casts = starts, completed = ends, exchange = exchange.Select(f =>
+        new { f.CastId, f.Stage, kind = f.Kind.ToString(), result = f.Result.ToString(), t = f.WorldTime - began,
+            f.AbilityId, f.SourceId, f.ObserverId, f.ThirdPartyId, ax = f.SourcePosition.x, ay = f.SourcePosition.y,
+            bx = f.ObserverPosition.x, by = f.ObserverPosition.y, aimX = f.Aim.x, aimY = f.Aim.y }),
+    contacts = contacts.Select(f => new { f.CastId, f.SourceId, f.TargetId, f.AbilityId, f.WorldTime,
+        x = f.Position.x, y = f.Position.y, z = f.Position.z, f.ForceApplied, f.StaggerSeconds }), spells = spellFacts, samples };
+File.WriteAllText(Path.Combine(folder, "exchange.json"), JsonConvert.SerializeObject(record, Formatting.Indented));
+Check(sawThrust && staminaBefore - staminaAfter == 6f, "开场枪使用专属整身动作，支付六点体力");
+Check(windupFrames > 0 && narrowestWindup > .99f, "起势转向期间保留完整人物轮廓");
+if (!interference) Check(bracedOnContact == openHit, "枪手只在实际命中时顶住枪杆");
+Check(ends.Any(f => f.CastId == opening.CastId) && fighter.getWeapon() == spear,
+    "开场战技结束，原枪仍在手中");
+Check(firstWindow.Any(f => f.Kind == CombatExchangeKind.Observed) &&
+      firstWindow.Any(f => f.Kind == CombatExchangeKind.WindowClosed), "守方实际观察到起手与本段结算");
+Check(withStep ? sideUsed && !openHit && firstWindow.Count(f => f.Kind == CombatExchangeKind.StepStarted) == 1 :
+    !sideUsed && contacts.Count(f => f.CastId == opening.CastId && f.TargetId == defender.id) == 1,
+    withStep ? "守方自行施展侧移并避开开场枪" : "开场枪实际命中未学侧步的守方一次",
+    new { openHit, sideUsed, spells = spells.Values.Select(f => f.Definition).ToArray() });
+if (withStep && !interference) Check(firstWindow.Any(f => f.Kind == CombatExchangeKind.CounterStarted),
+    "守方在对手实际收势期间，从自己的已学能力中成功受理回手");
+if (interference)
+{
+    Check(spells.Values.Where(s => s.Definition == "v4.homing_volley")
+        .Any(s => s.Facts.Any(e => e.Target == defender.id && e.HealthLost > 0 &&
+            e.WorldTime > began && e.WorldTime < began + 1.06)), "第三人实际伤到正在应招的守方");
+    Check(firstWindow.Any(f => f.Kind == CombatExchangeKind.ThirdPartyHit && f.ThirdPartyId == ally.id) &&
+          !firstWindow.Any(f => f.Kind == CombatExchangeKind.CounterStarted), "第三人的命中使原枪势的回手机会失效");
+}
+return new { passed = true, video, openHit, sideUsed, staminaBefore, staminaAfter };

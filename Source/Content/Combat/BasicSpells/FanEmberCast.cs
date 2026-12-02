@@ -29,16 +29,4 @@ internal static class FanEmberCast
     /// <summary>聚火、展开和收屑的世界秒数，以及基础火伤。</summary>
     internal const float Windup = .16f, Unfold = .22f, Cool = .29f, BaseDamage = 14f;
 
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed, float opened)
-    {
-        if (renderer.sprite == null) return false;
-        float gather = Mathf.SmoothStep(0f, 1f, elapsed / Windup);
-        float send = Mathf.Sin(Mathf.PI * opened);
-        Vector2 lean = forward * (.22f * send - .10f * gather * (1f - send));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.065f * (gather + send)),
-            renderer.sprite.bounds.size.y * scale * .65f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
-        return true;
-    }
 }

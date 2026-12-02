@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
@@ -64,10 +65,10 @@ internal static class FrostFoldV4
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast world)
         {
             Actor caster = world.Caster;
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)StartFold)
             {
-                stance = BodyControlState.TryAcquire(caster.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(caster.id);
                 if (stance == null) return null;
                 caster.stopMovement();
             }
@@ -172,7 +173,7 @@ internal static class FrostFoldV4
         }
     }
 
-    private sealed class FoldControl(WorldSpellCast world, SpellInstance part, BodyControlLease stance) : IWorldSpellControl
+    private sealed class FoldControl(WorldSpellCast world, SpellInstance part, ActorActionControl stance) : IWorldSpellControl
     {
         private readonly Vector2 foot = world.Caster.current_position;
 
@@ -186,10 +187,6 @@ internal static class FrostFoldV4
             if (next.Age >= FrostFoldCast.PoseUntil - FrostFoldCast.ReleaseAt) stance?.Dispose();
             FoldShape.Sweep(world, part, next, results);
         }
-
-        public bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed) =>
-            person == world.Caster && stance?.IsHeld == true && FrostFoldCast.PaintFold(person, renderer,
-                part.Step.Forward, elapsed - (part.Step.Start - part.Recipe.Windup));
 
         public void Dispose() => stance?.Dispose();
     }

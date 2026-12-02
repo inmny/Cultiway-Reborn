@@ -61,7 +61,7 @@ internal static class RollingCobbleV4
         return new AbilityCapsule(0, centre, centre, radius, null);
     }
 
-    private sealed class CobbleShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class CobbleShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -69,9 +69,6 @@ internal static class RollingCobbleV4
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromGround)
                 part.MoveOrigin(cast.Caster.current_position, part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            RollingCobbleCast.PaintCaster(caster, renderer, forward, elapsed);
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

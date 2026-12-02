@@ -120,7 +120,7 @@ internal static class KnightWeaponStrikeResolver
 
         if (onPositiveActorDamage != null && result.state != ApplyAttackState.Hit)
             PendingCallbacks.Remove(scopeId);
-        if (result.state is ApplyAttackState.Block or ApplyAttackState.Deflect)
+        if (observer?.ContactPoint == null && result.state is (ApplyAttackState.Block or ApplyAttackState.Deflect))
             CombatImpactVisuals.OnDefended(target, owner);
         return result;
     }

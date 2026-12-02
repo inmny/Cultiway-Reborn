@@ -44,9 +44,6 @@ internal sealed class BodyOrganBinding
     /// <summary>固定角必须随真实头部发力；独立尾翼仍只控制自己的结构。</summary>
     internal bool DrivesBody => Layer.Channel == "horn";
 
-    /// <summary>固定自然武器实际需要的承接关节占用。</summary>
-    internal BodyOccupancy RequiredOccupancy => DrivesBody ? BodyOccupancy.Head : BodyOccupancy.None;
-
     /// <summary>实际借用的图片，施放期间不换成另一张形状。</summary>
     internal readonly Sprite Sprite;
 
@@ -188,11 +185,6 @@ internal sealed class BodyOrganBinding
         }
         return binding.Model.Reach;
     }
-
-    /// <summary>准入沿实际可见层补上固定自然武器的承接控制，不按器官编号猜测身体。</summary>
-    /// <param name="actor">实际身体。</param><param name="id">完整器官路径。</param>
-    internal static BodyOccupancy Occupancy(Actor actor, string id) =>
-        Resolve(actor, id, out _, out var layer, out _, out _) && layer.Channel == "horn" ? BodyOccupancy.Head : BodyOccupancy.None;
 
     /// <summary>实际外观签名用于使旧接触在器官变化后失效。</summary>
     /// <param name="actor">真实身体。</param>

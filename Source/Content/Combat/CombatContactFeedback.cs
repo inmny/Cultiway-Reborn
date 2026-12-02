@@ -31,12 +31,19 @@ internal static class CombatContactFeedback
         _ => null,
     };
 
+    /// <summary>用真正接住攻击的材料发声，身体格挡的火星由共用触点绘制。</summary>
+    internal static string ClashSound(Vector3 point, AbilityMatter surface)
+    {
+        string sound = SoundFor(surface);
+        SpatialCombatFeedback.Sound(sound == Metal ? MetalClash : sound, point);
+        return sound;
+    }
+
     /// <summary>只用实际消耗的抗力与存量判断是否强调一次交锋。</summary>
     internal static void Clash(Vector3 point, Vector3 normal, AbilityMatter surface, float spent, float remaining)
     {
         if (spent <= 0f) return;
-        string sound = SoundFor(surface);
-        SpatialCombatFeedback.Sound(sound == Metal ? MetalClash : sound, point);
+        string sound = ClashSound(point, surface);
         Vector3 tangent = new(-normal.y, normal.x, 0f);
         if (remaining > 0f)
         {

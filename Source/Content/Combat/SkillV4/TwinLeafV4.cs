@@ -28,7 +28,7 @@ internal static class TwinLeafV4
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)aim.Forward * LaunchLead + Vector3.forward * .44f;
 
-    private sealed class LeafShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class LeafShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -39,13 +39,6 @@ internal static class TwinLeafV4
                 part.MoveOrigin(foot + (Vector3)part.Step.Forward * LaunchLead, part.Step.Forward);
             }
             Art(cast.Visuals, part.Step.Index).Launch = part.Step.Origin;
-        }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed)
-        {
-            if (elapsed >= FirstRelease + .11f) return false;
-            bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : caster.flip;
-            return PaintPose(renderer, forward, right, elapsed, false);
         }
 
         public override SpellVolume Measure(in SpellFrame frame) =>

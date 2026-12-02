@@ -64,7 +64,7 @@ internal static class VenomDartV4
         internal readonly Dictionary<long, AbilityCapsule> Before = new();
     }
 
-    private sealed class DartShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class DartShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -72,9 +72,6 @@ internal static class VenomDartV4
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)FromHand)
                 part.MoveOrigin(LaunchCentre(cast.Caster, part.Step.Forward), part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            VenomDartDrawing.PaintCaster(caster, renderer, forward, elapsed);
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

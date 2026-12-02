@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -104,7 +105,7 @@ internal static class DowndraftCast
     /// <param name="actor">当前点选对象。</param>
     internal static bool CanReceiveForce(Actor actor) =>
         actor.asset.can_be_moved_by_powers && !actor.isImmovable() &&
-        actor.stats["mass"] * SimGlobals.m.gravity > 0f && !BodyControlState.ControlsHeight(actor.id) &&
+        actor.stats["mass"] * SimGlobals.m.gravity > 0f && !ActorActionControl.ControlsHeight(actor.id) &&
         !ConstructedActorImpulse.TryBody(actor.id, out _) && !ConstructedActorImpulse.TryGetSurface(actor, out _) &&
         !ConstructedActorImpulse.TryRadialFoot(actor.id, World.world.getCurWorldTime(), out _);
 

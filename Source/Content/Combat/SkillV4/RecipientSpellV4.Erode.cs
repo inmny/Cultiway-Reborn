@@ -36,7 +36,7 @@ internal static partial class RecipientSpellV4
             effect.Emit(new SpellEvent(SpellEventKind.ResourceDrained, touch.Point, actor.id, drained, touch.Direction));
     }
 
-    private sealed class ErodeShape() : RecipientShape<ErodeArt>(.3f, FlyErode, false, chooseAtSlot: true), IWorldSpellPose
+    private sealed class ErodeShape() : RecipientShape<ErodeArt>(.3f, FlyErode, false, chooseAtSlot: true)
     {
         protected override float Tail => Fracture;
         protected override float TailLength(in SpellFrame frame) => ErodeArt.Scale(frame) > 1f ? .48f : Tail;
@@ -52,15 +52,6 @@ internal static partial class RecipientSpellV4
         protected override bool Eligible(Actor caster, Actor actor, in ActiveAbilityTarget target) =>
             CanReach(caster, actor, caster.current_position, World.world, target);
         protected override ErodeArt Create(Transform root, int seed) => new(root, seed);
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed)
-        {
-            if (renderer.sprite == null || elapsed < 0f || elapsed >= Windup + Recovery) return false;
-            float back = elapsed < Windup ? Mathf.Sin(elapsed / Windup * Mathf.PI * .85f) : 0f;
-            float send = elapsed >= Windup ? 1f - PixelMotion.EaseOut((elapsed - Windup) / Recovery) : 0f;
-            SpiritErodeCast.PaintCaster(caster, renderer, forward, back, send);
-            return true;
-        }
 
         protected override SpellContact? FindObstacle(WorldSpellCast world, SpellInstance part, in AbilityCapsule from,
             in AbilityCapsule to, Vector2 forward)

@@ -133,19 +133,5 @@ internal static class CrossBladesCast
         return new AbilityCapsule(0, position, position, 0f, null, prism: new AbilityPrism(Outline, frame));
     }
 
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool right, float warmup, float after)
-    {
-        if (renderer.sprite == null) return false;
-        Vector2 across = new(-forward.y, forward.x);
-        float load = Mathf.SmoothStep(0f, 1f, warmup / ReleaseAt) * (1f - Mathf.InverseLerp(ReleaseAt, MeetAt, warmup));
-        float drive = Mathf.InverseLerp(ReleaseAt, MeetAt, warmup) *
-            (1f - Mathf.SmoothStep(0f, 1f, Mathf.Max(0f, after) / RecoverAfter));
-        Vector2 lean = forward * (.21f * drive - .115f * load) + across * (.056f * load);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.055f * load - .04f * drive),
-            renderer.sprite.bounds.size.y * scale * .62f, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     private static WorldTile TileAt(MapBox map, Vector2 point) => map.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 }

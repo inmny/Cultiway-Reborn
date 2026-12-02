@@ -42,19 +42,6 @@ internal static partial class EmberSickleCast
         internal readonly long Target = target;
     }
 
-    internal static bool PaintSwing(SpriteRenderer renderer, Vector2 forward, bool facingRight, float age)
-    {
-        if (renderer.sprite == null || age >= RecoverAt) return false;
-        float take = Smooth(Mathf.InverseLerp(0f, ReleaseAt, age)) * (1f - Smooth(Mathf.InverseLerp(.09f, .17f, age)));
-        float push = Smooth(Mathf.InverseLerp(.09f, .18f, age)) * (1f - Smooth(Mathf.InverseLerp(.21f, RecoverAt, age)));
-        Vector2 lean = forward * (.19f * push - .11f * take);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.035f * take),
-            renderer.sprite.bounds.size.y * scale * .64f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: facingRight);
-        return true;
-    }
-
     /// <summary>为姿态过渡放柔两端。</summary>
     /// <param name="part">当前动作进度。</param>
     private static float Smooth(float part) => Mathf.SmoothStep(0f, 1f, part);

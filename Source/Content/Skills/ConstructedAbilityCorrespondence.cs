@@ -211,7 +211,12 @@ public sealed partial class ConstructedAbilityService
             float multiplier = attack.Running.Power * impact.DamageScale * relation.DamageFraction *
                                consumed / BodyCorrespondenceForce(attack.Running);
             var caster = attack.Running.Source.GetExtend();
-            var observation = new DamageObservation(caster.Base.id, id);
+            // 本分支只处理身体命中。新整身战技经映像传回伤害时也不附加原版击退。
+            var observation = new DamageObservation(caster.Base.id, id)
+            {
+                ReplacesNativeForce = attack.Running.Cast.Plan.Body.Strike.HasValue ||
+                    (effects & ConstructionCorrespondenceEffects.Force) != 0
+            };
             result = attack.Running.Body.Weapon == null
                 ? KnightWeaponStrikeResolver.StrikeUnarmed(caster, receiver, null, multiplier, immediate: true,
                     observer: observation, damageOrigin: DamageOrigin.Reaction).state

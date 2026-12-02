@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
@@ -164,7 +165,7 @@ public sealed partial class ConstructedAbilityService
         internal ActorAsset SourceAsset, TargetAsset;
 
         /// <summary>真正取得的目标凭据。</summary>
-        internal BodyControlLease TargetLease;
+        internal ActorActionControl TargetLease;
 
         /// <summary>兵器抵住继续使用目标自己的出招控制，不另取全身凭据。</summary>
         internal RunningCast WeaponTarget;
@@ -315,9 +316,8 @@ public sealed partial class ConstructedAbilityService
         else if (target.under_forces && !ConstructedActorImpulse.TryGetSurface(target, out _)) reason = "ExistingForce";
         else if (target.GetExtend().ForceResponseScale(owner.Source, owner.InitialOwner.Damage.AttackerPowerLevel) <=
                  0f) reason = "Resistance";
-        BodyControlLease lease = reason == null
-            ? BodyControlState.TryAcquire(target.id, BodyOccupancy.Stance,
-                owner.Body.Facing, controlsHeight: true)
+        ActorActionControl lease = reason == null
+            ? ActorActionControl.TryStart(target.id, controlsHeight: true)
             : null;
         if (reason == null && lease == null) reason = "Occupied";
         if (reason != null)
@@ -529,7 +529,7 @@ public sealed partial class ConstructedAbilityService
         float strength)
     {
         CastAuthority caster = running.Owner(node);
-        if (!caster.IsLive || !BodyControlState.HasControl(target.id, BodyOccupancy.Stance)) return;
+        if (!caster.IsLive || !ActorActionControl.StopsMovement(target.id)) return;
         if (TryReleaseShadowGrip(running, node, target, mode, strength, caster)) return;
         if (TryReleaseSupportGrip(running, node, target, mode, strength, caster)) return;
         foreach (RunningCast holder in casts)

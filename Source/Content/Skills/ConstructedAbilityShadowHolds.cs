@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills;
@@ -44,7 +45,7 @@ public sealed partial class ConstructedAbilityService
         internal float Height, HalfWidth;
         internal double Began, HeldAt;
         internal double? ReleasedAt;
-        internal BodyControlLease Lease;
+        internal ActorActionControl Lease;
     }
 
     private static void AdvanceShadowHold(RunningCast running, double clock)
@@ -130,16 +131,14 @@ public sealed partial class ConstructedAbilityService
             !BodySurfacePose.Find(body, body, rightHand, rightHand, "torso", out _, out var b, out _)) return false;
 
         var rule = hold.Running.Cast.Plan.Nodes[node].Correspondence.ShadowHold;
-        BodyOccupancy occupancy = BodyOccupancy.Stance;
         if (rule.DragDistance > 0f)
         {
             if (!selectionSurfaces.TryGetValue(target.id, out var selected)) return false;
             hold.Binding = selected.Binding;
             hold.CaughtBody = body;
-            occupancy |= BodyOccupancy.LeftArm | BodyOccupancy.RightArm | BodyOccupancy.Head;
         }
 
-        BodyControlLease lease = BodyControlState.TryAcquire(target.id, occupancy);
+        ActorActionControl lease = ActorActionControl.TryStart(target.id);
         if (lease == null) return false;
         hold.Lease = lease;
         hold.HeldAt = clock;

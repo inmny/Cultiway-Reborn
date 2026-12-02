@@ -9,7 +9,7 @@ using static Cultiway.Content.Combat.BasicSpells.MetalNeedlesCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
 {
     internal static SpellRecipe Recipe { get; } = new(new MetalNeedlesV4())
     {
@@ -38,9 +38,6 @@ internal sealed class MetalNeedlesV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
         }
         Art(cast.Visuals, part);
     }
-
-    public bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-        MetalNeedlesDrawing.PaintPose(actor, renderer, forward, elapsed);
 
     public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next, List<SpellContact> results)
     {

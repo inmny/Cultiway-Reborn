@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using ai.behaviours;
 using Cultiway.Const;
 using Cultiway.Content.Components;
@@ -40,11 +41,13 @@ public sealed class BehEnvironmentalCultivate : BehaviourActionActor
             {
                 pActor.data.set(ContentActorDataKeys.CultivateTime_float, time);
                 pActor.timer_action = TickInterval;
+                ActorActions.Play(pActor, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
                 return BehResult.RepeatStep;
             }
         }
 
         pActor.data.set(ContentActorDataKeys.CultivateTime_float, -TimeScales.SecPerMonth);
+        ActorActions.EndActivity(pActor, ActorActionId.Meditate);
         return BehResult.Continue;
     }
 }

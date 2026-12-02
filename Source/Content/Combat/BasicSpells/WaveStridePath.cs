@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
@@ -20,7 +21,7 @@ internal static partial class WaveStrideCast
     /// <param name="actor">实际施术者。</param>
     internal static bool CanStart(Actor actor) =>
         WindStepCast.CanStartGroundStep(actor) && !ConstructedActorImpulse.Owns(actor) &&
-        !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
+        !ActorActionControl.IsBusy(actor.id);
 
     /// <summary>从指定起点检查一段完整渡水。编排预查用计划起点，临开时用真实脚点。</summary>
     /// <param name="actor">实际施术者，供检查体高和阵营。</param>

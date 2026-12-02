@@ -11,7 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.Fragment piece = null)
-    : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
 {
     private static readonly TrajectoryRule FrostFlight = SpellTrajectories.Advance(SplitFrostCast.LeafSpeed);
     private static readonly TrajectoryRule ChaosFlight = SpellTrajectories.Advance(ChaosSplintersCast.MainSpeed);
@@ -60,9 +60,6 @@ internal sealed class SplittingProjectileV4(bool isFrost, SplittingProjectileV4.
         }
         Art(cast.Visuals, part);
     }
-
-    public bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-        !frost && Mother && ChaosSplintersDrawing.PaintPose(actor, renderer, forward, elapsed);
 
     private void Damage(SpellEffectContext context)
     {

@@ -93,21 +93,6 @@ internal static partial class RoofPebbleCast {
         return before - house.getHealth();
     }
 
-    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 direction, float time)
-    {
-        if (time >= Recover || renderer.sprite == null) return false;
-        float gather = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, Release, time));
-        float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, Release, time)) *
-            (1f - Mathf.InverseLerp(Release, Recover, time));
-        Vector3 shift = (Vector3)direction * (.12f * push - .08f * gather) +
-            Vector3.forward * (.05f * push - .04f * gather);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .55f,
-            renderer.transform.position, scale, null, new Vector2(.07f * push, -.06f * gather),
-            flipX: Mathf.Abs(direction.x) > .01f ? direction.x > 0f : actor.flip);
-        return true;
-    }
-
     /// <summary>取实际地图坐标所在格。</summary>
     /// <param name="map">所属世界。</param>
     /// <param name="point">地图平面位置。</param>

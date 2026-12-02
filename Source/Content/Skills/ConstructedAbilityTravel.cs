@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -35,7 +36,7 @@ public sealed partial class ConstructedAbilityService
                         actor.ai.task == task && actor.beh_tile_target == destination && actor.position_height <= 0 &&
                         (!cityTrip || city != null && city.isAlive() && city != actor.city && destination.zone_city == city) &&
                         !actor.isFlying() && !actor.under_forces && !actor.isInMagnet() && !actor.hasTag("frozen_ai") &&
-                        !ControllableUnit.isControllingUnit(actor) && !BodyControlState.IsBusy(id) &&
+                        !ControllableUnit.isControllingUnit(actor) && !ActorActionControl.IsBusy(id) &&
                         actor.attack_target.isRekt() && !CombatWorldService.IsEngaged(actor);
         bool Advances(Actor traveler, Vector3 landing)
         {

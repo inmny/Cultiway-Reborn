@@ -129,14 +129,6 @@ internal sealed partial class BodyActionBinding
     /// <param name="action">当前编译动作。</param>
     internal static bool CanBind(ActorExtend actor, CompiledBodyAction action) => InputProblem(actor, action) == null;
 
-    /// <summary>实际绑定补上承接身体的控制，其他预留仍由共同构造推导。</summary>
-    /// <param name="actor">实际身体。</param><param name="action">本次构造。</param>
-    internal static BodyOccupancy Occupancy(Actor actor, CompiledBodyAction action) => action.Occupancy |
-        (action.Part.IsOrgan ? BodyOrganBinding.Occupancy(actor, action.Part.OrganPath) : BodyOccupancy.None);
-
-    /// <summary>本次已绑定实际身体需要的控制。</summary>
-    internal BodyOccupancy RequiredOccupancy => action.Occupancy | (Organ?.RequiredOccupancy ?? BodyOccupancy.None);
-
     /// <summary>同一检查用于施放与预演；返回缺项名称，通过时返回空。</summary>
     /// <param name="actor">实际身体。</param><param name="action">本次动作。</param>
     /// <param name="boundGrip">旧施放已经取得的握持；新施放为空。</param>
@@ -190,6 +182,7 @@ internal sealed partial class BodyActionBinding
                 throw new InvalidDataException("Body/Construction/Relations/" + relation.Id + "：尚无该实际部位的接触适配");
         }
 
+        if (action.Strike.HasValue) return;
         var handForm = ConstructionReferences.Resolve("Body/Effector/hand", () => FormResources.Load("hand"), "Form", "hand");
         ConstructionReferences.Resolve("Body/Effector/limb", () => FormResources.Load("limb"), "Form", "limb");
         FormResource form = action.WeaponForm == null ? null :
@@ -224,7 +217,7 @@ internal sealed partial class BodyActionBinding
 
     /// <summary>攻击与主动格挡只读取各自声明的普通接触面和时间。</summary>
     /// <param name="shape">当前实际形状编号。</param><param name="age">共同动作时间。</param>
-    internal bool UsesTouchShape(int shape, float age) => action.Construction.UsesTouch(weapon != null, ContactShapeName(shape), age);
+    internal bool UsesTouchShape(int shape, float age) => action.Construction.UsesTouch(weapon != null, action.Strike.HasValue ? null : ContactShapeName(shape), age);
 
     /// <summary>将本次资源里的形状编号还原为可供关系匹配的名称。</summary>
     /// <param name="shape">当前实际形状编号。</param>
@@ -253,10 +246,10 @@ internal sealed partial class BodyActionBinding
         this.supportFit = supportFit;
         nativeHead = action.Part.IsHead ? CaptureNativeHead(actor) : null;
         Direction = direction;
-        Facing = BodyControlState.Facing(actor.id, direction);
+        Facing = direction;
         aimHeight = targetFoot.z + targetHeight * .55f;
         aimPoint = targetFoot;
-        if (action.Part.HasPartRotation) return;
+        if (action.Part.HasPartRotation || action.Strike.HasValue) return;
         if (action.Part.IsArm)
         {
             armColors = NativeBodyRegions.ArmColors(actor, action.Part.Left);
@@ -338,6 +331,7 @@ internal sealed partial class BodyActionBinding
             { Organ = organ, Joint = joint, mountedOrgan = joint?.OrganFrame(organ) };
         }
 
+        if (action.Strike.HasValue) return new BodyActionBinding(actor, action, direction, targetFoot, targetHeight, null);
         BodyFit fit = FitProvider?.Invoke(actor, action.Part.Left);
         BodyFit supportFit = action.UsesSupportingGrip ? FitProvider?.Invoke(actor, true) : null;
         if (FitProvider != null && (fit == null || action.UsesSupportingGrip && supportFit == null)) problem = "PreviewBodyLimbMotion";
@@ -515,6 +509,11 @@ internal sealed partial class BodyActionBinding
     internal void AppendContactShapes(in BodyPose pose, List<AbilityCapsule> output, bool includeEnd)
     {
         if (WeaponInConstruction) return;
+        if (action.Strike is { } strike)
+        {
+            output.Add(strike.Shape(pose.EffectorPoint, pose.Height));
+            return;
+        }
         if (action.Part.IsJoint)
         {
             if (pose.Joint.Supported && action.Construction.UsesContact(false, "joint", pose.WorldAge, includeEnd))
@@ -678,7 +677,7 @@ internal sealed partial class BodyActionBinding
             return;
         }
 
-        if (!action.Part.IsArm) return;
+        if (action.Strike.HasValue || !action.Part.IsArm) return;
         Vector2 ground = pose.Foot;
         AddArm(in pose, action.Part.Left, colors);
         if (pose.SupportingGrip.HasValue)

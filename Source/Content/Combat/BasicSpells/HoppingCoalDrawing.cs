@@ -60,25 +60,6 @@ internal sealed class HoppingCoalDrawing : IDisposable
         front = new PixelWorldCanvas(root, "跳炭 · 炭块", RenderSortingLayerNames.EffectsTop_5, 1, size, size, Density);
     }
 
-    /// <summary>画施术者原来的收身、送力和回正。</summary>
-    /// <param name="renderer">人物的原版整身贴图。</param>
-    /// <param name="forward">实际送炭方向。</param>
-    /// <param name="time">原起手动作中的时间。</param>
-    /// <param name="flipped">人物原来的朝向。</param>
-    internal static bool PaintBody(SpriteRenderer renderer, Vector2 forward, float time, bool flipped)
-    {
-        const float release = HoppingCoalCast.ReleaseAt, recover = HoppingCoalCast.RecoverAt;
-        if (time < 0f || time >= recover || renderer.sprite == null) return false;
-        float pull = Mathf.InverseLerp(0f, .055f, time) * (1f - Mathf.InverseLerp(.055f, .105f, time));
-        float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.07f, release, time)) *
-            (1f - Mathf.InverseLerp(release, recover, time));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)forward * (.17f * push - .10f * pull),
-            renderer.sprite.bounds.size.y * scale * .55f, renderer.transform.position, scale, null,
-            new Vector2(.08f * push, -.10f * pull), flipX: Mathf.Abs(forward.x) > .02f ? forward.x > 0f : flipped);
-        return true;
-    }
-
     /// <summary>碎屑收完后，在真实干地落点接着画巨炭窑口的暗火。</summary>
     /// <param name="point">实际干地落点。</param>
     /// <param name="forward">实际落炭方向。</param>

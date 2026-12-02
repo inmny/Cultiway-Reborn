@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -33,10 +34,10 @@ internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, IWorldSpellMot
         Vector3 foot = SpatialActorPose.Foot(actor);
         bool local = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource && part.Recipe.Count == 1;
         float facing = actor.flip ? 1f : -1f;
-        BodyControlLease stance = null;
+        ActorActionControl stance = null;
         if (local)
         {
-            stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, Vector2.right * facing);
+            stance = ActorActionControl.TryStart(actor.id);
             if (stance == null) return null;
             actor.stopMovement();
             part.MoveOrigin(foot, Vector2.right * facing);
@@ -76,7 +77,7 @@ internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, IWorldSpellMot
         world.KeepArt(frame.Seed, art.Settle, elapsed => art.Draw(at + elapsed));
     }
 
-    private sealed class Control(WorldSpellCast cast, SpellInstance part, PlateArt art, BodyControlLease stance,
+    private sealed class Control(WorldSpellCast cast, SpellInstance part, PlateArt art, ActorActionControl stance,
         Vector3 foot) : IWorldSpellControl
     {
         public bool CanRelease() => (stance == null || stance.IsHeld &&
@@ -88,8 +89,6 @@ internal sealed class OrbitPlateV4 : SpellShape, IWorldSpellBody, IWorldSpellMot
                 contacts.Add(new SpellContact(0f, new SpellEvent(SpellEventKind.Interrupted, next.Position)));
             else art.Sweep(next, contacts);
         }
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed) => false;
 
         public void Dispose() => stance?.Dispose();
     }

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -103,7 +104,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         RegisterBuiltInDefinitions();
         ValidateDefinition(BodyActionCatalog.KnightCounterRiposte);
         ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, DefinitionSave>("ability_constructions", "自创能力构造",
-                16,
+                17,
                 _ => new DefinitionSave { Definitions = definitions.Values.ToArray() }, (_, data) =>
                 {
                     foreach (AbilityDefinition definition in data.Definitions)
@@ -124,7 +125,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 migrations: new ISaveMigration[]
                 {
                     new ConstructionsV1ToV2(), new ConstructionsV2ToV3(), new ConstructionsV3ToV4(),
-                    new ConstructionsV4ToV5(), new ConstructionsV5ToV6(), new ConstructionsV6ToV7(), new ConstructionsV7ToV8(), new ConstructionsV8ToV9(), new ConstructionsV9ToV10(), new ConstructionsV10ToV11(), new ConstructionsV11ToV12(), new ConstructionsV12ToV13(), new ConstructionsV13ToV14(), new ConstructionsV14ToV15(), new ConstructionsV15ToV16()
+                    new ConstructionsV4ToV5(), new ConstructionsV5ToV6(), new ConstructionsV6ToV7(), new ConstructionsV7ToV8(), new ConstructionsV8ToV9(), new ConstructionsV9ToV10(), new ConstructionsV10ToV11(), new ConstructionsV11ToV12(), new ConstructionsV12ToV13(), new ConstructionsV13ToV14(), new ConstructionsV14ToV15(), new ConstructionsV15ToV16(), new ConstructionsV16ToV17()
                 })
             { BeforeActors = true });
         ModClass.I.WorldSaves.Actors.Register(new SaveSection<ActorExtend, KnowledgeSave>("ability_knowledge", "自创能力掌握",
@@ -656,7 +657,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             body.WeaponInConstruction = plan.UsesHeldWeapon;
             frame = body.Frame(source, sourceHeight);
             if (!body.CanStart(frame.Value)) return false;
-            if (plan.Body.ControlsStance && (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion))
+            if (!plan.Body.Strike.HasValue && plan.Body.ControlsStance &&
+                (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion))
             {
                 movement = new BodyLocomotion(caster.Base, plan.Body, frame.Value, simulation.terrain, body.Joint);
                 if (!movement.CanStart(simulation.terrain)) return false;
@@ -672,11 +674,10 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             caster.Base.stats["damage"] * power, ElementComposition.Static.empty);
         if (!sourceDamage.HasValue) damage.DamageOrigin = target.RuntimeData.DamageOrigin;
         long sourceId = sourceActor?.id ?? 0, generation = worldGeneration;
-        BodyControlLease bodyLease =
+        ActorActionControl bodyLease =
             plan.Body == null
                 ? null
-                : BodyControlState.TryAcquire(sourceId, body.RequiredOccupancy, body.Facing,
-                    movement != null, plan.Body.Part.ControlPath);
+                : ActorActionControl.TryStart(sourceId, plan.Body.ControlsStance, movement != null);
         if (plan.Body != null && bodyLease == null) return false;
         WorldMaterialService.Reserve(plan.ResidueCount, plan.ResidueCells);
         bool accepted = false;
@@ -775,6 +776,9 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 CorrespondenceEnded = plan.HasCorrespondences ? new bool[plan.FormCount] : null,
                 WorldScope = target.WorldScope,
                 Practice = practice,
+                ObserveTactics = !preview && !practice && targetActor != null && targetActor != sourceActor &&
+                    damage.DamageOrigin == DamageOrigin.Primary && body != null && !plan.Body.Guard.Enabled &&
+                    (plan.Body.Strike.HasValue || plan.Body.Construction.HasTouchRelations),
                 StandingWorldCondition = fixedWorldUse && plan.IsStandingWorldCondition,
                 TerrainOnlyProcess = fixedWorldUse && plan.IsTerrainOnlyProcess && targetActor == null,
                 CorrelationId = target.RuntimeData.CorrelationId,
@@ -908,7 +912,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>暂时不能接管身体时，与缺少身体资料分别提示。</summary>
     /// <param name="caster">实际施法者。</param><param name="body">本次身体动作。</param>
     private static bool BodyAvailable(ActorExtend caster, CompiledBodyAction body) =>
-        !BodyControlState.IsBusy(caster.Base.id, BodyActionBinding.Occupancy(caster.Base, body), body.Part.ControlPath) &&
+        !ActorActionControl.IsBusy(caster.Base.id) &&
         (body.WeaponForm == null || !WeaponControlRuntimeService.IsCasting(caster) &&
          !WeaponControlFlight.IsBorrowed(caster.Base) && !HasReleasedWeapon(caster.Base.id)) &&
         !caster.Base.stats.hasTag("frozen_ai") &&
@@ -952,6 +956,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>换世界时回收施放、缓存及恢复时点，不跨世界保留知识。</summary>
     private static void Clear()
     {
+        ActorActions.Clear();
         ClearCreation();
         ClearConstructionIndex();
         simulation.WorldClearing?.Invoke();
@@ -1013,7 +1018,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         definitions.Clear();
         compiled.Clear();
         cooldowns.Clear();
-        BodyControlState.Clear();
+        ActorActionControl.Clear();
         bodySurfaces.Clear();
         selectionSurfaces.Clear();
         castingSurfaces.Clear();
@@ -1102,6 +1107,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <param name="running">本次施放。</param>
     private static void ReleaseBody(RunningCast running)
     {
+        ReleaseActorAction(running);
         ReleaseBodyConnection(running, "OwnerBodyEnded", fade: false);
         running.Carrier?.Dispose();
         running.Carrier = null;
@@ -1134,6 +1140,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         }
 
         running.BodyControlled = false;
+        Cultiway.Core.Combat.Tactical.CombatWorldService.EndExchange(running.Exchange);
         if (!BodySurfaceInUse(running.SourceId)) bodySurfaces.Remove(running.SourceId);
         if (!BodySurfaceInUse(running.TargetId)) bodySurfaces.Remove(running.TargetId);
         if (running.Cast.Plan.Body.HasSupportMotion && running.Source.data?.id == running.SourceId)
@@ -1199,6 +1206,11 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
 
         /// <summary>只在原训练任务中播放已学身体动作，接触形状不参与交锋。</summary>
         internal bool Practice;
+
+        /// <summary>正式对敌身体动作可让当前目标看到真实起手。</summary>
+        internal bool ObserveTactics;
+        /// <summary>当前实际作用段在直接对手处的观察。</summary>
+        internal Cultiway.Core.Combat.Tactical.CombatExchange Exchange;
 
         /// <summary>已经实际改变世界的提交次数，不是不同地块数或预估收益。</summary>
         internal int WorldChanges;
@@ -1336,7 +1348,11 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         internal float ForceResponseRemaining;
 
         /// <summary>本次取得的真实身体控制，结束只释放此凭据，不能释放后来的动作。</summary>
-        internal BodyControlLease BodyLease;
+        internal ActorActionControl BodyLease;
+        /// <summary>本次正式战技提交的整身显示。</summary>
+        internal ActorAction ActionPresentation;
+        /// <summary>已经选过样式的作用段。让位后不在后续绘制中抢回主动作。</summary>
+        internal int PresentedBodyStage = -1;
 
         /// <summary>锁定的数值朝向。</summary>
         internal Vector3 Direction;

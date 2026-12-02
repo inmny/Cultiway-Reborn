@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using strings;
 using UnityEngine;
@@ -10,6 +11,26 @@ namespace Cultiway.Core.Combat.Tactical;
 /// </summary>
 internal static class CombatImmediateActionService
 {
+    /// <summary>原版防守入口缺少来招编号，只有对应的同步伤害观察能认领这一段。</summary>
+    [ThreadStatic] private static (CombatExchange Window, DamageObservation Damage, double Time) incoming;
+
+    /// <summary>嵌套攻击退出时恢复外层来招，不会把其他来源的防守算入本段。</summary>
+    internal readonly struct IncomingStrike : IDisposable
+    {
+        /// <summary>调用原版之前的外层状态。</summary>
+        private readonly (CombatExchange Window, DamageObservation Damage, double Time) previous;
+
+        /// <summary>在一段真实接触上关联原版即时防御选择。</summary>
+        internal IncomingStrike(CombatExchange window, DamageObservation damage, double time)
+        {
+            previous = incoming;
+            incoming = (window, damage, time);
+        }
+
+        /// <summary>恢复原来的接触归属。</summary>
+        public void Dispose() => incoming = previous;
+    }
+
     /// <summary>
     /// 从同一触发池中选出一项近优动作。返回 true 后，原版调用点会立即调用该动作的委托。
     /// </summary>
@@ -23,6 +44,11 @@ internal static class CombatImmediateActionService
         if (actor.isRekt() || source == null || source.Count == 0 || actor.hasTrait("slow"))
             return false;
 
+        var window = incoming.Window;
+        bool defending = attackTarget == null && window != null && window.Observer == actor &&
+            !ControllableUnit.isControllingUnit(actor) &&
+            DamageResolutionContext.ForAttack(window.SourceId, actor.id) == incoming.Damage;
+        if (defending && window.Defended) return false;
         using var candidates = new ListPool<WeightedAction>(source.Count);
         float bestScore = 0f;
         for (int i = 0; i < source.Count; i++)
@@ -64,9 +90,12 @@ internal static class CombatImmediateActionService
             return false;
         }
 
+        if (defending) window.Defended = true;
         actor.spendStamina(selected.cost_stamina);
         actor.spendMana(selected.cost_mana);
         CombatWorldService.StartActionCooldown(actor, CreateKey(selected), selected.cooldown);
+        if (defending) CombatWorldService.PublishExchange(window, CombatExchangeKind.NativeDefense, incoming.Time,
+            selected.id, actor.current_position);
         return true;
     }
 

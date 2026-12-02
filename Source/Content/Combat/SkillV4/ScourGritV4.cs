@@ -80,7 +80,7 @@ internal static class ScourGritV4
         internal float Power;
     }
 
-    private sealed class GritShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class GritShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellContacts
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             CanAimAt(cast.Caster, step.Aim, cast.Order.WorldScope);
@@ -106,9 +106,6 @@ internal static class ScourGritV4
             art.Start = part.Step.Origin;
             art.HasLaunch = true;
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 direction, float age) =>
-            DrawCastingPose(caster, renderer, direction, age, age >= Windup);
 
         public override SpellVolume Measure(in SpellFrame frame) => new(frame.Position, Radius * frame.Size, frame.Forward, true);
 

@@ -35,7 +35,7 @@ public static partial class BodyActionGenerator
         if (request.Kind is BodyActionKind.Lift or BodyActionKind.Pull) amplitude = -amplitude;
         var body = new BodyActionDefinition
         {
-            Effector = request.Effector, ReleaseAt = duration * .3f, ActiveFrom = duration * .38f,
+            ActorAction = request.ActorAction, Effector = request.Effector, ReleaseAt = duration * .3f, ActiveFrom = duration * .38f,
             ActiveUntil = duration * .7f, Impact = Exertion(request), Keys = new BodyMotionKey[times.Length],
             Responses = request.Responses?.Select(rule => rule == null ? null : new BodyResultResponse
                 { Result = rule.Result, RecoverFrom = rule.RecoverFrom, Seconds = rule.Seconds / request.Speed }).ToArray(),

@@ -1,0 +1,154 @@
+var assembly = typeof(Cultiway.ModClass).Assembly;
+var basePunch = ((AbilityDefinition[])typeof(BodyActionCatalog).GetProperty("All", F).GetValue(null))
+    .Single(d => d.Id == "Cultiway.Body.StraightPunch");
+var variation = JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.SerializeObject(basePunch));
+Check(variation.Body.ActorAction == "StraightPunch", "已创作的动作样式随招式读回");
+variation.Body.ActorAction = "FoldedElbow";
+Check(ConstructionSimilarity.Describe(basePunch).Near(ConstructionSimilarity.Describe(variation)),
+    "只改动作样式仍视为相同的创法");
+float from = variation.Body.ActiveFrom, until = variation.Body.ActiveUntil;
+float middle = (from + until) * .5f;
+variation.Body.Stages = new[]
+{
+    new BodyActionStage { Id = "first", From = from, Until = middle },
+    new BodyActionStage { Id = "second", From = middle, Until = until, ActorAction = "PalmPush" }
+};
+var roundTrip = JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.SerializeObject(variation));
+var staged = AbilityCompiler.Compile(roundTrip, false).Body.Stages;
+Check(staged.Count == 2 && Field(staged[0], "ActorAction").ToString() == "FoldedElbow" &&
+      Field(staged[1], "ActorAction").ToString() == "PalmPush", "分段样式随底稿读回，省略时继承整招");
+variation.Body.ActorAction = "MissingPose";
+bool invalidStyle = false;
+try { AbilityCompiler.Compile(variation, false); } catch (InvalidDataException) { invalidStyle = true; }
+Check(invalidStyle, "编译时拒绝不存在的动作样式");
+var actions = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActions", true);
+var read = actions.GetMethod("TryRead", F);
+var actionIds = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionId", true);
+var actionSources = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionSource", true);
+var start = actions.GetMethod("Play", F);
+object Find(Actor a)
+{
+    object[] args = { a, World.world.getCurWorldTime(), null };
+    return (bool)read.Invoke(null, args) ? args[2] : null;
+}
+string Kind(Actor a) => Find(a) is { } action ? Field(action, "Id").ToString() : null;
+void Play(Actor a, string action, string origin, Vector2 axis) =>
+    start.Invoke(null, new object[] {a, Enum.Parse(actionIds, action), Enum.Parse(actionSources, origin), axis, 0f});
+int RenderIndex(Actor a) => Array.IndexOf(World.world.units.visible_units.array, a, 0, World.world.units.visible_units.count);
+
+Actor caster = Make(65.5f);
+Actor target = Make(69.15f, Actors.Gui.id);
+Actor other = Make(67f, "wolf");
+Place(caster, 65.5f, 72.5f);
+Place(target, 69.15f, 72.5f);
+Place(other, 66.5f, 71.7f);
+var asset = AssetManager.items.get("spear_iron");
+Item spear = World.world.items.generateItem(asset, pActor: caster);
+caster.equipment.setItem(spear, caster);
+caster.setStatsDirty(); caster.updateStats();
+var owner = caster.GetExtend();
+owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan = 1000f;
+var learned = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true);
+var learn = learned.GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+ActiveAbilityHandle Learn(string id)
+{
+    Check((bool)learn.Invoke(null, new object[]{owner,id}), "正式领悟 " + id);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, handles);
+    return handles.Single(handle => handle.EntryId == id);
+}
+var dart = Learn("v4.venom_dart");
+var fire = Learn("v4.fireball");
+var camera = World.world.camera;
+Application.runInBackground = true;
+World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow(); Config.ui_main_hidden = true;
+camera.transform.position = new Vector3(67.3f, 72.6f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(5f);
+camera.orthographicSize = 5f;
+World.world.setZoomOrthographic(5f);
+await Game.NextFrame();
+await Advance(.07f);
+string video = Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("整身动作 · 人物、持械与四代法术", 8f, 24, folder);
+int mark = RenderIndex(caster);
+Check(mark >= 0 && World.world.units.render_data.has_item[mark], "原版可见人物持有真实长枪");
+Vector3 original = World.world.units.render_data.scales[mark];
+Play(other, "Meditate", "Activity", Vector2.left);
+Play(caster, "Meditate", "Activity", Vector2.right);
+await Advance(.24f);
+mark = RenderIndex(caster);
+Check(Kind(caster) == "Meditate" && Kind(other) == "Meditate" &&
+      World.world.units.render_data.scales[mark].y < original.y * .92f, "两种体型从统一入口播放整身动作");
+var nativePunch = typeof(Actor).GetMethod("punchTargetAnimation", F);
+nativePunch.Invoke(caster, new object[] { (Vector3)target.current_position, true, false, 40f });
+await Advance(.06f);
+mark = RenderIndex(caster);
+Check(Kind(caster) == "Thrust" && caster.getWeapon() == spear &&
+      World.world.units.render_data.item_sprites[mark] != null, "游戏实际长枪触发刺击并保留对应持物");
+await Advance(.67f);
+mark = RenderIndex(caster);
+Check(Kind(caster) == null && Kind(other) == null &&
+      Mathf.Abs(World.world.units.render_data.scales[mark].y - original.y) < .01f,
+      "动作到时退出，原版帧大小自动恢复");
+var readItemAngle = assembly.GetType("Cultiway.Content.Visuals.ActorActionDisplay", true).GetMethod("ItemAngle", F);
+Vector2 foot = caster.current_position;
+caster.setAttackTarget(target);
+await Game.NextFrame();
+await Game.NextFrame();
+mark = RenderIndex(caster);
+Check(Kind(caster) == null && Mathf.Abs((float)readItemAngle.Invoke(null, new object[] { mark })) > 20f &&
+      caster.current_position == foot, "对手仍在时空拍斜持原枪，脚点和动作控制不变");
+caster.clearAttackTarget();
+await Game.NextFrame();
+await Game.NextFrame();
+mark = RenderIndex(caster);
+Check((float)readItemAngle.Invoke(null, new object[] { mark }) == 0f &&
+      Mathf.Abs(World.world.units.render_data.scales[mark].y - original.y) < .01f,
+      "脱离交锋后持物角和身姿回到原版");
+var wall = World.world.GetTileSimple(67, 72);
+wall.setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron);
+caster.addAggro(target);
+target.addAggro(caster);
+ActiveAbilityTarget aim = new ActiveAbilityTarget(null, new Vector3(70.2f, 72.5f));
+Check(ActiveAbilityService.TryUse(owner, dart, aim, ActiveAbilityUseOrigin.Script), "四代毒矢走正式受理");
+await Advance(.08f);
+Check(Kind(caster) == "Shoot", "毒矢按实际准备阶段使用射击动作");
+await Advance(1.05f);
+Check(Kind(caster) == null, "四代出手与收势之后归还人物");
+wall.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+owner.GetCultisys<Xian>().wakan = 1000f;
+Check(ActiveAbilityService.TryUse(owner, fire, aim, ActiveAbilityUseOrigin.Script), "四代火球走正式受理");
+await Advance(.06f);
+Check(Kind(caster) == "Cast", "火球通过同一入口使用另一种动作");
+var castType = typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast);
+var casts = (IList)castType.GetField("Active", F).GetValue(null);
+var activeFire = casts.Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().Single(cast => cast.Definition == "v4.fireball");
+activeFire.Cancel();
+Check(Kind(caster) == null && !activeFire.Facts.Any(fact => fact.Phase.StartsWith("V4 Released")),
+      "出手前明确取消，当拍归还人物且火球未出手");
+await Advance(.8f);
+Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 900);
+var control = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true);
+var take = control.GetMethod("TryStart", F);
+IDisposable Take(bool stops, bool height) => (IDisposable)take.Invoke(null, new object[] { caster.id, stops, height });
+bool HasControl(string method) => (bool)control.GetMethod(method, F).Invoke(null, new object[] { caster.id });
+var first = Take(true, false);
+Check(first != null && HasControl("StopsMovement") && Take(false, true) == null, "一名角色每次只有一个正式行动");
+first.Dispose();
+using (var next = Take(false, true))
+{
+    first.Dispose();
+    Check(next != null && HasControl("ControlsHeight") && !HasControl("StopsMovement"),
+          "迟到的旧收尾无法归还新动作的控制");
+}
+Check(!HasControl("IsBusy"), "新动作退出后恢复原版控制");
+Play(caster, "Study", "Activity", Vector2.right);
+Check(Kind(caster) == "Study", "换世界前存在活动动作");
+World.world.save_manager.loadWorld(fixture);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+Check(!(bool)actions.GetProperty("HasActive", F).GetValue(null), "换世界清理旧主动作");
+return new { passed = true, video, checks };

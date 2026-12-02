@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -39,10 +40,10 @@ internal static class SkySpearV4
         {
             Actor caster = cast.Caster;
             bool byHand = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)AtHand;
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (byHand && part.Recipe.Count == 1)
             {
-                stance = BodyControlState.TryAcquire(caster.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(caster.id);
                 if (stance == null) return null;
                 caster.stopMovement();
             }
@@ -107,7 +108,7 @@ internal static class SkySpearV4
         }
     }
 
-    private sealed class SpearControl(WorldSpellCast cast, SpellInstance part, SpearArt art, BodyControlLease stance)
+    private sealed class SpearControl(WorldSpellCast cast, SpellInstance part, SpearArt art, ActorActionControl stance)
         : IWorldSpellControl
     {
         public bool CanRelease() => stance?.IsHeld != false && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
@@ -116,15 +117,6 @@ internal static class SkySpearV4
         {
             if (next.Age >= Recovery) stance?.Dispose();
             art.Sweep(part.Frame, next, contacts);
-        }
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (actor != cast.Caster || stance?.IsHeld != true) return false;
-            float age = elapsed - part.Step.Start;
-            float progress = Mathf.Clamp01(1f + age / Windup);
-            return PaintPose(actor, renderer, part.Step.Forward, age < 0f ? Mathf.Sin(progress * Mathf.PI) : 0f,
-                age < 0f ? progress * progress : 1f - Mathf.SmoothStep(0f, 1f, age / Recovery));
         }
 
         public void Dispose() => stance?.Dispose();

@@ -70,7 +70,7 @@ internal static class IceLanceV4
         }
     }
 
-    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -81,9 +81,6 @@ internal static class IceLanceV4
             Vector2 forward = delta.sqrMagnitude > .0001f ? delta.normalized : part.Step.Forward;
             part.MoveOrigin(IceLanceDrawing.ChargeTip(cast.Caster, forward, ReleaseAt), forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            IceLanceDrawing.PaintCaster(caster, renderer, forward, elapsed);
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

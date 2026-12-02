@@ -1,8 +1,10 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Pathfinding;
+using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
@@ -39,6 +41,60 @@ internal static class GroundStepV4
             Contact = new ContactRule(kind == StepKind.Grapple ? Stops | SpellEventKind.Ground : Stops,
                 recovery > 0f ? Stops & ~SpellEventKind.Arrived : Stops),
         };
+
+    /// <summary>只看配方是否沿一条实际斜影步路线行进。</summary>
+    internal static bool IsSingleShadeStep(SpellRecipe recipe) => recipe?.Shape == Shade.Shape && recipe.Count == 1;
+
+    /// <summary>将已选站位换成本步法的选点。侧步和退步的固定落点必须能拉近与目标站位的距离。</summary>
+    internal static bool TryAimMovement(Actor actor, SpellRecipe recipe, Vector2 goal, out Vector2 aim)
+    {
+        aim = default;
+        if (recipe == null || recipe.Count != 1) return false;
+        Vector2 foot = actor.current_position, offset = goal - foot;
+        if (recipe.Shape == Wind.Shape)
+        {
+            aim = foot + Vector2.ClampMagnitude(offset, WindStepCast.Range);
+            return true;
+        }
+        if (recipe.Shape == Shade.Shape && Mathf.Abs(offset.y) > Mathf.Abs(offset.x))
+        {
+            Vector2 step = Vector2.up * (Mathf.Sign(offset.y) * SideShadeStepCast.StepDistance * recipe.Size.y);
+            aim = foot + step;
+            return (offset - step).sqrMagnitude < offset.sqrMagnitude;
+        }
+        if (recipe.Shape != Retreat.Shape || actor.attack_target is not Actor enemy) return false;
+        Vector2 forward = (enemy.current_position - foot).normalized;
+        Vector2 retreat = -forward * (WindRetreatCast.RetreatDistance * recipe.Size.y);
+        aim = foot + forward;
+        return (offset - retreat).sqrMagnitude < offset.sqrMagnitude;
+    }
+
+    /// <summary>从人物真实脚点试两侧。沿原步法取样实际进度，只考虑能走出已亮路径的方向。</summary>
+    internal static bool TryAimShade(Actor actor, SpellRecipe recipe, CombatExchange window, double now, out Vector2 aim)
+    {
+        aim = default;
+        if (now + recipe.Windup >= window.Until) return false;
+        Vector2 start = actor.current_position;
+        float distance = SideShadeStepCast.StepDistance * recipe.Size.y;
+        float lead = Mathf.Clamp((float)(window.ActiveFrom - now) - recipe.Windup, 0f, recipe.Duration);
+        // 两边同样可行时不偏爱地图上的某一侧。优先能在第一下生效前走出的路线。
+        Vector2 side = Randy.randomBool() ? Vector2.up : Vector2.down;
+        bool found = false;
+        for (int i = 0; i < 2; i++, side = -side)
+        {
+            Vector2 goal = start + side * distance;
+            var order = new ActiveAbilityTarget(null, goal, attackKingdom: actor.kingdom);
+            if (!SideShadeStepCast.TryAim(actor, start, order, out var heading, out var ground) ||
+                !WindStepCast.GroundStepPathIsOpen(actor, World.world, start, goal, ground, SideShadeStepCast.AbilityId) ||
+                window.InPath(goal)) continue;
+            var step = new CastStep(start, goal, heading, 0f, 0, shape: recipe.Shape);
+            if (!found) { found = true; aim = goal; }
+            if (window.InPath(recipe.Trajectory(step, lead))) continue;
+            aim = goal;
+            return true;
+        }
+        return found;
+    }
 
     private static Vector3 AtFeet(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 
@@ -115,7 +171,7 @@ internal static class GroundStepV4
 
             bool right = kind != StepKind.Shade && Mathf.Abs(heading.x) > .01f ? heading.x > 0f : actor.flip;
             Vector2 facing = kind == StepKind.Shade ? right ? Vector2.right : Vector2.left : heading;
-            BodyControlLease stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, facing);
+            ActorActionControl stance = ActorActionControl.TryStart(actor.id);
             if (stance == null) return null;
             PathFinder.Instance.Cancel(actor);
             actor.stopMovement();
@@ -175,7 +231,7 @@ internal static class GroundStepV4
     private static bool Stable(Actor actor, StepKind kind) => kind == StepKind.Void ? VoidStepCast.CanStand(actor) :
         WindStepCast.CanStartGroundStep(actor) && !ConstructedActorImpulse.Owns(actor);
 
-    private sealed class FootControl(WorldSpellCast cast, SpellInstance part, BodyControlLease stance,
+    private sealed class FootControl(WorldSpellCast cast, SpellInstance part, ActorActionControl stance,
         bool right, StepKind kind, Vector2 heading, ConstructionWorldScope ground) : IWorldSpellControl
     {
         private readonly Actor actor = cast.Caster;
@@ -265,33 +321,6 @@ internal static class GroundStepV4
             actor.move_jump_offset = Vector2.zero;
             actor.checkIsInLiquid();
             actor.updatePos();
-        }
-
-        public bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed)
-        {
-            if (person != actor || !OwnsFoot) return false;
-            float time = elapsed - (part.Step.Start - part.Recipe.Windup);
-            float progress = Mathf.Clamp01((time - part.Recipe.Windup) / part.Duration);
-            return kind switch
-            {
-                StepKind.Retreat => WindRetreatCast.PaintPose(actor, renderer, heading, right, time, progress),
-                StepKind.Shade => SideShadeStepCast.PaintPose(actor, renderer, heading, right, time, progress),
-                StepKind.Void => VoidStepCast.PaintPose(renderer, heading, time / part.Recipe.Windup),
-                StepKind.Grapple => PaintGrapple(renderer, time),
-                _ => WindStepCast.PaintPose(renderer, heading, time, progress, settledAt),
-            };
-        }
-
-        private bool PaintGrapple(SpriteRenderer renderer, float time)
-        {
-            float age = time - part.Recipe.Windup;
-            float load = Mathf.Clamp01(time / part.Recipe.Windup) * (1f - Mathf.Clamp01(age / .07f));
-            float brace = age < AnchorDelay ? Mathf.InverseLerp(GrappleStepCast.CastTime, AnchorDelay, age) :
-                1f - Mathf.InverseLerp(AnchorDelay, AnchorDelay + .07f, age);
-            float drive = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(AnchorDelay, part.Duration, age));
-            float brake = settledAt < 0f ? 0f : 1f - Mathf.InverseLerp(settledAt,
-                settledAt + GrappleStepCast.RecoverTime, time);
-            return GrappleStepCast.PaintPose(renderer, heading, load, brace, drive, brake);
         }
 
         public void Dispose() => stance.Dispose();

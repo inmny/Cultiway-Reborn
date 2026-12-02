@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
@@ -109,12 +110,12 @@ internal static class CopperHookV4
         {
             Actor caster = cast.Caster;
             Vector2 forward = Heading(part.Step);
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)AtHand)
             {
                 if (!WindStepCast.CanStartGroundStep(caster) || !Grounded(World.world, caster) ||
                     !KeepsFoot(caster, part.Step.Origin)) return null;
-                stance = BodyControlState.TryAcquire(caster.id, BodyOccupancy.Stance, forward);
+                stance = ActorActionControl.TryStart(caster.id);
                 if (stance == null) return null;
                 caster.stopMovement();
                 if (caster.asset.can_flip && Mathf.Abs(forward.x) > .01f) caster.setFlip(forward.x > 0f);
@@ -184,7 +185,7 @@ internal static class CopperHookV4
         (caster.current_position - origin).sqrMagnitude <= .06f * .06f;
 
     /// <summary>只保存一枚钩正在飞行或已经确认接触的状态。</summary>
-    private sealed class HookFlight(SpellInstance part, WorldSpellCast cast, BodyControlLease stance) : IWorldSpellControl
+    private sealed class HookFlight(SpellInstance part, WorldSpellCast cast, ActorActionControl stance) : IWorldSpellControl
     {
         /// <summary>本枚钩抓取的当前与前一拍人物轮廓。</summary>
         private readonly List<CombatTargeting.TargetBody> bodies = new();
@@ -379,19 +380,6 @@ internal static class CopperHookV4
                 ReturnAt < 0f ? -1f : ReturnAt + windup, released, pull?.Start ?? default,
                 pull?.CurrentFoot, (pull?.StartedAt ?? 0f) + windup, SlideTime,
                 Mathf.Max(frame.Size.x, Mathf.Max(frame.Size.y, frame.Size.z)));
-        }
-
-        /// <summary>沿用原铜钩给施术者画收腕、送身与拽动的动作。</summary>
-        /// <param name="person">当前画到的人物。</param>
-        /// <param name="renderer">人物的原版贴图。</param>
-        /// <param name="elapsed">施放以来的世界秒数。</param>
-        public bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed)
-        {
-            if (person != cast.Caster || stance?.IsHeld != true) return false;
-            float age = elapsed - part.Step.Start;
-            float windup = part.Recipe.Windup;
-            return CopperHookDrawing.PaintBody(renderer, forward, age + windup, windup,
-                pull?.StartedAt >= 0f ? age - pull.StartedAt : -1f);
         }
 
         /// <summary>退出阵位时归还站姿并释放这枚钩的运行记录。</summary>

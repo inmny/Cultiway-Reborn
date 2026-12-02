@@ -135,6 +135,7 @@ public sealed partial class ConstructedAbilityService
         var hit = owner.Damage;
         hit.TargetID = target;
         hit.Damage = amount;
+        hit.ContactOwnsFeedback = true;
         return GetHitEventSystem.Resolve(hit);
     }
 }

@@ -1,0 +1,123 @@
+// 固定地图、学习、机位及第一轮站位。解开人物后连续观察，期间只读世界。
+long allocationCalibrationBytes = 0;
+Action beginAllocation = null, stopAllocation = null;
+Func<long> monoAllocated = null;
+// ALLOCATION_COUNTER
+Randy.resetSeed(1312);
+QualitySettings.vSyncCount = 0;
+Application.targetFrameRate = -1;
+Application.runInBackground = true;
+World.world.console.Hide();
+Config.ui_main_hidden = true;
+var camera = World.world.camera;
+camera.transform.position = new Vector3(68, 73, camera.transform.position.z);
+MoveCamera.instance.forceZoom(12);
+camera.orthographicSize = 12;
+World.world.setZoomOrthographic(12);
+string[] moves = { "StraightPunch", "PalmPush", "FoldedElbow", "RisingKnee", "LowSweep" };
+var participants = new HashSet<long>();
+int advanced = 0;
+var learn = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true)
+    .GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+var pairs = new List<(Actor source, Actor target, ActiveAbilityHandle handle)>();
+var enemy = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
+for (int i = 0; i < 48; i++)
+{
+    float x = 60.5f + i % 8 * 1.9f, y = 67.5f + i / 8 * 1.8f;
+    Actor a = Make(x), b = Make(x + .42f);
+    b.setKingdom(enemy);
+    Place(a, x, y);
+    Place(b, x + .42f, y);
+    string id = "Cultiway.Body." + moves[i % moves.Length];
+    foreach (Actor actor in new[] { a, b })
+    {
+        participants.Add(actor.id);
+        if (scene == "crowd-mixed" && i % 8 == 0)
+        {
+            var owner = actor.GetExtend();
+            owner.NewCultisys(Cultisyses.Xian);
+            owner.GetCultisys<Xian>().level = Cultiway.Content.Const.XianLevels.Jindan;
+            owner.SetPowerLevel(Cultisyses.Xian.PowerLevels[Cultiway.Content.Const.XianLevels.Jindan]);
+            owner.GetCultisys<Xian>().wakan = 1200;
+            foreach (var spell in new[] { "v4.thunder_palm", "v4.ember_sickle", "v4.side_shade_step" })
+                learn.Invoke(null, new object[] { owner, spell });
+            advanced++;
+        }
+        CombatStatusEffects.RemoveStatus(actor, hold);
+        actor.cancelAllBeh();
+        actor.setStatsDirty();
+        actor.updateStats();
+        actor.attack_timer = 0f;
+        actor.data.stamina = 100;
+        ConstructedAbilityService.Learn(actor.GetExtend(), id);
+    }
+    a.addAggro(b); b.addAggro(a);
+    a.setAttackTarget(b); b.setAttackTarget(a);
+    pairs.Add((a, b, new ActiveAbilityHandle("content.constructed", a.GetExtend().E, id)));
+}
+int hits = 0, starts = 0, openings = 0;
+void Hit(ConstructedContact hit) { if (participants.Contains(hit.SourceId)) hits++; }
+void Start(ConstructedCastStarted cast) { if (participants.Contains(cast.SourceId)) starts++; }
+ConstructedAbilityService.ContactConfirmed += Hit;
+ConstructedAbilityService.CastStarted += Start;
+var ms = new List<double>(4096);
+var bytes = new List<long>(4096);
+bool pausedInSample = false;
+var stageTimes = new Dictionary<(string group, string stage), double>();
+var observer = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.FrameWorkTrace")
+    .GetProperty("StageCompleted", F);
+void MeasureStage(int frame, string group, string stage, double duration)
+{
+    var key = (group, stage);
+    stageTimes.TryGetValue(key, out double total);
+    stageTimes[key] = total + duration;
+}
+double startWorld = World.world.getCurWorldTime();
+try
+{
+    foreach (var pair in pairs)
+        if (ActiveAbilityService.TryUse(pair.source.GetExtend(), pair.handle,
+                new ActiveAbilityTarget(pair.target, pair.target.GetSimPos()), ActiveAbilityUseOrigin.Script))
+            openings++;
+    beginAllocation();
+    observer.SetValue(null, (Action<int, string, string, double>)MeasureStage);
+    Config.paused = false;
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    long previousBytes = monoAllocated();
+    double previousTime = 0;
+    while (World.world.getCurWorldTime() - startWorld < 7.0 && clock.Elapsed.TotalSeconds < 60)
+    {
+        await Game.NextFrame();
+        if (Config.paused)
+        {
+            pausedInSample = true;
+            break;
+        }
+        double now = clock.Elapsed.TotalMilliseconds;
+        long allocated = monoAllocated();
+        ms.Add(now - previousTime);
+        bytes.Add(allocated - previousBytes);
+        previousTime = now;
+        previousBytes = allocated;
+    }
+}
+finally
+{
+    Config.paused = true;
+    observer.SetValue(null, null);
+    stopAllocation();
+    ConstructedAbilityService.ContactConfirmed -= Hit;
+    ConstructedAbilityService.CastStarted -= Start;
+}
+ms.Sort();
+bytes.Sort();
+int Rank(double fraction) => (int)Math.Ceiling((ms.Count - 1) * fraction);
+double elapsed = World.world.getCurWorldTime() - startWorld;
+return new { passed = elapsed >= 7 && hits > 0 && openings > 0 && ms.Count > 10,
+    seconds = elapsed, pausedInSample, participants = participants.Count, advanced, frames = ms.Count, openings, starts, hits,
+    medianMs = ms.Count > 0 ? (double?)ms[Rank(.5)] : null, p95Ms = ms.Count > 0 ? (double?)ms[Rank(.95)] : null,
+    medianAllocatedBytes = ms.Count > 0 ? (long?)bytes[Rank(.5)] : null,
+    p95AllocatedBytes = ms.Count > 0 ? (long?)bytes[Rank(.95)] : null, allocationCalibrationBytes,
+    stages = stageTimes.OrderByDescending(x => x.Value).Take(10)
+        .Select(x => new { x.Key.group, x.Key.stage, milliseconds = x.Value }).ToArray(),
+    gpu = SystemInfo.graphicsDeviceName, width = UnityEngine.Screen.width, height = UnityEngine.Screen.height };

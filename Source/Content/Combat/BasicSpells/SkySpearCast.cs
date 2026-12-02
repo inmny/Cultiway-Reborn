@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
@@ -46,7 +47,7 @@ internal static class SkySpearCast
             !(target.position_height >= MinTargetHeight) ||
             !((target.current_position - source.current_position).sqrMagnitude <= Range * Range) ||
             !SkillTargetRelationResolver.IsHostile(source, target, request.AttackKingdom) ||
-            BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) ||
+            ActorActionControl.IsBusy(source.id) ||
             request.WorldScope?.IsValid() == false) return false;
         return Allows(World.world, request, target.current_position);
     }
@@ -128,13 +129,4 @@ internal static class SkySpearCast
         return tile != null && request.WorldScope?.Allows(AbilityId, tile) != false;
     }
 
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 facing, float load, float drive)
-    {
-        if (renderer.sprite == null) return false;
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, Shoulder(facing, load, drive),
-            renderer.sprite.bounds.size.y * scale * .62f, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: Mathf.Abs(facing.x) > .01f ? facing.x > 0f : actor.flip);
-        return true;
-    }
 }

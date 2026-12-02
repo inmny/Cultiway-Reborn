@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -114,7 +115,7 @@ internal static class GuideBranchV4
         private readonly ConstructionWorldScope scope = cast.Order.WorldScope is { } original
             ? new ConstructionWorldScope(original.IsValid, (_, tile) => original.Allows(cast.WorldAbility, tile)) : null;
         private ActorData identity;
-        private BodyControlLease stance;
+        private ActorActionControl stance;
         private Vector3 tip, velocity;
         private Vector2 start, end, inward;
         private float contact = -1f, recoil = -1f, requested;
@@ -154,7 +155,7 @@ internal static class GuideBranchV4
             float distance = ClearDistance(Target, map, start, inward, requested, scope);
             blocked = distance < requested;
             if (distance < MinPull) return;
-            stance = BodyControlState.TryAcquire(Target.id, BodyOccupancy.Stance);
+            stance = ActorActionControl.TryStart(Target.id);
             if (stance == null) return;
             end = start + inward * distance;
             velocity = (end - start) / PullTime;

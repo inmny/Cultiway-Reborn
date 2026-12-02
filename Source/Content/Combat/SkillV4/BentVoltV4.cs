@@ -26,7 +26,7 @@ internal static class BentVoltV4
 
     private static Vector3 FromShoulder(in CastAim aim, Vector3 slot) => aim.Source + Vector3.forward * .50f;
 
-    private sealed class BentShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellPose
+    private sealed class BentShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -40,9 +40,6 @@ internal static class BentVoltV4
             art.Place(foot + Vector3.forward * height, axis, toward.magnitude);
             part.MoveOrigin(art.Path.Knots[0], axis);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            PaintLead(caster, renderer, forward, (forward + new Vector2(-forward.y, forward.x)).normalized, elapsed);
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

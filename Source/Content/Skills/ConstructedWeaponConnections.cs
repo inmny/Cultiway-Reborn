@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Combat;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
@@ -36,8 +37,8 @@ public sealed partial class ConstructedAbilityService
                  owner.WeaponConstraint?.Active == true || passiveWeaponBodies.ContainsKey(hit.Actor.Id)) reason = "Occupied";
         else if (target.GetExtend().ForceResponseScale(owner.Source, owner.InitialOwner.Damage.AttackerPowerLevel) <= 0f)
             reason = "Resistance";
-        BodyControlLease lease = reason == null && opponent == null
-            ? BodyControlState.TryAcquire(hit.Actor.Id, BodyOccupancy.RightArm, passiveArm.Value.Forward) : null;
+        ActorActionControl lease = reason == null && opponent == null
+            ? ActorActionControl.TryStart(hit.Actor.Id, stopMovement: false) : null;
         if (reason == null && opponent == null && lease == null) reason = "Occupied";
         if (reason != null)
         {

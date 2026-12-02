@@ -27,7 +27,7 @@
     "WeaponObstacle": true,
     "GroundActorsOnly": true,
     "ContactHostileBuildings": true,
-    "Occupancy": 5,
+    "StopMovement": true,
     "ReleaseAt": 0.12,
     "ActiveFrom": 0.12,
     "ActiveUntil": 0.735,

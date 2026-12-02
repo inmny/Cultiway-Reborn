@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -79,15 +80,25 @@ internal static class CombatActionService
         if (result != CombatExecutionStatus.Started) return result;
 
         bool hostileAction = context.Use is CombatActionUse.Offense or CombatActionUse.Control;
+        bool technique = hostileAction && candidate.IsTechnique && CombatWorldService.PrefersTechniques(context.Caster, context.PrimaryEnemy);
         if (hostileAction)
         {
+            if (technique)
+                CombatWorldService.RecordTechnique(actor, candidate.Key);
             context.Caster.NotifyCombatActionStarted(context.PrimaryEnemy);
             if (context.PrimaryEnemy.isActor())
                 CombatWorldService.RecordThreateningAction(actor, context.PrimaryEnemy.a);
         }
 
         if (shareAttackRecovery && candidate.Profile.RecoveryMode == CombatActionRecoveryMode.SharedAttack)
-            actor.startAttackCooldown();
+        {
+            // 身体战技可自行占住整个发力和收势。无需占身的法术给下一招留半拍。
+            if (!technique || actor.attack_timer <= 0f)
+            {
+                actor.startAttackCooldown();
+                if (technique) actor.attack_timer = Mathf.Min(actor.attack_timer, .5f);
+            }
+        }
         CombatWorldService.StartActionCooldown(actor, candidate.Key, candidate.Profile.Cooldown);
         return CombatExecutionStatus.Started;
     }
@@ -190,7 +201,7 @@ internal sealed class PhysicalCombatActionProvider : ICombatActionProvider
         if (!actor.isAttackPossible() || !CombatWorldService.CanDamageTarget(actor, target))
             return CombatExecutionStatus.Invalid;
 
-        if (BodyControlState.IsBusy(actor.id))
+        if (ActorActionControl.IsBusy(actor.id))
             return CombatExecutionStatus.TemporarilyBlocked;
 
         var action = candidate.Payload as CombatActionAsset;
@@ -475,10 +486,14 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
                 preferredTargetId = prepareTarget.getID();
             }
 
-            bool ready = ActiveAbilityService.CanPrepare(caster, handle, prepareTarget);
+            bool ground = descriptor.TargetMode == ActiveAbilityTargetMode.Point && descriptor.TargetRelation == SkillUseTargetRelation.WorldTile;
+            int aiWeight = ActiveAbilityService.ResolveAiWeight(caster, handle, prepareTarget);
+            if (ground && aiWeight <= 0) continue;
+            BaseSimObject aimObject = ground ? null : prepareTarget;
+            bool ready = ActiveAbilityService.CanPrepare(caster, handle, aimObject);
 
             var abilityTarget = new ActiveAbilityTarget(
-                prepareTarget,
+                aimObject,
                 prepareTarget?.GetSimPos() ?? caster.Base.GetSimPos(),
                 attackKingdom: caster.Base.kingdom);
             ready = ready && ActiveAbilityService.CanUse(caster, handle, abilityTarget);
@@ -512,7 +527,7 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
                     resourceRatio,
                     0f,
                     1f,
-                    ActiveAbilityService.ResolveAiWeight(caster, handle, prepareTarget),
+                    aiWeight,
                     ResolveMovementMode(descriptor.CastMobility),
                     ResolveRecoveryMode(purpose),
                     tactical.AvailableResourceRatio,
@@ -521,7 +536,8 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
                     descriptor.CastMobility == ActiveAbilityCastMobility.Mobile),
                 handle,
                 isReady: ready,
-                preferredTargetId: preferredTargetId));
+                preferredTargetId: preferredTargetId, aimAtGround: ground,
+                contactTechnique: descriptor.Plan?.Body?.ControlsStance == true));
         }
     }
 
@@ -537,7 +553,7 @@ internal sealed class ActiveAbilityCombatActionProvider : ICombatActionProvider
             : context.ActionTarget;
         Vector3 position = target.isRekt() ? context.TargetPosition : target.GetSimPos();
         var abilityTarget = new ActiveAbilityTarget(
-            target,
+            candidate.AimAtGround ? null : target,
             position,
             attackKingdom: context.Caster.Base.kingdom);
         if (!ActiveAbilityService.CanUse(context.Caster, handle, abilityTarget))

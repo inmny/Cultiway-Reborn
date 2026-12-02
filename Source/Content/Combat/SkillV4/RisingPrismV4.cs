@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -47,10 +48,10 @@ internal static class RisingPrismV4
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (UsesHand(part) && part.Recipe.Count == 1)
             {
-                stance = BodyControlState.TryAcquire(cast.Caster.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(cast.Caster.id);
                 if (stance == null) return null;
                 cast.Caster.stopMovement();
             }
@@ -99,7 +100,7 @@ internal static class RisingPrismV4
         }
     }
 
-    private sealed class PrismControl(WorldSpellCast cast, SpellInstance part, PrismArt art, BodyControlLease stance)
+    private sealed class PrismControl(WorldSpellCast cast, SpellInstance part, PrismArt art, ActorActionControl stance)
         : IWorldSpellControl
     {
         public bool CanRelease() => (stance?.IsHeld != false) && cast.Allows(part.Step.Origin) && cast.Allows(part.Step.Aim);
@@ -108,14 +109,6 @@ internal static class RisingPrismV4
         {
             if (next.Age >= Recovery) stance?.Dispose();
             art.Sweep(part.Frame, next, contacts);
-        }
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (stance?.IsHeld != true || actor != cast.Caster) return false;
-            float time = elapsed - part.Step.Start;
-            float reach = time < 0f ? Mathf.Clamp01(1f + time / Windup) : 1f - Mathf.Clamp01(time / Recovery);
-            return PaintPose(actor, renderer, part.Step.Forward, reach);
         }
 
         public void Dispose() => stance?.Dispose();

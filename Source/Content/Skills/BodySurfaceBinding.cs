@@ -79,7 +79,7 @@ internal abstract partial class BodySurfaceBinding
     /// <summary>当前布局不变时只合并本轮姿态。</summary>
     /// <param name="poses">身体与真实动作表面。</param><param name="arms">本轮接管的手臂。</param>
     /// <param name="held">本轮是否接管持物。</param>
-    internal BodySurfacePose Compose(IReadOnlyList<BodySurfacePose> poses, BodyOccupancy arms, bool held)
+    internal BodySurfacePose Compose(IReadOnlyList<BodySurfacePose> poses, ArmSurfaceReplacement arms, bool held)
     {
         if (composition == null || !composition.Matches(poses, arms, held))
             composition = new BodySurfaceComposition(poses, arms, held, this is Native);
@@ -487,8 +487,8 @@ internal abstract partial class BodySurfaceBinding
         internal override BodySurfacePose Acting(BodySurfacePose basis, BodyPose? stance, BodyPose? head,
             BodyPose? right, BodyPose? left, BodyOrganBinding organ)
         {
-            BodyOccupancy arms = (right.HasValue ? BodyOccupancy.RightArm : BodyOccupancy.None) |
-                                 (left.HasValue ? BodyOccupancy.LeftArm : BodyOccupancy.None);
+            ArmSurfaceReplacement arms = (right.HasValue ? ArmSurfaceReplacement.Right : ArmSurfaceReplacement.None) |
+                                 (left.HasValue ? ArmSurfaceReplacement.Left : ArmSurfaceReplacement.None);
             BodyPose? body = head ?? stance;
             if (!body.HasValue) return OccludeHeld(basis.WithOpaque(ArmShadow(basis.Opaque, arms)));
             BodyPose active = body.Value;

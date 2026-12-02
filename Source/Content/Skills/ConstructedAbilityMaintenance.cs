@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -25,7 +26,7 @@ public sealed partial class ConstructedAbilityService
         bool CanRepair() => generation == worldGeneration && actor.data?.id == actorId && actor.isAlive() && actor.hasHealth() &&
                             actor.ai.task == task && actor.current_tile == tile && actor.position_height <= 0f &&
                             !actor.under_forces && !actor.isInMagnet() && !actor.hasTag("frozen_ai") &&
-                            !ControllableUnit.isControllingUnit(actor) && !BodyControlState.IsBusy(actorId) &&
+                            !ControllableUnit.isControllingUnit(actor) && !ActorActionControl.IsBusy(actorId) &&
                             actor.attack_target.isRekt() && !CombatWorldService.IsEngaged(actor);
         if (!CanRepair()) return false;
         var owner = actor.GetExtend();

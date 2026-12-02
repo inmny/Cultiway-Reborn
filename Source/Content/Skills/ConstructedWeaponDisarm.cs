@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Combat;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
@@ -20,7 +21,7 @@ public sealed partial class ConstructedAbilityService
             { holder = candidate; break; }
         string reason = !source.BodyControlled || source.Cast.Finished || target.data?.id != hit.Actor.Id ||
             !target.isAlive() || !target.hasHealth() ? "InvalidBody" :
-            holder == null && BodyControlState.IsBusy(target.id, BodyOccupancy.RightArm) ? "Occupied" :
+            holder == null && ActorActionControl.IsBusy(target.id) ? "Occupied" :
             rule.ControlStrength * target.GetExtend().ForceResponseScale(source.Source,
                 source.InitialOwner.Damage.AttackerPowerLevel) < 1f ? "Resistance" : null;
         if (reason == null)

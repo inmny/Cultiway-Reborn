@@ -52,7 +52,7 @@ internal static class FanEmberV4
         }
     }
 
-    private sealed class FanShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch, IWorldSpellPose
+    private sealed class FanShape : SpellShape, IWorldSpellPlacement, IWorldSpellLaunch
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             Dry(cast, step.Origin) && (step.Origin.z > .03f || step.Origin != SpatialActorPose.Foot(cast.Caster) ||
@@ -63,10 +63,6 @@ internal static class FanEmberV4
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
                 part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            elapsed < Windup + Unfold && PaintPose(caster, renderer, forward, elapsed,
-                Mathf.Clamp01((elapsed - Windup) / Unfold));
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             WorldSpellEffects.GroundVolume(frame, FanEmberCast.Range);

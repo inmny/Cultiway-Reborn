@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using ai.behaviours;
 using Cultiway.Const;
 using Cultiway.Content.Extensions;
@@ -35,6 +36,8 @@ public class BehBuildSectTarget : BehaviourActionActor
         }
 
         bool completed = building.updateBuild(pActor.getConstructionSpeed());
+        ActorActions.Play(pActor, ActorActionId.Work, ActorActionSource.Activity,
+            building.current_position - pActor.current_position);
         if (completed)
         {
             WorldboxGame.I?.Sects?.setDirtyBuildings(sect);

@@ -1,6 +1,6 @@
 using Cultiway.Content.Skills;
-using Cultiway.Content.Combat;
-using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Content.Visuals;
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
 using HarmonyLib;
@@ -16,6 +16,7 @@ internal static class PatchBodyNativeDisplay
     private static void Begin()
     {
         FormNativeSpriteDeformation.BeginFrame();
+        if (ActorActions.HasActive && World.world != null) ActorActions.Prune(World.world.getCurWorldTime());
     }
 
     /// <summary>全部原版图片发布完成后才归还已经结束的网格。</summary>
@@ -32,47 +33,27 @@ internal static class PatchBodyNativeDisplay
     {
         ActorManager manager = World.world.units;
         ActorRenderData data = manager.render_data;
+        if (!ConstructedAbilityService.HasNativeBodySurfaces) return;
         int count = 0;
         for (int i = 0; i < manager.visible_units.count; i++)
-            if (data.has_normal_render[i])
-                count++;
-        if (count > 0)
+            if (data.has_normal_render[i]) count++;
+        if (count == 0) return;
+        QuantumSprite[] pictures = __0.group_system.getFastActiveList(count);
+        int index = 0;
+        for (int i = 0; i < manager.visible_units.count; i++)
         {
-            QuantumSprite[] pictures = __0.group_system.getFastActiveList(count);
-            int index = 0;
-            for (int i = 0; i < manager.visible_units.count; i++)
-            {
-                if (!data.has_normal_render[i]) continue;
-                SpriteRenderer renderer = pictures[index++].sprite_renderer;
-                Actor actor = manager.visible_units.array[i];
-                if (renderer.sprite == null || PixelWorldCast.PaintBody(actor, renderer)) continue;
-                bool hasBody = ConstructedAbilityService.TryGetBodyRoot(actor.id, out BodyPose pose, out Vector3 foot);
-                if (hasBody)
-                {
-                    Color actual = renderer.color; actual.a = actor.color.a; renderer.color = actual;
-                }
-                if (ConstructedAbilityService.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
-                {
-                    Color tint = renderer.color;
-                    tint.a = actor.color.a;
-                    renderer.color = tint;
-                    FormNativeSpriteDeformation.SetSurface(renderer, surface,
-                        ConstructedAbilityService.NativeBodyGround(surface.Foot), false,
-                        Mathf.Abs(actor.current_scale.y), actor.flip);
-                    continue;
-                }
-                if (!hasBody) continue;
-                bool stance = ConstructedAbilityService.TryGetBodyPose(actor.id, BodyOccupancy.Stance, out _);
-                Vector2 offset = actor.move_jump_offset + actor.shake_offset;
-                var root = new Vector3(foot.x + offset.x, foot.y + foot.z + offset.y, foot.z);
-                float scale = pose.Height * Mathf.Max(.03f, actor.actor_scale) / SpatialActorPose.Height(actor);
-                FormNativeSpriteDeformation.SetAction(renderer,
-                    stance ? pose.Torso : Vector3.zero,
-                    pose.Height * .62f, root, scale,
-                    pose, ConstructedAbilityService.NativeBodyAccent(actor.id));
-            }
+            if (!data.has_normal_render[i]) continue;
+            SpriteRenderer renderer = pictures[index++].sprite_renderer;
+            Actor actor = manager.visible_units.array[i];
+            if (renderer.sprite == null || !ConstructedAbilityService.TryGetNativeBodySurface(actor.id, out BodySurfacePose surface))
+                continue;
+            Color tint = renderer.color;
+            tint.a = actor.color.a;
+            renderer.color = tint;
+            FormNativeSpriteDeformation.SetSurface(renderer, surface,
+                ConstructedAbilityService.NativeBodyGround(surface.Foot), false,
+                Mathf.Abs(actor.current_scale.y), actor.flip);
         }
-
     }
 
     /// <summary>被带动的实际持物沿同一完整表面绘制，不留一件仍直立的旧图片。</summary>
@@ -80,23 +61,34 @@ internal static class PatchBodyNativeDisplay
     [HarmonyPostfix, HarmonyPatch(typeof(QuantumSpriteLibrary), "drawUnitItems")]
     private static void Items(QuantumSpriteAsset __0)
     {
-        if (!ConstructedAbilityService.HasNativeBodySurfaces) return;
+        if (!ConstructedAbilityService.HasNativeBodySurfaces && !ActorActionDisplay.HasItemAngles) return;
         ActorManager manager = World.world.units;
         ActorRenderData data = manager.render_data;
         int count = 0;
         for (int i = 0; i < manager.visible_units.count; i++) if (data.has_item[i]) count++;
         if (count == 0) return;
         QuantumSprite[] pictures = __0.group_system.getFastActiveList(count);
+        QuantumSpriteCacheData cache = __0.group_system.getCacheData(count);
         int index = 0;
         for (int i = 0; i < manager.visible_units.count; i++)
         {
             if (!data.has_item[i]) continue;
-            SpriteRenderer renderer = pictures[index++].sprite_renderer;
-            if (renderer.sprite != null && ConstructedAbilityService.TryGetNativeBodySurface(
-                    manager.visible_units.array[i].id, out BodySurfacePose surface))
+            int slot = index++;
+            SpriteRenderer renderer = pictures[slot].sprite_renderer;
+            if (renderer.sprite == null) continue;
+            if (ConstructedAbilityService.TryGetNativeBodySurface(manager.visible_units.array[i].id, out BodySurfacePose surface))
+            {
                 FormNativeSpriteDeformation.SetSurface(renderer, surface,
                     ConstructedAbilityService.NativeBodyGround(surface.Foot), true,
                     Mathf.Abs(data.item_scale[i].y), false);
+                continue;
+            }
+            float itemAngle = ActorActionDisplay.ItemAngle(i);
+            if (itemAngle == 0f) continue;
+            Vector3 angles = data.rotations[i];
+            angles.z += itemAngle;
+            cache.rotations[slot] = angles;
+            pictures[slot].m_transform.eulerAngles = angles;
         }
     }
 }

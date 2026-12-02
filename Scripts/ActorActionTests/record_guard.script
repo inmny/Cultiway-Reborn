@@ -1,0 +1,180 @@
+// 接在 actor_action_scene.script 和 actor_action_camera.script 后；沿用已通过格挡验证的站位和高位直掌。
+Actor defender = Make(66f), striker = Make(66.38f);
+striker.setKingdom(World.world.units.getSimpleList().First(a => a.kingdom != null && a.kingdom != defender.kingdom).kingdom);
+var quietStats = new BaseStats();
+quietStats.addTag("frozen_ai");
+var quiet = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.BodyGuard.Quiet") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.BodyGuard.Quiet")
+        .SetStats(quietStats).SetDuration(10000).Build();
+foreach (Actor actor in new[] { defender, striker })
+{
+    CombatStatusEffects.RemoveStatus(actor, hold);
+    CombatStatusEffects.ApplyStatus(actor, quiet, 10000, actor);
+    actor.setStatsDirty(); actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+    actor.position_height = 0f;
+    ConstructedAbilityService.NotifyActorChanged(actor);
+}
+defender.addAggro(striker); striker.addAggro(defender);
+CameraAt(66.19f, 72.65f, 3.45f);
+await Advance(.15f);
+await Settle(2f);
+
+var strike = BodyActionCatalog.Create("test.body-guard.whole", "近身直掌", new BodyActionRequest
+{
+    Kind = BodyActionKind.Thrust, Effector = "hand.left", Seconds = .48f,
+    Responses = new[] {
+        new BodyResultResponse { Result = BodyActionResult.Blocked, RecoverFrom = "rest", Seconds = .12f },
+        new BodyResultResponse { Result = BodyActionResult.Contact, RecoverFrom = "rest", Seconds = .12f }
+    }
+});
+strike.Body.MatchDistance = false;
+strike.TargetRange = .55f;
+strike.Body.ActiveFrom = .15f;
+foreach (var key in strike.Body.Keys.Skip(1).Take(3))
+{
+    key.Hand[1] -= .07f;
+    key.Hand[2] += .10f;
+}
+ConstructedAbilityService.Register(strike);
+ConstructedAbilityService.Learn(striker.GetExtend(), strike.Id);
+ConstructedAbilityService.Learn(defender.GetExtend(), BodyActionCatalog.GuardId);
+
+bool Use(Actor actor, Actor target, string id)
+{
+    CombatStatusEffects.RemoveStatus(actor, quiet);
+    actor.setStatsDirty(); actor.updateStats(); actor.cancelAllBeh();
+    actor.attack_timer = 0f;
+    var owner = actor.GetExtend();
+    var handle = new ActiveAbilityHandle("content.constructed", owner.E, id);
+    bool accepted = ActiveAbilityService.TryUse(owner, handle, new ActiveAbilityTarget(target, target.GetSimPos()),
+        ActiveAbilityUseOrigin.Script);
+    actor.attack_timer = 999f;
+    return accepted;
+}
+
+var reaction = actions.GetMethod("TrySampleReaction", F);
+var isBusy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", F);
+var confirmedTime = service.GetProperty("ConfirmedWorldTime", F);
+var starts = new List<ConstructedCastStarted>();
+var ends = new List<ConstructedCastEnded>();
+var clashes = new List<ConstructedClash>();
+var damages = new List<ConstructedQueuedDamage>();
+var stages = new List<ConstructedActionEvent>();
+var samples = new List<object>();
+object original = null;
+bool sameAtClash = false, mainChanged = false, sawPrepare = false, sawOverlay = false, sawRecovery = false, sawHit = false;
+int health = defender.data.health, lowestHealth = health;
+double began = World.world.getCurWorldTime();
+
+object MainAction(double now)
+{
+    object[] args = { defender, now, null };
+    return (bool)readAction.Invoke(null, args) ? args[2] : null;
+}
+void Started(ConstructedCastStarted f) { if (f.SourceId == striker.id || f.SourceId == defender.id) starts.Add(f); }
+void Ended(ConstructedCastEnded f) { if (f.SourceId == striker.id || f.SourceId == defender.id) ends.Add(f); }
+void Stage(ConstructedActionEvent f) { if (f.SourceId == striker.id || f.SourceId == defender.id) stages.Add(f); }
+void Contact(ConstructedContact f) { if (f.SourceId == striker.id && f.TargetId == defender.id) contacts.Add(f); }
+void Damage(ConstructedQueuedDamage f) { if (f.SourceId == striker.id && f.TargetId == defender.id) damages.Add(f); }
+void Clash(ConstructedClash f)
+{
+    if (f.LeftSource != striker.id || f.RightSource != defender.id || f.GuardFacing == Vector3.zero) return;
+    clashes.Add(f);
+    sameAtClash = original != null && ReferenceEquals(original, MainAction(f.WorldTime));
+}
+
+// 同一镜头逐帧取样。主动作按实例认定，叠加姿态从可见守方当帧的受击显示读取。
+void Sample()
+{
+    double now = World.world.getCurWorldTime();
+    object main = MainAction(now);
+    string id = main == null ? null : Field(main, "Id").ToString();
+    string phase = main == null ? null : Field(main, "phase").ToString();
+    bool guardOwns = id == "Guard" && Field(main, "Source").ToString() == "Ability";
+    if (guardOwns && original == null) original = main;
+    bool same = guardOwns && ReferenceEquals(original, main);
+    if (original != null && (bool)isBusy.Invoke(null, new object[] { defender.id }) && !same) mainChanged = true;
+    object[] args = { defender, now, null };
+    string overlay = (bool)reaction.Invoke(null, args) ? args[2].GetType().GetProperty("Kind", F).GetValue(args[2]).ToString() : null;
+    int i = Array.IndexOf(World.world.units.visible_units.array, defender, 0, World.world.units.visible_units.count);
+    bool visible = i >= 0 && World.world.units.render_data.has_normal_render[i];
+    sawPrepare |= visible && same && phase == "Prepare" && clashes.Count == 0;
+    Vector2 addedScale = Vector2.one;
+    if (visible && same && overlay == "Guard" && clashes.Count > 0)
+    {
+        object pose = main.GetType().GetMethod("Pose", F).Invoke(main, new object[] { now });
+        var mainScale = (Vector2)pose.GetType().GetProperty("Scale", F).GetValue(pose);
+        var overlayScale = (Vector2)args[2].GetType().GetProperty("Scale", F).GetValue(args[2]);
+        Vector3 drawn = World.world.units.render_data.scales[i], basis = defender.current_scale;
+        addedScale = new Vector2(Mathf.Abs(drawn.x / (basis.x * mainScale.x)), Mathf.Abs(drawn.y / (basis.y * mainScale.y)));
+        // 画面数组可能是相邻一帧；要求实际同时变宽、压低，幅度也与当刻的承力姿态一致。
+        sawOverlay |= addedScale.x > 1.001f && addedScale.y < .999f && Vector2.Distance(addedScale, overlayScale) < .02f;
+    }
+    sawHit |= overlay == "Hit";
+    sawRecovery |= visible && same && phase == "Recover" && clashes.Count > 0;
+    lowestHealth = Math.Min(lowestHealth, defender.data.health);
+    samples.Add(new { time = now - began, id, phase, overlay, same, visible, addedScale.x, addedScale.y, hp = defender.data.health });
+}
+async Task ObserveUntil(double until)
+{
+    Config.paused = false;
+    await Game.WaitUntil(() => {
+        Sample();
+        return World.world.getCurWorldTime() >= until && (double)confirmedTime.GetValue(null) >= until;
+    }, 1800);
+    Config.paused = true;
+    await Game.WaitUntil(Boundary, 1800);
+}
+
+string video = startRecording("架掌挡住近身直掌", 12f);
+ConstructedAbilityService.CastStarted += Started;
+ConstructedAbilityService.CastEnded += Ended;
+ConstructedAbilityService.ActionConfirmed += Stage;
+ConstructedAbilityService.ClashConfirmed += Clash;
+ConstructedAbilityService.ContactConfirmed += Contact;
+ConstructedAbilityService.QueuedDamageConfirmed += Damage;
+try
+{
+    Check(Use(defender, striker, BodyActionCatalog.GuardId), "守方正式施展已学架掌");
+    await ObserveUntil(began + .62d);
+    Check(sawPrepare && original != null, "来招前已看到守方起手");
+    Check(Use(striker, defender, strike.Id), "攻方从原站位正式施展高位直掌");
+    await ObserveUntil(began + 2.1d);
+}
+finally
+{
+    Config.paused = true;
+    ConstructedAbilityService.CastStarted -= Started;
+    ConstructedAbilityService.CastEnded -= Ended;
+    ConstructedAbilityService.ActionConfirmed -= Stage;
+    ConstructedAbilityService.ClashConfirmed -= Clash;
+    ConstructedAbilityService.ContactConfirmed -= Contact;
+    ConstructedAbilityService.QueuedDamageConfirmed -= Damage;
+    await Finish();
+    File.WriteAllText(Path.Combine(folder, "guard.json"), JsonConvert.SerializeObject(new {
+        video, began, health, lowestHealth, finalHealth = defender.data.health, sameAtClash, mainChanged,
+        sawPrepare, sawOverlay, sawRecovery, sawHit, starts, ends, samples,
+        clashes = clashes.Select(f => new { f.LeftCast, f.RightCast, f.WorldTime, f.GuardShape,
+            f.LeftSpent, f.RightSpent, f.LeftRemaining, f.RightRemaining, point = new[] { f.Position.x, f.Position.y, f.Position.z } }),
+        stages = stages.Select(f => new { f.CastId, f.WorldTime, phase = f.Fact.Kind.ToString(), result = f.Fact.BodyResult?.ToString() }),
+        contacts = contacts.Select(f => new { f.CastId, f.SourceId, f.TargetId }),
+        damage = damages.Select(f => new { f.CastId, f.WorldTime, f.Damage.HealthLost })
+    }, Formatting.Indented));
+}
+
+Check(starts.Count == 2 && starts.Count(f => f.AbilityId == BodyActionCatalog.GuardId && f.SourceId == defender.id) == 1 &&
+    starts.Count(f => f.AbilityId == strike.Id && f.SourceId == striker.id) == 1, "双方各受理一次指定招式");
+long guardCast = starts.Single(f => f.SourceId == defender.id).CastId, attackCast = starts.Single(f => f.SourceId == striker.id).CastId;
+Check(clashes.Count == 1 && clashes[0].LeftCast == attackCast && clashes[0].RightCast == guardCast &&
+    clashes[0].LeftNode < 0 && clashes[0].RightNode < 0 && clashes[0].GuardShape >= 0 && clashes[0].LeftSpent > 0f &&
+    Mathf.Abs(clashes[0].LeftSpent - clashes[0].RightSpent) < .0001f && clashes[0].LeftRemaining == 0f &&
+    stages.Any(f => f.CastId == attackCast && f.Fact.BodyResult == BodyActionResult.Blocked),
+    "真实掌面一次挡尽来招，攻方按被挡结果收势");
+Check(sameAtClash && sawOverlay && !mainChanged && sawRecovery, "Guard 叠加出现在原架掌上，同一主动作完成收势");
+Check(contacts.Count == 0 && damages.Count == 0 && !sawHit && lowestHealth == health && defender.data.health == health,
+    "完全格挡后，守方没有人物命中、伤害回报、受伤姿态或生命损失");
+Check(new[] { guardCast, attackCast }.All(id => ends.Count(f => f.CastId == id && !f.Cancelled) == 1) &&
+    !(bool)isBusy.Invoke(null, new object[] { defender.id }) && !(bool)isBusy.Invoke(null, new object[] { striker.id }) &&
+    !ReferenceEquals(original, MainAction(World.world.getCurWorldTime())), "双方自然结束并归还身体");
+return new { passed = true, video, guardCast, attackCast, checks };

@@ -61,20 +61,6 @@ ActiveAbilityTargetMode.Point)
         internal readonly long Target = target;
     }
 
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 aimDirection, float time)
-    {
-        if (time >= RecoverAt || renderer.sprite == null) return false;
-        float pull = Mathf.InverseLerp(0f, .07f, time) * (1f - Mathf.InverseLerp(.07f, ReleaseAt, time));
-        float push = Mathf.InverseLerp(.08f, ReleaseAt, time) *
-            (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt, RecoverAt, time)));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .54f;
-        bool right = Mathf.Abs(aimDirection.x) > .01f ? aimDirection.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)aimDirection * (.15f * push - .08f * pull),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     internal static Meeting FindLimits(in AbilityCapsule first, in AbilityCapsule last, Bounds bounds, MapBox map,
         Func<WorldTile, bool> allows, float radius)
     {

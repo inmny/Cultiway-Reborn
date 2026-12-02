@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -40,7 +41,7 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody
         Actor actor = map.units.get(context.Result.Target);
         if (actor?.data == null || !actor.isAlive() || !Grounded(actor) || actor.under_forces ||
             ConstructedActorImpulse.Owns(actor) || actor.isImmovable() || !actor.asset.can_be_moved_by_powers ||
-            BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance)) return;
+            ActorActionControl.IsBusy(actor.id)) return;
         Vector2 start = actor.current_position;
         Vector2 axis = context.Result.DirectionOr(context.Part.Frame.Forward);
         float request = PushDistance * Mathf.Clamp01(actor.GetExtend().ForceResponseScale(cast.Caster));
@@ -76,10 +77,10 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody
         Vector2 foot = actor.current_position;
         Vector2 aim = part.Step.Forward;
         bool right = Mathf.Abs(aim.x) > .01f ? aim.x > 0f : actor.flip;
-        BodyControlLease stance = null;
+        ActorActionControl stance = null;
         if (local)
         {
-            stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, aim);
+            stance = ActorActionControl.TryStart(actor.id);
             if (stance == null) return null;
             actor.stopMovement();
             if (actor.asset.can_flip) actor.setFlip(right);
@@ -108,7 +109,7 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody
             art.Note(result);
     }
 
-    private sealed class Wing(Transform root, WorldSpellCast cast, SpellInstance part, BodyControlLease stance,
+    private sealed class Wing(Transform root, WorldSpellCast cast, SpellInstance part, ActorActionControl stance,
         Vector2 foot, bool right) : IWorldSpellControl
     {
         private readonly Actor caster = cast.Caster;
@@ -129,10 +130,6 @@ internal sealed class WingSweepV4 : SpellShape, IWorldSpellBody
 
         public bool CanRelease() => SameFoot && cast.Allows(part.Step.Origin) && Mathf.Abs(part.Step.Origin.z) <= .05f &&
             WindStepCast.GroundStepPathIsOpen(caster, map, pivot, pivot, scope, AbilityId);
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed) =>
-            actor == caster && stance?.IsHeld == true &&
-            WingSweepDrawing.PaintPose(renderer, Aim, right, elapsed - part.Step.Start + ReleaseAt);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> contacts, WorldSpellBrush brush)
         {

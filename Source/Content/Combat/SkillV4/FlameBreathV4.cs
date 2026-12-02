@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -31,10 +32,10 @@ internal static class FlameBreathV4
         {
             Actor actor = cast.Caster;
             bool atCaster = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource;
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             if (atCaster && part.Recipe.Count == 1)
             {
-                stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
             }
@@ -66,7 +67,7 @@ internal static class FlameBreathV4
         }
     }
 
-    private sealed class BreathControl(WorldSpellCast cast, SpellInstance part, BreathArt art, BodyControlLease stance,
+    private sealed class BreathControl(WorldSpellCast cast, SpellInstance part, BreathArt art, ActorActionControl stance,
         Vector3 atStart) : IWorldSpellControl
     {
         private bool SameFoot => stance == null || stance.IsHeld &&
@@ -85,14 +86,6 @@ internal static class FlameBreathV4
             }
             if (age >= BodyUntil) stance?.Dispose();
             art.Sweep(next, age, contacts);
-        }
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (actor != cast.Caster || stance?.IsHeld != true) return false;
-            Vector2 axis = part.Step.Forward;
-            bool right = Mathf.Abs(axis.x) > .01f ? axis.x > 0f : actor.flip;
-            return FlameBreathDrawing.PaintPose(renderer, axis, right, elapsed - (part.Step.Start - part.Recipe.Windup));
         }
 
         public void Dispose() => stance?.Dispose();

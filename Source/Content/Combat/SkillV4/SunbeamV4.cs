@@ -46,7 +46,7 @@ internal static class SunbeamV4
         }
     }
 
-    private sealed class BeamShape : SpellShape, IWorldSpellLaunch, IWorldSpellPose
+    private sealed class BeamShape : SpellShape, IWorldSpellLaunch
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -55,10 +55,6 @@ internal static class SunbeamV4
             Vector2 foot = caster.current_position;
             part.MoveOrigin(new Vector3(foot.x, foot.y, AnchorHeight(caster)), part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            SunbeamDrawing.PaintPose(caster, renderer, forward, elapsed,
-                elapsed < WarningTime ? -1f : elapsed - WarningTime);
 
         public override SpellVolume Measure(in SpellFrame frame)
         {

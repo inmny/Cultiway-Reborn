@@ -13,6 +13,9 @@ public sealed partial class AbilityCast
     /// <summary>真实身体本次已经经过的阶段。</summary>
     private byte bodyActionStages;
 
+    /// <summary>本作用段已经碰到人物、挡面或世界物体，随同段落的预测一起回退。</summary>
+    internal bool BodyStageHadContact => (bodyActionStages & (1 << (int)AbilityActionEventKind.Contact)) != 0;
+
     /// <summary>预测前的身体阶段及记录数量。</summary>
     private byte savedBodyActionStages;
 
@@ -112,8 +115,11 @@ public sealed partial class AbilityCast
     /// <summary>实际接触独立于制作标记，可按真实重复规则确认多个目标。</summary>
     /// <param name="node">实际部位。</param><param name="point">实际接触位置。</param>
     /// <param name="kind">实际接触类别。</param><param name="targetId">实际人物编号。</param>
-    internal void RecordActionContact(int node, Vector3 point, AbilityActionContactKind kind, long targetId = 0) =>
+    internal void RecordActionContact(int node, Vector3 point, AbilityActionContactKind kind, long targetId = 0)
+    {
+        if (node < 0) bodyActionStages |= 1 << (int)AbilityActionEventKind.Contact;
         RecordActionEvent(node, AbilityActionEventKind.Contact, null, point, kind, targetId);
+    }
 
     /// <summary>完成取样、条件出生与步骤更新后，从同一时钟记录身体和部位阶段。</summary>
     private void RecordActionTimeline()

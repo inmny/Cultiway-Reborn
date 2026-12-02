@@ -44,21 +44,6 @@ internal sealed partial class CurvedTwigDrawing : IDisposable
         bodyLayer.Place(canvasCenter, false);
     }
 
-    /// <summary>用原版整身贴图做一次短收和侧向送力。</summary>
-    /// <param name="actor">正在绘制的人物。</param>
-    /// <param name="renderer">人物的原版整身贴图。</param>
-    internal static bool PaintPose(Actor actor, SpriteRenderer renderer, Vector2 forward, Vector2 first, float amount)
-    {
-        if (renderer.sprite == null) return false;
-        float part = Mathf.Clamp01(amount);
-        Vector2 shift = -forward * (.09f * Mathf.Sin(part * Mathf.PI)) + first * (.14f * part * part);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .62f,
-            renderer.transform.position, scale, null, Vector2.zero,
-            flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
-        return true;
-    }
-
     /// <summary>从相同的真实位置画出芽身，遇阻时只剩从触点折下的木屑。</summary>
     /// <param name="elapsed">施放经过的世界秒数。</param>
     internal void Draw(float elapsed, float progress, End ending, float stoppedAt, Vector3 stopPoint,

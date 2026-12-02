@@ -1,5 +1,7 @@
 using Cultiway.Content.CreatureCompositions.Visuals;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals;
+using Cultiway.Core.Visuals.ActorActions;
 using HarmonyLib;
 using UnityEngine;
 
@@ -20,11 +22,22 @@ public static class PatchCreatureAppearance
     private static void ComposeVisible(ActorManager __instance)
     {
         ActorRenderData data = __instance.render_data;
-        for (int i = 0; i < __instance.visible_units.count; i++)
+        int count = __instance.visible_units.count;
+        bool moving = ActorActions.HasMain, reacting = ActorActions.HasReactions;
+        double now = moving || reacting ? World.world.getCurWorldTime() : 0d;
+        ActorActionDisplay.Begin(count);
+        for (int i = 0; i < count; i++)
         {
-            if (ConstructedAbilityService.PresentPinnedNative(__instance.visible_units.array[i].id, data, i)) continue;
+            Actor actor = __instance.visible_units.array[i];
+            if (ConstructedAbilityService.PresentPinnedNative(actor.id, data, i)) continue;
             if (!data.has_normal_render[i]) continue;
-            data.main_sprite_colored[i] = ComposeActor(__instance.visible_units.array[i],
+            ActorAction action = null;
+            ActorReactionPose reaction = default;
+            if (moving) ActorActions.TryRead(actor, now, out action);
+            bool hasReaction = reacting && ActorActions.TrySampleReaction(actor, now, out reaction);
+            if (action != null || hasReaction || actor.has_attack_target)
+                ActorActionDisplay.Apply(actor, data, i, action, now, hasReaction ? reaction : null);
+            data.main_sprite_colored[i] = ComposeActor(actor,
                 data.main_sprite_colored[i], data.main_sprites[i]);
         }
     }

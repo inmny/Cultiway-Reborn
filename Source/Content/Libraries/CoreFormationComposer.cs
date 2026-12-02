@@ -972,7 +972,8 @@ public static class CoreFormationComposer
     /// <summary>
     /// 优先选择元素及用途契合的四代法术，已掌握的配方由调用方排除。
     /// </summary>
-    internal static string ResolveRepresentativeSkill(CoreFormationSnapshot snapshot, HashSet<string> known = null)
+    internal static string ResolveRepresentativeSkill(CoreFormationSnapshot snapshot, HashSet<string> known = null,
+        Predicate<string> eligible = null)
     {
         var snapshotSemantics = CollectNonElementSemantics(
             SemanticDescriptor.Weighted(snapshot.semantics ?? []));
@@ -983,7 +984,7 @@ public static class CoreFormationComposer
         var bestGenericScore = float.MinValue;
         foreach (var asset in LearnedSpellV4Abilities.LearningAssets)
         {
-            if (known?.Contains(asset.id) == true) continue;
+            if (known?.Contains(asset.id) == true || eligible != null && !eligible(asset.id)) continue;
             var semanticSimilarity = ResolveNonElementSemanticSimilarity(snapshotSemantics, asset.Semantics);
             var tieBreak = (NamingRuleUtils.StableHash($"{seed}|{asset.id}") % 1000) / 1000000f;
             if (IsGenericSkill(asset))

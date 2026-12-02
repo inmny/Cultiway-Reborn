@@ -11,7 +11,7 @@ using static Cultiway.Content.Combat.BasicSpells.RicochetNeedleCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSpellPose, IWorldSpellContacts, IWorldSpellMotion
+internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion
 {
     private const SpellEventKind Stop = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.WaterReached;
 
@@ -35,9 +35,6 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
         Vector2 axis = part.Step.Forward;
         part.MoveOrigin(foot + (Vector3)axis * LaunchLead + Vector3.forward * Mathf.Clamp(height * .53f, .25f, 1.05f), axis);
     }
-
-    public bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-        RicochetNeedleCast.PaintPose(actor, renderer, forward, elapsed);
 
     public Vector3 PositionAt(WorldSpellCast cast, SpellInstance part, float age, Vector3 planned) =>
         Art(cast.Visuals, part.Step.Index, part.Frame.ContactSize).At(part, age);

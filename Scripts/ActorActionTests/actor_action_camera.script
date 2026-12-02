@@ -1,0 +1,39 @@
+var assembly = typeof(Cultiway.ModClass).Assembly;
+var actions = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActions", true);
+var actionIds = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionId", true);
+var sources = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionSource", true);
+var play = actions.GetMethod("Play", F);
+var readAction = actions.GetMethod("TryRead", F);
+var startRecording = new Func<string, float, string>((title, seconds) =>
+    Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(title, seconds, 30, folder));
+async Task Finish()
+{
+    Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+    await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 1800);
+    Check(Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError == null, "原版录像已编码",
+        Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError);
+}
+async Task Settle(float seconds)
+{
+    double until = Time.realtimeSinceStartupAsDouble + seconds;
+    await Game.WaitUntil(() => Time.realtimeSinceStartupAsDouble >= until, 1800);
+}
+void CameraAt(float x, float y, float zoom)
+{
+    var camera = World.world.camera;
+    camera.transform.position = new Vector3(x, y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+Item Equip(Actor actor, string id)
+{
+    if (actor.hasWeapon()) actor.equipment.weapon.takeAwayItem();
+    if (id == null) return null;
+    var item = World.world.items.generateItem(AssetManager.items.get(id), pActor: actor);
+    actor.equipment.setItem(item, actor);
+    actor.setStatsDirty(); actor.updateStats();
+    return item;
+}
+Application.runInBackground = true;
+World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow(); Config.ui_main_hidden = true;

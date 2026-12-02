@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Visuals.ActorActions;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;
@@ -84,6 +85,8 @@ public sealed partial class ConstructedAbilityService
         var to = attack.To;
         var shape = Slice(from, to, at);
         if (attack.Running.Cast.IsRay(to.Node)) return shape.B - shape.A;
+        if (to.Node < 0 && attack.Running.Cast.Plan.Body.Strike.HasValue)
+            return attack.Running.Direction;
         if (!attack.Continuous) return Vector3.zero;
         var turn = new AbilitySweepTurn(from.SweepPose, to.SweepPose);
         if (turn.Active)
@@ -118,6 +121,8 @@ public sealed partial class ConstructedAbilityService
         float guardBefore = guard.BodyGuardRemaining;
         float spent = Mathf.Min(before, guardBefore);
         if (spent <= 0f) return;
+        if (attack.Exchange is { } exchange && exchange.Stage == stage && attack.Cast.UsesBodyWindow(node))
+            exchange.Result |= Core.Combat.Tactical.CombatExchangeResult.Blocked;
         guard.BodyGuardRemaining = guardBefore - spent;
         if (hit.LeftRayLength >= 0f && spent >= before) attack.Cast.ClipRay(node, hit.LeftRayLength);
         attack.Cast.ConfirmClash(node, hit.Point, spent);
@@ -137,8 +142,11 @@ public sealed partial class ConstructedAbilityService
         }
         ConfirmBodyFeedback(guard, hit.Point);
         if (guard.BodyGuardRemaining <= 0f) RespondToBodyResult(guard, BodyActionResult.Blocked);
-        Combat.CombatContactFeedback.Clash(hit.Point, hit.Normal, node < 0 ? AbilityMatters.Resolve("physical", null, "body guard") : attack.Cast.Matter(node),
-            spent, guard.BodyGuardRemaining);
+        Combat.CombatContactFeedback.ClashSound(hit.Point,
+            node < 0 ? AbilityMatters.Resolve("physical", null, "body guard") : attack.Cast.Matter(node));
+        if (guard.Source.data?.id == guard.SourceId && spent > 0f)
+            ActorActions.Pulse(guard.Source, ActorReactionKind.Guard, hit.Normal, LogicTime,
+                Mathf.Clamp(spent / guardBefore, .25f, 1f));
         ClashConfirmed?.Invoke(new ConstructedClash(attack.Id, guard.Id, attack.Owner(node).Id, guard.Owner(-1).Id,
             node, -1, hit.Point, hit.Normal, LogicTime, attack.Cast.Age, guard.Cast.Age, spent,
             after, guard.BodyGuardRemaining, attack.SourceId, guard.SourceId, before - after,

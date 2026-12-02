@@ -47,17 +47,4 @@ ActiveAbilityTargetMode.Point)
         return new Vector2(-inbound.y, inbound.x) * side;
     }
 
-    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 inbound, float time, bool facingRight)
-    {
-        if (renderer.sprite == null) return false;
-        float tuck = Mathf.SmoothStep(0f, 1f, time / ReleaseAt) *
-            (1f - Mathf.InverseLerp(ReleaseAt, ReleaseAt + .06f, time));
-        float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReleaseAt - .025f, ReleaseAt + .055f, time)) *
-            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.23f, RecoverAt, time)));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        Vector3 shift = (Vector3)inbound * (.18f * push - .10f * tuck) - Vector3.forward * (.06f * tuck);
-        FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .59f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: facingRight);
-        return true;
-    }
 }

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Const;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
@@ -71,7 +72,7 @@ ActiveAbilityTargetMode.Object)
         velocity = default;
         if (World.world is not { } map || actor.asset is not { can_be_moved_by_powers: true } ||
             OnGround(actor) || actor.isImmovable() || actor.isInAir() || actor.is_inside_boat ||
-            actor.data.hasFlag(ContentActorDataKeys.IsFlying_flag) || BodyControlState.ControlsHeight(actor.id) ||
+            actor.data.hasFlag(ContentActorDataKeys.IsFlying_flag) || ActorActionControl.ControlsHeight(actor.id) ||
             ConstructedActorImpulse.TryBody(actor.id, out _) ||
             ConstructedActorImpulse.TryRadialFoot(actor.id, map.getCurWorldTime(), out _)) return false;
 

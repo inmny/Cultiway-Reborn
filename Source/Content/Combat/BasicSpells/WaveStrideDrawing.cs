@@ -83,39 +83,6 @@ internal sealed partial class WaveStrideDrawing : IDisposable
         if (appearance.Target > 1f) CreateGrandDrawing(root);
     }
 
-    /// <summary>以原版整身做收身、前倾滑行和压岸回正，脚点由实际位移推进。</summary>
-    /// <param name="renderer">原版整身画面。</param>
-    /// <param name="forward">人物沿脚程面对的方向。</param>
-    /// <param name="preparation">收身的线性进度。</param>
-    /// <param name="glide">滑行的线性进度，尚未起脚时小于零。</param>
-    /// <param name="recovery">压岸的线性进度，尚未到岸时小于零。</param>
-    internal static bool PaintBody(SpriteRenderer renderer, Vector2 forward, float preparation, float glide, float recovery)
-    {
-        if (renderer.sprite == null) return false;
-
-        float tuck = Mathf.SmoothStep(0f, 1f, preparation);
-        float lean = -.10f * tuck, squash = .18f * tuck;
-        if (glide >= 0f)
-        {
-            glide = Mathf.Clamp01(glide);
-            lean = Mathf.Lerp(.25f, .10f, glide);
-            squash = .09f + .035f * Mathf.Sin(glide * Mathf.PI * 2f);
-        }
-        if (recovery >= 0f)
-        {
-            float press = 1f - Mathf.SmoothStep(0f, 1f, recovery);
-            lean = .15f * press;
-            squash = .27f * press;
-        }
-
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = scale * renderer.sprite.bounds.size.y * .64f;
-        Vector2 shift = forward * (shoulder * lean);
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -shoulder * squash),
-            shoulder, renderer.transform.position, scale, null, Vector2.zero);
-        return true;
-    }
-
     /// <summary>从实际通过的湿线段按脚程留下水屑；不同侧的水屑依次起落。</summary>
     /// <param name="from">这一小步的起点。</param>
     /// <param name="to">这一小步的终点。</param>

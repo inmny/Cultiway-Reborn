@@ -2,6 +2,7 @@ using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Visuals.ActorActions;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.GustPalmCast;
 
@@ -57,7 +58,11 @@ internal static class GustPalmV4
         Vector2 start = target.current_position;
         Vector2 direction = hit.DirectionOr(context.Part.Frame.Forward);
         float distance = SlideLength(map, cast.Order.WorldScope, cast.Caster, target, direction, out float requested);
-        if (requested < StopGap) return;
+        if (requested < StopGap)
+        {
+            ActorActions.Pulse(target, ActorReactionKind.Resisted, direction, map.getCurWorldTime());
+            return;
+        }
         if (distance < StopGap)
         {
             context.Emit(new SpellEvent(SpellEventKind.Blocked, start, target.id));
@@ -65,6 +70,7 @@ internal static class GustPalmV4
         }
         ConstructedActorImpulse.BeginDirected(target, direction * (distance / SlideTime), SlideTime,
             ConstructedAbilityService.BodyTerrain);
+        ConstructedActorImpulse.ShowReaction(target);
         context.AwaitResult(confirm =>
         {
             map.StartCoroutine(WorldSpellEffects.ConfirmSlide(map, cast, target, start, direction, SlideTime,
@@ -73,17 +79,13 @@ internal static class GustPalmV4
         });
     }
 
-    private sealed class PalmShape : SpellShape, IWorldSpellLaunch, IWorldSpellPose
+    private sealed class PalmShape : SpellShape, IWorldSpellLaunch
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
                 part.MoveOrigin(SpatialActorPose.Foot(cast.Caster), part.Step.Forward);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            elapsed < Windup + RecoverAfter && PaintPose(renderer, forward,
-                Mathf.Abs(forward.x) > .01f ? forward.x > 0f : caster.flip, elapsed, elapsed - Windup);
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             WorldSpellEffects.GroundVolume(frame, GustPalmCast.Range);

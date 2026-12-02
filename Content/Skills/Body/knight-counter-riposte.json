@@ -11,7 +11,6 @@
     "Effector": "hand.right",
     "WeaponForm": "sword",
     "Grip": "grip",
-    "Occupancy": 1,
     "ReleaseAt": 0.043,
     "ActiveFrom": 0.071,
     "ActiveUntil": 0.115,

@@ -24,7 +24,7 @@ public sealed partial class ConstructedAbilityService
     /// <param name="settled">已确实结算到接触人物的结果，不混入控制者受伤。</param>
     private static bool ApplyAdditionalDamage(RunningCast running, int node, Actor target, long targetId,
         IReadOnlyList<CompiledConstructionContactDamage> effects, float strength, out bool attempted, out bool contactDamage,
-        out DamageSettlement settled)
+        out DamageSettlement settled, bool contactOwnsFeedback = false)
     {
         attempted = contactDamage = false;
         settled = default;
@@ -51,6 +51,7 @@ public sealed partial class ConstructedAbilityService
             if (effect.Source == ConstructionContactActor.Contact) damage.BindAttacker(target, targetId);
             attempted = true;
             contactDamage |= damage.TargetID == targetId;
+            damage.ContactOwnsFeedback = contactOwnsFeedback && damage.TargetID == targetId;
             DamageSettlement result = GetHitEventSystem.Resolve(damage);
             if (damage.TargetID == targetId) settled += result;
             if (generation != worldGeneration || target.data?.id != targetId || targetWasAlive && (!target.isAlive() || !target.hasHealth())) return false;

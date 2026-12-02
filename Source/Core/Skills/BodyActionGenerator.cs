@@ -55,6 +55,9 @@ public sealed class BodyActionRequest
     /// <summary>单次动作的发力方向。</summary>
     public BodyActionKind Kind;
 
+    /// <summary>创作者选用的整身动作名，和生成的招式一起保存。</summary>
+    public string ActorAction;
+
     /// <summary>实际参与的身体部位。</summary>
     public string Effector = "hand.right";
 
@@ -154,7 +157,7 @@ public static partial class BodyActionGenerator
         float[] pulse = recovery ? new[] { 0f, -.35f, 1f, .55f, .15f, 0f } : new[] { 0f, -.35f, 1f, .55f, 0f };
         var body = new BodyActionDefinition
         {
-            Effector = part.Id, WeaponForm = request.WeaponForm, Grip = request.Grip,
+            ActorAction = request.ActorAction, Effector = part.Id, WeaponForm = request.WeaponForm, Grip = request.Grip,
             ActiveFrom = duration * .38f, ActiveUntil = duration * .7f, ReleaseAt = duration * .3f,
             MatchDistance = true, Keys = new BodyMotionKey[path.Length],
             Impact = Exertion(request),

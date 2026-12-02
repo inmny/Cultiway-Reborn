@@ -5,11 +5,13 @@ using Cultiway.Content.Combat;
 using Cultiway.Content.KnightCombat;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Combat;
+using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Visuals.Forms;
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using UnityEngine;
@@ -1493,6 +1495,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             (!contactOwner.IsLive || CorrespondenceReceiver(running, node) != actor.Actor)) return;
         int reflections = running.Cast.Reflections(node);
         ContactMemory memory = RememberContact(running, node, actor.Id);
+        int number = memory.Count, stage = running.Cast.UsesBodyWindow(node) ? running.Cast.BodyStage : -1;
         AbilityMatter beforeMatter = node < 0 ? null : running.Cast.Matter(node);
         CompiledConstructionImpact impact = running.Cast.Impact(node);
         float strength = node < 0 ? running.BodyStrikeScale(running.Cast.BodyStage) :
@@ -1518,11 +1521,16 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             var owner = running.Source.GetExtend();
             observation = ObserveQueuedContact(running, node, contactOwner.Id, actor.Actor, actor.Id,
-                memory.Count, LogicTime, impact, strength, effectCenter, spreadCenter, priorVelocity, forceReceiver);
+                number, LogicTime, impact, strength, effectCenter, spreadCenter, forceReceiver, stage, reflections,
+                hit.Point, hit.Normal);
             float multiplier = running.Power * damageScale * strength;
             bodyDamageMultiplier = multiplier;
             // 每个实际动作阶段已有独立限额，上一击的闪动不应吞掉后续段。
             bool skipIfShaking = running.Cast.BodyStage == 0;
+            CombatExchange exchange = running.Exchange;
+            using var incoming = new CombatImmediateActionService.IncomingStrike(
+                exchange != null && exchange.Stage == stage && exchange.ObserverId == actor.Id ? exchange : null,
+                observation, LogicTime);
             AttackDataResult strike = running.Body.Weapon == null
                 ? KnightWeaponStrikeResolver.StrikeUnarmed(owner, actor.Actor, null, multiplier,
                     observer: observation, damageOrigin: contactOwner.Damage.DamageOrigin, skipIfShaking: skipIfShaking)
@@ -1530,6 +1538,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     multiplier, observer: observation, damageOrigin: contactOwner.Damage.DamageOrigin,
                     skipIfShaking: skipIfShaking);
             result = strike.state;
+            if (exchange != null && exchange.Stage == stage && result is ApplyAttackState.Block or ApplyAttackState.Deflect)
+                exchange.Result |= CombatExchangeResult.Blocked;
         }
         else if (node >= 0 && damageScale > 0f)
         {
@@ -1543,12 +1553,15 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
             damage.ContactPoint = point;
             damage.UsesDefenseSurface = UsesBellSurface(hit.Left, form, impact);
+            damage.ContactOwnsFeedback = true;
             primaryDamage = GetHitEventSystem.Resolve(damage);
         }
         if (contactGeneration != worldGeneration) return;
-        if (primaryDamage.HealthLost > 0 || observation is { Pending: false, Result.HealthLost: > 0 })
-            ApplyDamageEffects(running, node, actor.Actor, actor.Id, impact, strength,
-                effectCenter, spreadCenter, LogicTime, priorVelocity, forceReceiver);
+        if (observation is { Pending: false }) primaryDamage += observation.Result;
+        bool damageForce = false;
+        Vector3 damageVelocity = primaryDamage.HealthLost > 0
+            ? ApplyDamageEffects(running, node, actor.Actor, actor.Id, impact, strength,
+                effectCenter, spreadCenter, LogicTime, priorVelocity, forceReceiver, out damageForce) : default;
         if (contactGeneration != worldGeneration) return;
         ApplyRestoration(running, node, actor.Actor, impact.Restoration, strength);
         ConstructedTargetResponse response = running.FormationArea is { } formation
@@ -1596,14 +1609,34 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         EndExhaustedContactGroup(running, node);
         AbilityMatter afterMatter = node < 0 ? null : running.Cast.Matter(node);
         int? healthAfter = actor.Actor.data?.id == actor.Id ? actor.Actor.data.health : null;
+        bool forceApplied = response.ForceApplied || damageForce;
+        if (healthAfter.HasValue && actor.Actor.isAlive())
+        {
+            if (result is ApplyAttackState.Block or ApplyAttackState.Deflect)
+                ActorActions.Pulse(actor.Actor, ActorReactionKind.Guard, hit.Normal, LogicTime);
+            else if (result == ApplyAttackState.Hit && !forceApplied)
+            {
+                // 原次运动已经显示时只回报损耗。站在原地的人允许同一份扣血修正这一拍硬直。
+                DamageObservation pending = observation is { Pending: true } ? observation : null;
+                if (pending != null) pending.ContactDamage = response.Damage;
+                if (response.Damage.SettledCount > 0)
+                    ActorActions.ShowDamage(actor.Actor, response.Damage, hit.Normal, LogicTime, pending);
+                else if (response.StaggerSeconds > 0f)
+                    ActorActions.Pulse(actor.Actor, ActorReactionKind.Stagger, hit.Normal, LogicTime,
+                        Mathf.Clamp(response.StaggerSeconds / .3f, .35f, 1f), pending);
+                else if (!impact.ForceAfterDamage && (impact.Force != 0f || impact.Launch || impact.Impulse?.sqrMagnitude > 0f))
+                    ActorActions.Pulse(actor.Actor, ActorReactionKind.Resisted, hit.Normal, LogicTime, pending: pending);
+                else if (pending != null) ActorActions.WaitForDamage(actor.Actor, pending);
+            }
+        }
         ContactConfirmed?.Invoke(new ConstructedContact(running.Id, running.Cast.Plan.Id, contactOwner.Id, actor.Id,
             node, hit.Point, hit.Normal, LogicTime, running.Cast.Age, result, ContactPartPresent(running, node),
             running.Cast.UsesBodyWindow(node) ? running.Cast.BodyResult : null, response.Damage,
             observation?.Pending == true, healthBefore, healthAfter, running.SourceId, reflections,
-            memory.Count, running.GroupHits[running.Cast.ContactGroup(node)], beforeMatter?.Id, beforeMatter?.State,
+            number, running.GroupHits[running.Cast.ContactGroup(node)], beforeMatter?.Id, beforeMatter?.State,
             afterMatter?.Id, afterMatter?.State,
-            impact.DamageScale > 0f || response.AdditionalDamageAttempted, response.VelocityChange, response.ForceApplied, response.StaggerSeconds,
-            response.BindSeconds, response.StrainSeconds, response.ExposureSeconds, bodyDamageMultiplier));
+            impact.DamageScale > 0f || response.AdditionalDamageAttempted, response.VelocityChange + damageVelocity, forceApplied, response.StaggerSeconds,
+            response.BindSeconds, response.StrainSeconds, response.ExposureSeconds, bodyDamageMultiplier, stage));
 
     }
 
@@ -1616,18 +1649,20 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <param name="time">确认伤害的共同时间。</param>
     /// <param name="priorVelocity">同次原版命中产生受力之前的速度。</param>
     /// <param name="forceReceiver">同次接触中采集的承力身体。</param>
-    private static void ApplyDamageEffects(RunningCast running, int node, Actor target, long targetId,
+    private static Vector3 ApplyDamageEffects(RunningCast running, int node, Actor target, long targetId,
         CompiledConstructionImpact impact, float strength, Vector3 effectCenter, Vector3 spreadCenter, double time,
-        Vector3? priorVelocity, ForceReceiver? forceReceiver)
+        Vector3? priorVelocity, ForceReceiver? forceReceiver, out bool applied, DamageObservation queued = null)
     {
+        applied = false;
+        Vector3 velocity = default;
         long generation = worldGeneration;
         if ((impact.HasStatusesAfterDamage || impact.ForceAfterDamage) &&
             target.data?.id == targetId && target.isAlive() && target.hasHealth())
         {
             if (impact.ForceAfterDamage)
             {
-                ApplyContactForce(running, node, target, impact, ApplyAttackState.Hit, out bool applied,
-                    effectCenter, priorVelocity, forceReceiver, strength);
+                velocity = ApplyContactForce(running, node, target, impact, ApplyAttackState.Hit, out applied,
+                    effectCenter, priorVelocity, forceReceiver, strength, queued: queued);
                 if (applied && !impact.Impulse.HasValue) InterruptContactBody(target);
             }
             if (impact.HasStatusesAfterDamage && generation == worldGeneration && target.data?.id == targetId &&
@@ -1636,6 +1671,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         }
         if (impact.HasSpreadsAfterDamage && generation == worldGeneration)
             ApplyContactSpreads(running, node, targetId, impact, spreadCenter, time, strength, afterDamage: true);
+        return velocity;
     }
 
     /// <summary>是否仍留下真实部位；存在的部位也可能已没有攻击余力。</summary>
@@ -1773,12 +1809,12 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         bool additionalDamage = false;
         if (result == ApplyAttackState.Hit)
         {
-            bool valid = ApplyAdditionalDamage(running, node, target, targetId, impact.AdditionalDamage, strength, out bool direct, out _, out var directDamage);
+            bool valid = ApplyAdditionalDamage(running, node, target, targetId, impact.AdditionalDamage, strength, out bool direct, out _, out var directDamage, contact.HasValue);
             settled += directDamage;
             additionalDamage = direct;
             if (valid && outcome != null)
             {
-                valid = ApplyAdditionalDamage(running, node, target, targetId, outcome.Damage, strength, out bool chosen, out _, out var chosenDamage);
+                valid = ApplyAdditionalDamage(running, node, target, targetId, outcome.Damage, strength, out bool chosen, out _, out var chosenDamage, contact.HasValue);
                 settled += chosenDamage;
                 additionalDamage |= chosen;
             }
@@ -1798,7 +1834,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 return new ConstructedTargetResponse(targetId, Vector3.zero, false, 0f, 0f, additionalDamage: additionalDamage, damage: settled);
         }
         ConstructedTargetResponse conditional = result == ApplyAttackState.Hit ? ApplyConditionalContacts(running, node, target, targetId,
-            impact.ConditionalContacts, origin, strength) : default;
+            impact.ConditionalContacts, origin, strength, contact.HasValue) : default;
         additionalDamage |= conditional.AdditionalDamageAttempted;
         settled += conditional.Damage;
         if (generation != worldGeneration || target.data?.id != targetId || !target.isAlive() || !target.hasHealth())
@@ -1904,7 +1940,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <param name="allowRouting">是否允许沿来力规则转交其他人物。</param>
     private static Vector3 ApplyContactForce(RunningCast running, int node, Actor target,
         CompiledConstructionImpact impact, ApplyAttackState result, out bool applied, Vector3? origin = null,
-        Vector3? priorVelocity = null, ForceReceiver? forceReceiver = null, float strength = 1f, bool allowRouting = true)
+        Vector3? priorVelocity = null, ForceReceiver? forceReceiver = null, float strength = 1f, bool allowRouting = true,
+        DamageObservation queued = null)
     {
         applied = false;
         if (impact.Force == 0f && !impact.Launch && !impact.Impulse.HasValue || result != ApplyAttackState.Hit ||
@@ -1924,7 +1961,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             direction.Normalize();
         }
 
-        Vector3 before = target.velocity;
+        Vector3 before = ConstructedActorImpulse.Velocity(target);
         if (impact.Impulse.HasValue)
         {
             Vector3 local = impact.Impulse.Value * strength;
@@ -1932,8 +1969,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 direction.y * local.x + direction.x * local.y, local.z);
             ForceReceiver receiver = forceReceiver ?? new ForceReceiver(target);
             return allowRouting && (impact.ForceRouting != null || receiver.Response != null)
-                ? ApplyRoutedForce(running, node, receiver, impact, change, priorVelocity, out applied)
-                : DeliverForce(owner, target, change, impact.SlideSeconds, priorVelocity, out applied, out _);
+                ? ApplyRoutedForce(running, node, receiver, impact, change, priorVelocity, out applied, queued)
+                : DeliverForce(owner, target, change, impact.SlideSeconds, priorVelocity, out applied, out _, queued);
         }
 
         if (target.isImmovable()) return Vector3.zero;
@@ -1944,9 +1981,10 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         {
             Cultiway.Content.Persistence.ActorPositionSaveService.Remember(target.GetExtend());
             ConstructedActorImpulse.BeginCombat(target, impact.SlideSeconds, simulation.terrain);
+            ConstructedActorImpulse.ShowReaction(target, queued);
         }
 
-        return target.velocity - before;
+        return applied ? ConstructedActorImpulse.Velocity(target) - before : Vector3.zero;
     }
 
     /// <summary>只含主线程采集值及结果绑定的一个真实人物。</summary>

@@ -52,16 +52,4 @@ internal static partial class BentVoltCast
             target.WorldScope?.Allows(AbilityId, tile) != false;
     }
 
-    internal static bool PaintLead(Actor actor, SpriteRenderer renderer, Vector2 forward, Vector2 lead, float elapsed)
-    {
-        if (renderer.sprite == null || elapsed >= Windup + Recovery) return false;
-        float lean = elapsed >= Windup ? .2f * (1f - PixelMotion.EaseOut((elapsed - Windup) / Recovery))
-            : -.11f * Mathf.SmoothStep(0f, 1f, elapsed / Windup);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, (Vector3)lead * lean,
-            renderer.sprite.bounds.size.y * scale * .58f, renderer.transform.position, scale, null,
-            Vector2.zero, flipX: right);
-        return true;
-    }
 }

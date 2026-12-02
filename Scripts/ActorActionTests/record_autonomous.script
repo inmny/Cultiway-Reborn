@@ -1,0 +1,142 @@
+// 开场只设置人物、装备、已学招式和敌意。之后只读战况和跟随镜头。
+Randy.resetSeed(1312);
+bool basic = scene == "autonomous-basic";
+bool grown = scene == "autonomous-grown";
+var repertoire = new List<object>();
+Actor lancer = Make(65.35f), adept = Make(67f, "orc");
+Actor[] fighters = { lancer, adept };
+for (int x = 55; x < 84; x++)
+for (int y = 61; y < 83; y++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    tile.building?.removeBuildingFinal();
+    tile.Height = 140;
+    int edge = 71 + Mathf.FloorToInt(1.7f * Mathf.Sin((x - 64) * .31f));
+    tile.setTileTypes(TileLibrary.soil_low, y == edge || y == edge + 1 ? TopTileLibrary.road : TopTileLibrary.grass_low, true);
+}
+Place(lancer, 65.35f, 72.4f); Place(adept, 67f, 72.4f);
+adept.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+Equip(lancer, "spear_iron");
+var learn = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true)
+    .GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+foreach (var actor in fighters)
+{
+    var owner = actor.GetExtend();
+    if (grown)
+    {
+        var elements = new float[Cultiway.Const.ElementIndex.Count];
+        elements[actor == lancer ? Cultiway.Const.ElementIndex.Fire : Cultiway.Const.ElementIndex.Earth] = 2f;
+        owner.GetOrAddComponent<Cultiway.Core.Components.ElementRoot>() = new Cultiway.Core.Components.ElementRoot(elements);
+        Cultisyses.Xian.GrantToRealm(owner, Cultiway.Content.Const.XianLevels.Jindan);
+        for (int i = 0; i < 6; i++) Cultisyses.Xian.GrantNextMinor(owner);
+        Check(owner.HasComponent<Jindan>(), "按进阶奖励结丹");
+    }
+    else if (!basic)
+    {
+        owner.NewCultisys(Cultisyses.Xian);
+        owner.GetCultisys<Xian>().level = Cultiway.Content.Const.XianLevels.Jindan;
+        owner.SetPowerLevel(Cultisyses.Xian.PowerLevels[Cultiway.Content.Const.XianLevels.Jindan]);
+        owner.GetCultisys<Xian>().wakan = 1200f;
+        foreach (var id in actor == lancer ? new[] { "Cultiway.Body.LongSpearThrust", "Cultiway.Body.LongSpearSweep" } :
+                     new[] { "Cultiway.Body.PalmPush", "Cultiway.Body.RisingKnee" }) ConstructedAbilityService.Learn(owner, id);
+        foreach (var id in actor == lancer ? new[] { "v4.ember_sickle", "v4.homing_volley", "v4.sand_meteor", "v4.wind_retreat", "v4.wind_step" } :
+                     new[] { "v4.thunder_palm", "v4.cross_blades", "v4.gust_palm", "v4.side_shade_step", "v4.wind_step" })
+            Check((bool)learn.Invoke(null, new object[] { owner, id }), "学会 " + id);
+    }
+    actor.setStatsDirty(); actor.updateStats(); actor.setHealth(actor.getMaxHealth());
+    if (grown) WakanResourceService.Set(owner, ref owner.GetCultisys<Xian>(), actor.stats[BaseStatses.MaxWakan.id]);
+    var known = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, known);
+    repertoire.Add(new { actor = actor.id, power = owner.GetPowerLevel(), abilities = known.Select(h => h.EntryId).ToArray() });
+}
+Vector2 middle = (lancer.current_position + adept.current_position) * .5f + Vector2.up * .45f;
+float zoom = 4.15f;
+CameraAt(middle.x, middle.y, zoom); await Advance(.18f); await Settle(3f);
+var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
+var spells = new Dictionary<long, Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
+var starts = new List<ConstructedCastStarted>();
+var settled = new List<ConstructedQueuedDamage>();
+var frames = new List<object>(); var swings = new List<object>(); var accepted = new List<object>();
+var exchanges = new List<CombatExchangeObservation>();
+int externalOrders = 0;
+double began = World.world.getCurWorldTime(), last = began, stationary = 0;
+var melee = Cultiway.WorldboxGame.CombatActions.AttackMelee; var ranged = Cultiway.WorldboxGame.CombatActions.AttackRange;
+var swing = melee.action; var shoot = ranged.action;
+void Swing(Actor a) { if (a == lancer || a == adept) swings.Add(new { t = World.world.getCurWorldTime() - began, actor = a.id }); }
+bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
+var video = startRecording(basic ? "普通人物自主交手" : "金丹自主交锋", 35);
+var hook = new HarmonyLib.Harmony("Cultiway.Test.NaturalAbilities");
+try
+{
+    hook.Patch(typeof(ActiveAbilityService).GetMethod(nameof(ActiveAbilityService.TryUse), F),
+        postfix: new HarmonyLib.HarmonyMethod(typeof(NaturalAbilityProbe).GetMethod(nameof(NaturalAbilityProbe.After))));
+    NaturalAbilityProbe.Started = (actor, handle, origin) =>
+    {
+        if (!fighters.Contains(actor.Base)) return;
+        if (origin != ActiveAbilityUseOrigin.Autonomous) externalOrders++;
+        accepted.Add(new { t = World.world.getCurWorldTime() - began, actor = actor.Base.id,
+            id = handle.EntryId, provider = handle.ProviderId, origin = origin.ToString() });
+    };
+    melee.action = d => { Swing(d.initiator.a); return swing(d); };
+    ranged.action = d => { Swing(d.initiator.a); return shoot(d); };
+    ConstructedAbilityService.CastStarted += starts.Add; ConstructedAbilityService.ContactConfirmed += contacts.Add;
+    ConstructedAbilityService.QueuedDamageConfirmed += settled.Add; CombatWorldService.ExchangeObserved += exchanges.Add;
+    PlayerConfig.setOptionBool("tooltip_units", false); Tooltip.hideTooltipNow();
+    foreach (var actor in fighters)
+    {
+        CombatStatusEffects.RemoveStatus(actor, hold); actor.cancelAllBeh(); actor.setStatsDirty(); actor.updateStats();
+        actor.attack_timer = 0; actor.data.stamina = 100;
+        Actor enemy = actor == lancer ? adept : lancer; actor.addAggro(enemy); actor.setAttackTarget(enemy);
+    }
+    Config.paused = false; Vector2 a = lancer.current_position, b = adept.current_position;
+    while (last - began < (basic ? 6 : 26) && lancer.isAlive() && adept.isAlive())
+    {
+        await Game.NextFrame(); double now = World.world.getCurWorldTime(); float dt = (float)(now - last);
+        if (dt <= 0) continue;
+        foreach (Cultiway.Content.Visuals.PixelFx.PixelWorldCast spell in active) spells[spell.Id] = spell;
+        if ((lancer.current_position - a).sqrMagnitude < .000001f && (adept.current_position - b).sqrMagnitude < .000001f) stationary += dt;
+        a = lancer.current_position; b = adept.current_position; last = now;
+        float high = Mathf.Max(lancer.position_height, adept.position_height);
+        Vector2 centre = (a + b) * .5f + Vector2.up * (.5f + high * .3f);
+        float follow = 1f - Mathf.Exp(-9f * dt);
+        middle = Vector2.Lerp(middle, centre, follow);
+        zoom = Mathf.Lerp(zoom, Mathf.Max(4.15f, Mathf.Abs(a.x-b.x)*.43f + 1.3f, (Mathf.Abs(a.y-b.y)+high)*.65f+1.6f), follow);
+        CameraAt(middle.x, middle.y, zoom);
+        frames.Add(new { t = now-began, ax=a.x, ay=a.y, az=lancer.position_height, bx=b.x, by=b.y, bz=adept.position_height, hpA=lancer.data.health, hpB=adept.data.health });
+    }
+}
+finally
+{
+    Config.paused = true; NaturalAbilityProbe.Started = null; hook.UnpatchSelf(); melee.action = swing; ranged.action = shoot;
+    ConstructedAbilityService.CastStarted -= starts.Add; ConstructedAbilityService.ContactConfirmed -= contacts.Add;
+    ConstructedAbilityService.QueuedDamageConfirmed -= settled.Add; CombatWorldService.ExchangeObserved -= exchanges.Add;
+    PlayerConfig.setOptionBool("tooltip_units", tooltips); await Finish();
+}
+var source = typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetProperty("Source", F);
+var ownSpells = spells.Values.Where(s => fighters.Contains((Actor)source.GetValue(s))).ToArray();
+var ownStarts = starts.Where(v => fighters.Any(a => a.id == v.SourceId)).ToArray();
+var record = new { began, stationary, lancer=lancer.id, adept=adept.id, frames, swings, accepted, repertoire,
+    starts=ownStarts.Select(e=>new { t=e.WorldTime-began, e.AbilityId, e.SourceId, origin=e.Origin.ToString() }),
+    hits=contacts.Select(f=>new {t=f.WorldTime-began, f.CastId, f.SourceId, f.TargetId, f.AbilityId, f.Damage.HealthLost}),
+    settled=settled.Select(f=>new {t=f.ContactWorldTime-began, f.CastId, f.AbilityId, f.Damage.HealthLost}),
+    exchanges=exchanges.Select(f=>new { t=f.WorldTime-began, kind=f.Kind.ToString(), f.AbilityId }),
+    spells=ownSpells.Select(s=>new { s.Definition,actor=((Actor)source.GetValue(s)).id,events=s.Facts.Select(f=>new {t=f.WorldTime-began, f.Phase, f.Target, f.HealthLost}) }) };
+File.WriteAllText(Path.Combine(folder,"duel.json"),JsonConvert.SerializeObject(record));
+Check(basic ? swings.Count > 0 : accepted.Count > 0, "自主发动攻击");
+Check(externalOrders == 0, "双方每次使用主动能力均由游戏决定");
+if (!basic && !grown)
+{
+    Check(ownStarts.Any(s => s.AbilityId.StartsWith("Cultiway.Body.")) && ownSpells.Length > 0,
+        "人物凭已学招式在同一场交手中发动近战和法术");
+    Check(accepted.Count > swings.Count, "本场主动能力出手多于原版普攻");
+}
+return new { passed=true, video, seconds=last-began, stationary, basicAttacks=swings.Count, techniques=ownStarts.Length, spells=ownSpells.Length };
+
+public static class NaturalAbilityProbe
+{
+    public static Action<ActorExtend, ActiveAbilityHandle, ActiveAbilityUseOrigin> Started;
+    public static void After(ActorExtend caster, ActiveAbilityHandle handle, ActiveAbilityUseOrigin origin, bool __result)
+    {
+        if (__result) Started?.Invoke(caster, handle, origin);
+    }
+}

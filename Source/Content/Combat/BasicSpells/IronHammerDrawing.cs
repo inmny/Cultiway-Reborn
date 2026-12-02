@@ -86,22 +86,6 @@ internal sealed partial class IronHammerDrawing : IDisposable
         stopPoint = contact;
     }
 
-    /// <summary>用原版整张贴图表现后仰举槌、送肩压下和回正。</summary>
-    internal bool PaintCaster(SpriteRenderer renderer, float age, float after, bool right)
-    {
-        if (renderer.sprite == null) return false;
-        float fall = DropProgress(blockedPoseAt >= 0f ? blockedPoseAt : age);
-        float settle = 1f - SmoothStep(0f, 1f, InverseLerp(0f, RecoverAfter, after));
-        float load = SmoothStep(0f, 1f, InverseLerp(0f, ReleaseTime, age)) * (1f - fall) * settle;
-        float weight = fall * settle;
-        float scale = Max(.03f, Abs(renderer.transform.lossyScale.y));
-        Vector3 shift = (Vector3)forward * (.21f * weight - .15f * load) +
-            Vector3.forward * (.09f * load - .13f * weight);
-        FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .63f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
-
     /// <summary>前段举槌用整块材料翻转，下砸时加速，触地后把槌脚固定在击中区中心。</summary>
     /// <param name="age">施放以来经过的世界秒数。</param>
     /// <param name="after">实际触地后经过的秒数，负值表示仍在空中。</param>

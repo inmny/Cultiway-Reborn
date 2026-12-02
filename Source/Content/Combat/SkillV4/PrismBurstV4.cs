@@ -23,16 +23,13 @@ internal static class PrismBurstV4
         Effects = [WorldSpellEffects.Damage(BaseDamage, new ElementComposition(pos: 1f))],
     };
 
-    private sealed class PrismShape : SpellShape, IWorldSpellPlacement, IWorldSpellContacts, IWorldSpellPose
+    private sealed class PrismShape : SpellShape, IWorldSpellPlacement, IWorldSpellContacts
     {
         public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume)
         {
             ActiveAbilityTarget order = Remap(world);
             return CanFormAt(World.world, step.Aim, order);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            PrismBurstCast.PaintCaster(caster, renderer, forward, elapsed, elapsed < BurstAt ? -1f : elapsed - BurstAt);
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,
             List<SpellContact> contacts)

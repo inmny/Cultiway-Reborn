@@ -55,23 +55,6 @@ internal sealed class WingSweepDrawing : IDisposable
         front.Place(foot, false);
     }
 
-    /// <summary>整身沿固定脚下从左收肩、向右发力，再回正。</summary>
-    /// <param name="actor">原版正在绘制的人物。</param>
-    /// <param name="renderer">人物的整张贴图。</param>
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 aim, bool facedRight, float age)
-    {
-        if (renderer.sprite == null) return false;
-        float load = Mathf.SmoothStep(0f, 1f, age / ReleaseAt) *
-            (1f - Mathf.InverseLerp(ReleaseAt, ReleaseAt + .09f, age));
-        float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ReleaseAt, .29f, age)) *
-            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.32f, RecoverAt, age)));
-        Vector2 shift = Tangent(aim) * (.24f * drive - .15f * load) + aim * (.12f * drive);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(shift.x, shift.y, -.10f * load - .07f * drive),
-            renderer.sprite.bounds.size.y * scale * .64f, renderer.transform.position, scale, null, Vector2.zero, flipX: facedRight);
-        return true;
-    }
-
     /// <summary>先收起低风，再叠上余风、主翼和脚边的接触画面。</summary>
     /// <param name="age">施放经过的世界秒数。</param>
     internal void Draw(Vector2 point, float age, float swept, float frontReach, int reachCount,

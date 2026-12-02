@@ -359,7 +359,7 @@ public sealed class CompiledBodyConstruction
             footwork = new CompiledConstructionPath(source.Footwork, "Body/Construction/Footwork");
             if (source.Footwork.Keys.Any(key => key.Point[2] != 0f || key.In[2] != 0f || key.Out[2] != 0f))
                 throw new InvalidDataException("Body/Construction/Footwork：平面步法的高度须为零，腾起和跃落使用同刻Support/Rise");
-            if (footwork.Duration > body.Keys[body.Keys.Length - 1].At)
+            if (footwork.Duration > body.EndAt)
                 throw new InvalidDataException("Body/Construction/Footwork：步法不能超过身体动作过程");
             FootworkTravel = (float)footwork.TravelBudget(footwork.Duration, 1f);
             FootworkSpeed = footwork.SpeedBudget(1f);
@@ -370,9 +370,9 @@ public sealed class CompiledBodyConstruction
         var markers = new Dictionary<string, float>(StringComparer.Ordinal)
         {
             ["start"] = 0f, ["release"] = body.ReleaseAt ?? body.ActiveFrom, ["active"] = body.ActiveFrom,
-            ["recover"] = body.ActiveUntil, ["end"] = body.Keys[body.Keys.Length - 1].At
+            ["recover"] = body.ActiveUntil, ["end"] = body.EndAt
         };
-        foreach (var key in body.Keys.Where(k => k.Id != null))
+        foreach (var key in (body.Keys ?? Array.Empty<BodyMotionKey>()).Where(k => k.Id != null))
             if (string.IsNullOrWhiteSpace(key.Id) || markers.ContainsKey(key.Id))
                 throw new InvalidDataException("Body/Keys/Id：姿态标记为空、重复或占用了已有阶段名");
             else markers.Add(key.Id, key.At);

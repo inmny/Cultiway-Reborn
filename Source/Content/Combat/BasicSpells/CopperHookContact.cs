@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -140,7 +141,7 @@ internal static partial class CopperHookCast
         ConstructionWorldScope scope, string ability) =>
         enemies.Matches(actor) && Grounded(map, actor) && !actor.under_forces && !ConstructedActorImpulse.Owns(actor) &&
         !actor.isImmovable() && actor.asset.can_be_moved_by_powers &&
-        !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance) &&
+        !ActorActionControl.IsBusy(actor.id) &&
         Allowed(TileAt(map, actor.current_position), scope, ability);
 
     /// <summary>只扣到脚踩原版实地的人物。空中、船中和水中人物直接掠过。</summary>

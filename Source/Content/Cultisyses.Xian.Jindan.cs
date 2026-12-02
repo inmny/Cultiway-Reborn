@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Const;
 using Cultiway.Content.AIGC;
 using Cultiway.Content.Components;
@@ -209,7 +211,19 @@ public partial class Cultisyses
     private static bool GrantRepresentativeSkill(ActorExtend actor, CoreFormationSnapshot formation)
     {
         if (!LearnedSpellV4Abilities.Available(actor)) return false;
-        string id = CoreFormationComposer.ResolveRepresentativeSkill(formation, LearnedSpellV4Abilities.KnownRecipes(actor));
+        var known = LearnedSpellV4Abilities.KnownRecipes(actor);
+        string id = null;
+        // 已有配方的角色在下次觉醒时优先补足两种不同的对敌手段，仍按个人元素与用途选术。
+        if (known.Count > 0)
+        {
+            var attacks = new HashSet<SpellShape>();
+            foreach (string learned in known)
+                if (LearnedSpellV4Abilities.AttackShape(learned) is { } shape) attacks.Add(shape);
+            if (attacks.Count < 2)
+                id = CoreFormationComposer.ResolveRepresentativeSkill(formation, known,
+                    candidate => LearnedSpellV4Abilities.AttackShape(candidate) is { } shape && !attacks.Contains(shape));
+        }
+        id ??= CoreFormationComposer.ResolveRepresentativeSkill(formation, known);
         if (id == null || !LearnedSpellV4Abilities.TryLearn(actor, id)) return false;
 
         if (formation.realm == CoreFormationRealm.Yuanying)

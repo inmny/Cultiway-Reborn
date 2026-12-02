@@ -78,21 +78,6 @@ internal static partial class ForkedFlameCast
         return [new Branch(ahead + spread, .375f), new Branch(ahead - spread, .355f)];
     }
 
-    internal static bool PaintPose(SpriteRenderer renderer, Vector2 forward, bool right, float time)
-    {
-        if (renderer.sprite == null) return false;
-        float tuck = Mathf.SmoothStep(0f, 1f, time / ReleaseAt) *
-            (1f - Mathf.SmoothStep(0f, 1f, (time - ReleaseAt) / .07f));
-        float push = Mathf.SmoothStep(0f, 1f, (time - ReleaseAt) / .08f) *
-            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, RecoverAt, time)));
-        Vector2 lean = forward * (.20f * push - .13f * tuck);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, new Vector3(lean.x, lean.y, -.07f * tuck),
-            renderer.sprite.bounds.size.y * scale * .64f, renderer.transform.position, scale, null, Vector2.zero,
-            flipX: right);
-        return true;
-    }
-
     internal static Vector3 At(Vector3 foot, Vector2 axis, float reach) =>
         foot + (Vector3)(axis * reach) + Vector3.forward * Lift;
 

@@ -18,9 +18,11 @@ internal static partial class SandMeteorCast
 {
     /// <summary>本术的技能栏资料与施放规则。</summary>
     internal static BasicSpellDefinition Registration => new(AbilityId, "Cultiway.BasicSpell.SandMeteor", "element_root/earth",
-        Cost, Range, Radius,
-ActiveAbilityTargetMode.Point)
-;
+        Cost, Range, Radius, ActiveAbilityTargetMode.Point)
+    {
+        Channel = ActiveAbilityChannel.World | ActiveAbilityChannel.Combat,
+        AdvancedCombat = true,
+    };
 
     /// <summary>基础法术登记编号。</summary>
     internal const string AbilityId = "basic.sand_meteor";

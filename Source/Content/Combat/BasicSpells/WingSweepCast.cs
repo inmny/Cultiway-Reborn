@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Skills;
@@ -56,7 +57,7 @@ internal static partial class WingSweepCast
     /// <param name="actor">本次实际施术者。</param>
     internal static bool CanStart(Actor actor) =>
         WindStepCast.CanStartGroundStep(actor) && !ConstructedActorImpulse.Owns(actor) &&
-        !BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance);
+        !ActorActionControl.IsBusy(actor.id);
 
     /// <summary>确认脚贴原版地面，排除腾空、漂浮和搭乘中的人物。</summary>
     /// <param name="actor">弧带附近的候选人物。</param>

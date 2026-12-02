@@ -354,19 +354,6 @@ internal static class HoppingCoalV4
             brush.UseArt(Part.Step.Index, root =>
                 new HoppingCoalDrawing(root, unchecked((int)cast.Id - Part.Step.Index), Grand));
 
-        /// <summary>只给真正从人物脚前发出的炭块画整身送力。</summary>
-        /// <param name="person">正在绘制的原版人物。</param>
-        /// <param name="renderer">该人物的整身贴图。</param>
-        /// <param name="elapsed">本次施放经过的世界秒数。</param>
-        public bool PaintBody(Actor person, SpriteRenderer renderer, float elapsed)
-        {
-            if (!AtCaster || person != cast.Caster) return false;
-            float age = elapsed - Part.Step.Start;
-            float time = age >= 0f ? ReleaseAt + age :
-                ReleaseAt * (1f + age / Part.Recipe.Windup);
-            return HoppingCoalDrawing.PaintBody(renderer, Part.Step.Forward, time, person.flip);
-        }
-
         /// <summary>退场后由画笔单独保留余势，移除当前阵位的飞行记录。</summary>
         public void Dispose() => hops.GetValue(cast, static _ => new()).Remove(Part.Step.Index);
     }

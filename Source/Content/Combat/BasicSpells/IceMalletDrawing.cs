@@ -53,23 +53,6 @@ internal sealed partial class IceMalletDrawing : IDisposable
             DrawingSize, DrawingSize, Density);
     }
 
-    /// <summary>整身贴图先微收重心，推出时向前压肩，触碰后逐步回正。</summary>
-    /// <param name="actor">原版正在画的人物。</param>
-    /// <param name="renderer">原版完整的身体贴图。</param>
-    internal static bool PaintCaster(SpriteRenderer renderer, Vector2 forward, float time, float after)
-    {
-        if (renderer.sprite == null) return false;
-        float recover = 1f - SmoothStep(0f, 1f, InverseLerp(0f, RecoverAfter, after));
-        float push = SmoothStep(0f, 1f, InverseLerp(ReleaseAt - .045f, ReleaseAt + .065f, time));
-        float drawBack = SmoothStep(0f, 1f, InverseLerp(0f, ReleaseAt - .045f, time)) * (1f - push);
-        Vector3 displacement = ((Vector3)forward * (.17f * push - .10f * drawBack) +
-            Vector3.forward * (.05f * drawBack - .07f * push)) * recover;
-        float scale = Max(.03f, Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, displacement, renderer.sprite.bounds.size.y * scale * .62f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: Abs(forward.x) > .01f ? forward.x > 0f : null);
-        return true;
-    }
-
     /// <summary>按真实边界画凝结与行进，挥空时整块褪去，实际触面才裂开。</summary>
     /// <param name="age">施放经过的世界秒数。</param>
     /// <param name="after">确认停止以后经过的时间；负数表示仍在活动。</param>

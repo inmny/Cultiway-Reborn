@@ -26,6 +26,9 @@ var tryLearn = typeof(ActorExtend).Assembly
     .GetMethod("TryLearn", BindingFlags.Static | BindingFlags.NonPublic, null,
         new[] { typeof(ActorExtend), typeof(string) }, null)
     ?? throw new InvalidOperationException("找不到四代法术的测试授予方法");
+var actionControl = typeof(ActorExtend).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true);
+var stopsMovement = actionControl.GetMethod("StopsMovement", BindingFlags.Static | BindingFlags.NonPublic);
+bool HoldsMovement(Actor actor) => (bool)stopsMovement.Invoke(null, new object[] { actor.id });
 var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active",
     BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
 var activeStatus = typeof(CombatStatusEffects).GetMethod("TryGetActiveStatus",
@@ -2911,7 +2914,7 @@ try
                 tetherStops.Select(hit => hit.Target).Distinct().Count() == sample.parts &&
                 tetherStops.All(hit => hit.Strength > .40f && hit.Point.x < targetStart.x - .35f) &&
                 formationTargets.All(member => !member.under_forces && member.position_height == 0f &&
-                    (!guideBranch || !BodyControlState.IsBusy(member.id, BodyOccupancy.Stance))) &&
+                    (!guideBranch || !HoldsMovement(member))) &&
                 tetherFollows == (sample.parts == 1 ? 0 : sample.parts) && damage == 0,
             "shadowPounce" or "shadowPounceVeil" => grounds.Length == sample.parts && shapeWitnessSafe &&
                 rootDamage.Select(hit => hit.Target).Distinct().Count() == sample.parts &&
@@ -3201,12 +3204,12 @@ try
                 actualSteps && followedStep == (sample.parts == 1 ? 0 : sample.parts) && damage == 0,
             "grappleStep" or "grappleStepVeil" => actualSteps && grounds.Length == sample.parts &&
                 groundSteps.All(step => grounds.Any(pin => pin.WorldTime + .23d < step.WorldTime &&
-                    Vector2.Distance(pin.Point, step.Point) < .05f)) && !BodyControlState.IsBusy(caster.id, BodyOccupancy.Stance) &&
+                    Vector2.Distance(pin.Point, step.Point) < .05f)) && !HoldsMovement(caster) &&
                 followedStep == (sample.parts == 1 ? 0 : sample.parts) && damage == 0,
             "fishLeap" or "fishLeapVeil" => damage == 0 && highestHop >= .50f && fishStops.Length == sample.parts &&
                 Tile(fishStops[0].Point).Type.ground && fishStops[0].Height == 0f &&
                 Vector2.Distance(caster.current_position, fishStops.Last().Point) < .05f && caster.position_height == 0f &&
-                !BodyControlState.IsBusy(caster.id, BodyOccupancy.Stance) &&
+                !HoldsMovement(caster) &&
                 (sample.parts == 1 ? fishFollows == 0 : fishFollows == sample.parts &&
                     fishStops[1].Phase.StartsWith("V4 WaterReached") &&
                     Tile(fishStops[1].Point).Type == TileLibrary.shallow_waters && fishStops[1].Height == 0f),
@@ -3215,7 +3218,7 @@ try
                 cast.Facts.Count(fact => fact.Phase.StartsWith("V4 Arrived")) == sample.parts &&
                 followedActualContact == (sample.parts == 1 ? 0 : sample.parts) &&
                 (basePairedDamage == null || damage == basePairedDamage) &&
-                !BodyControlState.IsBusy(caster.id, BodyOccupancy.Stance),
+                !HoldsMovement(caster),
             "ricochetNeedle" => needleTurns.Length == 1 && Mathf.Abs(needleTurns[0].Point.x - 68f) < .03f &&
                 rootDamage.Length == 1 && rootDamage[0].Target == target.id && followedNeedleTurn == 0 &&
                 rootDamage[0].Point.x < 67.3f && rootDamage[0].WorldTime >= needleTurns[0].WorldTime &&
@@ -3237,11 +3240,11 @@ try
                     stop.Strength is > .56f and < .77f && Vector2.Distance(stop.Point, member.current_position) < .05f) == 1) &&
                 followedWing == (sample.parts == 1 ? 0 : sample.parts) &&
                 Vector2.Distance(caster.current_position, source) < .05f &&
-                !BodyControlState.IsBusy(caster.id, BodyOccupancy.Stance),
+                !HoldsMovement(caster),
             "sweepRay" => rootDamage.Length == 2 && rootDamage[0].Target == formationTargets[2].id &&
                 rootDamage[1].Target == formationTargets[1].id && target.getHealth() == mainTargetLife &&
                 cast.Facts.Count(fact => fact.Phase.StartsWith("V4 Obstacle") && Mathf.Abs(fact.Point.x - 68f) < .08f) == 1 &&
-                (basePairedDamage == null || damage == basePairedDamage) && !BodyControlState.IsBusy(caster.id, BodyOccupancy.Stance),
+                (basePairedDamage == null || damage == basePairedDamage) && !HoldsMovement(caster),
             "sweepRayVeil" => rootDamage.Length == sample.parts && followedActualContact == sample.parts &&
                 new HashSet<long>(rootDamage.Select(hit => hit.Target)).SetEquals(formationTargets.Select(member => member.id)),
             "metalNeedles" or "metalNeedlesVeil" => rootActorContacts.Length == sample.parts && rootDamage.Length == sample.parts &&

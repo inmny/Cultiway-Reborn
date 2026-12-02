@@ -32,8 +32,15 @@ internal sealed class FormNativeHeldWeapons
         Vector3 center = pose.MultiplyPoint3x4(bounds.center);
         bool horizontal = sprite.rect.width >= sprite.rect.height;
         float ratio = Mathf.Min(sprite.rect.width, sprite.rect.height) / Mathf.Max(sprite.rect.width, sprite.rect.height);
-        float length = Mathf.Max(Project(axis).magnitude, axis.magnitude * ratio);
-        Vector2 size = horizontal ? new Vector2(length, axis.magnitude * ratio) : new Vector2(axis.magnitude * ratio, length);
+        // 枪尖和柄尾随实际兵器投影，握在人物手里的粗细以原版持物贴图为上限。
+        float thickness = axis.magnitude * ratio;
+        if (actor != null)
+        {
+            float nativeWidth = horizontal ? sprite.bounds.size.y : sprite.bounds.size.x;
+            thickness = Mathf.Min(thickness, nativeWidth * Mathf.Abs(actor.current_scale.y));
+        }
+        float length = Mathf.Max(Project(axis).magnitude, thickness);
+        Vector2 size = horizontal ? new Vector2(length, thickness) : new Vector2(thickness, length);
         float rotation = horizontal ? 0f : -90f;
 
         Vector2 direction = Project(axis);

@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using ai.behaviours;
 using Cultiway.Const;
 using Cultiway.Content.Components;
@@ -37,11 +38,13 @@ public class BehXianCultivate : BehCityActor
             {
                 pObject.data.set(ContentActorDataKeys.CultivateTime_float, time);
                 pObject.timer_action = TickInterval;
+                ActorActions.Play(pObject, ActorActionId.Meditate, ActorActionSource.Activity, duration: TickInterval + .02f);
                 return BehResult.RepeatStep;
             }
         }
 
         pObject.data.set(ContentActorDataKeys.CultivateTime_float, -TimeScales.SecPerMonth);
+        ActorActions.EndActivity(pObject, ActorActionId.Meditate);
         return BehResult.Continue;
     }
 }

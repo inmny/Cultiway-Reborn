@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using Cultiway.Content.Combat;
 using Cultiway.Core.Skills;
@@ -71,7 +72,7 @@ public sealed partial class ConstructedAbilityService
     private static bool TryHoldActorTransfer(RunningCast running, int step, int node, Actor actor, long id, Vector3 foot, double deadline)
     {
         if (actor.position_height > 0f || actor.under_forces || actor.isFlying() || running.StagedActors?.Contains((step, id)) == true) return false;
-        BodyControlLease lease = BodyControlState.TryAcquire(id, BodyOccupancy.Stance);
+        ActorActionControl lease = ActorActionControl.TryStart(id);
         if (lease == null) return false;
         (running.StagedActors ??= new()).Add((step, id));
         (running.ActorTransferHolds ??= new()).Add(new(step, node, actor, id, foot, deadline, lease));
@@ -131,13 +132,13 @@ public sealed partial class ConstructedAbilityService
         internal readonly long Id;
         internal readonly Vector3 Foot;
         internal readonly double Deadline;
-        internal readonly BodyControlLease Lease;
+        internal readonly ActorActionControl Lease;
 
         /// <summary>保存已经发生的真实入口接触。</summary>
         /// <param name="step">转移步骤。</param><param name="node">实际入口。</param>
         /// <param name="actor">原人物。</param><param name="id">原编号。</param><param name="foot">入队脚下位置。</param>
         /// <param name="deadline">最终释放时点。</param><param name="lease">本次占用。</param>
-        internal ActorTransferHold(int step, int node, Actor actor, long id, Vector3 foot, double deadline, BodyControlLease lease)
+        internal ActorTransferHold(int step, int node, Actor actor, long id, Vector3 foot, double deadline, ActorActionControl lease)
         {
             Step = step; Node = node; Actor = actor; Id = id; Foot = foot; Deadline = deadline; Lease = lease;
         }

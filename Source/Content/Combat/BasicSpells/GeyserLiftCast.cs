@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -60,7 +61,7 @@ ActiveAbilityTargetMode.Point)
         if (actor.under_forces || actor.position_height != 0f || actor.move_jump_offset.y != 0f ||
             actor.isInAir() || actor.is_unconscious || actor.isImmovable() || actor.mustAvoidGround() ||
             actor.asset.is_boat || !actor.asset.can_be_moved_by_powers ||
-            actor.stats.hasTag(ActorControlTags.Staggered) || BodyControlState.IsBusy(actor.id, BodyOccupancy.Stance) ||
+            actor.stats.hasTag(ActorControlTags.Staggered) || ActorActionControl.IsBusy(actor.id) ||
             !AllowsGround(map, point, order)) return false;
 
         float massGravity = Mathf.Min(actor.stats["mass"] * SimGlobals.m.gravity, 20f);

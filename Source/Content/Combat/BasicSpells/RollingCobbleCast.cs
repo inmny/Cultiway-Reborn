@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
@@ -118,7 +119,7 @@ internal static partial class RollingCobbleCast
     {
         start = target.current_position;
         if (target.under_forces || !target.asset.can_be_moved_by_powers || target.isImmovable() ||
-            BodyControlState.IsBusy(target.id, BodyOccupancy.Stance) || !IsDry(TileAt(map, start), scope)) return false;
+            ActorActionControl.IsBusy(target.id) || !IsDry(TileAt(map, start), scope)) return false;
 
         Vector2 goal = start + forward * PushDistance;
         float block = FirstBlock(map, scope, GroundPoint(start), GroundPoint(goal), out _);
@@ -127,21 +128,6 @@ internal static partial class RollingCobbleCast
 
         ConstructedActorImpulse.BeginDirected(target, forward * (distance / SlideTime), SlideTime,
             ConstructedAbilityService.BodyTerrain);
-        return true;
-    }
-
-    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 forward, float time)
-    {
-        if (!Grounded(actor) || actor.under_forces || renderer.sprite == null || time >= RecoverAt)
-            return false;
-
-        float brace = Mathf.Sin(Mathf.PI * Mathf.Clamp01(time / ReleaseAt));
-        float push = Mathf.InverseLerp(.085f, .155f, time) * (1f - Mathf.SmoothStep(0f, 1f,
-            Mathf.InverseLerp(.155f, RecoverAt, time)));
-        Vector3 lean = (Vector3)forward * (.22f * push - .08f * brace) - Vector3.forward * (.07f * brace);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        FormNativeSpriteDeformation.SetAction(renderer, lean, renderer.sprite.bounds.size.y * scale * .64f,
-            renderer.transform.position, scale, null, Vector2.zero, flipX: Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip);
         return true;
     }
 

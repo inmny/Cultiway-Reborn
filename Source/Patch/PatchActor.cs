@@ -421,6 +421,8 @@ internal static class PatchActor
         };
         evt.BindAttacker(pAttacker);
         evt.Observation = DamageResolutionContext.ClaimObservation(evt.AttackerID, evt.TargetID);
+        evt.ContactPoint = evt.Observation?.ContactPoint;
+        evt.ContactOwnsFeedback = evt.ContactPoint.HasValue;
         if (DamageResolutionContext.TryClaimImmediateHit(evt.TargetID) && !EventSystemHub.IsPaused) GetHitEventSystem.Resolve(evt);
         else if (evt.Observation == null) EventSystemHub.Publish(evt);
         else evt.Observation.Pending = EventSystemHub.TryPublish(evt);

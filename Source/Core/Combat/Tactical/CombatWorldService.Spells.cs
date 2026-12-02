@@ -11,6 +11,16 @@ public static partial class CombatWorldService
     {
         if (!ShouldTakeOver(actor))
         {
+            // 击退只暂停本人的行动，保留交战目标。落地后让原计划按实际落点更新。
+            if (actor?.under_forces == true && TacticalCombatSettings.Enabled && actor.isAlive() && !actor.isInMagnet() &&
+                !ControllableUnit.isControllingUnit(actor) && ActorStates.TryGetValue(actor.id, out var runtime) &&
+                runtime.IsEngaged && PrefersTechniques(actor.GetExtend(), actor.attack_target))
+            {
+                runtime.Exchange = null;
+                runtime.NextPlanAt = 0d;
+                runtime.LastProgressAt = CurrentTime;
+                return true;
+            }
             ReleaseActorTakeover(actor);
             // 附体有自己的出手入口。已有敌意不能再经原版的自主目标更新施法或扣费。
             return GeneralSettings.EnableSkillSystems && ControllableUnit.isControllingUnit(actor);

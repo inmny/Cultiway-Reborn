@@ -118,6 +118,9 @@ public readonly struct ConstructedContact
     /// <summary>发生接触的展开部位，负一为实际身体。</summary>
     public readonly int Node;
 
+    /// <summary>原接触所属的身体作用段，独立部位为负一。</summary>
+    public readonly int Stage;
+
     /// <summary>地图空间的真实接触位置。</summary>
     public readonly Vector3 Position;
 
@@ -210,13 +213,14 @@ public readonly struct ConstructedContact
         string matterAfter = null, string stateAfter = null,
         bool damageAttempted = true, Vector3 velocityChange = default, bool forceApplied = false,
         float staggerSeconds = 0f, float bindSeconds = 0f, float strainSeconds = 0f, float exposureSeconds = 0f,
-        float? bodyDamageMultiplier = null)
+        float? bodyDamageMultiplier = null, int stage = -1)
     {
         CastId = cast;
         AbilityId = ability;
         SourceId = source;
         TargetId = target;
         Node = node;
+        Stage = stage;
         Position = position;
         Normal = normal;
         WorldTime = worldTime;

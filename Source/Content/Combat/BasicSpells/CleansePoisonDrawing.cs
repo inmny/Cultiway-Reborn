@@ -20,19 +20,6 @@ internal static partial class CleansePoisonCast
         return (Vector3)forward * (SpatialActorPose.Height(actor) * weight);
     }
 
-    internal static bool PaintSend(Actor actor, SpriteRenderer renderer, Vector2 forward, float time, float turnAt,
-        bool released)
-    {
-        if (renderer.sprite == null) return false;
-        if (turnAt >= 0f && time - turnAt >= EmptyAfter) return false;
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .64f;
-        bool right = Mathf.Abs(forward.x) > .01f ? forward.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, ShiftAt(actor, forward, time, turnAt, released),
-            shoulder, renderer.transform.position,
-            scale, null, Vector2.zero, flipX: right);
-        return true;
-    }
 }
 
 internal sealed class CleansePoisonDrawing : IDisposable

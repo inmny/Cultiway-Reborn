@@ -123,6 +123,8 @@ public sealed class ConstructionSimilarity
         Normalize(data["Root"] as JObject, "root");
         if (data["Body"] is JObject body)
         {
+            // 只换整身帧仍是同一招；作用段同样只比较下方展开的时点与效果。
+            body.Remove(nameof(BodyActionDefinition.ActorAction));
             body["Contact"] = Contact(plan.ContactPolicies[plan.FormCount]);
             body["Impact"] = Impact(plan.Body.Impact ?? plan.Impact);
             body["ForceResponse"] = plan.Body.ForceResponse == null
@@ -134,8 +136,9 @@ public sealed class ConstructionSimilarity
                 };
             body["Effector"] = plan.Body.Effector;
             body["Grip"] = plan.Body.Grip;
-            body["Occupancy"] = (int)plan.Body.Occupancy;
-            foreach (var key in body["Keys"].OfType<JObject>()) key.Remove("Id");
+            body["StopMovement"] = plan.Body.ControlsStance;
+            if (body["Keys"] is JArray keys)
+                foreach (var key in keys.OfType<JObject>()) key.Remove("Id");
             body["Construction"] = BodyStructure(definition.Body, plan.Body);
             if (!plan.Body.HasStages) body.Remove("Stages");
             else body["Stages"] = new JArray(plan.Body.Stages.Select(stage => new JObject
@@ -191,7 +194,7 @@ public sealed class ConstructionSimilarity
                     ["Kind"] = (int)BodyRelationKind.Grip, ["FromSubject"] = (int)BodyPartSubject.Source,
                     ["FromPart"] = body.Effector, ["ToSubject"] = (int)BodyPartSubject.Held,
                     ["ToPart"] = "item", ["FromAnchor"] = construction.HandGrip, ["ToAnchor"] = body.Grip,
-                    ["FromTime"] = 0f, ["UntilTime"] = source.Keys[source.Keys.Length - 1].At
+                    ["FromTime"] = 0f, ["UntilTime"] = source.EndAt
                 });
         }
 

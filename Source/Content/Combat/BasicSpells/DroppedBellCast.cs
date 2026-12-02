@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Combat;
@@ -39,7 +40,7 @@ internal static partial class DroppedBellCast
     internal static bool CanTarget(Actor source, in ActiveAbilityTarget target) =>
         source?.data != null && target.Object == null && World.world != null &&
         !source.is_unconscious && !source.under_forces && IsGrounded(World.world, source) &&
-        !BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) &&
+        !ActorActionControl.IsBusy(source.id) &&
         ((Vector2)target.Position - source.current_position).sqrMagnitude <= Range * Range &&
         target.WorldScope?.IsValid() != false && HangingBladeContact.IsOpenGround(World.world, target.Position) &&
         target.WorldScope?.Allows(AbilityId, WallSparkContact.TileAt(World.world, target.Position)) != false;
@@ -63,17 +64,4 @@ internal static partial class DroppedBellCast
         actor.addStatusEffect(WorldboxGame.StatusEffects.Stunned, StunTime, pColorEffect: false) &&
         actor.hasStatusStunned();
 
-    internal static bool PaintThrow(Actor actor, SpriteRenderer renderer, Vector2 direction, float time)
-    {
-        if (renderer.sprite == null || time < 0f || time >= RecoverAt) return false;
-        float pull = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(0f, ReleaseAt, time));
-        float push = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.055f, .17f, time)) *
-            (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.19f, RecoverAt, time)));
-        Vector3 shift = (Vector3)direction * (.19f * push - .12f * pull) - Vector3.forward * (.08f * push);
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        bool right = Mathf.Abs(direction.x) > .02f ? direction.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, renderer.sprite.bounds.size.y * scale * .57f,
-            renderer.transform.position, scale, null, new Vector2(.08f * push, -.10f * pull), flipX: right);
-        return true;
-    }
 }

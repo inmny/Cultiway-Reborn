@@ -18,11 +18,11 @@ internal static class NativeBodyRegions
     /// <summary>相同帧直接复用展开后的名称，不逐人物解析文字行。</summary>
     private static readonly Dictionary<string, string[]> frames = new(StringComparer.Ordinal);
 
-    /// <summary>缺失掌部和臂链接管共用有限图片缓存，相同来源和用途只生成一次。</summary>
-    private static readonly Dictionary<(int sprite, BodyOccupancy arms), CreatureAppearanceFrame> cutouts = new();
+    /// <summary>相同原图只生成一次缺失掌部的补图。</summary>
+    private static readonly Dictionary<int, CreatureAppearanceFrame> cutouts = new();
 
     /// <summary>有限图片缓存的创建顺序。</summary>
-    private static readonly Queue<(int sprite, BodyOccupancy arms)> cutoutOrder = new();
+    private static readonly Queue<int> cutoutOrder = new();
 
     /// <summary>只有制作尺寸和帧名都匹配才采用本映射，其他身体继续自己的接入。</summary>
     /// <param name="actor">实际身体。</param><param name="native">原动画帧。</param>
@@ -102,7 +102,7 @@ internal static class NativeBodyRegions
         if (!actor.asset.is_humanoid) return null;
         if (body == null || native == null || !actor.asset.need_colored_sprite || Get(actor, native) == null ||
             !definition.MissingHandPixels.TryGetValue(Profile(actor, native), out int[][] locations)) return null;
-        var key = (body.GetInstanceID(), BodyOccupancy.None);
+        int key = body.GetInstanceID();
         if (cutouts.TryGetValue(key, out CreatureAppearanceFrame cached)) return cached;
         AssetManager.dynamic_sprites_library.checkDirty();
         Color32[] pixels = CreatureAppearanceService.ReadPixels(body);
@@ -128,27 +128,6 @@ internal static class NativeBodyRegions
         return Remember(key, Image(body, pixels, width, height, "cultiway_body_hands_", null));
     }
 
-    /// <summary>动作臂链独立显示时移除原图里的同侧旧手臂，器官随后仍按原顺序合成。</summary>
-    /// <param name="actor">实际身体。</param><param name="basis">已有装备归属。</param>
-    /// <param name="body">实际基础图片。</param><param name="native">对应原帧。</param>
-    /// <param name="occupancy">同轮接管部位。</param>
-    internal static CreatureAppearanceFrame RemoveArms(Actor actor, CreatureAppearanceFrame basis, Sprite body,
-        Sprite native, BodyOccupancy occupancy)
-    {
-        BodyOccupancy arms = occupancy & (BodyOccupancy.LeftArm | BodyOccupancy.RightArm);
-        if (body == null || native == null || arms == BodyOccupancy.None) return null;
-        string[] regions = Get(actor, native);
-        if (regions == null) return null;
-        var key = (body.GetInstanceID(), arms);
-        if (cutouts.TryGetValue(key, out CreatureAppearanceFrame cached)) return cached;
-        // 新着色帧先写在原版图集数组中，裁切不能读到尚未上传区域里的旧颜色。
-        AssetManager.dynamic_sprites_library.checkDirty();
-        Color32[] pixels = CreatureAppearanceService.ReadPixels(body);
-        int width = Mathf.RoundToInt(body.rect.width), height = Mathf.RoundToInt(body.rect.height);
-        foreach (int pixel in ReplacedPixels(body, native, regions, arms)) pixels[pixel] = default;
-        return Remember(key, Image(body, pixels, width, height, "cultiway_body_action_", basis));
-    }
-
     /// <summary>同次像素修改与透明度一起发布，头部和原装备归属保持不变。</summary>
     /// <param name="body">原图。</param><param name="pixels">真正绘制像素。</param><param name="width">宽。</param>
     /// <param name="height">高。</param><param name="prefix">用途名称。</param><param name="basis">已有归属。</param>
@@ -168,7 +147,7 @@ internal static class NativeBodyRegions
 
     /// <summary>没有缺失像素也缓存结果，避免每帧重复读取同一来源；全部缓存仍有共同上限。</summary>
     /// <param name="key">原图与实际用途。</param><param name="result">生成图或无需修改。</param>
-    private static CreatureAppearanceFrame Remember((int sprite, BodyOccupancy arms) key, CreatureAppearanceFrame result)
+    private static CreatureAppearanceFrame Remember(int key, CreatureAppearanceFrame result)
     {
         if (cutouts.Count >= CreatureAppearanceService.MaximumCachedFrames)
         {
@@ -184,7 +163,7 @@ internal static class NativeBodyRegions
     /// <summary>实际遮挡沿同一部位裁切，已经移除的旧手臂不能继续挡住持物。</summary>
     /// <param name="actor">实际身体。</param><param name="body">原最终图。</param><param name="native">原动画帧。</param>
     /// <param name="alpha">原透明度。</param><param name="arms">实际接管。</param>
-    internal static byte[] CutAlpha(Actor actor, Sprite body, Sprite native, byte[] alpha, BodyOccupancy arms)
+    internal static byte[] CutAlpha(Actor actor, Sprite body, Sprite native, byte[] alpha, ArmSurfaceReplacement arms)
     {
         string[] regions = Get(actor, native);
         if (regions == null) return alpha;
@@ -196,7 +175,7 @@ internal static class NativeBodyRegions
     /// <summary>显示和遮挡使用同一份实际像素位置。</summary>
     /// <param name="body">最终身体画布。</param><param name="native">对应原帧。</param>
     /// <param name="regions">已经展开的制作归属。</param><param name="arms">实际接管。</param>
-    private static IEnumerable<int> ReplacedPixels(Sprite body, Sprite native, string[] regions, BodyOccupancy arms)
+    private static IEnumerable<int> ReplacedPixels(Sprite body, Sprite native, string[] regions, ArmSurfaceReplacement arms)
     {
         int width = Mathf.RoundToInt(body.rect.width), height = Mathf.RoundToInt(body.rect.height),
             nativeWidth = Mathf.RoundToInt(native.rect.width), nativeHeight = Mathf.RoundToInt(native.rect.height),

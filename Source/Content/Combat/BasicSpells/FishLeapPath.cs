@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
@@ -27,7 +28,7 @@ internal static partial class FishLeapCast
     {
         MapBox map = World.world;
         if (map == null || target.Object != null || !CanMove(source) || source.position_height != 0f ||
-            source.move_jump_offset.y != 0f || BodyControlState.IsBusy(source.id, BodyOccupancy.Stance) ||
+            source.move_jump_offset.y != 0f || ActorActionControl.IsBusy(source.id) ||
             target.WorldScope?.IsValid() == false) return false;
 
         Vector2 end = target.Position;

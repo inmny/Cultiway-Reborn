@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -56,12 +57,12 @@ internal static class RebuffTideV4
 
         public IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast)
         {
-            BodyControlLease stance = null;
+            ActorActionControl stance = null;
             Actor actor = cast.Caster;
             if (!part.IsFollowUp && part.Recipe.Count == 1 && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)
             {
                 if (!CanStart(actor)) return null;
-                stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, part.Step.Forward);
+                stance = ActorActionControl.TryStart(actor.id);
                 if (stance == null) return null;
                 actor.stopMovement();
             }
@@ -100,7 +101,7 @@ internal static class RebuffTideV4
             world.UseArt(seed, root => new TideArt(root, world.Cast, unchecked((int)world.Cast.Id - seed)));
     }
 
-    private sealed class TideControl(WorldSpellCast cast, SpellInstance part, TideArt art, BodyControlLease stance,
+    private sealed class TideControl(WorldSpellCast cast, SpellInstance part, TideArt art, ActorActionControl stance,
         Vector2 foot) : IWorldSpellControl
     {
         public bool CanRelease() => (stance == null || stance.IsHeld && WindStepCast.CanStartGroundStep(cast.Caster) &&
@@ -118,15 +119,6 @@ internal static class RebuffTideV4
             }
             if (!art.Released) art.Release(next, contacts);
             if (next.LandedAge >= RecoverAfter) stance?.Dispose();
-        }
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed)
-        {
-            if (actor != cast.Caster || stance?.IsHeld != true) return false;
-            float local = elapsed - (part.Step.Start - part.Recipe.Windup);
-            Vector2 axis = part.Step.Forward;
-            bool right = Mathf.Abs(axis.x) > .01f ? axis.x > 0f : actor.flip;
-            return PaintPose(renderer, axis, right, local, local - part.Recipe.Windup);
         }
 
         public void Dispose() => stance?.Dispose();

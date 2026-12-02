@@ -28,7 +28,7 @@ internal static class DryShoreV4
         return new Vector3(point.x, point.y, step.Origin.z * (1f - travel) * (1f - travel));
     }
 
-    private sealed class ShoreShape : SpellShape, IWorldSpellLaunch, IWorldSpellPose
+    private sealed class ShoreShape : SpellShape, IWorldSpellLaunch
     {
         public void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
@@ -45,9 +45,6 @@ internal static class DryShoreV4
             part.MoveOrigin(new Vector3(palm.x, palm.y, .43f + Mathf.Max(0f, world.Caster.position_height)),
                 facing, edge + inward * .11f);
         }
-
-        public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-            DryShoreCast.PaintSending(caster, renderer, forward, elapsed);
 
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, new Vector3(.5f, .5f, .025f), frame.Forward, false);

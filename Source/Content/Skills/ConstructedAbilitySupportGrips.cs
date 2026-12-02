@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills;
@@ -38,7 +39,7 @@ public sealed partial class ConstructedAbilityService
         internal int Node;
         internal Actor Target;
         internal long TargetId;
-        internal BodyControlLease Lease;
+        internal ActorActionControl Lease;
         internal Vector3 Foot;
         internal float ForceScale;
         internal double LastContact;
@@ -65,7 +66,7 @@ public sealed partial class ConstructedAbilityService
             if (running.UsedGripBranches?.Contains(node) == true) return;
             float scale = target.GetExtend().ForceResponseScale(running.Source, running.InitialOwner.Damage.AttackerPowerLevel);
             if (scale <= 0f) return;
-            BodyControlLease lease = BodyControlState.TryAcquire(id, BodyOccupancy.Stance);
+            ActorActionControl lease = ActorActionControl.TryStart(id);
             if (lease == null) return;
             (running.UsedGripBranches ??= new()).Add(node);
             grip = new SupportedGrip { Cast = running, Node = node, Target = target, TargetId = id, Lease = lease,

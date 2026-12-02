@@ -137,6 +137,7 @@ public sealed partial class ConstructedAbilityService
         var damage = CombatDamageEffects.PrepareEffect(owner.Actor, amount, element,
             attackerPowerLevel: owner.Damage.AttackerPowerLevel, damageOrigin: DamageOrigin.Reaction);
         damage.TargetID = target.id;
+        damage.ContactOwnsFeedback = true;
         var result = GetHitEventSystem.Resolve(damage);
         return new ConstructedTargetResponse(damage.TargetID, Vector3.zero, false, 0f, 0f,
             additionalDamage: damage.Damage > 0f, damage: settled + result);

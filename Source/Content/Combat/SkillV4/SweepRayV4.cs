@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
@@ -32,10 +33,10 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
         Vector2 aim = part.Step.Forward;
         float side = (Mathf.Abs(aim.x) > .01f ? aim.x > 0f : actor.flip) ? 1f : -1f;
         bool local = !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource && part.Recipe.Count == 1;
-        BodyControlLease stance = null;
+        ActorActionControl stance = null;
         if (local)
         {
-            stance = BodyControlState.TryAcquire(actor.id, BodyOccupancy.Stance, aim);
+            stance = ActorActionControl.TryStart(actor.id);
             if (stance == null) return null;
             actor.stopMovement();
             part.MoveOrigin(foot, aim);
@@ -59,7 +60,7 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
             ray.Draw(ReleaseAt + frame.Age);
     }
 
-    private sealed class Ray(Transform root, WorldSpellCast cast, SpellInstance part, BodyControlLease stance,
+    private sealed class Ray(Transform root, WorldSpellCast cast, SpellInstance part, ActorActionControl stance,
         Vector3 foot, float side, bool local) : IWorldSpellControl
     {
         private readonly MapBox map = World.world;
@@ -112,10 +113,6 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
             Vector3 anchor = Path(age);
             Drawing().Draw(anchor, Pivot(anchor), age, finalEdge, flashes);
         }
-
-        public bool PaintBody(Actor actor, SpriteRenderer renderer, float elapsed) =>
-            actor == cast.Caster && stance?.IsHeld == true && SweepRayDrawing.PaintPose(renderer, Aim, side,
-                elapsed - part.Step.Start + ReleaseAt, Recover, Finish, Grand);
 
         public void CollectContacts(in SpellFrame next, List<SpellContact> results, WorldSpellBrush brush)
         {

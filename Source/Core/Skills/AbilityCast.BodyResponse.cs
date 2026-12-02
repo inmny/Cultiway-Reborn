@@ -46,7 +46,7 @@ public sealed partial class AbilityCast
     public bool RespondToBodyResult(BodyActionResult result)
     {
         bool interrupted = result == BodyActionResult.Interrupted;
-        if (!ControlsBody || !interrupted && (bodyResponse.HasValue ||
+        if (!ControlsBody || Plan.Body.Strike.HasValue || !interrupted && (bodyResponse.HasValue ||
             result != BodyActionResult.SupportLost && Age > Plan.Body.ActiveUntil)) return false;
         if (interrupted && BodyResult == result) return true;
         if (!Plan.Body.TryResponse(result, out CompiledBodyResponse rule))

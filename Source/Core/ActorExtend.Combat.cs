@@ -1,3 +1,4 @@
+using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -127,8 +128,6 @@ public partial class ActorExtend
         if (!attack_action_pool.Any() && basic_attack_action == null) return false;
 
         actor.startAttackCooldown();
-        actor.punchTargetAnimation(target.current_position, true, actor.hasRangeAttack());
-
         CombatActionAsset combatAction = null;
         bool combatActionDone = false;
         if (attack_action_pool.Any())
@@ -149,6 +148,8 @@ public partial class ActorExtend
             combatActionDone = combatAction.action(attack_data);
         }
         
+        if (combatActionDone)
+            actor.punchTargetAnimation(target.current_position, true, actor.hasRangeAttack());
         finishAttackAttempt(combatAction, combatActionDone);
         NotifyCombatActionStarted(target);
         return true;
@@ -467,7 +468,8 @@ public partial class ActorExtend
     [Hotfixable]
     internal DamageSettlement ResolveHit(float damage, ref ElementComposition damage_composition, BaseSimObject attacker,
         AttackType attack_type_for_vanilla, bool ignore_damage_reduction, float? attacker_power_level_override,
-        bool? metallic_weapon = null, Vector3? contactPoint = null, bool usesDefenseSurface = false)
+        bool? metallic_weapon = null, Vector3? contactPoint = null, bool usesDefenseSurface = false,
+        bool contactOwnsFeedback = false)
     {
         if (Base == attacker) return default;
         if (Base.isAlive() && Base.data.health > 0)
@@ -483,7 +485,7 @@ public partial class ActorExtend
         if (Base.hasStatus("invincible"))
         {
             CombatWorldService.RecordDamageOutcome(attacker, Base, 0f, true);
-            return new DamageSettlement(0, 0);
+            return ConfirmReaction(new DamageSettlement(0, 0, immune: true));
         }
 
         var damage_debug = CombatDamageDebug.ShouldLog(this, attacker)
@@ -569,7 +571,7 @@ public partial class ActorExtend
             }
             CombatWorldService.RecordDamageOutcome(attacker, Base, 0f, true);
             ResolveIneffectiveHit(attacker);
-            return new DamageSettlement(0, shield.Absorbed);
+            return ConfirmReaction(new DamageSettlement(0, shield.Absorbed));
         }
         
         // 触发被攻击事件（在实际受到伤害之前）
@@ -620,18 +622,35 @@ public partial class ActorExtend
             OnDamageResolved(attacker, damage, damage_composition, attack_type_for_vanilla);
         }
         Actor victim = Base;
-        long victimId = victim.id;
+        ActorData identity = victim.data;
+        bool nativeImmune = victim.is_invincible;
         int lost = PatchActor.MeasureHit(
             victim,
             damage,
             pFlash: damage >= 1,
             pAttackType: attack_type_for_vanilla,
             pAttacker: attributionAttacker);
-        if (lost > 0)
-            HealthLossConfirmed?.Invoke(victim.data?.id == victimId ? victim : null, attacker, lost, contactPoint);
-        CombatImpactVisuals.OnHealthLost(this, attacker, lost, damage_composition, attack_type_for_vanilla, metallic_weapon);
+        var settlement = new DamageSettlement(lost, shield.Absorbed, lost == 0 && nativeImmune);
+        if (victim.data == identity)
+        {
+            ConfirmReaction(settlement);
+            if (!contactOwnsFeedback)
+                CombatImpactVisuals.OnHealthLost(this, attacker, lost, damage_composition, attack_type_for_vanilla, metallic_weapon);
+        }
+        if (lost > 0) HealthLossConfirmed?.Invoke(victim.data == identity ? victim : null, attacker, lost, contactPoint);
         RestoreSpatialRetaliationTarget(attacker, attributionAttacker);
-        return new DamageSettlement(lost, shield.Absorbed);
+        return settlement;
+
+        DamageSettlement ConfirmReaction(DamageSettlement settled)
+        {
+            if (!contactOwnsFeedback && Base.isAlive() && (attacker != null || contactPoint.HasValue || settled.ShieldAbsorbed > 0f))
+            {
+                Vector2 away = contactPoint.HasValue ? Base.current_position - (Vector2)contactPoint.Value :
+                    attacker != null ? Base.current_position - attacker.current_position : Vector2.zero;
+                ActorActions.ShowDamage(Base, settled, away, World.world.getCurWorldTime());
+            }
+            return settled;
+        }
     }
 
     /// <summary>把临时命魂攻击的原版关系、成就和死亡归属解析到唯一身份所有者。</summary>

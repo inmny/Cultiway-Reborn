@@ -11,21 +11,6 @@ namespace Cultiway.Content.Combat.BasicSpells;
 internal static partial class BouncingSeedCast
 {
 
-    internal static bool PaintCaster(Actor actor, SpriteRenderer renderer, Vector2 facing, float time)
-    {
-        if (time >= RecoverAt || renderer.sprite == null) return false;
-        float drive = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.067f, ReleaseAt, time));
-        float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .067f, time)) * (1f - drive);
-        float push = drive * (1f - PixelMotion.EaseOut(Mathf.InverseLerp(ReleaseAt, RecoverAt, time)));
-        float scale = Mathf.Max(.03f, Mathf.Abs(renderer.transform.lossyScale.y));
-        float shoulder = renderer.sprite.bounds.size.y * scale * .56f;
-        Vector3 shift = (Vector3)facing * (.21f * push - .14f * pull) +
-            Vector3.forward * (.08f * push - .07f * pull);
-        bool right = Mathf.Abs(facing.x) > .01f ? facing.x > 0f : actor.flip;
-        FormNativeSpriteDeformation.SetAction(renderer, shift, shoulder, renderer.transform.position, scale,
-            null, new Vector2(.12f * push, -.11f * pull), flipX: right);
-        return true;
-    }
 }
 
 /// <summary>实色青皮和木胚，以及贴地的压痕和短促余屑。</summary>

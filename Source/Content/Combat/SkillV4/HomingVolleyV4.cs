@@ -11,8 +11,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>扇形发出五枚星矢，每枚按自己的方向选敌和转弯。</summary>
-internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts,
-    IWorldSpellPose
+internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts
 {
     /// <summary>追星矢的稳定编号。</summary>
     private const string Id = "v4.homing_volley";
@@ -76,10 +75,6 @@ internal sealed class HomingVolleyV4 : SpellShape, IWorldSpellLaunch, IWorldSpel
         Vector3 hand = SpatialActorPose.Foot(caster) + Vector3.forward * (SpatialActorPose.Height(caster) * .53f);
         part.MoveOrigin(hand + (Vector3)(part.Step.Forward * LaunchLead), part.Step.Forward);
     }
-
-    /// <inheritdoc />
-    public bool PaintCaster(Actor caster, SpriteRenderer renderer, Vector2 forward, float elapsed) =>
-        MetalNeedlesDrawing.PaintPose(caster, renderer, forward, elapsed);
 
     /// <summary>中央一箭优先追选中的敌人，外侧各箭优先追自己方向上靠近瞄点的敌人。</summary>
     /// <param name="context">一枚箭实际离手的事件。</param>

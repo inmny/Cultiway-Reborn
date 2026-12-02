@@ -316,12 +316,14 @@ public static class CombatPlanner
         }
         if (scored.Count == 0) return;
 
-        scored.Sort((left, right) => right.Score.CompareTo(left.Score));
+        scored.Sort((left, right) => left.Priority == right.Priority
+            ? right.Score.CompareTo(left.Score) : right.Priority.CompareTo(left.Priority));
         float best = scored[0].Score;
         float threshold = best * (1f - TacticalCombatSettings.NearOptimalScoreWindow);
         float total = 0f;
         int nearOptimalCount = 0;
-        while (nearOptimalCount < scored.Count && scored[nearOptimalCount].Score >= threshold)
+        while (nearOptimalCount < scored.Count && scored[nearOptimalCount].Priority == scored[0].Priority &&
+               scored[nearOptimalCount].Score >= threshold)
         {
             total += scored[nearOptimalCount].Score;
             nearOptimalCount++;
@@ -408,7 +410,10 @@ public static class CombatPlanner
             targetPosition,
             targetSize,
             reserveActions);
-        if (score > 0f) output.Add(new ScoredAction(candidate, use, score));
+        if (score <= 0f) return;
+        bool dueling = snapshot.PreferTechniques && plan.Intent is CombatIntent.Engage or CombatIntent.Hold or CombatIntent.Reposition &&
+                       use is CombatActionUse.Offense or CombatActionUse.Control && distance <= candidate.Profile.MaxRange + targetSize;
+        output.Add(new ScoredAction(candidate, use, score, dueling ? snapshot.Techniques.Priority(candidate) : 0));
     }
 
     /// <summary>将单值用途映射回动作公开的能力标记。</summary>
@@ -585,6 +590,25 @@ public static class CombatPlanner
         CombatPlanningSnapshot snapshot,
         CombatPlan plan)
     {
+        if (snapshot.PreferTechniques)
+        {
+            // 同时会近远招时，保留能够主动贴身的距离。远招可在接近途中释放。
+            CombatActionCandidate closest = null;
+            foreach (var action in plan.ActionSequence)
+            {
+                var candidate = action.Candidate;
+                if (!candidate.IsTechnique || !CanAnchorStance(candidate) || candidate.Profile.BaseWeight <= 0 ||
+                    plan.PrimaryEnemy.IsAirborne && candidate.Profile.MaxRange <= 2f) continue;
+                if (closest == null || candidate.Profile.PreferredRange < closest.Profile.PreferredRange) closest = candidate;
+            }
+            if (closest != null)
+            {
+                plan.PositioningProfile = closest.Profile;
+                plan.PositioningActionKey = closest.Key;
+                return;
+            }
+        }
+
         for (int i = 0; i < snapshot.Actions.Length; i++)
         {
             CombatActionCandidate candidate = snapshot.Actions[i];
@@ -694,6 +718,14 @@ public static class CombatPlanner
         return found;
     }
 
+    /// <summary>朝敌人一侧迈步，距离取自本人的战技或法术。</summary>
+    internal static Vector2 TechniquePosition(Vector2 actor, Vector2 enemy, long id, float range)
+    {
+        Vector2 radial = (actor - enemy).normalized;
+        float side = (id & 1) == 0 ? 1f : -1f;
+        return enemy + (radial + new Vector2(-radial.y, radial.x) * side).normalized * Mathf.Clamp(range, .45f, 6f);
+    }
+
     private static void SelectPosition(CombatPlanningSnapshot snapshot, CombatPlan plan)
     {
         if (snapshot.Positions.Length == 0) return;
@@ -716,6 +748,11 @@ public static class CombatPlanner
                              (!RequiresClearShot(positioningProfile.Value) ||
                               plan.PrimaryEnemy.HasLineOfFire);
         bool hasImmediateAttack = HasImmediateHostileAction(plan, currentDistance);
+        bool footwork = snapshot.PreferTechniques && plan.PositioningActionKey.HasValue &&
+                        plan.PositioningActionKey.Value.ProviderId != PhysicalCombatActionProvider.ProviderId &&
+                        plan.Intent is CombatIntent.Engage or CombatIntent.Hold or CombatIntent.Reposition;
+        // 就近改到对手侧面，并保持下一招所需的身位。仍在本轮已有的可走地块中选点。
+        Vector2 step = footwork ? TechniquePosition(snapshot.Position, plan.PrimaryEnemy.Position, snapshot.ActorId, preferredRange) : default;
 
         float bestScore = float.MinValue;
         float currentScore = float.MinValue;
@@ -791,6 +828,8 @@ public static class CombatPlanner
             if (plan.Intent is CombatIntent.Engage or CombatIntent.Hold &&
                 position.Role == CombatPositionRole.CityRetreat)
                 score -= 5f;
+            if (footwork)
+                score -= Vector2.Distance(position.Position, step) * 1.4f;
             if (position.IsCurrentPosition)
                 currentScore = score;
             if (score <= bestScore) continue;
@@ -800,7 +839,7 @@ public static class CombatPlanner
 
         if (bestScore == float.MinValue) return;
         bool pressureIntent = plan.Intent is CombatIntent.Engage or CombatIntent.Hold;
-        if (pressureIntent && currentUsable && hasImmediateAttack)
+        if (pressureIntent && currentUsable && hasImmediateAttack && !footwork)
         {
             plan.MovementCommand = CombatMovementCommand.HoldPosition;
             return;
@@ -815,7 +854,7 @@ public static class CombatPlanner
         if (tacticalRelocation)
         {
             if (currentScore != float.MinValue &&
-                bestScore - currentScore < TacticalCombatSettings.RepositionScoreImprovement)
+                bestScore - currentScore < (footwork ? .18f : TacticalCombatSettings.RepositionScoreImprovement))
             {
                 plan.MovementCommand = CombatMovementCommand.HoldPosition;
                 return;
@@ -933,12 +972,14 @@ public static class CombatPlanner
         internal readonly CombatActionCandidate Candidate;
         internal readonly CombatActionUse Use;
         internal readonly float Score;
+        internal readonly int Priority;
 
         internal ScoredAction(
             CombatActionCandidate candidate,
             CombatActionUse use,
-            float score)
+            float score, int priority)
         {
+            Priority = priority;
             Candidate = candidate;
             Use = use;
             Score = score;
