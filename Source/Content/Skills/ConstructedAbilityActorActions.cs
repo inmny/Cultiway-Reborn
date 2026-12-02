@@ -39,6 +39,8 @@ public sealed partial class ConstructedAbilityService
     private static ActorActionId SelectActorAction(RunningCast running, CompiledBodyAction body)
     {
         if (body.Guard.Enabled) return ActorActionId.Guard;
+        if (body.Strike is { } strike && strike.Arc != 0f) return ActorActionId.Slash;
+        if (body.Strike.HasValue && body.Part.Contact == BodyContactPart.Knee) return ActorActionId.Heavy;
         string group = running.Body.Weapon?.getAsset()?.group_id;
         if (group is "spear" or "staff") return ActorActionId.Thrust;
         if (group is "hammer" or "axe") return ActorActionId.Heavy;

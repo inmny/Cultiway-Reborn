@@ -55,7 +55,7 @@ public sealed partial class ConstructedAbilityService
         settings.Range = Math.Min(4096f, settings.Range * (.75f + (float)random.NextDouble() * 1.5f));
         settings.Speed = Math.Min(10000f, settings.Speed * (.75f + (float)random.NextDouble()));
         draft.Lifetime = Math.Max(draft.Lifetime,
-            (draft.Body?.Keys.Last().At ?? 0f) + settings.Range / settings.Speed + settings.Seconds);
+            (draft.Body?.EndAt ?? 0f) + settings.Range / settings.Speed + settings.Seconds);
         return draft;
     }
 }

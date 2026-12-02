@@ -84,6 +84,8 @@ public sealed partial class ConstructedAbilityService
         var to = attack.To;
         var shape = Slice(from, to, at);
         if (attack.Running.Cast.IsRay(to.Node)) return shape.B - shape.A;
+        if (to.Node < 0 && attack.Running.Cast.Plan.Body.Strike.HasValue)
+            return attack.Running.Direction;
         if (!attack.Continuous) return Vector3.zero;
         var turn = new AbilitySweepTurn(from.SweepPose, to.SweepPose);
         if (turn.Active)

@@ -657,7 +657,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             body.WeaponInConstruction = plan.UsesHeldWeapon;
             frame = body.Frame(source, sourceHeight);
             if (!body.CanStart(frame.Value)) return false;
-            if (plan.Body.ControlsStance && (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion))
+            if (!plan.Body.Strike.HasValue && plan.Body.ControlsStance &&
+                (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion))
             {
                 movement = new BodyLocomotion(caster.Base, plan.Body, frame.Value, simulation.terrain, body.Joint);
                 if (!movement.CanStart(simulation.terrain)) return false;

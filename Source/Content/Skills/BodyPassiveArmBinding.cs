@@ -46,7 +46,7 @@ internal abstract partial class BodySurfaceBinding
             for (int i = 0; i < surface.Parts.Length; i++)
             {
                 BodySurfacePart part = surface.Parts[i];
-                if (!BodySurfaceComposition.Replaces(part.Id, BodyOccupancy.RightArm))
+                if (!BodySurfaceComposition.Replaces(part.Id, ArmSurfaceReplacement.Right))
                 { vertices[i] = surface.Vertices(i); continue; }
                 Matrix4x4 matrix = surface.Matrices[part.TransformIndex < 0 ? i : part.TransformIndex], inverse = matrix.inverse;
                 Vector3[] original = surface.Vertices(i);

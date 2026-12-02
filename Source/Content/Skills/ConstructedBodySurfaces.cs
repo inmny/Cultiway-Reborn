@@ -130,11 +130,12 @@ public sealed partial class ConstructedAbilityService
         BodyPose? organRoot = null;
         var additions = new List<BodySurfacePose>();
         List<int> backgrounds = null;
-        BodyOccupancy arms = BodyOccupancy.None;
+        ArmSurfaceReplacement arms = ArmSurfaceReplacement.None;
         bool held = false, found = false;
         foreach (RunningCast running in controllers)
         {
-            if (!running.BodyControlled || running.SourceId != id || running.StartedAt > time) continue;
+            if (!running.BodyControlled || running.SourceId != id || running.StartedAt > time ||
+                running.Cast.Plan.Body.Strike.HasValue) continue;
             BodyPose action = running.Cast.BodyPose.Value;
             found = true;
             if (running.Cast.Plan.Body.ControlsStance) stance = action;
@@ -154,18 +155,18 @@ public sealed partial class ConstructedAbilityService
                 if (running.Cast.Plan.Body.Part.Left)
                 {
                     left = action;
-                    arms |= BodyOccupancy.LeftArm;
+                    arms |= ArmSurfaceReplacement.Left;
                 }
                 else
                 {
                     right = action;
-                    arms |= BodyOccupancy.RightArm;
+                    arms |= ArmSurfaceReplacement.Right;
                 }
             }
             if (action.SupportingGrip.HasValue)
             {
                 left = action.SupportArm();
-                arms |= BodyOccupancy.LeftArm;
+                arms |= ArmSurfaceReplacement.Left;
             }
 
             BodySurfacePose replacement = running.Body.ActionSurface(in action);
@@ -373,15 +374,6 @@ public sealed partial class ConstructedAbilityService
     /// <param name="id">实际身体。</param><param name="pose">完整物理表面。</param>
     private static BodySurfacePose NativeDisplayBody(long id, BodySurfacePose pose) =>
         DrivesNativeBody(id) && pose.CompositionBase != null ? pose.CompositionBase : pose;
-
-    /// <summary>只读取已经发布的固定自然武器，不在绘制中访问正在推进的动作。</summary>
-    /// <param name="id">实际身体。</param>
-    private static bool DrivesNativeBody(long id)
-    {
-        if (TryGetBodyPose(id, out BodyPose pose) && pose.Joint != null) return true;
-        foreach (var organ in GetBodyOrgans(id)) if (organ.Binding.DrivesBody) return true;
-        return false;
-    }
 
     /// <summary>原版被抓持和离手的身体采用同一轮的实际脚下和转动。</summary>
     /// <param name="id">实际人物。</param><param name="pose">已经发布的共同表面。</param>

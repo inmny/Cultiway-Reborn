@@ -4,7 +4,7 @@ using Newtonsoft.Json.Linq;
 namespace Cultiway.Content.Skills;
 
 /// <summary>占用改为自动推导后，旧资料缺省仍保留原来的全身限制。</summary>
-internal static class BodyOccupancySaveMigrations
+internal static class LegacyMovementSaveMigrations
 {
     /// <summary>只补旧缺省，不修改作者明确写入的部位和姿态。</summary>
     /// <param name="definition">旧完整构造或固定输入中的构造快照。</param>
@@ -24,7 +24,7 @@ internal sealed class ConstructionsV9ToV10 : ISaveMigration
     public JObject Apply(JObject data)
     {
         if (data["Definitions"] is JArray definitions)
-            foreach (JObject definition in definitions.Children<JObject>()) BodyOccupancySaveMigrations.Preserve(definition);
+            foreach (JObject definition in definitions.Children<JObject>()) LegacyMovementSaveMigrations.Preserve(definition);
         return data;
     }
 }
@@ -38,9 +38,9 @@ internal sealed class CreationV6ToV7 : ISaveMigration
     /// <param name="data">保存层提供的旧请求副本。</param>
     public JObject Apply(JObject data)
     {
-        BodyOccupancySaveMigrations.Preserve(data["Source"] as JObject);
+        LegacyMovementSaveMigrations.Preserve(data["Source"] as JObject);
         if (data["Resources"] is JObject resources && resources["Bodies"] is JArray bodies)
-            foreach (JObject body in bodies.Children<JObject>()) BodyOccupancySaveMigrations.Preserve(body);
+            foreach (JObject body in bodies.Children<JObject>()) LegacyMovementSaveMigrations.Preserve(body);
         return data;
     }
 }

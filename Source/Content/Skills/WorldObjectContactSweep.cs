@@ -249,7 +249,7 @@ internal sealed class WorldObjectContactSweep
         {
             Actor = actor;
             Height = SpatialActorPose.Height(actor);
-            Absolute = ConstructedAbilityService.TryGetBodyPose(actor.id, BodyOccupancy.Stance, out var pose);
+            Absolute = ConstructedAbilityService.TryGetStancePose(actor.id, out var pose);
             Foot = Absolute ? pose.Foot : SpatialActorPose.Foot(actor);
             Torso = Absolute ? pose.Torso : Vector3.zero;
         }

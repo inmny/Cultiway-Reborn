@@ -64,7 +64,8 @@ public static partial class BodyConstructionEdits
             }
         }
 
-        foreach (BodyMotionKey key in body.Keys)
+        if (body.Strike != null) body.Strike.Arc = -body.Strike.Arc;
+        foreach (BodyMotionKey key in body.Keys ?? Array.Empty<BodyMotionKey>())
         {
             Reflect(key.Hand);
             Reflect(key.Foot);

@@ -4,6 +4,18 @@ using UnityEngine;
 
 namespace Cultiway.Core.Skills;
 
+/// <summary>计算接触面时，哪些自然手臂已经由实际武器或动作表面替代。</summary>
+[System.Flags]
+internal enum ArmSurfaceReplacement
+{
+    /// <summary>保留自然接触面。</summary>
+    None = 0,
+    /// <summary>替换右侧接触面。</summary>
+    Right = 1,
+    /// <summary>替换左侧接触面。</summary>
+    Left = 2
+}
+
 /// <summary>原身体和当前动作的真实表面布局；资源没有变化时只合并本轮数值。</summary>
 internal sealed class BodySurfaceComposition
 {
@@ -20,7 +32,7 @@ internal sealed class BodySurfaceComposition
     private readonly (int Source, int Part)[] origins;
 
     /// <summary>本布局真正替换的身体部位。</summary>
-    private readonly BodyOccupancy arms;
+    private readonly ArmSurfaceReplacement arms;
 
     /// <summary>普通静态持物是否由当前动作的真实器物替换。</summary>
     private readonly bool held;
@@ -29,7 +41,7 @@ internal sealed class BodySurfaceComposition
     /// <param name="poses">原身体与各动作的数值姿态。</param><param name="arms">真正接管的两侧手臂。</param>
     /// <param name="held">是否接管持物。</param>
     /// <param name="replaceArmAttachments">原版像素臂链的衣甲也随整条旧手臂替换；三维甲片继续原骨架。</param>
-    internal BodySurfaceComposition(IReadOnlyList<BodySurfacePose> poses, BodyOccupancy arms, bool held,
+    internal BodySurfaceComposition(IReadOnlyList<BodySurfacePose> poses, ArmSurfaceReplacement arms, bool held,
         bool replaceArmAttachments = false)
     {
         this.arms = arms;
@@ -69,7 +81,7 @@ internal sealed class BodySurfaceComposition
 
     /// <summary>资源、实际动作或控制部位变化时重建一次布局。</summary>
     /// <param name="poses">当前来源。</param><param name="arms">当前手臂控制。</param><param name="held">持物控制。</param>
-    internal bool Matches(IReadOnlyList<BodySurfacePose> poses, BodyOccupancy arms, bool held)
+    internal bool Matches(IReadOnlyList<BodySurfacePose> poses, ArmSurfaceReplacement arms, bool held)
     {
         if (poses.Count != sources.Length || arms != this.arms || held != this.held) return false;
         for (int i = 0; i < sources.Length; i++)
@@ -117,7 +129,7 @@ internal sealed class BodySurfaceComposition
 
     /// <summary>接触和原版像素裁切共用实际接管的臂链范围。</summary>
     /// <param name="part">制作部位名。</param><param name="arms">本轮实际接管。</param>
-    internal static bool Replaces(string part, BodyOccupancy arms) =>
-        (arms & BodyOccupancy.RightArm) != 0 && Right(part) ||
-        (arms & BodyOccupancy.LeftArm) != 0 && Left(part);
+    internal static bool Replaces(string part, ArmSurfaceReplacement arms) =>
+        (arms & ArmSurfaceReplacement.Right) != 0 && Right(part) ||
+        (arms & ArmSurfaceReplacement.Left) != 0 && Left(part);
 }

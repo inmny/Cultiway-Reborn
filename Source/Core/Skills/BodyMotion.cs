@@ -7,26 +7,6 @@ using UnityEngine;
 
 namespace Cultiway.Core.Skills;
 
-/// <summary>一次身体动作需要占用的部位；独立离手法术不自动占用这些部位。</summary>
-[Flags]
-public enum BodyOccupancy
-{
-    /// <summary>没有身体占用。</summary>
-    None = 0,
-
-    /// <summary>右侧前肢。</summary>
-    RightArm = 1,
-
-    /// <summary>左侧前肢。</summary>
-    LeftArm = 2,
-
-    /// <summary>躯干及落脚支撑；全身发力期间两侧局部动作均须等待。</summary>
-    Stance = 4,
-
-    /// <summary>只控制头关节，不另占用没有运动的躯干或手臂。</summary>
-    Head = 8
-}
-
 /// <summary>可保存、可改造的身体动作；路径坐标按真实体高缩放。</summary>
 public sealed class BodyActionDefinition
 {
@@ -118,8 +98,16 @@ public sealed class BodyActionDefinition
     /// <summary>一次接触回弹使用的动作秒数，随动作快慢一同缩放。</summary>
     public float RecoilSeconds = .09f;
 
+    /// <summary>直接在战斗地图上生效的近身范围。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public BodyStrike Strike;
+
     /// <summary>按原身体动作时钟排列的连续姿态关键点。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public BodyMotionKey[] Keys;
+
+    /// <summary>统一读取整次动作的结束时点，维持的额外时间由编译器加入。</summary>
+    internal float EndAt => Strike?.Seconds ?? Keys[Keys.Length - 1].At;
 }
 
 /// <summary>一项动作中的姿态关键点；各项均参与共同身体姿态计算。</summary>
@@ -478,6 +466,9 @@ public readonly struct BodyPose
 /// <summary>编译后只保存数值关键点，不在每步读取或修改原始资料。</summary>
 public sealed partial class CompiledBodyAction
 {
+    /// <summary>直接在地图上作用的范围，使用整身显示。</summary>
+    internal CompiledBodyStrike? Strike { get; }
+
     /// <summary>已经复制的连续支撑过程，空值保留原固定站立。</summary>
     private readonly CompiledBodySupportMotion supportMotion;
 
@@ -530,6 +521,7 @@ public sealed partial class CompiledBodyAction
     /// <param name="age">共同世界时间。</param>
     public float Heading(float age)
     {
+        if (Strike.HasValue) return 0f;
         age = hold.Local(age);
         int next = 1;
         while (next < keys.Length - 1 && age > keys[next].At) next++;
@@ -542,6 +534,7 @@ public sealed partial class CompiledBodyAction
     /// <param name="age">共同世界时间。</param>
     internal float StanceTurn(float age)
     {
+        if (Strike.HasValue) return 0f;
         age = hold.Local(age);
         int next = 1;
         while (next < keys.Length - 1 && age > keys[next].At) next++;
@@ -698,12 +691,51 @@ public sealed partial class CompiledBodyAction
     internal CompiledBodyAction(BodyActionDefinition definition, float lifetime)
     {
         if (string.IsNullOrWhiteSpace(definition.Effector)) throw new InvalidDataException("Body/Effector：缺少实际发力部位编号");
-        if (definition.Keys == null || definition.Keys.Length < 2 || definition.Keys.Length > 128)
-            throw new InvalidDataException("Body/Keys：需要2至128个实际动作关键点");
         if (!Finite(definition.ActiveFrom) || !Finite(definition.ActiveUntil) ||
             definition.ActiveFrom < 0 || definition.ActiveFrom >= definition.ActiveUntil ||
             definition.ActiveUntil > lifetime)
             throw new InvalidDataException("Body/ActiveFrom / ActiveUntil：有效时段须在整次寿命内递增");
+        hold = new CompiledConstructionHold(definition.Hold, lifetime, "body/Hold");
+        if (definition.Hold != null && (hold.At < definition.ActiveFrom || hold.At > definition.ActiveUntil))
+            throw new InvalidDataException("Body/Hold：维持时点须位于实际有效阶段内");
+        ReleaseAt = definition.ReleaseAt ?? definition.ActiveFrom;
+        if (!Finite(ReleaseAt) || ReleaseAt < 0f || ReleaseAt > definition.ActiveFrom)
+            throw new InvalidDataException("Body/ReleaseAt：出手时点须从零开始且不晚于有效窗口起点");
+        ActiveFrom = definition.ActiveFrom;
+        actionUntil = definition.ActiveUntil;
+        ActiveUntil = actionUntil + hold.Seconds;
+        Impact = definition.Impact == null ? null : new CompiledConstructionImpact(definition.Impact, "Body/Impact");
+        stages = CompileStages(definition);
+        stageBoundaries = stages.SelectMany(stage => new[] { stage.From, stage.Until }).Distinct().OrderBy(at => at).ToArray();
+        stageStarts = stages.Select(stage => stage.From).ToArray();
+        stageView = Array.AsReadOnly(stages);
+
+        if (definition.Strike != null)
+        {
+            if (definition.Keys != null || definition.Construction != null || definition.WeaponForm != null ||
+                definition.MatchDistance || definition.Guard != null || definition.ForceResponse != null ||
+                definition.Responses?.Length > 0 || definition.Hold != null || definition.ImpactRecoil != 0f ||
+                definition.WeaponObstacle || definition.WeaponGround || definition.ContactHostileBuildings ||
+                definition.SlideGrip != null || definition.WeaponScale.HasValue ||
+                !Finite(definition.Strike.Seconds) || definition.Strike.Seconds <= ActiveUntil || definition.Strike.Seconds > lifetime)
+                throw new InvalidDataException("Body/Strike：近身范围须覆盖完整收势，并采用独立的徒手范围资料");
+            Construction = new CompiledBodyConstruction(definition, hold.At, hold.Seconds);
+            Part = new BodyPartSelection(Construction.Effector);
+            if (!Part.IsArm && !Part.IsLeg) throw new InvalidDataException("Body/Strike：需要常用徒手或腿部战技的出手方式");
+            Strike = new CompiledBodyStrike(definition.Strike);
+            Duration = definition.Strike.Seconds;
+            Effector = Construction.Effector;
+            ContactReach = Strike.Value.Reach;
+            MaximumAngularRate = Mathf.Abs(Strike.Value.Arc) / stages.Min(stage => stage.Until - stage.From);
+            ControlsStance = definition.StopMovement;
+            GroundActorsOnly = definition.GroundActorsOnly;
+            RelationMarkers = Array.Empty<float>();
+            responses = Array.Empty<CompiledBodyResponse>();
+            return;
+        }
+
+        if (definition.Keys == null || definition.Keys.Length < 2 || definition.Keys.Length > 128)
+            throw new InvalidDataException("Body/Keys：需要2至128个实际动作关键点");
         keys = new Key[definition.Keys.Length];
         for (int i = 0; i < keys.Length; i++)
         {
@@ -751,9 +783,6 @@ public sealed partial class CompiledBodyAction
         impactRecoil = definition.ImpactRecoil;
         recoilSeconds = definition.RecoilSeconds;
         tangents = BuildTangents();
-        hold = new CompiledConstructionHold(definition.Hold, lifetime, "body/Hold");
-        if (definition.Hold != null && (hold.At < definition.ActiveFrom || hold.At > definition.ActiveUntil))
-            throw new InvalidDataException("Body/Hold：维持时点须位于实际有效阶段内");
         Duration = keys[keys.Length - 1].At + hold.Seconds;
         if (keys[0].At != 0f || Duration <= 0f || definition.ActiveUntil > keys[keys.Length - 1].At ||
             Duration > lifetime)
@@ -801,16 +830,7 @@ public sealed partial class CompiledBodyAction
             .Distinct().OrderBy(marker => marker)
             .ToArray());
         Effector = Construction.Effector;
-        Impact = definition.Impact == null ? null : new CompiledConstructionImpact(definition.Impact, "Body/Impact");
-        stages = CompileStages(definition);
-        stageBoundaries = stages.SelectMany(stage => new[] { stage.From, stage.Until }).Distinct().OrderBy(at => at).ToArray();
-        stageStarts = stages.Select(stage => stage.From).ToArray();
-        stageView = Array.AsReadOnly(stages);
-        ReleaseAt = definition.ReleaseAt ?? definition.ActiveFrom;
-        if (!Finite(ReleaseAt) || ReleaseAt < 0f || ReleaseAt > definition.ActiveFrom)
-            throw new InvalidDataException("Body/ReleaseAt：出手时点须从零开始且不晚于有效窗口起点");
-        ControlsStance = definition.StopMovement || Part.Occupancy == BodyOccupancy.Stance ||
-            Part.IsLeg || Part.Contact == BodyContactPart.Shoulder || Construction.HasSupport ||
+        ControlsStance = definition.StopMovement || Part.IsJoint || Part.IsLeg || Part.Contact == BodyContactPart.Shoulder || Construction.HasSupport ||
             Construction.HasControlRelations || Construction.HasFootwork || HasSupportMotion ||
             definition.ForceResponse != null || keys.Any(key => key.Torso != Vector3.zero || key.Turn != 0f);
         if (definition.ForceResponse != null)
@@ -818,9 +838,6 @@ public sealed partial class CompiledBodyAction
             ForceResponse = new CompiledBodyForceResponse(definition.ForceResponse);
         }
 
-        ActiveFrom = definition.ActiveFrom;
-        actionUntil = definition.ActiveUntil;
-        ActiveUntil = actionUntil + hold.Seconds;
         WeaponForm = definition.WeaponForm;
         WeaponObstacle = definition.WeaponObstacle;
         WeaponGround = definition.WeaponGround;
@@ -969,6 +986,16 @@ public sealed partial class CompiledBodyAction
     /// <param name="previous">本次动作的前次确认姿态；首次取样为空。</param>
     public BodyPose Sample(float age, in BodyFrame frame, float contactAt = -1f, BodyPose? previous = null)
     {
+        if (Strike is { } strike)
+        {
+            CompiledBodyStage stage = stages[StageAt(age)];
+            float progress = Mathf.InverseLerp(stage.From, stage.Until, age);
+            Vector3 origin = strike.Center(frame.Foot, frame.Forward, frame.Height, 0f);
+            Vector3 point = strike.Center(frame.Foot, frame.Forward, frame.Height, progress);
+            return new BodyPose(frame.Foot, origin, origin, point,
+                Quaternion.LookRotation(frame.Forward, Vector3.forward), frame.Height, Vector3.zero, 0f,
+                frame.Forward, age, Vector3.zero);
+        }
         float poseAge = frame.PoseConstraint?.Sample(age) ?? age;
         BodyFrame resolved = frame.WithHeading(Heading(poseAge));
         return SampleResolved(poseAge, in resolved, contactAt, previous, age);

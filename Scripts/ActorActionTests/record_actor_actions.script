@@ -1,0 +1,237 @@
+var assembly = typeof(Cultiway.ModClass).Assembly;
+var actions = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActions", true);
+var actionIds = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionId", true);
+var sources = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionSource", true);
+var play = actions.GetMethod("Play", F);
+var readAction = actions.GetMethod("TryRead", F);
+var startRecording = new Func<string, float, string>((title, seconds) =>
+    Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin(title, seconds, 30, folder));
+async Task Finish()
+{
+    Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
+    await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 1800);
+    Check(Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError == null, "原版录像已编码",
+        Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError);
+}
+async Task Settle(float seconds)
+{
+    double until = Time.realtimeSinceStartupAsDouble + seconds;
+    await Game.WaitUntil(() => Time.realtimeSinceStartupAsDouble >= until, 1800);
+}
+void CameraAt(float x, float y, float zoom)
+{
+    var camera = World.world.camera;
+    camera.transform.position = new Vector3(x, y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+}
+Item Equip(Actor actor, string id)
+{
+    if (actor.hasWeapon()) actor.equipment.weapon.takeAwayItem();
+    if (id == null) return null;
+    var item = World.world.items.generateItem(AssetManager.items.get(id), pActor: actor);
+    actor.equipment.setItem(item, actor);
+    actor.setStatsDirty(); actor.updateStats();
+    return item;
+}
+Application.runInBackground = true;
+World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow(); Config.ui_main_hidden = true;
+var fighter = Make(65.5f);
+Place(fighter, 65.5f, 72.5f);
+CameraAt(67.3f, 73f, scene == "catalog" ? 3.45f : 5f);
+await Advance(.15f);
+await Settle(6f);
+
+if (scene == "catalog")
+{
+    Actor wolf = Make(68.7f, "wolf");
+    Place(wolf, 68.7f, 72.5f);
+    var items = new Dictionary<string, string> {
+        ["Thrust"] = "spear_iron", ["Slash"] = "sword_iron", ["Heavy"] = "hammer_iron",
+        ["Guard"] = "sword_iron", ["Shoot"] = "bow_wood", ["Throw"] = "spear_iron",
+        ["Work"] = "hammer_iron", ["Carry"] = "spear_iron"
+    };
+    var clips = new List<object>();
+    string catalog = startRecording("人物动作图鉴 · 人类和狼", 55f);
+    foreach (string action in Enum.GetNames(actionIds))
+    {
+        items.TryGetValue(action, out string id);
+        Equip(fighter, id != null && AssetManager.items.get(id) == null ? "bow_iron" : id);
+        await Settle(.14f);
+        double start = World.world.getCurWorldTime();
+        object kind = Enum.Parse(actionIds, action), origin = Enum.Parse(sources, "Activity");
+        play.Invoke(null, new object[] { fighter, kind, origin, Vector2.right, 0f });
+        play.Invoke(null, new object[] { wolf, kind, origin, Vector2.left, 0f });
+        object[] args = { fighter, start, null };
+        bool fighterReady = (bool)readAction.Invoke(null, args) && Convert.ToString(Field(args[2], "Id")) == action;
+        args = new object[] { wolf, start, null };
+        bool wolfReady = (bool)readAction.Invoke(null, args) && Convert.ToString(Field(args[2], "Id")) == action;
+        Check(fighterReady && wolfReady, "两种人物已播放 " + action);
+        await Advance(1.03f);
+        clips.Add(new { action, start, end = World.world.getCurWorldTime() });
+    }
+    await Finish();
+    Check(clips.Count == 22, "全部整身动作各自播放了一次");
+    File.WriteAllText(Path.Combine(folder, "clips.json"), JsonConvert.SerializeObject(clips));
+    return new { passed = true, catalog, clips };
+}
+
+var opponent = Make(68.2f);
+var caseTimes = new List<object>();
+ControllableUnit.setControllableCreature(fighter);
+var attacker = fighter.GetExtend();
+var defender = opponent.GetExtend();
+var quietStats = new BaseStats();
+quietStats.addTag("frozen_ai");
+var quiet = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Record.ActorActionQuiet") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Record.ActorActionQuiet")
+        .SetStats(quietStats).SetDuration(10000).Build();
+foreach (Actor actor in new[] { fighter, opponent })
+{
+    CombatStatusEffects.RemoveStatus(actor, hold);
+    if (actor != fighter) CombatStatusEffects.ApplyStatus(actor, quiet, 10000, actor);
+    actor.cancelAllBeh();
+    actor.setStatsDirty(); actor.updateStats();
+}
+opponent.setKingdom(World.world.units.getSimpleList().First(actor => actor.kingdom != null &&
+    actor.kingdom != fighter.kingdom && actor.kingdom != opponent.kingdom).kingdom);
+fighter.addAggro(opponent); opponent.addAggro(fighter);
+Item spear = null;
+const string thrustId = "Cultiway.Body.LongSpearThrust";
+ConstructedAbilityService.Learn(attacker, thrustId);
+var thrust = new ActiveAbilityHandle("content.constructed", attacker.E, thrustId);
+float height = (float)assembly.GetType("Cultiway.Content.Combat.SpatialActorPose", true).GetMethod("Height", F).Invoke(null, new object[] { fighter });
+var learned = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true);
+var learn = learned.GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+ActiveAbilityHandle LearnSpell(ActorExtend owner, string id)
+{
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.SetPowerLevel(4f);
+    owner.MarkCultiwayStatsDirty();
+    owner.GetCultisys<Xian>().wakan = 1000f;
+    Check((bool)learn.Invoke(null, new object[]{owner,id}), "正式领悟 " + id);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, handles);
+    return handles.Single(value => value.EntryId == id);
+}
+var control = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", F);
+bool Busy(Actor actor) => (bool)control.Invoke(null, new object[] { actor.id });
+bool Use(Actor actor, ActiveAbilityHandle handle, BaseSimObject target, Vector3 point)
+{
+    actor.attack_timer = 0f;
+    bool accepted = ActiveAbilityService.TryUse(actor.GetExtend(), handle, new ActiveAbilityTarget(target, point),
+        ActiveAbilityUseOrigin.Script);
+    return accepted;
+}
+void Hit(ConstructedContact fact) { if (fact.SourceId == fighter.id && fact.TargetId == opponent.id) contacts.Add(fact); }
+var castType = typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast);
+var spellCasts = (IList)castType.GetField("Active", F).GetValue(null);
+ConstructedAbilityService.ContactConfirmed += Hit;
+string video = startRecording("正式对练 · 近战与四代法术", 36f);
+void Mark(string name) => caseTimes.Add(new { name, time = World.world.getCurWorldTime() });
+try
+{
+    // 四种发力逐个沿正式入口检查，同一对手准备后再录直拳的空挥对照。
+    foreach (var move in new[] {
+                 (id: "PalmPush", name: "拦门推掌", distance: .47f),
+                 (id: "FoldedElbow", name: "贴身折肘", distance: .37f),
+                 (id: "RisingKnee", name: "托山提膝", distance: .34f),
+                 (id: "LowSweep", name: "贴地扫足", distance: .41f) })
+    {
+        Place(fighter, 65.3f, 72f);
+        Place(opponent, 65.3f + move.distance, 72f);
+        string id = "Cultiway.Body." + move.id;
+        ConstructedAbilityService.Learn(attacker, id);
+        var handle = new ActiveAbilityHandle("content.constructed", attacker.E, id);
+        int earlier = contacts.Count;
+        fighter.data.stamina = 100;
+        Mark(move.name);
+        Check(Use(fighter, handle, opponent, opponent.GetSimPos()), move.name + "正式受理");
+        await Advance(1.16f);
+        Check(contacts.Count == earlier + 1 && !Busy(fighter), move.name + "只接触一次且归还人物",
+            new { hits = contacts.Count - earlier });
+    }
+    contacts.Clear();
+    Mark("直拳与空挥对照");
+    Place(fighter, 65.3f, 72f);
+    Place(opponent, 65.82f, 72f);
+    await Advance(.32f);
+    const string punchId = "Cultiway.Body.StraightPunch";
+    ConstructedAbilityService.Learn(attacker, punchId);
+    var punch = new ActiveAbilityHandle("content.constructed", attacker.E, punchId);
+    fighter.data.stamina = 100;
+    Check(Use(fighter, punch, opponent, opponent.GetSimPos()), "贯锋直拳按实际距离受理");
+    await Advance(.85f);
+    Check(contacts.Count == 1 && !Busy(fighter), "直拳的近身范围只确认一次接触，随后恢复",
+        new { hits = contacts.Count });
+    await Advance(.32f);
+    Place(opponent, 65.82f, 72f);
+    fighter.data.stamina = 100;
+    Check(Use(fighter, punch, opponent, opponent.GetSimPos()), "第二次直拳成功起手");
+    await Advance(.12f);
+    Place(opponent, 67.3f, 73f);
+    await Advance(.78f);
+    Check(contacts.Count == 1 && !Busy(fighter), "对手离开作用范围后空挥并归还人物");
+    contacts.Clear();
+    Mark("引杆送锋");
+    spear = Equip(fighter, "spear_iron");
+    Place(fighter, 64.35f, 72f);
+    Place(opponent, 64.35f + 2.02f * height, 72f);
+    await Advance(.38f);
+    fighter.data.stamina = 100;
+    int before = opponent.data.health;
+    fighter.attack_timer = 0f;
+    var target = new ActiveAbilityTarget(opponent, opponent.GetSimPos());
+    var spearCheck = new { reason = ActiveAbilityService.ResolveControlState(attacker, thrust).BlockReason.ToString(),
+        valid = ActiveAbilityService.CanUse(attacker, thrust, target), height,
+        distance = Vector2.Distance(fighter.current_position, opponent.current_position) };
+    Check(Use(fighter, thrust, opponent, opponent.GetSimPos()), "已学引杆送锋正式受理", spearCheck);
+    await Advance(1.1f);
+    Check(contacts.Count == 1 && opponent.data.health < before, "铁枪接触一次并扣血",
+        new { before, after = opponent.data.health, hits = contacts.Count });
+    Check(!Busy(fighter) && ReferenceEquals(fighter.getWeapon(), spear), "近战收势归还人物和原铁枪");
+    var ray = LearnSpell(defender, "v4.sweep_ray");
+    var wind = LearnSpell(attacker, "v4.wind_step");
+    // 停止两边自行出招，让之前的力道自然结束，再从统一的站立状态开始最后一轮。
+    ControllableUnit.clear(false);
+    CombatStatusEffects.ApplyStatus(fighter, quiet, 10000, fighter);
+    fighter.cancelAllBeh();
+    fighter.setStatsDirty(); fighter.updateStats();
+    for (int settle = 0; settle < 12 && fighter.under_forces; settle++) await Advance(.15f);
+    Place(fighter, 65.15f, 72.25f);
+    Place(opponent, 69f, 72.6f);
+    await Advance(.2f);
+    for (int x = 64; x <= 70; x++)
+    for (int y = 71; y <= 74; y++)
+        World.world.GetTileSimple(x, y).building?.removeBuildingFinal();
+    var origin = fighter.current_position;
+    attacker.GetCultisys<Xian>().wakan = 1000f;
+    var directions = new[] { Vector2.right, new Vector2(1f, -1f).normalized, Vector2.down, Vector2.up, Vector2.left };
+    Vector2 destination = directions.Select(direction => origin + 1.95f * direction)
+        .Where(point => ActiveAbilityService.CanUse(attacker, wind, new ActiveAbilityTarget(null, (Vector3)point)))
+        .FirstOrDefault();
+    if (destination != Vector2.zero)
+    {
+        Mark("四代风行");
+        Check(Use(fighter, wind, null, (Vector3)destination), "持枪者正式施放四代风行");
+        await Advance(.85f);
+        Check(Vector2.Distance(origin, fighter.current_position) > .5f && !Busy(fighter) &&
+            ReferenceEquals(fighter.getWeapon(), spear), "步法实际移动并归还人物和装备",
+            new { x = fighter.current_position.x - origin.x, y = fighter.current_position.y - origin.y });
+    }
+    Mark("四代扫光");
+    Check(Use(opponent, ray, null, fighter.GetSimPos()), "对手按人物真实位置施放四代扫光");
+    var rayCast = spellCasts.Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().Last(cast => cast.Definition == "v4.sweep_ray");
+    await Advance(1.35f);
+    Check(rayCast.Facts.Any(fact => fact.Phase.StartsWith("V4 Damage") && fact.Target == fighter.id) && !Busy(opponent),
+        "四代扫光确认命中同一持枪人物，施法者结束后恢复");
+}
+finally
+{
+    ConstructedAbilityService.ContactConfirmed -= Hit;
+    await Finish();
+}
+File.WriteAllText(Path.Combine(folder, "case-times.json"), JsonConvert.SerializeObject(caseTimes));
+return new { passed = true, video, checks };

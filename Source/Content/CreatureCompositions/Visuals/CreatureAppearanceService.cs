@@ -84,13 +84,11 @@ public static class CreatureAppearanceService
     /// <summary>实际装备先入身体，器官随后按原顺序合成；显示与接触只走这一条入口。</summary>
     /// <param name="actor">当前人物。</param><param name="body">已着色的原版身体。</param>
     /// <param name="nativeFrame">同一原动画帧。</param><param name="excludedLayers">独立出招的器官。</param>
-    /// <param name="arms">显示同轮真正接管的臂链，采集自然帧时为空。</param>
     internal static CreatureAppearanceFrame ComposeActorFrame(Actor actor, Sprite body, Sprite nativeFrame,
-        IReadOnlyCollection<string> excludedLayers = null, BodyOccupancy arms = BodyOccupancy.None)
+        IReadOnlyCollection<string> excludedLayers = null)
     {
         CreatureAppearanceFrame completed = NativeBodyRegions.CompleteHands(actor, body, nativeFrame);
         CreatureAppearanceFrame equipped = NativeEquipmentAppearance.ComposeFrame(actor, completed?.Sprite ?? body, nativeFrame) ?? completed;
-        equipped = NativeBodyRegions.RemoveArms(actor, equipped, equipped?.Sprite ?? body, nativeFrame, arms) ?? equipped;
         if (actor.TryGetExtend(out var owner) && owner.E.TryGetComponent(out CreaturePhenotype phenotype) &&
             phenotype.IsValid && CreaturePhenotypeCompiler.TryGetCompiled(phenotype.CompiledIndex,
                 phenotype.Signature, out var compiled))

@@ -11,7 +11,7 @@ public sealed partial class WindowWanfaConstructionEditor
     private static readonly string[] builtInBodyMarkers = { "start", "active", "recover", "release", "end" };
 
     /// <summary>当前可用于关系的固定时点及自定义姿态标记。</summary>
-    private string[] BodyMarkerChoices() => builtInBodyMarkers.Concat(session.Draft.Body.Keys.Where(k => k.Id != null).Select(k => k.Id)).ToArray();
+    private string[] BodyMarkerChoices() => builtInBodyMarkers.Concat((session.Draft.Body.Keys ?? Array.Empty<BodyMotionKey>()).Where(k => k.Id != null).Select(k => k.Id)).ToArray();
 
     /// <summary>本地化固定时点，自定义标记保留作者原名。</summary>
     /// <param name="marker">动作内的稳定标记。</param>

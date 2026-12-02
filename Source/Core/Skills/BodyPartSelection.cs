@@ -30,7 +30,7 @@ public enum BodyContactPart
     Joint = 7
 }
 
-/// <summary>编译时解析的实际部位；名称、控制占用和接触位置共用一份选择。</summary>
+/// <summary>编译时解析的实际部位；名称和接触位置共用一份选择。</summary>
 public sealed class BodyPartSelection
 {
     /// <summary>实际部位编号。</summary>
@@ -41,13 +41,6 @@ public sealed class BodyPartSelection
 
     /// <summary>身体上的实际接触部位。</summary>
     public BodyContactPart Contact { get; }
-
-    /// <summary>实际需要的肢体占用。</summary>
-    public BodyOccupancy Occupancy =>
-        IsOrgan ? BodyOccupancy.None : IsHead ? BodyOccupancy.Head : !IsArm ? BodyOccupancy.Stance : Left ? BodyOccupancy.LeftArm : BodyOccupancy.RightArm;
-
-    /// <summary>独立器官使用真实稳定名称取得控制，不挤占人类手臂或全身槽。</summary>
-    public string ControlPath => IsOrgan || IsJoint ? Id : null;
 
     /// <summary>从原身体骨段取得动作，不能生成替代肢体。</summary>
     public bool IsJoint => Contact == BodyContactPart.Joint;

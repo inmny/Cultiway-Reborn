@@ -82,7 +82,7 @@ public sealed partial class CompiledBodyAction
     /// <summary>供构造比较读取已经解析的规则。</summary>
     internal IReadOnlyList<CompiledBodyResponse> Responses => responses;
     /// <summary>恢复终点不再次插入原维持时长。</summary>
-    internal float RecoveryEnd => keys[keys.Length - 1].At;
+    internal float RecoveryEnd => Duration - hold.Seconds;
 
     /// <summary>只在资料边界检查实际标记、有限结果和可用恢复时段。</summary>
     /// <param name="source">完整原身体资料。</param>

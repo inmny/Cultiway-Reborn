@@ -9,7 +9,7 @@ public static partial class BodyConstructionEdits
 {
     /// <summary>实际接触窗口后的姿态可作为收势，不要求玩家先填写内部标记。</summary>
     /// <param name="source">当前完整构造。</param>
-    public static int[] RecoveryPoints(AbilityDefinition source) => source.Body == null ? Array.Empty<int>() :
+    public static int[] RecoveryPoints(AbilityDefinition source) => source.Body?.Keys == null ? Array.Empty<int>() :
         Enumerable.Range(0, source.Body.Keys.Length).Where(i => source.Body.Keys[i].At > source.Body.ActiveUntil).ToArray();
 
     /// <summary>独立修改一种结果的姿态和转入时长，必要时给已有姿态分配稳定标记。</summary>

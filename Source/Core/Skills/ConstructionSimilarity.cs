@@ -135,7 +135,8 @@ public sealed class ConstructionSimilarity
             body["Effector"] = plan.Body.Effector;
             body["Grip"] = plan.Body.Grip;
             body["StopMovement"] = plan.Body.ControlsStance;
-            foreach (var key in body["Keys"].OfType<JObject>()) key.Remove("Id");
+            if (body["Keys"] is JArray keys)
+                foreach (var key in keys.OfType<JObject>()) key.Remove("Id");
             body["Construction"] = BodyStructure(definition.Body, plan.Body);
             if (!plan.Body.HasStages) body.Remove("Stages");
             else body["Stages"] = new JArray(plan.Body.Stages.Select(stage => new JObject
@@ -191,7 +192,7 @@ public sealed class ConstructionSimilarity
                     ["Kind"] = (int)BodyRelationKind.Grip, ["FromSubject"] = (int)BodyPartSubject.Source,
                     ["FromPart"] = body.Effector, ["ToSubject"] = (int)BodyPartSubject.Held,
                     ["ToPart"] = "item", ["FromAnchor"] = construction.HandGrip, ["ToAnchor"] = body.Grip,
-                    ["FromTime"] = 0f, ["UntilTime"] = source.Keys[source.Keys.Length - 1].At
+                    ["FromTime"] = 0f, ["UntilTime"] = source.EndAt
                 });
         }
 
