@@ -1,0 +1,195 @@
+// 两名演武者从原版控制入口领受出招和步法指令，接触、打断、落点和收势由游戏决定。
+Randy.resetSeed(1312);
+const string spearArt = "Cultiway.Body.LongSpearThrust", palmArt = "Cultiway.Body.PalmPush";
+Actor lancer = Make(65.35f), adept = Make(67f, "orc");
+for (int x = 57; x <= 83; x++)
+for (int y = 64; y <= 81; y++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    tile.building?.removeBuildingFinal();
+    tile.Height = 140;
+    int edge = 71 + Mathf.FloorToInt(1.7f * Mathf.Sin((x - 64) * .31f));
+    tile.setTileTypes(TileLibrary.soil_low, y == edge || y == edge + 1
+        ? TopTileLibrary.road : TopTileLibrary.grass_low, true);
+}
+foreach (var point in new[] { (62, 74), (68, 75), (72, 74), (64, 70), (70, 69) })
+    BuildingActions.tryGrowVegetationRandom(World.world.GetTileSimple(point.Item1, point.Item2),
+        VegetationType.Plants, pOnStart: true, pCheckLimit: false, pCheckRandom: false);
+float height = (float)assembly.GetType("Cultiway.Content.Combat.SpatialActorPose", true)
+    .GetMethod("Height", F).Invoke(null, new object[] { lancer });
+Place(lancer, 65.35f, 72.4f);
+Place(adept, 65.35f + 2.02f * height, 72.4f);
+adept.setKingdom(World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild));
+Equip(lancer, "spear_iron");
+var learn = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true)
+    .GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+var handles = new Dictionary<(long, string), ActiveAbilityHandle>();
+void Learn(Actor actor, string id)
+{
+    if (handles.ContainsKey((actor.id, id))) return;
+    var owner = actor.GetExtend();
+    if (id.StartsWith("v4.")) learn.Invoke(null, new object[] { owner, id });
+    else ConstructedAbilityService.Learn(owner, id);
+    var learned = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, learned);
+    handles[(actor.id, id)] = learned.Single(h => h.EntryId == id);
+}
+foreach (var actor in new[] { lancer, adept })
+{
+    var owner = actor.GetExtend();
+    owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 0;
+    owner.SetPowerLevel(0f);
+    owner.MarkCultiwayStatsDirty();
+    owner.GetCultisys<Xian>().wakan = 1200f;
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.setHealth(actor.getMaxHealth());
+}
+Learn(lancer, spearArt);
+Learn(adept, palmArt);
+// 步法落点相对对手的当前脚点。负数表示穿到另一侧，正数是收步后希望留下的横向距离。
+(float at, Actor who, string id, float gap) Beat(float at, Actor who, string id, float gap = 0f) => (at, who, id, gap);
+var beats = new[] {
+    Beat(1.05f, adept, "v4.homing_volley"), Beat(1.85f, lancer, "v4.wind_step", -.37f),
+    Beat(2.48f, lancer, "Cultiway.Body.RisingKnee"), Beat(3.52f, adept, "v4.thunder_palm"),
+    Beat(4.25f, lancer, "v4.wind_step", 1.58f), Beat(5.0f, lancer, spearArt),
+    Beat(6.25f, adept, "v4.gust_palm"), Beat(7.05f, lancer, "v4.homing_volley"),
+    Beat(8.2f, adept, "v4.wind_step", -.46f), Beat(8.85f, adept, palmArt),
+    Beat(10.0f, lancer, "v4.ember_sickle"), Beat(10.9f, adept, "v4.cross_blades"),
+    Beat(11.85f, adept, "v4.wind_step", 2.7f), Beat(12.6f, adept, "v4.sweep_ray"),
+    Beat(14.0f, lancer, "v4.earth_spike"), Beat(15.05f, adept, "v4.wind_step", -.37f),
+    Beat(15.8f, adept, "Cultiway.Body.RisingKnee"),
+    Beat(17.0f, lancer, "v4.iron_hammer"), Beat(18.1f, adept, "v4.gust_palm"),
+    Beat(19.15f, lancer, "v4.wind_step", 1.62f), Beat(19.85f, lancer, spearArt),
+    Beat(21.0f, adept, "v4.lightning_link"), Beat(21.95f, lancer, "v4.homing_volley"),
+    Beat(23.05f, adept, "v4.wind_step", -2.65f), Beat(23.85f, adept, "v4.sweep_ray"),
+    Beat(25.15f, lancer, "v4.sand_meteor"), Beat(26.35f, lancer, "v4.wind_step", 1.62f),
+    Beat(27.05f, lancer, spearArt)
+};
+foreach (var beat in beats) Learn(beat.who, beat.id);
+foreach (var member in new[] { adept, lancer })
+{
+    ControllableUnit.setControllableCreature(member);
+    member.addStatusEffect("possessed", 65f, pColorEffect: false);
+}
+Config.paused = true;
+Vector2 middle = (adept.current_position + lancer.current_position) * .5f + Vector2.up * .45f;
+float zoom = 3.45f;
+CameraAt(middle.x, middle.y, zoom);
+await Advance(.18f);
+await Settle(4f);
+for (int i = 0; i < 4; i++)
+{
+    CameraAt(middle.x, middle.y, zoom);
+    await Game.NextFrame();
+}
+var active = (IList)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
+var spells = new Dictionary<long, Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
+var starts = new List<ConstructedCastStarted>();
+var damage = new List<ConstructedQueuedDamage>();
+var observations = new List<CombatExchangeObservation>();
+var frames = new List<object>();
+var orders = new List<object>();
+void Started(ConstructedCastStarted f) => starts.Add(f);
+void Contact(ConstructedContact f) => contacts.Add(f);
+void Settled(ConstructedQueuedDamage f) => damage.Add(f);
+void Observed(CombatExchangeObservation f) => observations.Add(f);
+bool Use(Actor a, string id, float gap = 0f)
+{
+    Actor target = a == lancer ? adept : lancer;
+    var aim = new ActiveAbilityTarget(target, target.GetSimPos());
+    var handle = handles[(a.id, id)];
+    if (id == "v4.wind_step")
+    {
+        float side = a.current_position.x < target.current_position.x ? -1f : 1f;
+        Vector2 dest = target.current_position + new Vector2(side * gap, .035f);
+        aim = new ActiveAbilityTarget(null, a.current_position + Vector2.ClampMagnitude(dest - a.current_position, 3.7f));
+    }
+    if (ActiveAbilityService.TryUse(a.GetExtend(), handle, aim, ActiveAbilityUseOrigin.Script)) return true;
+    return aim.Object != null && ActiveAbilityService.TryUse(a.GetExtend(), handle,
+        new ActiveAbilityTarget(null, target.current_position), ActiveAbilityUseOrigin.Script);
+}
+double began = World.world.getCurWorldTime();
+int next = 0;
+double nextTry = 0;
+bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
+var video = startRecording("驿道交锋", 54);
+ConstructedAbilityService.CastStarted += Started;
+ConstructedAbilityService.ContactConfirmed += Contact;
+ConstructedAbilityService.QueuedDamageConfirmed += Settled;
+CombatWorldService.ExchangeObserved += Observed;
+try
+{
+    PlayerConfig.setOptionBool("tooltip_units", false);
+    Tooltip.hideTooltipNow();
+    foreach (var actor in new[] { lancer, adept })
+    {
+        CombatStatusEffects.RemoveStatus(actor, hold);
+        actor.cancelAllBeh();
+        actor.setStatsDirty();
+        actor.updateStats();
+        actor.attack_timer = 0f;
+        actor.data.stamina = 100;
+        Actor rival = actor == lancer ? adept : lancer;
+        actor.addAggro(rival);
+        actor.setAttackTarget(rival);
+    }
+    Check(Use(lancer, spearArt), "铁枪正式起手");
+    Config.paused = false;
+    double previous = began;
+    while (World.world.getCurWorldTime() - began < 28.6d && lancer.isAlive() && adept.isAlive())
+    {
+        await Game.NextFrame();
+        double now = World.world.getCurWorldTime(), t = now - began;
+        foreach (Cultiway.Content.Visuals.PixelFx.PixelWorldCast spell in active) spells[spell.Id] = spell;
+        if (next < beats.Length && t >= beats[next].at && t >= nextTry)
+        {
+            var beat = beats[next];
+            bool accepted = Use(beat.who, beat.id, beat.gap);
+            if (accepted || t >= beat.at + .72)
+            {
+                orders.Add(new { t, beat.id, actor = beat.who.id, accepted });
+                next++;
+            }
+            nextTry = t + .12;
+        }
+        Vector2 a = lancer.current_position, b = adept.current_position;
+        float high = Mathf.Max(lancer.position_height, adept.position_height);
+        Vector2 desired = (a + b) * .5f + Vector2.up * (.45f + high * .30f);
+        float span = Mathf.Max(Mathf.Abs(a.x - b.x), 1.55f * (Mathf.Abs(a.y - b.y) + high));
+        float follow = 1f - Mathf.Exp(-9f * (float)(now - previous));
+        middle = Vector2.Lerp(middle, desired, follow);
+        zoom = Mathf.Lerp(zoom, Mathf.Clamp(3.45f + .70f * (span - 1.65f), 3.45f, 11f), follow);
+        CameraAt(middle.x, middle.y, zoom);
+        previous = now;
+        frames.Add(new { t, ax = a.x, ay = a.y, az = lancer.position_height, bx = b.x, by = b.y,
+            bz = adept.position_height, hpA = lancer.data.health, hpB = adept.data.health, zoom });
+    }
+}
+finally
+{
+    Config.paused = true;
+    ConstructedAbilityService.CastStarted -= Started;
+    ConstructedAbilityService.ContactConfirmed -= Contact;
+    ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
+    CombatWorldService.ExchangeObserved -= Observed;
+    PlayerConfig.setOptionBool("tooltip_units", tooltips);
+    await Finish();
+    ControllableUnit.clear(false);
+}
+var source = typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetProperty("Source", F);
+var record = new { began, lancer = lancer.id, adept = adept.id, orders, frames,
+    starts = starts.Select(f => new { t = f.WorldTime - began, f.AbilityId, f.CastId, f.SourceId }),
+    hits = contacts.Select(f => new { t = f.WorldTime - began, f.AbilityId, f.CastId, f.SourceId, f.TargetId,
+        f.ForceApplied, f.Damage.HealthLost }),
+    settled = damage.Select(f => new { t = f.ContactWorldTime - began, f.AbilityId, f.CastId, f.SourceId, f.TargetId, f.Damage.HealthLost }),
+    exchanges = observations.Select(f => new { t = f.WorldTime - began, kind = f.Kind.ToString(), f.CastId }),
+    spells = spells.Values.Select(s => new { s.Id, s.Definition, actor = ((Actor)source.GetValue(s)).id,
+        events = s.Facts.Select(f => new { t = f.WorldTime - began, f.Phase, f.Target, f.HealthLost }) }) };
+File.WriteAllText(Path.Combine(folder, "duel.json"), JsonConvert.SerializeObject(record));
+Check(frames.Count > 0 && World.world.getCurWorldTime() - began >= 28d &&
+      contacts.Any(f => f.AbilityId == spearArt) && contacts.Any(f => f.AbilityId != spearArt) &&
+      new[] { lancer.id, adept.id }.All(id => spells.Values.Any(s => s.Facts.Any(f => f.Target == id && f.HealthLost > 0))),
+    "完整交锋中枪法和徒手战技实际接触，双方都有法术命中");
+return new { passed = true, video, seconds = World.world.getCurWorldTime() - began, hits = contacts.Count, spells = spells.Count };
