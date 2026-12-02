@@ -193,6 +193,10 @@ internal sealed class CombatActorRuntime
     internal readonly Dictionary<long, CombatObservation> Observations = new();
     /// <summary>当前正关注的对手和作用段，失效后随本世界状态释放。</summary>
     internal CombatExchange Exchange;
+    /// <summary>最近真正发动的两招，只在本次交战中影响选择。</summary>
+    internal CombatTechniqueHistory Techniques;
+    /// <summary>下次允许为新站位挑选已学步法的世界时点。</summary>
+    internal double NextFootworkAt;
     /// <summary>交锋选招仍在正式入口内时，阻止回调再次为同一人物决定。</summary>
     internal bool ChoosingExchange;
     internal CombatObservation LastConfirmedContact, ReportedContact;

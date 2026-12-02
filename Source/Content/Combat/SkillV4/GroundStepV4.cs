@@ -45,6 +45,30 @@ internal static class GroundStepV4
     /// <summary>只看配方是否沿一条实际斜影步路线行进。</summary>
     internal static bool IsSingleShadeStep(SpellRecipe recipe) => recipe?.Shape == Shade.Shape && recipe.Count == 1;
 
+    /// <summary>将已选站位换成本步法的选点。侧步和退步的固定落点必须能拉近与目标站位的距离。</summary>
+    internal static bool TryAimMovement(Actor actor, SpellRecipe recipe, Vector2 goal, out Vector2 aim)
+    {
+        aim = default;
+        if (recipe == null || recipe.Count != 1) return false;
+        Vector2 foot = actor.current_position, offset = goal - foot;
+        if (recipe.Shape == Wind.Shape)
+        {
+            aim = foot + Vector2.ClampMagnitude(offset, WindStepCast.Range);
+            return true;
+        }
+        if (recipe.Shape == Shade.Shape && Mathf.Abs(offset.y) > Mathf.Abs(offset.x))
+        {
+            Vector2 step = Vector2.up * (Mathf.Sign(offset.y) * SideShadeStepCast.StepDistance * recipe.Size.y);
+            aim = foot + step;
+            return (offset - step).sqrMagnitude < offset.sqrMagnitude;
+        }
+        if (recipe.Shape != Retreat.Shape || actor.attack_target is not Actor enemy) return false;
+        Vector2 forward = (enemy.current_position - foot).normalized;
+        Vector2 retreat = -forward * (WindRetreatCast.RetreatDistance * recipe.Size.y);
+        aim = foot + forward;
+        return (offset - retreat).sqrMagnitude < offset.sqrMagnitude;
+    }
+
     /// <summary>从人物真实脚点试两侧。沿原步法取样实际进度，只考虑能走出已亮路径的方向。</summary>
     internal static bool TryAimShade(Actor actor, SpellRecipe recipe, CombatExchange window, double now, out Vector2 aim)
     {

@@ -154,6 +154,9 @@ internal interface ICombatStepRoute
     /// <summary>只读已学招式的配方，不检查资源或脚点。</summary>
     bool HasStepRoute(ActiveAbilityHandle handle);
 
+    /// <summary>这一步能否朝战术计划已选中的落点推进，并给出本术实际接受的选点。</summary>
+    bool TryAimMovement(Actor actor, ActiveAbilityHandle handle, Vector2 goal, out Vector2 aim);
+
     /// <summary>从当前脚点判断可避开这次来向的合法选点。</summary>
     bool TryAimStep(ActorExtend actor, ActiveAbilityHandle handle, CombatExchange window, double now, out Vector2 aim);
 }

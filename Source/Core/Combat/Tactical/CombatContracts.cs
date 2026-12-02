@@ -361,6 +361,32 @@ public readonly struct CombatActionProfile
     }
 }
 
+/// <summary>记录两次已发动的武技或法术。相近距离先试新招，失败仍可使用原招或普攻。</summary>
+internal struct CombatTechniqueHistory
+{
+    /// <summary>最近两次真正出手的能力，只保存稳定编号。</summary>
+    private CombatActionKey last, previous;
+    /// <summary>上一招真正发动后，先留一个换步接招的空当，再允许用普攻补手。</summary>
+    internal double BasicAttackAfter { get; private set; }
+
+    /// <summary>角色已经支付并发动了这一招。</summary>
+    internal void Record(CombatActionKey key, double now)
+    {
+        BasicAttackAfter = now + 1.1d;
+        previous = last;
+        last = key;
+    }
+
+    /// <summary>可用招式优先于普攻。相同条件下优先选最近两次没有用过的招式。</summary>
+    internal int Priority(CombatActionCandidate action)
+    {
+        if (!action.IsTechnique || action.Profile.BaseWeight <= 0f) return 0;
+        if (action.Key == last) return 1;
+        if (action.Key == previous) return 2;
+        return action.ContactTechnique ? 4 : 3;
+    }
+}
+
 /// <summary>
 /// 主线程收集出的可执行动作。Provider 负责在提交时重新验证来源、目标和资源。
 /// </summary>
@@ -372,8 +398,15 @@ public sealed class CombatActionCandidate
     public readonly object Payload;
     /// <summary>该动作在快照创建时是否已经结束独立冷却。</summary>
     public readonly bool IsReady;
+    /// <summary>角色当前持有、能用来进攻或控制敌人的主动能力。</summary>
+    internal bool IsTechnique => Provider is ActiveAbilityCombatActionProvider &&
+        Profile.HasPurpose(CombatActionPurpose.Offense | CombatActionPurpose.Control);
     /// <summary>Provider 在主线程依据具体效果选出的友军 ID；零表示沿用通用目标规则。</summary>
     public readonly long PreferredTargetId;
+    /// <summary>按敌人当前脚下的地块施放，不把敌人作为法术对象传入。</summary>
+    internal readonly bool AimAtGround;
+    /// <summary>靠人物的身体或手中武器实际接触才能生效的战技。</summary>
+    internal readonly bool ContactTechnique;
 
     public CombatActionCandidate(
         ICombatActionProvider provider,
@@ -381,8 +414,10 @@ public sealed class CombatActionCandidate
         CombatActionProfile profile,
         object payload,
         bool isReady = true,
-        long preferredTargetId = 0)
+        long preferredTargetId = 0, bool aimAtGround = false, bool contactTechnique = false)
     {
+        AimAtGround = aimAtGround;
+        ContactTechnique = contactTechnique;
         Provider = provider ?? throw new ArgumentNullException(nameof(provider));
         Key = key;
         Profile = profile;
@@ -396,7 +431,7 @@ public sealed class CombatActionCandidate
     {
         return IsReady == isReady
             ? this
-            : new CombatActionCandidate(Provider, Key, Profile, Payload, isReady, PreferredTargetId);
+            : new CombatActionCandidate(Provider, Key, Profile, Payload, isReady, PreferredTargetId, AimAtGround, ContactTechnique);
     }
 }
 
@@ -648,6 +683,10 @@ public sealed class CombatPlanningSnapshot
     public bool CanReachAirborneTarget;
     public bool CanRetreat;
     public bool HighFidelity;
+    /// <summary>达到金丹同等战力且正在与人物交手，可按已学招式选位。</summary>
+    internal bool PreferTechniques;
+    /// <summary>采样时该人物最近真正发动的招式。</summary>
+    internal CombatTechniqueHistory Techniques;
     public bool GroupRouted;
     public CombatDirective Directive;
     public CombatantSnapshot[] Enemies = Array.Empty<CombatantSnapshot>();

@@ -129,6 +129,35 @@ public static partial class CombatWorldService
         finally { runtime.ChoosingExchange = false; }
     }
 
+    /// <summary>沿既有规划的合法落点尝试已学步法。检查受时间限制，不另作寻路。</summary>
+    private static bool TryMoveWithLearnedStep(Actor actor, CombatActorRuntime runtime, CombatPlan plan, double now)
+    {
+        if (now < runtime.NextFootworkAt || runtime.Exchange is { Closed: false } || actor.is_unconscious ||
+            actor.under_forces || actor.isImmovable() || actor.stats.hasTag(ActorControlTags.Staggered) ||
+            ActorActionControl.IsBusy(actor.id)) return false;
+        Vector2 goal = plan.Position.Position;
+        if ((goal - actor.current_position).sqrMagnitude < 1f) return false;
+        runtime.NextFootworkAt = now + 1d;
+        var caster = actor.GetExtend();
+        var context = SkillCasterContextService.Resolve(caster);
+        if (!context.IsValid) return false;
+        foreach (Entity skill in context.Owner.GetLearnedSkillsInOrder())
+        {
+            if (skill.IsNull || !skill.TryGetComponent(out SpecializedActiveAbility entry)) continue;
+            var handle = new ActiveAbilityHandle(entry.ProviderId, skill, entry.EntryId);
+            if (!ActiveAbilityService.TryResolveProvider(handle, out var provider) || provider is not ICombatStepRoute route ||
+                !route.TryAimMovement(actor, handle, goal, out var aim)) continue;
+            var key = new CombatActionKey(handle.ProviderId, skill.Pid, handle.EntryId);
+            if (!IsActionReady(actor, key) || !ActiveAbilityService.TryUse(caster, handle,
+                new ActiveAbilityTarget(null, aim, attackKingdom: actor.kingdom), ActiveAbilityUseOrigin.Autonomous)) continue;
+            runtime.NextFootworkAt = now + 2d;
+            runtime.LastProgressAt = now;
+            CombatMovementService.Invalidate(runtime, clearBearing: false);
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>按学习顺序找下一项能侧移的招式。起手时只查资格，实际出手时再查路线和支付。</summary>
     private static bool FindLearnedStep(IReadOnlyList<Entity> learned, ref int index,
         out ActiveAbilityHandle handle, out ICombatStepRoute route)

@@ -89,7 +89,9 @@ internal sealed class BasicSpellDefinition(string id, string label, string icon,
         return tile != null && target.WorldScope?.Allows(Id, tile) != false;
     }
 
-    /// <summary>自主战斗的选招权重和主要用途。</summary>
+    /// <summary>只有达到高境界才把这一招加入主动进攻的轮换。</summary>
+    internal bool AdvancedCombat;
+    /// <summary>基础招和已学变式共用的出招条件。</summary>
     internal Func<Actor, BaseSimObject, int> AiWeight = static (_, _) => 12;
     internal BasicSpellRole Role;
 

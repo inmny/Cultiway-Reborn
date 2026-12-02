@@ -473,7 +473,8 @@ internal static class SpellV4Catalog
             AlsoCheckDefaultAim = original.AlsoCheckDefaultAim,
             PayOnEffect = original.PayOnEffect && keepDeferredPayment,
             Role = original.Role,
-            AiWeight = allowAutonomous ? original.AiWeight : static (_, _) => 0,
+            AdvancedCombat = !allowAutonomous || original.AdvancedCombat,
+            AiWeight = original.AiWeight,
         };
 
     /// <summary>组合里可以独立选择起点、阵列、轨迹与接在结果上的新效果。</summary>

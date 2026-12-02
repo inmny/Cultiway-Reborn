@@ -89,7 +89,7 @@ internal static class SpellV4Content
         if (effect.World is WorldSpellCast world && !effect.Part.IsFollowUp && effect.Part.Step.FormationIndex == 0)
             FireballSkills.RecordRelease(world.Caster.GetExtend());
     }
-    internal static BasicSpellDefinition PoisonFire => Register(PoisonFireballId, "PoisonFireball", "fire", PoisonFireball, 12f, BlastRadius);
+    internal static BasicSpellDefinition PoisonFire => Register(PoisonFireballId, "PoisonFireball", "fire", PoisonFireball, 12f, BlastRadius, hostileGround: true);
     internal static BasicSpellDefinition PlainWater => Register(WaterVeilId, "WaterVeil", "water", WaterVeil, 6f);
     internal static BasicSpellDefinition PoisonWater => Register(PoisonWaterVeilId, "PoisonWaterVeil", "water", PoisonWaterVeil, 12f);
     internal static BasicSpellDefinition PlainPoison => Register(PoisonPoolId, "PoisonPool", "wood", PoisonPool, 8f, 2.2f);
@@ -97,11 +97,13 @@ internal static class SpellV4Content
     internal static SpellRecipe PoisonWaterRecipe => PoisonWaterVeil;
 
     internal static BasicSpellDefinition Register(string id, string name, string icon, SpellRecipe recipe, float cost,
-        float radius = 0f) => new(id, "Cultiway.SkillV4." + name, "element_root/" + icon, cost, 20f, radius,
+        float radius = 0f, bool hostileGround = false) => new(id, "Cultiway.SkillV4." + name, "element_root/" + icon, cost, 20f, radius,
         (input, aim) => WorldSpellCast.Create(id, recipe, input.Source, aim), ActiveAbilityTargetMode.Point)
     {
         Mobility = ActiveAbilityCastMobility.Mobile,
-        AiWeight = static (_, _) => 0,
+        Channel = hostileGround ? ActiveAbilityChannel.World | ActiveAbilityChannel.Combat : ActiveAbilityChannel.World,
+        AdvancedCombat = hostileGround,
+        AiWeight = hostileGround ? static (_, _) => 12 : static (_, _) => 0,
     };
 
     private static void FireBlast(SpellEffectContext effect)

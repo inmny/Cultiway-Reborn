@@ -62,12 +62,14 @@ public static partial class CombatWorldService
         internal readonly CombatActionCandidate Candidate;
         internal readonly CombatActionUse Use;
         internal readonly float Score;
+        internal readonly int Priority;
 
         internal ImmediateActionChoice(
             CombatActionCandidate candidate,
             CombatActionUse use,
-            float score)
+            float score, int priority)
         {
+            Priority = priority;
             Candidate = candidate;
             Use = use;
             Score = score;
@@ -291,6 +293,7 @@ public static partial class CombatWorldService
         {
             runtime.Plan = null;
             runtime.IsEngaged = false;
+            runtime.Techniques = default;
             runtime.CurrentTargetId = 0;
             ClearStance(runtime);
             runtime.ExternalTargetDirty = false;
@@ -560,6 +563,7 @@ public static partial class CombatWorldService
 
         using var candidates = new ListPool<CombatActionCandidate>();
         using var choices = new ListPool<ImmediateActionChoice>();
+        bool techniques = PrefersTechniques(caster, target);
         CombatActionService.Collect(caster, target, null, 1f, null, candidates);
         for (int i = 0; i < candidates.Count; i++)
         {
@@ -582,11 +586,12 @@ public static partial class CombatWorldService
                           candidate.Profile.Control +
                           candidate.Profile.Utility +
                           candidate.Profile.BaseWeight * 0.1f;
-            choices.Add(new ImmediateActionChoice(candidate, use, score));
+            choices.Add(new ImmediateActionChoice(candidate, use, score, techniques ? (choosing?.Techniques ?? default).Priority(candidate) : 0));
         }
 
         if (choices.Count == 0) return false;
-        choices.Sort((left, right) => right.Score.CompareTo(left.Score));
+        choices.Sort((left, right) => left.Priority == right.Priority
+            ? right.Score.CompareTo(left.Score) : right.Priority.CompareTo(left.Priority));
 
         for (int i = 0; i < choices.Count; i++)
         {
@@ -772,11 +777,10 @@ public static partial class CombatWorldService
     /// <summary>判断具体动作的独立冷却是否结束。</summary>
     public static bool IsActionReady(Actor actor, CombatActionKey key)
     {
-        if (actor == null ||
-            !ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime) ||
-            !runtime.Cooldowns.TryGetValue(key, out double readyAt))
-            return true;
-        return readyAt <= CurrentTime;
+        if (actor == null || !ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime)) return true;
+        if (runtime.Techniques.BasicAttackAfter > 0d && key.ProviderId == PhysicalCombatActionProvider.ProviderId &&
+            CurrentTime < runtime.Techniques.BasicAttackAfter) return false;
+        return !runtime.Cooldowns.TryGetValue(key, out double readyAt) || readyAt <= CurrentTime;
     }
 
     /// <summary>为具体动作写入独立冷却，不影响同资产上的其他能力实例。</summary>
@@ -903,6 +907,8 @@ public static partial class CombatWorldService
             return;
         }
 
+        if (snapshot.PreferTechniques && plan.MovementCommand == CombatMovementCommand.Move &&
+            TryMoveWithLearnedStep(actor, runtime, plan, now)) return;
         CombatMovementService.Apply(actor, runtime, snapshot, plan, now);
     }
 
@@ -1063,6 +1069,8 @@ public static partial class CombatWorldService
             nearbyAllies,
             actionCap,
             runtime);
+        snapshot.PreferTechniques = PrefersTechniques(actor.GetExtend(), committedEnemy.Object);
+        snapshot.Techniques = runtime.Techniques;
         snapshot.Actions = actionArray;
         snapshot.CommittedTargetId = committedEnemy.Id;
 
@@ -1079,6 +1087,7 @@ public static partial class CombatWorldService
             snapshot.Obstacles,
             engagementBearing,
             positionCap,
+            snapshot.PreferTechniques,
             directive,
             armyRuntime?.Routed ?? false);
         snapshot.Positions = positions;
@@ -1848,6 +1857,7 @@ public static partial class CombatWorldService
         IReadOnlyList<CombatObstacleSnapshot> obstacles,
         Vector2 engagementBearing,
         int cap,
+        bool techniqueFootwork,
         CombatDirective directive,
         bool armyRouted)
     {
@@ -1882,6 +1892,20 @@ public static partial class CombatWorldService
                 result);
         }
 
+        if (techniqueFootwork && !retreatFirst)
+        {
+            // 原有环形采样最近是一格半。拳脚要走进这一圈，长枪则按实际招式够得到的距离取点。
+            float range = float.MaxValue;
+            foreach (var action in actions)
+                if (action.IsTechnique && action.Profile.BaseWeight > 0f && action.Profile.TargetMode != ActiveAbilityTargetMode.Self)
+                    range = Mathf.Min(range, action.Profile.PreferredRange);
+            if (range < float.MaxValue)
+            {
+                Vector2 point = CombatPlanner.TechniquePosition(actor.current_position, primaryEnemy.Position, actor.id, range);
+                AddPositionCandidate(actor, World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)),
+                    CombatPositionRole.Tactical, primaryEnemy, allies, enemies, obstacles, seen, result);
+            }
+        }
         float[] preferredRanges = ResolvePositionRanges(actions);
         if (!retreatFirst)
         {
@@ -2663,6 +2687,14 @@ public static partial class CombatWorldService
         }
     }
 
+    /// <summary>三级战力对应仙道金丹；战斗之外不启动招式选位。</summary>
+    internal static bool PrefersTechniques(ActorExtend caster, BaseSimObject enemy) =>
+        enemy is Actor && caster.GetPowerLevel() >= 3f;
+
+    /// <summary>普通战术、即时攻击和回手共用同一份实际出手记录。</summary>
+    internal static void RecordTechnique(Actor actor, CombatActionKey key) =>
+        GetOrCreateActorState(actor).Techniques.Record(key, CurrentTime);
+
     private static void UpdateStance(CombatActorRuntime runtime, CombatPlan plan)
     {
         if (!plan.PositioningProfile.HasValue || !plan.PositioningActionKey.HasValue)
@@ -2691,6 +2723,7 @@ public static partial class CombatWorldService
     {
         runtime.Plan = null;
         runtime.IsEngaged = false;
+        runtime.Techniques = default;
         runtime.CurrentTargetId = 0;
         ClearStance(runtime);
         runtime.NextActionAttemptAt = 0d;

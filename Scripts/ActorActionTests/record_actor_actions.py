@@ -19,11 +19,11 @@ def main():
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "crowd"))
+    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "crowd", "crowd-mixed"))
     args = parser.parse_args()
     output = Path(tempfile.mkdtemp(prefix=f"actor-actions-{args.scene}-", dir=os.environ["CULTIWAY_DEV_OUTPUT"]))
     scripts = Path(__file__).parent
-    if args.scene == 'crowd':
+    if args.scene in ('crowd', 'crowd-mixed'):
         main_script = (scripts / 'measure_actor_battle.script').read_text()
         library = output / 'allocation-counter.so'
         demos = ROOT / 'Scripts' / 'SpellDemos'
@@ -37,6 +37,8 @@ def main():
             scenario = 'record_exchange.script'
         elif args.scene == 'guard':
             scenario = 'record_guard.script'
+        elif args.scene in ('autonomous', 'autonomous-basic', 'autonomous-grown'):
+            scenario = 'record_autonomous.script'
         elif args.scene == 'duel':
             scenario = 'record_duel.script'
         else:
@@ -48,11 +50,11 @@ def main():
     script = output / 'input.script'
     script.write_text(helpers + f"\nvar scene = {json.dumps(args.scene)};\n" + main_script)
     baseline.connect(False, validate_runtime=False)
-    if args.scene == 'crowd':
+    if args.scene in ('crowd', 'crowd-mixed'):
         pid = int(os.environ['CULTIWAY_DEV_PID'])
         concurrent = other_games(pid)
     result = baseline.call('run', str(script), '110000')
-    if args.scene == 'crowd':
+    if args.scene in ('crowd', 'crowd-mixed'):
         result['otherGamesAtBoundaries'] = sorted(set(concurrent + other_games(pid)))
     write_json(output / 'result.json', result)
     print(json.dumps(dict(output=str(output), result=result), ensure_ascii=False))

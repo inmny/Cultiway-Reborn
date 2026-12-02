@@ -70,6 +70,15 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         return known;
     }
 
+    /// <summary>找到能对敌施展的攻击法术形态，用于辨别领悟的是不同招路还是同一招的变式。</summary>
+    internal static SpellShape AttackShape(string id)
+    {
+        if (!SpellV4Catalog.TryGet(id, out var spell) || (spell.Channel & ActiveAbilityChannel.Combat) == 0 ||
+            spell.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control) ||
+            spell.TargetMode == ActiveAbilityTargetMode.Self || spell.Relation == SkillUseTargetRelation.Friendly) return null;
+        return SpellV4Catalog.RecipeFor(id)?.Shape;
+    }
+
     /// <summary>从尚未领悟的配方中，用本次修炼机会的种子选出一招。</summary>
     internal static bool TryComprehend(ActorExtend actor, int seed)
     {
@@ -175,6 +184,10 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     bool ICombatStepRoute.TryAimStep(ActorExtend actor, ActiveAbilityHandle handle, CombatExchange window, double now,
         out Vector2 aim) => GroundStepV4.TryAimShade(actor.Base, SpellV4Catalog.RecipeFor(handle.EntryId), window, now, out aim);
 
+    /// <summary>人物已有的地面步法可用于接近、侧移或腾出施法距离。</summary>
+    bool ICombatStepRoute.TryAimMovement(Actor actor, ActiveAbilityHandle handle, Vector2 goal, out Vector2 aim) =>
+        GroundStepV4.TryAimMovement(actor, SpellV4Catalog.RecipeFor(handle.EntryId), goal, out aim);
+
     /// <summary>估计从当前落点发出这一招的时间，风掌仍须能实际推动目标。</summary>
     float ICombatCounterTiming.CounterSeconds(ActiveAbilityHandle handle, Actor target)
     {
@@ -186,8 +199,12 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     }
 
     /// <summary>有明确战斗目标时使用法术登记的选招权重。</summary>
-    public int ResolveAiWeight(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target) =>
-        target == null ? 0 : Resolve(caster, handle)?.AiWeight(caster.Base, target) ?? 0;
+    public int ResolveAiWeight(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target)
+    {
+        var spell = Resolve(caster, handle);
+        if (target == null || spell == null || spell.AdvancedCombat && !CombatWorldService.PrefersTechniques(caster, target)) return 0;
+        return spell.AiWeight(caster.Base, target);
+    }
 
     /// <summary>读取基础术的战斗用途与实际消耗。</summary>
     public ActiveAbilityTacticalProfile ResolveTacticalProfile(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target) =>

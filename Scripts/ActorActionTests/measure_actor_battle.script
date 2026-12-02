@@ -16,6 +16,9 @@ camera.orthographicSize = 12;
 World.world.setZoomOrthographic(12);
 string[] moves = { "StraightPunch", "PalmPush", "FoldedElbow", "RisingKnee", "LowSweep" };
 var participants = new HashSet<long>();
+int advanced = 0;
+var learn = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true)
+    .GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
 var pairs = new List<(Actor source, Actor target, ActiveAbilityHandle handle)>();
 var enemy = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
 for (int i = 0; i < 48; i++)
@@ -29,6 +32,17 @@ for (int i = 0; i < 48; i++)
     foreach (Actor actor in new[] { a, b })
     {
         participants.Add(actor.id);
+        if (scene == "crowd-mixed" && i % 8 == 0)
+        {
+            var owner = actor.GetExtend();
+            owner.NewCultisys(Cultisyses.Xian);
+            owner.GetCultisys<Xian>().level = Cultiway.Content.Const.XianLevels.Jindan;
+            owner.SetPowerLevel(Cultisyses.Xian.PowerLevels[Cultiway.Content.Const.XianLevels.Jindan]);
+            owner.GetCultisys<Xian>().wakan = 1200;
+            foreach (var spell in new[] { "v4.thunder_palm", "v4.ember_sickle", "v4.side_shade_step" })
+                learn.Invoke(null, new object[] { owner, spell });
+            advanced++;
+        }
         CombatStatusEffects.RemoveStatus(actor, hold);
         actor.cancelAllBeh();
         actor.setStatsDirty();
@@ -100,7 +114,7 @@ bytes.Sort();
 int Rank(double fraction) => (int)Math.Ceiling((ms.Count - 1) * fraction);
 double elapsed = World.world.getCurWorldTime() - startWorld;
 return new { passed = elapsed >= 7 && hits > 0 && openings > 0 && ms.Count > 10,
-    seconds = elapsed, pausedInSample, participants = participants.Count, frames = ms.Count, openings, starts, hits,
+    seconds = elapsed, pausedInSample, participants = participants.Count, advanced, frames = ms.Count, openings, starts, hits,
     medianMs = ms.Count > 0 ? (double?)ms[Rank(.5)] : null, p95Ms = ms.Count > 0 ? (double?)ms[Rank(.95)] : null,
     medianAllocatedBytes = ms.Count > 0 ? (long?)bytes[Rank(.5)] : null,
     p95AllocatedBytes = ms.Count > 0 ? (long?)bytes[Rank(.95)] : null, allocationCalibrationBytes,
