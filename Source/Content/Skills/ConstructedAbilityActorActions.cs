@@ -50,6 +50,8 @@ public sealed partial class ConstructedAbilityService
             if (age < from + hold) action.Set(ActorActionPhase.Act, 1f, direction);
             else action.Set(ActorActionPhase.Recover, Mathf.InverseLerp(from + hold, until, age), direction);
         }
+        else if (cast.BodyStageHadContact && action.Clip.ContactPose.HasValue)
+            action.Set(ActorActionPhase.Contact, 1f, direction);
         else action.Set(ActorActionPhase.Act, Mathf.InverseLerp(release, stage.Until, age), direction);
     }
 

@@ -11,7 +11,7 @@ if (scene == "catalog")
     var items = new Dictionary<string, string> {
         ["Thrust"] = "spear_iron", ["Slash"] = "sword_iron", ["Heavy"] = "hammer_iron",
         ["Guard"] = "sword_iron", ["Shoot"] = "bow_wood", ["Throw"] = "spear_iron",
-        ["Work"] = "hammer_iron", ["Carry"] = "spear_iron"
+        ["Work"] = "hammer_iron", ["Carry"] = "spear_iron", ["LongSpearThrust"] = "spear_iron"
     };
     var clips = new List<object>();
     string catalog = startRecording("人物动作图鉴 · 人类和狼", 55f);

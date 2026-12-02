@@ -9,11 +9,11 @@ internal enum ActorActionId
 {
     Unarmed, Thrust, Slash, Heavy, Guard, Shoot, Throw, Cast, Channel, Ward, Summon,
     Dash, Leap, Land, Pull, Recoil, Meditate, Study, Work, Carry, Drink, Teleport,
-    StraightPunch, PalmPush, FoldedElbow, RisingKnee, LowSweep
+    StraightPunch, PalmPush, FoldedElbow, RisingKnee, LowSweep, LongSpearThrust
 }
 
 /// <summary>执行者确认的动作段落。</summary>
-internal enum ActorActionPhase { Prepare, Act, Recover }
+internal enum ActorActionPhase { Prepare, Act, Recover, Contact }
 
 /// <summary>用当前帧、站立帧或步态帧摆出完整轮廓。</summary>
 internal enum ActorActionFrame { Current, Stand, Step }
@@ -34,7 +34,7 @@ internal readonly struct ActorActionPose(float lean, float width, float height, 
 /// <summary>同一原版整身帧可出现在不同拍子，兵器转角跟随当前拍。</summary>
 internal sealed class ActorActionClip(float preparationSeconds, float actionSeconds, float recoverySeconds,
     ActorActionPose[] prepare, ActorActionPose[] act, ActorActionPose[] recover, bool followsAim = false,
-    float missHold = 0f)
+    float missHold = 0f, ActorActionPose? contactPose = null)
 {
     internal float Preparation { get; } = preparationSeconds;
     internal float Action { get; } = actionSeconds;
@@ -45,6 +45,8 @@ internal sealed class ActorActionClip(float preparationSeconds, float actionSeco
     internal bool FollowsAim { get; } = followsAim;
     /// <summary>空挥时在收势开头保持伸展的秒数，占用原有收势时间。</summary>
     internal float MissHold { get; } = missHold;
+    /// <summary>作用段碰实后顶住的姿态，空挥继续沿原来方向伸展。</summary>
+    internal ActorActionPose? ContactPose { get; } = contactPose;
     /// <summary>登记时算好各段总拍数。</summary>
     private readonly int prepareBeats = CountBeats(prepare), actBeats = CountBeats(act), recoverBeats = CountBeats(recover);
 
@@ -59,10 +61,11 @@ internal sealed class ActorActionClip(float preparationSeconds, float actionSeco
     /// <summary>按真实进度选择整身帧。分段以外的停留自然保持末帧。</summary>
     internal ActorActionPose Sample(ActorActionPhase phase, float progress)
     {
+        if (phase == ActorActionPhase.Contact && ContactPose is { } braced) return braced;
         var (frames, beats) = phase switch
         {
             ActorActionPhase.Prepare => (prepare, prepareBeats),
-            ActorActionPhase.Act => (act, actBeats),
+            ActorActionPhase.Act or ActorActionPhase.Contact => (act, actBeats),
             _ => (recover, recoverBeats)
         };
         float beat = progress * beats;
@@ -140,7 +143,18 @@ internal static class ActorActionClips
             [crouch, Frame(-22, 1.09f, .62f, -.045f, frame: ActorActionFrame.Step, beats: 2)],
             [Frame(12, 1.21f, .60f, .045f, frame: ActorActionFrame.Step),
              Frame(31, 1.34f, .58f, .105f, frame: ActorActionFrame.Step, beats: 3)],
-            [Frame(16, 1.18f, .68f, .04f, frame: ActorActionFrame.Step, beats: 2), crouch, stand], followsAim: true)
+            [Frame(16, 1.18f, .68f, .04f, frame: ActorActionFrame.Step, beats: 2), crouch, stand], followsAim: true),
+        // 引杆送锋：沉身蓄住，随枪尖开放踏出；刺空多留半拍，随后抽杆回正。
+        new(.29f, .21f, .56f,
+            [Frame(-5, 1.03f, .94f, -.03f, 48, ActorActionFrame.Stand),
+             Frame(-19, 1.09f, .77f, -.16f, 62, ActorActionFrame.Stand, beats: 3)],
+            [Frame(8, 1.09f, .81f, .03f, 78, ActorActionFrame.Step),
+             Frame(32, 1.11f, .86f, .24f, 58, ActorActionFrame.Step, beats: 3)],
+            [Frame(20, 1.11f, .85f, .13f, 65, ActorActionFrame.Step),
+             Frame(7, 1.05f, .89f, .04f, 66, ActorActionFrame.Step),
+             Frame(-6, .98f, .96f, -.035f, 36, ActorActionFrame.Stand), stand],
+            followsAim: true, missHold: .09f,
+            contactPose: Frame(24, 1.20f, .75f, .15f, 66, ActorActionFrame.Step))
     ];
 
     /// <summary>读取共享的动作资料。</summary>

@@ -86,8 +86,12 @@ double began = World.world.getCurWorldTime();
 var video = startRecording(interference ? "自主交锋 · 第三人入场" :
     withStep ? "自主交锋 · 已学侧步" : "自主交锋 · 未学侧步", 24);
 float staminaBefore = fighter.getStamina(), staminaAfter = staminaBefore;
+bool unitTooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
+bool sawThrust = false, bracedOnContact = false;
 try
 {
+    PlayerConfig.setOptionBool("tooltip_units", false);
+    Tooltip.hideTooltipNow();
     Check(ActiveAbilityService.TryUse(attacker, thrust, new ActiveAbilityTarget(defender, defender.GetSimPos()),
         ActiveAbilityUseOrigin.Script), "开场铁枪正式受理");
     staminaAfter = fighter.getStamina();
@@ -97,6 +101,15 @@ try
     while (World.world.getCurWorldTime() - began < 3.2d)
     {
         await Game.NextFrame();
+        if (World.world.getCurWorldTime() - began < .55d)
+        {
+            object[] read = { fighter, World.world.getCurWorldTime(), null };
+            if ((bool)readAction.Invoke(null, read) && Field(read[2], "Id").ToString() == "LongSpearThrust")
+            {
+                sawThrust = true;
+                bracedOnContact |= Field(read[2], "phase").ToString() == "Contact";
+            }
+        }
         foreach (Cultiway.Content.Visuals.PixelFx.PixelWorldCast spell in active)
             spells[spell.Id] = spell;
         samples.Add(new { t = World.world.getCurWorldTime() - began, ax = fighter.current_position.x,
@@ -112,6 +125,7 @@ finally
     ConstructedAbilityService.ContactConfirmed -= Hit;
     ConstructedAbilityService.CastEnded -= End;
     CombatWorldService.ExchangeObserved -= Observe;
+    PlayerConfig.setOptionBool("tooltip_units", unitTooltips);
     await Finish();
 }
 var opening = starts.First(f => f.SourceId == fighter.id && f.AbilityId == thrustId);
@@ -121,19 +135,22 @@ var firstWindow = exchange.Where(f => f.CastId == opening.CastId && f.ObserverId
 var spellFacts = spells.Values.Select(f => new { id = f.Id, f.Definition, f.Finished, events = f.Facts.Select(
     e => new { e.Phase, t = e.WorldTime - began, x = e.Point.x, y = e.Point.y, e.Target, e.HealthLost }) });
 var record = new { began, fighter = fighter.id, defender = defender.id, video, sideUsed, openHit,
-    staminaBefore, staminaAfter, casts = starts, completed = ends, exchange = exchange.Select(f =>
+    sawThrust, bracedOnContact, staminaBefore, staminaAfter, casts = starts, completed = ends, exchange = exchange.Select(f =>
         new { f.CastId, f.Stage, kind = f.Kind.ToString(), result = f.Result.ToString(), t = f.WorldTime - began,
             f.AbilityId, f.SourceId, f.ObserverId, f.ThirdPartyId, ax = f.SourcePosition.x, ay = f.SourcePosition.y,
             bx = f.ObserverPosition.x, by = f.ObserverPosition.y, aimX = f.Aim.x, aimY = f.Aim.y }),
     contacts = contacts.Select(f => new { f.CastId, f.SourceId, f.TargetId, f.AbilityId, f.WorldTime,
         x = f.Position.x, y = f.Position.y, z = f.Position.z, f.ForceApplied, f.StaggerSeconds }), spells = spellFacts, samples };
 File.WriteAllText(Path.Combine(folder, "exchange.json"), JsonConvert.SerializeObject(record, Formatting.Indented));
+Check(sawThrust && staminaBefore - staminaAfter == 6f, "开场枪使用专属整身动作，支付六点体力");
+if (!interference) Check(bracedOnContact == openHit, "枪手只在实际命中时顶住枪杆");
 Check(ends.Any(f => f.CastId == opening.CastId) && fighter.getWeapon() == spear,
     "开场战技结束，原枪仍在手中");
 Check(firstWindow.Any(f => f.Kind == CombatExchangeKind.Observed) &&
       firstWindow.Any(f => f.Kind == CombatExchangeKind.WindowClosed), "守方实际观察到起手与本段结算");
-Check(withStep ? sideUsed && !openHit && firstWindow.Count(f => f.Kind == CombatExchangeKind.StepStarted) == 1 : !sideUsed,
-    withStep ? "守方自行施展侧移并避开开场枪" : "守方只动用自己学过的能力",
+Check(withStep ? sideUsed && !openHit && firstWindow.Count(f => f.Kind == CombatExchangeKind.StepStarted) == 1 :
+    !sideUsed && contacts.Count(f => f.CastId == opening.CastId && f.TargetId == defender.id) == 1,
+    withStep ? "守方自行施展侧移并避开开场枪" : "开场枪实际命中未学侧步的守方一次",
     new { openHit, sideUsed, spells = spells.Values.Select(f => f.Definition).ToArray() });
 if (withStep && !interference) Check(firstWindow.Any(f => f.Kind == CombatExchangeKind.CounterStarted),
     "守方在对手实际收势期间，从自己的已学能力中成功受理回手");
