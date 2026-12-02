@@ -29,7 +29,7 @@ internal sealed partial class SubWorldRuntime
         if (DutyPosts.Add(Settlement.Gate)) nextDutyCheck = 0;
     }
 
-    /// <summary>登记工地并切换到原版的施工画面。</summary>
+    /// <summary>登记工地并切换到该建筑的施工画面。</summary>
     internal bool MarkWorksite(int building)
     {
         if (Settlement.Worksite != 0 || !Buildings.TryGet(new LocalObjectId(building), out Entity entity))

@@ -40,7 +40,7 @@ void ResumeWorld()
 async System.Threading.Tasks.Task<string> Capture(string name, float zoom)
 {
     MoveCamera.instance.forceZoom(zoom);
-    float ready = Time.unscaledTime + .65f;
+    float ready = Time.unscaledTime + 1.5f;
     await Game.WaitUntil(() => Time.unscaledTime >= ready, 180);
     return Screen.Capture(Path.Combine(output, name));
 }
@@ -74,7 +74,7 @@ Actor disciple = Spawn(World.world.GetTile(gateSite.x + 1, gateSite.y - 2));
 Actor outsider = Spawn(World.world.GetTile(gateSite.x - 1, gateSite.y - 2));
 var sect = WorldboxGame.I.Sects.newObject();
 sect.Setup(founder);
-sect.data.ResidenceTileID = founder.current_tile.x + founder.current_tile.y * MapBox.width;
+sect.data.ResidenceTileID = founder.current_tile.tile_id;
 sect.JoinSect(disciple);
 long sectId = sect.getID();
 long founderId = founder.getID();
@@ -130,6 +130,12 @@ Check(elder.GetCultisys<Xian>().wakan < founder.stats[BaseStatses.MaxWakan.id] *
     "洞天开成后扣除了施术者的灵气");
 object cave = Domain();
 long caveId = (long)Get(cave, "InstanceId");
+object[] CaveBuildings() => ((IEnumerable)Field(Call(worlds, "CaptureWorldSave"), "Instances")).Cast<object>()
+    .Where(record => (long)Field(record, "Id") == caveId)
+    .SelectMany(record => ((IEnumerable)Field(record, "Buildings")).Cast<object>()).ToArray();
+bool HasBuilding(object[] buildings, int id, BuildingAsset asset, string visual) => buildings.Any(record =>
+    (int)Field(record, "Id") == id && (string)Field(record, "Asset") == asset.id &&
+    Field(record, "Visual").ToString() == visual);
 long gateId = (long)Get(cave, "EntranceId");
 Building gate = World.world.buildings.get(gateId);
 var landing = World.world.GetTile(gate.current_tile.x, gate.current_tile.y - 1);
@@ -142,11 +148,16 @@ outsider.setCurrentTilePosition(landing);
 Check(!(bool)Call(worlds, "TryEnter", caveId, outsider), "洞天入口拒绝外宗人物");
 
 Call(Get(cave, "Clock"), "TrySetLocalSpeed", 4f);
-await Game.WaitUntil(() => Away(founder) && Away(disciple) && (int)Field(State(), "WorkDone") > 0, 4400);
-Check(Away(founder) && Away(disciple) && (int)Field(State(), "Hall") > 0, "两名弟子自己走入洞天，工地开始积累进度");
+await Game.WaitUntil(() => (int)Field(State(), "Worksite") == (int)Field(State(), "Hall") &&
+    (int)Field(State(), "WorkDone") > 0, 4400);
+Check(Away(founder) || Away(disciple), "有修士自行走入洞天，大殿开始积累施工进度");
+Check(HasBuilding(CaveBuildings(), (int)Field(State(), "Hall"), Buildings.SectHall, "Construction") &&
+    Buildings.SectHall.building_sprites.construction != null, "大殿工地使用专用建筑和施工贴图");
+Call(Get(cave, "Clock"), "TrySetLocalSpeed", 0f);
 Call(worlds, "FocusSectDomain", sectId, false);
 string workImage = await Capture("云台洞天-施工.png", 12f);
 Call(worlds, "FocusMainWorld");
+Call(Get(cave, "Clock"), "TrySetLocalSpeed", 4f);
 await Game.WaitUntil(() => (bool)Field(State(), "Relocated"), 5400);
 Check((bool)Field(State(), "Relocated") && (int)Field(State(), "Storehouse") > 0 &&
     ((IList)Field(State(), "Homes")).Count > 0 &&
@@ -154,6 +165,18 @@ Check((bool)Field(State(), "Relocated") && (int)Field(State(), "Storehouse") > 0
     "镜头在主世界时工地仍完工，两名修士自行走到住处完成迁驻");
 var posts = (IEnumerable)Get(cave, "DutyPosts");
 Check(posts.Cast<int>().Contains((int)Field(State(), "Gate")), "门台自动发布轮值岗位");
+await Game.WaitUntil(() => (int)Field(State(), "Library") > 0 &&
+    (int)Field(State(), "Worksite") != (int)Field(State(), "Library"), 3600);
+bool UsesSectBuildings()
+{
+    object[] buildings = CaveBuildings();
+    var residence = AssetManager.buildings.get($"house_{Actors.EasternHuman.id}_0");
+    return HasBuilding(buildings, (int)Field(State(), "Hall"), Buildings.SectHall, "Default") &&
+        HasBuilding(buildings, (int)Field(State(), "Storehouse"), Buildings.SectTreasurePavilion, "Default") &&
+        HasBuilding(buildings, (int)Field(State(), "Library"), Buildings.SectScripturePavilion, "Default") &&
+        ((IList)Field(State(), "Homes")).Cast<int>().All(id => HasBuilding(buildings, id, residence, "Default"));
+}
+Check(UsesSectBuildings(), "大殿、藏宝阁、藏经阁和中式住处按原有贴图落成");
 Call(worlds, "FocusSectDomain", sectId, false);
 string hallImage = await Capture("云台洞天-迁驻.png", 15f);
 Call(worlds, "Focus", caveId);
@@ -168,6 +191,7 @@ disciple = World.world.units.get(discipleId);
 Check(Domain() != null && (bool)Field(State(), "Relocated") && Away(disciple) &&
     (long)Get(Domain(), "EntranceId") == gateId && World.world.buildings.get(gateId).isUsable(),
     "读档恢复同一个入口、驻地、弟子及施工状态");
+Check(UsesSectBuildings(), "读档恢复各座宗门建筑的外观和完成状态");
 ResumeWorld();
 object reloaded = Domain();
 double before = (double)Get(Get(reloaded, "Clock"), "LocalTime");

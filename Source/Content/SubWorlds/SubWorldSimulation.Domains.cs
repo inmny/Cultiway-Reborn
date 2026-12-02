@@ -205,7 +205,7 @@ internal sealed partial class SubWorldSimulation
         state.Hall != 0 && state.Storehouse != 0 && state.Homes.Count > 0 &&
         state.Worksite != state.Hall && state.Worksite != state.Storehouse && state.Worksite != state.Homes[0];
 
-    /// <summary>按宗门当前需要，在地方合适的原版建筑上开工。</summary>
+    /// <summary>按宗门当前需要挑选殿阁或弟子住处，再依占地寻找合适的施工地点。</summary>
     private static void PlanConstruction(SubWorldRuntime runtime, int homesNeeded)
     {
         var state = runtime.Settlement;
@@ -213,12 +213,18 @@ internal sealed partial class SubWorldSimulation
         bool storehouse = !hall && state.Storehouse == 0;
         bool library = !hall && !storehouse && state.Homes.Count > 0 && state.Library == 0;
         if (!hall && !storehouse && !library && state.Homes.Count >= homesNeeded) return;
-        string asset = hall ? "hall_human_0" : storehouse ? "stockpile" : library ? "library_human" : "house_human_0";
+        BuildingAsset asset = (hall, storehouse, library) switch
+        {
+            (true, _, _) => Buildings.SectHall,
+            (_, true, _) => Buildings.SectTreasurePavilion,
+            (_, _, true) => Buildings.SectScripturePavilion,
+            _ => AssetManager.buildings.get($"house_{Actors.EasternHuman.id}_0")
+        };
         int entry = runtime.SpawnPoints.GetRequired(SubWorldSpawnPointNames.Entry);
         int spring = runtime.SpawnPoints.GetRequired(SubWorldSpawnPointNames.Spring);
         int preferred = storehouse ? entry : spring;
-        if (!TryFindSite(runtime, AssetManager.buildings.get(asset), entry, spring, preferred, hall, out int site) ||
-            !runtime.TryPlaceBuilding(asset, site, out LocalObjectId id) || !runtime.MarkWorksite(id.Value)) return;
+        if (!TryFindSite(runtime, asset, entry, spring, preferred, hall, out int site) ||
+            !runtime.TryPlaceBuilding(asset.id, site, out LocalObjectId id) || !runtime.MarkWorksite(id.Value)) return;
 
         if (hall) state.Hall = id.Value;
         else if (storehouse) state.Storehouse = id.Value;

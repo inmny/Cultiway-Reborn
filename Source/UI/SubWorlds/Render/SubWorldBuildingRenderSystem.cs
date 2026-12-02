@@ -89,7 +89,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         {
             float zoomScale = state.KeepLocalDetail ? 1f : quality.getTweenBuildingsValue();
             bool drawShadows = quality.shouldRenderBuildingShadows();
-            // 原版 civ 建筑用调色标记表示屋顶，洞天使用原版的青蓝配色。
+            // 宗门殿阁用原版的调色标记画屋瓦，洞天使用青蓝瓦，房舍自带的颜色照常显示。
             ColorAsset domainColor = runtime.Settlement == null ? null : AssetManager.kingdom_colors_library.get("navy");
             Query.ForEachEntity((ref Position position, ref SubWorldBuilding building, ref SubWorldVisual visual,
                 Entity _) =>
