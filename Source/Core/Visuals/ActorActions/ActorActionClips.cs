@@ -27,6 +27,8 @@ internal readonly struct ActorActionPose(float lean, float width, float height, 
     internal float Reach { get; } = reach;
     internal float ItemAngle { get; } = itemAngle;
     internal ActorActionFrame Frame { get; } = frame;
+    /// <summary>原地站直的空拍可接回当前步态或对敌姿势。</summary>
+    internal bool AtRest => Lean == 0f && Reach == 0f && ItemAngle == 0f && Scale == Vector2.one;
     /// <summary>这张姿态在本段占的拍数，平分时每张一拍。</summary>
     internal int Beats { get; } = beats;
 }
@@ -81,6 +83,9 @@ internal sealed class ActorActionClip(float preparationSeconds, float actionSeco
 /// <summary>以原版完整贴图制作常用动作。各招决定何时跨段。</summary>
 internal static class ActorActionClips
 {
+    /// <summary>战斗空隙沿用人物自己的原版步态，长杆保持斜持，其他持物沿用自然握姿。</summary>
+    internal static ActorActionPose Ready(bool polearm) => polearm
+        ? Frame(7, 1.02f, .94f, .025f, 36) : Frame(5, 1.03f, .93f, .015f);
     private static readonly ActorActionPose upright = Frame(0, 1, 1);
     private static readonly ActorActionPose drawBack = Frame(-12, .91f, .92f, -.06f, 32);
     private static readonly ActorActionPose crouch = Frame(-3, 1.1f, .77f, -.03f, 11, ActorActionFrame.Stand);

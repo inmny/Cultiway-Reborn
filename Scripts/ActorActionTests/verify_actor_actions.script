@@ -93,6 +93,21 @@ mark = RenderIndex(caster);
 Check(Kind(caster) == null && Kind(other) == null &&
       Mathf.Abs(World.world.units.render_data.scales[mark].y - original.y) < .01f,
       "动作到时退出，原版帧大小自动恢复");
+var readItemAngle = assembly.GetType("Cultiway.Content.Visuals.ActorActionDisplay", true).GetMethod("ItemAngle", F);
+Vector2 foot = caster.current_position;
+caster.setAttackTarget(target);
+await Game.NextFrame();
+await Game.NextFrame();
+mark = RenderIndex(caster);
+Check(Kind(caster) == null && Mathf.Abs((float)readItemAngle.Invoke(null, new object[] { mark })) > 20f &&
+      caster.current_position == foot, "对手仍在时空拍斜持原枪，脚点和动作控制不变");
+caster.clearAttackTarget();
+await Game.NextFrame();
+await Game.NextFrame();
+mark = RenderIndex(caster);
+Check((float)readItemAngle.Invoke(null, new object[] { mark }) == 0f &&
+      Mathf.Abs(World.world.units.render_data.scales[mark].y - original.y) < .01f,
+      "脱离交锋后持物角和身姿回到原版");
 var wall = World.world.GetTileSimple(67, 72);
 wall.setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron);
 caster.addAggro(target);

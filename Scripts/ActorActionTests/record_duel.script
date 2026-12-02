@@ -46,28 +46,14 @@ foreach (var actor in new[] { lancer, adept })
     actor.updateStats();
     actor.setHealth(actor.getMaxHealth());
 }
-Learn(lancer, spearArt);
-Learn(adept, palmArt);
-// 步法落点相对对手的当前脚点。负数表示穿到另一侧，正数是收步后希望留下的横向距离。
-(float at, Actor who, string id, float gap) Beat(float at, Actor who, string id, float gap = 0f) => (at, who, id, gap);
-var beats = new[] {
-    Beat(1.05f, adept, "v4.homing_volley"), Beat(1.85f, lancer, "v4.wind_step", -.37f),
-    Beat(2.48f, lancer, "Cultiway.Body.RisingKnee"), Beat(3.52f, adept, "v4.thunder_palm"),
-    Beat(4.25f, lancer, "v4.wind_step", 1.58f), Beat(5.0f, lancer, spearArt),
-    Beat(6.25f, adept, "v4.gust_palm"), Beat(7.05f, lancer, "v4.homing_volley"),
-    Beat(8.2f, adept, "v4.wind_step", -.46f), Beat(8.85f, adept, palmArt),
-    Beat(10.0f, lancer, "v4.ember_sickle"), Beat(10.9f, adept, "v4.cross_blades"),
-    Beat(11.85f, adept, "v4.wind_step", 2.7f), Beat(12.6f, adept, "v4.sweep_ray"),
-    Beat(14.0f, lancer, "v4.earth_spike"), Beat(15.05f, adept, "v4.wind_step", -.37f),
-    Beat(15.8f, adept, "Cultiway.Body.RisingKnee"),
-    Beat(17.0f, lancer, "v4.iron_hammer"), Beat(18.1f, adept, "v4.gust_palm"),
-    Beat(19.15f, lancer, "v4.wind_step", 1.62f), Beat(19.85f, lancer, spearArt),
-    Beat(21.0f, adept, "v4.lightning_link"), Beat(21.95f, lancer, "v4.homing_volley"),
-    Beat(23.05f, adept, "v4.wind_step", -2.65f), Beat(23.85f, adept, "v4.sweep_ray"),
-    Beat(25.15f, lancer, "v4.sand_meteor"), Beat(26.35f, lancer, "v4.wind_step", 1.62f),
-    Beat(27.05f, lancer, spearArt)
-};
-foreach (var beat in beats) Learn(beat.who, beat.id);
+const string sweep = "Cultiway.Body.LongSpearSweep", knee = "Cultiway.Body.RisingKnee";
+const string dart = "v4.homing_volley", slip = "v4.side_shade_step", chase = "v4.wind_step";
+var closeArms = new[] { spearArt, sweep };
+var closeHands = new[] { palmArt, knee };
+var lancerSpells = new[] { "v4.ember_sickle", "v4.sweep_ray", dart, "v4.sand_meteor" };
+var adeptSpells = new[] { "v4.thunder_palm", "v4.cross_blades", "v4.gust_palm", "v4.lightning_link" };
+foreach (string id in closeArms.Concat(lancerSpells).Append(chase).Append("v4.wind_retreat")) Learn(lancer, id);
+foreach (string id in closeHands.Concat(adeptSpells).Append(slip).Append(chase)) Learn(adept, id);
 foreach (var member in new[] { adept, lancer })
 {
     ControllableUnit.setControllableCreature(member);
@@ -75,7 +61,7 @@ foreach (var member in new[] { adept, lancer })
 }
 Config.paused = true;
 Vector2 middle = (adept.current_position + lancer.current_position) * .5f + Vector2.up * .45f;
-float zoom = 3.45f;
+float zoom = 4.15f;
 CameraAt(middle.x, middle.y, zoom);
 await Advance(.18f);
 await Settle(4f);
@@ -91,28 +77,124 @@ var damage = new List<ConstructedQueuedDamage>();
 var observations = new List<CombatExchangeObservation>();
 var frames = new List<object>();
 var orders = new List<object>();
-void Started(ConstructedCastStarted f) => starts.Add(f);
-void Contact(ConstructedContact f) => contacts.Add(f);
+var walk = (Func<Actor, float, Vector2, float>)typeof(Actor).GetMethod("updatePossessedMovementTowards", F)
+    .CreateDelegate(typeof(Func<Actor, float, Vector2, float>));
+var stops = (Func<long, bool>)assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true)
+    .GetMethod("StopsMovement", F).CreateDelegate(typeof(Func<long, bool>));
+Actor[] fighters = { lancer, adept };
+var nextDecision = new double[] { .2, .13 };
+var lastUse = new Dictionary<(long, string), double>();
+var incoming = new double[] { -10, -10 };
+var lastContact = new double[] { -10, -10 };
+var lastOffense = new double[] { -10, -10 };
+var ranged = new int[2];
+var melee = new int[2];
+var stride = new Vector2[2];
+int overlaps = 0;
+double began = World.world.getCurWorldTime(), stationary = 0, finishAt = 32d;
+void Started(ConstructedCastStarted f)
+{
+    starts.Add(f);
+    incoming[f.SourceId == lancer.id ? 1 : 0] = f.WorldTime - began;
+}
+void Contact(ConstructedContact f)
+{
+    contacts.Add(f);
+    lastContact[f.TargetId == lancer.id ? 0 : 1] = f.WorldTime - began;
+}
 void Settled(ConstructedQueuedDamage f) => damage.Add(f);
 void Observed(CombatExchangeObservation f) => observations.Add(f);
-bool Use(Actor a, string id, float gap = 0f)
+string Phase(Actor actor)
 {
-    Actor target = a == lancer ? adept : lancer;
-    var aim = new ActiveAbilityTarget(target, target.GetSimPos());
-    var handle = handles[(a.id, id)];
-    if (id == "v4.wind_step")
-    {
-        float side = a.current_position.x < target.current_position.x ? -1f : 1f;
-        Vector2 dest = target.current_position + new Vector2(side * gap, .035f);
-        aim = new ActiveAbilityTarget(null, a.current_position + Vector2.ClampMagnitude(dest - a.current_position, 3.7f));
-    }
-    if (ActiveAbilityService.TryUse(a.GetExtend(), handle, aim, ActiveAbilityUseOrigin.Script)) return true;
-    return aim.Object != null && ActiveAbilityService.TryUse(a.GetExtend(), handle,
-        new ActiveAbilityTarget(null, target.current_position), ActiveAbilityUseOrigin.Script);
+    object[] args = { actor, World.world.getCurWorldTime(), null };
+    if (!(bool)readAction.Invoke(null, args) || Field(args[2], "Source").ToString() != "Ability") return null;
+    return (bool)args[2].GetType().GetProperty("Driven", F).GetValue(args[2])
+        ? Field(args[2], "phase").ToString() : "Recover";
 }
-double began = World.world.getCurWorldTime();
-int next = 0;
-double nextTry = 0;
+// 两人各自决定何时抢招。只有正式受理才更换自己的首选招式。
+bool Use(int who, string id, double t, float repeat, Vector2? ground = null)
+{
+    Actor a = fighters[who], foe = fighters[1 - who];
+    if (lastUse.TryGetValue((a.id, id), out double last) && t - last < repeat) return false;
+    var aim = ground.HasValue ? new ActiveAbilityTarget(null, ground.Value) : new ActiveAbilityTarget(foe, foe.GetSimPos());
+    var handle = handles[(a.id, id)];
+    var owner = a.GetExtend();
+    if (!ActiveAbilityService.CanUse(owner, handle, aim) && !ground.HasValue)
+        aim = new ActiveAbilityTarget(null, foe.current_position);
+    string opposing = Phase(foe);
+    if (!ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Script)) return false;
+    orders.Add(new { t, id, actor = a.id, opposing, accepted = true });
+    if (opposing != null) overlaps++;
+    lastUse[(a.id, id)] = t;
+    if (id != chase && id != slip && id != "v4.wind_retreat") lastOffense[who] = t;
+    nextDecision[who] = t + (id == chase || id == slip ? .22 : who == 0 ? .61 : .53);
+    return true;
+}
+void Decide(int who, double t)
+{
+    if (t < nextDecision[who]) return;
+    nextDecision[who] = t + (who == 0 ? .11 : .09);
+    Actor a = fighters[who], foe = fighters[1 - who];
+    if (a.under_forces || a.is_unconscious || a.stats.hasTag(ActorControlTags.Staggered)) return;
+    Vector2 delta = foe.current_position - a.current_position;
+    float gap = delta.magnitude;
+    Vector2 axis = gap > .01f ? delta / gap : (who == 0 ? Vector2.right : Vector2.left);
+    Vector2 flank = new(-axis.y, axis.x);
+    if (who == 1 && t - incoming[who] is > .09 and < .32 && gap < 2.1f &&
+        Use(who, slip, t, 3.1f, a.current_position + flank)) return;
+    if (who == 0 && gap < .98f &&
+        Use(who, "v4.wind_retreat", t, 4.3f, foe.current_position)) return;
+    string[] close = who == 0 ? closeArms : closeHands;
+    if (gap < (who == 0 ? 1.86f : .59f))
+        for (int i = 0; i < close.Length; i++)
+        {
+            int pick = (melee[who] + i) % close.Length;
+            if (close[pick] == spearArt && gap < 1.34f) continue;
+            if (!Use(who, close[pick], t, 2.2f)) continue;
+            melee[who] = (pick + 1) % close.Length;
+            return;
+        }
+    if (gap > (who == 0 ? 2.65f : 1.80f) && Use(who, chase, t, 3.0f,
+        a.current_position + axis * Mathf.Min(gap + .2f, 3.3f) + flank * .38f)) return;
+    string[] spell = who == 0 ? lancerSpells : adeptSpells;
+    for (int i = 0; i < spell.Length; i++)
+    {
+        int pick = (ranged[who] + i) % spell.Length;
+        if (!Use(who, spell[pick], t, 3.6f)) continue;
+        ranged[who] = (pick + 1) % spell.Length;
+        return;
+    }
+}
+// 原版附体行走入口按速度、地块和障碍推进。站稳出招、硬直和腾空时由相应动作接手脚点。
+void Footwork(int who, double t, float dt)
+{
+    Actor a = fighters[who], foe = fighters[1 - who];
+    if (a.under_forces || a.isInAir() || a.position_height > .001f || a.isImmovable() || a.is_unconscious ||
+        a.stats.hasTag(ActorControlTags.Staggered) || stops(a.id))
+    {
+        a.setPossessedMovement(false);
+        stride[who] = Vector2.zero;
+        return;
+    }
+    Vector2 delta = foe.current_position - a.current_position;
+    float gap = delta.magnitude;
+    Vector2 axis = gap > .01f ? delta / gap : (who == 0 ? Vector2.right : Vector2.left);
+    bool yielding = t - lastContact[who] < .64 || t - incoming[who] < .32 && t - lastOffense[who] > .4;
+    float reach = who == 0 ? 1.64f : t - lastContact[0] < 1.25 ? 2.1f : .46f;
+    float press = Mathf.Clamp((gap - reach) * 2.8f, -.85f, 1f);
+    if (yielding) press = -.58f;
+    // 受压时向外让步，追击者抄近侧；只按当前交手方向走，不找回开场的横线。
+    Vector2 side = new(-axis.y, axis.x);
+    float roadY = 71.5f + 1.7f * Mathf.Sin((a.current_position.x - 64f) * .31f);
+    Vector2 verge = new(.75f, Mathf.Clamp(roadY - a.current_position.y, -1.35f, 1.35f));
+    float lane = Mathf.Sign(Vector2.Dot(side, verge));
+    Vector2 goal = axis * press + side * lane * (yielding ? .90f : who == 0 ? .50f : .30f);
+    stride[who] = Vector2.MoveTowards(stride[who], Vector2.ClampMagnitude(goal, 1f), dt * 7f);
+    Vector2 step = stride[who] * (who == 0 ? 2.3f : 2.65f) * dt;
+    a.checkFlipAgainstTargetPosition(foe.current_position);
+    a.setPossessedMovement(step.sqrMagnitude > .000001f);
+    if (step.sqrMagnitude > .000001f) walk(a, dt, a.current_position + step);
+}
 bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
 var video = startRecording("驿道交锋", 54);
 ConstructedAbilityService.CastStarted += Started;
@@ -135,32 +217,38 @@ try
         actor.addAggro(rival);
         actor.setAttackTarget(rival);
     }
-    Check(Use(lancer, spearArt), "铁枪正式起手");
+    Check(Use(0, spearArt, 0d, 0f), "铁枪正式起手");
     Config.paused = false;
     double previous = began;
-    while (World.world.getCurWorldTime() - began < 28.6d && lancer.isAlive() && adept.isAlive())
+    Vector2 lastA = lancer.current_position, lastB = adept.current_position;
+    while (World.world.getCurWorldTime() - began < finishAt && lancer.isAlive() && adept.isAlive())
     {
         await Game.NextFrame();
         double now = World.world.getCurWorldTime(), t = now - began;
+        float dt = (float)(now - previous);
+        if (dt <= 0f) continue;
         foreach (Cultiway.Content.Visuals.PixelFx.PixelWorldCast spell in active) spells[spell.Id] = spell;
-        if (next < beats.Length && t >= beats[next].at && t >= nextTry)
+        if (t < finishAt - .65)
         {
-            var beat = beats[next];
-            bool accepted = Use(beat.who, beat.id, beat.gap);
-            if (accepted || t >= beat.at + .72)
-            {
-                orders.Add(new { t, beat.id, actor = beat.who.id, accepted });
-                next++;
-            }
-            nextTry = t + .12;
+            Decide(0, t);
+            Decide(1, t);
         }
+        Footwork(0, t, dt);
+        Footwork(1, t, dt);
         Vector2 a = lancer.current_position, b = adept.current_position;
+        if ((a - lastA).sqrMagnitude < .000001f && (b - lastB).sqrMagnitude < .000001f) stationary += dt;
+        lastA = a;
+        lastB = b;
+        if (finishAt == 32d && t > 28.5 && contacts.Count > 0 && t - (contacts.Last().WorldTime - began) < .10)
+            finishAt = t + .65;
         float high = Mathf.Max(lancer.position_height, adept.position_height);
-        Vector2 desired = (a + b) * .5f + Vector2.up * (.45f + high * .30f);
+        Vector2 centre = (a + b) * .5f + Vector2.up * (.50f + high * .30f);
+        Vector2 offset = centre - middle;
+        Vector2 desired = centre - new Vector2(Mathf.Clamp(offset.x, -.64f, .64f), Mathf.Clamp(offset.y, -.35f, .35f));
         float span = Mathf.Max(Mathf.Abs(a.x - b.x), 1.55f * (Mathf.Abs(a.y - b.y) + high));
         float follow = 1f - Mathf.Exp(-9f * (float)(now - previous));
         middle = Vector2.Lerp(middle, desired, follow);
-        zoom = Mathf.Lerp(zoom, Mathf.Clamp(3.45f + .70f * (span - 1.65f), 3.45f, 11f), follow);
+        zoom = Mathf.Lerp(zoom, Mathf.Clamp(4.15f + .58f * (span - 2.4f), 4.15f, 11f), follow);
         CameraAt(middle.x, middle.y, zoom);
         previous = now;
         frames.Add(new { t, ax = a.x, ay = a.y, az = lancer.position_height, bx = b.x, by = b.y,
@@ -175,11 +263,10 @@ finally
     ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
     CombatWorldService.ExchangeObserved -= Observed;
     PlayerConfig.setOptionBool("tooltip_units", tooltips);
-    await Finish();
-    ControllableUnit.clear(false);
+    try { await Finish(); } finally { ControllableUnit.clear(false); }
 }
 var source = typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetProperty("Source", F);
-var record = new { began, lancer = lancer.id, adept = adept.id, orders, frames,
+var record = new { began, stationary, overlaps, lancer = lancer.id, adept = adept.id, orders, frames,
     starts = starts.Select(f => new { t = f.WorldTime - began, f.AbilityId, f.CastId, f.SourceId }),
     hits = contacts.Select(f => new { t = f.WorldTime - began, f.AbilityId, f.CastId, f.SourceId, f.TargetId,
         f.ForceApplied, f.Damage.HealthLost }),
@@ -188,8 +275,9 @@ var record = new { began, lancer = lancer.id, adept = adept.id, orders, frames,
     spells = spells.Values.Select(s => new { s.Id, s.Definition, actor = ((Actor)source.GetValue(s)).id,
         events = s.Facts.Select(f => new { t = f.WorldTime - began, f.Phase, f.Target, f.HealthLost }) }) };
 File.WriteAllText(Path.Combine(folder, "duel.json"), JsonConvert.SerializeObject(record));
+Check(overlaps >= 3 && stationary < (World.world.getCurWorldTime() - began) * .48, "双方可抢在对方动作期间行动，交锋持续移动");
 Check(frames.Count > 0 && World.world.getCurWorldTime() - began >= 28d &&
-      contacts.Any(f => f.AbilityId == spearArt) && contacts.Any(f => f.AbilityId != spearArt) &&
+      contacts.Any(f => f.AbilityId == spearArt) && contacts.Any(f => f.AbilityId == palmArt || f.AbilityId == knee) &&
       new[] { lancer.id, adept.id }.All(id => spells.Values.Any(s => s.Facts.Any(f => f.Target == id && f.HealthLost > 0))),
     "完整交锋中枪法和徒手战技实际接触，双方都有法术命中");
 return new { passed = true, video, seconds = World.world.getCurWorldTime() - began, hits = contacts.Count, spells = spells.Count };

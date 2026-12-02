@@ -25,7 +25,7 @@ public static class PatchCreatureAppearance
         int count = __instance.visible_units.count;
         bool moving = ActorActions.HasMain, reacting = ActorActions.HasReactions;
         double now = moving || reacting ? World.world.getCurWorldTime() : 0d;
-        ActorActionDisplay.Begin(count, moving);
+        ActorActionDisplay.Begin(count);
         for (int i = 0; i < count; i++)
         {
             Actor actor = __instance.visible_units.array[i];
@@ -35,7 +35,7 @@ public static class PatchCreatureAppearance
             ActorReactionPose reaction = default;
             if (moving) ActorActions.TryRead(actor, now, out action);
             bool hasReaction = reacting && ActorActions.TrySampleReaction(actor, now, out reaction);
-            if (action != null || hasReaction)
+            if (action != null || hasReaction || actor.has_attack_target)
                 ActorActionDisplay.Apply(actor, data, i, action, now, hasReaction ? reaction : null);
             data.main_sprite_colored[i] = ComposeActor(actor,
                 data.main_sprite_colored[i], data.main_sprites[i]);

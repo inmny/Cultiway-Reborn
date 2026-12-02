@@ -8,15 +8,15 @@ namespace Cultiway.Content.Visuals;
 internal static class ActorActionDisplay
 {
     private static float[] itemAngles = Array.Empty<float>();
+    /// <summary>这次原版提交的可见槽位数。</summary>
+    private static int visibleCount;
     internal static bool HasItemAngles { get; private set; }
 
     /// <summary>供本轮身体和装备共用，跟随原版可见列表的顺序。</summary>
-    internal static void Begin(int count, bool moving)
+    internal static void Begin(int count)
     {
         HasItemAngles = false;
-        if (!moving) return;
-        if (itemAngles.Length < count) Array.Resize(ref itemAngles, Mathf.NextPowerOfTwo(count));
-        Array.Clear(itemAngles, 0, count);
+        visibleCount = count;
     }
 
     /// <summary>取得这个角色实际持物的额外摆角。</summary>
@@ -30,12 +30,24 @@ internal static class ActorActionDisplay
         Sprite original = data.main_sprite_colored[index];
         if (original == null || actor.isEgg() || actor.asset.has_avatar_prefab) return;
         ActorActionPose pose = action?.Pose(now) ?? new ActorActionPose(0f, 1f, 1f);
+        Vector2 direction = action?.Direction ?? Vector2.zero;
+        bool followsAim = action?.Clip.FollowsAim == true;
+        bool ready = pose.AtRest && action?.Source != ActorActionSource.Activity && actor.has_attack_target &&
+                     actor.attack_target?.isAlive() == true && actor.isAlive() && !actor.is_unconscious &&
+                     !actor.under_forces && !actor.isInAir() && !actor.isInMagnet();
+        if (ready)
+        {
+            pose = ActorActionClips.Ready(actor.hasWeapon() && actor.getWeaponAsset()?.group_id is "spear" or "staff");
+            direction = actor.attack_target.current_position - actor.current_position;
+            followsAim = true;
+        }
+        else if (action == null && !reaction.HasValue) return;
+
         Vector3 baseScale = data.scales[index];
-        bool facingRight = action != null && actor.asset.can_flip && Mathf.Abs(action.Direction.x) > .12f
-            ? action.Direction.x > 0f : actor.flip;
+        bool facingRight = actor.asset.can_flip && Mathf.Abs(direction.x) > .12f ? direction.x > 0f : actor.flip;
         float sign = facingRight ? 1f : -1f;
         Vector3 angles = data.rotations[index];
-        if (action?.Clip.FollowsAim == true && actor.asset.can_flip)
+        if (followsAim && actor.asset.can_flip)
         {
             // 原版转到一半会把整张人物图侧成一条线。已定向的招式直接使用转身的终点。
             data.flip_x_states[index] = facingRight;
@@ -66,8 +78,7 @@ internal static class ActorActionDisplay
         }
 
         Vector3 root = data.positions[index];
-        Vector2 weightDirection = action?.Clip.FollowsAim == true && action.Direction.sqrMagnitude > 0f
-            ? action.Direction.normalized : new Vector2(sign, 0f);
+        Vector2 weightDirection = followsAim && direction.sqrMagnitude > 0f ? direction.normalized : new Vector2(sign, 0f);
         root += (Vector3)weightDirection * (pose.Reach * original.bounds.size.y * Mathf.Abs(baseScale.y));
         Vector3 scale = new(baseScale.x * pose.Scale.x, baseScale.y * pose.Scale.y, baseScale.z);
         angles.z = (action?.Source == ActorActionSource.NativeAttack ? 0f : angles.z) - pose.Lean * weightDirection.x;
@@ -85,10 +96,15 @@ internal static class ActorActionDisplay
         Vector2 grip = frame?.pos_item ?? Vector2.zero;
         Vector3 offset = Quaternion.Euler(angles) * new Vector3(grip.x * scale.x, grip.y * scale.y);
         data.item_pos[index] = new Vector3(root.x + offset.x, root.y + offset.y, grip.y * scale.y - .01f);
-        if (action != null && pose.ItemAngle != 0f)
+        if (pose.ItemAngle != 0f)
         {
+            if (!HasItemAngles)
+            {
+                if (itemAngles.Length < visibleCount) Array.Resize(ref itemAngles, Mathf.NextPowerOfTwo(visibleCount));
+                Array.Clear(itemAngles, 0, visibleCount);
+                HasItemAngles = true;
+            }
             itemAngles[index] = -pose.ItemAngle * sign;
-            HasItemAngles = true;
         }
     }
 
