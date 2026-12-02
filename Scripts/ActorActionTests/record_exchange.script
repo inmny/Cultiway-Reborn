@@ -88,6 +88,8 @@ var video = startRecording(interference ? "自主交锋 · 第三人入场" :
 float staminaBefore = fighter.getStamina(), staminaAfter = staminaBefore;
 bool unitTooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
 bool sawThrust = false, bracedOnContact = false;
+float narrowestWindup = 1f;
+int windupFrames = 0;
 try
 {
     PlayerConfig.setOptionBool("tooltip_units", false);
@@ -108,6 +110,17 @@ try
             {
                 sawThrust = true;
                 bracedOnContact |= Field(read[2], "phase").ToString() == "Contact";
+                if (World.world.getCurWorldTime() - began is > .08d and < .29d)
+                {
+                    var manager = World.world.units;
+                    int slot = Array.IndexOf(manager.visible_units.array, fighter, 0, manager.visible_units.count);
+                    if (slot >= 0)
+                    {
+                        float angle = manager.render_data.rotations[slot].y * Mathf.Deg2Rad;
+                        narrowestWindup = Mathf.Min(narrowestWindup, Mathf.Abs(Mathf.Cos(angle)));
+                        windupFrames++;
+                    }
+                }
             }
         }
         foreach (Cultiway.Content.Visuals.PixelFx.PixelWorldCast spell in active)
@@ -135,7 +148,7 @@ var firstWindow = exchange.Where(f => f.CastId == opening.CastId && f.ObserverId
 var spellFacts = spells.Values.Select(f => new { id = f.Id, f.Definition, f.Finished, events = f.Facts.Select(
     e => new { e.Phase, t = e.WorldTime - began, x = e.Point.x, y = e.Point.y, e.Target, e.HealthLost }) });
 var record = new { began, fighter = fighter.id, defender = defender.id, video, sideUsed, openHit,
-    sawThrust, bracedOnContact, staminaBefore, staminaAfter, casts = starts, completed = ends, exchange = exchange.Select(f =>
+    sawThrust, bracedOnContact, narrowestWindup, windupFrames, staminaBefore, staminaAfter, casts = starts, completed = ends, exchange = exchange.Select(f =>
         new { f.CastId, f.Stage, kind = f.Kind.ToString(), result = f.Result.ToString(), t = f.WorldTime - began,
             f.AbilityId, f.SourceId, f.ObserverId, f.ThirdPartyId, ax = f.SourcePosition.x, ay = f.SourcePosition.y,
             bx = f.ObserverPosition.x, by = f.ObserverPosition.y, aimX = f.Aim.x, aimY = f.Aim.y }),
@@ -143,6 +156,7 @@ var record = new { began, fighter = fighter.id, defender = defender.id, video, s
         x = f.Position.x, y = f.Position.y, z = f.Position.z, f.ForceApplied, f.StaggerSeconds }), spells = spellFacts, samples };
 File.WriteAllText(Path.Combine(folder, "exchange.json"), JsonConvert.SerializeObject(record, Formatting.Indented));
 Check(sawThrust && staminaBefore - staminaAfter == 6f, "开场枪使用专属整身动作，支付六点体力");
+Check(windupFrames > 0 && narrowestWindup > .99f, "起势转向期间保留完整人物轮廓");
 if (!interference) Check(bracedOnContact == openHit, "枪手只在实际命中时顶住枪杆");
 Check(ends.Any(f => f.CastId == opening.CastId) && fighter.getWeapon() == spear,
     "开场战技结束，原枪仍在手中");

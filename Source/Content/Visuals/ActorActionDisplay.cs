@@ -34,7 +34,14 @@ internal static class ActorActionDisplay
         bool facingRight = action != null && actor.asset.can_flip && Mathf.Abs(action.Direction.x) > .12f
             ? action.Direction.x > 0f : actor.flip;
         float sign = facingRight ? 1f : -1f;
-        if (facingRight != actor.flip && actor.asset.can_flip)
+        Vector3 angles = data.rotations[index];
+        if (action?.Clip.FollowsAim == true && actor.asset.can_flip)
+        {
+            // 原版转到一半会把整张人物图侧成一条线。已定向的招式直接使用转身的终点。
+            data.flip_x_states[index] = facingRight;
+            angles.y = facingRight ? 180f : 0f;
+        }
+        else if (facingRight != actor.flip && actor.asset.can_flip)
         {
             data.flip_x_states[index] = facingRight;
             baseScale.x = -baseScale.x;
@@ -63,7 +70,6 @@ internal static class ActorActionDisplay
             ? action.Direction.normalized : new Vector2(sign, 0f);
         root += (Vector3)weightDirection * (pose.Reach * original.bounds.size.y * Mathf.Abs(baseScale.y));
         Vector3 scale = new(baseScale.x * pose.Scale.x, baseScale.y * pose.Scale.y, baseScale.z);
-        Vector3 angles = data.rotations[index];
         angles.z = (action?.Source == ActorActionSource.NativeAttack ? 0f : angles.z) - pose.Lean * weightDirection.x;
         if (reaction.HasValue)
         {

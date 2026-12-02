@@ -29,7 +29,19 @@ if (scene == "catalog")
         args = new object[] { wolf, start, null };
         bool wolfReady = (bool)readAction.Invoke(null, args) && Convert.ToString(Field(args[2], "Id")) == action;
         Check(fighterReady && wolfReady, "两种人物已播放 " + action);
-        await Advance(1.03f);
+        if (action == "LongSpearThrust")
+        {
+            await Advance(.18f);
+            var manager = World.world.units;
+            float Facing(Actor actor)
+            {
+                int index = Array.IndexOf(manager.visible_units.array, actor, 0, manager.visible_units.count);
+                return manager.render_data.rotations[index].y;
+            }
+            Check(Facing(fighter) == 180f && Facing(wolf) == 0f, "两种体型朝相反方向蓄势时都能看清整身");
+            await Advance(.92f);
+        }
+        else await Advance(1.03f);
         clips.Add(new { action, start, end = World.world.getCurWorldTime() });
     }
     await Finish();
