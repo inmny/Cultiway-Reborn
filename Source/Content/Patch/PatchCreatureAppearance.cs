@@ -23,16 +23,20 @@ public static class PatchCreatureAppearance
     {
         ActorRenderData data = __instance.render_data;
         int count = __instance.visible_units.count;
-        bool active = ActorActions.HasActive;
-        double now = active ? World.world.getCurWorldTime() : 0d;
-        ActorActionDisplay.Begin(count);
+        bool moving = ActorActions.HasMain, reacting = ActorActions.HasReactions;
+        double now = moving || reacting ? World.world.getCurWorldTime() : 0d;
+        ActorActionDisplay.Begin(count, moving);
         for (int i = 0; i < count; i++)
         {
             Actor actor = __instance.visible_units.array[i];
             if (ConstructedAbilityService.PresentPinnedNative(actor.id, data, i)) continue;
             if (!data.has_normal_render[i]) continue;
-            if (active && ActorActions.TryRead(actor, now, out var action))
-                ActorActionDisplay.Apply(actor, data, i, action, now);
+            ActorAction action = null;
+            ActorReactionPose reaction = default;
+            if (moving) ActorActions.TryRead(actor, now, out action);
+            bool hasReaction = reacting && ActorActions.TrySampleReaction(actor, now, out reaction);
+            if (action != null || hasReaction)
+                ActorActionDisplay.Apply(actor, data, i, action, now, hasReaction ? reaction : null);
             data.main_sprite_colored[i] = ComposeActor(actor,
                 data.main_sprite_colored[i], data.main_sprites[i]);
         }

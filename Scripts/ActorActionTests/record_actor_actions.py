@@ -4,12 +4,14 @@ import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'Scripts' / 'SpellDemos'))
 import baseline_scenarios as baseline
+from benchmark_combat_load import other_games
 from common import write_json
 
 
@@ -17,17 +19,39 @@ def main():
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", choices=("catalog", "battle"))
+    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "crowd"))
     args = parser.parse_args()
     output = Path(tempfile.mkdtemp(prefix=f"actor-actions-{args.scene}-", dir=os.environ["CULTIWAY_DEV_OUTPUT"]))
-    main_script = Path(__file__).with_suffix('.script').read_text()
+    scripts = Path(__file__).parent
+    if args.scene == 'crowd':
+        main_script = (scripts / 'measure_actor_battle.script').read_text()
+        library = output / 'allocation-counter.so'
+        demos = ROOT / 'Scripts' / 'SpellDemos'
+        subprocess.run(['cc', '-O2', '-shared', '-fPIC', str(demos / 'mono_allocation_counter.c'),
+                        '-ldl', '-o', str(library)], check=True)
+        bindings = (demos / 'combat_mono_allocations.script').read_text()
+        main_script = main_script.replace('// ALLOCATION_COUNTER', bindings.replace(
+            '__ALLOCATION_LIBRARY__', json.dumps(str(library))))
+    else:
+        if args.scene in ('exchange', 'pressure', 'interference'):
+            scenario = 'record_exchange.script'
+        elif args.scene == 'guard':
+            scenario = 'record_guard.script'
+        else:
+            scenario = 'record_actor_actions.script'
+        main_script = (scripts / 'actor_action_camera.script').read_text() + (scripts / scenario).read_text()
     fixture = ROOT / 'Scripts/WorldSaveTests/Fixtures/world-format-1'
     helpers = Path(__file__).with_name('actor_action_scene.script').read_text().replace(
         '__OUTPUT__', json.dumps(str(output))).replace('__WORLD__', json.dumps(str(fixture)))
     script = output / 'input.script'
     script.write_text(helpers + f"\nvar scene = {json.dumps(args.scene)};\n" + main_script)
     baseline.connect(False, validate_runtime=False)
+    if args.scene == 'crowd':
+        pid = int(os.environ['CULTIWAY_DEV_PID'])
+        concurrent = other_games(pid)
     result = baseline.call('run', str(script), '110000')
+    if args.scene == 'crowd':
+        result['otherGamesAtBoundaries'] = sorted(set(concurrent + other_games(pid)))
     write_json(output / 'result.json', result)
     print(json.dumps(dict(output=str(output), result=result), ensure_ascii=False))
     if not result.get('passed'):

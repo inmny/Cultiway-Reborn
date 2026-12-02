@@ -80,6 +80,7 @@ public static partial class CombatWorldService
         if (initialized) return;
         initialized = true;
         PatchMapBox.RegisterActionOnClearWorld(ClearWorldState);
+        ActorExtend.HealthLossConfirmed += OnExchangeHealthLost;
         ActorActivityPresentationRegistry.Register(TryResolveTaskPresentation, 1000);
         RegisterGroupProvider(ArmyCombatGroupProvider.Instance, int.MinValue);
         // 在模组加载阶段把整条战术链预先编译，避免游戏内首次调用时触发
@@ -285,8 +286,8 @@ public static partial class CombatWorldService
     public static void ReleaseActorTakeover(Actor actor)
     {
         if (actor == null) return;
-        if (ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime) &&
-            (runtime.Plan != null || runtime.IsEngaged))
+        if (ActorStates.TryGetValue(actor.getID(), out CombatActorRuntime runtime)) runtime.Exchange = null;
+        if (runtime != null && (runtime.Plan != null || runtime.IsEngaged))
         {
             runtime.Plan = null;
             runtime.IsEngaged = false;
@@ -337,6 +338,7 @@ public static partial class CombatWorldService
         }
 
         ImportExternalTarget(actor, runtime);
+        if (TickExchange(actor, runtime, CurrentTime)) return true;
         TryCastSpellVolley(actor, runtime, CurrentTime);
         if (CombatMovementService.Tick(actor, runtime, CurrentTime))
         {
@@ -551,6 +553,7 @@ public static partial class CombatWorldService
         bool doChecks)
     {
         Actor actor = caster.Base;
+        if (ActorStates.TryGetValue(actor.id, out var choosing) && choosing.ChoosingExchange) return false;
         if (doChecks &&
             (actor.isInWaterAndCantAttack() || !actor.isAttackPossible()))
             return false;

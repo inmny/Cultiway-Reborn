@@ -8,12 +8,13 @@
   "Lifetime": 0.79,
   "Power": 1.1,
   "Body": {
+    "ActorAction": "PalmPush",
     "Effector": "hand.right",
     "ReleaseAt": 0.23,
     "ActiveFrom": 0.28,
     "ActiveUntil": 0.45,
     "Contact": {"Mode": "Once"},
-    "Impact": {"Targets": "Hostile", "DamageScale": 0.82, "Force": 3.2, "StaggerSeconds": 0.12},
+    "Impact": {"Targets": "Hostile", "DamageScale": 0.82, "Impulse": [3.2, 0, 0], "SlideSeconds": 0.34, "StaggerSeconds": 0.12},
     "StopMovement": true,
     "Strike": {"Seconds": 0.79, "Near": 0.27, "Far": 0.62, "Radius": 0.15, "Height": 0.6}
   }

@@ -11,10 +11,10 @@ internal static class ActorActionDisplay
     internal static bool HasItemAngles { get; private set; }
 
     /// <summary>供本轮身体和装备共用，跟随原版可见列表的顺序。</summary>
-    internal static void Begin(int count)
+    internal static void Begin(int count, bool moving)
     {
         HasItemAngles = false;
-        if (!ActorActions.HasActive) return;
+        if (!moving) return;
         if (itemAngles.Length < count) Array.Resize(ref itemAngles, Mathf.NextPowerOfTwo(count));
         Array.Clear(itemAngles, 0, count);
     }
@@ -23,14 +23,15 @@ internal static class ActorActionDisplay
     internal static float ItemAngle(int index) => HasItemAngles ? itemAngles[index] : 0f;
 
     /// <summary>以原版脚点为支点，使用原版图集和同帧的持物点。</summary>
-    internal static void Apply(Actor actor, ActorRenderData data, int index, ActorAction action, double now)
+    internal static void Apply(Actor actor, ActorRenderData data, int index, ActorAction action, double now,
+        ActorReactionPose? reaction)
     {
         Sprite raw = data.main_sprites[index];
         Sprite original = data.main_sprite_colored[index];
         if (original == null || actor.isEgg() || actor.asset.has_avatar_prefab) return;
-        ActorActionPose pose = action.Pose(now);
+        ActorActionPose pose = action?.Pose(now) ?? new ActorActionPose(0f, 1f, 1f);
         Vector3 baseScale = data.scales[index];
-        bool facingRight = actor.asset.can_flip && Mathf.Abs(action.Direction.x) > .12f
+        bool facingRight = action != null && actor.asset.can_flip && Mathf.Abs(action.Direction.x) > .12f
             ? action.Direction.x > 0f : actor.flip;
         float sign = facingRight ? 1f : -1f;
         if (facingRight != actor.flip && actor.asset.can_flip)
@@ -58,10 +59,18 @@ internal static class ActorActionDisplay
         }
 
         Vector3 root = data.positions[index];
-        root.x += pose.Reach * original.bounds.size.y * Mathf.Abs(baseScale.y) * sign;
+        Vector2 weightDirection = action?.Clip.FollowsAim == true && action.Direction.sqrMagnitude > 0f
+            ? action.Direction.normalized : new Vector2(sign, 0f);
+        root += (Vector3)weightDirection * (pose.Reach * original.bounds.size.y * Mathf.Abs(baseScale.y));
         Vector3 scale = new(baseScale.x * pose.Scale.x, baseScale.y * pose.Scale.y, baseScale.z);
         Vector3 angles = data.rotations[index];
-        angles.z = action.Source == ActorActionSource.NativeAttack ? -pose.Lean * sign : angles.z - pose.Lean * sign;
+        angles.z = (action?.Source == ActorActionSource.NativeAttack ? 0f : angles.z) - pose.Lean * weightDirection.x;
+        if (reaction.HasValue)
+        {
+            angles.z += reaction.Value.Rotation;
+            scale.x *= reaction.Value.Scale.x;
+            scale.y *= reaction.Value.Scale.y;
+        }
         data.positions[index] = root;
         data.scales[index] = scale;
         data.rotations[index] = angles;
@@ -70,8 +79,11 @@ internal static class ActorActionDisplay
         Vector2 grip = frame?.pos_item ?? Vector2.zero;
         Vector3 offset = Quaternion.Euler(angles) * new Vector3(grip.x * scale.x, grip.y * scale.y);
         data.item_pos[index] = new Vector3(root.x + offset.x, root.y + offset.y, grip.y * scale.y - .01f);
-        itemAngles[index] = -pose.ItemAngle * sign;
-        HasItemAngles |= pose.ItemAngle != 0f;
+        if (action != null && pose.ItemAngle != 0f)
+        {
+            itemAngles[index] = -pose.ItemAngle * sign;
+            HasItemAngles = true;
+        }
     }
 
     /// <summary>选择该体型已经拥有的整身帧。专用外观继续使用自己提供的图片。</summary>

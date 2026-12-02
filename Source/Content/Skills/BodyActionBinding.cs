@@ -511,7 +511,7 @@ internal sealed partial class BodyActionBinding
         if (WeaponInConstruction) return;
         if (action.Strike is { } strike)
         {
-            output.Add(strike.Shape(in pose));
+            output.Add(strike.Shape(pose.EffectorPoint, pose.Height));
             return;
         }
         if (action.Part.IsJoint)

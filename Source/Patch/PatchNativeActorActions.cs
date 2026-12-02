@@ -1,4 +1,5 @@
 using Cultiway.Core.Visuals.ActorActions;
+using Cultiway.Core.Combat;
 using HarmonyLib;
 using UnityEngine;
 
@@ -26,7 +27,21 @@ internal static class PatchNativeActorActions
 
     /// <summary>落地动作来自原版已经结束的实际飞行。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.actionLanded))]
-    private static void Land(Actor __instance) => ActorActions.Play(__instance, ActorActionId.Land, ActorActionSource.Reaction);
+    private static void Land(Actor __instance)
+    {
+        if (!__instance.under_forces)
+            ActorActions.Pulse(__instance, ActorReactionKind.Land, default, World.world.getCurWorldTime());
+    }
+
+    /// <summary>原版已经判定格挡时压低一拍，构造接触在自己的真实触点统一显示。</summary>
+    [HarmonyPostfix, HarmonyPatch(typeof(MapBox), nameof(MapBox.checkAttackFor))]
+    private static void Defended(AttackData pData, BaseSimObject pTargetToCheck, AttackDataResult __result)
+    {
+        if (__result.state is not (ApplyAttackState.Block or ApplyAttackState.Deflect) || !pTargetToCheck.isActor() ||
+            DamageResolutionContext.ForAttack(pData.initiator.getID(), pTargetToCheck.getID())?.ContactPoint != null) return;
+        ActorActions.Pulse(pTargetToCheck.a, ActorReactionKind.Guard,
+            pTargetToCheck.current_position - (Vector2)pData.initiator_position, World.world.getCurWorldTime());
+    }
 
     /// <summary>只有已经消耗的食物会带来进食动作。</summary>
     [HarmonyPostfix, HarmonyPatch(typeof(Actor), nameof(Actor.consumeFoodResource))]

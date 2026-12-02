@@ -31,6 +31,9 @@ internal readonly struct CompiledBodyStrike
     /// <summary>起手、达到最远位置、范围半径和高度均按体高换算。</summary>
     private readonly float near, far, radius, height;
 
+    /// <summary>半个扫角的投影，所有观察者共用这份编译结果。</summary>
+    private readonly float halfCos, halfSin;
+
     /// <summary>横扫的起止夹角，正负决定横扫方向。</summary>
     internal float Arc { get; }
 
@@ -43,6 +46,8 @@ internal readonly struct CompiledBodyStrike
         radius = definition.Radius;
         height = definition.Height;
         Arc = definition.Arc;
+        halfCos = Mathf.Cos(Arc * .5f * Mathf.Deg2Rad);
+        halfSin = Mathf.Sin(Arc * .5f * Mathf.Deg2Rad);
         if (!(near >= 0f && far >= near && far > 0f && far <= 8f && radius > 0f && radius <= 2f &&
               height >= 0f && height <= 4f && Mathf.Abs(Arc) <= 150f && (near < far || Arc != 0f)))
             throw new InvalidDataException("Body/Strike：出手范围、半径或离地高度无效");
@@ -51,16 +56,42 @@ internal readonly struct CompiledBodyStrike
     /// <summary>最远能够碰到的距离，包含接触半径。</summary>
     internal float Reach => far + radius;
 
-    /// <summary>从实际脚点和出手方向计算当刻接触中心。</summary>
-    /// <param name="foot">实际脚下位置。</param><param name="forward">锁定的出手方向。</param>
-    /// <param name="size">人物体高。</param><param name="progress">正在伸出的进度。</param>
-    internal Vector3 Center(Vector3 foot, Vector3 forward, float size, float progress)
+    /// <summary>直接算出原观察所用的起、中、末三个球心和半径，均以本次真实脚点、朝向和体高换算。</summary>
+    internal void MeasurePath(Vector3 foot, Vector3 forward, float size, out Vector3 start, out Vector3 middle,
+        out Vector3 end, out float width)
     {
-        if (Arc != 0f) forward = Quaternion.AngleAxis((progress - .5f) * Arc, Vector3.forward) * forward;
-        return foot + forward * (size * Mathf.Lerp(near, far, progress)) + Vector3.forward * (size * height);
+        foot.z += size * height;
+        Vector3 axis = new(forward.x * halfCos, forward.y * halfCos, forward.z);
+        Vector3 side = new(-forward.y * halfSin, forward.x * halfSin, 0f);
+        start = foot + (axis - side) * (size * near);
+        middle = foot + forward * (size * Mathf.Lerp(near, far, .5f));
+        end = foot + (axis + side) * (size * far);
+        width = radius * size;
+    }
+
+    /// <summary>在地图上按本段进度取中心和方向。横扫时两者使用同一个扫角。</summary>
+    /// <param name="frame">实际脚点、体高及起手朝向。</param><param name="progress">本段伸出进度。</param>
+    /// <param name="age">已确认的世界秒数。</param>
+    internal BodyPose Sample(in BodyFrame frame, float progress, float age)
+    {
+        Vector3 forward = frame.Forward;
+        Vector3 start = frame.Foot + Vector3.forward * (frame.Height * height);
+        Quaternion aim = Quaternion.LookRotation(forward, Vector3.forward);
+        Vector3 initial = forward, direction = forward;
+        Quaternion contact = aim;
+        if (Arc != 0f)
+        {
+            initial = new Vector3(forward.x * halfCos + forward.y * halfSin,
+                forward.y * halfCos - forward.x * halfSin, forward.z);
+            Quaternion turn = Quaternion.AngleAxis((progress - .5f) * Arc, Vector3.forward);
+            direction = turn * forward;
+            contact = turn * aim;
+        }
+        Vector3 center = start + direction * (frame.Height * Mathf.Lerp(near, far, progress));
+        return new BodyPose(in frame, age, start + initial * (frame.Height * near), center, aim, contact);
     }
 
     /// <summary>接触球由共同预测器沿世界时钟连续扫过。</summary>
-    /// <param name="pose">已经确认的脚下与发力点。</param>
-    internal AbilityCapsule Shape(in BodyPose pose) => new(-1, pose.Hand, pose.Hand, radius * pose.Height, "physical");
+    /// <param name="center">该时点的地图接触中心。</param><param name="bodyHeight">人物实际体高。</param>
+    internal AbilityCapsule Shape(Vector3 center, float bodyHeight) => new(-1, center, center, radius * bodyHeight, "physical");
 }

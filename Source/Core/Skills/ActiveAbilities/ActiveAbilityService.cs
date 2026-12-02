@@ -337,7 +337,8 @@ public static class ActiveAbilityService
         throw new InvalidOperationException($"主动能力 Provider 不存在: {handle.ProviderId}");
     }
 
-    private static bool TryResolveProvider(ActiveAbilityHandle handle, out IActiveAbilityProvider provider)
+    /// <summary>供战术层读取已经枚举的能力所提供的路线与出手时间。</summary>
+    internal static bool TryResolveProvider(ActiveAbilityHandle handle, out IActiveAbilityProvider provider)
     {
         if (!string.IsNullOrEmpty(handle.ProviderId) &&
             ProvidersById.TryGetValue(handle.ProviderId, out provider)) return true;

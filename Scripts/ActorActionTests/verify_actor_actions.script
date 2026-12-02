@@ -1,4 +1,26 @@
 var assembly = typeof(Cultiway.ModClass).Assembly;
+var basePunch = ((AbilityDefinition[])typeof(BodyActionCatalog).GetProperty("All", F).GetValue(null))
+    .Single(d => d.Id == "Cultiway.Body.StraightPunch");
+var variation = JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.SerializeObject(basePunch));
+Check(variation.Body.ActorAction == "StraightPunch", "已创作的动作样式随招式读回");
+variation.Body.ActorAction = "FoldedElbow";
+Check(ConstructionSimilarity.Describe(basePunch).Near(ConstructionSimilarity.Describe(variation)),
+    "只改动作样式仍视为相同的创法");
+float from = variation.Body.ActiveFrom, until = variation.Body.ActiveUntil;
+float middle = (from + until) * .5f;
+variation.Body.Stages = new[]
+{
+    new BodyActionStage { Id = "first", From = from, Until = middle },
+    new BodyActionStage { Id = "second", From = middle, Until = until, ActorAction = "PalmPush" }
+};
+var roundTrip = JsonConvert.DeserializeObject<AbilityDefinition>(JsonConvert.SerializeObject(variation));
+var staged = AbilityCompiler.Compile(roundTrip, false).Body.Stages;
+Check(staged.Count == 2 && Field(staged[0], "ActorAction").ToString() == "FoldedElbow" &&
+      Field(staged[1], "ActorAction").ToString() == "PalmPush", "分段样式随底稿读回，省略时继承整招");
+variation.Body.ActorAction = "MissingPose";
+bool invalidStyle = false;
+try { AbilityCompiler.Compile(variation, false); } catch (InvalidDataException) { invalidStyle = true; }
+Check(invalidStyle, "编译时拒绝不存在的动作样式");
 var actions = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActions", true);
 var read = actions.GetMethod("TryRead", F);
 var actionIds = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionId", true);

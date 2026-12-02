@@ -8,12 +8,13 @@
   "Lifetime": 0.68,
   "Power": 1.35,
   "Body": {
+    "ActorAction": "StraightPunch",
     "Effector": "fist.right",
     "ReleaseAt": 0.20,
     "ActiveFrom": 0.235,
     "ActiveUntil": 0.34,
     "Contact": {"Mode": "Once"},
-    "Impact": {"Targets": "Hostile", "DamageScale": 1.45, "Force": 1.4, "StaggerSeconds": 0.13},
+    "Impact": {"Targets": "Hostile", "DamageScale": 1.45, "StaggerSeconds": 0.13},
     "StopMovement": true,
     "Strike": {"Seconds": 0.68, "Near": 0.28, "Far": 0.63, "Radius": 0.12, "Height": 0.63}
   }

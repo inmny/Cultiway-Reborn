@@ -122,6 +122,10 @@ internal static class PatchMapBox
     private static IEnumerable<CodeInstruction> applyAttack_transpiler(IEnumerable<CodeInstruction> codes, ILGenerator il)
     {
         var list = new List<CodeInstruction>(codes);
+        var nativeForce = AccessTools.Method(typeof(ActorTool), nameof(ActorTool.applyForceToUnit));
+        var hitForce = AccessTools.Method(typeof(PatchMapBox), nameof(ApplyHitForce));
+        foreach (var instruction in list)
+            if (instruction.Calls(nativeForce)) instruction.operand = hitForce;
 
         var add_exp_idx = list.FindIndex(x =>
             x.opcode == OpCodes.Callvirt && (x.operand as MemberInfo)?.Name == nameof(Actor.addExperience));
@@ -147,6 +151,14 @@ internal static class PatchMapBox
         start_call_gethit.MoveLabelsTo(list[add_exp_idx + 1]);
 
         return list;
+    }
+
+    /// <summary>构造招式自行结算原目标的明确推力，其余命中沿用原版击退。</summary>
+    private static void ApplyHitForce(AttackData attack, BaseSimObject target, float mod, bool cancelOnLand)
+    {
+        if (DamageResolutionContext.ForAttack(attack.initiator.getID(), target.getID())?.ReplacesNativeForce == true)
+            return;
+        ActorTool.applyForceToUnit(attack, target, mod, cancelOnLand);
     }
     private static float recalc_damage(BaseSimObject attacker, float damage, AttackType attack_type)
     {

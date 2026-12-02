@@ -14,7 +14,7 @@ public sealed partial class ConstructedAbilityService
     /// <param name="rules">已经编译的有限分支。</param><param name="origin">实际传播中心。</param>
     /// <param name="strength">接触余力或传播衰减倍率。</param>
     private static ConstructedTargetResponse ApplyConditionalContacts(RunningCast running, int node, Actor target, long targetId,
-        IReadOnlyList<CompiledConstructionConditionalContact> rules, Vector3? origin, float strength)
+        IReadOnlyList<CompiledConstructionConditionalContact> rules, Vector3? origin, float strength, bool contactOwnsFeedback)
     {
         long generation = worldGeneration;
         Vector3 velocity = Vector3.zero;
@@ -26,14 +26,14 @@ public sealed partial class ConstructedAbilityService
             bool matches = (!rule.MaximumHealthRatio.HasValue || target.getHealthRatio() <= rule.MaximumHealthRatio.Value) &&
                            (rule.RequiredStatus == null || CombatStatusEffects.TryGetActiveStatus(target, rule.RequiredStatus, out _));
             CompiledConstructionContactOutcome outcome = matches ? rule.Outcome : rule.Otherwise;
-            ConstructedTargetResponse response = ApplyContactOutcome(running, node, target, targetId, outcome, origin, strength, out bool contactDamage);
+            ConstructedTargetResponse response = ApplyContactOutcome(running, node, target, targetId, outcome, origin, strength, out bool contactDamage, contactOwnsFeedback);
             velocity += response.VelocityChange; force |= response.ForceApplied; damage |= response.AdditionalDamageAttempted;
             settled += response.Damage;
             if (generation != worldGeneration || target.data?.id != targetId) break;
             if (contactDamage)
             {
                 CompiledConstructionContactOutcome follow = target.isAlive() && target.hasHealth() ? rule.OnSurvive : rule.OnKill;
-                response = ApplyContactOutcome(running, node, target, targetId, follow, origin, strength, out _);
+                response = ApplyContactOutcome(running, node, target, targetId, follow, origin, strength, out _, contactOwnsFeedback);
                 velocity += response.VelocityChange; force |= response.ForceApplied; damage |= response.AdditionalDamageAttempted;
                 settled += response.Damage;
             }
@@ -48,13 +48,13 @@ public sealed partial class ConstructedAbilityService
     /// <param name="strength">接触余力或传播衰减倍率。</param>
     /// <param name="contactDamage">本结果是否实际提交了接触人物伤害。</param>
     private static ConstructedTargetResponse ApplyContactOutcome(RunningCast running, int node, Actor target, long targetId,
-        CompiledConstructionContactOutcome outcome, Vector3? origin, float strength, out bool contactDamage)
+        CompiledConstructionContactOutcome outcome, Vector3? origin, float strength, out bool contactDamage, bool contactOwnsFeedback = false)
     {
         contactDamage = false;
         if (outcome == null) return new ConstructedTargetResponse(targetId, Vector3.zero, false, 0f, 0f);
         long generation = worldGeneration;
         // 伤害入口会跳过已死亡接触者，但允许仍有效控制者承受明确作用。
-        ApplyAdditionalDamage(running, node, target, targetId, outcome.Damage, strength, out bool attempted, out contactDamage, out var settled);
+        ApplyAdditionalDamage(running, node, target, targetId, outcome.Damage, strength, out bool attempted, out contactDamage, out var settled, contactOwnsFeedback);
         if (generation != worldGeneration || target.data?.id != targetId)
             return new ConstructedTargetResponse(targetId, Vector3.zero, false, 0f, 0f, additionalDamage: attempted, damage: settled);
         bool alive = target.isAlive() && target.hasHealth();

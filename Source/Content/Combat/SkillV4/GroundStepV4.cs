@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Pathfinding;
+using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
@@ -40,6 +41,36 @@ internal static class GroundStepV4
             Contact = new ContactRule(kind == StepKind.Grapple ? Stops | SpellEventKind.Ground : Stops,
                 recovery > 0f ? Stops & ~SpellEventKind.Arrived : Stops),
         };
+
+    /// <summary>只看配方是否沿一条实际斜影步路线行进。</summary>
+    internal static bool IsSingleShadeStep(SpellRecipe recipe) => recipe?.Shape == Shade.Shape && recipe.Count == 1;
+
+    /// <summary>从人物真实脚点试两侧。沿原步法取样实际进度，只考虑能走出已亮路径的方向。</summary>
+    internal static bool TryAimShade(Actor actor, SpellRecipe recipe, CombatExchange window, double now, out Vector2 aim)
+    {
+        aim = default;
+        if (now + recipe.Windup >= window.Until) return false;
+        Vector2 start = actor.current_position;
+        float distance = SideShadeStepCast.StepDistance * recipe.Size.y;
+        float lead = Mathf.Clamp((float)(window.ActiveFrom - now) - recipe.Windup, 0f, recipe.Duration);
+        // 两边同样可行时不偏爱地图上的某一侧。优先能在第一下生效前走出的路线。
+        Vector2 side = Randy.randomBool() ? Vector2.up : Vector2.down;
+        bool found = false;
+        for (int i = 0; i < 2; i++, side = -side)
+        {
+            Vector2 goal = start + side * distance;
+            var order = new ActiveAbilityTarget(null, goal, attackKingdom: actor.kingdom);
+            if (!SideShadeStepCast.TryAim(actor, start, order, out var heading, out var ground) ||
+                !WindStepCast.GroundStepPathIsOpen(actor, World.world, start, goal, ground, SideShadeStepCast.AbilityId) ||
+                window.InPath(goal)) continue;
+            var step = new CastStep(start, goal, heading, 0f, 0, shape: recipe.Shape);
+            if (!found) { found = true; aim = goal; }
+            if (window.InPath(recipe.Trajectory(step, lead))) continue;
+            aim = goal;
+            return true;
+        }
+        return found;
+    }
 
     private static Vector3 AtFeet(in CastAim aim, Vector3 slot) => (Vector2)aim.Source;
 

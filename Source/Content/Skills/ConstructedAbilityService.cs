@@ -776,6 +776,9 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 CorrespondenceEnded = plan.HasCorrespondences ? new bool[plan.FormCount] : null,
                 WorldScope = target.WorldScope,
                 Practice = practice,
+                ObserveTactics = !preview && !practice && targetActor != null && targetActor != sourceActor &&
+                    damage.DamageOrigin == DamageOrigin.Primary && body != null && !plan.Body.Guard.Enabled &&
+                    (plan.Body.Strike.HasValue || plan.Body.Construction.HasTouchRelations),
                 StandingWorldCondition = fixedWorldUse && plan.IsStandingWorldCondition,
                 TerrainOnlyProcess = fixedWorldUse && plan.IsTerrainOnlyProcess && targetActor == null,
                 CorrelationId = target.RuntimeData.CorrelationId,
@@ -1137,6 +1140,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         }
 
         running.BodyControlled = false;
+        Cultiway.Core.Combat.Tactical.CombatWorldService.EndExchange(running.Exchange);
         if (!BodySurfaceInUse(running.SourceId)) bodySurfaces.Remove(running.SourceId);
         if (!BodySurfaceInUse(running.TargetId)) bodySurfaces.Remove(running.TargetId);
         if (running.Cast.Plan.Body.HasSupportMotion && running.Source.data?.id == running.SourceId)
@@ -1202,6 +1206,11 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
 
         /// <summary>只在原训练任务中播放已学身体动作，接触形状不参与交锋。</summary>
         internal bool Practice;
+
+        /// <summary>正式对敌身体动作可让当前目标看到真实起手。</summary>
+        internal bool ObserveTactics;
+        /// <summary>当前实际作用段在直接对手处的观察。</summary>
+        internal Cultiway.Core.Combat.Tactical.CombatExchange Exchange;
 
         /// <summary>已经实际改变世界的提交次数，不是不同地块数或预估收益。</summary>
         internal int WorldChanges;
@@ -1342,8 +1351,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         internal ActorActionControl BodyLease;
         /// <summary>本次正式战技提交的整身显示。</summary>
         internal ActorAction ActionPresentation;
-        /// <summary>即使本次动作让位，后续绘制也只尝试登记一次。</summary>
-        internal bool ActionPresentationStarted;
+        /// <summary>已经选过样式的作用段。让位后不在后续绘制中抢回主动作。</summary>
+        internal int PresentedBodyStage = -1;
 
         /// <summary>锁定的数值朝向。</summary>
         internal Vector3 Direction;

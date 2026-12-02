@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Concurrent;
 using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Visuals.ActorActions;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;
@@ -19,7 +21,7 @@ internal static partial class ConstructedActorImpulse
     private static volatile AbilityHeightField currentTerrain;
 
     /// <summary>一次已受理的受力，地表只读取主线程发布的不可变数字。</summary>
-    internal sealed class Motion
+    internal sealed class Motion : IActorReactionMotion
     {
         /// <summary>只在采集地表时临时取得人物，不用运动记录延长人物寿命。</summary>
         internal WeakReference<Actor> Actor;
@@ -59,6 +61,24 @@ internal static partial class ConstructedActorImpulse
 
         /// <summary>实际承托的世界高度，不随脚下地表变化或普通平移重复叠加。</summary>
         internal float SurfaceZ;
+
+        /// <summary>只读这一段仍在执行的受力。已另有整身飞行表面时由该表面显示。</summary>
+        public bool TryRead(Actor actor, out bool sliding, out Vector3 velocity)
+        {
+            sliding = SlideUntil > 0d;
+            velocity = default;
+            if (Supported || Body != null || !actor.isAlive() || actor.isInMagnet() ||
+                !motions.TryGetValue(ActorId, out var current) || current != this || !Matches(actor, this)) return false;
+            velocity = Arc.Speed(SampledAt - StartedAt);
+            return true;
+        }
+    }
+
+    /// <summary>把已受理的推行或腾起交给显示，不重复提交运动。</summary>
+    internal static void ShowReaction(Actor actor, DamageObservation queued = null)
+    {
+        if (motions.TryGetValue(actor.id, out Motion motion) && motion.TryRead(actor, out _, out _))
+            ActorActions.TrackForce(actor, motion, queued);
     }
 
     /// <summary>受力入口明确成功后才登记，不把速度差为零误认为未受理。</summary>

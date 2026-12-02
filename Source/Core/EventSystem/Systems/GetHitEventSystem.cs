@@ -33,7 +33,8 @@ public class GetHitEventSystem : GenericEventSystem<GetHitEvent>
         }
 
         var actor = World.world.units.get(evt.TargetID);
-        if (actor == null || actor.isRekt())
+        if (actor == null || actor.isRekt() ||
+            evt.Observation?.TargetIdentity is { } original && actor.data != original)
         {
             return default;
         }
@@ -56,7 +57,8 @@ public class GetHitEventSystem : GenericEventSystem<GetHitEvent>
                 attack_type_for_vanilla: evt.AttackType,
                 attacker_power_level_override: evt.AttackerPowerLevel,
                 metallic_weapon: evt.MetallicWeapon,
-                contactPoint: evt.ContactPoint, usesDefenseSurface: evt.UsesDefenseSurface);
+                contactPoint: evt.ContactPoint, usesDefenseSurface: evt.UsesDefenseSurface,
+                contactOwnsFeedback: evt.ContactOwnsFeedback);
             if (result.HealthLost > 0) SpatialCombatFeedback.Sound(evt.ContactSound, contact);
             return result;
         }

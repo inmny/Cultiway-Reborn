@@ -38,6 +38,9 @@ internal static class SpellV4Catalog
         return found;
     }
 
+    /// <summary>已学招式估算真实起手与路线时沿用正式配方。</summary>
+    internal static SpellRecipe RecipeFor(string id) => bases.TryGetValue(id, out var entry) ? entry.Recipe : null;
+
     /// <summary>每条词条只负责自己的设置，效果也可由配置指定接到哪一种实际事件上。</summary>
     private static readonly IReadOnlyDictionary<string, SpellAffix> affixes = new Dictionary<string, SpellAffix>
     {

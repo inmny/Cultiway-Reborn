@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using Cultiway.Core.Visuals.ActorActions;
 using Newtonsoft.Json;
 using UnityEngine;
 
@@ -13,6 +14,9 @@ public sealed class BodyActionStage
 {
     /// <summary>本招内稳定的阶段名称。</summary>
     public string Id;
+    /// <summary>本段采用的整身动作名，省略时继承整招。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string ActorAction;
     /// <summary>第一次实际作用的原动作开始秒数。</summary>
     public float From;
     /// <summary>第一次实际作用的原动作结束秒数。</summary>
@@ -37,12 +41,16 @@ public readonly struct CompiledBodyStage
     public readonly float From, Until;
     /// <summary>已复制的阶段作用；缺省继承身体作用。</summary>
     public readonly CompiledConstructionImpact Impact;
+    /// <summary>编译时按本段、整招的顺序选定的动作。</summary>
+    internal readonly ActorActionId? ActorAction;
 
     /// <summary>冻结已验证的单次作用。</summary>
     /// <param name="id">原命名阶段。</param><param name="repetition">重复序号。</param>
     /// <param name="from">开始秒数。</param><param name="until">结束秒数。</param><param name="impact">独立作用。</param>
-    internal CompiledBodyStage(string id, int repetition, float from, float until, CompiledConstructionImpact impact)
-    { Id = id; Repetition = repetition; From = from; Until = until; Impact = impact; }
+    /// <param name="actorAction">本段最终采用的整身动作。</param>
+    internal CompiledBodyStage(string id, int repetition, float from, float until, CompiledConstructionImpact impact,
+        ActorActionId? actorAction)
+    { Id = id; Repetition = repetition; From = from; Until = until; Impact = impact; ActorAction = actorAction; }
 }
 
 /// <summary>阶段只划分真实作用，姿态、步法和支撑仍共用原连续曲线。</summary>
@@ -96,7 +104,7 @@ public sealed partial class CompiledBodyAction
     {
         HasStages = definition.Stages?.Length > 0;
         if (!HasStages) return new[] { new CompiledBodyStage(null, 0, definition.ActiveFrom,
-            definition.ActiveUntil + hold.Seconds, Impact) };
+            definition.ActiveUntil + hold.Seconds, Impact, ActorAction) };
         if (definition.Stages.Length > MaximumStageWindows)
             throw new InvalidDataException("Body/Stages：超过128次实际作用的预算");
         var result = new List<CompiledBodyStage>();
@@ -114,6 +122,7 @@ public sealed partial class CompiledBodyAction
             if (!Finite(last) || last > definition.ActiveUntil + StageTimeTolerance)
                 throw new InvalidDataException("Body/Stages：重复后的窗口超过身体有效范围");
             var impact = stage.Impact == null ? Impact : new CompiledConstructionImpact(stage.Impact, "Body/Stages/" + stage.Id + "/Impact");
+            var actorAction = ActorActionClips.Resolve(stage.ActorAction, "Body/Stages/" + stage.Id + "/ActorAction") ?? ActorAction;
             for (int repeat = 0; repeat < stage.Pulses; repeat++)
             {
                 float from = stage.From + repeat * stage.Interval, until = stage.Until + repeat * stage.Interval;
@@ -124,7 +133,7 @@ public sealed partial class CompiledBodyAction
                 from = Mathf.Max(from, priorWorld);
                 if (result.Count == 0 && Math.Abs(from - definition.ActiveFrom) <= StageTimeTolerance) from = definition.ActiveFrom;
                 if (from >= until) throw new InvalidDataException("Body/Stages：重复或维持产生了零时长窗口");
-                result.Add(new CompiledBodyStage(stage.Id, repeat, from, until, impact));
+                result.Add(new CompiledBodyStage(stage.Id, repeat, from, until, impact, actorAction));
                 priorWorld = until;
             }
             priorRaw = last;

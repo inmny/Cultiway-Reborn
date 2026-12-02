@@ -8,12 +8,13 @@
   "Lifetime": 1.04,
   "Power": 1.2,
   "Body": {
+    "ActorAction": "LowSweep",
     "Effector": "foot.right",
     "ReleaseAt": 0.24,
     "ActiveFrom": 0.31,
     "ActiveUntil": 0.55,
     "Contact": {"Mode": "Once"},
-    "Impact": {"Targets": "Hostile", "DamageScale": 0.96, "Force": 2.05, "StaggerSeconds": 0.28},
+    "Impact": {"Targets": "Hostile", "DamageScale": 0.96, "StaggerSeconds": 0.28},
     "StopMovement": true,
     "Strike": {"Seconds": 1.04, "Near": 0.5, "Far": 0.5, "Radius": 0.14, "Height": 0.21, "Arc": 86}
   }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using UnityEngine;
@@ -199,7 +200,7 @@ public sealed partial class ConstructedAbilityService
     /// <param name="impact">实际作用。</param><param name="incoming">抗性前世界来力。</param>
     /// <param name="priorVelocity">原目标在同次原版击退之前的运动。</param><param name="applied">原目标是否受理。</param>
     private static Vector3 ApplyRoutedForce(RunningCast running, int node, ForceReceiver root,
-        CompiledConstructionImpact impact, Vector3 incoming, Vector3? priorVelocity, out bool applied)
+        CompiledConstructionImpact impact, Vector3 incoming, Vector3? priorVelocity, out bool applied, DamageObservation queued)
     {
         CastAuthority owner = running.Owner(node);
         CompiledForceRouting initial = impact.ForceRouting ?? root.Response?.Cast.Plan.Body.ForceResponse.Routing;
@@ -339,7 +340,7 @@ public sealed partial class ConstructedAbilityService
             bool accepted = false;
             if (live)
                 change = DeliverForce(owner, actor, receipt.Remaining, impact.SlideSeconds,
-                    receipt == receipts[0] ? priorVelocity : null, out accepted, out actual);
+                    receipt == receipts[0] ? priorVelocity : null, out accepted, out actual, queued);
             results.Add(new ConstructedForceRecipient(receipt.Receiver.Id, receipt.Incoming, receipt.Remaining,
                 receipt.Retained, actual, accepted, receipt.Terminal ? 0 : receipt.Receiver.Response?.Id ?? 0,
                 receipt.CapacityBefore, receipt.CapacityAfter));
@@ -378,28 +379,23 @@ public sealed partial class ConstructedAbilityService
     /// <param name="prior">同次原版击退之前的运动。</param><param name="applied">是否受理非零运动。</param>
     /// <param name="actual">真正增加的世界速度。</param>
     private static Vector3 DeliverForce(CastAuthority owner, Actor target, Vector3 requested, float slide,
-        Vector3? prior, out bool applied, out Vector3 actual)
+        Vector3? prior, out bool applied, out Vector3 actual, DamageObservation queued = null)
     {
         applied = false;
         actual = Vector3.zero;
         if (target.isImmovable() || !target.asset.can_be_moved_by_powers) return Vector3.zero;
-        Vector3 before = target.velocity;
         Vector3 change = requested * target.GetExtend()
             .ForceResponseScale(owner.IsLive ? owner.Actor : null, owner.Damage.AttackerPowerLevel);
+        if (change == Vector3.zero) return Vector3.zero;
         Vector3 baseline = prior ?? ConstructedActorImpulse.Velocity(target);
-        if (change != Vector3.zero || prior.HasValue && target.under_forces)
-        {
-            ConstructedActorImpulse.BeginCombatDirected(target, baseline + change, change.z == 0f ? slide : 0f,
-                simulation.terrain);
-            InterruptContactBody(target);
-        }
-        if (change != Vector3.zero)
-        {
-            Cultiway.Content.Persistence.ActorPositionSaveService.Remember(target.GetExtend());
-            applied = true;
-            actual = ConstructedActorImpulse.Velocity(target) - baseline;
-        }
-
-        return target.velocity - before;
+        ConstructedActorImpulse.BeginCombatDirected(target, baseline + change, change.z == 0f ? slide : 0f,
+            simulation.terrain);
+        if (!ConstructedActorImpulse.Owns(target)) return Vector3.zero;
+        actual = ConstructedActorImpulse.Velocity(target) - baseline;
+        applied = true;
+        ConstructedActorImpulse.ShowReaction(target, queued);
+        Cultiway.Content.Persistence.ActorPositionSaveService.Remember(target.GetExtend());
+        InterruptContactBody(target);
+        return actual;
     }
 }

@@ -8,12 +8,13 @@
   "Lifetime": 1.01,
   "Power": 1.3,
   "Body": {
+    "ActorAction": "RisingKnee",
     "Effector": "knee.right",
     "ReleaseAt": 0.24,
     "ActiveFrom": 0.32,
     "ActiveUntil": 0.52,
     "Contact": {"Mode": "Once"},
-    "Impact": {"Targets": "Hostile", "DamageScale": 1.3, "Force": 1.55, "StaggerSeconds": 0.19},
+    "Impact": {"Targets": "Hostile", "DamageScale": 1.3, "Impulse": [0.75, 0, 8], "StaggerSeconds": 0.19},
     "StopMovement": true,
     "Strike": {"Seconds": 1.01, "Near": 0.19, "Far": 0.43, "Radius": 0.14, "Height": 0.57, "Arc": 0}
   }

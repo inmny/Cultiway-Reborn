@@ -11,6 +11,7 @@ using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Components;
+using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Semantics;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -29,7 +30,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>用人物已经领悟的法术记录受理四代施放。</summary>
 [Dependency(typeof(SkillCastResources), typeof(SkillTrajectories))]
-internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
+internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider, ICombatStepRoute, ICombatCounterTiming
 {
     /// <summary>已学四代法术在主动能力系统中的来源。</summary>
     private const string Provider = "content.learned_spell_v4";
@@ -154,6 +155,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     {
         if (!CanUse(caster, handle, target)) return false;
         BasicSpellDefinition spell = Resolve(caster, handle);
+        if (origin == ActiveAbilityUseOrigin.Autonomous && target.Object is Actor enemy &&
+            SpellV4Catalog.RecipeFor(spell.Id)?.Shape == GustPalmV4.Recipe.Shape && !GustPalmCast.CanPush(enemy)) return false;
         var input = new PixelWorldCastInput(caster.Base, spell.AimPoint(caster.Base, target), opponents: target.AttackKingdom, options: target);
         ActiveAbilityTarget order = target;
         PixelWorldCast Start(PixelWorldCastInput value) => spell.Start(value, order);
@@ -162,6 +165,24 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         if (payment == null || PixelWorldCast.Start(spell.Id, input, Start) == null) return false;
         payment.Commit();
         return true;
+    }
+
+    /// <summary>按已学的正式配方识别一步侧移，也识别沿用相同路线的变体。</summary>
+    bool ICombatStepRoute.HasStepRoute(ActiveAbilityHandle handle) =>
+        GroundStepV4.IsSingleShadeStep(SpellV4Catalog.RecipeFor(handle.EntryId));
+
+    /// <summary>已学步法使用配方中的实际脚下路线，仍按原术选地和支付。</summary>
+    bool ICombatStepRoute.TryAimStep(ActorExtend actor, ActiveAbilityHandle handle, CombatExchange window, double now,
+        out Vector2 aim) => GroundStepV4.TryAimShade(actor.Base, SpellV4Catalog.RecipeFor(handle.EntryId), window, now, out aim);
+
+    /// <summary>估计从当前落点发出这一招的时间，风掌仍须能实际推动目标。</summary>
+    float ICombatCounterTiming.CounterSeconds(ActiveAbilityHandle handle, Actor target)
+    {
+        SpellRecipe recipe = SpellV4Catalog.RecipeFor(handle.EntryId);
+        if (recipe == null) return float.PositiveInfinity;
+        if (recipe.Shape == GustPalmV4.Recipe.Shape)
+            return GustPalmCast.CanPush(target) ? recipe.Windup + recipe.Duration : float.PositiveInfinity;
+        return recipe.Windup;
     }
 
     /// <summary>有明确战斗目标时使用法术登记的选招权重。</summary>

@@ -8,12 +8,13 @@
   "Lifetime": 0.78,
   "Power": 1.3,
   "Body": {
+    "ActorAction": "FoldedElbow",
     "Effector": "elbow.right",
     "ReleaseAt": 0.20,
     "ActiveFrom": 0.27,
     "ActiveUntil": 0.43,
     "Contact": {"Mode": "Once"},
-    "Impact": {"Targets": "Hostile", "DamageScale": 1.22, "Force": 1.75, "StaggerSeconds": 0.20},
+    "Impact": {"Targets": "Hostile", "DamageScale": 1.22, "Impulse": [1.75, 0, 0], "SlideSeconds": 0.09, "StaggerSeconds": 0.20},
     "StopMovement": true,
     "Strike": {"Seconds": 0.78, "Near": 0.19, "Far": 0.38, "Radius": 0.13, "Height": 0.71}
   }

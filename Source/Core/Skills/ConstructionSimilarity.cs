@@ -123,6 +123,8 @@ public sealed class ConstructionSimilarity
         Normalize(data["Root"] as JObject, "root");
         if (data["Body"] is JObject body)
         {
+            // 只换整身帧仍是同一招；作用段同样只比较下方展开的时点与效果。
+            body.Remove(nameof(BodyActionDefinition.ActorAction));
             body["Contact"] = Contact(plan.ContactPolicies[plan.FormCount]);
             body["Impact"] = Impact(plan.Body.Impact ?? plan.Impact);
             body["ForceResponse"] = plan.Body.ForceResponse == null

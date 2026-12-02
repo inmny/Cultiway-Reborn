@@ -20,8 +20,9 @@ internal static class SpellActorActions
             "v4.shadow_shears" or "v4.wing_sweep" or "v4.wind_cut" or "v4.moon_crescent" => ActorActionId.Slash,
         "v4.iron_hammer" or "v4.ice_mallet" or "v4.thunder_stomp" or "v4.dropped_bell" or
             "v4.shatter_frost" or "v4.sand_meteor" or "v4.cross_fall" or "v4.star_drop" => ActorActionId.Heavy,
-        "v4.gust_palm" or "v4.rock_palm" or "v4.thunder_palm" or "v4.flame_elbow" or
-            "v4.swim_slap" or "v4.water_press" => ActorActionId.Unarmed,
+        "v4.gust_palm" or "v4.rock_palm" or "v4.thunder_palm" => ActorActionId.PalmPush,
+        "v4.flame_elbow" => ActorActionId.FoldedElbow,
+        "v4.swim_slap" or "v4.water_press" => ActorActionId.Unarmed,
         "v4.guide_branch" or "v4.vine_tether" or "v4.undertow" or "v4.shadow_siphon" or
             "v4.loose_bough" or "v4.downdraft" => ActorActionId.Pull,
         "v4.spirit_guard" or "v4.ice_screen" or "v4.bark_shelter" or "v4.clay_guard" or "v4.stone_wall" or

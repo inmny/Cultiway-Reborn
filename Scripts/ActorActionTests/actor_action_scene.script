@@ -11,6 +11,7 @@ using Cultiway.Content.Libraries;
 using Newtonsoft.Json;
 using UnityEngine;
 using Cultiway.Core;
+using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Content;

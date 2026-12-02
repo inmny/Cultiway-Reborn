@@ -10,29 +10,47 @@ public sealed partial class ConstructedAbilityService
     private static void PublishActorAction(RunningCast running)
     {
         if (!running.BodyControlled || running.Source?.data?.id != running.SourceId) return;
-        CompiledBodyAction body = running.Cast.Plan.Body;
-        if (running.ActionPresentation == null && !running.ActionPresentationStarted)
-        {
-            running.ActionPresentationStarted = true;
-            running.ActionPresentation = ActorActions.Begin(running.Source, SelectActorAction(running, body), running.Direction);
-        }
-        if (running.ActionPresentation == null) return;
-
-        float age = running.Cast.Age;
-        CompiledBodyStage stage = body.Stages[body.StageAt(age)];
-        AbilityCastPhase phase = running.Cast.Phase;
-        if (phase is AbilityCastPhase.Finished or AbilityCastPhase.Interrupted)
+        AbilityCast cast = running.Cast;
+        if (!cast.ControlsBody)
         {
             ReleaseActorAction(running);
             return;
         }
-        float release = stage.From <= body.ActiveFrom ? body.ReleaseAt : stage.From;
+
+        // 先取执行器确认的段次。结果收势可能提前开始，此时后面原定的窗口不再切换动作。
+        CompiledBodyAction body = cast.Plan.Body;
+        int index = cast.BodyStage;
+        CompiledBodyStage stage = body.Stages[index];
+        if (running.PresentedBodyStage != index)
+        {
+            ActorActionId id = stage.ActorAction ?? SelectActorAction(running, body);
+            if (running.PresentedBodyStage < 0)
+                running.ActionPresentation = ActorActions.Begin(running.Source, id, running.Direction);
+            else running.ActionPresentation?.SetStyle(id);
+            running.PresentedBodyStage = index;
+        }
+        ActorAction action = running.ActionPresentation;
+        if (action == null) return;
+
+        // 发力与接触共用扫角。其余动作沿用施放者的锁定方向。
+        Vector2 direction = running.Direction;
+        if (action.Clip.FollowsAim && body.Strike is { Arc: not 0f } && cast.BodyPose is { } pose)
+            direction = pose.EffectorRotation * Vector3.forward;
+        float age = cast.Age;
+        float release = index == 0 ? body.ReleaseAt : stage.From;
+        AbilityCastPhase phase = cast.Phase;
         if (phase == AbilityCastPhase.Preparing)
-            running.ActionPresentation.Set(ActorActionPhase.Prepare, Mathf.InverseLerp(0f, release, age), running.Direction);
+            action.Set(ActorActionPhase.Prepare, Mathf.InverseLerp(0f, release, age), direction);
         else if (phase == AbilityCastPhase.Recovering)
-            running.ActionPresentation.Set(ActorActionPhase.Recover, Mathf.InverseLerp(stage.Until, body.Duration, age), running.Direction);
-        else
-            running.ActionPresentation.Set(ActorActionPhase.Act, Mathf.InverseLerp(release, stage.Until, age), running.Direction);
+        {
+            float from = cast.BodyResponse?.At ?? stage.Until;
+            float until = cast.BodyResponse.HasValue || index == body.StageCount - 1 ? cast.BodyUntil : body.Stages[index + 1].From;
+            float hold = cast.BodyStageHadContact || cast.BodyResponse.HasValue
+                ? 0f : Mathf.Min(action.Clip.MissHold, (until - from) * .5f);
+            if (age < from + hold) action.Set(ActorActionPhase.Act, 1f, direction);
+            else action.Set(ActorActionPhase.Recover, Mathf.InverseLerp(from + hold, until, age), direction);
+        }
+        else action.Set(ActorActionPhase.Act, Mathf.InverseLerp(release, stage.Until, age), direction);
     }
 
     /// <summary>按实际作用和持物选择共用整身动作。</summary>

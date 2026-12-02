@@ -3,6 +3,7 @@ using Newtonsoft.Json;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using Cultiway.Core.Visuals.ActorActions;
 using UnityEngine;
 
 namespace Cultiway.Core.Skills;
@@ -10,6 +11,10 @@ namespace Cultiway.Core.Skills;
 /// <summary>可保存、可改造的身体动作；路径坐标按真实体高缩放。</summary>
 public sealed class BodyActionDefinition
 {
+    /// <summary>本招的整身动作名，随创作底稿和变体一起保存。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string ActorAction;
+
     /// <summary>命名部位、支撑、步法及双方关系；旧资料缺省沿用原实际绑定。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public BodyConstructionDefinition Construction;
@@ -461,11 +466,35 @@ public readonly struct BodyPose
         return new BodyPose(Foot, grip.Arm.Shoulder, grip.Arm.Elbow, grip.Hand, grip.Rotation, Height,
             Torso, Turn, Forward, ActionAge, grip.Arm.Bend, grip.Adapted, worldAge: WorldAge);
     }
+
+    /// <summary>记录直接在地图上采样的中心与方向，供接触、阶段和整身显示使用。</summary>
+    /// <param name="frame">实际身体的位置和尺寸。</param><param name="age">当前动作时间。</param>
+    /// <param name="start">起手位置。</param><param name="center">当前发力中心。</param>
+    /// <param name="aim">身体朝向。</param><param name="contact">当前发力方向。</param>
+    internal BodyPose(in BodyFrame frame, float age, Vector3 start, Vector3 center, Quaternion aim, Quaternion contact)
+    {
+        // 整身战技直接产出脚点和发力点。旧部件仍能在同一时点读取持物和站立挂点。
+        Foot = frame.Foot;
+        Forward = frame.Forward;
+        Shoulder = Elbow = start;
+        Hand = EffectorPoint = center;
+        Rotation = aim;
+        EffectorRotation = contact;
+        Height = BodyHeight = frame.Height;
+        WorldAge = ActionAge = age;
+        Vector3 side = Vector3.Cross(Forward, Vector3.forward) * (Height * CompiledBodyAction.FootSide);
+        LeftFoot = Foot - side;
+        RightFoot = Foot + side;
+        CenterOfMass = Foot + Vector3.forward * (Height * CompiledBodyAction.HipHeight);
+    }
 }
 
 /// <summary>编译后只保存数值关键点，不在每步读取或修改原始资料。</summary>
 public sealed partial class CompiledBodyAction
 {
+    /// <summary>这份底稿选定的整身动作，各作用段可以单独覆盖。</summary>
+    internal ActorActionId? ActorAction { get; }
+
     /// <summary>直接在地图上作用的范围，使用整身显示。</summary>
     internal CompiledBodyStrike? Strike { get; }
 
@@ -705,6 +734,7 @@ public sealed partial class CompiledBodyAction
         actionUntil = definition.ActiveUntil;
         ActiveUntil = actionUntil + hold.Seconds;
         Impact = definition.Impact == null ? null : new CompiledConstructionImpact(definition.Impact, "Body/Impact");
+        ActorAction = ActorActionClips.Resolve(definition.ActorAction, "Body/ActorAction");
         stages = CompileStages(definition);
         stageBoundaries = stages.SelectMany(stage => new[] { stage.From, stage.Until }).Distinct().OrderBy(at => at).ToArray();
         stageStarts = stages.Select(stage => stage.From).ToArray();
@@ -990,11 +1020,7 @@ public sealed partial class CompiledBodyAction
         {
             CompiledBodyStage stage = stages[StageAt(age)];
             float progress = Mathf.InverseLerp(stage.From, stage.Until, age);
-            Vector3 origin = strike.Center(frame.Foot, frame.Forward, frame.Height, 0f);
-            Vector3 point = strike.Center(frame.Foot, frame.Forward, frame.Height, progress);
-            return new BodyPose(frame.Foot, origin, origin, point,
-                Quaternion.LookRotation(frame.Forward, Vector3.forward), frame.Height, Vector3.zero, 0f,
-                frame.Forward, age, Vector3.zero);
+            return strike.Sample(in frame, progress, age);
         }
         float poseAge = frame.PoseConstraint?.Sample(age) ?? age;
         BodyFrame resolved = frame.WithHeading(Heading(poseAge));

@@ -68,6 +68,8 @@ public sealed partial class ConstructedAbilityService
         running.Cast.DrainActionEvents(events);
         foreach (AbilityActionEvent fact in events)
         {
+            ObserveTacticalAction(running, in fact);
+            if (generation != worldGeneration) return;
             ActionConfirmed?.Invoke(new ConstructedActionEvent(running.Id, running.Cast.Plan.Id,
                 running.SourceId, running.StartedAt, fact));
             if (generation != worldGeneration) return;

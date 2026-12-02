@@ -15,24 +15,28 @@ public readonly struct DamageSettlement
     /// <summary>可消耗护盾实际吸收的量，不包含其他减伤。</summary>
     public readonly float ShieldAbsorbed;
 
+    /// <summary>至少一次伤害被明确的免伤状态挡住。</summary>
+    public readonly bool Immune;
+
     /// <summary>记录一次实际受击。</summary>
     /// <param name="health">实际扣除生命。</param><param name="shield">护盾实际吸收。</param>
-    internal DamageSettlement(int health, float shield) : this(1, health, shield) { }
+    internal DamageSettlement(int health, float shield, bool immune = false) : this(1, health, shield, immune) { }
 
     /// <summary>合计同一个目标的数次已确认受击。</summary>
     /// <param name="count">结算次数。</param><param name="health">累计扣血。</param><param name="shield">累计吸收。</param>
-    private DamageSettlement(int count, int health, float shield)
+    private DamageSettlement(int count, int health, float shield, bool immune)
     {
         SettledCount = count;
         HealthLost = health;
         ShieldAbsorbed = shield;
+        Immune = immune;
     }
 
     /// <summary>把同一人物的两份结果相加，保持扣血与吸收各自独立。</summary>
     /// <param name="first">先结算的结果。</param><param name="second">随后结算的结果。</param>
     public static DamageSettlement operator +(DamageSettlement first, DamageSettlement second) =>
         new(first.SettledCount + second.SettledCount, first.HealthLost + second.HealthLost,
-            first.ShieldAbsorbed + second.ShieldAbsorbed);
+            first.ShieldAbsorbed + second.ShieldAbsorbed, first.Immune || second.Immune);
 }
 
 /// <summary>让一次已确认的命中沿共同结算顺序交回自己的真实受击结果。</summary>
@@ -46,6 +50,23 @@ internal sealed class DamageObservation
 
     /// <summary>需要立即结算的攻击直接填回此值。</summary>
     internal DamageSettlement Result;
+
+    /// <summary>构造接触负责火星和姿态时，随原目标伤害入队的真实触点（相对地面高度）。</summary>
+    internal Vector3? ContactPoint;
+    /// <summary>构造近战实际接触的原人物，出队时先排除同编号的替身。</summary>
+    internal ActorData TargetIdentity;
+
+    /// <summary>本次接触已指定推力，原版近战应让出同一目标的附带击退。</summary>
+    internal bool ReplacesNativeForce;
+
+    /// <summary>原接触的世界时点，修正硬直姿态时沿用这一拍的起点。</summary>
+    internal double ContactTime;
+
+    /// <summary>原目标同一次接触中已结算的那部分损耗。</summary>
+    internal DamageSettlement ContactDamage;
+
+    /// <summary>主线程已交回本次受击；回调里再次通知也不能重做受力。</summary>
+    private bool finished;
 
     /// <summary>本次排队受理后的结果通知。</summary>
     private readonly Action<DamageSettlement> completed;
@@ -63,6 +84,8 @@ internal sealed class DamageObservation
     /// <param name="resolved">真实结算结果。</param>
     internal void Complete(DamageSettlement resolved)
     {
+        if (finished) return;
+        finished = true;
         Result = resolved;
         if (Pending) completed?.Invoke(resolved);
     }

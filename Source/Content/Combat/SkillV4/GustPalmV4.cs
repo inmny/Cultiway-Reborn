@@ -2,6 +2,7 @@ using System;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Visuals.ActorActions;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.GustPalmCast;
 
@@ -57,7 +58,11 @@ internal static class GustPalmV4
         Vector2 start = target.current_position;
         Vector2 direction = hit.DirectionOr(context.Part.Frame.Forward);
         float distance = SlideLength(map, cast.Order.WorldScope, cast.Caster, target, direction, out float requested);
-        if (requested < StopGap) return;
+        if (requested < StopGap)
+        {
+            ActorActions.Pulse(target, ActorReactionKind.Resisted, direction, map.getCurWorldTime());
+            return;
+        }
         if (distance < StopGap)
         {
             context.Emit(new SpellEvent(SpellEventKind.Blocked, start, target.id));
@@ -65,6 +70,7 @@ internal static class GustPalmV4
         }
         ConstructedActorImpulse.BeginDirected(target, direction * (distance / SlideTime), SlideTime,
             ConstructedAbilityService.BodyTerrain);
+        ConstructedActorImpulse.ShowReaction(target);
         context.AwaitResult(confirm =>
         {
             map.StartCoroutine(WorldSpellEffects.ConfirmSlide(map, cast, target, start, direction, SlideTime,

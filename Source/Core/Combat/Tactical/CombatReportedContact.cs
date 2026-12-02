@@ -26,14 +26,18 @@ public static partial class CombatWorldService
     /// <param name="target">真正确认接触的敌人。</param>
     /// <param name="position">接触时的实际脚下位置。</param>
     /// <param name="now">实际确认的世界时点。</param>
-    internal static void RecordPerceivedContact(Actor observer, Actor target, Vector2 position, double now)
+    /// <param name="refreshPlan">新敌情需要重新规划，已交手者的起手由交锋入口处理。</param>
+    internal static void RecordPerceivedContact(Actor observer, Actor target, Vector2 position, double now, bool refreshPlan = true)
     {
         var runtime = GetOrCreateActorState(observer);
         CombatObservation observation = CombatObservationService.ObserveVisible(runtime, observer, target, now);
         observation.LastPosition = position;
         runtime.LastConfirmedContact = CombatObservationService.CopyObservation(observation, runtime.LastConfirmedContact);
-        runtime.NextPlanAt = 0;
-        runtime.TouchRevision();
+        if (refreshPlan)
+        {
+            runtime.NextPlanAt = 0;
+            runtime.TouchRevision();
+        }
     }
 
     /// <summary>只取本人真实交战或感知时冻结的一条记录，收到的传讯不能冒充亲见。</summary>
