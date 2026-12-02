@@ -23,6 +23,12 @@ internal sealed class SubWorldInstanceSaveData
     public long Id;
     /// <summary>模板编号，读取时沿用当前表现与规则。</summary>
     public string Template;
+    /// <summary>玩法用途和驻点所属宗门。</summary>
+    public SubWorldPurpose Purpose;
+    public long SectId;
+    /// <summary>本地建筑的岗位标记和有限资源。</summary>
+    public List<int> DutyPosts = new();
+    public Dictionary<int, SubWorldResourceState> Resources = new();
     /// <summary>创建种子。</summary>
     public int Seed;
     /// <summary>主世界入口横坐标。</summary>
@@ -66,6 +72,12 @@ internal sealed class SubWorldActorSaveData
     public int ReturnY;
     /// <summary>设施任务当前步骤。</summary>
     public ActorTaskSave Task;
+    /// <summary>轮值人员的下一次可接任务时间。</summary>
+    public double? DutyAt;
+    /// <summary>生态角色的出生点及当前活动进度。</summary>
+    public SubWorldAnimalActivity Activity;
+    /// <summary>撤离失败时保留原因，等玩家取消或重试。</summary>
+    public string WithdrawalFailure;
     /// <summary>人物资产编号。</summary>
     public string Asset;
     /// <summary>当前位置横坐标。</summary>
@@ -88,6 +100,21 @@ internal sealed class SubWorldActorSaveData
     public SubWorldVisualState Visual;
     /// <summary>是否为玩家可直接控制的测试人物。</summary>
     public bool Controllable;
+}
+
+/// <summary>一处遗迹材料的固定种类和是否已被拿走。</summary>
+internal sealed class SubWorldResourceState
+{
+    public string Material;
+    public bool Depleted;
+}
+
+/// <summary>一只本地动物的栖息地和下次活动时间。</summary>
+internal sealed class SubWorldAnimalActivity
+{
+    public int Home;
+    public int Sequence;
+    public double NextAt;
 }
 
 /// <summary>本地建筑的稳定身份与显示阶段。</summary>

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Core.Components;
 using Cultiway.Core.Pathfinding;
+using Cultiway.Core.SubWorlds.Objects;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
 using UnityEngine;
@@ -46,6 +47,7 @@ internal sealed class SubWorldMovementSystem : QuerySystem<Position, SubWorldMov
             Entity entity = command.Entity;
             if (entity.IsNull || entity.Store != runtime.EntityStore || !entity.HasComponent<Position>() ||
                 !entity.HasComponent<SubWorldMovement>()) continue;
+            if (entity.TryGetComponent(out SubWorldActor actor) && runtime.Tasks.Owns(actor.LocalId)) continue;
 
             StartMove(entity, command.TargetTileIndex);
         }

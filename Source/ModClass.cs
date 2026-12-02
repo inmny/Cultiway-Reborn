@@ -538,7 +538,8 @@ namespace Cultiway
 #if CHINESENAME
             Core.AIGCLib.ChineseNameIntegration.Register(GetDeclaration().FolderPath);
 #endif
-            SubWorldManager = new SubWorldManager(W.JobRunner);
+            SubWorldManager = new SubWorldManager(W.JobRunner, Content.SubWorlds.SubWorldContent.Populate,
+                Content.SubWorlds.SubWorldContent.GiveResource);
             SimulationTickBenchmark.Initialize();
             Wanfa = new WanfaPavilionService();
             Wanfa.Init();

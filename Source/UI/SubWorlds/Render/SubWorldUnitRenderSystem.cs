@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Core.Components;
+using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Objects;
 using Cultiway.Core.SubWorlds.Runtime;
 using Friflo.Engine.ECS;
@@ -11,17 +12,21 @@ using UnityEngine;
 namespace Cultiway.UI.SubWorlds.Render;
 
 /// <summary>查询 Actor 类别与共享视觉状态，并使用原版 UnitRenderer prefab 提交 Sprite。</summary>
-internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldActor, SubWorldVisual>, IWorldStateClearable
+internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldActor, SubWorldVisual, SubWorldMovement>,
+    IWorldStateClearable
 {
     private const string UnitRendererPrefabPath = "prefabs/PrefabUnitRenderer";
 
     private readonly SubWorldRenderState state;
+    /// <summary>动物动画跟随所属小世界的时间。</summary>
+    private readonly SubWorldRuntime runtime;
     private readonly Transform unitsRoot;
     private readonly MonoObjPool<GroupSpriteObject> unitPool;
     private readonly Dictionary<string, UnitVisualDefinition> definitions = new();
 
-    internal SubWorldUnitRenderSystem(SubWorldRenderState state, Transform parent)
+    internal SubWorldUnitRenderSystem(SubWorldRuntime runtime, SubWorldRenderState state, Transform parent)
     {
+        this.runtime = runtime;
         this.state = state;
         GameObject creatures = new("Creatures");
         creatures.transform.SetParent(parent, false);
@@ -48,14 +53,22 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
         unitPool.ResetToStart();
         if (state.GameplayVisible)
         {
-            Query.ForEachEntity((ref Position position, ref SubWorldActor actor, ref SubWorldVisual visual, Entity _) =>
+            Query.ForEachEntity((ref Position position, ref SubWorldActor actor, ref SubWorldVisual visual,
+                ref SubWorldMovement movement, Entity _) =>
             {
                 if (visual.State != SubWorldVisualState.Default)
                     throw new InvalidOperationException($"Actor 不支持当前视觉阶段: {visual.State}");
                 UnitVisualDefinition definition = GetDefinition(actor.ActorAssetId);
                 GroupSpriteObject view = unitPool.GetNext();
-                int frame = Mathf.FloorToInt(Tick.time * definition.AnimationSpeed) % definition.Frames.Length;
-                view.setSprite(definition.Frames[frame]);
+                Sprite[] frames = definition.Idle;
+                float speed = definition.IdleSpeed;
+                if (movement.NextTileIndex >= 0 && definition.Walk.Length > 0)
+                {
+                    frames = definition.Walk;
+                    speed = definition.WalkSpeed;
+                }
+                int frame = (int)(runtime.Clock.LocalTime * speed % frames.Length);
+                view.setSprite(frames[frame]);
                 Vector3 renderPosition = position.value;
                 view.setPosOnly(ref renderPosition);
                 Vector3 scale = new(definition.Scale, definition.Scale, 1f);
@@ -73,25 +86,29 @@ internal sealed class SubWorldUnitRenderSystem : QuerySystem<Position, SubWorldA
                                     $"SubWorld 单位 Actor Asset 未注册: {actorAssetId}");
         AnimationContainerUnit animation = DynamicActorSpriteCreatorUI.getContainerForUI(
             actorAsset, true, actorAsset.texture_asset);
-        definition = new UnitVisualDefinition(
-            animation.idle.frames,
-            actorAsset.animation_idle_speed,
-            actorAsset.base_stats["scale"]);
+        Sprite[] idle = animation.idle.frames;
+        Sprite[] walk = animation.walking?.frames ?? Array.Empty<Sprite>();
+        if (runtime.Purpose == SubWorldPurpose.Ecology && actorAsset.use_phenotypes)
+        {
+            var color = WildKingdomsManager.neutral.getColor();
+            int phenotype = actorAsset.getDefaultPhenotypeAsset().phenotype_index;
+            Sprite Resolve(Sprite frame) => DynamicActorSpriteCreatorUI.getUnitSpriteForUI(
+                actorAsset, frame, animation, true, default, phenotype, 0, color, 0L, 0);
+            idle = Array.ConvertAll(idle, Resolve);
+            walk = Array.ConvertAll(walk, Resolve);
+        }
+        definition = new UnitVisualDefinition(idle, walk, actorAsset.animation_idle_speed,
+            actorAsset.animation_walk_speed, actorAsset.base_stats["scale"]);
         definitions.Add(actorAssetId, definition);
         return definition;
     }
 
-    private sealed class UnitVisualDefinition
+    private sealed class UnitVisualDefinition(Sprite[] idle, Sprite[] walk, float idleSpeed, float walkSpeed, float scale)
     {
-        internal UnitVisualDefinition(Sprite[] frames, float animationSpeed, float scale)
-        {
-            Frames = frames;
-            AnimationSpeed = animationSpeed;
-            Scale = scale;
-        }
-
-        internal Sprite[] Frames { get; }
-        internal float AnimationSpeed { get; }
-        internal float Scale { get; }
+        internal Sprite[] Idle { get; } = idle;
+        internal Sprite[] Walk { get; } = walk;
+        internal float IdleSpeed { get; } = idleSpeed;
+        internal float WalkSpeed { get; } = walkSpeed;
+        internal float Scale { get; } = scale;
     }
 }

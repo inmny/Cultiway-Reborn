@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Core.Components;
+using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Objects;
+using Cultiway.Core.SubWorlds.Runtime;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
 using strings;
@@ -15,13 +17,17 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
     IWorldStateClearable
 {
     private readonly SubWorldRenderState state;
+    private readonly SubWorldRuntime runtime;
     private readonly Transform buildingsRoot;
     private readonly MonoObjPool<SubWorldBuildingView> pool;
     private readonly MonoObjPool<SubWorldBuildingView> shadows;
+    /// <summary>复用原版图标，标出眼下可采集的遗迹建筑。</summary>
+    private readonly MonoObjPool<SubWorldBuildingView> markers;
     private readonly Dictionary<string, BuildingAsset> assets = new(StringComparer.Ordinal);
 
-    internal SubWorldBuildingRenderSystem(SubWorldRenderState state, Transform parent)
+    internal SubWorldBuildingRenderSystem(SubWorldRuntime runtime, SubWorldRenderState state, Transform parent)
     {
+        this.runtime = runtime;
         this.state = state;
         GameObject buildings = new("Buildings");
         buildings.transform.SetParent(parent, false);
@@ -47,6 +53,19 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         var shadowPrefab = shadowObject.AddComponent<SubWorldBuildingView>();
         shadowPrefab.Bind(shadow);
         shadows = new MonoObjPool<SubWorldBuildingView>(shadowPrefab, buildingsRoot);
+        if (runtime.Purpose == SubWorldPurpose.Ruins)
+        {
+            var markerObject = new GameObject("ResourceMarker", typeof(SpriteRenderer));
+            markerObject.transform.SetParent(buildingsRoot, false);
+            var markerRenderer = markerObject.GetComponent<SpriteRenderer>();
+            markerRenderer.sprite = UiResources.GetSprite(UiIcons.Gift);
+            markerRenderer.sortingLayerName = S_SortingLayer.Objects;
+            markerRenderer.sortingOrder = 100;
+            var marker = markerObject.AddComponent<SubWorldBuildingView>();
+            marker.Bind(markerRenderer);
+            markerObject.SetActive(false);
+            markers = new MonoObjPool<SubWorldBuildingView>(marker, buildingsRoot);
+        }
         buildings.SetActive(false);
     }
 
@@ -54,6 +73,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
     {
         pool.Clear();
         shadows.Clear();
+        markers?.Clear();
         assets.Clear();
     }
 
@@ -63,6 +83,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
             buildingsRoot.gameObject.SetActive(state.GameplayVisible);
         pool.ResetToStart();
         shadows.ResetToStart();
+        markers?.ResetToStart();
         var quality = World.world.quality_changer;
         if (state.GameplayVisible && quality.shouldRenderBuildings())
         {
@@ -89,6 +110,15 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
                 view.transform.localPosition = point;
                 view.transform.localScale = scale;
 
+                if (markers != null && runtime.Resources.TryGetValue(building.LocalObjectId.Value, out var resource) &&
+                    !resource.Depleted)
+                {
+                    SubWorldBuildingView marker = markers.GetNext();
+                    var size = marker.Renderer.sprite.bounds.size;
+                    marker.transform.localScale = Vector3.one * (0.8f / Mathf.Max(size.x, size.y));
+                    marker.transform.localPosition = point + Vector3.up * (main.bounds.max.y * scale.y + 0.65f);
+                }
+
                 Sprite shadow = drawShadows ? DynamicSprites.getShadowBuilding(asset, main) : null;
                 if (shadow == null) return;
                 SubWorldBuildingView shadowView = shadows.GetNext();
@@ -99,6 +129,7 @@ internal sealed class SubWorldBuildingRenderSystem : QuerySystem<Position, SubWo
         }
         pool.ClearUnsed();
         shadows.ClearUnsed();
+        markers?.ClearUnsed();
     }
 
     private BuildingAsset GetAsset(string buildingAssetId)

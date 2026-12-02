@@ -48,6 +48,14 @@ internal sealed class ActorTaskRunner
     private long sequence;
     private double now;
 
+    /// <summary>任务结束后通知所在世界继续处理归还、轮休等行为。</summary>
+    internal event Action<long, long, ActorTaskPlan, ActorTaskResult> Finished;
+    /// <summary>通知岗位来源重新安排等待人员。</summary>
+    internal event Action ClaimReleased;
+
+    /// <summary>主线程结算使用位置产生的玩法结果。</summary>
+    internal Func<long, long, bool> Interact { get; set; }
+
     /// <summary>最近结束的任务与原因，供检查行动或追踪异常。</summary>
     internal (long Actor, ActorTaskResult Result) LastResult { get; private set; }
 
@@ -66,11 +74,17 @@ internal sealed class ActorTaskRunner
         TryStart(ActorTaskPlan.FacilityVisit, actor, target, priority);
 
     /// <summary>使用指定的共用任务定义并登记初始位置。</summary>
-    private bool TryStart(ActorTaskPlan plan, long actor, long target, int priority)
+    internal bool TryStart(ActorTaskPlan plan, long actor, long target, int priority = 0, bool reserve = false)
     {
         if (orders.ContainsKey(actor) || !world.TryGetActorTile(actor, out int origin) ||
             plan[0].NeedsTarget && !world.TryGetUseTile(actor, target, out _)) return false;
         var order = new Order(plan, actor, target, origin, priority, ++sequence);
+        if (reserve)
+        {
+            if (claims.ContainsKey(target)) return false;
+            claims.Add(target, actor);
+            order.Step = plan[0].Next;
+        }
         orders.Add(actor, order);
         Schedule(order, now);
         return true;
@@ -78,6 +92,15 @@ internal sealed class ActorTaskRunner
 
     /// <summary>是否正在处理角色的任务。</summary>
     internal bool Owns(long actor) => orders.ContainsKey(actor);
+
+    /// <summary>核对角色正执行的任务定义。</summary>
+    internal bool IsRunning(long actor, ActorTaskPlan plan) =>
+        orders.TryGetValue(actor, out Order order) && order.Plan == plan;
+
+    /// <summary>查看角色是否已经到岗，正在等待使用时间结束。</summary>
+    internal bool IsUsing(long actor) =>
+        orders.TryGetValue(actor, out Order order) && order.Scheduled.HasValue && order.Step > 0 &&
+        order.Plan[order.Step - 1].Action == ActorTaskAction.Use;
 
     /// <summary>查询岗位当前占用者，空时返回零。</summary>
     internal long GetClaimOwner(long target) => claims.TryGetValue(target, out long owner) ? owner : 0;
@@ -136,15 +159,7 @@ internal sealed class ActorTaskRunner
             inputs[count++] = new Work(order.Actor, order.Version, order.Plan, order.Step, tile, exists && target);
         }
 
-        if (count > ChunkSize && parallel.MaxDegreeOfParallelism > 1)
-        {
-            Parallel.For(0, (count + ChunkSize - 1) / ChunkSize, parallel, chunk =>
-            {
-                int start = chunk * ChunkSize;
-                EvaluateRange(start, Math.Min(start + ChunkSize, count));
-            });
-        }
-        else EvaluateRange(0, count);
+        ComputeRanges(count, EvaluateRange);
 
         for (int i = 0; i < count; i++)
         {
@@ -152,6 +167,20 @@ internal sealed class ActorTaskRunner
             if (orders.TryGetValue(input.Actor, out Order order) && order.Version == input.Version)
                 Commit(order, input.Tile, results[i]);
         }
+    }
+
+    /// <summary>共用同一组线程额度和分块方式计算独立角色的建议。</summary>
+    internal void ComputeRanges(int count, Action<int, int> evaluate)
+    {
+        if (count > ChunkSize && parallel.MaxDegreeOfParallelism > 1)
+        {
+            Parallel.For(0, (count + ChunkSize - 1) / ChunkSize, parallel, chunk =>
+            {
+                int start = chunk * ChunkSize;
+                evaluate(start, Math.Min(start + ChunkSize, count));
+            });
+        }
+        else evaluate(0, count);
     }
 
     /// <summary>保存角色当前进度及剩余的值守时间。</summary>
@@ -212,6 +241,11 @@ internal sealed class ActorTaskRunner
         switch (action)
         {
             case ActorTaskAction.Claim:
+                if (!world.TryGetUseTile(order.Actor, order.Target, out _))
+                {
+                    End(order, ActorTaskResult.TargetUnavailable);
+                    return;
+                }
                 if (claims.ContainsKey(order.Target))
                 {
                     if (!waiting.TryGetValue(order.Target, out SortedSet<long> queue))
@@ -225,6 +259,16 @@ internal sealed class ActorTaskRunner
                 break;
             case ActorTaskAction.Approach:
                 Move(order, tile);
+                break;
+            case ActorTaskAction.Travel:
+                Move(order, (int)order.Target);
+                break;
+            case ActorTaskAction.Interact:
+                bool success = GetClaimOwner(order.Target) == order.Actor &&
+                               world.TryGetUseTile(order.Actor, order.Target, out int useTile) &&
+                               world.TryGetActorTile(order.Actor, out int location) && useTile == location &&
+                               Interact?.Invoke(order.Actor, order.Target) == true;
+                End(order, success ? ActorTaskResult.Completed : ActorTaskResult.TargetUnavailable);
                 break;
             case ActorTaskAction.Use:
                 if (!world.TryGetActorTile(order.Actor, out int current) || current != tile)
@@ -253,7 +297,8 @@ internal sealed class ActorTaskRunner
     {
         order.Version = ++sequence;
         order.AwaitingMove = true;
-        if (world.TryGetActorTile(order.Actor, out int current) && current == tile)
+        if (order.Plan != ActorTaskPlan.Withdraw &&
+            world.TryGetActorTile(order.Actor, out int current) && current == tile)
             PostMove(order.Actor, order.Version, ActorMoveResult.Arrived);
         else if (!world.StartMove(order.Actor, order.Version, tile))
             End(order, ActorTaskResult.MoveFailed);
@@ -272,6 +317,7 @@ internal sealed class ActorTaskRunner
         Release(order);
         world.StopMove(order.Actor);
         LastResult = (order.Actor, result);
+        Finished?.Invoke(order.Actor, order.Target, order.Plan, result);
     }
 
     /// <summary>释放岗位并唤醒在同一岗位排队的角色。</summary>
@@ -279,6 +325,7 @@ internal sealed class ActorTaskRunner
     {
         if (!claims.TryGetValue(order.Target, out long owner) || owner != order.Actor) return;
         claims.Remove(order.Target);
+        ClaimReleased?.Invoke();
         if (!waiting.TryGetValue(order.Target, out SortedSet<long> actors)) return;
         waiting.Remove(order.Target);
         foreach (long actor in actors)

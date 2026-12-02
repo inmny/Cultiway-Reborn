@@ -67,6 +67,9 @@ internal sealed partial class SubWorldRuntime
         movementSystem = new SubWorldMovementSystem(this);
         systemRoot.Add(movementSystem);
         Tasks = new ActorTaskRunner(this);
+        Tasks.Finished += OnTaskFinished;
+        Tasks.ClaimReleased += () => nextDutyCheck = 0;
+        Tasks.Interact = GatherResource;
 
         State = SubWorldRuntimeState.Created;
         Revision = 0;
@@ -216,6 +219,7 @@ internal sealed partial class SubWorldRuntime
     internal void RunTick()
     {
         var tick = new UpdateTick(Clock.Profile.fixed_step, (float)Clock.NextLocalTime);
+        TickPurpose(Clock.NextLocalTime);
         Tasks.Tick(Clock.NextLocalTime);
         systemRoot.Update(tick);
         Clock.CompleteTick();
@@ -233,6 +237,7 @@ internal sealed partial class SubWorldRuntime
         Grid.SetTile(tileIndex, tile);
         Navigation.PublishTerrainChange();
         MapRevision++;
+        nextDutyCheck = 0;
         Revision++;
     }
 
@@ -289,12 +294,17 @@ internal sealed partial class SubWorldRuntime
 
     private void AcceptMoveCommand(MoveToTileCommand command)
     {
-        if (command.Revision != Revision || (uint)command.TargetTileIndex >= (uint)Grid.TileCount) return;
+        if (!AllowsVisitors || command.Revision != Revision || (uint)command.TargetTileIndex >= (uint)Grid.TileCount)
+            return;
 
         Entity entity = command.Entity;
         if (entity.IsNull || entity.Store != entityStore || !entity.HasComponent<Position>() ||
             !entity.HasComponent<SubWorldMovement>()) return;
-        if (entity.HasComponent<SubWorldActor>()) Tasks.Cancel(entity.GetComponent<SubWorldActor>().LocalId);
+        if (entity.TryGetComponent(out SubWorldActor actor))
+        {
+            CancelTask(actor.LocalId);
+            if (DutyRoster.ContainsKey(actor.LocalId)) DutyRoster[actor.LocalId] = Clock.LocalTime + DutyRestSeconds;
+        }
         MoveCommandQueue.Enqueue(command);
     }
 }

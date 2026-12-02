@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Cultiway.Core.ActorAI;
 using Cultiway.Core.SubWorlds;
-using Cultiway.Core.SubWorlds.Generation;
+using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Objects;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -22,7 +22,7 @@ internal sealed class SubWorldWorldInputRouter
     private long selectedWorld;
     private Entity selectedLocal;
 
-    private enum WorldTool { None, Place, Remove, Entrance, Facility, MainFacility }
+    private enum WorldTool { None, Place, Remove, Entrance, Facility, MainFacility, DutyPost, Gather }
 
     internal SubWorldWorldInputRouter(
         SubWorldManager manager,
@@ -87,11 +87,13 @@ internal sealed class SubWorldWorldInputRouter
         if (InputHelpers.GetMouseButtonUp(0))
         {
             manager.SelectFromWorldView(runtime.InstanceId);
+            if (!runtime.AllowsVisitors) return;
             if (toolWorld == runtime.InstanceId && UseTool(runtime, tile)) return;
             runtime.TryGetActorAtTile(tile, out selectedLocal);
             selectedWorld = runtime.InstanceId;
+            Inspect(runtime, tile);
         }
-        if (!InputHelpers.mouseSupported || !InputHelpers.GetMouseButtonUp(1)) return;
+        if (!runtime.AllowsVisitors || !InputHelpers.mouseSupported || !InputHelpers.GetMouseButtonUp(1)) return;
         if (tool != WorldTool.None)
         {
             tool = WorldTool.None;
@@ -105,7 +107,7 @@ internal sealed class SubWorldWorldInputRouter
     /// <summary>在选中的世界打开原版建筑目录。</summary>
     internal void OpenBuildings()
     {
-        if (manager.FocusedInstanceId is not long id) return;
+        if (manager.FocusedInstanceId is not long id || !manager.Get(id).AllowsBuilding) return;
         SubWorldBuildingCatalogWindow.Open(asset =>
         {
             buildingAsset = asset;
@@ -119,7 +121,7 @@ internal sealed class SubWorldWorldInputRouter
     /// <summary>下一次点击主世界建筑，将其绑定到选中的小世界。</summary>
     internal void SetEntrance()
     {
-        if (manager.FocusedInstanceId is not long id) return;
+        if (manager.FocusedInstanceId is not long id || !manager.Get(id).AllowsVisitors) return;
         manager.FocusMainWorld();
         Arm(WorldTool.Entrance, id);
     }
@@ -145,32 +147,49 @@ internal sealed class SubWorldWorldInputRouter
         if (manager.FocusedInstanceId is not long id) return;
         var runtime = manager.Get(id);
         Entity entity = GetSelected(runtime);
-        if (entity.IsNull || entity.GetComponent<SubWorldActor>().SourceActorId <= 0 ||
-            !runtime.SpawnPoints.TryGet(SubWorldSpawnPointNames.Exit, out int exit))
-        {
-            Show("Failed");
-            return;
-        }
-        long source = entity.GetComponent<SubWorldActor>().SourceActorId;
-        if (manager.TryLeave(source))
-        {
-            selectedLocal = default;
-            manager.FocusMainWorld();
-            return;
-        }
-        if (entity.GetComponent<SubWorldMovement>().CurrentTileIndex == exit) Show("Failed");
-        else
-        {
-            manager.IssueCommand(id, new MoveToTileCommand(id, runtime.Revision, entity, exit));
-            Show("Leaving");
-        }
+        Show(!entity.IsNull && runtime.TryWithdraw(entity.GetComponent<SubWorldActor>().LocalId)
+            ? "Leaving" : "Failed");
     }
 
     /// <summary>用同一任务测试主世界或小世界中选中的角色。</summary>
     internal void AssignFacility()
     {
-        if (manager.FocusedInstanceId is long id) Arm(WorldTool.Facility, id);
+        if (manager.FocusedInstanceId is long id)
+        {
+            if (manager.Get(id).Purpose is SubWorldPurpose.Station or SubWorldPurpose.Sandbox)
+                Arm(WorldTool.Facility, id);
+        }
         else Arm(WorldTool.MainFacility, 0);
+    }
+
+    /// <summary>下一次点击选择一座发布轮值工作的建筑。</summary>
+    internal void ToggleDutyPost()
+    {
+        if (manager.FocusedInstanceId is long id && manager.Get(id).Purpose == SubWorldPurpose.Station)
+            Arm(WorldTool.DutyPost, id);
+    }
+
+    /// <summary>将选中访客加入或移出本驻点轮值名单。</summary>
+    internal void ToggleDutyMember()
+    {
+        if (manager.FocusedInstanceId is not long id) return;
+        var runtime = manager.Get(id);
+        Entity entity = GetSelected(runtime);
+        if (entity.IsNull)
+        {
+            Show("Failed");
+            return;
+        }
+        long actor = entity.GetComponent<SubWorldActor>().LocalId;
+        Show(!runtime.ToggleDutyMember(actor) ? "Failed" :
+            runtime.DutyRoster.ContainsKey(actor) ? "DutyMemberAdded" : "DutyMemberRemoved");
+    }
+
+    /// <summary>下一次点击指定遗迹采集目标。</summary>
+    internal void Gather()
+    {
+        if (manager.FocusedInstanceId is long id && manager.Get(id).Purpose == SubWorldPurpose.Ruins)
+            Arm(WorldTool.Gather, id);
     }
 
     /// <summary>停止选中角色的当前设施任务。</summary>
@@ -184,7 +203,7 @@ internal sealed class SubWorldWorldInputRouter
         }
         var runtime = manager.Get(id);
         Entity entity = GetSelected(runtime);
-        if (!entity.IsNull) runtime.Tasks.Cancel(entity.GetComponent<SubWorldActor>().LocalId);
+        if (!entity.IsNull && runtime.AllowsVisitors) runtime.CancelTask(entity.GetComponent<SubWorldActor>().LocalId);
     }
 
     /// <summary>读档和换世界清除所有待执行的鼠标工具。</summary>
@@ -210,9 +229,30 @@ internal sealed class SubWorldWorldInputRouter
                 break;
             case WorldTool.Facility:
                 Entity actor = GetSelected(runtime);
-                success = !actor.IsNull && runtime.Buildings.TryGetAtTile(tile, out Entity building) &&
-                          runtime.Tasks.TryAssign(actor.GetComponent<SubWorldActor>().LocalId,
-                              building.GetComponent<SubWorldBuilding>().LocalObjectId.Value);
+                long local = actor.IsNull ? 0 : actor.GetComponent<SubWorldActor>().LocalId;
+                success = (runtime.Purpose is SubWorldPurpose.Station or SubWorldPurpose.Sandbox) &&
+                          local > 0 && !runtime.WithdrawalFailures.ContainsKey(local) &&
+                          TryGetBuilding(runtime, tile, out int facility) && runtime.Tasks.TryAssign(local, facility);
+                break;
+            case WorldTool.DutyPost:
+                success = TryGetBuilding(runtime, tile, out int post) && runtime.ToggleDutyPost(post);
+                if (success)
+                {
+                    tool = WorldTool.None;
+                    Show(runtime.DutyPosts.Contains(post) ? "DutyPostAdded" : "DutyPostRemoved");
+                    return true;
+                }
+                break;
+            case WorldTool.Gather:
+                Entity gatherer = GetSelected(runtime);
+                success = !gatherer.IsNull && TryGetBuilding(runtime, tile, out int target) &&
+                          runtime.TryGather(gatherer.GetComponent<SubWorldActor>().LocalId, target);
+                if (!success && TryGetBuilding(runtime, tile, out int resourceId) &&
+                    runtime.Resources.TryGetValue(resourceId, out var resource) && resource.Depleted)
+                {
+                    Show("Depleted");
+                    return true;
+                }
                 break;
             default:
                 return false;
@@ -220,6 +260,60 @@ internal sealed class SubWorldWorldInputRouter
         if (success) tool = WorldTool.None;
         Show(success ? "Applied" : "Failed");
         return true;
+    }
+
+    /// <summary>点岗位或资源点时查看它的当前状态。</summary>
+    private void Inspect(SubWorldRuntime runtime, int tile)
+    {
+        if (!TryGetBuilding(runtime, tile, out int id))
+        {
+            if (!selectedLocal.IsNull &&
+                runtime.WithdrawalFailures.TryGetValue(selectedLocal.GetComponent<SubWorldActor>().LocalId, out string reason))
+                Show(reason);
+            return;
+        }
+        long owner = runtime.Tasks.GetClaimOwner(id);
+        if (runtime.Resources.TryGetValue(id, out var resource))
+        {
+            if (resource.Depleted) Show("Depleted");
+            else Show(owner == 0 ? "ResourceReady" : "ResourceTaken", resource.Material.Localize());
+        }
+        else if (runtime.DutyPosts.Contains(id))
+        {
+            if (owner == 0) Show("DutyPostVacant");
+            else if (runtime.TryGetActor(owner, out Entity entity))
+            {
+                long source = entity.GetComponent<SubWorldActor>().SourceActorId;
+                string name = World.world.units.get(source)?.getName() ?? owner.ToString();
+                Show(runtime.Tasks.IsUsing(owner) ? "DutyPostWorking" : "DutyPostApproach", name);
+            }
+        }
+    }
+
+    private static bool TryGetBuilding(SubWorldRuntime runtime, int tile, out int id)
+    {
+        bool found = runtime.Buildings.TryGetAtTile(tile, out Entity entity);
+        id = found ? entity.GetComponent<SubWorldBuilding>().LocalObjectId.Value : 0;
+        return found;
+    }
+
+    /// <summary>只在玩家正查看当前角色时提示他的后台任务结果。</summary>
+    internal void ShowTaskFeedback(long world, long actor, string reason)
+    {
+        if (manager.FocusedInstanceId == world && selectedWorld == world && !selectedLocal.IsNull &&
+            selectedLocal.GetComponent<SubWorldActor>().LocalId == actor) Show(reason);
+    }
+
+    /// <summary>判断这次自动归还是否需要跟随选中人物切回主世界。</summary>
+    internal bool IsSelected(long world, Entity actor) =>
+        manager.FocusedInstanceId == world && selectedWorld == world && selectedLocal == actor;
+
+    /// <summary>选中访客已经离开，跟随他回到主世界。</summary>
+    internal void ShowReturned()
+    {
+        selectedLocal = default;
+        manager.FocusMainWorld();
+        Show("Returned");
     }
 
     /// <summary>优先采用手动选中的人物，开发地图上也可直接操作原有测试角色。</summary>
@@ -237,5 +331,9 @@ internal sealed class SubWorldWorldInputRouter
         Show(value.ToString());
     }
 
-    private static void Show(string key) => WorldTip.showNow($"Cultiway.SubWorld.Tool.{key}".Localize(), false, "top");
+    private static void Show(string key, string value = null)
+    {
+        string text = $"Cultiway.SubWorld.Tool.{key}".Localize();
+        WorldTip.showNow(value == null ? text : string.Format(text, value), false, "top");
+    }
 }

@@ -51,7 +51,9 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
     internal void RemoveActor(Entity entity)
     {
         long id = entity.GetComponent<SubWorldActor>().LocalId;
-        Tasks.Cancel(id);
+        CancelTask(id);
+        DutyRoster.Remove(id);
+        Animals.Remove(id);
         movementSystem.Stop(entity);
         actors.Remove(id);
         entity.DeleteEntity();
@@ -60,6 +62,7 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
     /// <summary>把本次移动结束交给新 AI 记账。右键移动并不需要回报。</summary>
     internal void NotifyMovementEnded(Entity entity, int actual)
     {
+        nextDutyCheck = 0;
         long actor = entity.GetComponent<SubWorldActor>().LocalId;
         if (!taskMoves.Remove(actor, out var request)) return;
         Tasks.PostMove(actor, request.Version, request.Target == actual ? ActorMoveResult.Arrived : ActorMoveResult.Failed);
@@ -75,7 +78,12 @@ internal sealed partial class SubWorldRuntime : IActorTaskWorld
     }
 
     /// <inheritdoc />
-    bool IActorTaskWorld.TryGetUseTile(long actor, long target, out int tile) => TryGetUseTile(target, out tile);
+    bool IActorTaskWorld.TryGetUseTile(long actor, long target, out int tile)
+    {
+        tile = -1;
+        return (!Resources.TryGetValue((int)target, out var resource) || !resource.Depleted) &&
+               TryGetUseTile(target, out tile);
+    }
 
     /// <inheritdoc />
     bool IActorTaskWorld.StartMove(long actor, long version, int tile)

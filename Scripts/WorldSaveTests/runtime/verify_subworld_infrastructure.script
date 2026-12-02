@@ -23,8 +23,9 @@ await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
 await Game.NextFrame();
 Config.paused = true;
 object manager = Cultiway.ModClass.I.GetType().GetProperty("SubWorldManager", flags).GetValue(Cultiway.ModClass.I);
+object sandbox = Enum.ToObject(typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"), 0);
 string test = (string)manager.GetType().GetField("TestSubWorldTemplateId", flags).GetRawConstantValue();
-long id = (long)Call(manager, "CreateFromWorld", test, 32, 32, null);
+long id = (long)Call(manager, "CreateFromWorld", test, 32, 32, null, sandbox, 0L);
 object runtime = Call(manager, "Get", id);
 object clock = Get(runtime, "Clock");
 object runner = Get(runtime, "Tasks");
@@ -131,7 +132,7 @@ Check((bool)Call(manager, "Destroy", id), "销毁世界归还访客失败");
 Check(!(bool)Call(manager, "IsAway", loaded) && loaded.isAlive() && loaded.batch != null &&
     World.world.units.get(actorId) == loaded && World.world.units.getSimpleList().Count(actor => actor.getID() == actorId) == 1,
     "归还后原版没有恰好一个活人物");
-long ruin = (long)Call(manager, "CreateFromWorld", Cultiway.Content.SubWorlds.SubWorldTemplates.RuinedDaoGround.id, 48, 48, null);
+long ruin = (long)Call(manager, "CreateFromWorld", Cultiway.Content.SubWorlds.SubWorldTemplates.RuinedDaoGround.id, 48, 48, null, sandbox, 0L);
 Building restoredEntrance = World.world.buildings.get(entranceId);
 Check((bool)Call(manager, "TrySetEntrance", ruin, restoredEntrance), "返回样板入口绑定失败");
 Check((bool)Call(manager, "TryEnter", ruin, loaded) && (bool)Call(manager, "TryLeave", actorId), "正常出口往返失败");

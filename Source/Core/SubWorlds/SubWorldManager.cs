@@ -28,6 +28,10 @@ internal sealed partial class SubWorldManager
     private readonly SubWorldCameraNavigator cameraNavigator = new();
     private readonly SubWorldNavigationSection navigationSection;
     private readonly SubWorldWorldInputRouter inputRouter;
+    /// <summary>生成器放完地图对象后，由玩法内容布置资源和动物。</summary>
+    private readonly Action<SubWorldRuntime> populatePurpose;
+    /// <summary>向访客的原版人物背包发放本次采集的材料。</summary>
+    private readonly Func<Actor, string, bool> giveResource;
     private long nextInstanceId;
     private bool acceptingOperations = true;
 
@@ -35,9 +39,12 @@ internal sealed partial class SubWorldManager
     /// 使用项目共享的 ECS 并行执行器创建 Manager。
     /// </summary>
     /// <param name="jobRunner">项目共享的 ECS 并行任务执行器。</param>
-    internal SubWorldManager(ParallelJobRunner jobRunner)
+    internal SubWorldManager(ParallelJobRunner jobRunner, Action<SubWorldRuntime> populatePurpose = null,
+        Func<Actor, string, bool> giveResource = null)
     {
         this.jobRunner = jobRunner ?? throw new ArgumentNullException(nameof(jobRunner));
+        this.populatePurpose = populatePurpose;
+        this.giveResource = giveResource;
         navigationSection = new SubWorldNavigationSection(this);
         navigationSection.Build();
         inputRouter = new SubWorldWorldInputRouter(this, spatialLayout, worldViews);
@@ -64,10 +71,15 @@ internal sealed partial class SubWorldManager
         string templateId,
         SubWorldAnchor anchor,
         int seed,
-        SubWorldCreationParameters parameters = null)
+        SubWorldCreationParameters parameters = null,
+        SubWorldPurpose purpose = SubWorldPurpose.Sandbox,
+        long sectId = 0)
     {
         EnsureAcceptingOperations();
         SubWorldTemplateAsset template = ModClass.L.SubWorldTemplateLibrary.GetRequired(templateId);
+        if (!template.AllowsPurpose(purpose) || purpose == SubWorldPurpose.Station &&
+            WorldboxGame.I.Sects.get(sectId) == null)
+            throw new InvalidOperationException("小世界用途、场景或所属宗门无效");
         SubWorldGeneratorAsset generator = ModClass.L.SubWorldGeneratorLibrary.GetRequired(template.generator_id);
         SubWorldClockProfileAsset clockProfile = ModClass.L.SubWorldClockProfileLibrary.GetRequired(
             template.clock_profile_id);
@@ -104,8 +116,13 @@ internal sealed partial class SubWorldManager
                 scene,
                 clockProfile,
                 visualProfile,
-                jobRunner);
+                jobRunner)
+            {
+                Purpose = purpose, SectId = sectId, GiveResource = GiveResource,
+                TaskFeedback = (actor, reason) => inputRouter.ShowTaskFeedback(instanceId, actor, reason)
+            };
             runtime.InitializeScene(scene);
+            populatePurpose?.Invoke(runtime);
             runtime.Start();
             SubWorldSpatialSlot slot = spatialLayout.Allocate(instanceId, runtime.Grid.Width, runtime.Grid.Height);
             slotAllocated = true;
@@ -143,7 +160,9 @@ internal sealed partial class SubWorldManager
         string templateId,
         int width,
         int height,
-        SubWorldGenerationSettings settings)
+        SubWorldGenerationSettings settings,
+        SubWorldPurpose purpose = SubWorldPurpose.Sandbox,
+        long sectId = 0)
     {
         EnsureAcceptingOperations();
         if (World.world == null || World.world.map_stats == null)
@@ -155,7 +174,7 @@ internal sealed partial class SubWorldManager
         long instanceId = Create(templateId,
             new SubWorldAnchor(MapBox.width / 2, MapBox.height / 2),
             seed,
-            new SubWorldCreationParameters(width, height, settings));
+            new SubWorldCreationParameters(width, height, settings), purpose, sectId);
         Focus(instanceId);
         return instanceId;
     }
@@ -248,6 +267,7 @@ internal sealed partial class SubWorldManager
                 {
                     runtime.RunTick();
                 }
+                ProcessWithdrawals(runtime);
                 tickCount++;
             }
         }

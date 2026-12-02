@@ -1,7 +1,7 @@
 namespace Cultiway.Core.ActorAI;
 
 /// <summary>任务可以复用的动作。新增动作时由执行器统一处理世界交付。</summary>
-internal enum ActorTaskAction : byte { Complete, Claim, Approach, Use, Return }
+internal enum ActorTaskAction : byte { Complete, Claim, Approach, Use, Return, Travel, Interact }
 
 /// <summary>共享动作、是否需要目标和成功后的步骤。</summary>
 internal readonly struct ActorTaskRule(ActorTaskAction action, bool needsTarget, int next)
@@ -14,6 +14,8 @@ internal readonly struct ActorTaskRule(ActorTaskAction action, bool needsTarget,
 /// <summary>固定的任务步骤定义。所有角色共享定义，各自保存当前步骤和等待时间。</summary>
 internal sealed class ActorTaskPlan(string id, double useSeconds, params ActorTaskRule[] steps)
 {
+    /// <summary>动作顺序，可由时长和结束规则不同的任务共用。</summary>
+    private readonly ActorTaskRule[] rules = steps;
     internal string Id { get; } = id;
     internal double UseSeconds { get; } = useSeconds;
 
@@ -25,12 +27,38 @@ internal sealed class ActorTaskPlan(string id, double useSeconds, params ActorTa
         new(ActorTaskAction.Return, false, 4),
         new(ActorTaskAction.Complete, false, 4));
 
+    /// <summary>共用值守步骤，驻点的一班为十个本地逻辑秒。</summary>
+    internal static ActorTaskPlan FacilityDuty { get; } = new("facility_duty", 10, FacilityVisit.rules);
+
+    /// <summary>在目标位置等待后结算一次资源。</summary>
+    internal static ActorTaskPlan Gather { get; } = new("gather", 3,
+        new(ActorTaskAction.Claim, true, 1),
+        new(ActorTaskAction.Approach, true, 2),
+        new(ActorTaskAction.Use, true, 3),
+        new(ActorTaskAction.Interact, true, 3));
+
+    /// <summary>移动到世界出口，到达后通知世界归还人物。</summary>
+    internal static ActorTaskPlan Withdraw { get; } = new("withdraw", 0,
+        new(ActorTaskAction.Travel, false, 1),
+        new(ActorTaskAction.Complete, false, 1));
+
+    /// <summary>动物去指定格子，停留由下一轮活动的时间决定。</summary>
+    internal static ActorTaskPlan Roam { get; } = new("roam", 0, Withdraw.rules);
+
     /// <summary>读取任务步骤；工作线程使用同一份只读定义。</summary>
-    internal ActorTaskRule this[int index] => steps[index];
+    internal ActorTaskRule this[int index] => rules[index];
 
     /// <summary>按存档中登记的编号寻找已有定义。</summary>
-    internal static ActorTaskPlan Find(string id) => id == FacilityVisit.Id ? FacilityVisit : null;
+    internal static ActorTaskPlan Find(string id) => id switch
+    {
+        "facility_visit" => FacilityVisit,
+        "facility_duty" => FacilityDuty,
+        "gather" => Gather,
+        "withdraw" => Withdraw,
+        "roam" => Roam,
+        _ => null
+    };
 
     /// <summary>核对存档保存的步骤还存在。</summary>
-    internal bool Contains(int index) => (uint)index < (uint)steps.Length;
+    internal bool Contains(int index) => (uint)index < (uint)rules.Length;
 }

@@ -24,6 +24,10 @@ internal sealed partial class SubWorldManager
             var record = new SubWorldInstanceSaveData
             {
                 Id = runtime.InstanceId, Template = runtime.TemplateId, Seed = runtime.Seed,
+                Purpose = runtime.Purpose, SectId = runtime.SectId,
+                DutyPosts = runtime.DutyPosts.OrderBy(id => id).ToList(),
+                Resources = runtime.Resources.ToDictionary(pair => pair.Key, pair => new SubWorldResourceState
+                    { Material = pair.Value.Material, Depleted = pair.Value.Depleted }),
                 AnchorX = runtime.Anchor.X, AnchorY = runtime.Anchor.Y, Entrance = runtime.EntranceId, Map = runtime.MapData,
                 LastActorId = runtime.LastActorId,
                 SpawnPoints = runtime.SpawnPoints.CaptureWorldSave(), NextObjectId = runtime.LocalObjectIds.NextValue
@@ -45,6 +49,12 @@ internal sealed partial class SubWorldManager
                     Target = movement.TargetTileIndex, NextTile = movement.NextTileIndex,
                     Variant = visual.VariantIndex, Visual = visual.State, Controllable = entity == controllable
                 };
+                if (runtime.DutyRoster.TryGetValue(actor.LocalId, out double dutyAt)) snapshot.DutyAt = dutyAt;
+                if (runtime.Animals.TryGetValue(actor.LocalId, out var activity))
+                    snapshot.Activity = new SubWorldAnimalActivity
+                        { Home = activity.Home, Sequence = activity.Sequence, NextAt = activity.NextAt };
+                if (runtime.WithdrawalFailures.TryGetValue(actor.LocalId, out string failure))
+                    snapshot.WithdrawalFailure = failure;
                 CaptureVisitor(actor.SourceActorId, snapshot);
                 record.Actors.Add(snapshot);
             }
@@ -88,7 +98,8 @@ internal sealed partial class SubWorldManager
     {
         if (record.Version != 1) throw new InvalidDataException("尚不支持的小世界实例版本");
         var template = ModClass.L.SubWorldTemplateLibrary.get(record.Template);
-        if (template == null) throw new InvalidDataException("小世界模板已移除");
+        if (template == null || !template.AllowsPurpose(record.Purpose))
+            throw new InvalidDataException("小世界模板或用途无效");
         var clock = ModClass.L.SubWorldClockProfileLibrary.get(template.clock_profile_id);
         var visual = ModClass.L.SubWorldVisualProfileLibrary.get(template.visual_profile_id);
         if (clock == null || visual == null || record.Map == null || record.Map.Width < 8 || record.Map.Height < 8 ||
@@ -118,7 +129,9 @@ internal sealed partial class SubWorldManager
         var runtime = new SubWorldRuntime(record.Id, template, record.Seed,
             new Model.SubWorldAnchor(record.AnchorX, record.AnchorY), scene, clock, visual, jobRunner)
         {
-            EntranceId = record.Entrance, LastActorId = record.LastActorId
+            EntranceId = record.Entrance, LastActorId = record.LastActorId,
+            Purpose = record.Purpose, SectId = record.SectId, GiveResource = GiveResource,
+            TaskFeedback = (actor, reason) => inputRouter.ShowTaskFeedback(record.Id, actor, reason)
         };
         bool allocated = false;
         SubWorldWorldView view = null;
@@ -133,7 +146,10 @@ internal sealed partial class SubWorldManager
             }
             runtime.LocalObjectIds.RestoreNextValue(record.NextObjectId);
             runtime.Clock.RestoreWorldSave(record);
-            foreach (var actor in record.Actors.OrderByDescending(actor => actor.Id > 0))
+            runtime.DutyPosts.UnionWith(record.DutyPosts);
+            foreach (var resource in record.Resources) runtime.Resources.Add(resource.Key, resource.Value);
+            foreach (var actor in record.Actors.OrderByDescending(actor => actor.Task?.Holding == true)
+                         .ThenByDescending(actor => actor.Id > 0))
             {
                 var movement = new SubWorldMovement(actor.Speed, actor.Tile)
                 {
@@ -144,7 +160,11 @@ internal sealed partial class SubWorldManager
                 if (actor.Source > 0) RestoreVisitor(runtime, entity, actor);
                 if (entity.IsNull) continue;
                 if (actor.Controllable) runtime.SetDebugControllableActor(entity);
-                runtime.Tasks.Restore(entity.GetComponent<SubWorldActor>().LocalId, actor.Task, record.LocalTime);
+                long local = entity.GetComponent<SubWorldActor>().LocalId;
+                if (actor.DutyAt.HasValue) runtime.DutyRoster.Add(local, actor.DutyAt.Value);
+                if (actor.Activity != null) runtime.Animals.Add(local, actor.Activity);
+                if (actor.WithdrawalFailure != null) runtime.WithdrawalFailures.Add(local, actor.WithdrawalFailure);
+                runtime.Tasks.Restore(local, actor.Task, record.LocalTime);
             }
             runtime.Start();
             var slot = spatialLayout.Allocate(record.Id, record.Map.Width, record.Map.Height);

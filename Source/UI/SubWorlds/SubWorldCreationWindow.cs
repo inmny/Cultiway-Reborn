@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cultiway.Core.SubWorlds;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Utils.Extension;
@@ -49,6 +50,11 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
     private static SubWorldCreationWindow instance;
 
     private SubWorldManager manager;
+    private GameObject purposePage;
+    private SubWorldPurpose purpose;
+    private long sectId;
+    private Button sectButton;
+    private UiOptionMenu sectMenu;
     private GameObject templatePage;
     private GameObject settingsPage;
     private Button backButton;
@@ -79,6 +85,12 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         openingManager = targetManager ?? throw new ArgumentNullException(nameof(targetManager));
         if (!ScrollWindow.windowLoaded(Id)) CreateAndInit(Id);
         PowerButtonSelector.instance?.unselectAll();
+        if (ScrollWindow.isCurrentWindow(Id))
+        {
+            instance.OnNormalEnable();
+            return;
+        }
+        if (ScrollWindow.isAnimationActive()) ScrollWindow.finishAnimations();
         ScrollWindow.showWindow(Id);
     }
 
@@ -97,7 +109,11 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         GameObject header = UiLayout.Create(ContentTransform, "Header", true, ContentWidth, 24f, 4f,
             TextAnchor.MiddleLeft);
         backButton = UiElements.CreateIconButton(header.transform, "Back", UiIcons.Previous, 24f, 24f,
-            ShowTemplatePage);
+            () =>
+            {
+                if (settingsPage.activeSelf) ShowTemplatePage();
+                else ShowPurposePage();
+            });
         UiTooltip.Set(backButton.gameObject, "Cultiway.SubWorld.Create.Back".Localize(),
             "Cultiway.SubWorld.Create.Back.Description".Localize());
         pageTitle = UiElements.CreateSectionTitle(header.transform, "Title",
@@ -107,6 +123,14 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
             7, TextAnchor.MiddleCenter, FontStyle.Normal, VerticalWrapMode.Overflow);
         pageDescription.color = UiTheme.Current.Palette.MutedText;
 
+        purposePage = CreatePage(ContentTransform, "PurposePage");
+        foreach (var choice in new[] { SubWorldPurpose.Station, SubWorldPurpose.Ruins, SubWorldPurpose.Ecology })
+        {
+            string key = $"Cultiway.SubWorld.Purpose.{choice}";
+            Button button = UiElements.CreateIconTextButton(purposePage.transform, choice.ToString(), UiIcons.World,
+                key.Localize(), ContentWidth, UiTheme.Current.Metrics.ControlMedium, () => ChoosePurpose(choice));
+            UiTooltip.Set(button.gameObject, key.Localize(), $"{key}.Description".Localize());
+        }
         templatePage = CreatePage(ContentTransform, "TemplatePage");
         templateGrid = CreateTemplateGrid(templatePage.transform);
         GameObject templateActions = UiLayout.Create(templatePage.transform, "Actions", true, ContentWidth, 28f, 6f,
@@ -117,6 +141,18 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
             "Cultiway.SubWorld.Create.Cancel.Description".Localize());
 
         settingsPage = CreatePage(ContentTransform, "SettingsPage");
+        sectButton = UiElements.CreateIconTextButton(settingsPage.transform, "Sect", UiIcons.Options,
+            "Cultiway.SubWorld.Create.Sect".Localize(), ContentWidth, UiTheme.Current.Metrics.ControlMedium, ChooseSect);
+        var context = UiWindowContext.Bind(BackgroundTransform, hideOriginalScrollView: false);
+        var owner = ContentTransform.gameObject.GetComponent<CanvasGroup>() ??
+                    ContentTransform.gameObject.AddComponent<CanvasGroup>();
+        sectMenu = new UiOptionMenu(BackgroundTransform, owner, context.ScrollbarTemplate, new UiOptionMenuConfig
+        {
+            LocalizeLabels = true,
+            SearchPlaceholder = "Cultiway.UI.OptionMenu.Placeholder.Search",
+            EmptyText = "Cultiway.SubWorld.Create.NoSects",
+            CloseText = "Cultiway.UI.OptionMenu.Action.Close"
+        });
         GameObject templateInfo = UiLayout.Create(settingsPage.transform, "TemplateInfo", true, ContentWidth, 44f,
             6f, TextAnchor.MiddleLeft);
         GameObject previewObject = new("Preview", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
@@ -167,17 +203,16 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         UiTooltip.Set(createButton.gameObject, "Cultiway.SubWorld.Create.Confirm".Localize(),
             "Cultiway.SubWorld.Create.Confirm.Description".Localize());
 
-        ShowTemplatePage();
+        ShowPurposePage();
     }
 
     public override void OnNormalEnable()
     {
         manager = openingManager ?? manager;
-        RefreshTemplateCatalog();
-        EnsureInitialTemplate();
-        RefreshTemplateButtons();
-        ShowTemplatePage();
+        ShowPurposePage();
     }
+
+    private void OnDisable() => sectMenu?.Clear();
 
     private void OnDestroy()
     {
@@ -270,7 +305,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         for (int i = 0; i < ModClass.L.SubWorldTemplateLibrary.list.Count; i++)
         {
             SubWorldTemplateAsset template = ModClass.L.SubWorldTemplateLibrary.list[i];
-            if (template.allow_user_creation) selectableTemplates.Add(template);
+            if (template.allow_user_creation && template.AllowsPurpose(purpose)) selectableTemplates.Add(template);
         }
 
         selectableTemplates.Sort((left, right) =>
@@ -278,12 +313,13 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
             int order = left.display_order.CompareTo(right.display_order);
             return order != 0 ? order : string.CompareOrdinal(left.id, right.id);
         });
-        if (templateButtons.Count != 0) return;
+        foreach (var pair in templateButtons) pair.Value.gameObject.SetActive(FindTemplate(pair.Key) != null);
 
         for (int i = 0; i < selectableTemplates.Count; i++)
         {
             SubWorldTemplateAsset template = selectableTemplates[i];
             string templateId = template.id;
+            if (templateButtons.ContainsKey(templateId)) continue;
             Button button = UiElements.CreateIconButton(templateGrid, templateId,
                 template.icon_path, 40f, 40f, () => SelectTemplate(templateId), 2f);
             templateButtons.Add(templateId, button);
@@ -319,9 +355,9 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         draftSettings = template.generation_settings?.Clone() ?? new SubWorldGenerationSettings();
         draftSettings.Clamp();
         selectedSizeIndex = StandardSizes.Length - 1;
-        selectedWidth = StandardSizes[selectedSizeIndex].Width;
-        selectedHeight = StandardSizes[selectedSizeIndex].Height;
-        createButton.interactable = true;
+        selectedWidth = template.allow_custom_size ? StandardSizes[selectedSizeIndex].Width : template.width;
+        selectedHeight = template.allow_custom_size ? StandardSizes[selectedSizeIndex].Height : template.height;
+        RefreshSect();
         status.text = string.Empty;
         status.color = UiTheme.Current.Palette.MutedText;
     }
@@ -332,11 +368,61 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
             UiStateStyle.SetSelected(pair.Value, pair.Key == selectedTemplateId);
     }
 
-    private void ShowTemplatePage()
+    /// <summary>第一步选择用途，后续只列出对应的地图模板。</summary>
+    private void ShowPurposePage()
     {
-        templatePage.SetActive(true);
+        purposePage.SetActive(true);
+        templatePage.SetActive(false);
         settingsPage.SetActive(false);
         backButton.gameObject.SetActive(false);
+        pageTitle.text = "Cultiway.SubWorld.Create.Title".Localize();
+        pageDescription.text = "Cultiway.SubWorld.Create.Purpose".Localize();
+        if (isActiveAndEnabled) ResetScrollToTop();
+    }
+
+    /// <summary>切换用途时重新准备模板与驻点归属。</summary>
+    private void ChoosePurpose(SubWorldPurpose choice)
+    {
+        purpose = choice;
+        sectId = 0;
+        selectedTemplateId = null;
+        RefreshTemplateCatalog();
+        EnsureInitialTemplate();
+        ShowTemplatePage();
+    }
+
+    /// <summary>从现存宗门中为驻点选择一个归属。</summary>
+    private void ChooseSect()
+    {
+        var options = WorldboxGame.I.Sects.list.OrderBy(sect => sect.name).ThenBy(sect => sect.getID())
+            .Select(sect => new UiOptionMenuOption
+            {
+                Label = sect.name, Selected = sect.getID() == sectId,
+                Select = () =>
+                {
+                    sectId = sect.getID();
+                    RefreshSect();
+                }
+            }).ToArray();
+        sectMenu.Show("Cultiway.SubWorld.Create.Sect".Localize(), options, searchable: true);
+    }
+
+    /// <summary>只有宗门驻点需要选择所属宗门。</summary>
+    private void RefreshSect()
+    {
+        bool station = purpose == SubWorldPurpose.Station;
+        var sect = station ? WorldboxGame.I.Sects.get(sectId) : null;
+        sectButton.gameObject.SetActive(station);
+        sectButton.GetComponentInChildren<Text>().text = sect?.name ?? "Cultiway.SubWorld.Create.Sect".Localize();
+        createButton.interactable = !station || sect != null;
+    }
+
+    private void ShowTemplatePage()
+    {
+        purposePage.SetActive(false);
+        templatePage.SetActive(true);
+        settingsPage.SetActive(false);
+        backButton.gameObject.SetActive(true);
         pageTitle.text = "Cultiway.SubWorld.Create.Title".Localize();
         pageDescription.text = "Cultiway.SubWorld.Create.TemplatePageDescription".Localize();
         RefreshTemplateButtons();
@@ -360,7 +446,8 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         templateTitle.text = GetTemplateLabel(template);
         templateDescription.text = GetTemplateDescription(template);
         UiResources.SetImage(templatePreview, template.icon_path);
-        resetButton.gameObject.SetActive(template.generation_profile_id != "empty");
+        resetButton.gameObject.SetActive(template.allow_custom_size && template.generation_profile_id != "empty");
+        RefreshSect();
         RefreshSizeView();
         RefreshSettingsRows();
         if (isActiveAndEnabled) ResetScrollToTop();
@@ -373,7 +460,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
 
     private void ChangeSize(int delta)
     {
-        if (draftSettings == null) return;
+        if (draftSettings == null || !GetSelectedTemplate().allow_custom_size) return;
         selectedSizeIndex = Mathf.Clamp(selectedSizeIndex + delta, 0, StandardSizes.Length - 1);
         selectedWidth = StandardSizes[selectedSizeIndex].Width;
         selectedHeight = StandardSizes[selectedSizeIndex].Height;
@@ -383,6 +470,14 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
     private void RefreshSizeView()
     {
         if (draftSettings == null) return;
+        bool custom = GetSelectedTemplate().allow_custom_size;
+        sizePreviousButton.gameObject.SetActive(custom);
+        sizeNextButton.gameObject.SetActive(custom);
+        if (!custom)
+        {
+            sizeValue.text = $"{selectedWidth} × {selectedHeight}";
+            return;
+        }
         SizeChoice choice = StandardSizes[selectedSizeIndex];
         sizeValue.text = string.Format("Cultiway.SubWorld.Create.SizeFormat".Localize(),
             choice.NameKey.Localize(), choice.Width, choice.Height);
@@ -418,7 +513,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
 
     private static bool IsSettingVisible(SettingSpec spec, SubWorldTemplateAsset template)
     {
-        if (template == null) return false;
+        if (template == null || !template.allow_custom_size) return false;
         string profile = template.generation_profile_id;
         SubWorldGenerationSettings defaults = template.generation_settings;
         if (spec.Id == "perlin_scale_stage_1") return defaults == null || defaults.main_perlin_noise_stage;
@@ -482,13 +577,13 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
         createButton.interactable = false;
         try
         {
-            manager.CreateFromWorld(selectedTemplateId, selectedWidth, selectedHeight, draftSettings);
+            manager.CreateFromWorld(selectedTemplateId, selectedWidth, selectedHeight, draftSettings, purpose, sectId);
             Close();
         }
         catch (Exception exception)
         {
             UnityEngine.Debug.LogException(exception);
-            createButton.interactable = true;
+            RefreshSect();
             status.text = "Cultiway.SubWorld.Create.Error".Localize();
             status.color = UiTheme.Current.Palette.Error;
         }
@@ -507,9 +602,7 @@ public sealed class SubWorldCreationWindow : AbstractWindow<SubWorldCreationWind
             if (selectableTemplates[i].id == templateId) return selectableTemplates[i];
         }
 
-        if (ModClass.L?.SubWorldTemplateLibrary == null) return null;
-        SubWorldTemplateAsset template = ModClass.L.SubWorldTemplateLibrary.get(templateId);
-        return template != null && template.allow_user_creation ? template : null;
+        return null;
     }
 
     private static string GetTemplateLabel(SubWorldTemplateAsset template)

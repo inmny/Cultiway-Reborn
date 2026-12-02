@@ -13,7 +13,8 @@ internal sealed partial class SubWorldRuntime
     internal bool TryPlaceBuilding(string assetId, int anchorTile, out LocalObjectId id)
     {
         id = default;
-        if (State != SubWorldRuntimeState.Running || (uint)anchorTile >= (uint)Grid.TileCount) return false;
+        if (!AllowsBuilding || State != SubWorldRuntimeState.Running || (uint)anchorTile >= (uint)Grid.TileCount)
+            return false;
         BuildingAsset asset = AssetManager.buildings.get(assetId);
         if (asset?.fundament == null) return false;
         var bounds = SubWorldBuildingGeometry.GetBounds(Grid.GetX(anchorTile), Grid.GetY(anchorTile), asset.fundament);
@@ -56,6 +57,7 @@ internal sealed partial class SubWorldRuntime
         id = LocalObjectIds.Allocate();
         AddBuilding(id, assetId, GetTileCenter(anchorTile), new SubWorldVisual(variant),
             asset.random_flip && !asset.shadow && (roll & 2) != 0, null, Clock.LocalTime);
+        nextDutyCheck = 0;
         return true;
     }
 
@@ -76,9 +78,11 @@ internal sealed partial class SubWorldRuntime
     /// <summary>通过建筑占地选中并拆除一座建筑，同时释放它的使用任务。</summary>
     internal bool TryRemoveBuildingAt(int tile)
     {
-        if (!Buildings.TryGetAtTile(tile, out Entity entity)) return false;
+        if (!AllowsBuilding || !Buildings.TryGetAtTile(tile, out Entity entity)) return false;
         LocalObjectId id = entity.GetComponent<SubWorldBuilding>().LocalObjectId;
         Buildings.Unregister(id);
+        DutyPosts.Remove(id.Value);
+        nextDutyCheck = 0;
         Tasks.RemoveTarget(id.Value);
         entity.DeleteEntity();
         return true;

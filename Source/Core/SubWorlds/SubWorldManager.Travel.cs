@@ -23,7 +23,8 @@ internal sealed partial class SubWorldManager
     /// <summary>把现有原版建筑设为一个小世界的入口。</summary>
     internal bool TrySetEntrance(long instanceId, Building building)
     {
-        if (building == null || !building.isUsable() || !runtimes.TryGetValue(instanceId, out var runtime)) return false;
+        if (building == null || !building.isUsable() || !runtimes.TryGetValue(instanceId, out var runtime) ||
+            !runtime.AllowsVisitors) return false;
         long buildingId = building.getID();
         foreach (SubWorldRuntime other in runtimes.Values)
             if (other != runtime && other.EntranceId == buildingId) return false;
@@ -36,7 +37,8 @@ internal sealed partial class SubWorldManager
     {
         if (actor?.data == null || !actor.isAlive() || actor.batch == null || actor.current_tile == null ||
             actor.isInsideSomething() || actor.isInMagnet() || IsAway(actor) ||
-            !runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime)) return false;
+            !runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime) || !runtime.AllowsVisitors ||
+            !runtime.AllowsMember(actor)) return false;
         Building entrance = World.world.buildings.get(runtime.EntranceId);
         if (entrance == null || !entrance.isUsable()) return false;
         WorldTile point = entrance.current_tile;
@@ -71,6 +73,24 @@ internal sealed partial class SubWorldManager
         Return(visitor, landing);
         return true;
     }
+
+    /// <summary>在本地逻辑步结束后处理已经走到出口的人物。</summary>
+    private void ProcessWithdrawals(SubWorldRuntime runtime)
+    {
+        while (runtime.Withdrawals.Count > 0)
+        {
+            long source = runtime.Withdrawals.Dequeue();
+            if (!visitors.TryGetValue(source, out Visitor visitor) || visitor.Runtime != runtime) continue;
+            long local = visitor.Local.GetComponent<SubWorldActor>().LocalId;
+            bool selected = inputRouter.IsSelected(runtime.InstanceId, visitor.Local);
+            if (!TryLeave(source)) runtime.FailWithdrawal(local, "NoLanding");
+            else if (selected) inputRouter.ShowReturned();
+        }
+    }
+
+    /// <summary>通过现有访客关系将材料交给保有身份的原人物。</summary>
+    private bool GiveResource(long source, string material) =>
+        visitors.TryGetValue(source, out Visitor visitor) && giveResource?.Invoke(visitor.Actor, material) == true;
 
     /// <summary>查询本地人物是否来自主世界，供世界操作入口使用。</summary>
     internal bool TryGetVisitor(long id, out long instance, out long local)
