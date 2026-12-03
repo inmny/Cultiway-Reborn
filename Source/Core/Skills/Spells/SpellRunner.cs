@@ -210,6 +210,15 @@ public sealed class SpellRunner(ISpellWorld world)
     /// <summary>验证整个阵列后一起排入队列，发现无效阵位时拒绝整次请求。</summary>
     public bool Schedule(SpellRecipe recipe, in CastAim aim) => Schedule(recipe, aim, 0);
 
+    /// <summary>为另一个执行器已经确认的结果建立同一次施放的接续来源。</summary>
+    /// <param name="recipe">只含结果规则的配方。</param>
+    /// <param name="aim">原施放的出手点、瞄点和方向。</param>
+    internal SpellInstance ExternalSource(SpellRecipe recipe, in CastAim aim)
+    {
+        var step = new CastStep(aim.Source, aim.Target, aim.Forward, current, nextIndex++, aim.TargetId);
+        return new SpellInstance(recipe, step, 0, []);
+    }
+
     internal bool Schedule(SpellRecipe recipe, in CastAim aim, int depth)
     {
         if (cancelled || depth > MaxChainDepth) return false;

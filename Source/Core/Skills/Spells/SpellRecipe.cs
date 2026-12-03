@@ -135,6 +135,8 @@ public sealed class SpellRecipe(SpellShape shape)
     public IReadOnlyList<EffectRule> Effects = Array.Empty<EffectRule>();
     public IReadOnlyList<string> Traits = Array.Empty<string>();
     public IReadOnlyList<string> PublicDecorations = Array.Empty<string>();
+    /// <summary>由外部执行器确认并送入本配方的结果。</summary>
+    internal SpellEventKind ExternalResults;
 
     internal SpellRecipe Copy() => (SpellRecipe)MemberwiseClone();
 }
@@ -245,7 +247,7 @@ public static class RecipeComposer
             throw new ArgumentException("法术配方的数量、尺寸、时间或规则无效");
 
         SpellEventKind available = SpellEventKind.Released | SpellEventKind.Expired |
-            SpellEventKind.Interrupted | SpellEventKind.Travelled | recipe.Contact.Query;
+            SpellEventKind.Interrupted | SpellEventKind.Travelled | recipe.Contact.Query | recipe.ExternalResults;
         if (recipe.Contact.Barrier > 0f) available |= SpellEventKind.Intercepted;
         if (recipe.PulseInterval > 0f) available |= SpellEventKind.Pulse;
         SpellEventKind previous;

@@ -516,6 +516,12 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         }
 
         if (!sourceLive) return;
+        if (running.CastStillValid?.Invoke() == false)
+        {
+            running.Cast.Cancel();
+            ReleaseBody(running);
+            return;
+        }
         if (running.BodyControlled && (!running.Body.IsValid(running.Source) || running.Source.isFlying() ||
                                        running.Source.under_forces ||
                                        running.Movement?.OwnsPosition == false ||
@@ -1628,6 +1634,13 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     ActorActions.Pulse(actor.Actor, ActorReactionKind.Resisted, hit.Normal, LogicTime, pending: pending);
                 else if (pending != null) ActorActions.WaitForDamage(actor.Actor, pending);
             }
+        }
+        if (running.SpellResult != null && contactOwner.Id == running.SourceId && result == ApplyAttackState.Hit)
+        {
+            PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Actor, hit.Point, actor.Id);
+            if (observation?.Pending != true && response.Damage.HealthLost > 0)
+                PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Damage, hit.Point, actor.Id,
+                    response.Damage.HealthLost);
         }
         ContactConfirmed?.Invoke(new ConstructedContact(running.Id, running.Cast.Plan.Id, contactOwner.Id, actor.Id,
             node, hit.Point, hit.Normal, LogicTime, running.Cast.Age, result, ContactPartPresent(running, node),

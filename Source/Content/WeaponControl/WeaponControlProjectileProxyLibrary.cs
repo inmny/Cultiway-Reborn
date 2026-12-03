@@ -40,7 +40,7 @@ internal static class WeaponControlProjectileProxyLibrary
     }
 
     /// <summary>完整复制原投射物玩法字段，并只调整弧线与声音语义。</summary>
-    private static ProjectileAsset Clone(ProjectileAsset source, string id, bool forceHighArc)
+    internal static ProjectileAsset Clone(ProjectileAsset source, string id, bool forceHighArc, bool keepSounds = false)
     {
         return new ProjectileAsset
         {
@@ -54,8 +54,8 @@ internal static class WeaponControlProjectileProxyLibrary
             terraform_range = source.terraform_range,
             end_effect = source.end_effect,
             end_effect_scale = source.end_effect_scale,
-            sound_launch = string.Empty,
-            sound_impact = string.Empty,
+            sound_launch = keepSounds ? source.sound_launch : string.Empty,
+            sound_impact = keepSounds ? source.sound_impact : string.Empty,
             look_at_target = source.look_at_target,
             trail_effect_enabled = source.trail_effect_enabled,
             trail_effect_id = source.trail_effect_id,

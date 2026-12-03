@@ -2,6 +2,7 @@ using System;
 using Cultiway.Core;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Usage;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
 using UnityEngine;
@@ -64,6 +65,8 @@ public sealed class KnightTechniqueActiveUseProfile
     /// <summary>同一战技按武器类型选择不同的实际握持和器物形状。</summary>
     public Func<EquipmentAsset, AbilityDefinition> ResolveConstruction;
     public KnightTechniqueUseHandler TryUse;
+    /// <summary>已经确认出手的原动作允许使用真实装备发出离手的事物。</summary>
+    internal Action<KnightTechniqueContext, Vector3, Vector2, Action<SpellEvent, Vector2>> Release;
 }
 
 /// <summary>描述一个流派下可被训练和执行的战技。</summary>
@@ -104,6 +107,8 @@ public sealed class KnightTechniqueAsset : Asset
 
     /// <summary>战技级额外装备条件。</summary>
     public KnightTechniqueCondition EquipmentCondition;
+    /// <summary>物品鉴定与学习目录使用这项战技自己的装备组。</summary>
+    internal string WeaponGroup;
 
     /// <summary>主动能力画像；未配置时没有可执行入口。</summary>
     public KnightTechniqueActiveUseProfile ActiveUse;

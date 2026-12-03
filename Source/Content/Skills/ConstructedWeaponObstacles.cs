@@ -70,7 +70,10 @@ public sealed partial class ConstructedAbilityService
         if (!running.Cast.ConfirmWorldContact(-1, hit.Left.To.Shape, hit.Point))
             running.Cast.RecordActionContact(-1, hit.Point, AbilityActionContactKind.World);
         if (hit.Environment.Value.Reason == "GroundContact")
+        {
             SpatialCombatFeedback.Sound(CombatContactFeedback.Stone, hit.Point);
+            PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Ground, hit.Point);
+        }
         if (running.Connection?.Active == true)
             ReleaseBodyConnection(running, hit.Environment.Value.Reason, fade: false);
         if (!RespondToBodyResult(running, BodyActionResult.Blocked))

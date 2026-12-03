@@ -68,6 +68,8 @@ public sealed partial class ConstructedAbilityService
         running.Cast.DrainActionEvents(events);
         foreach (AbilityActionEvent fact in events)
         {
+            if (fact.Node < 0 && fact.Kind == AbilityActionEventKind.Released)
+                PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Released, fact.Point);
             ObserveTacticalAction(running, in fact);
             if (generation != worldGeneration) return;
             ActionConfirmed?.Invoke(new ConstructedActionEvent(running.Id, running.Cast.Plan.Id,

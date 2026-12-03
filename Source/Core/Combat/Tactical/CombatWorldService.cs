@@ -2687,9 +2687,12 @@ public static partial class CombatWorldService
         }
     }
 
-    /// <summary>三级战力对应仙道金丹；战斗之外不启动招式选位。</summary>
+    /// <summary>独立修炼体系可按自己的境界启用高阶出招。</summary>
+    internal static Predicate<ActorExtend> AdditionalTechniquePreference;
+
+    /// <summary>达到战力或各自修炼门槛后，才在人物交战中优先使用招式。</summary>
     internal static bool PrefersTechniques(ActorExtend caster, BaseSimObject enemy) =>
-        enemy is Actor && caster.GetPowerLevel() >= 3f;
+        enemy is Actor && (caster.GetPowerLevel() >= 3f || AdditionalTechniquePreference?.Invoke(caster) == true);
 
     /// <summary>普通战术、即时攻击和回手共用同一份实际出手记录。</summary>
     internal static void RecordTechnique(Actor actor, CombatActionKey key) =>

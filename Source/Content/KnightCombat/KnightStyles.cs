@@ -7,11 +7,20 @@ namespace Cultiway.Content.KnightCombat;
 [Dependency(typeof(Cultisyses))]
 public sealed class KnightStyles : ExtendLibrary<KnightStyleAsset, KnightStyles>
 {
+    /// <summary>训练时按相同顺序检查各流派，无需反复分配候选。</summary>
+    internal static KnightStyleAsset[] TrainingStyles { get; private set; }
+
     public static KnightStyleAsset Guardian { get; private set; }
 
     public static KnightStyleAsset Lancer { get; private set; }
 
     public static KnightStyleAsset Duelist { get; private set; }
+
+    /// <summary>使用实际铁盾的流派。</summary>
+    public static KnightStyleAsset ShieldBearer { get; private set; }
+
+    /// <summary>使用实际原版弓的流派。</summary>
+    public static KnightStyleAsset Bowman { get; private set; }
 
     protected override bool AutoRegisterAssets() => true;
     protected override string Prefix() => "Cultiway.KnightStyle";
@@ -36,6 +45,9 @@ public sealed class KnightStyles : ExtendLibrary<KnightStyleAsset, KnightStyles>
             "Cultiway.KnightStyle.Duelist.Description",
             2,
             new[] { "sword" });
+        Configure(ShieldBearer, ShieldBearer.id, ShieldBearer.id + ".Description", 3, ["shield"]);
+        Configure(Bowman, Bowman.id, Bowman.id + ".Description", 4, ["bow"]);
+        TrainingStyles = [Guardian, Lancer, Duelist, ShieldBearer, Bowman];
     }
 
     private static void Configure(

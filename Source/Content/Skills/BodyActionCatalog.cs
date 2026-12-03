@@ -259,7 +259,7 @@ public static class BodyActionCatalog
 
     /// <summary>从内容目录读取一个已制作的动作。</summary>
     /// <param name="name">资料文件名。</param>
-    private static AbilityDefinition Load(string name) => JsonConvert.DeserializeObject<AbilityDefinition>(
+    internal static AbilityDefinition Load(string name) => JsonConvert.DeserializeObject<AbilityDefinition>(
         ReadBodyFile(name));
 
     /// <summary>读取本目录的完整资料或单个器物的替换动作。</summary>

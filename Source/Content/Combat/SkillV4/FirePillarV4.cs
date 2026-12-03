@@ -16,6 +16,7 @@ internal static class FirePillarV4
         Trajectory = SpellTrajectories.Still,
         Windup = WarningTime,
         Duration = RiseTime,
+        PublicDecorations = [SpellV4Content.FireDecoration],
         ContactEvents =
         [
             new(SpellEventKind.Expired, CollectContacts, SpellRepeat.OncePerPart, emits: SpellEventKind.Actor),

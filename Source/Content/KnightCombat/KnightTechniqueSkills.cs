@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Core;
+using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Components;
 using Cultiway.Core.Components.AnimOverwrite;
 using Cultiway.Core.Progression;
@@ -26,7 +28,8 @@ namespace Cultiway.Content.KnightCombat;
     typeof(SkillVfxElements),
     typeof(StatusEffects),
     typeof(EquippedWeaponTrajectories),
-    typeof(KnightTechniqueCatalog))]
+    typeof(KnightTechniqueCatalog),
+    typeof(LearnedSpellV4Abilities))]
 public sealed class KnightTechniqueSkills : ICanInit
 {
     private static readonly Dictionary<string, SkillEntityAsset> Assets = new();
@@ -77,7 +80,10 @@ public sealed class KnightTechniqueSkills : ICanInit
     {
         if (actor.GetCultisys<Knight>().CurrLevel < technique.MinimumKnightLevel ||
             HasLearnedTechnique(actor, technique.id)) return false;
-        return SkillOwnershipService.Learn(actor, GetContainer(technique), true) == SkillOwnershipResult.Added;
+        Entity learned = BuildContainer(technique, Assets[technique.id], actor.Base);
+        if (SkillOwnershipService.Learn(actor, learned) == SkillOwnershipResult.Added) return true;
+        SkillBlueprintCompiler.Recycle(learned);
+        return false;
     }
 
     private static bool HasLearnedTechnique(ActorExtend actor, string techniqueId)
@@ -99,6 +105,7 @@ public sealed class KnightTechniqueSkills : ICanInit
         Assets.Clear();
         Containers.Clear();
         KnightTechniqueStatuses.Init();
+        KnightSpellFollows.Init();
         for (var i = 0; i < KnightTechniqueCatalog.All.Count; i++)
         {
             Libraries.KnightTechniqueAsset technique = KnightTechniqueCatalog.All[i];
@@ -108,6 +115,8 @@ public sealed class KnightTechniqueSkills : ICanInit
         KnightWeaponStrikeResolver.Init();
         KnightTechniqueStatusBridge.Init();
         ActiveAbilityService.Register(new KnightTechniqueAbilityProvider());
+        CombatWorldService.AdditionalTechniquePreference += actor =>
+            actor.HasCultisys<Knight>() && actor.GetCultisys<Knight>().CurrLevel >= 3;
         ProgressionLifecycle.RegisterCommitted(OnProgressionCommitted);
         PatchMapBox.RegisterActionOnClearWorld(ClearWorldState);
     }
@@ -143,6 +152,7 @@ public sealed class KnightTechniqueSkills : ICanInit
         var asset = new SkillEntityAsset
         {
             id = assetId,
+            NamingBaseKey = technique.NameKey,
             Element = new ElementComposition(),
             Type = technique.Style == KnightStyles.Guardian
                 ? SkillEntityType.Defense
@@ -186,15 +196,16 @@ public sealed class KnightTechniqueSkills : ICanInit
 
     private static Entity BuildContainer(
         Libraries.KnightTechniqueAsset technique,
-        SkillEntityAsset asset)
+        SkillEntityAsset asset, Actor namingActor = null)
     {
-        Entity container = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.Preview);
+        Entity container = new SkillContainerBuilder(asset).Build(
+            namingActor == null ? SkillContainerBuildMode.Preview : SkillContainerBuildMode.RuleOnly, namingActor);
         container.AddComponent(new SpecializedActiveAbility
         {
             ProviderId = KnightTechniqueAbilityProvider.ProviderId,
             EntryId = technique.id,
         });
-        container.GetComponent<EntityName>().value = technique.ResolveName();
+        if (namingActor == null) container.GetComponent<EntityName>().value = technique.ResolveName();
         return container;
     }
 

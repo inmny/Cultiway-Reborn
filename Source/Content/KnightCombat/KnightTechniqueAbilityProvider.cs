@@ -8,6 +8,7 @@ using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using strings;
@@ -49,16 +50,19 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
 
     public ActiveAbilityDescriptor Describe(ActorExtend caster, ActiveAbilityHandle handle)
     {
-        TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out _);
+        if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container)) return default;
         KnightTechniqueActiveUseProfile profile = technique.ActiveUse;
+        var construction = profile.ResolveConstruction?.Invoke(caster.Base.getWeaponAsset()) ?? profile.Construction;
         return new ActiveAbilityDescriptor(
-            technique.ResolveName(),
+            container.GetComponent<EntityName>().value,
             technique.ResolveIcon(),
             profile.Channels,
             profile.TargetMode,
             profile.ActivationMode,
             profile.CastMobility,
-            profile.TargetRelation);
+            profile.TargetRelation,
+            canCastConcurrently: false,
+            plan: construction == null ? null : Core.Skills.AbilityCompiler.Compile(construction));
     }
 
     public ActiveAbilityControlState ResolveControlState(ActorExtend caster, ActiveAbilityHandle handle)
@@ -221,10 +225,29 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
             choice.ExplicitTargets, choice.AttackKingdom, runtime, choice.WorldScope);
         Vector3? direction = context.Technique.ActiveUse.TargetMode == ActiveAbilityTargetMode.Self
             ? KnightTechniqueRuntimeService.ResolveDirection(context.Caster.Base) : null;
+        var effects = KnightSpellFollows.ForCast(context.Technique.id, context.Caster.Base, target,
+            out string[] decorations, out var finished);
+        var launch = context.Technique.ActiveUse.Release;
+        if (launch != null)
+        {
+            var follows = effects;
+            effects = (result, forward) =>
+            {
+                if (result.Kind == SpellEventKind.Released &&
+                    KnightTechniqueRuntimeService.IsCurrentTechniqueWeapon(context.Caster, context.Technique,
+                        context.Weapon, allowOwnedStance: true))
+                    launch(context, result.Point, forward, follows);
+                follows?.Invoke(result, forward);
+            };
+        }
         return ConstructedAbilityService.StartPrepaid(context.Caster, construction,
             target, null, payment, sourceInstance: sourceInstance,
             direction: direction, buildingContact: LegacyBuildingContact.ForWeapon(choice.Object as Building),
-            selectionAlreadyChecked: true);
+            selectionAlreadyChecked: true,
+            spellResult: effects, spellDecorations: decorations,
+            castStillValid: launch == null ? null : () => KnightTechniqueAccessService.TryResolveCurrentWeapon(
+                context.Caster, context.Technique, out Item current, out _) && ReferenceEquals(context.Weapon, current),
+            spellFinished: finished);
     }
 
     private bool TryResolveHandle(
@@ -260,7 +283,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         BaseSimObject target = profile.TargetMode == ActiveAbilityTargetMode.Self
             ? caster.Base
             : requestedTarget.Object;
-        if (requireConcreteTarget && target == null) return false;
+        if (requireConcreteTarget && target == null && profile.TargetMode == ActiveAbilityTargetMode.Object) return false;
         if (target != null && target != caster.Base &&
             !SkillTargetRelationResolver.Matches(
                 profile.TargetRelation,
@@ -275,7 +298,8 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
             requestedTarget.SelectionArea,
             requestedTarget.ExplicitTargets,
             requestedTarget.AttackKingdom,
-            requestedTarget.RuntimeData);
+            requestedTarget.RuntimeData,
+            requestedTarget.WorldScope);
         return KnightTechniqueAccessService.TryCreateContext(
             caster,
             technique,

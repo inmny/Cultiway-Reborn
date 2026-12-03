@@ -14,6 +14,31 @@ public sealed partial class ConstructedAbilityService
     /// <summary>共用空间查询，但不覆盖正在迭代的其他候选。</summary>
     private readonly List<int> bodyGuardCandidates = new();
 
+    /// <summary>原版武器没有空间来袭面时，由正在有效时段中的实盾承受这笔伤害。</summary>
+    internal static void AbsorbNativeShieldHit(Actor defender, BaseSimObject source, ref float damage)
+    {
+        if (!ActorActionControl.IsBusy(defender.id) || defender.getWeaponAsset()?.group_id != "shield" ||
+            Core.Combat.DamageResolutionContext.ForAttack(source.getID(), defender.id)?.ContactPoint != null) return;
+        var guard = casts.Find(value => value.Source == defender && value.BodyControlled &&
+            value.BodyGuardRemaining > 0f && value.Cast.BodyContactEnabled && value.Body.IsWeaponCurrent(defender));
+        if (guard == null || guard.Cast.BodyPose is not BodyPose pose) return;
+        Vector2 direction = source.current_position - defender.current_position;
+        Vector2 facing = guard.Body.GuardNormal(pose);
+        if (Vector2.Dot(direction.normalized, facing.normalized) < guard.Cast.Plan.Body.Guard.MinimumDot) return;
+        float before = guard.BodyGuardRemaining;
+        float spent = Mathf.Min(damage, before);
+        guard.BodyGuardRemaining -= spent;
+        damage -= spent;
+        Vector3 point = pose.EffectorPoint;
+        guard.Cast.ConfirmClash(-1, point, spent);
+        ConfirmBodyFeedback(guard, point);
+        ActorActions.Pulse(defender, ActorReactionKind.Guard, direction, LogicTime,
+            Mathf.Clamp(spent / before, .25f, 1f));
+        if (guard.BodyGuardRemaining <= 0f) RespondToBodyResult(guard, BodyActionResult.Blocked);
+        PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, point,
+            source.getID(), spent, source.isActor() ? Core.Skills.Spells.SpellSubject.Actor : Core.Skills.Spells.SpellSubject.Object);
+    }
+
     /// <summary>从真实运动与动作窗口中，选择来向正确的敌对防御面。</summary>
     /// <param name="attack">已经具备攻击作用的真实部位。</param><param name="touchFrom">来势可用的真实攻击路径起点。</param><param name="step">共同预测秒数。</param>
     /// <param name="include">把成立的候选交给共同时间排序。</param>
@@ -147,6 +172,8 @@ public sealed partial class ConstructedAbilityService
         if (guard.Source.data?.id == guard.SourceId && spent > 0f)
             ActorActions.Pulse(guard.Source, ActorReactionKind.Guard, hit.Normal, LogicTime,
                 Mathf.Clamp(spent / guardBefore, .25f, 1f));
+        PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, hit.Point,
+            attack.Owner(node).Id, spent, Core.Skills.Spells.SpellSubject.Actor);
         ClashConfirmed?.Invoke(new ConstructedClash(attack.Id, guard.Id, attack.Owner(node).Id, guard.Owner(-1).Id,
             node, -1, hit.Point, hit.Normal, LogicTime, attack.Cast.Age, guard.Cast.Age, spent,
             after, guard.BodyGuardRemaining, attack.SourceId, guard.SourceId, before - after,

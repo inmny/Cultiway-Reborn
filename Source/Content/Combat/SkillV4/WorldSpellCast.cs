@@ -74,6 +74,10 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     private ActorAction actorAction;
     private ActorActionControl casterActionControl;
     private bool cancelling;
+    /// <summary>由共同构造执行的招式只在收到实际结果后排入接续。</summary>
+    private SpellInstance externalSource;
+    /// <summary>原招式结束前继续接收它的事件，即使前一个后招已经结束。</summary>
+    private bool externalOpen;
 
     internal static bool HasActive => active.Count != 0;
     protected override bool HoldsCaster => reflectionCount == 0 && !detached;
@@ -131,6 +135,28 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             ? cast : null;
     }
 
+    /// <summary>把已有招式的结果交给原有词条执行，并把人物控制留给原招式。</summary>
+    internal static WorldSpellCast StartExternal(string ability, SpellRecipe recipe, Actor caster,
+        ActiveAbilityTarget order, in SpellEvent result, Vector2 forward, bool externalOpen)
+    {
+        var input = new PixelWorldCastInput(caster, result.Point, forward.x >= 0f, order.AttackKingdom);
+        var cast = (WorldSpellCast)Start(ability, input,
+            _ => new WorldSpellCast(ability, caster, order, 0, null) { detached = true }, ownsCaster: false);
+        if (cast == null) return null;
+        cast.externalOpen = externalOpen;
+        Vector3 source = SpatialActorPose.Foot(caster);
+        cast.externalSource = cast.runner.ExternalSource(recipe,
+            new CastAim(source, order.Position, forward, order.Object?.getID() ?? 0));
+        cast.SubmitExternal(result);
+        return cast;
+    }
+
+    /// <summary>同一次原招式的各次接触共用词条限额。</summary>
+    internal void SubmitExternal(in SpellEvent result) => runner.Emit(externalSource, result);
+
+    /// <summary>原招式已经收势，已经发出的后招按自己的时间结束。</summary>
+    internal void FinishExternal() => externalOpen = false;
+
     protected override void Begin(PixelWorldCastInput input)
     {
         brush = Own(new WorldSpellBrush(Root) { Cast = this });
@@ -149,7 +175,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         AdvanceActorAction(elapsed);
         runner.Draw(brush, SpellV4Content.Decorations);
         brush.Publish();
-        if (runner.Completed && !brush.HasAftermath) Complete();
+        if (!externalOpen && runner.Completed && !brush.HasAftermath) Complete();
     }
 
     protected override void OnCancel()

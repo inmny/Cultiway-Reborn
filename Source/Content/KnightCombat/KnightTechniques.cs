@@ -1,5 +1,6 @@
 using Cultiway.Abstract;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Skills;
 
 namespace Cultiway.Content.KnightCombat;
 
@@ -25,6 +26,23 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
 
     public static KnightTechniqueAsset LegendaryFlurry { get; private set; }
 
+    public static KnightTechniqueAsset SwordSideRiposte { get; private set; }
+    public static KnightTechniqueAsset SpearSweep { get; private set; }
+    public static KnightTechniqueAsset AxeReturn { get; private set; }
+    public static KnightTechniqueAsset AxeHook { get; private set; }
+    public static KnightTechniqueAsset AxeCleave { get; private set; }
+    public static KnightTechniqueAsset HammerShove { get; private set; }
+    public static KnightTechniqueAsset HammerCrush { get; private set; }
+    public static KnightTechniqueAsset HammerQuake { get; private set; }
+    public static KnightTechniqueAsset ShieldBrace { get; private set; }
+    public static KnightTechniqueAsset ShieldCover { get; private set; }
+    public static KnightTechniqueAsset ShieldRiposte { get; private set; }
+    public static KnightTechniqueAsset ShieldAdvance { get; private set; }
+    public static KnightTechniqueAsset BowQuick { get; private set; }
+    public static KnightTechniqueAsset BowCharged { get; private set; }
+    public static KnightTechniqueAsset BowRetreat { get; private set; }
+    public static KnightTechniqueAsset BowVolley { get; private set; }
+
     protected override bool AutoRegisterAssets() => true;
     protected override string Prefix() => "Cultiway.KnightTechnique";
 
@@ -48,6 +66,39 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
             "counter_stance", KnightDuelistTechniques.CreateCounterStanceProfile(), 1f, 1, 0f, true);
         Configure(LegendaryFlurry, KnightStyles.Duelist, 7, 360f, 12f,
             "legendary_flurry", KnightDuelistTechniques.CreateLegendaryFlurryProfile(), 0.7f, 3);
+
+        Weapon(SwordSideRiposte, KnightStyles.Duelist, "sword", 3, 22f, 3.2f, "counter_stance", 1.2f);
+        Weapon(SpearSweep, KnightStyles.Lancer, "spear", 3, 16f, 3.7f, "armor_piercing_thrust", .92f);
+        Weapon(AxeReturn, KnightStyles.Guardian, "axe", 0, 7f, 2.7f, "repulse", 1.04f);
+        Weapon(AxeHook, KnightStyles.Guardian, "axe", 3, 18f, 4f, "repulse", .72f);
+        Weapon(AxeCleave, KnightStyles.Guardian, "axe", 7, 45f, 6.5f, "committed_strike", 1.6f);
+        Weapon(HammerShove, KnightStyles.Guardian, "hammer", 0, 6f, 2.9f, "repulse", .84f);
+        Weapon(HammerCrush, KnightStyles.Guardian, "hammer", 3, 20f, 5f, "committed_strike", 1.3f);
+        Weapon(HammerQuake, KnightStyles.Guardian, "hammer", 7, 54f, 8f, "skyfall_strike", .86f);
+        Weapon(ShieldBrace, KnightStyles.ShieldBearer, "shield", 0, 6f, 4f, "guard_stance", 0f);
+        Weapon(ShieldCover, KnightStyles.ShieldBearer, "shield", 3, 14f, 5f, "guardian_bulwark", 0f);
+        Weapon(ShieldRiposte, KnightStyles.ShieldBearer, "shield", 3, 20f, 5.3f, "counter_stance", 0f);
+        Weapon(ShieldAdvance, KnightStyles.ShieldBearer, "shield", 7, 27f, 5.8f, "repulse", .74f);
+        Weapon(BowQuick, KnightStyles.Bowman, "bow", 0, 5f, 2.4f, "armor_piercing_thrust", .75f);
+        Weapon(BowCharged, KnightStyles.Bowman, "bow", 3, 18f, 4.8f, "committed_strike", 1.55f);
+        Weapon(BowRetreat, KnightStyles.Bowman, "bow", 3, 14f, 3.9f, "formation_charge", .87f);
+        Weapon(BowVolley, KnightStyles.Bowman, "bow", 7, 40f, 7.4f, "legendary_flurry", .62f, 3);
+
+        // 旧编号的身体接触继续沿用原资料，整身动作显式采用对应兵器的姿态。
+        BodyActionCatalog.KnightArmorPiercingThrust.Body.ActorAction = "LongSpearThrust";
+        BodyActionCatalog.KnightFormationCharge.Body.ActorAction = "Dash";
+        BodyActionCatalog.KnightSkyfallStrike.Body.ActorAction = "Leap";
+        BodyActionCatalog.KnightCommittedStrike.Body.ActorAction = "Slash";
+        BodyActionCatalog.KnightLegendaryFlurry.Body.ActorAction = "Slash";
+    }
+
+    /// <summary>用同一组等级、斗气和冷却资料登记实际兵器动作。</summary>
+    private static void Weapon(KnightTechniqueAsset asset, KnightStyleAsset style, string group, int level,
+        float vigor, float cooldown, string icon, float damage, int segments = 1)
+    {
+        asset.WeaponGroup = group;
+        Configure(asset, style, level, vigor, cooldown, icon,
+            KnightWeaponTechniques.Create(asset, group), damage, segments);
     }
 
     private static void Configure(

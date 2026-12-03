@@ -7,6 +7,7 @@ using ai;
 using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content;
+using Cultiway.Content.Patch;
 using Cultiway.Content.WeaponControl;
 using Cultiway.Content.Visuals;
 using Cultiway.Core;
@@ -30,14 +31,16 @@ internal static class PatchMapBox
 
     /// <summary>在原版攻击结算期间进入由投射物资产声明的伤害倍率作用域。</summary>
     [HarmonyPrefix, HarmonyPatch(typeof(MapBox), nameof(MapBox.applyAttack))]
-    private static void applyAttack_damage_scale_prefix(AttackData pData, out AttackScopeState __state)
+    private static void applyAttack_damage_scale_prefix(AttackData pData, BaseSimObject pTargetToCheck,
+        out AttackScopeState __state)
     {
         float previousMultiplier = AttackDamageScaleContext.Enter(pData);
         bool weaponControlProjectile = IsControlledProjectile(pData);
+        DamageObservation arrow = PatchKnightArrowFollows.Observe(in pData, pTargetToCheck);
         DamageResolutionContext.Scope damageScope = weaponControlProjectile
             ? DamageResolutionContext.Enter(DamageOrigin.Primary, long.MinValue)
-            : default;
-        __state = new AttackScopeState(previousMultiplier, weaponControlProjectile, damageScope);
+            : arrow == null ? default : DamageResolutionContext.Enter(DamageOrigin.Primary, observer: arrow);
+        __state = new AttackScopeState(previousMultiplier, weaponControlProjectile || arrow != null, damageScope);
     }
 
     /// <summary>无论原版攻击是否抛出异常，都恢复调用线程进入前的伤害倍率。</summary>

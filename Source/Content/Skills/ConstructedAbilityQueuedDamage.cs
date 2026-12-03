@@ -97,6 +97,8 @@ public sealed partial class ConstructedAbilityService
             int? health = target.data == identity && target.data.id == targetId ? target.data.health : null;
             if (health.HasValue && target.isAlive() && !applied)
                 ActorActions.ConfirmQueuedDamage(target, observation, damage, normal, World.world.getCurWorldTime());
+            if (source == running.SourceId && damage.HealthLost > 0)
+                PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Damage, point, targetId, damage.HealthLost);
             QueuedDamageConfirmed?.Invoke(new ConstructedQueuedDamage(running.Id, running.Cast.Plan.Id, source, targetId, node, number,
                 time, World.world.getCurWorldTime(), damage, health, stage, reflections, point, normal, applied, velocity));
         })

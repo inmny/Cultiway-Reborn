@@ -27,17 +27,20 @@ public sealed partial class ConstructedAbilityService
     {
         Dictionary<long, PresentedBody> bodies = null;
         HashSet<long> releasedWeapons = null;
+        weaponSpellBrush?.Begin((float)time);
         foreach (RunningCast running in casts)
         {
             if (running.Cast.Plan.UsesHeldWeapon) (releasedWeapons ??= new()).Add(running.SourceId);
             if (running.BodyControlled)
             {
                 PublishActorAction(running);
+                PaintWeaponSpellDecorations(running, time);
                 (bodies ??= new())[running.SourceId] = new PresentedBody(running.Cast.BodyPose.Value,
                     running.Cast.Plan.Body.ControlsStance, running.Body.Weapon != null,
                     running.Body.Organ?.DrivesBody == true);
             }
         }
+        weaponSpellBrush?.Publish();
 
         // 两处发布都在主线程连续完成，中间不让出、不调用游戏或其他订阅者。
         FormVisualInstance[] scene = visuals.ToArray();

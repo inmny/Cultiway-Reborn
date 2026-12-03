@@ -40,24 +40,11 @@ public class BehKnightTrain : BehCityActor
 
         if (skillSystemsEnabled && weaponResolved)
         {
-            var guardianMatched = KnightStyles.Guardian.MatchesEquipment(ae, weapon, weaponAsset);
-            var lancerMatched = KnightStyles.Lancer.MatchesEquipment(ae, weapon, weaponAsset);
-            var duelistMatched = KnightStyles.Duelist.MatchesEquipment(ae, weapon, weaponAsset);
-
-            if (guardianMatched)
+            foreach (var style in KnightStyles.TrainingStyles)
             {
-                KnightStyleMasteryService.Master(ae, KnightStyles.Guardian);
-                KnightTechniqueSkills.LearnStyle(ae, KnightStyles.Guardian);
-            }
-            if (lancerMatched)
-            {
-                KnightStyleMasteryService.Master(ae, KnightStyles.Lancer);
-                KnightTechniqueSkills.LearnStyle(ae, KnightStyles.Lancer);
-            }
-            if (duelistMatched)
-            {
-                KnightStyleMasteryService.Master(ae, KnightStyles.Duelist);
-                KnightTechniqueSkills.LearnStyle(ae, KnightStyles.Duelist);
+                if (!style.MatchesEquipment(ae, weapon, weaponAsset)) continue;
+                KnightStyleMasteryService.Master(ae, style);
+                KnightTechniqueSkills.LearnStyle(ae, style);
             }
         }
 

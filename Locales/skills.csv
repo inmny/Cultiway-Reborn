@@ -443,3 +443,39 @@ Cultiway.SkillEditor.FieldError.Null,{0} 不能为空值
 Cultiway.SkillEditor.FieldError.Range,{0} 必须位于 {1:g} 到 {2:g} 之间
 Cultiway.SkillEditor.UnsupportedFieldType,技能编辑字段不支持类型 {0}
 Cultiway.SkillEditor.ComponentFieldMissing,技能词条组件 {0} 缺少字段 {1}
+Cultiway.KnightStyle.ShieldBearer,持盾卫士
+Cultiway.KnightStyle.ShieldBearer.Description,用真实盾面挡住来招并顶开对手
+Cultiway.KnightStyle.Bowman,骑士弓手
+Cultiway.KnightStyle.Bowman.Description,按距离换用快射蓄射与退步放箭
+Cultiway.KnightTechnique.SwordSideRiposte,侧步回刺
+Cultiway.KnightTechnique.SwordSideRiposte.Description,斜踏一步以剑尖回刺近身敌人
+Cultiway.KnightTechnique.SpearSweep,压杆横摆
+Cultiway.KnightTechnique.SpearSweep.Description,横摆枪杆逼退贴得太近的敌人
+Cultiway.KnightTechnique.AxeReturn,回身反斩
+Cultiway.KnightTechnique.AxeReturn.Description,从身体另一侧回扫斧刃
+Cultiway.KnightTechnique.AxeHook,钩斧牵身
+Cultiway.KnightTechnique.AxeHook.Description,用实际斧刃够住对手并拉向自己
+Cultiway.KnightTechnique.AxeCleave,裂甲重劈
+Cultiway.KnightTechnique.AxeCleave.Description,举斧重劈使实际受伤的敌人破甲
+Cultiway.KnightTechnique.HammerShove,锤面顶退
+Cultiway.KnightTechnique.HammerShove.Description,用锤面迅速顶开近敌
+Cultiway.KnightTechnique.HammerCrush,蓄势落锤
+Cultiway.KnightTechnique.HammerCrush.Description,蓄力下砸并压住实际碰到的敌人
+Cultiway.KnightTechnique.HammerQuake,震地引雷
+Cultiway.KnightTechnique.HammerQuake.Description,锤面实际触地后在落点引来落雷
+Cultiway.KnightTechnique.ShieldBrace,沉肩架盾
+Cultiway.KnightTechnique.ShieldBrace.Description,正面挡住来招后在触点续起水幕
+Cultiway.KnightTechnique.ShieldCover,侧步挡援
+Cultiway.KnightTechnique.ShieldCover.Description,斜步前移并以盾面拦住来势
+Cultiway.KnightTechnique.ShieldRiposte,架盾反击
+Cultiway.KnightTechnique.ShieldRiposte.Description,短时间架盾并在挡实后反击
+Cultiway.KnightTechnique.ShieldAdvance,顶盾开路
+Cultiway.KnightTechnique.ShieldAdvance.Description,向前踏步并用盾面震开敌人
+Cultiway.KnightTechnique.BowQuick,快弓点射
+Cultiway.KnightTechnique.BowQuick.Description,缩短拉弓时间向敌人快速放箭
+Cultiway.KnightTechnique.BowCharged,蓄弦远射
+Cultiway.KnightTechnique.BowCharged.Description,花更长时间拉弓换取更远射程与更强箭势
+Cultiway.KnightTechnique.BowRetreat,退步回射
+Cultiway.KnightTechnique.BowRetreat.Description,斜撤拉开距离后朝来敌放箭
+Cultiway.KnightTechnique.BowVolley,散羽封路
+Cultiway.KnightTechnique.BowVolley.Description,朝目标及其两侧各放一支箭封住进路

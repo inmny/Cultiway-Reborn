@@ -18,6 +18,7 @@ using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Skills.Visuals;
@@ -471,7 +472,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         string formationFamily = null, FormationAreaContact? formationArea = null, bool explicitReactionTarget = false,
         FormationTargetContact formationTarget = default, bool selectionAlreadyChecked = false,
         ArtifactAreaContact? artifactArea = null, Func<bool> commitEffect = null, LegacyUtilityTravel utilityTravel = default,
-        Action<Func<bool>> reportPreview = null, bool cacheDefinition = true)
+        Action<Func<bool>> reportPreview = null, bool cacheDefinition = true, Action<SpellEvent, Vector2> spellResult = null,
+        string[] spellDecorations = null, Func<bool> castStillValid = null, Action spellFinished = null)
     {
         if (spatialSource != null && (!spatialSource.isActor() || spatialSource.isRekt())) return false;
         CompiledAbility plan = ValidateDefinition(definition, cacheDefinition);
@@ -490,7 +492,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             formationFamily: formationFamily, formationArea: formationArea, explicitReactionTarget: explicitReactionTarget,
             formationTarget: formationTarget, selectionAlreadyChecked: selectionAlreadyChecked || reportPreview != null,
             artifactArea: artifactArea, commitEffect: commitEffect, utilityTravel: utilityTravel,
-            preview: reportPreview != null);
+            preview: reportPreview != null, spellResult: spellResult, spellDecorations: spellDecorations,
+            castStillValid: castStillValid, spellFinished: spellFinished);
         if (accepted && reportPreview != null)
         {
             long id = castId;
@@ -583,7 +586,9 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         FormationAreaContact? formationArea = null, bool explicitReactionTarget = false,
         FormationTargetContact formationTarget = default, bool selectionAlreadyChecked = false,
         ArtifactAreaContact? artifactArea = null, Func<bool> commitEffect = null, float effectScale = 1f,
-        Func<Vector3?> trackSource = null, LegacyUtilityTravel utilityTravel = default, bool preview = false)
+        Func<Vector3?> trackSource = null, LegacyUtilityTravel utilityTravel = default, bool preview = false,
+        Action<SpellEvent, Vector2> spellResult = null, string[] spellDecorations = null, Func<bool> castStillValid = null,
+        Action spellFinished = null)
     {
         castId = 0;
         Actor sourceActor = caster?.Base;
@@ -758,6 +763,10 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             {
                 Id = ++nextCastId,
                 SourceInstance = sourceInstance,
+                SpellResult = spellResult,
+                SpellDecorations = spellDecorations,
+                CastStillValid = castStillValid,
+                SpellFinished = spellFinished,
                 Funding = funding,
                 Credits = new MaterialRecoveryBook(),
                 ReservedResidues = plan.ResidueCount,
@@ -956,6 +965,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>换世界时回收施放、缓存及恢复时点，不跨世界保留知识。</summary>
     private static void Clear()
     {
+        simulation?.ClearWeaponSpellDecorations();
         ActorActions.Clear();
         ClearCreation();
         ClearConstructionIndex();
@@ -1052,6 +1062,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         long generation = worldGeneration;
         PublishActionEvents(running);
         if (generation != worldGeneration) return;
+        running.SpellFinished?.Invoke();
         bool cancelled = running.Cast.Phase == AbilityCastPhase.Interrupted;
         if (running.Practice && !cancelled && running.Cast.BodyResult == null &&
             running.Cast.Age >= running.Cast.Plan.Body.Duration &&
@@ -1150,6 +1161,16 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>单次施放的主线程对象绑定与去重记录。</summary>
     private sealed class RunningCast
     {
+        /// <summary>有接续规则的原招式接收自己已确认的结果。</summary>
+        internal Action<SpellEvent, Vector2> SpellResult;
+
+        /// <summary>同一配方已经登记的兵器附加表现。</summary>
+        internal string[] SpellDecorations;
+        /// <summary>外部发射方式沿用自己的装备资格，起手后失去资格便交还动作。</summary>
+        internal Func<bool> CastStillValid;
+        /// <summary>原动作结束后，接续自己完成已经开始的效果。</summary>
+        internal Action SpellFinished;
+
         /// <summary>在本次出手生效后提交一次的修炼来源。</summary>
         internal string FormationFamily;
 

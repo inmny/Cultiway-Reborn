@@ -40,6 +40,11 @@ public sealed class KnightTechniqueCatalog : ICanInit
             all.Add(technique);
             byTechniqueId.Add(technique.id, technique);
             AddStyleTechnique(technique.Style.id, technique);
+            if (technique.WeaponGroup is string group)
+            {
+                AddWeaponTechnique(group, technique);
+                continue;
+            }
             for (int j = 0; j < technique.Style.WeaponGroups.Length; j++)
             {
                 AddWeaponTechnique(technique.Style.WeaponGroups[j], technique);

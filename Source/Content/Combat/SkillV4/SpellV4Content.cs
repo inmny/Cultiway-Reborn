@@ -19,11 +19,12 @@ internal static class SpellV4Content
         WaterVeilId = "v4.water_veil", PoisonWaterVeilId = "v4.water_veil.poison", PoisonPoolId = "v4.poison_pool";
 
     private const string Poison = "poison";
+    internal const string FireDecoration = "fire";
     private const SpellEventKind Impact = SpellEventKind.Actor | SpellEventKind.Ground;
     private const float BlastRadius = 2.35f;
 
     internal static IReadOnlyDictionary<string, SpellDecoration> Decorations { get; } =
-        new Dictionary<string, SpellDecoration> { [Poison] = DrawPoison };
+        new Dictionary<string, SpellDecoration> { [Poison] = DrawPoison, [FireDecoration] = DrawFire };
 
     internal static readonly SpellRecipe PoisonPool = new(new PoisonCloudShape())
     {
@@ -158,6 +159,21 @@ internal static class SpellV4Content
             brush.Disc(point + Vector3.forward * .035f, mote, "#9eea52", intensity * .86f);
             if (index % 3 == 0)
                 brush.Disc(point + new Vector3(-.025f, 0f, .06f), mote * .48f, "#e3ffad", intensity);
+        }
+    }
+
+    /// <summary>附焰沿原形体的外沿移动，在高处留下几颗小火星。</summary>
+    private static void DrawFire(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
+    {
+        for (int index = 0; index < 6; index++)
+        {
+            float phase = Mathf.Repeat(frame.Age * (3.4f + index * .17f) + index * .37f + frame.Seed * .13f, 1f);
+            float intensity = Mathf.Sin(phase * Mathf.PI);
+            Vector3 point = volume.Rim(index * 2.4f - frame.Age * 4f, phase * 1.7f - .8f);
+            point.z += phase * .15f;
+            brush.Disc(point, new Vector2(.075f, .105f) * intensity, "#b44224", intensity * .68f);
+            brush.Disc(point + Vector3.forward * .028f, new Vector2(.041f, .070f) * intensity,
+                phase < .55f ? "#ffe096" : "#ff8b36", intensity);
         }
     }
 
