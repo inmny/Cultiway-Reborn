@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Cultiway.Content.Components.Skill;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Visuals.Forms;
@@ -55,11 +54,10 @@ internal static class FormationProjectileMotion
             forward = forward.sqrMagnitude > .0001f ? forward.normalized : Vector3.right;
         }
         if (boomerang) lifetime = Mathf.Min(lifetime, 1.2f);
-        float haste = skill.TryGetComponent(out HasteModifier h) ? Mathf.Clamp(1f + h.SpeedMultiplier, .1f, 10f) : 1f;
         var motion = container.MotionProfile;
-        float speed = motion.ResolveSpeed(Vector2.Distance(emission.SourcePos, emission.TargetPos)) * haste * speedScale;
+        float speed = motion.ResolveSpeed(Vector2.Distance(emission.SourcePos, emission.TargetPos)) * speedScale;
         if (orbit) speed *= 1.35f;
-        float turn = motion.TurnRate * haste * (spiral ? .7f : 1f);
+        float turn = motion.TurnRate * (spiral ? .7f : 1f);
         float ramp = Mathf.Max(0f, motion.RampDuration), launch = motion.LaunchMultiplier, cruise = motion.CruiseMultiplier;
         float arcDistance = arc ? Vector3.Distance(emission.SourcePos, emission.TargetPos) : 0f;
         float arcTime = 0f;

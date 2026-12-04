@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
@@ -69,6 +72,8 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
     public bool CanPrepare(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target)
     {
         if (!TryResolve(caster, handle, out SkillPayload payload)) return false;
+        if (V4Recipe(payload) is { } spell)
+            return V4Ready(caster, spell) && spell.CanPrepareTarget(caster.Base, target);
         if (target != null && (target.isRekt() || !target.isAlive())) return false;
         SkillUseProfileAsset useProfile = payload.Skill.GetComponent<SkillContainer>().Asset.UseProfile;
         if (useProfile.Placement != SkillUsePlacement.CasterSelf && target != null &&
@@ -78,8 +83,10 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
 
     public bool CanUse(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target)
     {
-        return TryResolve(caster, handle, out SkillPayload payload) &&
-               TryCreatePlan(caster, payload.Skill, target, out _);
+        if (!TryResolve(caster, handle, out SkillPayload payload)) return false;
+        return V4Recipe(payload) is { } spell
+            ? CanUseV4(caster, spell, target)
+            : TryCreatePlan(caster, payload.Skill, target, out _);
     }
 
     public abstract int ResolveAiWeight(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target);
@@ -99,6 +106,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
     public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target)
     {
         if (!TryResolve(caster, handle, out SkillPayload payload)) return 0f;
+        if (V4Recipe(payload) is { } spell) return spell.Range;
         SkillUseProfileAsset useProfile = payload.Skill.GetComponent<SkillContainer>().Asset.UseProfile;
         return caster.GetSkillCastRange(target) * useProfile.RangeMultiplier;
     }
@@ -136,8 +144,10 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
         in ActiveAbilityTarget target,
         ActiveAbilityUseOrigin origin)
     {
-        if (!TryResolve(caster, handle, out SkillPayload payload) ||
-            !TryCreatePlan(caster, payload.Skill, target, out SkillCastPlan plan)) return false;
+        if (!TryResolve(caster, handle, out SkillPayload payload)) return false;
+        if (V4Recipe(payload) is { } spell)
+            return CanUseV4(caster, spell, target) && StartV4Scroll(caster, handle.Source, payload, spell, target, origin);
+        if (!TryCreatePlan(caster, payload.Skill, target, out SkillCastPlan plan)) return false;
 
         SkillCastRuntimeData runtime = target.RuntimeData;
         runtime.Origin = origin;
@@ -158,6 +168,54 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
     protected abstract bool TryResolvePayload(Entity item, out SkillPayload payload);
 
     protected virtual float ResolveStrength(ActorExtend caster, SkillPayload payload) => payload.Strength;
+
+    /// <summary>魔法卷轴用封存的四代配方走实际的目标、落点和生效规则。</summary>
+    private BasicSpellDefinition V4Recipe(SkillPayload payload) =>
+        Id == MagicScrollActiveAbilityProvider.ProviderId ? LearnedSpellV4Abilities.PrepaidRecipe(payload.Skill) : null;
+
+    private static bool V4Ready(ActorExtend caster, BasicSpellDefinition spell) =>
+        !PixelWorldCast.IsBusy(caster.Base) && !Core.Visuals.ActorActions.ActorActionControl.IsBusy(caster.Base.id) &&
+        spell.Ready?.Invoke(caster.Base) != false;
+
+    private static bool CanUseV4(ActorExtend caster, BasicSpellDefinition spell, in ActiveAbilityTarget target) =>
+        V4Ready(caster, spell) && target.WorldScope?.IsValid() != false &&
+        spell.CanPrepareTarget(caster.Base, target.Object, target.AttackKingdom) && spell.CanAim(caster.Base, target);
+
+    /// <summary>准备阶段保留纸张，只有第一次正式出手才消耗预付的卷轴。</summary>
+    private bool StartV4Scroll(ActorExtend caster, Entity item, SkillPayload payload, BasicSpellDefinition spell,
+        in ActiveAbilityTarget target, ActiveAbilityUseOrigin origin)
+    {
+        Actor actor = caster.Base;
+        float strength = ResolveStrength(caster, payload);
+        var runtime = target.RuntimeData;
+        runtime.Origin = origin;
+        runtime.WorldScope = target.WorldScope;
+        runtime.EffectScale = runtime.ResolveEffectScale() * strength / SkillContext.DefaultStrength;
+        var order = new ActiveAbilityTarget(target.Object, target.Position, target.SelectionArea, target.ExplicitTargets,
+            target.AttackKingdom, runtime, target.WorldScope);
+        Vector2 point = spell.AimPoint(actor, order);
+        var input = new PixelWorldCastInput(actor, point, opponents: order.AttackKingdom, options: order);
+        if (PixelWorldCast.Start(spell.Id, input, _ => WorldSpellCast.Create(spell.Id,
+                SpellV4Catalog.RecipeFor(spell.Id), actor, order, point, powerLevel: payload.PowerLevel)) is not WorldSpellCast cast)
+            return false;
+
+        item.AddTag<TagPendingConsumable>();
+        cast.HasPrepaidSource = () => !item.IsNull && item.Tags.Has<TagPendingConsumable>() &&
+            !item.Tags.HasAny(Tags.Get<TagConsumed, TagRecycle>()) && ContainsItem(caster, item) &&
+            !ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(caster));
+        cast.ReleasePrepaidSource = () => { if (!item.IsNull) item.RemoveTag<TagPendingConsumable>(); };
+        cast.OnReleased = () =>
+        {
+            item.AddTag<TagConsumed>();
+            try
+            {
+                TalismanVfxManager.QueueActivation(actor, item, payload.Skill,
+                    point - actor.current_position, payload.PowerLevel, strength);
+            }
+            finally { item.DeleteEntity(); }
+        };
+        return true;
+    }
 
     /// <summary>尚未发射只占用纸张，实际第一发确认后释放同一物品的空间表现。</summary>
     private sealed class PendingUse : ISkillCastSequenceHooks
@@ -243,7 +301,8 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
     /// <summary>只有当前可用的封存法术可以进入候选或正式释放。</summary>
     private bool TryEnabledPayload(Entity item, out SkillPayload payload) =>
         TryResolvePayload(item, out payload) && !payload.Skill.IsNull &&
-        payload.Skill.TryGetComponent(out SkillContainer skill) && !skill.Asset.SpecializedExecution.HasValue;
+        payload.Skill.TryGetComponent(out SkillContainer skill) &&
+        (!skill.Asset.SpecializedExecution.HasValue || V4Recipe(payload) != null);
 
     /// <summary>已占用、已支付或正在回收的纸张不会再出现在施法候选中。</summary>
     private static bool IsAvailable(Entity item) => !item.IsNull &&

@@ -46,7 +46,7 @@ def main():
     shared = shared.replace('if (fact.SourceId != source.id) return;', 'if (fact.SourceId != source.id && fact.SourceId != victim.id) return;')
     imports = ('using Cultiway.Core.Skills;\nusing Cultiway.Core.Skills.Components;\n'
                'using Cultiway.Core.Skills.Utils;\nusing Cultiway.Core.Skills.Settings;\n'
-               'using Cultiway.Core.Skills.Blueprints;\nusing Cultiway.Content.Components.Skill;\n'
+               'using Cultiway.Core.Skills.Blueprints;\n'
                'using Friflo.Engine.ECS;\n')
     shared += f'\nbool cityFilm = {str(args.city).lower()};\n'
     shared += Path(__file__).with_name('city_film_scene.script').read_text()

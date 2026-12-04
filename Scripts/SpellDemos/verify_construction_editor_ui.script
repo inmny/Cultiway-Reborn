@@ -61,7 +61,7 @@ template.Id="test.editor.ui."+Guid.NewGuid().ToString("N");template.Name="界面
 template.Root.Children=new[]{new ConstructionNode{Id="decoration",Form="sword",Matter="iron",Scale=.2f,Offset=new[]{0f,0f,.5f},ContactRole=ConstructionContactRole.Decoration}};
 ConstructedAbilityService.Register(template);
 ScrollWindow.showWindow(WindowWanfaPavilion.Id);await Frames();
-var pavilion=UnityEngine.Object.FindObjectOfType<WindowWanfaPavilion>();pavilion.GetComponentsInChildren<Button>(false).First(b=>b.name=="New").onClick.Invoke();await Frames();
+var pavilion=UnityEngine.Object.FindObjectOfType<WindowWanfaPavilion>();
 object catalogue=Field(pavilion,"_optionMenu");var catalogueEntries=(IList)Field(catalogue,"_options");
 int catalogueIndex=Enumerable.Range(0,catalogueEntries.Count).First(i=>((string)Field(catalogueEntries[i],"Label")).Contains(template.Name));
 await Shot("world-catalogue-cz");
@@ -110,11 +110,11 @@ Check(Field(editor,"session")==null&&Field(editor,"learner")==null,"原版关闭
 SelectedUnit.select(first);WindowNewCreatureInfo.Show();await Frames();
 var info=(WindowNewCreatureInfo)typeof(WindowNewCreatureInfo).GetField("_instance",Flags).GetValue(null);
 var pageButton=info.GetComponentsInChildren<Button>(false).First(b=>b.name=="SkillPage");pageButton.onClick.Invoke();await Frames();
-var rows=info.GetComponentsInChildren<SkillImportRow>(false);
+var rows=info.GetComponentsInChildren<ActorSkillRow>(false);
 var learnedRow=rows.First(r=>((Text)Field(r,"_name")).text==access.Read(revised).Name);((Button)Field(learnedRow,"_edit")).onClick.Invoke();await Frames();
 Set("Name","人物页真实替换");Click("Replace");Check(Session().Draft.Name=="人物页真实替换","人物页关闭解除绑定后，改造仍可正常保存");Click("Close");await Frames();
 SelectedUnit.select(full);WindowNewCreatureInfo.Show();await Frames();info.GetComponentsInChildren<Button>(false).First(b=>b.name=="SkillPage").onClick.Invoke();await Frames();
-Check(info.GetComponentsInChildren<SkillImportRow>(false).Length>=128,"满额人物实际法术页显示长列表");
+Check(info.GetComponentsInChildren<ActorSkillRow>(false).Length>=128,"满额人物实际法术页显示长列表");
 var infoBounds=new Vector3[4];((RectTransform)info.transform.Find("Background")).GetWorldCorners(infoBounds);
 Check(infoBounds.All(p=>p.x>=0&&p.y>=0&&p.x<=UnityEngine.Screen.width&&p.y<=UnityEngine.Screen.height),"较小分辨率的人物法术页也完整位于屏幕内");
 Check(info.GetComponent<ScrollWindow>().titleText.text=="Creature information","人物页英文标题正确显示");await Shot("actor-skills-en-1024");

@@ -35,7 +35,7 @@ def main():
                'using Cultiway.Core.Skills;\nusing Cultiway.Core.Skills.Components;\n'
                'using Cultiway.Core.Skills.Utils;\nusing Cultiway.Core.Skills.Modifiers;\n'
                'using Cultiway.Core.Skills.Settings;\nusing Cultiway.Core.Skills.Blueprints;\n'
-               'using Cultiway.Content.Components.Skill;\nusing Cultiway.Core.EventSystem.Events;\n'
+               'using Cultiway.Core.EventSystem.Events;\n'
                'using Friflo.Engine.ECS;\n')
     script = folder / 'input.script'
     script.write_text(imports + helpers + '\n' + Path(__file__).with_suffix('.script').read_text())

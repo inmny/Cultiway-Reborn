@@ -27,7 +27,6 @@ for (int i = 0; i < 3; i++) await Game.NextFrame();
 await Game.WaitUntil(() => UnityEngine.Object.FindObjectOfType<WindowWanfaPavilion>() != null && !ScrollWindow.isAnimationActive(), 300);
 Canvas.ForceUpdateCanvases();
 var pavilion = UnityEngine.Object.FindObjectOfType<WindowWanfaPavilion>();
-void PavilionNew() => pavilion.GetComponentsInChildren<Button>(false).Single(b => b.name == "New").onClick.Invoke();
 void Select(Component window, string menuField, Func<string, bool> match)
 {
     object menu = Field(window, menuField);
@@ -50,7 +49,7 @@ float Cooldown(string id) => ActiveAbilityService.ResolveControlState(owner, new
 async Task Library()
 {
     ScrollWindow.showWindow(WindowWanfaPavilion.Id); await Frames();
-    PavilionNew(); PavilionOption("ConstructionLibrary"); await Frames();
+    PavilionOption("ConstructionLibrary"); await Frames();
 }
 string previousClipboard = GUIUtility.systemCopyBuffer;
 try

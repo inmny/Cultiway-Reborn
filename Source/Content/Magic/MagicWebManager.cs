@@ -4,6 +4,7 @@ using System.Linq;
 using Cultiway.Abstract;
 using Cultiway.Const;
 using Cultiway.Content.Components;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Const;
 using Cultiway.Core;
 using Cultiway.Core.Components;
@@ -66,7 +67,7 @@ public sealed class MagicWebEntryView
 /// 管理当前世界的魔网实体、公开法术去重索引和语义倒排索引。
 /// 被收录的法术容器视为不可变对象；改进法术必须先克隆，再上传新容器。
 /// </summary>
-[Dependency(typeof(SkillCastResources))]
+[Dependency(typeof(SkillCastResources), typeof(LearnedSpellV4Abilities))]
 public sealed class MagicWebManager : ICanInit, ICanReload
 {
     private sealed class Entry
@@ -121,7 +122,6 @@ public sealed class MagicWebManager : ICanInit, ICanReload
     {
         Clear();
         _magicWebEntity = ModClass.I.W.CreateEntity(new MagicWeb());
-        _defaultsSeeded = true;
         foreach (var record in records)
         {
             try
@@ -129,6 +129,7 @@ public sealed class MagicWebManager : ICanInit, ICanReload
                 Entity container = resolve(record.Skill);
                 var result = Register(container, record.IsDefault);
                 if (!result.Success) throw new System.IO.InvalidDataException("法术已不符合魔网要求");
+                _defaultsSeeded |= record.IsDefault;
                 Entry entry = _entriesByEntityId[result.Container.Id];
                 entry.PublisherActorId = record.PublisherActorId;
                 entry.PublisherName = record.PublisherName;
@@ -380,35 +381,11 @@ public sealed class MagicWebManager : ICanInit, ICanReload
         if (SkillCastResources.Mana == null) return;
 
         var added = 0;
-        foreach (var asset in ModClass.I.SkillServices.SkillLib.list)
+        foreach (string id in LearnedSpellV4Abilities.MagicRecipes())
         {
-            if (!asset.AvailableInCatalog || asset.Animations.Count == 0) continue;
-
-            for (var animationIndex = 0; animationIndex < asset.Animations.Count; animationIndex++)
-            {
-                Entity container = default;
-                try
-                {
-                    container = new SkillContainerBuilder(asset)
-                        .UseAnimation(animationIndex)
-                        .UseCastResources(SkillCastResourceRequirement.Single(SkillCastResources.Mana))
-                        .Build(SkillContainerBuildMode.RuleOnly);
-                    var result = Register(container, true);
-                    if (result.Status == MagicWebPublishStatus.Added)
-                    {
-                        added++;
-                    }
-                    else
-                    {
-                        SkillBlueprintCompiler.Recycle(container);
-                    }
-                }
-                catch (Exception exception)
-                {
-                    if (!container.IsNull) SkillBlueprintCompiler.Recycle(container);
-                    ModClass.LogError($"魔网默认法术生成失败: {asset.id}[{animationIndex}]\n{exception}");
-                }
-            }
+            Entity container = LearnedSpellV4Abilities.CreateMagicRecipe(id);
+            if (Register(container, true).Status == MagicWebPublishStatus.Added) added++;
+            else SkillBlueprintCompiler.Recycle(container);
         }
 
         _defaultsSeeded = true;
@@ -431,7 +408,8 @@ public sealed class MagicWebManager : ICanInit, ICanReload
             return new MagicWebPublishResult(MagicWebPublishStatus.NotMana);
         }
 
-        if (skill.Asset == null) return new MagicWebPublishResult(MagicWebPublishStatus.Invalid);
+        if (skill.Asset == null || !LearnedSpellV4Abilities.IsRecipe(skill.Asset.id))
+            return new MagicWebPublishResult(MagicWebPublishStatus.Invalid);
 
         var signature = SkillContainerSignature.Build(container);
         if (string.IsNullOrEmpty(signature)) return new MagicWebPublishResult(MagicWebPublishStatus.Invalid);

@@ -412,7 +412,7 @@ public sealed class WindowMagicWebBrowser : AbstractWideWindow<WindowMagicWebBro
             });
             name = exported.Blueprint == null
                 ? entityId.Localize()
-                : Core.Skills.Wanfa.WanfaPavilionService.Instance.GetDisplayName(exported.Blueprint);
+                : exported.Blueprint.GetDisplayName();
         }
 
         var itemLevel = container.TryGetComponent(out ItemLevel resolvedLevel)

@@ -47,7 +47,6 @@ public class SkillRuntime
     public SkillMotionProfileLibrary MotionProfileLib { get; } = new();
     public SkillImpactProfileLibrary ImpactProfileLib { get; } = new();
     public SkillUseProfileLibrary UseProfileLib { get; } = new();
-    public WanfaPavilionPolicyLibrary WanfaPolicyLib { get; } = new();
     public SkillCastResourceLibrary CastResourceLib { get; } = new();
     public SkillCastBudgetRuleLibrary CastBudgetRuleLib { get; } = new();
     public SystemGroup SkillLogicSystemGroup { get; } = new SystemGroup("SkillServices");
@@ -78,7 +77,6 @@ public class SkillRuntime
         AssetManager._instance.add(MotionProfileLib, "cultiway.skill_motion_profiles");
         AssetManager._instance.add(ImpactProfileLib, "cultiway.skill_impact_profiles");
         AssetManager._instance.add(UseProfileLib, "cultiway.skill_use_profiles");
-        AssetManager._instance.add(WanfaPolicyLib, "cultiway.wanfa_pavilion_policy");
         AssetManager._instance.add(CastResourceLib, "cultiway.skill_cast_resources");
         AssetManager._instance.add(CastBudgetRuleLib, "cultiway.skill_cast_budget_rules");
     }

@@ -78,7 +78,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>登记两类正式保存。定义先于人物恢复，未知构造只丢弃对应学习关系。</summary>
     public static void Initialize()
     {
-        SkillModifiers.RegisterConstructionWorldEffects();
+        ConstructionTileActions.Register();
         Core.Skills.SkillRuntime.ConstructionEmission = BindOriginalEmissions();
         ConstructedInventoryInputs.Initialize();
         ConstructedRainClouds.Initialize();

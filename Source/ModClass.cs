@@ -541,7 +541,7 @@ namespace Cultiway
             SimulationTickBenchmark.Initialize();
             Wanfa = new WanfaPavilionService();
             Wanfa.Init();
-            Content.UI.Manager.Instance.InitWanfa(Wanfa);
+            Content.UI.Manager.Instance.InitWanfa();
             Baibao = new BaibaoPavilionService();
             Baibao.Init();
             Content.UI.Manager.Instance.InitBaibao(Baibao);

@@ -38,7 +38,6 @@ public enum SkillCarrierRequirement : byte
 }
 public class SkillEntityAsset : Asset
 {
-    private readonly Dictionary<string, float> _modifierWeightMultipliers = new(StringComparer.Ordinal);
     private readonly List<SkillEntityAnimation> _animations = new();
     /// <summary>已接入空间主体的变体编号；其他变体继续使用原有显示。</summary>
     private readonly List<SkillEffectDescriptor> effects = new();
@@ -235,21 +234,6 @@ public class SkillEntityAsset : Asset
     /// <summary>该法术实体允许采用的运行形态轨迹。</summary>
     public SkillTrajectoryDomain AcceptedTrajectoryDomains { get; private set; }
 
-    /// <summary>
-    /// 设置该法术实体抽取指定词条时的权重倍率。倍率只参与候选加权，不绕过稀有度、冲突和相似度规则。
-    /// </summary>
-    public SkillEntityAsset SetModifierWeightMultiplier(SkillModifierAsset modifier, float multiplier)
-    {
-        if (multiplier < 0f) throw new ArgumentOutOfRangeException(nameof(multiplier));
-
-        _modifierWeightMultipliers[modifier.id] = multiplier;
-        return this;
-    }
-
-    public float GetModifierWeightMultiplier(SkillModifierAsset modifier)
-    {
-        return _modifierWeightMultipliers.TryGetValue(modifier.id, out var multiplier) ? multiplier : 1f;
-    }
 
     public SkillEntityAsset SetupColliderSphere(float radius, ColliderConfig config)
     {

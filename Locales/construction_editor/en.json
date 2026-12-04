@@ -98,7 +98,6 @@
   "Cultiway.Construction.TooLate": "Less than 0.001 seconds remain after launch. Adjust the launch time first.",
   "Cultiway.Construction.NumberRequired": "Enter a finite number. The previous value has been kept.",
   "Cultiway.Construction.WorldConstructions": "New spell / constructions in this world",
-  "Cultiway.Construction.LegacyDraft": "Create from an existing base spell",
   "Cultiway.Construction.Unnamed": "Unnamed spell",
   "Cultiway.Construction.ActorDetail": "Constructed spell · revision {0} · {1} forms",
   "Cultiway.Construction.Form.sword": "Sword",

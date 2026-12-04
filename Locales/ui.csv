@@ -656,9 +656,7 @@ Cultiway.ControlledPossession.Info.Cultiway,修炼详细信息
 Cultiway.ControlledPossession.Info.Cultiway Description,查看当前受控角色的灵根、修炼体系、法术、功法和法宝。
 Cultiway.ERStyle.Magic.PageTitle,元素亲和详解
 Cultiway.UI.WindowWanfaPavilion Title,万法阁
-Cultiway.UI.WindowWanfaPavilion Title Description,打开全局法术蓝图库，\n并选择赐法雨使用的法术。
-Cultiway.UI.WindowWanfaSkillEditor Title,法术编辑器
-Cultiway.UI.WindowWanfaGrantConflict Title,法术版本冲突
+Cultiway.UI.WindowWanfaPavilion Title Description,查找并修改当前世界的构造法术，\n管理收藏和分享。
 Cultiway.UI.WindowMagicWebBrowser Title,魔网
 Cultiway.UI.WindowMagicWebBrowser Title Description,只读浏览当前世界魔网中的法术版本。浏览不会延长动态法术的存续时间。
 Cultiway.MagicWeb.UI.Placeholder.Search,搜索魔网法术
@@ -726,11 +724,6 @@ Cultiway.MagicWeb.UI.Tooltip.Reset.Title,重置浏览状态
 Cultiway.MagicWeb.UI.Tooltip.Reset,清除搜索和筛选并恢复按本体分组、名称升序。
 Cultiway.MagicWeb.UI.Tooltip.TagState,点击依次切换为必须包含、必须排除和不参与筛选。绿色为必须包含 红色为必须排除。
 Cultiway.MagicWeb.UI.Tooltip.ElementState,点击切换元素筛选。同一类别内选择多个元素时满足任意一个即可。
-Cultiway.Wanfa.Validation.policy.entity_locked,当前万法阁规则尚未解锁该法术实体
-Cultiway.Wanfa.Validation.policy.trajectory_locked,当前万法阁规则尚未解锁该轨迹
-Cultiway.Wanfa.Validation.policy.modifier_locked,当前万法阁规则尚未解锁该词条
-Cultiway.Wanfa.Validation.policy.cast_resource_locked,当前万法阁规则尚未解锁该施法资源
-Cultiway.Wanfa.Validation.policy.modifier_limit,当前万法阁规则最多允许 {0} 个词条
 Cultiway.Wanfa.Exception.PolicyMissing,找不到万法阁策略 {0}
 Cultiway.Wanfa.Exception.BlueprintMissing,找不到蓝图 {0}
 Cultiway.Wanfa.Exception.LibraryEmpty,万法阁库文件为空

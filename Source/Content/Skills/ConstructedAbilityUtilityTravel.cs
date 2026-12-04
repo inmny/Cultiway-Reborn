@@ -49,11 +49,22 @@ public sealed partial class ConstructedAbilityService
         {
             if (!candidate.isActor() || candidate.isRekt()) continue;
             Actor actor = candidate.a;
-            if (!SkillModifiers.TryApplyGravity(actor, source, centre, rule.Radius, rule.Strength)) continue;
+            if (!TryApplyGravity(actor, source, centre, rule.Radius, rule.Strength)) continue;
             ActorPositionSaveService.Remember(actor.GetExtend());
             ConstructedActorImpulse.BeginCombat(actor, 0f, terrain);
             if (generation != worldGeneration) return;
             NotifyActorChanged(actor);
         }
+    }
+
+    /// <summary>按距离衰减，以实际水平与离地力度把人物向中心拉动。</summary>
+    private static bool TryApplyGravity(Actor actor, BaseSimObject attacker, Vector3 centre, float radius, float strength)
+    {
+        if (!actor.asset.can_be_moved_by_powers || actor.position_height > 0f) return false;
+        Vector3 delta = centre - actor.GetSimPos();
+        Vector3 direction = delta.normalized;
+        if (direction.sqrMagnitude < .01f) return false;
+        float force = strength * Mathf.Clamp01(1f - delta.magnitude / radius);
+        return actor.GetExtend().TryGetForce(attacker, direction.x * force, direction.y * force, force);
     }
 }

@@ -163,7 +163,7 @@ public static class MagicSpellProgressionService
     {
         // 当前魔法等级决定候选允许达到的最高环位，避免改进出施法者无法理解的版本。
         ref var magic = ref actor.GetCultisys<Magic>();
-        var candidate = MagicSpellImprovementPlanner.SelectCandidate(source, sourceProfile,
+        var candidate = MagicSpellImprovementPlanner.SelectCandidate(actor, source, sourceProfile,
             Cultisyses.GetMaxSpellRing(magic.CurrLevel));
         if (candidate.IsNull) return false;
 

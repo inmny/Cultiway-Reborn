@@ -13,7 +13,6 @@ using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
-using Cultiway.Core.Skills.Wanfa;
 using Cultiway.Core.WorldTools;
 using Cultiway.Patch;
 using Cultiway.UI;
@@ -42,7 +41,6 @@ public class Manager : ICanInit
     private const string CharacterPanelVigorDescription = "Cultiway.UI.CharacterPanel.Vigor Description";
 
     public static Manager Instance { get; private set; }
-    public PowerButton WanfaGrantButton { get; private set; }
     public PowerButton BaibaoArchiveButton { get; private set; }
     public PowerButton BaibaoGrantButton { get; private set; }
     public PowerButton UpgradeRainButton { get; private set; }
@@ -182,7 +180,7 @@ public class Manager : ICanInit
         });
     }
 
-    public void InitWanfa(WanfaPavilionService service)
+    public void InitWanfa()
     {
         WindowActorTargetFilter.CreateAndInit(WindowActorTargetFilter.Id, WindowActorTargetFilter.WindowSize);
         WindowNewCreatureInfo.RegisterPage(nameof(Cultiway.UI.CreatureInfoPages.SkillPage),
@@ -192,9 +190,7 @@ public class Manager : ICanInit
             Cultiway.UI.CreatureInfoPages.SkillPage.Setup, Cultiway.UI.CreatureInfoPages.SkillPage.Show);
 
         WindowWanfaPavilion.CreateAndInit(WindowWanfaPavilion.Id, WindowWanfaPavilion.WindowSize);
-        WindowWanfaSkillEditor.CreateAndInit(WindowWanfaSkillEditor.Id, WindowWanfaSkillEditor.WindowSize);
         WindowWanfaConstructionEditor.CreateAndInit(WindowWanfaConstructionEditor.Id, WindowWanfaConstructionEditor.WindowSize);
-        WindowWanfaGrantConflict.CreateAndInit(WindowWanfaGrantConflict.Id);
         WindowMagicWebBrowser.CreateAndInit(WindowMagicWebBrowser.Id, WindowMagicWebBrowser.WindowSize);
 
         _magicWebButton = PowerButtonCreator.CreateWindowButton(
@@ -203,15 +199,6 @@ public class Manager : ICanInit
         _wanfaPavilionButton = PowerButtonCreator.CreateWindowButton(
             $"{WindowWanfaPavilion.Id} Title", WindowWanfaPavilion.Id,
             SpriteTextureLoader.getSprite(WanfaPavilionIcon));
-        UiPowerButtonAdapter.ApplyWorldToolConfigStyle(_wanfaPavilionButton);
-        WanfaGrantButton = PowerButtonCreator.CreateGodPowerButton(
-            WorldboxGame.GodPowers.WanfaGrant.id, SpriteTextureLoader.getSprite(WanfaPavilionIcon));
-
-        service.TestCastRequested += draft => WanfaTestCastSession.Enter(draft, WanfaGrantButton);
-        service.GrantConflictRequested += WindowWanfaGrantConflict.Enqueue;
-        service.GrantConflictsCleared += WindowWanfaGrantConflict.ClearPending;
-        service.TestCastCompleted += WindowWanfaSkillEditor.ResumeAfterTestCast;
-        service.WorldStateClearing += WindowWanfaSkillEditor.ClearWorldState;
     }
 
     /// <summary>初始化百宝阁目录、炼制、收录窗口与两种地图交互工具。</summary>
@@ -233,8 +220,8 @@ public class Manager : ICanInit
 
         Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 200,
             "world.tools.magic_web_archive", _magicWebButton, BaibaoArchiveButton);
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 100,
-            "world.pavilions_and_rains.wanfa", _wanfaPavilionButton, WanfaGrantButton);
+        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 100,
+            "world.pavilions_and_rains.wanfa", _wanfaPavilionButton);
         Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 200,
             "world.pavilions_and_rains.baibao", pavilionButton, BaibaoGrantButton);
         service.ArchiveRequested += WindowBaibaoArchive.Open;

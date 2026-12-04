@@ -6,7 +6,6 @@ public partial class WorldboxGame
 {
     public class GodPowers : ExtendLibrary<GodPower, GodPowers>
     {
-        public static GodPower WanfaGrant { get; private set; }
         public static GodPower UpgradeRain { get; private set; }
         public static GodPower ElementRootRain { get; private set; }
         public static GodPower YaoAwakeningRain { get; private set; }
@@ -17,7 +16,6 @@ public partial class WorldboxGame
 
         protected override void OnInit()
         {
-            SetupWorldToolPower(WanfaGrant, "wanfa_grant", true);
             SetupWorldToolPower(UpgradeRain, "upgrade_rain", true);
             SetupWorldToolPower(ElementRootRain, "element_root_rain", true);
             SetupWorldToolPower(YaoAwakeningRain, "yao_awakening_rain", true);

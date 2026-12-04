@@ -16,6 +16,10 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>登记四代形态和可配置的组合，同一配方走正常技能栏入口。</summary>
 internal static class SpellV4Catalog
 {
+    /// <summary>组合配方与其基础术共享同一个法术族。</summary>
+    private static readonly Dictionary<string, string> families = new(StringComparer.Ordinal);
+
+    internal static string FamilyOf(string id) => families.TryGetValue(id, out string family) ? family : id;
     /// <summary>配方与技能栏资料分开保存，组合直接引用基础术的画法。</summary>
     private static readonly Dictionary<string, (BasicSpellDefinition Definition, SpellRecipe Recipe,
         Func<Actor, ActiveAbilityTarget, bool> ReplacementAim, Func<Actor, BaseSimObject, bool> ReplacementTarget)> bases =
@@ -89,6 +93,8 @@ internal static class SpellV4Catalog
         RegisterMigrated();
         AddPrepared(SpellV4Content.PoisonFire, SpellV4Content.PoisonFireRecipe);
         AddPrepared(SpellV4Content.PoisonWater, SpellV4Content.PoisonWaterRecipe);
+        families.Add(SpellV4Content.PoisonFire.Id, SpellV4Content.PlainFire.Id);
+        families.Add(SpellV4Content.PoisonWater.Id, SpellV4Content.PlainWater.Id);
         AddBasis(SpellV4Content.PoisonPoolId, SpellV4Content.PlainPoison, SpellV4Content.PoisonPool, "Cultiway.SkillV4.PoisonPool");
         AddGround("lightning_lane", "LightningLane", "thunder", GroundAreaV4.LightningLane, 12f, 5.5f);
         AddGround("frost_bank", "FrostBank", "ice", GroundAreaV4.FrostBank, 9f, 3.1f);
@@ -150,6 +156,7 @@ internal static class SpellV4Catalog
             {
                 var built = RegisterCombination(data, Resolve);
                 bases.Add(id, (built.Definition, built.Recipe, null, null));
+                families.Add(id, data.Base);
                 return built;
             }
             finally

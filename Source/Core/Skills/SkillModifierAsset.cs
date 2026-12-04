@@ -67,7 +67,6 @@ public interface ISpawnAnimRequestProvider
 public delegate void SetupAction(Entity skill_entity);
 public delegate void TravelAction(Entity skill_entity);
 public delegate void EffectObjAction(Entity skill_entity, BaseSimObject obj);
-public delegate bool AddOrUpgradeAction(SkillContainerBuilder builder);
 public delegate string GetDescription(Entity skill_entity);
 public delegate void SkillModifierNormalizeAction(SkillContainerBuilder builder, SkillModifierSpec spec);
 public delegate SkillCompatibilityResult SkillModifierCompatibilityAction(SkillEditContext context,
@@ -90,11 +89,6 @@ public class SkillModifierAsset : Asset
     /// 词条稀有度
     /// </summary>
     public SkillModifierRarity Rarity = SkillModifierRarity.Common;
-
-    /// <summary>
-    /// 权重修正，用于细调该词条的抽取概率（默认为1）
-    /// </summary>
-    public float WeightMod = 1f;
 
     /// <summary>该词条对单次施放基础需求的贡献；定义法术本体的必选词条通常为零。</summary>
     public float CastDemand = 0.1f;
@@ -122,15 +116,9 @@ public class SkillModifierAsset : Asset
     /// </summary>
     public SkillModifierEvaluationAction EvaluateLevel = SkillEvaluationActions.None;
     
-    /// <summary>
-    /// 是否禁用该词条（禁用的词条不会被抽取）
-    /// </summary>
-    public bool IsDisabled = false;
-    
     public SetupAction OnSetup;
     public TravelAction OnTravel;
     public EffectObjAction OnEffectObj;
-    public AddOrUpgradeAction OnAddOrUpgrade;
     public GetDescription GetDescription;
 
     /// <summary>向词条追加一个按目标关系结算的结构化效果。</summary>

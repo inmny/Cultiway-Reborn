@@ -54,6 +54,35 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     internal static bool Available(ActorExtend caster) => GeneralSettings.EnableSkillSystems &&
         caster?.Base?.data != null && caster.Base.isAlive() && caster.HasCultisys<Xian>();
 
+    /// <summary>魔网沿用本招的目标与施法规则，收录可以直接以魔力支付的配方。</summary>
+    internal static IEnumerable<string> MagicRecipes(string family = null)
+    {
+        foreach (var (spell, _) in SpellV4Catalog.Recipes)
+        {
+            string root = SpellV4Catalog.FamilyOf(spell.Id);
+            if (CanUseMana(spell) && (family == null ? root == spell.Id : root == family))
+                yield return spell.Id;
+        }
+    }
+
+    /// <summary>从四代模板建立正式的魔力版本，保留统一的法术编号与命名。</summary>
+    internal static Entity CreateMagicRecipe(string id, Actor namingActor = null) =>
+        new SkillContainerBuilder(assets[id])
+            .UseCastResources(SkillCastResourceRequirement.Single(SkillCastResources.Mana))
+            .Build(SkillContainerBuildMode.RuleOnly, namingActor);
+
+    /// <summary>魔力版采用受理时支付的战斗配方，逐效果支付的招式保留自身原有媒介。</summary>
+    private static bool CanUseMana(BasicSpellDefinition spell) =>
+        !spell.PayOnEffect && (spell.Channel & ActiveAbilityChannel.Combat) != 0;
+
+    private static bool IsMagicRecipe(Entity skill) =>
+        SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana);
+
+    /// <summary>只有能以魔力运行的四代配方可以封入魔法卷轴。</summary>
+    internal static BasicSpellDefinition PrepaidRecipe(Entity skill) =>
+        !skill.IsNull && skill.TryGetComponent(out SkillContainer container) && IsMagicRecipe(skill) &&
+        SpellV4Catalog.TryGet(container.SkillEntityAssetID, out var spell) && CanUseMana(spell) ? spell : null;
+
     /// <summary>供境界组合评估已经登记的四代法术。</summary>
     internal static IEnumerable<SkillEntityAsset> LearningAssets => assets.Values;
 
@@ -106,20 +135,33 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     {
         skill = default;
         if (!assets.TryGetValue(blueprint.EntityAssetId, out SkillEntityAsset asset)) return false;
+        var resources = blueprint.CastResourceRequirement;
+        string resource = resources?.ResourceAssetIds?.Count == 1 ? resources.ResourceAssetIds[0] : null;
+        bool usesMana = resource == SkillCastResources.Mana.id;
+        SpellV4Catalog.TryGet(blueprint.EntityAssetId, out var spell);
         if (blueprint.AnimationIndex != 0 || blueprint.Modifiers.Count != 0 ||
+            resources?.Mode != SkillCastResourceRequirementMode.Single ||
+            (usesMana ? !CanUseMana(spell) : resource != SkillCastResources.Wakan.id) ||
             blueprint.TrajectoryAssetId != SkillBlueprintTrajectory.ResolveDefaultId(asset))
             throw new InvalidDataException("四代法术含有不受支持的改造资料：" + blueprint.EntityAssetId);
-        skill = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.Restored);
+        skill = new SkillContainerBuilder(asset).UseCastResources(resources).Build(SkillContainerBuildMode.Restored);
         return true;
     }
 
     /// <summary>只公开当前角色自己的已学四代法术。</summary>
     public void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output)
     {
-        if (!Available(caster)) return;
+        if (!GeneralSettings.EnableSkillSystems || caster?.Base?.data == null || !caster.Base.isAlive()) return;
+        bool cultivator = caster.HasCultisys<Xian>();
+        bool mage = caster.HasCultisys<Magic>();
+        if (!cultivator && !mage) return;
         foreach (Entity skill in caster.GetLearnedSkillsInOrder())
-            if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) && execution.ProviderId == Provider)
+        {
+            if (skill.IsNull || !skill.TryGetComponent(out SpecializedActiveAbility execution) || execution.ProviderId != Provider)
+                continue;
+            if (IsMagicRecipe(skill) ? mage : cultivator)
                 output.Add(new ActiveAbilityHandle(Provider, skill, execution.EntryId));
+        }
     }
 
     /// <summary>读取法术本身登记的操作入口。</summary>
@@ -143,9 +185,11 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     {
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (spell == null ||
-            PixelWorldCast.IsBusy(caster.Base) || ActorActionControl.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false)
+            PixelWorldCast.IsBusy(caster.Base) || ActorActionControl.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false ||
+            !SkillCastRequirements.Check(caster, handle.Source, SkillCastFundingSource.CasterResources))
             return new(ActiveAbilityControlBlockReason.Unavailable);
-        return ConstructionResources.CanPay(caster, "wakan", spell.Cost)
+        string resource = IsMagicRecipe(handle.Source) ? SkillCastResources.Mana.id : "wakan";
+        return ConstructionResources.CanPay(caster, resource, spell.Cost)
             ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.InsufficientResource);
     }
 
@@ -170,8 +214,15 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         ActiveAbilityTarget order = target;
         PixelWorldCast Start(PixelWorldCastInput value) => spell.Start(value, order);
         if (spell.PayOnEffect) return PixelWorldCast.Start(spell.Id, input, Start) != null;
-        using var payment = ConstructionResources.TryBegin(caster, "wakan", spell.Cost);
-        if (payment == null || PixelWorldCast.Start(spell.Id, input, Start) == null) return false;
+        Entity skill = handle.Source;
+        bool usesMana = IsMagicRecipe(skill);
+        using var payment = ConstructionResources.TryBegin(caster, usesMana ? SkillCastResources.Mana.id : "wakan", spell.Cost);
+        if (payment == null) return false;
+        PixelWorldCast cast = PixelWorldCast.Start(spell.Id, input, Start);
+        if (cast == null) return false;
+        if (usesMana && cast is WorldSpellCast world)
+            world.OnReleased = () => MagicSpellProgressionService.RecordCompletedCast(caster, skill, 1,
+                SkillCastFundingSource.CasterResources);
         payment.Commit();
         return true;
     }
@@ -221,7 +272,10 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     private static BasicSpellDefinition Resolve(ActorExtend caster, ActiveAbilityHandle handle)
     {
         Entity skill = handle.Source;
-        return Available(caster) && !skill.IsNull && caster.OwnsLearnedSkill(skill) &&
+        if (skill.IsNull || !GeneralSettings.EnableSkillSystems || caster?.Base?.data == null || !caster.Base.isAlive())
+            return null;
+        bool eligible = IsMagicRecipe(skill) ? caster.HasCultisys<Magic>() : caster.HasCultisys<Xian>();
+        return eligible && caster.OwnsLearnedSkill(skill) &&
                skill.TryGetComponent(out SpecializedActiveAbility execution) &&
                execution.ProviderId == Provider && execution.EntryId == handle.EntryId &&
                SpellV4Catalog.TryGet(handle.EntryId, out BasicSpellDefinition spell) ? spell : null;

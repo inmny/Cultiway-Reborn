@@ -91,6 +91,12 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     /// <summary>符箓携带的原施术功力，普通出手沿用当前人物功力。</summary>
     internal float? PowerLevel { get; }
     internal float EffectScale => order.RuntimeData.ResolveEffectScale();
+    /// <summary>第一次主体实际发出时，记录一次已支付的魔法练习。</summary>
+    internal Action OnReleased { get; set; }
+    /// <summary>卷轴实际发出前确认原纸张仍在持有人手中。</summary>
+    internal Func<bool> HasPrepaidSource { get; set; }
+    /// <summary>施放结束时归还尚未消耗的纸张。</summary>
+    internal Action ReleasePrepaidSource { get; set; }
 
     /// <summary>效果已经离开身体，归还后续出手所需的占用。</summary>
     internal void ReleaseCaster()
@@ -184,6 +190,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         FinishActorAction(false, 0f);
         active.Remove(this);
         runner.Cancel();
+        ReleasePrepaidSource?.Invoke();
     }
 
     /// <summary>人物动作随真实准备、释放和持续阶段推进。</summary>
@@ -257,7 +264,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     bool ISpellWorldParts.CanRelease(SpellInstance part)
     {
         if (!part.IsFollowUp && reflectionCount == 0 && !detached &&
-            (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered))) return false;
+            (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered) || HasPrepaidSource?.Invoke() == false))
+            return false;
         return controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)
             ? control.CanRelease()
             : ((ISpellWorld)this).CanPlace(part.Step, part.Volume);
@@ -406,6 +414,13 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
         part.DrawFeedback(result, brush);
+        if (result.Kind == SpellEventKind.Released && !part.IsFollowUp && OnReleased != null)
+        {
+            Action notify = OnReleased;
+            OnReleased = null;
+            HasPrepaidSource = null;
+            notify();
+        }
         EffectEventKind kind = result.Kind switch
         {
             SpellEventKind.Released or SpellEventKind.Split => EffectEventKind.Active,
