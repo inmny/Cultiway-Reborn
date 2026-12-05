@@ -52,6 +52,28 @@ internal static partial class SpellV4Catalog
     internal static bool IsGroundFollow(string basis) =>
         basis != null && bases.TryGetValue(basis, out var entry) && SupportsGroundFollow(entry.Definition, entry.Recipe);
 
+    /// <summary>地面交接沿用修士的规则，能从触点独立飞行的术也可按真实方向接出。</summary>
+    internal static SpellV4Follow ContactFollow(string basis, SpellEventKind on, bool directional)
+    {
+        if (!bases.TryGetValue(basis, out var entry) || entry.Definition.PayOnEffect) return null;
+        if (!directional)
+            return IsGroundFollow(basis) ? SpellV4Follow.AtGround(basis, on) : null;
+        var recipe = entry.Recipe;
+        if (!AllowsSlots(entry.Definition) || recipe.Count != 1 ||
+            recipe.SingleActivation || recipe.Shape is IWorldSpellLaunch or IWorldSpellContacts or IWorldSpellBody or IWorldSpellMotion)
+            return null;
+        bool travels = Launches(recipe);
+        bool groundedFan = recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still &&
+            recipe.Origin == (OriginRule)SpellOrigins.AtSource &&
+            (RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Actor) != 0;
+        if (!travels && !groundedFan) return null;
+        return new SpellV4Follow
+        {
+            Spell = basis, On = on, Origin = groundedFan ? FollowPoint.Ground : FollowPoint.Result, Aim = FollowPoint.Forward,
+            Direction = FollowDirection.Result, Distance = entry.Definition.Range,
+        };
+    }
+
     /// <summary>常规后招由落点和运动方式判定。专有形体可以声明自己也能在触点独立运作。</summary>
     /// <param name="definition">后招的目标和支付规则。</param>
     /// <param name="recipe">后招实际使用的形体和运动资料。</param>
@@ -71,6 +93,7 @@ internal static partial class SpellV4Catalog
     internal static CompiledSpellV4 CompileDesign(SpellV4Design design)
     {
         design.Validate();
+        if (design.IsKnight) return KnightCombat.KnightSpellV4.Compile(design);
         if (!bases.TryGetValue(design.Basis, out var main) || main.Definition.PayOnEffect)
             throw new InvalidDataException("主术尚未开放自行变式");
 

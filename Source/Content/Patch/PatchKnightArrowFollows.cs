@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Visuals;
 using HarmonyLib;
 using UnityEngine;
 
@@ -12,6 +16,8 @@ internal static class PatchKnightArrowFollows
 {
     /// <summary>同一轮射出的各支箭共享原施放的规则与限额。</summary>
     private static readonly ConditionalWeakTable<Projectile, Arrow> arrows = new();
+    /// <summary>只为当前飞行且带装饰的箭开一张世界画层。</summary>
+    private static ArrowDecorations visuals;
 
     /// <summary>只在当前原版箭矢检查命中时提供该支箭的实际来源。</summary>
     [ThreadStatic] private static Arrow current;
@@ -25,9 +31,17 @@ internal static class PatchKnightArrowFollows
     }
 
     /// <summary>仅登记实际带接续的箭矢，其余原版箭不分配记录。</summary>
-    internal static void Track(Projectile projectile, long source, Vector2 forward, Action<SpellEvent, Vector2> confirm)
+    internal static void Track(Projectile projectile, Actor source, Vector2 forward,
+        Action<SpellEvent, Vector2> confirm, string[] decorations)
     {
-        if (projectile != null && confirm != null) arrows.Add(projectile, new Arrow(source, forward, confirm));
+        if (projectile == null || confirm == null) return;
+        var arrow = new Arrow(source.id, forward, confirm);
+        arrows.Add(projectile, arrow);
+        if (decorations is not { Length: > 0 }) return;
+        visuals ??= (ArrowDecorations)PixelWorldCast.Start("knight.arrow_decorations",
+            new PixelWorldCastInput(source, projectile.getCurrentPosition(), forward.x >= 0f, source.kingdom),
+            _ => new ArrowDecorations(), ownsCaster: false);
+        visuals?.Add(projectile, arrow, decorations);
     }
 
     /// <summary>箭被反弹或原版把对象回收再用时，旧施放不再取得结果。</summary>
@@ -65,5 +79,48 @@ internal static class PatchKnightArrowFollows
                 arrow.Confirm(new SpellEvent(SpellEventKind.Damage, point, id, damage.HealthLost, arrow.Forward),
                     arrow.Forward);
         }) { TargetIdentity = target.a.data };
+    }
+
+    /// <summary>读原版箭在当前帧的真实位置和高度，只绘制带后招装饰的箭。</summary>
+    private sealed class ArrowDecorations : PixelWorldCast
+    {
+        private WorldSpellBrush brush;
+        private readonly List<(Projectile Projectile, Arrow Arrow, string[] Tags, double Started)> flying = new();
+        protected override bool HoldsCaster => false;
+        protected override bool SurvivesSource => true;
+        protected override void Begin(PixelWorldCastInput input) => brush = Own(new WorldSpellBrush(Root));
+        protected override void OnCancel() => visuals = null;
+
+        /// <summary>同一批离弦的箭各自温和点亮，仍共用一张画层。</summary>
+        internal void Add(Projectile projectile, Arrow arrow, string[] tags) =>
+            flying.Add((projectile, arrow, tags, Map.getCurWorldTime()));
+
+        protected override void Advance(float elapsed)
+        {
+            brush.Begin(elapsed);
+            for (int index = flying.Count - 1; index >= 0; index--)
+            {
+                var (projectile, arrow, tags, started) = flying[index];
+                if (projectile.isFinished() || projectile.isTargetReached() ||
+                    !arrows.TryGetValue(projectile, out var current) || current != arrow)
+                {
+                    flying.RemoveAt(index);
+                    continue;
+                }
+                Vector2 foot = projectile.getCurrentPosition();
+                if (!SpatialVisualEffects.IsRelevant(foot, 2f)) continue;
+                Vector3 point = new(foot.x, foot.y, projectile.getCurrentHeight());
+                Vector2 direction = projectile.getTargetVector() - projectile.getStartVector();
+                if (direction.sqrMagnitude < .0001f) direction = arrow.Forward;
+                else direction.Normalize();
+                var frame = new SpellFrame(point, direction, Vector3.one,
+                    (float)(Map.getCurWorldTime() - started), 1f, projectile.GetHashCode());
+                var volume = new SpellVolume(point, new Vector3(.08f, .27f, .10f), direction, true);
+                foreach (string tag in tags)
+                    if (SpellV4Decorations.Painters.TryGetValue(tag, out var draw)) draw(frame, volume, brush);
+            }
+            brush.Publish();
+            if (flying.Count == 0) Complete();
+        }
     }
 }

@@ -108,15 +108,32 @@ foreach (var sample in samples)
     Check(brush.Points.Count > 0 && !brush.Points.SequenceEqual(points) && brush.Points.All(p =>
         !float.IsNaN(p.x) && !float.IsNaN(p.y) && !float.IsNaN(p.z)), sample.key + " 可跟随不同形体的真实轮廓");
 }
-var knight = assembly.GetType("Cultiway.Content.KnightCombat.KnightSpellFollows", true).GetMethod("Get", Flags);
-string[] KnightTraits(string key)
+// 从测试数据明确指定复现旧组合。游戏启动和自然领悟不读取这份文件。
+var samplesPath = Path.GetFullPath(Path.Combine(fixture, "../../../SpellDemos/fixtures/knight-spell-follows.json"));
+var samplesFile = JObject.Parse(File.ReadAllText(samplesPath));
+var followType = V4("SpellV4Follow");
+object Lookup(string id)
 {
-    object result = knight.Invoke(null, new object[] { "Cultiway.KnightTechnique." + key });
-    return (string[])result.GetType().GetField("Item3").GetValue(result);
+    var args = new object[] { id, null };
+    Check((bool)catalog.GetMethod("TryGet", Flags).Invoke(null, args), "调试后招存在 " + id);
+    return args[1];
 }
-Check(KnightTraits("HammerQuake").SequenceEqual(new[] { "lightning" }) &&
-    KnightTraits("ShieldBrace").SequenceEqual(new[] { "water" }) && KnightTraits("BowCharged").Length == 0,
-    "锤、盾取同一装饰，配置可关闭装饰");
+var shapeType = assembly.GetType("Cultiway.Content.KnightCombat.KnightSpellV4+ResultShape", true);
+string[] KnightTraits(JToken row)
+{
+    var id = (string)row["spell"];
+    var trigger = (SpellEventKind)Enum.Parse(typeof(SpellEventKind), (string)row["on"]);
+    var recipe = new SpellRecipe((SpellShape)Activator.CreateInstance(shapeType, true));
+    typeof(SpellRecipe).GetField("ExternalResults", Flags).SetValue(recipe, trigger);
+    return Traits(RecipeComposer.Compose(recipe, (SpellAffix)followType.GetMethod("Build", Flags).Invoke(
+        row.ToObject(followType), new[] { catalog.GetMethod("RecipeFor", Flags).Invoke(null, new object[] { id }),
+            Lookup(id), (object)true, false })));
+}
+var knightTraits = samplesFile.Properties().ToDictionary(entry => entry.Name.Split('.').Last(),
+    entry => KnightTraits(entry.Value.Single()));
+Check(knightTraits.Count == 7 && knightTraits["HammerQuake"].SequenceEqual(new[] { "lightning" }) &&
+    knightTraits["ShieldBrace"].SequenceEqual(new[] { "water" }) && knightTraits["BowCharged"].Length == 0,
+    "显式读七条调试搭配，沿用共用装配和装饰开关");
 
 Config.paused = true;
 Application.runInBackground = true;

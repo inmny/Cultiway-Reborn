@@ -1,5 +1,6 @@
 using System;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Patch;
 using Cultiway.Content.Skills;
 using Cultiway.Content.WeaponControl;
@@ -62,7 +63,7 @@ internal static class KnightWeaponTechniques
                 motion = BodyActionCatalog.Load("heavy-hammer-drop");
                 motion.Body.ActorAction = "Heavy";
                 motion.Body.Impact.DamageScale = .86f;
-                // 锤面真的碰地时四代才按该点预约落雷。
+                // 允许锤面与地表产生真实接触。
                 point = true;
                 width = 1.6f;
                 break;
@@ -238,19 +239,23 @@ internal static class KnightWeaponTechniques
             minimum, range, count > 1 ? 2f : 0f);
         profile.ResolveAiWeight = context => move == "BowRetreat" &&
             KnightTechniqueRuntimeService.IsWithinRange(context.Caster.Base, context.Target, 3f) ? 9 : count > 1 ? 7 : 6;
-        profile.Release = (context, start, forward, confirm) => Shoot(context, start, forward, count, power, confirm);
+        profile.ReleasesInFan = true;
+        profile.Release = (context, start, forward, cadence, confirm, decorations) =>
+            Shoot(context, start, forward, count, power, cadence, confirm, decorations);
         return profile;
     }
 
     /// <summary>按发箭一拍的真实位置和当前弓的箭种发射。封路箭落在目标两侧。</summary>
     private static void Shoot(KnightTechniqueContext context, Vector3 start, Vector2 forward, int count, float power,
-        Action<SpellEvent, Vector2> confirm)
+        SpellV4Cadence? cadence, Action<SpellEvent, Vector2> confirm, string[] decorations)
     {
         var target = context.Target;
         string projectileId = context.WeaponAsset.projectile;
         ProjectileAsset asset = AssetManager.projectiles.get(projectileId);
         if (target == null || target.isRekt() || asset == null) return;
-        string arrowId = context.Technique.id + "." + projectileId;
+        bool fan = cadence is { Layout: SpellV4Layout.Fan };
+        if (fan) count = cadence.Value.Count;
+        string arrowId = context.Technique.id + "." + projectileId + (fan ? ".fan" : "");
         if (AssetManager.projectiles.get(arrowId) == null)
         {
             AssetManager.projectiles.add(WeaponControlProjectileProxyLibrary.Clone(asset, arrowId, count > 1,
@@ -262,11 +267,15 @@ internal static class KnightWeaponTechniques
         for (int i = 0; i < count; i++)
         {
             float offset = (i - (count - 1) * .5f) * 1.45f;
-            Vector2 landing = aim + side * offset;
-            var arrow = World.world.projectiles.spawn(context.Caster.Base, offset == 0f ? target : null,
-                arrowId, (Vector2)start, landing, offset == 0f ? target.getHeight() : 0f,
+            float turn = fan ? SpellV4Catalog.SpreadAngle(i, count, cadence.Value.Extent) : 0f;
+            Vector2 landing = fan ? (Vector2)start + (Vector2)(Quaternion.Euler(0f, 0f, turn) * (aim - (Vector2)start))
+                : aim + side * offset;
+            bool centred = fan ? turn == 0f : offset == 0f;
+            var arrow = World.world.projectiles.spawn(context.Caster.Base, centred ? target : null,
+                arrowId, (Vector2)start, landing, centred ? target.getHeight() : 0f,
                 Mathf.Max(.25f, start.z), pForcedKingdom: context.ActiveTarget.AttackKingdom);
-            PatchKnightArrowFollows.Track(arrow, context.Caster.Base.id, forward, confirm);
+            PatchKnightArrowFollows.Track(arrow, context.Caster.Base, (landing - (Vector2)start).normalized,
+                confirm, decorations);
         }
     }
 

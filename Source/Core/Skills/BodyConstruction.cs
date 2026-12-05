@@ -257,6 +257,8 @@ public sealed class CompiledBodyConstruction
 
     /// <summary>整段步法的单位体高路程上界，空间筛选须包含未走完的部分。</summary>
     public float FootworkTravel { get; }
+    /// <summary>步法曲线实际到达末点的局部时刻。</summary>
+    internal float FootworkEnd => footwork?.Duration ?? 0f;
 
     /// <summary>单位体高下的最大步法速度，编译时固定。</summary>
     public float FootworkSpeed { get; }

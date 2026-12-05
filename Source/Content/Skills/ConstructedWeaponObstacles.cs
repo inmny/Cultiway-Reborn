@@ -25,7 +25,8 @@ public sealed partial class ConstructedAbilityService
         {
             if (!running.BodyControlled || !running.Cast.ControlsBody) continue;
             BodyPose after = running.Cast.BodyPose.Value;
-            if (running.Cast.Plan.Body.WeaponGround && running.Body.FindWeaponGround(before, after, terrain, out var ground))
+            if (running.Cast.Plan.Body.WeaponGround && running.Cast.Age > running.Cast.Plan.Body.ReleaseAt &&
+                running.Body.FindWeaponGround(before, after, terrain, out var ground))
             {
                 var surface = new AbilityCapsule(-1, ground.BodyPoint, ground.BodyPoint, 0f, null, shape: -1);
                 var shape = new ShapeMotion(running, surface, surface, true);

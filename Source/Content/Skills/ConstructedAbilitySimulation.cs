@@ -890,6 +890,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         BodyLocomotion.Pose pose = running.Movement.Commit((float)(running.LastWorldTime - running.StartedAt),
             running.LastSourceHeight, simulation.terrain);
         PublishBodyPosition(actor, pose.Root);
+        if (running.SpellResult != null && running.Movement.TakeArrival())
+            PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Arrived, pose.Root, actor.id);
     }
 
     /// <summary>真实结果同时切换姿态和已经确认的运动，旧步法不能继续补走。</summary>
@@ -1733,8 +1735,13 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         if (!owner.IsLive) return;
         foreach (CompiledConstructionStatus effect in effects)
             if (effect.AfterDamage == afterDamage)
-                ApplyStatus(target, owner, effect, attenuation,
+            {
+                Entity applied = ApplyStatus(target, owner, effect, attenuation,
                     effect.Tick == null ? 0f : forceBasis ?? (node < 0 ? running.Power : running.Cast.RemainingForce(node)));
+                if (!applied.IsNull && running.SpellResult != null && owner.Id == running.SourceId)
+                    PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.StatusApplied,
+                        BodyFoot(target), target.id);
+            }
     }
 
     /// <summary>起势或接触共用同一状态结算，返回实际成功施加的对象。</summary>

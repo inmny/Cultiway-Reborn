@@ -6,6 +6,8 @@ using Cultiway.Const;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Extensions;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Progression;
@@ -172,9 +174,10 @@ public sealed partial class ConstructedAbilityService
     /// <param name="actor">真正完成修炼的生灵。</param>
     internal static void NotifyCultivation(ActorExtend actor) => OfferCreation(actor, false);
 
-    /// <summary>从本次真正施展的原招中获得一次变式创作机会。</summary>
-    internal static void NotifyKnightPractice(ActorExtend actor, AbilityDefinition practiced) =>
-        OfferCreation(actor, false, practiced);
+    /// <summary>本次战技已确认出手，将练到的具体武器和变式交给共用创法机会。</summary>
+    internal static void NotifyKnightPractice(ActorExtend actor, KnightTechniqueAsset technique, string group,
+        AbilityDefinition practiced, CompiledSpellV4 variant) =>
+        OfferCreation(actor, false, practiced, technique, group, variant);
 
     /// <summary>自然突破完成后提供额外机会；直接授予等级不重复生成能力。</summary>
     /// <param name="evt">已经提交的真实进阶。</param>
@@ -187,7 +190,8 @@ public sealed partial class ConstructedAbilityService
     /// <summary>先记录本次修炼机会，再分别检查自由创法、四代领悟与功法传承的条件。</summary>
     /// <param name="actor">当前实际修士。</param>
     /// <param name="breakthrough">是否为已经提交的自然突破。</param>
-    private static void OfferCreation(ActorExtend actor, bool breakthrough, AbilityDefinition practiced = null)
+    private static void OfferCreation(ActorExtend actor, bool breakthrough, AbilityDefinition practiced = null,
+        KnightTechniqueAsset technique = null, string group = null, CompiledSpellV4 variant = null)
     {
         if (!GeneralSettings.EnableSkillSystems || actor?.Base?.data == null || !actor.Base.isAlive()) return;
         actor.E.TryGetComponent(out ConstructedCreationState state);
@@ -195,7 +199,8 @@ public sealed partial class ConstructedAbilityService
 
         bool xianReady = actor.HasCultisys<Xian>() && actor.GetCultisys<Xian>().level >= 2;
         bool yaoReady = actor.HasCultisys<Yao>() && actor.GetCultisys<Yao>().CurrLevel >= 2;
-        bool canCreate = (practiced != null || xianReady || yaoReady) && !state.Pending && CanCreate(actor);
+        bool knightReady = technique != null && actor.HasCultisys<Knight>() && actor.GetCultisys<Knight>().CurrLevel >= 3;
+        bool canCreate = !state.Pending && (knightReady || (practiced != null || xianReady || yaoReady) && CanCreate(actor));
         bool canCreateSpell = practiced == null && xianReady && !state.Pending;
         bool canStudyBook = practiced == null && !breakthrough && actor.GetMainCultibook() != null;
         if (!canCreate && !canCreateSpell && !canStudyBook) return;
@@ -211,20 +216,29 @@ public sealed partial class ConstructedAbilityService
             state.Seed = random.Next();
             state.Origin = practiced != null ? ConstructionCreationOrigin.KnightPractice : breakthrough
                 ? ConstructionCreationOrigin.Breakthrough : ConstructionCreationOrigin.Cultivation;
-            ConstructionInspiration inspiration = ReadInspirationForRules(actor, practiced == null
-                ? ConstructionPricing.MartialStudyRules : ConstructionPricing.KnightStudyRules);
-            AbilityDefinition source = practiced != null
-                ? ConstructionEditing.Copy(practiced) : CaptureCreationSource(actor, state.Seed, null);
-            SynthesisResources resources = inspiration.Rules >= 7 || source == null ? CaptureNewCreationResources(actor, state.Seed, inspiration) : null;
-            state.Pending = EnqueueCreation(actor.Base.id);
-            if (state.Pending)
+            if (knightReady && (variant != null || random.Next(5) != 0 || !CanCreate(actor)))
             {
-                state.Inspiration = inspiration;
-                state.Source = source;
-                state.Resources = resources;
+                var request = SpellV4Creations.CaptureKnight(actor, technique, group, variant);
+                EnqueueSpell(actor, ref state, state.Seed, request);
             }
+            else
+            {
+                ConstructionInspiration inspiration = ReadInspirationForRules(actor, practiced == null
+                    ? ConstructionPricing.MartialStudyRules : ConstructionPricing.KnightStudyRules);
+                AbilityDefinition source = practiced != null
+                    ? ConstructionEditing.Copy(practiced) : CaptureCreationSource(actor, state.Seed, null);
+                SynthesisResources resources = inspiration.Rules >= 7 || source == null
+                    ? CaptureNewCreationResources(actor, state.Seed, inspiration) : null;
+                state.Pending = EnqueueCreation(actor.Base.id);
+                if (state.Pending)
+                {
+                    state.Inspiration = inspiration;
+                    state.Source = source;
+                    state.Resources = resources;
+                }
 
-            if (!state.Pending) state.LastFailure = "创法等待队列已满，等待下次机会";
+                if (!state.Pending) state.LastFailure = "创法等待队列已满，等待下次机会";
+            }
         }
         else if (canCreateSpell && roll >= creationChance && roll < creationChance * 1.25d)
         {

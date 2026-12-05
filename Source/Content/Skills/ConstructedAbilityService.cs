@@ -858,6 +858,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 KnightTechniqueAsset technique = KnightTechniqueStatuses.RequiredTechnique(stance.Asset);
                 if (!status.IsNull && technique != null)
                     KnightTechniqueStatuses.BindStance(status, technique, body.Weapon, running.Id);
+                if (!status.IsNull)
+                    PublishSpellResult(running, SpellEventKind.StatusApplied, BodyFoot(targetActor), targetActor.id);
             }
             CastStarted?.Invoke(new ConstructedCastStarted(running.Id, id, sourceId, origin, startedAt,
                 running.CorrelationId));

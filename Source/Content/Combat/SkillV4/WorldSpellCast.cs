@@ -171,8 +171,17 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     /// <summary>把已有招式的结果交给原有词条执行，并把人物控制留给原招式。</summary>
     internal static WorldSpellCast StartExternal(string ability, SpellRecipe recipe, Actor caster,
-        ActiveAbilityTarget order, in SpellEvent result, Vector2 forward, bool externalOpen)
+        ActiveAbilityTarget order, in SpellEvent result, Vector2 forward, bool externalOpen,
+        string scopeAbility, string scopeFollow)
     {
+        if (order.WorldScope is { } scope)
+        {
+            var combined = new ConstructionWorldScope(scope.IsValid,
+                (_, tile) => scope.Allows(scopeAbility, tile) && scope.Allows(scopeFollow, tile),
+                scope.AllowsTravelArrival);
+            order = new ActiveAbilityTarget(order.Object, order.Position, order.SelectionArea, order.ExplicitTargets,
+                order.AttackKingdom, order.RuntimeData, combined);
+        }
         var input = new PixelWorldCastInput(caster, result.Point, forward.x >= 0f, order.AttackKingdom);
         var cast = (WorldSpellCast)Start(ability, input,
             _ => new WorldSpellCast(ability, caster, order, 0, null) { detached = true }, ownsCaster: false);

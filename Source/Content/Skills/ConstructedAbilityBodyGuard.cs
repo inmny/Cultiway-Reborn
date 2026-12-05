@@ -35,8 +35,10 @@ public sealed partial class ConstructedAbilityService
         ActorActions.Pulse(defender, ActorReactionKind.Guard, direction, LogicTime,
             Mathf.Clamp(spent / before, .25f, 1f));
         if (guard.BodyGuardRemaining <= 0f) RespondToBodyResult(guard, BodyActionResult.Blocked);
-        PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, point,
-            source.getID(), spent, source.isActor() ? Core.Skills.Spells.SpellSubject.Actor : Core.Skills.Spells.SpellSubject.Object);
+        if (spent > 0f)
+            PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, point,
+                source.getID(), spent, source.isActor() ? Core.Skills.Spells.SpellSubject.Actor : Core.Skills.Spells.SpellSubject.Object,
+                direction);
     }
 
     /// <summary>从真实运动与动作窗口中，选择来向正确的敌对防御面。</summary>
@@ -172,8 +174,10 @@ public sealed partial class ConstructedAbilityService
         if (guard.Source.data?.id == guard.SourceId && spent > 0f)
             ActorActions.Pulse(guard.Source, ActorReactionKind.Guard, hit.Normal, LogicTime,
                 Mathf.Clamp(spent / guardBefore, .25f, 1f));
-        PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, hit.Point,
-            attack.Owner(node).Id, spent, Core.Skills.Spells.SpellSubject.Actor);
+        if (spent > 0f)
+            PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, hit.Point,
+                attack.Owner(node).Id, spent, Core.Skills.Spells.SpellSubject.Actor,
+                (Vector2)((hit.Left.To.A + hit.Left.To.B) * .5f) - guard.Source.current_position);
         ClashConfirmed?.Invoke(new ConstructedClash(attack.Id, guard.Id, attack.Owner(node).Id, guard.Owner(-1).Id,
             node, -1, hit.Point, hit.Normal, LogicTime, attack.Cast.Age, guard.Cast.Age, spent,
             after, guard.BodyGuardRemaining, attack.SourceId, guard.SourceId, before - after,

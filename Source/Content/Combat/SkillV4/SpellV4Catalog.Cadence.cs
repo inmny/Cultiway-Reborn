@@ -12,6 +12,28 @@ internal static partial class SpellV4Catalog
     /// <summary>一次编排可以持续布置的最长时间，限制在场效果和人物占用。</summary>
     private const int MaximumWindow = 2600;
 
+    /// <summary>足够的起手时间留给预警和读招。</summary>
+    internal static int TempoLimit(float windup) => Mathf.Min(150, Mathf.FloorToInt(windup * 1000f - 43f));
+
+    /// <summary>按共用的起手比例和下限选出初次领悟的快慢。</summary>
+    internal static SpellV4Cadence OpeningTempo(float windup, int limit) =>
+        new() { Layout = SpellV4Layout.Tempo, Extent = Mathf.Clamp(Mathf.RoundToInt(windup * 310f), 20, limit) };
+
+    /// <summary>一次领悟让已有的起手词条再缩短一拍。</summary>
+    internal static SpellV4Cadence ImproveTempo(SpellV4Cadence cadence, int limit)
+    {
+        cadence.Extent = Math.Min(limit, cadence.Extent + 32);
+        return cadence;
+    }
+
+    /// <summary>从扇面中段向两侧交错排开；人物投射物和四代术式共用。</summary>
+    internal static int SpreadAngle(int index, int count, int extent)
+    {
+        int middle = (count - 1) / 2;
+        int rank = middle + (index % 2 == 0 ? -index / 2 : (index + 1) / 2);
+        return Mathf.RoundToInt((2f * rank / (count - 1) - 1f) * extent);
+    }
+
     /// <summary>全目录从实际目标、移动和作用方式得到新编排可用的布局。</summary>
     internal static IEnumerable<SpellV4Cadence> ArrangementOptions(string basis)
     {
@@ -70,7 +92,7 @@ internal static partial class SpellV4Catalog
         var improved = cadence;
         if (cadence.Layout == SpellV4Layout.Tempo)
         {
-            improved.Extent = Math.Min(limit, cadence.Extent + 32);
+            improved = ImproveTempo(cadence, limit);
             if (improved.Extent > cadence.Extent) yield return improved;
             yield break;
         }
@@ -133,7 +155,7 @@ internal static partial class SpellV4Catalog
         var (definition, recipe) = bases[basis];
         int limit = ExtentLimit(basis, layout);
         if (layout == SpellV4Layout.Tempo)
-            return new SpellV4Cadence { Layout = layout, Extent = Mathf.Clamp(Mathf.RoundToInt(recipe.Windup * 310f), 20, limit) };
+            return OpeningTempo(recipe.Windup, limit);
 
         int beat = Mathf.Min(MaximumWindow, MinimumBeat(recipe, layout) + 90);
         int extent = layout switch
@@ -163,7 +185,7 @@ internal static partial class SpellV4Catalog
         var (definition, recipe) = bases[basis];
         return layout switch
         {
-            SpellV4Layout.Tempo => Mathf.Min(150, Mathf.FloorToInt(recipe.Windup * 1000f - 43f)),
+            SpellV4Layout.Tempo => TempoLimit(recipe.Windup),
             SpellV4Layout.Pulse => 0,
             SpellV4Layout.Fan => 25,
             SpellV4Layout.Route => 4,
@@ -211,7 +233,7 @@ internal static partial class SpellV4Catalog
             int offset = Mathf.RoundToInt((2f * rank / (slots.Length - 1) - 1f) * cadence.Extent);
             slots[i] = cadence.Layout switch
             {
-                SpellV4Layout.Fan => new SpellSlot(0, 0, offset, delay),
+                SpellV4Layout.Fan => new SpellSlot(0, 0, SpreadAngle(i, slots.Length, cadence.Extent), delay),
                 SpellV4Layout.Line => new SpellSlot(0, offset, 0, delay),
                 SpellV4Layout.Column => new SpellSlot(offset, 0, 0, delay),
                 SpellV4Layout.BentLine => new SpellSlot(2 - Mathf.RoundToInt(4f * Math.Abs(offset) / cadence.Extent),

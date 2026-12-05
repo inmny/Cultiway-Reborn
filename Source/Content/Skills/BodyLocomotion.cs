@@ -45,6 +45,8 @@ internal sealed partial class BodyLocomotion
 
     /// <summary>最后确认写入原版的离地高度，外部只改高度也会失去旧运动控制。</summary>
     private float expectedHeight;
+    /// <summary>一次有限步法只报告一个实际到达结果。</summary>
+    private bool reportedArrival;
 
     /// <summary>同一时点的实际人物脚下及支撑输入。</summary>
     internal readonly struct Pose
@@ -92,6 +94,8 @@ internal sealed partial class BodyLocomotion
 
         /// <summary>本次高度被实际地面或顶棚截停。</summary>
         internal bool HeightBlocked;
+        /// <summary>被墙面或地形截去的那段步法不会在后续补走。</summary>
+        internal bool FootworkClipped;
 
         /// <summary>人物及两足的实际世界位置。</summary>
         internal Vector3 Root, Left, Right;
@@ -174,6 +178,17 @@ internal sealed partial class BodyLocomotion
         return Describe(current);
     }
 
+    /// <summary>到达由实际提交的位置、完整行程与落脚来确认。</summary>
+    internal bool TakeArrival()
+    {
+        if (reportedArrival || response.HasValue || current.Airborne || current.FootworkClipped ||
+            action.Construction.FootworkTravel <= .01f ||
+            current.Age < action.Construction.FootworkEnd + (action.HoldAt <= action.Construction.FootworkEnd
+                ? action.HoldUntil - action.HoldAt : 0f)) return false;
+        reportedArrival = true;
+        return true;
+    }
+
     /// <summary>依次推进局部曲线、原版阻挡和实际足底，失败的位移不会在下一步补跳过去。</summary>
     /// <param name="age">请求的共同时间。</param><param name="height">本步体高。</param>
     /// <param name="terrain">共同地表。</param>
@@ -223,6 +238,7 @@ internal sealed partial class BodyLocomotion
                 }
 
                 candidate.Root = Vector3.Lerp(value.Root, requested, low);
+                candidate.FootworkClipped |= ((Vector2)(candidate.Root - requested)).sqrMagnitude > .000001f;
                 SetHeight(ref candidate, support, terrain);
                 UpdateFeet(ref candidate, support, terrain, value);
             }

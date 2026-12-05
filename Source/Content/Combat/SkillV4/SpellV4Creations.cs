@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Cultiway.Const;
+using Cultiway.Content.Components;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
@@ -10,6 +13,7 @@ using Cultiway.Core.Skills.Blueprints;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Spells;
 using Friflo.Engine.ECS;
+using Newtonsoft.Json;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
@@ -25,11 +29,23 @@ internal sealed class SpellV4CreationRequest
     public ConstructionInspiration Inspiration;
     /// <summary>受理时按稳定顺序记录的已学术式编号。</summary>
     public string[] Known;
+    /// <summary>骑士本次真正练过的原招。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string KnightBasis;
+    /// <summary>本次用的武器组，排队后换装备也不改变输入。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string WeaponGroup;
+    /// <summary>从原招继续推演时为空，从已学变式推演时记成品编号。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string PracticedVariant;
 
     /// <summary>只读取有界、可复现的当时输入。</summary>
     internal void Validate()
     {
-        if (Rules != 1 || Level < 0 || Inspiration == null || Known == null || Known.Length > 128 ||
+        if (Rules is not (1 or 2) || Rules == 1 && (KnightBasis != null || WeaponGroup != null || PracticedVariant != null) ||
+            Rules == 2 && (string.IsNullOrEmpty(KnightBasis) || KnightBasis.Length > 128 ||
+                string.IsNullOrEmpty(WeaponGroup) || WeaponGroup.Length > 64 || PracticedVariant?.Length > 128) ||
+            Level < 0 || Inspiration == null || Known == null || Known.Length > 128 ||
             Known.Any(id => string.IsNullOrEmpty(id) || id.Length > 128) ||
             !Known.SequenceEqual(Known.Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal)))
             throw new InvalidDataException("四代创法请求缺少有效的倾向或已学资料");
@@ -57,7 +73,9 @@ internal static class SpellV4Creations
     internal static void Clear()
     {
         if (designs.Count == 0) return;
-        LearnedSpellV4Abilities.RemoveCreated(designs.Keys);
+        LearnedSpellV4Abilities.RemoveCreated(designs.Values.Where(spell => spell.Knight == null).Select(spell => spell.Id));
+        foreach (var spell in designs.Values)
+            if (spell.Knight != null) KnightTechniqueSkills.RemoveVariant(spell.Id);
         designs.Clear();
     }
 
@@ -67,6 +85,18 @@ internal static class SpellV4Creations
         Level = level,
         Inspiration = ConstructedAbilityService.ReadSpellInspiration(actor),
         Known = LearnedSpellV4Abilities.KnownRecipes(actor, mana).OrderBy(id => id, StringComparer.Ordinal).Take(128).ToArray(),
+    };
+
+    /// <summary>把所练动作和人物已知部件固定在与修士相同的请求里。</summary>
+    internal static SpellV4CreationRequest CaptureKnight(ActorExtend actor, KnightTechniqueAsset technique,
+        string weaponGroup, CompiledSpellV4 variant) => new()
+    {
+        Rules = 2, KnightBasis = technique.id, WeaponGroup = weaponGroup, PracticedVariant = variant?.Id,
+        Level = actor.GetCultisys<Knight>().CurrLevel,
+        Inspiration = ConstructedAbilityService.ReadSpellInspiration(actor),
+        Known = LearnedSpellV4Abilities.KnownRecipes(actor)
+            .Concat(KnightTechniqueSkills.KnownVariants(actor).Select(skill => skill.Id))
+            .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).Take(128).ToArray(),
     };
 
     /// <summary>确认人物已经认识至少一种可组合的主术。</summary>
@@ -85,6 +115,12 @@ internal static class SpellV4Creations
         request.Validate();
         var random = new System.Random(seed);
         var known = new HashSet<string>(request.Known, StringComparer.Ordinal);
+        if (request.Rules == 2)
+        {
+            foreach (var draft in KnightDrafts(request, random))
+                if (Build(draft) is { } spell) yield return (spell, request.PracticedVariant ?? request.KnightBasis);
+            yield break;
+        }
         string[] followSpells = request.Known.Where(SpellV4Catalog.IsGroundFollow).ToArray();
         string[] roots = request.Known.Where(id =>
         {
@@ -167,19 +203,80 @@ internal static class SpellV4Creations
         }
     }
 
+    /// <summary>在已练招式的动作窗口内选择词条，并从共用基础术中尝试实际可接的后招。</summary>
+    private static IEnumerable<SpellV4Design> KnightDrafts(SpellV4CreationRequest request, System.Random random)
+    {
+        if (!KnightTechniqueCatalog.TryGet(request.KnightBasis, out var technique) ||
+            !KnightTechniqueCatalog.GetByWeaponGroup(request.WeaponGroup).Contains(technique) ||
+            technique.ActiveUse.ConstructionFor(request.WeaponGroup) is not { Body: not null } motion) yield break;
+        SpellV4Design previous = DesignOf(request.PracticedVariant);
+        if (request.PracticedVariant != null && (previous?.IsKnight != true ||
+            previous.Basis != request.KnightBasis || previous.WeaponGroup != request.WeaponGroup)) yield break;
+        SpellEventKind emitted = KnightSpellV4.Results(technique, motion);
+        var results = new[] { SpellEventKind.Damage, SpellEventKind.Blocked, SpellEventKind.Ground,
+            SpellEventKind.Arrived, SpellEventKind.StatusApplied }.Where(result => (result & emitted) != 0).ToArray();
+        string[] pool = SpellV4Catalog.Recipes.Select(entry => entry.Definition.Id).Where(SpellV4Catalog.IsBasis)
+            .Where(id => SpellV4Catalog.ContactFollow(id, SpellEventKind.Damage, false) != null ||
+                results.Any(KnightSpellV4.HasDirection) && SpellV4Catalog.ContactFollow(id, SpellEventKind.Damage, true) != null)
+            .OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        var familiar = new HashSet<string>(request.Known.Select(id => DesignOf(id)?.IsKnight == true
+            ? DesignOf(id).Follow : SpellV4Catalog.FamilyOf(id)), StringComparer.Ordinal);
+        string[] preferred = pool.Where(familiar.Contains).ToArray();
+        SpellV4Cadence? cadence = previous?.Cadence;
+        var patterns = KnightSpellV4.Cadences(technique, motion, cadence).OrderBy(_ => random.Next()).ToArray();
+        if (cadence.HasValue)
+        {
+            foreach (var upgraded in patterns)
+                yield return Draft(upgraded, previous.Follow, previous.On, previous.DirectionalFollow);
+        }
+
+        bool learnsPattern = patterns.Length > 0 && !cadence.HasValue;
+        if (learnsPattern && (previous?.Follow != null || results.Length == 0 || random.Next(3) == 0))
+            foreach (var pattern in patterns)
+                yield return Draft(pattern, previous?.Follow, previous?.On ?? SpellEventKind.None, previous?.DirectionalFollow ?? false);
+        if (results.Length == 0 || pool.Length == 0) yield break;
+        for (int attempt = 0; attempt < CandidateLimit; attempt++)
+        {
+            string next = PickSpell(preferred.Length > 0 && random.Next(4) != 0 ? preferred : pool,
+                request, random, favorControl: true);
+            var result = results[random.Next(results.Length)];
+            bool ground = SpellV4Catalog.ContactFollow(next, result, false) != null;
+            bool directional = KnightSpellV4.HasDirection(result) && SpellV4Catalog.ContactFollow(next, result, true) != null;
+            if (!ground && !directional) continue;
+            yield return Draft(cadence ?? (learnsPattern && request.Level >= 4 && random.Next(2) == 0
+                ? patterns[random.Next(patterns.Length)] : null),
+                next, result, directional && (!ground || random.Next(2) == 0));
+        }
+        if (learnsPattern && previous == null)
+            foreach (var pattern in patterns) yield return Draft(pattern, null, SpellEventKind.None, false);
+
+        SpellV4Design Draft(SpellV4Cadence? cadence, string next, SpellEventKind on, bool directional) => new()
+        {
+            Rules = 4, Basis = request.KnightBasis, WeaponGroup = request.WeaponGroup,
+            Cadence = cadence, Follow = next, On = on, DirectionalFollow = directional,
+        };
+    }
+
     /// <summary>自然创法只授予通过正式学习的第一份适合成品。</summary>
     internal static string Create(ActorExtend actor, SpellV4CreationRequest request, int seed)
     {
-        if (!LearnedSpellV4Abilities.Available(actor) || LearnedSpellV4Abilities.KnownRecipes(actor, false).Count >= 128)
+        request.Validate();
+        bool knight = request.Rules == 2;
+        if (knight
+            ? !actor.HasCultisys<Knight>() || actor.GetCultisys<Knight>().CurrLevel < 3 ||
+              !KnightTechniqueSkills.HasLearnedTechnique(actor, request.KnightBasis) ||
+              KnightTechniqueSkills.KnownVariants(actor).Count() >= 128
+            : !LearnedSpellV4Abilities.Available(actor) || LearnedSpellV4Abilities.KnownRecipes(actor, false).Count >= 128)
             return null;
 
         foreach (var (spell, source) in Generate(request, seed))
         {
             if (!TryRegister(spell, out bool added)) return null;
-            Entity skill = LearnedSpellV4Abilities.CreateLearnable(spell.Definition.Id, actor.Base, false);
+            Entity skill = knight ? KnightTechniqueSkills.CreateVariant(spell, actor.Base)
+                : LearnedSpellV4Abilities.CreateLearnable(spell.Id, actor.Base, false);
             skill.AddComponent(new SpellV4Author { ActorId = actor.Base.id, Source = source });
-            if (SkillOwnershipService.Learn(actor, skill) == SkillOwnershipResult.Added) return spell.Definition.Id;
-            Discard(skill, spell.Definition.Id, added);
+            if (SkillOwnershipService.Learn(actor, skill) == SkillOwnershipResult.Added) return spell.Id;
+            Discard(skill, spell.Id, added);
         }
         return null;
     }
@@ -196,11 +293,12 @@ internal static class SpellV4Creations
     /// <summary>成品可共享，未通过筛选的临时草稿由调用方回收。</summary>
     internal static bool TryRegister(CompiledSpellV4 spell, out bool added)
     {
-        string id = spell.Definition.Id;
+        string id = spell.Id;
         added = false;
         if (designs.ContainsKey(id)) return true;
         if (designs.Count >= MaximumDefinitions) return false;
-        LearnedSpellV4Abilities.RegisterCreated(spell);
+        if (spell.Knight != null) KnightTechniqueSkills.RegisterVariant(spell);
+        else LearnedSpellV4Abilities.RegisterCreated(spell);
         designs.Add(id, spell);
         added = true;
         return true;
@@ -211,8 +309,9 @@ internal static class SpellV4Creations
     {
         SkillBlueprintCompiler.Recycle(container);
         if (!added) return;
+        if (designs[id].Knight != null) KnightTechniqueSkills.RemoveVariant(id);
+        else LearnedSpellV4Abilities.RemoveCreated([id]);
         designs.Remove(id);
-        LearnedSpellV4Abilities.RemoveCreated([id]);
     }
 
     /// <summary>同一词条集可用于多招，两个词条互相覆盖时本草稿略过。</summary>

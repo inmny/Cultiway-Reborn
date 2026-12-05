@@ -67,6 +67,10 @@ public sealed class KnightTechniqueCatalog : ICanInit
         return byTechniqueId[techniqueId];
     }
 
+    /// <summary>检查待创作或已保存的战技编号。</summary>
+    internal static bool TryGet(string techniqueId, out KnightTechniqueAsset technique) =>
+        byTechniqueId.TryGetValue(techniqueId, out technique);
+
     /// <summary>返回流派下按等级和 ID 排序的战技。</summary>
     public static IReadOnlyList<KnightTechniqueAsset> GetByStyle(KnightStyleAsset style)
     {
