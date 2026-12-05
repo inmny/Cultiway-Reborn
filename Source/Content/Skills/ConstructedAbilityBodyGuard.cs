@@ -14,6 +14,10 @@ public sealed partial class ConstructedAbilityService
     /// <summary>共用空间查询，但不覆盖正在迭代的其他候选。</summary>
     private readonly List<int> bodyGuardCandidates = new();
 
+    /// <summary>挡实但防御已经耗尽时不再提供武器反击机会。</summary>
+    internal static bool HasGuardCapacity(long cast) => casts.Exists(running => running.Id == cast &&
+        running.BodyGuardRemaining > 0f);
+
     /// <summary>原版武器没有空间来袭面时，由正在有效时段中的实盾承受这笔伤害。</summary>
     internal static void AbsorbNativeShieldHit(Actor defender, BaseSimObject source, ref float damage)
     {
@@ -34,7 +38,8 @@ public sealed partial class ConstructedAbilityService
         ConfirmBodyFeedback(guard, point);
         ActorActions.Pulse(defender, ActorReactionKind.Guard, direction, LogicTime,
             Mathf.Clamp(spent / before, .25f, 1f));
-        if (guard.BodyGuardRemaining <= 0f) RespondToBodyResult(guard, BodyActionResult.Blocked);
+        if (spent > 0f) RespondToBodyResult(guard, guard.BodyGuardRemaining <= 0f
+            ? BodyActionResult.Blocked : BodyActionResult.Contact);
         if (spent > 0f)
             PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, point,
                 source.getID(), spent, source.isActor() ? Core.Skills.Spells.SpellSubject.Actor : Core.Skills.Spells.SpellSubject.Object,
@@ -168,7 +173,8 @@ public sealed partial class ConstructedAbilityService
             after = attack.Cast.RemainingForce(node);
         }
         ConfirmBodyFeedback(guard, hit.Point);
-        if (guard.BodyGuardRemaining <= 0f) RespondToBodyResult(guard, BodyActionResult.Blocked);
+        if (spent > 0f) RespondToBodyResult(guard, guard.BodyGuardRemaining <= 0f
+            ? BodyActionResult.Blocked : BodyActionResult.Contact);
         Combat.CombatContactFeedback.ClashSound(hit.Point,
             node < 0 ? AbilityMatters.Resolve("physical", null, "body guard") : attack.Cast.Matter(node));
         if (guard.Source.data?.id == guard.SourceId && spent > 0f)

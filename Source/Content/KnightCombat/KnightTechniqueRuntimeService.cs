@@ -78,7 +78,7 @@ internal static class KnightTechniqueRuntimeService
         {
             Vector2 point = Vector2.Lerp(start, end, i / (float)samples);
             WorldTile tile = World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-            if (tile == null || tile.Type.block || tile.Type.liquid || tile.Type.lava || tile.Type.damage_units)
+            if (tile == null || tile.Type.block || tile.Type.liquid || tile.Type.lava || tile.Type.damage_units || tile.top_type?.wall == true)
                 return false;
         }
         return true;

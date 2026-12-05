@@ -204,7 +204,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         if (!CanUse(caster, handle, target) ||
             !TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container) ||
             !TryResolveContext(caster, technique, target, true, out KnightTechniqueContext context)) return false;
-        if (origin == ActiveAbilityUseOrigin.Autonomous && !KnightSpearChain.AllowsAutonomousUse(caster.Base, technique.id))
+        if (origin == ActiveAbilityUseOrigin.Autonomous && !KnightTechniqueChains.AllowsAutonomousUse(caster.Base, technique.id))
             return false;
         using SkillCastPayment payment =
             SkillCastCost.TryBeginStep(caster, container, SkillCastFundingSource.CasterResources);
@@ -244,6 +244,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
             context.Caster, context.Technique, out Item current, out _) && ReferenceEquals(context.Weapon, current);
         bool canPractice = origin is ActiveAbilityUseOrigin.Autonomous or ActiveAbilityUseOrigin.Player or ActiveAbilityUseOrigin.Practice;
         bool released = false;
+        long observedCast = 0;
         Action<SpellEvent, Vector2> effects = follows;
         if (launch != null || canPractice)
         {
@@ -254,22 +255,32 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
                     released = true;
                     if (SameWeapon())
                     {
-                        launch?.Invoke(context, result.Point, forward, variant?.Design.Cadence, follows, decorations);
+                        Action<SpellEvent, Vector2> arrow = follows;
+                        if (launch != null && observedCast > 0)
+                            arrow = (hit, heading) =>
+                            {
+                                KnightTechniqueChains.Observe(context.Caster.Base, observedCast, hit);
+                                follows?.Invoke(hit, heading);
+                            };
+                        launch?.Invoke(context, result.Point, forward, variant?.Design.Cadence, arrow, decorations);
                         if (canPractice)
                             ConstructedAbilityService.NotifyKnightPractice(context.Caster, context.Technique,
                                 context.WeaponAsset.group_id, construction, variant);
                     }
                 }
+                if (observedCast > 0) KnightTechniqueChains.Observe(context.Caster.Base, observedCast, result);
                 follows?.Invoke(result, forward);
             };
         }
-        return ConstructedAbilityService.StartPrepaid(context.Caster, construction,
+        bool started = ConstructedAbilityService.StartPrepaid(context.Caster, construction,
             target, null, payment, sourceInstance: sourceInstance,
             direction: direction, buildingContact: LegacyBuildingContact.ForWeapon(choice.Object as Building),
             selectionAlreadyChecked: true,
             spellResult: effects, spellDecorations: decorations,
             castStillValid: launch == null ? null : SameWeapon,
             spellFinished: finished);
+        if (started) observedCast = KnightTechniqueChains.CurrentCast(context.Caster.Base, context.Technique);
+        return started;
     }
 
     /// <summary>按施放编号取已经装配好的持械成品。</summary>

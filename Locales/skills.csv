@@ -449,6 +449,10 @@ Cultiway.KnightStyle.Bowman,骑士弓手
 Cultiway.KnightStyle.Bowman.Description,按距离换用快射蓄射与退步放箭
 Cultiway.KnightTechnique.SwordSideRiposte,侧步回刺
 Cultiway.KnightTechnique.SwordSideRiposte.Description,斜踏一步以剑尖回刺近身敌人
+Cultiway.KnightTechnique.SwordCrosscut,穿身斩
+Cultiway.KnightTechnique.SwordCrosscut.Description,斜踏切出近身包围，沿实际剑锋扫过身旁来敌
+Cultiway.KnightTechnique.SwordCrosscut.Execution,穿身斩
+Cultiway.KnightTechnique.SwordCrosscut.Execution.Impact,穿身斩命中
 Cultiway.KnightTechnique.SpearSweep,压杆横摆
 Cultiway.KnightTechnique.SpearSweep.Description,横摆枪杆逼退贴得太近的敌人
 Cultiway.KnightTechnique.AxeReturn,回身反斩

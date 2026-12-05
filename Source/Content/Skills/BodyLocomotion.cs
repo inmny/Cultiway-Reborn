@@ -113,11 +113,14 @@ internal sealed partial class BodyLocomotion
     /// <param name="actor">实际人物。</param><param name="action">本次共同动作。</param>
     /// <param name="frame">已采集的身体及起势脚下。</param><param name="terrain">共同地表。</param>
     /// <param name="joint">实际非人身体，空值为人形。</param>
-    internal BodyLocomotion(Actor actor, CompiledBodyAction action, in BodyFrame frame, AbilityHeightField terrain, BodyJointBinding joint = null)
+    /// <param name="mirrorFootwork">本次是否使用步法的另一侧。</param>
+    internal BodyLocomotion(Actor actor, CompiledBodyAction action, in BodyFrame frame, AbilityHeightField terrain,
+        BodyJointBinding joint = null, bool mirrorFootwork = false)
     {
         this.actor = actor;
         this.action = action;
         fit = frame.Fit;
+        footworkSide = mirrorFootwork ? -1f : 1f;
         forward = frame.Forward;
         side = Vector3.Cross(forward, Vector3.forward);
         if (action.Construction.FootworkTargetDistance > 0f)
@@ -433,8 +436,11 @@ internal sealed partial class BodyLocomotion
     /// <summary>只对步法前进量应用起势时的目标尺度。</summary>
     private Vector3 FootworkDelta(Vector3 delta, float height) =>
         forwardStepScale is float distance
-            ? forward * (delta.x * distance) + side * (delta.y * height)
-            : Map(delta) * height;
+            ? forward * (delta.x * distance) + side * (delta.y * height * footworkSide)
+            : Map(new Vector3(delta.x, delta.y * footworkSide, delta.z)) * height;
+
+    /// <summary>本次局部步法采用的左右方向。</summary>
+    private readonly float footworkSide;
 
     /// <summary>地图方向转固定制作坐标。</summary><param name="value">地图位移。</param>
     private Vector3 Local(Vector3 value) => new(Vector3.Dot(value, forward), Vector3.Dot(value, side), value.z);

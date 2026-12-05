@@ -37,7 +37,6 @@ internal static class PatchKnightArrowFollows
         if (projectile == null || confirm == null) return;
         var arrow = new Arrow(source.id, forward, confirm);
         arrows.Add(projectile, arrow);
-        if (decorations is not { Length: > 0 }) return;
         visuals ??= (ArrowDecorations)PixelWorldCast.Start("knight.arrow_decorations",
             new PixelWorldCastInput(source, projectile.getCurrentPosition(), forward.x >= 0f, source.kingdom),
             _ => new ArrowDecorations(), ownsCaster: false);
@@ -95,6 +94,13 @@ internal static class PatchKnightArrowFollows
         internal void Add(Projectile projectile, Arrow arrow, string[] tags) =>
             flying.Add((projectile, arrow, tags, Map.getCurWorldTime()));
 
+        /// <summary>贴着真实离手位置绘制一道短的箭尾气流。</summary>
+        private void DrawWake(Vector3 at, Vector2 direction)
+        {
+            Vector3 along = direction;
+            brush.Line(at - along * .42f, at - along * .10f, .045f, "#CBB78E", .68f);
+        }
+
         protected override void Advance(float elapsed)
         {
             brush.Begin(elapsed);
@@ -113,6 +119,8 @@ internal static class PatchKnightArrowFollows
                 Vector2 direction = projectile.getTargetVector() - projectile.getStartVector();
                 if (direction.sqrMagnitude < .0001f) direction = arrow.Forward;
                 else direction.Normalize();
+                DrawWake(point, direction);
+                if (tags is not { Length: > 0 }) continue;
                 var frame = new SpellFrame(point, direction, Vector3.one,
                     (float)(Map.getCurWorldTime() - started), 1f, projectile.GetHashCode());
                 var volume = new SpellVolume(point, new Vector3(.08f, .27f, .10f), direction, true);

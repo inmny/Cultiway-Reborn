@@ -9,7 +9,7 @@ namespace Cultiway.Core.Skills;
 /// <summary>由实际攻击确认的结果，不按播放时间猜测。</summary>
 public enum BodyActionResult
 {
-    /// <summary>身体攻击实际击中。</summary>
+    /// <summary>身体攻击实际击中，或防御面实际承力后仍有余量。</summary>
     Contact = 0,
     /// <summary>攻击被实际架挡、格挡或拨开。</summary>
     Blocked = 1,

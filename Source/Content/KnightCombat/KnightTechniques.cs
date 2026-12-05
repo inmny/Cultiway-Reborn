@@ -27,6 +27,8 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
     public static KnightTechniqueAsset LegendaryFlurry { get; private set; }
 
     public static KnightTechniqueAsset SwordSideRiposte { get; private set; }
+    /// <summary>侧穿人群的一次独立斩击。</summary>
+    public static KnightTechniqueAsset SwordCrosscut { get; private set; }
     public static KnightTechniqueAsset SpearSweep { get; private set; }
     /// <summary>高阶枪骑借前进脚势一线贯敌。</summary>
     public static KnightTechniqueAsset SpearBreach { get; private set; }
@@ -78,6 +80,7 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
             "legendary_flurry", KnightDuelistTechniques.CreateLegendaryFlurryProfile(), 0.7f, 3);
 
         Weapon(SwordSideRiposte, KnightStyles.Duelist, "sword", 3, 22f, 3.2f, "counter_stance", 1.2f);
+        Weapon(SwordCrosscut, KnightStyles.Duelist, "sword", 7, 29f, 4.5f, "legendary_flurry", 1.15f);
         Weapon(SpearSweep, KnightStyles.Lancer, "spear", 3, 16f, 3.7f, "armor_piercing_thrust", .92f);
         Spear(SpearBreach, KnightSpearChain.Move.Breach, 32f, 6.4f, "formation_charge", 1.25f);
         Spear(SpearWheel, KnightSpearChain.Move.Wheel, 22f, 4.5f, "armor_piercing_thrust", 1.34f);

@@ -1,0 +1,206 @@
+// 布置好地形、双方人物和装备之后，仅推进世界、跟随镜头与记录事件。
+string weapon = __WEAPON__;
+Randy.resetSeed(52371);
+var (label, itemId, style, attack, durability) = weapon switch
+{
+    "sword" => ("剑 · 侧切近卫", "sword_iron", Cultiway.Content.KnightCombat.KnightStyles.Duelist, 48f, 420f),
+    "shield" => ("盾 · 窄路破围", "cultiway_iron_shield", Cultiway.Content.KnightCombat.KnightStyles.ShieldBearer, 66f, 510f),
+    "axe" => ("斧 · 牵锋拆阵", "axe_iron", Cultiway.Content.KnightCombat.KnightStyles.Guardian, 43f, 460f),
+    "hammer" => ("锤 · 落锤震地", "hammer_iron", Cultiway.Content.KnightCombat.KnightStyles.Guardian, 44f, 490f),
+    "bow" => ("弓 · 斜撤换线", "bow_iron", Cultiway.Content.KnightCombat.KnightStyles.Bowman, 44f, 360f),
+    _ => throw new ArgumentException(weapon)
+};
+for (int x = 53; x <= 94; x++)
+for (int y = 60; y <= 87; y++)
+{
+    WorldTile tile = World.world.GetTileSimple(x, y);
+    tile.building?.removeBuildingFinal();
+    tile.Height = 140;
+    bool path = y is >= 72 and <= 74 || weapon == "bow" && x is >= 72 and <= 74;
+    var top = path ? TopTileLibrary.road : TopTileLibrary.grass_low;
+    if (weapon == "shield" && x is >= 66 and <= 73 && y is 69 or 77) top = TopTileLibrary.wall_iron;
+    if (weapon == "hammer" && x == 76 && y is >= 75 and <= 78) top = TopTileLibrary.wall_iron;
+    if (weapon == "bow" && x == 72 && y is >= 76 and <= 79) top = TopTileLibrary.wall_iron;
+    tile.setTileTypes(TileLibrary.soil_low, top, true);
+}
+
+float startX = weapon == "bow" ? 66.68f : 69.2f, startY = 73.15f;
+var hero = Make(startX);
+Place(hero, startX, startY);
+var wild = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
+var owner = hero.GetExtend();
+owner.NewCultisys(Cultisyses.Knight);
+owner.GetCultisys<Knight>().level = 7;
+owner.SetPowerLevel(5f);
+Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(owner, style);
+Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(owner, style);
+Equip(hero, itemId);
+var veteran = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.Veteran." + weapon) ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.Veteran." + weapon)
+        .SetStats(new BaseStats { [strings.S.damage] = attack, [strings.S.health] = durability }).SetDuration(90f).Build();
+CombatStatusEffects.ApplyStatus(hero, veteran, 90f, hero);
+
+var formation = new (float X, float Y, string Weapon, int Health)[]
+{
+    (1.38f, .06f, weapon == "shield" ? "spear_iron" : "sword_iron", 250),
+    (1.90f, .70f, "sword_iron", 120),
+    (2.01f, -.95f, "sword_iron", 140),
+    (3.54f, 1.64f, "sword_iron", 96),
+    (4.40f, -.13f, "axe_iron", 104),
+    (5.12f, -2.01f, "sword_iron", 112),
+    (5.52f, 1.65f, "sword_iron", 108),
+    (6.57f, -.86f, weapon == "bow" ? "bow_iron" : "axe_iron", 119),
+    (7.61f, 1.41f, weapon == "shield" ? "sword_iron" : "axe_iron", 130),
+    (7.40f, -.02f, "cultiway_iron_shield", 560),
+};
+var opponents = new Actor[formation.Length];
+for (int i = 0; i < opponents.Length; i++)
+{
+    var row = formation[i];
+    float spread = weapon == "axe" || weapon == "hammer" ? .72f : weapon == "bow" ? 1.14f : 1f;
+    float x = startX + row.X * spread, y = startY + row.Y * spread;
+    if (weapon == "bow" && i == 0) { x += .55f; y += .35f; }
+    if (weapon == "shield" && i == 0) x += .42f;
+    Actor foe = Make(x, i == 9 ? "orc" : "human");
+    Place(foe, x, y);
+    foe.setKingdom(wild);
+    Equip(foe, row.Weapon);
+    if (i < 5 || i == 9)
+    {
+        var challenger = foe.GetExtend();
+        challenger.NewCultisys(Cultisyses.Knight);
+        challenger.GetCultisys<Knight>().level = 3;
+        challenger.SetPowerLevel(i == 9 ? 4.75f : 3.85f);
+        var opposingStyle = row.Weapon switch
+        {
+            "spear_iron" => Cultiway.Content.KnightCombat.KnightStyles.Lancer,
+            "axe_iron" => Cultiway.Content.KnightCombat.KnightStyles.Guardian,
+            "cultiway_iron_shield" => Cultiway.Content.KnightCombat.KnightStyles.ShieldBearer,
+            _ => Cultiway.Content.KnightCombat.KnightStyles.Duelist
+        };
+        Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(challenger, opposingStyle);
+        Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(challenger, opposingStyle);
+    }
+    opponents[i] = foe;
+}
+var footkit = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.MeleeFormation") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.MeleeFormation")
+        .SetStats(new BaseStats { [strings.S.health] = 78f, [strings.S.multiplier_speed] = -.28f }).SetDuration(90f).Build();
+foreach (Actor foe in opponents) CombatStatusEffects.ApplyStatus(foe, footkit, 90f, foe);
+Actor ward = weapon == "shield" ? Make(startX - .65f) : null;
+if (ward != null)
+{
+    Place(ward, startX - .65f, startY + .23f);
+    Equip(ward, "sword_iron");
+}
+var participants = new[] { hero }.Concat(opponents).ToArray();
+long[] participantIds = participants.Select(a => a.id).ToArray();
+long heroId = participantIds[0];
+var known = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(owner, known);
+Check(known.Count >= 3 && owner.GetCultisys<Knight>().CurrLevel == 7, "高阶战技经正式训练入门", known.Select(a => a.EntryId));
+var starts = new List<ConstructedCastStarted>();
+var ends = new List<ConstructedCastEnded>();
+var damage = new List<ConstructedQueuedDamage>();
+var frames = new List<object>();
+var native = new List<double>();
+var falls = new Dictionary<long, double>();
+var melee = Cultiway.WorldboxGame.CombatActions.AttackMelee;
+var ranged = Cultiway.WorldboxGame.CombatActions.AttackRange;
+var swing = melee.action;
+var shooting = ranged.action;
+bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
+Vector2 center = new(startX + 2.55f, startY + .35f);
+float zoom = weapon == "bow" ? 5.95f : 5.25f;
+CameraAt(center.x, center.y, zoom);
+await Advance(.19f); await Settle(2.6f);
+for (int i = 0; i < 4; i++)
+{
+    Config.ui_main_hidden = true;
+    CameraAt(center.x, center.y, zoom);
+    await Game.NextFrame();
+}
+var video = startRecording(label, 50f);
+double begin = World.world.getCurWorldTime(), stop = begin, previous = begin;
+try
+{
+    ConstructedAbilityService.CastStarted += starts.Add;
+    ConstructedAbilityService.CastEnded += ends.Add;
+    ConstructedAbilityService.ContactConfirmed += contacts.Add;
+    ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
+    melee.action = data => { bool used = swing(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
+    ranged.action = data => { bool used = shooting(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
+    PlayerConfig.setOptionBool("tooltip_units", false); Tooltip.hideTooltipNow();
+    for (int i = 0; i < participants.Length; i++)
+    {
+        Actor actor = participants[i];
+        CombatStatusEffects.RemoveStatus(actor, hold);
+        actor.removeTrait("super_health");
+        actor.cancelAllBeh(); actor.setStatsDirty(); actor.updateStats();
+        actor.attack_timer = 0; actor.data.stamina = 100;
+        var fighter = actor.GetExtend();
+        if (fighter.HasCultisys<Knight>()) fighter.GetCultisys<Knight>().vigor = actor.stats[BaseStatses.MaxVigor.id];
+        actor.setHealth(i > 0 ? Mathf.Min(actor.getMaxHealth(), formation[i - 1].Health) : actor.getMaxHealth());
+        if (actor == hero) continue;
+        actor.addAggro(hero); actor.setAttackTarget(hero); hero.addAggro(actor);
+    }
+    owner.GetCultisys<Knight>().vigor = hero.stats[BaseStatses.MaxVigor.id];
+    if (ward != null)
+    {
+        CombatStatusEffects.RemoveStatus(ward, hold);
+        ward.attack_timer = 0;
+        ward.cancelAllBeh(); ward.setStatsDirty(); ward.updateStats();
+        ward.addAggro(opponents[2]); ward.setAttackTarget(opponents[2]);
+        opponents[2].addAggro(ward); opponents[2].setAttackTarget(ward);
+    }
+    hero.setAttackTarget(opponents[0]);
+    Config.paused = false;
+    while (stop - begin < 18.2 && hero.isAlive() && falls.Count < opponents.Length)
+    {
+        await Game.NextFrame();
+        stop = World.world.getCurWorldTime();
+        float dt = (float)(stop - previous);
+        if (dt <= 0f) continue;
+        previous = stop;
+        for (int i = 0; i < opponents.Length; i++)
+        {
+            long id = participantIds[i + 1];
+            if (!falls.ContainsKey(id) && (opponents[i].data?.id != id || !opponents[i].isAlive() || !opponents[i].hasHealth()))
+                falls.Add(id, stop - begin);
+        }
+        Vector2 position = hero.current_position;
+        Actor closest = opponents.Where((a,i) => a.data?.id == participantIds[i+1] && a.isAlive())
+            .OrderBy(a => (a.current_position - position).sqrMagnitude).FirstOrDefault();
+        Vector2 desired = closest == null ? position : Vector2.Lerp(position, closest.current_position, weapon == "bow" ? .46f : .33f);
+        desired.y += .27f;
+        float weight = 1f - Mathf.Exp(-3.2f * dt);
+        center = Vector2.Lerp(center, desired, weight);
+        CameraAt(center.x, center.y, zoom);
+        frames.Add(new { t = stop - begin, x = position.x, y = position.y, z = hero.position_height,
+            hp = hero.getHealth(), vigor = owner.GetCultisys<Knight>().vigor, active = opponents.Length - falls.Count,
+            enemies = opponents.Select((foe, i) => new { x = foe.current_position.x, y = foe.current_position.y,
+                hp = foe.data?.id == participantIds[i + 1] && foe.isAlive() ? foe.getHealth() : 0 }).ToArray() });
+    }
+}
+finally
+{
+    Config.paused = true;
+    melee.action = swing; ranged.action = shooting;
+    ConstructedAbilityService.CastStarted -= starts.Add;
+    ConstructedAbilityService.CastEnded -= ends.Add;
+    ConstructedAbilityService.ContactConfirmed -= contacts.Add;
+    ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
+    PlayerConfig.setOptionBool("tooltip_units", tooltips);
+    await Finish();
+}
+var actual = starts.Where(x => x.SourceId == heroId).ToArray();
+var record = new { label, weapon, video, seconds = stop - begin, begin, hero = heroId, falls, native, frames,
+    starts = actual.Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.SourceId, origin = x.Origin.ToString() }),
+    hits = contacts.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId,
+        x.CastId, x.TargetId, x.Stage, result = x.Result.ToString(), x.Damage.HealthLost, x.ForceApplied }),
+    damage = damage.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId,
+        x.CastId, x.TargetId, x.Damage.HealthLost, x.ForceApplied }),
+    ends = ends.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.Cancelled }) };
+File.WriteAllText(Path.Combine(folder, "weapon-chain.json"), JsonConvert.SerializeObject(record));
+Check(actual.Any(x => x.Origin == ActiveAbilityUseOrigin.Autonomous), "至少一次正式自主受理");
+return new { video, record.seconds, fallen = falls.Count, attacks = actual.Length, native = native.Count, output = folder };

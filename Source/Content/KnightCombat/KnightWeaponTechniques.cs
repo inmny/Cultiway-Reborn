@@ -30,7 +30,15 @@ internal static class KnightWeaponTechniques
             case "SwordSideRiposte":
                 motion = BodyActionCatalog.Load("short-blade-thrust");
                 motion.Body.ActorAction = "Thrust";
-                Step(motion.Body, .08f, .29f, .21f, -.27f);
+                motion.Body.WeaponObstacle = true;
+                range = 2.2f;
+                Step(motion.Body, .07f, .26f, .42f, -.30f);
+                break;
+            case "SwordCrosscut":
+                motion = Impact("sword", "edge", "Slash", .20f, .21f, .68f, 1.15f, 1.55f, 2, -71, 78);
+                range = 2.65f;
+                width = 1.15f;
+                Step(motion.Body, .045f, .34f, 1.02f, .38f);
                 break;
             case "SpearSweep":
                 motion = BodyActionCatalog.Load("long-spear-sweep");
@@ -40,24 +48,35 @@ internal static class KnightWeaponTechniques
                 break;
             case "AxeReturn":
                 motion = Impact("war_axe", "edge", "Slash", .29f, .19f, .85f, 1.04f, 1.05f, 3, 67, -71);
+                range = 2.35f;
                 width = 1.15f;
+                Step(motion.Body, .06f, .44f, .56f, -.25f);
                 break;
             case "AxeHook":
-                motion = Impact("war_axe", "edge", "Pull", .26f, .19f, .82f, .72f, -1.7f, 8, -54, 35);
+                motion = Impact("war_axe", "edge", "Pull", .26f, .19f, .76f, .72f, -2.8f, 8, -54, 35);
+                motion.Body.Impact.SlideSeconds = .24f;
+                range = 2f;
+                Step(motion.Body, .06f, .24f, .31f, 0f);
                 break;
             case "AxeCleave":
                 motion = Impact("war_axe", "edge", "Heavy", .45f, .17f, 1.1f, 1.6f, 1.2f, 68, -34, 22);
+                range = 2.4f;
+                Step(motion.Body, .11f, .52f, .70f, .09f);
                 motion.Body.Impact.Statuses =
                     [new ConstructionStatus { Id = "KnightArmorBreak", Duration = 2.4f, AfterDamage = true,
                         Application = ConstructionStatusApplication.Refresh }];
                 break;
             case "HammerShove":
-                motion = Impact("warhammer", "face/right", "Thrust", .18f, .16f, .67f, .84f, 2.2f, 9, -23, 5);
+                motion = Impact("warhammer", "face/right", "Thrust", .18f, .16f, .60f, .84f, 3.1f, 9, -23, 5);
+                motion.Body.Impact.SlideSeconds = .22f;
+                Step(motion.Body, .06f, .28f, .29f, 0f);
                 break;
             case "HammerCrush":
                 motion = BodyActionCatalog.Load("heavy-hammer-drop");
                 motion.Body.ActorAction = "Heavy";
                 motion.Body.WeaponGround = false;
+                range = 2.3f;
+                Step(motion.Body, .16f, .72f, .64f, 0f);
                 break;
             case "HammerQuake":
                 motion = BodyActionCatalog.Load("heavy-hammer-drop");
@@ -65,7 +84,9 @@ internal static class KnightWeaponTechniques
                 motion.Body.Impact.DamageScale = .86f;
                 // 允许锤面与地表产生真实接触。
                 point = true;
-                width = 1.6f;
+                range = 2.6f;
+                width = KnightHammerImpact.Radius;
+                Step(motion.Body, .15f, .73f, .55f, .14f);
                 break;
             case "ShieldBrace":
             case "ShieldCover":
@@ -74,14 +95,22 @@ internal static class KnightWeaponTechniques
                 motion.Body.ActorAction = "Guard";
                 defense = true;
                 range = move == "ShieldCover" ? 3.5f : 2.7f;
-                motion.Body.Guard.Capacity = move == "ShieldRiposte" ? 44f : move == "ShieldCover" ? 95f : 70f;
+                motion.Body.Guard.Capacity = move == "ShieldRiposte" ? 60f : move == "ShieldCover" ? 95f : 70f;
+                ShortenGuard(motion, move == "ShieldRiposte" ? .63f : .75f);
+                if (move != "ShieldBrace")
+                    motion.Body.Responses = [motion.Body.Responses[0], new BodyResultResponse
+                    {
+                        Result = BodyActionResult.Contact, RecoverFrom = "lower", Seconds = .075f
+                    }];
                 if (move == "ShieldCover")
-                    Step(motion.Body, .08f, .44f, .55f, -.18f);
+                    Step(motion.Body, .06f, .33f, .57f, -.32f);
                 break;
             case "ShieldAdvance":
-                motion = Impact("shield", "face", "Dash", .26f, .22f, 1f, .74f, 2.4f, 0, 85, 84);
-                Step(motion.Body, .18f, .52f, .58f, 0f);
-                range = 2.5f;
+                motion = Impact("shield", "face", "Dash", .20f, .25f, .79f, 1.12f, 3.4f, 0, 85, 84);
+                motion.Body.Impact.SlideSeconds = .25f;
+                motion.Body.WeaponObstacle = true;
+                Step(motion.Body, .065f, .42f, 1.26f, 0f);
+                range = 2.65f;
                 break;
             default:
                 return Bow(skill, move);
@@ -128,6 +157,17 @@ internal static class KnightWeaponTechniques
                 defense ? SkillImpactKind.Shield : SkillImpactKind.Wave),
             Construction = motion
         };
+    }
+
+    /// <summary>盾只短时间承住来势，收势留给随后正式受理的动作。</summary>
+    private static void ShortenGuard(AbilityDefinition motion, float scale)
+    {
+        motion.Lifetime *= scale;
+        motion.Body.ReleaseAt *= scale;
+        motion.Body.ActiveFrom *= scale;
+        motion.Body.ActiveUntil *= scale;
+        foreach (var key in motion.Body.Keys) key.At *= scale;
+        foreach (var response in motion.Body.Responses) response.Seconds *= scale;
     }
 
     /// <summary>用已有器形的真实握点和接触面制作一段出手。</summary>
@@ -234,7 +274,8 @@ internal static class KnightWeaponTechniques
                 Key(duration, .16f, -.18f, .62f, 0f, -15f)
             ]
         };
-        if (move == "BowRetreat") Step(body, .05f, .33f, -.64f, -.17f);
+        if (move == "BowRetreat") Step(body, .05f, .33f, -.89f, -.37f);
+        if (move == "BowVolley") Step(body, .07f, .39f, -.11f, .45f);
         var profile = Profile(skill, new AbilityDefinition { Body = body, Lifetime = duration, Resource = "vigor" },
             minimum, range, count > 1 ? 2f : 0f);
         profile.ResolveAiWeight = context => move == "BowRetreat" &&

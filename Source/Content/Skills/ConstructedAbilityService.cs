@@ -665,7 +665,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             if (!plan.Body.Strike.HasValue && plan.Body.ControlsStance &&
                 (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion))
             {
-                movement = new BodyLocomotion(caster.Base, plan.Body, frame.Value, simulation.terrain, body.Joint);
+                movement = new BodyLocomotion(caster.Base, plan.Body, frame.Value, simulation.terrain, body.Joint,
+                    target.RuntimeData.MirrorFootwork);
                 if (!movement.CanStart(simulation.terrain)) return false;
                 BodyLocomotion.Pose pose = movement.Sample(0f, sourceHeight, simulation.terrain);
                 frame = body.Frame(pose.Root, sourceHeight, pose.Support);
