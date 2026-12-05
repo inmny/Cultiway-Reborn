@@ -1,4 +1,4 @@
-// 同机位试演五种接续装饰，额外验证同一画法用于冰屏和骑士兵器。
+// 同机位试演七种接续装饰，额外验证同一画法用于冰屏和骑士兵器。
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -59,12 +59,14 @@ var samples = new[]
     (key: "water", follow: "v4.shore_ring", label: "水饰 · 火球接环潮", eventKind: "Ground"),
     (key: "yin", follow: "v4.shadow_pounce", label: "阴饰 · 火球接蚀影", eventKind: "Damage"),
     (key: "yang", follow: "v4.prism_burst", label: "阳饰 · 火球接迸光", eventKind: "Damage"),
+    (key: "poison", follow: "v4.poison_pool", label: "毒饰 · 火球接毒沼", eventKind: "StatusApplied"),
+    (key: "fire", follow: "v4.fire_pillar", label: "火饰 · 火球接炎柱", eventKind: "Damage"),
 };
 var sameElements = new[]
 {
     ("v4.spark_mine", "lightning"), ("v4.lightning_lane", "lightning"), ("v4.thunder_cloud", "lightning"),
     ("v4.pillar_flake", "earth"), ("v4.dune_fan", "earth"), ("v4.water_veil", "water"),
-    ("v4.moon_crescent", "yin"), ("v4.poison_pool", "poison"), ("v4.fire_pillar", "fire"),
+    ("v4.moon_crescent", "yin"),
 };
 foreach (var (id, style) in sameElements.Concat(samples.Select(example => (example.follow, example.key))))
 {

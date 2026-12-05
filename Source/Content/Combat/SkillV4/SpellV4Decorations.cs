@@ -41,153 +41,162 @@ internal static class SpellV4Decorations
         return [];
     }
 
-    /// <summary>短促的折线贴着轮廓放电，亮芯随错开的电拍跳动。</summary>
+    /// <summary>粗蓝折电贴着外缘跳动，折角和电叉比主干先暗下去。</summary>
     private static void DrawLightning(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
     {
         for (int index = 0; index < 2; index++)
         {
-            float beat = frame.Age * 11f + index * .47f;
+            float beat = frame.Age * 9f + index * .47f;
             int tick = Mathf.FloorToInt(beat);
-            float flash = Mathf.Lerp(.95f, .45f, beat - tick);
+            float flash = Mathf.Lerp(1f, .72f, beat - tick);
             float angle = SeedAngle(frame) + index * Mathf.PI + tick * .71f;
-            Vector3 start = volume.Rim(angle - .54f, -.23f, 1.16f);
-            Vector3 bend = volume.Rim(angle - .15f, .38f, 1.38f);
-            Vector3 elbow = volume.Rim(angle + .02f, .04f, 1.06f);
-            Vector3 tip = volume.Rim(angle + .48f, .43f, 1.38f);
-            Vector3 fork = volume.Rim(angle + .35f, -.22f, 1.46f);
-            Arc(start, bend);
-            Arc(bend, elbow);
-            Arc(elbow, tip);
-            brush.Line(elbow, fork, .055f, "#66aef5", flash);
-            brush.Disc(bend, new Vector2(.066f, .05f), "#eefcff", flash);
-
-            void Arc(Vector3 from, Vector3 to)
-            {
-                brush.Line(from, to, .13f, "#22254e", flash);
-                brush.Line(from, to, .078f, "#649cff", flash);
-                brush.Line(from, to, .034f, "#e2faff", flash);
-            }
+            Vector3 start = volume.Rim(angle - .56f, -.26f, 1.24f);
+            Vector3 bend = volume.Rim(angle - .20f, .43f, 1.56f);
+            Vector3 elbow = volume.Rim(angle + .04f, -.02f, 1.16f);
+            Vector3 tip = volume.Rim(angle + .49f, .48f, 1.49f);
+            Vector3 fork = volume.Rim(angle + .32f, -.24f, 1.56f);
+            brush.Line(start, bend, .24f, "#1b2052", .97f);
+            brush.Line(bend, elbow, .28f, "#1b2052", .97f);
+            brush.Line(elbow, tip, .22f, "#1b2052", .97f);
+            brush.Line(elbow, fork, .16f, "#1b2052", .87f);
+            brush.Line(start, bend, .15f, "#527fff", flash);
+            brush.Line(bend, elbow, .18f, "#80aaff", flash);
+            brush.Line(elbow, tip, .13f, "#527fff", flash);
+            brush.Line(elbow, fork, .093f, "#82acff", flash * .88f);
+            brush.Line(bend, elbow, .091f, "#eefaff", flash);
+            brush.Disc(bend, new Vector2(.084f, .075f), "#c5eeff", flash);
         }
     }
 
-    /// <summary>碎石有暗底和亮面，在轮廓外短促抛起并下坠。</summary>
+    /// <summary>有棱角的深褐碎石从形体外抛落，赭色亮面随石块一起翻动。</summary>
     private static void DrawEarth(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
     {
         for (int index = 0; index < 4; index++)
         {
-            float beat = frame.Age * (2f + .16f * index) + index * .29f;
+            float beat = frame.Age * (1.8f + .16f * index) + index * .29f;
             float phase = Mathf.Repeat(beat, 1f);
-            float lift = phase * (1f - phase) * .9f;
+            float lift = phase * (1f - phase) * 1.24f;
             float angle = SeedAngle(frame) + index * OrbitStep + Mathf.Floor(beat) * .61f - phase * .42f;
-            float opacity = Mathf.Min(1f, (1f - phase) * 2.9f);
-            Vector3 stone = volume.Rim(angle, -.19f, 1.18f + phase * .35f) + Vector3.forward * lift;
+            float opacity = Mathf.Min(1f, (1f - phase) * 4.3f);
+            Vector3 stone = volume.Rim(angle, -.19f, 1.38f + phase * .40f) + Vector3.forward * lift;
             Vector3 edge = new(Mathf.Cos(angle + phase * 3f), Mathf.Sin(angle + phase * 3f), 0f);
-            float radius = (.085f + index * .013f) * (1f - phase * .3f);
-            brush.Line(stone - edge * radius, stone + edge * radius, radius * 1.56f, "#52302b", opacity);
-            Vector3 face = stone + Vector3.forward * .045f;
-            brush.Line(face - edge * radius * .72f, face + edge * radius * .57f, radius * .98f, "#b7763d", opacity);
-            brush.Line(face, face + edge * radius * .63f + Vector3.forward * .045f, .054f, "#f2c17e", opacity);
-            brush.Disc(volume.Rim(angle + .23f, -.52f, 1.16f + phase * .42f), new Vector2(.074f, .048f),
-                "#a37155", opacity * .73f);
+            float radius = (.145f + index * .018f) * (1f - phase * .23f);
+            brush.Line(stone - edge * radius, stone + edge * radius, radius * 1.74f, "#3f2a26", opacity);
+            Vector3 face = stone + Vector3.forward * .069f;
+            brush.Line(face - edge * radius * .73f, face + edge * radius * .61f, radius * 1.18f, "#a77243", opacity);
+            brush.Line(face - edge * radius * .22f, face + edge * radius * .68f + Vector3.forward * .055f,
+                .094f, "#e8c38a", opacity);
+            brush.Disc(volume.Rim(angle + .24f, -.54f, 1.48f + phase * .43f), new Vector2(.091f, .067f),
+                "#795746", opacity * .90f);
         }
     }
 
-    /// <summary>两束窄水舌连续掠过轮廓，亮边在末端断成水滴。</summary>
+    /// <summary>两束厚水舌掠过形体，蓝青水面卷起浅色的浪尖，随后甩出水滴。</summary>
     private static void DrawWater(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
     {
         for (int index = 0; index < 2; index++)
         {
-            float angle = SeedAngle(frame) + frame.Age * 4.2f + index * Mathf.PI;
+            float angle = SeedAngle(frame) + frame.Age * 3.7f + index * Mathf.PI;
             float swell = .5f + .5f * Mathf.Sin(frame.Age * 8f + index * 2.6f);
-            Vector3 tail = volume.Rim(angle - 1.17f, -.44f, 1.18f);
-            Vector3 fold = volume.Rim(angle - .72f, -.29f, 1.29f);
-            Vector3 crest = volume.Rim(angle - .23f, .09f + swell * .2f, 1.35f);
-            Vector3 tip = volume.Rim(angle + .2f, .32f, 1.36f);
-            brush.Line(tail, fold, .092f, "#17475f", .82f);
-            brush.Line(fold, crest, .175f, "#17475f", .91f);
-            brush.Line(crest, tip, .105f, "#17475f", .78f);
-            brush.Line(tail, fold, .039f, "#3f9fc5", .7f);
-            brush.Line(fold, crest, .097f, "#58c8e4", .92f);
-            brush.Line(crest, tip, .047f, "#c8f7f9", .98f);
-            Vector3 drop = volume.Rim(angle + .43f, .1f + swell * .42f, 1.44f);
-            brush.Disc(drop, new Vector2(.054f, .083f), "#aef1f8", .78f);
+            Vector3 tail = volume.Rim(angle - 1.27f, -.43f, 1.25f);
+            Vector3 fold = volume.Rim(angle - .74f, -.29f, 1.48f);
+            Vector3 crest = volume.Rim(angle - .26f, .06f + swell * .26f, 1.58f);
+            Vector3 tip = volume.Rim(angle + .18f, .30f + swell * .12f, 1.46f);
+            brush.Line(tail, fold, .19f, "#17395b", .96f);
+            brush.Line(fold, crest, .30f, "#17395b");
+            brush.Line(crest, tip, .23f, "#17395b", .96f);
+            brush.Line(tail, fold, .102f, "#2c90c8", .95f);
+            brush.Line(fold, crest, .20f, "#32addd");
+            brush.Line(crest, tip, .125f, "#c2f4ff");
+            Vector3 drop = volume.Rim(angle + .46f, .09f + swell * .47f, 1.63f);
+            brush.Disc(drop, new Vector2(.101f, .126f), "#205778", .98f);
+            brush.Disc(drop + Vector3.forward * .035f, new Vector2(.058f, .075f), "#9ce9ff");
         }
     }
 
-    /// <summary>暗纹像烟带一样向外拖长再收回，深色本体前留一点冷紫。</summary>
+    /// <summary>厚暗纹像烟带一样卷过形体，冷紫的内缘只露出窄亮面。</summary>
     private static void DrawYin(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
     {
         for (int index = 0; index < 3; index++)
         {
             float phase = Mathf.Repeat(frame.Age * (1.65f + index * .17f) + index * .32f, 1f);
             float curl = Mathf.Sin(phase * Mathf.PI);
+            float opacity = .56f + .44f * curl;
             float angle = SeedAngle(frame) - frame.Age * 2.7f + index * OrbitStep;
-            Vector3 tail = volume.Rim(angle - .76f, -.45f, 1.16f + .40f * curl);
-            Vector3 body = volume.Rim(angle - .29f, -.14f, 1.24f + .2f * curl);
-            Vector3 hook = volume.Rim(angle + .16f, .29f + .26f * curl, 1.24f);
-            Vector3 tip = volume.Rim(angle + .34f, .44f, 1.1f);
-            brush.Line(tail, body, .12f, "#27213d", .58f * curl);
-            brush.Line(body, hook, .215f, "#211a35", .82f * curl);
-            brush.Line(hook, tip, .10f, "#362246", .85f * curl);
-            brush.Line(body + Vector3.forward * .05f, hook + Vector3.forward * .052f, .091f, "#775286", .88f * curl);
-            brush.Line(hook + Vector3.forward * .052f, tip + Vector3.forward * .055f, .038f, "#c6a0ca", .72f * curl);
+            Vector3 tail = volume.Rim(angle - .94f, -.47f, 1.30f + .46f * curl);
+            Vector3 body = volume.Rim(angle - .35f, -.16f, 1.44f + .20f * curl);
+            Vector3 hook = volume.Rim(angle + .12f, .28f + .26f * curl, 1.39f);
+            Vector3 tip = volume.Rim(angle + .40f, .46f, 1.15f);
+            brush.Line(tail, body, .19f, "#28203f", opacity);
+            brush.Line(body, hook, .34f, "#20152f", opacity);
+            brush.Line(hook, tip, .20f, "#291836", opacity);
+            brush.Line(body + Vector3.forward * .056f, hook + Vector3.forward * .067f,
+                .18f, "#864eac", opacity);
+            brush.Line(hook + Vector3.forward * .071f, tip + Vector3.forward * .053f,
+                .089f, "#d4a0e7", opacity);
         }
     }
 
-    /// <summary>金白棱光绕在形体外侧，依次亮起短小的光芒。</summary>
+    /// <summary>金边托住错时闪亮的白色棱芒，短横芒始终保留。</summary>
     private static void DrawYang(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
     {
         for (int index = 0; index < 4; index++)
         {
-            float phase = Mathf.Repeat(frame.Age * (2.1f + .12f * index) + index * .24f, 1f);
+            float phase = Mathf.Repeat(frame.Age * (2f + .12f * index) + index * .24f, 1f);
             float flash = Mathf.Sin(phase * Mathf.PI);
+            float opacity = .66f + .34f * flash;
             float angle = SeedAngle(frame) + frame.Age * 2.8f + index * OrbitStep;
-            Vector3 centre = volume.Rim(angle, index % 2 == 0 ? .25f : -.22f, 1.35f + phase * .17f);
-            Vector3 shine = Vector3.forward * (.13f + flash * .11f);
-            Vector3 cross = (Vector3)frame.Side * (.09f + flash * .08f);
-            brush.Line(centre - shine, centre + shine, .12f, "#73502e", .83f * flash);
-            brush.Line(centre - cross, centre + cross, .09f, "#73502e", .72f * flash);
-            brush.Line(centre - shine, centre + shine, .065f, "#ffc652", flash);
-            brush.Line(centre - cross, centre + cross, .049f, "#ffe394", flash);
-            brush.Disc(centre, new Vector2(.075f, .082f) * flash, "#fff5c8", flash);
+            Vector3 centre = volume.Rim(angle, index % 2 == 0 ? .25f : -.24f, 1.52f + phase * .18f);
+            Vector3 shine = Vector3.forward * (.21f + flash * .16f);
+            Vector3 cross = (Vector3)frame.Side * (.16f + flash * .10f);
+            brush.Line(centre - shine, centre + shine, .19f, "#644625", opacity);
+            brush.Line(centre - cross, centre + cross, .17f, "#644625", opacity);
+            brush.Line(centre - shine, centre + shine, .12f, "#ffcd62", opacity);
+            brush.Line(centre - cross, centre + cross, .094f, "#ffebad", opacity);
+            brush.Disc(centre, new Vector2(.105f, .12f) * (.75f + .25f * flash), "#fff9dd", opacity);
         }
     }
 
     /// <summary>不同法术分体从各自稳定的角度开始，换帧时保持自己的节拍。</summary>
     private static float SeedAngle(in SpellFrame frame) => (frame.Seed & 255) * .093f;
 
-    /// <summary>毒饰从任意形态的外缘取点，少量碎绿沿轮廓移动。</summary>
+    /// <summary>深绿和黄绿组成贴着外缘滚动的团雾，雾在移远时鼓起、散开。</summary>
     private static void DrawPoison(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
     {
-        int count = Mathf.Clamp(Mathf.CeilToInt(volume.Reach * 3f), 5, 14);
+        int count = Mathf.Clamp(Mathf.CeilToInt(volume.Reach * 3f), 5, 10);
         for (int index = 0; index < count; index++)
         {
-            float phase = Mathf.Repeat(frame.Age * (1.1f + index % 4 * .17f) + index * .23f + frame.Seed * .37f, 1f);
-            float angle = index * 2.39996f + frame.Age * 1.65f;
-            Vector3 point = volume.Rim(angle, phase * 1.65f - .62f, 1.05f + phase * .18f);
-            float intensity = Mathf.Pow(Mathf.Sin(phase * Mathf.PI), 1.6f);
-            float radius = .055f + intensity * .035f;
-            var mote = new Vector2(radius, radius * .77f);
-            brush.Disc(point, mote * 1.65f, "#26462a", intensity * .47f);
-            brush.Disc(point + Vector3.forward * .035f, mote, "#9eea52", intensity * .86f);
-            if (index % 3 == 0)
-                brush.Disc(point + new Vector3(-.025f, 0f, .06f), mote * .48f, "#e3ffad", intensity);
+            float phase = Mathf.Repeat(frame.Age * (1.1f + index % 4 * .17f) + index * .23f + SeedAngle(frame), 1f);
+            float growth = Mathf.Sin(phase * Mathf.PI);
+            float angle = SeedAngle(frame) + index * OrbitStep + frame.Age * 1.65f;
+            Vector3 point = volume.Rim(angle, phase * 1.32f - .60f, 1.22f + phase * .40f);
+            float opacity = .36f + .64f * growth;
+            float radius = .15f + growth * .093f;
+            var puff = new Vector2(radius, radius * .81f);
+            brush.Disc(point, puff, "#183a2c", opacity);
+            Vector3 front = volume.Rim(angle + .23f, phase * 1.32f - .47f, 1.25f + phase * .40f);
+            brush.Disc(front, puff * .68f, "#6ab43d", opacity);
+            brush.Disc(front + Vector3.forward * .044f, puff * .42f, "#c5e660", opacity);
         }
     }
 
-    /// <summary>附焰沿原形体的外沿移动，在高处留下几颗小火星。</summary>
+    /// <summary>几朵深红火舌从形体边缘卷向外侧，橘红火面随火舌的伸缩起伏。</summary>
     private static void DrawFire(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
     {
-        for (int index = 0; index < 6; index++)
+        for (int index = 0; index < 5; index++)
         {
-            float phase = Mathf.Repeat(frame.Age * (3.4f + index * .17f) + index * .37f + frame.Seed * .13f, 1f);
-            float intensity = Mathf.Sin(phase * Mathf.PI);
-            Vector3 point = volume.Rim(index * 2.4f - frame.Age * 4f, phase * 1.7f - .8f);
-            point.z += phase * .15f;
-            brush.Disc(point, new Vector2(.075f, .105f) * intensity, "#b44224", intensity * .68f);
-            brush.Disc(point + Vector3.forward * .028f, new Vector2(.041f, .070f) * intensity,
-                phase < .55f ? "#ffe096" : "#ff8b36", intensity);
+            float phase = Mathf.Repeat(frame.Age * (2.5f + index * .13f) + index * .37f + SeedAngle(frame), 1f);
+            float rise = Mathf.Sin(phase * Mathf.PI);
+            float opacity = .57f + .43f * rise;
+            float angle = SeedAngle(frame) + index * OrbitStep - frame.Age * 3.2f;
+            Vector3 root = volume.Rim(angle - .36f, -.40f, 1.20f);
+            Vector3 fold = volume.Rim(angle + .06f, -.03f + .28f * rise, 1.46f);
+            Vector3 tip = volume.Rim(angle + .40f, .29f + .36f * rise, 1.44f + .25f * rise);
+            brush.Line(root, fold, .25f + .07f * rise, "#5c222f", opacity);
+            brush.Line(fold, tip, .18f + .04f * rise, "#5c222f", opacity);
+            brush.Line(root + Vector3.forward * .048f, fold, .19f, "#e84a32", opacity);
+            brush.Line(fold, tip, .115f, "#ff7840", opacity);
+            brush.Disc(fold + Vector3.forward * .043f, new Vector2(.082f, .061f), "#ffbc61", opacity);
         }
     }
-
 }
