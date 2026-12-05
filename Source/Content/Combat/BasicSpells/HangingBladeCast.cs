@@ -30,8 +30,8 @@ internal static class HangingBladeCast
     /// <summary>接地线以东西展开，半长、半宽和剑身高度均以地块计。剑肩比刃口略收窄。</summary>
     internal const float HalfSpan = .58f, HalfWidth = .18f, BladeHeight = 1.48f, ShoulderRatio = .68f;
 
-    /// <summary>空中成形、自由落下和收走余势的世界秒数。</summary>
-    internal const float FallAt = .15f, FallFor = .34f, RecoverFor = .24f;
+    /// <summary>空中成形和自由落下的世界秒数。</summary>
+    internal const float FallAt = .15f, FallFor = .34f;
 
     /// <summary>空地起坠高度、贴地脚位上限和基础金伤。</summary>
     internal const float DropHeight = 3.55f, FootHeight = .15f, BaseDamage = 16f;

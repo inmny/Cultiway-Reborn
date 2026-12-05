@@ -1,0 +1,220 @@
+// 同机位记录霜滩、春泉和悬剑，并核对冰屏的真实挡点。
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string selection = "__CASES__";
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "ground-and-hanging-blade");
+Directory.CreateDirectory(output);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var assembly = typeof(ActorExtend).Assembly;
+var learner = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", flags);
+var actionBusy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", flags);
+var checks = new List<string>();
+var results = new List<object>();
+Vector2 camp = new(67.25f, 77.5f), aim = new(70.5f, 77.5f), away = new(12.5f, 12.5f);
+
+void Check(bool good, string message)
+{
+    if (!good) throw new InvalidOperationException(message);
+    checks.Add(message);
+    Log.Info(message);
+}
+
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results }).ToString());
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.GroundBlade.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.GroundBlade.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    Place(person, point);
+    return person;
+}
+
+ActorExtend Train(Actor person)
+{
+    var source = person.GetExtend();
+    if (!source.HasCultisys<Xian>()) source.NewCultisys(Cultisyses.Xian);
+    source.GetCultisys<Xian>().level = 4;
+    source.SetPowerLevel(4f);
+    source.MarkCultiwayStatsDirty();
+    return source;
+}
+
+ActiveAbilityHandle Learn(ActorExtend caster, string id)
+{
+    Check((bool)learner.Invoke(null, new object[] { caster, id }), "学习 " + id);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, handles);
+    return handles.Single(handle => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id);
+}
+
+PixelWorldCast Cast(ActorExtend caster, ActiveAbilityHandle handle, Vector2 point)
+{
+    caster.GetCultisys<Xian>().wakan = 100f;
+    Check(ActiveAbilityService.TryUse(caster, handle, new ActiveAbilityTarget(null, point), ActiveAbilityUseOrigin.Script),
+        "正式入口受理 " + handle.EntryId);
+    return casts.Last(cast => cast.Definition == handle.EntryId);
+}
+
+Application.runInBackground = true;
+Config.paused = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2300);
+for (int index = 0; index < 8; index++) await Game.NextFrame();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+foreach (Actor person in World.world.units.getSimpleList().ToArray()) Place(person, away);
+for (int row = 70; row <= 86; row++)
+for (int column = 60; column <= 83; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.Type.liquid || tile.Type.block || tile.top_type?.wall == true)
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var camera = World.world.camera;
+camera.transform.position = new Vector3(69.7f, 78.55f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(6.15f);
+camera.orthographicSize = 6.15f;
+World.world.setZoomOrthographic(6.15f);
+var caster = Train(Make(camp, "human"));
+var sentry = Train(Make(away, "orc"));
+var enemy = Make(away, "orc");
+var second = Make(away, "orc");
+var ally = Make(away, "human");
+var healthy = Make(away, "human");
+ally.setKingdom(caster.Base.kingdom);
+healthy.setKingdom(caster.Base.kingdom);
+var frost = Learn(caster, "v4.frost_bank");
+var spring = Learn(caster, "v4.spring_well");
+var blade = Learn(caster, "v4.hanging_blade");
+var ice = Learn(sentry, "v4.ice_screen");
+Config.paused = false;
+double warm = World.world.getCurWorldTime();
+await Game.WaitUntil(() => World.world.getCurWorldTime() >= warm + 1.55f, 300);
+Config.paused = true;
+
+void Opponents()
+{
+    foreach (Actor person in new[] { sentry.Base, enemy, second })
+    {
+        caster.Base.addAggro(person);
+        person.addAggro(caster.Base);
+    }
+}
+
+bool Selected(string key) => selection.StartsWith("__") || selection.Length == 0 || selection.Split(',').Contains(key);
+PixelWorldFact[] Facts(PixelWorldCast cast, string kind) => cast.Facts.Where(fact => fact.Phase == "V4 " + kind + " · 0").ToArray();
+
+async System.Threading.Tasks.Task Record(string key, string name, ActiveAbilityHandle handle)
+{
+    Place(caster.Base, camp);
+    Place(sentry.Base, key == "blocked" ? aim + Vector2.right * 2.3f : away);
+    Place(enemy, key is "frost" ? aim : key is "blade" or "blocked" ? aim + Vector2.right * .13f : away);
+    Place(second, key is "frost" ? aim + new Vector2(.2f, 2.39f) : away);
+    Place(ally, key == "spring" ? aim + new Vector2(.2f, -.9f) : away);
+    Place(healthy, key == "spring" ? aim + new Vector2(1.35f, .63f) : away);
+    Opponents();
+    WorldTip.hideNow();
+    bool ground = key is "frost" or "spring";
+    string folder = PixelFxExport.Begin(name, ground ? 8.2f : 5.5f, 30, output);
+    double began = World.world.getCurWorldTime();
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= began + .31f, 500);
+    PixelWorldCast screen = key == "blocked" ? Cast(sentry, ice, aim) : null;
+    if (screen != null)
+        await Game.WaitUntil(() => Facts(screen, "Released").Length > 0 && World.world.getCurWorldTime() >= began + .75f, 500);
+    PixelWorldCast spell = Cast(caster, handle, aim);
+    if (key == "spring")
+    {
+        ally.setHealth(ally.getMaxHealth() / 4);
+        healthy.setHealth(healthy.getMaxHealth());
+    }
+    if (key == "frost")
+    {
+        // 第二个人在实际扩张到其脚点时才接受减速。
+        await Game.WaitUntil(() => Facts(spell, "StatusApplied").Length == 2, 500);
+    }
+    await Game.WaitUntil(() => !casts.Contains(spell) && (screen == null || !casts.Contains(screen)) &&
+        World.world.getCurWorldTime() >= began + (ground ? 5.25f : key == "blocked" ? 3.55f : 2.25f), 1200);
+    Config.paused = true;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+    Check(PixelFxExport.LastError == null && spell.Finished && !(bool)actionBusy.Invoke(null, new object[] { caster.Base.id }),
+        "施法、画面与人物控制正常收尾 " + key);
+    object[] Events(PixelWorldCast cast) => cast.Facts.Select(fact => (object)new
+    {
+        phase = fact.Phase, at = fact.WorldTime - began, x = fact.Point.x, y = fact.Point.y, fact.Height,
+        target = fact.Target, fact.Strength, fact.HealthLost, fact.ShieldAbsorbed,
+    }).ToArray();
+    results.Add(new { key, name, folder, events = Events(spell), screen = screen == null ? Array.Empty<object>() : Events(screen) });
+    Save();
+    if (key == "frost")
+    {
+        var applied = Facts(spell, "StatusApplied");
+        Check(applied.Length == 2 && applied[0].Target == enemy.id && applied[1].Target == second.id &&
+            applied[1].WorldTime > applied[0].WorldTime, "霜滩扩到脚点后逐人减速");
+    }
+    if (key == "spring")
+    {
+        var healed = Facts(spell, "Healed");
+        Check(healed.Length >= 3 && healed.All(fact => fact.Target == ally.id && fact.Strength > 0f),
+            "春泉只为受伤友军实际回血，满血友军没有回血结果");
+    }
+    if (key == "blade")
+        Check(Facts(spell, "Ground").Length == 1 && Facts(spell, "Damage").Any(fact => fact.Target == enemy.id && fact.HealthLost > 0),
+            "悬剑真实落地，刃线内敌人实际扣血");
+    if (key == "blocked")
+    {
+        var hits = Facts(screen, "Intercepted");
+        var obstacles = Facts(spell, "Obstacle");
+        Check(hits.Length == 1 && obstacles.Length == 1 && Vector2.Distance(hits[0].Point, obstacles[0].Point) < .08f &&
+            obstacles[0].Height > .1f && Facts(spell, "Ground").Length == 0 && Facts(spell, "Damage").Length == 0,
+            "冰屏与悬剑在同一点拦截，屏后人物没有吃到落地伤害");
+    }
+    Save();
+}
+
+if (Selected("frost")) await Record("frost", "霜滩 · 近处与边缘", frost);
+if (Selected("spring")) await Record("spring", "春泉 · 伤员与满血友军", spring);
+if (Selected("blade")) await Record("blade", "悬剑 · 落刃命中", blade);
+if (Selected("blocked")) await Record("blocked", "悬剑 · 冰屏挡剑", blade);
+return new { passed = true, output, checks };

@@ -10,7 +10,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal enum GroundSurfaceStyle { Lightning, Frost, Spring, Ember, Mud, Wet }
 
 /// <summary>同次施放的同种地面材料共用一片覆盖，纹理只显示在有效格内。</summary>
-internal sealed class GroundSurfaceV4 : IDisposable
+internal sealed partial class GroundSurfaceV4 : IDisposable
 {
     private readonly struct Pulse(SpellVolume area, float power, int section, int sections)
     {
@@ -34,10 +34,17 @@ internal sealed class GroundSurfaceV4 : IDisposable
 
     private bool IsRound => areaCount == 1 && roundArea.Round;
 
-    private Vector2 OuterRadii => new(Mathf.Max(.15f, roundArea.Half.x - .22f),
-        Mathf.Max(.15f, roundArea.Half.y - .22f));
+    private Vector2 OuterRadii
+    {
+        get
+        {
+            float inset = HasMaterial ? .045f : .22f;
+            return new Vector2(Mathf.Max(.15f, roundArea.Half.x - inset),
+                Mathf.Max(.15f, roundArea.Half.y - inset));
+        }
+    }
 
-    private float InnerRadius => Mathf.Min(roundInner > 0f ? roundInner + .19f : 0f,
+    private float InnerRadius => Mathf.Min(roundInner > 0f ? roundInner + (HasMaterial ? .045f : .19f) : 0f,
         Mathf.Min(OuterRadii.x, OuterRadii.y) - .12f);
 
     internal GroundSurfaceV4(Transform root, Rect world, float density, GroundSurfaceStyle style)
@@ -51,12 +58,14 @@ internal sealed class GroundSurfaceV4 : IDisposable
     }
 
     internal void AddArea(WorldSpellCast cast, SpellVolume area, float inner, float opacity, float power,
-        int section, int sections)
+        int section, int sections, in SpellFrame frame, bool preparing)
     {
         bool any = false;
         foreach (WorldTile tile in GroundCoverageV4.Cells(cast, area, inner, clip: true))
         {
-            AddCell(new Vector2Int(tile.x, tile.y), opacity);
+            Vector2Int cell = new(tile.x, tile.y);
+            AddCell(cell, opacity);
+            if (HasMaterial && !preparing && cells.ContainsKey(cell)) activeMaterialCells.Add(cell);
             any = true;
         }
         if (!any || opacity < 1f / 24f) return;
@@ -65,7 +74,10 @@ internal sealed class GroundSurfaceV4 : IDisposable
             roundArea = area;
             roundInner = inner;
         }
-        if (power > .01f) pulses.Add(new Pulse(area, power, section, sections));
+        if (HasMaterial)
+            materialAreas.Add(new MaterialArea(area, inner, opacity, frame.Age, power, frame.Seed, preparing));
+        else if (power > .01f)
+            pulses.Add(new Pulse(area, power, section, sections));
     }
 
     internal void AddCell(Vector2Int cell, float opacity)
@@ -86,8 +98,8 @@ internal sealed class GroundSurfaceV4 : IDisposable
         var (bed, edge, light) = style switch
         {
             GroundSurfaceStyle.Lightning => ("#22476c", "#599bce", "#d8f8ff"),
-            GroundSurfaceStyle.Frost => ("#3d728a", "#81bfd5", "#e1faff"),
-            GroundSurfaceStyle.Spring => ("#3d744b", "#96c889", "#fbf3b6"),
+            GroundSurfaceStyle.Frost => ("#36566f", "#91c2d6", "#e1faff"),
+            GroundSurfaceStyle.Spring => ("#275b49", "#94bc75", "#fbf3b6"),
             GroundSurfaceStyle.Ember => ("#613527", "#d4723b", "#ffbf6a"),
             GroundSurfaceStyle.Mud => ("#684831", "#a27a56", "#d1ac78"),
             _ => ("#325966", "#628d95", "#b4d9d8"),
@@ -103,11 +115,16 @@ internal sealed class GroundSurfaceV4 : IDisposable
         canvas.CutGroundCells(bounds, world.min, cells.ContainsKey);
         if (IsRound) DrawRoundBed(bed, edge);
         else DrawBed(bed, edge);
-        if (style == GroundSurfaceStyle.Lightning)
+        if (HasMaterial)
         {
-            foreach (Pulse pulse in pulses) DrawLightning(pulse, edge, light);
+            DrawMaterial(clock, edge);
+            materialAreas.Clear();
+            activeMaterialCells.Clear();
         }
-        else DrawCurrents(clock, edge, light);
+        else if (style == GroundSurfaceStyle.Lightning)
+            foreach (Pulse pulse in pulses) DrawLightning(pulse, edge, light);
+        else
+            DrawCurrents(clock, edge, light);
         canvas.Publish();
         cells.Clear();
         pulses.Clear();
@@ -216,7 +233,7 @@ internal sealed class GroundSurfaceV4 : IDisposable
         float power = 0f, phase = clock * .6f;
         foreach (Pulse pulse in pulses)
             power = Mathf.Max(power, pulse.Power);
-        float amplitude = style is GroundSurfaceStyle.Frost ? .21f : .33f;
+        const float amplitude = .33f;
         float densityY = style is GroundSurfaceStyle.Wet ? 1.13f : .86f;
         float strength = (style is GroundSurfaceStyle.Wet ? .31f : .20f + .41f * power) * Mathf.Clamp01(peak / 8f);
         float shift = phase * densityY;
@@ -262,7 +279,7 @@ internal sealed class GroundSurfaceV4 : IDisposable
         float enter = 0f, exit = 1f;
         if (!ClipAxis(from.x, delta.x, low.x, high.x + 1f, ref enter, ref exit) ||
             !ClipAxis(from.y, delta.y, low.y, high.y + 1f, ref enter, ref exit) || exit <= enter) return;
-        if (!IsRound)
+        if (!IsRound || HasMaterial)
         {
             Stroke(enter, exit);
             return;

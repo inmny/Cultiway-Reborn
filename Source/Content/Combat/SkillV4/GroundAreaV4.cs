@@ -15,6 +15,9 @@ internal static class GroundAreaV4
 {
     private enum Shape { Circle, Ring, Strip }
 
+    /// <summary>霜滩出手时只覆盖最后范围的一部分，预警会画出完整范围。</summary>
+    private const float FrostStartingScale = .38f;
+
     internal static readonly SpellRecipe LightningLane = Build(Shape.Strip, 1.5f, 5.5f, 2.55f, .65f,
         GroundSurfaceStyle.Lightning, SpellEventKind.Actor, Conduct, SpellEventKind.Damage | SpellEventKind.Blocked, sections: 4);
     internal static readonly SpellRecipe FrostBank = Build(Shape.Circle, 3.1f, 3.1f, 3.2f, .15f,
@@ -41,8 +44,8 @@ internal static class GroundAreaV4
             Duration = duration,
             PulseInterval = interval,
             GrowthSeconds = grow,
-            Size = grow > 0f ? new Vector3(.38f, .38f, 1f) : Vector3.one,
-            Growth = grow > 0f ? new Vector3(1f / .38f, 1f / .38f, 1f) : Vector3.one,
+            Size = grow > 0f ? new Vector3(FrostStartingScale, FrostStartingScale, 1f) : Vector3.one,
+            Growth = grow > 0f ? new Vector3(1f / FrostStartingScale, 1f / FrostStartingScale, 1f) : Vector3.one,
             ContactEvents =
             [
                 new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, shape.ReadOccupants,
@@ -155,17 +158,33 @@ internal static class GroundAreaV4
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush) => Paint(frame, brush, false);
 
+        /// <summary>减速生效和实际回血才会给对应脚点增加短促画面。</summary>
+        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
+        {
+            if (brush is not WorldSpellBrush world) return;
+            if (style == GroundSurfaceStyle.Frost && result.Kind == SpellEventKind.StatusApplied ||
+                style == GroundSurfaceStyle.Spring && result.Kind == SpellEventKind.Healed)
+                world.GroundSurface(style).NoteHit(result, world.Clock);
+        }
+
         private void Paint(in SpellFrame frame, ISpellBrush brush, bool preparing)
         {
             if (brush is not WorldSpellBrush world) return;
-            var actual = new SpellFrame(frame.Position, frame.Forward, frame.ContactSize, frame.Age, frame.Progress, frame.Seed);
+            Vector3 size = preparing && style == GroundSurfaceStyle.Frost
+                ? Vector3.Scale(frame.ContactSize, new Vector3(1f / FrostStartingScale, 1f / FrostStartingScale, 1f))
+                : frame.ContactSize;
+            var actual = new SpellFrame(frame.Position, frame.Forward, size, frame.Age, frame.Progress, frame.Seed);
             SpellVolume area = Measure(actual);
             float fade = preparing ? 1f : Mathf.Clamp01((1f - frame.Progress) * duration / .24f);
-            float opacity = preparing ? Mathf.Lerp(.16f, .38f, frame.Progress) :
-                Mathf.Lerp(.44f, .82f, Mathf.Clamp01(frame.Age / .14f)) * fade;
-            float ripple = preparing ? 0f : (.36f + .64f * (1f - Mathf.Repeat(frame.Age / interval, 1f))) * fade;
+            bool material = style is GroundSurfaceStyle.Frost or GroundSurfaceStyle.Spring;
+            float opacity = preparing
+                ? Mathf.Lerp(.12f, material ? .26f : .38f, frame.Progress)
+                : (material ? Mathf.Lerp(.65f, .91f, Mathf.Clamp01(frame.Age / .14f))
+                    : Mathf.Lerp(.44f, .82f, Mathf.Clamp01(frame.Age / .14f))) * fade;
+            float ripple = preparing ? 0f : Mathf.Lerp(1f, .36f, Mathf.Repeat(frame.Age / interval, 1f));
+            if (!material) ripple *= fade;
             world.GroundSurface(style).AddArea(world.Cast, area, Inner(area), opacity, ripple,
-                ActiveSection(frame.Age), sections);
+                ActiveSection(frame.Age), sections, frame, preparing);
         }
     }
 }
