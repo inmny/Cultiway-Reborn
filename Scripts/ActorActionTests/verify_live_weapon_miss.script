@@ -1,0 +1,59 @@
+// 前招被自己放空，场上仍有可选对手。验证正常交还，以及一次空招不会被记为接续。
+var hero = Make(69f);
+var foe = Make(70.3f);
+var spare = Make(68.0f);
+var owner = hero.GetExtend();
+var style = Cultiway.Content.KnightCombat.KnightStyles.Duelist;
+owner.NewCultisys(Cultisyses.Knight);
+owner.GetCultisys<Knight>().level = 7;
+owner.SetPowerLevel(5f);
+Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(owner, style);
+Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(owner, style);
+Equip(hero, "sword_iron");
+Equip(foe, "sword_iron");
+var wild = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
+foe.setKingdom(wild);
+spare.setKingdom(wild);
+Place(spare, 67.82f, 72.02f);
+CombatStatusEffects.RemoveStatus(hero, hold);
+hero.cancelAllBeh(); hero.setStatsDirty(); hero.updateStats();
+owner.GetCultisys<Knight>().vigor = hero.stats[BaseStatses.MaxVigor.id];
+var available = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(owner, available);
+var move = available.Single(value => value.EntryId.EndsWith(".SwordSideRiposte"));
+var starts = new List<ConstructedCastStarted>();
+var ends = new List<ConstructedCastEnded>();
+var damage = new List<ConstructedQueuedDamage>();
+var control = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl");
+var busy = control.GetMethod("IsBusy", F);
+CameraAt(70.5f, 72f, 4.65f);
+var video = startRecording("回刺挥空后归还控制", 3f);
+try
+{
+    ConstructedAbilityService.CastStarted += starts.Add;
+    ConstructedAbilityService.CastEnded += ends.Add;
+    ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
+    var target = new ActiveAbilityTarget(foe, foe.GetSimPos(), attackKingdom: hero.kingdom);
+    Check(ActiveAbilityService.TryUse(owner, move, target, ActiveAbilityUseOrigin.Player), "空挥测试的前招由正式入口受理");
+    Place(foe, 74f, 76f);
+    hero.setAttackTarget(spare); hero.addAggro(spare);
+    await Advance(1.1f);
+    long heroId = hero.id;
+    long cast = starts.Single(s => s.SourceId == heroId && s.Origin == ActiveAbilityUseOrigin.Player).CastId;
+    Check(!damage.Any(d => d.CastId == cast && d.Damage.HealthLost > 0), "目标走出作用区后实际零伤害");
+    Check(ends.Any(e => e.CastId == cast && !e.Cancelled), "前招自然收势");
+    hero.clearAttackTarget(); hero._aggression_targets.Clear();
+    spare.dieAndDestroy(AttackType.None);
+    await Advance(1.1f);
+    Check(!(bool)busy.Invoke(null, new object[] { heroId }), "收势和脱战后控制归还");
+}
+finally
+{
+    ConstructedAbilityService.CastStarted -= starts.Add;
+    ConstructedAbilityService.CastEnded -= ends.Add;
+    ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
+    await Finish();
+}
+var events = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")))["events"];
+Check(!events.Any(e => ((string)e["Marker"])?.StartsWith("KnightLink ") == true), "空挥没有伪接续");
+return new { passed = true, video, output = folder };

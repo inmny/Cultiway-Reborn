@@ -68,6 +68,8 @@ public sealed class KnightTechniqueActiveUseProfile
     /// <summary>按受理的武器组取得同一份动作资料。</summary>
     internal AbilityDefinition ConstructionFor(string group) =>
         group == null ? Construction : ResolveConstruction?.Invoke(group) ?? Construction;
+    /// <summary>实战按这一招实际作用和身位临场选用。</summary>
+    internal KnightCombat.KnightManeuverUse Maneuver;
     public KnightTechniqueUseHandler TryUse;
     /// <summary>已经确认出手的原动作允许使用真实装备发出离手的事物。</summary>
     internal Action<KnightTechniqueContext, Vector3, Vector2, SpellV4Cadence?, Action<SpellEvent, Vector2>, string[]> Release;

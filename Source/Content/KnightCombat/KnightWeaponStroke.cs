@@ -11,9 +11,11 @@ using UnityEngine;
 
 namespace Cultiway.Content.KnightCombat;
 
-/// <summary>枪势沿实际枪尖留下短痕。震枪只有在正式落点确认后才留下地表余势。</summary>
-internal sealed class KnightWeaponStroke(long cast, string weapon, KnightSpearChain.Move? spearMove) : PixelWorldCast
+/// <summary>兵器、脚步和落点各按已提交的实际位置绘制。</summary>
+internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuver maneuver) : PixelWorldCast
 {
+    /// <summary>旧招的余势淡出时，新招的触点交给自己的画层。</summary>
+    private static readonly Dictionary<long, KnightWeaponStroke> active = new();
     private readonly long castId = cast;
     private const float Density = 16f;
     private const int Size = 192;
@@ -24,12 +26,15 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightSpearCh
         "axe" => ("#61372F", "#C77D54", "#FFE1AF"),
         "hammer" => ("#514335", "#C8A278", "#FFE0A7"),
         "shield" => ("#424653", "#AEB6BE", "#F2F2D3"),
+        "bow" => ("#5C503C", "#C8B08A", "#F6E4A8"),
         _ => ("#386E71", "#7ED8CE", "#C6F4E2"),
     };
     private readonly string anchor = weapon switch { "axe" => "edge", "hammer" => "face/right", "shield" => "face", _ => "tip" };
     private readonly List<(Vector3 Point, Vector2 Forward, double At, bool Guard)> sparks = new(5);
     private bool groundIsSpear;
     private readonly List<(Vector3 Hand, Vector3 Tip, float At)> path = new(15);
+    private readonly List<(Vector2 From, Vector2 To, float At)> steps = new(12);
+    private Vector2 foot;
     private readonly Vector2[] fan = new Vector2[4], stone = new Vector2[3];
     private Vector2 origin, landing;
     private double landedAt = -1d;
@@ -41,20 +46,28 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightSpearCh
     protected override bool SurvivesSource => true;
 
     /// <summary>已受理的武器动作在可见时沿真实握点及锋面绘制。</summary>
-    internal static void Start(Actor source, ConstructedCastStarted fact, KnightTechniqueAsset technique,
-        KnightSpearChain.Move? move = null)
+    internal static void Start(Actor source, ConstructedCastStarted fact, KnightTechniqueAsset technique)
     {
         string group = source.getWeaponAsset()?.group_id;
-        if (group is not ("spear" or "sword" or "axe" or "hammer" or "shield") ||
-            group == "spear" && move == null || !SpatialVisualEffects.IsRelevant(source.current_position, 7f)) return;
-        Start(technique.id + ".Stroke", new PixelWorldCastInput(source, source.current_position),
-            _ => new KnightWeaponStroke(fact.CastId, group, move), ownsCaster: false);
+        if (group is not ("spear" or "sword" or "axe" or "hammer" or "shield" or "bow") ||
+            !SpatialVisualEffects.IsRelevant(source.current_position, 7f)) return;
+        var stroke = (KnightWeaponStroke)Start(technique.id + ".Stroke", new PixelWorldCastInput(source, source.current_position),
+            _ => new KnightWeaponStroke(fact.CastId, group, technique.ActiveUse.Maneuver.Motion), ownsCaster: false);
+        if (stroke != null) active[fact.CastId] = stroke;
     }
+
+    /// <summary>旧招归还人物时只停止采样，已经出现的余势继续散开。</summary>
+    internal static void StopTracking(long id)
+    {
+        if (active.TryGetValue(id, out var stroke)) stroke.readEnd = true;
+    }
+
+    protected override void OnCancel() => active.Remove(castId);
 
     /// <summary>锋面和盾面只在实际扣血或承力的位置闪亮。</summary>
     internal static void Contact(Actor source, long cast, Vector3 point, Vector2 forward, double at, bool guard)
     {
-        if (Find<KnightWeaponStroke>(source) is not { } stroke || stroke.castId != cast || stroke.sparks.Count >= 8) return;
+        if (!active.TryGetValue(cast, out var stroke) || stroke.Source != source || stroke.sparks.Count >= 8) return;
         stroke.sparks.Add((point, forward, at, guard));
         if (guard)
         {
@@ -75,7 +88,7 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightSpearCh
     /// <summary>实际落地才从同一个点画出震波。</summary>
     internal static void Ground(Actor source, long cast, Vector2 point, Vector2 direction, double at, bool spear = false)
     {
-        if (Find<KnightWeaponStroke>(source) is not { } stroke || stroke.castId != cast || stroke.landedAt >= 0d) return;
+        if (!active.TryGetValue(cast, out var stroke) || stroke.Source != source || stroke.landedAt >= 0d) return;
         stroke.landing = point;
         stroke.landedAt = at;
         stroke.groundIsSpear = spear;
@@ -90,7 +103,7 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightSpearCh
     /// <summary>开一层锋尖和一层地面。像素资料固定在本招实际地图起点附近。</summary>
     protected override void Begin(PixelWorldCastInput input)
     {
-        origin = input.Target;
+        origin = foot = input.Target;
         air = Own(new PixelWorldCanvas(Root, "兵器锋势", RenderSortingLayerNames.EffectsTop_5, 2, Size, Size, Density));
         ground = Own(new PixelWorldCanvas(Root, "兵器落点", RenderSortingLayerNames.Objects_4, -36, Size, Size, Density));
         air.Place(origin, false);
@@ -100,29 +113,64 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightSpearCh
     /// <summary>最新样点取正式动作。上一段余势先淡下去，结束后回收两层。</summary>
     protected override void Advance(float elapsed)
     {
-        float linger = spearMove == KnightSpearChain.Move.Wheel ? .235f : weapon is "axe" or "hammer" ? .22f : .175f;
+        float linger = maneuver == KnightManeuver.Sweep ? .235f : weapon is "axe" or "hammer" ? .22f : .175f;
         double now = Map.getCurWorldTime();
         sparks.RemoveAll(spark => now - spark.At > .26);
         while (path.Count > 0 && elapsed - path[0].At > linger) path.RemoveAt(0);
+        while (steps.Count > 0 && elapsed - steps[0].At > .24f) steps.RemoveAt(0);
         if (!readEnd)
         {
-            if (!ConstructedAbilityService.TryReadHeldStroke(castId, out var hand, out var tip, out _, out bool released, out bool active, anchor))
-                readEnd = true;
-            else if (active || released && spearMove is KnightSpearChain.Move.Pursuit or KnightSpearChain.Move.Groundbreak)
+            Vector2 next = Source.current_position;
+            if ((next - foot).sqrMagnitude > .016f)
             {
-                if (path.Count == 0 || elapsed > path[path.Count - 1].At && (tip - path[path.Count - 1].Tip).sqrMagnitude > .0003f)
-                    path.Add((hand, tip, elapsed));
+                if ((next - foot).sqrMagnitude < 1.45f && Source.position_height < .12f)
+                    steps.Add((foot, next, elapsed));
+                foot = next;
             }
+            if (weapon != "bow") ReadWeapon();
         }
         float landAge = landedAt < 0d ? -1f : (float)(Map.getCurWorldTime() - landedAt);
-        if (readEnd && path.Count == 0 && sparks.Count == 0 && (landAge < 0f || landAge > .42f)) { Complete(); return; }
+        if (readEnd && path.Count == 0 && steps.Count == 0 && sparks.Count == 0 && (landAge < 0f || landAge > .42f))
+        { Complete(); return; }
         air.Clear();
         ground.Clear();
+        DrawFootwork(elapsed);
         DrawTrail(elapsed, linger);
         DrawContacts(now);
         if (landAge is >= 0f and <= .42f) DrawGround(landAge);
         air.Publish();
         ground.Publish();
+
+        void ReadWeapon()
+        {
+            if (!ConstructedAbilityService.TryReadHeldStroke(castId, out var hand, out var tip, out _, out bool released, out bool active, anchor))
+                readEnd = true;
+            else if (active || released && maneuver is KnightManeuver.Lift or KnightManeuver.Ground)
+            {
+                if (path.Count == 0 || elapsed > path[path.Count - 1].At && (tip - path[path.Count - 1].Tip).sqrMagnitude > .0003f)
+                    path.Add((hand, tip, elapsed));
+            }
+        }
+    }
+
+    /// <summary>实际踏步划开薄尘，左右散开，和前招兵器的余势分层。</summary>
+    private void DrawFootwork(float time)
+    {
+        foreach (var step in steps)
+        {
+            float age = time - step.At;
+            float fade = 1f - Mathf.Clamp01(age / .24f);
+            Vector2 from = Pixel(step.From), to = Pixel(step.To);
+            Vector2 heading = (to - from).normalized;
+            Vector2 side = new(-heading.y, heading.x);
+            ground.Bar(from, to, 2.9f * fade + .4f, "#635746", .58f * fade);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                Vector2 offset = side * (i * (1.4f + age * 15f));
+                ground.Bar(from + offset - heading * (age * 12f), Vector2.Lerp(from, to, .6f) + offset,
+                    fade * 1.52f, "#D9C5A0", .61f * fade);
+            }
+        }
     }
 
     /// <summary>将实际三维枪头投到原版俯视画面，地面另外绘制。</summary>
@@ -142,18 +190,26 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightSpearCh
             float trail = 1f - Mathf.Clamp01((elapsed - after.At) / linger);
             Vector2 stride = b - a;
             if (stride.sqrMagnitude < .04f) continue;
-            if (spearMove is KnightSpearChain.Move.Wheel or KnightSpearChain.Move.Pursuit || weapon is "sword" or "axe")
+            if (maneuver is KnightManeuver.Sweep or KnightManeuver.Pull or KnightManeuver.Lift)
             {
-                fan[0] = Vector2.Lerp(a, Pixel(before.Hand), .52f);
+                fan[0] = Vector2.Lerp(a, Pixel(before.Hand), weapon == "axe" ? .74f : .58f);
                 fan[1] = a;
                 fan[2] = b;
-                fan[3] = Vector2.Lerp(b, Pixel(after.Hand), .52f);
+                fan[3] = Vector2.Lerp(b, Pixel(after.Hand), weapon == "axe" ? .74f : .58f);
                 air.Poly(colors.Dark, trail * .69f, fan);
                 fan[0] = Vector2.Lerp(a, fan[0], .53f);
                 fan[3] = Vector2.Lerp(b, fan[3], .53f);
                 air.Poly(colors.Body, trail * .75f, fan);
             }
-            else air.Bar(a, b, (weapon is "hammer" or "shield" ? 5.8f : 2.8f) * trail + .45f, colors.Dark, trail * .84f);
+            else if (weapon is "hammer" or "shield")
+            {
+                Vector2 side = new Vector2(-stride.y, stride.x).normalized * (weapon == "shield" ? 5.7f : 4f) * trail;
+                fan[0] = a - side * .44f; fan[1] = a + side * .44f;
+                fan[2] = b + side; fan[3] = b - side;
+                air.Poly(colors.Dark, .80f * trail, fan);
+                air.Bar(b - side, b + side, 1.3f * trail, colors.Body, .92f * trail);
+            }
+            else air.Bar(a, b, 3.5f * trail + .45f, colors.Dark, trail * .84f);
             air.Bar(a, b, (weapon is "hammer" or "shield" ? 2.6f : 1.24f) * trail + .36f, colors.Light, trail * .94f);
             if (trail > .53f) air.Bar(Vector2.Lerp(a, b, .34f), b, .55f, Edge, trail);
         }
@@ -168,8 +224,13 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightSpearCh
             float life = Mathf.Clamp01(1f - age / .26f);
             Vector2 center = Pixel(spark.Point);
             Vector2 side = new(-spark.Forward.y, spark.Forward.x);
-            if (age < .09f)
-                air.Disc(center, spark.Guard ? 3.3f : 2.3f, 1.5f, Edge, life);
+            if (age < .115f)
+            {
+                float width = spark.Guard ? 6.3f : weapon == "hammer" ? 4.3f : 3f;
+                Vector2 spread = (spark.Guard || weapon == "hammer" ? side : spark.Forward) * width * life;
+                air.Bar(center - spread, center + spread, 2.6f * life, colors.Body, life);
+                air.Bar(center - spread * .66f, center + spread * .66f, 1.10f, Edge, life);
+            }
             for (int i = -2; i <= 2; i++)
             {
                 Vector2 drift = side * (i * (spark.Guard ? 1.6f : .85f)) + spark.Forward * (spark.Guard ? -.65f : 1.2f);

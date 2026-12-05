@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Cultiway.Const;
 using Cultiway.Content.Combat;
@@ -6,38 +7,83 @@ using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
-using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
-using UnityEngine;
 using PixelFx;
+using UnityEngine;
 using Point = System.Numerics.Vector3;
 
 namespace Cultiway.Content.KnightCombat;
 
-/// <summary>各兵器共用的短接续、正式受理和真实结果。</summary>
+/// <summary>六类兵器共用施放回报、已学招式和临场接续。</summary>
 internal static class KnightTechniqueChains
 {
-    /// <summary>只为符合高阶条件的人物记录最近一次动作。人物对象被重用时不沿用旧动作。</summary>
+    /// <summary>读真实结算，不用动作播到第几帧推断打中了什么。</summary>
+    [Flags]
+    internal enum Result { None = 0, Hit = 1, Moved = 2, Lifted = 4, Guard = 8, Ground = 16, Arrived = 32, Arrow = 64 }
+
+    /// <summary>只为能自主接招的骑士保留一次机会，人物对象重用时不会沿用。</summary>
     private static ConditionalWeakTable<ActorData, Opportunity> opportunities = new();
 
-    /// <summary>从正式施放到收势保存真实结果。仅当前施放可更改这份机会。</summary>
-    internal sealed class Opportunity
+    /// <summary>当前招式、实际收势和少量受击目标。已学清单只在装备或学习记录改变时更新。</summary>
+    private sealed class Opportunity
     {
-        internal long Cast, Target;
+        /// <summary>正在跟踪的施放、底招和那一刻的真实兵器。</summary>
+        internal long Cast;
         internal KnightTechniqueAsset Technique;
         internal Item Weapon;
-        internal Vector2 Forward;
-        internal bool Hit, Lifted, MovedTarget, Blocked, Ground, Arrived, Cancelled;
+        /// <summary>起手脚点、出手方向和收势时确认的步法方向。</summary>
+        internal Vector2 Start, Forward, Travel;
+        /// <summary>已确认的结果和中断状态。</summary>
+        internal Result Results;
+        internal bool Cancelled;
+        /// <summary>已经接出的步数和下一次正式受理将写入的步数。</summary>
+        internal int Links, SelectedDepth;
+        /// <summary>下一次查询、归还控制和最近战果的时点。</summary>
         internal double NextProbe, Finish, ResultAt;
+        /// <summary>整理已学清单时采用的装备分组和学习记录。</summary>
+        internal string Group;
+        internal uint Revision;
+        internal readonly List<Choice> Learned = new();
+        /// <summary>有限个真实接触对象，优先保留正式推拉、挑起或挡实的对象。</summary>
+        internal readonly List<long> Touched = new(8);
+        internal long Primary;
     }
 
-    /// <summary>各种兵器只订阅一次战斗生命周期。</summary>
+    /// <summary>候选为真实拥有的原招或四代变式。</summary>
+    private readonly struct Choice(KnightTechniqueAsset technique, ActiveAbilityHandle handle, bool variant)
+    {
+        internal readonly KnightTechniqueAsset Technique = technique;
+        internal readonly ActiveAbilityHandle Handle = handle;
+        internal readonly bool Variant = variant;
+    }
+
+    /// <summary>本次采集附近所见的一个目标。</summary>
+    private readonly struct Target(Actor actor, Vector2 direction, float distance, bool incoming, int cluster, int lane)
+    {
+        internal readonly Actor Actor = actor;
+        internal readonly Vector2 Direction = direction;
+        internal readonly float Distance = distance;
+        internal readonly bool Incoming = incoming;
+        internal readonly int Cluster = cluster, Lane = lane;
+    }
+
+    /// <summary>已经核过作用距离及落脚的候选。</summary>
+    private readonly struct Option(Choice choice, Actor target, SkillCastRuntimeData runtime, float score)
+    {
+        internal readonly Choice Choice = choice;
+        internal readonly Actor Target = target;
+        internal readonly SkillCastRuntimeData Runtime = runtime;
+        internal readonly float Score = score;
+    }
+
+    /// <summary>所有兵器只订阅一次正式施放生命周期。</summary>
     internal static void Init()
     {
         ConstructedAbilityService.CastStarted += Started;
@@ -48,22 +94,25 @@ internal static class KnightTechniqueChains
         CombatWorldService.TryLinkedTechnique += TryContinue;
     }
 
-    /// <summary>换世界时清掉所有还没兑现的机会。</summary>
+    /// <summary>换世界时一并丢弃旧的施放和选招资料。</summary>
     internal static void Clear() => opportunities = new();
 
-    /// <summary>低境界由普通战斗继续处理。</summary>
+    /// <summary>七级及以上走这套主动接续。</summary>
     private static bool HighKnight(ActorExtend actor) => GeneralSettings.EnableSkillSystems && actor != null &&
         actor.HasCultisys<Knight>() && actor.GetCultisys<Knight>().CurrLevel >= 7;
 
-    /// <summary>底招和领悟变式通过相同动作编号确认。剑的真实架势反击也可留下机会。</summary>
+    /// <summary>已学变式与原招共享实际动作类别。</summary>
+    private static KnightTechniqueAsset Resolve(string id) => id == BodyActionCatalog.KnightCounterRiposte.Id
+        ? KnightTechniques.CounterStance
+        : KnightTechniqueCatalog.TryGet(id, out var technique) ? technique : SpellV4Creations.Find(id)?.Knight?.Technique;
+
+    /// <summary>开始后只为这一招接收结果，保留正式选招已经确定的连段数。</summary>
     private static void Started(ConstructedCastStarted fact)
     {
         Actor actor = World.world.units.get(fact.SourceId);
         if (actor?.data == null) return;
-        var technique = fact.AbilityId == BodyActionCatalog.KnightCounterRiposte.Id ? KnightTechniques.CounterStance :
-            KnightTechniqueCatalog.TryGet(fact.AbilityId, out var known) ? known : null;
-        bool track = technique != null && actor.TryGetExtend(out var owner) && HighKnight(owner);
-        if (!track)
+        var technique = Resolve(fact.AbilityId);
+        if (technique == null || !actor.TryGetExtend(out var owner) || !HighKnight(owner))
         {
             if (opportunities.TryGetValue(actor.data, out var previous)) previous.Cancelled = true;
             return;
@@ -72,116 +121,153 @@ internal static class KnightTechniqueChains
         state.Cast = fact.CastId;
         state.Technique = technique;
         state.Weapon = actor.getWeapon();
+        state.Start = actor.current_position;
         state.Forward = KnightTechniqueRuntimeService.ResolveDirection(actor);
-        state.Hit = state.Lifted = state.MovedTarget = state.Blocked = state.Ground = state.Arrived = state.Cancelled = false;
+        if (ConstructedAbilityService.TryReadHeldStroke(fact.CastId, out _, out _, out Vector2 forward, out _, out _))
+            state.Forward = forward;
+        state.Travel = default;
+        state.Links = state.SelectedDepth;
+        state.Results = Result.None;
+        state.Cancelled = false;
         state.Finish = double.PositiveInfinity;
         state.ResultAt = double.NegativeInfinity;
-        state.Target = 0;
-        if (KnightSpearChain.TryMove(technique.id, out var move) &&
-            ConstructedAbilityService.TryReadHeldStroke(fact.CastId, out _, out _, out Vector2 forward, out _, out _))
-        {
-            state.Forward = forward;
-            KnightWeaponStroke.Start(actor, fact, technique, move);
-        }
-        else KnightWeaponStroke.Start(actor, fact, technique);
+        state.Primary = 0;
+        state.Touched.Clear();
+        KnightWeaponStroke.Start(actor, fact, technique);
     }
 
-    /// <summary>记下已经受理的施放编号，供晚到的箭矢和格挡回报核对。</summary>
+    /// <summary>记下正式施放编号，供箭矢、盾和四代回报核对来源。</summary>
     internal static long CurrentCast(Actor actor, KnightTechniqueAsset technique) =>
         actor.data != null && opportunities.TryGetValue(actor.data, out var state) && state.Technique == technique
             ? state.Cast : 0;
 
-    /// <summary>只让当事人当前这次施放改变后招机会。</summary>
+    /// <summary>同一人物的同一招且装备仍在，才能更改接续。</summary>
     private static bool Find(Actor actor, long cast, out Opportunity state)
     {
         state = null;
-        return actor?.data != null && cast > 0 && opportunities.TryGetValue(actor.data, out state) &&
+        return actor?.data != null && actor.isAlive() && cast > 0 && opportunities.TryGetValue(actor.data, out state) &&
             state.Cast == cast && !state.Cancelled && ReferenceEquals(state.Weapon, actor.getWeapon());
     }
 
-    /// <summary>结束时人物已交还。取消动作不会开放机会。</summary>
+    /// <summary>保存实际落脚和来势。完成通知可能先于独立形体的结束。</summary>
+    private static void Finish(Actor actor, Opportunity state, double time)
+    {
+        if (!double.IsPositiveInfinity(state.Finish)) return;
+        state.Finish = state.NextProbe = time;
+        KnightWeaponStroke.StopTracking(state.Cast);
+        Vector2 steps = actor.current_position - state.Start;
+        state.Travel = steps.sqrMagnitude > .04f ? steps.normalized : state.Forward;
+    }
+
+    /// <summary>正式中断立即清掉机会。</summary>
     private static void Ended(ConstructedCastEnded fact)
     {
-        if (!Find(World.world.units.get(fact.SourceId), fact.CastId, out var state)) return;
+        KnightWeaponStroke.StopTracking(fact.CastId);
+        Actor actor = World.world.units.get(fact.SourceId);
+        if (!Find(actor, fact.CastId, out var state)) return;
         state.Cancelled = fact.Cancelled;
-        state.Finish = state.NextProbe = fact.WorldTime;
+        Finish(actor, state, fact.WorldTime);
     }
 
-    /// <summary>钩斧可在伤害出队之前确认牵引，保留已实际受力的目标。</summary>
+    /// <summary>一个结果可影响几个目标。保留少量实际对象，供追击或换敌时使用。</summary>
+    private static void Confirm(Opportunity state, Result result, long target, double time)
+    {
+        state.Results |= result;
+        state.ResultAt = Math.Max(state.ResultAt, time);
+        if (target <= 0) return;
+        if (state.Primary == 0 || (result & (Result.Moved | Result.Lifted | Result.Guard)) != 0) state.Primary = target;
+        if (state.Touched.Count < 8 && !state.Touched.Contains(target)) state.Touched.Add(target);
+    }
+
+    /// <summary>只认真实受力或已经扣血的即时接触。排队伤害由出队通知回报。</summary>
     private static void Contact(ConstructedContact fact)
     {
-        if (!fact.ForceApplied || fact.AbilityId != KnightTechniques.AxeHook.id ||
-            ((Vector2)fact.VelocityChange).sqrMagnitude <= .01f ||
-            !Find(World.world.units.get(fact.SourceId), fact.CastId, out var state)) return;
-        state.MovedTarget = true;
-        state.Target = fact.TargetId;
+        Actor actor = World.world.units.get(fact.SourceId);
+        if (!Find(actor, fact.CastId, out var state)) return;
+        ConfirmForce(state, fact.TargetId, fact.ForceApplied, fact.VelocityChange, fact.WorldTime);
+        if (fact.Damage.HealthLost > 0f)
+            ConfirmHit(actor, state, fact.TargetId, fact.Position, fact.WorldTime);
     }
 
-    /// <summary>接实才记命中。枪若挑不起来则不把第二次伤害当成追空。</summary>
+    /// <summary>原队列真正扣血后再把这次伤害记给正确的施放。</summary>
     private static void Damage(ConstructedQueuedDamage fact)
     {
         Actor actor = World.world.units.get(fact.SourceId);
         if (fact.Damage.HealthLost <= 0f || !Find(actor, fact.CastId, out var state)) return;
-        KnightWeaponStroke.Contact(actor, fact.CastId, ConstructedAbilityService.RelativeContact(fact.Position), state.Forward, fact.WorldTime, false);
-        if (state.Technique == KnightTechniques.SpearPursuit)
-        {
-            if (fact.Stage == 0 && fact.ForceApplied && fact.VelocityChange.z > 0f) state.Lifted = true;
-            if (fact.Stage != 1 || !state.Lifted) return;
-        }
-        state.Hit = true;
-        if (!state.MovedTarget || fact.ForceApplied) state.Target = fact.TargetId;
-        state.MovedTarget |= fact.ForceApplied && ((Vector2)fact.VelocityChange).sqrMagnitude > .01f;
-        state.ResultAt = fact.WorldTime;
+        ConfirmForce(state, fact.TargetId, fact.ForceApplied, fact.VelocityChange, fact.WorldTime);
+        ConfirmHit(actor, state, fact.TargetId, fact.Position, fact.WorldTime);
     }
 
-    /// <summary>把真实结束、受阻和枪势落地交给对应的机会和画层。</summary>
+    /// <summary>实际上挑或推拉才提供相应的选择依据。</summary>
+    private static void ConfirmForce(Opportunity state, long target, bool applied, Vector3 change, double time)
+    {
+        if (!applied) return;
+        if (((Vector2)change).sqrMagnitude > .01f) Confirm(state, Result.Moved, target, time);
+        if (change.z > .04f) Confirm(state, Result.Lifted, target, time);
+    }
+
+    /// <summary>划痕和命中反馈取已结算的触点。</summary>
+    private static void ConfirmHit(Actor actor, Opportunity state, long target, Vector3 point, double time)
+    {
+        Confirm(state, Result.Hit, target, time);
+        KnightWeaponStroke.Contact(actor, state.Cast, ConstructedAbilityService.RelativeContact(point), state.Forward, time, false);
+    }
+
+    /// <summary>只在人物动作已经交还控制时开接续，实际落地部位沿独立事件继续。</summary>
     private static void Action(ConstructedActionEvent fact)
     {
         Actor actor = World.world.units.get(fact.SourceId);
         if (!Find(actor, fact.CastId, out var state)) return;
-        if (fact.Fact.Node < 0 && fact.Fact.Kind == AbilityActionEventKind.Interrupted) state.Cancelled = true;
-        if (fact.Fact.Node > 0 && fact.Fact.Kind == AbilityActionEventKind.Active &&
-            state.Technique == KnightTechniques.SpearGroundbreak && actor.isAlive())
+        if (fact.Fact.Node < 0)
+        {
+            if (fact.Fact.Kind == AbilityActionEventKind.Interrupted)
+            {
+                state.Cancelled = true;
+                KnightWeaponStroke.StopTracking(state.Cast);
+            }
+            if (fact.Fact.Kind == AbilityActionEventKind.Completed) Finish(actor, state, fact.WorldTime);
+            return;
+        }
+        if (state.Technique == KnightTechniques.SpearGroundbreak && fact.Fact.Node > 0 &&
+            fact.Fact.Kind == AbilityActionEventKind.Active)
+        {
+            Confirm(state, Result.Ground, 0, fact.WorldTime);
             KnightWeaponStroke.Ground(actor, fact.CastId, fact.Fact.Point, state.Forward, fact.WorldTime, spear: true);
+        }
     }
 
-    /// <summary>从共用施放回报读取盾面、离手箭矢、地面和完整移动。</summary>
+    /// <summary>盾面、箭矢、锤面和真实步法从原有回报提供接招条件。</summary>
     internal static void Observe(Actor actor, long cast, in SpellEvent fact)
     {
-        if (!Find(actor, cast, out var state) || !actor.isAlive()) return;
+        if (!Find(actor, cast, out var state)) return;
         double time = World.world.getCurWorldTime();
         switch (fact.Kind)
         {
             case SpellEventKind.Released:
                 state.Forward = fact.DirectionOr(state.Forward);
-                return;
-            case SpellEventKind.Blocked:
-                bool ready = ConstructedAbilityService.HasGuardCapacity(cast);
-                state.Blocked = ready;
-                if (fact.Subject == SpellSubject.Actor) state.Target = fact.Target;
+                break;
+            case SpellEventKind.Blocked when state.Technique.ActiveUse.Maneuver.Motion is KnightManeuver.Guard or KnightManeuver.Cover:
+                if (ConstructedAbilityService.HasGuardCapacity(cast))
+                    Confirm(state, Result.Guard, fact.Subject == SpellSubject.Actor ? fact.Target : 0, time);
                 state.Forward = fact.DirectionOr(state.Forward);
                 KnightWeaponStroke.Contact(actor, cast, fact.Point, state.Forward, time, true);
                 break;
-            case SpellEventKind.Ground when state.Technique == KnightTechniques.HammerQuake && !state.Ground:
-                state.Ground = true;
+            case SpellEventKind.Ground when state.Technique == KnightTechniques.HammerQuake && (state.Results & Result.Ground) == 0:
+                Confirm(state, Result.Ground, 0, time);
                 KnightHammerImpact.Release(actor, cast, fact.Point, state.Forward, time);
                 break;
             case SpellEventKind.Arrived:
-                state.Arrived = true;
+                Confirm(state, Result.Arrived, 0, time);
                 break;
-            case SpellEventKind.Damage when state.Technique.WeaponGroup == "bow" && time <= state.Finish + 1.6:
-                state.Hit = true;
-                state.Target = fact.Target;
+            case SpellEventKind.Damage when state.Technique.WeaponGroup == "bow" && fact.Amount > 0f && time <= state.Finish + 1.6:
+                Confirm(state, Result.Arrow | Result.Hit, fact.Target, time);
                 KnightWeaponStroke.ArrowContact(fact.Point, fact.DirectionOr(state.Forward));
                 RecordResult(actor.id, cast, state.Technique.id, fact.Target, fact.Point, fact.Amount, "ArrowHit");
                 break;
-            default:
-                return;
         }
-        state.ResultAt = time;
     }
 
-    /// <summary>给实机录像附上离手箭或触地震波的正式扣血结果。</summary>
+    /// <summary>给实录附上已结算的离手物或震波伤害。</summary>
     internal static void RecordResult(long source, long cast, string technique, long target, Vector3 point,
         float healthLost, string marker)
     {
@@ -191,98 +277,189 @@ internal static class KnightTechniqueChains
         PixelFxExport.Note(technique, cast, note);
     }
 
-    /// <summary>短窗口内只允许同一武器继续行动。离手箭矢可以在收势后交回本次结果。</summary>
+    /// <summary>同一兵器、真实结果和短机会。纯出手或挥空时不能抢下一拍。</summary>
     private static bool CanContinue(Actor actor, Opportunity state, double now) =>
-        !state.Cancelled && state.Weapon == actor.getWeapon() && now >= state.Finish &&
-        now - Math.Max(state.ResultAt, state.Finish) <= .85 && (state.Hit || state.Blocked || state.Ground || state.Arrived);
+        !state.Cancelled && state.Links < 5 && ReferenceEquals(state.Weapon, actor.getWeapon()) && now >= state.Finish &&
+        now - Math.Max(state.ResultAt, state.Finish) <= .85 &&
+        ((state.Results & ~Result.Arrived) != 0 ||
+         state.Technique?.ActiveUse.Maneuver.Motion == KnightManeuver.Cover && (state.Results & Result.Arrived) != 0);
 
-    /// <summary>枪的独立后招受窗口约束，其他既有招式仍可单独受理。</summary>
-    internal static bool AllowsAutonomousUse(Actor actor, string id)
-    {
-        if (!KnightSpearChain.TryMove(id, out var move) || move == KnightSpearChain.Move.Breach) return true;
-        return opportunities.TryGetValue(actor.data, out var state) && state.Hit &&
-            CanContinue(actor, state, World.world.getCurWorldTime()) &&
-            KnightSpearChain.TryMove(state.Technique.id, out var before) && KnightSpearChain.Allows(before, move);
-    }
-
-    /// <summary>只在战斗实际执行时查询附近一小片地面，由兵器按自己的用途选招。</summary>
+    /// <summary>较高阶骑士在正常战斗时从同一份已学清单寻找开局或兑现刚取得的接续。</summary>
     private static bool TryContinue(ActorExtend caster)
     {
-        Actor actor = caster.Base;
         if (!HighKnight(caster)) return false;
+        Actor actor = caster.Base;
         string group = actor.getWeaponAsset()?.group_id;
         if (group is not ("spear" or "sword" or "shield" or "axe" or "hammer" or "bow") ||
-            !KnightTechniqueRuntimeService.CanAct(caster) || actor.position_height > .035f || actor.isInAir()) return false;
+            !KnightTechniqueRuntimeService.CanAct(caster) || actor.under_forces || actor.position_height > .045f || actor.isInAir())
+            return false;
         double now = World.world.getCurWorldTime();
         var state = opportunities.GetValue(actor.data, static _ => new Opportunity());
         if (now < state.NextProbe) return false;
-        state.NextProbe = now + .16;
         bool linked = CanContinue(actor, state, now);
-        if (group == "spear")
-        {
-            linked = linked && state.Hit && state.Technique != KnightTechniques.SpearRidingReturn;
-            if (!linked && !KnightTechniqueSkills.HasLearnedTechnique(caster, KnightTechniques.SpearBreach.id)) return false;
-        }
+        state.NextProbe = now + (linked ? .095 : .20);
         if (!linked && (actor.attack_target.isRekt() || !actor.canAttackTarget(actor.attack_target))) return false;
+        RefreshLearned(caster, state, group);
+        if (state.Learned.Count == 0) return false;
+
         using var enemies = new ListPool<Actor>();
-        float radius = group == "spear" ? linked ? 4.6f : 7.4f : group == "bow" ? 13.5f : 5f;
-        CombatTargeting.ForEachHostile(actor, actor.current_position, radius, target =>
+        float radius = group == "bow" ? 13.5f : group == "spear" ? 9.5f : 5f;
+        Vector2 start = actor.current_position;
+        CombatTargeting.ForEachHostile(actor, start, radius, target =>
         {
-            if (target.position_height < .10f && !target.isFlying() && target.isAlive()) enemies.Add(target);
+            if (target.isAlive() && !target.isFlying() && target.position_height < .12f)
+                enemies.Add(target);
         });
         if (enemies.Count == 0) return false;
-        return group == "spear" ? KnightSpearChain.Choose(caster, state, enemies, linked) :
-            KnightWeaponChains.Choose(caster, group, state, enemies, linked);
+        enemies.Sort((left, right) => ((left.current_position - start).sqrMagnitude)
+            .CompareTo((right.current_position - start).sqrMagnitude));
+        using var targets = new ListPool<Target>();
+        int limit = Math.Min(16, enemies.Count), near = 0;
+        for (int i = 0; i < limit; i++)
+        {
+            Actor enemy = enemies[i];
+            Vector2 delta = enemy.current_position - start;
+            if (delta.sqrMagnitude < 5.76f) near++;
+            if (!KnightTechniqueRuntimeService.IsStraightPathClear(start, enemy.current_position)) continue;
+            Vector2 heading = delta.normalized;
+            float distance = delta.magnitude;
+            int cluster = 0, lane = 0;
+            for (int j = 0; j < limit; j++)
+            {
+                Vector2 offset = enemies[j].current_position - start;
+                if ((offset - delta).sqrMagnitude < 2.65f) cluster++;
+                float along = Vector2.Dot(heading, offset);
+                if (along > .1f && along < distance + .78f && (offset - heading * along).sqrMagnitude < .63f) lane++;
+            }
+            targets.Add(new Target(enemy, heading, distance, enemy.attack_target == actor, cluster, lane));
+        }
+        return Choose(caster, state, targets, near, linked);
     }
 
-    /// <summary>选出真实可达的对象后，优先尝试已学变式，再沿原入口尝试底招。</summary>
-    internal static bool TryUse(ActorExtend caster, KnightTechniqueAsset technique, ListPool<Actor> enemies,
-        Func<Actor, float> score, bool continues = false)
+    /// <summary>人物换装、领悟、遗忘或替换时重读；平时只检查已学且当前武器可用的招式。</summary>
+    private static void RefreshLearned(ActorExtend caster, Opportunity state, string group)
     {
-        var container = KnightTechniqueSkills.LearnedBaseContainer(caster, technique.id);
-        if (container.IsNull) return false;
-        var basis = new ActiveAbilityHandle(KnightTechniqueAbilityProvider.ProviderId, container, technique.id);
-        if (!ActiveAbilityService.ResolveControlState(caster, basis).CanUse) return false;
-        Actor best = null;
-        float bestScore = float.NegativeInfinity;
-        foreach (Actor candidate in enemies)
+        if (state.Group == group && state.Revision == caster.LearnedSkillRevision) return;
+        state.Group = group;
+        state.Revision = caster.LearnedSkillRevision;
+        state.Learned.Clear();
+        var available = KnightTechniqueCatalog.GetByWeaponGroup(group);
+        foreach (var skill in caster.GetLearnedSkillsInOrder())
         {
-            float value = score(candidate);
-            if (value <= bestScore) continue;
-            best = candidate;
-            bestScore = value;
-        }
-        if (best == null) return false;
-        if (!KnightWeaponChains.TryFootworkSide(caster.Base, best, technique, out bool mirror)) return false;
-        var runtime = new SkillCastRuntimeData { MirrorFootwork = mirror };
-        var target = new ActiveAbilityTarget(best, best.GetSimPos(), attackKingdom: caster.Base.kingdom, runtimeData: runtime);
-        opportunities.TryGetValue(caster.Base.data, out var previous);
-        string prior = continues ? previous?.Technique?.id : null;
-        foreach (var learned in caster.GetLearnedSkillsInOrder())
-        {
-            if (learned.IsNull || !learned.TryGetComponent(out SpecializedActiveAbility item) ||
-                item.ProviderId != basis.ProviderId || item.EntryId == technique.id ||
-                SpellV4Creations.Find(item.EntryId)?.Knight?.Technique != technique) continue;
-            var variant = new ActiveAbilityHandle(basis.ProviderId, learned, item.EntryId);
-            if (Use(variant)) return true;
-        }
-        return Use(basis);
-
-        bool Use(ActiveAbilityHandle handle)
-        {
-            if (!ActiveAbilityService.TryUse(caster, handle, target, ActiveAbilityUseOrigin.Autonomous)) return false;
-            caster.Base.setAttackTarget(best);
-            CombatWorldService.RecordTechnique(caster.Base, new CombatActionKey(handle.ProviderId, handle.Source.Pid, handle.EntryId));
-            if (prior != null && PixelFxExport.Recording)
+            if (skill.IsNull || !skill.TryGetComponent(out SpecializedActiveAbility entry) ||
+                entry.ProviderId != KnightTechniqueAbilityProvider.ProviderId) continue;
+            var technique = Resolve(entry.EntryId);
+            if (technique == null || technique.ActiveUse.Maneuver.Motion == KnightManeuver.None) continue;
+            for (int i = 0; i < available.Count; i++)
             {
-                Vector2 root = caster.Base.current_position;
-                Vector2 heading = (best.current_position - root).normalized;
-                var note = new EffectEvent(EffectEventKind.Marker, World.world.getCurWorldTime(),
-                    new Point(root.x, root.y, caster.Base.position_height), new Point(heading.x, heading.y, 0f),
-                    1f, -1, 0, caster.Base.id, best.id, "KnightLink " + prior);
-                PixelFxExport.Note(technique.id, CurrentCast(caster.Base, technique), note);
+                if (available[i] != technique) continue;
+                state.Learned.Add(new Choice(technique, new ActiveAbilityHandle(entry.ProviderId, skill, entry.EntryId),
+                    entry.EntryId != technique.id));
+                break;
             }
+        }
+    }
+
+    /// <summary>依真实距离、来向、前招结果选出少量可尝试的动作，再用正式入口受理。</summary>
+    private static bool Choose(ActorExtend caster, Opportunity state, ListPool<Target> targets, int near, bool linked)
+    {
+        Actor actor = caster.Base;
+        using var options = new ListPool<Option>();
+        foreach (Choice choice in state.Learned)
+        {
+            var use = choice.Technique.ActiveUse.Maneuver;
+            if (!ActiveAbilityService.ResolveControlState(caster, choice.Handle).CanUse ||
+                linked && choice.Technique == state.Technique) continue;
+            float range = use.Range > 0f ? use.Range : KnightTechniqueRuntimeService.ResolveMeleeRange(actor);
+            Option best = default;
+            float bestScore = 0f;
+            foreach (Target target in targets)
+            {
+                if (target.Distance < use.Min || target.Distance > range + (linked ? .50f : .10f)) continue;
+                float score = Score(actor, state, target, near, use.Motion, linked) + (choice.Variant ? .09f : 0f);
+                if (score <= bestScore || !KnightFootwork.TryPlan(actor, target.Actor, choice.Technique, use, linked,
+                        state.Travel, out bool mirror, out Vector2 lead)) continue;
+                var runtime = new SkillCastRuntimeData { MirrorFootwork = mirror, FootworkLead = lead };
+                var targetInfo = new ActiveAbilityTarget(target.Actor, target.Actor.GetSimPos(), attackKingdom: actor.kingdom, runtimeData: runtime);
+                if (!ActiveAbilityService.CanUse(caster, choice.Handle, targetInfo)) continue;
+                best = new Option(choice, target.Actor, runtime, score);
+                bestScore = score;
+            }
+            if (bestScore > 0f) options.Add(best);
+        }
+        if (options.Count == 0) return false;
+        options.Sort((left, right) => right.Score.CompareTo(left.Score));
+        string prior = linked ? state.Technique.id : null;
+        Result results = state.Results;
+        Vector2 foot = actor.current_position;
+        foreach (var option in options)
+        {
+            var target = new ActiveAbilityTarget(option.Target, option.Target.GetSimPos(), attackKingdom: actor.kingdom,
+                runtimeData: option.Runtime);
+            state.SelectedDepth = linked ? state.Links + 1 : 0;
+            bool used;
+            try { used = ActiveAbilityService.TryUse(caster, option.Choice.Handle, target, ActiveAbilityUseOrigin.Autonomous); }
+            finally { state.SelectedDepth = 0; }
+            if (!used) continue;
+            var handle = option.Choice.Handle;
+            actor.setAttackTarget(option.Target);
+            CombatWorldService.RecordTechnique(actor, new CombatActionKey(handle.ProviderId, handle.Source.Pid, handle.EntryId));
+            if (prior != null) RecordLink(actor, state.Cast, option, prior, results, foot);
             return true;
         }
+        return false;
+    }
+
+    /// <summary>不同招式按其作用对战况评分。同一条件可对数个已学招式成立。</summary>
+    private static float Score(Actor source, Opportunity state, in Target target, int near, KnightManeuver move, bool linked)
+    {
+        float distance = target.Distance;
+        float turn = linked ? Vector2.Dot(state.Forward, target.Direction) : 1f;
+        bool touched = linked && state.Touched.Contains(target.Actor.id);
+        bool same = linked && target.Actor.id == state.Primary;
+        Result result = linked ? state.Results : Result.None;
+        bool guard = (result & Result.Guard) != 0, moved = (result & Result.Moved) != 0;
+        bool impact = (result & (Result.Hit | Result.Ground | Result.Moved | Result.Lifted | Result.Arrow)) != 0;
+        float score = move switch
+        {
+            KnightManeuver.Point => 3.7f + (same ? 1.5f : 0f) + (target.Incoming ? .55f : 0f),
+            KnightManeuver.Flurry when near <= 2 && target.Actor.getHealth() > 1.35f * source.stats[strings.S.damage] =>
+                4.15f + (same ? 1.6f : 0f),
+            KnightManeuver.Sweep => 1.35f + 1.08f * near + (linked && !touched ? 1.95f - turn : 0f),
+            KnightManeuver.Charge when target.Lane >= 2 => 2.9f + .94f * target.Lane + .21f * distance,
+            KnightManeuver.Lift when impact && distance < 1.9f && target.Actor.getHealth() > .46f * source.stats[strings.S.damage] =>
+                3.8f + (same ? 1f : 0f) + (target.Cluster <= 2 ? 1.75f : 0f),
+            KnightManeuver.Ground when impact || target.Cluster >= 2 =>
+                1.35f + 1.28f * target.Cluster + ((result & Result.Lifted) != 0 ? 1.4f : 0f) + (moved ? .65f : 0f),
+            KnightManeuver.Turn when impact && turn < .26f => 5.6f - 2.6f * turn + (touched ? 0f : .8f),
+            KnightManeuver.Guard when target.Incoming => 3.7f + (distance < 1.45f ? .95f : 0f),
+            KnightManeuver.Cover when target.Incoming || KnightFootwork.CanCoverAlly(source, target.Actor) =>
+                3.5f + (linked && !same ? 1.45f - .75f * turn : 0f) + (target.Incoming ? 0f : 2.3f),
+            KnightManeuver.Bash => 2.9f + (guard && (same || target.Incoming) ? 4.2f : 0f) +
+                (distance < 1.65f ? 1.2f : 0f),
+            KnightManeuver.Pull => 4.2f + (!touched ? .75f : 0f) + (near <= 2 ? 1f : 0f),
+            KnightManeuver.Heavy => 2.9f + (same ? 1.85f : 0f) + (moved && same ? 1.1f : 0f) +
+                (target.Cluster <= 1 ? 1.1f : 0f),
+            KnightManeuver.Retreat when distance <= 3.25f => 7.1f + (target.Incoming ? 1f : 0f),
+            KnightManeuver.Shot => 3.2f + (same && (result & Result.Arrow) != 0 ? 2.0f : 0f),
+            KnightManeuver.Fan when target.Cluster >= 2 => 3.3f + .92f * target.Cluster,
+            KnightManeuver.LongShot when near == 0 => 4.0f + (same ? 1.0f : 0f) + .14f * distance,
+            _ => -20f
+        };
+        return score - distance * (move is KnightManeuver.LongShot or KnightManeuver.Fan or KnightManeuver.Charge ? .14f : .42f);
+    }
+
+    /// <summary>实录同时记所接前招和真正打开机会的结果。</summary>
+    private static void RecordLink(Actor actor, long cast, in Option option, string prior, Result results, Vector2 foot)
+    {
+        if (!PixelFxExport.Recording) return;
+        Vector2 heading = (option.Target.current_position - foot).normalized;
+        var point = new Point(foot.x, foot.y, actor.position_height);
+        var direction = new Point(heading.x, heading.y, 0f);
+        double time = World.world.getCurWorldTime();
+        PixelFxExport.Note(option.Choice.Technique.id, cast, new EffectEvent(EffectEventKind.Marker, time,
+            point, direction, 1f, -1, 0, actor.id, option.Target.id, "KnightLink " + prior));
+        PixelFxExport.Note(option.Choice.Technique.id, cast, new EffectEvent(EffectEventKind.Marker, time,
+            point, direction, option.Runtime.FootworkLead.magnitude, -1, 0, actor.id, option.Target.id, "KnightOpening " + results));
     }
 }

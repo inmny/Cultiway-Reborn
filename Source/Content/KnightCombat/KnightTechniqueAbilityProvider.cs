@@ -204,8 +204,6 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         if (!CanUse(caster, handle, target) ||
             !TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container) ||
             !TryResolveContext(caster, technique, target, true, out KnightTechniqueContext context)) return false;
-        if (origin == ActiveAbilityUseOrigin.Autonomous && !KnightTechniqueChains.AllowsAutonomousUse(caster.Base, technique.id))
-            return false;
         using SkillCastPayment payment =
             SkillCastCost.TryBeginStep(caster, container, SkillCastFundingSource.CasterResources);
         if (payment == null) return false;

@@ -1,0 +1,90 @@
+using Cultiway.Content.Combat;
+using Cultiway.Content.Libraries;
+using Cultiway.Core;
+using UnityEngine;
+
+namespace Cultiway.Content.KnightCombat;
+
+/// <summary>按招式实际作用选择身位，不指定前招或后招的编号。</summary>
+internal enum KnightManeuver
+{
+    None, Point, Flurry, Sweep, Charge, Lift, Ground, Turn, Guard, Cover, Bash, Pull, Heavy, Retreat, Shot, Fan, LongShot
+}
+
+/// <summary>一次战技可用的起手距离和主要作用，由招式自己提供。</summary>
+internal readonly struct KnightManeuverUse(KnightManeuver motion, float min, float range)
+{
+    /// <summary>动作主要用途。</summary>
+    internal readonly KnightManeuver Motion = motion;
+    /// <summary>实际起手距离，最大值为零时沿用当前武器的基础近战距离。</summary>
+    internal readonly float Min = min, Range = range;
+}
+
+/// <summary>用实际目标和已有脚法选可以站稳的落脚方向。</summary>
+internal static class KnightFootwork
+{
+    /// <summary>预测已制作步法的末步。接续可在起势前段多走一点，各段仍走正式碰撞。</summary>
+    internal static bool TryPlan(Actor actor, Actor target, KnightTechniqueAsset technique, KnightManeuverUse use,
+        bool linked, Vector2 carriedDirection, out bool mirror, out Vector2 lead)
+    {
+        mirror = false;
+        lead = default;
+        var path = technique.ActiveUse.ConstructionFor(actor.getWeaponAsset()?.group_id)?.Body?.Construction;
+        var keys = path?.Footwork?.Keys;
+        Vector2 start = actor.current_position;
+        Vector2 delta = target.current_position - start;
+        float distance = delta.magnitude;
+        Vector2 forward = delta.normalized;
+        Vector2 side = new(forward.y, -forward.x);
+        Vector2 ahead = default, across = default;
+        if (keys is { Length: > 1 } && keys[keys.Length - 1].Point is { Length: >= 2 } point)
+        {
+            float height = SpatialActorPose.Height(actor);
+            float scale = path.FootworkTargetDistance > 0f ? Mathf.Min(distance, path.FootworkTargetDistance) : height;
+            ahead = forward * (point[0] * scale);
+            across = side * (point[1] * height);
+        }
+        // 有明确转进空间时，从前一招实际余势一侧切过去。盾护援侧步还要留在来势和友军之间。
+        bool preferMirror = linked && across.sqrMagnitude > .001f && use.Motion != KnightManeuver.Cover &&
+                            Vector2.Dot(across, carriedDirection) < -.04f;
+        Vector2 extra = linked ? FollowLead(use.Motion, distance, forward, ahead.magnitude) : default;
+        if (ahead == Vector2.zero && across == Vector2.zero && extra == Vector2.zero) return true;
+        if (Check(preferMirror, extra)) { mirror = preferMirror; lead = extra; return true; }
+        if (across.sqrMagnitude > .001f && Check(!preferMirror, extra))
+        { mirror = !preferMirror; lead = extra; return true; }
+        if (extra == Vector2.zero) return false;
+        if (Check(preferMirror, Vector2.zero)) { mirror = preferMirror; return true; }
+        if (across.sqrMagnitude <= .001f || !Check(!preferMirror, Vector2.zero)) return false;
+        mirror = !preferMirror;
+        return true;
+
+        bool Check(bool other, Vector2 step) => KnightTechniqueRuntimeService.IsStraightPathClear(start,
+            start + ahead + (other ? -across : across) + step);
+    }
+
+    /// <summary>追击的额外踏步按剩余距离限制，近身重招和枪的长位移沿各自原有落点。</summary>
+    private static Vector2 FollowLead(KnightManeuver motion, float distance, Vector2 forward, float travel)
+    {
+        if (motion == KnightManeuver.Retreat) return -forward * .38f;
+        float burst = motion switch
+        {
+            KnightManeuver.Sweep => .44f, KnightManeuver.Point => .48f, KnightManeuver.Pull => .28f,
+            KnightManeuver.Bash => .52f, KnightManeuver.Heavy => .36f, KnightManeuver.Flurry => .28f, _ => 0f
+        };
+        return forward * Mathf.Min(burst, Mathf.Max(0f, distance - travel - .50f));
+    }
+
+    /// <summary>友军正在受威胁，且盾手确实能斜步插到对方身前。</summary>
+    internal static bool CanCoverAlly(Actor source, Actor enemy)
+    {
+        BaseSimObject ally = enemy.attack_target;
+        if (ally.isRekt() || ally == source || !ally.isActor() ||
+            !Core.Skills.Effects.SkillTargetRelationResolver.IsFriendly(source, ally)) return false;
+        Vector2 start = enemy.current_position;
+        Vector2 incoming = ally.current_position - start;
+        if (incoming.sqrMagnitude < .02f || incoming.sqrMagnitude > 12.25f) return false;
+        Vector2 shield = Vector2.MoveTowards(source.current_position, start, .55f * SpatialActorPose.Height(source));
+        float along = Vector2.Dot(shield - start, incoming) / incoming.sqrMagnitude;
+        return along is > 0f and < 1f && (shield - start - incoming * along).sqrMagnitude < .7f * .7f;
+    }
+}

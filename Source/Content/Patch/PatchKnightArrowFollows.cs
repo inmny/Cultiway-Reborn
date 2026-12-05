@@ -80,7 +80,7 @@ internal static class PatchKnightArrowFollows
         }) { TargetIdentity = target.a.data };
     }
 
-    /// <summary>读原版箭在当前帧的真实位置和高度，只绘制带后招装饰的箭。</summary>
+    /// <summary>读原版箭在当前帧的真实位置和高度，实际飞行的箭沿原版箭身绘制尾迹和可能的装饰。</summary>
     private sealed class ArrowDecorations : PixelWorldCast
     {
         private WorldSpellBrush brush;
@@ -98,7 +98,9 @@ internal static class PatchKnightArrowFollows
         private void DrawWake(Vector3 at, Vector2 direction)
         {
             Vector3 along = direction;
-            brush.Line(at - along * .42f, at - along * .10f, .045f, "#CBB78E", .68f);
+            brush.Line(at - along * .68f, at - along * .055f, .079f, "#7B664C", .68f);
+            brush.Line(at - along * .48f, at - along * .06f, .043f, "#E2C589", .84f);
+            brush.Line(at - along * .20f, at, .033f, "#FFF0BF", .86f);
         }
 
         protected override void Advance(float elapsed)

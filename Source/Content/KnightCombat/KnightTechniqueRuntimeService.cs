@@ -37,12 +37,13 @@ internal static class KnightTechniqueRuntimeService
         ActorExtend caster,
         BaseSimObject target,
         float minimumRange,
-        float maximumRange)
+        float maximumRange,
+        Vector2 footworkLead = default)
     {
         if (target == null || target.isRekt() || target == caster.Base ||
             !caster.Base.canAttackTarget(target) || target.current_tile == null ||
             target.isActor() && target.a.isFlying()) return false;
-        float distance = Vector2.Distance(caster.Base.current_position, target.current_position);
+        float distance = Vector2.Distance(caster.Base.current_position + footworkLead, target.current_position);
         float targetSize = Mathf.Max(0f, target.stats[S.size]);
         return distance >= minimumRange && distance <= maximumRange + targetSize;
     }

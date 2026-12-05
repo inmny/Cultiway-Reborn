@@ -31,6 +31,7 @@ internal static class KnightLancerTechniques
                 1.8f, 0f, 0f, 0.5f, 2f, 5f, 1f, SkillImpactKind.Piercing),
             ResolveRange = _ => 1.9f,
             ResolveEffectRadius = _ => 0f,
+            Maneuver = new KnightManeuverUse(KnightManeuver.Point, 0f, 1.9f),
             Construction = BodyActionCatalog.KnightArmorPiercingThrust,
         };
     }
@@ -52,6 +53,7 @@ internal static class KnightLancerTechniques
                 2.2f, 0.4f, 0f, 1.2f, 2.8f, 45f, 2f, SkillImpactKind.Piercing, 1f),
             ResolveRange = _ => 6f,
             ResolveEffectRadius = _ => 0.9f,
+            Maneuver = new KnightManeuverUse(KnightManeuver.Charge, 2.5f, 6f),
             Construction = BodyActionCatalog.KnightFormationCharge,
         };
     }
@@ -73,6 +75,7 @@ internal static class KnightLancerTechniques
                 4.5f, 0f, 0f, 1.4f, 5.5f, 360f, 4f, SkillImpactKind.HeavySkyfall),
             ResolveRange = _ => 9f,
             ResolveEffectRadius = _ => 2f,
+            Maneuver = new KnightManeuverUse(KnightManeuver.Ground, 4f, 9f),
             Construction = BodyActionCatalog.KnightSkyfallStrike,
         };
     }

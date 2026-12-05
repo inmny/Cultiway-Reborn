@@ -663,10 +663,10 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             frame = body.Frame(source, sourceHeight);
             if (!body.CanStart(frame.Value)) return false;
             if (!plan.Body.Strike.HasValue && plan.Body.ControlsStance &&
-                (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion))
+                (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion || target.RuntimeData.FootworkLead.sqrMagnitude > 0f))
             {
                 movement = new BodyLocomotion(caster.Base, plan.Body, frame.Value, simulation.terrain, body.Joint,
-                    target.RuntimeData.MirrorFootwork);
+                    target.RuntimeData.MirrorFootwork, target.RuntimeData.FootworkLead);
                 if (!movement.CanStart(simulation.terrain)) return false;
                 BodyLocomotion.Pose pose = movement.Sample(0f, sourceHeight, simulation.terrain);
                 frame = body.Frame(pose.Root, sourceHeight, pose.Support);

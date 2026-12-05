@@ -25,6 +25,7 @@ internal static class KnightDuelistTechniques
                 2.2f, 0f, 0f, 0f, 2.2f, 5f, 1f, SkillImpactKind.Wave),
             ResolveRange = context => KnightTechniqueRuntimeService.ResolveMeleeRange(context.Caster.Base),
             ResolveEffectRadius = _ => 0f,
+            Maneuver = new KnightManeuverUse(KnightManeuver.Heavy, 0f, 0f),
             Construction = BodyActionCatalog.KnightCommittedStrike,
         };
     }
@@ -71,6 +72,7 @@ internal static class KnightDuelistTechniques
                 4.8f, 0f, 0f, 0f, 4.8f, 360f, 1f, SkillImpactKind.Wave),
             ResolveRange = context => KnightTechniqueRuntimeService.ResolveMeleeRange(context.Caster.Base),
             ResolveEffectRadius = _ => 0f,
+            Maneuver = new KnightManeuverUse(KnightManeuver.Flurry, 0f, 0f),
             Construction = BodyActionCatalog.KnightLegendaryFlurry,
         };
     }
@@ -81,6 +83,7 @@ internal static class KnightDuelistTechniques
             context.Caster,
             context.Target,
             0f,
-            KnightTechniqueRuntimeService.ResolveMeleeRange(context.Caster.Base));
+            KnightTechniqueRuntimeService.ResolveMeleeRange(context.Caster.Base),
+            context.ActiveTarget.RuntimeData.FootworkLead);
     }
 }

@@ -32,13 +32,13 @@ internal static class KnightWeaponTechniques
                 motion.Body.ActorAction = "Thrust";
                 motion.Body.WeaponObstacle = true;
                 range = 2.2f;
-                Step(motion.Body, .07f, .26f, .42f, -.30f);
+                Step(motion.Body, .045f, .29f, .59f, -.39f);
                 break;
             case "SwordCrosscut":
                 motion = Impact("sword", "edge", "Slash", .20f, .21f, .68f, 1.15f, 1.55f, 2, -71, 78);
                 range = 2.65f;
                 width = 1.15f;
-                Step(motion.Body, .045f, .34f, 1.02f, .38f);
+                Step(motion.Body, .035f, .33f, 1.13f, .55f);
                 break;
             case "SpearSweep":
                 motion = BodyActionCatalog.Load("long-spear-sweep");
@@ -50,7 +50,7 @@ internal static class KnightWeaponTechniques
                 motion = Impact("war_axe", "edge", "Slash", .29f, .19f, .85f, 1.04f, 1.05f, 3, 67, -71);
                 range = 2.35f;
                 width = 1.15f;
-                Step(motion.Body, .06f, .44f, .56f, -.25f);
+                Step(motion.Body, .05f, .43f, .68f, -.48f);
                 break;
             case "AxeHook":
                 motion = Impact("war_axe", "edge", "Pull", .26f, .19f, .76f, .72f, -2.8f, 8, -54, 35);
@@ -69,7 +69,7 @@ internal static class KnightWeaponTechniques
             case "HammerShove":
                 motion = Impact("warhammer", "face/right", "Thrust", .18f, .16f, .60f, .84f, 3.1f, 9, -23, 5);
                 motion.Body.Impact.SlideSeconds = .22f;
-                Step(motion.Body, .06f, .28f, .29f, 0f);
+                Step(motion.Body, .045f, .28f, .47f, 0f);
                 break;
             case "HammerCrush":
                 motion = BodyActionCatalog.Load("heavy-hammer-drop");
@@ -109,7 +109,7 @@ internal static class KnightWeaponTechniques
                 motion = Impact("shield", "face", "Dash", .20f, .25f, .79f, 1.12f, 3.4f, 0, 85, 84);
                 motion.Body.Impact.SlideSeconds = .25f;
                 motion.Body.WeaponObstacle = true;
-                Step(motion.Body, .065f, .42f, 1.26f, 0f);
+                Step(motion.Body, .035f, .42f, 1.40f, 0f);
                 range = 2.65f;
                 break;
             default:
@@ -117,6 +117,17 @@ internal static class KnightWeaponTechniques
         }
 
         var profile = Profile(skill, motion, min, range, width, defense, point);
+        profile.Maneuver = new KnightManeuverUse(move switch
+        {
+            "SwordSideRiposte" => KnightManeuver.Point,
+            "SwordCrosscut" or "SpearSweep" or "AxeReturn" => KnightManeuver.Sweep,
+            "AxeHook" => KnightManeuver.Pull,
+            "AxeCleave" or "HammerCrush" => KnightManeuver.Heavy,
+            "HammerShove" or "ShieldAdvance" => KnightManeuver.Bash,
+            "HammerQuake" => KnightManeuver.Ground,
+            "ShieldCover" => KnightManeuver.Cover,
+            _ => KnightManeuver.Guard
+        }, move == "AxeHook" ? .5f : min, range);
         if (move == "ShieldRiposte")
             profile.ResolveAiWeight = context => context.Caster.GetRecentAttackersSnapshot().Count > 0 ? 8 : 0;
         if (move == "SwordSideRiposte")
@@ -145,7 +156,8 @@ internal static class KnightWeaponTechniques
             TargetRelation = SkillUseTargetRelation.Hostile,
             CastMobility = ActiveAbilityCastMobility.BriefStop,
             UseCondition = context => context.Target != null
-                ? KnightTechniqueRuntimeService.IsValidGroundTarget(context.Caster, context.Target, minimum, range)
+                ? KnightTechniqueRuntimeService.IsValidGroundTarget(context.Caster, context.Target, minimum, range,
+                    context.ActiveTarget.RuntimeData.FootworkLead)
                 : point && Vector2.Distance(context.Caster.Base.current_position, context.ActiveTarget.Position) <= range,
             ResolveRange = _ => range,
             ResolveEffectRadius = _ => width,
@@ -176,6 +188,7 @@ internal static class KnightWeaponTechniques
     {
         float from = release + active * .20f, until = release + active;
         bool overhead = pitch >= 45f, shield = weapon == "shield";
+        duration = Mathf.Min(duration, until + (overhead ? .26f : .18f));
         return new AbilityDefinition
         {
             Lifetime = duration, Resource = "vigor", Power = 1f,
@@ -257,10 +270,10 @@ internal static class KnightWeaponTechniques
     {
         var (release, duration, minimum, range, count, power) = move switch
         {
-            "BowQuick" => (.17f, .56f, 1f, 8.5f, 1, .75f),
+            "BowQuick" => (.17f, .41f, 1f, 8.5f, 1, .75f),
             "BowCharged" => (.67f, 1.14f, 3f, 13f, 1, 1.55f),
-            "BowRetreat" => (.34f, .83f, 0f, 5f, 1, .87f),
-            "BowVolley" => (.55f, 1.05f, 4f, 12f, 3, .62f),
+            "BowRetreat" => (.34f, .57f, 0f, 5f, 1, .87f),
+            "BowVolley" => (.51f, .79f, 4f, 12f, 3, .62f),
             _ => throw new ArgumentOutOfRangeException(nameof(move), move, "没有这项兵器招式")
         };
         var body = new BodyActionDefinition
@@ -274,12 +287,18 @@ internal static class KnightWeaponTechniques
                 Key(duration, .16f, -.18f, .62f, 0f, -15f)
             ]
         };
-        if (move == "BowRetreat") Step(body, .05f, .33f, -.89f, -.37f);
-        if (move == "BowVolley") Step(body, .07f, .39f, -.11f, .45f);
+        if (move == "BowRetreat") Step(body, .025f, .34f, -1.16f, -.55f);
+        if (move == "BowVolley") Step(body, .055f, .43f, -.14f, .70f);
+        if (move == "BowQuick") Step(body, .02f, .18f, -.09f, .36f);
         var profile = Profile(skill, new AbilityDefinition { Body = body, Lifetime = duration, Resource = "vigor" },
             minimum, range, count > 1 ? 2f : 0f);
         profile.ResolveAiWeight = context => move == "BowRetreat" &&
             KnightTechniqueRuntimeService.IsWithinRange(context.Caster.Base, context.Target, 3f) ? 9 : count > 1 ? 7 : 6;
+        profile.Maneuver = new KnightManeuverUse(move switch
+        {
+            "BowRetreat" => KnightManeuver.Retreat, "BowQuick" => KnightManeuver.Shot,
+            "BowVolley" => KnightManeuver.Fan, _ => KnightManeuver.LongShot
+        }, minimum, range);
         profile.ReleasesInFan = true;
         profile.Release = (context, start, forward, cadence, confirm, decorations) =>
             Shoot(context, start, forward, count, power, cadence, confirm, decorations);

@@ -34,6 +34,9 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     private static Action<ActorExtend, BaseStats> action_on_rebuild_cached_stats;
     private readonly HashSet<Entity> learnedSkills = new();
     private readonly List<Entity> _learned_skill_order = new();
+
+    /// <summary>已学招式变化时递增，使用旧索引的战斗系统据此刷新。</summary>
+    internal uint LearnedSkillRevision { get; private set; }
     private readonly BaseStats _cached_cultiway_stats = new();
     private bool _cached_cultiway_stats_dirty = true;
     private bool _skill_cache_dirty = true;
@@ -145,6 +148,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         }
 
         _learned_skill_order.Clear();
+        LearnedSkillRevision++;
         if (_recent_attackers.Count > 0)
         {
             _recent_attackers.Clear();
@@ -443,6 +447,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     {
         if (!learnedSkills.Add(container)) return;
         _learned_skill_order.Add(container);
+        LearnedSkillRevision++;
         E.AddRelation(new SkillMasterRelation { SkillContainer = container });
         MarkCultiwaySkillCacheDirty();
     }
@@ -451,6 +456,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     {
         if (!learnedSkills.Remove(container)) return false;
         _learned_skill_order.Remove(container);
+        LearnedSkillRevision++;
         E.RemoveRelation<SkillMasterRelation>(container);
         MarkCultiwaySkillCacheDirty();
         return true;
@@ -465,6 +471,7 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
         E.RemoveRelation<SkillMasterRelation>(oldContainer);
         learnedSkills.Remove(oldContainer);
         _learned_skill_order[index] = newContainer;
+        LearnedSkillRevision++;
         MarkCultiwaySkillCacheDirty();
         return true;
     }

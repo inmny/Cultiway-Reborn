@@ -40,6 +40,10 @@ internal sealed partial class BodyLocomotion
     /// <summary>起势锁定的前进尺度。横向步态仍按身体尺寸计算。</summary>
     private readonly float? forwardStepScale;
 
+    /// <summary>接续的短踏步与原步法在同一次脚点求解中推进。</summary>
+    private readonly Vector3 lead;
+    private readonly float leadSeconds;
+
     /// <summary>只在确认后替换的完整运动与落脚状态。</summary>
     private State current;
 
@@ -115,11 +119,13 @@ internal sealed partial class BodyLocomotion
     /// <param name="joint">实际非人身体，空值为人形。</param>
     /// <param name="mirrorFootwork">本次是否使用步法的另一侧。</param>
     internal BodyLocomotion(Actor actor, CompiledBodyAction action, in BodyFrame frame, AbilityHeightField terrain,
-        BodyJointBinding joint = null, bool mirrorFootwork = false)
+        BodyJointBinding joint = null, bool mirrorFootwork = false, Vector2 footworkLead = default)
     {
         this.actor = actor;
         this.action = action;
         fit = frame.Fit;
+        lead = footworkLead;
+        leadSeconds = Mathf.Clamp(action.ReleaseAt + .045f, .12f, .26f);
         footworkSide = mirrorFootwork ? -1f : 1f;
         forward = frame.Forward;
         side = Vector3.Cross(forward, Vector3.forward);
@@ -215,6 +221,8 @@ internal sealed partial class BodyLocomotion
             action.Footwork(value.Age, out Vector3 before, out _);
             action.Footwork(next, out Vector3 after, out _);
             Vector3 requested = value.Root + FootworkDelta(after - before, height);
+            if (value.Age < leadSeconds && lead.sqrMagnitude > .00001f)
+                requested += lead * (LeadAt(next) - LeadAt(value.Age));
             BodySupportPose support = action.Support(next);
             State candidate = value;
             candidate.Age = next;
@@ -432,6 +440,9 @@ internal sealed partial class BodyLocomotion
 
     /// <summary>制作坐标转地图方向。</summary><param name="value">前、侧、高。</param>
     private Vector3 Map(Vector3 value) => forward * value.x + side * value.y + Vector3.forward * value.z;
+
+    /// <summary>让短踏步的起止速度连续。</summary>
+    private float LeadAt(float time) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(time / leadSeconds));
 
     /// <summary>只对步法前进量应用起势时的目标尺度。</summary>
     private Vector3 FootworkDelta(Vector3 delta, float height) =>
