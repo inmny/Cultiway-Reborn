@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
@@ -49,10 +50,22 @@ internal static partial class SpellV4Catalog
 
     /// <summary>后招须能脱离人物独立执行。</summary>
     internal static bool IsGroundFollow(string basis) =>
-        basis != null && bases.TryGetValue(basis, out var entry) && AllowsSlots(entry.Definition) &&
-        !entry.Definition.PayOnEffect && !entry.Recipe.SingleActivation &&
-        entry.Recipe.Shape is not (IWorldSpellBody or IWorldSpellLaunch or IWorldSpellMotion) &&
-        entry.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still && UsesSlot(entry.Recipe);
+        basis != null && bases.TryGetValue(basis, out var entry) && SupportsGroundFollow(entry.Definition, entry.Recipe);
+
+    /// <summary>常规后招由落点和运动方式判定。专有形体可以声明自己也能在触点独立运作。</summary>
+    /// <param name="definition">后招的目标和支付规则。</param>
+    /// <param name="recipe">后招实际使用的形体和运动资料。</param>
+    /// <param name="savedFirstRules">是否按第一版约定读取已保存的接续。</param>
+    private static bool SupportsGroundFollow(BasicSpellDefinition definition, SpellRecipe recipe, bool savedFirstRules = false)
+    {
+        if (definition.PayOnEffect || definition.TargetMode == ActiveAbilityTargetMode.Object) return false;
+        if (recipe.Shape is IWorldSpellContactFollow) return true;
+        if (savedFirstRules)
+            return definition.TargetMode is ActiveAbilityTargetMode.Point or ActiveAbilityTargetMode.ObjectOrPoint;
+        return AllowsSlots(definition) && !recipe.SingleActivation &&
+            recipe.Shape is not (IWorldSpellBody or IWorldSpellLaunch or IWorldSpellMotion) &&
+            recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still && UsesSlot(recipe);
+    }
 
     /// <summary>验证选定部件并一次性组成正式施放资料，临时草稿无需登记。</summary>
     internal static CompiledSpellV4 CompileDesign(SpellV4Design design)
@@ -73,9 +86,8 @@ internal static partial class SpellV4Catalog
         float followCost = 0f;
         if (design.Follow != null)
         {
-            if (design.Follow == design.Basis || design.Rules != 1 && !IsGroundFollow(design.Follow) ||
-                !bases.TryGetValue(design.Follow, out var follow) || follow.Definition.PayOnEffect ||
-                follow.Definition.TargetMode is not (ActiveAbilityTargetMode.Point or ActiveAbilityTargetMode.ObjectOrPoint) ||
+            if (design.Follow == design.Basis || !bases.TryGetValue(design.Follow, out var follow) ||
+                !SupportsGroundFollow(follow.Definition, follow.Recipe, design.Rules == 1) ||
                 !FollowResults(design.Basis).Contains(design.On))
                 throw new InvalidDataException("前一招的实际结果无法交给这门后招");
             bool onFinalArrival = (design.Cadence?.Mode ?? design.Arrangement?.Mode) == SpellArrangementMode.Route &&

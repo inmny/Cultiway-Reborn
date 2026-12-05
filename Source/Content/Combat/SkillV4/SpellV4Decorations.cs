@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>接续可附在前招轮廓上的材质。法术形体和骑士兵器共用这些画法。</summary>
-internal static class SpellV4Decorations
+internal static partial class SpellV4Decorations
 {
     /// <summary>毒沼公开的毒饰。</summary>
     internal const string Poison = "poison";
@@ -15,6 +15,10 @@ internal static class SpellV4Decorations
     internal const string Fire = "fire";
     /// <summary>五种按后招元素选取的装饰名称。</summary>
     private const string Lightning = "lightning", Earth = "earth", Water = "water", Yin = "yin", Yang = "yang";
+    /// <summary>沿用已有元素的装饰名称。</summary>
+    private const string Metal = "metal", Wood = "wood", Chaos = "chaos";
+    /// <summary>后招配方可以明确指定的装饰名称。</summary>
+    internal const string Wind = "wind", Ice = "ice", Space = "space", Time = "time";
     /// <summary>让相邻碎片落在轮廓不同位置的角度间隔。</summary>
     private const float OrbitStep = 2.39996f;
 
@@ -24,6 +28,8 @@ internal static class SpellV4Decorations
         {
             [Poison] = DrawPoison, [Fire] = DrawFire, [Lightning] = DrawLightning,
             [Earth] = DrawEarth, [Water] = DrawWater, [Yin] = DrawYin, [Yang] = DrawYang,
+            [Metal] = DrawMetal, [Wood] = DrawWood, [Wind] = DrawWind, [Ice] = DrawIce,
+            [Chaos] = DrawChaos, [Space] = DrawSpace, [Time] = DrawTime,
         };
 
     /// <summary>装配时读后招已登记的元素。配方主动公开的装饰优先。</summary>
@@ -38,6 +44,11 @@ internal static class SpellV4Decorations
         if (element == SkillSemantics.Element.Water) return [Water];
         if (element == SkillSemantics.Element.Neg) return [Yin];
         if (element == SkillSemantics.Element.Pos) return [Yang];
+        if (element == SkillSemantics.Element.Iron) return [Metal];
+        if (element == SkillSemantics.Element.Wood) return [Wood];
+        if (element == SkillSemantics.Element.Wind) return [Wind];
+        if (element == SkillSemantics.Element.Ice) return [Ice];
+        if (element == SkillSemantics.Element.Entropy) return [Chaos];
         return [];
     }
 

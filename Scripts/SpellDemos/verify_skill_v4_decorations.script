@@ -1,4 +1,4 @@
-// 同机位试演七种接续装饰，额外验证同一画法用于冰屏和骑士兵器。
+// 同机位试演接续装饰，额外验证同一画法用于冰屏和骑士兵器。
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -19,6 +19,7 @@ using UnityEngine;
 
 const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
 const string fixture = "__FIXTURE__";
+const string selected = "__CASES__";
 string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-decorations");
 var assembly = typeof(ActorExtend).Assembly;
 Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
@@ -26,6 +27,8 @@ var catalog = V4("SpellV4Catalog");
 var designType = V4("SpellV4Design");
 var creations = V4("SpellV4Creations");
 var abilities = V4("LearnedSpellV4Abilities");
+var stopsActor = V4("TimeStopV4").GetMethod("StopsActor", Flags);
+bool IsFrozenByTime(Actor actor) => (bool)stopsActor.Invoke(null, new object[] { actor });
 var castList = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", Flags).GetValue(null);
 var busy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", Flags);
 var results = new List<object>();
@@ -61,12 +64,19 @@ var samples = new[]
     (key: "yang", follow: "v4.prism_burst", label: "阳饰 · 火球接迸光", eventKind: "Damage"),
     (key: "poison", follow: "v4.poison_pool", label: "毒饰 · 火球接毒沼", eventKind: "StatusApplied"),
     (key: "fire", follow: "v4.fire_pillar", label: "火饰 · 火球接炎柱", eventKind: "Damage"),
+    (key: "metal", follow: "v4.hanging_blade", label: "金饰 · 火球接悬剑", eventKind: "Ground"),
+    (key: "wood", follow: "v4.spring_well", label: "木饰 · 火球接春泉", eventKind: "Healed"),
+    (key: "wind", follow: "v4.wind_spiral", label: "风饰 · 火球接旋风", eventKind: "Damage"),
+    (key: "ice", follow: "v4.frost_bank", label: "冰饰 · 火球接霜滩", eventKind: "StatusApplied"),
+    (key: "chaos", follow: "v4.star_drop", label: "混沌饰 · 火球接碎星", eventKind: "Damage"),
+    (key: "space", follow: "v4.black_hole", label: "空间饰 · 火球接黑洞", eventKind: "Pulled"),
+    (key: "time", follow: "v4.time_stop", label: "时间饰 · 火球接时停", eventKind: "Released"),
 };
 var sameElements = new[]
 {
     ("v4.spark_mine", "lightning"), ("v4.lightning_lane", "lightning"), ("v4.thunder_cloud", "lightning"),
     ("v4.pillar_flake", "earth"), ("v4.dune_fan", "earth"), ("v4.water_veil", "water"),
-    ("v4.moon_crescent", "yin"),
+    ("v4.moon_crescent", "yin"), ("v4.spring_ring", "wood"), ("v4.ice_screen", "ice"),
 };
 foreach (var (id, style) in sameElements.Concat(samples.Select(example => (example.follow, example.key))))
 {
@@ -75,9 +85,15 @@ foreach (var (id, style) in sameElements.Concat(samples.Select(example => (examp
     Check(Traits(recipe).SequenceEqual(new[] { style }), id + " 随前招画 " + style);
 }
 var painters = (IReadOnlyDictionary<string, SpellDecoration>)V4("SpellV4Decorations").GetProperty("Painters", Flags).GetValue(null);
-Check(painters.Count == 7, "目录登记七种共用画法");
+Check(painters.Count == 14, "目录登记十四种共用画法");
+var isFollow = catalog.GetMethod("IsGroundFollow", Flags);
+Check(!(bool)isFollow.Invoke(null, new object[] { "v4.ally_portal" }) &&
+    !(bool)isFollow.Invoke(null, new object[] { "v4.updraft" }) &&
+    !(bool)isFollow.Invoke(null, new object[] { "v4.revive_ally" }),
+    "渡门、对人施放和单独支付仍执行原有接续限制");
 foreach (var sample in samples)
 {
+    Check((bool)isFollow.Invoke(null, new object[] { sample.follow }), sample.follow + " 能进入自主创法的后招候选");
     var frame = new SpellFrame(new Vector3(10, 15, 1.2f), Vector2.right, Vector3.one, .42f, .5f, 7);
     var ball = new SpellVolume(frame.Position, new Vector3(.46f, .46f, .46f), frame.Forward, true);
     var wall = new SpellVolume(frame.Position, new Vector3(1.98f, .26f, .65f), frame.Forward, false);
@@ -165,6 +181,8 @@ caster.SetPowerLevel(4f);
 caster.MarkCultiwayStatsDirty();
 var enemies = new[] { Vector2.zero, Vector2.up * 1.35f, Vector2.down * 1.35f, Vector2.right * 1.22f }
     .Select(offset => (actor: Make(fireTarget + offset, "orc"), point: fireTarget + offset)).ToArray();
+var ally = Make(offscreen, "human");
+ally.setKingdom(caster.Base.kingdom);
 foreach (var enemy in enemies)
 {
     caster.Base.addAggro(enemy.actor);
@@ -194,7 +212,7 @@ PixelWorldFact[] Events(PixelWorldCast cast, string kind, int index) => cast.Fac
 async Task<PixelWorldCast> Run(string key, string name, ActiveAbilityHandle handle, Vector2 point,
     string trigger, Action during = null, bool film = true)
 {
-    const float duration = 4.1f;
+    float duration = key is "wood" or "ice" or "space" or "iceScreen" ? 7.7f : key == "time" ? 6.25f : 4.1f;
     caster.GetCultisys<Xian>().wakan = 100f;
     WorldTip.hideNow();
     Tooltip.blockTooltips(30f);
@@ -211,6 +229,17 @@ async Task<PixelWorldCast> Run(string key, string name, ActiveAbilityHandle hand
         await Game.WaitUntil(() => World.world.getCurWorldTime() >= shootAt, 300);
         during();
     }
+    if (key == "wood")
+    {
+        await Game.WaitUntil(() => Events(cast, "Damage", 0).Length != 0, 500);
+        ally.setHealth(ally.getMaxHealth() / 2);
+    }
+    if (key == "time")
+    {
+        await Game.WaitUntil(() => Events(cast, "Released", 1).Length != 0, 500);
+        await Game.NextFrame();
+        Check(IsFrozenByTime(enemies[0].actor) && !IsFrozenByTime(caster.Base), "实际触点冻结敌人，远处施术者可行动");
+    }
     await Game.WaitUntil(() => !castList.Contains(cast) && (!film || World.world.getCurWorldTime() >= began + duration - .13), 1200);
     Config.paused = true;
     if (film)
@@ -220,6 +249,7 @@ async Task<PixelWorldCast> Run(string key, string name, ActiveAbilityHandle hand
         Check(PixelFxExport.LastError == null, "录制完成 " + name);
     }
     Check(cast.Finished && !(bool)busy.Invoke(null, new object[] { caster.Base.id }), "收束并归还人物 " + name);
+    if (key == "time") Check(!IsFrozenByTime(enemies[0].actor), "结束后解除实际冻结");
     var then = Events(cast, "Released", 1);
     if (trigger == null)
         Check(Events(cast, "Damage", 0).Length == 0 && then.Length == 0, "空击未触发后招");
@@ -236,25 +266,38 @@ async Task<PixelWorldCast> Run(string key, string name, ActiveAbilityHandle hand
     return cast;
 }
 
-ActiveAbilityHandle lightning = default;
-foreach (var sample in samples)
+bool Selected(string key) => selected.StartsWith("__") || selected.Length == 0 || selected.Split(',').Contains(key);
+ActiveAbilityHandle? missExample = null;
+foreach (var sample in samples.Where(sample => Selected(sample.key)))
 {
     foreach (var enemy in enemies) Place(enemy.actor, enemy.point);
+    Place(ally, sample.key == "wood" ? fireTarget + Vector2.down * .65f : offscreen);
     var handle = Learn("v4.fireball", sample.follow, SpellEventKind.Damage);
-    if (sample.key == "lightning") lightning = handle;
+    missExample = handle;
     var cast = await Run(sample.key, sample.label, handle, fireTarget, "Damage");
     Check(Events(cast, sample.eventKind, 1).Length > 0, "后招实际结算 " + sample.label);
 }
-await Run("miss", "火球落空", lightning, origin + Vector2.up * 5.5f, null, film: false);
-foreach (var enemy in enemies) Place(enemy.actor, offscreen);
-var archer = Make(origin + Vector2.right * 5f, "orc");
-caster.Base.addAggro(archer);
-archer.addAggro(caster.Base);
-var screen = Learn("v4.ice_screen", "v4.lightning", SpellEventKind.Intercepted);
-var screenCast = await Run("screen", "雷饰 · 冰屏挡箭引雷", screen, origin + Vector2.right * 2.1f, "Intercepted", () =>
-    World.world.projectiles.spawn(archer, caster.Base, "arrow", archer.current_position,
-        origin - Vector2.right * 2f, pTargetZ: .49f, pStartPosZ: .49f));
-Check(Events(screenCast, "Ground", 1).Length == 1, "实录中的冰屏拦截后真实落雷");
+if (Selected("miss"))
+    await Run("miss", "火球落空", missExample ?? Learn("v4.fireball", "v4.time_stop", SpellEventKind.Damage),
+        origin + Vector2.up * 5.5f, null, film: false);
+if (Selected("screen") || Selected("iceScreen"))
+{
+    Place(ally, offscreen);
+    foreach (var enemy in enemies) Place(enemy.actor, offscreen);
+    var archer = Make(origin + Vector2.right * 5f, "orc");
+    caster.Base.addAggro(archer);
+    archer.addAggro(caster.Base);
+    async Task Screen(string key, string label, string follow, string result)
+    {
+        var handle = Learn("v4.ice_screen", follow, SpellEventKind.Intercepted);
+        var cast = await Run(key, label, handle, origin + Vector2.right * 2.1f, "Intercepted", () =>
+            World.world.projectiles.spawn(archer, caster.Base, "arrow", archer.current_position,
+                origin - Vector2.right * 2f, pTargetZ: .49f, pStartPosZ: .49f));
+        Check(Events(cast, result, 1).Length > 0, "实录中的冰屏拦截后实际生效 " + label);
+    }
+    if (Selected("screen")) await Screen("screen", "雷饰 · 冰屏挡箭引雷", "v4.lightning", "Ground");
+    if (Selected("iceScreen")) await Screen("iceScreen", "冰饰 · 冰屏挡箭接霜滩", "v4.frost_bank", "Released");
+}
 File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results, output }).ToString());
 return new { passed = true, checks, output };
 

@@ -33,6 +33,7 @@ internal static class TimeStopV4
         SingleActivation = true,
         Windup = .38f,
         Duration = Duration,
+        PublicDecorations = [SpellV4Decorations.Time],
         Effects = [new(SpellEventKind.Released, Start, SpellRepeat.OncePerPart)],
     };
 
@@ -65,7 +66,7 @@ internal static class TimeStopV4
         Array.Copy(before, next, before.Length);
         next[before.Length] = new Field(part, map, cast.Caster.data, part.Volume, endsAt);
         fields = next;
-        cast.ReleaseCaster();
+        if (!part.IsFollowUp) cast.ReleaseCaster();
     }
 
     /// <summary>结束或中止一份区域后，其他区域仍按原来的时点维持。</summary>
@@ -124,7 +125,7 @@ internal static class TimeStopV4
     private static Vector3 GroundSlot(in CastAim aim, Vector3 slot) => (Vector2)slot;
 
     /// <summary>暗色表盘环绕实际作用区，亮边在释放后依次退去。</summary>
-    private sealed class DialShape : SpellShape
+    private sealed class DialShape : SpellShape, IWorldSpellContactFollow
     {
         /// <summary>为区域判定和画笔提供同一个实际圆边。</summary>
         public override SpellVolume Measure(in SpellFrame frame) => WorldSpellEffects.GroundVolume(frame, Radius);

@@ -12,6 +12,9 @@ internal enum FollowPoint { Result, Ground, Caster, OriginalAim, Target, Forward
 internal enum FollowDirection { Result, Reverse, ToAim, PreviousForward }
 internal enum FollowTarget { None, ResultObject, OriginalTarget, Caster, NearestFriend, NearestEnemy }
 
+/// <summary>声明本形体可在真实触点独立生效，即使原本是自身术、落击或一次性术。</summary>
+internal interface IWorldSpellContactFollow { }
+
 internal sealed class SpellV4Follow
 {
     public string Spell { get; set; }
