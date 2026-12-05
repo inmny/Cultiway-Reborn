@@ -24,7 +24,6 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     private readonly Rect worldArea;
     private readonly PixelWorldCanvas canvas;
     private readonly Dictionary<int, VeilPicture> veils = new();
-    private readonly Dictionary<int, MistPicture> mists = new();
     private readonly Dictionary<int, PartPicture> pictures = new();
     private readonly List<int> retired = new();
     private readonly List<FireBurst> bursts = new();
@@ -145,19 +144,6 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         water.ContactAt = elapsed;
     }
 
-    internal void PaintMist(in SpellFrame frame, float radius)
-    {
-        if (!mists.TryGetValue(frame.Seed, out MistPicture mist))
-        {
-            mist = new MistPicture(new VenomMistDrawing(root, frame.Position, frame.Seed, radius, default, .4f));
-            mists.Add(frame.Seed, mist);
-        }
-        mist.Active = true;
-        float fade = Mathf.InverseLerp(.72f, 1f, frame.Progress);
-        float front = radius * Mathf.Lerp(.35f, 1f, PixelMotion.EaseOut(frame.Age / .38f));
-        mist.Art.Draw(frame.Age, front, fade);
-    }
-
     internal void PaintWetSurface(Vector3 point, float duration) => wet.Add((point, elapsed + duration));
 
     internal GroundSurfaceV4 GroundSurface(GroundSurfaceStyle style)
@@ -221,17 +207,6 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         }
         foreach (int seed in retired) veils.Remove(seed);
         retired.Clear();
-        foreach (var entry in mists)
-        {
-            if (!entry.Value.Active)
-            {
-                entry.Value.Art.Dispose();
-                retired.Add(entry.Key);
-            }
-            entry.Value.Active = false;
-        }
-        foreach (int seed in retired) mists.Remove(seed);
-        retired.Clear();
         foreach (var entry in pictures)
         {
             PartPicture picture = entry.Value;
@@ -261,7 +236,6 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     public void Dispose()
     {
         foreach (VeilPicture water in veils.Values) water.Art.Dispose();
-        foreach (MistPicture mist in mists.Values) mist.Art.Dispose();
         foreach (PartPicture picture in pictures.Values) picture.Art.Dispose();
         foreach (GroundSurfaceV4 surface in ground.Values) surface.Dispose();
         fire?.Dispose();
@@ -286,12 +260,6 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         internal Vector3 Half;
         internal Vector3? Contact;
         internal float Extent, ContactAt, DrainAt = -1f;
-        internal bool Active;
-    }
-
-    private sealed class MistPicture(VenomMistDrawing art)
-    {
-        internal VenomMistDrawing Art { get; } = art;
         internal bool Active;
     }
 

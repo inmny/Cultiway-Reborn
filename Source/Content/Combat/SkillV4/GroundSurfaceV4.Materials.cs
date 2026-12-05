@@ -9,19 +9,20 @@ internal sealed partial class GroundSurfaceV4
 {
     /// <summary>每份区域保留自己的生长、出手和边缘，底层格子仍按同种材质合并。</summary>
     private readonly struct MaterialArea(SpellVolume volume, float inner, float opacity, float age, float power,
-        int seed, bool preparing)
+        int seed, bool preparing, int section, int sections)
     {
         internal readonly SpellVolume Volume = volume;
         internal readonly float Inner = inner, Opacity = opacity, Age = age, Power = power;
-        internal readonly int Seed = seed;
+        internal readonly int Seed = seed, Section = section, Sections = sections;
         internal readonly bool Preparing = preparing;
     }
 
-    /// <summary>只在真实减速或回血的位置画短促反馈。</summary>
-    private readonly struct GroundHit(Vector2 point, float at)
+    /// <summary>真实结算的位置、时点和结果。</summary>
+    private readonly struct GroundHit(Vector2 point, float at, SpellEventKind kind)
     {
         internal readonly Vector2 Point = point;
         internal readonly float At = at;
+        internal readonly SpellEventKind Kind = kind;
     }
 
     /// <summary>本帧各区域、已生效地格和可暂存的短反馈。</summary>
@@ -31,28 +32,44 @@ internal sealed partial class GroundSurfaceV4
     private readonly List<long> finishedHits = new();
     private readonly Vector2[] triangle = new Vector2[3];
 
-    /// <summary>霜与春泉使用各自的固定地表细节，其余地面效果沿用原共用笔法。</summary>
-    private bool HasMaterial => style is GroundSurfaceStyle.Frost or GroundSurfaceStyle.Spring;
-
     /// <summary>同一次施放中同一人物的实际反馈共用一个位置和起始时点。</summary>
     /// <param name="result">已经确认的结算和脚点。</param>
     /// <param name="clock">当前施放用的世界时钟。</param>
-    internal void NoteHit(in SpellEvent result, float clock) => groundHits[result.Target] = new(result.Point, clock);
+    internal void NoteHit(in SpellEvent result, float clock) => groundHits[result.Target] = new(result.Point, clock, result.Kind);
 
     /// <summary>先绘制裁剪过的底，再补材质、各阵位动势和实际人物反馈。</summary>
     /// <param name="clock">当前施放的世界时钟。</param>
     /// <param name="edge">轮廓的本色。</param>
     private void DrawMaterial(float clock, string edge)
     {
-        if (style == GroundSurfaceStyle.Frost) DrawFrostTiles();
-        else DrawSpringLeaves();
+        switch (style)
+        {
+            case GroundSurfaceStyle.Frost: DrawFrostTiles(); break;
+            case GroundSurfaceStyle.Spring: DrawSpringLeaves(); break;
+            case GroundSurfaceStyle.Ember: DrawEmberTiles(clock); break;
+            case GroundSurfaceStyle.Mud: DrawMudTiles(clock); break;
+        }
         foreach (MaterialArea area in materialAreas)
         {
-            if (area.Preparing)
+            if (style == GroundSurfaceStyle.Lightning)
+                DrawLightningStrip(area);
+            else if (area.Preparing)
                 Rim(area.Volume, 1f, .15f, .085f, edge, area.Opacity * 2.1f, dashed: true);
-            else if (style == GroundSurfaceStyle.Frost)
-                DrawFrostEdge(area);
-            else DrawSpringWater(area);
+            else
+            {
+                switch (style)
+                {
+                    case GroundSurfaceStyle.Frost: DrawFrostEdge(area); break;
+                    case GroundSurfaceStyle.Spring: DrawSpringWater(area); break;
+                    case GroundSurfaceStyle.Ember:
+                        Rim(area.Volume, .87f, .19f, .16f, "#713426", area.Opacity, dashed: true);
+                        break;
+                    case GroundSurfaceStyle.Mud:
+                        Rim(area.Volume, .94f, .262f, .28f, "#493126", area.Opacity * .92f);
+                        Rim(area.Volume, .91f, .16f, .12f, "#b38a5c", area.Opacity * .78f, dashed: true);
+                        break;
+                }
+            }
         }
         DrawMaterialHits(clock);
     }
@@ -181,6 +198,11 @@ internal sealed partial class GroundSurfaceV4
                 continue;
             }
             Vector2 foot = entry.Value.Point;
+            if (style is GroundSurfaceStyle.Ember or GroundSurfaceStyle.Mud or GroundSurfaceStyle.Lightning)
+            {
+                DrawImpact(foot, progress, entry.Value.Kind == SpellEventKind.Blocked);
+                continue;
+            }
             float fade = 1f - progress;
             Vector2 span = new(.29f + .34f * progress, .09f + .19f * progress);
             if (style == GroundSurfaceStyle.Frost)
