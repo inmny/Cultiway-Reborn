@@ -190,6 +190,7 @@ public sealed class KnightTechniqueSkills : ICanInit
 
         KnightWeaponStrikeResolver.Init();
         KnightTechniqueStatusBridge.Init();
+        KnightSpearChain.Init();
         ActiveAbilityService.Register(new KnightTechniqueAbilityProvider());
         CombatWorldService.AdditionalTechniquePreference += actor =>
             actor.HasCultisys<Knight>() && actor.GetCultisys<Knight>().CurrLevel >= 3;
@@ -288,5 +289,6 @@ public sealed class KnightTechniqueSkills : ICanInit
         Containers.Clear();
         KnightWeaponStrikeResolver.ClearWorldState();
         KnightTechniqueStatusBridge.ClearWorldState();
+        KnightSpearChain.Clear();
     }
 }

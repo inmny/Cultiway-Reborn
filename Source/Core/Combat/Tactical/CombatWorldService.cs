@@ -341,6 +341,14 @@ public static partial class CombatWorldService
         }
 
         ImportExternalTarget(actor, runtime);
+        if ((actor.has_attack_target || runtime.IsEngaged) && !ActorActionControl.IsBusy(actor.id) &&
+            TryLinkedTechnique?.Invoke(actor.GetExtend()) == true)
+        {
+            runtime.LastProgressAt = CurrentTime;
+            runtime.ActiveActionUse = CombatActionUse.Offense;
+            runtime.ActionPresentationUntil = CurrentTime + TacticalCombatSettings.ActionPresentationDuration;
+            return true;
+        }
         if (TickExchange(actor, runtime, CurrentTime)) return true;
         TryCastSpellVolley(actor, runtime, CurrentTime);
         if (CombatMovementService.Tick(actor, runtime, CurrentTime))
@@ -2689,6 +2697,9 @@ public static partial class CombatWorldService
 
     /// <summary>独立修炼体系可按自己的境界启用高阶出招。</summary>
     internal static Predicate<ActorExtend> AdditionalTechniquePreference;
+
+    /// <summary>已由前招结果打开的短接续窗可以在普通出招前尝试正式受理。</summary>
+    internal static Predicate<ActorExtend> TryLinkedTechnique;
 
     /// <summary>达到战力或各自修炼门槛后，才在人物交战中优先使用招式。</summary>
     internal static bool PrefersTechniques(ActorExtend caster, BaseSimObject enemy) =>

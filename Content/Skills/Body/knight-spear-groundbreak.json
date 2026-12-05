@@ -1,0 +1,93 @@
+{
+  "Version": 1,
+  "Id": "Cultiway.KnightTechnique.SpearGroundbreak",
+  "Name": "落地震枪",
+  "Lifetime": 0.59,
+  "Cooldown": 0,
+  "Resource": "vigor",
+  "Cost": 0,
+  "TargetRange": 3.3,
+  "Use": {
+    "Target": "Object",
+    "Channels": "Combat"
+  },
+  "Binding": {
+    "Anchor": "Source",
+    "Follow": true
+  },
+  "Body": {
+    "Effector": "hand.right",
+    "WeaponForm": "spear",
+    "Grip": "grip",
+    "StopMovement": true,
+    "ReleaseAt": 0.095,
+    "ActiveFrom": 0.35,
+    "ActiveUntil": 0.52,
+    "Impact": {"Targets": "Self", "DamageScale": 0},
+    "Stages": [
+      {"Id": "landing", "From": 0.35, "Until": 0.52}
+    ],
+    "Construction": {
+      "Parts": [
+        {"Id": "hand.right", "Part": "hand.right"},
+        {"Id": "spear", "Subject": "Held", "Part": "item"}
+      ],
+      "Relations": [
+        {"Id": "hold", "Kind": "Grip", "From": "hand.right", "To": "spear", "FromAnchor": "grip", "ToAnchor": "grip", "FromMarker": "start", "UntilMarker": "end"}
+      ],
+      "FootworkTargetDistance": 2.6,
+      "RiseInWorldUnits": true,
+      "Footwork": {
+        "Space": "Local",
+        "Forward": null,
+        "Keys": [
+          {"At": 0, "Point": [0, 0, 0]},
+          {"At": 0.095, "Point": [0, 0, 0]},
+          {"At": 0.2, "Point": [0.27, 0, 0]},
+          {"At": 0.35, "Point": [0.55, 0, 0]},
+          {"At": 0.58, "Point": [0.55, 0, 0]}
+        ]
+      }
+    },
+    "Keys": [
+      {"At": 0, "Hand": [0.21, 0.2, 0.56], "Rotation": [4, -22, 0], "Support": {}},
+      {"At": 0.095, "Hand": [0.19, 0.13, 0.71], "Rotation": [-36, -9, 0], "Support": {}},
+      {"At": 0.19, "Hand": [0.17, 0.1, 0.76], "Rotation": [-30, -8, 0], "Support": {"Rise": 1.13}},
+      {"At": 0.26, "Hand": [0.24, 0.07, 0.71], "Rotation": [28, 0, 0], "Support": {"Rise": 0.95}},
+      {"At": 0.35, "Hand": [0.32, 0.03, 0.46], "Rotation": [85, 0, 0], "Support": {}},
+      {"At": 0.42, "Hand": [0.29, 0.06, 0.46], "Rotation": [72, 0, 0], "Support": {}},
+      {"At": 0.58, "Hand": [0.2, 0.18, 0.58], "Rotation": [13, -18, 0], "Support": {}}
+    ],
+    "ActorAction": "SpearSlam",
+    "WeaponObstacle": true
+  },
+  "Root": {
+    "Id": "landing",
+    "Form": "pivot",
+    "ContactRole": "Decoration",
+    "Children": [
+      {
+        "Id": "shock",
+        "Form": "rift_burst",
+        "Matter": "earth",
+        "Surface": "stone",
+        "AppearAt": 0.368,
+        "ActiveFrom": 0.368,
+        "ActiveUntil": 0.400,
+        "BodyWindow": true,
+        "GroundedBodyRequired": true,
+        "ContactActorCenter": true,
+        "GroundActorsOnly": true,
+        "BorrowedWeaponDamage": true,
+        "ContactGroup": "body",
+        "Contact": {"Mode": "Pulse", "Interval": 0.368, "MaximumPerTarget": 1, "MaximumTotal": 5},
+        "Impact": {"Targets": "Hostile", "DamageScale": 1.29, "Impulse": [3.5, 0, 0], "ForceAfterDamage": true, "StaggerSeconds": 0.18, "SlideSeconds": 0.16, "Origin": "Shape"},
+        "Operations": [
+          {"Kind": "Animate", "Clip": "dissolve", "At": 0.368, "Seconds": 0.24}
+        ],
+        "Scale": 1.17
+      }
+    ]
+  },
+  "Power": 1
+}

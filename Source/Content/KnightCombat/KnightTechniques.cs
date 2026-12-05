@@ -28,6 +28,16 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
 
     public static KnightTechniqueAsset SwordSideRiposte { get; private set; }
     public static KnightTechniqueAsset SpearSweep { get; private set; }
+    /// <summary>高阶枪骑借前进脚势一线贯敌。</summary>
+    public static KnightTechniqueAsset SpearBreach { get; private set; }
+    /// <summary>高阶枪骑的踏步旋身横扫。</summary>
+    public static KnightTechniqueAsset SpearWheel { get; private set; }
+    /// <summary>高阶枪骑上挑后跃起追刺原敌。</summary>
+    public static KnightTechniqueAsset SpearPursuit { get; private set; }
+    /// <summary>高阶枪骑在实际落点发动震枪。</summary>
+    public static KnightTechniqueAsset SpearGroundbreak { get; private set; }
+    /// <summary>高阶枪骑反身踏出的一枪。</summary>
+    public static KnightTechniqueAsset SpearRidingReturn { get; private set; }
     public static KnightTechniqueAsset AxeReturn { get; private set; }
     public static KnightTechniqueAsset AxeHook { get; private set; }
     public static KnightTechniqueAsset AxeCleave { get; private set; }
@@ -69,6 +79,11 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
 
         Weapon(SwordSideRiposte, KnightStyles.Duelist, "sword", 3, 22f, 3.2f, "counter_stance", 1.2f);
         Weapon(SpearSweep, KnightStyles.Lancer, "spear", 3, 16f, 3.7f, "armor_piercing_thrust", .92f);
+        Spear(SpearBreach, KnightSpearChain.Move.Breach, 32f, 6.4f, "formation_charge", 1.25f);
+        Spear(SpearWheel, KnightSpearChain.Move.Wheel, 22f, 4.5f, "armor_piercing_thrust", 1.34f);
+        Spear(SpearPursuit, KnightSpearChain.Move.Pursuit, 26f, 5.3f, "skyfall_strike", 1.72f);
+        Spear(SpearGroundbreak, KnightSpearChain.Move.Groundbreak, 28f, 6.2f, "skyfall_strike", 1.29f);
+        Spear(SpearRidingReturn, KnightSpearChain.Move.Return, 18f, 4.4f, "counter_stance", 1.52f);
         Weapon(AxeReturn, KnightStyles.Guardian, "axe", 0, 7f, 2.7f, "repulse", 1.04f);
         Weapon(AxeHook, KnightStyles.Guardian, "axe", 3, 18f, 4f, "repulse", .72f);
         Weapon(AxeCleave, KnightStyles.Guardian, "axe", 7, 45f, 6.5f, "committed_strike", 1.6f);
@@ -90,6 +105,14 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
         BodyActionCatalog.KnightSkyfallStrike.Body.ActorAction = "Leap";
         BodyActionCatalog.KnightCommittedStrike.Body.ActorAction = "Slash";
         BodyActionCatalog.KnightLegendaryFlurry.Body.ActorAction = "Slash";
+    }
+
+    /// <summary>这五门战技属于枪骑七级以上的正常学习目录，各自计算斗气和冷却。</summary>
+    private static void Spear(KnightTechniqueAsset asset, KnightSpearChain.Move move, float vigor, float cooldown,
+        string icon, float damage)
+    {
+        asset.WeaponGroup = "spear";
+        Configure(asset, KnightStyles.Lancer, 7, vigor, cooldown, icon, KnightSpearChain.Create(move), damage, 1);
     }
 
     /// <summary>用同一组等级、斗气和冷却资料登记实际兵器动作。</summary>

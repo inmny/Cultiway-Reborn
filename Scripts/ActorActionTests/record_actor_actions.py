@@ -19,7 +19,7 @@ def main():
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "crowd", "crowd-mixed"))
+    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "spear-chain", "crowd", "crowd-mixed"))
     args = parser.parse_args()
     output = Path(tempfile.mkdtemp(prefix=f"actor-actions-{args.scene}-", dir=os.environ["CULTIWAY_DEV_OUTPUT"]))
     scripts = Path(__file__).parent
@@ -41,6 +41,8 @@ def main():
             scenario = 'record_autonomous.script'
         elif args.scene == 'duel':
             scenario = 'record_duel.script'
+        elif args.scene == 'spear-chain':
+            scenario = 'record_spear_chain.script'
         else:
             scenario = 'record_actor_actions.script'
         main_script = (scripts / 'actor_action_camera.script').read_text() + (scripts / scenario).read_text()

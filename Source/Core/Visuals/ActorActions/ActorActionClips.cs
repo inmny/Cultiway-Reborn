@@ -9,7 +9,8 @@ internal enum ActorActionId
 {
     Unarmed, Thrust, Slash, Heavy, Guard, Shoot, Throw, Cast, Channel, Ward, Summon,
     Dash, Leap, Land, Pull, Recoil, Meditate, Study, Work, Carry, Drink, Teleport,
-    StraightPunch, PalmPush, FoldedElbow, RisingKnee, LowSweep, LongSpearThrust
+    StraightPunch, PalmPush, FoldedElbow, RisingKnee, LowSweep, LongSpearThrust,
+    SpearBreach, SpearWheel, SpearLift, SpearAirThrust, SpearSlam, SpearReturn
 }
 
 /// <summary>执行者确认的动作段落。</summary>
@@ -159,7 +160,27 @@ internal static class ActorActionClips
              Frame(7, 1.05f, .89f, .04f, 66, ActorActionFrame.Step),
              Frame(-6, .98f, .96f, -.035f, 36, ActorActionFrame.Stand), stand],
             followsAim: true, missHold: .09f,
-            contactPose: Frame(24, 1.20f, .75f, .15f, 66, ActorActionFrame.Step))
+            contactPose: Frame(24, 1.20f, .75f, .15f, 66, ActorActionFrame.Step)),
+        // 长枪贯阵时整个人伏在连续跑步的脚点上。
+        new(.10f, .48f, .14f, [crouch, drawBack],
+            [Frame(37, 1.21f, .73f, .17f, 68, ActorActionFrame.Step), Frame(32, 1.14f, .78f, .21f, 65, ActorActionFrame.Step)], recover,
+            followsAim: true),
+        // 旋身从低处发力，枪挥到另一侧后身体继续带出半步。
+        new(.12f, .21f, .22f, [Frame(-26, 1.1f, .72f, -.11f, 16, ActorActionFrame.Stand)],
+            [Frame(9, 1.25f, .68f, .14f, -78), Frame(32, 1.19f, .88f, .20f, -57), Frame(-8, 1.09f, 1f, .02f, 19)],
+            recover, followsAim: true),
+        // 挑飞先沉腰，沿着枪杆抬高人身。
+        new(.095f, .15f, .10f, [crouch], [Frame(16, 1.09f, .73f, .17f, -23), lift], [lift, crouch], followsAim: true),
+        // 追刺的整身姿态跟随实际腾跃高度。
+        new(.08f, .14f, .22f, [lift], [Frame(29, 1.14f, .83f, .21f, 63, ActorActionFrame.Step), forward],
+            [Frame(19, .89f, .95f, .02f, 22), crouch, stand], followsAim: true),
+        // 枪尾在下落前举高，接地时压住全身。
+        new(.095f, .42f, .10f, [crouch, drawBack],
+            [lift, Frame(-22, .89f, 1.13f, -.10f, 108), Frame(26, 1.24f, .68f, .11f, -85, beats: 2), crouch],
+            recoverBraced, followsAim: true),
+        // 回马枪先后转，再把重心甩进新的前冲方向。
+        new(.125f, .14f, .18f, [Frame(-19, .92f, .83f, -.11f, 134, ActorActionFrame.Step), drawBack],
+            [Frame(34, 1.16f, .75f, .22f, 68, ActorActionFrame.Step), forward], recover, followsAim: true)
     ];
 
     /// <summary>读取共享的动作资料。</summary>
