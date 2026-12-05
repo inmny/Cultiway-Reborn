@@ -15,8 +15,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>四代的首批形态、配方和可共用的效果。</summary>
 internal static class SpellV4Content
 {
-    internal const string FireballId = "v4.fireball", PoisonFireballId = "v4.fireball.poison",
-        WaterVeilId = "v4.water_veil", PoisonWaterVeilId = "v4.water_veil.poison", PoisonPoolId = "v4.poison_pool";
+    internal const string FireballId = "v4.fireball", WaterVeilId = "v4.water_veil", PoisonPoolId = "v4.poison_pool";
 
     private const string Poison = "poison";
     internal const string FireDecoration = "fire";
@@ -57,15 +56,6 @@ internal static class SpellV4Content
         Contact = new ContactRule(SpellEventKind.Obstacle, SpellEventKind.Obstacle, barrier: 4f),
     };
 
-    private static readonly SpellAffix Row = new() { Count = 3, Layout = SpellLayout.Line, Spacing = 4.3f, Interval = .22f };
-    private static readonly SpellAffix Sky = new() { Origin = SpellOrigins.AboveSlot(5.5f) };
-    private static readonly SpellAffix Falling = new() { Trajectory = SpellTrajectories.ToAim(1.05f), Duration = 1.15f };
-    private static readonly SpellAffix Pushing = new() { Trajectory = SpellTrajectories.Advance(.65f) };
-    private static readonly SpellRecipe PoisonFireball = RecipeComposer.Compose(Fireball, Row, Sky, Falling,
-        SpellV4Follow.AtGround(PoisonPoolId, Impact).Build(PoisonPool, PlainPoison));
-    private static readonly SpellRecipe PoisonWaterVeil = RecipeComposer.Compose(WaterVeil, Row, Pushing,
-        SpellV4Follow.AtGround(PoisonPoolId, SpellEventKind.Intercepted).Build(PoisonPool, PlainPoison));
-
     internal static BasicSpellDefinition PlainFire => new(FireballId, "Cultiway.SkillV4.Fireball", "element_root/fire",
         6f, 20f, BlastRadius, (input, aim) => WorldSpellCast.Create(FireballId, Fireball, input.Source, aim, input.Target))
     {
@@ -90,12 +80,8 @@ internal static class SpellV4Content
         if (effect.World is WorldSpellCast world && !effect.Part.IsFollowUp && effect.Part.Step.FormationIndex == 0)
             FireballSkills.RecordRelease(world.Caster.GetExtend());
     }
-    internal static BasicSpellDefinition PoisonFire => Register(PoisonFireballId, "PoisonFireball", "fire", PoisonFireball, 12f, BlastRadius, hostileGround: true);
     internal static BasicSpellDefinition PlainWater => Register(WaterVeilId, "WaterVeil", "water", WaterVeil, 6f);
-    internal static BasicSpellDefinition PoisonWater => Register(PoisonWaterVeilId, "PoisonWaterVeil", "water", PoisonWaterVeil, 12f);
     internal static BasicSpellDefinition PlainPoison => Register(PoisonPoolId, "PoisonPool", "wood", PoisonPool, 8f, 2.2f);
-    internal static SpellRecipe PoisonFireRecipe => PoisonFireball;
-    internal static SpellRecipe PoisonWaterRecipe => PoisonWaterVeil;
 
     internal static BasicSpellDefinition Register(string id, string name, string icon, SpellRecipe recipe, float cost,
         float radius = 0f, bool hostileGround = false) => new(id, "Cultiway.SkillV4." + name, "element_root/" + icon, cost, 20f, radius,

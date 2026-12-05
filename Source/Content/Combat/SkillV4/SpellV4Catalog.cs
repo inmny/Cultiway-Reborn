@@ -1,29 +1,24 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.BasicSpells.EmberStar;
 using Cultiway.Content.Combat.BasicSpells.Lightning;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Skills.Spells;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>登记四代形态和可配置的组合，同一配方走正常技能栏入口。</summary>
-internal static class SpellV4Catalog
+internal static partial class SpellV4Catalog
 {
-    /// <summary>组合配方与其基础术共享同一个法术族。</summary>
-    private static readonly Dictionary<string, string> families = new(StringComparer.Ordinal);
-
-    internal static string FamilyOf(string id) => families.TryGetValue(id, out string family) ? family : id;
-    /// <summary>配方与技能栏资料分开保存，组合直接引用基础术的画法。</summary>
-    private static readonly Dictionary<string, (BasicSpellDefinition Definition, SpellRecipe Recipe,
-        Func<Actor, ActiveAbilityTarget, bool> ReplacementAim, Func<Actor, BaseSimObject, bool> ReplacementTarget)> bases =
+    /// <summary>模组登记的基础术及其默认执行资料。</summary>
+    private static readonly Dictionary<string, (BasicSpellDefinition Definition, SpellRecipe Recipe)> bases =
         new(StringComparer.Ordinal);
+
+    /// <summary>以主术为同族研究的依据。</summary>
+    internal static string FamilyOf(string id) => SpellV4Creations.DesignOf(id)?.Basis ?? id;
 
     /// <summary>供学习资料登记和正式施放使用的完整配方。</summary>
     internal static IEnumerable<(BasicSpellDefinition Definition, SpellRecipe Recipe)> Recipes
@@ -37,52 +32,12 @@ internal static class SpellV4Catalog
     /// <summary>按已经记录在人物身上的稳定编号读取招式。</summary>
     internal static bool TryGet(string id, out BasicSpellDefinition definition)
     {
-        bool found = bases.TryGetValue(id, out var entry);
-        definition = entry.Definition;
-        return found;
+        definition = bases.TryGetValue(id, out var entry) ? entry.Definition : SpellV4Creations.Find(id)?.Definition;
+        return definition != null;
     }
 
     /// <summary>已学招式估算真实起手与路线时沿用正式配方。</summary>
-    internal static SpellRecipe RecipeFor(string id) => bases.TryGetValue(id, out var entry) ? entry.Recipe : null;
-
-    /// <summary>每条词条只负责自己的设置，效果也可由配置指定接到哪一种实际事件上。</summary>
-    private static readonly IReadOnlyDictionary<string, SpellAffix> affixes = new Dictionary<string, SpellAffix>
-    {
-        ["source"] = new() { Origin = SpellOrigins.AtSource },
-        ["shoulder"] = new() { Origin = SpellOrigins.AboveSource(.55f) },
-        ["slot"] = new() { Origin = SpellOrigins.AtSlot },
-        ["sky"] = new() { Origin = SpellOrigins.AboveSlot(5.5f) },
-        ["source_sky"] = new() { Origin = SpellOrigins.AboveSource(5.5f) },
-        ["row_three"] = new() { Layout = SpellLayout.Line, Count = 3, Spacing = 3.4f, Interval = .23f },
-        ["row_three_close"] = new() { Layout = SpellLayout.Line, Count = 3, Spacing = 1.25f, Interval = .18f },
-        ["column_three"] = new() { Layout = SpellLayout.Column, Count = 3, Spacing = 1.6f, Interval = .20f },
-        ["ring_six"] = new() { Layout = SpellLayout.Ring, Count = 6, Spacing = 3.6f, Interval = .13f },
-        ["fan_five"] = new() { Layout = SpellLayout.Fan, Count = 5, Spacing = 12f, Interval = 0f },
-        ["three_beats"] = new() { Count = 3, Spacing = 0f, Interval = .30f },
-        ["two_beats"] = new() { Count = 2, Spacing = 0f, Interval = .20f },
-        ["two_waypoints"] = new() { Layout = SpellLayout.Column, Count = 2, Spacing = 1.45f, Interval = .85f },
-        ["three_steps"] = new() { Count = 3, Spacing = 0f, Interval = .72f },
-        ["three_waypoints"] = new() { Layout = SpellLayout.Column, Count = 3, Spacing = 1.075f, Interval = .86f },
-        ["three_hops"] = new() { Count = 3, Spacing = 0f, Interval = .91f },
-        ["straight"] = new() { Trajectory = SpellTrajectories.ToAim(.48f), Duration = .54f },
-        ["straight_hold"] = new() { Trajectory = SpellTrajectories.ToAim(.48f) },
-        ["quick_line"] = new() { Trajectory = SpellTrajectories.ToAim(.23f), Duration = .26f },
-        ["level"] = new() { Trajectory = SpellTrajectories.LevelToAim(.48f), Duration = .54f },
-        ["arc"] = new() { Trajectory = SpellTrajectories.ArcToAim(.54f, 2.6f), Duration = .60f },
-        ["low_arc"] = new() { Trajectory = SpellTrajectories.ArcToAim(.39f, .80f), Duration = .42f },
-        ["fall"] = new() { Trajectory = SpellTrajectories.ToAim(.72f), Duration = .78f },
-        ["drift"] = new() { Trajectory = SpellTrajectories.Advance(1.35f) },
-        ["still"] = new() { Trajectory = SpellTrajectories.Still },
-        ["wide_ground"] = new() { SizeMultiplier = new Vector3(1.5f, 1.5f, 1f) },
-        ["slender"] = new() { SizeMultiplier = Vector3.one * .76f },
-        ["grand_view"] = new() { VisualMultiplier = 4f },
-        ["slow_orbit"] = new()
-        {
-            Windup = OrbitPlateCast.ReleaseAt * OrbitPlateCast.GrandTempo,
-            Duration = (OrbitPlateCast.CatchAt - OrbitPlateCast.ReleaseAt) * OrbitPlateCast.GrandTempo,
-        },
-        ["long_ray_turn"] = new() { Duration = SweepRayCast.GrandRecover - SweepRayCast.ReleaseAt },
-    };
+    internal static SpellRecipe RecipeFor(string id) => bases.TryGetValue(id, out var entry) ? entry.Recipe : SpellV4Creations.Find(id)?.Recipe;
 
     /// <summary>只把已经拆出画法和效果的基础术放进四代目录。</summary>
     internal static void Register()
@@ -91,10 +46,6 @@ internal static class SpellV4Catalog
         AddPrepared(SpellV4Content.PlainFire, SpellV4Content.Fireball);
         AddPrepared(SpellV4Content.PlainWater, SpellV4Content.WaterVeil);
         RegisterMigrated();
-        AddPrepared(SpellV4Content.PoisonFire, SpellV4Content.PoisonFireRecipe);
-        AddPrepared(SpellV4Content.PoisonWater, SpellV4Content.PoisonWaterRecipe);
-        families.Add(SpellV4Content.PoisonFire.Id, SpellV4Content.PlainFire.Id);
-        families.Add(SpellV4Content.PoisonWater.Id, SpellV4Content.PlainWater.Id);
         AddBasis(SpellV4Content.PoisonPoolId, SpellV4Content.PlainPoison, SpellV4Content.PoisonPool, "Cultiway.SkillV4.PoisonPool");
         AddGround("lightning_lane", "LightningLane", "thunder", GroundAreaV4.LightningLane, 12f, 5.5f);
         AddGround("frost_bank", "FrostBank", "ice", GroundAreaV4.FrostBank, 9f, 3.1f);
@@ -114,56 +65,6 @@ internal static class SpellV4Catalog
         AddPrepared(SummonAndPortalV4.PortalDefinition, SummonAndPortalV4.PortalRecipe);
         AddPrepared(HomingVolleyV4.Definition, HomingVolleyV4.Recipe);
 
-        string path = Path.Combine(ModClass.I.GetDeclaration().FolderPath, "Content", "SkillV4Combinations.json");
-        if (!File.Exists(path)) return;
-        var settings = new JsonSerializerSettings { MissingMemberHandling = MissingMemberHandling.Error };
-        settings.Converters.Add(new StringEnumConverter { AllowIntegerValues = false });
-        Combination[] combinations;
-        try
-        {
-            combinations = JsonConvert.DeserializeObject<Combination[]>(File.ReadAllText(path), settings);
-        }
-        catch (Exception error) when (error is IOException or JsonException)
-        {
-            UnityEngine.Debug.LogWarning($"Cultiway 读取四代词条组合失败：{error.Message}");
-            return;
-        }
-        var definitions = new Dictionary<string, Combination>(StringComparer.Ordinal);
-        foreach (Combination combination in combinations ?? Array.Empty<Combination>())
-            if (!string.IsNullOrWhiteSpace(combination?.Id) && !bases.ContainsKey(combination.Id) &&
-                !definitions.ContainsKey(combination.Id)) definitions.Add(combination.Id, combination);
-
-        var compiling = new HashSet<string>(StringComparer.Ordinal);
-        foreach (Combination combination in definitions.Values)
-        {
-            try
-            {
-                Resolve(combination.Id);
-            }
-            catch (ArgumentException error)
-            {
-                UnityEngine.Debug.LogWarning($"Cultiway 四代配方「{combination?.Id}」无效：{error.Message}");
-            }
-        }
-
-        (BasicSpellDefinition Definition, SpellRecipe Recipe) Resolve(string id)
-        {
-            if (bases.TryGetValue(id ?? "", out var known)) return (known.Definition, known.Recipe);
-            if (id == null || !definitions.TryGetValue(id, out Combination data))
-                throw new ArgumentException($"未找到后招「{id}」");
-            if (!compiling.Add(id)) throw new ArgumentException($"配方「{id}」的接续形成循环");
-            try
-            {
-                var built = RegisterCombination(data, Resolve);
-                bases.Add(id, (built.Definition, built.Recipe, null, null));
-                families.Add(id, data.Base);
-                return built;
-            }
-            finally
-            {
-                compiling.Remove(id);
-            }
-        }
     }
 
     private static void AddGround(string key, string name, string icon, SpellRecipe recipe, float cost, float radius)
@@ -176,7 +77,7 @@ internal static class SpellV4Catalog
     private static void AddPrepared(BasicSpellDefinition definition, SpellRecipe recipe)
     {
         recipe.ActorAction = SpellActorActions.Resolve(definition.Id, recipe);
-        bases.Add(definition.Id, (definition, recipe, null, null));
+        bases.Add(definition.Id, (definition, recipe));
     }
 
     /// <summary>为一项新编写的基础术绑定默认的四代施放入口。</summary>
@@ -200,11 +101,9 @@ internal static class SpellV4Catalog
         AddBasis("v4.clear_corruption", ClearCorruptionCast.Registration, TileProjectileV4.ClearCorruption, "Cultiway.SkillV4.ClearCorruption");
         AddBasis("v4.thaw_tile", ThawTileCast.Registration, TileProjectileV4.ThawTile, "Cultiway.SkillV4.ThawTile");
         AddBasis("v4.water_lash", WaterLashCast.Registration, WaterLashV4.Recipe, "Cultiway.SkillV4.WaterLash");
-        AddBasis("v4.wood_stitch", WoodStitchCast.Registration, WoodStitchV4.Recipe, "Cultiway.SkillV4.WoodStitch",
-            static (source, request) => WoodStitchCast.CanReach(source, request));
+        AddBasis("v4.wood_stitch", WoodStitchCast.Registration, WoodStitchV4.Recipe, "Cultiway.SkillV4.WoodStitch");
         AddBasis("v4.wind_cut", WindCutCast.Registration, WindCutV4.Recipe, "Cultiway.SkillV4.WindCut");
-        AddBasis("v4.dampen_ray", DampenRayCast.Registration, DampenRayV4.Recipe, "Cultiway.SkillV4.DampenRay",
-            static (source, request) => DampenRayCast.CanChooseTarget(source, request));
+        AddBasis("v4.dampen_ray", DampenRayCast.Registration, DampenRayV4.Recipe, "Cultiway.SkillV4.DampenRay");
         AddBasis("v4.frost_soil", FrostSoilCast.Registration, TileProjectileV4.FrostSoil, "Cultiway.SkillV4.FrostSoil");
         AddBasis("v4.chill_lava", ChillLavaCast.Registration, TileProjectileV4.ChillLava, "Cultiway.SkillV4.ChillLava");
         AddBasis("v4.heavy_dew", HeavyDewCast.Registration, HeavyDewV4.Recipe, "Cultiway.SkillV4.HeavyDew");
@@ -216,60 +115,51 @@ internal static class SpellV4Catalog
         AddBasis("v4.frost_ground", FrostGroundCast.Registration, FrostGroundV4.Recipe, "Cultiway.SkillV4.FrostGround");
         AddBasis("v4.sear_thread", SearThreadCast.Registration, SearThreadV4.Recipe, "Cultiway.SkillV4.SearThread");
         AddBasis("v4.healing_rain", HealingRainCast.Registration, HealingRainV4.Recipe, "Cultiway.SkillV4.HealingRain");
-        AddBasis("v4.mana_dew", ManaDewCast.Registration, RecipientSpellV4.Mana, "Cultiway.SkillV4.ManaDew",
-            static (caster, target) => target.Object is Actor { data: not null } ally &&
-                ManaDewCast.CanReachBody(caster, ally, target));
-        AddBasis("v4.nourish_dew", NourishDewCast.Registration, RecipientSpellV4.Nourish, "Cultiway.SkillV4.NourishDew",
-            static (caster, target) => target.Object is Actor { data: not null } ally &&
-                NourishDewCast.CanReach(caster, ally, caster.current_position, target));
-        AddBasis("v4.stamina_spring", StaminaSpringCast.Registration, RecipientSpellV4.Stamina, "Cultiway.SkillV4.StaminaSpring",
-            static (caster, target) => target.Object is Actor { data: not null } ally &&
-                StaminaSpringCast.CanReach(caster, ally, target));
+        AddBasis("v4.mana_dew", ManaDewCast.Registration, RecipientSpellV4.Mana, "Cultiway.SkillV4.ManaDew");
+        AddBasis("v4.nourish_dew", NourishDewCast.Registration, RecipientSpellV4.Nourish, "Cultiway.SkillV4.NourishDew");
+        AddBasis("v4.stamina_spring", StaminaSpringCast.Registration, RecipientSpellV4.Stamina, "Cultiway.SkillV4.StaminaSpring");
         AddBasis("v4.grain_breath", GrainBreathCast.Registration, GrainBreathV4.Recipe, "Cultiway.SkillV4.GrainBreath");
         AddBasis("v4.reed_spark", ReedSparkCast.Registration, ReedSparkV4.Recipe, "Cultiway.SkillV4.ReedSpark");
-        AddBasis("v4.copper_rivet", CopperRivetCast.Registration, CopperRivetV4.Recipe, "Cultiway.SkillV4.CopperRivet",
-            static (caster, target) => CopperRivetCast.CanPickWall(caster, target));
+        AddBasis("v4.copper_rivet", CopperRivetCast.Registration, CopperRivetV4.Recipe, "Cultiway.SkillV4.CopperRivet");
         AddBasis("v4.frost_footing", FrostFootingCast.Registration, FrostFootingV4.Recipe, "Cultiway.SkillV4.FrostFooting");
         AddBasis("v4.lateral_bolt", LateralBoltCast.Registration, LateralBoltV4.Recipe, "Cultiway.SkillV4.LateralBolt");
         AddBasis("v4.frost_fold", FrostFoldCast.Registration, FrostFoldV4.Recipe, "Cultiway.SkillV4.FrostFold");
-        AddBasis("v4.ripen_berries", RipenBerriesCast.Registration, RipenBerriesV4.Recipe, "Cultiway.SkillV4.RipenBerries",
-            static (caster, target) => RipenBerriesCast.CanChooseBush(caster, target));
+        AddBasis("v4.ripen_berries", RipenBerriesCast.Registration, RipenBerriesV4.Recipe, "Cultiway.SkillV4.RipenBerries");
         AddBasis("v4.snowball", SnowballCast.Registration, RoundThrowV4.Snowball, "Cultiway.SkillV4.Snowball");
         AddBasis("v4.lob_stone", LobStoneCast.Registration, RoundThrowV4.LobStone, "Cultiway.SkillV4.LobStone");
         AddBasis("v4.armor_fade", ArmorFadeCast.Registration, ArmorFadeV4.Recipe, "Cultiway.SkillV4.ArmorFade");
         AddBasis("v4.dusk_lull", DuskLullCast.Registration, DuskLullV4.Recipe, "Cultiway.SkillV4.DuskLull");
-        AddBasis("v4.snuff_gleam", SnuffGleamCast.Registration, SnuffGleamV4.Recipe, "Cultiway.SkillV4.SnuffGleam",
-            SnuffGleamV4.CanReach);
+        AddBasis("v4.snuff_gleam", SnuffGleamCast.Registration, SnuffGleamV4.Recipe, "Cultiway.SkillV4.SnuffGleam");
         AddBasis("v4.spirit_pearl", SpiritPearlCast.Registration, RecipientSpellV4.SpiritPearl,
-            "Cultiway.SkillV4.SpiritPearl", RecipientSpellV4.CanSendSpirit);
+            "Cultiway.SkillV4.SpiritPearl");
         AddBasis("v4.star_drop", StarDropCast.Registration, StarDropV4.Recipe, "Cultiway.SkillV4.StarDrop");
         AddBasis("v4.sprout_pulse", SproutPulseCast.Registration, SproutPulseV4.Recipe, "Cultiway.SkillV4.SproutPulse");
         AddBasis("v4.wind_spiral", WindSpiralCast.Registration, WindSpiralV4.Recipe, "Cultiway.SkillV4.WindSpiral");
         AddBasis("v4.warm_lantern", WarmLanternCast.Registration, WarmLanternV4.Recipe,
-            "Cultiway.SkillV4.WarmLantern", WarmLanternV4.CanSend);
+            "Cultiway.SkillV4.WarmLantern");
         AddBasis("v4.mend_armor", MendArmorCast.Registration, RecipientSpellV4.MendArmor,
-            "Cultiway.SkillV4.MendArmor", RecipientSpellV4.CanSendPlates);
+            "Cultiway.SkillV4.MendArmor");
         AddBasis("v4.thaw_aid", ThawAidCast.Registration, RecipientSpellV4.ThawAid,
-            "Cultiway.SkillV4.ThawAid", RecipientSpellV4.CanSendWarmth);
+            "Cultiway.SkillV4.ThawAid");
         AddBasis("v4.daze_shade", DazeShadeCast.Registration, RecipientSpellV4.DazeShade,
-            "Cultiway.SkillV4.DazeShade", RecipientSpellV4.CanSendDaze);
+            "Cultiway.SkillV4.DazeShade");
         AddBasis("v4.restore_gait", RestoreGaitCast.Registration, RecipientSpellV4.RestoreGait,
-            "Cultiway.SkillV4.RestoreGait", RecipientSpellV4.CanSendGait);
+            "Cultiway.SkillV4.RestoreGait");
         AddBasis("v4.cleanse_poison", CleansePoisonCast.Registration, RecipientSpellV4.CleansePoison,
-            "Cultiway.SkillV4.CleansePoison", RecipientSpellV4.CanSendCleanse, RecipientSpellV4.CanChooseCleanseFriend);
+            "Cultiway.SkillV4.CleansePoison");
         AddBasis("v4.break_screen", BreakScreenCast.Registration, BreakScreenV4.Recipe, "Cultiway.SkillV4.BreakScreen");
         AddBasis("v4.flare_crack", FlareCrackCast.Registration, FlareCrackV4.Recipe, "Cultiway.SkillV4.FlareCrack");
         AddBasis("v4.pillar_flake", PillarFlakeCast.Registration, PillarFlakeV4.Recipe, "Cultiway.SkillV4.PillarFlake");
         AddBasis("v4.shore_ring", ShoreRingCast.Registration, ShoreRingV4.Recipe, "Cultiway.SkillV4.ShoreRing");
         AddBasis("v4.bark_shelter", BarkShelterCast.Registration, RecipientSpellV4.BarkShelter,
-            "Cultiway.SkillV4.BarkShelter", RecipientSpellV4.CanShelterFriend);
+            "Cultiway.SkillV4.BarkShelter");
         AddBasis("v4.wood_wisp", WoodWispCast.Registration, RecipientSpellV4.WoodWisp, "Cultiway.SkillV4.WoodWisp");
         AddBasis("v4.smoke_pearl", SmokePearlCast.Registration, RecipientSpellV4.SmokePearl,
-            "Cultiway.SkillV4.SmokePearl", RecipientSpellV4.CanSendPlainSmoke);
+            "Cultiway.SkillV4.SmokePearl");
         AddBasis("v4.heavy_nail", HeavyNailCast.Registration, RecipientSpellV4.HeavyNail,
-            "Cultiway.SkillV4.HeavyNail", RecipientSpellV4.CanAimBareNail);
+            "Cultiway.SkillV4.HeavyNail");
         AddBasis("v4.spirit_erode", SpiritErodeCast.Registration, RecipientSpellV4.SpiritErode,
-            "Cultiway.SkillV4.SpiritErode", RecipientSpellV4.CanSendPlainErode);
+            "Cultiway.SkillV4.SpiritErode");
         AddBasis("v4.veil_self", VeilSelfCast.Registration, VeilSelfV4.Recipe, "Cultiway.SkillV4.VeilSelf");
         AddBasis("v4.vine_snap", VineSnapCast.Registration, VineSnapV4.Recipe, "Cultiway.SkillV4.VineSnap");
         AddBasis("v4.ice_lock", IceLockCast.Registration, RecipientSpellV4.IceLock, "Cultiway.SkillV4.IceLock");
@@ -279,26 +169,26 @@ internal static class SpellV4Catalog
         AddBasis("v4.dropped_bell", DroppedBellCast.Registration, RoundThrowV4.DroppedBell,
             "Cultiway.SkillV4.DroppedBell");
         AddBasis("v4.dawn_chime", DawnChimeCast.Registration, RecipientSpellV4.DawnChime,
-            "Cultiway.SkillV4.DawnChime", RecipientSpellV4.CanChimeFriend);
+            "Cultiway.SkillV4.DawnChime");
         AddBasis("v4.uncurse_touch", UncurseTouchCast.Registration, RecipientSpellV4.UncurseTouch,
-            "Cultiway.SkillV4.UncurseTouch", RecipientSpellV4.CanUncurseAnyFriend);
+            "Cultiway.SkillV4.UncurseTouch");
         AddBasis("v4.mend_timber", MendTimberCast.Registration, BuildingSpellV4.MendTimber,
-            "Cultiway.SkillV4.MendTimber", BuildingSpellV4.CanTouchHealthyTimber);
+            "Cultiway.SkillV4.MendTimber");
         AddBasis("v4.rinse_timber", RinseTimberCast.Registration, BuildingSpellV4.RinseTimber,
-            "Cultiway.SkillV4.RinseTimber", BuildingSpellV4.CanRinseUnburnedHouse);
+            "Cultiway.SkillV4.RinseTimber");
         AddBasis("v4.unbind_vigor", UnbindVigorCast.Registration, RecipientSpellV4.UnbindVigor,
-            "Cultiway.SkillV4.UnbindVigor", RecipientSpellV4.CanSendVigor);
+            "Cultiway.SkillV4.UnbindVigor");
         AddBasis("v4.wash_circle", WashCircleCast.Registration, WashCircleV4.Recipe, "Cultiway.SkillV4.WashCircle");
         AddBasis("v4.reveal_gleam", RevealGleamCast.Registration, RevealGleamV4.Recipe, "Cultiway.SkillV4.RevealGleam");
         AddBasis("v4.mud_snare", MudSnareCast.Registration, RecipientSpellV4.MudSnare, "Cultiway.SkillV4.MudSnare");
         AddBasis("v4.venom_pouch", VenomPouchCast.Registration, VenomPouchV4.Recipe, "Cultiway.SkillV4.VenomPouch");
         AddBasis("v4.quench_ally", QuenchAllyCast.Registration, RecipientSpellV4.QuenchAlly,
-            "Cultiway.SkillV4.QuenchAlly", replacementTarget: RecipientSpellV4.CanQuenchAnyFriend);
+            "Cultiway.SkillV4.QuenchAlly");
         AddBasis("v4.unseal_voice", UnsealVoiceCast.Registration, RecipientSpellV4.UnsealVoice,
-            "Cultiway.SkillV4.UnsealVoice", RecipientSpellV4.CanSendUnseal);
+            "Cultiway.SkillV4.UnsealVoice");
         AddBasis("v4.scour_grit", ScourGritCast.Registration, ScourGritV4.Recipe, "Cultiway.SkillV4.ScourGrit");
         AddBasis("v4.clear_blight", ClearBlightCast.Registration, RecipientSpellV4.ClearBlight,
-            "Cultiway.SkillV4.ClearBlight", RecipientSpellV4.CanClearAnyFriend);
+            "Cultiway.SkillV4.ClearBlight");
         AddBasis("v4.ground_shade", GroundShadeCast.Registration, GroundShadeV4.Recipe, "Cultiway.SkillV4.GroundShade");
         AddBasis("v4.nudge_feather", NudgeFeatherCast.Registration, RecipientSpellV4.NudgeFeather,
             "Cultiway.SkillV4.NudgeFeather");
@@ -331,7 +221,7 @@ internal static class SpellV4Catalog
         AddBasis("v4.sand_meteor", SandMeteorCast.Registration, SandMeteorV4.Recipe, "Cultiway.SkillV4.SandMeteor");
         AddBasis("v4.bent_volt", BentVoltCast.Registration, BentVoltV4.Recipe, "Cultiway.SkillV4.BentVolt");
         AddBasis("v4.loosen_wind", LoosenWindCast.Registration, RecipientSpellV4.LoosenWind,
-            "Cultiway.SkillV4.LoosenWind", RecipientSpellV4.CanSendLoosening);
+            "Cultiway.SkillV4.LoosenWind");
         AddBasis("v4.rolling_stone", RollingStoneCast.Registration, RollingStoneV4.Recipe, "Cultiway.SkillV4.RollingStone");
         AddBasis("v4.rolling_cobble", RollingCobbleCast.Registration, RollingCobbleV4.Recipe, "Cultiway.SkillV4.RollingCobble");
         AddBasis("v4.sand_jaws", SandJawsCast.Registration, SandJawsV4.Recipe, "Cultiway.SkillV4.SandJaws");
@@ -374,8 +264,7 @@ internal static class SpellV4Catalog
         AddBasis("v4.lightning_link", LightningLinkCast.Registration, LightningLinkV4.Recipe, "Cultiway.SkillV4.LightningLink");
         AddBasis("v4.shadow_siphon", ShadowSiphonCast.Registration, ShadowSiphonV4.Recipe, "Cultiway.SkillV4.ShadowSiphon");
         AddBasis("v4.flame_breath", FlameBreathCast.Registration, FlameBreathV4.Recipe, "Cultiway.SkillV4.FlameBreath");
-        AddBasis("v4.shadow_shears", ShadowShearsCast.Registration, ShadowShearsV4.Recipe, "Cultiway.SkillV4.ShadowShears",
-            ShadowShearsV4.CanAim);
+        AddBasis("v4.shadow_shears", ShadowShearsCast.Registration, ShadowShearsV4.Recipe, "Cultiway.SkillV4.ShadowShears");
         AddBasis("v4.void_step", VoidStepCast.Registration, GroundStepV4.Void, "Cultiway.SkillV4.VoidStep");
         AddBasis("v4.metal_sweep", MetalSweepCast.Registration, MetalSweepV4.Recipe, "Cultiway.SkillV4.MetalSweep");
         AddBasis("v4.thorn_pierce", ThornPierceCast.Registration, ThornPierceV4.Recipe, "Cultiway.SkillV4.ThornPierce");
@@ -423,76 +312,32 @@ internal static class SpellV4Catalog
     }
 
     /// <summary>沿用原术的名字、选择条件和正常支付资料，执行时传入四代配方。</summary>
-    private static void AddBasis(string id, BasicSpellDefinition original, SpellRecipe recipe, string label,
-        Func<Actor, ActiveAbilityTarget, bool> replacementAim = null, Func<Actor, BaseSimObject, bool> replacementTarget = null)
+    private static void AddBasis(string id, BasicSpellDefinition original, SpellRecipe recipe, string label)
     {
         recipe.ActorAction = SpellActorActions.Resolve(id, recipe);
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
-        bases.Add(id, (definition, recipe, replacementAim, replacementTarget));
+        bases.Add(id, (definition, recipe));
     }
 
-    /// <summary>从词条组合出完整配方。接出的下一招从当前真实结果开始。</summary>
-    private static (BasicSpellDefinition Definition, SpellRecipe Recipe) RegisterCombination(Combination data,
-        Func<string, (BasicSpellDefinition Definition, SpellRecipe Recipe)> resolve)
-    {
-        if (string.IsNullOrWhiteSpace(data?.Id) || !data.Id.StartsWith("v4.", StringComparison.Ordinal) ||
-            string.IsNullOrWhiteSpace(data.Base) || string.IsNullOrWhiteSpace(data.Label) ||
-            !bases.TryGetValue(data.Base, out var basis))
-            throw new ArgumentException("缺少有效的编号、名称或基础术");
-        var rules = new List<SpellAffix>();
-        foreach (string affix in data.Affixes ?? Array.Empty<string>())
-        {
-            if (affix == null || !affixes.TryGetValue(affix, out SpellAffix rule))
-                throw new ArgumentException($"没有这个词条「{affix}」");
-            rules.Add(rule);
-        }
-        if (data.ReplaceEffects) rules.Add(new SpellAffix { ReplaceEffects = Array.Empty<EffectRule>() });
-        foreach (TileEffectV4 tileEffect in data.TileEffects ?? Array.Empty<TileEffectV4>())
-            rules.Add(tileEffect.Build());
-        foreach (SpellV4Follow link in data.Follows ?? Array.Empty<SpellV4Follow>())
-        {
-            var follow = resolve(link.Spell);
-            rules.Add(link.Build(follow.Recipe, follow.Definition));
-        }
-        SpellRecipe recipe = RecipeComposer.Compose(basis.Recipe, rules.ToArray());
-        if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe))
-            throw new ArgumentException("实际移动需要一条可通行的路线，同一人物当前只能走一份");
-        BasicSpellDefinition definition = WithRecipe(data.Id, basis.Definition, recipe, data.Label,
-            data.ReplaceEffects ? basis.ReplacementAim : null, data.ReplaceEffects ? basis.ReplacementTarget : null,
-            keepDeferredPayment: !data.ReplaceEffects);
-        return (definition, recipe);
-    }
-
-    /// <summary>保持原术的正式选点与付费入口。</summary>
+    /// <summary>沿用主术的目标、支付和行动规则，组合术使用自己的消耗与实际编排。</summary>
     private static BasicSpellDefinition WithRecipe(string id, BasicSpellDefinition original, SpellRecipe recipe, string label,
-        Func<Actor, ActiveAbilityTarget, bool> replacementAim = null, Func<Actor, BaseSimObject, bool> replacementTarget = null,
-        bool keepDeferredPayment = true, bool allowAutonomous = false) =>
-        new(id, label, original.Icon, original.Cost, original.Range, original.Radius,
-            (input, aim) => WorldSpellCast.Create(id, recipe, input.Source, aim, input.Target), original.TargetMode)
+        bool allowAutonomous = false, float? cost = null, string basisId = null, string follow = null) =>
+        new(id, label, original.Icon, cost ?? original.Cost, original.Range, basisId == null || recipe.Count == 1 ? original.Radius : 0f,
+            (input, aim) => WorldSpellCast.Create(id, recipe, input.Source, aim, input.Target,
+                scopeAbility: basisId, scopeFollow: follow), original.TargetMode)
         {
             Channel = original.Channel,
             Mobility = original.Mobility,
             Relation = original.Relation,
             Ready = original.Ready,
-            PrepareTarget = replacementTarget ?? original.PrepareTarget,
+            PrepareTarget = original.PrepareTarget,
             PrepareWithAim = original.PrepareWithAim,
-            AimRule = replacementAim ?? original.AimRule,
+            AimRule = original.AimRule,
             AlsoCheckDefaultAim = original.AlsoCheckDefaultAim,
-            PayOnEffect = original.PayOnEffect && keepDeferredPayment,
+            PayOnEffect = original.PayOnEffect,
+            PermissionId = basisId,
             Role = original.Role,
             AdvancedCombat = !allowAutonomous || original.AdvancedCombat,
             AiWeight = original.AiWeight,
         };
-
-    /// <summary>组合里可以独立选择起点、阵列、轨迹与接在结果上的新效果。</summary>
-    private sealed class Combination
-    {
-        public string Id { get; set; }
-        public string Base { get; set; }
-        public string Label { get; set; }
-        public string[] Affixes { get; set; }
-        public bool ReplaceEffects { get; set; }
-        public SpellV4Follow[] Follows { get; set; }
-        public TileEffectV4[] TileEffects { get; set; }
-    }
 }

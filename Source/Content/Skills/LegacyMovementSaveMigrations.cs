@@ -81,3 +81,10 @@ internal sealed class CreationV37ToV38 : ISaveMigration
         return data;
     }
 }
+
+/// <summary>旧的等待请求仍使用原本的构造资料。</summary>
+internal sealed class CreationV38ToV39 : ISaveMigration
+{
+    public int FromVersion => 38;
+    public JObject Apply(JObject data) => data;
+}

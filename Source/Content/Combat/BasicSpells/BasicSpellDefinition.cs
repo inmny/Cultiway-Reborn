@@ -25,6 +25,9 @@ internal sealed class BasicSpellDefinition(string id, string label, string icon,
     /// <summary>技能栏使用的稳定编号、名称和图标。</summary>
     internal readonly string Id = id, Label = label, Icon = icon;
 
+    /// <summary>自创术沿用基础术的任务许可。</summary>
+    internal string PermissionId;
+
     /// <summary>单次灵力消耗、瞄准距离和圆形预览半径。</summary>
     internal readonly float Cost = cost, Range = range, Radius = radius;
 
@@ -86,7 +89,7 @@ internal sealed class BasicSpellDefinition(string id, string label, string icon,
         Vector2 point = AimPoint(caster, target);
         if (!((point - caster.current_position).sqrMagnitude <= Range * Range)) return false;
         WorldTile tile = World.world?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-        return tile != null && target.WorldScope?.Allows(Id, tile) != false;
+        return tile != null && target.WorldScope?.Allows(PermissionId ?? Id, tile) != false;
     }
 
     /// <summary>只有达到高境界才把这一招加入主动进攻的轮换。</summary>

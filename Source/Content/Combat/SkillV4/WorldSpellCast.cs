@@ -62,6 +62,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 {
     private static readonly List<WorldSpellCast> active = new();
     private readonly string ability;
+    private readonly string scopeAbility;
     private readonly Actor caster;
     private readonly ActiveAbilityTarget order;
     private readonly SpellRunner runner;
@@ -84,7 +85,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     protected override bool SurvivesSource => brush?.HasLiveSurface == true;
     internal Actor Caster => caster;
     internal Transform VisualRoot => Root;
-    internal string WorldAbility => ability;
+    internal string WorldAbility => scopeAbility;
     internal ActiveAbilityTarget Order => order;
     internal WorldSpellBrush Visuals => brush;
     internal Kingdom AttackKingdom => order.AttackKingdom;
@@ -112,11 +113,13 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         Report($"V4 接续取消 · {id} · {reason}", effect.Result.Point, effect.Part.Frame.Age,
             effect.Result.DirectionOr(effect.Part.Frame.Forward), effect.Result.Target, kind: EffectEventKind.Marker);
 
-    private WorldSpellCast(string ability, Actor caster, in ActiveAbilityTarget order, int reflectionCount, float? powerLevel)
+    private WorldSpellCast(string ability, Actor caster, in ActiveAbilityTarget order, int reflectionCount, float? powerLevel,
+        string scopeAbility = null)
     {
         this.reflectionCount = reflectionCount;
         PowerLevel = powerLevel;
         this.ability = ability;
+        this.scopeAbility = scopeAbility ?? ability;
         this.caster = caster;
         this.order = order;
         runner = new SpellRunner(this);
@@ -124,10 +127,21 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     /// <summary>核对整阵坐标后交给通用的正式施放入口。</summary>
     internal static WorldSpellCast Create(string ability, SpellRecipe recipe, Actor caster, in ActiveAbilityTarget order,
-        Vector2? resolvedPoint = null, Vector3? sourcePoint = null, int reflectionCount = 0, float? powerLevel = null)
+        Vector2? resolvedPoint = null, Vector3? sourcePoint = null, int reflectionCount = 0, float? powerLevel = null,
+        string scopeAbility = null, string scopeFollow = null)
     {
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe)) return null;
-        var cast = new WorldSpellCast(ability, caster, order, reflectionCount, powerLevel);
+        var scopedOrder = order;
+        if (order.WorldScope is { } scope && scopeFollow != null)
+        {
+            // 共用同一场作用时，只允许前后两段都获准使用的地块。
+            var combined = new ConstructionWorldScope(scope.IsValid,
+                (_, tile) => scope.Allows(scopeAbility ?? ability, tile) && scope.Allows(scopeFollow, tile),
+                scope.AllowsTravelArrival);
+            scopedOrder = new ActiveAbilityTarget(order.Object, order.Position, order.SelectionArea, order.ExplicitTargets,
+                order.AttackKingdom, order.RuntimeData, combined);
+        }
+        var cast = new WorldSpellCast(ability, caster, scopedOrder, reflectionCount, powerLevel, scopeAbility);
         Vector3 aim = order.Position;
         if (resolvedPoint.HasValue)
         {
@@ -295,7 +309,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     internal bool Allows(Vector2 point)
     {
         WorldTile tile = Tile(point);
-        return tile != null && order.WorldScope?.Allows(ability, tile) != false;
+        return tile != null && order.WorldScope?.Allows(scopeAbility, tile) != false;
     }
 
     private static WorldTile Tile(Vector2 point) =>
@@ -402,7 +416,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             runtimeData: runtimeData, worldScope: order.WorldScope);
         var input = new PixelWorldCastInput(hit.Owner, aim, opponents: hit.Owner.kingdom, options: target);
         if (Start(ability, input, _ => Create(ability, recipe, hit.Owner, target, sourcePoint: origin,
-                reflectionCount: reflectionCount + 1), ownsCaster: false) == null) return;
+                reflectionCount: reflectionCount + 1, scopeAbility: scopeAbility), ownsCaster: false) == null) return;
         Report($"V4 Reflected · {part.Step.Index}", hit.Point, part.Frame.Age, outgoing, Source.id,
             kind: EffectEventKind.Reflected, strength: part.ContactForce, height: hit.Point.z);
         FireReflected?.Invoke(hit.BarrierCast, hit.Point, outgoing, Map.getCurWorldTime(), Source.id, part.ContactForce);

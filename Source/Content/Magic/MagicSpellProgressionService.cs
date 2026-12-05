@@ -1,4 +1,6 @@
 using Cultiway.Const;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Core.Skills.Components;
 using Cultiway.Content.Components;
 using Cultiway.Content.Const;
 using Cultiway.Core;
@@ -99,9 +101,9 @@ public static class MagicSpellProgressionService
         if (!readySpells.Any()) return false;
 
         var source = readySpells.GetRandom();
-        if (!TryResolveReadySpell(actor, source, now, out var profile, out var knowledge, out var threshold))
+        if (!TryResolveReadySpell(actor, source, now, out _, out var knowledge, out var threshold))
             return false;
-        if (TryGenerateAndPublish(actor, source, profile, knowledge, threshold, now)) return true;
+        if (TryGenerateAndPublish(actor, source, knowledge, threshold, now)) return true;
 
         // 失败不消耗使用积累，只设置下一次允许执行研究任务的时间。
         if (actor.OwnsLearnedSkill(source) && MagicKnowledgeService.Ensure(actor, source))
@@ -158,20 +160,22 @@ public static class MagicSpellProgressionService
     /// <summary>
     /// 生成一个合法改进版本、上传魔网取得规范容器，并替换施法者当前掌握的源版本。
     /// </summary>
-    private static bool TryGenerateAndPublish(ActorExtend actor, Entity source, MagicSpellProfile sourceProfile,
+    private static bool TryGenerateAndPublish(ActorExtend actor, Entity source,
         MagicSpellKnowledgeRelation knowledge, float threshold, double now)
     {
         // 当前魔法等级决定候选允许达到的最高环位，避免改进出施法者无法理解的版本。
         ref var magic = ref actor.GetCultisys<Magic>();
-        var candidate = MagicSpellImprovementPlanner.SelectCandidate(actor, source, sourceProfile,
-            Cultisyses.GetMaxSpellRing(magic.CurrLevel));
+        int seed = unchecked((int)actor.Base.id * 73856093 ^ (int)knowledge.TotalCastCount * 19349663);
+        var candidate = MagicSpellImprovementPlanner.SelectCandidate(actor, source,
+            Cultisyses.GetMaxSpellRing(magic.CurrLevel), seed, out bool templateAdded);
         if (candidate.IsNull) return false;
 
+        string candidateId = candidate.GetComponent<SkillContainer>().SkillEntityAssetID;
         // 若施法者已经掌握结构完全相同的其他技能，则该候选不能替换源技能。
         var candidateSignature = SkillContainerSignature.Build(candidate);
         if (HasOwnedDuplicate(actor, source, candidateSignature))
         {
-            SkillBlueprintCompiler.Recycle(candidate);
+            SpellV4Creations.Discard(candidate, candidateId, templateAdded);
             return false;
         }
 
@@ -181,7 +185,7 @@ public static class MagicSpellProgressionService
                       new MagicWebPublishResult(MagicWebPublishStatus.Unavailable);
         if (!publish.Success)
         {
-            SkillBlueprintCompiler.Recycle(candidate);
+            SpellV4Creations.Discard(candidate, candidateId, templateAdded);
             return false;
         }
 

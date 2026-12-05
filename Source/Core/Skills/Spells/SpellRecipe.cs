@@ -19,7 +19,7 @@ public enum SpellEventKind
 }
 
 /// <summary>每条效果按自身规则限制触发次数。</summary>
-public enum SpellRepeat { EveryEvent, OncePerPart, OncePerTarget, OncePerFormationTarget }
+public enum SpellRepeat { EveryEvent, OncePerPart, OncePerTarget, OncePerFormationTarget, OncePerCast }
 
 public enum SpellSubject { Unspecified, Actor, Object, Tile, Projectile, Position }
 
@@ -246,6 +246,14 @@ public static class RecipeComposer
             !(recipe.VisualScale > 0f && recipe.VisualScale < float.PositiveInfinity))
             throw new ArgumentException("法术配方的数量、尺寸、时间或规则无效");
 
+        SpellEventKind available = AvailableEvents(recipe);
+        CheckEvents(recipe.ContactEvents, available);
+        CheckEvents(recipe.Effects, available);
+    }
+
+    /// <summary>从实际触点和效果逐步计算能出现的结果。</summary>
+    internal static SpellEventKind AvailableEvents(SpellRecipe recipe)
+    {
         SpellEventKind available = SpellEventKind.Released | SpellEventKind.Expired |
             SpellEventKind.Interrupted | SpellEventKind.Travelled | recipe.Contact.Query | recipe.ExternalResults;
         if (recipe.Contact.Barrier > 0f) available |= SpellEventKind.Intercepted;
@@ -257,8 +265,7 @@ public static class RecipeComposer
             available |= EmittedBy(recipe.ContactEvents, previous) | EmittedBy(recipe.Effects, previous);
         } while (available != previous);
 
-        CheckEvents(recipe.ContactEvents, available);
-        CheckEvents(recipe.Effects, available);
+        return available;
     }
 
     private static SpellEventKind EmittedBy(IReadOnlyList<EffectRule> rules, SpellEventKind available)

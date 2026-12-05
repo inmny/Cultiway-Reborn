@@ -982,7 +982,7 @@ public static class CoreFormationComposer
         SkillEntityAsset bestGeneric = null;
         var bestElementalScore = float.MinValue;
         var bestGenericScore = float.MinValue;
-        foreach (var asset in LearnedSpellV4Abilities.LearningAssets)
+        foreach (var asset in LearnedSpellV4Abilities.BasisLearningAssets)
         {
             if (known?.Contains(asset.id) == true || eligible != null && !eligible(asset.id)) continue;
             var semanticSimilarity = ResolveNonElementSemanticSimilarity(snapshotSemantics, asset.Semantics);

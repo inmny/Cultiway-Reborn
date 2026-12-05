@@ -118,8 +118,12 @@ public sealed partial class ConstructedAbilityService
     public static ConstructionInspiration ReadInspiration(ActorExtend actor) =>
         ReadInspirationForRules(actor, ConstructionPricing.MartialStudyRules);
 
+    /// <summary>四代沿用已有的角色倾向，只读取术式所需资料。</summary>
+    internal static ConstructionInspiration ReadSpellInspiration(ActorExtend actor) =>
+        ReadInspirationForRules(actor, ConstructionPricing.MartialStudyRules, checkBody: false);
+
     /// <summary>在受理时按创作来源固定所用规则。</summary>
-    private static ConstructionInspiration ReadInspirationForRules(ActorExtend actor, int rules)
+    private static ConstructionInspiration ReadInspirationForRules(ActorExtend actor, int rules, bool checkBody = true)
     {
         if (actor?.Base?.data == null) throw new ArgumentException("缺少真实创造者", nameof(actor));
         SemanticProfile profile = SemanticContributorService.Build(actor);
@@ -145,7 +149,7 @@ public sealed partial class ConstructedAbilityService
         float control = Mathf.Clamp01(.5f + actor.Base.stats["personality_rationality"] * .5f +
                                       actor.Base.stats["personality_administration"] * .4f - aggression * .2f +
                                       .15f * (1f - Mathf.Exp(-controlEvidence)));
-        bool project = BodyActionBinding.CanBind(actor, AbilityCompiler.Compile(BodyActionCatalog.Palm).Body);
+        bool project = checkBody && BodyActionBinding.CanBind(actor, AbilityCompiler.Compile(BodyActionCatalog.Palm).Body);
         return new ConstructionInspiration(elements, aggression, control, project, rules);
     }
 
@@ -185,9 +189,12 @@ public sealed partial class ConstructedAbilityService
     /// <summary>真正开始并支付后的施放才积累经历，不按投射物、命中或显示帧增加。</summary>
     /// <param name="actor">实际付款并施放的人物。</param>
     /// <param name="plan">该次使用的确定构造。</param>
-    private static void RecordInspirationUse(ActorExtend actor, CompiledAbility plan)
+    private static void RecordInspirationUse(ActorExtend actor, CompiledAbility plan) =>
+        RecordSpellUse(actor, PlanElements(plan));
+
+    /// <summary>已实际出手的灵力法术写入共用的有限使用记录。</summary>
+    internal static void RecordSpellUse(ActorExtend actor, ElementComposition elements)
     {
-        ElementComposition elements = PlanElements(plan);
         actor.E.TryGetComponent(out ConstructedUseHistory state);
         state.Uses = Math.Min(4096, state.Uses + 1);
         for (int i = 0; i < ElementIndex.Count; i++)

@@ -64,6 +64,9 @@ public struct ConstructedCreationState : IComponent
 
     /// <summary>独立创作受理时的模型数值输入；完成后释放，不持有图形资源。</summary>
     public SynthesisResources Resources;
+
+    /// <summary>四代请求在受理时确定的可用部件和倾向。</summary>
+    internal SpellV4CreationRequest Spell;
 }
 
 /// <summary>从既有活动收集有限创法请求，在共同逻辑边界逐项处理。</summary>
@@ -89,14 +92,15 @@ public sealed partial class ConstructedAbilityService
     {
         ProgressionLifecycle.RegisterCommitted(OnCreationProgression);
         ModClass.I.WorldSaves.Actors.Register(new SaveSection<ActorExtend, CreationSave>("ability_creation", "创法机会与请求",
-            38,
+            39,
             actor => actor.E.TryGetComponent(out ConstructedCreationState state)
                 ? new CreationSave
                 {
                     Remaining = Math.Max(0d, state.NextOpportunity - LogicTime), Sequence = state.Sequence,
                     Pending = state.Pending, Seed = state.Seed, Origin = state.Origin,
                     LastAbility = state.LastAbility, LastFailure = state.LastFailure, Inspiration = state.Inspiration,
-                    Source = state.Pending ? state.Source : null, Resources = state.Pending ? state.Resources : null
+                    Source = state.Pending ? state.Source : null, Resources = state.Pending ? state.Resources : null,
+                    Spell = state.Pending ? state.Spell : null,
                 }
                 : null,
             (actor, data) =>
@@ -106,7 +110,8 @@ public sealed partial class ConstructedAbilityService
                     NextOpportunity = LogicTime + data.Remaining, Sequence = data.Sequence,
                     Pending = data.Pending, Seed = data.Seed, Origin = data.Origin,
                     LastAbility = data.LastAbility, LastFailure = data.LastFailure, Inspiration = data.Inspiration,
-                    Source = data.Pending ? data.Source : null, Resources = data.Pending ? data.Resources : null
+                    Source = data.Pending ? data.Source : null, Resources = data.Pending ? data.Resources : null,
+                    Spell = data.Pending ? data.Spell : null,
                 };
                 if (state.Pending && !EnqueueCreation(actor.Base.id))
                 {
@@ -123,9 +128,14 @@ public sealed partial class ConstructedAbilityService
                 if (double.IsNaN(data.Remaining) || double.IsInfinity(data.Remaining) || data.Remaining < 0d ||
                     data.Remaining > TimeScales.SecPerMonth || data.Sequence < 0 ||
                     !Enum.IsDefined(typeof(ConstructionCreationOrigin), data.Origin) ||
-                    data.Pending && (data.Inspiration == null || data.Resources == null &&
+                    data.Pending && data.Spell == null && (data.Inspiration == null || data.Resources == null &&
                         (data.Inspiration.Rules >= 7 || data.Source == null && data.Inspiration.Rules >= 2)))
                     throw new InvalidDataException("创法等待、机会序号或来源无效");
+                if (data.Pending && data.Spell != null)
+                {
+                    data.Spell.Validate();
+                    return;
+                }
                 if (data.Pending && data.Source != null) ValidateDefinition(data.Source, cache: false);
                 if (data.Pending && data.Resources != null)
                 {
@@ -154,7 +164,7 @@ public sealed partial class ConstructedAbilityService
                     foreach (AbilityDefinition body in data.Resources.Bodies) ValidateDefinition(body, cache: false);
                     if (data.Resources.MartialBody != null) ValidateDefinition(data.Resources.MartialBody, cache: false);
                 }
-            }, migrations: new ISaveMigration[] { new CreationV1ToV2(), new CreationV2ToV3(), new CreationV3ToV4(), new CreationV4ToV5(), new CreationV5ToV6(), new CreationV6ToV7(), new CreationV7ToV8(), new CreationV8ToV9(), new CreationV9ToV10(), new CreationV10ToV11(), new CreationV11ToV12(), new CreationV12ToV13(), new CreationV13ToV14(), new CreationV14ToV15(), new CreationV15ToV16(), new CreationV16ToV17(), new CreationV17ToV18(), new CreationV18ToV19(), new CreationV19ToV20(), new CreationV20ToV21(), new CreationV21ToV22(), new CreationV22ToV23(), new CreationV23ToV24(), new CreationV24ToV25(), new CreationV25ToV26(), new CreationV26ToV27(), new CreationV27ToV28(), new CreationV28ToV29(), new CreationV29ToV30(), new CreationV30ToV31(), new CreationV31ToV32(), new CreationV32ToV33(), new CreationV33ToV34(), new CreationV34ToV35(), new CreationV35ToV36(), new CreationV36ToV37(), new CreationV37ToV38() }));
+            }, migrations: new ISaveMigration[] { new CreationV1ToV2(), new CreationV2ToV3(), new CreationV3ToV4(), new CreationV4ToV5(), new CreationV5ToV6(), new CreationV6ToV7(), new CreationV7ToV8(), new CreationV8ToV9(), new CreationV9ToV10(), new CreationV10ToV11(), new CreationV11ToV12(), new CreationV12ToV13(), new CreationV13ToV14(), new CreationV14ToV15(), new CreationV15ToV16(), new CreationV16ToV17(), new CreationV17ToV18(), new CreationV18ToV19(), new CreationV19ToV20(), new CreationV20ToV21(), new CreationV21ToV22(), new CreationV22ToV23(), new CreationV23ToV24(), new CreationV24ToV25(), new CreationV25ToV26(), new CreationV26ToV27(), new CreationV27ToV28(), new CreationV28ToV29(), new CreationV29ToV30(), new CreationV30ToV31(), new CreationV31ToV32(), new CreationV32ToV33(), new CreationV33ToV34(), new CreationV34ToV35(), new CreationV35ToV36(), new CreationV36ToV37(), new CreationV37ToV38(), new CreationV38ToV39() }));
         InitializeInspiration();
     }
 
@@ -186,9 +196,9 @@ public sealed partial class ConstructedAbilityService
         bool xianReady = actor.HasCultisys<Xian>() && actor.GetCultisys<Xian>().level >= 2;
         bool yaoReady = actor.HasCultisys<Yao>() && actor.GetCultisys<Yao>().CurrLevel >= 2;
         bool canCreate = (practiced != null || xianReady || yaoReady) && !state.Pending && CanCreate(actor);
-        bool canLearnRecipe = practiced == null && xianReady;
+        bool canCreateSpell = practiced == null && xianReady && !state.Pending;
         bool canStudyBook = practiced == null && !breakthrough && actor.GetMainCultibook() != null;
-        if (!canCreate && !canLearnRecipe && !canStudyBook) return;
+        if (!canCreate && !canCreateSpell && !canStudyBook) return;
         state.Sequence++;
         state.NextOpportunity = LogicTime + TimeScales.SecPerMonth;
         int seed = unchecked((int)actor.Base.id * 73856093 ^ state.Sequence * 19349663);
@@ -216,10 +226,17 @@ public sealed partial class ConstructedAbilityService
 
             if (!state.Pending) state.LastFailure = "创法等待队列已满，等待下次机会";
         }
-        else if (canLearnRecipe && roll >= creationChance && roll < creationChance * 1.25d)
+        else if (canCreateSpell && roll >= creationChance && roll < creationChance * 1.25d)
         {
-            // 四代配方从这次修炼额外取得机会，已有自由创法仍使用原有抽选区间。
-            LearnedSpellV4Abilities.TryComprehend(actor, random.Next());
+            int spellSeed = random.Next();
+            var request = SpellV4Creations.Capture(actor, actor.GetCultisys<Xian>().CurrLevel);
+            if (!SpellV4Creations.CanCompose(request) || random.Next(4) == 0)
+                LearnedSpellV4Abilities.TryComprehendBasis(actor, spellSeed);
+            else
+            {
+                state.Origin = breakthrough ? ConstructionCreationOrigin.Breakthrough : ConstructionCreationOrigin.Cultivation;
+                EnqueueSpell(actor, ref state, spellSeed, request);
+            }
         }
 
         actor.E.AddComponent(state);
@@ -247,6 +264,35 @@ public sealed partial class ConstructedAbilityService
         state.Resources = resources;
         state.LastFailure = null;
         actor.E.AddComponent(state);
+        return true;
+    }
+
+    /// <summary>调试可固定种子，仍经正式队列和人物知识创法。</summary>
+    internal static bool TryQueueSpellCreation(ActorExtend actor, int seed)
+    {
+        if (!LearnedSpellV4Abilities.Available(actor) || actor.GetCultisys<Xian>().CurrLevel < 2) return false;
+        actor.E.TryGetComponent(out ConstructedCreationState state);
+        if (state.Pending) return false;
+        state.Origin = ConstructionCreationOrigin.Script;
+        var request = SpellV4Creations.Capture(actor, actor.GetCultisys<Xian>().CurrLevel);
+        if (!SpellV4Creations.CanCompose(request) || !EnqueueSpell(actor, ref state, seed, request)) return false;
+        actor.E.AddComponent(state);
+        return true;
+    }
+
+    /// <summary>保留当时的术式选择条件，等共同周期处理。</summary>
+    private static bool EnqueueSpell(ActorExtend actor, ref ConstructedCreationState state, int seed,
+        SpellV4CreationRequest request)
+    {
+        if (!EnqueueCreation(actor.Base.id))
+        {
+            state.LastFailure = "创法等待队列已满，等待下次机会";
+            return false;
+        }
+        state.Pending = true;
+        state.Seed = seed;
+        state.Spell = request;
+        state.LastFailure = null;
         return true;
     }
 
@@ -279,7 +325,20 @@ public sealed partial class ConstructedAbilityService
         if (!owner.E.TryGetComponent(out ConstructedCreationState state) || !state.Pending) return;
         state.Pending = false;
         state.LastFailure = null;
-        if (!CanCreate(owner)) state.LastFailure = "创造者已经失效或构造容量已满";
+        if (state.Spell != null)
+        {
+            try
+            {
+                string learned = SpellV4Creations.Create(owner, state.Spell, state.Seed);
+                if (learned != null) state.LastAbility = learned;
+                else state.LastFailure = "没有得到可以掌握的新四代法术";
+            }
+            catch (Exception error) when (error is InvalidDataException or ArgumentException)
+            {
+                state.LastFailure = error.Message;
+            }
+        }
+        else if (!CanCreate(owner)) state.LastFailure = "创造者已经失效或构造容量已满";
         else
             try
             {
@@ -292,6 +351,7 @@ public sealed partial class ConstructedAbilityService
 
         state.Source = null;
         state.Resources = null;
+        state.Spell = null;
         owner.E.AddComponent(state);
     }
 
@@ -335,6 +395,10 @@ public sealed partial class ConstructedAbilityService
         /// <summary>只在等待独立创作时保存模型数值，不在已完成人物上重复保存。</summary>
         [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public SynthesisResources Resources;
+
+        /// <summary>四代专用请求随人物一起保存。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public SpellV4CreationRequest Spell;
 
         /// <summary>仅由首版转换入口标记已经取消的旧未完成请求。</summary>
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]

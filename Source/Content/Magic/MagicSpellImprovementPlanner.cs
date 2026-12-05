@@ -1,39 +1,40 @@
+using System.Linq;
 using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.Components;
 using Cultiway.Core;
 using Cultiway.Core.Components;
-using Cultiway.Core.Skills.Blueprints;
 using Cultiway.Core.Skills.Components;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Content;
 
-/// <summary>魔网研究从同一基础术的四代配方中寻找下一次改进。</summary>
+/// <summary>带着原术的实际结构推演同族变式，继续用原有魔法环位限制。</summary>
 internal static class MagicSpellImprovementPlanner
 {
-    /// <summary>在施法者已掌握的范围内，选同族、未学且强度增幅最小的一招。</summary>
-    internal static Entity SelectCandidate(ActorExtend actor, Entity source, MagicSpellProfile sourceProfile, int maxRing)
+    /// <summary>只返回有实际变化且等级上升、仍能掌握的版本。</summary>
+    internal static Entity SelectCandidate(ActorExtend actor, Entity source, int maxRing, int seed, out bool added)
     {
+        added = false;
         string sourceId = source.GetComponent<SkillContainer>().SkillEntityAssetID;
         if (!LearnedSpellV4Abilities.IsRecipe(sourceId)) return default;
 
-        var known = LearnedSpellV4Abilities.KnownRecipes(actor);
+        var request = SpellV4Creations.Capture(actor, actor.GetCultisys<Magic>().CurrLevel, mana: true);
         int sourceLevel = source.GetComponent<ItemLevel>();
-        int bestLevel = int.MaxValue;
-        Entity best = default;
-        foreach (string id in LearnedSpellV4Abilities.MagicRecipes(sourceProfile.FamilySignature))
+        foreach (var (spell, original) in SpellV4Creations.Generate(request, seed, sourceId)
+            .OrderBy(candidate => candidate.Spell.Definition.Cost))
         {
-            if (id == sourceId || known.Contains(id)) continue;
+            if (!LearnedSpellV4Abilities.CanUseMana(spell.Definition) ||
+                !SpellV4Creations.TryRegister(spell, out bool registered)) continue;
+            string id = spell.Definition.Id;
             Entity candidate = LearnedSpellV4Abilities.CreateMagicRecipe(id, actor.Base);
-            int level = candidate.GetComponent<ItemLevel>();
-            if (level <= sourceLevel || level >= bestLevel || MagicSpellProfile.Evaluate(candidate).Ring > maxRing)
+            if ((int)candidate.GetComponent<ItemLevel>() > sourceLevel && MagicSpellProfile.Evaluate(candidate).Ring <= maxRing)
             {
-                SkillBlueprintCompiler.Recycle(candidate);
-                continue;
+                candidate.AddComponent(new SpellV4Author { ActorId = actor.Base.id, Source = original });
+                added = registered;
+                return candidate;
             }
-            SkillBlueprintCompiler.Recycle(best);
-            best = candidate;
-            bestLevel = level;
+            SpellV4Creations.Discard(candidate, id, registered);
         }
-        return best;
+        return default;
     }
 }

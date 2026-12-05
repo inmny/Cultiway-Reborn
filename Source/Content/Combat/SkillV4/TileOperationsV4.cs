@@ -1,14 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
-
-internal enum TileCoverage { Point, Volume, Circle, Ring, Strip, Swept, Edge }
 
 internal sealed class TileOperationV4(string name, SpellEventKind result, Func<WorldSpellCast, WorldTile, bool> accepts,
     Func<WorldTile, bool> change)
@@ -114,116 +111,6 @@ internal sealed class TileOperationV4(string name, SpellEventKind result, Func<W
 
     private static string Snapshot(WorldTile tile) =>
         $"{tile.main_type?.id}/{tile.top_type?.id}/{tile.Type?.id}/{tile.isOnFire()}/{tile.burned_stages}/{tile.isFrozen()}";
-}
-
-internal sealed class TileEffectV4
-{
-    public string Operation { get; set; }
-    public SpellEventKind On { get; set; }
-    public TileCoverage Coverage { get; set; }
-    public float Radius { get; set; } = 2f;
-    public float Length { get; set; } = 5f;
-    public bool Clip { get; set; }
-    public SpellRepeat Repeat { get; set; } = SpellRepeat.EveryEvent;
-    public int CellsPerBeat { get; set; }
-    public float BeatInterval { get; set; } = .12f;
-
-    internal SpellAffix Build()
-    {
-        TileOperationV4 operation = TileOperationV4.Get(Operation);
-        if (!(Radius > 0f && Radius < float.PositiveInfinity && Length > 0f && Length < float.PositiveInfinity))
-            throw new ArgumentException("地块范围尺寸无效");
-        if (CellsPerBeat < 0 || !(BeatInterval > 0f && BeatInterval < float.PositiveInfinity))
-            throw new ArgumentException("地块分拍数量或间隔无效");
-        if (Coverage == TileCoverage.Swept && On != SpellEventKind.Travelled)
-            throw new ArgumentException("沿路选格需要实际行进事件");
-        return new SpellAffix { AddEffects = [new(On, effect => Apply(effect, operation), Repeat,
-            emits: operation.Result | SpellEventKind.TileBatch)] };
-    }
-
-    private void Apply(SpellEffectContext effect, TileOperationV4 operation)
-    {
-        var world = (WorldSpellCast)effect.World;
-        Vector2 direction = effect.Result.DirectionOr(effect.Part.Frame.Forward);
-        IEnumerable<WorldTile> selected = Select(world, effect, direction);
-        if (CellsPerBeat == 0)
-        {
-            ApplyBeat(effect, operation, direction, selected);
-            return;
-        }
-
-        WorldTile[] cells = selected.Where(tile => tile != null)
-            .OrderBy(tile => Vector2.Dot(GroundCoverageV4.Centre(tile), direction)).ToArray();
-        int next = 0;
-        Beat(effect);
-
-        void Beat(SpellEffectContext current)
-        {
-            int count = Math.Min(CellsPerBeat, cells.Length - next);
-            ApplyBeat(current, operation, direction, new ArraySegment<WorldTile>(cells, next, count));
-            next += count;
-            if (next < cells.Length) current.Delay(BeatInterval, Beat);
-        }
-    }
-
-    private static void ApplyBeat(SpellEffectContext effect, TileOperationV4 operation, Vector2 direction,
-        IEnumerable<WorldTile> selected)
-    {
-        var world = (WorldSpellCast)effect.World;
-        var changed = new List<SpellTileChange>();
-        Vector3 leading = default;
-        float farthest = float.NegativeInfinity;
-        foreach (WorldTile tile in selected)
-        {
-            if (!operation.TryApply(world, tile, out SpellTileChange result)) continue;
-            changed.Add(result);
-            effect.Emit(new SpellEvent(operation.Result, result.Point, result.TileId, 1f,
-                direction, SpellSubject.Tile, tiles: new[] { result }));
-            float ahead = Vector2.Dot(result.Point, direction);
-            if (ahead <= farthest) continue;
-            farthest = ahead;
-            leading = result.Point;
-        }
-        if (changed.Count != 0)
-            effect.Emit(new SpellEvent(SpellEventKind.TileBatch, leading, amount: changed.Count,
-                direction: direction, tiles: changed.AsReadOnly()));
-    }
-
-    private IEnumerable<WorldTile> Select(WorldSpellCast world, SpellEffectContext effect, Vector2 direction)
-    {
-        Vector3 point = (Vector2)effect.Result.Point;
-        if (Coverage == TileCoverage.Point)
-        {
-            yield return GroundCoverageV4.At(point);
-            yield break;
-        }
-        if (Coverage == TileCoverage.Swept)
-        {
-            if (effect.Result.From is not { } from || Mathf.Min(from.z, effect.Result.Point.z) > .25f) yield break;
-            var seen = new HashSet<long>();
-            int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(from, point) * 3f));
-            for (int index = 0; index <= steps; index++)
-            {
-                WorldTile tile = GroundCoverageV4.At(Vector2.Lerp(from, point, index / (float)steps));
-                if (tile != null && seen.Add(tile.tile_id)) yield return tile;
-            }
-            yield break;
-        }
-        float radius = Radius * WorldSpellEffects.GroundScale(effect.Part.Frame.Size);
-        var volume = Coverage == TileCoverage.Volume ? effect.Part.Volume :
-            new SpellVolume(point, new Vector3(radius,
-                    Coverage == TileCoverage.Strip ? Length * .5f * effect.Part.Frame.Size.y : radius, .04f),
-                direction, Coverage != TileCoverage.Strip);
-        float inner = Coverage == TileCoverage.Ring ? radius * .55f : 0f;
-        foreach (WorldTile tile in GroundCoverageV4.Cells(world, volume, inner, Clip))
-        {
-            if (Coverage == TileCoverage.Edge && Inside(Vector2.left) && Inside(Vector2.right) &&
-                Inside(Vector2.up) && Inside(Vector2.down)) continue;
-            yield return tile;
-
-            bool Inside(Vector2 offset) => GroundCoverageV4.Contains(volume, GroundCoverageV4.Centre(tile) + (Vector3)offset, inner);
-        }
-    }
 }
 
 internal static class WetSurface

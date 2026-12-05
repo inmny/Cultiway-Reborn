@@ -199,6 +199,8 @@ public sealed class SpellRunner(ISpellWorld world)
     private readonly Queue<(SpellInstance Part, SpellEvent Event)> pending = new();
     private readonly List<(float At, SpellEffectContext Context, Action<SpellEffectContext> Apply)> delayed = new();
     private HashSet<(int Formation, int Rule, long Target)> formationEffects;
+    /// <summary>整次施放已用过的招式规则，阵列内的分体共用。</summary>
+    private HashSet<EffectRule> castEffects;
     private int waiting, nextIndex;
     private float current;
     private bool cancelled;
@@ -441,9 +443,13 @@ public sealed class SpellRunner(ISpellWorld world)
             int key = offset + index;
             float local = current - part.PausedSeconds;
             if (rule.Cooldown > 0f && part.IsCoolingDown(key, local)) continue;
-            bool accepted = rule.Repeat == SpellRepeat.OncePerFormationTarget
-                ? (formationEffects ??= new()).Add((part.Step.Index - part.Step.FormationIndex, key, result.Target))
-                : part.AcceptEffect(key, rule.Repeat, result.Target);
+            int formation = part.Step.Index - part.Step.FormationIndex;
+            bool accepted = rule.Repeat switch
+            {
+                SpellRepeat.OncePerFormationTarget => (formationEffects ??= new()).Add((formation, key, result.Target)),
+                SpellRepeat.OncePerCast => (castEffects ??= new()).Add(rule),
+                _ => part.AcceptEffect(key, rule.Repeat, result.Target),
+            };
             if (!accepted) continue;
             if (rule.Cooldown > 0f) part.SetCooldown(key, local + rule.Cooldown);
             rule.Apply(new SpellEffectContext(this, part, result));

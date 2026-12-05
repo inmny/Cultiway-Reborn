@@ -196,7 +196,8 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
         Vector2 point = spell.AimPoint(actor, order);
         var input = new PixelWorldCastInput(actor, point, opponents: order.AttackKingdom, options: order);
         if (PixelWorldCast.Start(spell.Id, input, _ => WorldSpellCast.Create(spell.Id,
-                SpellV4Catalog.RecipeFor(spell.Id), actor, order, point, powerLevel: payload.PowerLevel)) is not WorldSpellCast cast)
+                SpellV4Catalog.RecipeFor(spell.Id), actor, order, point, powerLevel: payload.PowerLevel,
+                scopeAbility: spell.PermissionId, scopeFollow: SpellV4Creations.DesignOf(spell.Id)?.Follow)) is not WorldSpellCast cast)
             return false;
 
         item.AddTag<TagPendingConsumable>();

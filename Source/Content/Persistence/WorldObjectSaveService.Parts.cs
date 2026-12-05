@@ -16,6 +16,7 @@ using Newtonsoft.Json.Linq;
 using Cultiway.Utils.Extension;
 using Cultiway.Content.CreatureCompositions.Components;
 using Cultiway.Content.KnightCombat;
+using Cultiway.Content.Combat.SkillV4;
 
 namespace Cultiway.Content.Persistence;
 
@@ -65,6 +66,7 @@ internal static partial class WorldObjectSaveService
         Component<SkillCooldownRuntime>("skill.cooldowns");
         Component<SkillBlueprintOrigin>("skill.origin");
         Component<SpecializedActiveAbility>("skill.specialized");
+        Component<SpellV4Author>("skill.v4-author");
         Component<StatusComponent>("status", value => Require(ModClass.L.StatusEffectLibrary.get(value.id) != null, "状态定义已移除"));
         Component<StatusOverwriteStats>("status.stats");
         Component<StatusStatsMultiplier>("status.multiplier");
