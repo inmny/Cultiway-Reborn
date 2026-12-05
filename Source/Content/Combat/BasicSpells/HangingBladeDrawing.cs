@@ -7,173 +7,194 @@ using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Combat.BasicSpells;
 
-/// <summary>短线留在地面，直立铁剑及实际接触的少量反跳碎屑画在前层。</summary>
+/// <summary>把剑身、真实挡点和触地刃线分到离地与地面两层。</summary>
 internal sealed class HangingBladeDrawing : IDisposable
 {
-    /// <summary>每格像素数和两张原版画布的局部原点。</summary>
-    private const int Density = 16;
-    private static readonly Vector2 FootprintOrigin = new(24f, 10f), BladeOrigin = new(28f, 65f);
+    internal const float RecoverFor = .36f;
+    private const int Density = 16, GroundWidth = 80, GroundHeight = 40, AirWidth = 72, AirHeight = 104;
+    private static readonly Vector2 FootprintOrigin = new(GroundWidth * .5f, GroundHeight * .5f);
+    private static readonly Vector2 BladeOrigin = new(AirWidth * .5f, 72f);
+    private const float Span = HangingBladeCast.HalfSpan * Density;
+    private const float Shoulder = HangingBladeCast.BladeHeight * Density;
+    private const string Outline = "#222933", Side = "#3c4c61", Steel = "#899ea9", Edge = "#d4e7e8",
+        Gold = "#c89e62", White = "#fff5dc", ColdWhite = "#e7faff", Dust = "#82644f";
 
-    /// <summary>铁剑的实体色板、刃线和一拍接触亮色。</summary>
-    private const string Outline = "#232A31", Side = "#424B59", Cold = "#65717C", Face = "#929FA5",
-        Edge = "#D9E1DB", Glint = "#FBF1D0", Gold = "#C7A981", Grip = "#4F3C38";
-
-    /// <summary>固定地影与随实际高度移动的剑身画层。</summary>
     private readonly PixelWorldCanvas ground, air;
-    private Vector2 centre;
-    private float side;
     private readonly int seed;
 
-    /// <summary>把预警压在实际地面，并为离地铁剑分配独立画层。</summary>
-    /// <param name="root">本次施放的显示根。</param>
-    /// <param name="centre">固定刃线的中点。</param>
-    /// <param name="side">实体从哪侧的暗面翻出。</param>
-    /// <param name="seed">由真实施放编号决定的屑片种子。</param>
-    internal HangingBladeDrawing(Transform root, Vector2 centre, float side, int seed)
+    internal HangingBladeDrawing(Transform root, int seed)
     {
         this.seed = seed;
-        ground = new PixelWorldCanvas(root, "悬剑 · 地影", RenderSortingLayerNames.Objects_4, -104,
-            48, 20, Density);
+        ground = new PixelWorldCanvas(root, "悬剑 · 地影与落痕", RenderSortingLayerNames.Objects_4, -104,
+            GroundWidth, GroundHeight, Density);
         air = new PixelWorldCanvas(root, "悬剑 · 铁刃", RenderSortingLayerNames.EffectsTop_5, 1,
-            56, 96, Density);
-        Place(centre, side, Vector3.one);
+            AirWidth, AirHeight, Density);
     }
 
-    internal void Place(Vector2 point, float facing, Vector3 size)
+    internal void Draw(Vector3 position, Vector3 size, float facing, float time, float fallSpeed, float age,
+        Vector3 contact, bool blocked)
     {
-        centre = point;
-        side = facing;
-        ground.Place(centre, false);
+        if (age >= RecoverFor)
+        {
+            ground.Hide();
+            air.Hide();
+            return;
+        }
+
+        Vector2 centre = position;
         ground.SetWorldScale(size.x, size.y);
+        ground.Place(centre, false);
         air.SetWorldScale(size.x, size.z);
-    }
-
-    /// <summary>起坠前显示地面短线，触碰后以真实挡点代替预警。</summary>
-    /// <param name="time">经过的世界秒数。</param>
-    /// <param name="height">剑尖离地的实际高度。</param>
-    /// <param name="age">从首次接触经过的世界秒数，尚未接触时为负。</param>
-    /// <param name="contact">首次实际接触的点和离地高度。</param>
-    /// <param name="blocked">是否先碰到墙或屏障。</param>
-    internal void Draw(float time, float height, float age, Vector3 contact, bool blocked)
-    {
+        float offset = (BladeOrigin.y - AirHeight * .5f) * size.z / Density;
+        air.Place(centre + Vector2.up * (position.z + offset), false);
         ground.Clear();
         air.Clear();
-        air.Place(centre + Vector2.up * (height + (BladeOrigin.y - 48f) / Density), false);
         if (age < 0f)
         {
-            float drop = InverseLerp(HangingBladeCast.FallAt, HangingBladeCast.FallAt + HangingBladeCast.FallFor, time);
-            Shadow(InverseLerp(0f, .06f, time), drop);
-            float form = InverseLerp(.035f, HangingBladeCast.FallAt, time);
-            if (form > 0f) Sword(form, drop, 0f, 1f, 0f);
+            float speed = InverseLerp(2f, 19f, fallSpeed);
+            Shadow(PixelMotion.EaseOut(InverseLerp(0f, HangingBladeCast.FallAt, time)), speed);
+            float form = PixelMotion.EaseOut(InverseLerp(.01f, HangingBladeCast.FallAt, time));
+            if (speed > 0f) DrawFallTrails(speed, facing);
+            if (form > 0f) Sword(form, facing, 0f, 1f, speed, 0f);
         }
         else
         {
-            float rebound = InverseLerp(.01f, .115f, age);
-            float rise = .115f * Sin(rebound * PI);
-            float fold = InverseLerp(.055f, .165f, age);
-            float flash = 1f - InverseLerp(.012f, .048f, age);
-            if (fold < 1f) Sword(1f, 1f, rise, 1f - fold, flash);
-            Impact(contact, height, age, flash, blocked);
+            Vector3 delta = contact - position;
+            Vector2 touch = BladeOrigin + new Vector2(delta.x / size.x, -(delta.y + delta.z) / size.z) * Density;
+            float flash = 1f - InverseLerp(.026f, blocked ? .14f : .125f, age);
+            float visible = 1f - InverseLerp(blocked ? .045f : .105f, .235f, age);
+            float settle = blocked
+                ? 4.5f * Sin(PI * InverseLerp(0f, .14f, age))
+                : -1.5f * Sin(PI * InverseLerp(0f, .155f, age));
+            if (visible > 0f) Sword(1f, facing, settle, visible, 0f, flash);
+            if (!blocked)
+            {
+                Vector2 footprint = FootprintOrigin + new Vector2(delta.x / size.x, -delta.y / size.y) * Density;
+                DrawCut(footprint, touch, age, flash);
+            }
+            DrawFragments(touch, age, flash, blocked);
         }
         ground.Publish();
         air.Publish();
     }
 
-    /// <summary>在实际刃宽内压出两层短影，接近地面时中心变窄变实。</summary>
-    /// <param name="form">预警从浅到实的程度。</param>
-    /// <param name="drop">剑身从起坠到触地的进度。</param>
-    private void Shadow(float form, float drop)
+    private void Shadow(float form, float speed)
     {
-        float span = HangingBladeCast.HalfSpan * Density;
         float depth = HangingBladeCast.HalfWidth * Density;
-        Vector2 left = FootprintOrigin - Vector2.right * span, right = FootprintOrigin + Vector2.right * span;
-        ground.Poly(Outline, .58f + .22f * drop, left, left + new Vector2(2f, -depth),
+        Vector2 left = FootprintOrigin - Vector2.right * Span, right = FootprintOrigin + Vector2.right * Span;
+        ground.Poly(Outline, form * Lerp(.34f, .86f, speed), left, left + new Vector2(2f, -depth),
             right + new Vector2(-2f, -depth), right, right + new Vector2(-2f, depth), left + new Vector2(2f, depth));
-        ground.Bar(left + Vector2.right * 2f, right - Vector2.right * 2f, Lerp(1.15f, .65f, drop),
-            Outline, .55f + drop * .36f);
-        ground.Bar(left + new Vector2(2f, -1f), left + new Vector2(5f, -1f), .55f, Gold, .75f * form);
-        ground.Bar(right + new Vector2(-5f, -1f), right + new Vector2(-2f, -1f), .55f, Gold, .75f * form);
+        ground.Bar(left + Vector2.right, right - Vector2.right, .65f, Gold, form * (.35f + .47f * speed));
     }
 
-    /// <summary>用实色铁面、厚暗侧、窄刃和短柄组成竖直剪影，翻面时反光沿棱换边。</summary>
-    /// <param name="form">刃面从影中翻出的程度。</param>
-    /// <param name="drop">下坠进度。</param>
-    /// <param name="rise">触碰后短促反跳的高度。</param>
-    /// <param name="visible">回收时剑身仍露出的宽度比例。</param>
-    /// <param name="flash">触碰时的刃面反光。</param>
-    private void Sword(float form, float drop, float rise, float visible, float flash)
+    /// <summary>速度纹在剑身后方拉长，始终跟随真实落速。</summary>
+    private void DrawFallTrails(float speed, float facing)
     {
-        float width = Lerp(.19f, 1f, PixelMotion.EaseOut(form)) * visible;
-        float turn = Lerp(-.85f, .72f, form) - drop * 1.24f + (1f - visible) * .62f;
-        float seam = turn * 3.7f;
-        float faceSide = turn < 0f ? -1f : 1f;
-        float shade = InverseLerp(.08f, .36f, form) * Lerp(.64f, 1f, visible);
-        float span = HangingBladeCast.HalfSpan * Density;
-        float shoulder = HangingBladeCast.BladeHeight * Density;
-        float neck = span * HangingBladeCast.ShoulderRatio;
-        Vector2 Point(float lateral, float high) =>
-            BladeOrigin + new Vector2(lateral * width * side, -high - rise * Density);
-
-        air.Poly(Outline, shade, Point(-span, 0f), Point(span, 0f), Point(neck, shoulder), Point(-neck, shoulder));
-        air.Poly(Cold, shade, Point(-span + 1.3f, 2.1f), Point(span - 1.25f, 2.1f),
-            Point(neck - .88f, shoulder - 1.5f), Point(-neck + .9f, shoulder - 1.5f));
-        float darkWall = faceSide * (span - 2.25f);
-        air.Poly(Side, shade, Point(seam, 2.1f), Point(darkWall, 2.1f),
-            Point(faceSide * (neck - 1.85f), shoulder - 1.5f), Point(seam * .52f, shoulder - 1.5f));
-        air.Poly(Face, shade, Point(seam - faceSide * 1f, 2.1f), Point(-darkWall, 2.1f),
-            Point(-faceSide * (neck - 1.85f), shoulder - 1.5f), Point(seam * .52f, shoulder - 1.5f));
-        air.Bar(Point(seam, 3.2f), Point(seam * .53f, shoulder - 4f), .52f, Edge,
-            shade * Lerp(.60f, 1f, Abs(turn)));
-        air.Bar(Point(-span + 1.6f, 1f), Point(span - 1.6f, 1f), .62f, flash > .4f ? Glint : Edge, shade);
-
-        air.Poly(Outline, shade, Point(-span, shoulder - 1.4f), Point(-span, shoulder + 1.3f),
-            Point(-4f, shoulder + .85f), Point(-2.5f, shoulder + 2.2f), Point(-2.3f, shoulder + 7.4f),
-            Point(-3.2f, shoulder + 8.1f), Point(-2.4f, shoulder + 10.5f), Point(2.4f, shoulder + 10.5f),
-            Point(3.2f, shoulder + 8.1f), Point(2.3f, shoulder + 7.4f), Point(2.5f, shoulder + 2.2f),
-            Point(4f, shoulder + .85f), Point(span, shoulder + 1.3f), Point(span, shoulder - 1.4f),
-            Point(4f, shoulder - 2.4f), Point(-4f, shoulder - 2.4f));
-        air.Bar(Point(-span + 1.3f, shoulder + .2f), Point(-3.6f, shoulder - .9f), .59f, Gold, shade);
-        air.Bar(Point(3.6f, shoulder - .9f), Point(span - 1.3f, shoulder + .2f), .59f, Gold, shade);
-        air.Bar(Point(0f, shoulder + 1.9f), Point(0f, shoulder + 7.8f), Max(.53f, width * 1.25f), Grip, shade);
-        air.Bar(Point(-1.6f, shoulder + 9f), Point(1.6f, shoulder + 9f), .63f, Cold, shade);
+        for (int index = 0; index < 5; index++)
+        {
+            float side = index % 2 == 0 ? facing : -facing;
+            float pattern = PixelMotion.Noise(seed, index + 101);
+            Vector2 end = BladeOrigin + new Vector2(side * (Span + 2f + index * 2.45f), -5f - 19f * pattern);
+            float length = Lerp(5f, 23f + 18f * pattern, speed);
+            Vector2 top = end + new Vector2(side * 3f, -length);
+            air.Poly(Side, speed * .69f, top, end + Vector2.left * 1.1f, end + Vector2.right * 1.1f);
+            air.Bar(Vector2.Lerp(top, end, .24f), Vector2.Lerp(top, end, .90f), .65f, Edge, speed * .85f);
+        }
     }
 
-    /// <summary>在真实接触位置压亮一拍，再让三点铁屑弹起、回落、变暗。</summary>
-    /// <param name="point">墙、屏障或地面的实际接触位置。</param>
-    /// <param name="height">停住时刃口的离地高度。</param>
-    /// <param name="age">已经接触的世界秒数。</param>
-    /// <param name="flash">接触亮度。</param>
-    /// <param name="blocked">墙与屏障的亮线比接地刃线短。</param>
-    private void Impact(Vector3 point, float height, float age, float flash, bool blocked)
+    /// <summary>斜刃和剑尖读出下落方向，宽护手把剑柄和冷钢剑身分开。</summary>
+    private void Sword(float form, float facing, float lift, float opacity, float speed, float flash)
     {
-        Vector2 delta = (Vector2)point - centre;
-        Vector2 touch = BladeOrigin + new Vector2(delta.x, -delta.y - (point.z - height)) * Density;
+        float width = Lerp(.34f, 1f, form);
+        float shade = form * opacity;
+        float seam = Lerp(-1.6f, 1.45f, form);
+        float guard = Span * 1.46f;
+        Vector2 Point(float x, float y) => BladeOrigin + new Vector2(x * width * facing, -y - lift);
+
+        air.Poly(Outline, shade, Point(0f, 0f), Point(Span, 5f), Point(Span * .78f, Shoulder),
+            Point(-Span * .73f, Shoulder), Point(-Span * .89f, 6f));
+        air.Poly(Steel, shade, Point(0f, 1.8f), Point(Span - 1.25f, 5.9f),
+            Point(Span * .66f, Shoulder - 1f), Point(-Span * .59f, Shoulder - 1f), Point(-Span + 2.35f, 6.65f));
+        air.Poly(Side, shade, Point(0f, 1.8f), Point(seam, 6.6f), Point(seam * .56f, Shoulder - 1f),
+            Point(-Span * .59f, Shoulder - 1f), Point(-Span + 2.35f, 6.65f));
+        air.Poly(Edge, shade, Point(0f, 2.15f), Point(Span - 1.2f, 5.9f), Point(Span * .66f, Shoulder - 1f),
+            Point(Span * .40f, Shoulder - 1f), Point(Span - 3.25f, 7.5f));
+        air.Bar(Point(.15f, 2.45f), Point(seam, 7.4f), .58f, Edge, shade);
+        air.Bar(Point(seam, 7.3f), Point(seam * .56f, Shoulder - 2f), .65f, Edge, shade * .87f);
+        if (speed + flash > .03f)
+        {
+            float glint = Lerp(Shoulder - 4f, 7f, speed);
+            air.Bar(Point(2f, glint + 1f), Point(Span - 2.3f, glint - 2.5f), 1f, White, shade * Max(speed, flash));
+        }
+
+        air.Poly(Outline, shade, Point(-guard, Shoulder + 4.2f), Point(-guard + 1.2f, Shoulder - .1f),
+            Point(-3.7f, Shoulder - 2.2f), Point(3.7f, Shoulder - 2.2f), Point(guard - 1.2f, Shoulder - .1f),
+            Point(guard, Shoulder + 4.2f), Point(4.2f, Shoulder + 1.8f), Point(-4.2f, Shoulder + 1.8f));
+        air.Bar(Point(-guard + 1.2f, Shoulder + 2.3f), Point(-3.35f, Shoulder), .85f, Gold, shade);
+        air.Bar(Point(3.35f, Shoulder), Point(guard - 1.2f, Shoulder + 2.3f), .85f, Gold, shade);
+        air.Bar(Point(0f, Shoulder + .7f), Point(0f, Shoulder + 11.4f), 2.65f * width, Outline, shade);
+        air.Bar(Point(0f, Shoulder + 1.3f), Point(0f, Shoulder + 9.8f), 1.42f * width, "#795442", shade);
+        air.Bar(Point(-2.6f, Shoulder + 11.3f), Point(2.6f, Shoulder + 11.3f), 1.2f, Outline, shade);
+        air.Bar(Point(-1.9f, Shoulder + 11.4f), Point(1.9f, Shoulder + 11.4f), .65f, Gold, shade);
+    }
+
+    /// <summary>着地时暗刃压住地皮，亮线和低尘沿刃口两端向外推。</summary>
+    private void DrawCut(Vector2 footprint, Vector2 touch, float age, float flash)
+    {
+        float fade = 1f - InverseLerp(.12f, RecoverFor, age);
+        float expand = PixelMotion.EaseOut(InverseLerp(0f, .24f, age));
+        float reach = Lerp(Span, Span + 5.5f, expand);
+        Vector2 left = footprint - Vector2.right * reach, right = footprint + Vector2.right * reach;
+        ground.Poly(Outline, fade * .91f, left, footprint + new Vector2(-Span * .44f, -2.25f),
+            right, footprint + new Vector2(Span * .24f, 2.7f));
+        ground.Bar(left + Vector2.right, right - Vector2.right, Lerp(1.85f, .70f, expand), Dust, fade);
         if (flash > 0f)
         {
-            float half = blocked ? 3.6f : HangingBladeCast.HalfSpan * Density * .84f;
-            air.Bar(touch - Vector2.right * half, touch + Vector2.right * half, .75f, Gold, flash);
-            air.Bar(touch - Vector2.right * half * .38f, touch + Vector2.right * half * .55f,
-                .65f, Glint, flash);
+            ground.Bar(left, right, 1.15f, Gold, flash);
+            air.Bar(touch - Vector2.right * Span, touch + Vector2.right * Span, .95f, White, flash);
         }
-
-        for (int index = 0; index < 3; index++)
+        for (int index = 0; index < 6; index++)
         {
-            float variance = PixelMotion.Noise(seed, index);
-            float elapsed = age - .012f * index;
-            float life = Lerp(.13f, .21f, variance);
-            if (elapsed < 0f || elapsed >= life) continue;
-            float progress = elapsed / life;
-            float away = index == 1 ? -1f : 1f;
-            float throwDistance = Lerp(4.5f, 10.5f, variance);
-            float lift = 4f * progress * (1f - progress) * Lerp(2.2f, 5.2f, variance);
-            Vector2 bit = touch + new Vector2(away * (1f + progress * throwDistance), -lift + (index - 1f) * progress);
-            float fade = 1f - InverseLerp(.58f, 1f, progress);
-            air.Box(bit.x, bit.y, progress < .47f ? 2f : 1f, 1f,
-                progress < .36f ? Edge : Side, fade);
+            float side = index % 2 == 0 ? -1f : 1f;
+            float pattern = PixelMotion.Noise(seed, index + 27);
+            Vector2 start = footprint + new Vector2(side * (Span * .71f + expand * (4f + 15f * pattern)),
+                (pattern - .5f) * (4f + 6f * expand));
+            Vector2 end = start + new Vector2(side * (2f + 4f * (1f - pattern)), .6f * side);
+            ground.Bar(start, end, Lerp(1.1f, 2.2f, expand), Dust, fade * .79f);
+            ground.Bar(Vector2.Lerp(start, end, .45f), end, .70f, Gold, fade * .74f);
         }
     }
 
-    /// <summary>把地影和离地画层一并归还。</summary>
+    /// <summary>挡剑的冷白断屑全从半空触点飞出，地面没有刃痕。</summary>
+    private void DrawFragments(Vector2 touch, float age, float flash, bool blocked)
+    {
+        if (blocked && flash > 0f)
+        {
+            float split = Lerp(3.5f, 9.3f, PixelMotion.EaseOut(InverseLerp(0f, .12f, age)));
+            Vector2 left = touch + new Vector2(-split, -2.4f), right = touch + new Vector2(split, -1.5f);
+            air.Poly(Side, flash * .8f, left, touch + new Vector2(0f, -5.4f), right, touch + new Vector2(0f, 2.8f));
+            air.Bar(left, touch, 1.05f, ColdWhite, flash);
+            air.Bar(touch, right, .91f, Edge, flash);
+            air.Bar(touch + new Vector2(1.7f, -6f), touch, .85f, ColdWhite, flash);
+        }
+        for (int index = 0; index < 9; index++)
+        {
+            float pattern = PixelMotion.Noise(seed, index + 10);
+            float life = Lerp(.16f, .31f, pattern);
+            float progress = (age - .008f * (index % 3)) / life;
+            if (progress < 0f || progress >= 1f) continue;
+            float away = index % 2 == 0 ? -1f : 1f;
+            float spread = PixelMotion.EaseOut(progress) * Lerp(7f, 25f, pattern);
+            float lift = (4f * progress * (1f - progress) + .19f) * Lerp(3f, 15f, pattern);
+            float drop = blocked ? progress * progress * (4f + 12f * pattern) : 0f;
+            Vector2 start = touch + new Vector2(away * spread, -lift + drop);
+            Vector2 end = start + new Vector2(away * Lerp(1.6f, 3.9f, pattern), -1.6f + 3f * progress);
+            float fade = 1f - InverseLerp(.32f, 1f, progress);
+            string color = blocked ? (index % 3 == 0 ? ColdWhite : Edge) : (index % 3 == 0 ? White : Gold);
+            air.Bar(start, end, Lerp(1.05f, .63f, progress), color, fade);
+        }
+    }
+
     public void Dispose()
     {
         ground.Dispose();

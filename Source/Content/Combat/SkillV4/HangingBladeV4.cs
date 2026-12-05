@@ -129,7 +129,7 @@ internal static class HangingBladeV4
             Vector3 contact = result.Point;
             bool blocked = result.Kind == SpellEventKind.Obstacle;
             float stopAt = FallAt + frame.Progress * FallFor;
-            float duration = BladeArt.Scale(frame) > 1f ? HangingBladeGrandDrawing.RecoverFor : RecoverFor;
+            float duration = BladeArt.Scale(frame) > 1f ? HangingBladeGrandDrawing.RecoverFor : HangingBladeDrawing.RecoverFor;
             world.KeepArt(frame.Seed, duration, age => art.Draw(stopped, stopAt + age, age, contact, blocked));
         }
 
@@ -142,18 +142,15 @@ internal static class HangingBladeV4
 
     private sealed class BladeArt(Transform root, int seed) : IDisposable
     {
-        private readonly HangingBladeDrawing blade = new(root, Vector2.zero, 1f, seed);
+        private readonly HangingBladeDrawing blade = new(root, seed);
         private HangingBladeGrandDrawing grand;
 
         internal static float Scale(in SpellFrame frame) => Mathf.Max(WorldSpellEffects.GroundScale(frame.Size), frame.Size.z);
 
         internal void Draw(in SpellFrame frame, float time, float age, Vector3 contact, bool blocked)
         {
-            blade.Place(frame.Position, frame.Forward.x < 0f ? -1f : 1f, frame.Size);
-            Vector3 offset = contact - frame.Position;
-            Vector3 visualContact = frame.Position + new Vector3(offset.x / frame.Size.x, offset.y / frame.Size.y,
-                offset.z / frame.Size.z);
-            if (age < RecoverFor) blade.Draw(time, frame.Position.z, age, visualContact, blocked);
+            blade.Draw(frame.Position, frame.Size, frame.Forward.x < 0f ? -1f : 1f, time, -frame.Velocity.z, age,
+                contact, blocked);
             float size = Scale(frame);
             if (size > 1f)
                 (grand ??= new HangingBladeGrandDrawing(root, Vector2.zero, 0, default, seed))
