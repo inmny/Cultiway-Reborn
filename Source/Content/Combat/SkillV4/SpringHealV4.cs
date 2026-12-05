@@ -18,6 +18,7 @@ internal static class SpringHealV4
         Trajectory = SpellTrajectories.Still,
         Windup = SpringHealCast.GatherTime - SettleTime,
         Duration = SettleTime,
+        SharesEffect = true,
         Effects = [new(SpellEventKind.Expired, HealRecipient, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
@@ -40,7 +41,7 @@ internal static class SpringHealV4
         if (!effect.Part.Volume.SweepPoint(foot, head, Mathf.Min(.42f, height * .5f), out _)) return;
 
         var before = SpringHealCast.ReadLife(recipient);
-        float requested = SpringHealCast.RequestRecovery(before, world.EffectScale);
+        float requested = SpringHealCast.RequestRecovery(before, world.EffectScale * step.EffectShare);
         if (!(requested > 0f)) return;
         CombatResourceEffects.RestoreHealth(recipient, requested);
         float restored = SpringHealCast.ReadLife(recipient).Current - before.Current;

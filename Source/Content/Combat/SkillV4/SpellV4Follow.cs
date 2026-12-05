@@ -34,7 +34,8 @@ internal sealed class SpellV4Follow
             Direction = FollowDirection.PreviousForward };
 
     /// <summary>把已检查的事件和后招装进同一次施放。</summary>
-    internal SpellAffix Build(SpellRecipe recipe, BasicSpellDefinition definition, bool oncePerCast = false)
+    internal SpellAffix Build(SpellRecipe recipe, BasicSpellDefinition definition, bool oncePerCast = false,
+        bool finalRoutePart = false)
     {
         if (!Finite(Distance) || Distance < 0f || !Finite(Offset) || !Finite(Delay) || Delay < 0f ||
             !Finite(Cooldown) || Cooldown < 0f)
@@ -47,9 +48,11 @@ internal sealed class SpellV4Follow
         {
             AddEffects = [new(On, effect =>
             {
+                if (finalRoutePart && effect.Part.Step.FormationIndex + 1 < effect.Part.Recipe.Count) return;
                 if (Delay > 0f) effect.Delay(Delay, continued => Cast(continued, recipe, definition));
                 else Cast(effect, recipe, definition);
-            }, oncePerCast ? SpellRepeat.OncePerCast : Repeat, cooldown: Cooldown, matches: TileOperation == null ? null :
+            }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
+                cooldown: Cooldown, matches: TileOperation == null ? null :
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
                 decorations: Decorate ? recipe.PublicDecorations : null)],
         };

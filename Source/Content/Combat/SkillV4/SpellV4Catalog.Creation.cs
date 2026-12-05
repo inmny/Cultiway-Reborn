@@ -10,8 +10,8 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal static partial class SpellV4Catalog
 {
-    /// <summary>首批能改变实际执行的词条，按形态开放。</summary>
-    private static readonly Dictionary<string, SpellAffix> creativeAffixes = new(StringComparer.Ordinal)
+    /// <summary>已保存的旧词条及通用的飞行轨迹。</summary>
+    private static readonly Dictionary<string, SpellAffix> affixRules = new(StringComparer.Ordinal)
     {
         ["two_beats"] = new() { Count = 2, Spacing = 0f, Interval = .30f },
         ["three_beats"] = new() { Count = 3, Spacing = 0f, Interval = .48f },
@@ -23,33 +23,6 @@ internal static partial class SpellV4Catalog
         ["wave_line"] = new() { Trajectory = SpellTrajectories.ToAim(.48f), Duration = .54f },
     };
 
-    /// <summary>接受共用编排和运动的术式，以及无需原施术者重新行动的落地后招。</summary>
-    private static readonly IReadOnlyDictionary<string, string[]> creativeStyles = new Dictionary<string, string[]>(StringComparer.Ordinal)
-    {
-        ["v4.fireball"] = ["row_three", "column_three", "arc", "low_arc", "sky_fall"],
-        ["v4.water_orb"] = ["row_three", "column_three", "sky_fall"],
-        ["v4.hail_fall"] = ["row_three", "column_three", "sky_fall"],
-        ["v4.ice_screen"] = ["row_three", "column_three"],
-        ["v4.water_veil"] = ["row_three", "column_three"],
-        ["v4.venom_mist"] = ["row_three", "column_three"],
-        ["v4.healing_rain"] = ["row_three", "column_three"],
-        ["v4.flame_ring"] = ["two_beats", "three_beats"],
-        ["v4.spring_heal"] = ["two_beats", "three_beats"],
-        ["v4.wave_stride"] = ["wave_line"],
-        ["v4.lightning"] = [],
-        ["v4.poison_pool"] = ["row_three", "column_three"],
-        ["v4.fire_pillar"] = [],
-        ["v4.frost_bank"] = ["row_three", "column_three"],
-        ["v4.lightning_lane"] = [],
-    };
-
-    /// <summary>独立地表效果可在结果位置产生，不接管人物控制或另行支付。</summary>
-    private static readonly HashSet<string> groundFollows = new(StringComparer.Ordinal)
-    {
-        "v4.poison_pool", "v4.fire_pillar", "v4.ice_screen", "v4.water_veil", "v4.frost_bank",
-        "v4.lightning", "v4.lightning_lane", "v4.spring_ring",
-    };
-
     /// <summary>能向地面后招交接真实位置的效果，顺序用于稳定选取。</summary>
     private static readonly SpellEventKind[] followResults =
         [SpellEventKind.Damage, SpellEventKind.Intercepted, SpellEventKind.Arrived, SpellEventKind.Ground, SpellEventKind.Healed];
@@ -57,13 +30,17 @@ internal static partial class SpellV4Catalog
     /// <summary>大部分基础术依照自身的默认配置进入学习候选。</summary>
     internal static bool IsBasis(string id) => id != null && bases.ContainsKey(id);
 
-    /// <summary>从已开放部件读取可选词条。</summary>
-    internal static string[] AffixOptions(string basis) => creativeStyles.TryGetValue(basis, out var options) ? options : [];
+    /// <summary>只向共用飞行路线开放改轨，不替换有专用运动、追踪或接触的飞行。</summary>
+    internal static string[] AffixOptions(string basis) =>
+        bases.TryGetValue(basis, out var entry) && !entry.Definition.PayOnEffect && AllowsSlots(entry.Definition) &&
+        entry.Recipe.Count == 1 && !entry.Recipe.SingleActivation && Launches(entry.Recipe) &&
+        entry.Recipe.Shape is not (IWorldSpellLaunch or IWorldSpellContacts) && entry.Recipe.DurationByStep == null
+            ? ["arc", "low_arc", "sky_fall"] : [];
 
     /// <summary>以基础术实际产生的结果作为接续候选。</summary>
     internal static IEnumerable<SpellEventKind> FollowResults(string basis)
     {
-        if (!creativeStyles.ContainsKey(basis) || !bases.TryGetValue(basis, out var main) || main.Definition.PayOnEffect)
+        if (!bases.TryGetValue(basis, out var main) || main.Definition.PayOnEffect)
             yield break;
         SpellEventKind emitted = RecipeComposer.AvailableEvents(main.Recipe);
         foreach (SpellEventKind result in followResults)
@@ -71,40 +48,50 @@ internal static partial class SpellV4Catalog
     }
 
     /// <summary>后招须能脱离人物独立执行。</summary>
-    internal static bool IsGroundFollow(string basis) => basis != null && groundFollows.Contains(basis);
+    internal static bool IsGroundFollow(string basis) =>
+        basis != null && bases.TryGetValue(basis, out var entry) && AllowsSlots(entry.Definition) &&
+        !entry.Definition.PayOnEffect && !entry.Recipe.SingleActivation &&
+        entry.Recipe.Shape is not (IWorldSpellBody or IWorldSpellLaunch or IWorldSpellMotion) &&
+        entry.Recipe.Trajectory == (TrajectoryRule)SpellTrajectories.Still && UsesSlot(entry.Recipe);
 
     /// <summary>验证选定部件并一次性组成正式施放资料，临时草稿无需登记。</summary>
     internal static CompiledSpellV4 CompileDesign(SpellV4Design design)
     {
         design.Validate();
-        if (!bases.TryGetValue(design.Basis, out var main) || main.Definition.PayOnEffect ||
-            !creativeStyles.TryGetValue(design.Basis, out var allowed))
+        if (!bases.TryGetValue(design.Basis, out var main) || main.Definition.PayOnEffect)
             throw new InvalidDataException("主术尚未开放自行变式");
 
         var affixes = new List<SpellAffix>(3);
         foreach (string affixId in design.Affixes)
         {
-            if (!allowed.Contains(affixId)) throw new InvalidDataException("主术不支持词条「" + affixId + "」");
-            affixes.Add(creativeAffixes[affixId]);
+            if (!affixRules.TryGetValue(affixId, out var affix) ||
+                design.Rules != 1 && !AffixOptions(design.Basis).Contains(affixId))
+                throw new InvalidDataException("主术不支持词条「" + affixId + "」");
+            affixes.Add(affix);
         }
 
         float followCost = 0f;
         if (design.Follow != null)
         {
-            if (design.Follow == design.Basis || !IsGroundFollow(design.Follow) ||
+            if (design.Follow == design.Basis || design.Rules != 1 && !IsGroundFollow(design.Follow) ||
                 !bases.TryGetValue(design.Follow, out var follow) || follow.Definition.PayOnEffect ||
                 follow.Definition.TargetMode is not (ActiveAbilityTargetMode.Point or ActiveAbilityTargetMode.ObjectOrPoint) ||
                 !FollowResults(design.Basis).Contains(design.On))
                 throw new InvalidDataException("前一招的实际结果无法交给这门后招");
-            affixes.Add(SpellV4Follow.AtGround(design.Follow, design.On).Build(follow.Recipe, follow.Definition, oncePerCast: true));
+            bool onFinalArrival = design.Arrangement?.Mode == SpellArrangementMode.Route && design.On == SpellEventKind.Arrived;
+            affixes.Add(SpellV4Follow.AtGround(design.Follow, design.On).Build(follow.Recipe, follow.Definition,
+                oncePerCast: true, finalRoutePart: onFinalArrival));
             followCost = follow.Definition.Cost;
         }
 
         SpellRecipe recipe = RecipeComposer.Compose(main.Recipe, affixes.ToArray());
+        if (design.Arrangement != null) recipe = ApplyArrangement(design.Basis, recipe, design.Arrangement);
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe))
             throw new InvalidDataException("人物只能沿可通行的实际路线施法");
-        float spread = Mathf.Max(0, recipe.Count - main.Recipe.Count) * .65f;
-        float cost = Mathf.Ceil(main.Definition.Cost * (1f + spread + .15f * design.Affixes.Length) + followCost);
+        float spread = design.Arrangement?.Mode == SpellArrangementMode.Pulse ? 0f :
+            Mathf.Max(0, recipe.Count - main.Recipe.Count) * .65f;
+        int components = design.Affixes.Length + (design.Arrangement == null ? 0 : 1);
+        float cost = Mathf.Ceil(main.Definition.Cost * (1f + spread + .15f * components) + followCost);
         string id = design.Identity();
         var definition = WithRecipe(id, main.Definition, recipe, main.Definition.Label, cost: cost,
             basisId: design.Basis, follow: design.Follow);

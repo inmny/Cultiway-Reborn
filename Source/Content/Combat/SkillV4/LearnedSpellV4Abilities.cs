@@ -303,8 +303,21 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         Resolve(caster, handle)?.TacticalProfile ?? default;
 
     /// <summary>实际可接受的瞄准距离。</summary>
-    public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target = null) =>
-        Resolve(caster, handle)?.Range ?? 0f;
+    public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target = null)
+    {
+        BasicSpellDefinition spell = Resolve(caster, handle);
+        if (spell == null) return 0f;
+        if (SpellV4Catalog.RecipeFor(spell.Id)?.Arrangement is not { Mode: SpellArrangementMode.Spread } arrangement)
+            return spell.Range;
+        float range = spell.Range;
+        foreach (SpellSlot slot in arrangement.Slots)
+        {
+            float side = slot.Side * .25f;
+            float allowed = Mathf.Sqrt(Mathf.Max(0f, spell.Range * spell.Range - side * side)) - slot.Forward * .25f;
+            range = Mathf.Min(range, allowed);
+        }
+        return Mathf.Max(0f, range);
+    }
 
     /// <summary>仅以圆形落点作用的法术提供圆形范围预览。</summary>
     public float ResolveEffectRadius(ActorExtend caster, ActiveAbilityHandle handle) => Resolve(caster, handle)?.Radius ?? 0f;
@@ -347,8 +360,9 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         {
             Kind = field ? SkillImpactKind.Field : SkillImpactKind.Projectile,
             EffectRadius = spell.Radius,
-            Lifetime = recipe.Duration,
-            ExpectedTargets = Mathf.Max(1f, recipe.Count) + (design?.Follow == null ? 0f : 1f),
+            Lifetime = recipe.Duration + (recipe.Arrangement is { Slots.Length: > 0 } schedule ? schedule.Slots.Last().Delay * .001f : 0f),
+            ExpectedTargets = (recipe.Arrangement?.Mode is SpellArrangementMode.Route or SpellArrangementMode.Pulse
+                ? 1 : Mathf.Max(1, recipe.Count)) + (design?.Follow == null ? 0f : 1f),
             CostMultiplier = 1f,
         };
         var asset = new SkillEntityAsset

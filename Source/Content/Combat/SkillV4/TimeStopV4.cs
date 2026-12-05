@@ -30,6 +30,7 @@ internal static class TimeStopV4
     internal static SpellRecipe Recipe { get; } = new(new DialShape())
     {
         Origin = GroundSlot,
+        SingleActivation = true,
         Windup = .38f,
         Duration = Duration,
         Effects = [new(SpellEventKind.Released, Start, SpellRepeat.OncePerPart)],

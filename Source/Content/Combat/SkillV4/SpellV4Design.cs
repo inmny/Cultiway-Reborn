@@ -18,6 +18,8 @@ internal sealed class SpellV4Design
     public string Basis;
     /// <summary>按稳定顺序记录互不冲突的词条。</summary>
     public string[] Affixes = [];
+    /// <summary>创法选中的相对阵位和出手时点。</summary>
+    public SpellArrangement Arrangement;
     /// <summary>可选的基础后招。</summary>
     public string Follow;
     /// <summary>前一招必须实际产生的结果。</summary>
@@ -28,6 +30,12 @@ internal sealed class SpellV4Design
     {
         using var hash = SHA256.Create();
         string structure = FormattableString.Invariant($"{Rules}|{Basis}|{string.Join(",", Affixes)}|{Follow}|{(int)On}");
+        if (Arrangement is { } arrangement)
+        {
+            structure += FormattableString.Invariant($"|{(int)arrangement.Mode}|{arrangement.Preparation}|{arrangement.Independent}");
+            foreach (var slot in arrangement.Slots)
+                structure += FormattableString.Invariant($"|{slot.Forward},{slot.Side},{slot.Turn},{slot.Delay},{slot.Power}");
+        }
         return "v4.created." + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(structure)))
             .Replace("-", "").ToLowerInvariant();
     }
@@ -35,10 +43,11 @@ internal sealed class SpellV4Design
     /// <summary>读档和登记共用的边界检查，避免坏资料进入结构编号。</summary>
     internal void Validate()
     {
-        if (Rules != 1 || !IsToken(Basis) || Affixes == null || Affixes.Length > 2 ||
+        if (Rules is not (1 or 2) || Rules == 1 && Arrangement != null ||
+            !IsToken(Basis) || Affixes == null || Affixes.Length + (Arrangement == null ? 0 : 1) > 2 ||
             Affixes.Any(id => !IsToken(id)) || !Affixes.SequenceEqual(Affixes.Distinct(StringComparer.Ordinal)
                 .OrderBy(id => id, StringComparer.Ordinal)) ||
-            (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 : !IsToken(Follow)))
+            (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 && Arrangement == null : !IsToken(Follow)))
             throw new InvalidDataException("四代自创术的基础术、词条或接续资料无效");
     }
 

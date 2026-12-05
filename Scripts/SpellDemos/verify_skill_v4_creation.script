@@ -99,7 +99,8 @@ string FromPractice(ActorExtend actor)
         if (candidate == null) continue;
         var definition = JObject.FromObject(candidate[1]);
         if ((string)definition["Basis"] != "v4.fireball" || (string)definition["Follow"] != "v4.poison_pool" ||
-            (int)definition["On"] != 32 || !(definition["Affixes"] as JArray).Any(t => (string)t == "column_three")) continue;
+            (int)definition["On"] != 32 || (definition["Arrangement"] as JObject)?["Slots"] is not JArray slots ||
+            slots.Count != 3 || slots.Any(slot => (int)slot["Turn"] != 0)) continue;
         var state = new ConstructedCreationState { Sequence = sequence - 1 };
         actor.AddComponent(state);
         var practice = new CultivationTriggerContext(actor, CultivationTriggerKind.ActiveTick, CultivationActivityKind.Meditation, 1);
@@ -313,7 +314,8 @@ guard.Base.addAggro(arrow.Base);
 arrow.Base.addAggro(guard.Base);
 Learn(guard, "v4.ice_screen");
 Learn(guard, "v4.poison_pool");
-string iceSpell = Queue(guard, d => (string)d["Basis"] == "v4.ice_screen" && (string)d["Follow"] == "v4.poison_pool" && !((JArray)d["Affixes"]).Any());
+string iceSpell = Queue(guard, d => (string)d["Basis"] == "v4.ice_screen" && (string)d["Follow"] == "v4.poison_pool" &&
+    d["Arrangement"].Type == JTokenType.Null && !((JArray)d["Affixes"]).Any());
 Process();
 var iceHandle = Handle(guard, iceSpell);
 var screen = await Cast(guard, iceHandle, guard.Base.current_position + Vector2.right * 2.5f,

@@ -118,6 +118,14 @@ public sealed class SpellRecipe(SpellShape shape)
     public float Interval;
     public float Windup;
     public bool PoseOncePerFormation;
+    /// <summary>创法确定的实际排程，原生阵列仍使用原来的内建设置。</summary>
+    internal SpellArrangement Arrangement;
+    /// <summary>这份效果拥有一次性的支付、世界操作或人物状态。</summary>
+    internal bool SingleActivation;
+    /// <summary>一次作用的数值可以按份额分配到多拍。</summary>
+    internal bool SharesEffect;
+    /// <summary>已装配成品的装饰，施放时直接复用。</summary>
+    internal string[] PreparedTraits;
     /// <summary>正式施法提供的整身动作。词条复制时沿用。</summary>
     internal ActorActionId? ActorAction;
     internal bool KeepsCastDamageOrigin;
@@ -198,6 +206,7 @@ public static class RecipeComposer
         result.Effects = added.AsReadOnly();
         result.Traits = traits.AsReadOnly();
         Validate(result);
+        result.PreparedTraits = VisualTraits(result);
         return result;
     }
 

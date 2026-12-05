@@ -49,7 +49,7 @@ internal static class GroundStepV4
     internal static bool TryAimMovement(Actor actor, SpellRecipe recipe, Vector2 goal, out Vector2 aim)
     {
         aim = default;
-        if (recipe == null || recipe.Count != 1) return false;
+        if (recipe == null || recipe.Count != 1 && recipe.Arrangement?.Mode != SpellArrangementMode.Route) return false;
         Vector2 foot = actor.current_position, offset = goal - foot;
         if (recipe.Shape == Wind.Shape)
         {
@@ -114,8 +114,16 @@ internal static class GroundStepV4
         Vector3.Lerp(step.Origin, step.Aim, Mathf.SmoothStep(0f, 1f, time / GrappleTravel));
 
     private sealed class StepShape(StepKind kind, float windup) : SpellShape, IWorldSpellPlacement, IWorldSpellBody,
-        IWorldSpellMotion
+        IWorldSpellMotion, IWorldSpellRoute
     {
+        /// <summary>可以以实际落脚为起点继续瞄准下一处地面。</summary>
+        public bool ContinuesFromArrival => kind is StepKind.Wind or StepKind.Void;
+
+        /// <summary>原来的站姿、距离和地面规则也用于新编排。</summary>
+        public bool CanTraverse(Actor actor, Vector2 from, in ActiveAbilityTarget target, string ability) =>
+            kind == StepKind.Void ? VoidStepCast.CanTraverse(actor, from, target, ability) :
+                WindStepCast.CanTraverse(actor, from, target, ability);
+
         public bool CanSchedule(SpellRecipe recipe)
         {
             if (kind == StepKind.Grapple && recipe.Duration <= AnchorDelay) return false;
