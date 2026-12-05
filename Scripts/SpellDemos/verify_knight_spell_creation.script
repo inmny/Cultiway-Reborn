@@ -428,6 +428,8 @@ try
         Check(Field<int>(Field<object>(after, "Cadence"), "Extent") > Field<int>(Field<object>(before, "Cadence"), "Extent"),
             "使用已学后招变式继续领悟，保留后招并缩短起手");
     });
+    if (Selected("hammer-guard") && !Selected("hammer"))
+        await TryStage("learn-hammer", () => Study("hammer", hammer, "HammerQuake", "v4.lightning_lane", SpellEventKind.Ground, false, 1.1f));
     if (Selected("bow")) await TryStage("learn-bow", () => Study("bow", archer, "BowCharged", "v4.poison_pool", SpellEventKind.Damage, true, 9.5f, layout: "Fan"));
 
     async Task Battle(string key, ActorExtend actor, string basis, float distance, bool miss = false)
@@ -506,6 +508,76 @@ try
     if (Learned("hammer")) await TryStage("hammer", () => Battle("hammer", hammer, "HammerQuake", 1.1f));
     if (Learned("bow")) await TryStage("bow", () => Battle("bow", archer, "BowCharged", 9.5f));
 
+    if (Selected("hammer-guard") && Learned("hammer")) await TryStage("hammer-guard", async () =>
+    {
+        if (active.Any(cast => cast.Definition.StartsWith("v4.created.", StringComparison.Ordinal))) await Advance(4.2f);
+        var shielded = Make(camp + new Vector2(1.8f, .05f), "orc");
+        var exposed = Make(camp + new Vector2(2.72f, -.75f), "orc");
+        var behind = Make(camp + new Vector2(4.65f, -.3f), "orc");
+        foreach (var enemy in new[] { shielded, exposed, behind })
+        {
+            enemy.setKingdom(victim.kingdom);
+            enemy.setHealth(enemy.getMaxHealth());
+            Hostile(hammer.Base, enemy);
+        }
+        for (int y = 74; y <= 79; y++)
+            World.world.GetTileSimple(70, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+        var guardian = shielded.GetExtend();
+        guardian.NewCultisys(Cultisyses.Xian);
+        guardian.GetCultisys<Xian>().level = 4;
+        guardian.GetCultisys<Xian>().wakan = 100f;
+        var learn = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", flags);
+        Check((bool)learn.Invoke(null, new object[] { guardian, "v4.spirit_guard" }), "护盾由已学护体法术施放");
+        var ward = Handle(guardian, "v4.spirit_guard");
+        Place(hammer.Base, camp); HoldAtControls(hammer.Base); Ready(hammer);
+        Camera(camp + new Vector2(1.6f, .35f), 5.35f);
+        WorldTip.hideNow();
+        string id = hammer.E.GetComponent<ConstructedCreationState>().LastAbility;
+        string folder = PixelFxExport.Begin("落锤接雷脉 · 护盾与铁墙", 8f, 30, output);
+        double began = World.world.getCurWorldTime();
+        await Advance(.32f);
+        Check(ActiveAbilityService.TryUse(hammer, Handle(hammer, id), Target(null, camp + Vector2.right * 1.1f),
+            ActiveAbilityUseOrigin.Script), "正式使用练招悟出的落锤接续");
+        var spells = new Dictionary<long, PixelWorldCast>();
+        bool wardStarted = false;
+        Config.paused = false;
+        while (World.world.getCurWorldTime() - began < 4.4f)
+        {
+            if (!wardStarted && World.world.getCurWorldTime() - began >= 1.48f)
+            {
+                Check(ActiveAbilityService.TryUse(guardian, ward, Target(shielded, shielded.current_position),
+                    ActiveAbilityUseOrigin.Script), "正式出手护体");
+                wardStarted = true;
+            }
+            foreach (var cast in active)
+                if (cast.Definition == id || cast.Definition == ward.EntryId) spells[cast.Id] = cast;
+            await Game.NextFrame();
+        }
+        Config.paused = true;
+        if (PixelFxExport.Recording) PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+        var facts = spells.Values.Where(cast => cast.Definition == id).SelectMany(cast => cast.Facts).ToArray();
+        var events = spells.Values.SelectMany(cast => cast.Facts.Select(fact => new
+        {
+            id = cast.Definition, phase = fact.Phase, at = fact.WorldTime - began, x = fact.Point.x, y = fact.Point.y,
+            fact.Target, fact.HealthLost, fact.ShieldAbsorbed,
+        })).OrderBy(fact => fact.at).ToArray();
+        clips.Add(new { key = "hammer-guard", folder, began, events, shielded = shielded.id, exposed = exposed.id, behind = behind.id });
+        Progress();
+        Check(facts.Count(fact => fact.Phase == "V4 Ground · 0") == 1 &&
+            facts.Count(fact => fact.Phase == "V4 Released · 1") == 1, "一次真实落锤只接出一道雷脉");
+        Check(facts.Any(fact => fact.Phase == "V4 Blocked · 1" && fact.Target == shielded.id && fact.ShieldAbsorbed > 0f) &&
+            facts.Any(fact => fact.Phase == "V4 Damage · 1" && fact.Target == exposed.id && fact.HealthLost > 0),
+            "护盾实际吸收放电，墙前未设盾的敌人实际扣血");
+        Check(!facts.Any(fact => fact.Target == behind.id) && behind.getHealth() == behind.getMaxHealth(),
+            "铁墙后的敌人没有接触或扣血");
+        Check(PixelFxExport.LastError == null && !(bool)actionBusy.Invoke(null, new object[] { hammer.Base.id }) &&
+            !active.Any(cast => cast.Definition == id), "雷脉与落锤动作正常结束");
+        foreach (var enemy in new[] { shielded, exposed, behind }) SendHome(enemy);
+        for (int y = 74; y <= 79; y++)
+            World.world.GetTileSimple(70, y).setTileTypes(TileLibrary.soil_low,
+                y is 76 or 77 ? TopTileLibrary.road : TopTileLibrary.grass_low, true);
+    });
 
     string archive = Path.Combine(output, "archive");
     foreach (var actor in World.world.units.getSimpleList()) CombatStatusEffects.RemoveStatus(actor, freeze);

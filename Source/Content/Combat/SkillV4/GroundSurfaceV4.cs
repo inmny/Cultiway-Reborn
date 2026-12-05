@@ -50,7 +50,7 @@ internal sealed partial class GroundSurfaceV4 : IDisposable
     }
 
     internal void AddArea(WorldSpellCast cast, SpellVolume area, float inner, float opacity, float power,
-        int section, int sections, in SpellFrame frame, bool preparing)
+        int beat, in SpellFrame frame, bool preparing)
     {
         if (Mathf.RoundToInt(opacity * 12f) == 0) return;
         bool any = false;
@@ -67,7 +67,7 @@ internal sealed partial class GroundSurfaceV4 : IDisposable
             roundArea = area;
             roundInner = inner;
         }
-        materialAreas.Add(new MaterialArea(area, inner, opacity, frame.Age, power, frame.Seed, preparing, section, sections));
+        materialAreas.Add(new MaterialArea(area, inner, opacity, frame.Age, power, frame.Seed, preparing, beat));
     }
 
     internal void AddCell(Vector2Int cell, float opacity)
@@ -181,6 +181,11 @@ internal sealed partial class GroundSurfaceV4 : IDisposable
                 outline[5] = Pixel(new Vector2(start + topLeft, row + 1f));
                 outline[6] = Pixel(new Vector2(start, row + 1f - topLeft));
                 outline[7] = Pixel(new Vector2(start, row + bottomLeft));
+                if (style == GroundSurfaceStyle.Lightning)
+                {
+                    canvas.Poly(bed, alpha * .16f, outline);
+                    continue;
+                }
                 canvas.Poly(bed, alpha * .64f, outline);
                 if (leftEdge) Line(new Vector2(start + .12f, row + bottomLeft),
                     new Vector2(start + .12f, row + 1f - topLeft), .12f, edge, alpha * .49f);

@@ -9,18 +9,19 @@ internal sealed partial class GroundSurfaceV4
 {
     /// <summary>每份区域保留自己的生长、出手和边缘，底层格子仍按同种材质合并。</summary>
     private readonly struct MaterialArea(SpellVolume volume, float inner, float opacity, float age, float power,
-        int seed, bool preparing, int section, int sections)
+        int seed, bool preparing, int beat)
     {
         internal readonly SpellVolume Volume = volume;
         internal readonly float Inner = inner, Opacity = opacity, Age = age, Power = power;
-        internal readonly int Seed = seed, Section = section, Sections = sections;
+        internal readonly int Seed = seed, Beat = beat;
         internal readonly bool Preparing = preparing;
     }
 
     /// <summary>真实结算的位置、时点和结果。</summary>
-    private readonly struct GroundHit(Vector2 point, float at, SpellEventKind kind)
+    private readonly struct GroundHit(Vector2 point, Vector2 direction, float at, SpellEventKind kind)
     {
         internal readonly Vector2 Point = point;
+        internal readonly Vector2 Direction = direction;
         internal readonly float At = at;
         internal readonly SpellEventKind Kind = kind;
     }
@@ -35,7 +36,8 @@ internal sealed partial class GroundSurfaceV4
     /// <summary>同一次施放中同一人物的实际反馈共用一个位置和起始时点。</summary>
     /// <param name="result">已经确认的结算和脚点。</param>
     /// <param name="clock">当前施放用的世界时钟。</param>
-    internal void NoteHit(in SpellEvent result, float clock) => groundHits[result.Target] = new(result.Point, clock, result.Kind);
+    internal void NoteHit(in SpellEvent result, float clock) =>
+        groundHits[result.Target] = new(result.Point, result.Direction, clock, result.Kind);
 
     /// <summary>先绘制裁剪过的底，再补材质、各阵位动势和实际人物反馈。</summary>
     /// <param name="clock">当前施放的世界时钟。</param>
@@ -44,6 +46,7 @@ internal sealed partial class GroundSurfaceV4
     {
         switch (style)
         {
+            case GroundSurfaceStyle.Lightning: DrawLightningWetTiles(); break;
             case GroundSurfaceStyle.Frost: DrawFrostTiles(); break;
             case GroundSurfaceStyle.Spring: DrawSpringLeaves(); break;
             case GroundSurfaceStyle.Ember: DrawEmberTiles(clock); break;
@@ -191,7 +194,7 @@ internal sealed partial class GroundSurfaceV4
     {
         foreach (var entry in groundHits)
         {
-            float progress = (clock - entry.Value.At) / .34f;
+            float progress = (clock - entry.Value.At) / (style == GroundSurfaceStyle.Lightning ? .21f : .34f);
             if (progress >= 1f)
             {
                 finishedHits.Add(entry.Key);
@@ -200,7 +203,7 @@ internal sealed partial class GroundSurfaceV4
             Vector2 foot = entry.Value.Point;
             if (style is GroundSurfaceStyle.Ember or GroundSurfaceStyle.Mud or GroundSurfaceStyle.Lightning)
             {
-                DrawImpact(foot, progress, entry.Value.Kind == SpellEventKind.Blocked);
+                DrawImpact(foot, entry.Value.Direction, progress, entry.Value.Kind == SpellEventKind.Blocked);
                 continue;
             }
             float fade = 1f - progress;
