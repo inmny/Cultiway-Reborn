@@ -1,0 +1,194 @@
+// 同机位记录余焰、泥沼、雷脉和毒沼，核对实际作用时点与范围。
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string selection = "__CASES__";
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "ground-elements");
+Directory.CreateDirectory(output);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var assembly = typeof(ActorExtend).Assembly;
+var learner = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", flags);
+var actionBusy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", flags);
+var checks = new List<string>();
+var results = new List<object>();
+Vector2 camp = new(67.25f, 77.5f), aim = new(70.5f, 77.5f), away = new(12.5f, 12.5f);
+
+void Check(bool good, string message)
+{
+    if (!good) throw new InvalidOperationException(message);
+    checks.Add(message);
+    Log.Info(message);
+}
+
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results }).ToString());
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.GroundElements.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.GroundElements.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    Place(person, point);
+    return person;
+}
+
+ActorExtend Train(Actor person)
+{
+    var source = person.GetExtend();
+    if (!source.HasCultisys<Xian>()) source.NewCultisys(Cultisyses.Xian);
+    source.GetCultisys<Xian>().level = 4;
+    source.SetPowerLevel(4f);
+    source.MarkCultiwayStatsDirty();
+    return source;
+}
+
+ActiveAbilityHandle Learn(ActorExtend caster, string id)
+{
+    Check((bool)learner.Invoke(null, new object[] { caster, id }), "学习 " + id);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, handles);
+    return handles.Single(handle => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id);
+}
+
+PixelWorldCast Cast(ActorExtend caster, ActiveAbilityHandle handle, Vector2 point)
+{
+    caster.GetCultisys<Xian>().wakan = 100f;
+    Check(ActiveAbilityService.TryUse(caster, handle, new ActiveAbilityTarget(null, point), ActiveAbilityUseOrigin.Script),
+        "正式入口受理 " + handle.EntryId);
+    return casts.Last(cast => cast.Definition == handle.EntryId);
+}
+
+Application.runInBackground = true;
+Config.paused = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2300);
+for (int index = 0; index < 8; index++) await Game.NextFrame();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+foreach (Actor person in World.world.units.getSimpleList().ToArray()) Place(person, away);
+for (int row = 69; row <= 86; row++)
+for (int column = 59; column <= 84; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    tile.stopFire();
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+    tile.removeBurn();
+}
+var camera = World.world.camera;
+camera.transform.position = new Vector3(70.45f, 78.18f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(6.15f);
+camera.orthographicSize = 6.15f;
+World.world.setZoomOrthographic(6.15f);
+var caster = Train(Make(camp, "human"));
+var enemies = new[] { Make(away, "orc"), Make(away, "orc"), Make(away, "orc"), Make(away, "orc"), Make(away, "orc") };
+var cases = new[]
+{
+    (key: "ember", name: "余焰 · 原地承伤", id: "v4.ember_trail", end: 2.55f, offsets: new[] {new Vector2(.25f, .04f), new Vector2(1.82f, .10f)}),
+    (key: "mud", name: "泥沼 · 圈内与圈外", id: "v4.mud_pool", end: 4.33f, offsets: new[] {new Vector2(.65f, .10f), new Vector2(2.20f, -.25f), new Vector2(3.52f, .24f)}),
+    (key: "lightning", name: "雷脉 · 四段放电", id: "v4.lightning_lane", end: 3.85f, offsets: new[] {new Vector2(-4f, -.36f), new Vector2(-1.32f, .27f), new Vector2(1.38f, -.36f), new Vector2(4.16f, .27f), new Vector2(.2f, 2.30f)}),
+    (key: "poison", name: "毒沼 · 雾的内外边缘", id: "v4.poison_pool", end: 3.52f, offsets: new[] {new Vector2(.3f, .23f), new Vector2(-.2f, 2.08f), new Vector2(2.59f, .08f)}),
+};
+var handles = cases.ToDictionary(sample => sample.key, sample => Learn(caster, sample.id));
+Config.paused = false;
+double warm = World.world.getCurWorldTime();
+await Game.WaitUntil(() => World.world.getCurWorldTime() >= warm + 1.55f, 300);
+Config.paused = true;
+
+foreach (var sample in cases)
+{
+    if (!selection.StartsWith("__") && selection.Length > 0 && !selection.Split(',').Contains(sample.key)) continue;
+    Place(caster.Base, camp);
+    for (int index = 0; index < enemies.Length; index++)
+    {
+        Actor actor = enemies[index];
+        Place(actor, index < sample.offsets.Length ? aim + sample.offsets[index] : away);
+        actor.setHealth(actor.getMaxHealth());
+        caster.Base.addAggro(actor);
+        actor.addAggro(caster.Base);
+    }
+    WorldTip.hideNow();
+    string folder = PixelFxExport.Begin(sample.name, sample.end + 2.5f, 30, output);
+    double began = World.world.getCurWorldTime();
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= began + .31f, 500);
+    PixelWorldCast spell = Cast(caster, handles[sample.key], aim);
+    await Game.WaitUntil(() => !casts.Contains(spell) && World.world.getCurWorldTime() >= began + sample.end, 1200);
+    Config.paused = true;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+    Check(PixelFxExport.LastError == null && spell.Finished && !(bool)actionBusy.Invoke(null, new object[] { caster.Base.id }),
+        "施法、画面与人物控制正常收尾 " + sample.key);
+    var events = spell.Facts.Select(fact => new
+    {
+        phase = fact.Phase, at = fact.WorldTime - began, x = fact.Point.x, y = fact.Point.y, fact.Height,
+        target = fact.Target, fact.Strength, fact.HealthLost, fact.ShieldAbsorbed,
+    }).ToArray();
+    var people = enemies.Take(sample.offsets.Length).Select((actor, index) => new
+    {
+        actor.id, x = aim.x + sample.offsets[index].x, y = aim.y + sample.offsets[index].y,
+    }).ToArray();
+    results.Add(new { key = sample.key, name = sample.name, folder, events, people });
+    Save();
+    var damages = events.Where(fact => fact.phase == "V4 Damage · 0").ToArray();
+    var statuses = events.Where(fact => fact.phase == "V4 StatusApplied · 0").ToArray();
+    switch (sample.key)
+    {
+        case "ember":
+            Check(damages.Length >= 2 && damages.All(fact => fact.target == enemies[0].id && fact.HealthLost > 0),
+                "余焰只分拍伤到火床上的敌人");
+            break;
+        case "mud":
+            Check(statuses.Select(fact => fact.target).OrderBy(id => id).SequenceEqual(enemies.Take(2).Select(actor => actor.id).OrderBy(id => id)),
+                "泥沼只减速踩上泥面的人");
+            break;
+        case "lightning":
+            Check(damages.Select(fact => fact.target).SequenceEqual(enemies.Take(4).Select(actor => actor.id)) &&
+                damages.Zip(damages.Skip(1), (a, b) => b.at - a.at).All(gap => gap > .4f),
+                "雷脉沿四个有效段依次命中，带外的人无伤");
+            break;
+        case "poison":
+            Check(statuses.Length == 2 && statuses.Any(fact => fact.target == enemies[0].id) &&
+                statuses.Any(fact => fact.target == enemies[1].id) && Math.Abs(statuses[1].at - statuses[0].at) < .05f,
+                "毒沼同拍给内圈与贴边的人上毒，雾外的人无毒");
+            break;
+    }
+    Save();
+}
+return new { passed = true, output, checks };

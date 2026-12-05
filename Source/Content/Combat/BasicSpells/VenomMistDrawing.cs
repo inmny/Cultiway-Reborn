@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Const;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills.Spells;
 using PixelFx;
 using UnityEngine;
 using static UnityEngine.Mathf;
@@ -26,6 +27,7 @@ internal sealed partial class VenomMistDrawing : IDisposable
     private readonly float radius;
     private readonly int side;
     private readonly List<Vector2> rollData = new();
+    private readonly Vector2[] poolOutline = new Vector2[32];
 
     /// <summary>几股贴地向外翻的雾，各有方向、起步时点和散开的快慢。</summary>
     private readonly (Vector2 Direction, float Width, float Reach, float Delay, float Tear, float Turn)[] rolls =
@@ -102,6 +104,72 @@ internal sealed partial class VenomMistDrawing : IDisposable
     {
         float opacity = SmoothStep(.58f, 1f, InverseLerp(0f, .8f, front));
         float pixelsPerTile = Paint(clock, front, fade, opacity);
+        PaintTouches(clock, fade, pixelsPerTile);
+        ground.Publish();
+        curls.Publish();
+        return growthLayers == null ? default : PaintGrowth(clock, front, fade, opacity);
+    }
+
+    /// <summary>毒沼立即铺满实际范围，雾卷只在边界以内活动。</summary>
+    /// <param name="area">施毒读取的实际地面椭圆。</param>
+    /// <param name="clock">放出后的世界秒数。</param>
+    /// <param name="fade">雾卷接近结束时的退场程度。</param>
+    /// <param name="allows">施放受地图范围限制时用同一份许可裁边。</param>
+    internal void DrawPool(in SpellVolume area, float clock, float fade, Func<Vector2, bool> allows)
+    {
+        MoveTo(area.Centre);
+        float front = Min(area.Half.x, area.Half.y);
+        float reach = Max(area.Half.x, area.Half.y);
+        float pixelsPerTile = Paint(clock, front, fade, .88f, reach);
+        for (int index = 0; index < poolOutline.Length; index++)
+        {
+            Vector2 edge = area.Rim(index * (2f * PI / poolOutline.Length), 0f, .982f);
+            poolOutline[index] = PoolPixel(edge, pixelsPerTile);
+        }
+        ground.Poly("#495b35", Lerp(.29f, .19f, fade), poolOutline);
+        for (int index = 0; index < poolOutline.Length; index++)
+        {
+            Vector2 from = poolOutline[index], to = poolOutline[(index + 1) % poolOutline.Length];
+            ground.Bar(from, to, .73f, "#303e29", Lerp(.80f, .57f, fade));
+            if ((index & 3) < 2)
+                ground.Bar(from, to, .42f, "#b5ce6d", Lerp(.85f, .56f, fade));
+        }
+        // 两侧薄雾沿作用边缘流动，圈内的深雾继续按原来的节奏翻卷。
+        for (int index = 0; index < 7; index++)
+        {
+            float phase = PixelMotion.Noise(seed, index + 75);
+            float turn = (index * (2f * PI / 7f) + clock * .74f + phase * .42f);
+            float span = Lerp(.20f, .42f, phase);
+            float tint = Lerp(.55f, .25f, fade) * (.68f + .32f * Sin(clock * 3.4f + phase * 8f));
+            Vector2 tail = PoolPixel(area.Rim(turn, 0f, .93f), pixelsPerTile);
+            Vector2 bend = PoolPixel(area.Rim(turn + span * .58f, 0f, .858f), pixelsPerTile);
+            Vector2 head = PoolPixel(area.Rim(turn + span, 0f, .90f), pixelsPerTile);
+            ground.Bar(tail, bend, 1.12f, "#677d48", tint);
+            ground.Bar(bend, head, .78f, "#b3ca70", tint);
+        }
+        PaintTouches(clock, 0f, pixelsPerTile);
+        if (allows != null)
+        {
+            Vector2Int low = Vector2Int.FloorToInt(centre - Vector2.one * reach);
+            Vector2Int high = Vector2Int.CeilToInt(centre + Vector2.one * reach);
+            var bounds = new RectInt(low, high - low);
+            ground.CutVisibility(bounds, allows);
+            curls.CutVisibility(bounds, allows);
+        }
+        ground.Publish();
+        curls.Publish();
+    }
+
+    /// <summary>把实际世界点换成毒沼画布的位置。</summary>
+    private Vector2 PoolPixel(Vector2 point, float pixelsPerTile)
+    {
+        Vector2 delta = (point - centre) * pixelsPerTile;
+        return new Vector2(side * .5f + delta.x, side * .5f - delta.y);
+    }
+
+    /// <summary>雾只在真正接触到人物的位置短促翻亮。</summary>
+    private void PaintTouches(float clock, float fade, float pixelsPerTile)
+    {
         for (int index = touches.Count - 1; index >= 0; index--)
         {
             var touch = touches[index];
@@ -117,9 +185,6 @@ internal sealed partial class VenomMistDrawing : IDisposable
             var pixel = new Vector2(side * .5f + point.x * pixelsPerTile, side * .5f - point.y * pixelsPerTile - 1f);
             curls.Disc(pixel, Lerp(1.75f, .72f, flight), 1.1f, "#bdcb78", .61f * (1f - flight) * (1f - fade));
         }
-        ground.Publish();
-        curls.Publish();
-        return growthLayers == null ? default : PaintGrowth(clock, front, fade, opacity);
     }
 
     /// <summary>先铺出带空隙的暗底，在真实外缘交代范围，再放上错时向外走的卷面。</summary>
@@ -127,17 +192,18 @@ internal sealed partial class VenomMistDrawing : IDisposable
     /// <param name="front">画面当前的外缘半径。</param>
     /// <param name="fade">扩散结束后逐渐消失的程度。</param>
     /// <param name="opacity">当前雾层成形的程度。</param>
+    /// <param name="coverage">比雾卷更长的地面范围，用于留出绘制空间。</param>
     /// <returns>本帧画布的每格像素数。</returns>
-    private float Paint(float clock, float front, float fade, float opacity)
+    private float Paint(float clock, float front, float fade, float opacity, float coverage = 0f)
     {
         ground.Clear();
         curls.Clear();
         float remaining = Remaining(opacity, fade);
-        if (front <= 0f || remaining <= 0f) return Density;
-
-        float pixelsPerTile = Min(Density, (side - 8f) / (2f * front));
+        if (front <= 0f) return Density;
+        float pixelsPerTile = Min(Density, (side - 8f) / (2f * Max(coverage, front)));
         ground.SetWorldScale(Density / pixelsPerTile);
         curls.SetWorldScale(Density / pixelsPerTile);
+        if (remaining <= 0f) return pixelsPerTile;
         float frontLife = 1f - SmoothStep(0f, 1f, InverseLerp(0f, .31f, fade));
         float gathered = .49f * (1f - InverseLerp(.13f, .84f, front));
         float spread = InverseLerp(.38f, 1.3f, front);

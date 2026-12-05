@@ -158,12 +158,13 @@ internal static class GroundAreaV4
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush) => Paint(frame, brush, false);
 
-        /// <summary>减速生效和实际回血才会给对应脚点增加短促画面。</summary>
+        /// <summary>对应材质只在实际结算的脚点留下短促反馈。</summary>
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world) return;
-            if (style == GroundSurfaceStyle.Frost && result.Kind == SpellEventKind.StatusApplied ||
-                style == GroundSurfaceStyle.Spring && result.Kind == SpellEventKind.Healed)
+            if (brush is WorldSpellBrush world && (style, result.Kind) is
+                (GroundSurfaceStyle.Frost or GroundSurfaceStyle.Mud, SpellEventKind.StatusApplied) or
+                (GroundSurfaceStyle.Spring, SpellEventKind.Healed) or
+                (GroundSurfaceStyle.Ember or GroundSurfaceStyle.Lightning, SpellEventKind.Damage or SpellEventKind.Blocked))
                 world.GroundSurface(style).NoteHit(result, world.Clock);
         }
 
@@ -176,13 +177,10 @@ internal static class GroundAreaV4
             var actual = new SpellFrame(frame.Position, frame.Forward, size, frame.Age, frame.Progress, frame.Seed);
             SpellVolume area = Measure(actual);
             float fade = preparing ? 1f : Mathf.Clamp01((1f - frame.Progress) * duration / .24f);
-            bool material = style is GroundSurfaceStyle.Frost or GroundSurfaceStyle.Spring;
             float opacity = preparing
-                ? Mathf.Lerp(.12f, material ? .26f : .38f, frame.Progress)
-                : (material ? Mathf.Lerp(.65f, .91f, Mathf.Clamp01(frame.Age / .14f))
-                    : Mathf.Lerp(.44f, .82f, Mathf.Clamp01(frame.Age / .14f))) * fade;
+                ? Mathf.Lerp(.12f, .26f, frame.Progress)
+                : Mathf.Lerp(.65f, .91f, Mathf.Clamp01(frame.Age / .14f)) * fade;
             float ripple = preparing ? 0f : Mathf.Lerp(1f, .36f, Mathf.Repeat(frame.Age / interval, 1f));
-            if (!material) ripple *= fade;
             world.GroundSurface(style).AddArea(world.Cast, area, Inner(area), opacity, ripple,
                 ActiveSection(frame.Age), sections, frame, preparing);
         }
