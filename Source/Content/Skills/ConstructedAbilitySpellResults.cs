@@ -58,7 +58,7 @@ public sealed partial class ConstructedAbilityService
             weaponSpellBrush.Begin((float)time);
         }
         foreach (string tag in running.SpellDecorations)
-            if (SpellV4Content.Decorations.TryGetValue(tag, out SpellDecoration draw)) draw(frame, volume, weaponSpellBrush);
+            if (SpellV4Decorations.Painters.TryGetValue(tag, out SpellDecoration draw)) draw(frame, volume, weaponSpellBrush);
     }
 
     /// <summary>随原世界释放实际绘制资源。</summary>

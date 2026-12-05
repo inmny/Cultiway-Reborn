@@ -209,7 +209,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             interruptedWaves = true;
         runner.Tick(elapsed);
         AdvanceActorAction(elapsed);
-        runner.Draw(brush, SpellV4Content.Decorations);
+        runner.Draw(brush, SpellV4Decorations.Painters);
         brush.Publish();
         if (!externalOpen && runner.Completed && !brush.HasAftermath) Complete();
     }

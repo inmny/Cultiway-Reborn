@@ -378,7 +378,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
             },
         };
         var (form, trajectory) = DescribeMotion(design?.Basis ?? spell.Id, recipe, field);
-        var element = ResolveElement(design?.Basis ?? spell.Id, spell.Icon);
+        var element = SpellV4Catalog.ResolveElement(design?.Basis ?? spell.Id, spell.Icon);
         asset.Element = ResolveComposition(element);
         asset.AddSemantics(element, form, spell.Role switch
         {
@@ -388,7 +388,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         });
         if (design?.Follow is string follow && SpellV4Catalog.TryGet(follow, out var next))
         {
-            var secondary = ResolveElement(next.Id, next.Icon);
+            var secondary = SpellV4Catalog.ResolveElement(next.Id, next.Icon);
             var composition = asset.Element;
             var after = ResolveComposition(secondary);
             for (int i = 0; i < ElementIndex.Count; i++) composition[i] += .4f * after[i];
@@ -452,23 +452,4 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         if (element == SkillSemantics.Element.Poison) return ElementComposition.Static.Poison;
         return default;
     }
-
-    /// <summary>沿用目录已登记的元素标识，为配方提供现有命名词素。</summary>
-    private static SemanticAsset ResolveElement(string id, string icon) => id == SpellV4Content.PoisonPoolId
-        ? SkillSemantics.Element.Poison : icon.Substring(icon.LastIndexOf('/') + 1) switch
-    {
-        "fire" => SkillSemantics.Element.Fire,
-        "ice" => SkillSemantics.Element.Ice,
-        "water" => SkillSemantics.Element.Water,
-        "wind" => SkillSemantics.Element.Wind,
-        "lightning" or "thunder" or "thunder_pattern" => SkillSemantics.Element.Lightning,
-        "iron" => SkillSemantics.Element.Iron,
-        "wood" => SkillSemantics.Element.Wood,
-        "earth" => SkillSemantics.Element.Earth,
-        "poison" => SkillSemantics.Element.Poison,
-        "yin" or "neg" => SkillSemantics.Element.Neg,
-        "yang" or "pos" => SkillSemantics.Element.Pos,
-        "entropy" => SkillSemantics.Element.Entropy,
-        _ => SkillSemantics.Element.Generic,
-    };
 }

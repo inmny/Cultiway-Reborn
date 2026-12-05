@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.BasicSpells.EmberStar;
 using Cultiway.Content.Combat.BasicSpells.Lightning;
+using Cultiway.Core.Semantics;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Skills.Spells;
@@ -38,6 +39,25 @@ internal static partial class SpellV4Catalog
 
     /// <summary>已学招式估算真实起手与路线时沿用正式配方。</summary>
     internal static SpellRecipe RecipeFor(string id) => bases.TryGetValue(id, out var entry) ? entry.Recipe : SpellV4Creations.Find(id)?.Recipe;
+
+    /// <summary>沿用目录已登记的元素标识，为命名和装饰提供同一份元素资料。</summary>
+    internal static SemanticAsset ResolveElement(string id, string icon) => id == SpellV4Content.PoisonPoolId
+        ? SkillSemantics.Element.Poison : icon.Substring(icon.LastIndexOf('/') + 1) switch
+    {
+        "fire" => SkillSemantics.Element.Fire,
+        "ice" => SkillSemantics.Element.Ice,
+        "water" => SkillSemantics.Element.Water,
+        "wind" => SkillSemantics.Element.Wind,
+        "lightning" or "thunder" or "thunder_pattern" => SkillSemantics.Element.Lightning,
+        "iron" => SkillSemantics.Element.Iron,
+        "wood" => SkillSemantics.Element.Wood,
+        "earth" => SkillSemantics.Element.Earth,
+        "poison" => SkillSemantics.Element.Poison,
+        "yin" or "neg" => SkillSemantics.Element.Neg,
+        "yang" or "pos" => SkillSemantics.Element.Pos,
+        "entropy" => SkillSemantics.Element.Entropy,
+        _ => SkillSemantics.Element.Generic,
+    };
 
     /// <summary>只把已经拆出画法和效果的基础术放进四代目录。</summary>
     internal static void Register()

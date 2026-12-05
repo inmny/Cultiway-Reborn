@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Content.Visuals.PixelFx;
@@ -17,19 +16,14 @@ internal static class SpellV4Content
 {
     internal const string FireballId = "v4.fireball", WaterVeilId = "v4.water_veil", PoisonPoolId = "v4.poison_pool";
 
-    private const string Poison = "poison";
-    internal const string FireDecoration = "fire";
     private const SpellEventKind Impact = SpellEventKind.Actor | SpellEventKind.Ground;
     private const float BlastRadius = 2.35f;
-
-    internal static IReadOnlyDictionary<string, SpellDecoration> Decorations { get; } =
-        new Dictionary<string, SpellDecoration> { [Poison] = DrawPoison, [FireDecoration] = DrawFire };
 
     internal static readonly SpellRecipe PoisonPool = new(new PoisonCloudShape())
     {
         Duration = 2.4f,
         PulseInterval = .3f,
-        PublicDecorations = [Poison],
+        PublicDecorations = [SpellV4Decorations.Poison],
         Effects = [new(SpellEventKind.Released | SpellEventKind.Pulse, PoisonArea, emits: SpellEventKind.StatusApplied)],
     };
 
@@ -126,40 +120,6 @@ internal static class SpellV4Content
             CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Poison, 3f, world.Caster, power);
             if (CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _))
                 effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, foot, target.id, 3f));
-        }
-    }
-
-    /// <summary>毒饰从任意形态的外缘取点，少量碎绿沿轮廓移动。</summary>
-    private static void DrawPoison(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
-    {
-        int count = Mathf.Clamp(Mathf.CeilToInt(volume.Reach * 3f), 5, 14);
-        for (int index = 0; index < count; index++)
-        {
-            float phase = Mathf.Repeat(frame.Age * (1.1f + index % 4 * .17f) + index * .23f + frame.Seed * .37f, 1f);
-            float angle = index * 2.39996f + frame.Age * 1.65f;
-            Vector3 point = volume.Rim(angle, phase * 1.65f - .62f, 1.05f + phase * .18f);
-            float intensity = Mathf.Pow(Mathf.Sin(phase * Mathf.PI), 1.6f);
-            float radius = .055f + intensity * .035f;
-            var mote = new Vector2(radius, radius * .77f);
-            brush.Disc(point, mote * 1.65f, "#26462a", intensity * .47f);
-            brush.Disc(point + Vector3.forward * .035f, mote, "#9eea52", intensity * .86f);
-            if (index % 3 == 0)
-                brush.Disc(point + new Vector3(-.025f, 0f, .06f), mote * .48f, "#e3ffad", intensity);
-        }
-    }
-
-    /// <summary>附焰沿原形体的外沿移动，在高处留下几颗小火星。</summary>
-    private static void DrawFire(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
-    {
-        for (int index = 0; index < 6; index++)
-        {
-            float phase = Mathf.Repeat(frame.Age * (3.4f + index * .17f) + index * .37f + frame.Seed * .13f, 1f);
-            float intensity = Mathf.Sin(phase * Mathf.PI);
-            Vector3 point = volume.Rim(index * 2.4f - frame.Age * 4f, phase * 1.7f - .8f);
-            point.z += phase * .15f;
-            brush.Disc(point, new Vector2(.075f, .105f) * intensity, "#b44224", intensity * .68f);
-            brush.Disc(point + Vector3.forward * .028f, new Vector2(.041f, .070f) * intensity,
-                phase < .55f ? "#ffe096" : "#ff8b36", intensity);
         }
     }
 

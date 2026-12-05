@@ -54,7 +54,7 @@ internal sealed class SpellV4Follow
             }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
                 cooldown: Cooldown, matches: TileOperation == null ? null :
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
-                decorations: Decorate ? recipe.PublicDecorations : null)],
+                decorations: Decorate ? SpellV4Decorations.ForFollow(definition, recipe) : null)],
         };
     }
 

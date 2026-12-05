@@ -9,10 +9,10 @@
     {"on":"Damage", "spell":"v4.fire_pillar", "origin":"Result", "aim":"Ground", "direction":"Result"}
   ],
   "Cultiway.KnightTechnique.HammerQuake": [
-    {"on":"Ground", "spell":"v4.lightning", "origin":"Ground", "aim":"Ground", "direction":"Result", "decorate":false}
+    {"on":"Ground", "spell":"v4.lightning", "origin":"Ground", "aim":"Ground", "direction":"Result"}
   ],
   "Cultiway.KnightTechnique.ShieldBrace": [
-    {"on":"Blocked", "spell":"v4.water_veil", "origin":"Ground", "aim":"Ground", "direction":"Result", "decorate":false}
+    {"on":"Blocked", "spell":"v4.water_veil", "origin":"Ground", "aim":"Ground", "direction":"Result"}
   ],
   "Cultiway.KnightTechnique.ShieldRiposte": [
     {"on":"Blocked", "spell":"v4.gust_palm", "origin":"Ground", "aim":"Forward", "direction":"Result", "decorate":false}
