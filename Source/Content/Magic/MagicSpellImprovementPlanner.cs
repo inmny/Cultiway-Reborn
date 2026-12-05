@@ -11,7 +11,7 @@ namespace Cultiway.Content;
 /// <summary>带着原术的实际结构推演同族变式，继续用原有魔法环位限制。</summary>
 internal static class MagicSpellImprovementPlanner
 {
-    /// <summary>只返回有实际变化且等级上升、仍能掌握的版本。</summary>
+    /// <summary>优先沿原编排研究，候选仍须符合原有环位限制。</summary>
     internal static Entity SelectCandidate(ActorExtend actor, Entity source, int maxRing, int seed, out bool added)
     {
         added = false;
@@ -20,14 +20,22 @@ internal static class MagicSpellImprovementPlanner
 
         var request = SpellV4Creations.Capture(actor, actor.GetCultisys<Magic>().CurrLevel, mana: true);
         int sourceLevel = source.GetComponent<ItemLevel>();
+        var previous = SpellV4Creations.DesignOf(sourceId);
+        var upgrades = previous == null ? [] : SpellV4Catalog.ImproveCadence(previous).ToArray();
+        bool RefinesCadence(CompiledSpellV4 spell) => spell.Design.Cadence is { } cadence &&
+            upgrades.Contains(cadence) && spell.Design.Affixes.SequenceEqual(previous.Affixes) &&
+            spell.Design.Follow == previous.Follow && spell.Design.On == previous.On;
+
         foreach (var (spell, original) in SpellV4Creations.Generate(request, seed, sourceId)
-            .OrderBy(candidate => candidate.Spell.Definition.Cost))
+            .OrderByDescending(candidate => RefinesCadence(candidate.Spell)).ThenBy(candidate => candidate.Spell.Definition.Cost))
         {
             if (!LearnedSpellV4Abilities.CanUseMana(spell.Definition) ||
                 !SpellV4Creations.TryRegister(spell, out bool registered)) continue;
             string id = spell.Definition.Id;
             Entity candidate = LearnedSpellV4Abilities.CreateMagicRecipe(id, actor.Base);
-            if ((int)candidate.GetComponent<ItemLevel>() > sourceLevel && MagicSpellProfile.Evaluate(candidate).Ring <= maxRing)
+            int candidateLevel = candidate.GetComponent<ItemLevel>();
+            if ((candidateLevel > sourceLevel || candidateLevel == sourceLevel && RefinesCadence(spell)) &&
+                MagicSpellProfile.Evaluate(candidate).Ring <= maxRing)
             {
                 candidate.AddComponent(new SpellV4Author { ActorId = actor.Base.id, Source = original });
                 added = registered;

@@ -40,9 +40,11 @@ internal sealed class SpellArrangement
     /// <summary>同拍的阵位相邻，第一拍的时点是零。</summary>
     public SpellSlot[] Slots = [];
     /// <summary>单次术的准备时间调整，以毫秒计。</summary>
-    public int Preparation;
+    public int Preparation = 0;
     /// <summary>法术脱手后可自行布置后续阵位。</summary>
     public bool Independent;
+    /// <summary>按拍均分同一份作用总量。</summary>
+    internal bool EvenShares;
 
     /// <summary>把阵位转换为这一次施放的瞄点和朝向。</summary>
     internal CastAim Aim(in CastAim aim, SpellSlot slot)

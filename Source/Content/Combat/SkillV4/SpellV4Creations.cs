@@ -41,7 +41,7 @@ internal static class SpellV4Creations
 {
     /// <summary>世界登记的动态定义总额，读取和创作共用。</summary>
     internal const int MaximumDefinitions = 16384;
-    /// <summary>单次创法最多尝试的候选数。</summary>
+    /// <summary>单次创法最多选择原术的次数。</summary>
     private const int CandidateLimit = 16;
     /// <summary>按结构编号共用同一份成品和已编译的执行规则。</summary>
     private static readonly Dictionary<string, CompiledSpellV4> designs = new(StringComparer.Ordinal);
@@ -95,15 +95,21 @@ internal static class SpellV4Creations
         if (source != null && !roots.Contains(source)) yield break;
         if (roots.Length == 0) yield break;
 
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        // 学过的成品也能成为创法起点。每种原术先尝试原有编排的各个升级方向。
+        var developed = roots.Where(id => DesignOf(id) is { } design &&
+            (design.Cadence.HasValue || design.Arrangement != null)).ToArray();
+        var explored = new HashSet<string>(StringComparer.Ordinal);
         for (int attempt = 0; attempt < CandidateLimit; attempt++)
         {
-            string original = source ?? PickSpell(roots, request, random, favorControl: true);
+            string original = source ?? PickSpell(developed.Length > 0 && random.Next(3) != 0 ? developed : roots,
+                request, random, favorControl: true);
             string basis = SpellV4Catalog.FamilyOf(original);
             SpellV4Design previous = DesignOf(original);
             string[] allowed = SpellV4Catalog.AffixOptions(basis);
             var affixes = new List<string>((previous?.Affixes ?? []).Where(allowed.Contains));
             SpellArrangement arrangement = previous?.Arrangement;
+            SpellV4Cadence? cadence = previous?.Cadence;
+            bool hasPattern = arrangement != null || cadence.HasValue;
             string follow = previous?.Follow;
             SpellEventKind on = previous?.On ?? SpellEventKind.None;
             if (follow != null && !SpellV4Catalog.IsGroundFollow(follow))
@@ -111,8 +117,21 @@ internal static class SpellV4Creations
                 follow = null;
                 on = SpellEventKind.None;
             }
-            string[] options = allowed.Where(id => !affixes.Contains(id)).ToArray();
-            var patterns = SpellV4Catalog.ArrangementOptions(basis).ToArray();
+
+            if (hasPattern && explored.Add(original))
+            {
+                foreach (var upgrade in SpellV4Catalog.ImproveCadence(previous).OrderBy(_ => random.Next()))
+                {
+                    var candidate = Build(new SpellV4Design { Rules = 3, Basis = basis, Affixes = previous.Affixes,
+                        Cadence = upgrade, Follow = previous.Follow, On = previous.On });
+                    if (candidate != null) yield return (candidate, original);
+                }
+            }
+
+            int capacity = request.Level >= 4 ? 2 : 1;
+            bool hasRoom = affixes.Count + (hasPattern ? 1 : 0) < capacity;
+            string[] options = hasRoom ? allowed.Where(id => !affixes.Contains(id)).ToArray() : [];
+            var patterns = hasRoom && !hasPattern ? SpellV4Catalog.ArrangementOptions(basis).ToArray() : [];
             SpellEventKind[] results = SpellV4Catalog.FollowResults(basis).ToArray();
             string[] availableFollows = followSpells.Where(id => id != basis && id != follow).ToArray();
             bool canAddFollow = request.Level >= 2 && results.Length > 0 && availableFollows.Length > 0;
@@ -122,33 +141,29 @@ internal static class SpellV4Creations
                 follow = PickSpell(availableFollows, request, random, favorControl: false);
                 on = results[random.Next(results.Length)];
             }
-            int capacity = request.Level >= 4 ? 2 : 1;
             if (!changeFollow || previous == null && request.Level >= 3 && random.Next(2) == 0)
             {
                 if (patterns.Length > 0 && (options.Length == 0 || random.Next(4) != 0))
-                {
-                    if (affixes.Count >= capacity) affixes.RemoveAt(random.Next(affixes.Count));
-                    arrangement = patterns[random.Next(patterns.Length)];
-                }
+                    cadence = SpellV4Catalog.VaryCadence(basis, patterns[random.Next(patterns.Length)], random);
                 else if (options.Length > 0)
-                {
-                    if (arrangement != null && capacity == 1) arrangement = null;
-                    if (affixes.Count + (arrangement == null ? 0 : 1) >= capacity)
-                        affixes.RemoveAt(random.Next(affixes.Count));
                     affixes.Add(options[random.Next(options.Length)]);
-                }
             }
-            if (affixes.Count == 0 && arrangement == null && follow == null) continue;
+            if (affixes.Count == 0 && arrangement == null && !cadence.HasValue && follow == null) continue;
 
-            var draft = new SpellV4Design
+            var spell = Build(new SpellV4Design
             {
-                Rules = 2, Basis = basis, Affixes = affixes.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
-                Arrangement = arrangement, Follow = follow, On = on,
-            };
-            string id = draft.Identity();
-            if (known.Contains(id) || !seen.Add(id)) continue;
-            var spell = Find(id) ?? TryCompile(draft);
+                Rules = cadence.HasValue ? 3 : 2, Basis = basis,
+                Affixes = affixes.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
+                Arrangement = arrangement, Cadence = cadence, Follow = follow, On = on,
+            });
             if (spell != null) yield return (spell, original);
+        }
+
+        // 已掌握或本次尝试过的结构都无需再登记或装配。
+        CompiledSpellV4 Build(SpellV4Design draft)
+        {
+            string id = draft.Identity();
+            return known.Add(id) ? Find(id) ?? TryCompile(draft) : null;
         }
     }
 

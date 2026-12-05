@@ -78,19 +78,21 @@ internal static partial class SpellV4Catalog
                 follow.Definition.TargetMode is not (ActiveAbilityTargetMode.Point or ActiveAbilityTargetMode.ObjectOrPoint) ||
                 !FollowResults(design.Basis).Contains(design.On))
                 throw new InvalidDataException("前一招的实际结果无法交给这门后招");
-            bool onFinalArrival = design.Arrangement?.Mode == SpellArrangementMode.Route && design.On == SpellEventKind.Arrived;
+            bool onFinalArrival = (design.Cadence?.Mode ?? design.Arrangement?.Mode) == SpellArrangementMode.Route &&
+                design.On == SpellEventKind.Arrived;
             affixes.Add(SpellV4Follow.AtGround(design.Follow, design.On).Build(follow.Recipe, follow.Definition,
                 oncePerCast: true, finalRoutePart: onFinalArrival));
             followCost = follow.Definition.Cost;
         }
 
         SpellRecipe recipe = RecipeComposer.Compose(main.Recipe, affixes.ToArray());
-        if (design.Arrangement != null) recipe = ApplyArrangement(design.Basis, recipe, design.Arrangement);
+        if (design.Arrangement != null) recipe = ApplySavedArrangement(design.Basis, recipe, design.Arrangement);
+        if (design.Cadence is { } cadence) recipe = ApplyCadence(design.Basis, recipe, cadence);
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe))
             throw new InvalidDataException("人物只能沿可通行的实际路线施法");
-        float spread = design.Arrangement?.Mode == SpellArrangementMode.Pulse ? 0f :
+        float spread = recipe.Arrangement?.Mode == SpellArrangementMode.Pulse ? 0f :
             Mathf.Max(0, recipe.Count - main.Recipe.Count) * .65f;
-        int components = design.Affixes.Length + (design.Arrangement == null ? 0 : 1);
+        int components = design.Affixes.Length + (design.Arrangement != null || design.Cadence.HasValue ? 1 : 0);
         float cost = Mathf.Ceil(main.Definition.Cost * (1f + spread + .15f * components) + followCost);
         string id = design.Identity();
         var definition = WithRecipe(id, main.Definition, recipe, main.Definition.Label, cost: cost,

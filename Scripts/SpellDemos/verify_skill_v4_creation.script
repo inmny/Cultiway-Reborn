@@ -18,6 +18,7 @@ using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Components;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -98,9 +99,9 @@ string FromPractice(ActorExtend actor)
         var candidate = Candidate(request, seed);
         if (candidate == null) continue;
         var definition = JObject.FromObject(candidate[1]);
+        var cadence = definition["Cadence"] as JObject;
         if ((string)definition["Basis"] != "v4.fireball" || (string)definition["Follow"] != "v4.poison_pool" ||
-            (int)definition["On"] != 32 || (definition["Arrangement"] as JObject)?["Slots"] is not JArray slots ||
-            slots.Count != 3 || slots.Any(slot => (int)slot["Turn"] != 0)) continue;
+            (int)definition["On"] != 32 || cadence == null || (int)cadence["Layout"] != 3) continue;
         var state = new ConstructedCreationState { Sequence = sequence - 1 };
         actor.AddComponent(state);
         var practice = new CultivationTriggerContext(actor, CultivationTriggerKind.ActiveTick, CultivationActivityKind.Meditation, 1);
@@ -304,9 +305,11 @@ fire.GetCultisys<Xian>().wakan = 0;
 Check(!ActiveAbilityService.TryUse(fire, fireHandle, new ActiveAbilityTarget(null, foe.Base.current_position), ActiveAbilityUseOrigin.Script), "灵力不足不受理组合术");
 fire.GetCultisys<Xian>().wakan = reserve;
 var hit = await Cast(fire, fireHandle, foe.Base.current_position);
-Check(hit.Facts.Sum(fact => fact.HealthLost) > 0 && Parts(hit) == 4 && Count(hit, "StatusApplied") > 0, "三发火球真实扣血，整次只接一份毒沼");
+var fireRecipe = (SpellRecipe)catalog.GetMethod("RecipeFor", F).Invoke(null, new object[] { fireHandle.EntryId });
+Check(hit.Facts.Sum(fact => fact.HealthLost) > 0 && Parts(hit) == fireRecipe.Count + 1 &&
+    Count(hit, "StatusApplied") > 0, "火球按节拍出手并真实扣血，整次只接一份毒沼");
 var miss = await Cast(fire, fireHandle, centre + Vector2.up * 4.5f);
-Check(Parts(miss) == 3 && Count(miss, "Damage") == 0, "火球打空后没有扣血接续");
+Check(Parts(miss) == fireRecipe.Count && Count(miss, "Damage") == 0, "火球打空后没有扣血接续");
 
 var guard = Make(centre + Vector2.up * 6f);
 var arrow = Make(guard.Base.current_position + Vector2.right * 4f, Actors.Gui.id, false);
@@ -315,7 +318,7 @@ arrow.Base.addAggro(guard.Base);
 Learn(guard, "v4.ice_screen");
 Learn(guard, "v4.poison_pool");
 string iceSpell = Queue(guard, d => (string)d["Basis"] == "v4.ice_screen" && (string)d["Follow"] == "v4.poison_pool" &&
-    d["Arrangement"].Type == JTokenType.Null && !((JArray)d["Affixes"]).Any());
+    d["Cadence"].Type == JTokenType.Null && !((JArray)d["Affixes"]).Any());
 Process();
 var iceHandle = Handle(guard, iceSpell);
 var screen = await Cast(guard, iceHandle, guard.Base.current_position + Vector2.right * 2.5f,

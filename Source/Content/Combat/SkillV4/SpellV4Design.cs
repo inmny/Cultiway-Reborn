@@ -18,8 +18,10 @@ internal sealed class SpellV4Design
     public string Basis;
     /// <summary>按稳定顺序记录互不冲突的词条。</summary>
     public string[] Affixes = [];
-    /// <summary>创法选中的相对阵位和出手时点。</summary>
+    /// <summary>第二版成品存下的具体阵位和出手时点。</summary>
     public SpellArrangement Arrangement;
+    /// <summary>第三版成品用来生成阵位的节拍和布局。</summary>
+    public SpellV4Cadence? Cadence;
     /// <summary>可选的基础后招。</summary>
     public string Follow;
     /// <summary>前一招必须实际产生的结果。</summary>
@@ -36,6 +38,9 @@ internal sealed class SpellV4Design
             foreach (var slot in arrangement.Slots)
                 structure += FormattableString.Invariant($"|{slot.Forward},{slot.Side},{slot.Turn},{slot.Delay},{slot.Power}");
         }
+        if (Cadence is { } cadence)
+            structure += FormattableString.Invariant(
+                $"|{(int)cadence.Layout}|{cadence.Interval}|{cadence.Duration}|{cadence.Extent}|{cadence.Together}");
         return "v4.created." + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(structure)))
             .Replace("-", "").ToLowerInvariant();
     }
@@ -43,11 +48,13 @@ internal sealed class SpellV4Design
     /// <summary>读档和登记共用的边界检查，避免坏资料进入结构编号。</summary>
     internal void Validate()
     {
-        if (Rules is not (1 or 2) || Rules == 1 && Arrangement != null ||
-            !IsToken(Basis) || Affixes == null || Affixes.Length + (Arrangement == null ? 0 : 1) > 2 ||
+        bool composed = Arrangement != null || Cadence.HasValue;
+        if (Rules is not (1 or 2 or 3) || Rules != 2 && Arrangement != null ||
+            Rules != 3 && Cadence.HasValue || Arrangement is { Slots: null } ||
+            !IsToken(Basis) || Affixes == null || Affixes.Length + (composed ? 1 : 0) > 2 ||
             Affixes.Any(id => !IsToken(id)) || !Affixes.SequenceEqual(Affixes.Distinct(StringComparer.Ordinal)
                 .OrderBy(id => id, StringComparer.Ordinal)) ||
-            (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 && Arrangement == null : !IsToken(Follow)))
+            (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 && !composed : !IsToken(Follow)))
             throw new InvalidDataException("四代自创术的基础术、词条或接续资料无效");
     }
 

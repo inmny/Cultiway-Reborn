@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -46,91 +45,13 @@ internal static partial class SpellV4Catalog
         return true;
     }
 
-    /// <summary>全目录从原术的作用方式得到相容的候选。固定能力无需在此逐项登记。</summary>
-    internal static IEnumerable<SpellArrangement> ArrangementOptions(string basis)
-    {
-        if (!bases.TryGetValue(basis, out var entry)) yield break;
-        var (definition, recipe) = entry;
-        if (definition.PayOnEffect || recipe.SingleActivation) yield break;
-
-        if (recipe.Shape is IWorldSpellBody body)
-        {
-            if (body is IWorldSpellRoute { ContinuesFromArrival: true })
-            {
-                int gap = Mathf.CeilToInt((recipe.Windup + recipe.Duration + recipe.AfterTravel + .09f) * 1000f);
-                yield return new SpellArrangement { Mode = SpellArrangementMode.Route,
-                    Slots = [new(500, 3, 0, 0), new(1000, 0, 0, gap)] };
-                yield return new SpellArrangement { Mode = SpellArrangementMode.Route,
-                    Slots = [new(500, -3, 0, 0), new(1000, 0, 0, gap)] };
-            }
-            yield break;
-        }
-
-        if (recipe.Windup >= .065f)
-        {
-            int saved = Mathf.Clamp(Mathf.RoundToInt(recipe.Windup * 310f), 20, 150);
-            yield return new SpellArrangement { Mode = SpellArrangementMode.Tempo, Preparation = -saved };
-        }
-        if (recipe.Count != 1) yield break;
-
-        if (recipe.SharesEffect)
-        {
-            int recoveryBeat = Mathf.Max(430, Mathf.CeilToInt(recipe.Windup * 1000f) + 100);
-            yield return new SpellArrangement { Mode = SpellArrangementMode.Pulse,
-                Slots = [new(0, 0, 0, 0, 68), new(0, 0, 0, recoveryBeat, 32)] };
-        }
-
-        if (!AllowsSlots(definition) || definition.Range < 2.2f) yield break;
-        bool positioned = UsesSlot(recipe);
-        bool flying = Launches(recipe);
-        if (!positioned && !flying) yield break;
-
-        int baseWidth = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(definition.Range * .55f, definition.Radius * 2.8f)), 4, 16);
-        if (recipe.Contact.Barrier > 0f)
-        {
-            var frame = new SpellFrame(Vector3.zero, Vector2.right, recipe.Size, 0f, 0f, 0);
-            int barrierWidth = Mathf.RoundToInt(recipe.Shape.Measure(frame).Half.x * 5f);
-            baseWidth = Mathf.Clamp(Mathf.Max(baseWidth, barrierWidth), 4, Mathf.Clamp((int)(definition.Range * 2.8f), 4, 19));
-        }
-        int baseBeat = positioned && !flying ? 300 : Mathf.Max(340, Mathf.CeilToInt(recipe.Windup * 1000f) + 100);
-        for (int setting = 0; setting < 2; setting++)
-        {
-            int width = baseWidth + setting * 3;
-            int beat = baseBeat + setting * 120;
-            int angle = flying && !positioned ? 13 + setting * 8 : 0;
-            int lateral = angle == 0 ? width : 0;
-            bool independent = positioned && !flying;
-            yield return new SpellArrangement
-            {
-                Mode = SpellArrangementMode.Spread, Independent = independent,
-                Slots = [new(0, 0, 0, 0), new(0, -lateral, -angle, 0), new(0, lateral, angle, 0)],
-            };
-            yield return new SpellArrangement
-            {
-                Mode = SpellArrangementMode.Spread, Independent = independent,
-                Slots = [new(0, 0, 0, 0), new(0, -lateral, -angle, beat), new(0, lateral, angle, beat)],
-            };
-            yield return new SpellArrangement
-            {
-                Mode = SpellArrangementMode.Spread, Independent = independent,
-                Slots = [new(-width / 2, 0, 0, 0), new(0, 0, 0, beat), new(width / 2, 0, 0, beat * 2 + 90)],
-            };
-            if (positioned)
-                yield return new SpellArrangement
-                {
-                    Mode = SpellArrangementMode.Spread, Independent = independent,
-                    Slots = [new(-2, -width, -12, 0), new(2, 0, 0, beat),
-                        new(-2, width, 12, beat + (independent ? 145 : Mathf.Max(145, beat - 60)))],
-                };
-        }
-    }
-
-    /// <summary>验证存档里的完整编排仍符合该术真实约束，再交给共用排程。</summary>
-    private static SpellRecipe ApplyArrangement(string basis, SpellRecipe recipe, SpellArrangement arrangement)
+    /// <summary>第二版存档直接记录阵位。核对旧版约定后沿原样恢复。</summary>
+    private static SpellRecipe ApplySavedArrangement(string basis, SpellRecipe recipe, SpellArrangement arrangement)
     {
         if (arrangement.Slots == null || arrangement.Slots.Length > 3 ||
-            !ArrangementOptions(basis).Any(option => option.Mode == arrangement.Mode && option.Independent == arrangement.Independent) ||
-            !ValidSlots(recipe, arrangement))
+            !ArrangementOptions(basis).Any(option => option.Mode == arrangement.Mode &&
+                IsIndependent(bases[basis].Recipe, option.Layout) == arrangement.Independent) ||
+            !ValidSavedSlots(recipe, arrangement))
             throw new InvalidDataException("阵位、节拍或人物路线与原术不符");
 
         recipe.Windup += arrangement.Preparation * .001f;
@@ -142,8 +63,8 @@ internal static partial class SpellV4Catalog
         return recipe;
     }
 
-    /// <summary>按实际作用和数值范围校验已选参数，读档沿用存下来的阵位。</summary>
-    private static bool ValidSlots(SpellRecipe recipe, SpellArrangement arrangement)
+    /// <summary>只校验第二版存档的固定阵位和时点。</summary>
+    private static bool ValidSavedSlots(SpellRecipe recipe, SpellArrangement arrangement)
     {
         SpellSlot[] slots = arrangement.Slots;
         if (arrangement.Mode == SpellArrangementMode.Tempo)
