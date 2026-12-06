@@ -29,6 +29,16 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
     public static KnightTechniqueAsset SwordSideRiposte { get; private set; }
     /// <summary>侧穿人群的一次独立斩击。</summary>
     public static KnightTechniqueAsset SwordCrosscut { get; private set; }
+    /// <summary>踏隙刺。</summary>
+    public static KnightTechniqueAsset SwordGapThrust { get; private set; }
+    /// <summary>低锋截步。</summary>
+    public static KnightTechniqueAsset SwordLowCheck { get; private set; }
+    /// <summary>回身削。</summary>
+    public static KnightTechniqueAsset SwordTurnCut { get; private set; }
+    /// <summary>掠锋撤步。</summary>
+    public static KnightTechniqueAsset SwordWithdraw { get; private set; }
+    /// <summary>折步双斩。</summary>
+    public static KnightTechniqueAsset SwordDoubleCut { get; private set; }
     public static KnightTechniqueAsset SpearSweep { get; private set; }
     /// <summary>高阶枪骑借前进脚势一线贯敌。</summary>
     public static KnightTechniqueAsset SpearBreach { get; private set; }
@@ -82,15 +92,16 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
             "formation_charge", KnightLancerTechniques.CreateFormationChargeProfile(), 1.1f, 1);
         Configure(SkyfallStrike, KnightStyles.Lancer, 7, 360f, 10f,
             "skyfall_strike", KnightLancerTechniques.CreateSkyfallStrikeProfile(), 1.6f, 1, 0.45f);
-        Configure(CommittedStrike, KnightStyles.Duelist, 0, 5f, 2.5f,
-            "committed_strike", KnightDuelistTechniques.CreateCommittedStrikeProfile(), 1.25f, 1);
-        Configure(CounterStance, KnightStyles.Duelist, 3, 45f, 8f,
-            "counter_stance", KnightDuelistTechniques.CreateCounterStanceProfile(), 1f, 1, 0f, true);
-        Configure(LegendaryFlurry, KnightStyles.Duelist, 7, 360f, 12f,
-            "legendary_flurry", KnightDuelistTechniques.CreateLegendaryFlurryProfile(), 0.7f, 3);
-
+        Weapon(CommittedStrike, KnightStyles.Duelist, "sword", 0, 9f, 3.1f, "committed_strike", 1.25f);
+        Weapon(CounterStance, KnightStyles.Duelist, "sword", 3, 14f, 4.0f, "counter_stance", 0f);
+        Weapon(LegendaryFlurry, KnightStyles.Duelist, "sword", 7, 30f, 5.6f, "legendary_flurry", .7f, 3);
         Weapon(SwordSideRiposte, KnightStyles.Duelist, "sword", 3, 22f, 3.2f, "counter_stance", 1.2f);
         Weapon(SwordCrosscut, KnightStyles.Duelist, "sword", 7, 29f, 4.5f, "legendary_flurry", 1.15f);
+        Weapon(SwordGapThrust, KnightStyles.Duelist, "sword", 0, 8f, 2.8f, "armor_piercing_thrust", .9f);
+        Weapon(SwordLowCheck, KnightStyles.Duelist, "sword", 3, 12f, 3.6f, "repulse", .68f);
+        Weapon(SwordTurnCut, KnightStyles.Duelist, "sword", 3, 15f, 3.8f, "counter_stance", 1.1f);
+        Weapon(SwordWithdraw, KnightStyles.Duelist, "sword", 3, 8f, 3.2f, "formation_charge", 0f);
+        Weapon(SwordDoubleCut, KnightStyles.Duelist, "sword", 7, 25f, 4.9f, "legendary_flurry", .72f, 2);
         Weapon(SpearSweep, KnightStyles.Lancer, "spear", 3, 16f, 3.7f, "armor_piercing_thrust", .92f);
         Spear(SpearBreach, KnightSpearChain.Move.Breach, 32f, 6.4f, "formation_charge", 1.25f);
         Spear(SpearWheel, KnightSpearChain.Move.Wheel, 22f, 4.5f, "armor_piercing_thrust", 1.34f);
@@ -119,8 +130,6 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
 
         // 旧编号的身体接触继续沿用原资料，整身动作显式采用对应兵器的姿态。
         BodyActionCatalog.KnightArmorPiercingThrust.Body.ActorAction = "LongSpearThrust";
-        BodyActionCatalog.KnightCommittedStrike.Body.ActorAction = "Slash";
-        BodyActionCatalog.KnightLegendaryFlurry.Body.ActorAction = "Slash";
     }
 
     /// <summary>这五门战技属于枪骑七级以上的正常学习目录，各自计算斗气和冷却。</summary>

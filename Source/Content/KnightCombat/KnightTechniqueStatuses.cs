@@ -27,7 +27,6 @@ internal static class KnightTechniqueStatuses
     public static StatusEffectAsset GuardStance { get; private set; }
     public static StatusEffectAsset GuardianBulwark { get; private set; }
     public static StatusEffectAsset ArmorBreak { get; private set; }
-    public static StatusEffectAsset CounterStance { get; private set; }
 
     public static void Init()
     {
@@ -51,10 +50,6 @@ internal static class KnightTechniqueStatuses
             .SetStats(new BaseStats { [S.armor] = -0.2f })
             .SetSpatialVisual(StatusSpatialForm.Fracture, new Color(.98f, .76f, .45f, .75f))
             .Build();
-        CounterStance = BuildBoundStatus(
-            "KnightCounterStance",
-            KnightTechniques.CounterStance,
-            3f, StatusSpatialForm.Battle, new Color(.98f, .81f, .49f, .65f));
     }
 
     public static bool TryGetBound(
@@ -96,11 +91,10 @@ internal static class KnightTechniqueStatuses
             .Build();
     }
 
-    /// <summary>按共享状态编号识别仍需实际武器及原流派的两种架势。</summary>
+    /// <summary>按共享状态编号识别仍需实际武器及原流派的格挡架势。</summary>
     /// <param name="effect">正式起势状态。</param>
     internal static KnightTechniqueAsset RequiredTechnique(StatusEffectAsset effect) =>
-        effect == null ? null : effect == GuardStance ? KnightTechniques.GuardStance :
-        effect == CounterStance ? KnightTechniques.CounterStance : null;
+        effect != null && effect == GuardStance ? KnightTechniques.GuardStance : null;
 
     /// <summary>起势完成受理时将真正借用的兵器交给状态。</summary>
     /// <param name="status">已经施加的实际状态。</param>

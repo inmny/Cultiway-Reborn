@@ -288,7 +288,6 @@ public sealed class KnightTechniqueSkills : ICanInit
     {
         Containers.Clear();
         KnightWeaponStrikeResolver.ClearWorldState();
-        KnightTechniqueStatusBridge.ClearWorldState();
         KnightTechniqueChains.Clear();
     }
 }

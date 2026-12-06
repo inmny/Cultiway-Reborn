@@ -15,13 +15,13 @@ def main():
     parser.add_argument('--item', choices=('all', 'iron', 'stone'), default='all')
     parser.add_argument('--move', choices=('thrust', 'cut', 'sweep', 'miss', 'deflect',
                                             'committed', 'flurry', 'flurry-swap',
-                                            'guard', 'guard-hammer', 'counter', 'stance-loss',
+                                            'guard', 'guard-hammer',
                                             'repulse', 'repulse-swap', 'bulwark', 'bulwark-swap'))
     parser.add_argument('--archive', type=Path)
     parser.add_argument('--view', choices=('native', 'worldfall'))
     args = parser.parse_args()
     section = args.section
-    stance_moves = ('guard', 'guard-hammer', 'counter', 'stance-loss')
+    stance_moves = ('guard', 'guard-hammer')
     repulse_moves = ('repulse', 'repulse-swap')
     bulwark_moves = ('bulwark', 'bulwark-swap')
     knight_moves = ('committed', 'flurry', 'flurry-swap') + stance_moves + repulse_moves + bulwark_moves

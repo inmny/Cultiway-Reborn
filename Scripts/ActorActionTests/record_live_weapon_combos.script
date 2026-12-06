@@ -1,6 +1,7 @@
 // 同一个角色在不同阵形下自主交战。准备工作都在镜头外，开战后只读取结果和跟随镜头。
 string weapon = __WEAPON__;
 int rounds = __ROUNDS__;
+bool tenEnemies = weapon is "spear" or "sword";
 Randy.resetSeed(52411);
 var (label, itemId, style, boost) = weapon switch
 {
@@ -24,7 +25,7 @@ owner.GetCultisys<Knight>().level = 7;
 owner.SetPowerLevel(5f);
 Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(owner, style);
 Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(owner, style);
-if (weapon == "spear")
+if (tenEnemies)
     // 对比只改变站位。测试人物的下一次领悟留到两场交锋之后。
     owner.E.AddComponent(new ConstructedCreationState { NextOpportunity = World.world.getCurWorldTime() + 90d });
 Item held = Equip(hero, itemId);
@@ -45,21 +46,19 @@ var clips = new List<object>();
 var linksByTrial = new List<string[]>();
 for (int trial = 0; trial < rounds; trial++)
 {
-    if (weapon == "spear" && trial > 0) PrepareArena();
+    if (tenEnemies && trial > 0) PrepareArena();
     // 给同一人的两次交战布不同来敌方向。前排保持第一招可以在相似的距离起手。
     (float X, float Y)[] positions = weapon == "spear"
         ? trial == 0 ? [(2.65f, .02f), (4.25f, .08f), (5.5f, .22f), (5.1f, 1.25f), (6.1f, -1.45f), (7f, 1.55f), (7.5f, .55f), (8.0f, -.7f), (8.3f, 1.25f), (8.9f, .22f)]
                      : [(2.6f, .05f), (4.2f, .35f), (5.5f, 1.55f), (3.7f, -1.85f), (1.45f, 1.32f), (5.75f, 2.2f), (-1.9f, .92f), (-2.2f, -1.62f), (2.05f, -1.85f), (8.3f, .1f)]
+        : weapon == "sword"
+        ? trial == 0 ? [(1.36f, .02f), (2.12f, .25f), (2.58f, -.94f), (3.3f, .81f), (3.7f, -.52f), (4.13f, 1.38f), (4.78f, -1.3f), (5.4f, .33f), (6.1f, 1.12f), (6.68f, .12f)]
+                     : [(1.48f, .23f), (1.19f, 1.02f), (1.12f, -1.29f), (-.9f, 1.12f), (-1.7f, -.66f), (2.7f, -1.75f), (2.85f, 1.42f), (3.55f, -.8f), (4.25f, 1.05f), (6.12f, .1f)]
         : weapon == "bow"
         ? trial == 0 ? [(2.47f, .1f), (4.3f, .7f), (4.8f, -.8f), (5.45f, 1.6f), (6.25f, -.3f), (6.7f, -1.75f), (7.7f, 1.0f), (8.2f, .1f)]
                      : [(2.47f, .1f), (4.3f, 2.35f), (5.9f, -2.45f), (6.1f, .65f), (7.15f, 1.75f), (7.3f, -1.12f), (8.4f, -.2f), (8.8f, .8f)]
         : trial == 0 ? [(1.35f, .06f), (1.95f, .95f), (2.28f, -.82f), (3.46f, 1.4f), (3.7f, -.4f), (4.7f, -1.6f), (5f, 1.3f), (6.15f, .1f)]
                      : [(1.35f, .06f), (2.35f, -1.75f), (2.30f, 1.85f), (3.5f, -2.05f), (4f, 1.9f), (-1.89f, 1.85f), (5f, -.85f), (6.45f, .2f)];
-    if (weapon == "sword" && trial == 1)
-    {
-        positions[0] = (1.13f, .02f);
-        positions[5] = (-2.18f, 1.72f);
-    }
     if (weapon == "shield") positions[0] = trial == 0 ? (1.6f, .06f) : (1.6f, .46f);
     if (weapon == "hammer" && trial == 0) { positions[1] = (1.96f, .51f); positions[2] = (2.16f, -.54f); }
     var foes = new Actor[positions.Length];
@@ -119,7 +118,7 @@ for (int trial = 0; trial < rounds; trial++)
     long heroId = hero.id;
     bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
     bool talk = PlayerConfig.optionBoolEnabled("talk_bubbles");
-    var canvases = weapon == "spear"
+    var canvases = tenEnemies
         ? UnityEngine.Object.FindObjectsOfType<Canvas>().Where(canvas => canvas.enabled).ToArray()
         : Array.Empty<Canvas>();
     try
@@ -131,7 +130,7 @@ for (int trial = 0; trial < rounds; trial++)
         melee.action = data => { bool used = swing(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
         ranged.action = data => { bool used = shooting(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
         PlayerConfig.setOptionBool("tooltip_units", false);
-        if (weapon == "spear") PlayerConfig.setOptionBool("talk_bubbles", false);
+        if (tenEnemies) PlayerConfig.setOptionBool("talk_bubbles", false);
         foreach (Actor actor in foes.Prepend(hero))
         {
             CombatStatusEffects.RemoveStatus(actor, hold);
@@ -144,7 +143,7 @@ for (int trial = 0; trial < rounds; trial++)
         }
         for (int i = 0; i < foes.Length; i++)
         {
-            int hp = i == foes.Length - 1 ? 560 : weapon == "spear" ? (i == 2 ? 152 : 71) :
+            int hp = i == foes.Length - 1 ? 560 : tenEnemies ? (i == 2 ? 152 : 71) :
                 i == 0 ? (weapon == "shield" ? 260 : 175) : 83 + i * 6;
             foes[i].setHealth(Mathf.Min(foes[i].getMaxHealth(), hp));
         }
@@ -152,7 +151,7 @@ for (int trial = 0; trial < rounds; trial++)
         owner.GetCultisys<Knight>().vigor = hero.stats[BaseStatses.MaxVigor.id];
         hero.setAttackTarget(foes[0]);
         Config.paused = false;
-        while (stop - begin < (weapon == "spear" ? 18.0 : 10.9) && hero.isAlive() && falls.Count < foes.Length)
+        while (stop - begin < (tenEnemies ? 18.0 : 10.9) && hero.isAlive() && falls.Count < foes.Length)
         {
             await Game.NextFrame();
             stop = World.world.getCurWorldTime();
@@ -185,7 +184,7 @@ for (int trial = 0; trial < rounds; trial++)
         ConstructedAbilityService.CastEnded -= ends.Add;
         ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
         PlayerConfig.setOptionBool("tooltip_units", tooltips);
-        if (weapon == "spear") PlayerConfig.setOptionBool("talk_bubbles", talk);
+        if (tenEnemies) PlayerConfig.setOptionBool("talk_bubbles", talk);
         try { await Finish(); }
         finally
         {
@@ -199,7 +198,7 @@ for (int trial = 0; trial < rounds; trial++)
         damage = damage.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.TargetId, x.Damage.HealthLost, x.ForceApplied }),
         ends = ends.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.Cancelled }) };
     File.WriteAllText(Path.Combine(folder, "live-combo-" + trial + ".json"), JsonConvert.SerializeObject(record));
-    if (weapon == "spear")
+    if (tenEnemies)
     {
         var export = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")));
         linksByTrial.Add(export["events"].Where(note => (long)note["Source"] == heroId &&
@@ -218,9 +217,9 @@ for (int trial = 0; trial < rounds; trial++)
 var remaining = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(owner, remaining);
 Check(learned.SequenceEqual(remaining.Select(a => a.EntryId).OrderBy(id => id)), "两场使用同一套正式已学招式");
-if (weapon == "spear" && rounds == 2)
+if (tenEnemies && rounds == 2)
     Check(linksByTrial.All(list => list.Length > 0) && !new HashSet<string>(linksByTrial[0]).SetEquals(linksByTrial[1]),
-        "同一枪手因两种站位打出不同的真实接续", linksByTrial);
+        "同一骑士因两种站位打出不同的真实接续", linksByTrial);
 return new { passed = true, weapon, hero = hero.id, clips, output = folder };
 
 void PrepareArena()

@@ -12,8 +12,9 @@ for (int y = 67; y <= 79; y++)
     tile.Height = 140;
     tile.setTileTypes(TileLibrary.soil_low, y is >= 71 and <= 73 ? TopTileLibrary.road : TopTileLibrary.grass_low, true);
 }
-var style = Cultiway.Content.KnightCombat.KnightStyles.Lancer;
-var hero = NewLancer();
+bool sword = __SWORD__;
+var style = sword ? Cultiway.Content.KnightCombat.KnightStyles.Duelist : Cultiway.Content.KnightCombat.KnightStyles.Lancer;
+var hero = NewKnight();
 var owner = hero.GetExtend();
 var wild = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
 var quietStats = new BaseStats();
@@ -23,7 +24,20 @@ var quiet = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SpearCa
         .SetStats(quietStats).SetDuration(60f).Build();
 var known = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(owner, known);
-var moves = new (string Id, string Name, float X, float Y, float Zoom, string Mode)[]
+var moves = sword ? new (string Id, string Name, float X, float Y, float Zoom, string Mode)[]
+{
+    ("CommittedStrike", "蓄势重击", 1.30f, .03f, 2.75f, "force"),
+    ("CounterStance", "反击架势", .82f, 0f, 2.75f, "guard"),
+    ("SwordSideRiposte", "侧步回刺", 1.29f, .32f, 2.75f, "hit"),
+    ("SwordCrosscut", "穿身斩", 1.74f, 0f, 3.15f, "arc"),
+    ("LegendaryFlurry", "传奇连斩", 1.0f, 0f, 2.9f, "three"),
+    ("SwordGapThrust", "踏隙刺", 2.03f, -.06f, 2.95f, "force"),
+    ("SwordLowCheck", "低锋截步", .98f, .06f, 2.75f, "force"),
+    ("SwordTurnCut", "回身削", -1.18f, .44f, 2.85f, "hit"),
+    ("SwordWithdraw", "掠锋撤步", .99f, 0f, 2.85f, "withdraw"),
+    ("SwordDoubleCut", "折步双斩", 1.35f, 0f, 3f, "double"),
+    ("SwordGapThrust", "踏隙落空", 2.03f, -.06f, 3.2f, "miss")
+} : new (string Id, string Name, float X, float Y, float Zoom, string Mode)[]
 {
     ("ArmorPiercingThrust", "破甲突刺", 1.92f, -.14f, 2.8f, "hit"),
     ("FormationCharge", "破阵冲锋", 4.5f, 0f, 3.6f, "hit"),
@@ -42,7 +56,7 @@ var moves = new (string Id, string Name, float X, float Y, float Zoom, string Mo
     ("SpearPursuit", "挑飞落空", 1.52f, 0f, 3.05f, "miss")
 };
 var plan = typeof(ActiveAbilityDescriptor).GetField("Plan", F);
-foreach (var move in moves.Take(14))
+foreach (var move in moves.Where(move => move.Mode != "miss"))
 {
     var item = known.Single(h => h.EntryId == prefix + move.Id);
     Check(plan.GetValue(ActiveAbilityService.Describe(owner, item)) != null, "正式编译 " + move.Name);
@@ -53,7 +67,9 @@ var stroke = service.GetMethod("TryReadHeldStroke", F);
 var walk = (Func<Actor, float, Vector2, float>)typeof(Actor).GetMethod("updatePossessedMovementTowards", F)
     .CreateDelegate(typeof(Func<Actor, float, Vector2, float>));
 bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
+bool talk = PlayerConfig.optionBoolEnabled("talk_bubbles");
 PlayerConfig.setOptionBool("tooltip_units", false);
+if (sword) PlayerConfig.setOptionBool("talk_bubbles", false);
 try
 {
     await Advance(.18f);
@@ -63,7 +79,7 @@ try
         if (selection.Length > 0 && !filter.Contains(move.Mode == "miss" ? "Miss" : move.Id)) continue;
         ControllableUnit.clear(false);
         if (hero.isAlive()) hero.dieAndDestroy(AttackType.None);
-        hero = NewLancer();
+        hero = NewKnight();
         owner = hero.GetExtend();
         known.Clear();
         ActiveAbilityService.Collect(owner, known);
@@ -97,6 +113,11 @@ try
         {
             foes.Add(Enemy(1.05f, -.92f));
             foes.Add(Enemy(.75f, 1.12f));
+        }
+        if (move.Mode == "double")
+        {
+            foes.Add(Enemy(1.23f, -.81f));
+            foes.Add(Enemy(1.86f, .58f));
         }
         if (move.Mode == "ground")
         {
@@ -198,11 +219,11 @@ try
         }
         long cast = start.FirstOrDefault(s => s.SourceId == hero.id && s.AbilityId == handle.EntryId).CastId;
         var hits = damage.Where(hit => hit.CastId == cast && hit.Damage.HealthLost > 0).Select(hit =>
-            new { t = hit.WorldTime - begin, hit.TargetId, hit.Damage.HealthLost, hit.Stage, lift = hit.VelocityChange.z }).ToArray();
+            new { t = hit.WorldTime - begin, hit.TargetId, hit.Damage.HealthLost, hit.Stage, hit.ForceApplied, lift = hit.VelocityChange.z }).ToArray();
         var direct = touch.Where(hit => hit.CastId == cast).Select(hit =>
             new { t = hit.WorldTime - begin, hit.TargetId, hit.Damage.HealthLost, hit.Stage, hit.StaggerSeconds, lift = hit.VelocityChange.z }).ToArray();
         var visual = video == null ? null : Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")))["events"];
-        bool guarded = visual?.Any(e => (string)e["Marker"] == "ShieldCatch") == true;
+        bool guarded = visual?.Any(e => (string)e["Marker"] == (sword ? "SwordParry" : "ShieldCatch")) == true;
         bool landed = visual?.Count(e => (string)e["Marker"] == "SpearLanding") == 1;
         bool done = finish.Any(e => e.CastId == cast && !e.Cancelled) && !(bool)busy.Invoke(null, new object[] { hero.id });
         var outcomes = switchOutcome(move.Mode);
@@ -214,11 +235,14 @@ try
         results.Add(new { move.Id, move.Name, move.Mode, video, accepted, done, outcomes, furthest, height, hits = hits.Length });
         foreach (var foe in foes)
             if (foe.isAlive()) foe.dieAndDestroy(AttackType.None);
-        Check(ReferenceEquals(hero.getWeapon(), weapon), "原长枪仍归枪手", move.Name);
+        Check(ReferenceEquals(hero.getWeapon(), weapon), "原兵器仍归人物", move.Name);
 
         bool switchOutcome(string mode) => mode switch
         {
             "guard" => guarded,
+            "force" => hits.Any(hit => hit.ForceApplied),
+            "double" => hits.Select(hit => hit.Stage).Distinct().Count() == 2 &&
+                        hits.Select(hit => hit.TargetId).Distinct().Count() >= 2,
             "ground" => landed && hits.Length > 0,
             "withdraw" => furthest >= .45f && hits.Length == 0,
             "lift" => hits.Any(h => h.Stage == 0 && h.lift > .04f) && hits.Any(h => h.Stage == 1),
@@ -233,10 +257,11 @@ finally
 {
     ControllableUnit.clear(false);
     PlayerConfig.setOptionBool("tooltip_units", tooltips);
+    if (sword) PlayerConfig.setOptionBool("talk_bubbles", talk);
 }
 return new { passed = true, hero = hero.id, clips = results, output = folder };
 
-Actor NewLancer()
+Actor NewKnight()
 {
     var actor = Make(x0);
     var person = actor.GetExtend();
@@ -245,7 +270,7 @@ Actor NewLancer()
     person.SetPowerLevel(5f);
     Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(person, style);
     Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(person, style);
-    Equip(actor, "spear_iron");
+    Equip(actor, sword ? "sword_iron" : "spear_iron");
     return actor;
 }
 

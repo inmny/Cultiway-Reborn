@@ -392,9 +392,16 @@ internal sealed partial class BodyActionBinding
     internal BodyFrame Frame(Vector3 foot, float height, BodySupportPose? support = null)
     {
         float side = action.Part.Left ? -1f : 1f;
+        Vector3 aim = Direction;
+        if (action.AimFromFootwork)
+        {
+            Vector3 toward = (Vector2)(aimPoint - (Vector2)foot);
+            if (toward.sqrMagnitude > .01f)
+                aim = Vector3.RotateTowards(Direction, toward.normalized, .96f, 0f);
+        }
         return new BodyFrame(foot, Facing, height, new Vector3(0, side * CompiledBodyAction.ShoulderSide, .62f),
             height * CompiledBodyAction.UpperArm, height * CompiledBodyAction.LowerArm, side,
-            Mathf.Clamp(aimHeight - foot.z - height * .62f, -height * .3f, height * .3f), fit, Direction, nativeHead,
+            Mathf.Clamp(aimHeight - foot.z - height * .62f, -height * .3f, height * .3f), fit, aim, nativeHead,
             mountedOrgan ?? Organ?.Frame(Direction), Vector2.Distance(aimPoint, foot), support, aimOffset: aimOffset,
             joint: support?.Joint ?? Joint?.Frame(foot, Quaternion.AngleAxis(support?.Heading ?? 0f, Vector3.forward) * Facing,
                 ConstructedAbilityService.BodyTerrain, support), supportFit: supportFit);

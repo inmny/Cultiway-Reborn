@@ -22,7 +22,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private const string Edge = "#FFF1D4";
     private readonly (string Dark, string Body, string Light) colors = weaponName switch
     {
-        "sword" => ("#334568", "#909FD4", "#E3EEFF"),
+        "sword" => ("#263751", "#9BB9ED", "#F0F7FF"),
         "axe" => ("#61372F", "#C77D54", "#FFE1AF"),
         "hammer" => ("#514335", "#C8A278", "#FFE0A7"),
         "shield" => ("#424653", "#AEB6BE", "#F2F2D3"),
@@ -33,6 +33,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     {
         "axe" => "edge", "hammer" => "face/right", "shield" => "face",
         "spear" when motion is KnightManeuver.CloseSweep or KnightManeuver.Guard => "shaft",
+        "sword" when motion == KnightManeuver.Guard => "edge",
         "spear" when motion == KnightManeuver.Ground => "butt", _ => "tip"
     };
     private readonly List<(Vector3 Point, Vector2 Forward, double At, bool Guard, bool Armor, int Stage)> sparks = new(5);
@@ -89,12 +90,17 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         stroke.sparks.Add((point, forward, at, guard, armor, stage));
         if (guard)
         {
-            stroke.Report("ShieldCatch", point, 0f, forward);
+            stroke.Report(stroke.weapon == "sword"
+                ? stroke.maneuver == KnightManeuver.Guard ? "SwordParry" : "SwordBlocked"
+                : "ShieldCatch", point, 0f, forward);
             SpatialCombatFeedback.Shake(point, .045f);
         }
         else if (stroke.maneuver == KnightManeuver.RushStop ||
                  stroke.maneuver == KnightManeuver.Lift && stage > 0)
             SpatialCombatFeedback.Shake(point, .078f);
+        else if (stroke.weapon == "sword" &&
+                 (stroke.maneuver == KnightManeuver.Heavy || stroke.maneuver == KnightManeuver.Flurry && stage == 2))
+            SpatialCombatFeedback.Shake(point, .065f);
     }
 
     /// <summary>触点回调读同一次施放的兵器材质及用途。</summary>
@@ -138,7 +144,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     /// <summary>最新样点取正式动作。上一段余势先淡下去，结束后回收两层。</summary>
     protected override void Advance(float elapsed)
     {
-        float linger = weapon == "spear" ? SpearTrailLife : maneuver switch
+        float linger = weapon == "spear" ? SpearTrailLife : weapon == "sword" ? SwordTrailLife : maneuver switch
         {
             KnightManeuver.Sweep => .235f, KnightManeuver.Charge => .25f, KnightManeuver.Skyfall => .21f,
             KnightManeuver.CloseSweep or KnightManeuver.Flurry => .12f,
@@ -173,6 +179,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         ground.Clear();
         DrawFootwork(elapsed);
         if (weapon == "spear") DrawSpear(elapsed, linger);
+        else if (weapon == "sword") DrawSword(elapsed, linger);
         else DrawTrail(elapsed, linger);
         DrawContacts(now);
         if (landAge is >= 0f and <= .42f) DrawGround(landAge);
@@ -198,7 +205,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                 else
                 {
                     var last = path[path.Count - 1];
-                    if (stage != last.Stage || (weapon == "spear"
+                    if (stage != last.Stage || (weapon is "spear" or "sword"
                             ? elapsed - last.At >= .018f
                             : elapsed > last.At && (tip - last.Tip).sqrMagnitude > .0003f))
                         path.Add(sample);
@@ -293,7 +300,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                     KnightManeuver.Lift => spark.Stage > 0 ? 6.4f : 3.2f,
                     _ => weapon == "hammer" ? 4.3f : 3.4f
                 };
-                Vector2 spread = (spark.Guard || weapon == "hammer" ||
+                Vector2 spread = (spark.Guard || weapon == "hammer" || weapon == "sword" &&
+                    maneuver is not (KnightManeuver.Point or KnightManeuver.Advance) ||
                     maneuver is KnightManeuver.RushStop or KnightManeuver.CloseSweep ? side : forward) * width * life;
                 if (weapon == "spear")
                 {

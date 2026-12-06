@@ -23,24 +23,12 @@ internal static partial class KnightWeaponTechniques
     {
         string move = skill.id.Substring(skill.id.LastIndexOf('.') + 1);
         if (group == "spear") return Spear(skill, move);
+        if (group == "sword") return Sword(skill, move);
         float min = 0f, range = 1.6f, width = 0f;
         bool defense = false, point = false;
         AbilityDefinition motion;
         switch (move)
         {
-            case "SwordSideRiposte":
-                motion = BodyActionCatalog.Load("short-blade-thrust");
-                motion.Body.ActorAction = "Thrust";
-                motion.Body.WeaponObstacle = true;
-                range = 2.2f;
-                Step(motion.Body, .045f, .29f, .59f, -.39f);
-                break;
-            case "SwordCrosscut":
-                motion = Impact("sword", "edge", "Slash", .20f, .21f, .68f, 1.15f, 1.55f, 2, -71, 78);
-                range = 2.65f;
-                width = 1.15f;
-                Step(motion.Body, .035f, .33f, 1.13f, .55f);
-                break;
             case "AxeReturn":
                 motion = Impact("war_axe", "edge", "Slash", .29f, .19f, .85f, 1.04f, 1.05f, 3, 67, -71);
                 range = 2.35f;
@@ -114,8 +102,7 @@ internal static partial class KnightWeaponTechniques
         var profile = Profile(skill, motion, min, range, width, defense, point);
         profile.Maneuver = new KnightManeuverUse(move switch
         {
-            "SwordSideRiposte" => KnightManeuver.Point,
-            "SwordCrosscut" or "AxeReturn" => KnightManeuver.Sweep,
+            "AxeReturn" => KnightManeuver.Sweep,
             "AxeHook" => KnightManeuver.Pull,
             "AxeCleave" or "HammerCrush" => KnightManeuver.Heavy,
             "HammerShove" or "ShieldAdvance" => KnightManeuver.Bash,
@@ -125,8 +112,6 @@ internal static partial class KnightWeaponTechniques
         }, move == "AxeHook" ? .5f : min, range);
         if (move == "ShieldRiposte")
             profile.ResolveAiWeight = context => context.Caster.GetRecentAttackersSnapshot().Count > 0 ? 8 : 0;
-        if (move == "SwordSideRiposte")
-            profile.ResolveAiWeight = context => context.Caster.GetRecentAttackersSnapshot().Count > 0 ? 8 : 4;
         skill.EquipmentCondition = context => context.WeaponAsset.group_id == group;
         return profile;
     }

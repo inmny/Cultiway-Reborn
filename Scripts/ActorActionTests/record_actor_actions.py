@@ -19,9 +19,9 @@ def main():
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "spear-chain", "spear-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed"))
+    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "spear-chain", "spear-catalog", "sword-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed"))
     parser.add_argument("--weapon", choices=("spear", "sword", "shield", "axe", "hammer", "bow"), default="spear")
-    parser.add_argument("--moves", default="", help="枪谱片段编号，可用逗号分隔选取补录片段")
+    parser.add_argument("--moves", default="", help="逐招片段编号，可用逗号分隔选取补录片段")
     args = parser.parse_args()
     output = Path(tempfile.mkdtemp(prefix=f"actor-actions-{args.scene}-", dir=os.environ["CULTIWAY_DEV_OUTPUT"]))
     scripts = Path(__file__).parent
@@ -45,8 +45,8 @@ def main():
             scenario = 'record_duel.script'
         elif args.scene == 'spear-chain':
             scenario = 'record_spear_chain.script'
-        elif args.scene == 'spear-catalog':
-            scenario = 'record_spear_catalog.script'
+        elif args.scene in ('spear-catalog', 'sword-catalog'):
+            scenario = 'record_held_catalog.script'
         elif args.scene == 'live-combos':
             scenario = 'record_live_weapon_combos.script'
         elif args.scene == 'live-combo-miss':
@@ -56,8 +56,9 @@ def main():
         main_script = (scripts / 'actor_action_camera.script').read_text() + (scripts / scenario).read_text()
         if args.scene == 'live-combos':
             main_script = main_script.replace('__WEAPON__', json.dumps(args.weapon)).replace('__ROUNDS__', '2')
-        if args.scene == 'spear-catalog':
-            main_script = main_script.replace('__MOVES__', json.dumps(args.moves))
+        if args.scene in ('spear-catalog', 'sword-catalog'):
+            main_script = main_script.replace('__MOVES__', json.dumps(args.moves)).replace(
+                '__SWORD__', 'true' if args.scene == 'sword-catalog' else 'false')
     fixture = ROOT / 'Scripts/WorldSaveTests/Fixtures/world-format-1'
     helpers = Path(__file__).with_name('actor_action_scene.script').read_text().replace(
         '__OUTPUT__', json.dumps(str(output))).replace('__WORLD__', json.dumps(str(fixture)))

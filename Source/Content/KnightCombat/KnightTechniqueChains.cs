@@ -65,13 +65,17 @@ internal static class KnightTechniqueChains
     }
 
     /// <summary>本次采集附近所见的一个目标。</summary>
-    private readonly struct Target(Actor actor, Vector2 direction, float distance, bool incoming, int cluster, int lane)
+    private readonly struct Target(Actor actor, Vector2 direction, float distance, bool incoming, int cluster, int lane,
+        int right, int left)
     {
         internal readonly Actor Actor = actor;
         internal readonly Vector2 Direction = direction;
         internal readonly float Distance = distance;
         internal readonly bool Incoming = incoming;
         internal readonly int Cluster = cluster, Lane = lane;
+        /// <summary>近身两侧受到的压力和较空的一侧。</summary>
+        internal readonly bool SplitPressure = right > 0 && left > 0;
+        internal readonly int OpenSide = right.CompareTo(left) * -1;
     }
 
     /// <summary>已经核过作用距离及落脚的候选。</summary>
@@ -102,9 +106,8 @@ internal static class KnightTechniqueChains
         actor.HasCultisys<Knight>() && actor.GetCultisys<Knight>().CurrLevel >= 7;
 
     /// <summary>已学变式与原招共享实际动作类别。</summary>
-    private static KnightTechniqueAsset Resolve(string id) => id == BodyActionCatalog.KnightCounterRiposte.Id
-        ? KnightTechniques.CounterStance
-        : KnightTechniqueCatalog.TryGet(id, out var technique) ? technique : SpellV4Creations.Find(id)?.Knight?.Technique;
+    private static KnightTechniqueAsset Resolve(string id) =>
+        KnightTechniqueCatalog.TryGet(id, out var technique) ? technique : SpellV4Creations.Find(id)?.Knight?.Technique;
 
     /// <summary>开始后只为这一招接收结果，保留正式选招已经确定的连段数。</summary>
     private static void Started(ConstructedCastStarted fact)
@@ -343,15 +346,20 @@ internal static class KnightTechniqueChains
             if (!KnightTechniqueRuntimeService.IsStraightPathClear(start, enemy.current_position)) continue;
             Vector2 heading = delta.normalized;
             float distance = delta.magnitude;
-            int cluster = 0, lane = 0;
+            int cluster = 0, lane = 0, right = 0, left = 0;
+            Vector2 side = new(heading.y, -heading.x);
             for (int j = 0; j < limit; j++)
             {
                 Vector2 offset = enemies[j].current_position - start;
                 if ((offset - delta).sqrMagnitude < 2.65f) cluster++;
                 float along = Vector2.Dot(heading, offset);
                 if (along > .1f && along < distance + .78f && (offset - heading * along).sqrMagnitude < .63f) lane++;
+                if (offset.sqrMagnitude > 6.25f) continue;
+                float lateral = Vector2.Dot(offset, side);
+                if (lateral > .35f) right++;
+                if (lateral < -.35f) left++;
             }
-            targets.Add(new Target(enemy, heading, distance, enemy.attack_target == actor, cluster, lane));
+            targets.Add(new Target(enemy, heading, distance, enemy.attack_target == actor, cluster, lane, right, left));
         }
         return Choose(caster, state, targets, near, linked);
     }
@@ -397,8 +405,11 @@ internal static class KnightTechniqueChains
             {
                 if (target.Distance < use.Min || target.Distance > range + (linked ? .50f : .10f)) continue;
                 float score = Score(actor, state, target, near, use.Motion, linked) + (choice.Variant ? .09f : 0f);
+                int openSide = choice.Technique.WeaponGroup == "sword" &&
+                    use.Motion is KnightManeuver.Point or KnightManeuver.Guard or KnightManeuver.Sweep or KnightManeuver.Withdraw
+                    ? target.OpenSide : 0;
                 if (score <= bestScore || !KnightFootwork.TryPlan(actor, target.Actor, choice.Technique, use, linked,
-                        state.Travel, out bool mirror, out Vector2 lead)) continue;
+                        state.Travel, openSide, out bool mirror, out Vector2 lead)) continue;
                 var runtime = new SkillCastRuntimeData { MirrorFootwork = mirror, FootworkLead = lead };
                 var targetInfo = new ActiveAbilityTarget(target.Actor, target.Actor.GetSimPos(), attackKingdom: actor.kingdom, runtimeData: runtime);
                 if (!ActiveAbilityService.CanUse(caster, choice.Handle, targetInfo)) continue;
@@ -450,6 +461,10 @@ internal static class KnightTechniqueChains
             KnightManeuver.Flurry when near <= 2 && target.Actor.getHealth() > 1.35f * source.stats[strings.S.damage] =>
                 4.15f + (same ? 1.6f : 0f),
             KnightManeuver.Sweep => 1.35f + 1.08f * near + (linked && !touched ? 1.95f - turn : 0f),
+            KnightManeuver.Split when near >= 2 && target.SplitPressure =>
+                4.6f + .85f * Math.Min(near, 5) + (linked && !touched ? .5f : 0f),
+            KnightManeuver.Advance when distance >= 1.3f =>
+                3.5f + (moved && same ? 2.6f : 0f) + (withdrew ? 1.4f : 0f) + (near <= 1 ? 1.05f : 0f),
             KnightManeuver.Charge when target.Lane >= 2 => 2.9f + .94f * target.Lane + .21f * distance,
             KnightManeuver.RushStop when target.Lane <= 2 => 4.15f + (target.Incoming ? .9f : 0f) + (touched ? 1.0f : 0f),
             KnightManeuver.CloseSweep when distance < 1.6f => 4.3f + 1.3f * (1.6f - distance) + (target.Incoming ? .65f : 0f),

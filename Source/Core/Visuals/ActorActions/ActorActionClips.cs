@@ -11,7 +11,9 @@ internal enum ActorActionId
     Dash, Leap, Land, Pull, Recoil, Meditate, Study, Work, Carry, Drink, Teleport,
     StraightPunch, PalmPush, FoldedElbow, RisingKnee, LowSweep, LongSpearThrust,
     SpearBreach, SpearWheel, SpearLift, SpearAirThrust, SpearSlam, SpearReturn,
-    SpearCharge, SpearCloseSweep, SpearSkyfall, SpearDeflect, SpearWithdraw, SpearBlossom, SpearTrip, SpearSet
+    SpearCharge, SpearCloseSweep, SpearSkyfall, SpearDeflect, SpearWithdraw, SpearBlossom, SpearTrip, SpearSet,
+    SwordPress, SwordParry, SwordSide, SwordPass, SwordFlurry, SwordBackhand, SwordFlurryFinish,
+    SwordChase, SwordLow, SwordTurn, SwordWithdraw, SwordSplit
 }
 
 /// <summary>执行者确认的动作段落。</summary>
@@ -210,7 +212,44 @@ internal static class ActorActionClips
             [Frame(12, 1.31f, .65f, .1f, -37, ActorActionFrame.Step)], recoverBraced, followsAim: true),
         // 拒阵钉住脚下，枪尖迎住来人以后再卸力。
         new(.22f, .53f, .18f, [step, crouch], [Frame(-6, 1.24f, .71f, -.055f, 75, ActorActionFrame.Stand)],
-            recoverBraced, followsAim: true, contactPose: Frame(19, 1.29f, .67f, .1f, 63, ActorActionFrame.Stand))
+            recoverBraced, followsAim: true, contactPose: Frame(19, 1.29f, .67f, .1f, 63, ActorActionFrame.Stand)),
+        // 蓄势重击举到肩上，一脚踏稳再压下去。
+        new(.22f, .13f, .12f, [drawBack, Frame(-20, .9f, 1.13f, -.07f, 94, beats: 3)],
+            [Frame(29, 1.19f, .74f, .13f, -72, ActorActionFrame.Step), crouch], recoverBraced, followsAim: true,
+            contactPose: Frame(22, 1.22f, .72f, .10f, -61, ActorActionFrame.Stand)),
+        // 半步架剑，挡实时身体收紧。
+        new(.08f, .26f, .15f, [Frame(-8, .92f, .95f, -.02f, 41, ActorActionFrame.Step)],
+            [Frame(-9, 1.14f, .81f, -.02f, -62, ActorActionFrame.Step), brace], recover, followsAim: true,
+            contactPose: Frame(-16, 1.22f, .75f, -.06f, -45, ActorActionFrame.Stand)),
+        // 先向旁边落脚，刺出去时保持短促前倾。
+        new(.15f, .14f, .17f, [step, Frame(-17, .80f, .87f, -.04f, 24, ActorActionFrame.Step, 2)],
+            [Frame(24, .97f, .91f, .15f, -16, ActorActionFrame.Step), settle], recover, followsAim: true),
+        // 穿身斩保留走步轮廓直到从人群侧面落脚。
+        new(.14f, .23f, .15f, [crouch, step],
+            [Frame(27, .90f, .78f, .15f, -72, ActorActionFrame.Step), Frame(24, 1.21f, .85f, .13f, -35, ActorActionFrame.Step)],
+            [step, settle, stand], followsAim: true),
+        // 三拍各自收放，反手侧重另一侧，末拍压低落稳。
+        new(.066f, .09f, .09f, [drawBack], [Frame(15, .89f, 1.01f, .075f, -61, ActorActionFrame.Step)], [step, drawBack],
+            followsAim: true),
+        new(.05f, .13f, .09f, [step], [Frame(-13, 1.12f, .82f, .025f, 62, ActorActionFrame.Step),
+            Frame(14, 1.15f, .78f, .09f, 48, ActorActionFrame.Step)], [settle, lift], followsAim: true),
+        new(.08f, .11f, .17f, [lift], [Frame(38, 1.23f, .76f, .15f, -88, ActorActionFrame.Step)], recoverBraced, followsAim: true,
+            contactPose: Frame(23, 1.25f, .71f, .1f, -70, ActorActionFrame.Stand)),
+        // 踏隙刺先跑一步，然后用更长的整身前倾送锋。
+        new(.17f, .13f, .16f, [crouch, Frame(29, .96f, .80f, .12f, 19, ActorActionFrame.Step, 2)],
+            [Frame(36, 1.13f, .76f, .22f, -16, ActorActionFrame.Step), forward], recover, followsAim: true),
+        // 低锋截步把整身轮廓压在贴地刃路上。
+        new(.13f, .15f, .15f, [settle, crouch], [Frame(13, 1.28f, .58f, .085f, -50, ActorActionFrame.Step)],
+            recoverBraced, followsAim: true),
+        // 回身削转过去先缩身，打完从自己的新面向立直。
+        new(.12f, .17f, .16f, [Frame(-21, .83f, .86f, -.07f, 106, ActorActionFrame.Step)],
+            [Frame(14, 1.24f, .84f, .08f, 65, ActorActionFrame.Step), settle], recover, followsAim: true),
+        // 撤步时留一拍横剑护住面前，脚点继续侧退。
+        new(.12f, .17f, .16f, [brace], [Frame(-28, .94f, .77f, -.115f, -61, ActorActionFrame.Step),
+            Frame(-15, 1.1f, .83f, -.06f, -58, ActorActionFrame.Step)], [step, stand], followsAim: true),
+        // 折步的第一斩短而快，后一斩沿另一个脚点用反手。
+        new(.106f, .143f, .126f, [step, drawBack], [Frame(26, .91f, .86f, .11f, -63, ActorActionFrame.Step)],
+            [step, brace], followsAim: true)
     ];
 
     /// <summary>读取共享的动作资料。</summary>

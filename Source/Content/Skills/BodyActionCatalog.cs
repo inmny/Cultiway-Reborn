@@ -60,7 +60,7 @@ public static class BodyActionCatalog
         knightLegendaryFlurry ??= Load("knight-legendary-flurry");
 
     private static AbilityDefinition knightGuard, knightAxeGuard, knightGuardResponse, knightAxeGuardResponse;
-    private static AbilityDefinition knightCounter, knightCounterRiposte;
+    private static AbilityDefinition knightCounter;
     private static AbilityDefinition knightRepulse, knightAxeRepulse;
     private static AbilityDefinition knightBulwark, knightAxeBulwark;
 
@@ -80,10 +80,6 @@ public static class BodyActionCatalog
 
     /// <summary>剑刃架势起手。</summary>
     internal static AbilityDefinition KnightCounter => knightCounter ??= Load("knight-counter-stance");
-
-    /// <summary>收到真实武器伤害后执行的独立回锋。</summary>
-    internal static AbilityDefinition KnightCounterRiposte =>
-        knightCounterRiposte ??= Load("knight-counter-riposte");
 
     /// <summary>落锤与斧扫使用同一地面作用面和原斗气条件。</summary>
     internal static AbilityDefinition KnightRepulseFor(string weaponGroup) => weaponGroup == "axe"

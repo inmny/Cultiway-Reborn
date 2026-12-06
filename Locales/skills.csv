@@ -48,7 +48,7 @@ Cultiway.KnightTechnique.SkyfallStrike.Description,跃向远处强敌并在落�
 Cultiway.KnightTechnique.CommittedStrike,蓄势重击
 Cultiway.KnightTechnique.CommittedStrike.Description,集中力量对当前敌人发动一次沉重斩击
 Cultiway.KnightTechnique.CounterStance,反击架势
-Cultiway.KnightTechnique.CounterStance.Description,准备格开下一次近战武器攻击并立即反击
+Cultiway.KnightTechnique.CounterStance.Description,朝来敌短步架剑，挡实后可从已学战技中接招
 Cultiway.KnightTechnique.LegendaryFlurry,传奇连斩
 Cultiway.KnightTechnique.LegendaryFlurry.Description,以三段逐步增强的剑击连续压制强敌
 Cultiway.SetTrajectory,调整轨迹
@@ -453,6 +453,16 @@ Cultiway.KnightTechnique.SwordCrosscut,穿身斩
 Cultiway.KnightTechnique.SwordCrosscut.Description,斜踏切出近身包围，沿实际剑锋扫过身旁来敌
 Cultiway.KnightTechnique.SwordCrosscut.Execution,穿身斩
 Cultiway.KnightTechnique.SwordCrosscut.Execution.Impact,穿身斩命中
+Cultiway.KnightTechnique.SwordGapThrust,踏隙刺
+Cultiway.KnightTechnique.SwordGapThrust.Description,沿可走的空当快踏一步，追刺刚退出剑程的敌人
+Cultiway.KnightTechnique.SwordLowCheck,低锋截步
+Cultiway.KnightTechnique.SwordLowCheck.Description,俯身低削来敌，打实才使其失衡
+Cultiway.KnightTechnique.SwordTurnCut,回身削
+Cultiway.KnightTechnique.SwordTurnCut.Description,站稳当前脚点，回身短斩身侧或身后的来敌
+Cultiway.KnightTechnique.SwordWithdraw,掠锋撤步
+Cultiway.KnightTechnique.SwordWithdraw.Description,横剑斜退，用实际退出的距离换来接招空间
+Cultiway.KnightTechnique.SwordDoubleCut,折步双斩
+Cultiway.KnightTechnique.SwordDoubleCut.Description,沿折步路线先窄后宽各斩一次，每拍只接触实际经过的敌人
 Cultiway.KnightTechnique.SpearSweep,压杆横摆
 Cultiway.KnightTechnique.SpearSweep.Description,横摆枪杆逼退贴得太近的敌人
 Cultiway.KnightTechnique.AxeReturn,回身反斩

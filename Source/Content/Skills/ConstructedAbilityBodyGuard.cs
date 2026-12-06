@@ -18,17 +18,17 @@ public sealed partial class ConstructedAbilityService
     internal static bool HasGuardCapacity(long cast) => casts.Exists(running => running.Id == cast &&
         running.BodyGuardRemaining > 0f);
 
-    /// <summary>原版近战没有空间来袭面时，用有效时段里的盾或拨挡枪杆接住正面的一击。</summary>
+    /// <summary>原版近战没有空间来袭面时，用有效时段里的盾、枪杆或剑刃接住正面的一击。</summary>
     internal static void AbsorbNativeGuardedHit(Actor defender, BaseSimObject source, ref float damage)
     {
         string group = defender.getWeaponAsset()?.group_id;
-        if (!ActorActionControl.IsBusy(defender.id) || group is not ("shield" or "spear") ||
+        if (!ActorActionControl.IsBusy(defender.id) || group is not ("shield" or "spear" or "sword") ||
             Core.Combat.DamageResolutionContext.ForAttack(source.getID(), defender.id)?.ContactPoint != null) return;
         var guard = casts.Find(value => value.Source == defender && value.BodyControlled &&
             value.BodyGuardRemaining > 0f && value.Cast.BodyContactEnabled && value.Body.IsWeaponCurrent(defender));
         if (guard == null || guard.Cast.BodyPose is not BodyPose pose) return;
         Vector2 direction = source.current_position - defender.current_position;
-        if (group == "spear" && (!source.isActor() || source.a.getWeaponAsset()?.group_id == "bow" ||
+        if (group is "spear" or "sword" && (!source.isActor() || source.a.getWeaponAsset()?.group_id == "bow" ||
             direction.sqrMagnitude > 6.25f)) return;
         Vector2 facing = group == "shield" ? guard.Body.GuardNormal(pose) : guard.Direction;
         if (Vector2.Dot(direction.normalized, facing.normalized) < guard.Cast.Plan.Body.Guard.MinimumDot) return;
@@ -37,6 +37,7 @@ public sealed partial class ConstructedAbilityService
         guard.BodyGuardRemaining -= spent;
         damage -= spent;
         Vector3 point = pose.EffectorPoint;
+        if (group == "sword") Combat.CombatContactFeedback.ClashSound(point, AbilityMatters.Resolve("physical", null, "body guard"));
         guard.Cast.ConfirmClash(-1, point, spent);
         ConfirmBodyFeedback(guard, point);
         ActorActions.Pulse(defender, ActorReactionKind.Guard, direction, LogicTime,

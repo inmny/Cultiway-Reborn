@@ -103,7 +103,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         PatchActor.RegisterHideHandItemPredicate(IsWeaponBorrowed);
         BodyRecoveryFloor.Height = (field, point, maximum, radius) => BodyLocomotion.Floor(field, point, maximum, radius);
         RegisterBuiltInDefinitions();
-        ValidateDefinition(BodyActionCatalog.KnightCounterRiposte);
         ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, DefinitionSave>("ability_constructions", "自创能力构造",
                 17,
                 _ => new DefinitionSave { Definitions = definitions.Values.ToArray() }, (_, data) =>
@@ -192,7 +191,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     {
         foreach (AbilityDefinition definition in definitions.Values) ValidateDefinition(definition);
         ValidateDefinition(BodyActionCatalog.Palm);
-        ValidateDefinition(BodyActionCatalog.KnightCounterRiposte);
     }
 
     /// <summary>在创建边界复制完整定义，编译成功后才登记。</summary>

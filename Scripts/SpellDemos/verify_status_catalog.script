@@ -11,8 +11,8 @@ Check(unmarked.Length == 0, "所有预置模组状态都有明确的画法", unm
 string[] quiet = { "Stagger", "Concealed", "NirvanaStillness" };
 Check(quiet.All(id => statusLibrary.get(id).SpatialSettings.Form.ToString() == "None"),
     "受击停顿、隐匿、涅槃由原动作或专用演出接管");
-Check(new[] { "KnightGuardStance", "KnightGuardianBulwark", "KnightArmorBreak", "KnightCounterStance" }
-    .All(id => statusLibrary.get(id).SpatialSettings.Form.ToString() != "None"), "骑士四种状态已登记画法");
+Check(new[] { "KnightGuardStance", "KnightGuardianBulwark", "KnightArmorBreak" }
+    .All(id => statusLibrary.get(id).SpatialSettings.Form.ToString() != "None"), "骑士状态已登记画法");
 var formations = statusLibrary.list.Where(definition => definition.id.StartsWith("CoreFormationState_")).ToArray();
 Check(formations.Length > 0 && formations.Any(asset => asset.SpatialSettings.Form.ToString() == "None") &&
       formations.Any(asset => asset.SpatialSettings.Form.ToString() != "None"), "法相区分常驻后台效果和可见护持", formations.Length);

@@ -54,6 +54,8 @@ public sealed class BodyActionDefinition
 
     /// <summary>按本次实际目标距离调整行程，仍由真实骨长夹紧；旧动作缺省保留原制作路径。</summary>
     public bool MatchDistance;
+    /// <summary>从本步真实脚点朝原瞄准点送锋，脚路仍按起势方向走。</summary>
+    public bool AimFromFootwork;
 
     /// <summary>明确的出手时点；旧资料缺省沿用有效窗口起点。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -581,6 +583,8 @@ public sealed partial class CompiledBodyAction
 
     /// <summary>按目标距离调整的动作标记，不在工作线程读取创建请求。</summary>
     public bool MatchDistance { get; }
+    /// <summary>短兵追刺可以随本次落脚角度调整来向。</summary>
+    public bool AimFromFootwork { get; }
 
     /// <summary>制作姿态中最远的前向行程，用于距离换算。</summary>
     private readonly float referenceForward;
@@ -843,6 +847,7 @@ public sealed partial class CompiledBodyAction
 
         Guard = new CompiledBodyGuard(definition.Guard, !Part.HasPartRotation && Part.Contact == BodyContactPart.Hand);
         MatchDistance = definition.MatchDistance;
+        AimFromFootwork = definition.AimFromFootwork;
         if (Part.HasPartRotation && MatchDistance)
             throw new InvalidDataException("Body/MatchDistance：当前独立器官仍使用实际根部转角，不能静默伸缩到目标");
         referenceForward = Part.IsHead

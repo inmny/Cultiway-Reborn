@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
@@ -7,27 +5,14 @@ using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Utils.Extension;
-using strings;
 
 namespace Cultiway.Content.KnightCombat;
 
-/// <summary>在最终伤害阶段处理格挡、壁垒与反击。</summary>
+/// <summary>在最终伤害阶段处理格挡和壁垒。</summary>
 internal static class KnightTechniqueStatusBridge
 {
-    private static readonly Dictionary<long, PendingCounter> PendingCounters = new();
-    private static long worldGeneration;
-
-    public static void Init()
-    {
-        ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Adaptation, ApplyAdaptation);
-        ActorExtend.RegisterActionOnDamageResolved(OnDamageResolved);
-    }
-
-    public static void ClearWorldState()
-    {
-        PendingCounters.Clear();
-        worldGeneration++;
-    }
+    /// <summary>接入原版武器伤害的最终调整。</summary>
+    public static void Init() => ActorExtend.RegisterActionOnFinalDamage(FinalDamageStage.Adaptation, ApplyAdaptation);
 
     private static void ApplyAdaptation(
         ActorExtend target,
@@ -36,8 +21,6 @@ internal static class KnightTechniqueStatusBridge
         AttackType attackType,
         ref float damage)
     {
-        long targetId = target.Base.getID();
-        PendingCounters.Remove(targetId);
         if (damage <= 0f || attacker == null || attacker.isRekt() ||
             DamageResolutionContext.IsReaction ||
             !SkillTargetRelationResolver.HasHostileRelation(attacker, target.Base)) return;
@@ -60,60 +43,6 @@ internal static class KnightTechniqueStatusBridge
             EndPreparation(target.Base, guard);
             PlayGuardResponse(target, attacker, guard);
         }
-
-        if (!attacker.isActor() || !IsNearbyMelee(target.Base, attacker.a) ||
-            !KnightTechniqueStatuses.TryGetBound(
-                target.Base,
-                KnightTechniqueStatuses.CounterStance,
-                out _,
-                out KnightBoundWeaponStatus counter) ||
-            !KnightTechniqueStatuses.IsStanceCurrent(target, counter)) return;
-
-        damage *= 0.5f;
-        KnightTechniqueStatuses.Remove(target.Base, KnightTechniqueStatuses.CounterStance);
-        EndPreparation(target.Base, counter);
-        PendingCounters[targetId] = new PendingCounter(
-            targetId,
-            attacker.getID(),
-            counter.Weapon,
-            counter.Technique);
-    }
-
-    private static void OnDamageResolved(
-        ActorExtend target,
-        BaseSimObject attacker,
-        float damage,
-        ElementComposition composition,
-        AttackType attackType)
-    {
-        long targetId = target.Base.getID();
-        if (!PendingCounters.TryGetValue(targetId, out PendingCounter pending)) return;
-        PendingCounters.Remove(targetId);
-        long generation = worldGeneration;
-        DelayedActionsManager.addAction(() =>
-        {
-            if (generation == worldGeneration) ExecuteCounter(pending);
-        }, 0.06f);
-    }
-
-    private static void ExecuteCounter(PendingCounter pending)
-    {
-        Actor caster = World.world.units.get(pending.CasterId);
-        Actor attacker = World.world.units.get(pending.AttackerId);
-        if (caster == null || attacker == null || caster.isRekt() || attacker.isRekt() ||
-            !caster.TryGetExtend(out ActorExtend casterExtend) ||
-            !KnightTechniqueRuntimeService.IsCurrentTechniqueWeapon(
-                casterExtend,
-                pending.Technique,
-                pending.Weapon) ||
-            !KnightTechniqueRuntimeService.IsWithinRange(
-                caster,
-                attacker,
-                KnightTechniqueRuntimeService.ResolveMeleeRange(caster))) return;
-
-        var activeTarget = new ActiveAbilityTarget(attacker, attacker.GetSimPos(), runtimeData: ReactionData());
-        ConstructedAbilityService.StartPrepaid(casterExtend, BodyActionCatalog.KnightCounterRiposte,
-            activeTarget, null, explicitReactionTarget: true, selectionAlreadyChecked: true);
     }
 
     /// <summary>本次受击消耗架势时，只撤回该架势自己的起势动作。</summary>
@@ -143,26 +72,4 @@ internal static class KnightTechniqueStatusBridge
         Origin = ActiveAbilityUseOrigin.Reaction,
         DamageOrigin = DamageOrigin.Reaction,
     };
-
-    private static bool IsNearbyMelee(Actor target, Actor attacker)
-    {
-        float range = 2.5f + target.stats[S.size] + attacker.stats[S.size];
-        return Toolbox.SquaredDistVec2Float(target.current_position, attacker.current_position) <= range * range;
-    }
-
-    private readonly struct PendingCounter
-    {
-        public readonly long CasterId;
-        public readonly long AttackerId;
-        public readonly Item Weapon;
-        public readonly KnightTechniqueAsset Technique;
-
-        public PendingCounter(long casterId, long attackerId, Item weapon, KnightTechniqueAsset technique)
-        {
-            CasterId = casterId;
-            AttackerId = attackerId;
-            Weapon = weapon;
-            Technique = technique;
-        }
-    }
 }

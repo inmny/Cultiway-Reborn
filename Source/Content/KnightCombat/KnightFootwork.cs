@@ -9,7 +9,7 @@ namespace Cultiway.Content.KnightCombat;
 internal enum KnightManeuver
 {
     None, Point, Flurry, Sweep, Charge, Lift, Ground, Turn, Guard, Cover, Bash, Pull, Heavy, Retreat, Shot, Fan, LongShot,
-    RushStop, CloseSweep, Skyfall, Withdraw, CheckAdvance, Intercept
+    RushStop, CloseSweep, Skyfall, Withdraw, CheckAdvance, Intercept, Advance, Split
 }
 
 /// <summary>一次战技可用的起手距离和主要作用，由招式自己提供。</summary>
@@ -26,7 +26,7 @@ internal static class KnightFootwork
 {
     /// <summary>预测已制作步法的末步。接续可在起势前段多走一点，各段仍走正式碰撞。</summary>
     internal static bool TryPlan(Actor actor, Actor target, KnightTechniqueAsset technique, KnightManeuverUse use,
-        bool linked, Vector2 carriedDirection, out bool mirror, out Vector2 lead)
+        bool linked, Vector2 carriedDirection, int openSide, out bool mirror, out Vector2 lead)
     {
         mirror = false;
         lead = default;
@@ -46,8 +46,9 @@ internal static class KnightFootwork
             across = side * (point[1] * height);
         }
         // 有明确转进空间时，从前一招实际余势一侧切过去。盾护援侧步还要留在来势和友军之间。
-        bool preferMirror = linked && across.sqrMagnitude > .001f && use.Motion != KnightManeuver.Cover &&
-                            Vector2.Dot(across, carriedDirection) < -.04f;
+        bool preferMirror = across.sqrMagnitude > .001f && (openSide != 0
+            ? Vector2.Dot(across, side) * openSide < 0f
+            : linked && use.Motion != KnightManeuver.Cover && Vector2.Dot(across, carriedDirection) < -.04f);
         Vector2 extra = linked ? FollowLead(use.Motion, distance, forward, ahead.magnitude) : default;
         if (keys == null && extra == Vector2.zero) return true;
         if (Check(preferMirror, extra)) { mirror = preferMirror; lead = extra; return true; }
