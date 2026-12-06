@@ -466,6 +466,15 @@ internal sealed partial class BodyActionBinding
     /// <param name="pose">已确定身体姿态。</param>
     private Matrix4x4 WeaponMatrix(in BodyPose pose) => action.HeldWeaponMatrix(in pose);
 
+    /// <summary>从同一把器物和确认姿态取真实的挂点。</summary>
+    internal Vector3? WeaponAnchor(in BodyPose pose, string id)
+    {
+        if (weapon == null) return null;
+        foreach (var anchor in weapon.Anchors)
+            if (anchor.Id == id) return WeaponMatrix(pose).MultiplyPoint3x4(anchor.Transform.GetColumn(3));
+        return null;
+    }
+
     /// <summary>读取实物的枪尖、杆身等各段。起势尚无伤害时也需要扫过这些表面。</summary>
     /// <param name="pose">同一时钟下的实际姿态。</param>
     /// <param name="output">用于环境检查的复用形状集合。</param>

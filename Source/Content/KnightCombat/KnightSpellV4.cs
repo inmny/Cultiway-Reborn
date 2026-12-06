@@ -33,8 +33,9 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
         var body = plan.Body;
         var attacks = plan.Nodes.Where(part => part.ContactRole == ConstructionContactRole.Attack)
             .Select(part => part.Impact ?? plan.Impact);
-        var strikes = !body.Guard.Enabled && (body.Strike.HasValue || body.Construction.HasTouchRelations)
-            ? body.Stages.Select(stage => stage.Impact ?? plan.Impact) : Enumerable.Empty<CompiledConstructionImpact>();
+        var strikes = body.Strike.HasValue || body.Construction.HasTouchRelations
+            ? body.Stages.Where(stage => stage.Attacks).Select(stage => stage.Impact ?? plan.Impact)
+            : Enumerable.Empty<CompiledConstructionImpact>();
         var impacts = strikes.Concat(attacks).ToArray();
         SpellEventKind result = SpellEventKind.None;
         if (body.Guard.Enabled) result |= SpellEventKind.Blocked;
@@ -42,7 +43,8 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
         if (plan.Use.SelfStatus != null || impacts.Any(impact => impact.Statuses.Count > 0))
             result |= SpellEventKind.StatusApplied;
         if (body.Construction.FootworkTravel > .01f) result |= SpellEventKind.Arrived;
-        if (technique.ActiveUse.Release != null || impacts.Any(impact => impact.DamageScale > 0f))
+        if (technique.ActiveUse.Release != null || technique.ActiveUse.GroundImpact != null ||
+            impacts.Any(impact => impact.DamageScale > 0f))
             result |= SpellEventKind.Damage;
         return result;
     }

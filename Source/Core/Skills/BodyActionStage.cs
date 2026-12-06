@@ -25,6 +25,9 @@ public sealed class BodyActionStage
     public int Pulses = 1;
     /// <summary>相邻作用起点的间隔；单次作用可为零。</summary>
     public float Interval;
+    /// <summary>持盾或架挡动作在本段用原器物攻击，守势在此段关闭。</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool Attack;
     /// <summary>本段身体作用的完整覆盖；缺省继承身体及整招。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
     public ConstructionImpact Impact;
@@ -41,6 +44,8 @@ public readonly struct CompiledBodyStage
     public readonly float From, Until;
     /// <summary>已复制的阶段作用；缺省继承身体作用。</summary>
     public readonly CompiledConstructionImpact Impact;
+    /// <summary>这个窗口的身体接触可以攻击；架挡窗口只可承力。</summary>
+    internal readonly bool Attacks;
     /// <summary>编译时按本段、整招的顺序选定的动作。</summary>
     internal readonly ActorActionId? ActorAction;
 
@@ -48,9 +53,10 @@ public readonly struct CompiledBodyStage
     /// <param name="id">原命名阶段。</param><param name="repetition">重复序号。</param>
     /// <param name="from">开始秒数。</param><param name="until">结束秒数。</param><param name="impact">独立作用。</param>
     /// <param name="actorAction">本段最终采用的整身动作。</param>
+    /// <param name="attacks">此段身体可以主动攻击。</param>
     internal CompiledBodyStage(string id, int repetition, float from, float until, CompiledConstructionImpact impact,
-        ActorActionId? actorAction)
-    { Id = id; Repetition = repetition; From = from; Until = until; Impact = impact; ActorAction = actorAction; }
+        ActorActionId? actorAction, bool attacks)
+    { Id = id; Repetition = repetition; From = from; Until = until; Impact = impact; ActorAction = actorAction; Attacks = attacks; }
 }
 
 /// <summary>阶段只划分真实作用，姿态、步法和支撑仍共用原连续曲线。</summary>
@@ -72,6 +78,8 @@ public sealed partial class CompiledBodyAction
     public int StageCount => stages.Length;
     /// <summary>公开只读阶段，编辑资料的后续修改不影响正在运行的构造。</summary>
     public IReadOnlyList<CompiledBodyStage> Stages => stageView;
+    /// <summary>是否有主动出手的窗口。</summary>
+    internal bool HasAttackStages { get; private set; }
 
     /// <summary>取得本时点最后开始的作用；起势阶段继续使用第一次的接触组。</summary>
     /// <param name="age">本次施放的世界秒数。</param>
@@ -103,8 +111,10 @@ public sealed partial class CompiledBodyAction
     private CompiledBodyStage[] CompileStages(BodyActionDefinition definition)
     {
         HasStages = definition.Stages?.Length > 0;
+        bool guarding = definition.Guard != null;
+        HasAttackStages = !guarding || HasStages && definition.Stages.Any(stage => stage?.Attack == true);
         if (!HasStages) return new[] { new CompiledBodyStage(null, 0, definition.ActiveFrom,
-            definition.ActiveUntil + hold.Seconds, Impact, ActorAction) };
+            definition.ActiveUntil + hold.Seconds, Impact, ActorAction, HasAttackStages) };
         if (definition.Stages.Length > MaximumStageWindows)
             throw new InvalidDataException("Body/Stages：超过128次实际作用的预算");
         var result = new List<CompiledBodyStage>();
@@ -133,7 +143,8 @@ public sealed partial class CompiledBodyAction
                 from = Mathf.Max(from, priorWorld);
                 if (result.Count == 0 && Math.Abs(from - definition.ActiveFrom) <= StageTimeTolerance) from = definition.ActiveFrom;
                 if (from >= until) throw new InvalidDataException("Body/Stages：重复或维持产生了零时长窗口");
-                result.Add(new CompiledBodyStage(stage.Id, repeat, from, until, impact, actorAction));
+                result.Add(new CompiledBodyStage(stage.Id, repeat, from, until, impact, actorAction,
+                    !guarding || stage.Attack));
                 priorWorld = until;
             }
             priorRaw = last;

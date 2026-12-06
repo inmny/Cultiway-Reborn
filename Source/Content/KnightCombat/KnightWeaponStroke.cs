@@ -31,12 +31,15 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     };
     private readonly string anchor = weaponName switch
     {
-        "axe" => "edge", "hammer" => "face/right", "shield" => "face",
+        "axe" => "edge", "hammer" => "face/right",
+        "shield" when motion == KnightManeuver.Sweep => "rim",
+        "shield" => "face",
         "spear" when motion is KnightManeuver.CloseSweep or KnightManeuver.Guard => "shaft",
         "sword" when motion == KnightManeuver.Guard => "edge",
         "spear" when motion == KnightManeuver.Ground => "butt", _ => "tip"
     };
-    private readonly List<(Vector3 Point, Vector2 Forward, double At, bool Guard, bool Armor, int Stage)> sparks = new(5);
+    private readonly List<(Vector3 Point, Vector2 Forward, double At, bool Guard, bool Armor, int Stage,
+        bool Exhausted)> sparks = new(5);
     private bool groundIsSpear;
     /// <summary>保留实际握点、锋尖和作用拍，余势只连同一拍走过的地方。</summary>
     private readonly struct StrokeSample(Vector3 hand, Vector3 tip, Vector2 forward, float at, int stage)
@@ -52,6 +55,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private Vector2 foot;
     private readonly Vector2[] fan = new Vector2[4], stone = new Vector2[3];
     private Vector2 origin, landing;
+    private Vector2 groundForward;
     private double landedAt = -1d;
     private PixelWorldCanvas air, ground;
     private bool readEnd;
@@ -81,19 +85,26 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
 
     /// <summary>锋面和盾面只在实际扣血或承力的位置闪亮。</summary>
     internal static void Contact(Actor source, long cast, Vector3 point, Vector2 forward, double at, bool guard,
-        int stage = -1, long target = 0)
+        int stage = -1, long target = 0, bool opposed = false, bool exhausted = false)
     {
         if (!active.TryGetValue(cast, out var stroke) || stroke.Source != source || stroke.sparks.Count >= 8) return;
         bool armor = !guard && stroke.weapon == "spear" && stroke.maneuver == KnightManeuver.Point &&
             World.world.units.get(target) is { } struck && struck.isAlive() &&
             CombatStatusEffects.HasStatus(struck, KnightTechniqueStatuses.ArmorBreak, source);
-        stroke.sparks.Add((point, forward, at, guard, armor, stage));
+        stroke.sparks.Add((point, forward, at, guard, armor, stage, exhausted));
         if (guard)
         {
             stroke.Report(stroke.weapon == "sword"
                 ? stroke.maneuver == KnightManeuver.Guard ? "SwordParry" : "SwordBlocked"
-                : "ShieldCatch", point, 0f, forward);
-            SpatialCombatFeedback.Shake(point, .045f);
+                : stroke.weapon == "shield" && opposed ? "ShieldOpposed"
+                : stroke.weapon == "shield" && exhausted ? "ShieldYield" : "ShieldCatch", point, 0f, forward,
+                height: point.z);
+            SpatialCombatFeedback.Shake(point, stroke.weapon == "shield" && exhausted ? .10f : .045f);
+        }
+        else if (stroke.weapon == "shield")
+        {
+            stroke.Report("ShieldStrike", point, 0f, forward, target, height: point.z);
+            if (stroke.maneuver == KnightManeuver.Bash) SpatialCombatFeedback.Shake(point, .095f);
         }
         else if (stroke.maneuver == KnightManeuver.RushStop ||
                  stroke.maneuver == KnightManeuver.Lift && stage > 0)
@@ -123,7 +134,10 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         stroke.landing = point;
         stroke.landedAt = at;
         stroke.groundIsSpear = spear;
-        stroke.Report(spear ? "SpearLanding" : "HammerLanding", point, 0f, direction);
+        stroke.groundForward = direction;
+        stroke.Report(spear ? "SpearLanding" : stroke.weapon == "shield" ? "ShieldLanding" : "HammerLanding",
+            point, 0f, direction);
+        if (stroke.weapon == "shield") SpatialCombatFeedback.Shake(point, .13f);
         if (spear)
         {
             SpatialCombatFeedback.Sound(CombatContactFeedback.Stone, point);
@@ -144,7 +158,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     /// <summary>最新样点取正式动作。上一段余势先淡下去，结束后回收两层。</summary>
     protected override void Advance(float elapsed)
     {
-        float linger = weapon == "spear" ? SpearTrailLife : weapon == "sword" ? SwordTrailLife : maneuver switch
+        float linger = weapon == "spear" ? SpearTrailLife : weapon == "sword" ? SwordTrailLife : weapon == "shield"
+            ? ShieldTrailLife : maneuver switch
         {
             KnightManeuver.Sweep => .235f, KnightManeuver.Charge => .25f, KnightManeuver.Skyfall => .21f,
             KnightManeuver.CloseSweep or KnightManeuver.Flurry => .12f,
@@ -180,9 +195,14 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         DrawFootwork(elapsed);
         if (weapon == "spear") DrawSpear(elapsed, linger);
         else if (weapon == "sword") DrawSword(elapsed, linger);
+        else if (weapon == "shield") DrawShield(elapsed, linger);
         else DrawTrail(elapsed, linger);
         DrawContacts(now);
-        if (landAge is >= 0f and <= .42f) DrawGround(landAge);
+        if (landAge is >= 0f and <= .42f)
+        {
+            if (weapon == "shield") DrawShieldGround(landAge);
+            else DrawGround(landAge);
+        }
         air.Publish();
         ground.Publish();
 
@@ -192,9 +212,10 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                     out bool released, out bool active, out int stage, anchor))
                 readEnd = true;
             else if (active || released && (maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall ||
+                         weapon == "shield" && maneuver is KnightManeuver.Cover or KnightManeuver.Counter or KnightManeuver.Bash ||
                          maneuver == KnightManeuver.Lift && stage > 0))
             {
-                if (weapon == "spear" && maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall)
+                if (weapon is "spear" or "shield" && maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall)
                 {
                     // 枪势压到地表就收住，落地后的力量由真实落点另画。
                     if (landedAt >= 0d) return;
@@ -303,6 +324,17 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                 Vector2 spread = (spark.Guard || weapon == "hammer" || weapon == "sword" &&
                     maneuver is not (KnightManeuver.Point or KnightManeuver.Advance) ||
                     maneuver is KnightManeuver.RushStop or KnightManeuver.CloseSweep ? side : forward) * width * life;
+                if (weapon == "shield")
+                {
+                    if (spark.Guard)
+                    {
+                        spread = side * (spark.Exhausted ? 10f : 6.8f) * life;
+                        air.Bar(center - spread, center + spread, 4.1f * life, colors.Dark, life);
+                    }
+                    else if (maneuver == KnightManeuver.Counter) spread = new Vector2(forward.x * 2.8f, -7.1f) * life;
+                    else if (maneuver == KnightManeuver.Bash) spread = side * 10.2f * life;
+                    else spread = side * 5.9f * life;
+                }
                 if (weapon == "spear")
                 {
                     air.Bar(center - spread, center + spread, 3.5f * life, colors.Dark, .9f * life);

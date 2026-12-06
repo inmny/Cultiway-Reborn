@@ -9,7 +9,7 @@ namespace Cultiway.Content.KnightCombat;
 internal enum KnightManeuver
 {
     None, Point, Flurry, Sweep, Charge, Lift, Ground, Turn, Guard, Cover, Bash, Pull, Heavy, Retreat, Shot, Fan, LongShot,
-    RushStop, CloseSweep, Skyfall, Withdraw, CheckAdvance, Intercept, Advance, Split
+    RushStop, CloseSweep, Skyfall, Withdraw, CheckAdvance, Intercept, Advance, Split, Counter
 }
 
 /// <summary>一次战技可用的起手距离和主要作用，由招式自己提供。</summary>
@@ -46,6 +46,8 @@ internal static class KnightFootwork
             across = side * (point[1] * height);
         }
         // 有明确转进空间时，从前一招实际余势一侧切过去。盾护援侧步还要留在来势和友军之间。
+        int coverSide = use.Motion == KnightManeuver.Cover ? CoverSide(actor, target, side, ahead, across) : 0;
+        if (coverSide != 0) openSide = coverSide;
         bool preferMirror = across.sqrMagnitude > .001f && (openSide != 0
             ? Vector2.Dot(across, side) * openSide < 0f
             : linked && use.Motion != KnightManeuver.Cover && Vector2.Dot(across, carriedDirection) < -.04f);
@@ -101,5 +103,15 @@ internal static class KnightFootwork
         Vector2 shield = Vector2.MoveTowards(source.current_position, start, .55f * SpatialActorPose.Height(source));
         float along = Vector2.Dot(shield - start, incoming) / incoming.sqrMagnitude;
         return along is > 0f and < 1f && (shield - start - incoming * along).sqrMagnitude < .7f * .7f;
+    }
+
+    /// <summary>侧跨护援时选更接近真实来势路线的末脚，其他情况下沿用共用空位。</summary>
+    private static int CoverSide(Actor source, Actor enemy, Vector2 side, Vector2 ahead, Vector2 across)
+    {
+        if (across.sqrMagnitude < .001f || !CanCoverAlly(source, enemy)) return 0;
+        Vector2 incoming = enemy.attack_target.current_position - enemy.current_position;
+        Vector2 projected = (Vector2)source.current_position + ahead - enemy.current_position;
+        float along = Mathf.Clamp01(Vector2.Dot(projected, incoming) / incoming.sqrMagnitude);
+        return Vector2.Dot(incoming * along - projected, side) >= 0f ? 1 : -1;
     }
 }

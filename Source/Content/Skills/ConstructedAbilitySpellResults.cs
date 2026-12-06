@@ -16,12 +16,13 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>使用四代法术的世界坐标与结果格式交接真实构造触点。</summary>
     private static void PublishSpellResult(RunningCast running, SpellEventKind kind, Vector3 point,
-        long target = 0, float amount = 0f, SpellSubject subject = SpellSubject.Unspecified, Vector2? forward = null)
+        long target = 0, float amount = 0f, SpellSubject subject = SpellSubject.Unspecified, Vector2? forward = null,
+        bool? guardHeld = null)
     {
         if (running.SpellResult == null) return;
         point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
         Vector2 direction = forward ?? (Vector2)running.Direction;
-        running.SpellResult(new SpellEvent(kind, point, target, amount, direction, subject), direction);
+        running.SpellResult(new SpellEvent(kind, point, target, amount, direction, subject, guardHeld: guardHeld), direction);
     }
 
     /// <summary>使用刚确认的兵器形状绘制原有词条装饰。</summary>

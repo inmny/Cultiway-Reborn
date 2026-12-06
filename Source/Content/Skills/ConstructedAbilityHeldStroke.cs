@@ -1,5 +1,4 @@
 using Cultiway.Core.Skills;
-using Cultiway.Core.Visuals.Forms;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;
@@ -32,12 +31,11 @@ public sealed partial class ConstructedAbilityService
         foreach (RunningCast running in casts)
         {
             if (running.Id != castId || !running.BodyControlled || running.Body?.Weapon == null ||
-                running.Cast.BodyPose is not { } pose || running.Cast.Plan.Body.WeaponForm is not { } form) continue;
+                running.Cast.BodyPose is not { } pose || running.Cast.Plan.Body.WeaponForm == null) continue;
             var body = running.Cast.Plan.Body;
-            foreach (var anchor in FormResources.Load(form).Anchors)
+            if (running.Body.WeaponAnchor(pose, mark) is { } anchor)
             {
-                if (anchor.Id != mark) continue;
-                tip = body.HeldWeaponMatrix(in pose).MultiplyPoint3x4(anchor.Transform.GetColumn(3));
+                tip = anchor;
                 hand = pose.Hand;
                 tip.z -= simulation.terrain?.Sample(tip.x, tip.y) ?? 0f;
                 hand.z -= simulation.terrain?.Sample(hand.x, hand.y) ?? 0f;

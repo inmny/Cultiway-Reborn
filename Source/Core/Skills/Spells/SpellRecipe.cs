@@ -35,7 +35,7 @@ public readonly struct SpellTileChange(long tileId, Vector3 point, string operat
 /// <summary>一次真实接触或结算结果。</summary>
 public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long target = 0, float amount = 0f,
     Vector2 direction = default, SpellSubject subject = SpellSubject.Unspecified, Vector3? from = null,
-    IReadOnlyList<SpellTileChange> tiles = null)
+    IReadOnlyList<SpellTileChange> tiles = null, bool? guardHeld = null)
 {
     public SpellEventKind Kind { get; } = kind;
     public Vector3 Point { get; } = point;
@@ -44,6 +44,8 @@ public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long targe
     public Vector2 Direction { get; } = direction;
     public Vector3? From { get; } = from;
     public IReadOnlyList<SpellTileChange> Tiles { get; } = tiles;
+    /// <summary>身体防御已确认是否完整接住且还站得住，其他拦截不提供此结果。</summary>
+    internal bool? GuardHeld { get; } = guardHeld;
     public SpellSubject Subject => subject != SpellSubject.Unspecified ? subject : Kind switch
     {
         SpellEventKind.Actor or SpellEventKind.Damage or SpellEventKind.Healed or SpellEventKind.Arrived or

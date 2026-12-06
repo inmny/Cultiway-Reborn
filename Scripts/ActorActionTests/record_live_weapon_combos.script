@@ -1,7 +1,7 @@
 // 同一个角色在不同阵形下自主交战。准备工作都在镜头外，开战后只读取结果和跟随镜头。
 string weapon = __WEAPON__;
 int rounds = __ROUNDS__;
-bool tenEnemies = weapon is "spear" or "sword";
+bool tenEnemies = weapon is "spear" or "sword" or "shield";
 Randy.resetSeed(52411);
 var (label, itemId, style, boost) = weapon switch
 {
@@ -13,7 +13,7 @@ var (label, itemId, style, boost) = weapon switch
     "bow" => ("弓", "bow_iron", Cultiway.Content.KnightCombat.KnightStyles.Bowman, 49f),
     _ => throw new ArgumentException(weapon)
 };
-PrepareArena();
+PrepareArena(true);
 
 const float x0 = 68f, y0 = 73.1f;
 var hero = Make(x0);
@@ -46,7 +46,7 @@ var clips = new List<object>();
 var linksByTrial = new List<string[]>();
 for (int trial = 0; trial < rounds; trial++)
 {
-    if (tenEnemies && trial > 0) PrepareArena();
+    if (tenEnemies && trial > 0) PrepareArena(false);
     // 给同一人的两次交战布不同来敌方向。前排保持第一招可以在相似的距离起手。
     (float X, float Y)[] positions = weapon == "spear"
         ? trial == 0 ? [(2.65f, .02f), (4.25f, .08f), (5.5f, .22f), (5.1f, 1.25f), (6.1f, -1.45f), (7f, 1.55f), (7.5f, .55f), (8.0f, -.7f), (8.3f, 1.25f), (8.9f, .22f)]
@@ -54,12 +54,14 @@ for (int trial = 0; trial < rounds; trial++)
         : weapon == "sword"
         ? trial == 0 ? [(1.36f, .02f), (2.12f, .25f), (2.58f, -.94f), (3.3f, .81f), (3.7f, -.52f), (4.13f, 1.38f), (4.78f, -1.3f), (5.4f, .33f), (6.1f, 1.12f), (6.68f, .12f)]
                      : [(1.48f, .23f), (1.19f, 1.02f), (1.12f, -1.29f), (-.9f, 1.12f), (-1.7f, -.66f), (2.7f, -1.75f), (2.85f, 1.42f), (3.55f, -.8f), (4.25f, 1.05f), (6.12f, .1f)]
+        : weapon == "shield"
+        ? trial == 0 ? [(1.2f, .03f), (2.42f, .40f), (2.75f, -.63f), (3.45f, .35f), (4.2f, -.67f), (4.73f, .60f), (5.22f, -.56f), (5.9f, .24f), (6.54f, -.14f), (7.17f, .50f)]
+                     : [(1.40f, .49f), (.56f, 1.44f), (1.08f, -1.14f), (-1.02f, 1.47f), (-1.50f, -.87f), (2.3f, -1.70f), (2.70f, 1.71f), (3.8f, -1.70f), (4.15f, 1.58f), (5.7f, .24f)]
         : weapon == "bow"
         ? trial == 0 ? [(2.47f, .1f), (4.3f, .7f), (4.8f, -.8f), (5.45f, 1.6f), (6.25f, -.3f), (6.7f, -1.75f), (7.7f, 1.0f), (8.2f, .1f)]
                      : [(2.47f, .1f), (4.3f, 2.35f), (5.9f, -2.45f), (6.1f, .65f), (7.15f, 1.75f), (7.3f, -1.12f), (8.4f, -.2f), (8.8f, .8f)]
         : trial == 0 ? [(1.35f, .06f), (1.95f, .95f), (2.28f, -.82f), (3.46f, 1.4f), (3.7f, -.4f), (4.7f, -1.6f), (5f, 1.3f), (6.15f, .1f)]
                      : [(1.35f, .06f), (2.35f, -1.75f), (2.30f, 1.85f), (3.5f, -2.05f), (4f, 1.9f), (-1.89f, 1.85f), (5f, -.85f), (6.45f, .2f)];
-    if (weapon == "shield") positions[0] = trial == 0 ? (1.6f, .06f) : (1.6f, .46f);
     if (weapon == "hammer" && trial == 0) { positions[1] = (1.96f, .51f); positions[2] = (2.16f, -.54f); }
     var foes = new Actor[positions.Length];
     for (int i = 0; i < foes.Length; i++)
@@ -100,7 +102,8 @@ for (int trial = 0; trial < rounds; trial++)
     await Settle(trial == 0 ? 3f : .55f);
     World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow(); Config.ui_main_hidden = true;
     Check(hero.data == identity && hero.getWeapon() == held, "两场沿用同一个人和同一件兵器");
-    string situation = trial == 0 ? "迎击正面" : "侧翼来敌";
+    string situation = trial == 0 ? weapon == "shield" ? "窄口迎敌" : "迎击正面" :
+        weapon == "shield" ? "两侧夹击" : "侧翼来敌";
     var video = startRecording(label + " · " + situation, 48f);
     double begin = World.world.getCurWorldTime(), stop = begin, previous = begin;
     var starts = new List<ConstructedCastStarted>();
@@ -222,7 +225,7 @@ if (tenEnemies && rounds == 2)
         "同一骑士因两种站位打出不同的真实接续", linksByTrial);
 return new { passed = true, weapon, hero = hero.id, clips, output = folder };
 
-void PrepareArena()
+void PrepareArena(bool first)
 {
     for (int x = 54; x <= 91; x++)
     for (int y = 62; y <= 84; y++)
@@ -231,7 +234,7 @@ void PrepareArena()
         tile.building?.removeBuildingFinal();
         tile.Height = 140;
         var top = y is >= 72 and <= 74 ? TopTileLibrary.road : TopTileLibrary.grass_low;
-        if (weapon == "shield" && x is >= 67 and <= 75 && y is 69 or 77) top = TopTileLibrary.wall_iron;
+        if (weapon == "shield" && first && x is >= 67 and <= 76 && y is 71 or 75) top = TopTileLibrary.wall_iron;
         if (weapon == "bow" && x is >= 72 and <= 73 && y is >= 76 and <= 78) top = TopTileLibrary.wall_iron;
         tile.setTileTypes(TileLibrary.soil_low, top, true);
     }

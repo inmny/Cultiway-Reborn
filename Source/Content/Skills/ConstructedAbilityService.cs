@@ -785,7 +785,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 WorldScope = target.WorldScope,
                 Practice = practice,
                 ObserveTactics = !preview && !practice && targetActor != null && targetActor != sourceActor &&
-                    damage.DamageOrigin == DamageOrigin.Primary && body != null && !plan.Body.Guard.Enabled &&
+                    damage.DamageOrigin == DamageOrigin.Primary && body != null && plan.Body.HasAttackStages &&
                     (plan.Body.Strike.HasValue || plan.Body.Construction.HasTouchRelations),
                 StandingWorldCondition = fixedWorldUse && plan.IsStandingWorldCondition,
                 TerrainOnlyProcess = fixedWorldUse && plan.IsTerrainOnlyProcess && targetActor == null,

@@ -67,6 +67,7 @@ public sealed partial class ConstructedAbilityService : ICombatCounterTiming
             running.Cast.ImpactAtStage(-1, stage).Targets != SkillUseTargetRelation.Hostile || BlocksPerception(running.Source) ||
             !CombatWorldService.CanObserveExchange(target, running.Source)) return null;
         CompiledBodyStage timing = body.Stages[stage];
+        if (!timing.Attacks) return null;
         StartingPose(target, out Vector3 foot, out float height);
         var receiver = ActorHitBoundary.Create(foot, height, Vector3.zero);
         CombatExchangePath path;

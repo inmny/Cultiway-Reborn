@@ -24,6 +24,7 @@ internal static partial class KnightWeaponTechniques
         string move = skill.id.Substring(skill.id.LastIndexOf('.') + 1);
         if (group == "spear") return Spear(skill, move);
         if (group == "sword") return Sword(skill, move);
+        if (group == "shield") return Shield(skill, move);
         float min = 0f, range = 1.6f, width = 0f;
         bool defense = false, point = false;
         AbilityDefinition motion;
@@ -71,30 +72,6 @@ internal static partial class KnightWeaponTechniques
                 width = KnightHammerImpact.Radius;
                 Step(motion.Body, .15f, .73f, .55f, .14f);
                 break;
-            case "ShieldBrace":
-            case "ShieldCover":
-            case "ShieldRiposte":
-                motion = BodyActionCatalog.Load("shield-guard");
-                motion.Body.ActorAction = "Guard";
-                defense = true;
-                range = move == "ShieldCover" ? 3.5f : 2.7f;
-                motion.Body.Guard.Capacity = move == "ShieldRiposte" ? 60f : move == "ShieldCover" ? 95f : 70f;
-                ShortenGuard(motion, move == "ShieldRiposte" ? .63f : .75f);
-                if (move != "ShieldBrace")
-                    motion.Body.Responses = [motion.Body.Responses[0], new BodyResultResponse
-                    {
-                        Result = BodyActionResult.Contact, RecoverFrom = "lower", Seconds = .075f
-                    }];
-                if (move == "ShieldCover")
-                    Step(motion.Body, .06f, .33f, .57f, -.32f);
-                break;
-            case "ShieldAdvance":
-                motion = Impact("shield", "face", "Dash", .20f, .25f, .79f, 1.12f, 3.4f, 0, 85, 84);
-                motion.Body.Impact.SlideSeconds = .25f;
-                motion.Body.WeaponObstacle = true;
-                Step(motion.Body, .035f, .42f, 1.40f, 0f);
-                range = 2.65f;
-                break;
             default:
                 return Bow(skill, move);
         }
@@ -105,13 +82,10 @@ internal static partial class KnightWeaponTechniques
             "AxeReturn" => KnightManeuver.Sweep,
             "AxeHook" => KnightManeuver.Pull,
             "AxeCleave" or "HammerCrush" => KnightManeuver.Heavy,
-            "HammerShove" or "ShieldAdvance" => KnightManeuver.Bash,
+            "HammerShove" => KnightManeuver.Bash,
             "HammerQuake" => KnightManeuver.Ground,
-            "ShieldCover" => KnightManeuver.Cover,
             _ => KnightManeuver.Guard
         }, move == "AxeHook" ? .5f : min, range);
-        if (move == "ShieldRiposte")
-            profile.ResolveAiWeight = context => context.Caster.GetRecentAttackersSnapshot().Count > 0 ? 8 : 0;
         skill.EquipmentCondition = context => context.WeaponAsset.group_id == group;
         return profile;
     }
@@ -149,7 +123,7 @@ internal static partial class KnightWeaponTechniques
         };
     }
 
-    /// <summary>盾只短时间承住来势，收势留给随后正式受理的动作。</summary>
+    /// <summary>等比缩短要复用的原格挡，连同接触和收势一起移动。</summary>
     private static void ShortenGuard(AbilityDefinition motion, float scale)
     {
         motion.Lifetime *= scale;

@@ -238,13 +238,14 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         var follows = KnightSpellV4.ForCast(variant, context.Caster.Base, target,
             out string[] decorations, out var finished);
         var launch = context.Technique.ActiveUse.Release;
+        var groundImpact = context.Technique.ActiveUse.GroundImpact;
         bool SameWeapon() => KnightTechniqueAccessService.TryResolveCurrentWeapon(
             context.Caster, context.Technique, out Item current, out _) && ReferenceEquals(context.Weapon, current);
         bool canPractice = origin is ActiveAbilityUseOrigin.Autonomous or ActiveAbilityUseOrigin.Player or ActiveAbilityUseOrigin.Practice;
-        bool released = false;
+        bool released = false, grounded = false;
         long observedCast = 0;
         Action<SpellEvent, Vector2> effects = follows;
-        if (launch != null || canPractice || context.Technique.ActiveUse.Maneuver.Motion == KnightManeuver.Guard)
+        if (launch != null || canPractice || context.Technique.ActiveUse.Maneuver.Motion != KnightManeuver.None)
         {
             effects = (result, forward) =>
             {
@@ -268,6 +269,15 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
                 }
                 if (observedCast > 0) KnightTechniqueChains.Observe(context.Caster.Base, observedCast, result);
                 follows?.Invoke(result, forward);
+                if (result.Kind == SpellEventKind.Ground && groundImpact != null && !grounded && SameWeapon())
+                {
+                    grounded = true;
+                    groundImpact(context, result.Point, forward, (hit, heading) =>
+                    {
+                        if (observedCast > 0) KnightTechniqueChains.Observe(context.Caster.Base, observedCast, hit);
+                        follows?.Invoke(hit, heading);
+                    });
+                }
             };
         }
         bool started = ConstructedAbilityService.StartPrepaid(context.Caster, construction,

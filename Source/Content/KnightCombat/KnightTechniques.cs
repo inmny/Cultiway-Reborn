@@ -70,6 +70,12 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
     public static KnightTechniqueAsset ShieldCover { get; private set; }
     public static KnightTechniqueAsset ShieldRiposte { get; private set; }
     public static KnightTechniqueAsset ShieldAdvance { get; private set; }
+    /// <summary>钉住一脚，沿半身扫过一整面。</summary>
+    public static KnightTechniqueAsset ShieldSweep { get; private set; }
+    /// <summary>保持盾面朝敌，沿原来方向后撤。</summary>
+    public static KnightTechniqueAsset ShieldWithdraw { get; private set; }
+    /// <summary>跃起后以真实盾面拍地。</summary>
+    public static KnightTechniqueAsset ShieldDrop { get; private set; }
     public static KnightTechniqueAsset BowQuick { get; private set; }
     public static KnightTechniqueAsset BowCharged { get; private set; }
     public static KnightTechniqueAsset BowRetreat { get; private set; }
@@ -119,10 +125,13 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
         Weapon(HammerShove, KnightStyles.Guardian, "hammer", 0, 6f, 2.9f, "repulse", .84f);
         Weapon(HammerCrush, KnightStyles.Guardian, "hammer", 3, 20f, 5f, "committed_strike", 1.3f);
         Weapon(HammerQuake, KnightStyles.Guardian, "hammer", 7, 54f, 8f, "skyfall_strike", .86f);
-        Weapon(ShieldBrace, KnightStyles.ShieldBearer, "shield", 0, 6f, 4f, "guard_stance", 0f);
-        Weapon(ShieldCover, KnightStyles.ShieldBearer, "shield", 3, 14f, 5f, "guardian_bulwark", 0f);
-        Weapon(ShieldRiposte, KnightStyles.ShieldBearer, "shield", 3, 20f, 5.3f, "counter_stance", 0f);
-        Weapon(ShieldAdvance, KnightStyles.ShieldBearer, "shield", 7, 27f, 5.8f, "repulse", .74f);
+        Weapon(ShieldBrace, KnightStyles.ShieldBearer, "shield", 0, 7f, 3.45f, "guard_stance", 0f);
+        Weapon(ShieldCover, KnightStyles.ShieldBearer, "shield", 3, 11f, 3.65f, "guardian_bulwark", 0f);
+        Weapon(ShieldRiposte, KnightStyles.ShieldBearer, "shield", 3, 13f, 3.2f, "counter_stance", 1.1f);
+        Weapon(ShieldAdvance, KnightStyles.ShieldBearer, "shield", 7, 20f, 4.1f, "repulse", 1.22f);
+        Weapon(ShieldSweep, KnightStyles.ShieldBearer, "shield", 7, 19f, 4.0f, "repulse", .93f);
+        Weapon(ShieldWithdraw, KnightStyles.ShieldBearer, "shield", 3, 9f, 3.1f, "guard_stance", 0f);
+        Weapon(ShieldDrop, KnightStyles.ShieldBearer, "shield", 7, 25f, 5.25f, "skyfall_strike", .96f);
         Weapon(BowQuick, KnightStyles.Bowman, "bow", 0, 5f, 2.4f, "armor_piercing_thrust", .75f);
         Weapon(BowCharged, KnightStyles.Bowman, "bow", 3, 18f, 4.8f, "committed_strike", 1.55f);
         Weapon(BowRetreat, KnightStyles.Bowman, "bow", 3, 14f, 3.9f, "formation_charge", .87f);

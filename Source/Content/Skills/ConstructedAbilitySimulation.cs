@@ -181,6 +181,10 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     }
                 }
 
+                // 极短的姿态边界仍须跨过共同世界时钟能表示的最小间隔。
+                if (clock + step <= clock)
+                    step = Mathf.Min((float)(now - clock), .000001f);
+
                 if (active.Count == 0 && !HasBodyFlights)
                 {
                     clock += step;
@@ -1000,7 +1004,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                           candidate.Left.Running.Cast.Plan.Body.Construction.Relations[candidate.BodyRelation].To.Part == "item";
             if (!environment && !weapon) break;
             float shorter = step * candidate.Fraction;
-            if (shorter >= step) break;
+            if (shorter >= step || clock + shorter <= clock ||
+                (step - shorter) <= Mathf.Max(step * .00001f, .00000001f)) break;
             RestorePrediction();
             step = shorter;
             Predict(clock, step);
@@ -1055,7 +1060,10 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             ConstructionContactRole role = running.Cast.Role(shape.To.Node);
             bool ordinary = powered && form?.IgnoreFormClashes != true && role != ConstructionContactRole.Decoration;
             bool thermalSource = fire || shape.To.Node >= 0 && running.Cast.Burning(shape.To.Node).Heat > 0;
-            bool attack = canTouch && ordinary && role == ConstructionContactRole.Attack;
+            bool attackWindow = role == ConstructionContactRole.Attack ||
+                shape.To.Node < 0 && running.Cast.ContactScopeChanged(-1) &&
+                running.Cast.Plan.Body.Stages[running.Cast.PreviousBodyStage].Attacks;
+            bool attack = canTouch && ordinary && attackWindow;
             if (canTouch && ordinary && running.BuildingContact != null &&
                 (shape.To.Node >= 0 || running.BuildingContact.BodyWeapon && running.Body.Weapon != null &&
                  running.WeaponConstraint?.Active != true && !(running.Connection?.Active == true && running.Connection.WeaponOnly)))
@@ -1148,7 +1156,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 }
             }
 
-            if (!powered || !running.Cast.AffectsActors(shape.To.Node) ||
+            if (!powered || !(shape.To.Node < 0 ? attackWindow : running.Cast.AffectsActors(shape.To.Node)) ||
                 shape.To.Node >= 0 && running.Cast.Plan.Nodes[shape.To.Node].MirrorStrike) continue;
             // 已被真实器物接触抵住的兵器不能仅因进入伤害时段而穿透补伤；独立法术和其他肢体继续运行。
             if (shape.To.Node < 0 && (running.WeaponConstraint?.Active == true ||
@@ -1197,6 +1205,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 /// <param name="endpointOnly">只接受新边界起点。</param>
                 void AtStage(int stage, bool oldScope, bool endpointOnly)
                 {
+                    if (shape.To.Node < 0 && !running.Cast.Plan.Body.Stages[stage].Attacks) return;
                     CompiledConstructionImpact effect = running.Cast.ImpactAtStage(shape.To.Node, stage);
                     if (effect.SelectedTargetOnly && owner.TargetId != actor.Id) return;
                     // 原范围法相对所有接触者提交脚下地块作用，人物收益和伤害在确认后按原关系分配。
@@ -2181,6 +2190,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
 
         /// <summary>非零表示右侧是真实防御面，方向按接触姿态取样。</summary>
         internal readonly Vector3 BodyGuardFacing;
+        /// <summary>格挡真正接住的攻击段，可能在当前预测边界之前。</summary>
+        internal readonly int GuardAttackStage;
 
         /// <summary>明确水火反应优先于同一时点的人物受击。</summary>
         internal readonly bool Quenching;
@@ -2240,10 +2251,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             BodySurfacePose bodySurface = null, BodySurfaceAnchor bodyAnchor = default, BodySurfaceHit? environment = null, ConstructedActorImpulse.BodyFlight flight = null,
             AbilityCapsule actorShape = default, Vector3 bodyGuardFacing = default, BodySurfaceBinding frostBinding = null,
             CompiledFrostCoating frostRule = null, bool heldWeaponObstacle = false, Building building = null,
-            Entity bellWard = default)
+            Entity bellWard = default, int guardAttackStage = -1)
         {
             BellWard = bellWard;
             BodyGuardFacing = bodyGuardFacing;
+            GuardAttackStage = guardAttackStage;
             BodyRelation = bodyRelation;
             Environment = environment;
             HeldWeaponObstacle = heldWeaponObstacle;

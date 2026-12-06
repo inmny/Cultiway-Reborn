@@ -75,6 +75,8 @@ public sealed class KnightTechniqueActiveUseProfile
     internal Action<KnightTechniqueContext, Vector3, Vector2, SpellV4Cadence?, Action<SpellEvent, Vector2>, string[]> Release;
     /// <summary>离手物支持同一次释放朝扇面各方向发出。</summary>
     internal bool ReleasesInFan;
+    /// <summary>器物真正落地后，可以从该触点结算范围作用并报告确认的伤害。</summary>
+    internal Action<KnightTechniqueContext, Vector3, Vector2, Action<SpellEvent, Vector2>> GroundImpact;
 }
 
 /// <summary>描述一个流派下可被训练和执行的战技。</summary>

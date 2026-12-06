@@ -65,13 +65,14 @@ internal static class KnightTechniqueChains
     }
 
     /// <summary>本次采集附近所见的一个目标。</summary>
-    private readonly struct Target(Actor actor, Vector2 direction, float distance, bool incoming, int cluster, int lane,
-        int right, int left)
+    private readonly struct Target(Actor actor, Vector2 direction, float distance, bool incoming, bool windingUp,
+        int cluster, int lane, int right, int left)
     {
         internal readonly Actor Actor = actor;
         internal readonly Vector2 Direction = direction;
         internal readonly float Distance = distance;
         internal readonly bool Incoming = incoming;
+        internal readonly bool WindingUp = windingUp;
         internal readonly int Cluster = cluster, Lane = lane;
         /// <summary>近身两侧受到的压力和较空的一侧。</summary>
         internal readonly bool SplitPressure = right > 0 && left > 0;
@@ -198,12 +199,13 @@ internal static class KnightTechniqueChains
         Actor actor = World.world.units.get(fact.SourceId);
         if (!Find(actor, fact.CastId, out var state)) return;
         ConfirmForce(state, fact.TargetId, fact.ForceApplied, fact.VelocityChange, fact.WorldTime);
-        if (fact.StaggerSeconds > 0f) Confirm(state, Result.Stagger, fact.TargetId, fact.WorldTime);
+        if (fact.StaggerSeconds > 0f && (fact.Damage.HealthLost > 0 || fact.ForceApplied))
+            Confirm(state, Result.Stagger, fact.TargetId, fact.WorldTime);
         if (fact.Damage.HealthLost > 0f)
             ConfirmHit(actor, state, fact.TargetId, fact.Position, fact.Normal, fact.WorldTime, fact.Stage);
         else if (fact.Result is ApplyAttackState.Block or ApplyAttackState.Deflect)
             KnightWeaponStroke.Contact(actor, state.Cast, ConstructedAbilityService.RelativeContact(fact.Position),
-                (Vector2)fact.Normal, fact.WorldTime, true);
+                (Vector2)fact.Normal, fact.WorldTime, true, opposed: true);
     }
 
     /// <summary>原队列真正扣血后再把这次伤害记给正确的施放。</summary>
@@ -268,15 +270,30 @@ internal static class KnightTechniqueChains
             case SpellEventKind.Released:
                 state.Forward = fact.DirectionOr(state.Forward);
                 break;
-            case SpellEventKind.Blocked when state.Technique.ActiveUse.Maneuver.Motion is KnightManeuver.Guard or KnightManeuver.Cover:
-                if (ConstructedAbilityService.HasGuardCapacity(cast))
+            case SpellEventKind.Blocked when fact.GuardHeld.HasValue:
+                if (fact.GuardHeld.Value)
                     Confirm(state, Result.Guard, fact.Subject == SpellSubject.Actor ? fact.Target : 0, time);
+                else
+                {
+                    state.Results &= ~Result.Guard;
+                    for (int i = 0; i < state.Touched.Count; i++)
+                        state.Touched[i] = (state.Touched[i].Target, state.Touched[i].Facts & ~Result.Guard);
+                }
                 state.Forward = fact.DirectionOr(state.Forward);
-                KnightWeaponStroke.Contact(actor, cast, fact.Point, state.Forward, time, true);
+                KnightWeaponStroke.Contact(actor, cast, fact.Point, state.Forward, time, true, exhausted: !fact.GuardHeld.Value);
                 break;
             case SpellEventKind.Ground when state.Technique == KnightTechniques.HammerQuake && (state.Results & Result.Ground) == 0:
                 Confirm(state, Result.Ground, 0, time);
                 KnightHammerImpact.Release(actor, cast, fact.Point, state.Forward, time);
+                break;
+            case SpellEventKind.Ground when state.Technique.ActiveUse.GroundImpact != null && (state.Results & Result.Ground) == 0:
+                Confirm(state, Result.Ground, 0, time);
+                KnightWeaponStroke.Ground(actor, cast, fact.Point, fact.DirectionOr(state.Forward), time);
+                break;
+            case SpellEventKind.Damage when state.Technique.ActiveUse.GroundImpact != null &&
+                (state.Results & Result.Ground) != 0 && fact.Amount > 0f:
+                Confirm(state, Result.Hit, fact.Target, time);
+                RecordResult(actor.id, cast, state.Technique.id, fact.Target, fact.Point, fact.Amount, "GroundImpact");
                 break;
             case SpellEventKind.Arrived:
                 Confirm(state, Result.Arrived, 0, time);
@@ -359,7 +376,8 @@ internal static class KnightTechniqueChains
                 if (lateral > .35f) right++;
                 if (lateral < -.35f) left++;
             }
-            targets.Add(new Target(enemy, heading, distance, enemy.attack_target == actor, cluster, lane, right, left));
+            targets.Add(new Target(enemy, heading, distance, enemy.attack_target == actor,
+                group == "shield" && CombatWorldService.SeesIncomingStrike(actor, enemy, now), cluster, lane, right, left));
         }
         return Choose(caster, state, targets, near, linked);
     }
@@ -407,7 +425,7 @@ internal static class KnightTechniqueChains
                 float score = Score(actor, state, target, near, use.Motion, linked) + (choice.Variant ? .09f : 0f);
                 int openSide = choice.Technique.WeaponGroup == "sword" &&
                     use.Motion is KnightManeuver.Point or KnightManeuver.Guard or KnightManeuver.Sweep or KnightManeuver.Withdraw
-                    ? target.OpenSide : 0;
+                    || use.Motion == KnightManeuver.Cover ? target.OpenSide : 0;
                 if (score <= bestScore || !KnightFootwork.TryPlan(actor, target.Actor, choice.Technique, use, linked,
                         state.Travel, openSide, out bool mirror, out Vector2 lead)) continue;
                 var runtime = new SkillCastRuntimeData { MirrorFootwork = mirror, FootworkLead = lead };
@@ -455,12 +473,14 @@ internal static class KnightTechniqueChains
         bool impact = linked && (state.Results & (Result.Hit | Result.Ground | Result.Moved | Result.Lifted | Result.Arrow)) != 0;
         bool withdrew = linked && state.Technique.ActiveUse.Maneuver.Motion == KnightManeuver.Withdraw &&
                         (state.Results & Result.Arrived) != 0;
+        bool shield = source.getWeaponAsset()?.group_id == "shield";
         float score = move switch
         {
             KnightManeuver.Point => 3.7f + (same ? 1.5f : 0f) + (target.Incoming ? .55f : 0f) + (guard ? 2.2f : 0f),
             KnightManeuver.Flurry when near <= 2 && target.Actor.getHealth() > 1.35f * source.stats[strings.S.damage] =>
                 4.15f + (same ? 1.6f : 0f),
-            KnightManeuver.Sweep => 1.35f + 1.08f * near + (linked && !touched ? 1.95f - turn : 0f),
+            KnightManeuver.Sweep => 1.35f + 1.08f * near + (linked && !touched ? 1.95f - turn : 0f) +
+                (shield && target.SplitPressure ? 1.65f : 0f),
             KnightManeuver.Split when near >= 2 && target.SplitPressure =>
                 4.6f + .85f * Math.Min(near, 5) + (linked && !touched ? .5f : 0f),
             KnightManeuver.Advance when distance >= 1.3f =>
@@ -475,17 +495,22 @@ internal static class KnightTechniqueChains
             KnightManeuver.Skyfall when target.Cluster >= 3 => 1.35f + .88f * target.Cluster + (linked ? .6f : 0f),
             KnightManeuver.Turn when (impact || withdrew) && turn < .26f && (target.Incoming || touched) =>
                 5.9f - 2.6f * turn + (target.Incoming ? .75f : 0f),
-            KnightManeuver.Guard when target.Incoming => 3.7f + (distance < 1.45f ? .95f : 0f),
+            KnightManeuver.Guard when target.Incoming => 3.7f + (distance < 1.45f ? .95f : 0f) +
+                (shield ? (target.WindingUp ? 1.65f : 0f) + (target.Lane >= 2 ? 1.1f : 0f) : 0f),
             KnightManeuver.Cover when target.Incoming || KnightFootwork.CanCoverAlly(source, target.Actor) =>
-                3.5f + (linked && !same ? 1.45f - .75f * turn : 0f) + (target.Incoming ? 0f : 2.3f),
+                3.5f + (linked && !same ? 1.45f - .75f * turn : 0f) + (target.Incoming ? 0f : 2.3f) +
+                (shield && target.SplitPressure ? 1.25f : 0f),
+            KnightManeuver.Counter => 3.6f + (target.WindingUp ? 4.0f : target.Incoming ? .75f : 0f) +
+                (guard ? 2.4f : 0f) + (distance < 1.2f ? .9f : 0f),
             KnightManeuver.Bash => 2.9f + (guard && (same || target.Incoming) ? 4.2f : 0f) +
-                (distance < 1.65f ? 1.2f : 0f),
+                (distance < 1.65f ? 1.2f : 0f) + (shield ? (moved ? 1.2f : 0f) + .83f * target.Lane : 0f),
             KnightManeuver.Pull => 4.2f + (!touched ? .75f : 0f) + (near <= 2 ? 1f : 0f),
             KnightManeuver.Heavy => 2.9f + (same ? 1.85f : 0f) + (moved && same ? 1.1f : 0f) +
                 (target.Cluster <= 1 ? 1.1f : 0f),
             KnightManeuver.Retreat when distance <= 3.25f => 7.1f + (target.Incoming ? 1f : 0f),
             KnightManeuver.Withdraw when near >= 3 && distance < 1.35f =>
-                4.0f + .50f * Math.Min(near, 6) + (linked ? .65f : 0f),
+                4.0f + .50f * Math.Min(near, 6) + (linked ? .65f : 0f) +
+                (shield && target.SplitPressure ? 1.8f : 0f),
             KnightManeuver.CheckAdvance when target.Incoming && distance < 1.85f =>
                 3.9f + (linked && !touched ? 1.4f : 0f) + (near >= 2 ? .6f : 0f),
             KnightManeuver.Intercept when target.Incoming && target.Lane <= 1 && near <= 2 && distance >= 1.55f =>

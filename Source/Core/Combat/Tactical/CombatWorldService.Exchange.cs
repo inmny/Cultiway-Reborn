@@ -14,6 +14,11 @@ public static partial class CombatWorldService
     /// <summary>实机可订阅直接交手双方的观察、窗口结果和已受理招式。</summary>
     public static event Action<CombatExchangeObservation> ExchangeObserved;
 
+    /// <summary>读取这个人已经看到且站在路径内的一次真实起手。</summary>
+    internal static bool SeesIncomingStrike(Actor actor, Actor source, double now) =>
+        ActorStates.TryGetValue(actor.id, out var runtime) && runtime.Exchange is { Closed: false } window &&
+        window.Source == source && now < window.ActiveFrom && window.InPath(actor.current_position);
+
     /// <summary>只有仍能看见这位敌人的自主人物可以观察。</summary>
     internal static bool CanObserveExchange(Actor observer, Actor source) => ShouldTakeOver(observer) &&
         !source.isRekt() && source.isAlive() && observer.isAlive() && observer.hasHealth() &&
