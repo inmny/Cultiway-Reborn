@@ -40,6 +40,16 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
     public static KnightTechniqueAsset SpearGroundbreak { get; private set; }
     /// <summary>高阶枪骑反身踏出的一枪。</summary>
     public static KnightTechniqueAsset SpearRidingReturn { get; private set; }
+    /// <summary>拨开真实来招后准备反击。</summary>
+    public static KnightTechniqueAsset SpearDeflect { get; private set; }
+    /// <summary>侧后移步重新争取枪距。</summary>
+    public static KnightTechniqueAsset SpearWithdraw { get; private set; }
+    /// <summary>快慢错落的三拍枪尖连点。</summary>
+    public static KnightTechniqueAsset SpearBlossom { get; private set; }
+    /// <summary>沿地面扫过，打断近敌进势。</summary>
+    public static KnightTechniqueAsset SpearTrip { get; private set; }
+    /// <summary>定在原地迎住进入枪距的敌人。</summary>
+    public static KnightTechniqueAsset SpearSet { get; private set; }
     public static KnightTechniqueAsset AxeReturn { get; private set; }
     public static KnightTechniqueAsset AxeHook { get; private set; }
     public static KnightTechniqueAsset AxeCleave { get; private set; }
@@ -87,6 +97,11 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
         Spear(SpearPursuit, KnightSpearChain.Move.Pursuit, 26f, 5.3f, "skyfall_strike", 1.72f);
         Spear(SpearGroundbreak, KnightSpearChain.Move.Groundbreak, 28f, 6.2f, "skyfall_strike", 1.29f);
         Spear(SpearRidingReturn, KnightSpearChain.Move.Return, 18f, 4.4f, "counter_stance", 1.52f);
+        Weapon(SpearDeflect, KnightStyles.Lancer, "spear", 3, 12f, 3.8f, "guard_stance", 0f);
+        Weapon(SpearWithdraw, KnightStyles.Lancer, "spear", 3, 9f, 3.4f, "formation_charge", 0f);
+        Weapon(SpearBlossom, KnightStyles.Lancer, "spear", 7, 26f, 4.8f, "legendary_flurry", .38f, 3);
+        Weapon(SpearTrip, KnightStyles.Lancer, "spear", 3, 14f, 3.9f, "repulse", .6f);
+        Weapon(SpearSet, KnightStyles.Lancer, "spear", 7, 18f, 4.8f, "counter_stance", 1.05f);
         Weapon(AxeReturn, KnightStyles.Guardian, "axe", 0, 7f, 2.7f, "repulse", 1.04f);
         Weapon(AxeHook, KnightStyles.Guardian, "axe", 3, 18f, 4f, "repulse", .72f);
         Weapon(AxeCleave, KnightStyles.Guardian, "axe", 7, 45f, 6.5f, "committed_strike", 1.6f);
@@ -104,8 +119,6 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
 
         // 旧编号的身体接触继续沿用原资料，整身动作显式采用对应兵器的姿态。
         BodyActionCatalog.KnightArmorPiercingThrust.Body.ActorAction = "LongSpearThrust";
-        BodyActionCatalog.KnightFormationCharge.Body.ActorAction = "Dash";
-        BodyActionCatalog.KnightSkyfallStrike.Body.ActorAction = "Leap";
         BodyActionCatalog.KnightCommittedStrike.Body.ActorAction = "Slash";
         BodyActionCatalog.KnightLegendaryFlurry.Body.ActorAction = "Slash";
     }

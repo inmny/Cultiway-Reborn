@@ -8,7 +8,8 @@ namespace Cultiway.Content.KnightCombat;
 /// <summary>按招式实际作用选择身位，不指定前招或后招的编号。</summary>
 internal enum KnightManeuver
 {
-    None, Point, Flurry, Sweep, Charge, Lift, Ground, Turn, Guard, Cover, Bash, Pull, Heavy, Retreat, Shot, Fan, LongShot
+    None, Point, Flurry, Sweep, Charge, Lift, Ground, Turn, Guard, Cover, Bash, Pull, Heavy, Retreat, Shot, Fan, LongShot,
+    RushStop, CloseSweep, Skyfall, Withdraw, CheckAdvance, Intercept
 }
 
 /// <summary>一次战技可用的起手距离和主要作用，由招式自己提供。</summary>
@@ -37,10 +38,10 @@ internal static class KnightFootwork
         Vector2 forward = delta.normalized;
         Vector2 side = new(forward.y, -forward.x);
         Vector2 ahead = default, across = default;
+        float height = SpatialActorPose.Height(actor);
+        float scale = path?.FootworkTargetDistance > 0f ? Mathf.Min(distance, path.FootworkTargetDistance) : height;
         if (keys is { Length: > 1 } && keys[keys.Length - 1].Point is { Length: >= 2 } point)
         {
-            float height = SpatialActorPose.Height(actor);
-            float scale = path.FootworkTargetDistance > 0f ? Mathf.Min(distance, path.FootworkTargetDistance) : height;
             ahead = forward * (point[0] * scale);
             across = side * (point[1] * height);
         }
@@ -48,7 +49,7 @@ internal static class KnightFootwork
         bool preferMirror = linked && across.sqrMagnitude > .001f && use.Motion != KnightManeuver.Cover &&
                             Vector2.Dot(across, carriedDirection) < -.04f;
         Vector2 extra = linked ? FollowLead(use.Motion, distance, forward, ahead.magnitude) : default;
-        if (ahead == Vector2.zero && across == Vector2.zero && extra == Vector2.zero) return true;
+        if (keys == null && extra == Vector2.zero) return true;
         if (Check(preferMirror, extra)) { mirror = preferMirror; lead = extra; return true; }
         if (across.sqrMagnitude > .001f && Check(!preferMirror, extra))
         { mirror = !preferMirror; lead = extra; return true; }
@@ -58,8 +59,21 @@ internal static class KnightFootwork
         mirror = !preferMirror;
         return true;
 
-        bool Check(bool other, Vector2 step) => KnightTechniqueRuntimeService.IsStraightPathClear(start,
-            start + ahead + (other ? -across : across) + step);
+        bool Check(bool other, Vector2 step)
+        {
+            Vector2 previous = start;
+            if (keys == null) return KnightTechniqueRuntimeService.IsStraightPathClear(start, start + step);
+            foreach (var key in keys)
+            {
+                // 补出的半步随原步法展开。各折点都得可落脚，不能用总直线跳过转角。
+                Vector2 next = start + forward * (key.Point[0] * scale) +
+                    side * (key.Point[1] * height * (other ? -1f : 1f)) +
+                    step * Mathf.Clamp01(key.At / .18f);
+                if (!KnightTechniqueRuntimeService.IsStraightPathClear(previous, next)) return false;
+                previous = next;
+            }
+            return true;
+        }
     }
 
     /// <summary>追击的额外踏步按剩余距离限制，近身重招和枪的长位移沿各自原有落点。</summary>
@@ -68,7 +82,7 @@ internal static class KnightFootwork
         if (motion == KnightManeuver.Retreat) return -forward * .38f;
         float burst = motion switch
         {
-            KnightManeuver.Sweep => .44f, KnightManeuver.Point => .48f, KnightManeuver.Pull => .28f,
+            KnightManeuver.Sweep => .44f, KnightManeuver.Point => .28f, KnightManeuver.Pull => .28f,
             KnightManeuver.Bash => .52f, KnightManeuver.Heavy => .36f, KnightManeuver.Flurry => .28f, _ => 0f
         };
         return forward * Mathf.Min(burst, Mathf.Max(0f, distance - travel - .50f));

@@ -16,7 +16,9 @@ public enum BodyActionResult
     /// <summary>原动作实际承托消失。</summary>
     SupportLost = 2,
     /// <summary>实际停顿或束缚已经受理，旧攻击立即停止。</summary>
-    Interrupted = 3
+    Interrupted = 3,
+    /// <summary>前一段真实作用落空，需要在原地收招。</summary>
+    Missed = 4
 }
 
 /// <summary>同一动作遇到结果后选择的恢复过程，可随完整构造保存和改造。</summary>
@@ -89,14 +91,14 @@ public sealed partial class CompiledBodyAction
     private CompiledBodyResponse[] CompileResponses(BodyActionDefinition source)
     {
         if (source.Responses == null || source.Responses.Length == 0) return Array.Empty<CompiledBodyResponse>();
-        if (source.Responses.Length > 4)
+        if (source.Responses.Length > 5)
             throw new InvalidDataException("Body/Responses：每种实际结果只能指定一条恢复规则");
         var seen = new HashSet<BodyActionResult>();
         var result = new CompiledBodyResponse[source.Responses.Length];
         for (int i = 0; i < result.Length; i++)
         {
             BodyResultResponse rule = source.Responses[i];
-            if (rule == null || rule.Result is < BodyActionResult.Contact or > BodyActionResult.Interrupted ||
+            if (rule == null || rule.Result is < BodyActionResult.Contact or > BodyActionResult.Missed ||
                 !seen.Add(rule.Result) || string.IsNullOrWhiteSpace(rule.RecoverFrom) ||
                 !Finite(rule.Seconds) || rule.Seconds <= 0f)
                 throw new InvalidDataException("Body/Responses：结果不能重复，且须有命名恢复姿态和正有限转入历时");

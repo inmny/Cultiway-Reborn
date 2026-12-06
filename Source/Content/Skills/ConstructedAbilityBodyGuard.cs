@@ -18,16 +18,19 @@ public sealed partial class ConstructedAbilityService
     internal static bool HasGuardCapacity(long cast) => casts.Exists(running => running.Id == cast &&
         running.BodyGuardRemaining > 0f);
 
-    /// <summary>原版武器没有空间来袭面时，由正在有效时段中的实盾承受这笔伤害。</summary>
-    internal static void AbsorbNativeShieldHit(Actor defender, BaseSimObject source, ref float damage)
+    /// <summary>原版近战没有空间来袭面时，用有效时段里的盾或拨挡枪杆接住正面的一击。</summary>
+    internal static void AbsorbNativeGuardedHit(Actor defender, BaseSimObject source, ref float damage)
     {
-        if (!ActorActionControl.IsBusy(defender.id) || defender.getWeaponAsset()?.group_id != "shield" ||
+        string group = defender.getWeaponAsset()?.group_id;
+        if (!ActorActionControl.IsBusy(defender.id) || group is not ("shield" or "spear") ||
             Core.Combat.DamageResolutionContext.ForAttack(source.getID(), defender.id)?.ContactPoint != null) return;
         var guard = casts.Find(value => value.Source == defender && value.BodyControlled &&
             value.BodyGuardRemaining > 0f && value.Cast.BodyContactEnabled && value.Body.IsWeaponCurrent(defender));
         if (guard == null || guard.Cast.BodyPose is not BodyPose pose) return;
         Vector2 direction = source.current_position - defender.current_position;
-        Vector2 facing = guard.Body.GuardNormal(pose);
+        if (group == "spear" && (!source.isActor() || source.a.getWeaponAsset()?.group_id == "bow" ||
+            direction.sqrMagnitude > 6.25f)) return;
+        Vector2 facing = group == "shield" ? guard.Body.GuardNormal(pose) : guard.Direction;
         if (Vector2.Dot(direction.normalized, facing.normalized) < guard.Cast.Plan.Body.Guard.MinimumDot) return;
         float before = guard.BodyGuardRemaining;
         float spent = Mathf.Min(damage, before);

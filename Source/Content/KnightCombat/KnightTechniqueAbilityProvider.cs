@@ -244,7 +244,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         bool released = false;
         long observedCast = 0;
         Action<SpellEvent, Vector2> effects = follows;
-        if (launch != null || canPractice)
+        if (launch != null || canPractice || context.Technique.ActiveUse.Maneuver.Motion == KnightManeuver.Guard)
         {
             effects = (result, forward) =>
             {

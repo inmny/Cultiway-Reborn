@@ -26,7 +26,7 @@ internal static class KnightTechniqueChains
 {
     /// <summary>读真实结算，不用动作播到第几帧推断打中了什么。</summary>
     [Flags]
-    internal enum Result { None = 0, Hit = 1, Moved = 2, Lifted = 4, Guard = 8, Ground = 16, Arrived = 32, Arrow = 64 }
+    internal enum Result { None = 0, Hit = 1, Moved = 2, Lifted = 4, Guard = 8, Ground = 16, Arrived = 32, Arrow = 64, Stagger = 128 }
 
     /// <summary>只为能自主接招的骑士保留一次机会，人物对象重用时不会沿用。</summary>
     private static ConditionalWeakTable<ActorData, Opportunity> opportunities = new();
@@ -52,7 +52,7 @@ internal static class KnightTechniqueChains
         internal uint Revision;
         internal readonly List<Choice> Learned = new();
         /// <summary>有限个真实接触对象，优先保留正式推拉、挑起或挡实的对象。</summary>
-        internal readonly List<long> Touched = new(8);
+        internal readonly List<(long Target, Result Facts)> Touched = new(8);
         internal long Primary;
     }
 
@@ -157,6 +157,9 @@ internal static class KnightTechniqueChains
         KnightWeaponStroke.StopTracking(state.Cast);
         Vector2 steps = actor.current_position - state.Start;
         state.Travel = steps.sqrMagnitude > .04f ? steps.normalized : state.Forward;
+        if (!state.Cancelled && state.Technique.ActiveUse.Maneuver.Motion == KnightManeuver.Withdraw &&
+            steps.sqrMagnitude >= .16f)
+            Confirm(state, Result.Arrived, 0, time);
     }
 
     /// <summary>正式中断立即清掉机会。</summary>
@@ -176,7 +179,14 @@ internal static class KnightTechniqueChains
         state.ResultAt = Math.Max(state.ResultAt, time);
         if (target <= 0) return;
         if (state.Primary == 0 || (result & (Result.Moved | Result.Lifted | Result.Guard)) != 0) state.Primary = target;
-        if (state.Touched.Count < 8 && !state.Touched.Contains(target)) state.Touched.Add(target);
+        for (int i = 0; i < state.Touched.Count; i++)
+        {
+            var old = state.Touched[i];
+            if (old.Target != target) continue;
+            state.Touched[i] = (target, old.Facts | result);
+            return;
+        }
+        if (state.Touched.Count < 8) state.Touched.Add((target, result));
     }
 
     /// <summary>只认真实受力或已经扣血的即时接触。排队伤害由出队通知回报。</summary>
@@ -185,8 +195,12 @@ internal static class KnightTechniqueChains
         Actor actor = World.world.units.get(fact.SourceId);
         if (!Find(actor, fact.CastId, out var state)) return;
         ConfirmForce(state, fact.TargetId, fact.ForceApplied, fact.VelocityChange, fact.WorldTime);
+        if (fact.StaggerSeconds > 0f) Confirm(state, Result.Stagger, fact.TargetId, fact.WorldTime);
         if (fact.Damage.HealthLost > 0f)
-            ConfirmHit(actor, state, fact.TargetId, fact.Position, fact.WorldTime);
+            ConfirmHit(actor, state, fact.TargetId, fact.Position, fact.Normal, fact.WorldTime, fact.Stage);
+        else if (fact.Result is ApplyAttackState.Block or ApplyAttackState.Deflect)
+            KnightWeaponStroke.Contact(actor, state.Cast, ConstructedAbilityService.RelativeContact(fact.Position),
+                (Vector2)fact.Normal, fact.WorldTime, true);
     }
 
     /// <summary>原队列真正扣血后再把这次伤害记给正确的施放。</summary>
@@ -195,7 +209,7 @@ internal static class KnightTechniqueChains
         Actor actor = World.world.units.get(fact.SourceId);
         if (fact.Damage.HealthLost <= 0f || !Find(actor, fact.CastId, out var state)) return;
         ConfirmForce(state, fact.TargetId, fact.ForceApplied, fact.VelocityChange, fact.WorldTime);
-        ConfirmHit(actor, state, fact.TargetId, fact.Position, fact.WorldTime);
+        ConfirmHit(actor, state, fact.TargetId, fact.Position, fact.Normal, fact.WorldTime, fact.Stage);
     }
 
     /// <summary>实际上挑或推拉才提供相应的选择依据。</summary>
@@ -207,10 +221,14 @@ internal static class KnightTechniqueChains
     }
 
     /// <summary>划痕和命中反馈取已结算的触点。</summary>
-    private static void ConfirmHit(Actor actor, Opportunity state, long target, Vector3 point, double time)
+    private static void ConfirmHit(Actor actor, Opportunity state, long target, Vector3 point, Vector3 normal,
+        double time, int stage)
     {
         Confirm(state, Result.Hit, target, time);
-        KnightWeaponStroke.Contact(actor, state.Cast, ConstructedAbilityService.RelativeContact(point), state.Forward, time, false);
+        Vector2 direction = (Vector2)normal;
+        if (direction.sqrMagnitude < .01f) direction = state.Forward;
+        KnightWeaponStroke.Contact(actor, state.Cast, ConstructedAbilityService.RelativeContact(point),
+            direction.normalized, time, false, stage, target);
     }
 
     /// <summary>只在人物动作已经交还控制时开接续，实际落地部位沿独立事件继续。</summary>
@@ -228,7 +246,8 @@ internal static class KnightTechniqueChains
             if (fact.Fact.Kind == AbilityActionEventKind.Completed) Finish(actor, state, fact.WorldTime);
             return;
         }
-        if (state.Technique == KnightTechniques.SpearGroundbreak && fact.Fact.Node > 0 &&
+        if (state.Technique.ActiveUse.Maneuver.Motion is KnightManeuver.Ground or KnightManeuver.Skyfall &&
+            state.Weapon?.getAsset()?.group_id == "spear" && fact.Fact.Node > 0 &&
             fact.Fact.Kind == AbilityActionEventKind.Active)
         {
             Confirm(state, Result.Ground, 0, fact.WorldTime);
@@ -282,7 +301,8 @@ internal static class KnightTechniqueChains
         !state.Cancelled && state.Links < 5 && ReferenceEquals(state.Weapon, actor.getWeapon()) && now >= state.Finish &&
         now - Math.Max(state.ResultAt, state.Finish) <= .85 &&
         ((state.Results & ~Result.Arrived) != 0 ||
-         state.Technique?.ActiveUse.Maneuver.Motion == KnightManeuver.Cover && (state.Results & Result.Arrived) != 0);
+         state.Technique?.ActiveUse.Maneuver.Motion is KnightManeuver.Cover or KnightManeuver.Withdraw &&
+         (state.Results & Result.Arrived) != 0);
 
     /// <summary>较高阶骑士在正常战斗时从同一份已学清单寻找开局或兑现刚取得的接续。</summary>
     private static bool TryContinue(ActorExtend caster)
@@ -414,24 +434,32 @@ internal static class KnightTechniqueChains
     private static float Score(Actor source, Opportunity state, in Target target, int near, KnightManeuver move, bool linked)
     {
         float distance = target.Distance;
-        float turn = linked ? Vector2.Dot(state.Forward, target.Direction) : 1f;
-        bool touched = linked && state.Touched.Contains(target.Actor.id);
-        bool same = linked && target.Actor.id == state.Primary;
-        Result result = linked ? state.Results : Result.None;
+        float turn = linked ? Vector2.Dot(state.Travel, target.Direction) : 1f;
+        Result result = Result.None;
+        if (linked)
+            foreach (var touch in state.Touched)
+                if (touch.Target == target.Actor.id) { result = touch.Facts; break; }
+        bool touched = result != Result.None, same = touched && target.Actor.id == state.Primary;
         bool guard = (result & Result.Guard) != 0, moved = (result & Result.Moved) != 0;
-        bool impact = (result & (Result.Hit | Result.Ground | Result.Moved | Result.Lifted | Result.Arrow)) != 0;
+        bool impact = linked && (state.Results & (Result.Hit | Result.Ground | Result.Moved | Result.Lifted | Result.Arrow)) != 0;
+        bool withdrew = linked && state.Technique.ActiveUse.Maneuver.Motion == KnightManeuver.Withdraw &&
+                        (state.Results & Result.Arrived) != 0;
         float score = move switch
         {
-            KnightManeuver.Point => 3.7f + (same ? 1.5f : 0f) + (target.Incoming ? .55f : 0f),
+            KnightManeuver.Point => 3.7f + (same ? 1.5f : 0f) + (target.Incoming ? .55f : 0f) + (guard ? 2.2f : 0f),
             KnightManeuver.Flurry when near <= 2 && target.Actor.getHealth() > 1.35f * source.stats[strings.S.damage] =>
                 4.15f + (same ? 1.6f : 0f),
             KnightManeuver.Sweep => 1.35f + 1.08f * near + (linked && !touched ? 1.95f - turn : 0f),
             KnightManeuver.Charge when target.Lane >= 2 => 2.9f + .94f * target.Lane + .21f * distance,
+            KnightManeuver.RushStop when target.Lane <= 2 => 4.15f + (target.Incoming ? .9f : 0f) + (touched ? 1.0f : 0f),
+            KnightManeuver.CloseSweep when distance < 1.6f => 4.3f + 1.3f * (1.6f - distance) + (target.Incoming ? .65f : 0f),
             KnightManeuver.Lift when impact && distance < 1.9f && target.Actor.getHealth() > .46f * source.stats[strings.S.damage] =>
                 3.8f + (same ? 1f : 0f) + (target.Cluster <= 2 ? 1.75f : 0f),
             KnightManeuver.Ground when impact || target.Cluster >= 2 =>
                 1.35f + 1.28f * target.Cluster + ((result & Result.Lifted) != 0 ? 1.4f : 0f) + (moved ? .65f : 0f),
-            KnightManeuver.Turn when impact && turn < .26f => 5.6f - 2.6f * turn + (touched ? 0f : .8f),
+            KnightManeuver.Skyfall when target.Cluster >= 3 => 1.35f + .88f * target.Cluster + (linked ? .6f : 0f),
+            KnightManeuver.Turn when (impact || withdrew) && turn < .26f && (target.Incoming || touched) =>
+                5.9f - 2.6f * turn + (target.Incoming ? .75f : 0f),
             KnightManeuver.Guard when target.Incoming => 3.7f + (distance < 1.45f ? .95f : 0f),
             KnightManeuver.Cover when target.Incoming || KnightFootwork.CanCoverAlly(source, target.Actor) =>
                 3.5f + (linked && !same ? 1.45f - .75f * turn : 0f) + (target.Incoming ? 0f : 2.3f),
@@ -441,6 +469,12 @@ internal static class KnightTechniqueChains
             KnightManeuver.Heavy => 2.9f + (same ? 1.85f : 0f) + (moved && same ? 1.1f : 0f) +
                 (target.Cluster <= 1 ? 1.1f : 0f),
             KnightManeuver.Retreat when distance <= 3.25f => 7.1f + (target.Incoming ? 1f : 0f),
+            KnightManeuver.Withdraw when near >= 3 && distance < 1.35f =>
+                4.0f + .50f * Math.Min(near, 6) + (linked ? .65f : 0f),
+            KnightManeuver.CheckAdvance when target.Incoming && distance < 1.85f =>
+                3.9f + (linked && !touched ? 1.4f : 0f) + (near >= 2 ? .6f : 0f),
+            KnightManeuver.Intercept when target.Incoming && target.Lane <= 1 && near <= 2 && distance >= 1.55f =>
+                4.6f + (linked ? .55f : 0f),
             KnightManeuver.Shot => 3.2f + (same && (result & Result.Arrow) != 0 ? 2.0f : 0f),
             KnightManeuver.Fan when target.Cluster >= 2 => 3.3f + .92f * target.Cluster,
             KnightManeuver.LongShot when near == 0 => 4.0f + (same ? 1.0f : 0f) + .14f * distance,

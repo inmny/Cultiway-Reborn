@@ -1164,6 +1164,15 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>单次施放的主线程对象绑定与去重记录。</summary>
     private sealed class RunningCast
     {
+        /// <summary>需要上挑的动作保存选中目标的真实受力，在共同边界只决定一次。</summary>
+        internal bool ConfirmedTargetLift, CheckedTargetLift;
+
+        /// <summary>接触或伤害队列确认了所选目标实际向上受力。</summary>
+        internal void ConfirmTargetLift(long target, bool applied, Vector3 change)
+        {
+            if (Cast.Plan.Body?.RequireLiftAt > 0f && target == TargetId && applied && change.z > .04f)
+                ConfirmedTargetLift = true;
+        }
         /// <summary>有接续规则的原招式接收自己已确认的结果。</summary>
         internal Action<SpellEvent, Vector2> SpellResult;
 

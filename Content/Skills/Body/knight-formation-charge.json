@@ -13,7 +13,7 @@
     "Targets": "Hostile",
     "DamageScale": 1.1,
     "Impulse": [1.8, 0, 0],
-    "SlideSeconds": 0.18,
+    "SlideSeconds": 0.24,
     "ForceAfterDamage": true,
     "Statuses": [{"Id": "Stagger", "Duration": 0.4, "Application": "Refresh", "AfterDamage": true}],
     "Spreads": [
@@ -22,6 +22,7 @@
     ]
   },
   "Body": {
+    "ActorAction": "SpearCharge",
     "Effector": "hand.right",
     "WeaponForm": "spear",
     "WeaponObstacle": true,
@@ -51,8 +52,8 @@
         "Keys": [
           {"At": 0, "Point": [0, 0, 0]},
           {"At": 0.12, "Point": [0, 0, 0]},
-          {"At": 0.25, "Point": [0.21, 0, 0]},
-          {"At": 0.44, "Point": [0.55, 0, 0]},
+          {"At": 0.25, "Point": [0.15, 0, 0]},
+          {"At": 0.44, "Point": [0.52, 0, 0]},
           {"At": 0.64, "Point": [0.88, 0, 0]},
           {"At": 0.735, "Point": [1, 0, 0]},
           {"At": 0.90, "Point": [1, 0, 0]}
@@ -78,8 +79,8 @@
       {"Id": "rest", "At": 0.90, "Hand": [0.18, 0.25, 0.61], "Rotation": [-9, -17, 5], "Support": {}}
     ],
     "Responses": [
-      {"Result": "Contact", "RecoverFrom": "rest", "Seconds": 0.12},
-      {"Result": "Blocked", "RecoverFrom": "rest", "Seconds": 0.12}
+      {"Result": "Contact", "RecoverFrom": "rest", "Seconds": 0.15},
+      {"Result": "Blocked", "RecoverFrom": "rest", "Seconds": 0.14}
     ]
   }
 }

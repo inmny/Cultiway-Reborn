@@ -12,17 +12,7 @@ var (label, itemId, style, boost) = weapon switch
     "bow" => ("弓", "bow_iron", Cultiway.Content.KnightCombat.KnightStyles.Bowman, 49f),
     _ => throw new ArgumentException(weapon)
 };
-for (int x = 54; x <= 91; x++)
-for (int y = 62; y <= 84; y++)
-{
-    var tile = World.world.GetTileSimple(x, y);
-    tile.building?.removeBuildingFinal();
-    tile.Height = 140;
-    var top = y is >= 72 and <= 74 ? TopTileLibrary.road : TopTileLibrary.grass_low;
-    if (weapon == "shield" && x is >= 67 and <= 75 && y is 69 or 77) top = TopTileLibrary.wall_iron;
-    if (weapon == "bow" && x is >= 72 and <= 73 && y is >= 76 and <= 78) top = TopTileLibrary.wall_iron;
-    tile.setTileTypes(TileLibrary.soil_low, top, true);
-}
+PrepareArena();
 
 const float x0 = 68f, y0 = 73.1f;
 var hero = Make(x0);
@@ -34,6 +24,9 @@ owner.GetCultisys<Knight>().level = 7;
 owner.SetPowerLevel(5f);
 Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(owner, style);
 Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(owner, style);
+if (weapon == "spear")
+    // 对比只改变站位。测试人物的下一次领悟留到两场交锋之后。
+    owner.E.AddComponent(new ConstructedCreationState { NextOpportunity = World.world.getCurWorldTime() + 90d });
 Item held = Equip(hero, itemId);
 var veteran = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.LiveComboVeteran." + weapon) ??
     Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.LiveComboVeteran." + weapon)
@@ -49,12 +42,14 @@ var center = new Vector2(x0 + 2f, y0);
 float zoom = weapon == "bow" || weapon == "spear" ? 5.35f : 4.65f;
 CameraAt(center.x, center.y, zoom);
 var clips = new List<object>();
+var linksByTrial = new List<string[]>();
 for (int trial = 0; trial < rounds; trial++)
 {
+    if (weapon == "spear" && trial > 0) PrepareArena();
     // 给同一人的两次交战布不同来敌方向。前排保持第一招可以在相似的距离起手。
     (float X, float Y)[] positions = weapon == "spear"
-        ? trial == 0 ? [(2.65f, .02f), (4.25f, .08f), (5.5f, .22f), (5.1f, 1.25f), (6.1f, -1.45f), (7f, 1.55f), (7.5f, .55f), (8.2f, -.5f)]
-                     : [(2.6f, .05f), (4.2f, .08f), (5.5f, .22f), (3.9f, -1.15f), (2.1f, 1.42f), (5.75f, 2.2f), (7.3f, -1.55f), (8.3f, .1f)]
+        ? trial == 0 ? [(2.65f, .02f), (4.25f, .08f), (5.5f, .22f), (5.1f, 1.25f), (6.1f, -1.45f), (7f, 1.55f), (7.5f, .55f), (8.0f, -.7f), (8.3f, 1.25f), (8.9f, .22f)]
+                     : [(2.6f, .05f), (4.2f, .35f), (5.5f, 1.55f), (3.7f, -1.85f), (1.45f, 1.32f), (5.75f, 2.2f), (-1.9f, .92f), (-2.2f, -1.62f), (2.05f, -1.85f), (8.3f, .1f)]
         : weapon == "bow"
         ? trial == 0 ? [(2.47f, .1f), (4.3f, .7f), (4.8f, -.8f), (5.45f, 1.6f), (6.25f, -.3f), (6.7f, -1.75f), (7.7f, 1.0f), (8.2f, .1f)]
                      : [(2.47f, .1f), (4.3f, 2.35f), (5.9f, -2.45f), (6.1f, .65f), (7.15f, 1.75f), (7.3f, -1.12f), (8.4f, -.2f), (8.8f, .8f)]
@@ -123,14 +118,20 @@ for (int trial = 0; trial < rounds; trial++)
     var native = new List<double>();
     long heroId = hero.id;
     bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
+    bool talk = PlayerConfig.optionBoolEnabled("talk_bubbles");
+    var canvases = weapon == "spear"
+        ? UnityEngine.Object.FindObjectsOfType<Canvas>().Where(canvas => canvas.enabled).ToArray()
+        : Array.Empty<Canvas>();
     try
     {
+        foreach (var canvas in canvases) canvas.enabled = false;
         ConstructedAbilityService.CastStarted += starts.Add;
         ConstructedAbilityService.CastEnded += ends.Add;
         ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
         melee.action = data => { bool used = swing(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
         ranged.action = data => { bool used = shooting(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
         PlayerConfig.setOptionBool("tooltip_units", false);
+        if (weapon == "spear") PlayerConfig.setOptionBool("talk_bubbles", false);
         foreach (Actor actor in foes.Prepend(hero))
         {
             CombatStatusEffects.RemoveStatus(actor, hold);
@@ -151,7 +152,7 @@ for (int trial = 0; trial < rounds; trial++)
         owner.GetCultisys<Knight>().vigor = hero.stats[BaseStatses.MaxVigor.id];
         hero.setAttackTarget(foes[0]);
         Config.paused = false;
-        while (stop - begin < 10.9 && hero.isAlive() && falls.Count < foes.Length)
+        while (stop - begin < (weapon == "spear" ? 18.0 : 10.9) && hero.isAlive() && falls.Count < foes.Length)
         {
             await Game.NextFrame();
             stop = World.world.getCurWorldTime();
@@ -184,7 +185,13 @@ for (int trial = 0; trial < rounds; trial++)
         ConstructedAbilityService.CastEnded -= ends.Add;
         ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
         PlayerConfig.setOptionBool("tooltip_units", tooltips);
-        await Finish();
+        if (weapon == "spear") PlayerConfig.setOptionBool("talk_bubbles", talk);
+        try { await Finish(); }
+        finally
+        {
+            foreach (var canvas in canvases)
+                if (canvas != null) canvas.enabled = true;
+        }
     }
     var actual = starts.Where(x => x.SourceId == heroId).ToArray();
     var record = new { label, weapon, trial, situation, video, seconds = stop - begin, begin, hero = heroId, learned, falls, native, frames,
@@ -192,6 +199,13 @@ for (int trial = 0; trial < rounds; trial++)
         damage = damage.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.TargetId, x.Damage.HealthLost, x.ForceApplied }),
         ends = ends.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.Cancelled }) };
     File.WriteAllText(Path.Combine(folder, "live-combo-" + trial + ".json"), JsonConvert.SerializeObject(record));
+    if (weapon == "spear")
+    {
+        var export = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")));
+        linksByTrial.Add(export["events"].Where(note => (long)note["Source"] == heroId &&
+            ((string)note["Marker"])?.StartsWith("KnightLink ") == true)
+            .Select(note => (string)note["Marker"] + " → " + (string)note["Ability"]).ToArray());
+    }
     clips.Add(new { video, seconds = stop - begin, fallen = falls.Count, attacks = actual.Length, native = native.Count });
     Check(actual.Any(x => x.Origin == ActiveAbilityUseOrigin.Autonomous), "由游戏正式自主受理战技");
     // 两场之间清空对手，让先前的动作自然收势，确认人物实际交还控制。
@@ -204,4 +218,22 @@ for (int trial = 0; trial < rounds; trial++)
 var remaining = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(owner, remaining);
 Check(learned.SequenceEqual(remaining.Select(a => a.EntryId).OrderBy(id => id)), "两场使用同一套正式已学招式");
+if (weapon == "spear" && rounds == 2)
+    Check(linksByTrial.All(list => list.Length > 0) && !new HashSet<string>(linksByTrial[0]).SetEquals(linksByTrial[1]),
+        "同一枪手因两种站位打出不同的真实接续", linksByTrial);
 return new { passed = true, weapon, hero = hero.id, clips, output = folder };
+
+void PrepareArena()
+{
+    for (int x = 54; x <= 91; x++)
+    for (int y = 62; y <= 84; y++)
+    {
+        var tile = World.world.GetTileSimple(x, y);
+        tile.building?.removeBuildingFinal();
+        tile.Height = 140;
+        var top = y is >= 72 and <= 74 ? TopTileLibrary.road : TopTileLibrary.grass_low;
+        if (weapon == "shield" && x is >= 67 and <= 75 && y is 69 or 77) top = TopTileLibrary.wall_iron;
+        if (weapon == "bow" && x is >= 72 and <= 73 && y is >= 76 and <= 78) top = TopTileLibrary.wall_iron;
+        tile.setTileTypes(TileLibrary.soil_low, top, true);
+    }
+}

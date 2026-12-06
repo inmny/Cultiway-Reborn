@@ -17,6 +17,7 @@
     "ReleaseAt": 0.095,
     "ActiveFrom": 0.115,
     "ActiveUntil": 0.505,
+    "RequireLiftAt": 0.274,
     "ImpactRecoil": 0.055,
     "RecoilSeconds": 0.105,
     "Contact": {"Mode": "Once"},
@@ -55,15 +56,19 @@
       {"Id": "hook", "At": 0.115, "Hand": [0.36, 0.04, 0.51], "Rotation": [13, 0, 0], "Support": {}},
       {"At": 0.175, "Hand": [0.42, 0, 0.59], "Rotation": [-16, 0, 0], "Support": {}},
       {"Id": "lifted", "At": 0.245, "Hand": [0.36, 0.02, 0.75], "Rotation": [-29, 0, 0], "Support": {}},
+      {"At": 0.275, "Hand": [0.18, 0.08, 0.72], "Rotation": [-28, -4, 0], "Support": {}},
       {"At": 0.32, "Hand": [0.11, 0.12, 0.63], "Rotation": [-14, -12, 0], "Support": {"Rise": 0.32}},
       {"Id": "chase", "At": 0.34, "Hand": [0.20, 0.07, 0.57], "Rotation": [-2, 0, 0], "Support": {"Rise": 0.55}},
       {"At": 0.41, "Hand": [0.48, 0.035, 0.58], "Rotation": [5, 0, 0], "Support": {"Rise": 0.86}},
       {"Id": "thrust", "At": 0.505, "Hand": [0.51, 0.04, 0.61], "Rotation": [15, 0, 0], "Support": {"Rise": 0.77}},
       {"At": 0.59, "Hand": [0.32, 0.07, 0.68], "Rotation": [42, 0, 0], "Support": {"Rise": 0.58}},
-      {"At": 0.69, "Hand": [0.25, 0.14, 0.5], "Rotation": [50, -4, 0], "Support": {}},
+      {"Id": "land-recover", "At": 0.69, "Hand": [0.25, 0.14, 0.5], "Rotation": [50, -4, 0], "Support": {}},
       {"At": 0.75, "Hand": [0.18, 0.18, 0.57], "Rotation": [16, -21, 0], "Support": {}}
     ],
-    "Responses": [],
+    "Responses": [
+      {"Result": "Blocked", "RecoverFrom": "land-recover", "Seconds": 0.17},
+      {"Result": "Missed", "RecoverFrom": "land-recover", "Seconds": 0.16}
+    ],
     "Stages": [
       {
         "Id": "lift",

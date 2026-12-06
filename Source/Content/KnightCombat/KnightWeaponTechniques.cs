@@ -16,12 +16,13 @@ using UnityEngine;
 namespace Cultiway.Content.KnightCombat;
 
 /// <summary>各兵器的实际距离、步法、接触方式与出手条件。</summary>
-internal static class KnightWeaponTechniques
+internal static partial class KnightWeaponTechniques
 {
     /// <summary>从原底稿复制或制作一次新的兵器动作。</summary>
     internal static KnightTechniqueActiveUseProfile Create(KnightTechniqueAsset skill, string group)
     {
         string move = skill.id.Substring(skill.id.LastIndexOf('.') + 1);
+        if (group == "spear") return Spear(skill, move);
         float min = 0f, range = 1.6f, width = 0f;
         bool defense = false, point = false;
         AbilityDefinition motion;
@@ -39,12 +40,6 @@ internal static class KnightWeaponTechniques
                 range = 2.65f;
                 width = 1.15f;
                 Step(motion.Body, .035f, .33f, 1.13f, .55f);
-                break;
-            case "SpearSweep":
-                motion = BodyActionCatalog.Load("long-spear-sweep");
-                motion.Body.ActorAction = "Slash";
-                range = 2.1f;
-                width = 1.1f;
                 break;
             case "AxeReturn":
                 motion = Impact("war_axe", "edge", "Slash", .29f, .19f, .85f, 1.04f, 1.05f, 3, 67, -71);
@@ -120,7 +115,7 @@ internal static class KnightWeaponTechniques
         profile.Maneuver = new KnightManeuverUse(move switch
         {
             "SwordSideRiposte" => KnightManeuver.Point,
-            "SwordCrosscut" or "SpearSweep" or "AxeReturn" => KnightManeuver.Sweep,
+            "SwordCrosscut" or "AxeReturn" => KnightManeuver.Sweep,
             "AxeHook" => KnightManeuver.Pull,
             "AxeCleave" or "HammerCrush" => KnightManeuver.Heavy,
             "HammerShove" or "ShieldAdvance" => KnightManeuver.Bash,
@@ -132,8 +127,6 @@ internal static class KnightWeaponTechniques
             profile.ResolveAiWeight = context => context.Caster.GetRecentAttackersSnapshot().Count > 0 ? 8 : 0;
         if (move == "SwordSideRiposte")
             profile.ResolveAiWeight = context => context.Caster.GetRecentAttackersSnapshot().Count > 0 ? 8 : 4;
-        if (move == "SpearSweep")
-            profile.ResolveAiWeight = context => KnightTechniqueRuntimeService.IsWithinRange(context.Caster.Base, context.Target, 1.1f) ? 9 : 4;
         skill.EquipmentCondition = context => context.WeaponAsset.group_id == group;
         return profile;
     }
@@ -179,7 +172,8 @@ internal static class KnightWeaponTechniques
         motion.Body.ActiveFrom *= scale;
         motion.Body.ActiveUntil *= scale;
         foreach (var key in motion.Body.Keys) key.At *= scale;
-        foreach (var response in motion.Body.Responses) response.Seconds *= scale;
+        if (motion.Body.Responses != null)
+            foreach (var response in motion.Body.Responses) response.Seconds *= scale;
     }
 
     /// <summary>用已有器形的真实握点和接触面制作一段出手。</summary>

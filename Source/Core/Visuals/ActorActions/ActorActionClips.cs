@@ -10,7 +10,8 @@ internal enum ActorActionId
     Unarmed, Thrust, Slash, Heavy, Guard, Shoot, Throw, Cast, Channel, Ward, Summon,
     Dash, Leap, Land, Pull, Recoil, Meditate, Study, Work, Carry, Drink, Teleport,
     StraightPunch, PalmPush, FoldedElbow, RisingKnee, LowSweep, LongSpearThrust,
-    SpearBreach, SpearWheel, SpearLift, SpearAirThrust, SpearSlam, SpearReturn
+    SpearBreach, SpearWheel, SpearLift, SpearAirThrust, SpearSlam, SpearReturn,
+    SpearCharge, SpearCloseSweep, SpearSkyfall, SpearDeflect, SpearWithdraw, SpearBlossom, SpearTrip, SpearSet
 }
 
 /// <summary>执行者确认的动作段落。</summary>
@@ -179,8 +180,37 @@ internal static class ActorActionClips
             [lift, Frame(-22, .89f, 1.13f, -.10f, 108), Frame(26, 1.24f, .68f, .11f, -85, beats: 2), crouch],
             recoverBraced, followsAim: true),
         // 回马枪先后转，再把重心甩进新的前冲方向。
-        new(.125f, .14f, .18f, [Frame(-19, .92f, .83f, -.11f, 134, ActorActionFrame.Step), drawBack],
-            [Frame(34, 1.16f, .75f, .22f, 68, ActorActionFrame.Step), forward], recover, followsAim: true)
+        new(.17f, .14f, .18f, [Frame(-25, .92f, .80f, -.13f, 134, ActorActionFrame.Step), drawBack],
+            [Frame(34, 1.16f, .75f, .22f, 68, ActorActionFrame.Step), forward], recover, followsAim: true),
+        // 冲锋先伏身，触人立刻宽站刹住。
+        new(.12f, .61f, .17f, [drawBack, crouch],
+            [Frame(34, 1.17f, .68f, .14f, 53, ActorActionFrame.Step), Frame(16, 1.2f, .64f, .06f, 68, ActorActionFrame.Step)],
+            recoverBraced, followsAim: true, contactPose: Frame(14, 1.25f, .63f, .04f, 81, ActorActionFrame.Stand)),
+        // 贴身横摆保持枪杆收短，近敌撞开后马上收回。
+        new(.12f, .17f, .16f, [Frame(-13, 1.13f, .76f, -.06f, -36)],
+            [Frame(8, 1.21f, .70f, .06f, -68, ActorActionFrame.Step), Frame(17, 1.16f, .78f, .09f, -61)],
+            [crouch, settle], followsAim: true),
+        // 高坠在顶点尽量收窄，冲下以后落成宽站。
+        new(.16f, .49f, .19f, [crouch, drawBack],
+            [Frame(-7, .81f, 1.23f, -.08f, 116), Frame(-18, .76f, 1.17f, -.075f, 135),
+             Frame(24, .93f, 1.08f, .17f, -79), Frame(19, 1.30f, .63f, .11f, -87)],
+            recoverBraced, followsAim: true),
+        // 拨挡侧移，枪杆稳一拍再卸力。
+        new(.16f, .29f, .22f, [Frame(-9, .99f, .86f, -.05f, 45, ActorActionFrame.Step)],
+            [Frame(-12, 1.19f, .80f, -.08f, 105, ActorActionFrame.Step), brace], recover,
+            followsAim: true, contactPose: Frame(-19, 1.24f, .76f, -.11f, 108, ActorActionFrame.Stand)),
+        // 撤枪时脚步向外，持枪方向还朝近敌。
+        new(.10f, .22f, .13f, [crouch], [Frame(-30, .94f, .78f, -.13f, 64, ActorActionFrame.Step),
+            Frame(-16, 1.17f, .76f, -.06f, 77, ActorActionFrame.Step)], [brace, settle], followsAim: true),
+        // 连点三次短伸，最后一枪的整身前压最明显。
+        new(.14f, .51f, .17f, [drawBack], [step, forward, drawBack, forward, drawBack,
+            Frame(32, 1.17f, .81f, .16f, 62, ActorActionFrame.Step)], recover, followsAim: true),
+        // 绊步不拔高，收势从低重心站起。
+        new(.16f, .13f, .15f, [Frame(-10, 1.17f, .68f, -.04f, 17), crouch],
+            [Frame(12, 1.31f, .65f, .1f, -37, ActorActionFrame.Step)], recoverBraced, followsAim: true),
+        // 拒阵钉住脚下，枪尖迎住来人以后再卸力。
+        new(.22f, .53f, .18f, [step, crouch], [Frame(-6, 1.24f, .71f, -.055f, 75, ActorActionFrame.Stand)],
+            recoverBraced, followsAim: true, contactPose: Frame(19, 1.29f, .67f, .1f, 63, ActorActionFrame.Stand))
     ];
 
     /// <summary>读取共享的动作资料。</summary>

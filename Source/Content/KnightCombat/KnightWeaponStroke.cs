@@ -12,7 +12,7 @@ using UnityEngine;
 namespace Cultiway.Content.KnightCombat;
 
 /// <summary>兵器、脚步和落点各按已提交的实际位置绘制。</summary>
-internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuver maneuver) : PixelWorldCast
+internal sealed class KnightWeaponStroke(long cast, string weaponName, KnightManeuver motion) : PixelWorldCast
 {
     /// <summary>旧招的余势淡出时，新招的触点交给自己的画层。</summary>
     private static readonly Dictionary<long, KnightWeaponStroke> active = new();
@@ -20,7 +20,7 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
     private const float Density = 16f;
     private const int Size = 192;
     private const string Edge = "#FFF1D4";
-    private readonly (string Dark, string Body, string Light) colors = weapon switch
+    private readonly (string Dark, string Body, string Light) colors = weaponName switch
     {
         "sword" => ("#334568", "#909FD4", "#E3EEFF"),
         "axe" => ("#61372F", "#C77D54", "#FFE1AF"),
@@ -29,8 +29,13 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
         "bow" => ("#5C503C", "#C8B08A", "#F6E4A8"),
         _ => ("#386E71", "#7ED8CE", "#C6F4E2"),
     };
-    private readonly string anchor = weapon switch { "axe" => "edge", "hammer" => "face/right", "shield" => "face", _ => "tip" };
-    private readonly List<(Vector3 Point, Vector2 Forward, double At, bool Guard)> sparks = new(5);
+    private readonly string anchor = weaponName switch
+    {
+        "axe" => "edge", "hammer" => "face/right", "shield" => "face",
+        "spear" when motion is KnightManeuver.CloseSweep or KnightManeuver.Guard => "shaft",
+        "spear" when motion == KnightManeuver.Ground => "butt", _ => "tip"
+    };
+    private readonly List<(Vector3 Point, Vector2 Forward, double At, bool Guard, bool Armor, int Stage)> sparks = new(5);
     private bool groundIsSpear;
     private readonly List<(Vector3 Hand, Vector3 Tip, float At)> path = new(15);
     private readonly List<(Vector2 From, Vector2 To, float At)> steps = new(12);
@@ -65,16 +70,27 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
     protected override void OnCancel() => active.Remove(castId);
 
     /// <summary>锋面和盾面只在实际扣血或承力的位置闪亮。</summary>
-    internal static void Contact(Actor source, long cast, Vector3 point, Vector2 forward, double at, bool guard)
+    internal static void Contact(Actor source, long cast, Vector3 point, Vector2 forward, double at, bool guard,
+        int stage = -1, long target = 0)
     {
         if (!active.TryGetValue(cast, out var stroke) || stroke.Source != source || stroke.sparks.Count >= 8) return;
-        stroke.sparks.Add((point, forward, at, guard));
+        bool armor = !guard && stroke.weapon == "spear" && stroke.maneuver == KnightManeuver.Point &&
+            World.world.units.get(target) is { } struck && struck.isAlive() &&
+            CombatStatusEffects.HasStatus(struck, KnightTechniqueStatuses.ArmorBreak, source);
+        stroke.sparks.Add((point, forward, at, guard, armor, stage));
         if (guard)
         {
             stroke.Report("ShieldCatch", point, 0f, forward);
             SpatialCombatFeedback.Shake(point, .045f);
         }
+        else if (stroke.maneuver == KnightManeuver.RushStop ||
+                 stroke.maneuver == KnightManeuver.Lift && stage > 0)
+            SpatialCombatFeedback.Shake(point, .078f);
     }
+
+    /// <summary>触点回调读同一次施放的兵器材质及用途。</summary>
+    private readonly string weapon = weaponName;
+    private readonly KnightManeuver maneuver = motion;
 
     /// <summary>箭真的伤人后在原版触点留下几枚轻屑。</summary>
     internal static void ArrowContact(Vector3 point, Vector2 forward)
@@ -96,7 +112,7 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
         if (spear)
         {
             SpatialCombatFeedback.Sound(CombatContactFeedback.Stone, point);
-            SpatialCombatFeedback.Shake(point, .1f);
+            SpatialCombatFeedback.Shake(point, stroke.maneuver == KnightManeuver.Skyfall ? .16f : .08f);
         }
     }
 
@@ -113,7 +129,12 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
     /// <summary>最新样点取正式动作。上一段余势先淡下去，结束后回收两层。</summary>
     protected override void Advance(float elapsed)
     {
-        float linger = maneuver == KnightManeuver.Sweep ? .235f : weapon is "axe" or "hammer" ? .22f : .175f;
+        float linger = maneuver switch
+        {
+            KnightManeuver.Sweep => .235f, KnightManeuver.Charge => .25f, KnightManeuver.Skyfall => .21f,
+            KnightManeuver.CloseSweep or KnightManeuver.Flurry => .12f,
+            _ => weapon is "axe" or "hammer" ? .22f : .175f
+        };
         double now = Map.getCurWorldTime();
         sparks.RemoveAll(spark => now - spark.At > .26);
         while (path.Count > 0 && elapsed - path[0].At > linger) path.RemoveAt(0);
@@ -128,6 +149,13 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
                 foot = next;
             }
             if (weapon != "bow") ReadWeapon();
+        }
+        Vector2 center = foot + Vector2.up * Source.position_height * .5f;
+        if ((center - origin).sqrMagnitude > 12.25f)
+        {
+            origin = center;
+            air.Place(origin, false);
+            ground.Place(origin, false);
         }
         float landAge = landedAt < 0d ? -1f : (float)(Map.getCurWorldTime() - landedAt);
         if (readEnd && path.Count == 0 && steps.Count == 0 && sparks.Count == 0 && (landAge < 0f || landAge > .42f))
@@ -145,7 +173,7 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
         {
             if (!ConstructedAbilityService.TryReadHeldStroke(castId, out var hand, out var tip, out _, out bool released, out bool active, anchor))
                 readEnd = true;
-            else if (active || released && maneuver is KnightManeuver.Lift or KnightManeuver.Ground)
+            else if (active || released && maneuver is KnightManeuver.Lift or KnightManeuver.Ground or KnightManeuver.Skyfall)
             {
                 if (path.Count == 0 || elapsed > path[path.Count - 1].At && (tip - path[path.Count - 1].Tip).sqrMagnitude > .0003f)
                     path.Add((hand, tip, elapsed));
@@ -163,7 +191,9 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
             Vector2 from = Pixel(step.From), to = Pixel(step.To);
             Vector2 heading = (to - from).normalized;
             Vector2 side = new(-heading.y, heading.x);
-            ground.Bar(from, to, 2.9f * fade + .4f, "#635746", .58f * fade);
+            float width = maneuver is KnightManeuver.RushStop or KnightManeuver.Withdraw ? 4.0f : 2.9f;
+            if (maneuver == KnightManeuver.Charge) width = 1.8f;
+            ground.Bar(from, to, width * fade + .4f, "#635746", .66f * fade);
             for (int i = -1; i <= 1; i += 2)
             {
                 Vector2 offset = side * (i * (1.4f + age * 15f));
@@ -190,7 +220,7 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
             float trail = 1f - Mathf.Clamp01((elapsed - after.At) / linger);
             Vector2 stride = b - a;
             if (stride.sqrMagnitude < .04f) continue;
-            if (maneuver is KnightManeuver.Sweep or KnightManeuver.Pull or KnightManeuver.Lift)
+            if (maneuver is KnightManeuver.Sweep or KnightManeuver.Pull or KnightManeuver.Lift or KnightManeuver.CloseSweep)
             {
                 fan[0] = Vector2.Lerp(a, Pixel(before.Hand), weapon == "axe" ? .74f : .58f);
                 fan[1] = a;
@@ -201,7 +231,7 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
                 fan[3] = Vector2.Lerp(b, fan[3], .53f);
                 air.Poly(colors.Body, trail * .75f, fan);
             }
-            else if (weapon is "hammer" or "shield")
+            else if (weapon is "hammer" or "shield" || maneuver is KnightManeuver.RushStop or KnightManeuver.Skyfall)
             {
                 Vector2 side = new Vector2(-stride.y, stride.x).normalized * (weapon == "shield" ? 5.7f : 4f) * trail;
                 fan[0] = a - side * .44f; fan[1] = a + side * .44f;
@@ -209,7 +239,7 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
                 air.Poly(colors.Dark, .80f * trail, fan);
                 air.Bar(b - side, b + side, 1.3f * trail, colors.Body, .92f * trail);
             }
-            else air.Bar(a, b, 3.5f * trail + .45f, colors.Dark, trail * .84f);
+            else air.Bar(a, b, (maneuver == KnightManeuver.Charge ? 2f : 3.5f) * trail + .45f, colors.Dark, trail * .84f);
             air.Bar(a, b, (weapon is "hammer" or "shield" ? 2.6f : 1.24f) * trail + .36f, colors.Light, trail * .94f);
             if (trail > .53f) air.Bar(Vector2.Lerp(a, b, .34f), b, .55f, Edge, trail);
         }
@@ -226,8 +256,15 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
             Vector2 side = new(-spark.Forward.y, spark.Forward.x);
             if (age < .115f)
             {
-                float width = spark.Guard ? 6.3f : weapon == "hammer" ? 4.3f : 3f;
-                Vector2 spread = (spark.Guard || weapon == "hammer" ? side : spark.Forward) * width * life;
+                float width = spark.Guard ? 6.3f : maneuver switch
+                {
+                    KnightManeuver.RushStop => 7.5f,
+                    KnightManeuver.CloseSweep or KnightManeuver.Turn => 5.25f,
+                    KnightManeuver.Lift => spark.Stage > 0 ? 6.4f : 3.2f,
+                    _ => weapon == "hammer" ? 4.3f : 3.4f
+                };
+                Vector2 spread = (spark.Guard || weapon == "hammer" ||
+                    maneuver is KnightManeuver.RushStop or KnightManeuver.CloseSweep ? side : spark.Forward) * width * life;
                 air.Bar(center - spread, center + spread, 2.6f * life, colors.Body, life);
                 air.Bar(center - spread * .66f, center + spread * .66f, 1.10f, Edge, life);
             }
@@ -235,7 +272,10 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
             {
                 Vector2 drift = side * (i * (spark.Guard ? 1.6f : .85f)) + spark.Forward * (spark.Guard ? -.65f : 1.2f);
                 Vector2 end = center + drift * (.95f + age * 27f) + Vector2.up * (age * (13f - i * i));
-                air.Bar(Vector2.Lerp(center, end, .68f), end, .7f + .85f * life, i % 2 == 0 ? colors.Light : Edge, life);
+                if (spark.Armor && i % 2 == 0)
+                    air.Disc(end, 1.45f * life + .45f, .82f * life + .3f, "#EBC778", life);
+                else
+                    air.Bar(Vector2.Lerp(center, end, .68f), end, .7f + .85f * life, i % 2 == 0 ? colors.Light : Edge, life);
             }
         }
     }
@@ -244,23 +284,26 @@ internal sealed class KnightWeaponStroke(long cast, string weapon, KnightManeuve
     private void DrawGround(float age)
     {
         const int segments = 24;
-        float radius = (groundIsSpear ? 2.34f : KnightHammerImpact.Radius) * (1f - Mathf.Pow(1f - Mathf.Clamp01(age / .21f), 2f));
+        bool high = maneuver == KnightManeuver.Skyfall;
+        float radius = (high ? 2f : groundIsSpear ? 2.34f : KnightHammerImpact.Radius) *
+            (1f - Mathf.Pow(1f - Mathf.Clamp01(age / (high ? .27f : .19f)), 2f));
         float opacity = 1f - Mathf.Clamp01((age - .07f) / .35f);
-        Vector2 at(float angle, float step) => Pixel(landing + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * step);
+        Vector2 at(float angle, float step) => landing + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * step;
         for (int i = 0; i < segments; i++)
         {
             float angle = i * Mathf.PI * 2f / segments;
             float reach = radius * (.93f + (i * 17 % 11) * .007f);
             if (!groundIsSpear && !KnightTechniqueRuntimeService.IsStraightPathClear(landing, at(angle, reach))) continue;
             float lower = Mathf.Max(0f, reach - .26f - i % 4 * .035f);
-            stone[0] = at(angle - .112f, reach);
-            stone[1] = at(angle + .111f, reach);
-            stone[2] = at(angle + .021f, lower);
+            stone[0] = Pixel(at(angle - .112f, reach));
+            stone[1] = Pixel(at(angle + .111f, reach));
+            stone[2] = Pixel(at(angle + .021f, lower));
             ground.Poly("#4A493C", opacity * .77f, stone);
             ground.Bar(stone[0], stone[1], i % 3 == 0 ? 1.45f : .87f,
                 i % 3 == 0 ? "#E1D5A8" : "#B7AB87", opacity * .84f);
             if (i % 3 != 0) continue;
-            Vector2 fragment = at(angle + .03f, reach * .91f) + Vector2.up * (Mathf.Sin(age * 7f) * (i % 5 + 2));
+            Vector2 fragment = Pixel(at(angle + .03f, reach * .91f)) +
+                Vector2.up * (Mathf.Sin(age * 7f) * (i % 5 + (high ? 5 : 1)));
             ground.Disc(fragment, 1.9f, 1.35f, "#897451", opacity);
             ground.Bar(fragment + Vector2.up, fragment + new Vector2(2f, 1f), .55f, Edge, opacity * .6f);
         }

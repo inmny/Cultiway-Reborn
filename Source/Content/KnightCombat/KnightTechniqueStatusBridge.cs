@@ -45,7 +45,7 @@ internal static class KnightTechniqueStatusBridge
         if (KnightTechniqueStatuses.Has(target.Base, KnightTechniqueStatuses.GuardianBulwark))
             damage *= 0.75f;
         if (attackType != AttackType.Weapon) return;
-        ConstructedAbilityService.AbsorbNativeShieldHit(target.Base, attacker, ref damage);
+        ConstructedAbilityService.AbsorbNativeGuardedHit(target.Base, attacker, ref damage);
         if (damage <= 0f) return;
 
         if (KnightTechniqueStatuses.TryGetBound(

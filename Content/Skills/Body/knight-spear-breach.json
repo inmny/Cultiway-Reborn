@@ -15,7 +15,7 @@
   "Impact": {
     "Targets": "Hostile",
     "DamageScale": 1.25,
-    "Impulse": [2.6, 0, 0],
+    "Impulse": [2.05, 0, 0],
     "ForceAfterDamage": true,
     "StaggerSeconds": 0.18,
     "SlideSeconds": 0.16
@@ -50,11 +50,11 @@
         "Keys": [
           {"At": 0.0, "Point": [0.0, 0, 0]},
           {"At": 0.096, "Point": [0.0, 0, 0]},
-          {"At": 0.2, "Point": [0.231, 0, 0]},
-          {"At": 0.352, "Point": [0.605, 0, 0]},
-          {"At": 0.512, "Point": [0.968, 0, 0]},
-          {"At": 0.588, "Point": [1.1, 0, 0]},
-          {"At": 0.72, "Point": [1.1, 0, 0]}
+          {"At": 0.2, "Point": [0.16, 0, 0]},
+          {"At": 0.352, "Point": [0.56, 0, 0]},
+          {"At": 0.512, "Point": [1.02, 0, 0]},
+          {"At": 0.588, "Point": [1.17, 0, 0]},
+          {"At": 0.72, "Point": [1.17, 0, 0]}
         ]
       }
     },

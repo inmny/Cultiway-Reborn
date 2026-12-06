@@ -176,6 +176,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                         }
 
                         active.Add(running);
+                        step = CheckRequiredLift(running, step);
                         step = Mathf.Min(step, BodyConnectionStep(running, running.Cast.NextStep(step)));
                     }
                 }
@@ -892,6 +893,20 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         PublishBodyPosition(actor, pose.Root);
         if (running.SpellResult != null && running.Movement.TakeArrival())
             PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Arrived, pose.Root, actor.id);
+    }
+
+    /// <summary>在实际接触处理之后、起跳之前确认是否还可以跟上被挑起的目标。</summary>
+    private static float CheckRequiredLift(RunningCast running, float step)
+    {
+        if (!running.BodyControlled || running.CheckedTargetLift || running.Cast.Plan.Body.RequireLiftAt <= 0f)
+            return step;
+        float remains = running.Cast.Plan.Body.RequireLiftAt - running.Cast.Age;
+        if (remains > .000005f) return Mathf.Min(step, remains);
+        running.CheckedTargetLift = true;
+        if ((!running.ConfirmedTargetLift || running.Target?.data?.id != running.TargetId ||
+             !running.Target.isAlive()) && !running.Cast.BodyResult.HasValue)
+            RespondToBodyResult(running, BodyActionResult.Missed);
+        return step;
     }
 
     /// <summary>真实结果同时切换姿态和已经确认的运动，旧步法不能继续补走。</summary>
@@ -1618,6 +1633,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         AbilityMatter afterMatter = node < 0 ? null : running.Cast.Matter(node);
         int? healthAfter = actor.Actor.data?.id == actor.Id ? actor.Actor.data.health : null;
         bool forceApplied = response.ForceApplied || damageForce;
+        running.ConfirmTargetLift(actor.Id, forceApplied, response.VelocityChange + damageVelocity);
         if (healthAfter.HasValue && actor.Actor.isAlive())
         {
             if (result is ApplyAttackState.Block or ApplyAttackState.Deflect)
