@@ -173,12 +173,12 @@ try
                     furthest = Mathf.Max(furthest, Vector2.Distance(foot, new Vector2(x0, y0)));
                     height = Mathf.Max(height, hero.position_height);
                 }
-                var weaponPose = new object[] { started.CastId, Vector3.zero, Vector3.zero, Vector2.zero, false, false, "tip" };
+                var weaponPose = new object[] { started.CastId, Vector3.zero, Vector3.zero, Vector2.zero, false, false, -1, "tip" };
                 bool sampled = started.CastId > 0 && (bool)stroke.Invoke(null, weaponPose);
                 var tip = (Vector3)weaponPose[2];
                 positions.Add(new { t = now, foot.x, foot.y, z = hero.position_height, foe = target.position_height,
                     foeX = target.current_position.x, foeY = target.current_position.y,
-                    tip = sampled ? new[] { tip.x, tip.y, tip.z } : null, active = weaponPose[5] });
+                    tip = sampled ? new[] { tip.x, tip.y, tip.z } : null, active = weaponPose[5], stage = weaponPose[6] });
             }
         }
         finally
@@ -203,6 +203,7 @@ try
             new { t = hit.WorldTime - begin, hit.TargetId, hit.Damage.HealthLost, hit.Stage, hit.StaggerSeconds, lift = hit.VelocityChange.z }).ToArray();
         var visual = video == null ? null : Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")))["events"];
         bool guarded = visual?.Any(e => (string)e["Marker"] == "ShieldCatch") == true;
+        bool landed = visual?.Count(e => (string)e["Marker"] == "SpearLanding") == 1;
         bool done = finish.Any(e => e.CastId == cast && !e.Cancelled) && !(bool)busy.Invoke(null, new object[] { hero.id });
         var outcomes = switchOutcome(move.Mode);
         var result = new { move.Id, move.Name, move.Mode, video, begin, cast, accepted, done, outcomes, furthest, height,
@@ -218,6 +219,7 @@ try
         bool switchOutcome(string mode) => mode switch
         {
             "guard" => guarded,
+            "ground" => landed && hits.Length > 0,
             "withdraw" => furthest >= .45f && hits.Length == 0,
             "lift" => hits.Any(h => h.Stage == 0 && h.lift > .04f) && hits.Any(h => h.Stage == 1),
             "miss" => height < .06f && hits.Length == 0,

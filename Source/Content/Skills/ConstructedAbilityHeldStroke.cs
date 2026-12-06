@@ -19,13 +19,16 @@ public sealed partial class ConstructedAbilityService
     /// <param name="tip">实际锋尖的地图位置及离地高度。</param>
     /// <param name="forward">锁定的地图来向。</param>
     /// <param name="released">本招已经出手。</param>
-    /// <param name="active">实际处于攻击窗口。</param>
+    /// <param name="active">实际处于这一拍的作用窗口。</param>
+    /// <param name="stage">当前作用段编号。</param>
+    /// <param name="mark">要读取的兵器挂点。</param>
     internal static bool TryReadHeldStroke(long castId, out Vector3 hand, out Vector3 tip, out Vector2 forward,
-        out bool released, out bool active, string mark = "tip")
+        out bool released, out bool active, out int stage, string mark = "tip")
     {
         hand = tip = default;
         forward = default;
         released = active = false;
+        stage = -1;
         foreach (RunningCast running in casts)
         {
             if (running.Id != castId || !running.BodyControlled || running.Body?.Weapon == null ||
@@ -41,6 +44,7 @@ public sealed partial class ConstructedAbilityService
                 forward = running.Direction;
                 released = running.Cast.Age >= body.ReleaseAt;
                 active = running.Cast.Phase == AbilityCastPhase.Active;
+                stage = running.Cast.BodyStage;
                 return true;
             }
             break;

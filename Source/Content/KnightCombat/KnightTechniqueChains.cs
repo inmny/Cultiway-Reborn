@@ -123,7 +123,7 @@ internal static class KnightTechniqueChains
         state.Weapon = actor.getWeapon();
         state.Start = actor.current_position;
         state.Forward = KnightTechniqueRuntimeService.ResolveDirection(actor);
-        if (ConstructedAbilityService.TryReadHeldStroke(fact.CastId, out _, out _, out Vector2 forward, out _, out _))
+        if (ConstructedAbilityService.TryReadHeldStroke(fact.CastId, out _, out _, out Vector2 forward, out _, out _, out _))
             state.Forward = forward;
         state.Travel = default;
         state.Links = state.SelectedDepth;

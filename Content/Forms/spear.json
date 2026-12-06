@@ -228,6 +228,23 @@
         },
         {
             "BuildAt": 0.0,
+            "Id": "butt",
+            "Part": 3,
+            "Position": [
+                0.0,
+                0.0,
+                -1.81
+            ],
+            "Direction": [
+                0.0,
+                0.0,
+                -1.0
+            ],
+            "Control": "",
+            "Influences": []
+        },
+        {
+            "BuildAt": 0.0,
             "Id": "shaft",
             "Part": 0,
             "Position": [
