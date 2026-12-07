@@ -12,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from xml.sax.saxutils import escape
@@ -20,6 +21,9 @@ from xml.sax.saxutils import escape
 MOD_ENTRIES = ("Source", "Content", "GameResources", "Locales", "Assemblies", "Licenses",
                "mod.json", "icon.png", "default_config.json", "LICENSE", ".gitignore")
 DEFAULT_ROOT = Path.home() / ".local/state/cultiway-dev"
+KEEP_RUNS = 2
+KEEP_CASES = 6
+ARCHIVE_FILE_LIMIT = 128 * 1024
 
 
 class DevError(RuntimeError):
@@ -72,6 +76,26 @@ def remove_owned(path, owner):
         raise DevError(f"清理位置不属于本环境：{path}")
     if path.exists():
         shutil.rmtree(path)
+
+
+def owned_directories(path):
+    """按时间编号枚举本工具生成的目录，不沿符号链接查找。"""
+    if not path.is_dir() or path.is_symlink():
+        return []
+    return sorted(item for item in path.iterdir() if not item.is_symlink() and item.is_dir())
+
+
+def copy_summary(source, target):
+    """保存小文件，大文件只留下末尾供排查。"""
+    if source.is_symlink() or not source.is_file():
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if source.stat().st_size <= ARCHIVE_FILE_LIMIT:
+        shutil.copy2(source, target)
+        return
+    with source.open("rb") as stream:
+        stream.seek(-ARCHIVE_FILE_LIMIT, os.SEEK_END)
+        target.with_name(target.name + ".tail").write_bytes(stream.read(ARCHIVE_FILE_LIMIT))
 
 
 @contextmanager
@@ -434,8 +458,12 @@ class Environment:
         if not self.game.exists():
             raise DevError("游戏环境已回收，请先 setup")
         self.snapshot(state)
+        runs = self.directory / "runs"
+        previous_runs = owned_directories(runs)
+        for old in previous_runs[:max(0, len(previous_runs) + 1 - KEEP_RUNS)]:
+            remove_owned(old, self.directory)
         run_id = stamp() + "-" + uuid.uuid4().hex[:8]
-        run = self.directory / "runs" / run_id
+        run = runs / run_id
         (run / "temp").mkdir(parents=True)
         (run / "output").mkdir()
         state["launch"] = {"id": run_id, "pid": 0}
@@ -516,6 +544,9 @@ class Environment:
             raise
         state.update(status="running", validationFailed=False)
         self.save(state)
+        previous_cases = [path for path in owned_directories(case.parent) if path != case]
+        for old in previous_cases[:max(0, len(previous_cases) + 1 - KEEP_CASES)]:
+            remove_owned(old, self.directory)
         return {"evidence": str(case), "result": result}
 
     def stop(self):
@@ -547,16 +578,6 @@ class Environment:
             finally:
                 os.close(descriptor)
         state["status"] = "stopped"
-        if state.get("launch"):
-            destination = self.directory / "runs" / state["launch"]["id"] / "game-logs"
-            paths = list(self.game.glob("*.log")) + [self.game / "Mods/Cultiway/Logs",
-                self.game / "BepInEx/LogOutput.log", self.game / "worldbox_Data/StreamingAssets/mod_loading_logs.log"]
-            for path in paths:
-                if path.exists():
-                    target = destination / path.relative_to(self.game)
-                    if target.is_dir():
-                        remove_owned(target, self.directory)
-                    copy_path(path, target)
         self.save(state)
         return self.status(state)
 
@@ -595,35 +616,41 @@ class Environment:
         return self.archive("delivered", pr=info["url"], deliveredHead=head, prInfo=info)
 
     def archive(self, outcome, **metadata):
-        """正式交付或结束试用时，先保留完整证据再回收所属运行文件。"""
+        """先保存少量可追溯的结果，再回收运行目录、私有存档和游戏副本。"""
         previous = self.load()
         if previous["status"] in ("delivered", "cleaned") and not self.check_process(previous):
             return self.remove_runtime(previous)
         self.stop()
         state = self.load()
         archive = self.root / "evidence" / self.id / stamp()
-        archive.mkdir(parents=True)
-        write_json(archive / "environment.json", state)
-        if "prInfo" in metadata:
-            write_json(archive / "pr.json", metadata.pop("prInfo"))
-        # 先完整归档再删除。运行会话和令牌不进入可分享证据。
-        runs = self.directory / "runs"
-        if runs.exists():
-            shutil.copytree(runs, archive / "runs", ignore=shutil.ignore_patterns("temp"))
-        for name in ("profile", "control"):
-            if (self.directory / name).exists():
-                copy_path(self.directory / name, archive / name)
-        if (self.game / "Mods").exists():
-            copy_path(self.game / "Mods", archive / "inputs")
-        game_logs = list(self.game.glob("*.log"))
-        game_logs += [self.game / "BepInEx/LogOutput.log",
-                      self.game / "worldbox_Data/StreamingAssets/mod_loading_logs.log"]
-        for path in game_logs:
-            if path.exists():
-                shutil.copy2(path, archive / path.name)
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=archive.parent) as pending:
+            self.write_summary(Path(pending), state, outcome, metadata)
+            Path(pending).rename(archive)
+        metadata.pop("prInfo", None)
         state.update(metadata, status=outcome, evidence=str(archive))
         self.save(state)
         return self.remove_runtime(state)
+
+    def write_summary(self, archive, state, outcome, metadata):
+        """只保存近期脚本结果与日志，其他文件在收尾前由调用方按需导出。"""
+        inputs = state.get("inputs", {})
+        write_json(archive / "environment.json", {
+            "worktree": str(self.worktree), "status": outcome, "pr": metadata.get("pr"),
+            "template": state.get("template"), "validationFailed": state.get("validationFailed", False),
+            "inputs": {key: inputs[key] for key in ("sha256", "commit", "branch") if key in inputs},
+        })
+        if "prInfo" in metadata:
+            write_json(archive / "pr.json", metadata["prInfo"])
+        for run in owned_directories(self.directory / "runs")[-KEEP_RUNS:]:
+            destination = archive / "runs" / run.name
+            for name in ("console.log", "player.log", "result.json"):
+                copy_summary(run / name, destination / name)
+            for case in owned_directories(run / "cases")[-KEEP_CASES:]:
+                for name in ("request.json", "result.json", "input.script", "failure.json", "stdout.log", "stderr.log"):
+                    copy_summary(case / name, destination / "cases" / case.name / name)
+        for name in ("BepInEx/LogOutput.log", "worldbox_Data/StreamingAssets/mod_loading_logs.log"):
+            copy_summary(self.game / name, archive / Path(name).name)
 
     def remove_runtime(self, state):
         """复用已经保存的归档，清理可能仍有残留的运行目录。"""
@@ -634,28 +661,41 @@ class Environment:
             remove_owned(self.directory / name, self.directory)
         return self.status(state)
 
-    def reap(self, remove_worktree=False):
-        """核对远端实际合并状态，输出或执行普通 Git worktree 回收。"""
-        state = self.load()
-        if state["status"] != "delivered":
-            raise DevError("请先 finish 交付并归档环境，再回收 worktree")
-        info = pr_info(self.worktree, state["pr"])
-        if info["state"] != "MERGED" or info["headRefOid"] != state["deliveredHead"]:
-            raise DevError("PR 尚未合并，或合并的内容与交付记录不同，保留 worktree")
-        if git(self.worktree, "status", "--porcelain") or git(self.worktree, "rev-parse", "HEAD") != state["deliveredHead"]:
-            raise DevError("worktree 中有交付后的修改，保留目录")
-        common = Path(state["commonDir"])
+    def reap(self, remove_worktree=False, merged_into=None):
+        """确认 PR 或直接合并后回收独立环境，再处理已合并的工作树。"""
+        common = Path(git(self.worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"))
         if common == self.worktree / ".git":
             raise DevError("不能回收主工作目录")
+        if git(self.worktree, "status", "--porcelain"):
+            raise DevError("worktree 中有未提交的修改，保留目录")
+        state = self.load() if self.record.exists() else {}
+        head = git(self.worktree, "rev-parse", "HEAD")
+        if merged_into:
+            target = git(self.worktree, "check-ref-format", "--normalize", "refs/heads/" + merged_into)
+            remote = git(self.worktree, "ls-remote", "--exit-code", "origin", target).split()[0]
+            ancestor = subprocess.run(["git", "-C", self.worktree, "merge-base", "--is-ancestor", head, remote])
+            if ancestor.returncode:
+                raise DevError(f"远端 {merged_into} 未确认包含本工作树的提交，保留目录")
+        else:
+            if state.get("status") != "delivered":
+                raise DevError("请先 finish 交付，直接合并时请指定 --merged-into")
+            info = pr_info(self.worktree, state["pr"])
+            if info["state"] != "MERGED" or info["headRefOid"] != head or head != state["deliveredHead"]:
+                raise DevError("PR 尚未合并，或当前内容与交付记录不同，保留 worktree")
+        evidence = state.get("evidence")
+        if state:
+            evidence = self.archive("cleaned")["evidence"]
         if not remove_worktree:
-            return {"eligible": True, "worktree": str(self.worktree), "evidence": state["evidence"],
+            return {"eligible": True, "worktree": str(self.worktree), "evidence": evidence,
                     "next": "应用管理的 worktree 请使用应用归档；普通 Git worktree 可加 --remove-worktree"}
         if self.worktree.is_relative_to(Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / "worktrees"):
             raise DevError("这是应用管理的 worktree，请使用应用归档工具")
         command(["git", "--git-dir", common, "worktree", "remove", self.worktree], cwd=self.root)
-        state["status"] = "merged"
-        self.save(state)
-        return {"removed": str(self.worktree), "evidence": state["evidence"]}
+        if state:
+            state = self.load()
+            state["status"] = "merged"
+            self.save(state)
+        return {"removed": str(self.worktree), "evidence": evidence}
 
 
 def pr_info(worktree, pr):
@@ -684,7 +724,7 @@ def main():
     start = sub.add_parser("start", help="同步快照并启动游戏")
     start.add_argument("--timeout", type=int, default=240)
     sub.add_parser("stop", help="仅退出所属游戏，保留测试资料")
-    sub.add_parser("clean", help="结束试用或放弃任务时，先归档再回收游戏，保留代码")
+    sub.add_parser("clean", help="结束调试，保存简要结果并回收游戏和临时资料")
     run = sub.add_parser("run", help="执行一个游戏内脚本")
     run.add_argument("script", type=Path)
     run.add_argument("--timeout", type=int, default=120)
@@ -693,7 +733,8 @@ def main():
     execute.add_argument("command", nargs=argparse.REMAINDER)
     finish = sub.add_parser("finish", help="交付 PR 后归档并回收游戏环境")
     finish.add_argument("--pr", required=True)
-    reap = sub.add_parser("reap", help="确认 PR 合并后检查 worktree 回收条件")
+    reap = sub.add_parser("reap", help="确认合并后回收游戏，并检查 worktree 回收条件")
+    reap.add_argument("--merged-into", help="直接合并时核对的 origin 分支，例如 codex/dev")
     reap.add_argument("--remove-worktree", action="store_true")
     args = parser.parse_args()
     if sys.platform != "linux":
@@ -736,7 +777,7 @@ def main():
         elif args.action == "finish":
             result = environment.finish(args.pr)
         else:
-            result = environment.reap(args.remove_worktree)
+            result = environment.reap(args.remove_worktree, args.merged_into)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 spec = importlib.util.spec_from_file_location("cultiway_dev", Path(__file__).with_name("dev.py"))
@@ -81,6 +81,8 @@ class EnvironmentTests(unittest.TestCase):
         environment.save(state)
         self.put(environment.directory / "runs/sample/result.json", '{"passed":true}')
         self.put(environment.directory / "runs/sample/temp/DebugToolbox/session.json", '{"token":"secret"}')
+        self.put(environment.directory / "runs/sample/output/video.mp4", "raw footage")
+        self.put(environment.profile / "saved-map", "map")
         return {"state": "OPEN", "url": "https://github.com/example/repo/pull/1",
                 "headRefOid": dev.git(environment.worktree, "rev-parse", "HEAD"),
                 "headRefName": dev.git(environment.worktree, "branch", "--show-current")}
@@ -221,6 +223,51 @@ class EnvironmentTests(unittest.TestCase):
         self.assertIsNone(dev.process_identity(int(child_pid.read_text())))
         self.assertEqual(self.environment.load()["status"], "uncertain")
 
+    def test_ready_restart_recycles_old_runs_without_losing_saves(self):
+        """启动第三次以后只留当前和上一轮，隔离存档及其他环境仍可用。"""
+        state = self.setup_environment()
+        runs = self.environment.directory / "runs"
+        for name in ("01-first", "02-before"):
+            self.put(runs / name / "output/recording.mp4", name)
+        self.put(self.environment.profile / "saved-map", "map")
+        other = dev.Environment(self.worktree, self.root, "other")
+        self.put(other.directory / "runs/01-first/output/other.mp4", "other")
+
+        launch = Mock(pid=123, **{"poll.return_value": None})
+
+        def start_game(*_args, stdout, **_kwargs):
+            run = Path(stdout.name).parent
+            self.put(run / "temp/DebugToolbox/session.json", "{}")
+            return launch
+
+        state["inputs"] = {"sha256": "test"}
+        self.environment.save(state)
+        with patch.object(dev.subprocess, "Popen", side_effect=start_game), \
+                patch.object(dev, "process_identity", return_value=None), \
+                patch.object(self.environment, "snapshot"), \
+                patch.object(self.environment, "rpc"), \
+                patch.object(self.environment, "probe", return_value={"ready": True}):
+            self.environment.start()
+        self.assertFalse((runs / "01-first").exists())
+        self.assertTrue((runs / "02-before/output/recording.mp4").exists())
+        self.assertEqual(len(list(runs.iterdir())), dev.KEEP_RUNS)
+        self.assertEqual((self.environment.profile / "saved-map").read_text(), "map")
+        self.assertTrue((other.directory / "runs/01-first/output/other.mp4").exists())
+
+    def test_exec_keeps_only_recent_cases(self):
+        """成功结束新验证时，过往的记录按数量回收，最新结果仍可读。"""
+        state = self.setup_environment()
+        state.update(launch={"id": "sample", "pid": 0}, inputs={"sha256": "sample"})
+        self.environment.save(state)
+        cases = self.environment.directory / "runs/sample/cases"
+        for number in range(dev.KEEP_CASES + 2):
+            self.put(cases / f"00-{number}/stdout.log", "old")
+        with patch.object(self.environment, "require_current"):
+            result = self.environment.execute([sys.executable, "-c", "print('recent')"])
+        self.assertEqual(len(list(cases.iterdir())), dev.KEEP_CASES)
+        self.assertEqual(Path(result["result"]["stdout"]).read_text().strip(), "recent")
+        self.assertFalse((cases / "00-0").exists())
+
     def test_exec_interrupt_reaps_group_when_parent_already_exited(self):
         """主命令先退出时，Ctrl+C 仍会结束持有输出管道的子进程。"""
         state = self.setup_environment()
@@ -264,8 +311,10 @@ Path(sys.argv[2]).write_text(str(child.pid))
         self.assertTrue((outside / "keep").exists())
 
     def test_delivery_archives_inputs_and_results_before_cleanup(self):
-        """正式交付后证据独立保留，会话令牌不进入证据。"""
+        """正式交付只保留提交与简要结果，大量临时输出和会话不会搬到证据目录。"""
         info = self.prepare_delivery()
+        log = self.environment.directory / "runs/sample/player.log"
+        self.put(log, "x" * dev.ARCHIVE_FILE_LIMIT + "最后的报错")
         with patch.object(dev, "pr_info", return_value=info):
             result = self.environment.finish(info["url"])
         archive = Path(result["evidence"])
@@ -273,7 +322,12 @@ Path(sys.argv[2]).write_text(str(child.pid))
         self.assertFalse(self.environment.profile.exists())
         self.assertTrue((archive / "runs/sample/result.json").exists())
         self.assertFalse((archive / "runs/sample/temp").exists())
-        self.assertTrue((archive / "inputs/Cultiway/Source/Entry.cs").exists())
+        self.assertFalse((archive / "runs/sample/output").exists())
+        self.assertFalse((archive / "profile").exists())
+        self.assertFalse((archive / "inputs").exists())
+        self.assertEqual(dev.read_json(archive / "environment.json")["inputs"]["commit"], info["headRefOid"])
+        self.assertTrue((archive / "runs/sample/player.log.tail").read_text().endswith("最后的报错"))
+        self.assertEqual((archive / "runs/sample/player.log.tail").stat().st_size, dev.ARCHIVE_FILE_LIMIT)
         self.assertTrue(self.worktree.exists())
         self.assertEqual(self.environment.finish(info["url"])["status"], "delivered")
         self.assertEqual(self.environment.stop()["status"], "delivered")
@@ -282,11 +336,12 @@ Path(sys.argv[2]).write_text(str(child.pid))
     def test_failed_archive_preserves_game_and_profile(self):
         """证据保存失败时不删除运行资料。"""
         info = self.prepare_delivery()
-        with patch.object(dev, "pr_info", return_value=info), patch.object(dev.shutil, "copytree", side_effect=OSError("空间不足")):
+        with patch.object(dev, "pr_info", return_value=info), patch.object(dev, "copy_summary", side_effect=OSError("空间不足")):
             with self.assertRaises(OSError):
                 self.environment.finish(info["url"])
         self.assertTrue(self.environment.game.exists())
         self.assertTrue(self.environment.profile.exists())
+        self.assertEqual(list((self.root / "evidence" / self.environment.id).iterdir()), [])
 
     def test_failed_validation_blocks_delivery_until_success(self):
         """验证失败及随后退出游戏都不能绕过交付检查。"""
@@ -376,6 +431,29 @@ Path(sys.argv[2]).write_text(str(child.pid))
         self.assertFalse(linked.exists())
         self.assertTrue(Path(delivered["evidence"]).exists())
         self.assertTrue(self.worktree.exists())
+
+    def test_direct_merge_requires_published_commit_then_reaps_runtime(self):
+        """正式分支远端发布后，直接合并也能回收。已有改动和未发布提交都保留。"""
+        remote = self.base / "remote"
+        dev.command(["git", "init", "--bare", remote])
+        dev.git(self.worktree, "remote", "add", "origin", str(remote))
+        dev.git(self.worktree, "push", "origin", "HEAD:refs/heads/codex/dev")
+        linked = self.base / "linked"
+        dev.git(self.worktree, "worktree", "add", "-b", "codex/task", str(linked), "HEAD")
+        environment = dev.Environment(linked, self.root)
+        self.setup_environment(environment)
+        self.put(linked / "Source/Entry.cs", "// new")
+        with self.assertRaisesRegex(dev.DevError, "未提交"):
+            environment.reap(True, "codex/dev")
+        dev.git(linked, "commit", "-am", "新增改动")
+        with self.assertRaisesRegex(dev.DevError, "未确认包含"):
+            environment.reap(True, "codex/dev")
+        self.assertTrue(environment.game.exists())
+        dev.git(linked, "push", "origin", "HEAD:refs/heads/codex/dev")
+        result = environment.reap(True, "codex/dev")
+        self.assertFalse(environment.game.exists())
+        self.assertFalse(linked.exists())
+        self.assertTrue(Path(result["evidence"]).is_dir())
 
 
 if __name__ == "__main__":
