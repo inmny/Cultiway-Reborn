@@ -28,7 +28,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         "sword" => ("#263751", "#9BB9ED", "#F0F7FF"),
         "axe" => ("#61372F", "#C77D54", "#FFE1AF"),
         "hammer" => ("#514335", "#C8A278", "#FFE0A7"),
-        "shield" => ("#59424A", "#EDB67B", "#FFF7D6"),
+        "shield" => ("#9A3C1B", "#FF8B2E", "#FFCB75"),
         "bow" => ("#5C503C", "#C8B08A", "#F6E4A8"),
         _ => ("#18475D", "#75D9FA", "#DDF9FF"),
     };
