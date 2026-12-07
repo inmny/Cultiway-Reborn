@@ -9,7 +9,8 @@ namespace Cultiway.Content.KnightCombat;
 internal enum KnightManeuver
 {
     None, Point, Flurry, Sweep, Charge, Lift, Ground, Turn, Guard, Cover, Bash, Pull, Heavy, Retreat, Shot, Fan, LongShot,
-    RushStop, CloseSweep, Skyfall, Withdraw, CheckAdvance, Intercept, Advance, Split, Counter, Whirl
+    RushStop, CloseSweep, Skyfall, Withdraw, CheckAdvance, Intercept, Advance, Split, Counter, Whirl,
+    StrafeShot, PursuitShot, PulseShot, LaneShot, VaultShot, RainShot
 }
 
 /// <summary>一次战技可用的起手距离和主要作用，由招式自己提供。</summary>

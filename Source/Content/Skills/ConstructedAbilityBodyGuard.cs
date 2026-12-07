@@ -13,6 +13,57 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>共用空间查询，但不覆盖正在迭代的其他候选。</summary>
     private readonly List<int> bodyGuardCandidates = new();
+    private readonly List<AbilityCapsule> arrowGuardShapes = new();
+
+    /// <summary>离手箭与已架起的真实盾面交锋。先找到挡点，确认它先于人物命中后再扣承力。</summary>
+    internal static bool FindArrowGuard(Vector3 from, Vector3 to, float radius, Kingdom kingdom, long source,
+        float force, float limit, out Vector3 point, out Action confirm)
+    {
+        point = default;
+        confirm = null;
+        if (simulation?.hasBodyGuardShapes != true) return false;
+        var enemies = new Combat.CombatTargeting.CastEnemies(source, kingdom);
+        Vector3 direction = (from - to).normalized;
+        Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
+        var a = new AbilityCapsule(-1, start, start, radius, null);
+        var b = new AbilityCapsule(-1, end, end, radius, null);
+        RunningCast winner = null;
+        Vector3 touch = default;
+        var shapes = simulation.arrowGuardShapes;
+        foreach (RunningCast guard in casts)
+        {
+            if (!guard.BodyControlled || guard.BodyGuardRemaining < force || !guard.Cast.BodyContactEnabled ||
+                guard.Cast.Role(-1) != ConstructionContactRole.Barrier || guard.Body.Weapon?.getAsset()?.group_id != "shield" ||
+                !enemies.Matches(guard.Source) || !guard.Body.IsWeaponCurrent(guard.Source) ||
+                guard.Cast.BodyPose is not BodyPose pose ||
+                Vector2.Distance(guard.Source.current_position, (start + end) * .5f) > 2.1f + Vector2.Distance(start, end) * .5f ||
+                Vector3.Dot(direction, guard.Body.GuardNormal(pose)) < guard.Cast.Plan.Body.Guard.MinimumDot)
+                continue;
+            guard.Body.AppendWeaponObstacleShapes(pose, shapes);
+            foreach (var face in shapes)
+            {
+                if (!AbilityPairSweep.Find(a, b, face, face, out float at, out Vector3 hit, out _) || at >= limit) continue;
+                winner = guard;
+                limit = at;
+                touch = hit;
+            }
+        }
+        if (winner == null) return false;
+        point = Vector3.Lerp(from, to, limit);
+        confirm = () =>
+        {
+            float before = winner.BodyGuardRemaining;
+            winner.BodyGuardRemaining -= force;
+            winner.Cast.ConfirmClash(-1, touch, force);
+            ConfirmBodyFeedback(winner, touch);
+            ActorActions.Pulse(winner.Source, ActorReactionKind.Guard, direction, LogicTime,
+                Mathf.Clamp(force / before, .25f, 1f));
+            RespondToBodyResult(winner, winner.BodyGuardRemaining <= 0f ? BodyActionResult.Blocked : BodyActionResult.Contact);
+            PublishSpellResult(winner, Core.Skills.Spells.SpellEventKind.Blocked, touch, source, force,
+                Core.Skills.Spells.SpellSubject.Actor, direction, winner.BodyGuardRemaining > 0f);
+        };
+        return true;
+    }
 
     /// <summary>原版近战没有空间来袭面时，用有效时段里的盾、枪杆或剑刃接住正面的一击。</summary>
     internal static void AbsorbNativeGuardedHit(Actor defender, BaseSimObject source, ref float damage)

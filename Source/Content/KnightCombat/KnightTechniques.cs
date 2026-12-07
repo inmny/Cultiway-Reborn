@@ -101,6 +101,12 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
     public static KnightTechniqueAsset BowCharged { get; private set; }
     public static KnightTechniqueAsset BowRetreat { get; private set; }
     public static KnightTechniqueAsset BowVolley { get; private set; }
+    public static KnightTechniqueAsset BowSide { get; private set; }
+    public static KnightTechniqueAsset BowPursuit { get; private set; }
+    public static KnightTechniqueAsset BowThree { get; private set; }
+    public static KnightTechniqueAsset BowPierce { get; private set; }
+    public static KnightTechniqueAsset BowVault { get; private set; }
+    public static KnightTechniqueAsset BowRain { get; private set; }
 
     protected override bool AutoRegisterAssets() => true;
     protected override string Prefix() => "Cultiway.KnightTechnique";
@@ -170,6 +176,12 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
         Weapon(BowCharged, KnightStyles.Bowman, "bow", 3, 18f, 4.8f, "committed_strike", 1.55f);
         Weapon(BowRetreat, KnightStyles.Bowman, "bow", 3, 14f, 3.9f, "formation_charge", .87f);
         Weapon(BowVolley, KnightStyles.Bowman, "bow", 7, 40f, 7.4f, "legendary_flurry", .62f, 3);
+        Weapon(BowSide, KnightStyles.Bowman, "bow", 3, 12f, 3.1f, "armor_piercing_thrust", 0.85f, 1);
+        Weapon(BowPursuit, KnightStyles.Bowman, "bow", 3, 13f, 3.5f, "formation_charge", 1.10f, 1);
+        Weapon(BowThree, KnightStyles.Bowman, "bow", 3, 21f, 4.6f, "legendary_flurry", 0.64f, 3);
+        Weapon(BowPierce, KnightStyles.Bowman, "bow", 7, 27f, 5.7f, "committed_strike", 1.08f, 3);
+        Weapon(BowVault, KnightStyles.Bowman, "bow", 7, 24f, 5.3f, "formation_charge", 1.10f, 1);
+        Weapon(BowRain, KnightStyles.Bowman, "bow", 7, 33f, 6.8f, "legendary_flurry", 0.45f, 6);
 
         // 旧编号的身体接触继续沿用原资料，整身动作显式采用对应兵器的姿态。
         BodyActionCatalog.KnightArmorPiercingThrust.Body.ActorAction = "LongSpearThrust";

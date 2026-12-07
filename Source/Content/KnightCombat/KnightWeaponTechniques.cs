@@ -1,14 +1,9 @@
 using System;
 using Cultiway.Content.Libraries;
-using Cultiway.Content.Combat.SkillV4;
-using Cultiway.Content.Patch;
 using Cultiway.Content.Skills;
-using Cultiway.Content.WeaponControl;
-using Cultiway.Core.Combat;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Impacts;
-using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.Usage;
 using strings;
 using UnityEngine;
@@ -177,80 +172,6 @@ internal static partial class KnightWeaponTechniques
         impact.ForceAfterDamage = true;
         impact.SlideSeconds = slide;
         impact.StaggerSeconds = stagger;
-    }
-
-    /// <summary>弓的整身动作沿共同时间推进，出手后让实际原版箭矢飞行。</summary>
-    private static KnightTechniqueActiveUseProfile Bow(KnightTechniqueAsset skill, string move)
-    {
-        var (release, duration, minimum, range, count, power) = move switch
-        {
-            "BowQuick" => (.17f, .41f, 1f, 8.5f, 1, .75f),
-            "BowCharged" => (.67f, 1.14f, 3f, 13f, 1, 1.55f),
-            "BowRetreat" => (.34f, .57f, 0f, 5f, 1, .87f),
-            "BowVolley" => (.51f, .79f, 4f, 12f, 3, .62f),
-            _ => throw new ArgumentOutOfRangeException(nameof(move), move, "没有这项兵器招式")
-        };
-        var body = new BodyActionDefinition
-        {
-            Effector = "hand.left", ActorAction = "Shoot", ReleaseAt = release, ActiveFrom = release, ActiveUntil = release + .08f,
-            StopMovement = true, Impact = new ConstructionImpact { DamageScale = 0f },
-            Keys =
-            [
-                Key(0f, .16f, -.18f, .62f, 0f, -15f),
-                Key(release, .32f, -.12f, .75f, 0f, 0f),
-                Key(duration, .16f, -.18f, .62f, 0f, -15f)
-            ]
-        };
-        if (move == "BowRetreat") Step(body, .025f, .34f, -1.16f, -.55f);
-        if (move == "BowVolley") Step(body, .055f, .43f, -.14f, .70f);
-        if (move == "BowQuick") Step(body, .02f, .18f, -.09f, .36f);
-        var profile = Profile(skill, new AbilityDefinition { Body = body, Lifetime = duration, Resource = "vigor" },
-            minimum, range, count > 1 ? 2f : 0f);
-        profile.ResolveAiWeight = context => move == "BowRetreat" &&
-            KnightTechniqueRuntimeService.IsWithinRange(context.Caster.Base, context.Target, 3f) ? 9 : count > 1 ? 7 : 6;
-        profile.Maneuver = new KnightManeuverUse(move switch
-        {
-            "BowRetreat" => KnightManeuver.Retreat, "BowQuick" => KnightManeuver.Shot,
-            "BowVolley" => KnightManeuver.Fan, _ => KnightManeuver.LongShot
-        }, minimum, range);
-        profile.ReleasesInFan = true;
-        profile.Release = (context, start, forward, cadence, confirm, decorations) =>
-            Shoot(context, start, forward, count, power, cadence, confirm, decorations);
-        return profile;
-    }
-
-    /// <summary>按发箭一拍的真实位置和当前弓的箭种发射。封路箭落在目标两侧。</summary>
-    private static void Shoot(KnightTechniqueContext context, Vector3 start, Vector2 forward, int count, float power,
-        SpellV4Cadence? cadence, Action<SpellEvent, Vector2> confirm, string[] decorations)
-    {
-        var target = context.Target;
-        string projectileId = context.WeaponAsset.projectile;
-        ProjectileAsset asset = AssetManager.projectiles.get(projectileId);
-        if (target == null || target.isRekt() || asset == null) return;
-        bool fan = cadence is { Layout: SpellV4Layout.Fan };
-        if (fan) count = cadence.Value.Count;
-        string arrowId = context.Technique.id + "." + projectileId + (fan ? ".fan" : "");
-        if (AssetManager.projectiles.get(arrowId) == null)
-        {
-            AssetManager.projectiles.add(WeaponControlProjectileProxyLibrary.Clone(asset, arrowId, count > 1,
-                keepSounds: true));
-            AttackDamageScaleContext.RegisterProjectile(arrowId, power);
-        }
-        Vector2 aim = context.ActiveTarget.Position;
-        Vector2 side = new(-forward.y, forward.x);
-        for (int i = 0; i < count; i++)
-        {
-            float offset = (i - (count - 1) * .5f) * 1.45f;
-            float turn = fan ? SpellV4Catalog.SpreadAngle(i, count, cadence.Value.Extent) : 0f;
-            Vector2 landing = fan ? (Vector2)start + (Vector2)(Quaternion.Euler(0f, 0f, turn) * (aim - (Vector2)start))
-                : aim + side * offset;
-            bool centred = fan ? turn == 0f : offset == 0f;
-            var arrow = World.world.projectiles.spawn(context.Caster.Base, centred ? target : null,
-                arrowId, (Vector2)start, landing, centred ? target.getHeight() : 0f,
-                Mathf.Max(.25f, start.z), pForcedKingdom: context.ActiveTarget.AttackKingdom);
-            PatchKnightArrowFollows.Track(arrow, context.Caster.Base, (landing - (Vector2)start).normalized,
-                confirm, decorations);
-        }
     }
 
     /// <summary>记录出手时的实际器物挂点，整身帧由共用动作负责。</summary>

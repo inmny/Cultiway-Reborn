@@ -66,13 +66,14 @@ internal static class KnightTechniqueChains
 
     /// <summary>本次采集附近所见的一个目标。</summary>
     private readonly struct Target(Actor actor, Vector2 direction, float distance, bool incoming, bool windingUp,
-        int cluster, int lane, int right, int left)
+        int cluster, int lane, int right, int left, bool clear)
     {
         internal readonly Actor Actor = actor;
         internal readonly Vector2 Direction = direction;
         internal readonly float Distance = distance;
         internal readonly bool Incoming = incoming;
         internal readonly bool WindingUp = windingUp;
+        internal readonly bool Clear = clear;
         internal readonly int Cluster = cluster, Lane = lane;
         /// <summary>近身两侧受到的压力和较空的一侧。</summary>
         internal readonly bool SplitPressure = right > 0 && left > 0;
@@ -118,7 +119,7 @@ internal static class KnightTechniqueChains
         if (actor?.data == null) return;
         var technique = Resolve(fact.AbilityId);
         if (technique == null || !actor.TryGetExtend(out var owner) ||
-            !HighKnight(owner) && !(GeneralSettings.EnableSkillSystems && technique.WeaponGroup is ("axe" or "hammer") &&
+            !HighKnight(owner) && !(GeneralSettings.EnableSkillSystems && technique.WeaponGroup is ("axe" or "hammer" or "bow") &&
                 owner.HasCultisys<Knight>()))
         {
             if (opportunities.TryGetValue(actor.data, out var previous)) previous.Cancelled = true;
@@ -309,8 +310,10 @@ internal static class KnightTechniqueChains
                 break;
             case SpellEventKind.Damage when state.Technique.WeaponGroup == "bow" && fact.Amount > 0f && time <= state.Finish + 1.6:
                 Confirm(state, Result.Arrow | Result.Hit, fact.Target, time);
-                KnightWeaponStroke.ArrowContact(fact.Point, fact.DirectionOr(state.Forward));
                 RecordResult(actor.id, cast, state.Technique.id, fact.Target, fact.Point, fact.Amount, "ArrowHit");
+                break;
+            case SpellEventKind.Travelled when state.Technique.WeaponGroup == "bow" && time <= state.Finish + 1.6:
+                Confirm(state, Result.Moved, fact.Target, time);
                 break;
         }
     }
@@ -390,7 +393,8 @@ internal static class KnightTechniqueChains
             Actor enemy = enemies[i];
             Vector2 delta = enemy.current_position - start;
             if (delta.sqrMagnitude < 5.76f) near++;
-            if (!KnightTechniqueRuntimeService.IsStraightPathClear(start, enemy.current_position)) continue;
+            bool clear = KnightTechniqueRuntimeService.IsStraightPathClear(start, enemy.current_position);
+            if (group != "bow" && !clear) continue;
             Vector2 heading = delta.normalized;
             float distance = delta.magnitude;
             int cluster = 0, lane = 0, right = 0, left = 0;
@@ -407,7 +411,7 @@ internal static class KnightTechniqueChains
                 if (lateral < -.35f) left++;
             }
             targets.Add(new Target(enemy, heading, distance, enemy.attack_target == actor,
-                readsWindup && CombatWorldService.SeesIncomingStrike(actor, enemy, now), cluster, lane, right, left));
+                readsWindup && CombatWorldService.SeesIncomingStrike(actor, enemy, now), cluster, lane, right, left, clear));
         }
         return Choose(caster, state, targets, near, linked);
     }
@@ -460,6 +464,11 @@ internal static class KnightTechniqueChains
                 int openSide = chooseSide ? target.OpenSide : 0;
                 if (score <= bestScore || !KnightFootwork.TryPlan(actor, target.Actor, choice.Technique, use, linked,
                         state.Travel, openSide, out bool mirror, out Vector2 lead, out Vector2 landing)) continue;
+                if (choice.Technique.WeaponGroup == "bow" && use.Motion != KnightManeuver.RainShot &&
+                    !(use.Motion is KnightManeuver.StrafeShot or KnightManeuver.VaultShot or KnightManeuver.PursuitShot
+                        ? KnightTechniqueRuntimeService.IsStraightPathClear(Vector2.Lerp(actor.current_position, landing, .72f),
+                            target.Actor.current_position)
+                        : target.Clear)) continue;
                 if (choice.Technique.WeaponGroup == "shield" &&
                     use.Motion is KnightManeuver.Cover or KnightManeuver.Withdraw or KnightManeuver.Sweep)
                 {
@@ -470,7 +479,7 @@ internal static class KnightTechniqueChains
                     score -= Mathf.Max(0f, Mathf.Sqrt(gap) - 2.65f) * 2.35f;
                     if (score <= bestScore) continue;
                 }
-                if (use.ChoosesOpenSide)
+                if (use.ChoosesOpenSide && choice.Technique.WeaponGroup != "bow")
                 {
                     float nearest = float.PositiveInfinity;
                     foreach (Target other in targets)
@@ -581,9 +590,20 @@ internal static class KnightTechniqueChains
             KnightManeuver.Shot => 3.2f + (same && (result & Result.Arrow) != 0 ? 2.0f : 0f),
             KnightManeuver.Fan when target.Cluster >= 2 => 3.3f + .92f * target.Cluster,
             KnightManeuver.LongShot when near == 0 => 4.0f + (same ? 1.0f : 0f) + .14f * distance,
+            KnightManeuver.StrafeShot => 4.1f + (target.SplitPressure ? 2.9f : 0f) + (!target.Clear ? 2f : 0f) +
+                (linked && !same ? 1.15f : 0f) + (target.Incoming ? .6f : 0f) - .16f * distance,
+            KnightManeuver.PursuitShot when near == 0 => 3.85f + (moved && same ? 2.1f : 0f) +
+                (same && (result & Result.Arrow) != 0 ? 1.1f : 0f) - .12f * distance,
+            KnightManeuver.PulseShot when near <= 2 => 4.15f + (same && (result & Result.Arrow) != 0 ? 2.2f : 0f),
+            KnightManeuver.LaneShot when target.Lane >= 2 => 4.45f + 1.1f * target.Lane,
+            KnightManeuver.VaultShot => 3.3f + (target.SplitPressure ? 4.7f : 0f) + (near >= 2 ? 1f : 0f) +
+                (!target.Clear ? 2.4f : 0f),
+            KnightManeuver.RainShot when target.Cluster >= 3 && near <= 1 =>
+                3.35f + 1.18f * target.Cluster + (!target.Clear ? 1.1f : 0f),
             _ => -20f
         };
-        return score - distance * (move is KnightManeuver.LongShot or KnightManeuver.Fan or KnightManeuver.Charge ? .14f : .42f);
+        return score - distance * (move is KnightManeuver.LongShot or KnightManeuver.Fan or KnightManeuver.Charge or
+            KnightManeuver.PursuitShot or KnightManeuver.LaneShot or KnightManeuver.RainShot ? .14f : .42f);
     }
 
     /// <summary>实录同时记所接前招和真正打开机会的结果。</summary>

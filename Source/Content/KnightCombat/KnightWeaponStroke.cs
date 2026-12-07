@@ -143,15 +143,6 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private readonly string weapon = weaponName;
     private readonly KnightManeuver maneuver = motion;
 
-    /// <summary>箭真的伤人后在原版触点留下几枚轻屑。</summary>
-    internal static void ArrowContact(Vector3 point, Vector2 forward)
-    {
-        if (!SpatialVisualEffects.IsRelevant(point, 3f)) return;
-        Vector3 travel = forward;
-        SpatialVisualEffects.Particle(point, -travel * 1.1f + Vector3.forward * .55f,
-            new Color(.94f, .86f, .63f), .17f, .19f, SpatialParticleMaterial.Fragment);
-    }
-
     /// <summary>实际落地才从同一个点画出震波。</summary>
     internal static void Ground(Actor source, long cast, Vector2 point, Vector2 direction, double at, bool spear = false)
     {

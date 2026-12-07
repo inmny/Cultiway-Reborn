@@ -17,7 +17,8 @@ internal enum ActorActionId
     ShieldBrace, ShieldCover, ShieldParry, ShieldFlip, ShieldDrive, ShieldSweep, ShieldWithdraw, ShieldDrop,
     AxeReturn, AxeHook, AxeCleave, AxeChase, AxeParry, AxeRise, AxeWithdraw, AxeThreeSteps, AxeBackCut, AxeWhirl,
     HammerShove, HammerCrush, HammerQuake, HammerChase, HammerIntercept, HammerLift, HammerSweep, HammerWithdraw,
-    HammerDouble, HammerRebound, HammerWhirl, HammerDive
+    HammerDouble, HammerRebound, HammerWhirl, HammerDive,
+    BowQuick, BowCharged, BowRetreat, BowVolley, BowSide, BowPursuit, BowThree, BowPierce, BowVault, BowRain
 }
 
 /// <summary>执行者确认的动作段落。</summary>
@@ -364,7 +365,34 @@ internal static class ActorActionClips
             [Frame(-12, .84f, 1.17f, -.045f, frame: ActorActionFrame.Step, beats: 2),
              Frame(-8, .84f, 1.23f, -.02f, frame: ActorActionFrame.Stand),
              Frame(30, 1.22f, .71f, .12f, frame: ActorActionFrame.Step)],
-            [crouch, crouch, settle, stand], followsAim: true)
+            [crouch, crouch, settle, stand], followsAim: true),
+
+        // 点射探身，蓄射用扎定的脚和沉肩拉开。
+        new(.14f, .08f, .18f, [settle, step],
+            [Frame(14, 1.11f, .97f, .09f, -5, ActorActionFrame.Step)], recover, followsAim: true),
+        new(.67f, .08f, .35f, [stand, Frame(-20, 1.10f, .79f, -.075f, -21, ActorActionFrame.Stand, 3)],
+            [Frame(20, 1.18f, .79f, .09f, 11, ActorActionFrame.Stand)], recoverBraced, followsAim: true),
+        // 回射始终朝来路，扇射把身形和弓都横展。
+        new(.48f, .08f, .20f, [Frame(-29, 1.05f, .75f, -.12f, 31, ActorActionFrame.Step, 3), brace],
+            [Frame(-17, 1.12f, .80f, -.01f, -11, ActorActionFrame.Stand)], [crouch, step, stand], followsAim: true),
+        new(.43f, .08f, .26f, [step, Frame(-7, 1.18f, .84f, -.04f, 45, ActorActionFrame.Stand)],
+            [Frame(11, 1.31f, .90f, .095f, 17, ActorActionFrame.Stand)], recover, followsAim: true),
+        new(.33f, .08f, .27f, [crouch, Frame(4, .91f, .91f, .01f, 46, ActorActionFrame.Step)],
+            [Frame(7, 1.17f, .97f, .06f, 0, ActorActionFrame.Step)],
+            [Frame(2, .92f, .91f, 0, -34, ActorActionFrame.Step), step, stand], followsAim: true),
+        new(.49f, .08f, .22f, [Frame(34, 1.18f, .71f, .105f, 69, ActorActionFrame.Step, 3), crouch],
+            [Frame(20, 1.29f, .72f, .10f, 1, ActorActionFrame.Stand)], recoverBraced, followsAim: true),
+        // 连射每一次收手都为下一次松弦预留回拉。
+        new(.20f, .08f, .15f, [stand, drawBack],
+            [Frame(12, 1.13f, .93f, .065f, 0, ActorActionFrame.Stand)],
+            [settle, Frame(-12, 1.05f, .86f, -.05f, -30, ActorActionFrame.Stand)], followsAim: true),
+        new(.51f, .08f, .26f, [step, Frame(-18, 1.18f, .70f, -.04f, -12, ActorActionFrame.Stand, 3)],
+            [Frame(30, 1.22f, .72f, .13f, -13, ActorActionFrame.Stand)], recoverBraced, followsAim: true),
+        new(.42f, .08f, .44f, [crouch, step, Frame(-9, .77f, 1.15f, -.03f, 28, ActorActionFrame.Step, 2)],
+            [Frame(22, 1.01f, .93f, .12f, -41, ActorActionFrame.Step)],
+            [Frame(16, .93f, 1.05f, .04f, -33), crouch, stand], followsAim: true),
+        new(.49f, .08f, .25f, [settle, Frame(-26, .86f, 1.17f, -.08f, 72, ActorActionFrame.Stand, 3)],
+            [Frame(-21, .91f, 1.21f, -.045f, 83, ActorActionFrame.Stand)], [lift, stand], followsAim: true)
     ];
 
     /// <summary>读取共享的动作资料。</summary>

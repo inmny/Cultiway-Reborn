@@ -243,14 +243,16 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
             context.Caster, context.Technique, out Item current, out _) && ReferenceEquals(context.Weapon, current);
         bool canPractice = origin is ActiveAbilityUseOrigin.Autonomous or ActiveAbilityUseOrigin.Player or ActiveAbilityUseOrigin.Practice;
         bool released = false, grounded = false;
+        int releaseStage = 0;
         long observedCast = 0;
         Action<SpellEvent, Vector2> effects = follows;
         if (launch != null || canPractice || context.Technique.ActiveUse.Maneuver.Motion != KnightManeuver.None)
         {
             effects = (result, forward) =>
             {
-                if (result.Kind == SpellEventKind.Released && !released)
+                if (result.Kind == SpellEventKind.Released && (!released || context.Technique.ActiveUse.ReleasesEachStage))
                 {
+                    bool first = !released;
                     released = true;
                     if (SameWeapon())
                     {
@@ -261,8 +263,8 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
                                 KnightTechniqueChains.Observe(context.Caster.Base, observedCast, hit);
                                 follows?.Invoke(hit, heading);
                             };
-                        launch?.Invoke(context, result.Point, forward, variant?.Design.Cadence, arrow, decorations);
-                        if (canPractice)
+                        launch?.Invoke(context, result.Point, forward, releaseStage++, variant?.Design.Cadence, arrow, decorations);
+                        if (canPractice && first)
                             ConstructedAbilityService.NotifyKnightPractice(context.Caster, context.Technique,
                                 context.WeaponAsset.group_id, construction, variant);
                     }
