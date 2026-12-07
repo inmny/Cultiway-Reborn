@@ -15,7 +15,7 @@ internal enum ActorActionId
     SwordPress, SwordParry, SwordSide, SwordPass, SwordFlurry, SwordBackhand, SwordFlurryFinish,
     SwordChase, SwordLow, SwordTurn, SwordWithdraw, SwordSplit,
     ShieldBrace, ShieldCover, ShieldParry, ShieldFlip, ShieldDrive, ShieldSweep, ShieldWithdraw, ShieldDrop,
-    AxeReturn, AxeHook, AxeCleave, AxeChase, AxeParry, AxeRise, AxeWithdraw, AxeThreeSteps, AxeBackCut
+    AxeReturn, AxeHook, AxeCleave, AxeChase, AxeParry, AxeRise, AxeWithdraw, AxeThreeSteps, AxeBackCut, AxeWhirl
 }
 
 /// <summary>执行者确认的动作段落。</summary>
@@ -308,7 +308,14 @@ internal static class ActorActionClips
         new(.135f, .14f, .14f, [step, drawBack], [Frame(26, 1.08f, .84f, .12f, frame: ActorActionFrame.Step)],
             [crouch, step], followsAim: true),
         new(.1f, .134f, .14f, [crouch], [Frame(-20, 1.19f, .83f, .06f, frame: ActorActionFrame.Step), forward],
-            [step, lift], followsAim: true)
+            [step, lift], followsAim: true),
+        // 每圈交替压身和换脚，转向读对应时刻的实际身体朝向。
+        new(.156f, .994f, .24f, [drawBack, crouch],
+            [Frame(16, 1.22f, .78f, .037f, frame: ActorActionFrame.Step),
+             Frame(6, .96f, .97f, .027f, frame: ActorActionFrame.Step),
+             Frame(20, 1.26f, .74f, .048f, frame: ActorActionFrame.Step),
+             Frame(8, 1.05f, .92f, .025f, frame: ActorActionFrame.Step)],
+            [Frame(-14, 1.13f, .72f, -.055f, frame: ActorActionFrame.Stand), settle, stand], followsAim: true)
     ];
 
     /// <summary>读取共享的动作资料。</summary>

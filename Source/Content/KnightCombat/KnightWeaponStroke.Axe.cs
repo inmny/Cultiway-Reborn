@@ -9,21 +9,29 @@ internal sealed partial class KnightWeaponStroke
     {
         KnightManeuver.Sweep or KnightManeuver.Withdraw => .30f,
         KnightManeuver.Split => .205f,
+        KnightManeuver.Whirl => .43f,
         _ => .26f
     };
 
     /// <summary>把真实斧口和持斧手之间的厚度，沿每拍实际刃路画成铜面。</summary>
     private void DrawAxe(float time, float linger)
     {
+        bool whirl = maneuver == KnightManeuver.Whirl;
         for (int i = 1; i < path.Count; i++)
         {
             var previous = path[i - 1];
             var next = path[i];
-            if (previous.Stage != next.Stage || maneuver == KnightManeuver.Guard) continue;
+            if ((!whirl && previous.Stage != next.Stage) || maneuver == KnightManeuver.Guard) continue;
             Vector2 from = Pixel(previous.Tip), to = Pixel(next.Tip);
             Vector2 delta = to - from;
             if (delta.sqrMagnitude < .48f) continue;
             float life = Mathf.Clamp01(1f - (time - next.At) / linger);
+            if (whirl)
+            {
+                // 宽铜面跟着新刃口推进，后半圈退成断开的暗锋和薄亮纹。
+                DrawAxeWheel(previous, next, from, to, life);
+                continue;
+            }
             bool heavy = maneuver == KnightManeuver.Heavy || maneuver == KnightManeuver.Split && next.Stage == 2;
             float depth = heavy ? .73f : maneuver switch
             {
@@ -83,14 +91,39 @@ internal sealed partial class KnightWeaponStroke
             air.Bar(Vector2.Lerp(from, to, .36f), to, heavy ? .93f : .65f, Edge, life);
     }
 
+    /// <summary>铜面、外缘飞光及内圈反光都取样已走过的斧刃。</summary>
+    private void DrawAxeWheel(in StrokeSample previous, in StrokeSample next, Vector2 from, Vector2 to, float life)
+    {
+        Vector2 previousHand = Pixel(previous.Hand), hand = Pixel(next.Hand);
+        float depth = (next.Stage == 0 ? .66f : .79f) * (.26f + life * .74f);
+        Vector2 innerFrom = Vector2.Lerp(from, previousHand, depth * .85f);
+        Vector2 innerTo = Vector2.Lerp(to, hand, depth);
+        AxeRibbon(from, to, innerFrom, innerTo, life, next.Stage == 1 && life > .58f);
+
+        // 留出连续可见的空隙。短弧跟斧头走，退到尾部时逐节消散。
+        float facet = Mathf.Sin(next.At * 83f);
+        if (facet > .05f && life > .23f)
+        {
+            Vector2 a = Vector2.Lerp(from, previousHand, .81f), b = Vector2.Lerp(to, hand, .82f);
+            air.Bar(a, Vector2.Lerp(a, b, .62f), 1.1f + life * .9f, colors.Body, life * .76f);
+        }
+        if (facet < -.42f && life > .38f)
+        {
+            Vector2 outer = (to - hand).normalized;
+            air.Bar(from + outer * 3.6f, Vector2.Lerp(from, to, .73f) + outer * 5.3f,
+                .72f + life, colors.Light, life * .88f);
+        }
+    }
+
     /// <summary>实际接触决定亮峰方向，真被拉动时才添脚下擦痕。</summary>
     private void DrawAxeContact(Vector2 point, Vector2 forward, Vector2 side, float age, bool guard, bool armor,
         int stage, long dragged, Vector2 start)
     {
         if (age < 0f || age >= .34f) return;
-        bool heavy = !guard && (maneuver == KnightManeuver.Heavy || maneuver == KnightManeuver.Split && stage == 2);
+        bool heavy = !guard && (maneuver == KnightManeuver.Heavy || maneuver == KnightManeuver.Split && stage == 2 ||
+            maneuver == KnightManeuver.Whirl && stage == 1);
         Vector2 up = new(0f, -1f);
-        Vector2 scatter = guard || maneuver is KnightManeuver.Sweep or KnightManeuver.Withdraw ? side :
+        Vector2 scatter = guard || maneuver is KnightManeuver.Sweep or KnightManeuver.Withdraw or KnightManeuver.Whirl ? side :
             heavy || maneuver == KnightManeuver.Lift ? (up + forward * .38f).normalized : forward;
         float flash = Mathf.Clamp01(1f - age / (heavy ? .17f : .125f));
         if (flash > 0f)

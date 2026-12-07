@@ -34,8 +34,10 @@ public sealed partial class ConstructedAbilityService
 
         // 发力与接触共用扫角。其余动作沿用施放者的锁定方向。
         Vector2 direction = running.Direction;
-        if (action.Clip.FollowsAim && (body.AimFromFootwork || body.Strike is { Arc: not 0f }) && cast.BodyPose is { } pose)
-            direction = pose.EffectorRotation * Vector3.forward;
+        if (action.Clip.FollowsAim && cast.BodyPose is { } pose)
+            direction = body.AimFromFootwork || body.Strike is { Arc: not 0f }
+                ? pose.EffectorRotation * Vector3.forward
+                : pose.Forward;
         float age = cast.Age;
         float release = index == 0 ? body.ReleaseAt : stage.From;
         AbilityCastPhase phase = cast.Phase;

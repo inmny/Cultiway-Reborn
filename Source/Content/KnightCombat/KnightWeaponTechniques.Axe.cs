@@ -125,6 +125,12 @@ internal static partial class KnightWeaponTechniques
                 width = 1.15f;
                 use = KnightManeuver.Split;
                 break;
+            case "AxeWhirl":
+                motion = AxeWhirl();
+                range = 2.7f;
+                width = 1.7f;
+                use = KnightManeuver.Whirl;
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(name), name, "没有这项斧系战技");
         }
@@ -166,6 +172,44 @@ internal static partial class KnightWeaponTechniques
         AxeSteps(body, Foot(.055f, 0f, 0f), Foot(.187f, .74f, .95f), Foot(.29f, .86f, .90f),
             Foot(.456f, 1.65f, -.94f), Foot(.56f, 1.72f, -.95f), Foot(.70f, 2.87f, -.12f));
         return motion;
+    }
+
+    /// <summary>压低起步，刃口随整身转两圈。第二圈压低刃面，最后两脚落稳。</summary>
+    private static AbilityDefinition AxeWhirl()
+    {
+        const float first = .19f, second = .69f, last = 1.15f, end = 1.39f;
+        var motion = AxeMotion("AxeWhirl", .156f, first, last, end, .55f,
+            Turn(0f, 0f, .18f, .18f, .60f, 0f, -24f),
+            Turn(.125f, -56f, .14f, .28f, .51f, 15f, -36f),
+            Turn(first, -34f, .49f, .13f, .53f, 11f, -16f),
+            Turn(.431f, 140f, .57f, .07f, .56f, 4f, -16f),
+            Turn(second, 326f, .49f, .13f, .53f, 11f, -16f),
+            Turn(.913f, 504f, .63f, .07f, .43f, 15f, -16f),
+            Turn(last, 686f, .49f, .13f, .53f, 11f, -16f),
+            Turn(1.26f, 719f, .26f, .10f, .48f, 16f, -23f),
+            Turn(end, 720f, .18f, .18f, .60f, 0f, -24f));
+        var body = motion.Body;
+        body.GroundActorsOnly = true;
+        body.ImpactRecoil = 0f;
+        body.Contact = new ConstructionContactPolicy { MaximumTotal = 5 };
+        body.Stages =
+        [
+            new BodyActionStage { Id = "first-wheel", From = first, Until = second },
+            new BodyActionStage { Id = "second-wheel", From = second, Until = last,
+                Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Hostile, DamageScale = .65f } }
+        ];
+        AxeForce(body.Impact, .95f, -.60f, 0f, .15f, .10f);
+        AxeForce(body.Stages[1].Impact, 1.47f, -.85f, 0f, .19f, .15f);
+        AxeSteps(body, Foot(.08f, 0f, 0f), Foot(.27f, .33f, .25f), Foot(.49f, .86f, .56f),
+            Foot(second, 1.46f, .78f), Foot(.92f, 2.20f, .58f), Foot(last, 2.73f, .13f), Foot(1.26f, 2.87f, .04f));
+        return motion;
+
+        BodyMotionKey Turn(float at, float angle, float ahead, float side, float height, float pitch, float yaw)
+        {
+            var key = Key(at, ahead, side, height, pitch, yaw);
+            key.Heading = angle;
+            return key;
+        }
     }
 
     /// <summary>各招自己给出握点和时间，共用持物、碰撞和归还。</summary>

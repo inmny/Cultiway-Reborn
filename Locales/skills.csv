@@ -481,6 +481,8 @@ Cultiway.KnightTechnique.AxeWithdraw,拖刃扫退
 Cultiway.KnightTechnique.AxeWithdraw.Description,斜步急退并沿地面低扫追兵
 Cultiway.KnightTechnique.AxeThreeSteps,三步连斧
 Cultiway.KnightTechnique.AxeThreeSteps.Description,折步短削、回扫、压斧三拍各自接触
+Cultiway.KnightTechnique.AxeWhirl,旋轮挥斧
+Cultiway.KnightTechnique.AxeWhirl.Description,沉身沿弧线踏进并连续旋转两圈，斧刃扫过四周，末圈压低刃口
 Cultiway.KnightTechnique.HammerShove,锤面顶退
 Cultiway.KnightTechnique.HammerShove.Description,用锤面迅速顶开近敌
 Cultiway.KnightTechnique.HammerCrush,蓄势落锤

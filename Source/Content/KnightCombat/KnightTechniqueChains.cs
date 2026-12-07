@@ -518,6 +518,8 @@ internal static class KnightTechniqueChains
                 (shield && target.SplitPressure ? 1.65f : 0f),
             KnightManeuver.Split when near >= 2 && (target.SplitPressure || use.ChoosesOpenSide && target.Cluster >= 2) =>
                 4.6f + .85f * Math.Min(near, 5) + (linked && !touched ? .5f : 0f),
+            KnightManeuver.Whirl when near >= 2 && target.SplitPressure =>
+                5.2f + .92f * Math.Min(near, 5) + (linked && !touched ? .85f : 0f) - .28f * distance,
             KnightManeuver.Advance when distance >= 1.3f =>
                 3.5f + (moved && same ? 2.6f : 0f) + (withdrew ? 1.4f : 0f) + (near <= 1 ? 1.05f : 0f),
             KnightManeuver.Charge when target.Lane >= 2 => 2.9f + .94f * target.Lane + .21f * distance,

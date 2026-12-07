@@ -50,6 +50,8 @@ var moves = shield ? new (string Id, string Name, float X, float Y, float Zoom, 
     ("AxeRise", "抄步上撩", 1.44f, .025f, 3.35f, "rise"),
     ("AxeWithdraw", "拖刃扫退", .89f, -.06f, 3.35f, "sweepback"),
     ("AxeThreeSteps", "三步连斧", 1.14f, .01f, 3.35f, "triple"),
+    ("AxeWhirl", "旋轮挥斧", 1.34f, .08f, 3.65f, "whirl"),
+    ("AxeWhirl", "旋轮挥空", 1.34f, .08f, 3.65f, "miss"),
     ("AxeChase", "追斧遇墙", 5.38f, .025f, 3.35f, "wall"),
     ("AxeParry", "挡实接续", 1.08f, .05f, 3.35f, "guardlink")
 } : sword ? new (string Id, string Name, float X, float Y, float Zoom, string Mode)[]
@@ -180,6 +182,14 @@ try
             foes.Add(Enemy(2.22f, 1.35f));
             foes.Add(Enemy(3.38f, .27f));
         }
+        if (move.Mode == "whirl")
+        {
+            foes.Add(Enemy(.26f, -1.38f));
+            foes.Add(Enemy(-.45f, -.15f));
+            foes.Add(Enemy(1.59f, .85f));
+            foes.Add(Enemy(2.54f, -1.39f));
+            foes.Add(Enemy(2.95f, 1.38f));
+        }
         if (axe)
         {
             foreach (Actor opponent in foes)
@@ -227,6 +237,7 @@ try
             CameraAt(cameraX, cameraY, move.Zoom);
             World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow(); Config.ui_main_hidden = true;
             foreach (var canvas in canvases) canvas.enabled = false;
+            if (move.Id == "AxeWhirl") await Advance(1.14f);
             await Game.NextFrame();
             video = startRecording(move.Name, 9f);
             begin = World.world.getCurWorldTime();
@@ -378,6 +389,10 @@ try
             "rise" => hits.Any(h => h.lift > .04f) && furthest > 1.2f,
             "sweepback" => hits.Any() && furthest > 2.4f,
             "triple" => hits.Select(h => h.Stage).Distinct().Count() == 3 && furthest > 1.85f,
+            "whirl" => hits.Select(h => h.Stage).Distinct().Count() == 2 && furthest > 2f &&
+                       hits.Any(h => h.TargetId == foes[2].id) &&
+                       hits.Select(h => h.TargetId).Distinct().Count() >= 3 &&
+                       hits.GroupBy(h => (h.Stage, h.TargetId)).All(group => group.Count() == 1),
             "wall" => furthest is > 1.0f and < 3.25f && hits.Length == 0 && !direct.Any(h => h.HealthLost > 0),
             "cover" or "backguard" => guarded && guardSpent > 0f && incomingLost == 0f && furthest > 3f,
             "flip" => guarded && guardSpent > 0f && incomingLost == 0f && furthest > 2.65f &&

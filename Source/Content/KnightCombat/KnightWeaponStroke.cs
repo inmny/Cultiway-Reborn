@@ -274,7 +274,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             Vector2 side = new(-heading.y, heading.x);
             float width = maneuver is KnightManeuver.RushStop or KnightManeuver.Withdraw ? 4.0f : 2.9f;
             if (maneuver == KnightManeuver.Charge) width = 1.8f;
-            if (weapon == "axe" && maneuver is KnightManeuver.Advance or KnightManeuver.Withdraw) width = 4.85f;
+            if (weapon == "axe" && maneuver is KnightManeuver.Advance or KnightManeuver.Withdraw or KnightManeuver.Whirl) width = 4.85f;
             ground.Bar(from, to, width * fade + .4f, "#635746", .66f * fade);
             for (int i = -1; i <= 1; i += 2)
             {

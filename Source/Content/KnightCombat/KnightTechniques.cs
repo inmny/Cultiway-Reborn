@@ -68,6 +68,8 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
     public static KnightTechniqueAsset AxeRise { get; private set; }
     public static KnightTechniqueAsset AxeWithdraw { get; private set; }
     public static KnightTechniqueAsset AxeThreeSteps { get; private set; }
+    /// <summary>向前走弧线，连续转身两圈的斧技。</summary>
+    public static KnightTechniqueAsset AxeWhirl { get; private set; }
     public static KnightTechniqueAsset HammerShove { get; private set; }
     public static KnightTechniqueAsset HammerCrush { get; private set; }
     public static KnightTechniqueAsset HammerQuake { get; private set; }
@@ -132,6 +134,7 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
         Weapon(AxeRise, KnightStyles.Guardian, "axe", 3, 16f, 3.9f, "armor_piercing_thrust", .92f);
         Weapon(AxeWithdraw, KnightStyles.Guardian, "axe", 3, 12f, 3.4f, "repulse", .62f);
         Weapon(AxeThreeSteps, KnightStyles.Guardian, "axe", 7, 28f, 5.1f, "legendary_flurry", .78f, 3);
+        Weapon(AxeWhirl, KnightStyles.Guardian, "axe", 7, 34f, 6.0f, "repulse", .60f, 2);
         Weapon(HammerShove, KnightStyles.Guardian, "hammer", 0, 6f, 2.9f, "repulse", .84f);
         Weapon(HammerCrush, KnightStyles.Guardian, "hammer", 3, 20f, 5f, "committed_strike", 1.3f);
         Weapon(HammerQuake, KnightStyles.Guardian, "hammer", 7, 54f, 8f, "skyfall_strike", .86f);
