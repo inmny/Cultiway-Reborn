@@ -17,6 +17,8 @@ internal static class KnightSpearChain
 
     /// <summary>同一份范围用于正常受理和自主选择。</summary>
     private static readonly float[] Ranges = [7f, 2.7f, 2.7f, 3.3f, 4f];
+    /// <summary>落地震枪的地面影响半径。</summary>
+    internal const float GroundRadius = 2.34f;
 
     /// <summary>用骑士的正常学习、斗气和武器入口登记各招。</summary>
     internal static KnightTechniqueActiveUseProfile Create(Move move)
@@ -31,7 +33,7 @@ internal static class KnightSpearChain
         });
         float range = Ranges[(int)move];
         bool area = move is Move.Wheel or Move.Groundbreak;
-        float radius = area ? move == Move.Wheel ? 1.55f : 2.34f : .55f;
+        float radius = area ? move == Move.Wheel ? 1.55f : GroundRadius : .55f;
         return new KnightTechniqueActiveUseProfile
         {
             Maneuver = new KnightManeuverUse(move switch

@@ -46,7 +46,6 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     };
     private readonly List<(Vector3 Point, Vector2 Forward, double At, bool Guard, bool Armor, int Stage,
         bool Exhausted, long Dragged, Vector2 DragStart)> sparks = new(5);
-    private bool groundIsSpear;
     /// <summary>保留实际握点、锋尖和作用拍，余势只连同一拍走过的地方。</summary>
     private readonly struct StrokeSample(Vector3 hand, Vector3 tip, Vector2 forward, float at, int stage,
         Vector2 rimSide, Vector2 rimUp)
@@ -60,10 +59,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private readonly List<StrokeSample> path = new(15);
     private readonly List<(Vector2 From, Vector2 To, float At)> steps = new(12);
     private Vector2 foot;
-    private readonly Vector2[] fan = new Vector2[4], stone = new Vector2[3];
-    private Vector2 origin, landing;
-    private Vector2 groundForward;
-    private double landedAt = -1d;
+    private readonly Vector2[] fan = new Vector2[4];
+    private Vector2 origin;
     private PixelWorldCanvas air, ground;
     private bool readEnd;
 
@@ -146,11 +143,9 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     /// <summary>实际落地才从同一个点画出震波。</summary>
     internal static void Ground(Actor source, long cast, Vector2 point, Vector2 direction, double at, bool spear = false)
     {
-        if (!active.TryGetValue(cast, out var stroke) || stroke.Source != source || stroke.landedAt >= 0d) return;
-        stroke.landing = point;
-        stroke.landedAt = at;
-        stroke.groundIsSpear = spear;
-        stroke.groundForward = direction;
+        if (!active.TryGetValue(cast, out var stroke) || stroke.Source != source || stroke.impactSurface != null ||
+            !GroundCoverageV4.OpenGround(GroundCoverageV4.At(point))) return;
+        stroke.CaptureGroundImpact(point, direction, at);
         stroke.Report(spear ? "SpearLanding" : stroke.weapon == "shield" ? "ShieldLanding" : "HammerLanding",
             point, 0f, direction);
         if (stroke.weapon == "shield") SpatialCombatFeedback.Shake(point, .13f);
@@ -187,6 +182,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         sparks.RemoveAll(spark => now - spark.At > contactLife);
         while (path.Count > 0 && elapsed - path[0].At > linger) path.RemoveAt(0);
         while (steps.Count > 0 && elapsed - steps[0].At > .24f) steps.RemoveAt(0);
+        TrimGroundTraces(elapsed);
         if (!readEnd)
         {
             Vector2 next = Source.current_position;
@@ -205,11 +201,14 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             air.Place(origin, false);
             ground.Place(origin, false);
         }
-        float landAge = landedAt < 0d ? -1f : (float)(Map.getCurWorldTime() - landedAt);
-        if (readEnd && path.Count == 0 && steps.Count == 0 && sparks.Count == 0 && (landAge < 0f || landAge > .42f))
+        float landAge = impactSurface == null ? -1f : (float)(now - impactSurface.At);
+        if (readEnd && path.Count == 0 && steps.Count == 0 && sparks.Count == 0 &&
+            groundTraces is not { Count: > 0 } && (landAge < 0f || landAge >= ImpactTraceLife))
         { Complete(); return; }
         air.Clear();
         ground.Clear();
+        if (landAge is >= 0f and < ImpactTraceLife) DrawGroundImpact(landAge);
+        DrawGroundTraces(elapsed);
         DrawFootwork(elapsed);
         if (weapon == "spear") DrawSpear(elapsed, linger);
         else if (weapon == "sword") DrawSword(elapsed, linger);
@@ -218,12 +217,6 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         else if (weapon == "hammer") DrawHammer(elapsed, linger);
         else DrawTrail(elapsed, linger);
         DrawContacts(now);
-        if (landAge is >= 0f and <= .42f)
-        {
-            if (weapon == "shield") DrawShieldGround(landAge);
-            else if (weapon == "hammer") DrawHammerGround(landAge);
-            else DrawGround(landAge);
-        }
         air.Publish();
         ground.Publish();
 
@@ -244,7 +237,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                 if (weapon is "spear" or "shield" or "hammer" && maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall)
                 {
                     // 枪势压到地表就收住，落地后的力量由真实落点另画。
-                    if (landedAt >= 0d) return;
+                    if (impactSurface != null) return;
                     tip.z = Mathf.Max(0f, tip.z);
                 }
                 Vector2 rimSide = default, rimUp = default;
@@ -261,6 +254,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                     rimUp = HammerCanvasVector(weaponPose.MultiplyVector(Vector3.forward * .35f));
                 }
                 var sample = new StrokeSample(hand, tip, direction, elapsed, stage, rimSide, rimUp);
+                if (active) TraceGround(sample);
+                else previousGroundSample = null;
                 if (path.Count == 0) path.Add(sample);
                 else
                 {
@@ -271,6 +266,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                         path.Add(sample);
                 }
             }
+            else previousGroundSample = null;
         }
     }
 
@@ -400,40 +396,4 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         }
     }
 
-    /// <summary>从实际落点翻开带暗缘的碎石波。只在地表范围内留短余势。</summary>
-    private void DrawGround(float age)
-    {
-        const int segments = 24;
-        bool high = maneuver == KnightManeuver.Skyfall;
-        float radius = (high ? 2f : groundIsSpear ? 2.34f : KnightHammerImpact.Radius) *
-            (1f - Mathf.Pow(1f - Mathf.Clamp01(age / (high ? .27f : .19f)), 2f));
-        float opacity = 1f - Mathf.Clamp01((age - .07f) / .35f);
-        Vector2 at(float angle, float step) => landing + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * step;
-        for (int i = 0; i < segments; i++)
-        {
-            float angle = i * Mathf.PI * 2f / segments;
-            float reach = radius * (.93f + (i * 17 % 11) * .007f);
-            if (!groundIsSpear && !KnightTechniqueRuntimeService.IsStraightPathClear(landing, at(angle, reach))) continue;
-            float lower = Mathf.Max(0f, reach - .26f - i % 4 * .035f);
-            stone[0] = Pixel(at(angle - .112f, reach));
-            stone[1] = Pixel(at(angle + .111f, reach));
-            stone[2] = Pixel(at(angle + .021f, lower));
-            ground.Poly("#4A493C", opacity * .77f, stone);
-            ground.Bar(stone[0], stone[1], i % 3 == 0 ? 1.45f : .87f,
-                i % 3 == 0 ? "#E1D5A8" : "#B7AB87", opacity * .84f);
-            if (groundIsSpear && age < .22f)
-            {
-                Vector2 start = Pixel(at(angle - .10f, lower)), end = Pixel(at(angle + .102f, lower));
-                float fade = 1f - age / .22f;
-                ground.Bar(start, end, 2.2f, colors.Dark, fade * .91f);
-                ground.Bar(start, end, 1.15f, i % 3 == 0 ? colors.Light : colors.Body, fade);
-            }
-            if (i % 3 != 0) continue;
-            Vector2 fragment = Pixel(at(angle + .03f, reach * .91f)) +
-                Vector2.down * (Mathf.Sin(age * 7f) * (i % 5 + (high ? 5 : 1)));
-            ground.Disc(fragment, 1.9f, 1.35f, "#897451", opacity);
-            ground.Bar(fragment + Vector2.down, fragment + new Vector2(2f, -1f), .55f, Edge, opacity * .6f);
-        }
-        if (age < .14f) ground.Disc(Pixel(landing), 2.4f, 1.7f, Edge, 1f - age / .14f);
-    }
 }

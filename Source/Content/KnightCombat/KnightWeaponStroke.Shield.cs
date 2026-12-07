@@ -74,7 +74,7 @@ internal sealed partial class KnightWeaponStroke
 
         StrokeSample front = path[path.Count - 1];
         float head = 1f - Mathf.Clamp01((time - front.At) / .145f);
-        if (head <= 0f || landedAt >= 0d) return;
+        if (head <= 0f || impactSurface != null) return;
         Vector2 facing = CanvasDirection(front.Forward).normalized;
         Vector2 presentation = maneuver is KnightManeuver.Ground or KnightManeuver.Sweep ||
             maneuver == KnightManeuver.Counter && front.Stage > 0 ? motion : facing;
@@ -212,54 +212,4 @@ internal sealed partial class KnightWeaponStroke
         }
     }
 
-    /// <summary>落盾压出贴地尘片，碎裂高光沿实际冲击扇面错开向前。</summary>
-    private void DrawShieldGround(float age)
-    {
-        float expansion = Mathf.Clamp01(age / .21f);
-        float reach = KnightShieldImpact.Radius * (1f - (1f - expansion) * (1f - expansion));
-        const int segments = 12;
-        float span = KnightShieldImpact.HalfAngle * Mathf.Deg2Rad;
-        float angleWidth = 2f * span / segments;
-        for (int i = 0; i < segments; i++)
-        {
-            float angle = -span + angleWidth * (i + .5f);
-            Vector2 outward = RotateShield(groundForward, angle);
-            float length = reach * (.83f + i % 4 * .055f);
-            Vector2 point = landing + outward * length;
-            if (!KnightTechniqueRuntimeService.IsStraightPathClear(landing, point)) continue;
-
-            float fade = 1f - Mathf.Clamp01((age - i % 4 * .009f) / .36f);
-            float half = angleWidth * (.33f + i % 3 * .056f);
-            Vector2 a = Pixel(landing + RotateShield(groundForward, angle - half) * length);
-            Vector2 b = Pixel(landing + RotateShield(groundForward, angle + half) * length);
-            Vector2 back = Pixel(landing + outward * Mathf.Max(0f, length - .24f - i % 3 * .076f));
-            stone[0] = back;
-            stone[1] = a;
-            stone[2] = b;
-            ground.Poly(i % 3 == 1 ? "#AD7650" : "#8E4E32", fade * .78f, stone);
-            ShieldTaper(ground, a, b, 2.4f + (1f - expansion) * 1.15f, fade, i % 3 != 1);
-            if (i % 3 == 1) continue;
-            Vector2 inside = Pixel(landing + outward * length * (.53f + i % 3 * .07f));
-            Vector2 crack = Vector2.Lerp(a, b, .35f + i % 4 * .10f);
-            ShieldTaper(ground, inside, Vector2.Lerp(inside, crack, .74f), 1.85f, fade * .87f, true);
-            Vector2 lifted = CanvasDirection(outward) * (age * 18f) + Vector2.up * (116f * age - 234f * age * age);
-            Vector2 shard = crack + lifted;
-            ShieldTaper(air, shard - lifted * .63f, shard + new Vector2(1.6f, -2.5f), 1.2f + i % 3 * .36f,
-                fade, true);
-        }
-        if (age < .10f)
-        {
-            Vector2 contact = Pixel(landing);
-            float flash = 1f - age / .10f;
-            ground.Disc(contact, 3.3f, 2.3f, ShieldImpactCore, flash);
-            ground.Disc(contact, 6.3f * flash, 3.4f * flash, colors.Body, flash * .41f);
-        }
-    }
-
-    /// <summary>在地图平面绕盾前方向展开。</summary>
-    private static Vector2 RotateShield(Vector2 vector, float angle)
-    {
-        float cosine = Mathf.Cos(angle), sine = Mathf.Sin(angle);
-        return new Vector2(vector.x * cosine - vector.y * sine, vector.x * sine + vector.y * cosine);
-    }
 }

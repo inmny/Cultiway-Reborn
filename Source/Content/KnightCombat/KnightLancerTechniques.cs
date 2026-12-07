@@ -13,6 +13,8 @@ namespace Cultiway.Content.KnightCombat;
 /// <summary>枪骑流派三个战技的条件、权重和执行。</summary>
 internal static class KnightLancerTechniques
 {
+    /// <summary>苍穹坠击在落点周围的地面影响半径。</summary>
+    internal const float SkyfallRadius = 2f;
     public static KnightTechniqueActiveUseProfile CreateArmorPiercingThrustProfile()
     {
         return new KnightTechniqueActiveUseProfile
@@ -74,7 +76,7 @@ internal static class KnightLancerTechniques
             ResolveTacticalProfile = _ => new ActiveAbilityTacticalProfile(
                 4.5f, 0f, 0f, 1.4f, 5.5f, 360f, 4f, SkillImpactKind.HeavySkyfall),
             ResolveRange = _ => 9f,
-            ResolveEffectRadius = _ => 2f,
+            ResolveEffectRadius = _ => SkyfallRadius,
             Maneuver = new KnightManeuverUse(KnightManeuver.Skyfall, 4f, 9f),
             Construction = BodyActionCatalog.KnightSkyfallStrike,
         };
