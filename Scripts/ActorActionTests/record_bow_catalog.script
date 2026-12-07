@@ -1,9 +1,10 @@
 // 用正式已学入口录制离弦、触点和收弓。只固定试演演员的起始位置。
 Randy.resetSeed(81631);
 const string prefix = "Cultiway.KnightTechnique.";
-const float x0 = 67.5f, y0 = 73.25f;
+const float x0 = 43.5f, y0 = 73.25f;
+const int wallX = 49;
 string selection = __MOVES__;
-for (int x = 59; x <= 85; x++)
+for (int x = 34; x <= 63; x++)
 for (int y = 65; y <= 82; y++)
 {
     var tile = World.world.GetTileSimple(x, y);
@@ -52,6 +53,10 @@ try
     await Settle(2.7f);
     foreach (var move in moves.Where(move => selection.Length == 0 || selection.Split(',').Contains(move.Key)))
     {
+        // 验证世界可能在两段之间重建房屋。只清试演机位附近的建筑。
+        foreach (Building building in World.world.buildings.getSimpleList().ToArray())
+            if (building.current_tile != null && Vector2.Distance(building.current_position, new Vector2(x0 + 2f, y0)) < 18f)
+                building.removeBuildingFinal();
         Place(hero,x0,y0);
         hero.clearAttackTarget(); hero._aggression_targets.Clear();
         hero.attack_timer = 999f;
@@ -68,7 +73,7 @@ try
         var handle = known.Single(entry => entry.EntryId == prefix + move.Id);
         if (move.Key == "Wall")
             for (int y = 71; y <= 75; y++)
-                World.world.GetTileSimple(73,y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+                World.world.GetTileSimple(wallX,y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
         ActiveAbilityHandle shield = default;
         Actor defender = null;
         if (move.Key == "Shield")
@@ -177,7 +182,7 @@ try
         foreach (Actor actor in foes) if (actor.isAlive()) actor.dieAndDestroy(AttackType.None);
         if (move.Key == "Wall")
             for (int y = 71; y <= 75; y++)
-                World.world.GetTileSimple(73,y).setTileTypes(TileLibrary.soil_low,
+                World.world.GetTileSimple(wallX,y).setTileTypes(TileLibrary.soil_low,
                     y is >= 72 and <= 74 ? TopTileLibrary.road : TopTileLibrary.grass_low,true);
         await Advance(.18f);
     }
