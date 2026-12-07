@@ -343,7 +343,7 @@ internal static class KnightTechniqueChains
         if (state.Learned.Count == 0) return false;
 
         using var enemies = new ListPool<Actor>();
-        float radius = group == "bow" ? 13.5f : group == "spear" ? 9.5f : 5f;
+        float radius = group == "bow" ? 13.5f : group == "spear" ? 9.5f : group == "shield" ? 6.75f : 5f;
         Vector2 start = actor.current_position;
         CombatTargeting.ForEachHostile(actor, start, radius, target =>
         {
@@ -423,11 +423,23 @@ internal static class KnightTechniqueChains
             {
                 if (target.Distance < use.Min || target.Distance > range + (linked ? .50f : .10f)) continue;
                 float score = Score(actor, state, target, near, use.Motion, linked) + (choice.Variant ? .09f : 0f);
-                int openSide = choice.Technique.WeaponGroup == "sword" &&
-                    use.Motion is KnightManeuver.Point or KnightManeuver.Guard or KnightManeuver.Sweep or KnightManeuver.Withdraw
-                    || use.Motion == KnightManeuver.Cover ? target.OpenSide : 0;
+                bool chooseSide = use.Motion == KnightManeuver.Cover ||
+                    choice.Technique.WeaponGroup == "shield" && use.Motion == KnightManeuver.Sweep ||
+                    choice.Technique.WeaponGroup == "sword" &&
+                    use.Motion is KnightManeuver.Point or KnightManeuver.Guard or KnightManeuver.Sweep or KnightManeuver.Withdraw;
+                int openSide = chooseSide ? target.OpenSide : 0;
                 if (score <= bestScore || !KnightFootwork.TryPlan(actor, target.Actor, choice.Technique, use, linked,
-                        state.Travel, openSide, out bool mirror, out Vector2 lead)) continue;
+                        state.Travel, openSide, out bool mirror, out Vector2 lead, out Vector2 landing)) continue;
+                if (choice.Technique.WeaponGroup == "shield" &&
+                    use.Motion is KnightManeuver.Cover or KnightManeuver.Withdraw or KnightManeuver.Sweep)
+                {
+                    // 从长步的实际方向估算下一拍还能接近谁。离开包围可以拉开，空地上绕远则少选。
+                    float gap = (target.Actor.current_position - landing).sqrMagnitude;
+                    foreach (Target other in targets)
+                        gap = Mathf.Min(gap, (other.Actor.current_position - landing).sqrMagnitude);
+                    score -= Mathf.Max(0f, Mathf.Sqrt(gap) - 2.65f) * 2.35f;
+                    if (score <= bestScore) continue;
+                }
                 var runtime = new SkillCastRuntimeData { MirrorFootwork = mirror, FootworkLead = lead };
                 var targetInfo = new ActiveAbilityTarget(target.Actor, target.Actor.GetSimPos(), attackKingdom: actor.kingdom, runtimeData: runtime);
                 if (!ActiveAbilityService.CanUse(caster, choice.Handle, targetInfo)) continue;
@@ -503,7 +515,8 @@ internal static class KnightTechniqueChains
             KnightManeuver.Counter => 3.6f + (target.WindingUp ? 4.0f : target.Incoming ? .75f : 0f) +
                 (guard ? 2.4f : 0f) + (distance < 1.2f ? .9f : 0f),
             KnightManeuver.Bash => 2.9f + (guard && (same || target.Incoming) ? 4.2f : 0f) +
-                (distance < 1.65f ? 1.2f : 0f) + (shield ? (moved ? 1.2f : 0f) + .83f * target.Lane : 0f),
+                (distance < 1.65f ? 1.2f : 0f) + (shield ? (moved ? 1.2f : 0f) + .83f * target.Lane +
+                (withdrew ? Mathf.Clamp(distance - 1.5f, 0f, 2.6f) : 0f) : 0f),
             KnightManeuver.Pull => 4.2f + (!touched ? .75f : 0f) + (near <= 2 ? 1f : 0f),
             KnightManeuver.Heavy => 2.9f + (same ? 1.85f : 0f) + (moved && same ? 1.1f : 0f) +
                 (target.Cluster <= 1 ? 1.1f : 0f),

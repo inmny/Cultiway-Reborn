@@ -26,50 +26,56 @@ internal static partial class KnightWeaponTechniques
                 range = 2.3f;
                 break;
             case "ShieldCover":
-                motion = ShieldMotion("ShieldCover", "face", .09f, .125f, .40f, .62f, 0f,
+                motion = ShieldMotion("ShieldCover", "face", .09f, .125f, .60f, .76f, 0f,
                     Key(0f, .16f, .18f, .55f, 0f, 85f), Key(.085f, .36f, 0f, .64f, 0f, 86f),
-                    Key(.22f, .39f, .03f, .63f, 0f, 88f), Key(.36f, .31f, .06f, .55f, 4f, 88f),
-                    Key(.52f, .23f, .14f, .51f, 10f, 86f), Key(.62f, .16f, .18f, .55f, 0f, 85f));
+                    Key(.22f, .39f, .03f, .63f, 0f, 88f), Key(.40f, .35f, .06f, .55f, 4f, 88f),
+                    Key(.57f, .31f, .06f, .49f, 8f, 88f), Key(.69f, .23f, .14f, .51f, 10f, 86f),
+                    Key(.76f, .16f, .18f, .55f, 0f, 85f));
                 SetShieldGuard(motion.Body, 80f, 61f, .075f);
-                ShieldStep(motion.Body, .065f, .36f, .08f, -1.08f);
+                ShieldStep(motion.Body, .20f, .57f, .37f, -4.45f);
+                motion.Body.Construction.Footwork.Keys =
+                    [Foot(0f, 0f, 0f), Foot(.20f, 0f, 0f), Foot(.32f, .15f, -1.32f),
+                        Foot(.48f, .32f, -4.02f), Foot(.57f, .37f, -4.45f)];
                 use = KnightManeuver.Cover;
                 range = 3.25f;
                 break;
             case "ShieldRiposte":
-                motion = ShieldMotion("ShieldParry", "face", .077f, .103f, .39f, .62f, 1.1f,
+                motion = ShieldMotion("ShieldParry", "face", .077f, .103f, .53f, .77f, 1.1f,
                     Key(0f, .17f, .18f, .56f, 0f, 85f), Key(.10f, .36f, .055f, .67f, -9f, 85f),
-                    Key(.188f, .17f, .15f, .30f, 20f, 73f), Key(.26f, .38f, .08f, .33f, 17f, 76f),
-                    Key(.32f, .54f, .045f, .72f, -14f, 87f), Key(.39f, .43f, -.02f, .84f, -31f, 96f),
-                    Key(.52f, .22f, .08f, .65f, 9f, 83f), Key(.62f, .17f, .18f, .56f, 0f, 85f));
+                    Key(.188f, .17f, .15f, .30f, 20f, 73f), Key(.35f, .40f, .08f, .30f, 22f, 76f),
+                    Key(.445f, .61f, .045f, .69f, -14f, 87f), Key(.53f, .47f, -.02f, .89f, -35f, 96f),
+                    Key(.66f, .22f, .08f, .65f, 9f, 83f), Key(.77f, .17f, .18f, .56f, 0f, 85f));
                 SetShieldGuard(motion.Body, 62f, 55f, .064f);
                 motion.Body.Stages =
                 [
                     new BodyActionStage { Id = "catch", From = .103f, Until = .178f,
                         Impact = new ConstructionImpact { DamageScale = 0f } },
-                    new BodyActionStage { Id = "flip", From = .256f, Until = .39f, Attack = true, ActorAction = "ShieldFlip" }
+                    new BodyActionStage { Id = "flip", From = .30f, Until = .53f, Attack = true, ActorAction = "ShieldFlip" }
                 ];
                 motion.Body.Contact = new ConstructionContactPolicy { MaximumTotal = 1 };
                 ForceSword(motion.Body.Impact, .78f, -.20f, .09f, .17f);
-                ShieldStep(motion.Body, .197f, .33f, .37f, .025f);
+                ShieldStep(motion.Body, .19f, .485f, .88f, .025f);
+                motion.Body.Construction.FootworkTargetDistance = 3.85f;
                 use = KnightManeuver.Counter;
-                range = 1.95f;
+                range = 3.85f;
                 break;
             case "ShieldAdvance":
-                motion = ShieldMotion("ShieldDrive", "face", .20f, .273f, .55f, .81f, 1.22f,
+                motion = ShieldMotion("ShieldDrive", "face", .20f, .236f, .70f, .94f, 1.22f,
                     Key(0f, .16f, .18f, .55f, 0f, 87f), Key(.14f, .09f, .09f, .38f, -9f, 88f),
                     Key(.23f, .27f, .02f, .46f, 0f, 87f), Key(.32f, .45f, .025f, .55f, 0f, 89f),
-                    Key(.49f, .49f, .015f, .53f, 0f, 88f), Key(.55f, .48f, .015f, .51f, 0f, 88f),
-                    Key(.69f, .31f, .08f, .45f, -12f, 87f), Key(.81f, .16f, .18f, .55f, 0f, 87f));
+                    Key(.49f, .49f, .015f, .53f, 0f, 88f), Key(.686f, .48f, .015f, .51f, 0f, 88f),
+                    Key(.83f, .31f, .08f, .45f, -12f, 87f), Key(.94f, .16f, .18f, .55f, 0f, 87f));
                 motion.Body.WeaponObstacle = true;
                 motion.Body.Contact = new ConstructionContactPolicy { MaximumTotal = 1 };
                 motion.Body.Responses = [ShieldRecovery(BodyActionResult.Contact, .08f), ShieldRecovery(BodyActionResult.Blocked, .09f)];
                 ForceSword(motion.Body.Impact, 3.85f, 0f, .32f, .19f);
-                ShieldStep(motion.Body, .18f, .535f, .89f, 0f);
-                motion.Body.Construction.FootworkTargetDistance = 2.8f;
+                ShieldStep(motion.Body, .18f, .685f, .96f, 0f);
+                motion.Body.Construction.FootworkTargetDistance = 6.6f;
                 motion.Body.Construction.Footwork.Keys =
-                    [Foot(0f, 0f, 0f), Foot(.175f, 0f, 0f), Foot(.29f, .23f, 0f), Foot(.45f, .71f, 0f), Foot(.535f, .89f, 0f)];
+                    [Foot(0f, 0f, 0f), Foot(.18f, 0f, 0f), Foot(.30f, .20f, 0f),
+                        Foot(.56f, .78f, 0f), Foot(.685f, .96f, 0f)];
                 use = KnightManeuver.Bash;
-                range = 3.35f;
+                range = 6.6f;
                 break;
             case "ShieldSweep":
                 motion = ShieldMotion("ShieldSweep", "rim", .178f, .212f, .47f, .68f, .93f,
@@ -85,39 +91,46 @@ internal static partial class KnightWeaponTechniques
                 motion.Body.Keys[4].Torso = [.11f, -.055f, -.034f];
                 ForceSword(motion.Body.Impact, .72f, -2.6f, .24f, .16f);
                 LimitContacts(motion.Body, "sweep", 4);
-                ShieldStep(motion.Body, .15f, .44f, .10f, -.13f);
+                ShieldStep(motion.Body, .16f, .57f, .48f, -3.05f);
+                motion.Body.Construction.Footwork.Keys =
+                    [Foot(0f, 0f, 0f), Foot(.16f, 0f, 0f), Foot(.30f, .62f, -.38f),
+                        Foot(.43f, .77f, -1.71f), Foot(.57f, .48f, -3.05f)];
                 use = KnightManeuver.Sweep;
                 range = 1.9f;
                 width = 1.25f;
                 break;
             case "ShieldWithdraw":
-                motion = ShieldMotion("ShieldWithdraw", "face", .05f, .092f, .369f, .54f, 0f,
+                motion = ShieldMotion("ShieldWithdraw", "face", .05f, .092f, .56f, .74f, 0f,
                     Key(0f, .15f, .19f, .54f, 0f, 86f), Key(.08f, .36f, .035f, .65f, 0f, 89f),
-                    Key(.22f, .39f, .03f, .63f, 3f, 89f), Key(.345f, .34f, .025f, .61f, -1f, 87f),
-                    Key(.453f, .25f, .08f, .48f, 13f, 84f), Key(.54f, .15f, .19f, .54f, 0f, 86f));
+                    Key(.22f, .39f, .03f, .63f, 3f, 89f), Key(.45f, .39f, .025f, .61f, -1f, 87f),
+                    Key(.556f, .35f, .055f, .41f, 13f, 85f), Key(.65f, .25f, .08f, .48f, 13f, 84f),
+                    Key(.74f, .15f, .19f, .54f, 0f, 86f));
                 SetShieldGuard(motion.Body, 48f, 51f, .056f);
-                ShieldStep(motion.Body, .102f, .355f, -1.1f, 0f);
+                ShieldStep(motion.Body, .18f, .55f, -4.60f, 0f);
+                motion.Body.Construction.Footwork.Keys =
+                    [Foot(0f, 0f, 0f), Foot(.18f, 0f, 0f), Foot(.30f, -1.84f, 0f),
+                        Foot(.48f, -4.32f, 0f), Foot(.55f, -4.60f, 0f)];
                 use = KnightManeuver.Withdraw;
                 range = 2.05f;
                 break;
             case "ShieldDrop":
-                motion = ShieldMotion("ShieldDrop", "face", .207f, .41f, .63f, .87f, 0f,
+                motion = ShieldMotion("ShieldDrop", "face", .207f, .45f, .71f, 1.01f, 0f,
                     Key(0f, .17f, .18f, .55f, 0f, 85f), Key(.125f, .13f, .08f, .47f, -18f, 87f),
-                    Key(.24f, .13f, .06f, .86f, -42f, 79f), Key(.355f, .19f, .03f, .96f, -52f, 80f),
-                    Key(.47f, .32f, .04f, .68f, 12f, 85f), Key(.56f, .41f, .028f, .25f, 59f, 86f),
-                    Key(.60f, .39f, .018f, .08f, 80f, 89f), Key(.63f, .35f, .045f, .17f, 74f, 88f),
-                    Key(.775f, .29f, .073f, .39f, 30f, 75f), Key(.87f, .17f, .18f, .55f, 0f, 85f));
+                    Key(.24f, .13f, .06f, .86f, -42f, 79f), Key(.38f, .19f, .03f, .96f, -52f, 80f),
+                    Key(.53f, .32f, .04f, .68f, 12f, 85f), Key(.63f, .41f, .028f, .25f, 59f, 86f),
+                    Key(.68f, .39f, .018f, .08f, 80f, 89f), Key(.71f, .35f, .045f, .17f, 74f, 88f),
+                    Key(.88f, .29f, .073f, .39f, 30f, 75f), Key(1.01f, .17f, .18f, .55f, 0f, 85f));
                 motion.Body.WeaponGround = motion.Body.WeaponObstacle = true;
                 motion.Body.Responses = [ShieldRecovery(BodyActionResult.Blocked, .10f)];
-                ShieldStep(motion.Body, .146f, .58f, .53f, 0f);
-                motion.Body.Construction.FootworkTargetDistance = 2.65f;
+                ShieldStep(motion.Body, .146f, .656f, .89f, 0f);
+                motion.Body.Construction.FootworkTargetDistance = 5.65f;
                 motion.Body.Construction.RiseInWorldUnits = true;
-                motion.Body.Keys[2].Support.Rise = .42f;
-                motion.Body.Keys[3].Support.Rise = 1.15f;
-                motion.Body.Keys[4].Support.Rise = .82f;
-                motion.Body.Keys[5].Support.Rise = .16f;
+                motion.Body.Keys[2].Support.Rise = .84f;
+                motion.Body.Keys[3].Support.Rise = 2.2f;
+                motion.Body.Keys[4].Support.Rise = 1.75f;
+                motion.Body.Keys[5].Support.Rise = .39f;
                 use = KnightManeuver.Ground;
-                range = 2.85f;
+                range = 5.65f;
                 width = 1.55f;
                 break;
             default:
@@ -137,7 +150,9 @@ internal static partial class KnightWeaponTechniques
     /// <summary>换脚带着盾走，前一脚落在真正走到的地方。</summary>
     private static void ShieldStep(BodyActionDefinition body, float start, float finish, float forward, float side)
     {
-        Step(body, start, finish, forward, side);
+        // 脚底仍是一次正常的蹬踏。实际长位移交给共同路径，不把两脚拉开几格。
+        Step(body, start, finish, Mathf.Clamp(forward, -1f, 1f), Mathf.Clamp(side, -1f, 1f));
+        body.Construction.Footwork.Keys[2].Point = [forward, side, 0f];
         for (int i = 1; i < body.Keys.Length - 1; i++)
         {
             var key = body.Keys[i];

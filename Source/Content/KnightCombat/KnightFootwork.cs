@@ -26,13 +26,14 @@ internal static class KnightFootwork
 {
     /// <summary>预测已制作步法的末步。接续可在起势前段多走一点，各段仍走正式碰撞。</summary>
     internal static bool TryPlan(Actor actor, Actor target, KnightTechniqueAsset technique, KnightManeuverUse use,
-        bool linked, Vector2 carriedDirection, int openSide, out bool mirror, out Vector2 lead)
+        bool linked, Vector2 carriedDirection, int openSide, out bool mirror, out Vector2 lead, out Vector2 landing)
     {
         mirror = false;
         lead = default;
         var path = technique.ActiveUse.ConstructionFor(actor.getWeaponAsset()?.group_id)?.Body?.Construction;
         var keys = path?.Footwork?.Keys;
         Vector2 start = actor.current_position;
+        landing = start;
         Vector2 delta = target.current_position - start;
         float distance = delta.magnitude;
         Vector2 forward = delta.normalized;
@@ -53,27 +54,31 @@ internal static class KnightFootwork
             : linked && use.Motion != KnightManeuver.Cover && Vector2.Dot(across, carriedDirection) < -.04f);
         Vector2 extra = linked ? FollowLead(use.Motion, distance, forward, ahead.magnitude) : default;
         if (keys == null && extra == Vector2.zero) return true;
-        if (Check(preferMirror, extra)) { mirror = preferMirror; lead = extra; return true; }
-        if (across.sqrMagnitude > .001f && Check(!preferMirror, extra))
+        if (Check(preferMirror, extra, out landing)) { mirror = preferMirror; lead = extra; return true; }
+        if (across.sqrMagnitude > .001f && Check(!preferMirror, extra, out landing))
         { mirror = !preferMirror; lead = extra; return true; }
         if (extra == Vector2.zero) return false;
-        if (Check(preferMirror, Vector2.zero)) { mirror = preferMirror; return true; }
-        if (across.sqrMagnitude <= .001f || !Check(!preferMirror, Vector2.zero)) return false;
+        if (Check(preferMirror, Vector2.zero, out landing)) { mirror = preferMirror; return true; }
+        if (across.sqrMagnitude <= .001f || !Check(!preferMirror, Vector2.zero, out landing)) return false;
         mirror = !preferMirror;
         return true;
 
-        bool Check(bool other, Vector2 step)
+        bool Check(bool other, Vector2 step, out Vector2 end)
         {
-            Vector2 previous = start;
-            if (keys == null) return KnightTechniqueRuntimeService.IsStraightPathClear(start, start + step);
+            end = start;
+            if (keys == null)
+            {
+                end += step;
+                return KnightTechniqueRuntimeService.IsStraightPathClear(start, end);
+            }
             foreach (var key in keys)
             {
                 // 补出的半步随原步法展开。各折点都得可落脚，不能用总直线跳过转角。
                 Vector2 next = start + forward * (key.Point[0] * scale) +
                     side * (key.Point[1] * height * (other ? -1f : 1f)) +
                     step * Mathf.Clamp01(key.At / .18f);
-                if (!KnightTechniqueRuntimeService.IsStraightPathClear(previous, next)) return false;
-                previous = next;
+                if (!KnightTechniqueRuntimeService.IsStraightPathClear(end, next)) return false;
+                end = next;
             }
             return true;
         }

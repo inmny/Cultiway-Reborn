@@ -30,11 +30,11 @@ var moves = shield ? new (string Id, string Name, float X, float Y, float Zoom, 
 {
     ("ShieldBrace", "沉肩架盾", .91f, .02f, 3.04f, "guard"),
     ("ShieldCover", "侧步挡援", 1.37f, .02f, 3.04f, "cover"),
-    ("ShieldRiposte", "架盾反击", .91f, .02f, 3.04f, "flip"),
-    ("ShieldAdvance", "顶盾开路", 2.48f, .02f, 3.04f, "force"),
+    ("ShieldRiposte", "架盾反击", 3.55f, .02f, 3.04f, "flip"),
+    ("ShieldAdvance", "顶盾开路", 5.65f, .02f, 3.04f, "force"),
     ("ShieldSweep", "横盾拨围", .83f, .015f, 3.04f, "arc"),
     ("ShieldWithdraw", "掩盾撤步", .83f, .01f, 3.04f, "backguard"),
-    ("ShieldDrop", "跃步砸盾", 2.1f, .04f, 3.04f, "drop")
+    ("ShieldDrop", "跃步砸盾", 4.75f, .04f, 3.04f, "drop")
 } : sword ? new (string Id, string Name, float X, float Y, float Zoom, string Mode)[]
 {
     ("CommittedStrike", "蓄势重击", 1.30f, .03f, 2.75f, "force"),
@@ -108,6 +108,13 @@ try
         Config.paused = true;
         var foes = new List<Actor> { Enemy(move.X, move.Y) };
         var target = foes[0];
+        var incoming = target;
+        if (shield && move.Mode == "flip")
+        {
+            // 先接近敌来击，再沿同一方向踏向后排。
+            incoming = Enemy(.92f, .14f);
+            foes.Add(incoming);
+        }
         if (move.Mode is "guard" or "cover" or "flip" or "backguard")
         {
             // 同阶对手以原版攻击入口击来，避开境界免伤。
@@ -163,8 +170,13 @@ try
         var canvases = UnityEngine.Object.FindObjectsOfType<Canvas>().Where(canvas => canvas.enabled).ToArray();
         try
         {
-            float cameraX = x0 + (shield ? .65f : move.X * .42f);
-            float cameraY = y0 + (shield ? .74f : move.Id == "SkyfallStrike" ? 1.12f : .60f);
+            float cameraX = x0 + move.X * .42f;
+            float cameraY = y0 + (move.Id == "SkyfallStrike" ? 1.12f : .60f);
+            if (shield)
+            {
+                cameraX = x0 + (move.Mode is "force" or "drop" ? 1.66f : .65f);
+                cameraY = y0 + (move.Mode == "cover" ? 1.60f : .74f);
+            }
             CameraAt(cameraX, cameraY, move.Zoom);
             World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow(); Config.ui_main_hidden = true;
             foreach (var canvas in canvases) canvas.enabled = false;
@@ -215,13 +227,13 @@ try
                             .First(value => (long)Field(value, "Id") == start.First(s => s.SourceId == hero.id).CastId);
                         float beforeGuard = (float)Field(pending, "BodyGuardRemaining");
                         // 固定来击时点，仍让原版武器伤害入口进行结算。
-                        target.addAggro(hero);
+                        incoming.addAggro(hero);
                         var hit = new Cultiway.Core.EventSystem.Events.GetHitEvent
                         {
                             TargetID = hero.id, Damage = 28f, AttackType = AttackType.Weapon, IgnoreDamageReduction = true,
                             AttackerPowerLevel = hero.GetExtend().GetDefensePowerLevel(owner.GetPowerLevel(), 28f)
                         };
-                        hit.BindAttacker(target);
+                        hit.BindAttacker(incoming);
                         var method = typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve", F);
                         incomingLost = Convert.ToSingle(Field(method.Invoke(null, new object[] { hit }), "HealthLost"));
                         guardSpent = beforeGuard - (float)Field(pending, "BodyGuardRemaining");
@@ -290,11 +302,12 @@ try
         bool switchOutcome(string mode) => mode switch
         {
             "guard" => guarded && (!shield || guardSpent > 0f && incomingLost == 0f),
-            "cover" or "backguard" => guarded && guardSpent > 0f && incomingLost == 0f && furthest > .55f,
-            "flip" => guarded && guardSpent > 0f && incomingLost == 0f &&
+            "cover" or "backguard" => guarded && guardSpent > 0f && incomingLost == 0f && furthest > 3f,
+            "flip" => guarded && guardSpent > 0f && incomingLost == 0f && furthest > 2.65f &&
                 (hits.Any(hit => hit.Stage == 1) || direct.Any(hit => hit.Stage == 1 && hit.HealthLost > 0)),
-            "drop" => landed && height > .5f && groundHits > 0,
-            "arc" when shield => hits.Count(hit => hit.ForceApplied) >= 1,
+            "drop" => landed && height > 1.9f && furthest > 3.75f && groundHits > 0,
+            "arc" when shield => hits.Count(hit => hit.ForceApplied) >= 1 && furthest > 2.15f,
+            "force" when shield => hits.Any(hit => hit.ForceApplied) && furthest > 4.2f,
             "force" => hits.Any(hit => hit.ForceApplied),
             "double" => hits.Select(hit => hit.Stage).Distinct().Count() == 2 &&
                         hits.Select(hit => hit.TargetId).Distinct().Count() >= 2,

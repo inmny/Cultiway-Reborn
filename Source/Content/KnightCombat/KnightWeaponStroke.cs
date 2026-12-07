@@ -25,7 +25,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         "sword" => ("#263751", "#9BB9ED", "#F0F7FF"),
         "axe" => ("#61372F", "#C77D54", "#FFE1AF"),
         "hammer" => ("#514335", "#C8A278", "#FFE0A7"),
-        "shield" => ("#424653", "#AEB6BE", "#F2F2D3"),
+        "shield" => ("#4B2732", "#FFA748", "#FFF1BA"),
         "bow" => ("#5C503C", "#C8B08A", "#F6E4A8"),
         _ => ("#18475D", "#75D9FA", "#DDF9FF"),
     };
@@ -166,7 +166,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             _ => weapon is "axe" or "hammer" ? .22f : .175f
         };
         double now = Map.getCurWorldTime();
-        sparks.RemoveAll(spark => now - spark.At > .26);
+        float contactLife = weapon == "shield" ? .37f : .26f;
+        sparks.RemoveAll(spark => now - spark.At > contactLife);
         while (path.Count > 0 && elapsed - path[0].At > linger) path.RemoveAt(0);
         while (steps.Count > 0 && elapsed - steps[0].At > .24f) steps.RemoveAt(0);
         if (!readEnd)
@@ -226,7 +227,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                 else
                 {
                     var last = path[path.Count - 1];
-                    if (stage != last.Stage || (weapon is "spear" or "sword"
+                    if (stage != last.Stage || (weapon is "spear" or "sword" or "shield"
                             ? elapsed - last.At >= .018f
                             : elapsed > last.At && (tip - last.Tip).sqrMagnitude > .0003f))
                         path.Add(sample);
@@ -245,7 +246,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             Vector2 from = Pixel(step.From), to = Pixel(step.To);
             Vector2 heading = (to - from).normalized;
             Vector2 side = new(-heading.y, heading.x);
-            float width = maneuver is KnightManeuver.RushStop or KnightManeuver.Withdraw ? 4.0f : 2.9f;
+            float width = weapon == "shield" ? 4.8f : maneuver is KnightManeuver.RushStop or KnightManeuver.Withdraw ? 4.0f : 2.9f;
             if (maneuver == KnightManeuver.Charge) width = 1.8f;
             ground.Bar(from, to, width * fade + .4f, "#635746", .66f * fade);
             for (int i = -1; i <= 1; i += 2)
@@ -308,10 +309,15 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         foreach (var spark in sparks)
         {
             float age = (float)(now - spark.At);
-            float life = Mathf.Clamp01(1f - age / .26f);
             Vector2 center = Pixel(spark.Point);
             Vector2 forward = CanvasDirection(spark.Forward);
             Vector2 side = new(-forward.y, forward.x);
+            if (weapon == "shield")
+            {
+                DrawShieldContact(center, forward, side, age, spark.Guard, spark.Exhausted);
+                continue;
+            }
+            float life = Mathf.Clamp01(1f - age / .26f);
             if (age < .115f)
             {
                 float width = spark.Guard ? 6.3f : maneuver switch
@@ -324,17 +330,6 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                 Vector2 spread = (spark.Guard || weapon == "hammer" || weapon == "sword" &&
                     maneuver is not (KnightManeuver.Point or KnightManeuver.Advance) ||
                     maneuver is KnightManeuver.RushStop or KnightManeuver.CloseSweep ? side : forward) * width * life;
-                if (weapon == "shield")
-                {
-                    if (spark.Guard)
-                    {
-                        spread = side * (spark.Exhausted ? 10f : 6.8f) * life;
-                        air.Bar(center - spread, center + spread, 4.1f * life, colors.Dark, life);
-                    }
-                    else if (maneuver == KnightManeuver.Counter) spread = new Vector2(forward.x * 2.8f, -7.1f) * life;
-                    else if (maneuver == KnightManeuver.Bash) spread = side * 10.2f * life;
-                    else spread = side * 5.9f * life;
-                }
                 if (weapon == "spear")
                 {
                     air.Bar(center - spread, center + spread, 3.5f * life, colors.Dark, .9f * life);
