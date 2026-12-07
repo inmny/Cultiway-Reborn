@@ -19,7 +19,7 @@ def main():
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         raise SystemExit('请通过 dev.py exec 在独立游戏中运行')
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed"))
+    parser.add_argument("scene", choices=("catalog", "battle", "interruption", "guard", "exchange", "pressure", "interference", "duel", "autonomous", "autonomous-basic", "autonomous-grown", "spear-chain", "spear-catalog", "sword-catalog", "shield-catalog", "axe-catalog", "hammer-catalog", "live-combos", "live-combo-miss", "crowd", "crowd-mixed"))
     parser.add_argument("--weapon", choices=("spear", "sword", "shield", "axe", "hammer", "bow"), default="spear")
     parser.add_argument("--moves", default="", help="逐招片段编号，可用逗号分隔选取补录片段")
     args = parser.parse_args()
@@ -45,7 +45,7 @@ def main():
             scenario = 'record_duel.script'
         elif args.scene == 'spear-chain':
             scenario = 'record_spear_chain.script'
-        elif args.scene in ('spear-catalog', 'sword-catalog', 'shield-catalog', 'axe-catalog'):
+        elif args.scene.endswith('-catalog'):
             scenario = 'record_held_catalog.script'
         elif args.scene == 'live-combos':
             scenario = 'record_live_weapon_combos.script'
@@ -56,11 +56,12 @@ def main():
         main_script = (scripts / 'actor_action_camera.script').read_text() + (scripts / scenario).read_text()
         if args.scene == 'live-combos':
             main_script = main_script.replace('__WEAPON__', json.dumps(args.weapon)).replace('__ROUNDS__', '2')
-        if args.scene in ('spear-catalog', 'sword-catalog', 'shield-catalog', 'axe-catalog'):
+        if args.scene.endswith('-catalog'):
             main_script = main_script.replace('__MOVES__', json.dumps(args.moves)).replace(
                 '__SWORD__', 'true' if args.scene == 'sword-catalog' else 'false').replace(
                 '__SHIELD__', 'true' if args.scene == 'shield-catalog' else 'false').replace(
-                '__AXE__', 'true' if args.scene == 'axe-catalog' else 'false')
+                '__AXE__', 'true' if args.scene == 'axe-catalog' else 'false').replace(
+                '__HAMMER__', 'true' if args.scene == 'hammer-catalog' else 'false')
     fixture = ROOT / 'Scripts/WorldSaveTests/Fixtures/world-format-1'
     helpers = Path(__file__).with_name('actor_action_scene.script').read_text().replace(
         '__OUTPUT__', json.dumps(str(output))).replace('__WORLD__', json.dumps(str(fixture)))
@@ -70,7 +71,7 @@ def main():
     if args.scene in ('crowd', 'crowd-mixed'):
         pid = int(os.environ['CULTIWAY_DEV_PID'])
         concurrent = other_games(pid)
-    timeout = '210000' if args.scene == 'live-combos' and args.weapon == 'shield' else '110000'
+    timeout = '210000' if args.scene == 'hammer-catalog' or args.scene == 'live-combos' and args.weapon in ('shield', 'hammer') else '110000'
     result = baseline.call('run', str(script), timeout)
     if args.scene in ('crowd', 'crowd-mixed'):
         result['otherGamesAtBoundaries'] = sorted(set(concurrent + other_games(pid)))

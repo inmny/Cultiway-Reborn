@@ -258,6 +258,15 @@
             ],
             "Control": "",
             "Influences": []
+        },
+        {
+            "BuildAt": 0.0,
+            "Id": "pommel",
+            "Part": 3,
+            "Position": [0.0, 0.0, -0.71],
+            "Direction": [0.0, 0.0, -1.0],
+            "Control": "",
+            "Influences": []
         }
     ],
     "Grips": [
@@ -622,6 +631,19 @@
                 1.2999999523162842
             ],
             "Radius": 0.05999999865889549,
+            "AControl": "",
+            "BControl": "",
+            "AInfluences": [],
+            "BInfluences": []
+        },
+        {
+            "BuildRange": [],
+            "BuildAlong": false,
+            "Id": "pommel",
+            "Part": 3,
+            "A": [0.0, 0.0, -0.743],
+            "B": [0.0, 0.0, -0.677],
+            "Radius": 0.095,
             "AControl": "",
             "BControl": "",
             "AInfluences": [],

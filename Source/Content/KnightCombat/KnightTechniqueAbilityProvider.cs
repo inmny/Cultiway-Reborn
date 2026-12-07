@@ -274,7 +274,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
                     grounded = true;
                     groundImpact(context, result.Point, forward, (hit, heading) =>
                     {
-                        if (observedCast > 0) KnightTechniqueChains.Observe(context.Caster.Base, observedCast, hit);
+                        if (observedCast > 0) KnightTechniqueChains.GroundDamage(context.Caster.Base, observedCast, hit);
                         follows?.Invoke(hit, heading);
                     });
                 }

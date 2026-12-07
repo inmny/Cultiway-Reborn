@@ -1,7 +1,7 @@
 // 同一个角色在不同阵形下自主交战。准备工作都在镜头外，开战后只读取结果和跟随镜头。
 string weapon = __WEAPON__;
 int rounds = __ROUNDS__;
-bool tenEnemies = weapon is "spear" or "sword" or "shield" or "axe";
+bool tenEnemies = weapon is "spear" or "sword" or "shield" or "axe" or "hammer";
 Randy.resetSeed(52411);
 var (label, itemId, style, boost) = weapon switch
 {
@@ -60,12 +60,16 @@ for (int trial = 0; trial < rounds; trial++)
         : weapon == "axe"
         ? trial == 0 ? [(1.55f, .01f), (2.15f, -.68f), (2.53f, .65f), (3.15f, -.14f), (3.54f, 1.28f), (4.3f, -.89f), (4.85f, .28f), (5.2f, .94f), (5.48f, -.67f), (6.36f, .1f)]
                      : [(1.23f, .33f), (1.35f, -1.17f), (1.09f, 1.51f), (-1.05f, 1.42f), (-1.37f, -.94f), (2.87f, -1.58f), (3.25f, 1.83f), (4.29f, -.64f), (4.6f, 1.2f), (6.1f, .1f)]
+        : weapon == "hammer"
+        ? trial == 0 ? [(1.46f, .04f), (1.96f, .51f), (2.16f, -.54f), (3.43f, .10f), (3.48f, -.92f), (4.31f, .78f),
+            (4.49f, -.88f), (5.13f, .26f), (5.43f, 1.17f), (6.6f, -.21f)]
+                     : [(1.32f, .40f), (1.06f, -1.33f), (.41f, 1.52f), (-.97f, -1.25f), (-1.33f, .91f),
+            (2.74f, -1.78f), (2.97f, 1.44f), (3.72f, -1.86f), (4.35f, 1.75f), (6.0f, .20f)]
         : weapon == "bow"
         ? trial == 0 ? [(2.47f, .1f), (4.3f, .7f), (4.8f, -.8f), (5.45f, 1.6f), (6.25f, -.3f), (6.7f, -1.75f), (7.7f, 1.0f), (8.2f, .1f)]
                      : [(2.47f, .1f), (4.3f, 2.35f), (5.9f, -2.45f), (6.1f, .65f), (7.15f, 1.75f), (7.3f, -1.12f), (8.4f, -.2f), (8.8f, .8f)]
         : trial == 0 ? [(1.35f, .06f), (1.95f, .95f), (2.28f, -.82f), (3.46f, 1.4f), (3.7f, -.4f), (4.7f, -1.6f), (5f, 1.3f), (6.15f, .1f)]
                      : [(1.35f, .06f), (2.35f, -1.75f), (2.30f, 1.85f), (3.5f, -2.05f), (4f, 1.9f), (-1.89f, 1.85f), (5f, -.85f), (6.45f, .2f)];
-    if (weapon == "hammer" && trial == 0) { positions[1] = (1.96f, .51f); positions[2] = (2.16f, -.54f); }
     var foes = new Actor[positions.Length];
     for (int i = 0; i < foes.Length; i++)
     {
@@ -107,7 +111,7 @@ for (int trial = 0; trial < rounds; trial++)
     Check(hero.data == identity && hero.getWeapon() == held, "两场沿用同一个人和同一件兵器");
     string situation = trial == 0 ? weapon == "shield" ? "窄口迎敌" : "迎击正面" :
         weapon == "shield" ? "两侧夹击" : "侧翼来敌";
-    if (weapon == "axe") situation = trial == 0 ? "正面密阵" : "两侧夹击";
+    if (weapon is "axe" or "hammer") situation = trial == 0 ? "正面密阵" : "两侧夹击";
     var video = startRecording(label + " · " + situation, 48f);
     double begin = World.world.getCurWorldTime(), stop = begin, previous = begin;
     var starts = new List<ConstructedCastStarted>();

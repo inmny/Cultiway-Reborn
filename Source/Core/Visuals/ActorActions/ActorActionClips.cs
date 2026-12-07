@@ -15,7 +15,9 @@ internal enum ActorActionId
     SwordPress, SwordParry, SwordSide, SwordPass, SwordFlurry, SwordBackhand, SwordFlurryFinish,
     SwordChase, SwordLow, SwordTurn, SwordWithdraw, SwordSplit,
     ShieldBrace, ShieldCover, ShieldParry, ShieldFlip, ShieldDrive, ShieldSweep, ShieldWithdraw, ShieldDrop,
-    AxeReturn, AxeHook, AxeCleave, AxeChase, AxeParry, AxeRise, AxeWithdraw, AxeThreeSteps, AxeBackCut, AxeWhirl
+    AxeReturn, AxeHook, AxeCleave, AxeChase, AxeParry, AxeRise, AxeWithdraw, AxeThreeSteps, AxeBackCut, AxeWhirl,
+    HammerShove, HammerCrush, HammerQuake, HammerChase, HammerIntercept, HammerLift, HammerSweep, HammerWithdraw,
+    HammerDouble, HammerRebound, HammerWhirl, HammerDive
 }
 
 /// <summary>执行者确认的动作段落。</summary>
@@ -315,7 +317,54 @@ internal static class ActorActionClips
              Frame(6, .96f, .97f, .027f, frame: ActorActionFrame.Step),
              Frame(20, 1.26f, .74f, .048f, frame: ActorActionFrame.Step),
              Frame(8, 1.05f, .92f, .025f, frame: ActorActionFrame.Step)],
-            [Frame(-14, 1.13f, .72f, -.055f, frame: ActorActionFrame.Stand), settle, stand], followsAim: true)
+            [Frame(-14, 1.13f, .72f, -.055f, frame: ActorActionFrame.Stand), settle, stand], followsAim: true),
+        // 顶锤短促平推，随后胸前回握。
+        new(.117f, .16f, .20f, [brace, crouch],
+            [Frame(31, 1.24f, .72f, .15f, frame: ActorActionFrame.Step), forward], recoverBraced, followsAim: true),
+        // 原地蓄锤举过头顶，停住再从高处压低。
+        new(.402f, .198f, .26f, [drawBack, Frame(-21, .83f, 1.22f, -.07f, frame: ActorActionFrame.Stand, beats: 3)],
+            [Frame(34, 1.30f, .65f, .12f, frame: ActorActionFrame.Stand), crouch],
+            [crouch, settle, stand], followsAim: true),
+        // 震地重锤拖着走，锤印形成时脚已经踏稳。
+        new(.132f, .584f, .264f, [crouch, step],
+            [Frame(22, 1.17f, .75f, .04f, frame: ActorActionFrame.Step, beats: 2),
+             Frame(30, 1.24f, .62f, .11f, frame: ActorActionFrame.Stand)], recoverBraced, followsAim: true),
+        // 奔步时伏身，前脚刹住后才送肩。
+        new(.084f, .630f, .206f, [crouch, step],
+            [Frame(32, 1.09f, .70f, .14f, frame: ActorActionFrame.Step, beats: 3),
+             Frame(27, 1.29f, .71f, .13f, frame: ActorActionFrame.Stand)], recoverBraced, followsAim: true),
+        // 架柄先立在低处，拨开来势后才拔身。
+        new(.078f, .12f, .09f, [step, crouch],
+            [Frame(-12, 1.20f, .74f, -.035f, frame: ActorActionFrame.Stand)],
+            [crouch, step], followsAim: true),
+        new(.07f, .205f, .18f, [crouch],
+            [Frame(16, 1.13f, .75f, .07f, frame: ActorActionFrame.Step),
+             Frame(-16, .82f, 1.20f, .02f, frame: ActorActionFrame.Step)], recover, followsAim: true),
+        // 横移比锤光更早启动，扫出时宽身压低。
+        new(.156f, .374f, .20f, [crouch, step],
+            [Frame(-13, .95f, .81f, -.05f, frame: ActorActionFrame.Step),
+             Frame(22, 1.35f, .66f, .13f, frame: ActorActionFrame.Step, beats: 2)], [step, stand], followsAim: true),
+        // 斜退的身势与向前伸出的柄尾相对。
+        new(.073f, .292f, .325f, [settle],
+            [Frame(-28, 1.08f, .77f, -.12f, frame: ActorActionFrame.Step)], [step, brace, stand], followsAim: true),
+        // 第一锤短撞，下一拍反向折步，收在低位。
+        new(.126f, .179f, .25f, [step, brace],
+            [Frame(25, 1.12f, .84f, .12f, frame: ActorActionFrame.Step)], [step, lift], followsAim: true),
+        new(.095f, .155f, .20f, [lift],
+            [Frame(-14, .97f, .87f, .04f, frame: ActorActionFrame.Step),
+             Frame(30, 1.27f, .67f, .12f, frame: ActorActionFrame.Step)], recoverBraced, followsAim: true),
+        // 旋身连续换脚，斧与锤共用实际朝向，各有自己的重心。
+        new(.151f, 1.171f, .268f, [drawBack, crouch],
+            [Frame(14, 1.13f, .85f, .032f, frame: ActorActionFrame.Step),
+             Frame(24, 1.27f, .73f, .07f, frame: ActorActionFrame.Step),
+             Frame(9, 1.01f, .89f, .03f, frame: ActorActionFrame.Step)],
+            [Frame(-18, 1.21f, .70f, -.06f, frame: ActorActionFrame.Stand), crouch, stand], followsAim: true),
+        // 上升缩腿，顶点立直，急坠时整个人向下压。
+        new(.19f, .665f, .335f, [crouch, step],
+            [Frame(-12, .84f, 1.17f, -.045f, frame: ActorActionFrame.Step, beats: 2),
+             Frame(-8, .84f, 1.23f, -.02f, frame: ActorActionFrame.Stand),
+             Frame(30, 1.22f, .71f, .12f, frame: ActorActionFrame.Step)],
+            [crouch, crouch, settle, stand], followsAim: true)
     ];
 
     /// <summary>读取共享的动作资料。</summary>

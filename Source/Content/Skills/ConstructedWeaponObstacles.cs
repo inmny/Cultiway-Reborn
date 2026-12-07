@@ -75,6 +75,8 @@ public sealed partial class ConstructedAbilityService
             SpatialCombatFeedback.Sound(CombatContactFeedback.Stone, hit.Point);
             PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Ground, hit.Point);
         }
+        else
+            PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Obstacle, hit.Point);
         if (running.Connection?.Active == true)
             ReleaseBodyConnection(running, hit.Environment.Value.Reason, fade: false);
         if (!RespondToBodyResult(running, BodyActionResult.Blocked))

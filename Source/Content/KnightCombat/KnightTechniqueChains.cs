@@ -94,6 +94,7 @@ internal static class KnightTechniqueChains
         ConstructedAbilityService.CastStarted += Started;
         ConstructedAbilityService.ActionConfirmed += Action;
         ConstructedAbilityService.ContactConfirmed += Contact;
+        ConstructedAbilityService.ClashConfirmed += Clash;
         ConstructedAbilityService.QueuedDamageConfirmed += Damage;
         ConstructedAbilityService.CastEnded += Ended;
         CombatWorldService.TryLinkedTechnique += TryContinue;
@@ -117,7 +118,8 @@ internal static class KnightTechniqueChains
         if (actor?.data == null) return;
         var technique = Resolve(fact.AbilityId);
         if (technique == null || !actor.TryGetExtend(out var owner) ||
-            !HighKnight(owner) && !(GeneralSettings.EnableSkillSystems && technique.WeaponGroup == "axe" && owner.HasCultisys<Knight>()))
+            !HighKnight(owner) && !(GeneralSettings.EnableSkillSystems && technique.WeaponGroup is ("axe" or "hammer") &&
+                owner.HasCultisys<Knight>()))
         {
             if (opportunities.TryGetValue(actor.data, out var previous)) previous.Cancelled = true;
             return;
@@ -220,6 +222,16 @@ internal static class KnightTechniqueChains
             fact.ForceApplied ? fact.VelocityChange : Vector3.zero);
     }
 
+    /// <summary>记录锤头在真实敌方挡面上的碰点，承力的挡实仍归防守者。</summary>
+    private static void Clash(ConstructedClash fact)
+    {
+        if (fact.GuardShape < 0 || fact.LeftSpent <= 0f) return;
+        Actor source = World.world.units.get(fact.LeftSource);
+        if (!Find(source, fact.LeftCast, out var state) || state.Technique.WeaponGroup != "hammer") return;
+        KnightWeaponStroke.HammerBlocked(source, fact.LeftCast, ConstructedAbilityService.RelativeContact(fact.Position),
+            (Vector2)fact.Normal, fact.WorldTime, fact.LeftRemaining <= 0f);
+    }
+
     /// <summary>实际上挑或推拉才提供相应的选择依据。</summary>
     private static void ConfirmForce(Opportunity state, long target, bool applied, Vector3 change, double time)
     {
@@ -285,18 +297,12 @@ internal static class KnightTechniqueChains
                 state.Forward = fact.DirectionOr(state.Forward);
                 KnightWeaponStroke.Contact(actor, cast, fact.Point, state.Forward, time, true, exhausted: !fact.GuardHeld.Value);
                 break;
-            case SpellEventKind.Ground when state.Technique == KnightTechniques.HammerQuake && (state.Results & Result.Ground) == 0:
-                Confirm(state, Result.Ground, 0, time);
-                KnightHammerImpact.Release(actor, cast, fact.Point, state.Forward, time);
-                break;
             case SpellEventKind.Ground when state.Technique.ActiveUse.GroundImpact != null && (state.Results & Result.Ground) == 0:
                 Confirm(state, Result.Ground, 0, time);
                 KnightWeaponStroke.Ground(actor, cast, fact.Point, fact.DirectionOr(state.Forward), time);
                 break;
-            case SpellEventKind.Damage when state.Technique.ActiveUse.GroundImpact != null &&
-                (state.Results & Result.Ground) != 0 && fact.Amount > 0f:
-                Confirm(state, Result.Hit, fact.Target, time);
-                RecordResult(actor.id, cast, state.Technique.id, fact.Target, fact.Point, fact.Amount, "GroundImpact");
+            case SpellEventKind.Obstacle when state.Technique.WeaponGroup == "hammer":
+                KnightWeaponStroke.HammerBlocked(actor, cast, fact.Point, fact.DirectionOr(state.Forward), time, true);
                 break;
             case SpellEventKind.Arrived:
                 Confirm(state, Result.Arrived, 0, time);
@@ -307,6 +313,20 @@ internal static class KnightTechniqueChains
                 RecordResult(actor.id, cast, state.Technique.id, fact.Target, fact.Point, fact.Amount, "ArrowHit");
                 break;
         }
+    }
+
+    /// <summary>地震独立的结算明确指出实际被推走的那个人。</summary>
+    internal static void GroundSlide(Actor actor, long cast, long target)
+    {
+        if (Find(actor, cast, out var state)) Confirm(state, Result.Moved, target, World.world.getCurWorldTime());
+    }
+
+    /// <summary>实际地波扣血加入同一招的接续资料，与直接锤击分别记录。</summary>
+    internal static void GroundDamage(Actor actor, long cast, in SpellEvent hit)
+    {
+        if (hit.Amount <= 0f || !Find(actor, cast, out var state)) return;
+        Confirm(state, Result.Hit, hit.Target, World.world.getCurWorldTime());
+        RecordResult(actor.id, cast, state.Technique.id, hit.Target, hit.Point, hit.Amount, "GroundImpact");
     }
 
     /// <summary>给实录附上已结算的离手物或震波伤害。</summary>
@@ -509,6 +529,7 @@ internal static class KnightTechniqueChains
         bool withdrew = linked && state.Technique.ActiveUse.Maneuver.Motion == KnightManeuver.Withdraw &&
                         (state.Results & Result.Arrived) != 0;
         bool shield = source.getWeaponAsset()?.group_id == "shield";
+        bool hammer = source.getWeaponAsset()?.group_id == "hammer";
         float score = move switch
         {
             KnightManeuver.Point => 3.7f + (same ? 1.5f : 0f) + (target.Incoming ? .55f : 0f) + (guard ? 2.2f : 0f),
@@ -530,6 +551,8 @@ internal static class KnightTechniqueChains
                 3.8f + (same ? 1f : 0f) + (target.Cluster <= 2 ? 1.75f : 0f) + (guard ? 1.25f : 0f),
             KnightManeuver.Ground when impact || target.Cluster >= 2 =>
                 1.35f + 1.28f * target.Cluster + ((result & Result.Lifted) != 0 ? 1.4f : 0f) + (moved ? .65f : 0f),
+            KnightManeuver.Skyfall when hammer && (target.Cluster >= 2 || moved && same) =>
+                2.35f + 1.32f * target.Cluster + (moved && same ? 1.35f : 0f),
             KnightManeuver.Skyfall when target.Cluster >= 3 => 1.35f + .88f * target.Cluster + (linked ? .6f : 0f),
             KnightManeuver.Turn when (impact || withdrew) && turn < .26f && (target.Incoming || touched) =>
                 5.9f - 2.6f * turn + (target.Incoming ? .75f : 0f),

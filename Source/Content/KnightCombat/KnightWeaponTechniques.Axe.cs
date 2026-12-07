@@ -24,9 +24,9 @@ internal static partial class KnightWeaponTechniques
                     Key(.65f, .18f, .18f, .61f, 0f, -24f));
                 motion.Body.Keys[1].Turn = 23f;
                 motion.Body.Keys[4].Turn = -42f;
-                AxeSteps(motion.Body, Foot(.05f, 0f, 0f), Foot(.22f, .59f, -.91f), Foot(.45f, .48f, -2.23f));
+                SteppedPath(motion.Body, Foot(.05f, 0f, 0f), Foot(.22f, .59f, -.91f), Foot(.45f, .48f, -2.23f));
                 LimitContacts(motion.Body, "return", 4);
-                AxeForce(motion.Body.Impact, 1.35f, -.96f, 0f, .24f, .17f);
+                WeaponImpulse(motion.Body.Impact, 1.35f, -.96f, 0f, .24f, .17f);
                 range = 2.65f;
                 width = 1.35f;
                 use = KnightManeuver.Sweep;
@@ -37,10 +37,10 @@ internal static partial class KnightWeaponTechniques
                     Key(.25f, .60f, .13f, .69f, 3f, -3f), Key(.33f, .48f, -.06f, .58f, 16f, 21f),
                     Key(.43f, .17f, -.18f, .54f, 13f, 45f), Key(.59f, .03f, -.05f, .62f, -15f, 68f),
                     Key(.72f, .19f, .18f, .61f, 0f, -22f));
-                AxeSteps(motion.Body, Foot(.045f, 0f, 0f), Foot(.22f, .77f, .045f),
+                SteppedPath(motion.Body, Foot(.045f, 0f, 0f), Foot(.22f, .77f, .045f),
                     Foot(.36f, .54f, -.15f), Foot(.59f, -1.68f, -.86f));
                 LimitContacts(motion.Body, "hook", 1);
-                AxeForce(motion.Body.Impact, -4.4f, -.45f, 0f, .29f, .14f);
+                WeaponImpulse(motion.Body.Impact, -4.4f, -.45f, 0f, .29f, .14f);
                 min = .64f;
                 range = 2.12f;
                 use = KnightManeuver.Pull;
@@ -51,11 +51,11 @@ internal static partial class KnightWeaponTechniques
                     Key(.38f, .09f, .16f, .99f, -68f, -18f), Key(.459f, .53f, .10f, .62f, 25f, -15f),
                     Key(.529f, .51f, .06f, .35f, 69f, -13f), Key(.585f, .35f, .04f, .39f, 59f, -12f),
                     Key(.67f, .24f, .12f, .49f, 13f, -22f), Key(.78f, .17f, .18f, .60f, 0f, -24f));
-                AxeSteps(motion.Body, Foot(.18f, 0f, 0f), Foot(.395f, .75f, .06f));
+                SteppedPath(motion.Body, Foot(.18f, 0f, 0f), Foot(.395f, .75f, .06f));
                 LimitContacts(motion.Body, "cleave", 1);
                 motion.Body.Impact.Statuses = [new ConstructionStatus { Id = "KnightArmorBreak", Duration = 2.4f,
                     AfterDamage = true, Application = ConstructionStatusApplication.Refresh }];
-                AxeForce(motion.Body.Impact, .93f, 0f, 0f, .10f, .23f);
+                WeaponImpulse(motion.Body.Impact, .93f, 0f, 0f, .10f, .23f);
                 CutOffAxe(motion.Body, false);
                 range = 2.35f;
                 use = KnightManeuver.Heavy;
@@ -66,12 +66,12 @@ internal static partial class KnightWeaponTechniques
                     Key(.37f, .04f, .32f, .48f, 13f, -98f), Key(.446f, .38f, .34f, .74f, -19f, -54f),
                     Key(.527f, .57f, .10f, .60f, 14f, -7f), Key(.647f, .46f, -.25f, .45f, 34f, 36f),
                     Key(.755f, .28f, -.22f, .45f, 19f, 12f), Key(.90f, .17f, .18f, .60f, 0f, -23f));
-                AxeSteps(motion.Body, Foot(.07f, 0f, 0f), Foot(.24f, .38f, .06f), Foot(.435f, .72f, .17f),
+                SteppedPath(motion.Body, Foot(.07f, 0f, 0f), Foot(.24f, .38f, .06f), Foot(.435f, .72f, .17f),
                     Foot(.59f, .90f, .17f));
                 motion.Body.Construction.FootworkTargetDistance = 5.75f;
                 motion.Body.AimFromFootwork = true;
                 LimitContacts(motion.Body, "chase", 1);
-                AxeForce(motion.Body.Impact, 1.85f, .5f, 0f, .21f, .16f);
+                WeaponImpulse(motion.Body.Impact, 1.85f, .5f, 0f, .21f, .16f);
                 CutOffAxe(motion.Body, true);
                 min = 1.80f;
                 range = 5.75f;
@@ -85,7 +85,7 @@ internal static partial class KnightWeaponTechniques
                 motion.Body.Construction.Relations[1].FromAnchor = "shaft";
                 motion.Body.Guard = new BodyGuardDefinition { Capacity = 58f, HalfAngle = 67f, Normal = [.98f, 0f, .2f] };
                 motion.Body.WeaponObstacle = false;
-                AxeSteps(motion.Body, Foot(.03f, 0f, 0f), Foot(.24f, -.14f, .72f));
+                SteppedPath(motion.Body, Foot(.03f, 0f, 0f), Foot(.24f, -.14f, .72f));
                 CutOffAxe(motion.Body, true);
                 use = KnightManeuver.Guard;
                 range = 2.55f;
@@ -96,11 +96,11 @@ internal static partial class KnightWeaponTechniques
                     Key(.224f, .38f, -.14f, .34f, 25f, -16f), Key(.314f, .62f, .02f, .65f, -20f, -12f),
                     Key(.397f, .32f, .20f, .94f, -69f, -19f), Key(.48f, .17f, .21f, .72f, -29f, -24f),
                     Key(.58f, .17f, .20f, .59f, 0f, -22f));
-                AxeSteps(motion.Body, Foot(.035f, 0f, 0f), Foot(.162f, .50f, .65f),
+                SteppedPath(motion.Body, Foot(.035f, 0f, 0f), Foot(.162f, .50f, .65f),
                     Foot(.29f, 1.10f, 1.13f), Foot(.395f, 1.38f, 1.58f));
                 motion.Body.AimFromFootwork = true;
                 LimitContacts(motion.Body, "rise", 1);
-                AxeForce(motion.Body.Impact, 1.24f, -.56f, 4.6f, 0f, .18f);
+                WeaponImpulse(motion.Body.Impact, 1.24f, -.56f, 4.6f, 0f, .18f);
                 range = 2.48f;
                 use = KnightManeuver.Lift;
                 break;
@@ -110,11 +110,11 @@ internal static partial class KnightWeaponTechniques
                     Key(.18f, .57f, .25f, .33f, 20f, -43f), Key(.28f, .58f, -.04f, .30f, 21f, 4f),
                     Key(.387f, .37f, -.40f, .30f, 19f, 58f), Key(.518f, .12f, -.24f, .40f, 14f, 42f),
                     Key(.64f, .17f, .19f, .58f, 0f, -18f));
-                AxeSteps(motion.Body, Foot(.035f, 0f, 0f), Foot(.24f, -.54f, -.49f), Foot(.43f, -2.64f, -1.29f),
+                SteppedPath(motion.Body, Foot(.035f, 0f, 0f), Foot(.24f, -.54f, -.49f), Foot(.43f, -2.64f, -1.29f),
                     Foot(.52f, -3.2f, -1.68f));
                 motion.Body.GroundActorsOnly = true;
                 LimitContacts(motion.Body, "retreat", 2);
-                AxeForce(motion.Body.Impact, .47f, .44f, 0f, .08f, .23f);
+                WeaponImpulse(motion.Body.Impact, .47f, .44f, 0f, .08f, .23f);
                 range = 1.93f;
                 width = .82f;
                 use = KnightManeuver.Withdraw;
@@ -166,10 +166,10 @@ internal static partial class KnightWeaponTechniques
         ];
         body.ImpactRecoil = .044f;
         body.RecoilSeconds = .076f;
-        AxeForce(body.Impact, .46f, -.65f, 0f, .12f, .12f);
-        AxeForce(body.Stages[1].Impact, .55f, .95f, 0f, .145f, .14f);
-        AxeForce(body.Stages[2].Impact, 1.95f, 0f, 0f, .23f, .22f);
-        AxeSteps(body, Foot(.055f, 0f, 0f), Foot(.187f, .74f, .95f), Foot(.29f, .86f, .90f),
+        WeaponImpulse(body.Impact, .46f, -.65f, 0f, .12f, .12f);
+        WeaponImpulse(body.Stages[1].Impact, .55f, .95f, 0f, .145f, .14f);
+        WeaponImpulse(body.Stages[2].Impact, 1.95f, 0f, 0f, .23f, .22f);
+        SteppedPath(body, Foot(.055f, 0f, 0f), Foot(.187f, .74f, .95f), Foot(.29f, .86f, .90f),
             Foot(.456f, 1.65f, -.94f), Foot(.56f, 1.72f, -.95f), Foot(.70f, 2.87f, -.12f));
         return motion;
     }
@@ -198,9 +198,9 @@ internal static partial class KnightWeaponTechniques
             new BodyActionStage { Id = "second-wheel", From = second, Until = last,
                 Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Hostile, DamageScale = .65f } }
         ];
-        AxeForce(body.Impact, .95f, -.60f, 0f, .15f, .10f);
-        AxeForce(body.Stages[1].Impact, 1.47f, -.85f, 0f, .19f, .15f);
-        AxeSteps(body, Foot(.08f, 0f, 0f), Foot(.27f, .33f, .25f), Foot(.49f, .86f, .56f),
+        WeaponImpulse(body.Impact, .95f, -.60f, 0f, .15f, .10f);
+        WeaponImpulse(body.Stages[1].Impact, 1.47f, -.85f, 0f, .19f, .15f);
+        SteppedPath(body, Foot(.08f, 0f, 0f), Foot(.27f, .33f, .25f), Foot(.49f, .86f, .56f),
             Foot(second, 1.46f, .78f), Foot(.92f, 2.20f, .58f), Foot(last, 2.73f, .13f), Foot(1.26f, 2.87f, .04f));
         return motion;
 
@@ -223,27 +223,6 @@ internal static partial class KnightWeaponTechniques
         motion.Body.Keys = keys;
         keys[keys.Length - 2].Id = "axe-rest";
         return motion;
-    }
-
-    /// <summary>长位移落在地面路线，整身的脚步只做正常的抬落。</summary>
-    private static void AxeSteps(BodyActionDefinition body, params ConstructionPathKey[] points)
-    {
-        var last = points[points.Length - 1];
-        Step(body, points[0].At, last.At, Mathf.Clamp(last.Point[0], -1f, 1f), Mathf.Clamp(last.Point[1], -1f, 1f));
-        var path = new ConstructionPathKey[points.Length + 1];
-        path[0] = Foot(0f, 0f, 0f);
-        Array.Copy(points, 0, path, 1, points.Length);
-        body.Construction.Footwork.Keys = path;
-        SwordSteps(body);
-    }
-
-    /// <summary>打实后从斧手脚点决定推拉，斜扫的侧力与上撩高度各自声明。</summary>
-    private static void AxeForce(ConstructionImpact impact, float forward, float side, float rise, float slide, float stagger)
-    {
-        impact.Impulse = [forward, side, rise];
-        impact.ForceAfterDamage = true;
-        impact.SlideSeconds = slide;
-        impact.StaggerSeconds = stagger;
     }
 
     /// <summary>斧刃遇硬挡立即收回，追斧碰实和架锋卸力也从当下停点收招。</summary>

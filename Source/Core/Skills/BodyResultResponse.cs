@@ -209,7 +209,7 @@ public sealed partial class CompiledBodyAction
         At = Mathf.Lerp(a.At, b.At, t), Hand = Vector3.Lerp(a.Hand, b.Hand, t),
         Torso = Vector3.Lerp(a.Torso, b.Torso, t), Foot = Vector3.Lerp(a.Foot, b.Foot, t),
         HeadRotation = Vector3.Lerp(a.HeadRotation, b.HeadRotation, t), Rotation = Vector3.Lerp(a.Rotation, b.Rotation, t),
-        Turn = Mathf.Lerp(a.Turn, b.Turn, t), Heading = Mathf.Lerp(a.Heading, b.Heading, t),
+        Turn = Mathf.Lerp(a.Turn, b.Turn, t), Heading = a.Heading + Mathf.DeltaAngle(a.Heading, b.Heading) * t,
         GripSlide = Mathf.Lerp(a.GripSlide, b.GripSlide, t),
         PartRotation = Vector3.Lerp(a.PartRotation, b.PartRotation, t)
     };

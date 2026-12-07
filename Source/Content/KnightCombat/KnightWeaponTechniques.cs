@@ -26,47 +26,8 @@ internal static partial class KnightWeaponTechniques
         if (group == "sword") return Sword(skill, move);
         if (group == "shield") return Shield(skill, move);
         if (group == "axe") return Axe(skill, move);
-        float min = 0f, range = 1.6f, width = 0f;
-        bool defense = false, point = false;
-        AbilityDefinition motion;
-        switch (move)
-        {
-            case "HammerShove":
-                motion = Impact("warhammer", "face/right", "Thrust", .18f, .16f, .60f, .84f, 3.1f, 9, -23, 5);
-                motion.Body.Impact.SlideSeconds = .22f;
-                Step(motion.Body, .045f, .28f, .47f, 0f);
-                break;
-            case "HammerCrush":
-                motion = BodyActionCatalog.Load("heavy-hammer-drop");
-                motion.Body.ActorAction = "Heavy";
-                motion.Body.WeaponGround = false;
-                range = 2.3f;
-                Step(motion.Body, .16f, .72f, .64f, 0f);
-                break;
-            case "HammerQuake":
-                motion = BodyActionCatalog.Load("heavy-hammer-drop");
-                motion.Body.ActorAction = "Heavy";
-                motion.Body.Impact.DamageScale = .86f;
-                // 允许锤面与地表产生真实接触。
-                point = true;
-                range = 2.6f;
-                width = KnightHammerImpact.Radius;
-                Step(motion.Body, .15f, .73f, .55f, .14f);
-                break;
-            default:
-                return Bow(skill, move);
-        }
-
-        var profile = Profile(skill, motion, min, range, width, defense, point);
-        profile.Maneuver = new KnightManeuverUse(move switch
-        {
-            "HammerCrush" => KnightManeuver.Heavy,
-            "HammerShove" => KnightManeuver.Bash,
-            "HammerQuake" => KnightManeuver.Ground,
-            _ => KnightManeuver.Guard
-        }, min, range);
-        skill.EquipmentCondition = context => context.WeaponAsset.group_id == group;
-        return profile;
+        if (group == "hammer") return Hammer(skill, move);
+        return Bow(skill, move);
     }
 
     /// <summary>共用正式选招和动作受理，接触范围由各自实际兵器决定。</summary>
@@ -195,6 +156,27 @@ internal static partial class KnightWeaponTechniques
             }
         }
         body.StopMovement = true;
+    }
+
+    /// <summary>长位移落在地面路线，整身的脚步只做正常的抬落。</summary>
+    private static void SteppedPath(BodyActionDefinition body, params ConstructionPathKey[] points)
+    {
+        var last = points[points.Length - 1];
+        Step(body, points[0].At, last.At, Mathf.Clamp(last.Point[0], -1f, 1f), Mathf.Clamp(last.Point[1], -1f, 1f));
+        var path = new ConstructionPathKey[points.Length + 1];
+        path[0] = Foot(0f, 0f, 0f);
+        Array.Copy(points, 0, path, 1, points.Length);
+        body.Construction.Footwork.Keys = path;
+        SwordSteps(body);
+    }
+
+    /// <summary>打实后从出手者脚点决定推拉，斜扫的侧力与上撩高度各自声明。</summary>
+    private static void WeaponImpulse(ConstructionImpact impact, float forward, float side, float rise, float slide, float stagger)
+    {
+        impact.Impulse = [forward, side, rise];
+        impact.ForceAfterDamage = true;
+        impact.SlideSeconds = slide;
+        impact.StaggerSeconds = stagger;
     }
 
     /// <summary>弓的整身动作沿共同时间推进，出手后让实际原版箭矢飞行。</summary>

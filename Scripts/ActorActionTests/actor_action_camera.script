@@ -30,7 +30,7 @@ Item Equip(Actor actor, string id)
 {
     if (actor.hasWeapon()) actor.equipment.weapon.takeAwayItem();
     if (id == null) return null;
-    var item = World.world.items.generateItem(AssetManager.items.get(id), pActor: actor);
+    var item = World.world.items.generateItem(AssetManager.items.get(id), pTries: 0, pActor: actor);
     actor.equipment.setItem(item, actor);
     actor.setStatsDirty(); actor.updateStats();
     return item;

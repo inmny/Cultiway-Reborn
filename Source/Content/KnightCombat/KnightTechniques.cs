@@ -73,6 +73,20 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
     public static KnightTechniqueAsset HammerShove { get; private set; }
     public static KnightTechniqueAsset HammerCrush { get; private set; }
     public static KnightTechniqueAsset HammerQuake { get; private set; }
+    /// <summary>拖锤跑近以后再出手。</summary>
+    public static KnightTechniqueAsset HammerChase { get; private set; }
+    /// <summary>错步拨来势，锤头顺势上撩。</summary>
+    public static KnightTechniqueAsset HammerIntercept { get; private set; }
+    /// <summary>横跨时用低锤拨开围势。</summary>
+    public static KnightTechniqueAsset HammerSweep { get; private set; }
+    /// <summary>斜退时以柄尾截住追兵。</summary>
+    public static KnightTechniqueAsset HammerWithdraw { get; private set; }
+    /// <summary>左右换步，以两个锤面连打。</summary>
+    public static KnightTechniqueAsset HammerDouble { get; private set; }
+    /// <summary>沿地面弧线连续旋锤。</summary>
+    public static KnightTechniqueAsset HammerWhirl { get; private set; }
+    /// <summary>斜跃后向固定落点急坠。</summary>
+    public static KnightTechniqueAsset HammerDive { get; private set; }
     public static KnightTechniqueAsset ShieldBrace { get; private set; }
     public static KnightTechniqueAsset ShieldCover { get; private set; }
     public static KnightTechniqueAsset ShieldRiposte { get; private set; }
@@ -138,6 +152,13 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
         Weapon(HammerShove, KnightStyles.Guardian, "hammer", 0, 6f, 2.9f, "repulse", .84f);
         Weapon(HammerCrush, KnightStyles.Guardian, "hammer", 3, 20f, 5f, "committed_strike", 1.3f);
         Weapon(HammerQuake, KnightStyles.Guardian, "hammer", 7, 54f, 8f, "skyfall_strike", .86f);
+        Weapon(HammerChase, KnightStyles.Guardian, "hammer", 0, 12f, 3.2f, "formation_charge", 1.08f);
+        Weapon(HammerIntercept, KnightStyles.Guardian, "hammer", 3, 16f, 3.75f, "counter_stance", .85f);
+        Weapon(HammerSweep, KnightStyles.Guardian, "hammer", 3, 18f, 4.4f, "repulse", .83f);
+        Weapon(HammerWithdraw, KnightStyles.Guardian, "hammer", 3, 10f, 3.5f, "guard_stance", .57f);
+        Weapon(HammerDouble, KnightStyles.Guardian, "hammer", 7, 31f, 5.1f, "legendary_flurry", .83f, 2);
+        Weapon(HammerWhirl, KnightStyles.Guardian, "hammer", 7, 39f, 6.65f, "legendary_flurry", .68f, 2);
+        Weapon(HammerDive, KnightStyles.Guardian, "hammer", 7, 42f, 7.5f, "skyfall_strike", 1.15f);
         Weapon(ShieldBrace, KnightStyles.ShieldBearer, "shield", 0, 7f, 3.45f, "guard_stance", 0f);
         Weapon(ShieldCover, KnightStyles.ShieldBearer, "shield", 3, 11f, 3.65f, "guardian_bulwark", 0f);
         Weapon(ShieldRiposte, KnightStyles.ShieldBearer, "shield", 3, 13f, 3.2f, "counter_stance", 1.1f);

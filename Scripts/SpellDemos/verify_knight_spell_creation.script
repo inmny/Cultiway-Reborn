@@ -511,7 +511,8 @@ try
     if (Selected("hammer-guard") && Learned("hammer")) await TryStage("hammer-guard", async () =>
     {
         if (active.Any(cast => cast.Definition.StartsWith("v4.created.", StringComparison.Ordinal))) await Advance(4.2f);
-        var shielded = Make(camp + new Vector2(1.8f, .05f), "orc");
+        // 站在锤印后方的雷带上，护体对照不会先被地波推出去。
+        var shielded = Make(camp + new Vector2(-.65f, -.80f), "orc");
         var exposed = Make(camp + new Vector2(2.72f, -.75f), "orc");
         var behind = Make(camp + new Vector2(4.65f, -.3f), "orc");
         foreach (var enemy in new[] { shielded, exposed, behind })
@@ -543,7 +544,7 @@ try
         Config.paused = false;
         while (World.world.getCurWorldTime() - began < 4.4f)
         {
-            if (!wardStarted && World.world.getCurWorldTime() - began >= 1.48f)
+            if (!wardStarted && World.world.getCurWorldTime() - began >= 1.00f)
             {
                 Check(ActiveAbilityService.TryUse(guardian, ward, Target(shielded, shielded.current_position),
                     ActiveAbilityUseOrigin.Script), "正式出手护体");
