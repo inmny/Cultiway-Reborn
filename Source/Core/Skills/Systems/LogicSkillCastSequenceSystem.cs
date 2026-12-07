@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Cultiway.Core.Components;
-using Cultiway.Core.EventSystem;
-using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Utils.Extension;
@@ -125,9 +123,8 @@ public class LogicSkillCastSequenceSystem : QuerySystem<SkillCastSequence>
         if (reason == SkillCastSequenceEndReason.Completed && sequence.EmittedCount > 0 && !sequence.Sourceless && IsValid(sequence))
         {
             using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(in sequence.CasterContext);
-            EventSystemHub.TryPublish(new SkillCastCompletedEvent(sequence.Caster, sequence.SkillContainer,
-                sequence.EmittedCount, sequence.FundingSource, sequence.RuntimeData));
-            sequence.Caster.OnSkillCastCompleted(sequence.SkillContainer, sequence.EmittedCount, sequence.FundingSource);
+            sequence.Caster.OnSkillCastCompleted(sequence.SkillContainer, sequence.EmittedCount,
+                sequence.FundingSource, sequence.RuntimeData);
         }
         if (sequence.Generation != ModClass.I.SkillServices.CastGeneration) return;
         sequence.Options?.Hooks?.OnEnded(new SkillCastSequenceResult(sequence.Caster, sequence.SkillContainer,

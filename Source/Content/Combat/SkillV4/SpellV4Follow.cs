@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills.Spells;
@@ -38,7 +39,7 @@ internal sealed class SpellV4Follow
 
     /// <summary>把已检查的事件和后招装进同一次施放。</summary>
     internal SpellAffix Build(SpellRecipe recipe, BasicSpellDefinition definition, bool oncePerCast = false,
-        bool finalRoutePart = false)
+        bool finalRoutePart = false, Func<SkillCastPayment> beginPayment = null)
     {
         if (!Finite(Distance) || Distance < 0f || !Finite(Offset) || !Finite(Delay) || Delay < 0f ||
             !Finite(Cooldown) || Cooldown < 0f)
@@ -52,8 +53,8 @@ internal sealed class SpellV4Follow
             AddEffects = [new(On, effect =>
             {
                 if (finalRoutePart && effect.Part.Step.FormationIndex + 1 < effect.Part.Recipe.Count) return;
-                if (Delay > 0f) effect.Delay(Delay, continued => Cast(continued, recipe, definition));
-                else Cast(effect, recipe, definition);
+                if (Delay > 0f) effect.Delay(Delay, continued => Cast(continued, recipe, definition, beginPayment));
+                else Cast(effect, recipe, definition, beginPayment);
             }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
                 cooldown: Cooldown, matches: TileOperation == null ? null :
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
@@ -63,7 +64,8 @@ internal sealed class SpellV4Follow
 
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
-    private void Cast(SpellEffectContext effect, SpellRecipe recipe, BasicSpellDefinition definition)
+    private void Cast(SpellEffectContext effect, SpellRecipe recipe, BasicSpellDefinition definition,
+        Func<SkillCastPayment> beginPayment)
     {
         var world = (WorldSpellCast)effect.World;
         BaseSimObject target = Select(world, effect.Result, definition);
@@ -96,7 +98,15 @@ internal sealed class SpellV4Follow
             world.ReportFollowRejection(effect, definition.Id, "施术条件或位置不合格");
             return;
         }
-        if (!effect.Spawn(recipe, new CastAim(origin, aim, direction, selected?.getID() ?? 0)))
+        using var payment = beginPayment?.Invoke();
+        if (beginPayment != null && payment == null)
+        {
+            world.ReportFollowRejection(effect, definition.Id, "载体失效或资源不足");
+            return;
+        }
+        if (effect.Spawn(recipe, new CastAim(origin, aim, direction, selected?.getID() ?? 0)))
+            payment?.Commit();
+        else
             world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");
     }
 

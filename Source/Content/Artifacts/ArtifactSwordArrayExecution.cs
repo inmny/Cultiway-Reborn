@@ -213,7 +213,8 @@ internal static class ArtifactSwordArrayExecution
             ArtifactSkillExecutions.SwordArrayBlade,
             ref context,
             blade,
-            target);
+            target,
+            ArtifactSpellFollow.ObserveBlade(blade.GetComponent<SkillExecutionBodyLease>().execution, blade, target));
     }
 
     private static void UpdateForming(

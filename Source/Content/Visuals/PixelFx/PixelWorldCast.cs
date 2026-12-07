@@ -17,15 +17,20 @@ public readonly struct PixelWorldCastInput
     public readonly Kingdom Opponents;
     /// <summary>本次定义需要的额外输入。</summary>
     public readonly object Options;
+    internal readonly float? PowerLevel;
 
     /// <summary>记录本次的世界请求。</summary>
     public PixelWorldCastInput(Actor source, Vector2 target, bool right = true, Kingdom opponents = null, object options = null)
+        : this(source, target, right, opponents, options, null) { }
+
+    internal PixelWorldCastInput(Actor source, Vector2 target, bool right, Kingdom opponents, object options, float? powerLevel)
     {
         Source = source;
         Target = target;
         Right = right;
         Opponents = opponents;
         Options = options;
+        PowerLevel = powerLevel;
     }
 }
 

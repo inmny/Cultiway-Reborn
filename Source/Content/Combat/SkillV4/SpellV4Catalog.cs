@@ -344,7 +344,8 @@ internal static partial class SpellV4Catalog
         bool allowAutonomous = false, float? cost = null, string basisId = null, string follow = null) =>
         new(id, label, original.Icon, cost ?? original.Cost, original.Range, basisId == null || recipe.Count == 1 ? original.Radius : 0f,
             (input, aim) => WorldSpellCast.Create(id, recipe, input.Source, aim, input.Target,
-                scopeAbility: basisId, scopeFollow: follow, arrangementRange: original.Range), original.TargetMode)
+                powerLevel: input.PowerLevel, scopeAbility: basisId, scopeFollow: follow,
+                arrangementRange: original.Range), original.TargetMode)
         {
             Channel = original.Channel,
             Mobility = original.Mobility,

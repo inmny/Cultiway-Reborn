@@ -1,0 +1,51 @@
+using System;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
+using UnityEngine;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+/// <summary>把另一个执行器确认的结果交给四代，原来的动作和器身仍由原执行器管理。</summary>
+internal sealed class ExternalSpellFollow(string ability, Actor caster, ActiveAbilityTarget order,
+    SpellRecipe recipe, SpellEventKind trigger, string basis, string next, bool open = true)
+{
+    private readonly ActorData identity = caster.data;
+    private readonly MapBox map = World.world;
+    private WorldSpellCast worldCast;
+    private bool acceptsMore = open;
+
+    /// <summary>为一次外部施放编译唯一的后招，仍使用原有触点、目标和额度检查。</summary>
+    internal static SpellRecipe Build(SpellEventKind results, SpellV4Follow rule, Func<SkillCastPayment> pay = null)
+    {
+        SpellV4Catalog.TryGet(rule.Spell, out var definition);
+        return RecipeComposer.Compose(new SpellRecipe(new ResultShape()) { ExternalResults = results },
+            rule.Build(SpellV4Catalog.RecipeFor(rule.Spell), definition, oncePerCast: true, beginPayment: pay));
+    }
+
+    /// <summary>只用原世界中的真实结果触发，所有触点共用本次前招的额度。</summary>
+    internal void Submit(SpellEvent result, Vector2 forward)
+    {
+        if (result.Kind != trigger || World.world != map || caster.data != identity || caster.isRekt() ||
+            order.WorldScope?.IsValid() == false) return;
+        if (worldCast == null)
+            worldCast = WorldSpellCast.StartExternal(ability, recipe, caster, order, result, forward,
+                acceptsMore, basis, next);
+        else if (!worldCast.Ended)
+            worldCast.SubmitExternal(result);
+    }
+
+    /// <summary>前招结束后让已经生成的后招自行收尾，仍能交付之前已经发出的箭。</summary>
+    internal void Finish()
+    {
+        acceptsMore = false;
+        worldCast?.FinishExternal();
+    }
+
+    /// <summary>前招自己处理碰撞与绘制，结果载体本身没有作用区。</summary>
+    private sealed class ResultShape : SpellShape
+    {
+        public override SpellVolume Measure(in SpellFrame frame) => default;
+        public override void Draw(in SpellFrame frame, ISpellBrush brush) { }
+    }
+}

@@ -113,10 +113,22 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     private static bool IsMagicRecipe(Entity skill) =>
         SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana);
 
-    /// <summary>只有能以魔力运行的四代配方可以封入魔法卷轴。</summary>
-    internal static BasicSpellDefinition PrepaidRecipe(Entity skill) =>
-        !skill.IsNull && skill.TryGetComponent(out SkillContainer container) && IsMagicRecipe(skill) &&
-        SpellV4Catalog.TryGet(container.SkillEntityAssetID, out var spell) && CanUseMana(spell) ? spell : null;
+    /// <summary>预付只接收受理时能一次付清的四代术，符箓和卷轴分别沿用真元和魔力。</summary>
+    internal static BasicSpellDefinition PrepaidRecipe(Entity skill, bool mana) =>
+        !skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
+        SkillCastResourceResolver.UsesResource(skill, mana ? SkillCastResources.Mana : SkillCastResources.Wakan) &&
+        SpellV4Catalog.TryGet(container.SkillEntityAssetID, out var spell) &&
+        (mana ? CanUseMana(spell) : !spell.PayOnEffect) ? spell : null;
+
+    /// <summary>本人和预付载体共用同一配方的准入后执行，保留所有阵位规则。</summary>
+    internal static WorldSpellCast StartCast(Actor caster, BasicSpellDefinition spell,
+        in ActiveAbilityTarget target, float? powerLevel = null)
+    {
+        ActiveAbilityTarget order = target;
+        var input = new PixelWorldCastInput(caster, spell.AimPoint(caster, order), true,
+            order.AttackKingdom, order, powerLevel);
+        return PixelWorldCast.Start(spell.Id, input, value => spell.Start(value, order)) as WorldSpellCast;
+    }
 
     /// <summary>供境界组合评估已经登记的四代法术。</summary>
     internal static IEnumerable<SkillEntityAsset> BasisLearningAssets =>
@@ -250,20 +262,25 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (origin == ActiveAbilityUseOrigin.Autonomous && target.Object is Actor enemy &&
             SpellV4Catalog.RecipeFor(spell.Id)?.Shape == GustPalmV4.Recipe.Shape && !GustPalmCast.CanPush(enemy)) return false;
-        var input = new PixelWorldCastInput(caster.Base, spell.AimPoint(caster.Base, target), opponents: target.AttackKingdom, options: target);
-        ActiveAbilityTarget order = target;
-        PixelWorldCast Start(PixelWorldCastInput value) => spell.Start(value, order);
-        if (spell.PayOnEffect) return PixelWorldCast.Start(spell.Id, input, Start) != null;
+        var runtime = target.RuntimeData;
+        runtime.Origin = origin;
+        runtime.WorldScope = target.WorldScope;
+        var order = new ActiveAbilityTarget(target.Object, target.Position, target.SelectionArea,
+            target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
+        if (spell.PayOnEffect) return StartCast(caster.Base, spell, order) != null;
         Entity skill = handle.Source;
         bool usesMana = IsMagicRecipe(skill);
         using var payment = ConstructionResources.TryBegin(caster, usesMana ? SkillCastResources.Mana.id : "wakan", spell.Cost);
         if (payment == null) return false;
-        PixelWorldCast cast = PixelWorldCast.Start(spell.Id, input, Start);
+        var cast = StartCast(caster.Base, spell, order);
         if (cast == null) return false;
-        if (cast is WorldSpellCast world)
-            world.OnReleased = usesMana
-                ? () => MagicSpellProgressionService.RecordCompletedCast(caster, skill, 1, SkillCastFundingSource.CasterResources)
-                : () => ConstructedAbilityService.RecordSpellUse(caster, assets[spell.Id].Element);
+        var context = SkillCasterContextService.Resolve(caster);
+        cast.OnReleased = () =>
+        {
+            using var scope = SkillCasterContextService.Enter(in context);
+            if (!usesMana) ConstructedAbilityService.RecordSpellUse(caster, assets[spell.Id].Element);
+            caster.OnSkillCastCompleted(skill, 1, SkillCastFundingSource.CasterResources, runtime);
+        };
         payment.Commit();
         return true;
     }

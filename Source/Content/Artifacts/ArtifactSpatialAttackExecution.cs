@@ -126,7 +126,8 @@ internal static partial class ArtifactSpatialAttackExecution
         bool completesStrike = motion.mode == ArtifactSpatialAttackMode.ContinuousHunt ||
                                context.TargetObj != null &&
                                ArtifactSpatialTargeting.GetTargetKey(context.TargetObj) == targetKey;
-        SkillHitResolver.HitArtifact(ArtifactSkillExecutions.FlyingSword, ref context, execution, target);
+        SkillHitResolver.HitArtifact(ArtifactSkillExecutions.FlyingSword, ref context, execution, target,
+            ArtifactSpellFollow.ObserveBlade(execution, execution, target));
         if (motion.impact_force > 0f && target.isActor())
         {
             CombatForceEffects.ApplyRadialForce(

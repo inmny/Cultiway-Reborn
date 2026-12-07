@@ -284,7 +284,8 @@ public static partial class ArtifactAbilityLifecycle
         {
             SkillCasterContext carrierContext = ArtifactAbilityLifecycle.ResolveSkillContext(context);
             using SkillCasterContextService.Scope scope = SkillCasterContextService.Enter(in carrierContext);
-            profile.OnTick(context, ability, ref runtime, profile.tick_interval);
+            profile.OnTick(new ArtifactAbilityExecutionContext(context, runtime.spell_follow), ability,
+                ref runtime, profile.tick_interval);
             ArtifactAbilityVisuals.Emit(
                 context,
                 ability,
@@ -365,6 +366,9 @@ public static partial class ArtifactAbilityLifecycle
                 ability.instance_id));
         }
 
+        if (reason is not (ArtifactAbilityEndReason.Completed or ArtifactAbilityEndReason.DurationElapsed))
+            runtime.spell_follow?.Cancel();
+        runtime.spell_follow = null;
         runtime.activity_kind = ArtifactAbilityActivityKind.None;
         runtime.active_execution = default;
         runtime.activity_started_at = 0d;

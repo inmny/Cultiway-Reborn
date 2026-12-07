@@ -6,6 +6,7 @@ using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.Usage;
 using UnityEngine;
 
@@ -86,9 +87,11 @@ internal static class ArtifactAreaConstruction
         hit.Damage = Mathf.Max(1f, hit.Damage);
         Vector3? sourcePosition = selectedTargetOnly ? null : contact.Sector?.Mouth ?? (Vector3)center;
         Vector3? direction = contact.Sector is { } sector ? (Vector3)sector.Direction : null;
+        Action<SpellEvent, Vector2> spellResult = contact.Damage > 0f && context.Follow is { IsOpen: true } follow
+            ? follow.Submit : null;
         return ConstructedAbilityService.StartPrepaid(owner, definition, aim, sourcePosition, damage: hit, direction: direction,
             sourceInstance: context.artifact.Id, spatialSource: context.ResolveCarrierActor(),
-            selectionAlreadyChecked: true, artifactArea: contact, commitEffect: commitEffect);
+            selectionAlreadyChecked: true, artifactArea: contact, commitEffect: commitEffect, spellResult: spellResult);
     }
 }
 

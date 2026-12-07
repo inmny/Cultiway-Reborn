@@ -67,6 +67,7 @@ public readonly struct ArtifactAbilityExecutionContext
 
     public readonly Entity artifact;
     public readonly ArtifactControlState control_state;
+    internal readonly ArtifactSpellFollow Follow;
 
     public ArtifactAbilityExecutionContext(
         Entity controller,
@@ -109,6 +110,12 @@ public readonly struct ArtifactAbilityExecutionContext
         Actor carrierActor = carrierActorId > 0L ? World.world?.units?.get(carrierActorId) : null;
         if (carrierActor != null && !carrierActor.isRekt()) carrier = carrierActor.GetExtend().E;
         effect_scale = Mathf.Max(0f, effectScale);
+    }
+
+    internal ArtifactAbilityExecutionContext(ArtifactAbilityExecutionContext context, ArtifactSpellFollow follow)
+    {
+        this = context;
+        Follow = follow;
     }
 
     /// <summary>返回当前能力实际使用的空间人物。</summary>
@@ -482,9 +489,25 @@ public class ArtifactAbilityAsset : Asset
             return false;
         using (payment)
         {
-            if (!active_use.TryUse(context, ability, ref runtime, target, origin)) return false;
+            var orderRuntime = target.RuntimeData;
+            orderRuntime.Origin = origin;
+            orderRuntime.WorldScope = target.WorldScope;
+            var order = new ActiveAbilityTarget(target.Object, target.Position, target.SelectionArea,
+                target.ExplicitTargets, target.AttackKingdom, orderRuntime, target.WorldScope);
+            var follow = new ArtifactSpellFollow(id, context, order);
+            if (!active_use.TryUse(new ArtifactAbilityExecutionContext(context, follow), ability, ref runtime, target, origin))
+            {
+                follow.Cancel();
+                return false;
+            }
             payment?.Commit();
             ArtifactAbilityLifecycle.CommitActive(this, context, ability, ref runtime);
+            runtime.spell_follow?.Cancel();
+            runtime.spell_follow = runtime.activity_kind == ArtifactAbilityActivityKind.None ? null : follow;
+            Entity execution = runtime.active_execution;
+            if (!execution.IsNull && (execution.HasComponent<ArtifactSpatialAttackMotion>() ||
+                execution.HasComponent<ArtifactSwordArrayExecutionState>()))
+                execution.AddComponent(new ArtifactBladeFollow { Follow = follow });
         }
 
         Vector3 targetPosition = target.Object != null && !target.Object.isRekt()

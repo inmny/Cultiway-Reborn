@@ -1,14 +1,13 @@
 using ai.behaviours;
 using Cultiway.Abstract;
-using Cultiway.Const;
 using Cultiway.Content.AIGC;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Artifacts.ActiveAbilities;
 using Cultiway.Content.Components;
-using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Content.Events;
 using Cultiway.Core;
 using Cultiway.Core.Components;
+using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
@@ -26,40 +25,26 @@ public class BehCraftTalisman : BehaviourActionActor
         if (actor == null || actor.Base.isRekt() || !actor.HasCultisys<Xian>()) return false;
 
         ref var xian = ref actor.GetCultisys<Xian>();
-        var maximumWakan = actor.Base.stats[BaseStatses.MaxWakan.id];
-        var wakanCost = maximumWakan * 0.01f;
-        if (maximumWakan <= 0f || xian.wakan < wakanCost) return false;
-
-        foreach (var skill in actor.all_skills)
-        {
-            if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) && !container.Asset.SpecializedExecution.HasValue) return true;
-        }
-        return FireballSkills.Holds(actor, 1, 0);
+        foreach (var skill in actor.GetLearnedSkillsInOrder())
+            if (CanEngrave(actor, skill, xian.wakan)) return true;
+        return false;
     }
 
     [Hotfixable]
     public override BehResult execute(Actor pObject)
     {
         var ae = pObject.GetExtend();
-        if (!CanCraft(ae)) return BehResult.Stop;
-        
+        if (!ae.HasCultisys<Xian>()) return BehResult.Stop;
         ref var xian = ref ae.GetCultisys<Xian>();
-
-        var percent = 0.01f;
-        var wakan_to_take = pObject.stats[BaseStatses.MaxWakan.id] * percent;
-        if (xian.wakan < wakan_to_take)
-        {
-            return BehResult.Stop;
-        }
-
         using var candidates = new ListPool<Entity>();
-        foreach (var skill in ae.all_skills)
-        {
-            if (!skill.IsNull && skill.TryGetComponent(out SkillContainer container) && !container.Asset.SpecializedExecution.HasValue) candidates.Add(skill);
-        }
-        Entity engravedSkill = candidates.Any()
-            ? ConsumableSpellSnapshot.Capture(candidates.GetRandom())
-            : FireballSeals.Create();
+        foreach (var skill in ae.GetLearnedSkillsInOrder())
+            if (CanEngrave(ae, skill, xian.wakan)) candidates.Add(skill);
+        if (!candidates.Any()) return BehResult.Stop;
+
+        Entity chosen = candidates.GetRandom();
+        var recipe = ConsumableSpellSnapshot.Recipe(chosen, mana: false);
+        float wakan_to_take = recipe?.Cost ?? BasePrice(ae);
+        Entity engravedSkill = ConsumableSpellSnapshot.Capture(chosen);
         WakanResourceService.Spend(ae, ref xian, wakan_to_take);
         var power_level = ae.GetPowerLevel();
         var skillContainer = engravedSkill.GetComponent<SkillContainer>();
@@ -70,7 +55,7 @@ public class BehCraftTalisman : BehaviourActionActor
             .AddComponent(new Talisman()
             {
                 PowerLevel = power_level - 1,
-                Strength = wakan_to_take,
+                Strength = recipe == null ? wakan_to_take : SkillContext.DefaultStrength,
                 SkillContainer = engravedSkill
             })
             .AddComponent(new ItemIconData()
@@ -109,4 +94,16 @@ public class BehCraftTalisman : BehaviourActionActor
         result.Feedback.Publish(ArtifactVisualChannels.CraftResult);
         return BehResult.Continue;
     }
+
+    /// <summary>先核对已学术能封存，再检查能否把整次释放预付进符。</summary>
+    private static bool CanEngrave(ActorExtend actor, Entity skill, float available)
+    {
+        if (!ConsumableSpellSnapshot.Supports(skill, mana: false) ||
+            skill.GetComponent<SkillContainer>().Asset.SealedOnly ||
+            !SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Wakan)) return false;
+        float cost = ConsumableSpellSnapshot.Recipe(skill, mana: false)?.Cost ?? BasePrice(actor);
+        return cost > 0f && available >= cost;
+    }
+
+    private static float BasePrice(ActorExtend actor) => actor.Base.stats[BaseStatses.MaxWakan.id] * .01f;
 }

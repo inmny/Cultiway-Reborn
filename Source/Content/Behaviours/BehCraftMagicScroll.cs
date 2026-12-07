@@ -89,7 +89,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
 
     private static bool CanCraftFromSkill(ActorExtend actor, Entity skill)
     {
-        if (skill.IsNull || !skill.HasComponent<SkillContainer>()) return false;
+        if (!ConsumableSpellSnapshot.Supports(skill, mana: true)) return false;
         if (!SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)) return false;
         if (!skill.HasComponent<SkillCastParameters>()) return false;
         var manaCost = ResolveManaCost(skill);
@@ -98,6 +98,7 @@ public sealed class BehCraftMagicScroll : BehaviourActionActor
 
     private static int ResolveManaCost(Entity skill)
     {
-        return Mathf.Max(1, Mathf.CeilToInt(SkillCastCost.CalculateStepDemand(skill)));
+        float demand = ConsumableSpellSnapshot.Recipe(skill, mana: true)?.Cost ?? SkillCastCost.CalculateStepDemand(skill);
+        return Mathf.Max(1, Mathf.CeilToInt(demand));
     }
 }

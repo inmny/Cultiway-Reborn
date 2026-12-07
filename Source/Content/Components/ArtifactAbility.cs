@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.Artifacts;
 using Friflo.Engine.ECS;
 using Friflo.Json.Fliox;
 using UnityEngine;
@@ -189,6 +190,10 @@ public struct ArtifactAbilityRuntimeEntry
 
     /// <summary>由能力启动并与法器本体绑定的短时技能执行会话。</summary>
     public Entity active_execution;
+
+    /// <summary>本次主动活动实际结果共用的接续额度，只存在于当前世界。</summary>
+    [Ignore]
+    internal ArtifactSpellFollow spell_follow;
 
     /// <summary>持续活动的权威作用点；部署、投影和定点领域共用。</summary>
     public Vector3 activity_position;

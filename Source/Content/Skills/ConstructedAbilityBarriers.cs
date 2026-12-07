@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.SkillV4;
@@ -86,12 +87,13 @@ public sealed partial class ConstructedAbilityService
     /// <param name="entity">带实际前后位置及来向的飞行物。</param>
     internal static bool InterceptFlyingBody(Entity entity)
     {
-        if (barriers.Count == 0 || !entity.TryGetComponent(out ColliderSphere collider)) return false;
+        if (barriers.Count == 0 && !WorldSpellCast.HasActive ||
+            !entity.GetComponent<ColliderConfig>().Enabled || !entity.TryGetComponent(out ColliderSphere collider)) return false;
         SkillContext context = entity.GetComponent<SkillContext>();
-        Vector3 end = entity.GetComponent<Position>().value;
-        Vector3 start = entity.TryGetComponent(out PrevPosition previous)
-            ? new Vector3(previous.Value.x, previous.Value.y, previous.Height) : end;
-        start = BarrierWorldPoint(start); end = BarrierWorldPoint(end);
+        Vector3 to = entity.GetComponent<Position>().value;
+        Vector3 from = entity.TryGetComponent(out PrevPosition previous)
+            ? new Vector3(previous.Value.x, previous.Value.y, previous.Height) : to;
+        Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
         Vector3 direction = end - start;
         float forward = 0f, backward = 0f;
         if (entity.TryGetComponent(out ColliderLinearExtent extent))
@@ -103,8 +105,20 @@ public sealed partial class ConstructedAbilityService
         float radius = SkillEffectRadius.Resolve(entity, collider.Radius);
         var a = new AbilityCapsule(0, start - direction * backward, start + direction * forward, radius, null);
         var b = new AbilityCapsule(0, end - direction * backward, end + direction * forward, radius, null);
-        if (!FindBarrier(a, b, context.ResolveAttackKingdom(), context.SourceObj?.isActor() == true ? context.SourceId : 0, null, false, out BarrierContact wall,
-            out _, out Vector3 point, out _)) return false;
+        Actor attacker = context.SourceObj?.isActor() == true ? context.SourceObj.a : null;
+        long sourceId = attacker != null ? context.SourceId : 0;
+        Kingdom kingdom = context.ResolveAttackKingdom();
+        bool hasWall = FindBarrier(a, b, kingdom, sourceId, null, false, out BarrierContact wall,
+            out float fraction, out Vector3 point, out _);
+        Vector3 stop = hasWall ? Vector3.Lerp(from, to, fraction) : to;
+        if (WorldSpellCast.FindBarrier(attacker, sourceId, kingdom, from, stop, radius, out var spellWall))
+        {
+            entity.GetComponent<Position>().value = spellWall.Point;
+            if (!ArtifactSpatialAttackExecution.TryRecall(entity)) entity.AddTag<TagRecycle>();
+            spellWall.Confirm(context.Strength * context.EffectScale);
+            return true;
+        }
+        if (!hasWall) return false;
         entity.AddTag<TagRecycle>();
         ConsumeBarrier(wall, context.Strength, point);
         return true;

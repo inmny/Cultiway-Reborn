@@ -121,8 +121,7 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
                 design.DirectionalFollow && !HasDirection(design.On))
                 throw new InvalidDataException("战技结果无法交给这门后招");
             SpellV4Catalog.TryGet(follow, out var definition);
-            recipe = RecipeComposer.Compose(new SpellRecipe(new ResultShape()) { ExternalResults = results },
-                rule.Build(SpellV4Catalog.RecipeFor(follow), definition, oncePerCast: true));
+            recipe = ExternalSpellFollow.Build(results, rule);
             cost += definition.Cost;
             tactics = definition.TacticalProfile;
         }
@@ -180,31 +179,9 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
         var recipe = spell?.Recipe;
         decorations = recipe?.PreparedTraits;
         if (recipe == null) return null;
-        WorldSpellCast follow = null;
-        ActorData identity = caster.data;
-        MapBox world = World.world;
-        bool ended = false;
-        finished = () =>
-        {
-            ended = true;
-            follow?.FinishExternal();
-        };
-        return (result, forward) =>
-        {
-            if (spell.Design.On != result.Kind || World.world != world || caster.data != identity || caster.isRekt() ||
-                order.WorldScope?.IsValid() == false) return;
-            if (follow == null)
-                follow = WorldSpellCast.StartExternal(spell.Id, recipe, caster, order, result, forward, !ended,
-                    spell.Design.Basis, spell.Design.Follow);
-            else if (!follow.Ended)
-                follow.SubmitExternal(result);
-        };
-    }
-
-    /// <summary>持械前招直接交来结果，这个形体没有独立接触范围。</summary>
-    private sealed class ResultShape : SpellShape
-    {
-        public override SpellVolume Measure(in SpellFrame frame) => default;
-        public override void Draw(in SpellFrame frame, ISpellBrush brush) { }
+        var follow = new ExternalSpellFollow(spell.Id, caster, order, recipe, spell.Design.On,
+            spell.Design.Basis, spell.Design.Follow);
+        finished = follow.Finish;
+        return follow.Submit;
     }
 }

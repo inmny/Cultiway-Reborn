@@ -16,6 +16,8 @@ using Cultiway.Core.Libraries;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.EventSystem;
+using Cultiway.Core.EventSystem.Events;
 using Cultiway.Patch;
 using Cultiway.Utils;
 using Cultiway.Utils.Extension;
@@ -775,8 +777,10 @@ public partial class ActorExtend : ExtendComponent<Actor>, IHasInventory, IHasSt
     internal void OnSkillCastCompleted(
         Entity skillContainer,
         int emittedCount,
-        SkillCastFundingSource fundingSource)
+        SkillCastFundingSource fundingSource,
+        SkillCastRuntimeData runtime = default)
     {
+        EventSystemHub.TryPublish(new SkillCastCompletedEvent(this, skillContainer, emittedCount, fundingSource, runtime));
         action_on_skill_cast_completed?.Invoke(this, skillContainer, emittedCount, fundingSource);
     }
 

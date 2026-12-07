@@ -1,0 +1,385 @@
+// 正式制符、卷轴和运器入口。固定场地与创法种子，逐段录制真实世界结算。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.Artifacts;
+using Cultiway.Core.Combat;
+using Newtonsoft.Json;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+const string fixture = "__FIXTURE__", selection = "__CASES__";
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "item-spell-follow");
+Directory.CreateDirectory(output);
+var assembly = typeof(ConstructedAbilityService).Assembly;
+Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+var created = V4("SpellV4Creations");
+var abilities = V4("LearnedSpellV4Abilities");
+var catalog = V4("SpellV4Catalog");
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", F).GetValue(null);
+var checks = new List<string>();
+var scenes = new List<object>();
+Vector2 camp = new(65.5f, 77.5f), aim = new(71.5f, 77.5f), away = new(13.5f, 13.5f);
+WorldTile Tile(Vector2 p) => World.world.GetTileSimple(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
+void Check(bool valid, string text)
+{
+    if (!valid) throw new InvalidOperationException(text);
+    checks.Add(text);
+    Log.Info(text);
+}
+async Task Load(string path)
+{
+    Config.paused = true;
+    Application.runInBackground = true;
+    World.world.save_manager.loadWorld(path);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2200);
+    for (int frame = 0; frame < 8; frame++) await Game.NextFrame();
+    Config.paused = true;
+    Config.setWorldSpeed("x1", false);
+    Config.ui_main_hidden = true;
+    World.world.console.Hide();
+}
+void Learn(ActorExtend actor, string id) => Check((bool)abilities.GetMethod("TryLearn", F).Invoke(null, new object[] { actor, id }), "学会 " + id);
+string Id(Entity e) => e.GetComponent<SkillContainer>().SkillEntityAssetID;
+ActiveAbilityHandle Handle(ActorExtend actor, string provider, string id = null)
+{
+    var all = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(actor, all);
+    return all.Single(h => h.ProviderId == provider && (id == null || h.EntryId == id));
+}
+string Design(ActorExtend actor)
+{
+    var request = created.GetMethod("Capture", F).Invoke(null, new object[] { actor, actor.GetCultisys<Xian>().CurrLevel, false });
+    for (int i = 1; i <= 1500; i++)
+    {
+        var candidates = (IEnumerable)created.GetMethod("Generate", F).Invoke(null, new[] { request, (object)i, null });
+        object candidate = candidates.Cast<object>().FirstOrDefault();
+        if (candidate == null) continue;
+        object spell = candidate.GetType().GetField("Item1").GetValue(candidate);
+        object design = spell.GetType().GetProperty("Design", F).GetValue(spell);
+        var json = JObject.FromObject(design);
+        if ((string)json["Basis"] != "v4.fireball" || (string)json["Follow"] != "v4.poison_pool" ||
+            (int)json["On"] != 32 || (int?)(json["Cadence"] as JObject)?["Layout"] != 3) continue;
+        Check((bool)typeof(ConstructedAbilityService).GetMethod("TryQueueSpellCreation", F)
+            .Invoke(null, new object[] { actor, i }), "从正式创法队列建立编排火球与毒沼");
+        typeof(ConstructedAbilityService).GetMethod("ProcessCreation", F).Invoke(null, null);
+        string id = (string)design.GetType().GetMethod("Identity", F).Invoke(design, null);
+        Check(Handle(actor, "content.learned_spell_v4", id).Source.HasComponent<SkillContainer>(),
+            "正式队列确实登记了该成品");
+        return id;
+    }
+    throw new InvalidOperationException("未找到演示的通用创法机会");
+}
+float Wakan(ActorExtend caster) => caster.GetCultisys<Xian>().wakan;
+void Refresh(ActorExtend actor)
+{
+    actor.MarkCultiwayStatsDirty();
+    actor.Base.setStatsDirty();
+    actor.Base.updateStats();
+}
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+holdStats[BaseStatses.MaxWakan.id] = 8000f;
+holdStats[nameof(Cultiway.WorldboxGame.BaseStats.DivineSense)] = 8000f;
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.ItemSpellFollow.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.ItemSpellFollow.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    Refresh(actor.GetExtend());
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+ActorExtend Make(Vector2 point, bool xian = true, string species = "human")
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    var actor = person.GetExtend();
+    if (xian)
+    {
+        actor.AddComponent(new Xian { level = 4, wakan = 4000f });
+        actor.SetPowerLevel(4f);
+    }
+    Place(person, point);
+    return actor;
+}
+async Task Until(double end)
+{
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= end, 1500);
+}
+void Aggro(Actor source, Actor foe)
+{
+    source.addAggro(foe);
+    foe.addAggro(source);
+}
+void Use(ActorExtend actor, ActiveAbilityHandle handle, Vector2 point, Actor target = null)
+{
+    actor.Base.attack_timer = 0f;
+    bool used = ActiveAbilityService.TryUse(actor, handle, new ActiveAbilityTarget(target, point), ActiveAbilityUseOrigin.Script);
+    actor.Base.attack_timer = 999f;
+    Check(used, "正式入口受理 " + handle.ProviderId + " " + handle.EntryId);
+}
+string activeFolder = null;
+async Task<double> Begin(string title)
+{
+    WorldTip.hideNow();
+    Tooltip.hideTooltipNow();
+    activeFolder = PixelFxExport.Begin(title, 7f, 30, output);
+    double begin = World.world.getCurWorldTime();
+    await Until(begin + .32d);
+    return begin;
+}
+async Task End(double begin, string key, params PixelWorldCast[] related)
+{
+    await Until(begin + 5.7d);
+    Config.paused = true;
+    string folder = activeFolder;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+    Check(PixelFxExport.LastError == null, "录制完成 " + key);
+    scenes.Add(new { key, folder, facts = related.SelectMany(c => c.Facts).Select(f => new
+    {
+        at = f.WorldTime - begin, f.Phase, f.Target, x = f.Point.x, y = f.Point.y,
+        f.HealthLost, f.Strength, f.Height
+    }) });
+    File.WriteAllText(Path.Combine(output, "result.json"), JsonConvert.SerializeObject(new { checks, scenes }, Formatting.Indented));
+}
+bool Selected(string key) => selection.StartsWith("__") || selection.Split(',').Contains(key);
+int Facts(PixelWorldCast cast, string phase) => cast.Facts.Count(f => f.Phase.StartsWith("V4 " + phase + " ·", StringComparison.Ordinal));
+
+await Load(fixture);
+foreach (Actor original in World.world.units.getSimpleList().ToArray()) Place(original, away);
+for (int y = 71; y <= 86; y++)
+for (int x = 60; x <= 87; x++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var camera = World.world.camera;
+camera.transform.position = new Vector3(69.05f, 78.35f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(5.3f);
+camera.orthographicSize = 5.3f;
+World.world.setZoomOrthographic(5.3f);
+Tooltip.blockTooltips(600f);
+Cultiway.Const.GeneralSettings.SwitchNaturalWakanRestore(false);
+
+var fire = Make(away);
+Learn(fire, "v4.fireball");
+Learn(fire, "v4.poison_pool");
+string spell = Design(fire);
+int planned = ((SpellRecipe)catalog.GetMethod("RecipeFor", F).Invoke(null, new object[] { spell })).Count;
+object definition = null;
+object[] find = { spell, null };
+Check((bool)catalog.GetMethod("TryGet", F).Invoke(null, find), "找到自创术的报价");
+definition = find[1];
+float cost = (float)definition.GetType().GetField("Cost", F).GetValue(definition);
+var talismanUser = Make(away);
+Learn(talismanUser, spell);
+var mage = Make(away, false);
+mage.NewCultisys(Cultisyses.Magic);
+mage.GetCultisys<Magic>().level = Cultiway.Content.Const.MagicSetting.LevelNumber - 1;
+var template = (Entity)abilities.GetMethod("CreateMagicRecipe", F).Invoke(null, new object[] { spell, mage.Base });
+var published = MagicWebManager.Instance.TryPublish(template, mage);
+Check(published.Success && MagicWebManager.Instance.Learn(mage, published.Container) == SkillOwnershipResult.Added,
+    "卷轴制作者从魔网掌握相同的自创术");
+Refresh(mage);
+mage.Base.setMana(mage.Base.getMaxMana());
+var foe = Make(away, false, "orc");
+var alternate = Make(away, false, "orc");
+var notifications = new List<(ActorExtend Actor, string Id, int Count, SkillCastFundingSource Funding)>();
+ActorExtend.RegisterActionOnSkillCastCompleted((who, skill, count, funding) =>
+{
+    if (who == talismanUser || who == mage) notifications.Add((who, Id(skill), count, funding));
+});
+await Until(World.world.getCurWorldTime() + 1.5d);
+Config.paused = true;
+
+async Task Paper(string key, ActorExtend user, bool isScroll)
+{
+    if (!Selected(key)) return;
+    string provider = isScroll ? "content.magic_scroll" : "content.talisman";
+    float Balance() => isScroll ? user.Base.getMana() : Wakan(user);
+    float before = Balance();
+    if (isScroll) new BehCraftMagicScroll().execute(user.Base);
+    else new BehCraftTalisman().execute(user.Base);
+    float paid = before - Balance();
+    Check(Mathf.Abs(paid - (isScroll ? Mathf.Ceil(cost) : cost)) < .01f, key + " 制作预付了整套配方");
+    var handle = Handle(user, provider);
+    Entity payload = isScroll ? handle.Source.GetComponent<MagicScroll>().SkillContainer : handle.Source.GetComponent<Talisman>().SkillContainer;
+    Check(Id(payload) == spell, key + " 封存原自创编号");
+    Place(user.Base, camp);
+    Place(foe.Base, aim);
+    Place(alternate.Base, aim + new Vector2(-.1f, .75f));
+    Aggro(user.Base, foe.Base);
+    Aggro(user.Base, alternate.Base);
+    var distant = new ActiveAbilityTarget(null, new Vector2(97f, 77.5f));
+    Check(!ActiveAbilityService.TryUse(user, handle, distant, ActiveAbilityUseOrigin.Script), key + " 越界不受理");
+    Use(user, handle, aim);
+    casts.Last(c => c.Definition == spell).Cancel();
+    Check(!handle.Source.IsNull && Handle(user, provider).Source == handle.Source && notifications.All(n => n.Actor != user),
+        key + " 出手前取消保留纸张且无通知");
+    if (isScroll) user.Base.setMana(0);
+    else user.GetCultisys<Xian>().wakan = 0;
+    double began = await Begin(isScroll ? "卷轴释放自创术" : "符箓释放自创术");
+    Use(user, handle, aim);
+    PixelWorldCast cast = casts.Last(c => c.Definition == spell);
+    await End(began, key, cast);
+    var emitted = notifications.Where(n => n.Actor == user).ToArray();
+    Check(cast.Finished && Facts(cast, "Released") == planned + 1 && Facts(cast, "Damage") > 0 &&
+        Facts(cast, "StatusApplied") > 0, key + " 保留原火球阵位、节拍和一次毒沼");
+    Check(handle.Source.IsNull && emitted.Length == 1 && emitted[0].Funding == SkillCastFundingSource.Prepaid &&
+        emitted[0].Count == 1 && emitted[0].Id == spell, key + " 只耗一张，通知一次预付施法");
+    if (!isScroll) Check(Balance() == 0f, "符上出手没有再扣真元");
+    Place(user.Base, away);
+}
+await Paper("talisman", talismanUser, false);
+await Paper("scroll", mage, true);
+
+foreach (var key in new[] { "seal", "seal-miss", "sword", "sword-blocked" })
+{
+    if (!Selected(key)) continue;
+    bool seal = key.StartsWith("seal", StringComparison.Ordinal), misses = key == "seal-miss", blocked = key == "sword-blocked";
+    var owner = Make(camp);
+    Learn(owner, seal ? "v4.lightning_lane" : "v4.poison_pool");
+    Place(foe.Base, misses ? aim + Vector2.up * 14f : aim);
+    foe.Base.restoreHealth(foe.Base.getMaxHealth());
+    Place(alternate.Base, away);
+    Aggro(owner.Base, foe.Base);
+    var asset = seal ? ArtifactAbilities.MountainSealFall : ArtifactAbilities.FlyingSwordAttack;
+    var blueprint = ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+    {
+        Shape = seal ? ItemShapes.Seal : ItemShapes.Sword,
+        Atoms = seal ? new[] { ArtifactAtoms.CommandSeal, ArtifactAtoms.EarthCore, ArtifactAtoms.MountainPattern,
+            ArtifactAtoms.MagneticIron, ArtifactAtoms.ResonantBronze } : new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+        Level = seal ? new ItemLevel { Stage = 3, Level = 8 } : new ItemLevel { Stage = 1, Level = 3 },
+        Name = asset.GetName()
+    }));
+    var ability = blueprint.AbilitySet.abilities.Single(a => a.ability_id == asset.id);
+    blueprint.AbilitySet = new ArtifactAbilitySet { abilities = new[] { ability } };
+    var artifact = ArtifactBlueprintCodec.Materialize(blueprint, owner.Base.getName());
+    owner.AddSpecialItem(artifact);
+    Check(owner.EquipArtifact(artifact, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), key + " 装备实际法宝");
+    ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+    typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", F).Invoke(null, new object[] { artifact });
+    await Game.NextFrame();
+    owner.GetCultisys<Xian>().wakan = 4000f;
+    var handle = new ActiveAbilityHandle("content.artifact", artifact, ability.instance_id);
+    int beforeHealth = foe.Base.getHealth();
+    var found = new HashSet<PixelWorldCast>();
+    var hits = new List<int>();
+    void Lost(Actor victim, BaseSimObject attacker, int loss, Vector3? point)
+    {
+        if (victim == foe.Base && attacker == owner.Base) hits.Add(loss);
+    }
+    var healthEvent = typeof(ActorExtend).GetEvent("HealthLossConfirmed", F);
+    Action<Actor, BaseSimObject, int, Vector3?> listener = Lost;
+    healthEvent.GetAddMethod(true).Invoke(null, new object[] { listener });
+    try
+    {
+        var defender = blocked ? Make(aim + Vector2.up * 1.6f, true, "orc") : null;
+        if (blocked) { Learn(defender, "v4.ice_screen"); Aggro(owner.Base, defender.Base); }
+        double began = await Begin(asset.GetName() + (blocked ? "受挡" : misses ? "落空" : "接续"));
+        PixelWorldCast wall = null;
+        if (defender != null)
+        {
+            Use(defender, Handle(defender, "content.learned_spell_v4", "v4.ice_screen"), aim - Vector2.right * 2.4f);
+            wall = casts.Last(c => c.Definition == "v4.ice_screen");
+            await Game.WaitUntil(() => Facts(wall, "Released") > 0, 800);
+        }
+        Use(owner, handle, aim, seal ? null : foe.Base);
+        float afterActivation = Wakan(owner);
+        bool recalled = false;
+        while (World.world.getCurWorldTime() < began + 4.7d)
+        {
+            foreach (var cast in casts)
+                if (cast.Definition == asset.id) found.Add(cast);
+            if (!seal && !blocked && !recalled && World.world.getCurWorldTime() >= began + 2.8d)
+            {
+                Check(ArtifactAbilityLifecycle.Recall(artifact, ability.instance_id), "巡猎后按正常入口召回飞剑");
+                recalled = true;
+            }
+            await Game.NextFrame();
+        }
+        await End(began, key, wall == null ? found.ToArray() : found.Append(wall).ToArray());
+        float spentFollow = afterActivation - Wakan(owner);
+        if (misses || blocked)
+            Check(found.Count == 0 && spentFollow == 0f && foe.Base.getHealth() == beforeHealth &&
+                (wall == null || Facts(wall, "Intercepted") > 0), key + " 无扣血、无后招、无后招费用");
+        else
+            Check(hits.Count > 0 && found.Count == 1 && Facts(found.Single(), "Released") == 1 && spentFollow > 0f,
+                key + " 实际扣血后只接一招并付费，主招首击 " + hits[0] + "，后招费用 " + spentFollow);
+        Check(owner.GetItems().Contains(artifact) && !artifact.HasComponent<SkillExecutionBodyLease>(), key + " 法宝原件仍在且已归还");
+        if (defender != null) Place(defender.Base, away);
+    }
+    finally { healthEvent.GetRemoveMethod(true).Invoke(null, new object[] { listener }); }
+    owner.UnequipArtifact(artifact, suppressAutoEquip: true);
+    Place(owner.Base, away);
+}
+File.WriteAllText(Path.Combine(output, "result.json"), JsonConvert.SerializeObject(new { checks, scenes }, Formatting.Indented));
+if (selection.Split(',').Contains("save"))
+{
+    talismanUser.GetCultisys<Xian>().wakan = 4000f;
+    mage.Base.setMana(mage.Base.getMaxMana());
+    new BehCraftTalisman().execute(talismanUser.Base);
+    new BehCraftMagicScroll().execute(mage.Base);
+    long talismanOwner = talismanUser.Base.id, scrollOwner = mage.Base.id, targetId = foe.Base.id;
+    string directory = Path.Combine(output, "sealed-spells-save");
+    Directory.CreateDirectory(directory);
+    SaveManager.saveWorldToDirectory(directory);
+    await Load(directory);
+    var target = World.world.units.get(targetId);
+    foreach (var (ownerId, provider, isScroll) in new[]
+        { (talismanOwner, "content.talisman", false), (scrollOwner, "content.magic_scroll", true) })
+    {
+        var owner = World.world.units.get(ownerId).GetExtend();
+        var handle = Handle(owner, provider);
+        Entity payload = isScroll ? handle.Source.GetComponent<MagicScroll>().SkillContainer
+            : handle.Source.GetComponent<Talisman>().SkillContainer;
+        Check(Id(payload) == spell, provider + " 读档恢复封存的自创编号");
+        Place(owner.Base, camp);
+        Place(target, aim);
+        Aggro(owner.Base, target);
+        if (isScroll) owner.Base.setMana(0);
+        else owner.GetCultisys<Xian>().wakan = 0f;
+        Use(owner, handle, aim);
+        PixelWorldCast cast = casts.Last(c => c.Definition == spell);
+        await Until(World.world.getCurWorldTime() + 4.8d);
+        Config.paused = true;
+        Check(Facts(cast, "Released") == planned + 1 && Facts(cast, "StatusApplied") > 0 && handle.Source.IsNull,
+            provider + " 读档后仍能完整释放编排及后招");
+        Place(owner.Base, away);
+    }
+}
+return new { passed = true, cost, planned, checks, output };

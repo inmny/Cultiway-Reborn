@@ -1,3 +1,5 @@
+using System;
+using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem;
 using Cultiway.Core.EventSystem.Events;
 using Cultiway.Core.Visuals;
@@ -16,13 +18,13 @@ public static class SkillHitResolver
 
     /// <summary>实际刃面命中后应用法宝伤害与元素反馈。</summary>
     internal static void HitArtifact(SkillEntityAsset asset, ref SkillContext context,
-        Entity execution, BaseSimObject target)
+        Entity execution, BaseSimObject target, Action<DamageSettlement> settled = null)
     {
         if (target == null || target.isRekt()) return;
 
         SkillVfxElementAsset element = execution.GetComponent<SkillEntity>().VfxElement;
         SkillGroundFx.OnImpact(target.GetSimPos(), element, 0f, isArea: false, sourceObj: context.SourceObj);
-        ApplyDamage(asset, ref context, target, element.ImpactSound);
+        ApplyDamage(asset, ref context, target, element.ImpactSound, settled);
         NotifyContact(execution, target);
     }
 
@@ -33,7 +35,7 @@ public static class SkillHitResolver
     }
 
     private static void ApplyDamage(SkillEntityAsset asset, ref SkillContext context, BaseSimObject target,
-        string contactSound)
+        string contactSound, Action<DamageSettlement> settled)
     {
         float damage = context.Strength * context.EffectScale;
         if (!asset.DealsBaseDamage || damage <= 0f) return;
@@ -52,6 +54,9 @@ public static class SkillHitResolver
                 DamageOrigin = context.RuntimeData.DamageOrigin,
             };
             evt.BindAttacker(attacker);
+            if (settled != null)
+                evt.Observation = new DamageObservation(evt.AttackerID, evt.TargetID, settled)
+                    { Pending = true, TargetIdentity = target.a.data };
             EventSystemHub.Publish(evt);
             return;
         }
