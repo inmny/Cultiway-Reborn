@@ -1,0 +1,251 @@
+// 同一个角色在不同阵形下自主交战。准备工作都在镜头外，开战后只读取结果和跟随镜头。
+string weapon = __WEAPON__;
+int rounds = __ROUNDS__;
+bool tenEnemies = weapon is "spear" or "sword" or "shield" or "axe" or "hammer" or "bow";
+Randy.resetSeed(52411);
+var (label, itemId, style, boost) = weapon switch
+{
+    "spear" => ("长枪", "spear_iron", Cultiway.Content.KnightCombat.KnightStyles.Lancer, 53f),
+    "sword" => ("剑", "sword_iron", Cultiway.Content.KnightCombat.KnightStyles.Duelist, 48f),
+    "shield" => ("盾", "cultiway_iron_shield", Cultiway.Content.KnightCombat.KnightStyles.ShieldBearer, 63f),
+    "axe" => ("斧", "axe_iron", Cultiway.Content.KnightCombat.KnightStyles.Guardian, 47f),
+    "hammer" => ("锤", "hammer_iron", Cultiway.Content.KnightCombat.KnightStyles.Guardian, 49f),
+    "bow" => ("弓", "bow_iron", Cultiway.Content.KnightCombat.KnightStyles.Bowman, 49f),
+    _ => throw new ArgumentException(weapon)
+};
+PrepareArena(true);
+
+const float x0 = 68f, y0 = 73.1f;
+var hero = Make(x0);
+Place(hero, x0, y0);
+ActorData identity = hero.data;
+var owner = hero.GetExtend();
+owner.NewCultisys(Cultisyses.Knight);
+owner.GetCultisys<Knight>().level = 7;
+owner.SetPowerLevel(5f);
+Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(owner, style);
+Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(owner, style);
+if (tenEnemies)
+    // 对比只改变站位。测试人物的下一次领悟留到两场交锋之后。
+    owner.E.AddComponent(new ConstructedCreationState { NextOpportunity = World.world.getCurWorldTime() + 90d });
+Item held = Equip(hero, itemId);
+var veteran = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.LiveComboVeteran." + weapon) ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.LiveComboVeteran." + weapon)
+        .SetStats(new BaseStats { [strings.S.damage] = boost, [strings.S.health] = 460f }).SetDuration(90f).Build();
+CombatStatusEffects.ApplyStatus(hero, veteran, 90f, hero);
+var wild = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
+var known = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(owner, known);
+var learned = known.Select(a => a.EntryId).OrderBy(id => id).ToArray();
+Check(learned.Length >= 3 && owner.GetCultisys<Knight>().CurrLevel == 7, "七级骑士通过流派正式学招", learned);
+
+var center = new Vector2(x0 + 2f, y0);
+float zoom = weapon == "bow" || weapon == "spear" ? 5.35f : 4.65f;
+CameraAt(center.x, center.y, zoom);
+var clips = new List<object>();
+var linksByTrial = new List<string[]>();
+for (int trial = 0; trial < rounds; trial++)
+{
+    if (tenEnemies && trial > 0) PrepareArena(false);
+    // 给同一人的两次交战布不同来敌方向。前排保持第一招可以在相似的距离起手。
+    (float X, float Y)[] positions = weapon == "spear"
+        ? trial == 0 ? [(2.65f, .02f), (4.25f, .08f), (5.5f, .22f), (5.1f, 1.25f), (6.1f, -1.45f), (7f, 1.55f), (7.5f, .55f), (8.0f, -.7f), (8.3f, 1.25f), (8.9f, .22f)]
+                     : [(2.6f, .05f), (4.2f, .35f), (5.5f, 1.55f), (3.7f, -1.85f), (1.45f, 1.32f), (5.75f, 2.2f), (-1.9f, .92f), (-2.2f, -1.62f), (2.05f, -1.85f), (8.3f, .1f)]
+        : weapon == "sword"
+        ? trial == 0 ? [(1.36f, .02f), (2.12f, .25f), (2.58f, -.94f), (3.3f, .81f), (3.7f, -.52f), (4.13f, 1.38f), (4.78f, -1.3f), (5.4f, .33f), (6.1f, 1.12f), (6.68f, .12f)]
+                     : [(1.48f, .23f), (1.19f, 1.02f), (1.12f, -1.29f), (-.9f, 1.12f), (-1.7f, -.66f), (2.7f, -1.75f), (2.85f, 1.42f), (3.55f, -.8f), (4.25f, 1.05f), (6.12f, .1f)]
+        : weapon == "shield"
+        ? trial == 0 ? [(1.2f, .03f), (2.42f, .40f), (2.75f, -.63f), (3.45f, .35f), (4.2f, -.67f), (4.73f, .60f), (5.22f, -.56f), (5.9f, .24f), (6.54f, -.14f), (7.17f, .50f)]
+                     : [(1.40f, .49f), (.56f, 1.44f), (1.08f, -1.14f), (-1.02f, 1.47f), (-1.50f, -.87f), (2.3f, -1.70f), (2.70f, 1.71f), (3.8f, -1.70f), (4.15f, 1.58f), (5.7f, .24f)]
+        : weapon == "axe"
+        ? trial == 0 ? [(1.55f, .01f), (2.15f, -.68f), (2.53f, .65f), (3.15f, -.14f), (3.54f, 1.28f), (4.3f, -.89f), (4.85f, .28f), (5.2f, .94f), (5.48f, -.67f), (6.36f, .1f)]
+                     : [(1.23f, .33f), (1.35f, -1.17f), (1.09f, 1.51f), (-1.05f, 1.42f), (-1.37f, -.94f), (2.87f, -1.58f), (3.25f, 1.83f), (4.29f, -.64f), (4.6f, 1.2f), (6.1f, .1f)]
+        : weapon == "hammer"
+        ? trial == 0 ? [(1.46f, .04f), (1.96f, .51f), (2.16f, -.54f), (3.43f, .10f), (3.48f, -.92f), (4.31f, .78f),
+            (4.49f, -.88f), (5.13f, .26f), (5.43f, 1.17f), (6.6f, -.21f)]
+                     : [(1.32f, .40f), (1.06f, -1.33f), (.41f, 1.52f), (-.97f, -1.25f), (-1.33f, .91f),
+            (2.74f, -1.78f), (2.97f, 1.44f), (3.72f, -1.86f), (4.35f, 1.75f), (6.0f, .20f)]
+        : weapon == "bow"
+        ? trial == 0 ? [(3.8f, .08f), (5.3f, .07f), (6.4f, .04f), (6.8f, 1.3f), (7.25f, -1.2f), (7.45f, 1.55f),
+            (8.1f, -1.1f), (8.4f, .61f), (8.92f, -.30f), (9.2f, .04f)]
+                     : [(2.5f, .12f), (2.52f, 1.75f), (2.27f, -1.94f), (-1.68f, 1.62f), (-1.37f, -1.94f),
+            (3.93f, -2.98f), (4.1f, 2.42f), (5.7f, -.97f), (6.1f, 1.9f), (6.8f, .27f)]
+        : trial == 0 ? [(1.35f, .06f), (1.95f, .95f), (2.28f, -.82f), (3.46f, 1.4f), (3.7f, -.4f), (4.7f, -1.6f), (5f, 1.3f), (6.15f, .1f)]
+                     : [(1.35f, .06f), (2.35f, -1.75f), (2.30f, 1.85f), (3.5f, -2.05f), (4f, 1.9f), (-1.89f, 1.85f), (5f, -.85f), (6.45f, .2f)];
+    var foes = new Actor[positions.Length];
+    for (int i = 0; i < foes.Length; i++)
+    {
+        var spot = positions[i];
+        var foe = Make(x0 + spot.X, i == foes.Length - 1 ? "orc" : "human");
+        Place(foe, x0 + spot.X, y0 + spot.Y);
+        foe.setKingdom(wild);
+        Equip(foe, i == foes.Length - 1 ? "cultiway_iron_shield" : i == 0 && weapon == "shield" ? "spear_iron" :
+            i % 3 == 2 ? "axe_iron" : "sword_iron");
+        // 对手也有实战实力，前排用低一阶骑士，其余保持普通兵器与普通自主战斗。
+        var opponent = foe.GetExtend();
+        opponent.SetPowerLevel(i == foes.Length - 1 ? 5.0f : 4.55f);
+        if (i < 3 || i == foes.Length - 1)
+        {
+            opponent.NewCultisys(Cultisyses.Knight);
+            opponent.GetCultisys<Knight>().level = i == foes.Length - 1 ? 6 : 3;
+            var discipline = i == foes.Length - 1 ? Cultiway.Content.KnightCombat.KnightStyles.ShieldBearer :
+                i == 0 && weapon == "shield" ? Cultiway.Content.KnightCombat.KnightStyles.Lancer :
+                i % 3 == 2 ? Cultiway.Content.KnightCombat.KnightStyles.Guardian :
+                Cultiway.Content.KnightCombat.KnightStyles.Duelist;
+            Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(opponent, discipline);
+            Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(opponent, discipline);
+        }
+        foes[i] = foe;
+    }
+    long[] opponentIds = foes.Select(a => a.id).ToArray();
+    CombatStatusEffects.ApplyStatus(hero, hold, 10f, hero);
+    CombatWorldService.RemoveActor(hero);
+    hero._aggression_targets.Clear();
+    hero.clearAttackTarget();
+    hero.cancelAllBeh();
+    Place(hero, x0, y0);
+    SkillCooldownService.ClearAll(owner);
+    center = new Vector2(x0 + 1.9f, y0 + .15f);
+    CameraAt(center.x, center.y, zoom);
+    await Advance(trial == 0 ? .18f : 1.05f);
+    await Settle(trial == 0 ? 3f : .55f);
+    World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow(); Config.ui_main_hidden = true;
+    Check(hero.data == identity && hero.getWeapon() == held, "两场沿用同一个人和同一件兵器");
+    string situation = trial == 0 ? weapon == "shield" ? "窄口迎敌" : "迎击正面" :
+        weapon == "shield" ? "两侧夹击" : "侧翼来敌";
+    if (weapon is "axe" or "hammer" or "bow") situation = trial == 0 ? "正面密阵" : "两侧夹击";
+    var video = startRecording(label + " · " + situation, 48f);
+    double begin = World.world.getCurWorldTime(), stop = begin, previous = begin;
+    var starts = new List<ConstructedCastStarted>();
+    var ends = new List<ConstructedCastEnded>();
+    var damage = new List<ConstructedQueuedDamage>();
+    var frames = new List<object>();
+    var falls = new Dictionary<long, double>();
+    var control = typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl");
+    var busy = control.GetMethod("IsBusy", F);
+    var melee = Cultiway.WorldboxGame.CombatActions.AttackMelee;
+    var ranged = Cultiway.WorldboxGame.CombatActions.AttackRange;
+    var swing = melee.action;
+    var shooting = ranged.action;
+    var native = new List<double>();
+    long heroId = hero.id;
+    bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
+    bool talk = PlayerConfig.optionBoolEnabled("talk_bubbles");
+    var canvases = tenEnemies
+        ? UnityEngine.Object.FindObjectsOfType<Canvas>().Where(canvas => canvas.enabled).ToArray()
+        : Array.Empty<Canvas>();
+    try
+    {
+        foreach (var canvas in canvases) canvas.enabled = false;
+        ConstructedAbilityService.CastStarted += starts.Add;
+        ConstructedAbilityService.CastEnded += ends.Add;
+        ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
+        melee.action = data => { bool used = swing(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
+        ranged.action = data => { bool used = shooting(data); if (used && data.initiator == hero) native.Add(World.world.getCurWorldTime() - begin); return used; };
+        PlayerConfig.setOptionBool("tooltip_units", false);
+        if (tenEnemies) PlayerConfig.setOptionBool("talk_bubbles", false);
+        foreach (Actor actor in foes.Prepend(hero))
+        {
+            CombatStatusEffects.RemoveStatus(actor, hold);
+            actor.removeTrait("super_health"); actor.setStatsDirty(); actor.updateStats(); actor.cancelAllBeh();
+            actor.attack_timer = 0; actor.data.stamina = 100;
+            var fighter = actor.GetExtend();
+            if (fighter.HasCultisys<Knight>()) fighter.GetCultisys<Knight>().vigor = actor.stats[BaseStatses.MaxVigor.id];
+            if (actor == hero) continue;
+            actor.addAggro(hero); actor.setAttackTarget(hero); hero.addAggro(actor);
+        }
+        for (int i = 0; i < foes.Length; i++)
+        {
+            int hp = i == foes.Length - 1 ? 560 : tenEnemies ? (i == 2 ? 152 : 71) :
+                i == 0 ? (weapon == "shield" ? 260 : 175) : 83 + i * 6;
+            foes[i].setHealth(Mathf.Min(foes[i].getMaxHealth(), hp));
+        }
+        hero.setHealth(hero.getMaxHealth());
+        owner.GetCultisys<Knight>().vigor = hero.stats[BaseStatses.MaxVigor.id];
+        hero.setAttackTarget(foes[0]);
+        Config.paused = false;
+        while (stop - begin < (tenEnemies ? 18.0 : 10.9) && hero.isAlive() && falls.Count < foes.Length)
+        {
+            await Game.NextFrame();
+            stop = World.world.getCurWorldTime();
+            float dt = (float)(stop - previous);
+            if (dt <= 0f) continue;
+            previous = stop;
+            for (int i = 0; i < foes.Length; i++)
+            {
+                long id = opponentIds[i];
+                if (!falls.ContainsKey(id) && (foes[i].data?.id != id || !foes[i].isAlive()))
+                    falls.Add(id, stop - begin);
+            }
+            Vector2 position = hero.current_position;
+            Actor closest = foes.Where((a, i) => a.data?.id == opponentIds[i] && a.isAlive())
+                .OrderBy(a => (a.current_position - position).sqrMagnitude).FirstOrDefault();
+            Vector2 desired = closest == null ? position : Vector2.Lerp(position, closest.current_position, weapon == "bow" ? .42f : .30f);
+            desired.y += .25f;
+            center = Vector2.Lerp(center, desired, 1f - Mathf.Exp(-2.9f * dt));
+            CameraAt(center.x, center.y, zoom);
+            frames.Add(new { t = stop - begin, x = position.x, y = position.y, z = hero.position_height, hp = hero.getHealth(),
+                enemies = foes.Select((a, i) => new { id = opponentIds[i], x = a.current_position.x, y = a.current_position.y,
+                    hp = a.data?.id == opponentIds[i] && a.isAlive() ? a.getHealth() : 0 }).ToArray() });
+        }
+    }
+    finally
+    {
+        Config.paused = true;
+        melee.action = swing; ranged.action = shooting;
+        ConstructedAbilityService.CastStarted -= starts.Add;
+        ConstructedAbilityService.CastEnded -= ends.Add;
+        ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
+        PlayerConfig.setOptionBool("tooltip_units", tooltips);
+        if (tenEnemies) PlayerConfig.setOptionBool("talk_bubbles", talk);
+        try { await Finish(); }
+        finally
+        {
+            foreach (var canvas in canvases)
+                if (canvas != null) canvas.enabled = true;
+        }
+    }
+    var actual = starts.Where(x => x.SourceId == heroId).ToArray();
+    var record = new { label, weapon, trial, situation, video, seconds = stop - begin, begin, hero = heroId, learned, falls, native, frames,
+        starts = actual.Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.SourceId, origin = x.Origin.ToString() }),
+        damage = damage.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.TargetId, x.Damage.HealthLost, x.ForceApplied }),
+        ends = ends.Where(x => x.SourceId == heroId).Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.Cancelled }) };
+    File.WriteAllText(Path.Combine(folder, "live-combo-" + trial + ".json"), JsonConvert.SerializeObject(record));
+    if (tenEnemies)
+    {
+        var export = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")));
+        linksByTrial.Add(export["events"].Where(note => (long)note["Source"] == heroId &&
+            ((string)note["Marker"])?.StartsWith("KnightLink ") == true)
+            .Select(note => (string)note["Marker"] + " → " + (string)note["Ability"]).ToArray());
+    }
+    clips.Add(new { video, seconds = stop - begin, fallen = falls.Count, attacks = actual.Length, native = native.Count });
+    Check(actual.Any(x => x.Origin == ActiveAbilityUseOrigin.Autonomous), "由游戏正式自主受理战技");
+    // 两场之间清空对手，让先前的动作自然收势，确认人物实际交还控制。
+    for (int i = 0; i < foes.Length; i++)
+        if (foes[i].data?.id == opponentIds[i] && foes[i].isAlive()) foes[i].dieAndDestroy(AttackType.None);
+    hero.clearAttackTarget(); hero._aggression_targets.Clear(); hero.cancelAllBeh();
+    await Advance(1.6f);
+    Check(!(bool)busy.Invoke(null, new object[] { heroId }), "战后完整归还人物控制");
+}
+var remaining = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(owner, remaining);
+Check(learned.SequenceEqual(remaining.Select(a => a.EntryId).OrderBy(id => id)), "两场使用同一套正式已学招式");
+if (tenEnemies && rounds == 2)
+    Check(linksByTrial.All(list => list.Length > 0) && !new HashSet<string>(linksByTrial[0]).SetEquals(linksByTrial[1]),
+        "同一骑士因两种站位打出不同的真实接续", linksByTrial);
+return new { passed = true, weapon, hero = hero.id, clips, output = folder };
+
+void PrepareArena(bool first)
+{
+    for (int x = 54; x <= 91; x++)
+    for (int y = 62; y <= 84; y++)
+    {
+        var tile = World.world.GetTileSimple(x, y);
+        tile.building?.removeBuildingFinal();
+        tile.Height = 140;
+        var top = y is >= 72 and <= 74 ? TopTileLibrary.road : TopTileLibrary.grass_low;
+        if (weapon == "shield" && first && x is >= 67 and <= 76 && y is 71 or 75) top = TopTileLibrary.wall_iron;
+        if (weapon == "bow" && x is >= 72 and <= 73 && y is >= 76 and <= 78) top = TopTileLibrary.wall_iron;
+        tile.setTileTypes(TileLibrary.soil_low, top, true);
+    }
+}

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core.Skills.Blueprints;
 using Friflo.Engine.ECS;
 using Newtonsoft.Json.Linq;
@@ -17,6 +18,8 @@ internal sealed class WorldObjectSaveData
 {
     /// <summary>明确登记的动态定义，先于人物恢复。</summary>
     public string Definitions;
+    /// <summary>四代自创术须在引用它的技能容器之前编译。</summary>
+    public SpellV4Design[] CreatedSpells = [];
     /// <summary>全部物件；先建立对象，再连接引用。</summary>
     public List<WorldObjectRecord> Objects = new();
     /// <summary>公开魔网的条目及发布时间。</summary>

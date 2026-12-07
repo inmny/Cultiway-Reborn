@@ -16,25 +16,27 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>使用四代法术的世界坐标与结果格式交接真实构造触点。</summary>
     private static void PublishSpellResult(RunningCast running, SpellEventKind kind, Vector3 point,
-        long target = 0, float amount = 0f, SpellSubject subject = SpellSubject.Unspecified)
+        long target = 0, float amount = 0f, SpellSubject subject = SpellSubject.Unspecified, Vector2? forward = null,
+        bool? guardHeld = null)
     {
         if (running.SpellResult == null) return;
         point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
-        Vector2 direction = running.Direction;
-        running.SpellResult(new SpellEvent(kind, point, target, amount, direction, subject), direction);
+        Vector2 direction = forward ?? (Vector2)running.Direction;
+        running.SpellResult(new SpellEvent(kind, point, target, amount, direction, subject, guardHeld: guardHeld), direction);
     }
 
     /// <summary>使用刚确认的兵器形状绘制原有词条装饰。</summary>
     private void PaintWeaponSpellDecorations(RunningCast running, double time)
     {
-        if (running.SpellDecorations is not { Length: > 0 } || running.Body.Weapon == null ||
+        if (running.SpellDecorations is not { Length: > 0 } ||
             !SpatialVisualEffects.IsRelevant(running.Source.current_position, 2f)) return;
         BodyPose pose = running.Cast.BodyPose.Value;
-        running.Body.AppendWeaponObstacleShapes(pose, decorationShapes);
-        if (decorationShapes.Count == 0) return;
+        decorationShapes.Clear();
+        if (running.Body.Weapon != null) running.Body.AppendWeaponObstacleShapes(pose, decorationShapes);
 
         // 每件装备取离握点最远的一段。枪杆、盾把和手臂无需铺满粒子。
-        var shape = decorationShapes[0];
+        var shape = new AbilityCapsule(-1, pose.EffectorPoint,
+            pose.EffectorPoint + (Vector3)(Vector2)running.Direction * .25f, .05f, null);
         float furthest = -1f;
         foreach (var sample in decorationShapes)
         {
@@ -58,7 +60,7 @@ public sealed partial class ConstructedAbilityService
             weaponSpellBrush.Begin((float)time);
         }
         foreach (string tag in running.SpellDecorations)
-            if (SpellV4Content.Decorations.TryGetValue(tag, out SpellDecoration draw)) draw(frame, volume, weaponSpellBrush);
+            if (SpellV4Decorations.Painters.TryGetValue(tag, out SpellDecoration draw)) draw(frame, volume, weaponSpellBrush);
     }
 
     /// <summary>随原世界释放实际绘制资源。</summary>

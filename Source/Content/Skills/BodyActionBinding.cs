@@ -392,9 +392,16 @@ internal sealed partial class BodyActionBinding
     internal BodyFrame Frame(Vector3 foot, float height, BodySupportPose? support = null)
     {
         float side = action.Part.Left ? -1f : 1f;
+        Vector3 aim = Direction;
+        if (action.AimFromFootwork)
+        {
+            Vector3 toward = (Vector2)(aimPoint - (Vector2)foot);
+            if (toward.sqrMagnitude > .01f)
+                aim = Vector3.RotateTowards(Direction, toward.normalized, .96f, 0f);
+        }
         return new BodyFrame(foot, Facing, height, new Vector3(0, side * CompiledBodyAction.ShoulderSide, .62f),
             height * CompiledBodyAction.UpperArm, height * CompiledBodyAction.LowerArm, side,
-            Mathf.Clamp(aimHeight - foot.z - height * .62f, -height * .3f, height * .3f), fit, Direction, nativeHead,
+            Mathf.Clamp(aimHeight - foot.z - height * .62f, -height * .3f, height * .3f), fit, aim, nativeHead,
             mountedOrgan ?? Organ?.Frame(Direction), Vector2.Distance(aimPoint, foot), support, aimOffset: aimOffset,
             joint: support?.Joint ?? Joint?.Frame(foot, Quaternion.AngleAxis(support?.Heading ?? 0f, Vector3.forward) * Facing,
                 ConstructedAbilityService.BodyTerrain, support), supportFit: supportFit);
@@ -458,6 +465,21 @@ internal sealed partial class BodyActionBinding
     /// <summary>器物握点对准闭合手指内的握点，腕点只用于接合前臂。</summary>
     /// <param name="pose">已确定身体姿态。</param>
     private Matrix4x4 WeaponMatrix(in BodyPose pose) => action.HeldWeaponMatrix(in pose);
+
+    /// <summary>从同一把器物和确认姿态取真实的挂点。</summary>
+    internal Vector3? WeaponAnchor(in BodyPose pose, string id) =>
+        weapon == null ? null : WeaponAnchorAt(WeaponMatrix(pose), id);
+
+    /// <summary>复用本拍已经算出的器物位置和朝向来变换挂点。</summary>
+    /// <param name="matrix">从器物本地坐标到世界坐标的矩阵。</param>
+    /// <param name="id">挂点名。</param>
+    internal Vector3? WeaponAnchorAt(in Matrix4x4 matrix, string id)
+    {
+        if (weapon == null) return null;
+        foreach (var anchor in weapon.Anchors)
+            if (anchor.Id == id) return matrix.MultiplyPoint3x4(anchor.Transform.GetColumn(3));
+        return null;
+    }
 
     /// <summary>读取实物的枪尖、杆身等各段。起势尚无伤害时也需要扫过这些表面。</summary>
     /// <param name="pose">同一时钟下的实际姿态。</param>

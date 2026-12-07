@@ -40,11 +40,17 @@ internal sealed partial class BodyLocomotion
     /// <summary>起势锁定的前进尺度。横向步态仍按身体尺寸计算。</summary>
     private readonly float? forwardStepScale;
 
+    /// <summary>接续的短踏步与原步法在同一次脚点求解中推进。</summary>
+    private readonly Vector3 lead;
+    private readonly float leadSeconds;
+
     /// <summary>只在确认后替换的完整运动与落脚状态。</summary>
     private State current;
 
     /// <summary>最后确认写入原版的离地高度，外部只改高度也会失去旧运动控制。</summary>
     private float expectedHeight;
+    /// <summary>一次有限步法只报告一个实际到达结果。</summary>
+    private bool reportedArrival;
 
     /// <summary>同一时点的实际人物脚下及支撑输入。</summary>
     internal readonly struct Pose
@@ -92,6 +98,8 @@ internal sealed partial class BodyLocomotion
 
         /// <summary>本次高度被实际地面或顶棚截停。</summary>
         internal bool HeightBlocked;
+        /// <summary>被墙面或地形截去的那段步法不会在后续补走。</summary>
+        internal bool FootworkClipped;
 
         /// <summary>人物及两足的实际世界位置。</summary>
         internal Vector3 Root, Left, Right;
@@ -109,11 +117,16 @@ internal sealed partial class BodyLocomotion
     /// <param name="actor">实际人物。</param><param name="action">本次共同动作。</param>
     /// <param name="frame">已采集的身体及起势脚下。</param><param name="terrain">共同地表。</param>
     /// <param name="joint">实际非人身体，空值为人形。</param>
-    internal BodyLocomotion(Actor actor, CompiledBodyAction action, in BodyFrame frame, AbilityHeightField terrain, BodyJointBinding joint = null)
+    /// <param name="mirrorFootwork">本次是否使用步法的另一侧。</param>
+    internal BodyLocomotion(Actor actor, CompiledBodyAction action, in BodyFrame frame, AbilityHeightField terrain,
+        BodyJointBinding joint = null, bool mirrorFootwork = false, Vector2 footworkLead = default)
     {
         this.actor = actor;
         this.action = action;
         fit = frame.Fit;
+        lead = footworkLead;
+        leadSeconds = Mathf.Clamp(action.ReleaseAt + .045f, .12f, .26f);
+        footworkSide = mirrorFootwork ? -1f : 1f;
         forward = frame.Forward;
         side = Vector3.Cross(forward, Vector3.forward);
         if (action.Construction.FootworkTargetDistance > 0f)
@@ -174,6 +187,17 @@ internal sealed partial class BodyLocomotion
         return Describe(current);
     }
 
+    /// <summary>到达由实际提交的位置、完整行程与落脚来确认。</summary>
+    internal bool TakeArrival()
+    {
+        if (reportedArrival || response.HasValue || current.Airborne || current.FootworkClipped ||
+            action.Construction.FootworkTravel <= .01f ||
+            current.Age < action.Construction.FootworkEnd + (action.HoldAt <= action.Construction.FootworkEnd
+                ? action.HoldUntil - action.HoldAt : 0f)) return false;
+        reportedArrival = true;
+        return true;
+    }
+
     /// <summary>依次推进局部曲线、原版阻挡和实际足底，失败的位移不会在下一步补跳过去。</summary>
     /// <param name="age">请求的共同时间。</param><param name="height">本步体高。</param>
     /// <param name="terrain">共同地表。</param>
@@ -197,6 +221,8 @@ internal sealed partial class BodyLocomotion
             action.Footwork(value.Age, out Vector3 before, out _);
             action.Footwork(next, out Vector3 after, out _);
             Vector3 requested = value.Root + FootworkDelta(after - before, height);
+            if (value.Age < leadSeconds && lead.sqrMagnitude > .00001f)
+                requested += lead * (LeadAt(next) - LeadAt(value.Age));
             BodySupportPose support = action.Support(next);
             State candidate = value;
             candidate.Age = next;
@@ -223,6 +249,7 @@ internal sealed partial class BodyLocomotion
                 }
 
                 candidate.Root = Vector3.Lerp(value.Root, requested, low);
+                candidate.FootworkClipped |= ((Vector2)(candidate.Root - requested)).sqrMagnitude > .000001f;
                 SetHeight(ref candidate, support, terrain);
                 UpdateFeet(ref candidate, support, terrain, value);
             }
@@ -414,11 +441,17 @@ internal sealed partial class BodyLocomotion
     /// <summary>制作坐标转地图方向。</summary><param name="value">前、侧、高。</param>
     private Vector3 Map(Vector3 value) => forward * value.x + side * value.y + Vector3.forward * value.z;
 
+    /// <summary>让短踏步的起止速度连续。</summary>
+    private float LeadAt(float time) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(time / leadSeconds));
+
     /// <summary>只对步法前进量应用起势时的目标尺度。</summary>
     private Vector3 FootworkDelta(Vector3 delta, float height) =>
         forwardStepScale is float distance
-            ? forward * (delta.x * distance) + side * (delta.y * height)
-            : Map(delta) * height;
+            ? forward * (delta.x * distance) + side * (delta.y * height * footworkSide)
+            : Map(new Vector3(delta.x, delta.y * footworkSide, delta.z)) * height;
+
+    /// <summary>本次局部步法采用的左右方向。</summary>
+    private readonly float footworkSide;
 
     /// <summary>地图方向转固定制作坐标。</summary><param name="value">地图位移。</param>
     private Vector3 Local(Vector3 value) => new(Vector3.Dot(value, forward), Vector3.Dot(value, side), value.z);

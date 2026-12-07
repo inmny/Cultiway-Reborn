@@ -1,0 +1,109 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Core.Skills.Spells;
+using Friflo.Engine.ECS;
+using Newtonsoft.Json;
+
+namespace Cultiway.Content.Combat.SkillV4;
+
+/// <summary>世界保存的四代自创术，只记录已经选定的部件。</summary>
+internal sealed class SpellV4Design
+{
+    /// <summary>决定词条参数和接续解释的版本。</summary>
+    public int Rules = 1;
+    /// <summary>主术引用基础术，或在骑士资料版本中引用战技。</summary>
+    public string Basis;
+    /// <summary>骑士实际练习的武器组，决定要装配的动作。</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+    public string WeaponGroup;
+    /// <summary>后招从真实触点发向来袭方向。</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool DirectionalFollow;
+    /// <summary>按稳定顺序记录互不冲突的词条。</summary>
+    public string[] Affixes = [];
+    /// <summary>第二版成品存下的具体阵位和出手时点。</summary>
+    public SpellArrangement Arrangement;
+    /// <summary>第三版成品用来生成阵位的节拍和布局。</summary>
+    public SpellV4Cadence? Cadence;
+    /// <summary>可选的基础后招。</summary>
+    public string Follow;
+    /// <summary>前一招必须实际产生的结果。</summary>
+    public SpellEventKind On;
+
+    /// <summary>此成品由持械动作负责前半招。</summary>
+    internal bool IsKnight => Rules == 4;
+
+    /// <summary>相同玩法结构共享编号，人物、名字及来源另存。</summary>
+    internal string Identity()
+    {
+        using var hash = SHA256.Create();
+        string structure = FormattableString.Invariant($"{Rules}|{Basis}|{string.Join(",", Affixes)}|{Follow}|{(int)On}");
+        if (Arrangement is { } arrangement)
+        {
+            structure += FormattableString.Invariant($"|{(int)arrangement.Mode}|{arrangement.Preparation}|{arrangement.Independent}");
+            foreach (var slot in arrangement.Slots)
+                structure += FormattableString.Invariant($"|{slot.Forward},{slot.Side},{slot.Turn},{slot.Delay},{slot.Power}");
+        }
+        if (Cadence is { } cadence)
+            structure += FormattableString.Invariant(
+                $"|{(int)cadence.Layout}|{cadence.Interval}|{cadence.Duration}|{cadence.Extent}|{cadence.Together}");
+        if (IsKnight) structure += $"|{WeaponGroup}|{DirectionalFollow}";
+        return "v4.created." + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(structure)))
+            .Replace("-", "").ToLowerInvariant();
+    }
+
+    /// <summary>读档和登记共用的边界检查，避免坏资料进入结构编号。</summary>
+    internal void Validate()
+    {
+        bool composed = Arrangement != null || Cadence.HasValue;
+        if (IsKnight)
+        {
+            if (string.IsNullOrEmpty(Basis) || Basis.Length > 128 || !IsToken(WeaponGroup) ||
+                Arrangement != null || Affixes?.Length != 0 ||
+                (Follow == null ? On != SpellEventKind.None || DirectionalFollow || !Cadence.HasValue : !IsToken(Follow)))
+                throw new InvalidDataException("骑士创法缺少实际的战技、节拍或接续");
+            return;
+        }
+        if (WeaponGroup != null || DirectionalFollow || Rules is not (1 or 2 or 3) || Rules != 2 && Arrangement != null ||
+            Rules != 3 && Cadence.HasValue || Arrangement is { Slots: null } ||
+            !IsToken(Basis) || Affixes == null || Affixes.Length + (composed ? 1 : 0) > 2 ||
+            Affixes.Any(id => !IsToken(id)) || !Affixes.SequenceEqual(Affixes.Distinct(StringComparer.Ordinal)
+                .OrderBy(id => id, StringComparer.Ordinal)) ||
+            (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 && !composed : !IsToken(Follow)))
+            throw new InvalidDataException("四代自创术的基础术、词条或接续资料无效");
+    }
+
+    /// <summary>固定编号只包含可安全用于结构比较的字符。</summary>
+    private static bool IsToken(string id) => !string.IsNullOrEmpty(id) && id.Length <= 128 &&
+        id.All(c => c is >= 'a' and <= 'z' or >= '0' and <= '9' or '_' or '.');
+}
+
+/// <summary>已校验成品，供正式登记和施放共用。</summary>
+internal sealed class CompiledSpellV4(SpellV4Design design, BasicSpellDefinition definition, SpellRecipe recipe,
+    KnightSpellV4 knight = null)
+{
+    /// <summary>世界保存的部件。</summary>
+    internal SpellV4Design Design { get; } = design;
+    /// <summary>正式受理、结算代价和瞄准资料。</summary>
+    internal BasicSpellDefinition Definition { get; } = definition;
+    /// <summary>交给四代执行器的已装配规则。</summary>
+    internal SpellRecipe Recipe { get; } = recipe;
+    /// <summary>骑士成品交由正式战技入口施展。</summary>
+    internal KnightSpellV4 Knight { get; } = knight;
+    /// <summary>两种前招共用世界成品编号。</summary>
+    internal string Id { get; } = definition?.Id ?? design.Identity();
+}
+
+/// <summary>同一术式可由多人独立创出，各自保存来源。</summary>
+internal struct SpellV4Author : IComponent
+{
+    /// <summary>实际创作者的世界人物编号。</summary>
+    public long ActorId;
+    /// <summary>这次创法使用的原术编号。</summary>
+    public string Source;
+}

@@ -9,14 +9,16 @@ namespace Cultiway.Core.Skills;
 /// <summary>由实际攻击确认的结果，不按播放时间猜测。</summary>
 public enum BodyActionResult
 {
-    /// <summary>身体攻击实际击中。</summary>
+    /// <summary>身体攻击实际击中，或防御面实际承力后仍有余量。</summary>
     Contact = 0,
     /// <summary>攻击被实际架挡、格挡或拨开。</summary>
     Blocked = 1,
     /// <summary>原动作实际承托消失。</summary>
     SupportLost = 2,
     /// <summary>实际停顿或束缚已经受理，旧攻击立即停止。</summary>
-    Interrupted = 3
+    Interrupted = 3,
+    /// <summary>前一段真实作用落空，需要在原地收招。</summary>
+    Missed = 4
 }
 
 /// <summary>同一动作遇到结果后选择的恢复过程，可随完整构造保存和改造。</summary>
@@ -89,14 +91,14 @@ public sealed partial class CompiledBodyAction
     private CompiledBodyResponse[] CompileResponses(BodyActionDefinition source)
     {
         if (source.Responses == null || source.Responses.Length == 0) return Array.Empty<CompiledBodyResponse>();
-        if (source.Responses.Length > 4)
+        if (source.Responses.Length > 5)
             throw new InvalidDataException("Body/Responses：每种实际结果只能指定一条恢复规则");
         var seen = new HashSet<BodyActionResult>();
         var result = new CompiledBodyResponse[source.Responses.Length];
         for (int i = 0; i < result.Length; i++)
         {
             BodyResultResponse rule = source.Responses[i];
-            if (rule == null || rule.Result is < BodyActionResult.Contact or > BodyActionResult.Interrupted ||
+            if (rule == null || rule.Result is < BodyActionResult.Contact or > BodyActionResult.Missed ||
                 !seen.Add(rule.Result) || string.IsNullOrWhiteSpace(rule.RecoverFrom) ||
                 !Finite(rule.Seconds) || rule.Seconds <= 0f)
                 throw new InvalidDataException("Body/Responses：结果不能重复，且须有命名恢复姿态和正有限转入历时");
@@ -207,7 +209,7 @@ public sealed partial class CompiledBodyAction
         At = Mathf.Lerp(a.At, b.At, t), Hand = Vector3.Lerp(a.Hand, b.Hand, t),
         Torso = Vector3.Lerp(a.Torso, b.Torso, t), Foot = Vector3.Lerp(a.Foot, b.Foot, t),
         HeadRotation = Vector3.Lerp(a.HeadRotation, b.HeadRotation, t), Rotation = Vector3.Lerp(a.Rotation, b.Rotation, t),
-        Turn = Mathf.Lerp(a.Turn, b.Turn, t), Heading = Mathf.Lerp(a.Heading, b.Heading, t),
+        Turn = Mathf.Lerp(a.Turn, b.Turn, t), Heading = a.Heading + Mathf.DeltaAngle(a.Heading, b.Heading) * t,
         GripSlide = Mathf.Lerp(a.GripSlide, b.GripSlide, t),
         PartRotation = Vector3.Lerp(a.PartRotation, b.PartRotation, t)
     };

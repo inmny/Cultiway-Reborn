@@ -78,6 +78,7 @@ internal static partial class WorldObjectSaveService
             if (IsRoot(entity)) Reference(entity);
         data.MagicWeb = MagicWebManager.Instance.CaptureWorldSave(Reference);
         data.Definitions = Definitions.Capture(world, ModVersion);
+        data.CreatedSpells = SpellV4Creations.CaptureDefinitions();
         var exporter = new SkillBlueprintExporter();
         while (Pending.Count > 0)
         {
@@ -135,6 +136,13 @@ internal static partial class WorldObjectSaveService
             }
         pendingLoad = data;
         foreach (WorldObjectRecord record in data.Objects) Records.Add(record.Id, record);
+        if (data.CreatedSpells == null || data.CreatedSpells.Length > SpellV4Creations.MaximumDefinitions)
+            throw new InvalidDataException("世界四代自创术目录无效");
+        for (int index = 0; index < data.CreatedSpells.Length; index++)
+        {
+            var design = data.CreatedSpells[index];
+            Attempt("四代自创术 " + index, () => SpellV4Creations.Restore(design));
+        }
         var compiler = new SkillBlueprintCompiler();
         CreatureOrganSkillRegistry.EnsureBuilt();
         foreach (WorldObjectRecord record in data.Objects)
@@ -358,6 +366,7 @@ internal static partial class WorldObjectSaveService
     /// <summary>换世界时释放待恢复的资料。</summary>
     private static void Clear()
     {
+        SpellV4Creations.Clear();
         pendingLoad = null;
         References.Clear();
         UsedIds.Clear();

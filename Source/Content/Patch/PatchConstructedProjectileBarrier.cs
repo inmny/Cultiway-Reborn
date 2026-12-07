@@ -16,6 +16,14 @@ internal static class PatchConstructedProjectileBarrier
     private static readonly AccessTools.FieldRef<Projectile, Vector3> Velocity =
         AccessTools.FieldRefAccess<Projectile, Vector3>("_velocity");
 
+    /// <summary>需要可控落点的骑士箭仍由原版画箭和积分，只指定初速度。</summary>
+    internal static void AimArrow(Projectile projectile, Vector3 start, Vector2 target, float travel, float endHeight)
+    {
+        Vector2 direction = (target - (Vector2)start) / travel;
+        float rise = (endHeight - Mathf.Max(.25f, start.z)) / travel;
+        Velocity(projectile) = new Vector3(direction.x, direction.y, rise + .5f * SimGlobals.m.gravity * travel);
+    }
+
     /// <summary>原版每次出生、反弹和反射都重新确定来源。</summary>
     /// <param name="__instance">实际弹丸。</param><param name="pInitiator">本次确定的原版来源。</param>
     [HarmonyPostfix, HarmonyPatch(typeof(Projectile), "start")]
@@ -34,6 +42,14 @@ internal static class PatchConstructedProjectileBarrier
         speed.z -= SimGlobals.m.gravity * pElapsed;
         Vector3 to = from + speed * pElapsed;
         to.z = Mathf.Max(0f, to.z);
+        if (PatchKnightArrowFollows.CustomStep(__instance, from, to, out Vector3 arrowStop))
+        {
+            Position(__instance) = arrowStop;
+            Velocity(__instance) = speed;
+            __instance.getCollided(arrowStop);
+            return false;
+        }
+        if (PatchKnightArrowFollows.IsTracked(__instance)) return true;
         if (!ConstructedAbilityService.InterceptProjectile(__instance, from, to, out Vector3 hit)) return true;
         Position(__instance) = hit;
         Velocity(__instance) = speed;

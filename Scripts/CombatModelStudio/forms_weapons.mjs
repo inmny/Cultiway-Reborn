@@ -79,12 +79,14 @@ export function makeWeaponForms() {
   for(const side of [-1,1]) for(let row=-3;row<=3;row++) hammerContacts.push({Id:`face/${side>0?'right':'left'}/${row+3}`,
     Part:1,A:[side*.56,row*.06,1.49],B:[side*.56,row*.06,1.95],Radius:.035});
   hammerContacts.push({Id:'shaft',Part:0,A:[0,0,-.65],B:[0,0,1.30],Radius:.06});
+  hammerContacts.push({Id:'pommel',Part:3,A:[0,0,-.743],B:[0,0,-.677],Radius:.095});
   write('warhammer',hammerParts,[{Id:'grip',Part:0,Position:[0,0,-.35],Direction:[0,0,1]},
     {Id:'short',Part:0,Position:[0,0,.65],Direction:[0,0,1]},
     {Id:'mid',Part:0,Position:[0,0,.125],Direction:[0,0,1]},
     {Id:'face/right',Part:1,Position:[.575,0,1.72],Direction:[1,0,0]},
     {Id:'face/left',Part:1,Position:[-.575,0,1.72],Direction:[-1,0,0]},
-    {Id:'face',Part:1,Position:[.575,0,1.72],Direction:[1,0,0]}],hammerContacts,[],[],false,
+    {Id:'face',Part:1,Position:[.575,0,1.72],Direction:[1,0,0]},
+    {Id:'pommel',Part:3,Position:[0,0,-.71],Direction:[0,0,-1]}],hammerContacts,[],[],false,
     {Forward:[1,0,0],Up:[0,0,1]},
     structure('rigid','forms_weapons.mjs','warhammer',{head:[1.2,.45,.63],handle:[.12,2.4]},
       {handle:['weapon.shaft','weapon.grip'],head:['weapon.hammer.face'],collar:['weapon.socket'],pommel:['weapon.pommel']},

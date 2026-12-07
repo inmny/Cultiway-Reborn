@@ -1,0 +1,185 @@
+// 复用人物动作场景与机位脚本。开场后只读取世界，人物自行战斗。
+Randy.resetSeed(52371);
+const string prefix = "Cultiway.KnightTechnique.";
+var ids = new[] { "SpearBreach", "SpearWheel", "SpearPursuit", "SpearGroundbreak", "SpearRidingReturn" }
+    .Select(suffix => prefix + suffix).ToArray();
+for (int x = 54; x <= 89; x++)
+for (int y = 63; y <= 83; y++)
+{
+    WorldTile tile = World.world.GetTileSimple(x, y);
+    tile.building?.removeBuildingFinal();
+    tile.Height = 140;
+    int road = 71 + Mathf.FloorToInt(.9f * Mathf.Sin((x - 67) * .24f));
+    tile.setTileTypes(TileLibrary.soil_low, y >= road && y <= road + 2 ? TopTileLibrary.road : TopTileLibrary.grass_low, true);
+}
+
+Actor lancer = Make(65f), guard = Make(84.10f, "orc");
+Place(lancer, 65f, 72.45f);
+Place(guard, 84.10f, 74.9f);
+var wild = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
+guard.setKingdom(wild);
+var lancerOwner = lancer.GetExtend();
+void Knight(Actor actor, KnightStyleAsset style, int level, string weapon, float power)
+{
+    var owner = actor.GetExtend();
+    owner.NewCultisys(Cultisyses.Knight);
+    owner.GetCultisys<Knight>().level = level;
+    owner.SetPowerLevel(power);
+    Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(owner, style);
+    Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(owner, style);
+    Equip(actor, weapon);
+    actor.setStatsDirty(); actor.updateStats(); actor.setHealth(actor.getMaxHealth());
+    owner.GetCultisys<Knight>().vigor = actor.stats[BaseStatses.MaxVigor.id];
+}
+Knight(lancer, Cultiway.Content.KnightCombat.KnightStyles.Lancer, 7, "spear_iron", 5f);
+Knight(guard, Cultiway.Content.KnightCombat.KnightStyles.ShieldBearer, 7, "cultiway_iron_shield", 5f);
+var veteran = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SpearVeteran") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.SpearVeteran")
+        .SetStats(new BaseStats { [strings.S.damage] = 58f }).SetDuration(60f).Build();
+CombatStatusEffects.ApplyStatus(lancer, veteran, 60f, lancer);
+foreach (var knight in new[] { lancer, guard })
+{
+    knight.removeTrait("super_health"); knight.setStatsDirty(); knight.updateStats();
+    knight.setHealth(knight.getMaxHealth());
+}
+var formation = new (float X, float Y, string Weapon, string Species, int Health)[]
+{
+    (67.65f, 72.40f, "sword_iron", "human", 58),
+    (69.32f, 72.50f, "axe_iron", "human", 58),
+    (70.72f, 71.01f, "sword_iron", "human", 132),
+    (71.04f, 73.36f, "sword_iron", "human", 58),
+    (71.62f, 72.63f, "sword_iron", "human", 58),
+    (70.87f, 70.05f, "axe_iron", "human", 60),
+    (72.36f, 73.86f, "sword_iron", "human", 58),
+    (73.12f, 73.95f, "sword_iron", "human", 58),
+    (72.05f, 70.08f, "axe_iron", "human", 55),
+};
+Actor[] foes = formation.Select(row =>
+{
+    Actor foe = Make(row.X, row.Species);
+    Place(foe, row.X, row.Y);
+    foe.setKingdom(wild);
+    foe.removeTrait("super_health");
+    Equip(foe, row.Weapon);
+    return foe;
+}).ToArray();
+// 第三名步兵有较多生命，挨过扫击仍可能成为追空目标。
+var armored = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SpearArmored") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.SpearArmored")
+        .SetStats(new BaseStats { [strings.S.health] = 82f }).SetDuration(60f).Build();
+CombatStatusEffects.ApplyStatus(foes[2], armored, 60f, foes[2]);
+var heavyKit = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SpearHeavyKit") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.SpearHeavyKit")
+        .SetStats(new BaseStats { [strings.S.multiplier_speed] = -.76f }).SetDuration(60f).Build();
+CombatStatusEffects.ApplyStatus(foes[7], heavyKit, 60f, foes[7]);
+CombatStatusEffects.ApplyStatus(foes[8], heavyKit, 60f, foes[8]);
+var participants = new[] { lancer, guard }.Concat(foes).ToArray();
+long[] participantIds = participants.Select(actor => actor.id).ToArray();
+long lancerId = participantIds[0], guardId = participantIds[1];
+long[] weakerIds = participantIds.Skip(2).ToArray();
+var known = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(lancerOwner, known);
+Check(ids.All(id => known.Any(handle => handle.EntryId == id)), "七级枪骑已用流派入口学会五项战技");
+foreach (var handle in known.Where(h => ids.Contains(h.EntryId)))
+    Check(typeof(ActiveAbilityDescriptor).GetField("Plan", F).GetValue(ActiveAbilityService.Describe(lancerOwner, handle)) != null,
+        "正式编译 " + handle.EntryId);
+int baseDamage = Mathf.CeilToInt(lancer.stats[strings.S.damage]);
+var starts = new List<ConstructedCastStarted>();
+var ends = new List<ConstructedCastEnded>();
+var damage = new List<ConstructedQueuedDamage>();
+var action = new List<ConstructedActionEvent>();
+var frames = new List<object>();
+var falls = new Dictionary<long, double>();
+var native = new List<double>();
+var swings = Cultiway.WorldboxGame.CombatActions.AttackMelee;
+var swing = swings.action;
+bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
+CameraAt(70.2f, 72.6f, 5.45f);
+await Advance(.18f); await Settle(3f);
+var video = startRecording("长枪破阵 · 自主一敌十", 42f);
+double begin = World.world.getCurWorldTime(), stop = begin, last = begin;
+float zoom = 5.45f;
+Vector2 cameraCenter = new(70.2f, 72.6f);
+try
+{
+    ConstructedAbilityService.CastStarted += starts.Add;
+    ConstructedAbilityService.CastEnded += ends.Add;
+    ConstructedAbilityService.ContactConfirmed += contacts.Add;
+    ConstructedAbilityService.QueuedDamageConfirmed += damage.Add;
+    ConstructedAbilityService.ActionConfirmed += action.Add;
+    swings.action = d => { if (d.initiator == lancer) native.Add(World.world.getCurWorldTime() - begin); return swing(d); };
+    PlayerConfig.setOptionBool("tooltip_units", false); Tooltip.hideTooltipNow();
+    for (int i = 0; i < participants.Length; i++)
+    {
+        Actor actor = participants[i];
+        CombatStatusEffects.RemoveStatus(actor, hold);
+        actor.cancelAllBeh(); actor.setStatsDirty(); actor.updateStats();
+        actor.attack_timer = 0; actor.data.stamina = 100;
+        if (i >= 2) actor.setHealth(Mathf.Min(actor.getMaxHealth(), formation[i-2].Health));
+        else actor.setHealth(actor.getMaxHealth());
+        if (actor == lancer) continue;
+        actor.addAggro(lancer); actor.setAttackTarget(lancer); lancer.addAggro(actor);
+    }
+    lancer.setAttackTarget(foes[1]);
+    Config.paused = false;
+    double lastFootSoldier = -1;
+    while (stop - begin < 20.0d && lancer.isAlive() && guard.isAlive())
+    {
+        await Game.NextFrame();
+        stop = World.world.getCurWorldTime();
+        float dt = (float)(stop - last);
+        if (dt <= 0) continue;
+        last = stop;
+        for (int i = 0; i < foes.Length; i++)
+            if (!falls.ContainsKey(weakerIds[i]) &&
+                (foes[i].data?.id != weakerIds[i] || !foes[i].isAlive() || !foes[i].hasHealth()))
+                falls.Add(weakerIds[i], stop - begin);
+        if (falls.Count == 9 && lastFootSoldier < 0) lastFootSoldier = stop;
+        if (lastFootSoldier >= 0d && stop - lastFootSoldier >= 5d) break;
+        Vector2 a = lancer.current_position, b = guard.current_position;
+        Vector2 center = falls.Count < 9 ? Vector2.Lerp(new Vector2(70.2f, 72.6f), a, .39f) : (a + b) * .5f;
+        center.y += .45f + .27f * lancer.position_height;
+        float follow = 1f - Mathf.Exp(-5.3f * dt);
+        float wanted = falls.Count < 9 ? 5.45f : Mathf.Max(3.65f, Mathf.Abs(a.x - b.x) * .37f + 1.4f,
+            Mathf.Abs(a.y - b.y) * .56f + 2.5f);
+        cameraCenter = Vector2.Lerp(cameraCenter, center, follow); zoom = Mathf.Lerp(zoom, wanted, follow);
+        CameraAt(cameraCenter.x, cameraCenter.y, zoom);
+        frames.Add(new { t = stop - begin, x = a.x, y = a.y, z = lancer.position_height,
+            active = foes.Length - falls.Count + 1, vigor = lancerOwner.GetCultisys<Knight>().vigor,
+            fighters = participants.Select((actor, i) => new { id = participantIds[i],
+                x = actor.current_position.x, y = actor.current_position.y, z = actor.position_height,
+                hp = actor.data?.id == participantIds[i] && actor.hasHealth() ? actor.getHealth() : 0 }).ToArray() });
+    }
+}
+finally
+{
+    Config.paused = true;
+    ConstructedAbilityService.CastStarted -= starts.Add;
+    ConstructedAbilityService.CastEnded -= ends.Add;
+    ConstructedAbilityService.ContactConfirmed -= contacts.Add;
+    ConstructedAbilityService.QueuedDamageConfirmed -= damage.Add;
+    ConstructedAbilityService.ActionConfirmed -= action.Add;
+    swings.action = swing;
+    PlayerConfig.setOptionBool("tooltip_units", tooltips);
+    await Finish();
+}
+var actual = starts.Where(x => x.SourceId == lancerId).ToArray();
+var record = new { video, seconds = stop - begin, begin, baseDamage, lancer = lancerId, guard = guardId,
+    weaker = weakerIds, falls, native, frames,
+    starts = starts.Where(x => x.SourceId == lancerId || x.SourceId == guardId)
+        .Select(x => new { t = x.WorldTime - begin, x.AbilityId, x.CastId, x.SourceId, origin = x.Origin.ToString() }),
+    hits = contacts.Where(x => x.SourceId == lancerId || x.SourceId == guardId).Select(x => new { t = x.WorldTime - begin,
+        x.AbilityId, x.CastId, x.SourceId, x.TargetId, x.Stage, result = x.Result.ToString(), x.Damage.HealthLost, x.ForceApplied,
+        x = x.Position.x, y = x.Position.y, z = x.Position.z, lift = x.VelocityChange.z }),
+    damage = damage.Where(x => x.SourceId == lancerId || x.SourceId == guardId).Select(x => new { t = x.WorldTime - begin,
+        x.AbilityId, x.CastId, x.SourceId, x.TargetId, x.Stage, x.Damage.HealthLost, x.TargetHealthAfter, x.ForceApplied,
+        lift = x.VelocityChange.z }),
+    ends = ends.Where(x => x.SourceId == lancerId || x.SourceId == guardId).Select(x => new { t = x.WorldTime - begin,
+        x.AbilityId, x.CastId, x.SourceId, x.Cancelled }),
+    marks = action.Where(x => x.SourceId == lancerId && ids.Contains(x.AbilityId)).Select(x => new { t = x.WorldTime - begin,
+        x.AbilityId, kind = x.Fact.Kind.ToString(), x.Fact.Node, x.Fact.Marker, x = x.Fact.Point.x, y=x.Fact.Point.y, z=x.Fact.Point.z }) };
+File.WriteAllText(Path.Combine(folder, "spear-chain.json"), JsonConvert.SerializeObject(record));
+Check(actual.Length > 0 && actual.All(x => x.Origin == ActiveAbilityUseOrigin.Autonomous), "枪手的每次已学能力均由自主战斗受理");
+return new { passed = true, video, seconds = stop - begin, fallen = falls.Count, guardAlive = guard.isAlive(),
+    learned = ids.Length, distinct = actual.Where(x => ids.Contains(x.AbilityId)).Select(x => x.AbilityId).Distinct().ToArray(),
+    native = native.Count, output = folder };

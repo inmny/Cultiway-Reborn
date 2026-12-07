@@ -43,7 +43,6 @@ public sealed class EquippedWeaponTrajectories : ExtendLibrary<TrajectoryAsset, 
 
     protected override void OnInit()
     {
-        Motion.CanBeSelectedByModifier = false;
         Motion.EditorSelectable = false;
         Motion.Orientations = TrajectoryOrientation.Melee;
         Motion.WithDomains(SkillTrajectoryDomain.Melee)

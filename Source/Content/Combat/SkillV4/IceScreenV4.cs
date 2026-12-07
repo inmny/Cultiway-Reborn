@@ -19,6 +19,7 @@ internal static class IceScreenV4
         Trajectory = SpellTrajectories.Still,
         Windup = IceScreenCast.Rise,
         Duration = IceScreenCast.Lifetime - IceScreenCast.Rise,
+        PublicDecorations = [SpellV4Decorations.Ice],
         Contact = new ContactRule(SpellEventKind.None, SpellEventKind.None, barrier: IceScreenCast.Capacity),
     };
 

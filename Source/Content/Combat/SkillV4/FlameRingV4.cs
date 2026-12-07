@@ -20,6 +20,7 @@ internal static class FlameRingV4
     internal static SpellRecipe Recipe { get; } = new(new RingShape())
     {
         Origin = AroundSource,
+        SharesEffect = true,
         PulseInterval = PeakTime,
         Duration = PeakTime + FinishAfter,
         ContactEvents = [RingContacts],
@@ -60,7 +61,7 @@ internal static class FlameRingV4
         var world = (WorldSpellCast)effect.World;
         SpellEvent contact = effect.Result;
         if (!world.Allows(contact.Point)) return;
-        var damage = CombatDamageEffects.PrepareDamage(world.Caster, BaseDamage * world.EffectScale,
+        var damage = CombatDamageEffects.PrepareDamage(world.Caster, BaseDamage * world.EffectScale * effect.Part.Step.EffectShare,
             ElementComposition.Static.Fire, damageOrigin: world.OriginFor(effect.Part));
         if (!(damage.Damage > 0f)) return;
 

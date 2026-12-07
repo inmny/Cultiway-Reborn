@@ -4,7 +4,7 @@ namespace Cultiway.Core.Skills;
 
 /// <summary>
 /// 轨迹（与法术视觉）可适配的方向姿态类别。
-/// 用于约束 <see cref="SkillModifierLibrary.SetTrajectory"/> 词条随机替换轨迹时的方向兼容性，
+/// 用于约束法术模板与轨迹之间的方向兼容性，
 /// 避免把竖直播放的法术（例如落雷）换成水平位移的轨迹导致视觉穿帮。
 /// 一条轨迹可声明多种姿态（按位或），一个法术可接受多种姿态（按位或），交集非空即视为兼容。
 /// </summary>

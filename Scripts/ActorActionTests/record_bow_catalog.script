@@ -1,0 +1,229 @@
+// 用正式已学入口录制离弦、触点和收弓。只固定试演演员的起始位置。
+Randy.resetSeed(81631);
+const string prefix = "Cultiway.KnightTechnique.";
+const float x0 = 43.5f, y0 = 73.25f;
+const int wallX = 49;
+string selection = __MOVES__;
+for (int x = 34; x <= 63; x++)
+for (int y = 65; y <= 82; y++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    tile.building?.removeBuildingFinal();
+    tile.Height = 140;
+    tile.setTileTypes(TileLibrary.soil_low, y is >= 72 and <= 74 ? TopTileLibrary.road : TopTileLibrary.grass_low, true);
+}
+var wild = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
+var quietStats = new BaseStats();
+quietStats.addTag("frozen_ai");
+var quiet = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.BowCatalog.Quiet") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.BowCatalog.Quiet")
+        .SetStats(quietStats).SetDuration(14f).Build();
+var shieldStyle = Cultiway.Content.KnightCombat.KnightStyles.ShieldBearer;
+var bowStyle = Cultiway.Content.KnightCombat.KnightStyles.Bowman;
+var moves = new (string Key, string Id, string Name, float Aim, (float X,float Y)[] Foes)[]
+{
+    ("BowQuick", "BowQuick", "快弓点射", 3.6f, [(3.6f,0)]),
+    ("BowCharged", "BowCharged", "蓄弦远射", 7.5f, [(7.5f,0)]),
+    ("BowRetreat", "BowRetreat", "退步回射", 2.5f, [(2.5f,0)]),
+    ("BowVolley", "BowVolley", "散羽封路", 5.85f, [(5.85f,0),(5.95f,-1.45f),(5.95f,1.45f)]),
+    ("BowSide", "BowSide", "踏侧横射", 4.9f, [(4.9f,0)]),
+    ("BowPursuit", "BowPursuit", "奔步逐羽", 6.1f, [(6.1f,0)]),
+    ("BowThree", "BowThree", "连珠三响", 4.4f, [(4.4f,0)]),
+    ("BowPierce", "BowPierce", "贯列长矢", 8.3f, [(8.3f,0),(3.5f,0),(5.65f,0)]),
+    ("BowVault", "BowVault", "越身落羽", 4.9f, [(4.9f,0)]),
+    ("BowRain", "BowRain", "仰弓落雨", 6.2f, [(6.2f,0),(5.55f,1.25f),(5.55f,-1.25f),(6.9f,1.25f),(6.9f,-1.25f)]),
+    ("Wall", "BowPierce", "贯列长矢遇墙", 8.3f, [(8.3f,0),(3.4f,0),(4.45f,0)]),
+    ("Shield", "BowPierce", "贯列长矢遇铁盾", 8.3f, [(8.3f,0),(2.28f,0),(3.42f,0)]),
+    ("Dodge", "BowRain", "走出落区", 6.2f, [(6.2f,0)]),
+    ("Swap", "BowThree", "连珠中途换武器", 4.4f, [(4.4f,0)])
+};
+var results = new List<object>();
+bool passed = true;
+var busy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", F);
+bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units"), talk = PlayerConfig.optionBoolEnabled("talk_bubbles");
+PlayerConfig.setOptionBool("tooltip_units", false); PlayerConfig.setOptionBool("talk_bubbles", false);
+var hero = NewFighter(x0, y0, "bow_iron", bowStyle);
+var owner = hero.GetExtend();
+var held = hero.getWeapon();
+var known = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(owner, known);
+try
+{
+    await Advance(.18f);
+    await Settle(2.7f);
+    foreach (var move in moves.Where(move => selection.Length == 0 || selection.Split(',').Contains(move.Key)))
+    {
+        // 验证世界可能在两段之间重建房屋。只清试演机位附近的建筑。
+        foreach (Building building in World.world.buildings.getSimpleList().ToArray())
+            if (building.current_tile != null && Vector2.Distance(building.current_position, new Vector2(x0 + 2f, y0)) < 18f)
+                building.removeBuildingFinal();
+        Place(hero,x0,y0);
+        hero.clearAttackTarget(); hero._aggression_targets.Clear();
+        hero.attack_timer = 999f;
+        SkillCooldownService.ClearAll(owner);
+        owner.GetCultisys<Knight>().vigor = hero.stats[BaseStatses.MaxVigor.id];
+        var foes = move.Foes.Select(point => Enemy(x0 + point.X, y0 + point.Y)).ToArray();
+        foreach (var opponent in foes)
+        {
+            hero.addAggro(opponent); opponent.addAggro(hero);
+            opponent.GetExtend().SetPowerLevel(owner.GetPowerLevel());
+            opponent.setStatsDirty(); opponent.updateStats(); opponent.setHealth(opponent.getMaxHealth());
+        }
+        var target = foes[0];
+        var handle = known.Single(entry => entry.EntryId == prefix + move.Id);
+        if (move.Key == "Wall")
+            for (int y = 71; y <= 75; y++)
+                World.world.GetTileSimple(wallX,y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+        ActiveAbilityHandle shield = default;
+        Actor defender = null;
+        if (move.Key == "Shield")
+        {
+            defender = foes[2];
+            Train(defender, "cultiway_iron_shield", shieldStyle);
+            var shieldKnown = new List<ActiveAbilityHandle>();
+            ActiveAbilityService.Collect(defender.GetExtend(), shieldKnown);
+            shield = shieldKnown.Single(entry => entry.EntryId == prefix + "ShieldBrace");
+        }
+        var foesId = foes.Select(foe => foe.id).ToArray();
+        int[] beforeHp = foes.Select(foe => foe.getHealth()).ToArray();
+        var ends = new List<ConstructedCastEnded>();
+        var positions = new List<object>();
+        var canvases = UnityEngine.Object.FindObjectsOfType<Canvas>().Where(canvas => canvas.enabled).ToArray();
+        float cameraX = x0 + (move.Key == "BowRetreat" ? -.3f : move.Aim * .46f);
+        float cameraY = y0 + (move.Key is "BowSide" or "BowVault" ? -.18f : .8f);
+        float zoom = move.Key is "BowRain" or "Dodge" or "BowVault" ? 4.35f : 3.65f;
+        CameraAt(cameraX, cameraY, zoom);
+        World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow(); Config.ui_main_hidden = true;
+        hero.lookTowardsPosition(target.current_position);
+        ControllableUnit.setControllableCreature(hero);
+        var recording = startRecording(move.Name, 8f);
+        double began = World.world.getCurWorldTime(), useAt = -1d, last = -1d;
+        bool accepted = false, changed = false;
+        float furthest = 0f, height = 0f;
+        try
+        {
+            foreach (var canvas in canvases) canvas.enabled = false;
+            ConstructedAbilityService.CastEnded += ends.Add;
+            Config.paused = false;
+            while (World.world.getCurWorldTime() - began < 2.80)
+            {
+                await Game.NextFrame();
+                double at = World.world.getCurWorldTime() - began;
+                if (at == last) continue;
+                last = at;
+                CameraAt(cameraX,cameraY,zoom);
+                if (useAt < 0d && at > .24)
+                {
+                    useAt = at;
+                    accepted = ActiveAbilityService.TryUse(owner, handle,
+                        new ActiveAbilityTarget(target, target.GetSimPos(), attackKingdom: hero.kingdom), ActiveAbilityUseOrigin.Script);
+                    if (!accepted) break;
+                }
+                if (accepted && !changed && at >= useAt + (move.Key == "Shield" ? .335 : move.Key == "Swap" ? .30 : .72))
+                {
+                    if (move.Key == "Swap") { Equip(hero,"spear_iron"); changed = true; }
+                    if (move.Key == "Dodge") { Place(target,x0 + move.Aim,y0 + 2.9f); changed = true; }
+                    if (move.Key == "Shield")
+                    {
+                        CombatStatusEffects.RemoveStatus(defender, quiet);
+                        defender.setStatsDirty(); defender.updateStats();
+                        changed = ActiveAbilityService.TryUse(defender.GetExtend(), shield,
+                            new ActiveAbilityTarget(hero, hero.GetSimPos(), attackKingdom: defender.kingdom), ActiveAbilityUseOrigin.Script);
+                    }
+                }
+                Vector2 foot = hero.current_position;
+                furthest = Mathf.Max(furthest, Vector2.Distance(foot,new Vector2(x0,y0)));
+                height = Mathf.Max(height, hero.position_height);
+                positions.Add(new { t = at, foot.x, foot.y, z = hero.position_height });
+            }
+        }
+        finally
+        {
+            Config.paused = true;
+            ConstructedAbilityService.CastEnded -= ends.Add;
+            try { await Finish(); }
+            finally { foreach (var canvas in canvases) if (canvas != null) canvas.enabled = true; }
+        }
+        var export = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(recording,"record.json")));
+        var events = export["events"].Where(note => (long)note["Source"] == hero.id && ((string)note["Marker"])?.StartsWith("Bow") == true).ToArray();
+        var releases = events.Where(note => (string)note["Marker"] == "BowRelease").ToArray();
+        var hits = events.Where(note => (string)note["Marker"] == "BowHit").ToArray();
+        var cast = ends.FirstOrDefault(end => end.SourceId == hero.id);
+        bool stopped = events.Any(note => (string)note["Marker"] == "BowBlocked");
+        bool done = !(bool)busy.Invoke(null, new object[] { hero.id });
+        bool late = hits.Any(note => (double)note["Time"] > cast.WorldTime);
+        int expected = move.Id switch { "BowVolley" or "BowThree" => 3, "BowRain" => 6, _ => 1 };
+        bool outcomes = move.Key switch
+        {
+            "Wall" => stopped && hits.Any() && hits.All(note => (long)note["Target"] != foesId[0]),
+            "Shield" => changed && stopped && hits.All(note => (long)note["Target"] != foesId[0]),
+            "Dodge" => changed && hits.Length == 0 && events.Any(note => (string)note["Marker"] == "BowGround"),
+            "Swap" => changed && releases.Length == 1 && cast.Cancelled,
+            "BowVault" => hits.Any() && height > 1.6f && furthest > 3.4f,
+            "BowSide" or "BowRetreat" => hits.Any() && furthest > 2.75f,
+            "BowPursuit" => hits.Any() && furthest > 3.5f,
+            "BowCharged" => hits.Any() && furthest < .50f,
+            "BowPierce" => hits.Select(note => (long)note["Target"]).Distinct().Count() >= 2,
+            "BowThree" => hits.Length >= 2 && releases.Select(note => (double)note["Time"]).Distinct().Count() == 3,
+            "BowRain" => hits.Any() && late,
+            _ => hits.Any()
+        };
+        outcomes &= accepted && done && releases.Length == (move.Key == "Swap" ? 1 : expected) &&
+            (move.Key == "Swap" || ReferenceEquals(held, hero.getWeapon()));
+        var fact = new { move.Key, move.Id, move.Name, video = recording, began, useAt, hero = hero.id, accepted,
+            done, outcomes, furthest, height, moved = positions, blocked = stopped, changed, late, releases = releases.Length,
+            hits = hits.Length, events, targets = foesId, beforeHp, afterHp = foes.Select(foe => foe.getHealth()).ToArray(),
+            endedAt = cast.WorldTime - began, cancelled = cast.Cancelled };
+        File.WriteAllText(Path.Combine(folder, move.Key + ".json"), JsonConvert.SerializeObject(fact));
+        results.Add(new { move.Key, move.Name, accepted, outcomes, done, furthest, height, late, blocked = stopped,
+            releases = releases.Length, hits = hits.Length });
+        passed &= outcomes;
+        ControllableUnit.clear(false);
+        foreach (Actor actor in foes) if (actor.isAlive()) actor.dieAndDestroy(AttackType.None);
+        if (move.Key == "Wall")
+            for (int y = 71; y <= 75; y++)
+                World.world.GetTileSimple(wallX,y).setTileTypes(TileLibrary.soil_low,
+                    y is >= 72 and <= 74 ? TopTileLibrary.road : TopTileLibrary.grass_low,true);
+        await Advance(.18f);
+    }
+}
+finally
+{
+    ControllableUnit.clear(false);
+    if (hero.isAlive()) hero.dieAndDestroy(AttackType.None);
+    PlayerConfig.setOptionBool("tooltip_units", tooltips); PlayerConfig.setOptionBool("talk_bubbles", talk);
+}
+return new { passed, clips = results, output = folder };
+
+Actor NewFighter(float x,float y,string weapon,KnightStyleAsset style)
+{
+    Actor actor = Make(x);
+    Place(actor,x,y);
+    Train(actor,weapon,style);
+    CombatStatusEffects.RemoveStatus(actor,hold);
+    actor.setStatsDirty(); actor.updateStats(); actor.attack_timer = 999f;
+    return actor;
+}
+void Train(Actor actor,string weapon,KnightStyleAsset style)
+{
+    var person = actor.GetExtend();
+    person.NewCultisys(Cultisyses.Knight);
+    person.GetCultisys<Knight>().level = 7;
+    person.SetPowerLevel(5f);
+    Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(person,style);
+    Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(person,style);
+    Equip(actor,weapon);
+    person.GetCultisys<Knight>().vigor = actor.stats[BaseStatses.MaxVigor.id];
+    actor.setHealth(actor.getMaxHealth());
+}
+Actor Enemy(float x,float y)
+{
+    var actor = Make(x);
+    Place(actor,x,y);
+    actor.setKingdom(wild);
+    Equip(actor,"sword_iron");
+    CombatStatusEffects.RemoveStatus(actor,hold);
+    CombatStatusEffects.ApplyStatus(actor,quiet,12f,actor);
+    actor.setStatsDirty(); actor.updateStats(); actor.setHealth(actor.getMaxHealth());
+    return actor;
+}

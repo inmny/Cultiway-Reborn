@@ -1425,12 +1425,12 @@ public sealed partial class AbilityCast
     /// <summary>部位的明确作用用途；主动架挡的身体不作为额外攻击面。</summary>
     /// <param name="node">展开部位，负一为身体。</param>
     internal ConstructionContactRole Role(int node) =>
-        node >= 0 ? Plan.Nodes[node].ContactRole : Plan.Body.Guard.Enabled
-            ? ConstructionContactRole.Barrier : ConstructionContactRole.Attack;
+        node >= 0 ? Plan.Nodes[node].ContactRole : Plan.Body.Stages[BodyStage].Attacks
+            ? ConstructionContactRole.Attack : ConstructionContactRole.Barrier;
 
     /// <summary>实际人物接触资格与防御角色分别判断。</summary>
     /// <param name="node">展开部位，负一为身体。</param>
-    internal bool AffectsActors(int node) => node < 0 ? !Plan.Body.Guard.Enabled :
+    internal bool AffectsActors(int node) => node < 0 ? Plan.Body.Stages[BodyStage].Attacks :
         Plan.Nodes[node].AffectsActors && (Plan.Nodes[node].SupportGrip == null || HasGripSupport(node));
 
     /// <summary>按明确规则取得伤害强度，不改变实际交锋容量。</summary>

@@ -1,17 +1,14 @@
-// 10.03：复用短兵场地，从真实主动入口受理，再用原武器伤害流程核对状态与回锋。
-bool guard = move == "guard" || move == "guard-hammer";
-bool lost = move == "stance-loss";
-var technique = guard ? KnightTechniques.GuardStance : KnightTechniques.CounterStance;
-var style = guard ? KnightStyles.Guardian : KnightStyles.Duelist;
-string equipment = guard ? (move == "guard-hammer" ? "hammer_iron" : "axe_iron") : "sword_iron";
-string model = guard ? (move == "guard-hammer" ? "warhammer" : "war_axe") : "sword";
-string statusId = guard ? "KnightGuardStance" : "KnightCounterStance";
+// 通过原版武器伤害核对斧、锤的守卫架势，剑的短拨挡改由逐招演武核对。
+var technique = KnightTechniques.GuardStance;
+var style = KnightStyles.Guardian;
+string equipment = move == "guard-hammer" ? "hammer_iron" : "axe_iron";
+string model = move == "guard-hammer" ? "warhammer" : "war_axe";
 string stanceId = technique.id + (move == "guard" ? ".Axe" : "");
-string reactionId = guard ? stanceId + ".Response" : technique.id + ".Riposte";
-var status = Cultiway.ModClass.L.StatusEffectLibrary.get(statusId);
+string reactionId = stanceId + ".Response";
+var status = Cultiway.ModClass.L.StatusEffectLibrary.get("KnightGuardStance");
 var initial = ConstructionEditing.Access.Read(stanceId);
 Check(ConstructionEditing.Access.Validate(initial).Use.SelfStatus.Asset == status &&
-      initial.Use.SelfStatus.Duration == (guard ? 2.5f : 3f) && initial.Body.WeaponForm == model,
+      initial.Use.SelfStatus.Duration == 2.5f && initial.Body.WeaponForm == model,
     "正式底稿包含原时长及对应的实际持物");
 
 owner.AddComponent(new Knight { level = 3, vigor = 200f });
@@ -34,15 +31,9 @@ double cost = SkillCastResources.Vigor.Quote(owner, SkillCastCost.CalculateStepD
 
 var starts = new List<ConstructedCastStarted>();
 var settled = new List<ConstructedQueuedDamage>();
-var origins = new List<DamageOrigin>();
 var damageMethod = typeof(GetHitEventSystem).GetMethod("Resolve", F);
-var observedDamageField = typeof(ActorExtend).GetField("action_on_damage_resolved", F);
-var previousObserver = observedDamageField.GetValue(null);
-void Receive(ActorExtend receiver, BaseSimObject attacker, float damage, ElementComposition elements, AttackType kind)
-{
-    if (receiver.Base == target && attacker == source && kind == AttackType.Weapon)
-        origins.Add(DamageResolutionContext.CurrentOrigin);
-}
+var busy = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true)
+    .GetMethod("IsBusy", F);
 void Started(ConstructedCastStarted fact)
 {
     if (fact.SourceId != source.id || (fact.AbilityId != stanceId && fact.AbilityId != reactionId)) return;
@@ -70,7 +61,6 @@ DamageSettlement Incoming()
 
 ConstructedAbilityService.CastStarted += Started;
 ConstructedAbilityService.QueuedDamageConfirmed += Settled;
-ActorExtend.RegisterActionOnDamageResolved(Receive);
 try
 {
     Place(source, 64.35f);
@@ -87,44 +77,26 @@ try
           Math.Abs(200f - owner.GetCultisys<Knight>().vigor - cost) < .001 &&
           SkillCooldownService.GetRemaining(owner, handle.Source) == technique.Cooldown,
         "原入口受理并只扣一笔原斗气", new { cost, technique.Cooldown, move });
-    bool hasStance = CombatStatusEffects.HasStatus(source, status);
-    bool hasRightArm = BodyControlState.HasControl(source.id, BodyOccupancy.RightArm);
-    bool hasOtherParts = BodyControlState.HasControl(source.id,
-        BodyOccupancy.LeftArm | BodyOccupancy.Stance | BodyOccupancy.Head);
-    Check(hasStance && hasRightArm && !hasOtherParts, "架势立即绑定，起势只占用持武器的手",
-        new { hasStance, hasRightArm, hasOtherParts });
+    Check(CombatStatusEffects.HasStatus(source, status) && (bool)busy.Invoke(null, new object[] { source.id }),
+        "架势绑定并取得整身动作");
     source.attack_timer = 999;
-    Item current = weapon;
-    if (lost) current = Equip(source, equipment);
-    await Advance(guard ? .055f : .19f);
-    Check(lost ? !CombatStatusEffects.HasStatus(source, status) : CombatStatusEffects.HasStatus(source, status),
-        lost ? "换了同款真剑后原架势失效" : "实际受击前仍保持绑定状态");
+    await Advance(.055f);
     var first = Incoming();
-    int expected = lost ? 100 : guard ? 55 : 50;
-    Check(first.SettledCount == 1 && first.HealthLost == expected && before - source.data.health == expected &&
-          !CombatStatusEffects.HasStatus(source, status), "原受击流程按原比例结算并消耗一次架势",
-        new { expected, first.HealthLost, first.SettledCount });
+    Check(first.SettledCount == 1 && first.HealthLost == 55 && before - source.data.health == 55 &&
+          !CombatStatusEffects.HasStatus(source, status), "原受击流程按原比例结算并消耗一次架势");
     await Advance(.46f);
     var reactions = starts.Where(value => value.AbilityId == reactionId).ToArray();
-    var contactsOnReaction = contacts.Where(value => value.AbilityId == reactionId && value.SourceId == source.id).ToArray();
-    Check(lost ? reactions.Length == 0 : reactions.Length == 1 && reactions[0].Origin == ActiveAbilityUseOrigin.Reaction,
-        "只有有效架势产生一次真实承力或回锋动作", new { count = reactions.Length });
-    if (!guard && !lost)
-        Check(contactsOnReaction.Length == 1 && contactsOnReaction[0].TargetId == target.id &&
-              contactsOnReaction[0].Node == -1 && settled.Count == 1 && settled[0].Damage.HealthLost > 0 &&
-              settled[0].Damage.HealthLost == enemyBefore - target.data.health &&
-              origins.SequenceEqual(new[] { DamageOrigin.Reaction }), "回锋实际由原剑刃接触，伤害为反击类别",
-            new { contacts = contactsOnReaction.Length, damage = settled.Select(value => value.Damage.HealthLost), origins });
-    else Check(settled.Count == 0 && enemyBefore == target.data.health, "格挡或失效没有附加反击伤害");
+    Check(reactions.Length == 1 && reactions[0].Origin == ActiveAbilityUseOrigin.Reaction,
+        "有效架势产生一次实际承力动作");
+    Check(settled.Count == 0 && enemyBefore == target.data.health, "守卫架势只承力");
     var again = Incoming();
     Check(again.HealthLost == 100 && !CombatStatusEffects.HasStatus(source, status) &&
-          !BodyControlState.IsBusy(source.id) && ReferenceEquals(source.getWeapon(), current),
+          !(bool)busy.Invoke(null, new object[] { source.id }) && ReferenceEquals(source.getWeapon(), weapon),
         "下一击恢复普通结算，身体和持有物已归还", new { again.HealthLost });
     return new { passed = true, move, stanceId, reactionId };
 }
 finally
 {
-    observedDamageField.SetValue(null, previousObserver);
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.QueuedDamageConfirmed -= Settled;
     ConstructedAbilityService.ContactConfirmed -= Hit;

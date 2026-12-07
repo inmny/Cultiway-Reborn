@@ -145,6 +145,18 @@ public sealed class SkillBlueprint
         return clone;
     }
 
+    /// <summary>返回当前保存的法术名，没有保存名称时使用模板名称。</summary>
+    public string GetDisplayName()
+    {
+        if (NameMode == SkillBlueprintNameMode.Custom &&
+            !string.IsNullOrWhiteSpace(CustomName)) return CustomName;
+        if (!string.IsNullOrWhiteSpace(GeneratedName)) return GeneratedName;
+        if (!string.IsNullOrWhiteSpace(RuleName)) return RuleName;
+        return string.IsNullOrWhiteSpace(EntityAssetId)
+            ? "Cultiway.Wanfa.UI.UnnamedSkill".Localize()
+            : EntityAssetId.Localize();
+    }
+
     public SkillBlueprint CreateCopy()
     {
         var copy = DeepClone();

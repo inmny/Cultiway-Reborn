@@ -19,7 +19,7 @@ public enum SpellEventKind
 }
 
 /// <summary>每条效果按自身规则限制触发次数。</summary>
-public enum SpellRepeat { EveryEvent, OncePerPart, OncePerTarget, OncePerFormationTarget }
+public enum SpellRepeat { EveryEvent, OncePerPart, OncePerTarget, OncePerFormationTarget, OncePerCast }
 
 public enum SpellSubject { Unspecified, Actor, Object, Tile, Projectile, Position }
 
@@ -35,7 +35,7 @@ public readonly struct SpellTileChange(long tileId, Vector3 point, string operat
 /// <summary>一次真实接触或结算结果。</summary>
 public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long target = 0, float amount = 0f,
     Vector2 direction = default, SpellSubject subject = SpellSubject.Unspecified, Vector3? from = null,
-    IReadOnlyList<SpellTileChange> tiles = null)
+    IReadOnlyList<SpellTileChange> tiles = null, bool? guardHeld = null)
 {
     public SpellEventKind Kind { get; } = kind;
     public Vector3 Point { get; } = point;
@@ -44,6 +44,8 @@ public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long targe
     public Vector2 Direction { get; } = direction;
     public Vector3? From { get; } = from;
     public IReadOnlyList<SpellTileChange> Tiles { get; } = tiles;
+    /// <summary>身体防御已确认是否完整接住且还站得住，其他拦截不提供此结果。</summary>
+    internal bool? GuardHeld { get; } = guardHeld;
     public SpellSubject Subject => subject != SpellSubject.Unspecified ? subject : Kind switch
     {
         SpellEventKind.Actor or SpellEventKind.Damage or SpellEventKind.Healed or SpellEventKind.Arrived or
@@ -118,6 +120,14 @@ public sealed class SpellRecipe(SpellShape shape)
     public float Interval;
     public float Windup;
     public bool PoseOncePerFormation;
+    /// <summary>创法确定的实际排程，原生阵列仍使用原来的内建设置。</summary>
+    internal SpellArrangement Arrangement;
+    /// <summary>这份效果拥有一次性的支付、世界操作或人物状态。</summary>
+    internal bool SingleActivation;
+    /// <summary>一次作用的数值可以按份额分配到多拍。</summary>
+    internal bool SharesEffect;
+    /// <summary>已装配成品的装饰，施放时直接复用。</summary>
+    internal string[] PreparedTraits;
     /// <summary>正式施法提供的整身动作。词条复制时沿用。</summary>
     internal ActorActionId? ActorAction;
     internal bool KeepsCastDamageOrigin;
@@ -198,6 +208,7 @@ public static class RecipeComposer
         result.Effects = added.AsReadOnly();
         result.Traits = traits.AsReadOnly();
         Validate(result);
+        result.PreparedTraits = VisualTraits(result);
         return result;
     }
 
@@ -246,6 +257,14 @@ public static class RecipeComposer
             !(recipe.VisualScale > 0f && recipe.VisualScale < float.PositiveInfinity))
             throw new ArgumentException("法术配方的数量、尺寸、时间或规则无效");
 
+        SpellEventKind available = AvailableEvents(recipe);
+        CheckEvents(recipe.ContactEvents, available);
+        CheckEvents(recipe.Effects, available);
+    }
+
+    /// <summary>从实际触点和效果逐步计算能出现的结果。</summary>
+    internal static SpellEventKind AvailableEvents(SpellRecipe recipe)
+    {
         SpellEventKind available = SpellEventKind.Released | SpellEventKind.Expired |
             SpellEventKind.Interrupted | SpellEventKind.Travelled | recipe.Contact.Query | recipe.ExternalResults;
         if (recipe.Contact.Barrier > 0f) available |= SpellEventKind.Intercepted;
@@ -257,8 +276,7 @@ public static class RecipeComposer
             available |= EmittedBy(recipe.ContactEvents, previous) | EmittedBy(recipe.Effects, previous);
         } while (available != previous);
 
-        CheckEvents(recipe.ContactEvents, available);
-        CheckEvents(recipe.Effects, available);
+        return available;
     }
 
     private static SpellEventKind EmittedBy(IReadOnlyList<EffectRule> rules, SpellEventKind available)

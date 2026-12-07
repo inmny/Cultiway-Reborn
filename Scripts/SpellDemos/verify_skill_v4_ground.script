@@ -30,22 +30,12 @@ var source = new Vector2(65.5f, 77.5f);
 var samples = new[]
 {
     (id: "v4.poison_pool", check: "poison"),
-    (id: "v4.fireball.poison", check: "poisonFire"),
-    (id: "v4.water_veil.poison", check: "poisonVeil"),
-    (id: "v4.ricochet_needle.fan", check: "fan"),
-    (id: "v4.water_veil.aid", check: "aid"),
     (id: "v4.lightning_lane", check: "lane"),
-    (id: "v4.lightning.lane", check: "laneCast"),
     (id: "v4.frost_bank", check: "frost"),
-    (id: "v4.frost_ground.bank", check: "frostCast"),
     (id: "v4.spring_well", check: "heal"),
     (id: "v4.spring_ring", check: "ring"),
     (id: "v4.ember_trail", check: "damage"),
-    (id: "v4.wind_step.ember", check: "trail"),
     (id: "v4.mud_pool", check: "mud"),
-    (id: "v4.copper_hook.mud", check: "hook"),
-    (id: "v4.healing_rain.firebreak", check: "firebreak"),
-    (id: "v4.loam_press.green_belt", check: "belt"),
 };
 
 WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));

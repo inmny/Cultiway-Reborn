@@ -4,6 +4,7 @@ using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Core;
+using Cultiway.Core.AIGCLib;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Components;
 using Cultiway.Core.Components.AnimOverwrite;
@@ -17,6 +18,7 @@ using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Skills.Utils;
 using Cultiway.Core.Skills.Blueprints;
 using Cultiway.Patch;
+using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Content.KnightCombat;
@@ -34,6 +36,8 @@ public sealed class KnightTechniqueSkills : ICanInit
 {
     private static readonly Dictionary<string, SkillEntityAsset> Assets = new();
     private static readonly Dictionary<string, Entity> Containers = new();
+    /// <summary>仅当前世界领悟的持械法术模板。</summary>
+    private static readonly Dictionary<string, SkillEntityAsset> Variants = new();
 
     public static Entity GetContainer(Libraries.KnightTechniqueAsset technique)
     {
@@ -50,17 +54,84 @@ public sealed class KnightTechniqueSkills : ICanInit
     internal static bool TryRestoreSavedContainer(SkillBlueprint blueprint, out Entity container)
     {
         container = default;
+        if (Variants.ContainsKey(blueprint.EntityAssetId))
+        {
+            ValidateBlueprint(blueprint);
+            container = CreateVariant(SpellV4Creations.Find(blueprint.EntityAssetId), null);
+            return true;
+        }
         foreach (var pair in Assets)
         {
             if (pair.Value.id != blueprint.EntityAssetId) continue;
-            if (blueprint.AnimationIndex != 0 || blueprint.Modifiers.Count != 0 ||
-                blueprint.TrajectoryAssetId != EquippedWeaponTrajectories.Motion.id)
-                throw new System.IO.InvalidDataException("骑士战技含有不受支持的改造资料：" + blueprint.EntityAssetId);
+            ValidateBlueprint(blueprint);
             container = BuildContainer(KnightTechniqueCatalog.Get(pair.Key), pair.Value);
             container.RemoveTag<TagOccupied>();
             return true;
         }
         return false;
+    }
+
+    /// <summary>战技从已经编译的世界资料恢复自己的动作和词条。</summary>
+    private static void ValidateBlueprint(SkillBlueprint blueprint)
+    {
+        if (blueprint.AnimationIndex != 0 || blueprint.Modifiers.Count != 0 ||
+            blueprint.TrajectoryAssetId != EquippedWeaponTrajectories.Motion.id)
+            throw new System.IO.InvalidDataException("骑士战技含有不受支持的改造资料：" + blueprint.EntityAssetId);
+    }
+
+    /// <summary>为已核对的持械成品登记斗气模板。</summary>
+    internal static void RegisterVariant(CompiledSpellV4 spell)
+    {
+        var asset = BuildAsset(spell.Knight.Technique, spell.Id, spell.Knight.Cost);
+        ModClass.I.SkillServices.SkillLib.AddDynamic(asset);
+        Variants.Add(spell.Id, asset);
+    }
+
+    /// <summary>回收未被学习或离开当前世界的模板。</summary>
+    internal static void RemoveVariant(string id)
+    {
+        if (Variants.Remove(id)) ModClass.I.SkillServices.SkillLib.RemoveAll([id]);
+    }
+
+    /// <summary>赋予个人名称，战技词条的名字来自实际节拍和后招。</summary>
+    internal static Entity CreateVariant(CompiledSpellV4 spell, Actor namingActor)
+    {
+        var asset = Variants[spell.Id];
+        Entity container = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.Restored);
+        container.AddComponent(new SpecializedActiveAbility
+        {
+            ProviderId = KnightTechniqueAbilityProvider.ProviderId, EntryId = spell.Id,
+        });
+        if (namingActor == null) return container;
+        var naming = SkillRuleNameComposer.CreateContext(container);
+        if (spell.Design.Follow is { } id && SpellV4Catalog.TryGet(id, out var follow))
+            naming.Modifiers.Add(new SkillNamingModifier
+            {
+                Id = "v4.follow", Kind = "Follow", LocalizedName = LMTools.GetOrKey(follow.Label),
+                Rarity = SkillModifierRarity.Rare, ValueTier = 1,
+            });
+        if (spell.Design.Cadence is { } cadence)
+            naming.Modifiers.Add(new SkillNamingModifier
+            {
+                Id = "v4.cadence", Kind = cadence.Layout.ToString(),
+                LocalizedName = LMTools.GetOrKey(cadence.Layout == SpellV4Layout.Tempo
+                    ? "Cultiway.SkillV4.KnightTempo" : "Cultiway.SkillV4.KnightFan"),
+                Value = (cadence.Layout == SpellV4Layout.Tempo ? cadence.Extent : cadence.Count)
+                    .ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ValueTier = cadence.Layout == SpellV4Layout.Tempo ? cadence.Extent / 32 : cadence.Count,
+            });
+        container.AddComponent(new EntityName(SkillNameGenerator.ComposeRuleName(naming, namingActor)));
+        return container;
+    }
+
+    /// <summary>取人物已经掌握的四代武器变式。</summary>
+    internal static IEnumerable<CompiledSpellV4> KnownVariants(ActorExtend actor)
+    {
+        foreach (var skill in actor.GetLearnedSkillsInOrder())
+            if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) &&
+                execution.ProviderId == KnightTechniqueAbilityProvider.ProviderId &&
+                SpellV4Creations.Find(execution.EntryId) is { Knight: not null } variant)
+                yield return variant;
     }
 
     /// <summary>补齐指定流派在当前骑士等级已经解锁的战技，并返回本次新增数量。</summary>
@@ -86,7 +157,11 @@ public sealed class KnightTechniqueSkills : ICanInit
         return false;
     }
 
-    private static bool HasLearnedTechnique(ActorExtend actor, string techniqueId)
+    internal static bool HasLearnedTechnique(ActorExtend actor, string techniqueId) =>
+        !LearnedBaseContainer(actor, techniqueId).IsNull;
+
+    /// <summary>同一家族共用人物已经学会的原招冷却。</summary>
+    internal static Entity LearnedBaseContainer(ActorExtend actor, string techniqueId)
     {
         IReadOnlyList<Entity> learnedSkills = actor.GetLearnedSkillsInOrder();
         for (var i = 0; i < learnedSkills.Count; i++)
@@ -95,9 +170,9 @@ public sealed class KnightTechniqueSkills : ICanInit
             if (skill.IsNull || !skill.HasComponent<SpecializedActiveAbility>()) continue;
             SpecializedActiveAbility specialized = skill.GetComponent<SpecializedActiveAbility>();
             if (specialized.ProviderId == KnightTechniqueAbilityProvider.ProviderId &&
-                specialized.EntryId == techniqueId) return true;
+                specialized.EntryId == techniqueId) return skill;
         }
-        return false;
+        return default;
     }
 
     public void Init()
@@ -105,15 +180,17 @@ public sealed class KnightTechniqueSkills : ICanInit
         Assets.Clear();
         Containers.Clear();
         KnightTechniqueStatuses.Init();
-        KnightSpellFollows.Init();
         for (var i = 0; i < KnightTechniqueCatalog.All.Count; i++)
         {
             Libraries.KnightTechniqueAsset technique = KnightTechniqueCatalog.All[i];
-            Assets.Add(technique.id, BuildAsset(technique));
+            var asset = BuildAsset(technique, technique.id + ".Execution", technique.VigorCost);
+            ModClass.I.SkillServices.SkillLib.add(asset);
+            Assets.Add(technique.id, asset);
         }
 
         KnightWeaponStrikeResolver.Init();
         KnightTechniqueStatusBridge.Init();
+        KnightTechniqueChains.Init();
         ActiveAbilityService.Register(new KnightTechniqueAbilityProvider());
         CombatWorldService.AdditionalTechniquePreference += actor =>
             actor.HasCultisys<Knight>() && actor.GetCultisys<Knight>().CurrLevel >= 3;
@@ -134,9 +211,8 @@ public sealed class KnightTechniqueSkills : ICanInit
         }
     }
 
-    private static SkillEntityAsset BuildAsset(Libraries.KnightTechniqueAsset technique)
+    private static SkillEntityAsset BuildAsset(Libraries.KnightTechniqueAsset technique, string assetId, float cost)
     {
-        string assetId = technique.id + ".Execution";
         var impact = new SkillImpactProfileAsset
         {
             id = assetId + ".Impact",
@@ -167,7 +243,7 @@ public sealed class KnightTechniqueSkills : ICanInit
                     ? SkillSemantics.Role.Defensive
                     : SkillSemantics.Role.Offensive)
             .RequireCastResource(SkillCastResources.Vigor)
-            .SetBaseCastDemand(technique.VigorCost)
+            .SetBaseCastDemand(cost)
             .SetDealsBaseDamage(false)
             .SetIcon(technique.IconPath)
             .SetupCommonPrefab("cultiway/effect/flying_sword/1/runtime", 1f, true)
@@ -190,7 +266,6 @@ public sealed class KnightTechniqueSkills : ICanInit
         asset.PrefabEntity.AddComponent(new AnimAfterimageOverride());
         asset.PrefabEntity.AddComponent(new MotionRibbonTrail());
         asset.PrefabEntity.AddComponent(new MotionRibbonTrailBinder());
-        ModClass.I.SkillServices.SkillLib.add(asset);
         return asset;
     }
 
@@ -213,6 +288,6 @@ public sealed class KnightTechniqueSkills : ICanInit
     {
         Containers.Clear();
         KnightWeaponStrikeResolver.ClearWorldState();
-        KnightTechniqueStatusBridge.ClearWorldState();
+        KnightTechniqueChains.Clear();
     }
 }

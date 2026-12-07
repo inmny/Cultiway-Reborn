@@ -78,7 +78,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>登记两类正式保存。定义先于人物恢复，未知构造只丢弃对应学习关系。</summary>
     public static void Initialize()
     {
-        SkillModifiers.RegisterConstructionWorldEffects();
+        ConstructionTileActions.Register();
         Core.Skills.SkillRuntime.ConstructionEmission = BindOriginalEmissions();
         ConstructedInventoryInputs.Initialize();
         ConstructedRainClouds.Initialize();
@@ -103,7 +103,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         PatchActor.RegisterHideHandItemPredicate(IsWeaponBorrowed);
         BodyRecoveryFloor.Height = (field, point, maximum, radius) => BodyLocomotion.Floor(field, point, maximum, radius);
         RegisterBuiltInDefinitions();
-        ValidateDefinition(BodyActionCatalog.KnightCounterRiposte);
         ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, DefinitionSave>("ability_constructions", "自创能力构造",
                 17,
                 _ => new DefinitionSave { Definitions = definitions.Values.ToArray() }, (_, data) =>
@@ -192,7 +191,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     {
         foreach (AbilityDefinition definition in definitions.Values) ValidateDefinition(definition);
         ValidateDefinition(BodyActionCatalog.Palm);
-        ValidateDefinition(BodyActionCatalog.KnightCounterRiposte);
     }
 
     /// <summary>在创建边界复制完整定义，编译成功后才登记。</summary>
@@ -663,9 +661,10 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             frame = body.Frame(source, sourceHeight);
             if (!body.CanStart(frame.Value)) return false;
             if (!plan.Body.Strike.HasValue && plan.Body.ControlsStance &&
-                (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion))
+                (!plan.Body.Part.HasPartRotation || plan.Body.HasNamedSupportMotion || target.RuntimeData.FootworkLead.sqrMagnitude > 0f))
             {
-                movement = new BodyLocomotion(caster.Base, plan.Body, frame.Value, simulation.terrain, body.Joint);
+                movement = new BodyLocomotion(caster.Base, plan.Body, frame.Value, simulation.terrain, body.Joint,
+                    target.RuntimeData.MirrorFootwork, target.RuntimeData.FootworkLead);
                 if (!movement.CanStart(simulation.terrain)) return false;
                 BodyLocomotion.Pose pose = movement.Sample(0f, sourceHeight, simulation.terrain);
                 frame = body.Frame(pose.Root, sourceHeight, pose.Support);
@@ -786,7 +785,7 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 WorldScope = target.WorldScope,
                 Practice = practice,
                 ObserveTactics = !preview && !practice && targetActor != null && targetActor != sourceActor &&
-                    damage.DamageOrigin == DamageOrigin.Primary && body != null && !plan.Body.Guard.Enabled &&
+                    damage.DamageOrigin == DamageOrigin.Primary && body != null && plan.Body.HasAttackStages &&
                     (plan.Body.Strike.HasValue || plan.Body.Construction.HasTouchRelations),
                 StandingWorldCondition = fixedWorldUse && plan.IsStandingWorldCondition,
                 TerrainOnlyProcess = fixedWorldUse && plan.IsTerrainOnlyProcess && targetActor == null,
@@ -858,6 +857,8 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
                 KnightTechniqueAsset technique = KnightTechniqueStatuses.RequiredTechnique(stance.Asset);
                 if (!status.IsNull && technique != null)
                     KnightTechniqueStatuses.BindStance(status, technique, body.Weapon, running.Id);
+                if (!status.IsNull)
+                    PublishSpellResult(running, SpellEventKind.StatusApplied, BodyFoot(targetActor), targetActor.id);
             }
             CastStarted?.Invoke(new ConstructedCastStarted(running.Id, id, sourceId, origin, startedAt,
                 running.CorrelationId));
@@ -1161,6 +1162,15 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
     /// <summary>单次施放的主线程对象绑定与去重记录。</summary>
     private sealed class RunningCast
     {
+        /// <summary>需要上挑的动作保存选中目标的真实受力，在共同边界只决定一次。</summary>
+        internal bool ConfirmedTargetLift, CheckedTargetLift;
+
+        /// <summary>接触或伤害队列确认了所选目标实际向上受力。</summary>
+        internal void ConfirmTargetLift(long target, bool applied, Vector3 change)
+        {
+            if (Cast.Plan.Body?.RequireLiftAt > 0f && target == TargetId && applied && change.z > .04f)
+                ConfirmedTargetLift = true;
+        }
         /// <summary>有接续规则的原招式接收自己已确认的结果。</summary>
         internal Action<SpellEvent, Vector2> SpellResult;
 

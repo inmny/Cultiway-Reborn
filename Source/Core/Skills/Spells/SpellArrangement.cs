@@ -1,0 +1,60 @@
+using Newtonsoft.Json;
+using UnityEngine;
+
+namespace Cultiway.Core.Skills.Spells;
+
+/// <summary>一个阵位的相对位置、放招时点和本份作用比例。</summary>
+internal readonly struct SpellSlot
+{
+    /// <summary>沿施放朝向偏移，路线用起终点间的千分数。</summary>
+    public readonly int Forward;
+    /// <summary>相对施放朝向的横向偏移。</summary>
+    public readonly int Side;
+    /// <summary>阵位朝向偏转的角度。</summary>
+    public readonly int Turn;
+    /// <summary>离第一拍出手经过的毫秒数。</summary>
+    public readonly int Delay;
+    /// <summary>该份法术得到的作用百分比。</summary>
+    public readonly int Power;
+
+    /// <summary>字段与游戏的存档格式一致，读回时恢复同一份阵位。</summary>
+    [JsonConstructor]
+    internal SpellSlot(int forward, int side, int turn, int delay, int power = 100)
+    {
+        Forward = forward;
+        Side = side;
+        Turn = turn;
+        Delay = delay;
+        Power = power;
+    }
+}
+
+/// <summary>共用排程可以摆独立阵位、分配原地作用或串起实际路线。</summary>
+internal enum SpellArrangementMode { Tempo, Spread, Pulse, Route }
+
+/// <summary>已定下来的阵位和时点。地面偏移以四分之一格计，时点以毫秒计。</summary>
+internal sealed class SpellArrangement
+{
+    /// <summary>决定阵位坐标和人物归属的方式。</summary>
+    public SpellArrangementMode Mode;
+    /// <summary>同拍的阵位相邻，第一拍的时点是零。</summary>
+    public SpellSlot[] Slots = [];
+    /// <summary>单次术的准备时间调整，以毫秒计。</summary>
+    public int Preparation = 0;
+    /// <summary>法术脱手后可自行布置后续阵位。</summary>
+    public bool Independent;
+    /// <summary>按拍均分同一份作用总量。</summary>
+    internal bool EvenShares;
+
+    /// <summary>把阵位转换为这一次施放的瞄点和朝向。</summary>
+    internal CastAim Aim(in CastAim aim, SpellSlot slot)
+    {
+        Vector3 target = Mode == SpellArrangementMode.Route
+            ? Vector3.LerpUnclamped(aim.Source, aim.Target, slot.Forward * .001f) + (Vector3)(aim.Side * (slot.Side * .25f))
+            : aim.Target + (Vector3)((aim.Forward * slot.Forward + aim.Side * slot.Side) * .25f);
+        if (slot.Turn == 0) return new CastAim(aim.Source, target, aim.Forward, aim.TargetId);
+        Quaternion turn = Quaternion.AngleAxis(slot.Turn, Vector3.forward);
+        Vector3 turnedTarget = Independent ? target : aim.Source + turn * (target - aim.Source);
+        return new CastAim(aim.Source, turnedTarget, turn * (Vector3)aim.Forward, aim.TargetId);
+    }
+}

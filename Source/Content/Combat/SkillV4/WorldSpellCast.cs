@@ -50,6 +50,15 @@ internal interface IWorldSpellBody
     IWorldSpellControl Prepare(SpellInstance part, WorldSpellCast cast);
 }
 
+/// <summary>有些位移可以把下一段接在已确认的落脚点。</summary>
+internal interface IWorldSpellRoute
+{
+    /// <summary>同一个人可以先走一段，再以确认的脚点出发。</summary>
+    bool ContinuesFromArrival { get; }
+    /// <summary>受理前沿实际地图确认一段可以通行。</summary>
+    bool CanTraverse(Actor actor, Vector2 from, in ActiveAbilityTarget target, string ability);
+}
+
 /// <summary>这一次渡水、突进或空中动作实际持有的人物控制。</summary>
 internal interface IWorldSpellControl : IDisposable
 {
@@ -62,10 +71,12 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 {
     private static readonly List<WorldSpellCast> active = new();
     private readonly string ability;
+    private readonly string scopeAbility;
     private readonly Actor caster;
     private readonly ActiveAbilityTarget order;
     private readonly SpellRunner runner;
     private readonly int reflectionCount;
+    private readonly float arrangementRange;
     /// <summary>已经独立生效的时停区域可以让施术者继续用其他招式。</summary>
     private bool detached;
     private Dictionary<int, IWorldSpellControl> controls;
@@ -74,6 +85,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     private ActorAction actorAction;
     private ActorActionControl casterActionControl;
     private bool cancelling;
+    private bool firstWaveReleased;
+    private bool interruptedWaves;
     /// <summary>由共同构造执行的招式只在收到实际结果后排入接续。</summary>
     private SpellInstance externalSource;
     /// <summary>原招式结束前继续接收它的事件，即使前一个后招已经结束。</summary>
@@ -84,13 +97,19 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     protected override bool SurvivesSource => brush?.HasLiveSurface == true;
     internal Actor Caster => caster;
     internal Transform VisualRoot => Root;
-    internal string WorldAbility => ability;
+    internal string WorldAbility => scopeAbility;
     internal ActiveAbilityTarget Order => order;
     internal WorldSpellBrush Visuals => brush;
     internal Kingdom AttackKingdom => order.AttackKingdom;
     /// <summary>符箓携带的原施术功力，普通出手沿用当前人物功力。</summary>
     internal float? PowerLevel { get; }
     internal float EffectScale => order.RuntimeData.ResolveEffectScale();
+    /// <summary>第一次主体实际发出时，记录一次已支付的魔法练习。</summary>
+    internal Action OnReleased { get; set; }
+    /// <summary>卷轴实际发出前确认原纸张仍在持有人手中。</summary>
+    internal Func<bool> HasPrepaidSource { get; set; }
+    /// <summary>施放结束时归还尚未消耗的纸张。</summary>
+    internal Action ReleasePrepaidSource { get; set; }
 
     /// <summary>效果已经离开身体，归还后续出手所需的占用。</summary>
     internal void ReleaseCaster()
@@ -106,11 +125,14 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         Report($"V4 接续取消 · {id} · {reason}", effect.Result.Point, effect.Part.Frame.Age,
             effect.Result.DirectionOr(effect.Part.Frame.Forward), effect.Result.Target, kind: EffectEventKind.Marker);
 
-    private WorldSpellCast(string ability, Actor caster, in ActiveAbilityTarget order, int reflectionCount, float? powerLevel)
+    private WorldSpellCast(string ability, Actor caster, in ActiveAbilityTarget order, int reflectionCount, float? powerLevel,
+        string scopeAbility = null, float arrangementRange = 0f)
     {
         this.reflectionCount = reflectionCount;
         PowerLevel = powerLevel;
         this.ability = ability;
+        this.scopeAbility = scopeAbility ?? ability;
+        this.arrangementRange = arrangementRange;
         this.caster = caster;
         this.order = order;
         runner = new SpellRunner(this);
@@ -118,10 +140,22 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     /// <summary>核对整阵坐标后交给通用的正式施放入口。</summary>
     internal static WorldSpellCast Create(string ability, SpellRecipe recipe, Actor caster, in ActiveAbilityTarget order,
-        Vector2? resolvedPoint = null, Vector3? sourcePoint = null, int reflectionCount = 0, float? powerLevel = null)
+        Vector2? resolvedPoint = null, Vector3? sourcePoint = null, int reflectionCount = 0, float? powerLevel = null,
+        string scopeAbility = null, string scopeFollow = null, float arrangementRange = 0f)
     {
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe)) return null;
-        var cast = new WorldSpellCast(ability, caster, order, reflectionCount, powerLevel);
+        var scopedOrder = order;
+        if (order.WorldScope is { } scope && scopeFollow != null)
+        {
+            // 共用同一场作用时，只允许前后两段都获准使用的地块。
+            var combined = new ConstructionWorldScope(scope.IsValid,
+                (_, tile) => scope.Allows(scopeAbility ?? ability, tile) && scope.Allows(scopeFollow, tile),
+                scope.AllowsTravelArrival);
+            scopedOrder = new ActiveAbilityTarget(order.Object, order.Position, order.SelectionArea, order.ExplicitTargets,
+                order.AttackKingdom, order.RuntimeData, combined);
+        }
+        var cast = new WorldSpellCast(ability, caster, scopedOrder, reflectionCount, powerLevel, scopeAbility,
+            recipe.Arrangement?.Mode == SpellArrangementMode.Spread ? arrangementRange : 0f);
         Vector3 aim = order.Position;
         if (resolvedPoint.HasValue)
         {
@@ -137,8 +171,17 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     /// <summary>把已有招式的结果交给原有词条执行，并把人物控制留给原招式。</summary>
     internal static WorldSpellCast StartExternal(string ability, SpellRecipe recipe, Actor caster,
-        ActiveAbilityTarget order, in SpellEvent result, Vector2 forward, bool externalOpen)
+        ActiveAbilityTarget order, in SpellEvent result, Vector2 forward, bool externalOpen,
+        string scopeAbility, string scopeFollow)
     {
+        if (order.WorldScope is { } scope)
+        {
+            var combined = new ConstructionWorldScope(scope.IsValid,
+                (_, tile) => scope.Allows(scopeAbility, tile) && scope.Allows(scopeFollow, tile),
+                scope.AllowsTravelArrival);
+            order = new ActiveAbilityTarget(order.Object, order.Position, order.SelectionArea, order.ExplicitTargets,
+                order.AttackKingdom, order.RuntimeData, combined);
+        }
         var input = new PixelWorldCastInput(caster, result.Point, forward.x >= 0f, order.AttackKingdom);
         var cast = (WorldSpellCast)Start(ability, input,
             _ => new WorldSpellCast(ability, caster, order, 0, null) { detached = true }, ownsCaster: false);
@@ -171,9 +214,11 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             return;
         }
         brush.Begin(elapsed);
+        if (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered))
+            interruptedWaves = true;
         runner.Tick(elapsed);
         AdvanceActorAction(elapsed);
-        runner.Draw(brush, SpellV4Content.Decorations);
+        runner.Draw(brush, SpellV4Decorations.Painters);
         brush.Publish();
         if (!externalOpen && runner.Completed && !brush.HasAftermath) Complete();
     }
@@ -184,6 +229,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         FinishActorAction(false, 0f);
         active.Remove(this);
         runner.Cancel();
+        ReleasePrepaidSource?.Invoke();
     }
 
     /// <summary>人物动作随真实准备、释放和持续阶段推进。</summary>
@@ -192,7 +238,9 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (actorAction == null) return;
         SpellInstance part = actionPart;
         Vector2 direction = part.Step.Forward;
-        if (part.Recipe.PoseOncePerFormation && part.Recipe.Layout == SpellLayout.Fan)
+        if (part.Recipe.Arrangement?.Mode == SpellArrangementMode.Spread)
+            direction = part.Step.CastForward;
+        else if (part.Recipe.PoseOncePerFormation && part.Recipe.Layout == SpellLayout.Fan)
         {
             float angle = (part.Recipe.Count - 1) * .5f * part.Recipe.Spacing;
             direction = Quaternion.AngleAxis(angle, Vector3.forward) * (Vector3)direction;
@@ -227,7 +275,11 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     bool ISpellWorldParts.BeginPart(SpellInstance part)
     {
-        if (!SourceAlive) return false;
+        if (!CanPrepareWave(part)) return false;
+        bool actsAgain = part.Step.LeadsWave && part.Recipe.Arrangement != null &&
+            (!part.Recipe.Arrangement.Independent || !firstWaveReleased);
+        if (actsAgain && actionPart != null)
+            FinishActorAction(actionPart.Released, actionPart.Frame.Age);
         var body = part.Step.Shape as IWorldSpellBody;
         if (body != null)
         {
@@ -236,7 +288,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             (controls ??= new()).Add(part.Step.Index, control);
         }
         if (actionPart == null && !part.IsFollowUp && reflectionCount == 0 && !detached && PowerLevel == null &&
-            (part.Step.FormationIndex == 0 || body != null && !part.Recipe.PoseOncePerFormation))
+            (actsAgain || part.Step.FormationIndex == 0 || body != null && !part.Recipe.PoseOncePerFormation))
         {
             if (body == null)
             {
@@ -244,7 +296,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
                 if (casterActionControl == null) return false;
             }
             actionPart = part;
-            actorAction = ActorActions.Begin(caster, SpellActorActions.Resolve(ability, part.Recipe), part.Step.Forward);
+            actorAction = ActorActions.Begin(caster, SpellActorActions.Resolve(ability, part.Recipe),
+                part.Recipe.Arrangement?.Mode == SpellArrangementMode.Spread ? part.Step.CastForward : part.Step.Forward);
         }
         return true;
     }
@@ -252,15 +305,34 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     void ISpellWorldParts.UpdatePreparation(SpellInstance part)
     {
         if (part.Step.Shape is IWorldSpellLaunch launch) launch.UpdateLaunch(this, part);
+        else if (part.Recipe.Arrangement is { Mode: SpellArrangementMode.Spread, Independent: false } &&
+                 !part.IsFollowUp && PowerLevel == null && reflectionCount == 0)
+        {
+            var aim = new CastAim(new Vector3(caster.current_position.x, caster.current_position.y, caster.position_height),
+                part.Step.Aim, part.Step.Forward, part.Step.TargetId);
+            part.MoveOrigin(part.Recipe.Origin(aim, part.Step.Aim), part.Step.Forward);
+        }
     }
 
     bool ISpellWorldParts.CanRelease(SpellInstance part)
     {
+        if (!CanPrepareWave(part)) return false;
         if (!part.IsFollowUp && reflectionCount == 0 && !detached &&
-            (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered))) return false;
+            (!(part.Recipe.Arrangement?.Independent == true && firstWaveReleased) &&
+                (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered)) || HasPrepaidSource?.Invoke() == false))
+            return false;
         return controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)
             ? control.CanRelease()
             : ((ISpellWorld)this).CanPlace(part.Step, part.Volume);
+    }
+
+    /// <summary>本人后拍可以被打断，已经布下的独立阵势按世界时钟展开。</summary>
+    private bool CanPrepareWave(SpellInstance part)
+    {
+        if (part.IsFollowUp) return SourceAlive;
+        if (part.Recipe.Arrangement is not { } arrangement) return SourceAlive;
+        if (arrangement.Independent && firstWaveReleased) return true;
+        return SourceAlive && !interruptedWaves;
     }
 
     Vector3 ISpellWorldMotion.PositionAt(SpellInstance part, float age, Vector3 planned) =>
@@ -268,6 +340,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     bool ISpellWorldTime.HoldBody(SpellInstance part) =>
         (!part.Released && !part.IsFollowUp && reflectionCount == 0 || part.Step.Shape is IWorldSpellBody) &&
+        !(part.Recipe.Arrangement?.Independent == true && firstWaveReleased) &&
         TimeStopV4.StopsActor(caster);
 
     float ISpellWorldTime.TravelFraction(SpellInstance part, Vector3 from, Vector3 to) =>
@@ -287,7 +360,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     internal bool Allows(Vector2 point)
     {
         WorldTile tile = Tile(point);
-        return tile != null && order.WorldScope?.Allows(ability, tile) != false;
+        return tile != null && order.WorldScope?.Allows(scopeAbility, tile) != false;
     }
 
     private static WorldTile Tile(Vector2 point) =>
@@ -296,6 +369,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     bool ISpellWorld.CanPlace(in CastStep step, in SpellVolume volume)
     {
         if (!Allows(step.Aim) || !Allows(step.Origin) || !Allows(volume.Centre)) return false;
+        if (!step.IsFollowUp && arrangementRange > 0f &&
+            ((Vector2)step.Aim - caster.current_position).sqrMagnitude > arrangementRange * arrangementRange) return false;
         if (step.Shape is IWorldSpellPlacement placement && !placement.CanPlace(this, step, volume)) return false;
         if (volume.Bottom > .05f || order.WorldScope == null) return true;
         float reach = volume.Reach;
@@ -394,7 +469,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             runtimeData: runtimeData, worldScope: order.WorldScope);
         var input = new PixelWorldCastInput(hit.Owner, aim, opponents: hit.Owner.kingdom, options: target);
         if (Start(ability, input, _ => Create(ability, recipe, hit.Owner, target, sourcePoint: origin,
-                reflectionCount: reflectionCount + 1), ownsCaster: false) == null) return;
+                reflectionCount: reflectionCount + 1, scopeAbility: scopeAbility), ownsCaster: false) == null) return;
         Report($"V4 Reflected · {part.Step.Index}", hit.Point, part.Frame.Age, outgoing, Source.id,
             kind: EffectEventKind.Reflected, strength: part.ContactForce, height: hit.Point.z);
         FireReflected?.Invoke(hit.BarrierCast, hit.Point, outgoing, Map.getCurWorldTime(), Source.id, part.ContactForce);
@@ -406,6 +481,14 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
         part.DrawFeedback(result, brush);
+        if (result.Kind == SpellEventKind.Released && !part.IsFollowUp) firstWaveReleased = true;
+        if (result.Kind == SpellEventKind.Released && !part.IsFollowUp && OnReleased != null)
+        {
+            Action notify = OnReleased;
+            OnReleased = null;
+            HasPrepaidSource = null;
+            notify();
+        }
         EffectEventKind kind = result.Kind switch
         {
             SpellEventKind.Released or SpellEventKind.Split => EffectEventKind.Active,

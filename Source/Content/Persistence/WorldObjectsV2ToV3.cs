@@ -26,3 +26,15 @@ internal sealed class WorldObjectsV2ToV3 : ISaveMigration
         return data;
     }
 }
+
+/// <summary>旧的世界物件资料尚无四代自创术。</summary>
+internal sealed class WorldObjectsV3ToV4 : ISaveMigration
+{
+    public int FromVersion => 3;
+
+    public JObject Apply(JObject data)
+    {
+        data["CreatedSpells"] = new JArray();
+        return data;
+    }
+}

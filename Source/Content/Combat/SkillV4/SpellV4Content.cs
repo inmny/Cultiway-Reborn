@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.BasicSpells.Fireball;
 using Cultiway.Content.Visuals.PixelFx;
@@ -15,22 +14,16 @@ namespace Cultiway.Content.Combat.SkillV4;
 /// <summary>四代的首批形态、配方和可共用的效果。</summary>
 internal static class SpellV4Content
 {
-    internal const string FireballId = "v4.fireball", PoisonFireballId = "v4.fireball.poison",
-        WaterVeilId = "v4.water_veil", PoisonWaterVeilId = "v4.water_veil.poison", PoisonPoolId = "v4.poison_pool";
+    internal const string FireballId = "v4.fireball", WaterVeilId = "v4.water_veil", PoisonPoolId = "v4.poison_pool";
 
-    private const string Poison = "poison";
-    internal const string FireDecoration = "fire";
     private const SpellEventKind Impact = SpellEventKind.Actor | SpellEventKind.Ground;
     private const float BlastRadius = 2.35f;
-
-    internal static IReadOnlyDictionary<string, SpellDecoration> Decorations { get; } =
-        new Dictionary<string, SpellDecoration> { [Poison] = DrawPoison, [FireDecoration] = DrawFire };
 
     internal static readonly SpellRecipe PoisonPool = new(new PoisonCloudShape())
     {
         Duration = 2.4f,
         PulseInterval = .3f,
-        PublicDecorations = [Poison],
+        PublicDecorations = [SpellV4Decorations.Poison],
         Effects = [new(SpellEventKind.Released | SpellEventKind.Pulse, PoisonArea, emits: SpellEventKind.StatusApplied)],
     };
 
@@ -57,15 +50,6 @@ internal static class SpellV4Content
         Contact = new ContactRule(SpellEventKind.Obstacle, SpellEventKind.Obstacle, barrier: 4f),
     };
 
-    private static readonly SpellAffix Row = new() { Count = 3, Layout = SpellLayout.Line, Spacing = 4.3f, Interval = .22f };
-    private static readonly SpellAffix Sky = new() { Origin = SpellOrigins.AboveSlot(5.5f) };
-    private static readonly SpellAffix Falling = new() { Trajectory = SpellTrajectories.ToAim(1.05f), Duration = 1.15f };
-    private static readonly SpellAffix Pushing = new() { Trajectory = SpellTrajectories.Advance(.65f) };
-    private static readonly SpellRecipe PoisonFireball = RecipeComposer.Compose(Fireball, Row, Sky, Falling,
-        SpellV4Follow.AtGround(PoisonPoolId, Impact).Build(PoisonPool, PlainPoison));
-    private static readonly SpellRecipe PoisonWaterVeil = RecipeComposer.Compose(WaterVeil, Row, Pushing,
-        SpellV4Follow.AtGround(PoisonPoolId, SpellEventKind.Intercepted).Build(PoisonPool, PlainPoison));
-
     internal static BasicSpellDefinition PlainFire => new(FireballId, "Cultiway.SkillV4.Fireball", "element_root/fire",
         6f, 20f, BlastRadius, (input, aim) => WorldSpellCast.Create(FireballId, Fireball, input.Source, aim, input.Target))
     {
@@ -90,12 +74,8 @@ internal static class SpellV4Content
         if (effect.World is WorldSpellCast world && !effect.Part.IsFollowUp && effect.Part.Step.FormationIndex == 0)
             FireballSkills.RecordRelease(world.Caster.GetExtend());
     }
-    internal static BasicSpellDefinition PoisonFire => Register(PoisonFireballId, "PoisonFireball", "fire", PoisonFireball, 12f, BlastRadius, hostileGround: true);
     internal static BasicSpellDefinition PlainWater => Register(WaterVeilId, "WaterVeil", "water", WaterVeil, 6f);
-    internal static BasicSpellDefinition PoisonWater => Register(PoisonWaterVeilId, "PoisonWaterVeil", "water", PoisonWaterVeil, 12f);
     internal static BasicSpellDefinition PlainPoison => Register(PoisonPoolId, "PoisonPool", "wood", PoisonPool, 8f, 2.2f);
-    internal static SpellRecipe PoisonFireRecipe => PoisonFireball;
-    internal static SpellRecipe PoisonWaterRecipe => PoisonWaterVeil;
 
     internal static BasicSpellDefinition Register(string id, string name, string icon, SpellRecipe recipe, float cost,
         float radius = 0f, bool hostileGround = false) => new(id, "Cultiway.SkillV4." + name, "element_root/" + icon, cost, 20f, radius,
@@ -140,40 +120,6 @@ internal static class SpellV4Content
             CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Poison, 3f, world.Caster, power);
             if (CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _))
                 effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, foot, target.id, 3f));
-        }
-    }
-
-    /// <summary>毒饰从任意形态的外缘取点，少量碎绿沿轮廓移动。</summary>
-    private static void DrawPoison(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
-    {
-        int count = Mathf.Clamp(Mathf.CeilToInt(volume.Reach * 3f), 5, 14);
-        for (int index = 0; index < count; index++)
-        {
-            float phase = Mathf.Repeat(frame.Age * (1.1f + index % 4 * .17f) + index * .23f + frame.Seed * .37f, 1f);
-            float angle = index * 2.39996f + frame.Age * 1.65f;
-            Vector3 point = volume.Rim(angle, phase * 1.65f - .62f, 1.05f + phase * .18f);
-            float intensity = Mathf.Pow(Mathf.Sin(phase * Mathf.PI), 1.6f);
-            float radius = .055f + intensity * .035f;
-            var mote = new Vector2(radius, radius * .77f);
-            brush.Disc(point, mote * 1.65f, "#26462a", intensity * .47f);
-            brush.Disc(point + Vector3.forward * .035f, mote, "#9eea52", intensity * .86f);
-            if (index % 3 == 0)
-                brush.Disc(point + new Vector3(-.025f, 0f, .06f), mote * .48f, "#e3ffad", intensity);
-        }
-    }
-
-    /// <summary>附焰沿原形体的外沿移动，在高处留下几颗小火星。</summary>
-    private static void DrawFire(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush)
-    {
-        for (int index = 0; index < 6; index++)
-        {
-            float phase = Mathf.Repeat(frame.Age * (3.4f + index * .17f) + index * .37f + frame.Seed * .13f, 1f);
-            float intensity = Mathf.Sin(phase * Mathf.PI);
-            Vector3 point = volume.Rim(index * 2.4f - frame.Age * 4f, phase * 1.7f - .8f);
-            point.z += phase * .15f;
-            brush.Disc(point, new Vector2(.075f, .105f) * intensity, "#b44224", intensity * .68f);
-            brush.Disc(point + Vector3.forward * .028f, new Vector2(.041f, .070f) * intensity,
-                phase < .55f ? "#ffe096" : "#ff8b36", intensity);
         }
     }
 

@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Const;
 using Cultiway.Content.AIGC;
@@ -211,7 +213,8 @@ public partial class Cultisyses
     private static bool GrantRepresentativeSkill(ActorExtend actor, CoreFormationSnapshot formation)
     {
         if (!LearnedSpellV4Abilities.Available(actor)) return false;
-        var known = LearnedSpellV4Abilities.KnownRecipes(actor);
+        var known = new HashSet<string>(LearnedSpellV4Abilities.KnownRecipes(actor, false)
+            .Select(SpellV4Catalog.FamilyOf), StringComparer.Ordinal);
         string id = null;
         // 已有配方的角色在下次觉醒时优先补足两种不同的对敌手段，仍按个人元素与用途选术。
         if (known.Count > 0)

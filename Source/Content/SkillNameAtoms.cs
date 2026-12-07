@@ -10,7 +10,6 @@ using ThemeSemantic = Cultiway.Core.Semantics.SkillSemantics.Theme;
 
 namespace Cultiway.Content;
 
-[Dependency(typeof(SkillModifiers))]
 internal class SkillNameAtoms : ExtendLibrary<SkillNameAtomAsset, SkillNameAtoms>
 {
     public static SkillNameAtomAsset ElementIron { get; private set; }
@@ -57,31 +56,6 @@ internal class SkillNameAtoms : ExtendLibrary<SkillNameAtomAsset, SkillNameAtoms
     public static SkillNameAtomAsset MotionGroundManifest { get; private set; }
     public static SkillNameAtomAsset MotionChain { get; private set; }
 
-    public static SkillNameAtomAsset ModifierDeathSentence { get; private set; }
-    public static SkillNameAtomAsset ModifierEternalCurse { get; private set; }
-    public static SkillNameAtomAsset ModifierReincarnationTrial { get; private set; }
-    public static SkillNameAtomAsset ModifierSilence { get; private set; }
-    public static SkillNameAtomAsset ModifierBurnout { get; private set; }
-    public static SkillNameAtomAsset ModifierChaos { get; private set; }
-    public static SkillNameAtomAsset ModifierCombo { get; private set; }
-    public static SkillNameAtomAsset ModifierMercy { get; private set; }
-    public static SkillNameAtomAsset ModifierSwap { get; private set; }
-    public static SkillNameAtomAsset ModifierRandomAffix { get; private set; }
-    public static SkillNameAtomAsset ModifierGravity { get; private set; }
-    public static SkillNameAtomAsset ModifierArmorBreak { get; private set; }
-    public static SkillNameAtomAsset ModifierHuge { get; private set; }
-    public static SkillNameAtomAsset ModifierDaze { get; private set; }
-    public static SkillNameAtomAsset ModifierWeaken { get; private set; }
-    public static SkillNameAtomAsset ModifierExplosion { get; private set; }
-    public static SkillNameAtomAsset ModifierFreeze { get; private set; }
-    public static SkillNameAtomAsset ModifierPoison { get; private set; }
-    public static SkillNameAtomAsset ModifierBurn { get; private set; }
-    public static SkillNameAtomAsset ModifierVolley { get; private set; }
-    public static SkillNameAtomAsset ModifierKnockback { get; private set; }
-    public static SkillNameAtomAsset ModifierHaste { get; private set; }
-    public static SkillNameAtomAsset ModifierEmpower { get; private set; }
-    public static SkillNameAtomAsset ModifierSlow { get; private set; }
-    public static SkillNameAtomAsset ModifierProficiency { get; private set; }
     public static SkillNameAtomAsset ModifierSalvoCount { get; private set; }
     public static SkillNameAtomAsset ModifierBurstCount { get; private set; }
 
@@ -164,109 +138,6 @@ internal class SkillNameAtoms : ExtendLibrary<SkillNameAtomAsset, SkillNameAtoms
         SetMotion(MotionChain, MotionSemantic.Chain, ["链", "跃", "连"],
             ["{element}{motion}", "{motion}{form}"], [MotionSemantic.Chain], ["ChainTargets"], 130);
 
-        SetModifier(ModifierDeathSentence, SkillModifiers.DeathSentence.id, ["终焉", "诛", "灭"], 395,
-            ["{modifier}{core}", "{modifier}{element}{form}", "{modifier}{base}", "{modifier}{ending}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{core}"], ["诏", "印", "劫"],
-            SkillModifierRarity.Legendary);
-        SetModifier(ModifierEternalCurse, SkillModifiers.EternalCurse.id, ["永咒", "幽咒", "缚魂"], 392,
-            ["{modifier}{form}", "{modifier}{element}{ending}", "{modifier}{base}", "{modifier}{core}"],
-            ["{modifier}{secondary}{form}", "{secondary}{modifier}{core}"], ["咒", "禁", "契"],
-            SkillModifierRarity.Legendary);
-        SetModifier(ModifierReincarnationTrial, SkillModifiers.ReincarnationTrial.id, ["轮回", "劫", "渡厄"], 388,
-            ["{modifier}{core}", "{modifier}{element}{ending}", "{modifier}{base}", "{modifier}{ending}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{ending}"], ["劫", "印", "章"],
-            SkillModifierRarity.Legendary);
-        SetModifier(ModifierSilence, SkillModifiers.Silence.id, ["封", "绝音", "禁言"], 384,
-            ["{modifier}{core}", "{modifier}{form}", "{modifier}{element}{ending}", "{modifier}{base}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["禁", "咒", "印"],
-            SkillModifierRarity.Legendary);
-
-        SetModifier(ModifierBurnout, SkillModifiers.Burnout.id, ["烬", "残焰", "劫灰"], 278,
-            ["{modifier}{core}", "{modifier}{element}{form}", "{modifier}{base}", "{modifier}{ending}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}", "{modifier}{secondary}{ending}"],
-            ["诀", "印", "术"], SkillModifierRarity.Epic, allowSecondary: true);
-        SetModifier(ModifierChaos, SkillModifiers.Chaos.id, ["乱", "混", "逆"], 274,
-            ["{modifier}{core}", "{modifier}{element}{form}", "{modifier}{base}", "{modifier}{ending}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{core}", "{modifier}{secondary}{ending}"],
-            ["诀", "法", "印"], SkillModifierRarity.Epic, allowSecondary: true);
-        SetModifier(ModifierCombo, SkillModifiers.Combo.id, ["连", "叠", "并"], 270,
-            ["{modifier}{core}", "{modifier}{form}", "{modifier}{base}"],
-            ["{modifier}{secondary}{core}", "{modifier}{secondary}{form}", "{secondary}{modifier}{core}"],
-            ["诀", "式", "术"], SkillModifierRarity.Epic, allowSecondary: true);
-        SetModifier(ModifierMercy, SkillModifiers.Mercy.id, ["慈", "生", "渡"], 268,
-            ["{modifier}{core}", "{modifier}{element}{ending}", "{modifier}{base}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{ending}"], ["印", "法", "诀"],
-            SkillModifierRarity.Epic);
-        SetModifier(ModifierSwap, SkillModifiers.Swap.id, ["移", "易", "换"], 266,
-            ["{modifier}{core}", "{modifier}{motion}{form}", "{modifier}{base}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["诀", "法", "印"],
-            SkillModifierRarity.Epic);
-        SetModifier(ModifierRandomAffix, SkillModifiers.RandomAffix.id, ["变", "幻", "化"], 262,
-            ["{modifier}{core}", "{modifier}{element}{ending}", "{modifier}{base}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{ending}"], ["法", "诀", "咒"],
-            SkillModifierRarity.Epic);
-
-        SetModifier(ModifierGravity, SkillModifiers.Gravity.id, ["坠", "摄", "沉"], 158,
-            ["{modifier}{core}", "{modifier}{motion}{form}", "{modifier}{base}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["阵", "印", "术"],
-            SkillModifierRarity.Rare);
-        SetModifier(ModifierArmorBreak, SkillModifiers.ArmorBreak.id, ["破", "裂甲", "摧"], 155,
-            ["{modifier}{core}", "{modifier}{form}", "{modifier}{element}{ending}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["诀", "式", "术"],
-            SkillModifierRarity.Rare);
-        SetModifier(ModifierHuge, SkillModifiers.Huge.id, ["巨", "岳", "峙"], 152,
-            ["{modifier}{form}", "{modifier}{core}", "{modifier}{element}{ending}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["阵", "印", "术"],
-            SkillModifierRarity.Rare);
-        SetModifier(ModifierDaze, SkillModifiers.Daze.id, ["眩", "迷", "昏"], 150,
-            ["{modifier}{core}", "{modifier}{form}", "{modifier}{base}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["咒", "印", "术"],
-            SkillModifierRarity.Rare);
-        SetModifier(ModifierWeaken, SkillModifiers.Weaken.id, ["衰", "蚀", "损"], 145,
-            ["{modifier}{core}", "{modifier}{form}", "{modifier}{base}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["咒", "印", "术"],
-            SkillModifierRarity.Rare);
-
-        SetModifier(ModifierExplosion, SkillModifiers.Explosion.id, ["爆", "轰", "裂"], 48,
-            ["{element}{modifier}", "{modifier}{form}", "{core}{modifier}", "{modifier}{ending}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["术", "诀"],
-            SkillModifierRarity.Common);
-        SetModifier(ModifierFreeze, SkillModifiers.Freeze.id, ["霜", "凝", "寒"], 46,
-            ["{modifier}{form}", "{modifier}{core}", "{element}{modifier}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["术", "咒"],
-            SkillModifierRarity.Common);
-        SetModifier(ModifierPoison, SkillModifiers.Poison.id, ["毒", "蚀", "瘴"], 44,
-            ["{modifier}{core}", "{modifier}{form}", "{element}{modifier}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["术", "咒"],
-            SkillModifierRarity.Common);
-        SetModifier(ModifierBurn, SkillModifiers.Burn.id, ["灼", "焚", "炽"], 42,
-            ["{modifier}{core}", "{modifier}{form}", "{element}{modifier}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["术", "诀"],
-            SkillModifierRarity.Common);
-        SetModifier(ModifierVolley, SkillModifiers.Volley.id, ["雨", "散", "群"], 40,
-            ["{element}{modifier}{form}", "{modifier}{core}", "{modifier}{form}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["阵", "式"],
-            SkillModifierRarity.Common);
-        SetModifier(ModifierKnockback, SkillModifiers.Knockback.id, ["震", "荡", "摧"], 38,
-            ["{modifier}{core}", "{modifier}{form}", "{element}{modifier}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["术", "印"],
-            SkillModifierRarity.Common);
-        SetModifier(ModifierHaste, SkillModifiers.Haste.id, ["疾", "迅", "驰"], 36,
-            ["{modifier}{core}", "{modifier}{motion}{form}", "{element}{modifier}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["诀", "式"],
-            SkillModifierRarity.Common);
-        SetModifier(ModifierEmpower, SkillModifiers.Empower.id, ["威", "盛", "壮"], 34,
-            ["{modifier}{core}", "{modifier}{form}", "{element}{modifier}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["印", "术"],
-            SkillModifierRarity.Common);
-        SetModifier(ModifierSlow, SkillModifiers.Slow.id, ["滞", "缚", "迟"], 32,
-            ["{modifier}{core}", "{modifier}{form}", "{element}{modifier}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["咒", "印"],
-            SkillModifierRarity.Common);
-        SetModifier(ModifierProficiency, SkillModifiers.Proficiency.id, ["御", "驭", "熟"], 24,
-            ["{modifier}{core}", "{modifier}{form}", "{element}{modifier}"],
-            ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["诀", "式"],
-            SkillModifierRarity.Common);
         SetModifier(ModifierSalvoCount, SkillModifierLibrary.SalvoCount.id, ["连", "复", "重"], 22,
             ["{modifier}{core}", "{modifier}{form}", "{element}{modifier}"],
             ["{modifier}{secondary}{core}", "{secondary}{modifier}{form}"], ["式", "诀"],

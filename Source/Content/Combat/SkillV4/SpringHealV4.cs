@@ -1,6 +1,8 @@
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Components;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils.Extension;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
@@ -18,6 +20,7 @@ internal static class SpringHealV4
         Trajectory = SpellTrajectories.Still,
         Windup = SpringHealCast.GatherTime - SettleTime,
         Duration = SettleTime,
+        SharesEffect = true,
         Effects = [new(SpellEventKind.Expired, HealRecipient, SpellRepeat.OncePerPart, emits: SpellEventKind.Healed)],
     };
 
@@ -40,7 +43,17 @@ internal static class SpringHealV4
         if (!effect.Part.Volume.SweepPoint(foot, head, Mathf.Min(.42f, height * .5f), out _)) return;
 
         var before = SpringHealCast.ReadLife(recipient);
-        float requested = SpringHealCast.RequestRecovery(before, world.EffectScale);
+        float requested = SpringHealCast.RequestRecovery(before, world.EffectScale * step.EffectShare);
+        if (effect.Part.Recipe.Arrangement?.EvenShares == true &&
+            !recipient.GetExtend().HasComponent<YuanshenSoulCarrierState>())
+        {
+            // 先把整次治疗折成整数，再分给各拍。小额治疗不会因分得更细而多补。
+            float full = SpringHealCast.RequestRecovery((0f, before.Maximum), world.EffectScale);
+            long total = full > 0f ? Mathf.Max(1, Mathf.RoundToInt(full)) : 0;
+            int count = effect.Part.Recipe.Count;
+            int index = step.FormationIndex;
+            requested = total * (index + 1) / count - total * index / count;
+        }
         if (!(requested > 0f)) return;
         CombatResourceEffects.RestoreHealth(recipient, requested);
         float restored = SpringHealCast.ReadLife(recipient).Current - before.Current;

@@ -4,6 +4,7 @@ using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 
@@ -63,10 +64,21 @@ public sealed class KnightTechniqueActiveUseProfile
     /// <summary>实际战技构造；使用原学习和支付入口，动作交给共同执行。</summary>
     public AbilityDefinition Construction;
     /// <summary>同一战技按武器类型选择不同的实际握持和器物形状。</summary>
-    public Func<EquipmentAsset, AbilityDefinition> ResolveConstruction;
+    public Func<string, AbilityDefinition> ResolveConstruction;
+    /// <summary>按受理的武器组取得同一份动作资料。</summary>
+    internal AbilityDefinition ConstructionFor(string group) =>
+        group == null ? Construction : ResolveConstruction?.Invoke(group) ?? Construction;
+    /// <summary>实战按这一招实际作用和身位临场选用。</summary>
+    internal KnightCombat.KnightManeuverUse Maneuver;
     public KnightTechniqueUseHandler TryUse;
     /// <summary>已经确认出手的原动作允许使用真实装备发出离手的事物。</summary>
-    internal Action<KnightTechniqueContext, Vector3, Vector2, Action<SpellEvent, Vector2>> Release;
+    internal Action<KnightTechniqueContext, Vector3, Vector2, int, SpellV4Cadence?, Action<SpellEvent, Vector2>, string[]> Release;
+    /// <summary>分次搭弓的招式在每次正式松弦时出箭。</summary>
+    internal bool ReleasesEachStage;
+    /// <summary>离手物支持同一次释放朝扇面各方向发出。</summary>
+    internal bool ReleasesInFan;
+    /// <summary>器物真正落地后，可以从该触点结算范围作用并报告确认的伤害。</summary>
+    internal Action<KnightTechniqueContext, Vector3, Vector2, Action<SpellEvent, Vector2>> GroundImpact;
 }
 
 /// <summary>描述一个流派下可被训练和执行的战技。</summary>

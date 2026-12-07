@@ -15,6 +15,7 @@ internal static class WindSpiralV4
         Origin = SpellOrigins.AtSource,
         Windup = Windup - Hold,
         Duration = Hold,
+        PublicDecorations = [SpellV4Decorations.Wind],
         Contact = new ContactRule(SpellEventKind.Ground, SpellEventKind.Ground),
         ContactEvents =
         [
@@ -37,8 +38,15 @@ internal static class WindSpiralV4
         context.Emit(new SpellEvent(SpellEventKind.Pulse, point, direction: context.Result.Direction));
     }
 
-    private sealed class SpiralShape : SpellShape, IWorldSpellLaunch
+    private sealed class SpiralShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, IWorldSpellLaunch
     {
+        /// <summary>单独施放继续沿用人物脚点，接续时要求实际触点有可落脚的地面。</summary>
+        /// <param name="world">当前施法环境，已统一检查地图许可。</param>
+        /// <param name="step">当前一份施放的实际阵位。</param>
+        /// <param name="volume">这一份形体大小。</param>
+        public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume) =>
+            !step.IsFollowUp || GroundCoverageV4.OpenGround(GroundCoverageV4.At(step.Origin));
+
         public void UpdateLaunch(WorldSpellCast world, SpellInstance part)
         {
             if (!part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource)

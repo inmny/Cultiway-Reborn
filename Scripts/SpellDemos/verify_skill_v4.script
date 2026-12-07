@@ -13,6 +13,7 @@ using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Utils.Extension;
 using UnityEngine;
+using Newtonsoft.Json;
 
 const string fixture = "__FIXTURE__";
 const string learnedProvider = "content.learned_spell_v4";
@@ -38,36 +39,41 @@ bool previousPause = Config.paused;
 bool background = Application.runInBackground;
 var position = new Vector2(65.5f, 77.5f);
 var aim = position + Vector2.right * 5f;
-var sample = new[] { "v4.fireball", "v4.fireball.poison", "v4.water_veil", "v4.water_veil.poison" };
+var sample = new List<(string Id, bool Wall, bool Toxic)>();
 
-void CheckSharedDecoration()
+string RegisterFixture(string basis, string[] affixes, SpellEventKind result)
+{
+    var assembly = typeof(CombatDamageEffects).Assembly;
+    var design = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Design", true);
+    var creations = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Creations", true);
+    var data = JsonConvert.DeserializeObject(JsonConvert.SerializeObject(new
+    {
+        Basis = basis, Affixes = affixes, Follow = "v4.poison_pool", On = result,
+    }), design);
+    creations.GetMethod("Restore", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new[] { data });
+    return (string)design.GetMethod("Identity", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(data, null);
+}
+
+void CheckSharedDecoration(string original, string variant)
 {
     const BindingFlags members = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
-    var content = typeof(CombatDamageEffects).Assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Content", true);
+    var assembly = typeof(CombatDamageEffects).Assembly;
+    var content = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Content", true);
+    var catalog = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Catalog", true);
     var decor = (IReadOnlyDictionary<string, SpellDecoration>)content.GetProperty("Decorations", members).GetValue(null);
+    var recipeFor = catalog.GetMethod("RecipeFor", members);
     var painter = new V4TestBrush();
-    var aim = new CastAim(Vector3.zero, Vector3.right, Vector2.right);
-    foreach (var entry in new[] { ("Fireball", "PoisonFireball"), ("WaterVeil", "PoisonWaterVeil") })
+    var castAim = new CastAim(Vector3.zero, Vector3.right, Vector2.right);
+    foreach (string key in new[] { original, variant })
     {
-        foreach (string key in new[] { entry.Item1, entry.Item2 })
-        {
-            var recipe = (SpellRecipe)content.GetField(key, members).GetValue(null);
-            var runner = new SpellRunner(new V4TestWorld());
-            runner.Schedule(recipe, aim);
-            runner.Tick(.38f);
-            painter.PoisonDots = 0;
-            runner.Draw(painter, decor);
-            if ((painter.PoisonDots > 0) != (key == entry.Item2))
-                throw new InvalidOperationException("实际画稿的毒饰和有效词条不一致：" + key);
-        }
-        var decorated = (SpellRecipe)content.GetField(entry.Item2, members).GetValue(null);
-        var stripped = RecipeComposer.Compose(decorated, new SpellAffix { ReplaceEffects = Array.Empty<EffectRule>() });
-        var probe = new SpellRunner(new V4TestWorld());
-        probe.Schedule(stripped, aim);
-        probe.Tick(.38f);
+        var recipe = (SpellRecipe)recipeFor.Invoke(null, new object[] { key });
+        var runner = new SpellRunner(new V4TestWorld());
+        runner.Schedule(recipe, castAim);
+        runner.Tick(.38f);
         painter.PoisonDots = 0;
-        probe.Draw(painter, decor);
-        if (painter.PoisonDots != 0) throw new InvalidOperationException("替换效果后仍然画出旧毒饰");
+        runner.Draw(painter, decor);
+        if ((painter.PoisonDots > 0) != (key == variant))
+            throw new InvalidOperationException("实际画稿的毒饰和有效词条不一致：" + key);
     }
 }
 
@@ -141,7 +147,6 @@ void CameraAt()
 
 try
 {
-    CheckSharedDecoration();
     Application.runInBackground = true;
     Config.paused = true;
     World.world.save_manager.loadWorld(fixture);
@@ -162,10 +167,23 @@ try
         if (tile.Type.liquid || tile.Type.block) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
     }
 
-    foreach (string id in sample)
+    try
     {
-        bool wall = id.Contains("water");
-        bool toxic = id.EndsWith(".poison");
+        RegisterFixture("v4.ice_screen", Array.Empty<string>(), SpellEventKind.Damage);
+        throw new InvalidOperationException("没有扣血结果的主术接受了扣血接续");
+    }
+    catch (TargetInvocationException error) when (error.InnerException is InvalidDataException)
+    {
+        Log.Info("非法接续被正式装配器拒绝");
+    }
+    string poisonFire = RegisterFixture("v4.fireball", new[] { "row_three", "sky_fall" }, SpellEventKind.Damage);
+    string poisonVeil = RegisterFixture("v4.water_veil", new[] { "row_three" }, SpellEventKind.Intercepted);
+    CheckSharedDecoration("v4.fireball", poisonFire);
+    CheckSharedDecoration("v4.water_veil", poisonVeil);
+    sample.AddRange(new[] { ("v4.fireball", false, false), (poisonFire, false, true),
+        ("v4.water_veil", true, false), (poisonVeil, true, true) });
+    foreach (var (id, wall, toxic) in sample)
+    {
         Actor caster = Make(position, "human");
         Actor target = Make(wall ? aim + Vector2.right * 1.65f : aim + Vector2.right * .3f, Actors.Gui.id);
         caster.addAggro(target);
@@ -236,7 +254,7 @@ try
     thrower.addAggro(defender);
     var guardOwner = Train(defender);
     var fireOwner = Train(thrower);
-    string guardId = "v4.water_veil.poison", fireId = "v4.fireball";
+    string guardId = poisonVeil, fireId = "v4.fireball";
     var guardHandle = PrepareLearnedSpell(guardOwner, guardId);
     var fireHandle = PrepareLearnedSpell(fireOwner, fireId);
     var guardFireball = PrepareLearnedSpell(guardOwner, fireId);
@@ -279,7 +297,7 @@ try
 }
 finally
 {
-    foreach (PixelWorldCast cast in casts.Where(value => sample.Contains(value.Definition)).ToArray()) cast.Cancel();
+    foreach (PixelWorldCast cast in casts.Where(value => sample.Any(item => item.Id == value.Definition)).ToArray()) cast.Cancel();
     if (PixelFxExport.Recording) PixelFxExport.End();
     Config.ui_main_hidden = hidden;
     Config.paused = previousPause;

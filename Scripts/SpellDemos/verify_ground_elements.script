@@ -17,7 +17,9 @@ using UnityEngine;
 const string fixture = "__FIXTURE__";
 const string selection = "__CASES__";
 const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
-string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "ground-elements");
+bool lightningCourse = selection == "lightning-course";
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"),
+    lightningCourse ? "lightning-course" : "ground-elements");
 Directory.CreateDirectory(output);
 var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
 var assembly = typeof(ActorExtend).Assembly;
@@ -133,7 +135,8 @@ Config.paused = true;
 
 foreach (var sample in cases)
 {
-    if (!selection.StartsWith("__") && selection.Length > 0 && !selection.Split(',').Contains(sample.key)) continue;
+    if (lightningCourse ? sample.key != "lightning" :
+        !selection.StartsWith("__") && selection.Length > 0 && !selection.Split(',').Contains(sample.key)) continue;
     Place(caster.Base, camp);
     for (int index = 0; index < enemies.Length; index++)
     {
@@ -143,12 +146,40 @@ foreach (var sample in cases)
         caster.Base.addAggro(actor);
         actor.addAggro(caster.Base);
     }
+    if (lightningCourse)
+    {
+        var wet = assembly.GetType("Cultiway.Content.Combat.SkillV4.WetSurface", true).GetMethod("Mark", flags);
+        for (int x = 71; x <= 72; x++)
+        for (int y = 76; y <= 77; y++)
+            wet.Invoke(null, new object[] { World.world, World.world.GetTileSimple(x, y) });
+    }
     WorldTip.hideNow();
     string folder = PixelFxExport.Begin(sample.name, sample.end + 2.5f, 30, output);
     double began = World.world.getCurWorldTime();
     Config.paused = false;
     await Game.WaitUntil(() => World.world.getCurWorldTime() >= began + .31f, 500);
     PixelWorldCast spell = Cast(caster, handles[sample.key], aim);
+    if (lightningCourse)
+    {
+        var walk = (Func<Actor, float, Vector2, float>)typeof(Actor)
+            .GetMethod("updatePossessedMovementTowards", BindingFlags.Instance | BindingFlags.NonPublic)
+            .CreateDelegate(typeof(Func<Actor, float, Vector2, float>));
+        await Game.WaitUntil(() => World.world.getCurWorldTime() >= began + .69f, 500);
+        double previous = World.world.getCurWorldTime();
+        var runner = enemies[0];
+        var exit = new Vector2(runner.current_position.x, aim.y - 2.12f);
+        while (World.world.getCurWorldTime() < began + 1.20f)
+        {
+            await Game.NextFrame();
+            double now = World.world.getCurWorldTime();
+            if (now <= previous) continue;
+            walk(runner, (float)(now - previous), exit);
+            runner.setCurrentTile(Tile(runner.current_position));
+            runner.updatePos();
+            previous = now;
+        }
+        Check(runner.current_position.y < aim.y - 1.60f, "人物在第二轮放电前横向走出了雷带");
+    }
     await Game.WaitUntil(() => !casts.Contains(spell) && World.world.getCurWorldTime() >= began + sample.end, 1200);
     Config.paused = true;
     if (PixelFxExport.Recording) PixelFxExport.End();
@@ -179,9 +210,25 @@ foreach (var sample in cases)
                 "泥沼只减速踩上泥面的人");
             break;
         case "lightning":
-            Check(damages.Select(fact => fact.target).SequenceEqual(enemies.Take(4).Select(actor => actor.id)) &&
-                damages.Zip(damages.Skip(1), (a, b) => b.at - a.at).All(gap => gap > .4f),
-                "雷脉沿四个有效段依次命中，带外的人无伤");
+            var firstHits = damages.Take(4).ToArray();
+            Check(firstHits.Length == 4 &&
+                firstHits.Select(fact => fact.target).SequenceEqual(enemies.Take(4).Select(actor => actor.id)) &&
+                firstHits.Zip(firstHits.Skip(1), (a, b) => b.at - a.at).All(gap => gap >= .10f && gap <= .22f),
+                "雷脉首轮按约 0.16 秒的真实扣血间隔扫过整条雷带");
+            for (int i = 0; i < 4; i++)
+            {
+                var hits = damages.Where(fact => fact.target == enemies[i].id).ToArray();
+                if (lightningCourse && i == 0)
+                    Check(hits.Length == 1 && hits[0].HealthLost == 3, "第一拍后走出雷带，只受第一拍伤害");
+                else
+                {
+                    int[] expected = lightningCourse && i == 2 ? new[] {4, 3, 3, 3} : new[] {3, 2, 2, 2};
+                    Check(hits.Select(fact => fact.HealthLost).SequenceEqual(expected) &&
+                        hits.Zip(hits.Skip(1), (a, b) => b.at - a.at).All(gap => gap >= .56f && gap <= .72f),
+                        "雷脉间隔约 0.64 秒重复命中，单人总伤 " + expected.Sum() + " 点");
+                }
+            }
+            Check(!damages.Any(fact => fact.target == enemies[4].id), "雷带外的人无伤");
             break;
         case "poison":
             Check(statuses.Length == 2 && statuses.Any(fact => fact.target == enemies[0].id) &&

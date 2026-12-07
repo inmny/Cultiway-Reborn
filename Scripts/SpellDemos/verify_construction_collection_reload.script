@@ -86,7 +86,6 @@ try
     }
     void Library()
     {
-        pavilion.GetComponentsInChildren<Button>(false).Single(button => button.name == "New").onClick.Invoke();
         Choose("ConstructionLibrary");
     }
     Library(); await Shot("construction-collection-cz");

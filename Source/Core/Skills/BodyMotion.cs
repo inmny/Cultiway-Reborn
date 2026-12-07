@@ -54,6 +54,8 @@ public sealed class BodyActionDefinition
 
     /// <summary>按本次实际目标距离调整行程，仍由真实骨长夹紧；旧动作缺省保留原制作路径。</summary>
     public bool MatchDistance;
+    /// <summary>从本步真实脚点朝原瞄准点送锋，脚路仍按起势方向走。</summary>
+    public bool AimFromFootwork;
 
     /// <summary>明确的出手时点；旧资料缺省沿用有效窗口起点。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -64,6 +66,10 @@ public sealed class BodyActionDefinition
 
     /// <summary>实际允许接触的结束时点。</summary>
     public float ActiveUntil;
+
+    /// <summary>到这拍必须已经对选中目标施加真实上挑，否则从当前脚点收势。</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public float RequireLiftAt;
 
     /// <summary>同一连续动作的实际作用阶段；缺省保留原单一窗口。</summary>
     [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
@@ -514,6 +520,9 @@ public sealed partial class CompiledBodyAction
     /// <param name="until">共同世界时间。</param>
     public float FootworkExtent(float until) => Construction.FootworkExtent(hold.Local(until));
 
+    /// <summary>校验上挑的共同动作时点，零表示无需前置上挑。</summary>
+    internal float RequireLiftAt { get; }
+
     /// <summary>读取同一身体时钟的足底及本体高度，维持期间两者一起停止。</summary>
     /// <param name="worldAge">本次施放已过世界秒数。</param>
     public BodySupportPose Support(float worldAge) => supportMotion?.Sample(hold.Local(worldAge)) ??
@@ -574,6 +583,8 @@ public sealed partial class CompiledBodyAction
 
     /// <summary>按目标距离调整的动作标记，不在工作线程读取创建请求。</summary>
     public bool MatchDistance { get; }
+    /// <summary>短兵追刺可以随本次落脚角度调整来向。</summary>
+    public bool AimFromFootwork { get; }
 
     /// <summary>制作姿态中最远的前向行程，用于距离换算。</summary>
     private readonly float referenceForward;
@@ -836,6 +847,7 @@ public sealed partial class CompiledBodyAction
 
         Guard = new CompiledBodyGuard(definition.Guard, !Part.HasPartRotation && Part.Contact == BodyContactPart.Hand);
         MatchDistance = definition.MatchDistance;
+        AimFromFootwork = definition.AimFromFootwork;
         if (Part.HasPartRotation && MatchDistance)
             throw new InvalidDataException("Body/MatchDistance：当前独立器官仍使用实际根部转角，不能静默伸缩到目标");
         referenceForward = Part.IsHead
@@ -909,6 +921,15 @@ public sealed partial class CompiledBodyAction
                                                                Construction.RightFoot.magnitude));
         MaximumTorsoOffset += supportMotion?.MaximumRise ?? 0f;
         responses = CompileResponses(definition);
+        if (definition.RequireLiftAt != 0f)
+        {
+            if (!Finite(definition.RequireLiftAt) || definition.RequireLiftAt <= definition.ActiveFrom ||
+                definition.RequireLiftAt >= definition.ActiveUntil ||
+                !responses.Any(response => response.Result == BodyActionResult.Missed))
+                throw new InvalidDataException("Body/RequireLiftAt：需要作用内的确认时点和落空收势");
+            RequireLiftAt = definition.RequireLiftAt +
+                (definition.RequireLiftAt > hold.At ? hold.Seconds : 0f);
+        }
         // 手路采用保守三维包络，夹紧骨长的最小半径余量也包含在内；器物范围读取真实握点。
         HandReach = Mathf.Max(keys.Max(key => new Vector2(key.Hand.x, key.Hand.y).magnitude),
                         keys.Max(key => new Vector2(key.Torso.x, key.Torso.y).magnitude) + ShoulderSide) +

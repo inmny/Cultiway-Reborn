@@ -16,7 +16,6 @@ public class TrajectoryAsset : Asset
     public SemanticDescriptor Semantics { get; set; } = new();
 
     public InitDefaultTrajectory OnInit;
-    public bool CanBeSelectedByModifier = true;
     public string EditorDescriptionKey;
     public int EditorSortOrder;
     public bool EditorSelectable;

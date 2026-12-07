@@ -6,6 +6,7 @@ using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Semantics;
 using Cultiway.Core.Skills.Utils;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Combat.SkillV4;
 using Friflo.Engine.ECS;
 
 namespace Cultiway.Content;
@@ -90,10 +91,11 @@ public sealed class MagicSpellProfile
 
     private static string BuildFamilySignature(Entity container)
     {
+        var asset = container.GetComponent<SkillContainer>().Asset;
+        if (LearnedSpellV4Abilities.IsRecipe(asset.id)) return SpellV4Catalog.FamilyOf(asset.id);
         var result = new SkillBlueprintExporter().Export(container);
         if (!result.Success) return string.Empty;
-        result.Blueprint.TrajectoryAssetId = SkillBlueprintTrajectory.ResolveDefaultId(
-            container.GetComponent<SkillContainer>().Asset);
+        result.Blueprint.TrajectoryAssetId = SkillBlueprintTrajectory.ResolveDefaultId(asset);
         return SkillBlueprintSignature.Build(result.Blueprint);
     }
 }

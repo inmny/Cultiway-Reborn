@@ -24,7 +24,7 @@ def save_fingerprint(folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("legacy", "prepare", "resume"))
+    parser.add_argument("phase", choices=("prepare", "resume"))
     parser.add_argument("--archive", type=Path, help="准备阶段输出目录，供新的游戏进程读入")
     parser.add_argument("--output", type=Path, required=True, help="本阶段结果的上级目录")
     args = parser.parse_args()
@@ -52,10 +52,6 @@ def main():
     fixture = PROJECT / "Scripts/WorldSaveTests/Fixtures/world-format-1"
     body = body.replace('Path.Combine(root,"Scripts/WorldSaveTests/Fixtures/world-format-1")',
                         json.dumps(str(fixture)), 1)
-    if args.phase == "prepare":
-        body = body.replace("const bool verifyLegacySource = true;", "const bool verifyLegacySource = false;", 1)
-    elif args.phase == "legacy":
-        body = body.replace("const bool verifyConstructedSource = true;", "const bool verifyConstructedSource = false;", 1)
     program = folder / "input.script"
     program.write_text(body, encoding="utf-8")
     version, _ = version_stamp()
@@ -67,8 +63,7 @@ def main():
         raise RuntimeError(f"天气验证未通过，见 {folder}") from error
     write_json(folder / "result.json", result)
     receipt = dict(passed=result["passed"], version=version, connection=connection, phase=args.phase)
-    if args.phase != "legacy":
-        receipt["saved"] = save_fingerprint(folder)
+    receipt["saved"] = save_fingerprint(folder)
     write_json(folder / "receipt.json", receipt)
     if not result["passed"]:
         raise RuntimeError(f"天气验证未通过，见 {folder}")

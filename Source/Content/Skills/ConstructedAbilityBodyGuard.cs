@@ -13,30 +13,94 @@ public sealed partial class ConstructedAbilityService
 
     /// <summary>共用空间查询，但不覆盖正在迭代的其他候选。</summary>
     private readonly List<int> bodyGuardCandidates = new();
+    private readonly List<AbilityCapsule> arrowGuardShapes = new();
 
-    /// <summary>原版武器没有空间来袭面时，由正在有效时段中的实盾承受这笔伤害。</summary>
-    internal static void AbsorbNativeShieldHit(Actor defender, BaseSimObject source, ref float damage)
+    /// <summary>离手箭与已架起的真实盾面交锋。先找到挡点，确认它先于人物命中后再扣承力。</summary>
+    internal static bool FindArrowGuard(Vector3 from, Vector3 to, float radius, Kingdom kingdom, long source,
+        float force, float limit, out Vector3 point, out Action confirm)
     {
-        if (!ActorActionControl.IsBusy(defender.id) || defender.getWeaponAsset()?.group_id != "shield" ||
+        point = default;
+        confirm = null;
+        if (simulation?.hasBodyGuardShapes != true) return false;
+        var enemies = new Combat.CombatTargeting.CastEnemies(source, kingdom);
+        Vector3 direction = (from - to).normalized;
+        Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
+        var a = new AbilityCapsule(-1, start, start, radius, null);
+        var b = new AbilityCapsule(-1, end, end, radius, null);
+        RunningCast winner = null;
+        Vector3 touch = default;
+        var shapes = simulation.arrowGuardShapes;
+        foreach (RunningCast guard in casts)
+        {
+            if (!guard.BodyControlled || guard.BodyGuardRemaining < force || !guard.Cast.BodyContactEnabled ||
+                guard.Cast.Role(-1) != ConstructionContactRole.Barrier || guard.Body.Weapon?.getAsset()?.group_id != "shield" ||
+                !enemies.Matches(guard.Source) || !guard.Body.IsWeaponCurrent(guard.Source) ||
+                guard.Cast.BodyPose is not BodyPose pose ||
+                Vector2.Distance(guard.Source.current_position, (start + end) * .5f) > 2.1f + Vector2.Distance(start, end) * .5f ||
+                Vector3.Dot(direction, guard.Body.GuardNormal(pose)) < guard.Cast.Plan.Body.Guard.MinimumDot)
+                continue;
+            guard.Body.AppendWeaponObstacleShapes(pose, shapes);
+            foreach (var face in shapes)
+            {
+                if (!AbilityPairSweep.Find(a, b, face, face, out float at, out Vector3 hit, out _) || at >= limit) continue;
+                winner = guard;
+                limit = at;
+                touch = hit;
+            }
+        }
+        if (winner == null) return false;
+        point = Vector3.Lerp(from, to, limit);
+        confirm = () =>
+        {
+            float before = winner.BodyGuardRemaining;
+            winner.BodyGuardRemaining -= force;
+            winner.Cast.ConfirmClash(-1, touch, force);
+            ConfirmBodyFeedback(winner, touch);
+            ActorActions.Pulse(winner.Source, ActorReactionKind.Guard, direction, LogicTime,
+                Mathf.Clamp(force / before, .25f, 1f));
+            RespondToBodyResult(winner, winner.BodyGuardRemaining <= 0f ? BodyActionResult.Blocked : BodyActionResult.Contact);
+            PublishSpellResult(winner, Core.Skills.Spells.SpellEventKind.Blocked, touch, source, force,
+                Core.Skills.Spells.SpellSubject.Actor, direction, winner.BodyGuardRemaining > 0f);
+        };
+        return true;
+    }
+
+    /// <summary>原版近战没有空间来袭面时，用有效时段里的盾、枪杆或剑刃接住正面的一击。</summary>
+    internal static void AbsorbNativeGuardedHit(Actor defender, BaseSimObject source, ref float damage)
+    {
+        string group = defender.getWeaponAsset()?.group_id;
+        if (!ActorActionControl.IsBusy(defender.id) || group is not ("shield" or "spear" or "sword" or "axe" or "hammer") ||
             Core.Combat.DamageResolutionContext.ForAttack(source.getID(), defender.id)?.ContactPoint != null) return;
         var guard = casts.Find(value => value.Source == defender && value.BodyControlled &&
-            value.BodyGuardRemaining > 0f && value.Cast.BodyContactEnabled && value.Body.IsWeaponCurrent(defender));
+            value.BodyGuardRemaining > 0f && value.Cast.BodyContactEnabled &&
+            value.Cast.Role(-1) == ConstructionContactRole.Barrier && value.Body.IsWeaponCurrent(defender));
         if (guard == null || guard.Cast.BodyPose is not BodyPose pose) return;
         Vector2 direction = source.current_position - defender.current_position;
-        Vector2 facing = guard.Body.GuardNormal(pose);
+        if (group != "shield" && (!source.isActor() || source.a.getWeaponAsset()?.group_id == "bow" ||
+            direction.sqrMagnitude > 6.25f)) return;
+        Vector2 facing = group == "shield" ? guard.Body.GuardNormal(pose) : guard.Direction;
         if (Vector2.Dot(direction.normalized, facing.normalized) < guard.Cast.Plan.Body.Guard.MinimumDot) return;
         float before = guard.BodyGuardRemaining;
         float spent = Mathf.Min(damage, before);
         guard.BodyGuardRemaining -= spent;
         damage -= spent;
-        Vector3 point = pose.EffectorPoint;
+        Vector3 point = group switch
+        {
+            "shield" => guard.Body.WeaponAnchor(pose, "face") ?? pose.EffectorPoint,
+            "axe" or "hammer" => guard.Body.WeaponAnchor(pose, "short") ?? pose.EffectorPoint,
+            _ => pose.EffectorPoint
+        };
+        Combat.CombatContactFeedback.ClashSound(point, AbilityMatters.Resolve("physical", null, "body guard"));
         guard.Cast.ConfirmClash(-1, point, spent);
         ConfirmBodyFeedback(guard, point);
         ActorActions.Pulse(defender, ActorReactionKind.Guard, direction, LogicTime,
             Mathf.Clamp(spent / before, .25f, 1f));
-        if (guard.BodyGuardRemaining <= 0f) RespondToBodyResult(guard, BodyActionResult.Blocked);
-        PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, point,
-            source.getID(), spent, source.isActor() ? Core.Skills.Spells.SpellSubject.Actor : Core.Skills.Spells.SpellSubject.Object);
+        if (spent > 0f) RespondToBodyResult(guard, guard.BodyGuardRemaining <= 0f
+            ? BodyActionResult.Blocked : BodyActionResult.Contact);
+        if (spent > 0f)
+            PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, point,
+                source.getID(), spent, source.isActor() ? Core.Skills.Spells.SpellSubject.Actor : Core.Skills.Spells.SpellSubject.Object,
+                direction, damage <= 0f && guard.BodyGuardRemaining > 0f);
     }
 
     /// <summary>从真实运动与动作窗口中，选择来向正确的敌对防御面。</summary>
@@ -65,12 +129,14 @@ public sealed partial class ConstructedAbilityService
             {
                 int attackStage = a == 1 ? striker.Cast.PreviousBodyStage : striker.Cast.BodyStage;
                 float from = 0f, until = 1f;
-                if (body && (BodyStrikeForce(striker, attackStage) <= 0f ||
+                if (body && (!striker.Cast.Plan.Body.Stages[attackStage].Attacks || BodyStrikeForce(striker, attackStage) <= 0f ||
                              !striker.Cast.ContactInterval(-1, attackStage, out from, out until))) continue;
                 from = Mathf.Max(from, Mathf.Max(touchFrom, defenseFrom));
                 if (attackChanged && a == 0) from = 1f;
-                if (changed) AddBodyGuardCandidate(attack, defense, cast.PreviousBodyStage, step, from, until, true, a == 1, include);
-                AddBodyGuardCandidate(attack, defense, cast.BodyStage, step, changed ? 1f : from, until, false, a == 1, include);
+                if (changed) AddBodyGuardCandidate(attack, defense, cast.PreviousBodyStage, attackStage, step, from, until,
+                    true, a == 1, include);
+                AddBodyGuardCandidate(attack, defense, cast.BodyStage, attackStage, step, changed ? 1f : from, until,
+                    false, a == 1, include);
             }
         }
     }
@@ -80,11 +146,12 @@ public sealed partial class ConstructedAbilityService
     /// <param name="step">本步长度。</param><param name="first">来势可接触的起点。</param>
     /// <param name="last">来势可接触的终点。</param><param name="oldGuard">动作边界前的旧格挡。</param>
     /// <param name="oldAttack">动作边界前的旧来招。</param><param name="include">共同候选入口。</param>
-    private static void AddBodyGuardCandidate(in ShapeMotion attack, in ShapeMotion defense, int stage, float step,
+    private static void AddBodyGuardCandidate(in ShapeMotion attack, in ShapeMotion defense, int stage, int attackStage, float step,
         float first, float last, bool oldGuard, bool oldAttack, Action<ContactChoice> include)
     {
         RunningCast guard = defense.Running;
-        if (!guard.Cast.ContactInterval(-1, stage, out float from, out float until)) return;
+        if (guard.Cast.Plan.Body.Stages[stage].Attacks ||
+            !guard.Cast.ContactInterval(-1, stage, out float from, out float until)) return;
         from = Mathf.Max(first, from);
         until = Mathf.Min(last, until);
         if (!defense.Continuous || !attack.Continuous) from = 1f;
@@ -98,7 +165,8 @@ public sealed partial class ConstructedAbilityService
         Vector3 facing = Vector3.Slerp(guard.BeforeGuardNormal, end, fraction).normalized;
         Vector3 incoming = GuardIncoming(attack, fraction, point);
         if (!(Vector3.Dot(facing, -incoming.normalized) >= guard.Cast.Plan.Body.Guard.MinimumDot)) return;
-        include(new ContactChoice(attack, default, defense, fraction, point, normal, step, bodyGuardFacing: facing));
+        include(new ContactChoice(attack, default, defense, fraction, point, normal, step, bodyGuardFacing: facing,
+            guardAttackStage: attackStage));
     }
 
     /// <summary>射线读沿线朝向；移动或转动的形体读接触点的运动，不用施放者当前位置猜来向。</summary>
@@ -141,7 +209,7 @@ public sealed partial class ConstructedAbilityService
         var defense = hit.Right.Value;
         var guard = defense.Running;
         if (!guard.BodyControlled || !guard.Body.IsValid(guard.Source) || node < 0 && !attack.BodyControlled) return;
-        int stage = attack.Cast.BodyStage;
+        int stage = hit.GuardAttackStage;
         float before = node < 0 ? BodyStrikeForce(attack, stage) : attack.Cast.RemainingForce(node);
         float guardBefore = guard.BodyGuardRemaining;
         float spent = Mathf.Min(before, guardBefore);
@@ -155,10 +223,11 @@ public sealed partial class ConstructedAbilityService
         float after;
         if (node < 0)
         {
-            after = before - spent;
+            after = Mathf.Max(0f, before - spent);
             attack.ReduceBodyStrike(stage, after / before);
             ConfirmBodyFeedback(attack, hit.Point);
-            if (after == 0f && !RespondToBodyResult(attack, BodyActionResult.Blocked)) attack.Cast.ExhaustBodyStage();
+            if (after == 0f && stage == attack.Cast.BodyStage && !RespondToBodyResult(attack, BodyActionResult.Blocked))
+                attack.Cast.ExhaustBodyStage();
         }
         else
         {
@@ -166,14 +235,18 @@ public sealed partial class ConstructedAbilityService
             after = attack.Cast.RemainingForce(node);
         }
         ConfirmBodyFeedback(guard, hit.Point);
-        if (guard.BodyGuardRemaining <= 0f) RespondToBodyResult(guard, BodyActionResult.Blocked);
+        if (spent > 0f) RespondToBodyResult(guard, guard.BodyGuardRemaining <= 0f
+            ? BodyActionResult.Blocked : BodyActionResult.Contact);
         Combat.CombatContactFeedback.ClashSound(hit.Point,
             node < 0 ? AbilityMatters.Resolve("physical", null, "body guard") : attack.Cast.Matter(node));
         if (guard.Source.data?.id == guard.SourceId && spent > 0f)
             ActorActions.Pulse(guard.Source, ActorReactionKind.Guard, hit.Normal, LogicTime,
                 Mathf.Clamp(spent / guardBefore, .25f, 1f));
-        PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, hit.Point,
-            attack.Owner(node).Id, spent, Core.Skills.Spells.SpellSubject.Actor);
+        if (spent > 0f)
+            PublishSpellResult(guard, Core.Skills.Spells.SpellEventKind.Blocked, hit.Point,
+                attack.Owner(node).Id, spent, Core.Skills.Spells.SpellSubject.Actor,
+                (Vector2)((hit.Left.To.A + hit.Left.To.B) * .5f) - guard.Source.current_position,
+                after <= 0f && guard.BodyGuardRemaining > 0f);
         ClashConfirmed?.Invoke(new ConstructedClash(attack.Id, guard.Id, attack.Owner(node).Id, guard.Owner(-1).Id,
             node, -1, hit.Point, hit.Normal, LogicTime, attack.Cast.Age, guard.Cast.Age, spent,
             after, guard.BodyGuardRemaining, attack.SourceId, guard.SourceId, before - after,

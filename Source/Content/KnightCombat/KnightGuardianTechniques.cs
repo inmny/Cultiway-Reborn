@@ -25,7 +25,7 @@ internal static class KnightGuardianTechniques
             ResolveRange = _ => 0f,
             ResolveEffectRadius = _ => 0f,
             Construction = BodyActionCatalog.KnightGuard,
-            ResolveConstruction = item => BodyActionCatalog.KnightGuardFor(item.group_id),
+            ResolveConstruction = BodyActionCatalog.KnightGuardFor,
         };
     }
 
@@ -47,7 +47,7 @@ internal static class KnightGuardianTechniques
             ResolveRange = _ => 0f,
             ResolveEffectRadius = _ => 2.2f,
             Construction = BodyActionCatalog.KnightRepulseFor("hammer"),
-            ResolveConstruction = item => BodyActionCatalog.KnightRepulseFor(item.group_id),
+            ResolveConstruction = BodyActionCatalog.KnightRepulseFor,
         };
     }
 
@@ -64,7 +64,7 @@ internal static class KnightGuardianTechniques
             ResolveRange = _ => 0f,
             ResolveEffectRadius = _ => 3.5f,
             Construction = BodyActionCatalog.KnightBulwarkFor("hammer"),
-            ResolveConstruction = item => BodyActionCatalog.KnightBulwarkFor(item.group_id),
+            ResolveConstruction = BodyActionCatalog.KnightBulwarkFor,
         };
     }
 

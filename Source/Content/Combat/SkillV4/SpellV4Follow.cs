@@ -12,6 +12,9 @@ internal enum FollowPoint { Result, Ground, Caster, OriginalAim, Target, Forward
 internal enum FollowDirection { Result, Reverse, ToAim, PreviousForward }
 internal enum FollowTarget { None, ResultObject, OriginalTarget, Caster, NearestFriend, NearestEnemy }
 
+/// <summary>声明本形体可在真实触点独立生效，即使原本是自身术、落击或一次性术。</summary>
+internal interface IWorldSpellContactFollow { }
+
 internal sealed class SpellV4Follow
 {
     public string Spell { get; set; }
@@ -33,7 +36,9 @@ internal sealed class SpellV4Follow
         new() { Spell = spell, On = on, Origin = FollowPoint.Ground, Aim = FollowPoint.Ground,
             Direction = FollowDirection.PreviousForward };
 
-    internal SpellAffix Build(SpellRecipe recipe, BasicSpellDefinition definition)
+    /// <summary>把已检查的事件和后招装进同一次施放。</summary>
+    internal SpellAffix Build(SpellRecipe recipe, BasicSpellDefinition definition, bool oncePerCast = false,
+        bool finalRoutePart = false)
     {
         if (!Finite(Distance) || Distance < 0f || !Finite(Offset) || !Finite(Delay) || Delay < 0f ||
             !Finite(Cooldown) || Cooldown < 0f)
@@ -46,11 +51,13 @@ internal sealed class SpellV4Follow
         {
             AddEffects = [new(On, effect =>
             {
+                if (finalRoutePart && effect.Part.Step.FormationIndex + 1 < effect.Part.Recipe.Count) return;
                 if (Delay > 0f) effect.Delay(Delay, continued => Cast(continued, recipe, definition));
                 else Cast(effect, recipe, definition);
-            }, Repeat, cooldown: Cooldown, matches: TileOperation == null ? null :
+            }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
+                cooldown: Cooldown, matches: TileOperation == null ? null :
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
-                decorations: Decorate ? recipe.PublicDecorations : null)],
+                decorations: Decorate ? SpellV4Decorations.ForFollow(definition, recipe) : null)],
         };
     }
 

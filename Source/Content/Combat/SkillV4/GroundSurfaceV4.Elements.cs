@@ -57,58 +57,138 @@ internal sealed partial class GroundSurfaceV4
         }
     }
 
-    /// <summary>细暗槽贯穿有效雷路，亮雷只在实际通电的那一段沿槽分叉。</summary>
+    /// <summary>湿地的短青光贴在有效地格上，直接读取本来就用于导电的水渍。</summary>
+    private void DrawLightningWetTiles()
+    {
+        foreach (Vector2Int cell in activeMaterialCells)
+        {
+            WorldTile tile = World.world.GetTileSimple(cell.x, cell.y);
+            if (!WetSurface.Contains(World.world, tile)) continue;
+            Vector2 middle = (Vector2)cell + new Vector2(.49f, .42f);
+            float opacity = cells[cell] / 12f;
+            Line(middle + new Vector2(-.31f, .04f), middle + new Vector2(.35f, .04f), .18f, "#4a8187", opacity * .68f);
+            Line(middle + new Vector2(-.15f, .10f), middle + new Vector2(.23f, .10f), .075f, "#a5ecdd", opacity * .66f);
+        }
+    }
+
+    /// <summary>地表留细碎的冷色导线，每个实拍点亮一段并留下短余电。</summary>
     private void DrawLightningStrip(in MaterialArea area)
     {
         Vector2 forward = area.Volume.Forward;
         Vector2 side = new(-forward.y, forward.x);
         Vector2 origin = (Vector2)area.Volume.Centre - forward * area.Volume.Half.y;
-        float sectionLength = 2f * area.Volume.Half.y / area.Sections;
+        float length = 2f * area.Volume.Half.y / GroundAreaV4.LightningSections;
         float width = area.Volume.Half.x;
-        for (int index = 0; index < area.Sections; index++)
+        for (int index = 0; index < GroundAreaV4.LightningSections; index++)
         {
-            Vector2 start = origin + forward * (sectionLength * index);
-            Vector2 end = start + forward * sectionLength;
-            Vector2 outward = side * (index % 2 == 0 ? 1f : -1f);
-            Vector2 elbow = Vector2.Lerp(start, end, .37f) + outward * (width * .32f);
-            Vector2 bend = Vector2.Lerp(start, end, .63f) - outward * (width * .27f);
+            Vector2 start = origin + forward * (index * length);
+            int seed = unchecked(area.Seed * 7919 + index * 557);
             float opacity = area.Opacity;
+            float approach = area.Preparing ? .42f + .58f * Clamp01(area.Age * 7f - index * .18f) : .72f;
+            for (int mark = 0; mark < 5; mark++)
+            {
+                float along = .09f + mark * .18f + PixelMotion.Noise(seed, mark) * .09f;
+                float offset = (PixelMotion.Noise(seed, mark + 8) - .5f) * 1.2f;
+                Vector2 root = start + forward * (along * length) + side * (offset * width);
+                Vector2 kink = root + forward * .17f + side * (offset < 0f ? -.16f : .16f);
+                Line(root, kink, .12f, "#30466c", opacity * approach);
+                Line(kink, kink + forward * .22f - side * (offset * .10f), .069f, "#94b8db", opacity * approach * .67f);
+            }
+            if (area.Preparing)
+            {
+                Vector2 edge = side * (width * .80f);
+                float mark = opacity * approach * 1.7f;
+                Line(start + edge, start + edge * .79f + forward * (length * .18f), .090f, "#a8d4ff", mark);
+                Line(start - edge, start - edge * .79f + forward * (length * .18f), .090f, "#a8d4ff", mark);
+                continue;
+            }
+            int beat = area.Beat - (area.Beat + GroundAreaV4.LightningSections - index) % GroundAreaV4.LightningSections;
+            if (beat < 0) continue;
+            float age = area.Age - beat * GroundAreaV4.LightningInterval;
+            if (age >= .25f) continue;
+            DrawLightningArc(start, forward, side, length, width, age, opacity, unchecked(seed + beat * 1999));
+            DrawLightningWall((Vector2)area.Volume.Centre, start, forward, side, length, age, opacity);
+        }
+    }
+
+    /// <summary>主弧迅速铺满本段，先露白芯，随后只余蓝紫轮廓和向外窜的火星。</summary>
+    private void DrawLightningArc(Vector2 start, Vector2 forward, Vector2 side, float length, float width,
+        float age, float opacity, int seed)
+    {
+        const int segments = 7;
+        float front = Lerp(.46f, 1f, PixelMotion.EaseOut(Clamp01(age / .044f)));
+        float blue = opacity * (1f - SmoothStep(0f, 1f, InverseLerp(.07f, .25f, age)));
+        float white = opacity * (1f - SmoothStep(0f, 1f, InverseLerp(.036f, .135f, age)));
+        Vector2 previous = start;
+        for (int link = 1; link <= segments; link++)
+        {
+            float from = (link - 1f) / segments, to = link / (float)segments;
+            float offset = link == segments ? 0f : (PixelMotion.Noise(seed, link) - .5f) * (link % 2 == 0 ? .86f : 1.18f);
+            Vector2 point = start + forward * (length * to) + side * (width * offset);
+            Vector2 tip = Vector2.Lerp(previous, point, InverseLerp(from, to, front));
+            Line(previous, tip, .33f, "#263d72", blue * .87f);
+            Line(previous, tip, .216f, "#729cf4", blue);
+            Line(previous, tip, .094f, "#edffff", white * Lerp(.69f, 1f, PixelMotion.Noise(seed, link + 21)));
+            if (front <= to) break;
+            if (link is 2 or 4 or 5)
+            {
+                float sign = link == 4 ? 1f : -1f;
+                float reach = Lerp(.28f, .56f, PixelMotion.Noise(seed, link + 38));
+                Vector2 fork = point + side * (sign * width * reach) + forward * (length * .08f);
+                Vector2 twig = fork + forward * (length * .11f) - side * (sign * width * .11f);
+                Line(point, fork, .137f, "#9acedf", blue * .96f);
+                Line(fork, twig, .077f, "#addeff", blue * .81f);
+                Line(point, Vector2.Lerp(point, fork, .61f), .083f, "#e5fcff", white * .86f);
+                Vector2 spark = twig + side * (sign * (.06f + age * 1.05f));
+                Line(spark, spark + forward * .103f, .075f, "#b4d9ff", blue * .84f);
+            }
+            previous = point;
+        }
+    }
+
+    /// <summary>当亮弧所在的一段碰到地形墙，电光在墙前的有效地格上摊开。</summary>
+    private void DrawLightningWall(Vector2 centre, Vector2 start, Vector2 forward, Vector2 side,
+        float length, float age, float opacity)
+    {
+        if (age >= .14f) return;
+        float begin = Vector2.Dot(start - centre, forward);
+        float end = begin + length;
+        float limit = Abs(begin) > Abs(end) ? begin : end;
+        int samples = CeilToInt(Abs(limit) * 7f);
+        Vector2 open = centre;
+        for (int step = 1; step <= samples; step++)
+        {
+            float along = limit * step / samples;
+            Vector2 point = centre + forward * along;
+            WorldTile tile = GroundCoverageV4.At(point);
+            if (GroundCoverageV4.OpenGround(tile))
+            {
+                open = point;
+                continue;
+            }
+            if (tile?.top_type?.wall != true || along < begin || along > end) return;
+            float glow = opacity * (1f - age / .14f);
+            Vector2 middle = open - forward * (Sign(limit) * .10f);
             for (int sign = -1; sign <= 1; sign += 2)
             {
-                float edge = sign * .83f;
-                Vector2 rail = side * (width * edge);
-                Vector2 railEnd = Vector2.Lerp(start, end, .94f) + rail;
-                Line(Vector2.Lerp(start, end, .06f) + rail, railEnd, .18f, "#2c3549", opacity);
-                Line(railEnd, railEnd - side * (width * edge * .25f), .095f, "#92a9c4", opacity);
+                Vector2 bend = middle + side * (sign * .25f) - forward * (Sign(limit) * .13f);
+                Line(middle, bend, .143f, "#ddf5ff", glow);
+                Line(bend, bend + side * (sign * .32f) - forward * (Sign(limit) * .09f), .073f, "#78bdf6", glow);
             }
-            Line(start, elbow, .28f, "#242f47", opacity);
-            Line(elbow, bend, .28f, "#242f47", opacity);
-            Line(bend, end, .28f, "#242f47", opacity);
-            if (area.Preparing || index != area.Section) continue;
-
-            float beat = opacity * (.24f + .76f * area.Power);
-            Trace(start, elbow);
-            Trace(elbow, bend);
-            Trace(bend, end);
-            Vector2 fork = elbow + forward * (sectionLength * .15f) + outward * (width * .37f);
-            Line(elbow, fork, .19f, "#74aaff", beat);
-            Line(fork, fork + forward * (sectionLength * .19f), .115f, "#b9e6ff", beat);
-            Line(bend, bend - outward * (width * .44f), .13f, "#bdeaff", beat * .84f);
-
-            void Trace(Vector2 from, Vector2 to)
-            {
-                Line(from, to, .48f, "#343f81", beat);
-                Line(from, to, .30f, "#7195eb", beat);
-                Line(from, to, .135f, "#e4fcff", beat);
-            }
+            return;
         }
     }
 
     /// <summary>作用点上的短反馈，区分扣血、格挡与减速。</summary>
-    private void DrawImpact(Vector2 foot, float progress, bool blocked)
+    private void DrawImpact(Vector2 foot, Vector2 direction, float progress, bool blocked)
     {
         float fade = 1f - progress;
         float spread = PixelMotion.EaseOut(progress);
+        if (style == GroundSurfaceStyle.Lightning)
+        {
+            DrawLightningImpact(foot, direction, progress, blocked);
+            return;
+        }
         if (blocked)
         {
             Vector2 width = Vector2.right * Lerp(.20f, .59f, spread);
@@ -134,14 +214,6 @@ internal sealed partial class GroundSurfaceV4
                 MudWing(-1f);
                 MudWing(1f);
                 break;
-            case GroundSurfaceStyle.Lightning:
-                Line(foot + new Vector2(-.64f * spread, -.09f), foot + new Vector2(.69f * spread, .12f), .28f,
-                    "#727cda", fade);
-                Vector2 kink = foot + new Vector2(.14f, .36f + .20f * spread);
-                Line(foot, kink, .21f, "#a7d3ff", fade);
-                Line(kink, foot + new Vector2(-.17f, .73f * fade), .15f, "#edfdff", fade);
-                Line(kink, foot + new Vector2(.53f * spread, .27f), .10f, "#b9eaff", fade);
-                break;
         }
 
         void MudWing(float sign)
@@ -150,6 +222,30 @@ internal sealed partial class GroundSurfaceV4
             Vector2 tip = foot + new Vector2(sign * (.46f + .35f * spread), .42f * fade);
             GroundTriangle(foot, low, tip, "#865538", fade);
             Line(Vector2.Lerp(low, tip, .37f), tip, .12f, "#d7a678", fade);
+        }
+    }
+
+    /// <summary>真实扣血在脚下聚亮，护盾吸收则把光沿拦截线散开。</summary>
+    private void DrawLightningImpact(Vector2 foot, Vector2 direction, float progress, bool blocked)
+    {
+        Vector2 side = new(-direction.y, direction.x);
+        float fade = 1f - progress;
+        float spread = PixelMotion.EaseOut(progress);
+        string halo = blocked ? "#b6a377" : "#93b2ff";
+        string core = blocked ? "#fff3c8" : "#ecffff";
+        Vector2 root = blocked ? foot - direction * .16f : foot;
+        Vector2 tip = root - direction * (.20f + .16f * spread) + Vector2.up * (blocked ? .36f : .56f);
+        Line(root, tip, .19f, halo, fade);
+        Line(root, Vector2.Lerp(tip, root, progress * .30f), .11f, core, fade);
+        for (int sign = -1; sign <= 1; sign += 2)
+        {
+            Vector2 outward = side * sign;
+            Vector2 bend = root + outward * (.21f + .20f * spread) - direction * (.10f * sign);
+            Vector2 end = bend + (outward - direction * .52f) * (.16f + spread * .19f);
+            Line(root, bend, .105f, halo, fade);
+            Line(bend, end, .075f, core, fade * .82f);
+            Vector2 spark = end + outward * (.09f + .14f * spread);
+            Line(spark, spark - direction * .10f, .083f, halo, fade * .78f);
         }
     }
 

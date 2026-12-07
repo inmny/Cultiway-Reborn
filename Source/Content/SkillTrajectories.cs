@@ -151,7 +151,6 @@ public class SkillTrajectories : ExtendLibrary<TrajectoryAsset, SkillTrajectorie
 
     private static void SetupTowardsDirectionNoRot()
     {
-        TowardsDirectionNoRot.CanBeSelectedByModifier = false;
         TowardsDirectionNoRot.OnInit = e =>
         {
             EnsureVelocity(e, 32f);

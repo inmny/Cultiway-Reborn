@@ -1,0 +1,330 @@
+// 同机位试演接续装饰，额外验证同一画法用于冰屏和骑士兵器。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+const string fixture = "__FIXTURE__";
+const string selected = "__CASES__";
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-decorations");
+var assembly = typeof(ActorExtend).Assembly;
+Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+var catalog = V4("SpellV4Catalog");
+var designType = V4("SpellV4Design");
+var creations = V4("SpellV4Creations");
+var abilities = V4("LearnedSpellV4Abilities");
+var stopsActor = V4("TimeStopV4").GetMethod("StopsActor", Flags);
+bool IsFrozenByTime(Actor actor) => (bool)stopsActor.Invoke(null, new object[] { actor });
+var castList = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", Flags).GetValue(null);
+var busy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", Flags);
+var results = new List<object>();
+var checks = new List<string>();
+var origin = new Vector2(65.5f, 77.5f);
+var fireTarget = origin + Vector2.right * 6.6f;
+
+void Check(bool condition, string reason)
+{
+    if (!condition) throw new InvalidOperationException(reason);
+    checks.Add(reason);
+    Log.Info(reason);
+}
+
+string[] Traits(SpellRecipe recipe) => (string[])typeof(RecipeComposer).GetMethod("VisualTraits", Flags)
+    .Invoke(null, new object[] { recipe });
+object Compose(string basis, string follow, SpellEventKind trigger)
+{
+    object design = Activator.CreateInstance(designType, true);
+    designType.GetField("Rules", Flags).SetValue(design, 2);
+    designType.GetField("Basis", Flags).SetValue(design, basis);
+    designType.GetField("Follow", Flags).SetValue(design, follow);
+    designType.GetField("On", Flags).SetValue(design, trigger);
+    return catalog.GetMethod("CompileDesign", Flags).Invoke(null, new[] { design });
+}
+
+var samples = new[]
+{
+    (key: "lightning", follow: "v4.lightning", label: "雷饰 · 火球接落雷", eventKind: "Damage"),
+    (key: "earth", follow: "v4.earth_spike", label: "土饰 · 火球接岩突", eventKind: "Damage"),
+    (key: "water", follow: "v4.shore_ring", label: "水饰 · 火球接环潮", eventKind: "Ground"),
+    (key: "yin", follow: "v4.shadow_pounce", label: "阴饰 · 火球接蚀影", eventKind: "Damage"),
+    (key: "yang", follow: "v4.prism_burst", label: "阳饰 · 火球接迸光", eventKind: "Damage"),
+    (key: "poison", follow: "v4.poison_pool", label: "毒饰 · 火球接毒沼", eventKind: "StatusApplied"),
+    (key: "fire", follow: "v4.fire_pillar", label: "火饰 · 火球接炎柱", eventKind: "Damage"),
+    (key: "metal", follow: "v4.hanging_blade", label: "金饰 · 火球接悬剑", eventKind: "Ground"),
+    (key: "wood", follow: "v4.spring_well", label: "木饰 · 火球接春泉", eventKind: "Healed"),
+    (key: "wind", follow: "v4.wind_spiral", label: "风饰 · 火球接旋风", eventKind: "Damage"),
+    (key: "ice", follow: "v4.frost_bank", label: "冰饰 · 火球接霜滩", eventKind: "StatusApplied"),
+    (key: "chaos", follow: "v4.star_drop", label: "混沌饰 · 火球接碎星", eventKind: "Damage"),
+    (key: "space", follow: "v4.black_hole", label: "空间饰 · 火球接黑洞", eventKind: "Pulled"),
+    (key: "time", follow: "v4.time_stop", label: "时间饰 · 火球接时停", eventKind: "Released"),
+};
+var sameElements = new[]
+{
+    ("v4.spark_mine", "lightning"), ("v4.lightning_lane", "lightning"), ("v4.thunder_cloud", "lightning"),
+    ("v4.pillar_flake", "earth"), ("v4.dune_fan", "earth"), ("v4.water_veil", "water"),
+    ("v4.moon_crescent", "yin"), ("v4.spring_ring", "wood"), ("v4.ice_screen", "ice"),
+};
+foreach (var (id, style) in sameElements.Concat(samples.Select(example => (example.follow, example.key))))
+{
+    object compiled = Compose("v4.fireball", id, SpellEventKind.Damage);
+    var recipe = (SpellRecipe)compiled.GetType().GetProperty("Recipe", Flags).GetValue(compiled);
+    Check(Traits(recipe).SequenceEqual(new[] { style }), id + " 随前招画 " + style);
+}
+var painters = (IReadOnlyDictionary<string, SpellDecoration>)V4("SpellV4Decorations").GetProperty("Painters", Flags).GetValue(null);
+Check(painters.Count == 14, "目录登记十四种共用画法");
+var isFollow = catalog.GetMethod("IsGroundFollow", Flags);
+Check(!(bool)isFollow.Invoke(null, new object[] { "v4.ally_portal" }) &&
+    !(bool)isFollow.Invoke(null, new object[] { "v4.updraft" }) &&
+    !(bool)isFollow.Invoke(null, new object[] { "v4.revive_ally" }),
+    "渡门、对人施放和单独支付仍执行原有接续限制");
+foreach (var sample in samples)
+{
+    Check((bool)isFollow.Invoke(null, new object[] { sample.follow }), sample.follow + " 能进入自主创法的后招候选");
+    var frame = new SpellFrame(new Vector3(10, 15, 1.2f), Vector2.right, Vector3.one, .42f, .5f, 7);
+    var ball = new SpellVolume(frame.Position, new Vector3(.46f, .46f, .46f), frame.Forward, true);
+    var wall = new SpellVolume(frame.Position, new Vector3(1.98f, .26f, .65f), frame.Forward, false);
+    var brush = new SampleBrush();
+    painters[sample.key](frame, ball, brush);
+    var points = brush.Points.ToArray();
+    brush.Points.Clear();
+    painters[sample.key](frame, ball, brush);
+    Check(points.Length > 0 && points.Length <= 48 && brush.Points.SequenceEqual(points), sample.key + " 轮廓取样稳定且数量有界");
+    brush.Points.Clear();
+    painters[sample.key](frame, wall, brush);
+    Check(brush.Points.Count > 0 && !brush.Points.SequenceEqual(points) && brush.Points.All(p =>
+        !float.IsNaN(p.x) && !float.IsNaN(p.y) && !float.IsNaN(p.z)), sample.key + " 可跟随不同形体的真实轮廓");
+}
+// 从测试数据明确指定复现旧组合。游戏启动和自然领悟不读取这份文件。
+var samplesPath = Path.GetFullPath(Path.Combine(fixture, "../../../SpellDemos/fixtures/knight-spell-follows.json"));
+var samplesFile = JObject.Parse(File.ReadAllText(samplesPath));
+var followType = V4("SpellV4Follow");
+object Lookup(string id)
+{
+    var args = new object[] { id, null };
+    Check((bool)catalog.GetMethod("TryGet", Flags).Invoke(null, args), "调试后招存在 " + id);
+    return args[1];
+}
+var shapeType = assembly.GetType("Cultiway.Content.KnightCombat.KnightSpellV4+ResultShape", true);
+string[] KnightTraits(JToken row)
+{
+    var id = (string)row["spell"];
+    var trigger = (SpellEventKind)Enum.Parse(typeof(SpellEventKind), (string)row["on"]);
+    var recipe = new SpellRecipe((SpellShape)Activator.CreateInstance(shapeType, true));
+    typeof(SpellRecipe).GetField("ExternalResults", Flags).SetValue(recipe, trigger);
+    return Traits(RecipeComposer.Compose(recipe, (SpellAffix)followType.GetMethod("Build", Flags).Invoke(
+        row.ToObject(followType), new[] { catalog.GetMethod("RecipeFor", Flags).Invoke(null, new object[] { id }),
+            Lookup(id), (object)true, false })));
+}
+var knightTraits = samplesFile.Properties().ToDictionary(entry => entry.Name.Split('.').Last(),
+    entry => KnightTraits(entry.Value.Single()));
+Check(knightTraits.Count == 7 && knightTraits["HammerQuake"].SequenceEqual(new[] { "lightning" }) &&
+    knightTraits["ShieldBrace"].SequenceEqual(new[] { "water" }) && knightTraits["BowCharged"].Length == 0,
+    "显式读七条调试搭配，沿用共用装配和装饰开关");
+
+Config.paused = true;
+Application.runInBackground = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2200);
+for (int i = 0; i < 8; i++) await Game.NextFrame();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+var freeze = new BaseStats();
+freeze.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SpellDecorations.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SpellDecorations.Film")
+        .SetStats(freeze).SetDuration(10000f).Build();
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+Actor Make(Vector2 point, string species)
+{
+    var actor = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    Place(actor, point);
+    return actor;
+}
+var offscreen = new Vector2(12.5f, 12.5f);
+foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, offscreen);
+for (int row = 70; row <= 86; row++)
+for (int column = 59; column <= 83; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.Type.liquid || tile.Type.block) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var camera = World.world.camera;
+void AimCamera(Vector2 point)
+{
+    camera.transform.position = new Vector3(point.x, point.y, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(6.15f);
+    camera.orthographicSize = 6.15f;
+    World.world.setZoomOrthographic(6.15f);
+}
+AimCamera(origin + Vector2.right * 3.2f);
+var caster = Make(origin, "human").GetExtend();
+if (!caster.HasCultisys<Xian>()) caster.NewCultisys(Cultisyses.Xian);
+caster.GetCultisys<Xian>().level = 4;
+caster.SetPowerLevel(4f);
+caster.MarkCultiwayStatsDirty();
+var enemies = new[] { Vector2.zero, Vector2.up * 1.35f, Vector2.down * 1.35f, Vector2.right * 1.22f }
+    .Select(offset => (actor: Make(fireTarget + offset, "orc"), point: fireTarget + offset)).ToArray();
+var ally = Make(offscreen, "human");
+ally.setKingdom(caster.Base.kingdom);
+foreach (var enemy in enemies)
+{
+    caster.Base.addAggro(enemy.actor);
+    enemy.actor.addAggro(caster.Base);
+}
+Config.paused = false;
+double warmed = World.world.getCurWorldTime();
+await Game.WaitUntil(() => World.world.getCurWorldTime() >= warmed + 1.35, 300);
+Config.paused = true;
+Directory.CreateDirectory(output);
+
+ActiveAbilityHandle Learn(string basis, string follow, SpellEventKind trigger)
+{
+    object compiled = Compose(basis, follow, trigger);
+    Check((bool)creations.GetMethod("TryRegister", Flags).Invoke(null, new[] { compiled, (object)false }), "登记 " + follow);
+    object design = compiled.GetType().GetProperty("Design", Flags).GetValue(compiled);
+    string id = (string)designType.GetMethod("Identity", Flags).Invoke(design, null);
+    Check((bool)abilities.GetMethod("TryLearn", Flags).Invoke(null, new object[] { caster, id }), "施法者从正常入口学习 " + follow);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, handles);
+    return handles.Single(handle => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id);
+}
+
+PixelWorldFact[] Events(PixelWorldCast cast, string kind, int index) => cast.Facts
+    .Where(fact => fact.Phase == "V4 " + kind + " · " + index).ToArray();
+
+async Task<PixelWorldCast> Run(string key, string name, ActiveAbilityHandle handle, Vector2 point,
+    string trigger, Action during = null, bool film = true)
+{
+    float duration = key is "wood" or "ice" or "space" or "iceScreen" ? 7.7f : key == "time" ? 6.25f : 4.1f;
+    caster.GetCultisys<Xian>().wakan = 100f;
+    WorldTip.hideNow();
+    Tooltip.blockTooltips(30f);
+    string folder = film ? PixelFxExport.Begin(name, duration, 30, output) : null;
+    double began = World.world.getCurWorldTime();
+    Config.paused = false;
+    if (film) await Game.WaitUntil(() => World.world.getCurWorldTime() >= began + .3, 300);
+    Check(ActiveAbilityService.TryUse(caster, handle, new ActiveAbilityTarget(null, point), ActiveAbilityUseOrigin.Script),
+        "正式入口受理 " + name);
+    PixelWorldCast cast = castList.Last(item => item.Definition == handle.EntryId);
+    if (during != null)
+    {
+        double shootAt = World.world.getCurWorldTime() + .28;
+        await Game.WaitUntil(() => World.world.getCurWorldTime() >= shootAt, 300);
+        during();
+    }
+    if (key == "wood")
+    {
+        await Game.WaitUntil(() => Events(cast, "Damage", 0).Length != 0, 500);
+        ally.setHealth(ally.getMaxHealth() / 2);
+    }
+    if (key == "time")
+    {
+        await Game.WaitUntil(() => Events(cast, "Released", 1).Length != 0, 500);
+        await Game.NextFrame();
+        Check(IsFrozenByTime(enemies[0].actor) && !IsFrozenByTime(caster.Base), "实际触点冻结敌人，远处施术者可行动");
+    }
+    await Game.WaitUntil(() => !castList.Contains(cast) && (!film || World.world.getCurWorldTime() >= began + duration - .13), 1200);
+    Config.paused = true;
+    if (film)
+    {
+        if (PixelFxExport.Recording) PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+        Check(PixelFxExport.LastError == null, "录制完成 " + name);
+    }
+    Check(cast.Finished && !(bool)busy.Invoke(null, new object[] { caster.Base.id }), "收束并归还人物 " + name);
+    if (key == "time") Check(!IsFrozenByTime(enemies[0].actor), "结束后解除实际冻结");
+    var then = Events(cast, "Released", 1);
+    if (trigger == null)
+        Check(Events(cast, "Damage", 0).Length == 0 && then.Length == 0, "空击未触发后招");
+    else
+    {
+        var first = Events(cast, trigger, 0).First();
+        Check(then.Length == 1 && then[0].WorldTime >= first.WorldTime &&
+            Vector2.Distance(then[0].Point, first.Point) <= .72f, "只在真实触点接一次后招 " + name);
+    }
+    results.Add(new { key, name, folder, id = handle.EntryId, events = cast.Facts.Select(fact => new
+        { fact.Phase, at = fact.WorldTime - began, x = fact.Point.x, y = fact.Point.y, fact.Height,
+            fact.Strength, fact.HealthLost, fact.ShieldAbsorbed }).ToArray() });
+    File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results, output }).ToString());
+    return cast;
+}
+
+bool Selected(string key) => selected.StartsWith("__") || selected.Length == 0 || selected.Split(',').Contains(key);
+ActiveAbilityHandle? missExample = null;
+foreach (var sample in samples.Where(sample => Selected(sample.key)))
+{
+    foreach (var enemy in enemies) Place(enemy.actor, enemy.point);
+    Place(ally, sample.key == "wood" ? fireTarget + Vector2.down * .65f : offscreen);
+    var handle = Learn("v4.fireball", sample.follow, SpellEventKind.Damage);
+    missExample = handle;
+    var cast = await Run(sample.key, sample.label, handle, fireTarget, "Damage");
+    Check(Events(cast, sample.eventKind, 1).Length > 0, "后招实际结算 " + sample.label);
+}
+if (Selected("miss"))
+    await Run("miss", "火球落空", missExample ?? Learn("v4.fireball", "v4.time_stop", SpellEventKind.Damage),
+        origin + Vector2.up * 5.5f, null, film: false);
+if (Selected("screen") || Selected("iceScreen"))
+{
+    Place(ally, offscreen);
+    foreach (var enemy in enemies) Place(enemy.actor, offscreen);
+    var archer = Make(origin + Vector2.right * 5f, "orc");
+    caster.Base.addAggro(archer);
+    archer.addAggro(caster.Base);
+    async Task Screen(string key, string label, string follow, string result)
+    {
+        var handle = Learn("v4.ice_screen", follow, SpellEventKind.Intercepted);
+        var cast = await Run(key, label, handle, origin + Vector2.right * 2.1f, "Intercepted", () =>
+            World.world.projectiles.spawn(archer, caster.Base, "arrow", archer.current_position,
+                origin - Vector2.right * 2f, pTargetZ: .49f, pStartPosZ: .49f));
+        Check(Events(cast, result, 1).Length > 0, "实录中的冰屏拦截后实际生效 " + label);
+    }
+    if (Selected("screen")) await Screen("screen", "雷饰 · 冰屏挡箭引雷", "v4.lightning", "Ground");
+    if (Selected("iceScreen")) await Screen("iceScreen", "冰饰 · 冰屏挡箭接霜滩", "v4.frost_bank", "Released");
+}
+File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results, output }).ToString());
+return new { passed = true, checks, output };
+
+public sealed class SampleBrush : ISpellBrush
+{
+    public readonly List<Vector3> Points = new();
+    public void Disc(Vector3 centre, Vector2 radius, string color, float alpha = 1f) => Points.Add(centre);
+    public void Line(Vector3 from, Vector3 to, float width, string color, float alpha = 1f)
+    {
+        Points.Add(from);
+        Points.Add(to);
+    }
+}

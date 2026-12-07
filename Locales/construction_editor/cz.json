@@ -95,7 +95,6 @@
   "Cultiway.Construction.TooLate": "开始时点距离结束不足0.001秒，请先调整开始时点。",
   "Cultiway.Construction.NumberRequired": "请输入有限数字；原值已保留。",
   "Cultiway.Construction.WorldConstructions": "新建法术／当前世界构造",
-  "Cultiway.Construction.LegacyDraft": "从现有基础法术新建",
   "Cultiway.Construction.Unnamed": "未命名法术",
   "Cultiway.Construction.ActorDetail": "构造法术 · 修订{0} · {1}个形体",
   "Cultiway.Construction.Form.sword": "剑形",

@@ -9,7 +9,6 @@ using Cultiway.Core.Skills.Blueprints;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Editor;
 using Cultiway.Core.Skills.Utils;
-using Cultiway.Core.Skills.Wanfa;
 using Cultiway.UI.Components;
 using Cultiway.Utils;
 using Friflo.Engine.ECS;
@@ -54,11 +53,6 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         _modifierGridLayout = _modifierGrid.GetComponent<LayoutElement>();
         var item = _modifierGrid.transform.Find("Item").GetComponent<SkillModifierIcon>();
         _modifierPool = new ObjectPoolGenericMono<SkillModifierIcon>(item, _modifierGrid.transform);
-    }
-
-    public static void Show(GameObject source, SkillBlueprint blueprint)
-    {
-        Show(source, Build(blueprint, default, null));
     }
 
     public static void Show(GameObject source, Entity container)
@@ -133,7 +127,7 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
         var model = new ViewModel
         {
             Name = string.IsNullOrWhiteSpace(nameOverride)
-                ? WanfaPavilionService.Instance.GetDisplayName(blueprint)
+                ? blueprint.GetDisplayName()
                 : nameOverride
         };
 
@@ -256,7 +250,7 @@ public sealed class SkillTooltip : APrefabPreview<SkillTooltip>
             }
         }
 
-        var validation = WanfaPavilionService.Instance.Validate(blueprint);
+        var validation = new SkillBlueprintValidator().Validate(blueprint);
         if (validation.Issues.Count > 0)
         {
             foreach (var issue in validation.Issues)

@@ -47,6 +47,7 @@ internal static class BlackHoleV4
         Windup = Windup,
         Duration = Duration,
         PulseInterval = PulseInterval,
+        PublicDecorations = [SpellV4Decorations.Space],
         Contact = new(SpellEventKind.Obstacle, SpellEventKind.Obstacle),
         ContactEvents =
         [

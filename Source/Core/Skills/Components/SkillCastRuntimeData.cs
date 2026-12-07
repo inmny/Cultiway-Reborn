@@ -24,6 +24,12 @@ public struct SkillCastRuntimeData
     /// <summary>实际发射时绑定的原载体，只在主线程读取，失效时返回空。</summary>
     internal Func<Vector3?> TrackSource;
 
+    /// <summary>以已经核过地形的另一侧完成同一次局部步法。</summary>
+    internal bool MirrorFootwork;
+
+    /// <summary>本次起势前段随实际碰撞推进的额外平面踏步。</summary>
+    internal Vector2 FootworkLead;
+
     /// <summary>伤害、状态强度和击退共同使用的效果倍率；非正数按 1 处理。</summary>
     public float EffectScale;
 

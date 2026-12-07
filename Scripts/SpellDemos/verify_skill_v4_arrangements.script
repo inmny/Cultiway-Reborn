@@ -1,0 +1,501 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Combat;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Friflo.Engine.ECS;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+const string fixture = "__FIXTURE__", archive = "__ARCHIVE__", stage = "__STAGE__";
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "spell-cadence");
+var assembly = typeof(ActorExtend).Assembly;
+Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+var catalog = V4("SpellV4Catalog");
+var designType = V4("SpellV4Design");
+var creations = V4("SpellV4Creations");
+var learn = V4("LearnedSpellV4Abilities").GetMethod("TryLearn", Flags);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", Flags).GetValue(null);
+var busy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", Flags);
+var results = new List<object>();
+var origin = new Vector2(65.5f, 77.5f);
+
+void Check(bool condition, string reason)
+{
+    if (!condition) throw new InvalidOperationException(reason);
+    Log.Info(reason);
+}
+
+object Field(object value, string name) => value.GetType().GetField(name, Flags).GetValue(value);
+object[] Choices(string id) => ((IEnumerable)catalog.GetMethod("ArrangementOptions", Flags)
+    .Invoke(null, new object[] { id })).Cast<object>().ToArray();
+string Layout(object plan) => Field(plan, "Layout").ToString();
+int ValueOf(object plan, string name) => (int)Field(plan, name);
+object Design(object compiled) => compiled.GetType().GetProperty("Design", Flags).GetValue(compiled);
+string Identity(object design) => (string)designType.GetMethod("Identity", Flags).Invoke(design, null);
+object Find(string id) => creations.GetMethod("Find", Flags).Invoke(null, new object[] { id });
+SpellRecipe Recipe(object compiled) => (SpellRecipe)compiled.GetType().GetProperty("Recipe", Flags).GetValue(compiled);
+object WithValues(object cadence, int interval, int duration, int extent)
+{
+    foreach (var entry in new[] { ("Interval", interval), ("Duration", duration), ("Extent", extent) })
+        cadence.GetType().GetField(entry.Item1, Flags).SetValue(cadence, entry.Item2);
+    return cadence;
+}
+object Plan(string basis, string layout, int interval, int duration, int extent) =>
+    WithValues(Choices(basis).First(choice => Layout(choice) == layout), interval, duration, extent);
+object[] Upgrades(object design) => ((IEnumerable)catalog.GetMethod("ImproveCadence", Flags)
+    .Invoke(null, new[] { design })).Cast<object>().ToArray();
+
+object Compile(string id, object plan, string after = null, SpellEventKind on = SpellEventKind.None,
+    string[] legacy = null, object previous = null)
+{
+    object design = Activator.CreateInstance(designType, true);
+    designType.GetField("Rules", Flags).SetValue(design, legacy != null ? 1 : previous != null ? 2 : 3);
+    designType.GetField("Basis", Flags).SetValue(design, id);
+    designType.GetField("Cadence", Flags).SetValue(design, plan);
+    designType.GetField("Arrangement", Flags).SetValue(design, previous);
+    designType.GetField("Follow", Flags).SetValue(design, after);
+    designType.GetField("On", Flags).SetValue(design, on);
+    if (legacy != null) designType.GetField("Affixes", Flags).SetValue(design, legacy);
+    return catalog.GetMethod("CompileDesign", Flags).Invoke(null, new[] { design });
+}
+
+string Register(object compiled)
+{
+    Check((bool)creations.GetMethod("TryRegister", Flags).Invoke(null, new[] { compiled, (object)false }),
+        "登记已校验的四代成品");
+    return Identity(Design(compiled));
+}
+
+async Task Load(string path)
+{
+    Config.paused = true;
+    Application.runInBackground = true;
+    World.world.save_manager.loadWorld(path);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2200);
+    for (int i = 0; i < 8; i++) await Game.NextFrame();
+    Config.paused = true;
+    Config.setWorldSpeed("x1", false);
+}
+
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+
+ActiveAbilityHandle Handle(ActorExtend owner, string id, bool grant = true)
+{
+    if (grant) Check((bool)learn.Invoke(null, new object[] { owner, id }), "人物实际学会 " + id);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, handles);
+    return handles.Single(handle => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id);
+}
+
+PixelWorldCast Start(ActorExtend owner, ActiveAbilityHandle handle, Vector2 aim)
+{
+    var order = new ActiveAbilityTarget(null, aim);
+    if (!ActiveAbilityService.TryUse(owner, handle, order, ActiveAbilityUseOrigin.Script))
+        throw new InvalidOperationException($"正式入口拒绝 {handle.EntryId}，可用 {ActiveAbilityService.CanUse(owner, handle, order)}，"
+            + $"血量 {owner.Base.getHealth()}/{owner.Base.getMaxHealth()}，灵力 {owner.GetCultisys<Xian>().wakan}，"
+            + $"位置 {owner.Base.current_position}，瞄点 {aim}，占用 {busy.Invoke(null, new object[] { owner.Base.id })}");
+    Log.Info("正式入口受理 " + handle.EntryId);
+    return casts.Last(cast => cast.Definition == handle.EntryId);
+}
+
+PixelWorldFact[] Events(PixelWorldCast cast, string kind) =>
+    cast.Facts.Where(fact => fact.Phase.StartsWith("V4 " + kind + " ·", StringComparison.Ordinal)).ToArray();
+
+async Task<PixelWorldCast> Observe(string name, ActorExtend owner, ActiveAbilityHandle handle, Vector2 target,
+    Action<double> during = null, bool film = true, Action beforeStart = null, float duration = 4.6f)
+{
+    WorldTip.hideNow();
+    Tooltip.blockTooltips(30f);
+    string folder = film ? PixelFxExport.Begin(name, duration, 30, output) : null;
+    double began = World.world.getCurWorldTime();
+    Config.paused = false;
+    if (film)
+        await Game.WaitUntil(() => World.world.getCurWorldTime() > began + .30, 240);
+    beforeStart?.Invoke();
+    float funds = owner.GetCultisys<Xian>().wakan;
+    var cast = Start(owner, handle, target);
+    float spent = funds - owner.GetCultisys<Xian>().wakan;
+    object installed = Find(handle.EntryId);
+    float cost = (float)Field(installed.GetType().GetProperty("Definition", Flags).GetValue(installed), "Cost");
+    Check(Math.Abs(spent - cost) < .01f, "正式受理一次扣除整次编排的费用");
+    double releaseClock = World.world.getCurWorldTime();
+    for (int frame = 0; frame < 1400; frame++)
+    {
+        double age = World.world.getCurWorldTime() - releaseClock;
+        during?.Invoke(age);
+        if ((!film || World.world.getCurWorldTime() - began >= duration - .1) && !casts.Contains(cast)) break;
+        await Game.NextFrame();
+    }
+    Config.paused = true;
+    if (film)
+    {
+        if (PixelFxExport.Recording) PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+        Check(PixelFxExport.LastError == null, "导出实录 " + name + " " + PixelFxExport.LastError);
+    }
+    Check(cast.Finished && !(bool)busy.Invoke(null, new object[] { owner.Base.id }), "施放收束并交还人物 " + name);
+    results.Add(new { name, folder, id = handle.EntryId, spent, parts = Recipe(installed).Count,
+        cadence = Field(Design(installed), "Cadence"), events = cast.Facts.Select(fact => new
+        { fact.Phase, at = fact.WorldTime - began, x = fact.Point.x, y = fact.Point.y, fact.Strength, fact.HealthLost }).ToArray() });
+    return cast;
+}
+
+if (stage == "restart")
+{
+    await Load(Path.Combine(archive, "save"));
+    var expected = JObject.Parse(File.ReadAllText(Path.Combine(archive, "expected.json")));
+    Check((int)expected["process"] != System.Diagnostics.Process.GetCurrentProcess().Id, "在新进程重新加载");
+    Check(((JArray)expected["patterns"]).All(id => Find((string)id) != null), "两代编排及各级成品都恢复原编号");
+    var owner = World.world.units.get((long)expected["actor"]).GetExtend();
+    string id = (string)expected["id"];
+    var handle = Handle(owner, id, false);
+    Check(handle.Source.Name.value == (string)expected["name"], "升级成品的已学记录和名字读回");
+    Check(JToken.DeepEquals(JObject.FromObject(Field(Design(Find(id)), "Cadence")), expected["cadence"]), "节拍参数冷启动读回一致");
+    var actual = await Observe("重启后的火球", owner, handle, origin + Vector2.right * 7f, film: false);
+    AssertTiming(actual, ValueOf(Field(Design(Find(id)), "Cadence"), "Interval"), (int)expected["parts"]);
+    var legacyOwner = World.world.units.get((long)expected["legacyActor"]).GetExtend();
+    foreach (var prior in (JArray)expected["legacyIds"])
+    {
+        string legacyId = (string)prior;
+        var oldCast = await Observe("旧版三发", legacyOwner, Handle(legacyOwner, legacyId, false),
+            (Vector2)legacyOwner.Base.current_position + Vector2.right * 6f, film: false);
+        var former = Events(oldCast, "Released");
+        double interval = legacyId == (string)expected["legacyIds"][0] ? .20 : .36;
+        Check(former.Length == 3 && Math.Abs(former[1].WorldTime - former[0].WorldTime - interval) < .085,
+            "旧版编号、已学记录和原来的出手时序读回");
+    }
+    return results;
+}
+
+await Load(fixture);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+var coverage = new List<object>();
+var modes = new Dictionary<string, int>();
+int definitionCount = 0, candidateCount = 0, upgradeCount = 0, followSources = 0, followTargets = 0;
+foreach (object entry in (IEnumerable)catalog.GetProperty("Recipes", Flags).GetValue(null))
+{
+    string id = (string)Field(Field(entry, "Item1"), "Id");
+    var recipe = (SpellRecipe)Field(entry, "Item2");
+    RecipeComposer.Compose(recipe);
+    var variants = Choices(id);
+    foreach (object variant in variants)
+    {
+        try
+        {
+            var first = Compile(id, variant);
+            foreach (object upgraded in Upgrades(Design(first)))
+            {
+                Compile(id, upgraded);
+                upgradeCount++;
+            }
+        }
+        catch (TargetInvocationException error)
+        {
+            throw new InvalidOperationException(id + " 的编排无法装配 " + JObject.FromObject(variant).ToString(),
+                error.GetBaseException());
+        }
+        string mode = Layout(variant);
+        modes[mode] = modes.TryGetValue(mode, out int count) ? count + 1 : 1;
+    }
+    bool follows = (bool)catalog.GetMethod("IsGroundFollow", Flags).Invoke(null, new object[] { id });
+    string[] events = ((IEnumerable)catalog.GetMethod("FollowResults", Flags).Invoke(null, new object[] { id }))
+        .Cast<object>().Select(value => value.ToString()).ToArray();
+    if (follows) followTargets++;
+    if (events.Length > 0) followSources++;
+    definitionCount++;
+    candidateCount += variants.Length;
+    coverage.Add(new { id, modes = variants.Select(Layout).Distinct().ToArray(), variants = variants.Length,
+        nativeParts = recipe.Count, events, follows });
+}
+Directory.CreateDirectory(output);
+File.WriteAllText(Path.Combine(output, "coverage.json"), JArray.FromObject(coverage).ToString());
+Check(definitionCount > 140 && candidateCount > definitionCount, "全目录正式配方和新候选均通过编译");
+Check(Choices("v4.wave_stride").All(plan => Layout(plan) != "Route") &&
+    Choices("v4.revive_ally").Length == 0, "踏浪与回生保留各自的路线或一次性支付条件");
+if (stage == "coverage") return new { definitionCount, candidateCount, upgradeCount, modes, followSources, followTargets, output };
+
+var freeze = new BaseStats();
+freeze.addTag("frozen_ai");
+var status = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SpellArrangement.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SpellArrangement.Film")
+        .SetStats(freeze).SetDuration(10000f).Build();
+var stagger = new BaseStats();
+stagger.addTag(ActorControlTags.Staggered);
+var interrupt = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SpellArrangement.Interrupt") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SpellArrangement.Interrupt")
+        .SetStats(stagger).SetDuration(10f).Build();
+var actors = new List<Actor>();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, status, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+ActorExtend Make(Vector2 point, string species = "human")
+{
+    Actor actor = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    actors.Add(actor);
+    actor.addTrait("super_health");
+    Place(actor, point);
+    var owner = actor.GetExtend();
+    if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+    owner.GetCultisys<Xian>().level = 4;
+    owner.GetCultisys<Xian>().wakan = 1000;
+    owner.SetPowerLevel(4f);
+    owner.MarkCultiwayStatsDirty();
+    return owner;
+}
+void Clear()
+{
+    foreach (Actor actor in actors) Place(actor, new Vector2(12.5f, 12.5f));
+    actors.Clear();
+}
+foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, new Vector2(12.5f, 12.5f));
+for (int row = 70; row <= 86; row++)
+for (int column = 59; column <= 83; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.Type.liquid || tile.Type.block) tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var camera = World.world.camera;
+camera.transform.position = new Vector3(68.5f, 77.5f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(7f);
+camera.orthographicSize = 7f;
+World.world.setZoomOrthographic(7f);
+Config.paused = false;
+double warm = World.world.getCurWorldTime();
+await Game.WaitUntil(() => World.world.getCurWorldTime() >= warm + 1.25, 300);
+Config.paused = true;
+
+void AssertTiming(PixelWorldCast cast, int interval, int count, int follow = 0)
+{
+    var released = Events(cast, "Released");
+    Check(released.Length == count + follow, "实际释放数量符合按时长与节拍推导的份数");
+    // 接续可以在主术的后拍之前生效，用主术阵位的编号从实录中读回顺序。
+    var primary = released.Where(fact => int.Parse(fact.Phase.Split('·')[1].Trim().Split(' ')[0]) < count).ToArray();
+    Check(primary.Length == count && primary.Select((fact, index) =>
+        Math.Abs(fact.WorldTime - primary[0].WorldTime - index * interval * .001) < .095).All(value => value),
+        "主术实际出手时点符合节拍");
+}
+
+async Task<ActiveAbilityHandle> QueueUpgrade(ActorExtend owner, string source, Func<object, bool> match)
+{
+    if (!World.world.units.getSimpleList().Contains(owner.Base))
+    {
+        Config.paused = false;
+        double began = World.world.getCurWorldTime();
+        await Game.WaitUntil(() => World.world.getCurWorldTime() > began + .32, 240);
+        Config.paused = true;
+    }
+    object request = creations.GetMethod("Capture", Flags).Invoke(null, new object[] { owner, owner.GetCultisys<Xian>().CurrLevel, false });
+    for (int seed = 1; seed <= 160; seed++)
+    {
+        object first = ((IEnumerable)creations.GetMethod("Generate", Flags).Invoke(null,
+            new[] { request, (object)seed, null })).Cast<object>().FirstOrDefault();
+        if (first == null || (string)Field(first, "Item2") != source) continue;
+        var variation = Design(Field(first, "Item1"));
+        object cadence = Field(variation, "Cadence");
+        if (cadence == null || !match(cadence)) continue;
+        Check((bool)typeof(ConstructedAbilityService).GetMethod("TryQueueSpellCreation", Flags)
+            .Invoke(null, new object[] { owner, seed }), "送入修士正常创法队列");
+        typeof(ConstructedAbilityService).GetMethod("ProcessCreation", Flags).Invoke(null, null);
+        string refined = Identity(variation);
+        var handle = Handle(owner, refined, false);
+        object previous = Design(Find(source));
+        Check((string)Field(previous, "Basis") == (string)Field(variation, "Basis") &&
+            (string)Field(previous, "Follow") == (string)Field(variation, "Follow") &&
+            ((string[])Field(previous, "Affixes")).SequenceEqual((string[])Field(variation, "Affixes")), "升级沿用原术、原词条和接续，来源来自真实已学成品");
+        return handle;
+    }
+    throw new InvalidOperationException("修士创法未选出符合实录的升级方向 " + source);
+}
+
+void Refill(ActorExtend actor, float amount = 100f) => actor.GetCultisys<Xian>().wakan = amount;
+var fire = Make(origin);
+Vector2 fireTarget = origin + Vector2.right * 7f;
+object firePlan = Plan("v4.fireball", "Fan", 360, 800, 13);
+string fireId = Register(Compile("v4.fireball", firePlan, "v4.poison_pool", SpellEventKind.Damage));
+var fireBefore = Handle(fire, fireId);
+var fireAfter = await QueueUpgrade(fire, fireId, candidate => ValueOf(candidate, "Duration") > 800);
+foreach (float side in new[] { -1.6f, 0f, 1.6f })
+{
+    var enemy = Make(fireTarget + Vector2.up * side, "orc");
+    fire.Base.addAggro(enemy.Base);
+    enemy.Base.addAggro(fire.Base);
+}
+Refill(fire);
+var firstFire = await Observe("火球 · 升级前", fire, fireBefore, fireTarget, film: stage == "film");
+Refill(fire);
+var secondFire = await Observe("火球 · 延长后", fire, fireAfter, fireTarget, film: stage == "film");
+AssertTiming(firstFire, 360, 3, follow: 1);
+AssertTiming(secondFire, 360, 4, follow: 1);
+Check(Events(firstFire, "Damage").Any(fact => fact.HealthLost > 0) &&
+    Events(secondFire, "Damage").Any(fact => fact.HealthLost > 0), "前后两组火球都真实扣血并各接一次毒沼");
+Refill(fire, 0);
+Check(!ActiveAbilityService.TryUse(fire, fireAfter, new ActiveAbilityTarget(null, fireTarget), ActiveAbilityUseOrigin.Script),
+    "灵力不足拒绝整次编排");
+Refill(fire);
+bool struck = false;
+var aborted = await Observe("火球 · 后拍被打断", fire, fireAfter, fireTarget, age =>
+{
+    if (struck || age < .24) return;
+    struck = true;
+    CombatStatusEffects.ApplyStatus(fire.Base, interrupt, 10f, fire.Base);
+    fire.Base.setStatsDirty();
+    fire.Base.updateStats();
+}, film: false);
+Check(Events(aborted, "Interrupted").Length == 3 && Events(aborted, "Released").Length == 2,
+    "硬直取消三发后拍，已经出手的火球仍命中并接一次毒沼");
+CombatStatusEffects.RemoveStatus(fire.Base, interrupt);
+fire.Base.setStatsDirty();
+fire.Base.updateStats();
+Clear();
+
+var guard = Make(origin);
+string iceId = Register(Compile("v4.ice_screen", Plan("v4.ice_screen", "Line", 430, 1050, 10)));
+var iceBefore = Handle(guard, iceId);
+var iceAfter = await QueueUpgrade(guard, iceId, candidate => ValueOf(candidate, "Interval") < 430);
+var archer = Make(origin + new Vector2(5.2f, 2.5f), "orc");
+guard.Base.addAggro(archer.Base);
+archer.Base.addAggro(guard.Base);
+async Task<PixelWorldCast> FilmIce(string name, ActiveAbilityHandle handle)
+{
+    bool shot = false;
+    Refill(guard);
+    return await Observe(name, guard, handle, origin + Vector2.right * 2.05f, age =>
+    {
+        if (shot || age < .80) return;
+        shot = true;
+        World.world.projectiles.spawn(archer.Base, guard.Base, "arrow", archer.Base.current_position,
+            origin + new Vector2(-3.8f, 2.5f), pTargetZ: .48f, pStartPosZ: .48f);
+    }, film: stage == "film");
+}
+var firstIce = await FilmIce("冰屏 · 升级前", iceBefore);
+var secondIce = await FilmIce("冰屏 · 加快后", iceAfter);
+AssertTiming(firstIce, 430, 3);
+AssertTiming(secondIce, 322, 4);
+Check(Events(firstIce, "Intercepted").Length == 1 && Events(secondIce, "Intercepted").Length == 1,
+    "相同路线的原版箭矢打到实际挡面");
+Clear();
+
+var healer = Make(origin + Vector2.right * 2.6f);
+healer.Base.removeTrait("super_health");
+healer.Base.setStatsDirty();
+healer.Base.updateStats();
+string healId = Register(Compile("v4.spring_heal", Plan("v4.spring_heal", "Pulse", 550, 950, 0)));
+var healBefore = Handle(healer, healId);
+var healAfter = await QueueUpgrade(healer, healId, candidate => ValueOf(candidate, "Duration") > 950);
+int injured = healer.Base.getMaxHealth() / 3;
+async Task<PixelWorldCast> FilmHeal(string name, ActiveAbilityHandle handle)
+{
+    Refill(healer);
+    healer.Base.setHealth(injured);
+    return await Observe(name, healer, handle, healer.Base.current_position, film: stage == "film",
+        beforeStart: () => healer.Base.setHealth(injured));
+}
+var firstHeal = await FilmHeal("回春 · 升级前", healBefore);
+var secondHeal = await FilmHeal("回春 · 延长后", healAfter);
+AssertTiming(firstHeal, 550, 2);
+AssertTiming(secondHeal, 550, 3);
+var restoredBefore = Events(firstHeal, "Healed");
+var restoredAfter = Events(secondHeal, "Healed");
+Check(restoredBefore.Length == 2 && restoredAfter.Length == 3 &&
+    restoredBefore.Sum(fact => fact.Strength) == restoredAfter.Sum(fact => fact.Strength), "回春分成更多拍，总恢复量相同");
+Clear();
+
+var walker = Make(origin);
+string route = Register(Compile("v4.wind_step", Plan("v4.wind_step", "Route", 620, 1250, 3),
+    "v4.ice_screen", SpellEventKind.Arrived));
+var walk = Handle(walker, route);
+Vector2 goal = origin + Vector2.right * 3.8f;
+Refill(walker);
+var traveled = await Observe("风步 · 三段实走", walker, walk, goal, film: false);
+AssertTiming(traveled, 620, 3, follow: 1);
+Check(Events(traveled, "Arrived").Length == 3 && Vector2.Distance(walker.Base.current_position, goal) < .3f &&
+    Events(traveled, "Released").Last().WorldTime >= Events(traveled, "Arrived").Last().WorldTime,
+    "风步由同一人按三拍沿实际路径抵达，只在末段落脚后接冰屏");
+Clear();
+
+var mage = Make(origin);
+mage.NewCultisys(Cultisyses.Magic);
+mage.GetCultisys<Magic>().level = Cultiway.Content.Const.MagicSetting.LevelNumber - 1;
+var study = (Entity)V4("LearnedSpellV4Abilities").GetMethod("CreateMagicRecipe", Flags)
+    .Invoke(null, new object[] { healId, mage.Base });
+var published = MagicWebManager.Instance.TryPublish(study, mage);
+Check(published.Success && MagicWebManager.Instance.Learn(mage, published.Container) == SkillOwnershipResult.Added,
+    "魔法师通过魔网掌握原编排");
+for (int i = 0; i < 80; i++)
+    MagicSpellProgressionService.RecordCompletedCast(mage, published.Container, 1, SkillCastFundingSource.CasterResources);
+Check(MagicSpellProgressionService.TryImproveAndPublish(mage), "魔网在相同消耗下也认可有效的节拍改进");
+var learned = new List<ActiveAbilityHandle>();
+ActiveAbilityService.Collect(mage, learned);
+var researched = learned.Single(handle => handle.ProviderId == "content.learned_spell_v4");
+Check(researched.EntryId != healId && Layout(Field(Design(Find(researched.EntryId)), "Cadence")) == "Pulse",
+    "魔网研究沿用回春分拍布局");
+Clear();
+
+// 两个旧版本和升级后的规律共存，冷启动时分别核对实际出手时点。
+Place(fire.Base, origin);
+var oldUser = Make(origin + Vector2.down * 4.5f);
+string oldId = Register(Compile("v4.fireball", null, legacy: new[] { "column_three" }));
+var runtimeCore = typeof(SpellRecipe).Assembly;
+var previousType = runtimeCore.GetType("Cultiway.Core.Skills.Spells.SpellArrangement", true);
+var slotType = runtimeCore.GetType("Cultiway.Core.Skills.Spells.SpellSlot", true);
+var previous = Activator.CreateInstance(previousType, true);
+var legacySlots = Array.CreateInstance(slotType, 3);
+legacySlots.SetValue(Activator.CreateInstance(slotType, Flags, null, new object[] { 0, 0, 0, 0, 100 }, null), 0);
+legacySlots.SetValue(Activator.CreateInstance(slotType, Flags, null, new object[] { 0, 0, -13, 360, 100 }, null), 1);
+legacySlots.SetValue(Activator.CreateInstance(slotType, Flags, null, new object[] { 0, 0, 13, 360, 100 }, null), 2);
+previousType.GetField("Slots", Flags).SetValue(previous, legacySlots);
+var modeInfo = previousType.GetField("Mode", Flags);
+modeInfo.SetValue(previous, Enum.Parse(modeInfo.FieldType, "Spread"));
+string v2Id = Register(Compile("v4.fireball", null, previous: previous));
+Handle(oldUser, oldId);
+Handle(oldUser, v2Id);
+Check(Upgrades(Design(Find(v2Id))).Any(cadence => Layout(cadence) == "Fan"), "旧式阵形可作为原打法的升级起点");
+Config.paused = false;
+double createdAt = World.world.getCurWorldTime();
+await Game.WaitUntil(() => World.world.getCurWorldTime() >= createdAt + .32, 240);
+Config.paused = true;
+Check(World.world.units.getSimpleList().Contains(fire.Base) && World.world.units.getSimpleList().Contains(oldUser.Base),
+    "测试角色已进入原版存档使用的单位列表");
+Directory.CreateDirectory(archive);
+SaveManager.saveWorldToDirectory(Path.Combine(archive, "save"));
+File.WriteAllText(Path.Combine(archive, "expected.json"), JObject.FromObject(new
+{
+    actor = fire.Base.id, id = fireAfter.EntryId, name = fireAfter.Source.Name.value,
+    cadence = Field(Design(Find(fireAfter.EntryId)), "Cadence"), parts = Recipe(Find(fireAfter.EntryId)).Count,
+    process = System.Diagnostics.Process.GetCurrentProcess().Id,
+    legacyActor = oldUser.Base.id, legacyIds = new[] { oldId, v2Id },
+    patterns = new[] { fireId, fireAfter.EntryId, iceId, iceAfter.EntryId, healId, healAfter.EntryId, oldId, v2Id },
+}).ToString());
+var report = new { definitionCount, candidateCount, upgradeCount, modes, followSources, followTargets, results, archive, output };
+File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(report).ToString());
+return report;

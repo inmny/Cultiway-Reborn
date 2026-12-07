@@ -1,12 +1,9 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Modifiers;
 using Cultiway.Core.Semantics;
-using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
-using UnityEngine;
 
 namespace Cultiway.Core.Skills;
 
@@ -30,26 +27,6 @@ public class SkillModifierLibrary : AssetLibrary<SkillModifierAsset>
         });
         SetTrajectory.AddSemantics(SkillSemantics.Effect.Trajectory, SkillSemantics.Effect.MotionChange);
         SetTrajectory.OnSetup = ApplyTrajectoryOnSetup;
-        SetTrajectory.OnAddOrUpgrade = builder =>
-        {
-            if (builder.HasModifier<Trajectory>())
-            {
-                return false;
-            }
-
-            var traj = GetRandomTrajectoryForModifier(builder.EntityAsset);
-            if (traj == null)
-            {
-                return false;
-            }
-
-            builder.AddModifier(new Trajectory()
-            {
-                ID = traj.id
-            });
-
-            return true;
-        };
         SetTrajectory.GetDescription = entity =>
         {
             if (entity.HasComponent<Trajectory>())
@@ -63,30 +40,10 @@ public class SkillModifierLibrary : AssetLibrary<SkillModifierAsset>
         {
             id = "Cultiway."+nameof(SalvoCount),
             Rarity = SkillModifierRarity.Common,
-            WeightMod = 0f,
-            IsDisabled = true,
+            EditorDerived = true,
             EvaluateLevel = SkillEvaluationActions.None
         });
         SalvoCount.AddSemantics(SkillSemantics.Delivery.Projectile, SkillSemantics.Effect.Salvo);
-        SalvoCount.OnAddOrUpgrade = builder =>
-        {
-            if (builder.HasModifier<SalvoCount>())
-            {
-                var modifier = builder.GetModifier<SalvoCount>();
-                // 等比增长：每次升级增加当前值的 50%（向上取整）
-                modifier.Value += Mathf.Max(2, Mathf.CeilToInt(Mathf.Sqrt(modifier.Value * 0.5f)));
-                builder.SetModifier(modifier);
-            }
-            else
-            {
-                builder.AddModifier(new SalvoCount()
-                {
-                    Value = 1
-                });
-            }
-
-            return true;
-        };
         SalvoCount.GetDescription = entity =>
         {
             if (entity.HasComponent<SalvoCount>())
@@ -100,30 +57,10 @@ public class SkillModifierLibrary : AssetLibrary<SkillModifierAsset>
         {
             id = "Cultiway."+nameof(BurstCount),
             Rarity = SkillModifierRarity.Common,
-            WeightMod = 0f,
-            IsDisabled = true,
+            EditorDerived = true,
             EvaluateLevel = SkillEvaluationActions.None
         });
         BurstCount.AddSemantics(SkillSemantics.Delivery.Projectile, SkillSemantics.Effect.Burst);
-        BurstCount.OnAddOrUpgrade = builder =>
-        {
-            if (builder.HasModifier<BurstCount>())
-            {
-                var modifier = builder.GetModifier<BurstCount>();
-                // 等比增长：每次升级增加当前值的 50%（向上取整）
-                modifier.Value += Mathf.Max(2, Mathf.CeilToInt(Mathf.Sqrt(modifier.Value * 0.5f)));
-                builder.SetModifier(modifier);
-            }
-            else
-            {
-                builder.AddModifier(new BurstCount()
-                {
-                    Value = 1
-                });
-            }
-
-            return true;
-        };
         BurstCount.GetDescription = entity =>
         {
             if (entity.HasComponent<BurstCount>())
@@ -133,20 +70,6 @@ public class SkillModifierLibrary : AssetLibrary<SkillModifierAsset>
 
             return null;
         };
-    }
-
-    private static TrajectoryAsset GetRandomTrajectoryForModifier(SkillEntityAsset asset)
-    {
-        var candidates = new List<TrajectoryAsset>();
-        foreach (var trajectory in ModClass.I.SkillServices.TrajLib.list)
-        {
-            if (trajectory == null) continue;
-            if (!trajectory.CanBeSelectedByModifier) continue;
-            if (!SkillTrajectoryCompatibility.IsCompatible(asset, trajectory)) continue;
-            candidates.Add(trajectory);
-        }
-
-        return candidates.Count == 0 ? null : candidates.GetRandom();
     }
 
     private static void ApplyTrajectoryOnSetup(Entity skillEntity)

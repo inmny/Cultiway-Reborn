@@ -21,7 +21,7 @@ def main():
     helpers = helpers.replace('fact.AbilityId.StartsWith("test.body-footwork.")', 'fact.AbilityId == SkillEntities.SpiritVine.id')
     helpers = helpers.replace('contact.AbilityId.StartsWith("test.body-footwork.")', 'contact.AbilityId == SkillEntities.SpiritVine.id')
     imports = ('using Cultiway.Core.Skills;\nusing Cultiway.Core.Skills.Blueprints;\n'
-               'using Cultiway.Core.Skills.Utils;\nusing Cultiway.Content.Components.Skill;\n'
+               'using Cultiway.Core.Skills.Utils;\n'
                'using Friflo.Engine.ECS;\n')
     script = folder / 'input.script'
     script.write_text(imports + helpers + Path(__file__).with_suffix('.script').read_text())

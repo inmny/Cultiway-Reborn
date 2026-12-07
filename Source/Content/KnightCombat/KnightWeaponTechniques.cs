@@ -1,13 +1,9 @@
 using System;
 using Cultiway.Content.Libraries;
-using Cultiway.Content.Patch;
 using Cultiway.Content.Skills;
-using Cultiway.Content.WeaponControl;
-using Cultiway.Core.Combat;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Impacts;
-using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.Usage;
 using strings;
 using UnityEngine;
@@ -15,86 +11,18 @@ using UnityEngine;
 namespace Cultiway.Content.KnightCombat;
 
 /// <summary>各兵器的实际距离、步法、接触方式与出手条件。</summary>
-internal static class KnightWeaponTechniques
+internal static partial class KnightWeaponTechniques
 {
     /// <summary>从原底稿复制或制作一次新的兵器动作。</summary>
     internal static KnightTechniqueActiveUseProfile Create(KnightTechniqueAsset skill, string group)
     {
         string move = skill.id.Substring(skill.id.LastIndexOf('.') + 1);
-        float min = 0f, range = 1.6f, width = 0f;
-        bool defense = false, point = false;
-        AbilityDefinition motion;
-        switch (move)
-        {
-            case "SwordSideRiposte":
-                motion = BodyActionCatalog.Load("short-blade-thrust");
-                motion.Body.ActorAction = "Thrust";
-                Step(motion.Body, .08f, .29f, .21f, -.27f);
-                break;
-            case "SpearSweep":
-                motion = BodyActionCatalog.Load("long-spear-sweep");
-                motion.Body.ActorAction = "Slash";
-                range = 2.1f;
-                width = 1.1f;
-                break;
-            case "AxeReturn":
-                motion = Impact("war_axe", "edge", "Slash", .29f, .19f, .85f, 1.04f, 1.05f, 3, 67, -71);
-                width = 1.15f;
-                break;
-            case "AxeHook":
-                motion = Impact("war_axe", "edge", "Pull", .26f, .19f, .82f, .72f, -1.7f, 8, -54, 35);
-                break;
-            case "AxeCleave":
-                motion = Impact("war_axe", "edge", "Heavy", .45f, .17f, 1.1f, 1.6f, 1.2f, 68, -34, 22);
-                motion.Body.Impact.Statuses =
-                    [new ConstructionStatus { Id = "KnightArmorBreak", Duration = 2.4f, AfterDamage = true,
-                        Application = ConstructionStatusApplication.Refresh }];
-                break;
-            case "HammerShove":
-                motion = Impact("warhammer", "face/right", "Thrust", .18f, .16f, .67f, .84f, 2.2f, 9, -23, 5);
-                break;
-            case "HammerCrush":
-                motion = BodyActionCatalog.Load("heavy-hammer-drop");
-                motion.Body.ActorAction = "Heavy";
-                motion.Body.WeaponGround = false;
-                break;
-            case "HammerQuake":
-                motion = BodyActionCatalog.Load("heavy-hammer-drop");
-                motion.Body.ActorAction = "Heavy";
-                motion.Body.Impact.DamageScale = .86f;
-                // 锤面真的碰地时四代才按该点预约落雷。
-                point = true;
-                width = 1.6f;
-                break;
-            case "ShieldBrace":
-            case "ShieldCover":
-            case "ShieldRiposte":
-                motion = BodyActionCatalog.Load("shield-guard");
-                motion.Body.ActorAction = "Guard";
-                defense = true;
-                range = move == "ShieldCover" ? 3.5f : 2.7f;
-                motion.Body.Guard.Capacity = move == "ShieldRiposte" ? 44f : move == "ShieldCover" ? 95f : 70f;
-                if (move == "ShieldCover")
-                    Step(motion.Body, .08f, .44f, .55f, -.18f);
-                break;
-            case "ShieldAdvance":
-                motion = Impact("shield", "face", "Dash", .26f, .22f, 1f, .74f, 2.4f, 0, 85, 84);
-                Step(motion.Body, .18f, .52f, .58f, 0f);
-                range = 2.5f;
-                break;
-            default:
-                return Bow(skill, move);
-        }
-
-        var profile = Profile(skill, motion, min, range, width, defense, point);
-        if (move == "ShieldRiposte")
-            profile.ResolveAiWeight = context => context.Caster.GetRecentAttackersSnapshot().Count > 0 ? 8 : 0;
-        if (move == "SwordSideRiposte")
-            profile.ResolveAiWeight = context => context.Caster.GetRecentAttackersSnapshot().Count > 0 ? 8 : 4;
-        if (move == "SpearSweep")
-            profile.ResolveAiWeight = context => KnightTechniqueRuntimeService.IsWithinRange(context.Caster.Base, context.Target, 1.1f) ? 9 : 4;
-        skill.EquipmentCondition = context => context.WeaponAsset.group_id == group;
-        return profile;
+        if (group == "spear") return Spear(skill, move);
+        if (group == "sword") return Sword(skill, move);
+        if (group == "shield") return Shield(skill, move);
+        if (group == "axe") return Axe(skill, move);
+        if (group == "hammer") return Hammer(skill, move);
+        return Bow(skill, move);
     }
 
     /// <summary>共用正式选招和动作受理，接触范围由各自实际兵器决定。</summary>
@@ -115,7 +43,8 @@ internal static class KnightWeaponTechniques
             TargetRelation = SkillUseTargetRelation.Hostile,
             CastMobility = ActiveAbilityCastMobility.BriefStop,
             UseCondition = context => context.Target != null
-                ? KnightTechniqueRuntimeService.IsValidGroundTarget(context.Caster, context.Target, minimum, range)
+                ? KnightTechniqueRuntimeService.IsValidGroundTarget(context.Caster, context.Target, minimum, range,
+                    context.ActiveTarget.RuntimeData.FootworkLead)
                 : point && Vector2.Distance(context.Caster.Base.current_position, context.ActiveTarget.Position) <= range,
             ResolveRange = _ => range,
             ResolveEffectRadius = _ => width,
@@ -129,12 +58,25 @@ internal static class KnightWeaponTechniques
         };
     }
 
+    /// <summary>等比缩短要复用的原格挡，连同接触和收势一起移动。</summary>
+    private static void ShortenGuard(AbilityDefinition motion, float scale)
+    {
+        motion.Lifetime *= scale;
+        motion.Body.ReleaseAt *= scale;
+        motion.Body.ActiveFrom *= scale;
+        motion.Body.ActiveUntil *= scale;
+        foreach (var key in motion.Body.Keys) key.At *= scale;
+        if (motion.Body.Responses != null)
+            foreach (var response in motion.Body.Responses) response.Seconds *= scale;
+    }
+
     /// <summary>用已有器形的真实握点和接触面制作一段出手。</summary>
     private static AbilityDefinition Impact(string weapon, string anchor, string action, float release,
         float active, float duration, float damage, float force, float pitch, float windupYaw, float endYaw)
     {
         float from = release + active * .20f, until = release + active;
         bool overhead = pitch >= 45f, shield = weapon == "shield";
+        duration = Mathf.Min(duration, until + (overhead ? .26f : .18f));
         return new AbilityDefinition
         {
             Lifetime = duration, Resource = "vigor", Power = 1f,
@@ -211,63 +153,25 @@ internal static class KnightWeaponTechniques
         body.StopMovement = true;
     }
 
-    /// <summary>弓的整身动作沿共同时间推进，出手后让实际原版箭矢飞行。</summary>
-    private static KnightTechniqueActiveUseProfile Bow(KnightTechniqueAsset skill, string move)
+    /// <summary>长位移落在地面路线，整身的脚步只做正常的抬落。</summary>
+    private static void SteppedPath(BodyActionDefinition body, params ConstructionPathKey[] points)
     {
-        var (release, duration, minimum, range, count, power) = move switch
-        {
-            "BowQuick" => (.17f, .56f, 1f, 8.5f, 1, .75f),
-            "BowCharged" => (.67f, 1.14f, 3f, 13f, 1, 1.55f),
-            "BowRetreat" => (.34f, .83f, 0f, 5f, 1, .87f),
-            "BowVolley" => (.55f, 1.05f, 4f, 12f, 3, .62f),
-            _ => throw new ArgumentOutOfRangeException(nameof(move), move, "没有这项兵器招式")
-        };
-        var body = new BodyActionDefinition
-        {
-            Effector = "hand.left", ActorAction = "Shoot", ReleaseAt = release, ActiveFrom = release, ActiveUntil = release + .08f,
-            StopMovement = true, Impact = new ConstructionImpact { DamageScale = 0f },
-            Keys =
-            [
-                Key(0f, .16f, -.18f, .62f, 0f, -15f),
-                Key(release, .32f, -.12f, .75f, 0f, 0f),
-                Key(duration, .16f, -.18f, .62f, 0f, -15f)
-            ]
-        };
-        if (move == "BowRetreat") Step(body, .05f, .33f, -.64f, -.17f);
-        var profile = Profile(skill, new AbilityDefinition { Body = body, Lifetime = duration, Resource = "vigor" },
-            minimum, range, count > 1 ? 2f : 0f);
-        profile.ResolveAiWeight = context => move == "BowRetreat" &&
-            KnightTechniqueRuntimeService.IsWithinRange(context.Caster.Base, context.Target, 3f) ? 9 : count > 1 ? 7 : 6;
-        profile.Release = (context, start, forward, confirm) => Shoot(context, start, forward, count, power, confirm);
-        return profile;
+        var last = points[points.Length - 1];
+        Step(body, points[0].At, last.At, Mathf.Clamp(last.Point[0], -1f, 1f), Mathf.Clamp(last.Point[1], -1f, 1f));
+        var path = new ConstructionPathKey[points.Length + 1];
+        path[0] = Foot(0f, 0f, 0f);
+        Array.Copy(points, 0, path, 1, points.Length);
+        body.Construction.Footwork.Keys = path;
+        SwordSteps(body);
     }
 
-    /// <summary>按发箭一拍的真实位置和当前弓的箭种发射。封路箭落在目标两侧。</summary>
-    private static void Shoot(KnightTechniqueContext context, Vector3 start, Vector2 forward, int count, float power,
-        Action<SpellEvent, Vector2> confirm)
+    /// <summary>打实后从出手者脚点决定推拉，斜扫的侧力与上撩高度各自声明。</summary>
+    private static void WeaponImpulse(ConstructionImpact impact, float forward, float side, float rise, float slide, float stagger)
     {
-        var target = context.Target;
-        string projectileId = context.WeaponAsset.projectile;
-        ProjectileAsset asset = AssetManager.projectiles.get(projectileId);
-        if (target == null || target.isRekt() || asset == null) return;
-        string arrowId = context.Technique.id + "." + projectileId;
-        if (AssetManager.projectiles.get(arrowId) == null)
-        {
-            AssetManager.projectiles.add(WeaponControlProjectileProxyLibrary.Clone(asset, arrowId, count > 1,
-                keepSounds: true));
-            AttackDamageScaleContext.RegisterProjectile(arrowId, power);
-        }
-        Vector2 aim = context.ActiveTarget.Position;
-        Vector2 side = new(-forward.y, forward.x);
-        for (int i = 0; i < count; i++)
-        {
-            float offset = (i - (count - 1) * .5f) * 1.45f;
-            Vector2 landing = aim + side * offset;
-            var arrow = World.world.projectiles.spawn(context.Caster.Base, offset == 0f ? target : null,
-                arrowId, (Vector2)start, landing, offset == 0f ? target.getHeight() : 0f,
-                Mathf.Max(.25f, start.z), pForcedKingdom: context.ActiveTarget.AttackKingdom);
-            PatchKnightArrowFollows.Track(arrow, context.Caster.Base.id, forward, confirm);
-        }
+        impact.Impulse = [forward, side, rise];
+        impact.ForceAfterDamage = true;
+        impact.SlideSeconds = slide;
+        impact.StaggerSeconds = stagger;
     }
 
     /// <summary>记录出手时的实际器物挂点，整身帧由共用动作负责。</summary>

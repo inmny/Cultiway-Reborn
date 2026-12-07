@@ -37,12 +37,13 @@ internal static class KnightTechniqueRuntimeService
         ActorExtend caster,
         BaseSimObject target,
         float minimumRange,
-        float maximumRange)
+        float maximumRange,
+        Vector2 footworkLead = default)
     {
         if (target == null || target.isRekt() || target == caster.Base ||
             !caster.Base.canAttackTarget(target) || target.current_tile == null ||
             target.isActor() && target.a.isFlying()) return false;
-        float distance = Vector2.Distance(caster.Base.current_position, target.current_position);
+        float distance = Vector2.Distance(caster.Base.current_position + footworkLead, target.current_position);
         float targetSize = Mathf.Max(0f, target.stats[S.size]);
         return distance >= minimumRange && distance <= maximumRange + targetSize;
     }
@@ -78,7 +79,7 @@ internal static class KnightTechniqueRuntimeService
         {
             Vector2 point = Vector2.Lerp(start, end, i / (float)samples);
             WorldTile tile = World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
-            if (tile == null || tile.Type.block || tile.Type.liquid || tile.Type.lava || tile.Type.damage_units)
+            if (tile == null || tile.Type.block || tile.Type.liquid || tile.Type.lava || tile.Type.damage_units || tile.top_type?.wall == true)
                 return false;
         }
         return true;

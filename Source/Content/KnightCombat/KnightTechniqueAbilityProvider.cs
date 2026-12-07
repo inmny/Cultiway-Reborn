@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
@@ -34,9 +36,8 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
                 !skill.HasComponent<SpecializedActiveAbility>()) continue;
             SpecializedActiveAbility specialized = skill.GetComponent<SpecializedActiveAbility>();
             if (specialized.ProviderId != Id) continue;
-            KnightTechniqueAsset technique = KnightTechniqueCatalog.Get(specialized.EntryId);
-            if (technique.ActiveUse == null) continue;
-            output.Add(new ActiveAbilityHandle(Id, skill, technique.id));
+            var handle = new ActiveAbilityHandle(Id, skill, specialized.EntryId);
+            if (TryResolveHandle(caster, handle, out _, out _)) output.Add(handle);
         }
     }
 
@@ -52,7 +53,8 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
     {
         if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container)) return default;
         KnightTechniqueActiveUseProfile profile = technique.ActiveUse;
-        var construction = profile.ResolveConstruction?.Invoke(caster.Base.getWeaponAsset()) ?? profile.Construction;
+        var construction = Variant(handle)?.Knight.Motion ??
+            profile.ConstructionFor(caster.Base.getWeaponAsset()?.group_id);
         return new ActiveAbilityDescriptor(
             container.GetComponent<EntityName>().value,
             technique.ResolveIcon(),
@@ -74,7 +76,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Unavailable);
         }
 
-        float cooldown = SkillCooldownService.GetRemaining(caster, container);
+        float cooldown = SkillCooldownService.GetRemaining(caster, CooldownContainer(caster, handle, technique, container));
         if (cooldown > 0f)
             return new ActiveAbilityControlState(ActiveAbilityControlBlockReason.Cooldown, cooldown);
         return SkillCastCost.CanPayStep(caster, container)
@@ -86,7 +88,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
     {
         if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container) ||
             !KnightTechniqueRuntimeService.CanAct(caster) ||
-            !SkillCooldownService.IsReady(caster, container) ||
+            !SkillCooldownService.IsReady(caster, CooldownContainer(caster, handle, technique, container)) ||
             !SkillCastCost.CanPayStep(caster, container)) return false;
         var activeTarget = new ActiveAbilityTarget(
             target,
@@ -100,7 +102,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
     {
         if (!TryResolveHandle(caster, handle, out KnightTechniqueAsset technique, out Entity container) ||
             !KnightTechniqueRuntimeService.CanAct(caster) ||
-            !SkillCooldownService.IsReady(caster, container) ||
+            !SkillCooldownService.IsReady(caster, CooldownContainer(caster, handle, technique, container)) ||
             !SkillCastCost.CanPayStep(caster, container) ||
             !TryResolveContext(caster, technique, target, true, out KnightTechniqueContext context)) return false;
         KnightTechniqueActiveUseProfile profile = technique.ActiveUse;
@@ -119,7 +121,8 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         if ((profile.PrepareCondition?.Invoke(context) ?? true) == false ||
             (profile.UseCondition?.Invoke(context) ?? true) == false ||
             profile.ResolveAiWeight == null) return 0;
-        return Mathf.Clamp(profile.ResolveAiWeight(context), 0, 10);
+        int weight = profile.ResolveAiWeight(context);
+        return Mathf.Clamp(weight > 0 && Variant(handle) != null ? weight + 1 : weight, 0, 10);
     }
 
     public ActiveAbilityTacticalProfile ResolveTacticalProfile(
@@ -137,7 +140,9 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         float attackDamage = KnightTechniqueAiRules.ResolveAttackDamage(caster);
         float multiplier = technique.ActiveUse.ResolveAiDamageMultiplier?.Invoke(context) ??
                            technique.AiDamageMultiplier;
-        float segments = Mathf.Max(1, technique.AiAttackSegments);
+        var variant = Variant(handle);
+        float segments = variant?.Design.Cadence is { Layout: SpellV4Layout.Fan } fan
+            ? fan.Count : Mathf.Max(1, technique.AiAttackSegments);
         float primaryPower = attackDamage * Mathf.Max(0f, multiplier) * segments;
         float expectedTargets = Mathf.Max(1f, profile.ExpectedTargets);
         if (technique.AiSecondaryDamageMultiplier > 0f)
@@ -149,18 +154,24 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
 
         float maxVigor = caster.Base.stats[BaseStatses.MaxVigor.id];
         float availableVigor = caster.GetCultisys<Knight>().vigor;
-        float resourceCost = maxVigor > 0f ? technique.VigorCost / maxVigor : 1f;
+        float demand = variant?.Knight.Cost ?? technique.VigorCost;
+        var follow = variant?.Knight.FollowTactics ?? default;
+        // 后招只有在前招打实后才成立，保守估算收益并保留原来的用招时机。
+        float followAttack = profile.Offensive > 0f ? follow.Offensive * .6f : 0f;
+        float followControl = profile.Offensive > 0f ? follow.Control * .6f : 0f;
+        float followUtility = Mathf.Max(follow.Defensive, follow.Support) * .6f;
+        float resourceCost = maxVigor > 0f ? demand / maxVigor : 1f;
         float availableRatio = maxVigor > 0f ? availableVigor / maxVigor : 0f;
         return new ActiveAbilityTacticalProfile(
-            profile.Offensive,
+            profile.Offensive + followAttack,
             profile.Defensive,
             profile.Support,
-            profile.Control,
+            profile.Control + followControl,
             Mathf.Max(profile.Power, primaryPower),
-            technique.VigorCost,
+            demand,
             expectedTargets,
             profile.ImpactKind,
-            Mathf.Max(profile.Utility, primaryPower * 0.08f),
+            Mathf.Max(profile.Utility, primaryPower * 0.08f) + followUtility,
             resourceCost,
             availableRatio,
             technique.AiIgnoreResourceReserveWhenCritical);
@@ -196,16 +207,14 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         using SkillCastPayment payment =
             SkillCastCost.TryBeginStep(caster, container, SkillCastFundingSource.CasterResources);
         if (payment == null) return false;
-        var construction = technique.ActiveUse.ResolveConstruction?.Invoke(context.WeaponAsset) ??
-                           technique.ActiveUse.Construction;
+        var variant = Variant(handle);
+        var construction = variant?.Knight.Motion ?? technique.ActiveUse.ConstructionFor(context.WeaponAsset.group_id);
         bool started = construction == null
             ? technique.ActiveUse.TryUse(context, origin)
-            : UseConstruction(context, construction, origin, payment, container.Id);
+            : UseConstruction(context, construction, origin, payment, container.Id, variant);
         if (!started) return false;
         if (!payment.IsCommitted) payment.Commit();
-        SkillCooldownService.Start(caster, container, technique.Cooldown);
-        if (construction != null && origin is ActiveAbilityUseOrigin.Autonomous or ActiveAbilityUseOrigin.Player)
-            ConstructedAbilityService.NotifyKnightPractice(caster, construction);
+        SkillCooldownService.Start(caster, CooldownContainer(caster, handle, technique, container), technique.Cooldown);
         return true;
     }
 
@@ -215,8 +224,9 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
     /// <param name="origin">真实调用方式。</param>
     /// <param name="payment">原来源的本次费用。</param>
     /// <param name="sourceInstance">本次已学执行容器。</param>
+    /// <param name="variant">这次选中的实际自创成品。</param>
     private static bool UseConstruction(KnightTechniqueContext context, Core.Skills.AbilityDefinition construction, ActiveAbilityUseOrigin origin,
-        SkillCastPayment payment, int sourceInstance)
+        SkillCastPayment payment, int sourceInstance, CompiledSpellV4 variant)
     {
         ActiveAbilityTarget choice = context.ActiveTarget;
         var runtime = choice.RuntimeData;
@@ -225,30 +235,71 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
             choice.ExplicitTargets, choice.AttackKingdom, runtime, choice.WorldScope);
         Vector3? direction = context.Technique.ActiveUse.TargetMode == ActiveAbilityTargetMode.Self
             ? KnightTechniqueRuntimeService.ResolveDirection(context.Caster.Base) : null;
-        var effects = KnightSpellFollows.ForCast(context.Technique.id, context.Caster.Base, target,
+        var follows = KnightSpellV4.ForCast(variant, context.Caster.Base, target,
             out string[] decorations, out var finished);
         var launch = context.Technique.ActiveUse.Release;
-        if (launch != null)
+        var groundImpact = context.Technique.ActiveUse.GroundImpact;
+        bool SameWeapon() => KnightTechniqueAccessService.TryResolveCurrentWeapon(
+            context.Caster, context.Technique, out Item current, out _) && ReferenceEquals(context.Weapon, current);
+        bool canPractice = origin is ActiveAbilityUseOrigin.Autonomous or ActiveAbilityUseOrigin.Player or ActiveAbilityUseOrigin.Practice;
+        bool released = false, grounded = false;
+        int releaseStage = 0;
+        long observedCast = 0;
+        Action<SpellEvent, Vector2> effects = follows;
+        if (launch != null || canPractice || context.Technique.ActiveUse.Maneuver.Motion != KnightManeuver.None)
         {
-            var follows = effects;
             effects = (result, forward) =>
             {
-                if (result.Kind == SpellEventKind.Released &&
-                    KnightTechniqueRuntimeService.IsCurrentTechniqueWeapon(context.Caster, context.Technique,
-                        context.Weapon, allowOwnedStance: true))
-                    launch(context, result.Point, forward, follows);
+                if (result.Kind == SpellEventKind.Released && (!released || context.Technique.ActiveUse.ReleasesEachStage))
+                {
+                    bool first = !released;
+                    released = true;
+                    if (SameWeapon())
+                    {
+                        Action<SpellEvent, Vector2> arrow = follows;
+                        if (launch != null && observedCast > 0)
+                            arrow = (hit, heading) =>
+                            {
+                                KnightTechniqueChains.Observe(context.Caster.Base, observedCast, hit);
+                                follows?.Invoke(hit, heading);
+                            };
+                        launch?.Invoke(context, result.Point, forward, releaseStage++, variant?.Design.Cadence, arrow, decorations);
+                        if (canPractice && first)
+                            ConstructedAbilityService.NotifyKnightPractice(context.Caster, context.Technique,
+                                context.WeaponAsset.group_id, construction, variant);
+                    }
+                }
+                if (observedCast > 0) KnightTechniqueChains.Observe(context.Caster.Base, observedCast, result);
                 follows?.Invoke(result, forward);
+                if (result.Kind == SpellEventKind.Ground && groundImpact != null && !grounded && SameWeapon())
+                {
+                    grounded = true;
+                    groundImpact(context, result.Point, forward, (hit, heading) =>
+                    {
+                        if (observedCast > 0) KnightTechniqueChains.GroundDamage(context.Caster.Base, observedCast, hit);
+                        follows?.Invoke(hit, heading);
+                    });
+                }
             };
         }
-        return ConstructedAbilityService.StartPrepaid(context.Caster, construction,
+        bool started = ConstructedAbilityService.StartPrepaid(context.Caster, construction,
             target, null, payment, sourceInstance: sourceInstance,
             direction: direction, buildingContact: LegacyBuildingContact.ForWeapon(choice.Object as Building),
             selectionAlreadyChecked: true,
             spellResult: effects, spellDecorations: decorations,
-            castStillValid: launch == null ? null : () => KnightTechniqueAccessService.TryResolveCurrentWeapon(
-                context.Caster, context.Technique, out Item current, out _) && ReferenceEquals(context.Weapon, current),
+            castStillValid: launch == null ? null : SameWeapon,
             spellFinished: finished);
+        if (started) observedCast = KnightTechniqueChains.CurrentCast(context.Caster.Base, context.Technique);
+        return started;
     }
+
+    /// <summary>按施放编号取已经装配好的持械成品。</summary>
+    private static CompiledSpellV4 Variant(ActiveAbilityHandle handle) =>
+        SpellV4Creations.Find(handle.EntryId) is { Knight: not null } spell ? spell : null;
+
+    /// <summary>变式沿用人物已掌握原招的冷却，原招直接用自己的容器。</summary>
+    private static Entity CooldownContainer(ActorExtend caster, ActiveAbilityHandle handle, KnightTechniqueAsset technique,
+        Entity container) => Variant(handle) != null ? KnightTechniqueSkills.LearnedBaseContainer(caster, technique.id) : container;
 
     private bool TryResolveHandle(
         ActorExtend caster,
@@ -265,7 +316,14 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         SpecializedActiveAbility specialized = handle.Source.GetComponent<SpecializedActiveAbility>();
         if (specialized.ProviderId != Id || specialized.EntryId != handle.EntryId) return false;
         container = handle.Source;
-        technique = KnightTechniqueCatalog.Get(handle.EntryId);
+        if (Variant(handle) is { } variant)
+        {
+            technique = variant.Knight.Technique;
+            return caster.HasCultisys<Knight>() && caster.GetCultisys<Knight>().CurrLevel >= 3 &&
+                caster.Base.getWeaponAsset()?.group_id == variant.Design.WeaponGroup &&
+                KnightTechniqueSkills.HasLearnedTechnique(caster, technique.id);
+        }
+        if (!KnightTechniqueCatalog.TryGet(handle.EntryId, out technique)) return false;
         return technique.ActiveUse != null;
     }
 

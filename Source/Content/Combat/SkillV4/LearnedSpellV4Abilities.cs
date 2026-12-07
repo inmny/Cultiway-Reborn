@@ -10,6 +10,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
+using Cultiway.Core.AIGCLib;
 using Cultiway.Core.Components;
 using Cultiway.Core.Combat.Tactical;
 using Cultiway.Core.Semantics;
@@ -22,6 +23,7 @@ using Cultiway.Core.Skills.Impacts;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Skills.Utils;
+using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using UnityEngine;
 using Random = System.Random;
@@ -46,7 +48,11 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     {
         SpellV4Catalog.Register();
         foreach (var (spell, recipe) in SpellV4Catalog.Recipes)
-            assets.Add(spell.Id, RegisterAsset(spell, recipe));
+        {
+            var asset = BuildAsset(spell, recipe);
+            ModClass.I.SkillServices.SkillLib.add(asset);
+            assets.Add(spell.Id, asset);
+        }
         ActiveAbilityService.Register(this);
     }
 
@@ -54,18 +60,78 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     internal static bool Available(ActorExtend caster) => GeneralSettings.EnableSkillSystems &&
         caster?.Base?.data != null && caster.Base.isAlive() && caster.HasCultisys<Xian>();
 
+    /// <summary>魔网沿用本招的目标与施法规则，收录可以直接以魔力支付的配方。</summary>
+    internal static IEnumerable<string> MagicRecipes()
+    {
+        foreach (var (spell, _) in SpellV4Catalog.Recipes)
+        {
+            if (CanUseMana(spell)) yield return spell.Id;
+        }
+    }
+
+    /// <summary>从四代模板建立正式的魔力版本，保留统一的法术编号与命名。</summary>
+    internal static Entity CreateMagicRecipe(string id, Actor namingActor = null) =>
+        CreateLearnable(id, namingActor, true);
+
+    /// <summary>修士和魔法师把同一份术式装配为各自的资源与命名。</summary>
+    internal static Entity CreateLearnable(string id, Actor namingActor, bool mana)
+    {
+        var builder = new SkillContainerBuilder(assets[id]);
+        if (mana) builder.UseCastResources(SkillCastResourceRequirement.Single(SkillCastResources.Mana));
+        if (SpellV4Creations.Find(id) is not { } spell)
+            return builder.Build(SkillContainerBuildMode.RuleOnly, namingActor);
+
+        Entity container = builder.Build(SkillContainerBuildMode.Restored);
+        var naming = SkillRuleNameComposer.CreateContext(container);
+        if (spell.Design.Follow is { } follow && SpellV4Catalog.TryGet(follow, out var next))
+            naming.Modifiers.Add(new SkillNamingModifier
+            {
+                Id = "v4.follow",
+                Kind = "Follow",
+                LocalizedName = LMTools.GetOrKey(next.Label),
+                Rarity = SkillModifierRarity.Rare,
+                ValueTier = 1,
+            });
+        if (spell.Recipe.Count > SpellV4Catalog.RecipeFor(spell.Design.Basis).Count)
+            naming.Modifiers.Add(new SkillNamingModifier
+            {
+                Id = SkillModifierLibrary.SalvoCount.id,
+                Kind = "SalvoCount",
+                LocalizedName = LMTools.GetOrKey(SkillModifierLibrary.SalvoCount.id),
+                Value = spell.Recipe.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ValueTier = spell.Recipe.Count,
+                Semantics = new() { SkillSemantics.Effect.Salvo },
+            });
+        container.AddComponent(new EntityName(SkillNameGenerator.ComposeRuleName(naming, namingActor)));
+        return container;
+    }
+
+    /// <summary>魔力版采用受理时支付的战斗配方，逐效果支付的招式保留自身原有媒介。</summary>
+    internal static bool CanUseMana(BasicSpellDefinition spell) =>
+        !spell.PayOnEffect && (spell.Channel & ActiveAbilityChannel.Combat) != 0;
+
+    private static bool IsMagicRecipe(Entity skill) =>
+        SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana);
+
+    /// <summary>只有能以魔力运行的四代配方可以封入魔法卷轴。</summary>
+    internal static BasicSpellDefinition PrepaidRecipe(Entity skill) =>
+        !skill.IsNull && skill.TryGetComponent(out SkillContainer container) && IsMagicRecipe(skill) &&
+        SpellV4Catalog.TryGet(container.SkillEntityAssetID, out var spell) && CanUseMana(spell) ? spell : null;
+
     /// <summary>供境界组合评估已经登记的四代法术。</summary>
-    internal static IEnumerable<SkillEntityAsset> LearningAssets => assets.Values;
+    internal static IEnumerable<SkillEntityAsset> BasisLearningAssets =>
+        SpellV4Catalog.Recipes.Select(entry => assets[entry.Definition.Id]);
 
     /// <summary>判断编号是否对应现役四代配方。</summary>
     internal static bool IsRecipe(string id) => assets.ContainsKey(id);
 
     /// <summary>记录人物已掌握的四代配方编号。</summary>
-    internal static HashSet<string> KnownRecipes(ActorExtend actor)
+    internal static HashSet<string> KnownRecipes(ActorExtend actor, bool? mana = null)
     {
         var known = new HashSet<string>(StringComparer.Ordinal);
         foreach (Entity skill in actor.GetLearnedSkillsInOrder())
-            if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) && execution.ProviderId == Provider)
+            if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) &&
+                execution.ProviderId == Provider && (mana == null || mana == IsMagicRecipe(skill)))
                 known.Add(execution.EntryId);
         return known;
     }
@@ -80,12 +146,15 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     }
 
     /// <summary>从尚未领悟的配方中，用本次修炼机会的种子选出一招。</summary>
-    internal static bool TryComprehend(ActorExtend actor, int seed)
+    internal static bool TryComprehendBasis(ActorExtend actor, int seed)
     {
         if (!Available(actor)) return false;
         var random = new Random(seed);
-        var known = KnownRecipes(actor);
-        string[] candidates = assets.Keys.Where(id => !known.Contains(id)).OrderBy(id => id, StringComparer.Ordinal).ToArray();
+        var known = KnownRecipes(actor, false);
+        if (known.Count >= 128) return false;
+        var roots = new HashSet<string>(known.Select(SpellV4Catalog.FamilyOf), StringComparer.Ordinal);
+        string[] candidates = BasisLearningAssets.Select(asset => asset.id).Where(id => !roots.Contains(id))
+            .OrderBy(id => id, StringComparer.Ordinal).ToArray();
         return candidates.Length > 0 && TryLearn(actor, candidates[random.Next(candidates.Length)]);
     }
 
@@ -95,7 +164,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         if (!Available(actor) || !assets.TryGetValue(id, out SkillEntityAsset asset) ||
             actor.GetLearnedSkillsInOrder().Any(skill => !skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
                 container.SkillEntityAssetID == id)) return false;
-        Entity learned = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.RuleOnly, actor.Base);
+        Entity learned = CreateLearnable(id, actor.Base, false);
         if (SkillOwnershipService.Learn(actor, learned) == SkillOwnershipResult.Added) return true;
         SkillBlueprintCompiler.Recycle(learned);
         return false;
@@ -106,20 +175,33 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     {
         skill = default;
         if (!assets.TryGetValue(blueprint.EntityAssetId, out SkillEntityAsset asset)) return false;
+        var resources = blueprint.CastResourceRequirement;
+        string resource = resources?.ResourceAssetIds?.Count == 1 ? resources.ResourceAssetIds[0] : null;
+        bool usesMana = resource == SkillCastResources.Mana.id;
+        SpellV4Catalog.TryGet(blueprint.EntityAssetId, out var spell);
         if (blueprint.AnimationIndex != 0 || blueprint.Modifiers.Count != 0 ||
+            resources?.Mode != SkillCastResourceRequirementMode.Single ||
+            (usesMana ? !CanUseMana(spell) : resource != SkillCastResources.Wakan.id) ||
             blueprint.TrajectoryAssetId != SkillBlueprintTrajectory.ResolveDefaultId(asset))
             throw new InvalidDataException("四代法术含有不受支持的改造资料：" + blueprint.EntityAssetId);
-        skill = new SkillContainerBuilder(asset).Build(SkillContainerBuildMode.Restored);
+        skill = new SkillContainerBuilder(asset).UseCastResources(resources).Build(SkillContainerBuildMode.Restored);
         return true;
     }
 
     /// <summary>只公开当前角色自己的已学四代法术。</summary>
     public void Collect(ActorExtend caster, ICollection<ActiveAbilityHandle> output)
     {
-        if (!Available(caster)) return;
+        if (!GeneralSettings.EnableSkillSystems || caster?.Base?.data == null || !caster.Base.isAlive()) return;
+        bool cultivator = caster.HasCultisys<Xian>();
+        bool mage = caster.HasCultisys<Magic>();
+        if (!cultivator && !mage) return;
         foreach (Entity skill in caster.GetLearnedSkillsInOrder())
-            if (!skill.IsNull && skill.TryGetComponent(out SpecializedActiveAbility execution) && execution.ProviderId == Provider)
+        {
+            if (skill.IsNull || !skill.TryGetComponent(out SpecializedActiveAbility execution) || execution.ProviderId != Provider)
+                continue;
+            if (IsMagicRecipe(skill) ? mage : cultivator)
                 output.Add(new ActiveAbilityHandle(Provider, skill, execution.EntryId));
+        }
     }
 
     /// <summary>读取法术本身登记的操作入口。</summary>
@@ -143,9 +225,11 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     {
         BasicSpellDefinition spell = Resolve(caster, handle);
         if (spell == null ||
-            PixelWorldCast.IsBusy(caster.Base) || ActorActionControl.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false)
+            PixelWorldCast.IsBusy(caster.Base) || ActorActionControl.IsBusy(caster.Base.id) || spell.Ready?.Invoke(caster.Base) == false ||
+            !SkillCastRequirements.Check(caster, handle.Source, SkillCastFundingSource.CasterResources))
             return new(ActiveAbilityControlBlockReason.Unavailable);
-        return ConstructionResources.CanPay(caster, "wakan", spell.Cost)
+        string resource = IsMagicRecipe(handle.Source) ? SkillCastResources.Mana.id : "wakan";
+        return ConstructionResources.CanPay(caster, resource, spell.Cost)
             ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.InsufficientResource);
     }
 
@@ -170,8 +254,16 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         ActiveAbilityTarget order = target;
         PixelWorldCast Start(PixelWorldCastInput value) => spell.Start(value, order);
         if (spell.PayOnEffect) return PixelWorldCast.Start(spell.Id, input, Start) != null;
-        using var payment = ConstructionResources.TryBegin(caster, "wakan", spell.Cost);
-        if (payment == null || PixelWorldCast.Start(spell.Id, input, Start) == null) return false;
+        Entity skill = handle.Source;
+        bool usesMana = IsMagicRecipe(skill);
+        using var payment = ConstructionResources.TryBegin(caster, usesMana ? SkillCastResources.Mana.id : "wakan", spell.Cost);
+        if (payment == null) return false;
+        PixelWorldCast cast = PixelWorldCast.Start(spell.Id, input, Start);
+        if (cast == null) return false;
+        if (cast is WorldSpellCast world)
+            world.OnReleased = usesMana
+                ? () => MagicSpellProgressionService.RecordCompletedCast(caster, skill, 1, SkillCastFundingSource.CasterResources)
+                : () => ConstructedAbilityService.RecordSpellUse(caster, assets[spell.Id].Element);
         payment.Commit();
         return true;
     }
@@ -211,8 +303,21 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         Resolve(caster, handle)?.TacticalProfile ?? default;
 
     /// <summary>实际可接受的瞄准距离。</summary>
-    public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target = null) =>
-        Resolve(caster, handle)?.Range ?? 0f;
+    public float ResolveRange(ActorExtend caster, ActiveAbilityHandle handle, BaseSimObject target = null)
+    {
+        BasicSpellDefinition spell = Resolve(caster, handle);
+        if (spell == null) return 0f;
+        if (SpellV4Catalog.RecipeFor(spell.Id)?.Arrangement is not { Mode: SpellArrangementMode.Spread } arrangement)
+            return spell.Range;
+        float range = spell.Range;
+        foreach (SpellSlot slot in arrangement.Slots)
+        {
+            float side = slot.Side * .25f;
+            float allowed = Mathf.Sqrt(Mathf.Max(0f, spell.Range * spell.Range - side * side)) - slot.Forward * .25f;
+            range = Mathf.Min(range, allowed);
+        }
+        return Mathf.Max(0f, range);
+    }
 
     /// <summary>仅以圆形落点作用的法术提供圆形范围预览。</summary>
     public float ResolveEffectRadius(ActorExtend caster, ActiveAbilityHandle handle) => Resolve(caster, handle)?.Radius ?? 0f;
@@ -221,14 +326,17 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
     private static BasicSpellDefinition Resolve(ActorExtend caster, ActiveAbilityHandle handle)
     {
         Entity skill = handle.Source;
-        return Available(caster) && !skill.IsNull && caster.OwnsLearnedSkill(skill) &&
+        if (skill.IsNull || !GeneralSettings.EnableSkillSystems || caster?.Base?.data == null || !caster.Base.isAlive())
+            return null;
+        bool eligible = IsMagicRecipe(skill) ? caster.HasCultisys<Magic>() : caster.HasCultisys<Xian>();
+        return eligible && caster.OwnsLearnedSkill(skill) &&
                skill.TryGetComponent(out SpecializedActiveAbility execution) &&
                execution.ProviderId == Provider && execution.EntryId == handle.EntryId &&
                SpellV4Catalog.TryGet(handle.EntryId, out BasicSpellDefinition spell) ? spell : null;
     }
 
     /// <summary>把实战的元素、用途、范围和轨迹交给原有的技能记录和取名流程。</summary>
-    private static SkillEntityAsset RegisterAsset(BasicSpellDefinition spell, SpellRecipe recipe)
+    private static SkillEntityAsset BuildAsset(BasicSpellDefinition spell, SpellRecipe recipe, SpellV4Design design = null)
     {
         SkillUseTargetRelation relation = spell.Relation ?? SkillUseTargetRelation.Hostile;
         bool field = recipe.Trajectory == SpellTrajectories.Still && spell.Radius > 0f;
@@ -252,8 +360,9 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         {
             Kind = field ? SkillImpactKind.Field : SkillImpactKind.Projectile,
             EffectRadius = spell.Radius,
-            Lifetime = recipe.Duration,
-            ExpectedTargets = Mathf.Max(1f, recipe.Count),
+            Lifetime = recipe.Duration + (recipe.Arrangement is { Slots.Length: > 0 } schedule ? schedule.Slots.Last().Delay * .001f : 0f),
+            ExpectedTargets = (recipe.Arrangement?.Mode is SpellArrangementMode.Route or SpellArrangementMode.Pulse
+                ? 1 : Mathf.Max(1, recipe.Count)) + (design?.Follow == null ? 0f : 1f),
             CostMultiplier = 1f,
         };
         var asset = new SkillEntityAsset
@@ -268,8 +377,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
                 _ => relation == SkillUseTargetRelation.WorldTile ? SkillEntityType.Utility : SkillEntityType.Attack,
             },
         };
-        var (form, trajectory) = DescribeMotion(spell, recipe, field);
-        var element = ResolveElement(spell.Icon);
+        var (form, trajectory) = DescribeMotion(design?.Basis ?? spell.Id, recipe, field);
+        var element = SpellV4Catalog.ResolveElement(design?.Basis ?? spell.Id, spell.Icon);
         asset.Element = ResolveComposition(element);
         asset.AddSemantics(element, form, spell.Role switch
         {
@@ -277,23 +386,50 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
             BasicSpellRole.Support => SkillSemantics.Role.Support,
             _ => SkillSemantics.Role.Offensive,
         });
+        if (design?.Follow is string follow && SpellV4Catalog.TryGet(follow, out var next))
+        {
+            var secondary = SpellV4Catalog.ResolveElement(next.Id, next.Icon);
+            var composition = asset.Element;
+            var after = ResolveComposition(secondary);
+            for (int i = 0; i < ElementIndex.Count; i++) composition[i] += .4f * after[i];
+            composition.Normalize();
+            asset.Element = composition;
+            if (secondary != element) asset.AddSemantics(secondary);
+        }
         asset.RequireCastResource(SkillCastResources.Wakan)
             .SetBaseCastDemand(spell.Cost)
             .SetupSpecializedExecution(Provider, impact, use, trajectory);
-        ModClass.I.SkillServices.SkillLib.add(asset);
         return asset;
     }
 
+    /// <summary>动态模板与正式技能容器共用一个资产编号。</summary>
+    internal static void RegisterCreated(CompiledSpellV4 spell)
+    {
+        var asset = BuildAsset(spell.Definition, spell.Recipe, spell.Design);
+        ModClass.I.SkillServices.SkillLib.AddDynamic(asset);
+        assets.Add(asset.id, asset);
+    }
+
+    /// <summary>移除已不属于当前世界的模板和四代查询。</summary>
+    internal static void RemoveCreated(IEnumerable<string> ids)
+    {
+        foreach (string id in ids) assets.Remove(id);
+        ModClass.I.SkillServices.SkillLib.RemoveAll(ids);
+    }
+
+    /// <summary>供创法倾向比较已学术式的实际元素。</summary>
+    internal static ElementComposition ElementOf(string id) => assets.TryGetValue(id, out var asset) ? asset.Element : default;
+
     /// <summary>从配方取形态和运动，已知的特殊运动使用现有的精确语义。</summary>
     private static (SemanticAsset Form, TrajectoryAsset Trajectory) DescribeMotion(
-        BasicSpellDefinition spell, SpellRecipe recipe, bool field) => spell.Id switch
+        string id, SpellRecipe recipe, bool field) => id switch
     {
         "v4.ally_portal" => (SkillSemantics.Form.Rift, SkillTrajectories.AppearAtTarget),
         "v4.homing_volley" => (SkillSemantics.Form.Ball, SkillTrajectories.TowardsTarget),
         "v4.black_hole" or "v4.fire_tornado" or "v4.blizzard_vortex" =>
             (SkillSemantics.Form.Aoe, SkillTrajectories.SlowVortex),
         "v4.thunder_cloud" => (SkillSemantics.Form.Aoe, SkillTrajectories.RainFall),
-        "v4.fireball" or "v4.fireball.poison" => (SkillSemantics.Form.Ball, SkillTrajectories.ArcToPosition),
+        "v4.fireball" => (SkillSemantics.Form.Ball, SkillTrajectories.ArcToPosition),
         _ when field => (SkillSemantics.Form.Aoe, SkillTrajectories.FieldAtTarget),
         _ when recipe.Trajectory == SpellTrajectories.Still => (SkillSemantics.Form.Spell, SkillTrajectories.AppearAtTarget),
         _ => (SkillSemantics.Form.Spell, SkillTrajectories.TowardsPosition),
@@ -316,22 +452,4 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         if (element == SkillSemantics.Element.Poison) return ElementComposition.Static.Poison;
         return default;
     }
-
-    /// <summary>沿用目录已登记的元素标识，为配方提供现有命名词素。</summary>
-    private static SemanticAsset ResolveElement(string icon) => icon.Substring(icon.LastIndexOf('/') + 1) switch
-    {
-        "fire" => SkillSemantics.Element.Fire,
-        "ice" => SkillSemantics.Element.Ice,
-        "water" => SkillSemantics.Element.Water,
-        "wind" => SkillSemantics.Element.Wind,
-        "lightning" or "thunder" or "thunder_pattern" => SkillSemantics.Element.Lightning,
-        "iron" => SkillSemantics.Element.Iron,
-        "wood" => SkillSemantics.Element.Wood,
-        "earth" => SkillSemantics.Element.Earth,
-        "poison" => SkillSemantics.Element.Poison,
-        "yin" or "neg" => SkillSemantics.Element.Neg,
-        "yang" or "pos" => SkillSemantics.Element.Pos,
-        "entropy" => SkillSemantics.Element.Entropy,
-        _ => SkillSemantics.Element.Generic,
-    };
 }

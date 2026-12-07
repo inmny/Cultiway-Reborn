@@ -74,12 +74,6 @@ public static class MagicSetting
     /// <summary>主动研究法术改进时，单次任务持续的最长月数。</summary>
     public const float MagicSpellImprovementStudyMaxMonths = 12f;
 
-    /// <summary>升级法术已有词条时使用的候选权重倍率。</summary>
-    public const float MagicSpellImprovementExistingModifierWeight = 0.5f;
-
-    /// <summary>为法术添加新词条时使用的候选权重倍率。</summary>
-    public const float MagicSpellImprovementNewModifierWeight = 1f;
-
     /// <summary>魔法师比较武器价值时为法杖增加的偏好分数。</summary>
     public const int MagicStaffWeaponPreferenceBonus = 100;
 

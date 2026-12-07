@@ -15,7 +15,7 @@ public sealed class SkillPage : ModInfoPage
         Transform hero = CreateCard(root, "Skill Hero", width, 7, 7, 6, 6, 3f);
         AddText(hero, "Title", "法术御剑", 9, FontStyle.Bold, TextAnchor.MiddleLeft, AccentTextColor);
         AddText(hero, "Body",
-            "修士将所悟功法化为法术。十二种元素、二十余种弹道、二十余种附魔词条相乘，世上没有两道完全相同的法术。金丹期可一气连发数十道，元婴以上则是铺天盖地的弹幕。",
+            "修士在修炼中领悟四代法术。基础术可以通过阵形、节拍和轨迹变化衍生新招，也能在实际命中、触地或格挡后接出另一道法术。",
             6, FontStyle.Normal, TextAnchor.UpperLeft, PrimaryTextColor);
 
         Transform compose = CreateCard(root, "Skill Compose", width, 6, 6, 5, 5, 4f);
@@ -23,7 +23,7 @@ public sealed class SkillPage : ModInfoPage
         AddMiniCard(compose, "Elements", "cultiway/icons/iconTab", "十二种元素",
             "金·木·水·火·土·阴·阳·风·冰·雷·毒·混沌", width - 12f);
         AddBullet(compose, "弹道有直线、正弦波、螺旋追踪、回旋镖、抛物线、天降打击等二十余种。");
-        AddBullet(compose, "附魔词条分四阶稀有度，从灼烧、冰冻到终焉死亡、永世诅咒。");
+        AddBullet(compose, "不同修士学会的法术各有自己的名字。");
         AddBullet(compose, "混沌是游离于诸行之外的元素，不入灵根之列，唯道果与法术可驭。");
 
         Transform dual = CreateCard(root, "Element Dual", width, 6, 6, 5, 5, 3f);
