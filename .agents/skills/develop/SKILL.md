@@ -5,7 +5,7 @@ description: 在 Cultiway 中用独立 worktree 完成开发、游戏内验证�
 
 # 独立开发与调试
 
-一个任务使用自己的 worktree、功能分支和游戏环境。工具当前支持 Linux 原生 WorldBox，使用已安装的游戏和 DebugToolbox，不下载或分发游戏。Windows 环境不启动游戏，说明尚未完成该系统的存档隔离。
+一个任务使用自己的 worktree、功能分支和游戏环境。工具使用已安装的 WorldBox 和 DebugToolbox。Linux 支持完整流程。Windows 已接入副本准备、检查和回收，实机独立运行待接入。
 
 实现前读仓库 `Prompts/ARCHITECTURE.md` 和 `Prompts/CODING.md`；UI 和复杂设计继续遵守仓库对应约定。这里只说明环境与交付流程。
 
@@ -32,11 +32,24 @@ dotnet build Cultiway.csproj -c Debug
 
 默认运行目录为 `~/.local/state/cultiway-dev`，位于源码和玩家安装之外。`--root <目录>` 可更改位置；同一环境后续命令使用相同选项。`--name <名称>` 可在一个 worktree 内区分多个环境。
 
-需要 Python 3.11 以上、.NET SDK、Git、GNU cp；PR 交付检查使用已登录的 `gh`。本机图形驱动无法建立 OpenGL 上下文时，可在 setup 加 `--software-rendering`，仅对该环境使用 Mesa 软件渲染；它的结果不能作为性能验收。
+需要 Python 3.11 以上、.NET SDK、Git；PR 交付检查使用已登录的 `gh`。Linux 复制使用 GNU cp。本机图形驱动无法建立 OpenGL 上下文时，可在 setup 加 `--software-rendering`，仅对该环境使用 Mesa 软件渲染；它的结果不能作为性能验收。
 
 setup 准备私有游戏和客户端，不启动游戏。它生成被 Git 忽略的 `.cultiway-dev.props`，为当前 worktree 设置游戏引用。不要把这些本机路径提交到仓库。
 
 文档改动无需准备游戏。无需反复 clean 或构建客户端；setup 会复用相同工具版本。
+
+### Windows
+
+运行目录默认在 `%LOCALAPPDATA%\cultiway-dev`。指定已安装的 Windows 游戏和 DebugToolbox 仓库即可准备副本和编译引用。
+
+```powershell
+py -3 -X utf8 .agents/skills/develop/scripts/dev.py setup --game "<WorldBox游戏目录>" --toolbox "<DebugToolbox仓库目录>"
+py -3 -X utf8 .agents/skills/develop/scripts/dev.py doctor
+dotnet build Cultiway.csproj -c Debug
+py -3 -X utf8 .agents/skills/develop/scripts/dev.py clean
+```
+
+`doctor` 的 `runtimeIssue` 表明实机入口是否可用。Windows 的 `start`、`run` 和 `exec` 会在启动游戏或验证前检查这一状态。继续实现见[Windows 接入说明](../../../Doc/并行开发与隔离调试/第1阶段-技能与隔离环境.md#windows-接入框架)。
 
 ## 开发与验证
 

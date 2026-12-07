@@ -10,6 +10,8 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from dev_platform import process_identity
+
 
 spec = importlib.util.spec_from_file_location("cultiway_dev", Path(__file__).with_name("dev.py"))
 dev = importlib.util.module_from_spec(spec)
@@ -111,7 +113,7 @@ class EnvironmentTests(unittest.TestCase):
 
     def test_partial_setup_is_rebuilt_on_retry(self):
         """准备中断不能把半份副本当成完整环境。"""
-        with patch.object(dev, "copy_path", side_effect=OSError("磁盘中断")):
+        with patch.object(self.environment, "copy_path", side_effect=OSError("磁盘中断")):
             with self.assertRaises(OSError):
                 self.setup_environment()
         self.environment.setup()
@@ -160,7 +162,7 @@ class EnvironmentTests(unittest.TestCase):
         self.assertEqual(output.read_text(), '{"saved":true}')
         self.assertFalse(cache.exists())
 
-    def test_environment_lock_rejects_second_controller(self):
+    def test_windows_and_linux_lock_rejects_second_controller(self):
         """同环境的第二个调用不会交错，其他环境的锁可独立取得。"""
         with dev.locked(self.root / "locks/one.lock"):
             with self.assertRaises(dev.DevError):
@@ -174,7 +176,7 @@ class EnvironmentTests(unittest.TestCase):
         state = self.setup_environment()
         child = subprocess.Popen(["python3", "-c", "import time; time.sleep(30)"])
         try:
-            state["launch"] = {"id": "foreign", "pid": child.pid, "processStart": dev.process_identity(child.pid)}
+            state["launch"] = {"id": "foreign", "pid": child.pid, "processStart": process_identity(child.pid)}
             self.environment.save(state)
             with self.assertRaises(dev.DevError):
                 self.environment.stop()
@@ -220,7 +222,7 @@ class EnvironmentTests(unittest.TestCase):
         with patch.object(self.environment, "require_current"):
             with self.assertRaises(subprocess.TimeoutExpired):
                 self.environment.execute([sys.executable, "-c", spawn, str(child_pid)], timeout=1)
-        self.assertIsNone(dev.process_identity(int(child_pid.read_text())))
+        self.assertIsNone(process_identity(int(child_pid.read_text())))
         self.assertEqual(self.environment.load()["status"], "uncertain")
 
     def test_ready_restart_recycles_old_runs_without_losing_saves(self):
@@ -243,7 +245,7 @@ class EnvironmentTests(unittest.TestCase):
         state["inputs"] = {"sha256": "test"}
         self.environment.save(state)
         with patch.object(dev.subprocess, "Popen", side_effect=start_game), \
-                patch.object(dev, "process_identity", return_value=None), \
+                patch.object(self.environment.platform, "process_identity", return_value=None), \
                 patch.object(self.environment, "snapshot"), \
                 patch.object(self.environment, "rpc"), \
                 patch.object(self.environment, "probe", return_value={"ready": True}):
@@ -293,7 +295,7 @@ Path(sys.argv[2]).write_text(str(child.pid))
              "exec", "--timeout", "3", "--", sys.executable, "-c", spawn, child, str(child_pid)],
             cwd=Path(__file__).parent, capture_output=True, text=True, timeout=8,
         )
-        self.assertIsNone(dev.process_identity(int(child_pid.read_text())))
+        self.assertIsNone(process_identity(int(child_pid.read_text())))
         self.assertEqual(result.returncode, 130, result.stderr)
         self.assertEqual(self.environment.load()["status"], "uncertain")
 
@@ -309,6 +311,45 @@ Path(sys.argv[2]).write_text(str(child.pid))
         with self.assertRaises(dev.DevError):
             dev.remove_owned(outside, self.environment.directory)
         self.assertTrue((outside / "keep").exists())
+
+    def test_windows_preparation_and_cleanup_without_launching_game(self):
+        """Windows 可用同一入口准备和回收，实机命令在存档隔离完成前退出。"""
+        platform = dev.select_platform("win32")
+        environment = dev.Environment(self.worktree, self.root, platform=platform)
+        for name in ("worldbox.exe", "UnityPlayer.dll", "winhttp.dll"):
+            self.put(self.source / name, "windows")
+        self.put(self.source / "MonoBleedingEdge/EmbedRuntime/mono.dll", "mono")
+        self.put(self.source / "Mods/PlayerMod/mod.json", "player")
+        self.put(self.source / "worldbox_Data/StreamingAssets/mods/NML/disabled_mods.txt", "player")
+        self.put(self.base / "player-profile/saved-map", "map")
+
+        def invoke(*args):
+            with patch.object(dev, "select_platform", return_value=platform), \
+                    patch.object(sys, "argv", ["dev.py", "--worktree", str(self.worktree),
+                                               "--root", str(self.root), *map(str, args)]), \
+                    patch("builtins.print"):
+                dev.main()
+
+        invoke("setup", "--game", self.source, "--toolbox", self.toolbox)
+        invoke("doctor")
+        result = environment.status()
+        self.assertEqual(result["platform"], "windows")
+        self.assertEqual(result["status"], "prepared")
+        self.assertIn("Windows", result["runtimeIssue"])
+        self.assertTrue((environment.game / "worldbox.exe").is_file())
+        self.assertTrue((environment.game / "MonoBleedingEdge/EmbedRuntime/mono.dll").is_file())
+        self.assertFalse((environment.game / "worldbox").exists())
+        self.assertFalse((environment.game / "Mods").exists())
+        self.assertFalse((environment.game / "worldbox_Data/StreamingAssets/mods/NML/disabled_mods.txt").exists())
+        self.assertFalse(environment.profile.exists())
+        for arguments in (("start",), ("run", "missing.script"), ("exec", "--", "should-not-run")):
+            with self.assertRaisesRegex(dev.DevError, "Windows 独立运行仍待接入"):
+                invoke(*arguments)
+        self.assertFalse((environment.directory / "runs").exists())
+        invoke("clean")
+        self.assertFalse(environment.game.exists())
+        self.assertEqual((self.source / "worldbox.exe").read_text(), "windows")
+        self.assertEqual((self.base / "player-profile/saved-map").read_text(), "map")
 
     def test_delivery_archives_inputs_and_results_before_cleanup(self):
         """正式交付只保留提交与简要结果，大量临时输出和会话不会搬到证据目录。"""

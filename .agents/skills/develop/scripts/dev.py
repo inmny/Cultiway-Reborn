@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""准备、运行和回收 Cultiway 的独立开发环境，当前支持 Linux 原生游戏。"""
+"""准备、运行和回收 Cultiway 的独立开发环境。"""
 
 import argparse
-from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -17,17 +16,14 @@ import time
 import uuid
 from xml.sax.saxutils import escape
 
+from dev_platform import DevError, locked, select_platform
+
 
 MOD_ENTRIES = ("Source", "Content", "GameResources", "Locales", "Assemblies", "Licenses",
                "mod.json", "icon.png", "default_config.json", "LICENSE", ".gitignore")
-DEFAULT_ROOT = Path.home() / ".local/state/cultiway-dev"
 KEEP_RUNS = 2
 KEEP_CASES = 6
 ARCHIVE_FILE_LIMIT = 128 * 1024
-
-
-class DevError(RuntimeError):
-    """可以直接呈现给开发者的环境错误。"""
 
 
 def stamp():
@@ -63,12 +59,6 @@ def git(worktree, *arguments):
     return command(["git", "-C", worktree, *arguments])
 
 
-def copy_path(source, target):
-    """复制独立文件，使用写时复制加速；不创建硬链接。"""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    command(["cp", "-aL", "--reflink=auto", source, target], timeout=300)
-
-
 def remove_owned(path, owner):
     """删除登记根目录中的子目录，拒绝越界和符号链接。"""
     path, owner = Path(path), Path(owner).resolve()
@@ -96,63 +86,6 @@ def copy_summary(source, target):
     with source.open("rb") as stream:
         stream.seek(-ARCHIVE_FILE_LIMIT, os.SEEK_END)
         target.with_name(target.name + ".tail").write_bytes(stream.read(ARCHIVE_FILE_LIMIT))
-
-
-@contextmanager
-def locked(path):
-    """同一环境的启动、调试和收尾不可交错；异常退出后系统自动释放。"""
-    import fcntl
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as handle:
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as error:
-            raise DevError("这个环境已有命令在运行，请等待它结束；其他环境仍可使用") from error
-        try:
-            yield
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
-
-
-def process_stat(pid):
-    """读取 Linux 进程状态，进程已经消失时返回空。"""
-    try:
-        return (Path("/proc") / str(pid) / "stat").read_bytes().rsplit(b")", 1)[1].split()
-    except (FileNotFoundError, ProcessLookupError):
-        return None
-
-
-def process_identity(pid):
-    """读取进程开始标记，退出和僵尸进程均返回空。"""
-    fields = process_stat(pid)
-    return fields[19].decode() if fields and fields[0] not in (b"Z", b"X") else None
-
-
-def group_running(group):
-    """检查组内是否还有能运行的进程，忽略已经退出的进程。"""
-    for entry in Path("/proc").glob("[0-9]*"):
-        try:
-            fields = process_stat(entry.name)
-        except PermissionError:
-            continue
-        if fields and int(fields[2]) == group and fields[0] not in (b"Z", b"X"):
-            return True
-    return False
-
-
-def stop_validation_group(process):
-    """停止验证命令及同组子进程，全部退出后再结束本次验证。"""
-    signals = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT, signal.SIGTERM})
-    try:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        while group_running(process.pid):
-            time.sleep(0.02)
-        process.wait()
-    finally:
-        signal.pthread_sigmask(signal.SIG_SETMASK, signals)
 
 
 def interrupt_validation(signum, _frame):
@@ -186,8 +119,9 @@ def mod_inputs(worktree):
 class Environment:
     """一个 worktree 下具名环境的路径、归属和生命周期。"""
 
-    def __init__(self, worktree, root, name="default"):
+    def __init__(self, worktree, root, name="default", platform=None):
         """由真实工作目录生成稳定编号，避免分支改名和同名目录发生混淆。"""
+        self.platform = platform or select_platform(sys.platform)
         self.worktree = Path(git(Path(worktree).resolve(), "rev-parse", "--show-toplevel")).resolve()
         if not (self.worktree / "mod.json").is_file() or read_json(self.worktree / "mod.json").get("GUID") != "CULTIWAY":
             raise DevError("请选择 Cultiway 仓库的工作目录")
@@ -199,8 +133,8 @@ class Environment:
         self.name = name
         self.id = hashlib.sha256(str(self.worktree).encode()).hexdigest()[:12] + "-" + name
         self.directory = self.root / "environments" / self.id
-        if self.directory.is_symlink():
-            raise DevError("环境目录不能是符号链接")
+        if self.directory.resolve() != self.directory:
+            raise DevError("环境目录不能经过符号链接或目录联接")
         self.record = self.directory / "environment.json"
         self.game = self.directory / "game"
         self.profile = self.directory / "profile"
@@ -212,6 +146,8 @@ class Environment:
         state = read_json(self.record)
         if state.get("worktree") != str(self.worktree) or state.get("id") != self.id:
             raise DevError("环境登记与当前 worktree 不匹配")
+        if state.get("platform", "linux") != self.platform.name:
+            raise DevError("环境登记的平台与当前系统不匹配")
         if state["status"] == "uncertain":
             state["validationFailed"] = True
         return state
@@ -221,23 +157,30 @@ class Environment:
         write_json(self.record, state)
 
     def check_process(self, state):
-        """核对进程开始身份、可执行文件和环境标记；不认领外部进程。"""
+        """只检查当前环境登记的进程。"""
         launch = state.get("launch")
-        if not launch or process_identity(launch["pid"]) is None:
+        if not launch or not launch.get("pid"):
             return False
-        process = Path("/proc") / str(launch["pid"])
-        expected = ("CULTIWAY_DEV_RUN=" + launch["id"]).encode()
-        if (process_identity(launch["pid"]) != launch["processStart"] or
-                (process / "exe").resolve() != (self.game / "worldbox").resolve() or
-                expected not in (process / "environ").read_bytes().split(b"\0")):
-            raise DevError("记录的进程身份已改变，拒绝连接或终止它")
-        return True
+        self.require_runtime()
+        return self.platform.check_process(launch, self.game)
+
+    def require_runtime(self):
+        """确认当前系统已有安全的独立运行入口。"""
+        if self.platform.runtime_issue:
+            raise DevError(self.platform.runtime_issue)
+
+    def copy_path(self, source, target):
+        """统一准备父目录，再由本机实现复制。"""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        self.platform.copy(source, target, command)
 
     def setup(self, game_source=None, toolbox_source=None, software_rendering=None):
         """准备私有游戏及客户端，并写入当前 worktree 的开发引用。"""
         config_path = self.root / "config.json"
         config = read_json(config_path) if config_path.exists() else {}
         old = self.load() if self.record.exists() else {}
+        if software_rendering and self.platform.runtime_issue:
+            self.require_runtime()
         if software_rendering is not None:
             config["softwareRendering"] = software_rendering
         elif "softwareRendering" in old:
@@ -250,26 +193,30 @@ class Environment:
         if not all(key in config for key in ("gameSource", "toolboxSource")):
             raise DevError("首次 setup 请指定 --game 游戏目录和 --toolbox DebugToolbox目录")
         source, toolbox = Path(config["gameSource"]), Path(config["toolboxSource"])
-        required = (source / "worldbox", source / "UnityPlayer.so", source / "libdoorstop.so",
-                    source / "BepInEx/core/BepInEx.Preloader.dll",
-                    source / "worldbox_Data/Managed/UnityEngine.CoreModule.dll",
-                    source / "worldbox_Data/StreamingAssets/mods/NML/Assembly-CSharp-Publicized.dll",
-                    toolbox / "Runtime/Transport/ScriptRpcServer.cs",
-                    toolbox / "Client/DebugToolbox.Client.csproj")
+        game_files = (self.platform.executable, *self.platform.required_root_files)
+        required = [source / name for name in game_files + self.platform.required_loader_files]
+        required += [
+            source / "worldbox_Data/Managed/UnityEngine.CoreModule.dll",
+            source / "worldbox_Data/StreamingAssets/mods/NML/Assembly-CSharp-Publicized.dll",
+            toolbox / "Runtime/Transport/ScriptRpcServer.cs",
+            toolbox / "Client/DebugToolbox.Client.csproj",
+        ]
         for path in required:
             if not path.is_file():
                 raise DevError(f"缺少本机依赖：{path}")
         for dependency in (source, toolbox):
             if self.root.is_relative_to(dependency) or dependency.is_relative_to(self.root):
                 raise DevError("运行目录必须位于游戏和调试工具来源之外")
+        game_files += tuple(name for name in self.platform.optional_root_files if (source / name).exists())
+        loader_dirs = tuple(name for name in ("BepInEx/core", "BepInEx/config") if (source / name).is_dir())
         template_paths = [path for path in (source / "worldbox_Data").rglob("*")
                           if "StreamingAssets/mods" not in path.relative_to(source).as_posix()]
         template_paths += list((source / "worldbox_Data/StreamingAssets/mods").glob("NeoModLoader*.dll"))
-        template_paths += list((source / "BepInEx/core").rglob("*"))
-        template_paths += list((source / "BepInEx/config").rglob("*"))
+        for name in game_files + loader_dirs:
+            path = source / name
+            template_paths.extend(path.rglob("*") if path.is_dir() else [path])
         template_paths += list((source / "worldbox_Data/StreamingAssets/mods/NML/Assemblies").glob("*.dll"))
         template_paths += [source / "worldbox_Data/StreamingAssets/mods/NML/Assembly-CSharp-Publicized.dll"]
-        template_paths += [source / "worldbox", source / "UnityPlayer.so", source / "libdoorstop.so"]
         template = file_digest(template_paths, source)["sha256"]
         if old.get("launch") and self.check_process(old):
             if (template != old["template"] or str(toolbox) != old["toolboxSource"] or
@@ -278,7 +225,7 @@ class Environment:
             return self.status(old)
         state = dict(old, schema=1, id=self.id, name=self.name, worktree=str(self.worktree),
                      commonDir=git(self.worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"),
-                     gameSource=str(source), toolboxSource=str(toolbox), template=template,
+                     gameSource=str(source), toolboxSource=str(toolbox), template=template, platform=self.platform.name,
                      softwareRendering=config.get("softwareRendering", False),
                      status="preparing")
         self.save(state)
@@ -286,34 +233,32 @@ class Environment:
         if not marker.exists() or read_json(marker).get("sha256") != template:
             remove_owned(self.game, self.directory)
             self.game.mkdir(parents=True)
-            for name in ("worldbox", "UnityPlayer.so", "libdoorstop.so"):
-                copy_path(source / name, self.game / name)
+            for name in game_files:
+                self.copy_path(source / name, self.game / name)
             # 原版资料单独复制；加载器目录只采用明确的依赖，不带玩家缓存与启用记录。
             data = self.game / "worldbox_Data"
             data.mkdir()
             for path in (source / "worldbox_Data").iterdir():
                 if path.name != "StreamingAssets":
-                    copy_path(path, data / path.name)
+                    self.copy_path(path, data / path.name)
             streaming = data / "StreamingAssets"
             streaming.mkdir()
             for path in (source / "worldbox_Data/StreamingAssets").iterdir():
                 if path.name not in ("mods", "mod_loading_logs.log"):
-                    copy_path(path, streaming / path.name)
+                    self.copy_path(path, streaming / path.name)
             native_mods = streaming / "mods"
             native_mods.mkdir()
             for path in (source / "worldbox_Data/StreamingAssets/mods").glob("NeoModLoader.*"):
-                copy_path(path, native_mods / path.name)
+                self.copy_path(path, native_mods / path.name)
             nml = native_mods / "NML"
             nml.mkdir()
             for name in ("Assemblies", "Assembly-CSharp-Publicized.dll", "commit"):
-                copy_path(source / "worldbox_Data/StreamingAssets/mods/NML" / name, nml / name)
-            copy_path(source / "BepInEx/core", self.game / "BepInEx/core")
-            copy_path(source / "BepInEx/config", self.game / "BepInEx/config")
+                self.copy_path(source / "worldbox_Data/StreamingAssets/mods/NML" / name, nml / name)
+            for name in loader_dirs:
+                self.copy_path(source / name, self.game / name)
             write_json(marker, {"sha256": template})
         state["client"] = str(self.prepare_client(toolbox))
-        self.profile.mkdir(parents=True, exist_ok=True)
-        options = self.profile / "unity3d/mkarpenko/WorldBox/worldboxData"
-        if not options.exists():
+        if self.platform.profile_options and not (options := self.profile / self.platform.profile_options).exists():
             write_json(options, {"tutorialFinished": True, "list": [
                 {"name": "experimental", "boolVal": True},
                 {"name": "last_used_version", "stringVal": "0.51.2"},
@@ -372,13 +317,13 @@ class Environment:
         for entry in MOD_ENTRIES:
             path = self.worktree / entry
             if path.exists():
-                copy_path(path, cultiway / entry)
+                self.copy_path(path, cultiway / entry)
         if mod_inputs(cultiway) != before or mod_inputs(self.worktree) != before:
             raise DevError("准备快照时开发文件发生变化，请停止写入后重新 start")
         # 工具快照采用受 Git 管理的运行文件，保留本机对这些文件的修改。
         target = mods / "DebugToolbox"
         for name in names:
-            copy_path(toolbox / name, target / name)
+            self.copy_path(toolbox / name, target / name)
         if file_digest([toolbox / name for name in names], toolbox) != toolbox_inputs:
             raise DevError("准备快照时调试工具发生变化，请停止写入后重新 start")
         state["toolboxInputs"] = toolbox_inputs
@@ -395,14 +340,15 @@ class Environment:
     def child_environment(self, state):
         """为客户端和脚本统一提供连接目录、配置和输出位置。"""
         run = self.directory / "runs" / state["launch"]["id"]
-        return dict(os.environ, TMPDIR=str(run / "temp"), XDG_CONFIG_HOME=str(self.profile),
+        executable = str(self.game / self.platform.executable)
+        return dict(os.environ, **self.platform.runtime_environment(self.profile, run / "temp"),
                     CULTIWAY_DEV_ROOT=str(self.root), CULTIWAY_DEV_ENV=self.id,
                     CULTIWAY_DEV_RUN=state["launch"]["id"], CULTIWAY_DEV_PID=str(state["launch"]["pid"]),
-                    CULTIWAY_DEV_PROFILE=str(self.profile), CULTIWAY_DEV_GAME=str(self.game / "worldbox"),
+                    CULTIWAY_DEV_PROFILE=str(self.profile), CULTIWAY_DEV_GAME=executable,
                     CULTIWAY_DEV_OUTPUT=str(run / "output"), CULTIWAY_DEBUG_CLIENT=state["client"],
                     CULTIWAY_DEMO_CONTROL=str(self.directory / "control/spell_demo"),
                     CULTIWAY_BASELINE_ROOT=str(self.directory / "control/baseline"),
-                    CULTIWAY_BASELINE_GAME=str(self.game / "worldbox"))
+                    CULTIWAY_BASELINE_GAME=executable)
 
     def rpc(self, state, *arguments, timeout=40):
         """只调用所属会话的现有客户端，客户端结果失败也视为命令失败。"""
@@ -436,6 +382,7 @@ class Environment:
 
     def require_current(self, state):
         """开发输入改变后要求明确重启，避免用旧程序集验证新代码。"""
+        self.require_runtime()
         if not self.check_process(state):
             raise DevError("本环境游戏尚未运行，请先 start")
         if mod_inputs(self.worktree)["sha256"] != state["inputs"]["sha256"]:
@@ -447,6 +394,7 @@ class Environment:
 
     def start(self, timeout=240):
         """启动独立游戏；超时保留同一进程和日志，供 status 或 stop 处理。"""
+        self.require_runtime()
         state = self.load()
         if self.check_process(state):
             if state["status"] == "uncertain":
@@ -468,20 +416,8 @@ class Environment:
         (run / "output").mkdir()
         state["launch"] = {"id": run_id, "pid": 0}
         env = self.child_environment(state)
-        env.update(DOORSTOP_ENABLED="1", DOORSTOP_IGNORE_DISABLED_ENV="0",
-                   DOORSTOP_TARGET_ASSEMBLY=str(self.game / "BepInEx/core/BepInEx.Preloader.dll"),
-                   LD_PRELOAD=str(self.game / "libdoorstop.so"), SDL_VIDEO_X11_WMCLASS="ai-owned")
-        if state.get("softwareRendering"):
-            env["LIBGL_ALWAYS_SOFTWARE"] = "1"
-            env["__GLX_VENDOR_LIBRARY_NAME"] = "mesa"
-        launcher = shutil.which("ai-gui")
-        args = ([launcher] if launcher else []) + [str(self.game / "worldbox")]
-        args += ["-screen-width", "1280", "-screen-height", "720", "-screen-fullscreen", "0",
-                 "-logFile", str(run / "player.log")]
-        with (run / "console.log").open("w") as log:
-            process = subprocess.Popen(args, cwd=self.game, env=env, stdout=log,
-                                       stderr=subprocess.STDOUT, start_new_session=True)
-        state["launch"].update(pid=process.pid, processStart=process_identity(process.pid))
+        process = self.platform.launch_game(self.game, run, env, state.get("softwareRendering", False))
+        state["launch"].update(pid=process.pid, processStart=self.platform.process_identity(process.pid))
         state["status"] = "starting"
         self.save(state)
         write_json(run / "inputs.json", state["inputs"])
@@ -526,13 +462,14 @@ class Environment:
                 write_json(case / "result.json", result)
             else:
                 env = dict(self.child_environment(state), CULTIWAY_DEV_ACTIVE="1")
-                with subprocess.Popen(arguments, cwd=self.worktree, env=env, start_new_session=True,
-                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
+                with subprocess.Popen(arguments, cwd=self.worktree, env=env, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True,
+                                      **self.platform.validation_process_options) as process:
                     try:
                         stdout, stderr = process.communicate(timeout=timeout)
                     except BaseException:
                         if process.returncode is None:
-                            stop_validation_group(process)
+                            self.platform.stop_validation(process)
                         raise
                 (case / "stdout.log").write_text(stdout, encoding="utf-8")
                 (case / "stderr.log").write_text(stderr, encoding="utf-8")
@@ -556,27 +493,13 @@ class Environment:
         if not alive and state["status"] in ("delivered", "cleaned", "merged"):
             return self.status(state)
         if alive:
-            pid = state["launch"]["pid"]
-            descriptor = os.pidfd_open(pid)
-            try:
-                # 先固定进程句柄，再核对归属，避免进程号复用造成误终止。
-                self.check_process(state)
+            def request_quit():
                 try:
                     self.rpc(state, "eval", "UnityEngine.Application.Quit(); return true;", timeout=5)
                 except (DevError, subprocess.TimeoutExpired, FileNotFoundError, json.JSONDecodeError):
                     pass
-                for attempt in range(60):
-                    if process_identity(pid) is None:
-                        break
-                    if attempt == 20:
-                        signal.pidfd_send_signal(descriptor, signal.SIGTERM)
-                    if attempt == 50:
-                        signal.pidfd_send_signal(descriptor, signal.SIGKILL)
-                    time.sleep(.2)
-                if process_identity(pid) is not None:
-                    raise DevError("所属游戏仍未退出，保留环境")
-            finally:
-                os.close(descriptor)
+
+            self.platform.stop_game(state["launch"], self.game, request_quit)
         state["status"] = "stopped"
         self.save(state)
         return self.status(state)
@@ -586,6 +509,7 @@ class Environment:
         state = state or self.load()
         launch = state.get("launch", {})
         return {"id": self.id, "worktree": str(self.worktree), "status": state["status"],
+                "platform": self.platform.name, "runtimeIssue": self.platform.runtime_issue,
                 "running": self.check_process(state), "pid": launch.get("pid"),
                 "game": str(self.game), "profile": str(self.profile),
                 "softwareRendering": state.get("softwareRendering", False),
@@ -711,7 +635,7 @@ def main():
     """所有修改命令共用环境锁，输出 JSON 供人和 skill 使用。"""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--worktree", type=Path, default=Path.cwd())
-    parser.add_argument("--root", type=Path, default=Path(os.environ.get("CULTIWAY_DEV_ROOT", DEFAULT_ROOT)))
+    parser.add_argument("--root", type=Path, default=os.environ.get("CULTIWAY_DEV_ROOT"))
     parser.add_argument("--name", default="default")
     sub = parser.add_subparsers(dest="action", required=True)
     setup = sub.add_parser("setup", help="一次准备独立环境")
@@ -737,16 +661,16 @@ def main():
     reap.add_argument("--merged-into", help="直接合并时核对的 origin 分支，例如 codex/dev")
     reap.add_argument("--remove-worktree", action="store_true")
     args = parser.parse_args()
-    if sys.platform != "linux":
-        raise DevError("第一版仅支持 Linux 原生游戏；Windows 用户资料隔离尚未实现")
     if sys.version_info < (3, 11):
         raise DevError("请使用 Python 3.11 或更新版本")
-    os.umask(0o077)
+    platform = select_platform(sys.platform)
+    if platform.name == "linux":
+        os.umask(0o077)
     if args.action in ("run", "exec"):
         # 避免 communicate 在 Ctrl+C 时先回收主命令，跳过进程组清理。
         signal.signal(signal.SIGINT, interrupt_validation)
         signal.signal(signal.SIGTERM, interrupt_validation)
-    environment = Environment(args.worktree, args.root, args.name)
+    environment = Environment(args.worktree, args.root or platform.default_root(), args.name, platform)
     if args.action == "status":
         print(json.dumps(environment.status(), ensure_ascii=False, indent=2))
         return
@@ -757,7 +681,7 @@ def main():
             result = environment.status()
             if args.action == "doctor":
                 state = environment.load()
-                for path in (environment.game / "worldbox", Path(state["client"]),
+                for path in (environment.game / platform.executable, Path(state["client"]),
                              environment.worktree / ".cultiway-dev.props"):
                     if not path.exists():
                         raise DevError(f"环境需要重新 setup，缺少：{path}")

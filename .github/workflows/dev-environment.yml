@@ -21,3 +21,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: 检查环境隔离与回收
         run: python3 -m unittest discover -s .agents/skills/develop/scripts -p test_dev.py -v
+  windows-preparation:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 检查 Windows 副本准备与回收
+        run: python -X utf8 -m unittest discover -s .agents/skills/develop/scripts -p test_dev.py -k windows -v
