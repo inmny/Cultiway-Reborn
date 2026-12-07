@@ -22,10 +22,16 @@ public sealed partial class ConstructedAbilityService
     /// <param name="stage">当前作用段编号。</param>
     /// <param name="mark">要读取的兵器挂点。</param>
     internal static bool TryReadHeldStroke(long castId, out Vector3 hand, out Vector3 tip, out Vector2 forward,
-        out bool released, out bool active, out int stage, string mark = "tip")
+        out bool released, out bool active, out int stage, string mark = "tip") =>
+        TryReadHeldStrokePose(castId, out hand, out tip, out forward, out released, out active, out stage, out _, mark);
+
+    /// <summary>同时交回器物本拍的变换，供画法在实际握持角度下找边缘。</summary>
+    internal static bool TryReadHeldStrokePose(long castId, out Vector3 hand, out Vector3 tip, out Vector2 forward,
+        out bool released, out bool active, out int stage, out Matrix4x4 weaponPose, string mark)
     {
         hand = tip = default;
         forward = default;
+        weaponPose = default;
         released = active = false;
         stage = -1;
         foreach (RunningCast running in casts)
@@ -33,7 +39,8 @@ public sealed partial class ConstructedAbilityService
             if (running.Id != castId || !running.BodyControlled || running.Body?.Weapon == null ||
                 running.Cast.BodyPose is not { } pose || running.Cast.Plan.Body.WeaponForm == null) continue;
             var body = running.Cast.Plan.Body;
-            if (running.Body.WeaponAnchor(pose, mark) is { } anchor)
+            Matrix4x4 matrix = body.HeldWeaponMatrix(pose);
+            if (running.Body.WeaponAnchorAt(matrix, mark) is { } anchor)
             {
                 tip = anchor;
                 hand = pose.Hand;
@@ -43,6 +50,7 @@ public sealed partial class ConstructedAbilityService
                 released = running.Cast.Age >= body.ReleaseAt;
                 active = running.Cast.Phase == AbilityCastPhase.Active;
                 stage = running.Cast.BodyStage;
+                weaponPose = matrix;
                 return true;
             }
             break;

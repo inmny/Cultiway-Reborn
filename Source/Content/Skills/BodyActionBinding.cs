@@ -467,11 +467,17 @@ internal sealed partial class BodyActionBinding
     private Matrix4x4 WeaponMatrix(in BodyPose pose) => action.HeldWeaponMatrix(in pose);
 
     /// <summary>从同一把器物和确认姿态取真实的挂点。</summary>
-    internal Vector3? WeaponAnchor(in BodyPose pose, string id)
+    internal Vector3? WeaponAnchor(in BodyPose pose, string id) =>
+        weapon == null ? null : WeaponAnchorAt(WeaponMatrix(pose), id);
+
+    /// <summary>复用本拍已经算出的器物位置和朝向来变换挂点。</summary>
+    /// <param name="matrix">从器物本地坐标到世界坐标的矩阵。</param>
+    /// <param name="id">挂点名。</param>
+    internal Vector3? WeaponAnchorAt(in Matrix4x4 matrix, string id)
     {
         if (weapon == null) return null;
         foreach (var anchor in weapon.Anchors)
-            if (anchor.Id == id) return WeaponMatrix(pose).MultiplyPoint3x4(anchor.Transform.GetColumn(3));
+            if (anchor.Id == id) return matrix.MultiplyPoint3x4(anchor.Transform.GetColumn(3));
         return null;
     }
 

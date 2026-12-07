@@ -160,6 +160,7 @@ try
         double begin = World.world.getCurWorldTime();
         float furthest = 0f, height = 0f;
         bool accepted = false, attacked = false;
+        int attackAttempts = 0;
         double useAt = 0d;
         float incomingLost = -1f;
         float guardSpent = 0f;
@@ -218,7 +219,7 @@ try
                     target.setPossessedMovement(true);
                     walk(target, delta, footTarget);
                 }
-                double defendAt = move.Mode switch { "flip" => .155, "backguard" => .173, "cover" => .188, _ => .285 };
+                double defendAt = move.Mode switch { "flip" => .136, "backguard" => .153, "cover" => .151, _ => .285 };
                 if (accepted && !attacked && (move.Mode is "guard" or "cover" or "flip" or "backguard") && now >= useAt + defendAt)
                 {
                     if (shield)
@@ -237,7 +238,8 @@ try
                         var method = typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve", F);
                         incomingLost = Convert.ToSingle(Field(method.Invoke(null, new object[] { hit }), "HealthLost"));
                         guardSpent = beforeGuard - (float)Field(pending, "BodyGuardRemaining");
-                        attacked = true;
+                        // 原版可能先判来击无效。补一次来击仍以扣血或盾的实际承力为准。
+                        attacked = ++attackAttempts >= 2 || guardSpent > 0f || incomingLost > 0f;
                     }
                     else
                     {

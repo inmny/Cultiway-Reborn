@@ -19,20 +19,22 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private readonly long castId = cast;
     private const float Density = 16f;
     private const int Size = 192;
+    /// <summary>盾缘和飞屑用更密的像素。同样覆盖起点附近十二格。</summary>
+    private float CanvasDensity => weapon == "shield" ? 24f : Density;
+    private int CanvasSize => weapon == "shield" ? 288 : Size;
     private const string Edge = "#FFF1D4";
     private readonly (string Dark, string Body, string Light) colors = weaponName switch
     {
         "sword" => ("#263751", "#9BB9ED", "#F0F7FF"),
         "axe" => ("#61372F", "#C77D54", "#FFE1AF"),
         "hammer" => ("#514335", "#C8A278", "#FFE0A7"),
-        "shield" => ("#4B2732", "#FFA748", "#FFF1BA"),
+        "shield" => ("#59424A", "#EDB67B", "#FFF7D6"),
         "bow" => ("#5C503C", "#C8B08A", "#F6E4A8"),
         _ => ("#18475D", "#75D9FA", "#DDF9FF"),
     };
     private readonly string anchor = weaponName switch
     {
         "axe" => "edge", "hammer" => "face/right",
-        "shield" when motion == KnightManeuver.Sweep => "rim",
         "shield" => "face",
         "spear" when motion is KnightManeuver.CloseSweep or KnightManeuver.Guard => "shaft",
         "sword" when motion == KnightManeuver.Guard => "edge",
@@ -42,10 +44,11 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
         bool Exhausted)> sparks = new(5);
     private bool groundIsSpear;
     /// <summary>保留实际握点、锋尖和作用拍，余势只连同一拍走过的地方。</summary>
-    private readonly struct StrokeSample(Vector3 hand, Vector3 tip, Vector2 forward, float at, int stage)
+    private readonly struct StrokeSample(Vector3 hand, Vector3 tip, Vector2 forward, float at, int stage,
+        Vector2 rimSide, Vector2 rimUp)
     {
         internal readonly Vector3 Hand = hand, Tip = tip;
-        internal readonly Vector2 Forward = forward;
+        internal readonly Vector2 Forward = forward, RimSide = rimSide, RimUp = rimUp;
         internal readonly float At = at;
         internal readonly int Stage = stage;
     }
@@ -149,8 +152,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     protected override void Begin(PixelWorldCastInput input)
     {
         origin = foot = input.Target;
-        air = Own(new PixelWorldCanvas(Root, "兵器锋势", RenderSortingLayerNames.EffectsTop_5, 2, Size, Size, Density));
-        ground = Own(new PixelWorldCanvas(Root, "兵器落点", RenderSortingLayerNames.Objects_4, -36, Size, Size, Density));
+        air = Own(new PixelWorldCanvas(Root, "兵器锋势", RenderSortingLayerNames.EffectsTop_5, 2, CanvasSize, CanvasSize, CanvasDensity));
+        ground = Own(new PixelWorldCanvas(Root, "兵器落点", RenderSortingLayerNames.Objects_4, -36, CanvasSize, CanvasSize, CanvasDensity));
         air.Place(origin, false);
         ground.Place(origin, false);
     }
@@ -209,8 +212,8 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
 
         void ReadWeapon()
         {
-            if (!ConstructedAbilityService.TryReadHeldStroke(castId, out var hand, out var tip, out var direction,
-                    out bool released, out bool active, out int stage, anchor))
+            if (!ConstructedAbilityService.TryReadHeldStrokePose(castId, out var hand, out var tip, out var direction,
+                    out bool released, out bool active, out int stage, out var weaponPose, anchor))
                 readEnd = true;
             else if (active || released && (maneuver is KnightManeuver.Ground or KnightManeuver.Skyfall ||
                          weapon == "shield" && maneuver is KnightManeuver.Cover or KnightManeuver.Counter or KnightManeuver.Bash ||
@@ -222,7 +225,15 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
                     if (landedAt >= 0d) return;
                     tip.z = Mathf.Max(0f, tip.z);
                 }
-                var sample = new StrokeSample(hand, tip, direction, elapsed, stage);
+                Vector2 rimSide = default, rimUp = default;
+                if (weapon == "shield")
+                {
+                    // 与铁盾模型的椭圆外缘取同一平面，再投到原版俯视画面。
+                    tip += weaponPose.MultiplyVector(new Vector3(0f, 0f, -.09f));
+                    rimSide = ShieldCanvasVector(weaponPose.MultiplyVector(Vector3.right * .88f));
+                    rimUp = ShieldCanvasVector(weaponPose.MultiplyVector(Vector3.up * 1.16f));
+                }
+                var sample = new StrokeSample(hand, tip, direction, elapsed, stage, rimSide, rimUp);
                 if (path.Count == 0) path.Add(sample);
                 else
                 {
@@ -246,7 +257,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
             Vector2 from = Pixel(step.From), to = Pixel(step.To);
             Vector2 heading = (to - from).normalized;
             Vector2 side = new(-heading.y, heading.x);
-            float width = weapon == "shield" ? 4.8f : maneuver is KnightManeuver.RushStop or KnightManeuver.Withdraw ? 4.0f : 2.9f;
+            float width = maneuver is KnightManeuver.RushStop or KnightManeuver.Withdraw ? 4.0f : 2.9f;
             if (maneuver == KnightManeuver.Charge) width = 1.8f;
             ground.Bar(from, to, width * fade + .4f, "#635746", .66f * fade);
             for (int i = -1; i <= 1; i += 2)
@@ -262,7 +273,7 @@ internal sealed partial class KnightWeaponStroke(long cast, string weaponName, K
     private Vector2 Pixel(Vector3 at) => Pixel(new Vector2(at.x, at.y + at.z));
 
     /// <summary>地图往上为正，画布从上往下数行。</summary>
-    private Vector2 Pixel(Vector2 at) => CanvasDirection(at - origin) * Density + Vector2.one * (Size * .5f);
+    private Vector2 Pixel(Vector2 at) => CanvasDirection(at - origin) * CanvasDensity + Vector2.one * (CanvasSize * .5f);
 
     /// <summary>世界来向和高度偏移也按画布的行方向换算。</summary>
     private static Vector2 CanvasDirection(Vector2 direction) => new(direction.x, -direction.y);
