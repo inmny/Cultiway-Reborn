@@ -13,12 +13,15 @@ internal enum KnightManeuver
 }
 
 /// <summary>一次战技可用的起手距离和主要作用，由招式自己提供。</summary>
-internal readonly struct KnightManeuverUse(KnightManeuver motion, float min, float range)
+internal readonly struct KnightManeuverUse(KnightManeuver motion, float min, float range,
+    bool readsWindup = false, bool choosesOpenSide = false)
 {
     /// <summary>动作主要用途。</summary>
     internal readonly KnightManeuver Motion = motion;
     /// <summary>实际起手距离，最大值为零时沿用当前武器的基础近战距离。</summary>
     internal readonly float Min = min, Range = range;
+    /// <summary>架锋等防御留意实际来击，带长横步的动作优先查看空侧。</summary>
+    internal readonly bool ReadsWindup = readsWindup, ChoosesOpenSide = choosesOpenSide;
 }
 
 /// <summary>用实际目标和已有脚法选可以站稳的落脚方向。</summary>

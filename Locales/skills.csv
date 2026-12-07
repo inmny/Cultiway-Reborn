@@ -471,6 +471,16 @@ Cultiway.KnightTechnique.AxeHook,钩斧牵身
 Cultiway.KnightTechnique.AxeHook.Description,用实际斧刃够住对手并拉向自己
 Cultiway.KnightTechnique.AxeCleave,裂甲重劈
 Cultiway.KnightTechnique.AxeCleave.Description,举斧重劈使实际受伤的敌人破甲
+Cultiway.KnightTechnique.AxeChase,赶步追斧
+Cultiway.KnightTechnique.AxeChase.Description,拖斧急进并在斧刃碰实后刹步
+Cultiway.KnightTechnique.AxeParry,横柄架锋
+Cultiway.KnightTechnique.AxeParry.Description,错步横架斧柄并在挡实后侧摆卸力
+Cultiway.KnightTechnique.AxeRise,抄步上撩
+Cultiway.KnightTechnique.AxeRise.Description,低身斜跨并把斧头从低处撩起
+Cultiway.KnightTechnique.AxeWithdraw,拖刃扫退
+Cultiway.KnightTechnique.AxeWithdraw.Description,斜步急退并沿地面低扫追兵
+Cultiway.KnightTechnique.AxeThreeSteps,三步连斧
+Cultiway.KnightTechnique.AxeThreeSteps.Description,折步短削、回扫、压斧三拍各自接触
 Cultiway.KnightTechnique.HammerShove,锤面顶退
 Cultiway.KnightTechnique.HammerShove.Description,用锤面迅速顶开近敌
 Cultiway.KnightTechnique.HammerCrush,蓄势落锤

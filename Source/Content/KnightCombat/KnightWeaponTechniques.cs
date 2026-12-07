@@ -25,31 +25,12 @@ internal static partial class KnightWeaponTechniques
         if (group == "spear") return Spear(skill, move);
         if (group == "sword") return Sword(skill, move);
         if (group == "shield") return Shield(skill, move);
+        if (group == "axe") return Axe(skill, move);
         float min = 0f, range = 1.6f, width = 0f;
         bool defense = false, point = false;
         AbilityDefinition motion;
         switch (move)
         {
-            case "AxeReturn":
-                motion = Impact("war_axe", "edge", "Slash", .29f, .19f, .85f, 1.04f, 1.05f, 3, 67, -71);
-                range = 2.35f;
-                width = 1.15f;
-                Step(motion.Body, .05f, .43f, .68f, -.48f);
-                break;
-            case "AxeHook":
-                motion = Impact("war_axe", "edge", "Pull", .26f, .19f, .76f, .72f, -2.8f, 8, -54, 35);
-                motion.Body.Impact.SlideSeconds = .24f;
-                range = 2f;
-                Step(motion.Body, .06f, .24f, .31f, 0f);
-                break;
-            case "AxeCleave":
-                motion = Impact("war_axe", "edge", "Heavy", .45f, .17f, 1.1f, 1.6f, 1.2f, 68, -34, 22);
-                range = 2.4f;
-                Step(motion.Body, .11f, .52f, .70f, .09f);
-                motion.Body.Impact.Statuses =
-                    [new ConstructionStatus { Id = "KnightArmorBreak", Duration = 2.4f, AfterDamage = true,
-                        Application = ConstructionStatusApplication.Refresh }];
-                break;
             case "HammerShove":
                 motion = Impact("warhammer", "face/right", "Thrust", .18f, .16f, .60f, .84f, 3.1f, 9, -23, 5);
                 motion.Body.Impact.SlideSeconds = .22f;
@@ -79,13 +60,11 @@ internal static partial class KnightWeaponTechniques
         var profile = Profile(skill, motion, min, range, width, defense, point);
         profile.Maneuver = new KnightManeuverUse(move switch
         {
-            "AxeReturn" => KnightManeuver.Sweep,
-            "AxeHook" => KnightManeuver.Pull,
-            "AxeCleave" or "HammerCrush" => KnightManeuver.Heavy,
+            "HammerCrush" => KnightManeuver.Heavy,
             "HammerShove" => KnightManeuver.Bash,
             "HammerQuake" => KnightManeuver.Ground,
             _ => KnightManeuver.Guard
-        }, move == "AxeHook" ? .5f : min, range);
+        }, min, range);
         skill.EquipmentCondition = context => context.WeaponAsset.group_id == group;
         return profile;
     }

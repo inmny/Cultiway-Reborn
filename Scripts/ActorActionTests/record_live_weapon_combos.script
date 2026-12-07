@@ -1,7 +1,7 @@
 // 同一个角色在不同阵形下自主交战。准备工作都在镜头外，开战后只读取结果和跟随镜头。
 string weapon = __WEAPON__;
 int rounds = __ROUNDS__;
-bool tenEnemies = weapon is "spear" or "sword" or "shield";
+bool tenEnemies = weapon is "spear" or "sword" or "shield" or "axe";
 Randy.resetSeed(52411);
 var (label, itemId, style, boost) = weapon switch
 {
@@ -57,6 +57,9 @@ for (int trial = 0; trial < rounds; trial++)
         : weapon == "shield"
         ? trial == 0 ? [(1.2f, .03f), (2.42f, .40f), (2.75f, -.63f), (3.45f, .35f), (4.2f, -.67f), (4.73f, .60f), (5.22f, -.56f), (5.9f, .24f), (6.54f, -.14f), (7.17f, .50f)]
                      : [(1.40f, .49f), (.56f, 1.44f), (1.08f, -1.14f), (-1.02f, 1.47f), (-1.50f, -.87f), (2.3f, -1.70f), (2.70f, 1.71f), (3.8f, -1.70f), (4.15f, 1.58f), (5.7f, .24f)]
+        : weapon == "axe"
+        ? trial == 0 ? [(1.55f, .01f), (2.15f, -.68f), (2.53f, .65f), (3.15f, -.14f), (3.54f, 1.28f), (4.3f, -.89f), (4.85f, .28f), (5.2f, .94f), (5.48f, -.67f), (6.36f, .1f)]
+                     : [(1.23f, .33f), (1.35f, -1.17f), (1.09f, 1.51f), (-1.05f, 1.42f), (-1.37f, -.94f), (2.87f, -1.58f), (3.25f, 1.83f), (4.29f, -.64f), (4.6f, 1.2f), (6.1f, .1f)]
         : weapon == "bow"
         ? trial == 0 ? [(2.47f, .1f), (4.3f, .7f), (4.8f, -.8f), (5.45f, 1.6f), (6.25f, -.3f), (6.7f, -1.75f), (7.7f, 1.0f), (8.2f, .1f)]
                      : [(2.47f, .1f), (4.3f, 2.35f), (5.9f, -2.45f), (6.1f, .65f), (7.15f, 1.75f), (7.3f, -1.12f), (8.4f, -.2f), (8.8f, .8f)]
@@ -104,6 +107,7 @@ for (int trial = 0; trial < rounds; trial++)
     Check(hero.data == identity && hero.getWeapon() == held, "两场沿用同一个人和同一件兵器");
     string situation = trial == 0 ? weapon == "shield" ? "窄口迎敌" : "迎击正面" :
         weapon == "shield" ? "两侧夹击" : "侧翼来敌";
+    if (weapon == "axe") situation = trial == 0 ? "正面密阵" : "两侧夹击";
     var video = startRecording(label + " · " + situation, 48f);
     double begin = World.world.getCurWorldTime(), stop = begin, previous = begin;
     var starts = new List<ConstructedCastStarted>();

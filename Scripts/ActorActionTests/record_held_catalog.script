@@ -14,8 +14,10 @@ for (int y = 67; y <= 79; y++)
 }
 bool sword = __SWORD__;
 bool shield = __SHIELD__;
+bool axe = __AXE__;
 var style = shield ? Cultiway.Content.KnightCombat.KnightStyles.ShieldBearer :
-    sword ? Cultiway.Content.KnightCombat.KnightStyles.Duelist : Cultiway.Content.KnightCombat.KnightStyles.Lancer;
+    sword ? Cultiway.Content.KnightCombat.KnightStyles.Duelist : axe ? Cultiway.Content.KnightCombat.KnightStyles.Guardian :
+    Cultiway.Content.KnightCombat.KnightStyles.Lancer;
 var hero = NewKnight();
 var owner = hero.GetExtend();
 var wild = World.world.kingdoms_wild.get(AssetManager.actor_library.get("wolf").kingdom_id_wild);
@@ -24,6 +26,9 @@ quietStats.addTag("frozen_ai");
 var quiet = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SpearCatalog.Quiet") ??
     Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.SpearCatalog.Quiet")
         .SetStats(quietStats).SetDuration(60f).Build();
+var sturdy = axe ? Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.AxeCatalog.Sturdy") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.AxeCatalog.Sturdy")
+        .SetStats(new BaseStats { [strings.S.health] = 500f }).SetDuration(10f).Build() : null;
 var known = new List<ActiveAbilityHandle>();
 ActiveAbilityService.Collect(owner, known);
 var moves = shield ? new (string Id, string Name, float X, float Y, float Zoom, string Mode)[]
@@ -35,6 +40,18 @@ var moves = shield ? new (string Id, string Name, float X, float Y, float Zoom, 
     ("ShieldSweep", "横盾拨围", .83f, .015f, 3.04f, "arc"),
     ("ShieldWithdraw", "掩盾撤步", .83f, .01f, 3.04f, "backguard"),
     ("ShieldDrop", "跃步砸盾", 4.75f, .04f, 3.04f, "drop")
+} : axe ? new (string Id, string Name, float X, float Y, float Zoom, string Mode)[]
+{
+    ("AxeReturn", "回身反斩", 1.3f, .015f, 3.35f, "arc"),
+    ("AxeHook", "钩斧牵身", 1.76f, -.10f, 3.35f, "pull"),
+    ("AxeCleave", "裂甲重劈", 1.39f, .02f, 3.35f, "armor"),
+    ("AxeChase", "赶步追斧", 5.38f, .025f, 3.35f, "chase"),
+    ("AxeParry", "横柄架锋", 1.08f, .05f, 3.35f, "guard"),
+    ("AxeRise", "抄步上撩", 1.44f, .025f, 3.35f, "rise"),
+    ("AxeWithdraw", "拖刃扫退", .89f, -.06f, 3.35f, "sweepback"),
+    ("AxeThreeSteps", "三步连斧", 1.14f, .01f, 3.35f, "triple"),
+    ("AxeChase", "追斧遇墙", 5.38f, .025f, 3.35f, "wall"),
+    ("AxeParry", "挡实接续", 1.08f, .05f, 3.35f, "guardlink")
 } : sword ? new (string Id, string Name, float X, float Y, float Zoom, string Mode)[]
 {
     ("CommittedStrike", "蓄势重击", 1.30f, .03f, 2.75f, "force"),
@@ -67,12 +84,13 @@ var moves = shield ? new (string Id, string Name, float X, float Y, float Zoom, 
     ("SpearPursuit", "挑飞落空", 1.52f, 0f, 3.05f, "miss")
 };
 var plan = typeof(ActiveAbilityDescriptor).GetField("Plan", F);
-foreach (var move in moves.Where(move => move.Mode != "miss"))
+foreach (var move in moves.Where(move => move.Mode is not ("miss" or "wall" or "guardlink")))
 {
     var item = known.Single(h => h.EntryId == prefix + move.Id);
     Check(plan.GetValue(ActiveAbilityService.Describe(owner, item)) != null, "正式编译 " + move.Name);
 }
 var results = new List<object>();
+bool allConfirmed = true;
 var busy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", F);
 var stroke = service.GetMethod("TryReadHeldStroke", F);
 var walk = (Func<Actor, float, Vector2, float>)typeof(Actor).GetMethod("updatePossessedMovementTowards", F)
@@ -80,14 +98,15 @@ var walk = (Func<Actor, float, Vector2, float>)typeof(Actor).GetMethod("updatePo
 bool tooltips = PlayerConfig.optionBoolEnabled("tooltip_units");
 bool talk = PlayerConfig.optionBoolEnabled("talk_bubbles");
 PlayerConfig.setOptionBool("tooltip_units", false);
-if (sword || shield) PlayerConfig.setOptionBool("talk_bubbles", false);
+if (sword || shield || axe) PlayerConfig.setOptionBool("talk_bubbles", false);
 try
 {
     await Advance(.18f);
     await Settle(2.7f);
     foreach (var move in moves)
     {
-        if (selection.Length > 0 && !filter.Contains(move.Mode == "miss" ? "Miss" : move.Id)) continue;
+        string entry = move.Mode switch { "miss" => "Miss", "wall" => "Wall", "guardlink" => "GuardLink", _ => move.Id };
+        if (selection.Length > 0 ? !filter.Contains(entry) : move.Mode is "wall" or "guardlink") continue;
         ControllableUnit.clear(false);
         if (hero.isAlive()) hero.dieAndDestroy(AttackType.None);
         hero = NewKnight();
@@ -97,6 +116,11 @@ try
         var weapon = hero.getWeapon();
         Place(hero, x0, y0);
         hero.lookTowardsPosition(new Vector2(x0 + 2f, y0));
+        if (move.Mode == "wall")
+        {
+            for (int y = 71; y <= 74; y++)
+                World.world.GetTileSimple(71, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+        }
         SkillCooldownService.ClearAll(owner);
         CombatStatusEffects.RemoveStatus(hero, hold);
         hero.setStatsDirty();
@@ -115,7 +139,7 @@ try
             incoming = Enemy(.92f, .14f);
             foes.Add(incoming);
         }
-        if (move.Mode is "guard" or "cover" or "flip" or "backguard")
+        if (move.Mode is "guard" or "cover" or "flip" or "backguard" or "guardlink")
         {
             // 同阶对手以原版攻击入口击来，避开境界免伤。
             target.GetExtend().SetPowerLevel(owner.GetPowerLevel());
@@ -138,8 +162,8 @@ try
         }
         if (move.Mode == "arc")
         {
-            foes.Add(shield ? Enemy(.60f, -.51f) : Enemy(1.05f, -.92f));
-            foes.Add(shield ? Enemy(.61f, .53f) : Enemy(.75f, 1.12f));
+            foes.Add(shield ? Enemy(.60f, -.51f) : axe ? Enemy(1.03f, -.57f) : Enemy(1.05f, -.92f));
+            foes.Add(shield ? Enemy(.61f, .53f) : axe ? Enemy(1.19f, 1.10f) : Enemy(.75f, 1.12f));
         }
         if (move.Mode == "double")
         {
@@ -151,6 +175,22 @@ try
             foes.Add(Enemy(move.X - .50f, .86f));
             foes.Add(Enemy(move.X + .59f, -.92f));
         }
+        if (move.Mode == "triple")
+        {
+            foes.Add(Enemy(2.22f, 1.35f));
+            foes.Add(Enemy(3.38f, .27f));
+        }
+        if (axe)
+        {
+            foreach (Actor opponent in foes)
+            {
+                opponent.GetExtend().SetPowerLevel(owner.GetPowerLevel());
+                CombatStatusEffects.ApplyStatus(opponent, sturdy, 6f, opponent);
+                opponent.setStatsDirty();
+                opponent.updateStats();
+                opponent.setHealth(opponent.getMaxHealth());
+            }
+        }
         var start = new List<ConstructedCastStarted>();
         var damage = new List<ConstructedQueuedDamage>();
         var touch = new List<ConstructedContact>();
@@ -160,6 +200,7 @@ try
         double begin = World.world.getCurWorldTime();
         float furthest = 0f, height = 0f;
         bool accepted = false, attacked = false;
+        bool requestedFollow = false;
         int attackAttempts = 0;
         double useAt = 0d;
         float incomingLost = -1f;
@@ -178,6 +219,11 @@ try
                 cameraX = x0 + (move.Mode is "force" or "drop" ? 1.66f : .65f);
                 cameraY = y0 + (move.Mode == "cover" ? 1.60f : .74f);
             }
+            if (axe)
+            {
+                cameraX = x0 + (move.Mode is "chase" or "wall" ? 2.28f : move.Mode == "sweepback" ? -1.28f : .63f);
+                cameraY = y0 + .69f;
+            }
             CameraAt(cameraX, cameraY, move.Zoom);
             World.world.console.Hide(); WorldTip.hideNow(); Tooltip.hideTooltipNow(); Config.ui_main_hidden = true;
             foreach (var canvas in canvases) canvas.enabled = false;
@@ -191,7 +237,7 @@ try
             ConstructedAbilityService.CastEnded += finish.Add;
             Config.paused = false;
             double previous = begin;
-            while (World.world.getCurWorldTime() - begin < 1.72)
+            while (World.world.getCurWorldTime() - begin < (move.Mode == "guardlink" ? 2.15 : 1.72))
             {
                 await Game.NextFrame();
                 double now = World.world.getCurWorldTime() - begin;
@@ -220,9 +266,9 @@ try
                     walk(target, delta, footTarget);
                 }
                 double defendAt = move.Mode switch { "flip" => .136, "backguard" => .153, "cover" => .151, _ => .285 };
-                if (accepted && !attacked && (move.Mode is "guard" or "cover" or "flip" or "backguard") && now >= useAt + defendAt)
+                if (accepted && !attacked && (move.Mode is "guard" or "cover" or "flip" or "backguard" or "guardlink") && now >= useAt + defendAt)
                 {
-                    if (shield)
+                    if (shield || axe)
                     {
                         var pending = ((IEnumerable)service.GetField("casts", F).GetValue(null)).Cast<object>()
                             .First(value => (long)Field(value, "Id") == start.First(s => s.SourceId == hero.id).CastId);
@@ -250,12 +296,22 @@ try
                 }
                 Vector2 foot = hero.current_position;
                 var started = start.FirstOrDefault(value => value.SourceId == hero.id && value.AbilityId == handle.EntryId);
+                if (move.Mode == "guardlink" && guardSpent > 0f && !requestedFollow &&
+                    finish.Any(value => value.CastId == started.CastId && !value.Cancelled))
+                {
+                    // 试演只定第一拍和来击。第二招交给正式选招，记录它自己确认的原因。
+                    requestedFollow = true;
+                    hero.setAttackTarget(target);
+                    target.setAttackTarget(hero);
+                    var pick = (Predicate<ActorExtend>)typeof(CombatWorldService).GetField("TryLinkedTechnique", F).GetValue(null);
+                    pick(owner);
+                }
                 if (started.CastId > 0 && !finish.Any(ended => ended.CastId == started.CastId))
                 {
                     furthest = Mathf.Max(furthest, Vector2.Distance(foot, new Vector2(x0, y0)));
                     height = Mathf.Max(height, hero.position_height);
                 }
-                var weaponPose = new object[] { started.CastId, Vector3.zero, Vector3.zero, Vector2.zero, false, false, -1, shield ? "face" : "tip" };
+                var weaponPose = new object[] { started.CastId, Vector3.zero, Vector3.zero, Vector2.zero, false, false, -1, shield ? "face" : axe ? "edge" : "tip" };
                 bool sampled = started.CastId > 0 && (bool)stroke.Invoke(null, weaponPose);
                 var tip = (Vector3)weaponPose[2];
                 positions.Add(new { t = now, foot.x, foot.y, z = hero.position_height, foe = target.position_height,
@@ -284,26 +340,45 @@ try
         var direct = touch.Where(hit => hit.CastId == cast).Select(hit =>
             new { t = hit.WorldTime - begin, hit.TargetId, hit.Damage.HealthLost, hit.Stage, hit.StaggerSeconds, lift = hit.VelocityChange.z }).ToArray();
         var visual = video == null ? null : Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(Path.Combine(video, "record.json")))["events"];
-        bool guarded = visual?.Any(e => (string)e["Marker"] == (sword ? "SwordParry" : "ShieldCatch")) == true;
+        bool guarded = visual?.Any(e => (string)e["Marker"] == (sword ? "SwordParry" : axe ? "AxeParry" : "ShieldCatch")) == true;
+        var link = visual?.FirstOrDefault(e => (string)e["Marker"] == "KnightLink " + handle.EntryId);
+        bool usedGuard = link != null && visual.Any(e => (long)e["Cast"] == (long)link["Cast"] &&
+            ((string)e["Marker"])?.StartsWith("KnightOpening ") == true && ((string)e["Marker"]).Contains("Guard"));
         bool landed = visual?.Count(e => (string)e["Marker"] == (shield ? "ShieldLanding" : "SpearLanding")) == 1;
         var groundHits = visual?.Count(e => (string)e["Marker"] == "GroundImpact") ?? 0;
-        bool done = finish.Any(e => e.CastId == cast && !e.Cancelled) && !(bool)busy.Invoke(null, new object[] { hero.id });
+        bool stillBusy = (bool)busy.Invoke(null, new object[] { hero.id });
+        bool done = finish.Any(e => e.CastId == cast && !e.Cancelled) && !stillBusy;
+        float dragged = move.Mode == "pull" ? Mathf.Max(0f, x0 + move.X - target.current_position.x) : 0f;
+        bool armor = move.Mode == "armor" && CombatStatusEffects.HasStatus(target,
+            Cultiway.ModClass.L.StatusEffectLibrary.get("KnightArmorBreak"), hero);
         var outcomes = switchOutcome(move.Mode);
         var result = new { move.Id, move.Name, move.Mode, video, begin, cast, accepted, done, outcomes, furthest, height,
-            guarded, attacked, incomingLost, guardSpent,
+            guarded, attacked, incomingLost, guardSpent, dragged, armor, stillBusy, usedGuard,
+            follow = link == null ? null : (string)link["Ability"],
             gate, groundHits, healthBefore, healthAfter = hero.getHealth(), hits, direct, positions,
+            finished = finish.Where(e => e.CastId == cast).Select(e => new { t = e.WorldTime - begin, e.Cancelled }),
             ends = lifecycle.Where(e => e.CastId == cast && e.Fact.BodyResult.HasValue)
                 .Select(e => new { t = e.WorldTime - begin, reason = e.Fact.BodyResult.ToString() }) };
-        File.WriteAllText(Path.Combine(folder, move.Mode == "miss" ? "Miss.json" : move.Id + ".json"), JsonConvert.SerializeObject(result));
+        File.WriteAllText(Path.Combine(folder, entry + ".json"), JsonConvert.SerializeObject(result));
         results.Add(new { move.Id, move.Name, move.Mode, video, accepted, done, outcomes, furthest, height, hits = hits.Length });
         foreach (var foe in foes)
             if (foe.isAlive()) foe.dieAndDestroy(AttackType.None);
         Check(ReferenceEquals(hero.getWeapon(), weapon), "原兵器仍归人物", move.Name);
         if (shield) Check(accepted && done && outcomes, "盾招实录确认动作和作用 " + move.Name, result);
+        if (axe) allConfirmed &= accepted && done && outcomes;
 
         bool switchOutcome(string mode) => mode switch
         {
-            "guard" => guarded && (!shield || guardSpent > 0f && incomingLost == 0f),
+            "guard" => guarded && (!(shield || axe) || guardSpent > 0f && incomingLost == 0f),
+            "guardlink" => guarded && guardSpent > 0f && incomingLost == 0f && usedGuard,
+            "arc" when axe => hits.Any(h => h.ForceApplied) && furthest > 1.25f,
+            "pull" => hits.Any(h => h.ForceApplied) && dragged > .20f && furthest > 1f,
+            "armor" => hits.Length > 0 && armor && furthest < 1f,
+            "chase" => hits.Length > 0 && furthest > 3.25f,
+            "rise" => hits.Any(h => h.lift > .04f) && furthest > 1.2f,
+            "sweepback" => hits.Any() && furthest > 2.4f,
+            "triple" => hits.Select(h => h.Stage).Distinct().Count() == 3 && furthest > 1.85f,
+            "wall" => furthest is > 1.0f and < 3.25f && hits.Length == 0 && !direct.Any(h => h.HealthLost > 0),
             "cover" or "backguard" => guarded && guardSpent > 0f && incomingLost == 0f && furthest > 3f,
             "flip" => guarded && guardSpent > 0f && incomingLost == 0f && furthest > 2.65f &&
                 (hits.Any(hit => hit.Stage == 1) || direct.Any(hit => hit.Stage == 1 && hit.HealthLost > 0)),
@@ -327,9 +402,9 @@ finally
 {
     ControllableUnit.clear(false);
     PlayerConfig.setOptionBool("tooltip_units", tooltips);
-    if (sword || shield) PlayerConfig.setOptionBool("talk_bubbles", talk);
+    if (sword || shield || axe) PlayerConfig.setOptionBool("talk_bubbles", talk);
 }
-return new { passed = true, hero = hero.id, clips = results, output = folder };
+return new { passed = allConfirmed, hero = hero.id, clips = results, output = folder };
 
 Actor NewKnight()
 {
@@ -340,7 +415,7 @@ Actor NewKnight()
     person.SetPowerLevel(5f);
     Cultiway.Content.KnightCombat.KnightStyleMasteryService.Master(person, style);
     Cultiway.Content.KnightCombat.KnightTechniqueSkills.LearnStyle(person, style);
-    Equip(actor, shield ? "cultiway_iron_shield" : sword ? "sword_iron" : "spear_iron");
+    Equip(actor, shield ? "cultiway_iron_shield" : sword ? "sword_iron" : axe ? "axe_iron" : "spear_iron");
     return actor;
 }
 

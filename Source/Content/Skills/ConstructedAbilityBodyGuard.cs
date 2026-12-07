@@ -18,14 +18,14 @@ public sealed partial class ConstructedAbilityService
     internal static void AbsorbNativeGuardedHit(Actor defender, BaseSimObject source, ref float damage)
     {
         string group = defender.getWeaponAsset()?.group_id;
-        if (!ActorActionControl.IsBusy(defender.id) || group is not ("shield" or "spear" or "sword") ||
+        if (!ActorActionControl.IsBusy(defender.id) || group is not ("shield" or "spear" or "sword" or "axe") ||
             Core.Combat.DamageResolutionContext.ForAttack(source.getID(), defender.id)?.ContactPoint != null) return;
         var guard = casts.Find(value => value.Source == defender && value.BodyControlled &&
             value.BodyGuardRemaining > 0f && value.Cast.BodyContactEnabled &&
             value.Cast.Role(-1) == ConstructionContactRole.Barrier && value.Body.IsWeaponCurrent(defender));
         if (guard == null || guard.Cast.BodyPose is not BodyPose pose) return;
         Vector2 direction = source.current_position - defender.current_position;
-        if (group is "spear" or "sword" && (!source.isActor() || source.a.getWeaponAsset()?.group_id == "bow" ||
+        if (group is "spear" or "sword" or "axe" && (!source.isActor() || source.a.getWeaponAsset()?.group_id == "bow" ||
             direction.sqrMagnitude > 6.25f)) return;
         Vector2 facing = group == "shield" ? guard.Body.GuardNormal(pose) : guard.Direction;
         if (Vector2.Dot(direction.normalized, facing.normalized) < guard.Cast.Plan.Body.Guard.MinimumDot) return;
@@ -33,7 +33,12 @@ public sealed partial class ConstructedAbilityService
         float spent = Mathf.Min(damage, before);
         guard.BodyGuardRemaining -= spent;
         damage -= spent;
-        Vector3 point = group == "shield" && guard.Body.WeaponAnchor(pose, "face") is { } face ? face : pose.EffectorPoint;
+        Vector3 point = group switch
+        {
+            "shield" => guard.Body.WeaponAnchor(pose, "face") ?? pose.EffectorPoint,
+            "axe" => guard.Body.WeaponAnchor(pose, "short") ?? pose.EffectorPoint,
+            _ => pose.EffectorPoint
+        };
         Combat.CombatContactFeedback.ClashSound(point, AbilityMatters.Resolve("physical", null, "body guard"));
         guard.Cast.ConfirmClash(-1, point, spent);
         ConfirmBodyFeedback(guard, point);

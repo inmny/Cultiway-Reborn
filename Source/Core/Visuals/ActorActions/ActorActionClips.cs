@@ -14,7 +14,8 @@ internal enum ActorActionId
     SpearCharge, SpearCloseSweep, SpearSkyfall, SpearDeflect, SpearWithdraw, SpearBlossom, SpearTrip, SpearSet,
     SwordPress, SwordParry, SwordSide, SwordPass, SwordFlurry, SwordBackhand, SwordFlurryFinish,
     SwordChase, SwordLow, SwordTurn, SwordWithdraw, SwordSplit,
-    ShieldBrace, ShieldCover, ShieldParry, ShieldFlip, ShieldDrive, ShieldSweep, ShieldWithdraw, ShieldDrop
+    ShieldBrace, ShieldCover, ShieldParry, ShieldFlip, ShieldDrive, ShieldSweep, ShieldWithdraw, ShieldDrop,
+    AxeReturn, AxeHook, AxeCleave, AxeChase, AxeParry, AxeRise, AxeWithdraw, AxeThreeSteps, AxeBackCut
 }
 
 /// <summary>执行者确认的动作段落。</summary>
@@ -279,7 +280,35 @@ internal static class ActorActionClips
         new(.207f, .42f, .24f, [crouch, step],
             [Frame(-11, .80f, 1.19f, -.07f, frame: ActorActionFrame.Stand),
              Frame(17, .90f, 1.07f, .07f), Frame(31, 1.23f, .63f, .15f, frame: ActorActionFrame.Step, beats: 2)],
-            recoverBraced, followsAim: true, contactPose: Frame(25, 1.29f, .61f, .095f, frame: ActorActionFrame.Stand))
+            recoverBraced, followsAim: true, contactPose: Frame(25, 1.29f, .61f, .095f, frame: ActorActionFrame.Stand)),
+        // 回身从侧边跨到外侧，刃到对面时人还在压低重心。
+        new(.16f, .29f, .20f, [drawBack, step], [Frame(-23, 1.06f, .82f, -.05f, frame: ActorActionFrame.Step),
+            Frame(26, 1.26f, .76f, .17f, frame: ActorActionFrame.Step)], [step, stand], followsAim: true),
+        // 探出后用后脚收力，整身姿态跟真实退步一起反向。
+        new(.17f, .24f, .31f, [step, forward], [forward, Frame(-31, 1.18f, .79f, -.12f, frame: ActorActionFrame.Step)],
+            [Frame(-24, 1.07f, .81f, -.11f, frame: ActorActionFrame.Step), brace, stand], followsAim: true),
+        // 抬高时窄，踏定后压成宽站，斧头停在真实接触一侧。
+        new(.398f, .161f, .22f, [drawBack, Frame(-20, .83f, 1.2f, -.05f, frame: ActorActionFrame.Stand, beats: 3)],
+            [Frame(34, 1.26f, .70f, .17f, frame: ActorActionFrame.Stand), crouch], recoverBraced, followsAim: true,
+            contactPose: Frame(23, 1.32f, .66f, .12f, frame: ActorActionFrame.Stand)),
+        // 追斧前段低身疾走，最后一步才把力送到手上。
+        new(.095f, .58f, .22f, [drawBack, crouch], [Frame(36, 1.12f, .73f, .11f, frame: ActorActionFrame.Step, beats: 3),
+            forward, Frame(16, 1.24f, .71f, .05f, frame: ActorActionFrame.Stand)], recoverBraced,
+            followsAim: true, contactPose: Frame(17, 1.32f, .68f, .09f, frame: ActorActionFrame.Stand)),
+        // 横柄稳一拍，挡实后肩和脚先后卸力。
+        new(.078f, .30f, .20f, [step], [Frame(6, 1.11f, .88f, .025f, frame: ActorActionFrame.Step), brace], recover,
+            followsAim: true, contactPose: Frame(-23, 1.20f, .75f, -.11f, frame: ActorActionFrame.Stand)),
+        // 上撩先贴低，再拔成窄长的身形。
+        new(.155f, .24f, .18f, [Frame(-10, 1.12f, .67f, -.035f, frame: ActorActionFrame.Step), crouch],
+            [step, Frame(12, .85f, 1.21f, .09f, frame: ActorActionFrame.Step), lift], recover, followsAim: true),
+        // 急退时脚在向外走，手仍在正面低处扫过。
+        new(.097f, .29f, .25f, [crouch], [Frame(-30, 1.09f, .67f, -.14f, frame: ActorActionFrame.Step),
+            Frame(-18, 1.19f, .71f, -.065f, frame: ActorActionFrame.Step)], [step, crouch, stand], followsAim: true),
+        // 连斧的前两拍分别短削和向另一侧反手。
+        new(.135f, .14f, .14f, [step, drawBack], [Frame(26, 1.08f, .84f, .12f, frame: ActorActionFrame.Step)],
+            [crouch, step], followsAim: true),
+        new(.1f, .134f, .14f, [crouch], [Frame(-20, 1.19f, .83f, .06f, frame: ActorActionFrame.Step), forward],
+            [step, lift], followsAim: true)
     ];
 
     /// <summary>读取共享的动作资料。</summary>

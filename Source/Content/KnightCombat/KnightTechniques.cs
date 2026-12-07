@@ -63,6 +63,11 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
     public static KnightTechniqueAsset AxeReturn { get; private set; }
     public static KnightTechniqueAsset AxeHook { get; private set; }
     public static KnightTechniqueAsset AxeCleave { get; private set; }
+    public static KnightTechniqueAsset AxeChase { get; private set; }
+    public static KnightTechniqueAsset AxeParry { get; private set; }
+    public static KnightTechniqueAsset AxeRise { get; private set; }
+    public static KnightTechniqueAsset AxeWithdraw { get; private set; }
+    public static KnightTechniqueAsset AxeThreeSteps { get; private set; }
     public static KnightTechniqueAsset HammerShove { get; private set; }
     public static KnightTechniqueAsset HammerCrush { get; private set; }
     public static KnightTechniqueAsset HammerQuake { get; private set; }
@@ -122,6 +127,11 @@ public sealed class KnightTechniques : ExtendLibrary<KnightTechniqueAsset, Knigh
         Weapon(AxeReturn, KnightStyles.Guardian, "axe", 0, 7f, 2.7f, "repulse", 1.04f);
         Weapon(AxeHook, KnightStyles.Guardian, "axe", 3, 18f, 4f, "repulse", .72f);
         Weapon(AxeCleave, KnightStyles.Guardian, "axe", 7, 45f, 6.5f, "committed_strike", 1.6f);
+        Weapon(AxeChase, KnightStyles.Guardian, "axe", 0, 12f, 3.25f, "formation_charge", 1.12f);
+        Weapon(AxeParry, KnightStyles.Guardian, "axe", 3, 10f, 3.5f, "counter_stance", 0f);
+        Weapon(AxeRise, KnightStyles.Guardian, "axe", 3, 16f, 3.9f, "armor_piercing_thrust", .92f);
+        Weapon(AxeWithdraw, KnightStyles.Guardian, "axe", 3, 12f, 3.4f, "repulse", .62f);
+        Weapon(AxeThreeSteps, KnightStyles.Guardian, "axe", 7, 28f, 5.1f, "legendary_flurry", .78f, 3);
         Weapon(HammerShove, KnightStyles.Guardian, "hammer", 0, 6f, 2.9f, "repulse", .84f);
         Weapon(HammerCrush, KnightStyles.Guardian, "hammer", 3, 20f, 5f, "committed_strike", 1.3f);
         Weapon(HammerQuake, KnightStyles.Guardian, "hammer", 7, 54f, 8f, "skyfall_strike", .86f);
