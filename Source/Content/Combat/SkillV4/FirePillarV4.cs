@@ -43,19 +43,20 @@ internal static class FirePillarV4
     {
         var world = (WorldSpellCast)effect.World;
         Vector3 centre = effect.Result.Point;
-        if (!world.Allows(centre)) return;
+        if (!world.Allows(centre, effect.Part.Step.FollowPermission)) return;
 
         Actor caster = world.Caster;
         var enemies = new CombatTargeting.CastEnemies(caster.id,
             world.Order.AttackKingdom ?? caster.kingdom, effect.Part.Step.TargetId);
         SpellVolume volume = effect.Part.Volume;
         float radius = volume.Half.x;
+        if (effect.Part.Step.Shape is GroundBurstV4.Placed burst && !burst.Fits(centre, radius)) return;
         float top = volume.Centre.z + volume.Half.z;
         foreach (Actor actor in CombatTargeting.EnemiesAround(centre, radius, enemies)
                      .Distinct().OrderBy(actor => actor.id))
         {
             Vector3 foot = SpatialActorPose.Foot(actor);
-            if (foot.z < centre.z || foot.z > top || !world.Allows(foot)) continue;
+            if (foot.z < centre.z || foot.z > top || !world.Allows(foot, effect.Part.Step.FollowPermission)) continue;
             effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id));
         }
     }
@@ -66,7 +67,8 @@ internal static class FirePillarV4
     {
         var world = (WorldSpellCast)effect.World;
         SpellEvent contact = effect.Result;
-        if (!world.Allows(contact.Point)) return;
+        if (!world.Allows(contact.Point, effect.Part.Step.FollowPermission)) return;
+        var ground = SpellGroundFootprint.Circle(effect.Part.Frame.Position, effect.Part.Volume.Half.x, effect.Part.Frame.Forward);
 
         Actor caster = world.Caster;
         var damage = FirePillarEffects.PrepareDamage(caster, world.EffectScale, world.OriginFor(effect.Part));
@@ -80,14 +82,14 @@ internal static class FirePillarV4
 
         effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(damage, contact.Target, contact.Point, 1f,
             result => confirmed(result.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost)
+                ? new SpellEvent(SpellEventKind.Damage, contact.Point, contact.Target, result.HealthLost, ground: ground)
                 : result.ShieldAbsorbed > 0f
                     ? new SpellEvent(SpellEventKind.Blocked, contact.Point, contact.Target, result.ShieldAbsorbed)
                     : default)));
     }
 
     /// <summary>把四代的位置和阶段交给独立的原炎柱画法。</summary>
-    private sealed class PillarShape : SpellShape
+    private sealed class PillarShape : SpellShape, IWorldSpellGroundBurst
     {
         /// <summary>给阵位检查和装饰提供地火范围与柱身高度。</summary>
         /// <param name="frame">本份炎柱当前的位置和尺寸。</param>
@@ -105,7 +107,7 @@ internal static class FirePillarV4
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush)
         {
             if (brush is WorldSpellBrush world)
-                Art(world, frame.Seed).Prepare(PaintPoint(frame.Position), GroundScale(frame.Size), frame.Progress);
+                Art(world, frame).Prepare(PaintPoint(frame.Position), GroundScale(frame.Size), frame.Progress);
         }
 
         /// <summary>让起焰位置和抬升进度跟随四代轨迹。</summary>
@@ -114,7 +116,7 @@ internal static class FirePillarV4
         public override void Draw(in SpellFrame frame, ISpellBrush brush)
         {
             if (brush is WorldSpellBrush world)
-                Art(world, frame.Seed).Draw(World.world.camera, PaintPoint(frame.Position), GroundScale(frame.Size),
+                Art(world, frame).Draw(World.world.camera, PaintPoint(frame.Position), GroundScale(frame.Size),
                     frame.Size.z, WarningTime + frame.Age, Mathf.Clamp01(frame.Progress), frame.Age);
         }
 
@@ -127,7 +129,7 @@ internal static class FirePillarV4
             if (result.Kind != SpellEventKind.Expired || brush is not WorldSpellBrush world ||
                 !world.Cast.Allows(result.Point)) return;
 
-            FirePillarDrawing art = Art(world, frame.Seed);
+            FirePillarDrawing art = Art(world, frame);
             Camera camera = World.world.camera;
             Vector2 point = PaintPoint(result.Point);
             float scale = GroundScale(frame.Size), height = frame.Size.z, releaseAge = frame.Age;
@@ -141,11 +143,13 @@ internal static class FirePillarV4
 
         /// <summary>同一份炎柱从预警到余烬共用画稿和火屑种子。</summary>
         /// <param name="world">四代画笔。</param>
-        /// <param name="seed">这一份炎柱的阵位编号。</param>
-        private static FirePillarDrawing Art(WorldSpellBrush world, int seed)
+        /// <param name="frame">这一份炎柱的阵位编号和实际尺寸。</param>
+        private static FirePillarDrawing Art(WorldSpellBrush world, in SpellFrame frame)
         {
-            int castSeed = unchecked((int)world.Cast.Id - seed);
-            return world.UseArt(seed, root => new FirePillarDrawing(root, castSeed, new SpellAppearance(1f, 0f)));
+            int seed = frame.Seed, castSeed = unchecked((int)world.Cast.Id - seed);
+            bool enlarged = GroundScale(frame.ContactSize) > 1.10f;
+            return world.UseArt(seed, root => new FirePillarDrawing(root, castSeed, new SpellAppearance(1f, 0f),
+                actualSize: enlarged));
         }
     }
 }

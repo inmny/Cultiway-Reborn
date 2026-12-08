@@ -7,7 +7,7 @@ namespace Cultiway.Core.Skills.Spells;
 /// <summary>逐份施放资料。瞄点与出手点可由不同规则得到。</summary>
 public readonly struct CastStep(Vector3 origin, Vector3 aim, Vector2 forward, float start, int index,
     long targetId = 0, SpellShape shape = null, bool isFollowUp = false, int formationIndex = 0,
-    bool leadsWave = false, Vector2 castForward = default, float effectShare = 1f)
+    bool leadsWave = false, Vector2 castForward = default, float effectShare = 1f, string followPermission = null)
 {
     public Vector3 Origin { get; } = origin;
     public Vector3 Aim { get; } = aim;
@@ -24,6 +24,8 @@ public readonly struct CastStep(Vector3 origin, Vector3 aim, Vector2 forward, fl
     internal Vector2 CastForward { get; } = castForward;
     /// <summary>分拍恢复从总量里分到的份额。</summary>
     internal float EffectShare { get; } = effectShare;
+    /// <summary>此处执行的独立后招还需要的许可。</summary>
+    internal string FollowPermission { get; } = followPermission;
 }
 
 /// <summary>空间判定得到的触点及它在本步中发生的先后。</summary>
@@ -253,7 +255,7 @@ public sealed class SpellRunner(ISpellWorld world)
             float share = arrangement == null ? 1f : arrangement.EvenShares ? 1f / recipe.Count : part.Power * .01f;
             var step = new CastStep(origin, slot, lane.Forward, current + recipe.Windup + delay,
                 nextIndex + index, lane.TargetId, recipe.Shape, depth != 0, index, leadsWave, aim.Forward,
-                share);
+                share, recipe.FollowPermission);
             Vector3 size = recipe.GrowthSeconds > 0f ? recipe.Size : Vector3.Scale(recipe.Size, recipe.Growth);
             var frame = new SpellFrame(origin, lane.Forward, size, 0f, 0f, step.Index, aim: slot);
             if (!World.CanPlace(step, recipe.Shape.Measure(frame))) return false;
@@ -492,6 +494,8 @@ public sealed class SpellRunner(ISpellWorld world)
             bool accepted = rule.Repeat switch
             {
                 SpellRepeat.OncePerFormationTarget => (formationEffects ??= new()).Add((formation, key, result.Target)),
+                SpellRepeat.OncePerTarget when part.Recipe.SharesGroundBurst =>
+                    (formationEffects ??= new()).Add((formation, key, result.Target)),
                 SpellRepeat.OncePerCast => (castEffects ??= new()).Add(rule),
                 _ => part.AcceptEffect(key, rule.Repeat, result.Target),
             };

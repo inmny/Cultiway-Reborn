@@ -53,8 +53,8 @@ internal sealed class SpellV4Follow
             AddEffects = [new(On, effect =>
             {
                 if (finalRoutePart && effect.Part.Step.FormationIndex + 1 < effect.Part.Recipe.Count) return;
-                if (Delay > 0f) effect.Delay(Delay, continued => Cast(continued, recipe, definition, beginPayment));
-                else Cast(effect, recipe, definition, beginPayment);
+                if (Delay > 0f) effect.Delay(Delay, continued => TryCast(continued, recipe, definition, beginPayment));
+                else TryCast(effect, recipe, definition, beginPayment);
             }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
                 cooldown: Cooldown, matches: TileOperation == null ? null :
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
@@ -64,7 +64,8 @@ internal sealed class SpellV4Follow
 
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
-    private void Cast(SpellEffectContext effect, SpellRecipe recipe, BasicSpellDefinition definition,
+    /// <summary>根据结果安排成品的实际位置，排程成立后确认费用。</summary>
+    internal bool TryCast(SpellEffectContext effect, SpellRecipe recipe, BasicSpellDefinition definition,
         Func<SkillCastPayment> beginPayment)
     {
         var world = (WorldSpellCast)effect.World;
@@ -73,7 +74,7 @@ internal sealed class SpellV4Follow
             Target != FollowTarget.None && !Fallback.HasValue))
         {
             world.ReportFollowRejection(effect, definition.Id, "缺少合格目标");
-            return;
+            return false;
         }
 
         Vector2 direction = Direction == FollowDirection.PreviousForward ? effect.Part.Frame.Forward :
@@ -83,12 +84,26 @@ internal sealed class SpellV4Follow
         FollowPoint aimRule = target == null && Aim == FollowPoint.Target ? Fallback ?? Aim : Aim;
         Vector3 origin = Point(originRule, effect, world, target, direction, effect.Result.Point);
         Vector3 aim = Point(aimRule, effect, world, target, direction, origin);
+        string permission = definition.PermissionId ?? definition.Id;
         if (originRule == FollowPoint.Ground && aimRule == FollowPoint.Ground && Offset == 0f &&
-            effect.Result.Ground is { } coverage && GroundAreaV4.Inherit(recipe, coverage) is { } inherited)
+            effect.Result.Ground is { } coverage)
         {
-            recipe = inherited;
-            origin = aim = coverage.Source;
-            direction = coverage.Volume.Forward;
+            if (GroundAreaV4.Inherit(recipe, coverage) is { } inherited)
+            {
+                recipe = inherited;
+                origin = aim = coverage.Source;
+                direction = coverage.Volume.Forward;
+            }
+            else if (GroundBurstV4.UsesFootprint(recipe))
+            {
+                direction = coverage.Volume.Forward;
+                if (!GroundBurstV4.TryFit(world, coverage, direction, permission, ref recipe, out Vector2 centre))
+                {
+                    world.ReportFollowRejection(effect, definition.Id, "落区内没有可用阵位");
+                    return false;
+                }
+                origin = aim = centre;
+            }
         }
         if (Direction == FollowDirection.ToAim && ((Vector2)(aim - origin)).sqrMagnitude > 1e-6f)
             direction = ((Vector2)(aim - origin)).normalized;
@@ -100,21 +115,27 @@ internal sealed class SpellV4Follow
             ? recipient : world.Caster;
         if (definition.Ready?.Invoke(readinessActor) == false ||
             definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false ||
-            !world.Allows(origin) || !world.Allows(aim))
+            !world.Allows(origin, permission) || !world.Allows(aim, permission))
         {
             world.ReportFollowRejection(effect, definition.Id, "施术条件或位置不合格");
-            return;
+            return false;
         }
         using var payment = beginPayment?.Invoke();
         if (beginPayment != null && payment == null)
         {
             world.ReportFollowRejection(effect, definition.Id, "载体失效或资源不足");
-            return;
+            return false;
         }
-        if (effect.Spawn(recipe, new CastAim(origin, aim, direction, selected?.getID() ?? 0)))
-            payment?.Commit();
-        else
+        recipe = recipe.Copy();
+        recipe.FollowPermission = permission;
+        if (!effect.Spawn(recipe, new CastAim(origin, aim, direction, selected?.getID() ?? 0)))
+        {
             world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");
+            return false;
+        }
+        payment?.Commit();
+        world.ReportFollowAccepted(effect, definition.Id, recipe, origin, direction);
+        return true;
     }
 
     private Vector3 Point(FollowPoint point, SpellEffectContext effect, WorldSpellCast world,

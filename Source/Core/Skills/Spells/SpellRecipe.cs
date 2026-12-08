@@ -149,6 +149,10 @@ public sealed class SpellRecipe(SpellShape shape)
     public IReadOnlyList<string> PublicDecorations = Array.Empty<string>();
     /// <summary>由外部执行器确认并送入本配方的结果。</summary>
     internal SpellEventKind ExternalResults;
+    /// <summary>后招落点同时遵守成品所用的地块许可。</summary>
+    internal string FollowPermission;
+    /// <summary>借用同一落区的阵位共享一次对目标的爆发。</summary>
+    internal bool SharesGroundBurst;
 
     internal SpellRecipe Copy(SpellShape nextShape = null)
     {

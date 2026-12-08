@@ -91,7 +91,7 @@ internal static class ArtifactAreaConstruction
         Vector3? sourcePosition = selectedTargetOnly ? null : contact.Sector?.Mouth ?? (Vector3)center;
         Vector3? direction = contact.Sector is { } sector ? (Vector3)sector.Direction : null;
         SpellGroundFootprint? ground = selectedTargetOnly || contact.Sector.HasValue
-            ? null : SpellGroundFootprint.Circle(center, radius);
+            ? null : SpellGroundFootprint.Circle(center, radius, center - owner.Base.current_position);
         Action<SpellEvent, Vector2> spellResult = contact.Damage > 0f && context.Follow is { IsOpen: true } follow
             ? (result, forward) => follow.Submit(new SpellEvent(result.Kind, result.Point, result.Target, result.Amount,
                 result.Direction, result.Subject, result.From, result.Tiles, result.GuardHeld, ground), forward, drawing) : null;

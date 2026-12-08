@@ -18,6 +18,7 @@ internal static class GroundCoverageV4
     {
         private readonly SpellGroundFootprint footprint;
         private readonly WorldSpellCast world;
+        private readonly string permission;
         private readonly List<Site> sites = new();
         private readonly Dictionary<Vector2Int, int> live = new();
         private readonly Dictionary<Vector2Int, Vector2> walls = new();
@@ -31,10 +32,11 @@ internal static class GroundCoverageV4
         internal float Inner => footprint.Inner;
         internal SpellGroundFootprint Footprint => new(Volume, footprint.Source, Inner);
 
-        internal Field(WorldSpellCast world, in SpellGroundFootprint footprint)
+        internal Field(WorldSpellCast world, in SpellGroundFootprint footprint, string permission = null)
         {
             this.world = world;
             this.footprint = footprint;
+            this.permission = permission;
             SpellVolume area = footprint.Volume;
             bool narrow = !area.Round && Mathf.Min(area.Half.x, area.Half.y) < .71f;
             Vector2 centre = area.Centre;
@@ -148,7 +150,7 @@ internal static class GroundCoverageV4
             if (!accessibility.TryGetValue(cell, out byte pass))
             {
                 WorldTile tile = World.world.GetTile(cell.x, cell.y);
-                pass = !world.Allows(tile) ? (byte)0 : OpenGround(tile) ? (byte)1 :
+                pass = !world.Allows(tile, permission) ? (byte)0 : OpenGround(tile) ? (byte)1 :
                     tile.top_type?.wall == true || tile.Type?.wall == true ? (byte)2 : (byte)0;
                 accessibility.Add(cell, pass);
             }

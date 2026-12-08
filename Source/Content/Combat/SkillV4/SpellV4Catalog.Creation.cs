@@ -11,6 +11,9 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal static partial class SpellV4Catalog
 {
+    /// <summary>聚势由可放大实际柱脚的地面术领悟，也能在原来的词条上精进。</summary>
+    internal const string GatherForce = "gather_force", DeepGatherForce = "gather_force_deep";
+
     /// <summary>已保存的旧词条及通用的飞行轨迹。</summary>
     private static readonly Dictionary<string, SpellAffix> affixRules = new(StringComparer.Ordinal)
     {
@@ -21,6 +24,8 @@ internal static partial class SpellV4Catalog
         ["arc"] = new() { Trajectory = SpellTrajectories.ArcToAim(.54f, 2.6f), Duration = .60f },
         ["low_arc"] = new() { Trajectory = SpellTrajectories.ArcToAim(.39f, .80f), Duration = .42f },
         ["sky_fall"] = new() { Origin = SpellOrigins.AboveSlot(5.5f), Trajectory = SpellTrajectories.ToAim(.72f), Duration = .78f },
+        [GatherForce] = new() { SizeMultiplier = new Vector3(2.8f, 2.8f, 3.1f) },
+        [DeepGatherForce] = new() { SizeMultiplier = new Vector3(4.2f, 4.2f, 4.6f) },
         ["wave_line"] = new() { Trajectory = SpellTrajectories.ToAim(.48f), Duration = .54f },
     };
 
@@ -31,12 +36,21 @@ internal static partial class SpellV4Catalog
     /// <summary>大部分基础术依照自身的默认配置进入学习候选。</summary>
     internal static bool IsBasis(string id) => id != null && bases.ContainsKey(id);
 
-    /// <summary>只向共用飞行路线开放改轨，不替换有专用运动、追踪或接触的飞行。</summary>
-    internal static string[] AffixOptions(string basis) =>
-        bases.TryGetValue(basis, out var entry) && !entry.Definition.PayOnEffect && AllowsSlots(entry.Definition) &&
-        entry.Recipe.Count == 1 && !entry.Recipe.SingleActivation && Launches(entry.Recipe) &&
-        entry.Recipe.Shape is not (IWorldSpellLaunch or IWorldSpellContacts) && entry.Recipe.DurationByStep == null
-            ? ["arc", "low_arc", "sky_fall"] : [];
+    /// <summary>按实际运动与柱脚大小提供可用词条。</summary>
+    internal static string[] AffixOptions(string basis)
+    {
+        if (!bases.TryGetValue(basis, out var entry) || entry.Definition.PayOnEffect || !AllowsSlots(entry.Definition)) return [];
+        var recipe = entry.Recipe;
+        if (recipe.Count != 1 || recipe.SingleActivation) return [];
+        if (recipe.Shape is IWorldSpellGroundBurst) return [GatherForce, DeepGatherForce];
+        if (Launches(recipe) && recipe.Shape is not (IWorldSpellLaunch or IWorldSpellContacts) && recipe.DurationByStep == null)
+            return ["arc", "low_arc", "sky_fall"];
+        return [];
+    }
+
+    /// <summary>一个主位才能聚势，已有缩短起手的词条仍可并用。</summary>
+    internal static bool CanGather(SpellV4Design design) => design?.Arrangement == null &&
+        (design?.Cadence == null || design.Cadence.Value.Layout == SpellV4Layout.Tempo);
 
     /// <summary>以基础术实际产生的结果作为接续候选。</summary>
     internal static IEnumerable<SpellEventKind> FollowResults(string basis)
@@ -55,11 +69,11 @@ internal static partial class SpellV4Catalog
     /// <summary>地面交接沿用修士的规则，能从触点独立飞行的术也可按真实方向接出。</summary>
     internal static SpellV4Follow ContactFollow(string basis, SpellEventKind on, bool directional)
     {
-        if (!bases.TryGetValue(basis, out var entry) || entry.Definition.PayOnEffect) return null;
+        if (!TryGet(basis, out var definition) || definition.PayOnEffect) return null;
+        var recipe = RecipeFor(basis);
         if (!directional)
-            return IsGroundFollow(basis) ? SpellV4Follow.AtGround(basis, on) : null;
-        var recipe = entry.Recipe;
-        if (!AllowsSlots(entry.Definition) || recipe.Count != 1 ||
+            return SupportsGroundFollow(definition, recipe) ? SpellV4Follow.AtGround(basis, on) : null;
+        if (!AllowsSlots(definition) || recipe.Count != 1 && recipe.Arrangement?.Mode != SpellArrangementMode.Spread ||
             recipe.SingleActivation || recipe.Shape is IWorldSpellLaunch or IWorldSpellContacts or IWorldSpellBody or IWorldSpellMotion)
             return null;
         bool travels = Launches(recipe);
@@ -70,7 +84,7 @@ internal static partial class SpellV4Catalog
         return new SpellV4Follow
         {
             Spell = basis, On = on, Origin = groundedFan ? FollowPoint.Ground : FollowPoint.Result, Aim = FollowPoint.Forward,
-            Direction = FollowDirection.Result, Distance = entry.Definition.Range,
+            Direction = FollowDirection.Result, Distance = definition.Range,
         };
     }
 
@@ -97,6 +111,10 @@ internal static partial class SpellV4Catalog
         if (!bases.TryGetValue(design.Basis, out var main) || main.Definition.PayOnEffect)
             throw new InvalidDataException("主术尚未开放自行变式");
 
+        bool gathered = design.Affixes.Contains(GatherForce), deepGathered = design.Affixes.Contains(DeepGatherForce);
+        if ((gathered || deepGathered) && (!CanGather(design) || gathered && deepGathered ||
+            main.Recipe.Shape is not IWorldSpellGroundBurst))
+            throw new InvalidDataException("聚势需要可独立放大的地面主位");
         var affixes = new List<SpellAffix>(3);
         foreach (string affixId in design.Affixes)
         {
@@ -128,7 +146,8 @@ internal static partial class SpellV4Catalog
         float spread = recipe.Arrangement?.Mode == SpellArrangementMode.Pulse ? 0f :
             Mathf.Max(0, recipe.Count - main.Recipe.Count) * .65f;
         int components = design.Affixes.Length + (design.Arrangement != null || design.Cadence.HasValue ? 1 : 0);
-        float cost = Mathf.Ceil(main.Definition.Cost * (1f + spread + .15f * components) + followCost);
+        float concentration = deepGathered ? 1.25f : gathered ? .65f : 0f;
+        float cost = Mathf.Ceil(main.Definition.Cost * (1f + spread + .15f * components + concentration) + followCost);
         string id = design.Identity();
         var definition = WithRecipe(id, main.Definition, recipe, main.Definition.Label, cost: cost,
             basisId: design.Basis, follow: design.Follow);

@@ -23,6 +23,11 @@ internal sealed class ExternalSpellFollow(string ability, Actor caster, ActiveAb
             rule.Build(SpellV4Catalog.RecipeFor(rule.Spell), definition, oncePerCast: true, beginPayment: pay));
     }
 
+    /// <summary>把一次真实回报交给共用执行器，其中可尝试多个已学成品。</summary>
+    internal static SpellRecipe BuildSelection(SpellEventKind result, Action<SpellEffectContext> select) =>
+        RecipeComposer.Compose(new SpellRecipe(new ResultShape()) { ExternalResults = result },
+            new SpellAffix { AddEffects = [new(result, select, SpellRepeat.OncePerCast)] });
+
     /// <summary>只用原世界中的真实结果触发，所有触点共用本次前招的额度。</summary>
     internal void Submit(SpellEvent result, Vector2 forward)
     {

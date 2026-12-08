@@ -23,12 +23,17 @@ internal static class GroundAreaV4
     {
         if (recipe.Shape is not AreaShape area || source.Volume.Half.x <= .001f || source.Volume.Half.y <= .001f)
             return null;
+        return recipe.Copy(area.WithFootprint(Limit(source)));
+    }
+
+    /// <summary>同一上限用于继承覆盖和按落区布阵。</summary>
+    internal static SpellGroundFootprint Limit(in SpellGroundFootprint source)
+    {
         SpellVolume volume = source.Volume;
         float scale = Mathf.Min(1f, MaxInheritedHalf / Mathf.Max(volume.Half.x, volume.Half.y));
         Vector2 centre = Vector2.LerpUnclamped(source.Source, volume.Centre, scale);
-        var limited = new SpellGroundFootprint(new SpellVolume(centre, volume.Half * scale, volume.Forward,
+        return new SpellGroundFootprint(new SpellVolume(centre, volume.Half * scale, volume.Forward,
             volume.Round), source.Source, source.Inner * scale);
-        return recipe.Copy(area.WithFootprint(limited));
     }
 
     internal static readonly SpellRecipe LightningLane = Build(1.5f, 5.5f, 2.55f, GroundCadenceV4.Interval,
@@ -142,7 +147,8 @@ internal static class GroundAreaV4
         public override SpellVolume Measure(in SpellFrame frame) => Measure(frame, frame.Size);
 
         internal bool CanPlace(WorldSpellCast world, in CastStep step) =>
-            world.Allows(step.Origin) && world.Allows(step.Aim) && GroundCoverageV4.OpenGround(GroundCoverageV4.At(step.Origin));
+            world.Allows(step.Origin, step.FollowPermission) && world.Allows(step.Aim, step.FollowPermission) &&
+            GroundCoverageV4.OpenGround(GroundCoverageV4.At(step.Origin));
 
         internal void Prepare(WorldSpellCast world, SpellInstance part)
         {

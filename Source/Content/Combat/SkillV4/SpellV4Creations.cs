@@ -164,10 +164,22 @@ internal static class SpellV4Creations
                 }
             }
 
+            bool gathered = affixes.Contains(SpellV4Catalog.GatherForce);
+            bool deepGathered = affixes.Contains(SpellV4Catalog.DeepGatherForce);
+            if (gathered && request.Level >= 4 && explored.Add(original + "/gather"))
+            {
+                var upgrade = Build(new SpellV4Design { Rules = cadence.HasValue ? 3 : 2, Basis = basis,
+                    Affixes = affixes.Select(id => id == SpellV4Catalog.GatherForce ? SpellV4Catalog.DeepGatherForce : id)
+                        .OrderBy(id => id, StringComparer.Ordinal).ToArray(), Cadence = cadence, Follow = follow, On = on });
+                if (upgrade != null) yield return (upgrade, original);
+            }
+
             int capacity = request.Level >= 4 ? 2 : 1;
             bool hasRoom = affixes.Count + (hasPattern ? 1 : 0) < capacity;
-            string[] options = hasRoom ? allowed.Where(id => !affixes.Contains(id)).ToArray() : [];
-            var patterns = hasRoom && !hasPattern ? SpellV4Catalog.ArrangementOptions(basis).ToArray() : [];
+            string[] options = hasRoom ? allowed.Where(id => !affixes.Contains(id) && id != SpellV4Catalog.DeepGatherForce &&
+                (id != SpellV4Catalog.GatherForce || !deepGathered && SpellV4Catalog.CanGather(previous))).ToArray() : [];
+            var patterns = hasRoom && !hasPattern ? SpellV4Catalog.ArrangementOptions(basis)
+                .Where(pattern => !gathered && !deepGathered || pattern.Layout == SpellV4Layout.Tempo).ToArray() : [];
             SpellEventKind[] results = SpellV4Catalog.FollowResults(basis).ToArray();
             string[] availableFollows = followSpells.Where(id => id != basis && id != follow).ToArray();
             bool canAddFollow = request.Level >= 2 && results.Length > 0 && availableFollows.Length > 0;

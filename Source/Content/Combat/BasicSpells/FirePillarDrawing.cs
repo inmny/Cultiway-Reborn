@@ -12,8 +12,9 @@ namespace Cultiway.Content.Combat.BasicSpells;
 /// <param name="seed">本份炎柱的火屑种子。</param>
 /// <param name="appearance">炎柱原有的巨相设定。</param>
 /// <param name="onGrowth">可选的巨相生长记录。</param>
+/// <param name="actualSize">执行器已经给出巨柱的实际宽度和高度。</param>
 internal sealed partial class FirePillarDrawing(Transform root, int seed, SpellAppearance appearance,
-    Action<float, float, float> onGrowth = null) : IDisposable
+    Action<float, float, float> onGrowth = null, bool actualSize = false) : IDisposable
 {
     /// <summary>原式的地火半径、最高火冠以及断焰和余烬时点。</summary>
     private const float Radius = FirePillarCast.Radius, PeakHeight = FirePillarCast.PeakHeight,
@@ -74,7 +75,7 @@ internal sealed partial class FirePillarDrawing(Transform root, int seed, SpellA
         ground.SetWorldScale(scale);
         ground.Clear();
         Hearth(rise, age);
-        if (appearance.NeedsScaleDrawing)
+        if (actualSize || appearance.NeedsScaleDrawing)
         {
             growthGlow ??= new PixelWorldSections(root, "炎柱 · 巨相映光", RenderSortingLayerNames.Objects_4, -108);
             growthAir ??= new PixelWorldSections(root, "炎柱 · 连续巨相", RenderSortingLayerNames.EffectsTop_5, 1);

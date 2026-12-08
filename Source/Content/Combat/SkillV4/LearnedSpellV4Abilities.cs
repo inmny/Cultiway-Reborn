@@ -35,7 +35,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider, ICombatStepRoute, ICombatCounterTiming
 {
     /// <summary>已学四代法术在主动能力系统中的来源。</summary>
-    private const string Provider = "content.learned_spell_v4";
+    internal const string Provider = "content.learned_spell_v4";
 
     /// <summary>配方对应的学习模板，人物各自持有独立记录。</summary>
     private static readonly Dictionary<string, SkillEntityAsset> assets = new(StringComparer.Ordinal);
@@ -274,15 +274,20 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         if (payment == null) return false;
         var cast = StartCast(caster.Base, spell, order);
         if (cast == null) return false;
-        var context = SkillCasterContextService.Resolve(caster);
-        cast.OnReleased = () =>
-        {
-            using var scope = SkillCasterContextService.Enter(in context);
-            if (!usesMana) ConstructedAbilityService.RecordSpellUse(caster, assets[spell.Id].Element);
-            caster.OnSkillCastCompleted(skill, 1, SkillCastFundingSource.CasterResources, runtime);
-        };
+        cast.OnReleased = () => NotifyRelease(caster, skill, runtime);
         payment.Commit();
         return true;
+    }
+
+    /// <summary>正常施放和外部接续都在成品实际释放后回报这门已学法术。</summary>
+    internal static void NotifyRelease(ActorExtend caster, Entity skill, SkillCastRuntimeData runtime)
+    {
+        if (!skill.TryGetComponent<SpecializedActiveAbility>(out var entry) ||
+            !assets.TryGetValue(entry.EntryId, out var asset)) return;
+        var context = SkillCasterContextService.Resolve(caster);
+        using var scope = SkillCasterContextService.Enter(in context);
+        if (!IsMagicRecipe(skill)) ConstructedAbilityService.RecordSpellUse(caster, asset.Element);
+        caster.OnSkillCastCompleted(skill, 1, SkillCastFundingSource.CasterResources, runtime);
     }
 
     /// <summary>按已学的正式配方识别一步侧移，也识别沿用相同路线的变体。</summary>

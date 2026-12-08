@@ -112,7 +112,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     internal void PrepareGround(SpellInstance part, in SpellGroundFootprint footprint)
     {
-        var field = new GroundCoverageV4.Field(this, footprint);
+        var field = new GroundCoverageV4.Field(this, footprint, part.Step.FollowPermission);
         field.Refresh();
         (groundFields ??= new()).Add(part.Step.Index, (part, field));
     }
@@ -144,6 +144,11 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         Report($"V4 接续取消 · {id} · {reason}", effect.Result.Point, effect.Part.Frame.Age,
             effect.Result.DirectionOr(effect.Part.Frame.Forward), effect.Result.Target, kind: EffectEventKind.Marker);
 
+    /// <summary>实际排入后招后记录成品、阵位数与来向。</summary>
+    internal void ReportFollowAccepted(SpellEffectContext effect, string id, SpellRecipe recipe, Vector3 origin, Vector2 direction) =>
+        Report($"V4 接续受理 · {id}", origin, effect.Part.Frame.Age, direction, effect.Result.Target,
+            kind: EffectEventKind.Marker, strength: recipe.Count, height: recipe.Size.z);
+
     private WorldSpellCast(string ability, Actor caster, in ActiveAbilityTarget order, int reflectionCount, float? powerLevel,
         string scopeAbility = null, float arrangementRange = 0f)
     {
@@ -168,7 +173,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         {
             // 共用同一场作用时，只允许前后两段都获准使用的地块。
             var combined = new ConstructionWorldScope(scope.IsValid,
-                (_, tile) => scope.Allows(scopeAbility ?? ability, tile) && scope.Allows(scopeFollow, tile),
+                (id, tile) => scope.Allows(scopeAbility ?? ability, tile) && scope.Allows(scopeFollow, tile) &&
+                    (id == ability || id == scopeAbility || scope.Allows(id, tile)),
                 scope.AllowsTravelArrival);
             scopedOrder = new ActiveAbilityTarget(order.Object, order.Position, order.SelectionArea, order.ExplicitTargets,
                 order.AttackKingdom, order.RuntimeData, combined);
@@ -198,7 +204,9 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (order.WorldScope is { } scope)
         {
             var combined = new ConstructionWorldScope(scope.IsValid,
-                (_, tile) => scope.Allows(scopeAbility, tile) && scope.Allows(scopeFollow, tile),
+                (id, tile) => scope.Allows(scopeAbility, tile) &&
+                    (scopeFollow == null || scope.Allows(scopeFollow, tile)) &&
+                    (id == ability || id == scopeAbility || scope.Allows(id, tile)),
                 scope.AllowsTravelArrival);
             order = new ActiveAbilityTarget(order.Object, order.Position, order.SelectionArea, order.ExplicitTargets,
                 order.AttackKingdom, order.RuntimeData, combined);
@@ -300,6 +308,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     bool ISpellWorldParts.BeginPart(SpellInstance part)
     {
         if (!CanPrepareWave(part)) return false;
+        if (part.Step.Shape is GroundBurstV4.Placed burst && !burst.CanPlace(this, part.Step, part.Volume)) return false;
         if (part.Step.Shape is GroundAreaV4.AreaShape ground) ground.Prepare(this, part);
         bool actsAgain = part.Step.LeadsWave && part.Recipe.Arrangement != null &&
             (!part.Recipe.Arrangement.Independent || !firstWaveReleased);
@@ -404,7 +413,11 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     internal bool Allows(Vector2 point) => Allows(Tile(point));
 
-    internal bool Allows(WorldTile tile) => tile != null && order.WorldScope?.Allows(scopeAbility, tile) != false;
+    internal bool Allows(Vector2 point, string permission) => Allows(Tile(point), permission);
+
+    internal bool Allows(WorldTile tile, string permission = null) => tile != null &&
+        order.WorldScope?.Allows(scopeAbility, tile) != false &&
+        (permission == null || permission == scopeAbility || order.WorldScope?.Allows(permission, tile) != false);
 
     private static WorldTile Tile(Vector2 point) =>
         World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
@@ -414,14 +427,16 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (!step.IsFollowUp && arrangementRange > 0f &&
             ((Vector2)step.Aim - caster.current_position).sqrMagnitude > arrangementRange * arrangementRange) return false;
         if (step.Shape is GroundAreaV4.AreaShape ground) return ground.CanPlace(this, step);
-        if (!Allows(step.Aim) || !Allows(step.Origin) || !Allows(volume.Centre)) return false;
+        if (step.Shape is GroundBurstV4.Placed burst) return burst.CanPlace(this, step, volume);
+        if (!Allows(step.Aim, step.FollowPermission) || !Allows(step.Origin, step.FollowPermission) ||
+            !Allows(volume.Centre, step.FollowPermission)) return false;
         if (step.Shape is IWorldSpellPlacement placement && !placement.CanPlace(this, step, volume)) return false;
         if (volume.Bottom > .05f || order.WorldScope == null) return true;
         float reach = volume.Reach;
         Vector2 position = volume.Centre;
         for (int row = Mathf.FloorToInt(position.y - reach); row <= Mathf.FloorToInt(position.y + reach); row++)
         for (int column = Mathf.FloorToInt(position.x - reach); column <= Mathf.FloorToInt(position.x + reach); column++)
-            if (!Allows(new Vector2(column, row))) return false;
+            if (!Allows(new Vector2(column, row), step.FollowPermission)) return false;
         return true;
     }
 

@@ -109,8 +109,9 @@ public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, 
     public float Inner { get; } = inner;
 
     /// <summary>把已经确认的圆形落区交给地面后招。</summary>
-    public static SpellGroundFootprint Circle(Vector2 centre, float radius) =>
-        new(new SpellVolume(centre, new Vector3(radius, radius, .04f), Vector2.right, true), centre);
+    public static SpellGroundFootprint Circle(Vector2 centre, float radius, Vector2 forward = default) =>
+        new(new SpellVolume(centre, new Vector3(radius, radius, .04f),
+            forward.sqrMagnitude > .0001f ? forward.normalized : Vector2.right, true), centre);
 
     /// <summary>保留已经裁短的实际扫击区和传播来向。</summary>
     public static SpellGroundFootprint Strip(Vector2 from, Vector2 to, float halfWidth)
