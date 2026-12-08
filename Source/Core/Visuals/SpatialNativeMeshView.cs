@@ -57,8 +57,9 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
         // 按完整部件排序，模型内部共享顶点；能量环、流带与薄层不逐三角形分配和排序。
         for (int n = 0; n < instances.Count; n++)
         {
-            Vector3 center=instances[n].TransformPoint(instances[n].Model.Bounds.center);
-            order.Add((n,center.z-center.y-instances[n].NativeGround));
+            SpatialVisualMeshInstance instance = instances[n];
+            Vector3 center = instance.ProjectNative(instance.TransformPoint(instance.Model.Bounds.center));
+            order.Add((n, center.z - center.y - instance.NativeGround));
         }
         order.Sort((left,right)=>left.depth.CompareTo(right.depth));
         foreach(var draw in order)

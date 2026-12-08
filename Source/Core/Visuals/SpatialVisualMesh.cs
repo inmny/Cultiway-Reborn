@@ -143,7 +143,7 @@ internal readonly struct SpatialVisualMeshInstance
 
     /// <summary>让原版裁剪和绘制采用同一个姿态修饰。</summary>
     internal Vector3 ProjectNative(Vector3 world) => NativePixelBody is { } body
-        ? Vector3.LerpUnclamped(body.Pivot, world, body.Scale) : world;
+        ? Vector3.LerpUnclamped(body.Pivot, world, body.Scale) + body.Offset : world;
 
     /// <summary>取得没有经过二维投影的世界顶点。</summary>
     /// <param name="point">尚未投影的局部位置。</param>
@@ -151,7 +151,7 @@ internal readonly struct SpatialVisualMeshInstance
 }
 
 /// <summary>同一模型的原版像素表现，世界位置和碰撞模型独立保留。</summary>
-internal readonly struct SpatialPixelBody(Color light, Vector3 pivot = default, float scale = 1f)
+internal readonly struct SpatialPixelBody(Color light, Vector3 pivot = default, float scale = 1f, Vector3 offset = default)
 {
     /// <summary>反光颜色，透明度控制强度。</summary>
     internal readonly Color Light = light;
@@ -159,6 +159,8 @@ internal readonly struct SpatialPixelBody(Color light, Vector3 pivot = default, 
     internal readonly Vector3 Pivot = pivot;
     /// <summary>原版画面缩放。</summary>
     internal readonly float Scale = scale;
+    /// <summary>本拍画面为贴合真实触点而单独使用的位移。</summary>
+    internal readonly Vector3 Offset = offset;
 }
 
 /// <summary>将小型凸面拆为共用三角形，保留每面的硬边。</summary>

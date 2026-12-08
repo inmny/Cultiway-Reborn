@@ -59,4 +59,6 @@ public struct ArtifactSpatialAttackMotion : IComponent
     internal ArtifactFlightGeometry geometry;
     internal readonly bool spatial_model => geometry.Model != null;
     internal float launch_size, flight_age;
+    /// <summary>收回原件时，从完整飞行尺寸过渡到随身尺寸的比例。</summary>
+    internal float return_span;
 }

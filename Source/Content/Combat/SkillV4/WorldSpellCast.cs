@@ -600,6 +600,25 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         internal SpellInstance Part { get; } = part;
         internal Vector3 Point { get; } = point;
         internal float Fraction { get; } = fraction;
+
+        /// <summary>挡点所在表面朝向屏障里面的方向，供被挡开的器身贴边折返。</summary>
+        internal Vector3 Inward
+        {
+            get
+            {
+                SpellVolume volume = Part.Volume;
+                if (volume.Round) return travel.normalized;
+                Vector3 delta = Point - volume.Centre;
+                Vector2 across = Vector2.Perpendicular(volume.Forward);
+                float along = Vector2.Dot(delta, across), depth = Vector2.Dot(delta, volume.Forward);
+                float endGap = Mathf.Abs(along) - volume.Half.x;
+                float faceGap = Mathf.Abs(depth) - volume.Half.y;
+                if (Mathf.Abs(delta.z) - volume.Half.z > Mathf.Max(endGap, faceGap))
+                    return -Mathf.Sign(delta.z) * Vector3.forward;
+                return endGap > faceGap ? -Mathf.Sign(along) * across : -Mathf.Sign(depth) * volume.Forward;
+            }
+        }
+
         internal void Confirm(float force) => runner.Intercept(Part, Point, force, travel);
         internal void ConfirmProjectile(Projectile projectile, float force)
         {

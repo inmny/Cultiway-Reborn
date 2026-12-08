@@ -88,6 +88,7 @@ internal static partial class ArtifactSpatialAttackExecution
             out _, out _);
         Vector3 offset = destination - position.value;
         float distance = offset.magnitude;
+        motion.return_span = Mathf.Clamp01(distance / 1.8f);
         float speed = ApproachSpeed(ref motion, ReturnSpeedRatio, 8f, seconds);
         if (distance > 1.8f)
         {
@@ -105,7 +106,7 @@ internal static partial class ArtifactSpatialAttackExecution
         rotation.z = Mathf.MoveTowardsAngle(rotation.z, follower.rotation, motion.turn_rate * 1.8f * seconds);
         rotation.x = Mathf.MoveTowards(rotation.x, 0f, 360f * seconds);
         SetSize(artifact, Mathf.SmoothStep(follower.world_size,
-            ArtifactManifestationTools.ResolveActiveWorldSize(artifact, owner), distance / 1.8f));
+            ArtifactManifestationTools.ResolveActiveWorldSize(artifact, owner), motion.return_span));
         if ((position.value - destination).sqrMagnitude > .0025f ||
             Mathf.Abs(Mathf.DeltaAngle(rotation.z, follower.rotation)) > 3f || Mathf.Abs(rotation.x) > 3f) return;
 

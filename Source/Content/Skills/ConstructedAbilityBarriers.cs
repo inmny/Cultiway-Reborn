@@ -115,7 +115,7 @@ public sealed partial class ConstructedAbilityService
         if (WorldSpellCast.FindBarrier(attacker, sourceId, kingdom, from, stop, radius, out var spellWall))
         {
             float force = context.Strength * context.EffectScale;
-            ArtifactCombatDrawing.Flying(entity)?.Block(spellWall.Point, (Vector2)(to - from), force);
+            ArtifactCombatDrawing.Flying(entity)?.Block(spellWall.Point, (Vector2)(to - from), force, spellWall.Inward);
             entity.GetComponent<Position>().value = spellWall.Point;
             if (!ArtifactSpatialAttackExecution.TryRecall(entity)) entity.AddTag<TagRecycle>();
             spellWall.Confirm(force);

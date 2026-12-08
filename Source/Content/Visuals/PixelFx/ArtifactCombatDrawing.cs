@@ -27,6 +27,8 @@ internal static class ArtifactCombatDrawing
     private static Rect area;
     private static long nextId;
     private const int Density = 16;
+    /// <summary>飞剑器身在完整飞行时相对原版投影的倍率。</summary>
+    private const float BladeScale = 2.2f;
     private static readonly Palette Stone = new("#4e3330", "#98704c", "#e1a25c", "#ffdb98", "#fff0c4");
     private static readonly Palette Steel = new("#26394a", "#4c7888", "#83cbdd", "#b9f1ef", "#f0ffed");
     private static readonly Palette Ice = new("#293c58", "#577ca0", "#8ecbed", "#c6f2ff", "#f2ffff");
@@ -75,7 +77,7 @@ internal static class ArtifactCombatDrawing
             if (!ArtifactAppearanceRenderer.TryResolveSpatialAnchor(item, anchor.slot, anchor.anchor, pose, out Vector3 face))
                 face = pose.Position;
             Vector3 span = Vector3.Scale(pose.Model.Bounds.size, pose.Scale);
-            float projectionScale = Max(1f, Clamp(motion.Reach * .32f, 1.25f, 2.15f) /
+            float projectionScale = Max(1f, Clamp(motion.Reach * .54f, 3.50f, 4.85f) /
                 Max(.06f, Max(Abs(span.x), Max(Abs(span.y), Abs(span.z)))));
             motion.SurfacePoint = face;
             motion.BodyRadius = Max(.36f, Abs(span.x) * .5f * projectionScale);
@@ -85,16 +87,24 @@ internal static class ArtifactCombatDrawing
         }
 
         var blade = motion.Flight.GetComponent<ColliderSweptBody>().After(1f);
-        motion.AddPoint(blade.B, now);
-        motion.BodyFoot = centre;
-        motion.EdgeFrom = blade.A;
-        motion.EdgeTo = blade.B;
         ref var flight = ref motion.Flight.GetComponent<ArtifactSpatialAttackMotion>();
         bool returning = flight.phase == ArtifactSpatialAttackPhase.Returning;
+        float flightSpan = Min(flight.flight_age / .16f, returning ? flight.return_span : 1f);
+        float bladeScale = SmoothStep(1f, BladeScale, flightSpan);
+        // 取刃段外沿作剑尖。挡实后放大的器身与尾迹一起退到挡面外侧。
+        var edge = flight.geometry.Contact(pose).After(1f);
+        Vector3 tip = edge.B + (edge.B - edge.A).normalized * edge.Radius;
+        Vector3 offset = motion.BladeBlockOffset(pose, centre, tip, bladeScale, now);
+        motion.AddPoint(blade.B + offset, now);
         motion.EdgePower = returning ? .50f : Lerp(.42f, 1f, InverseLerp(1f, 14f, flight.current_speed));
         float gloss = Max(motion.EdgePower * .55f, (1f - InverseLerp(0f, .18f, age)) * .88f);
-        motion.BodyRadius = Max(.20f, Abs(pose.Model.Bounds.extents.x * pose.Scale.x));
-        return pose.WithPixelBody(new SpatialPixelBody(new Color(.62f, .92f, 1f, Max(gloss, .72f * contact))));
+        var picture = pose.WithPixelBody(new SpatialPixelBody(
+            new Color(.62f, .92f, 1f, Max(gloss, .72f * contact)), tip, bladeScale, offset));
+        motion.BodyFoot = picture.ProjectNative(centre);
+        motion.BodyRadius = Max(.20f, Abs(pose.Model.Bounds.extents.x * pose.Scale.x) * bladeScale);
+        motion.EdgeFrom = picture.ProjectNative(edge.A);
+        motion.EdgeTo = picture.ProjectNative(tip);
+        return picture;
     }
 
     /// <summary>整张地图只维护一份地面画稿与一份离地画稿。</summary>
@@ -321,6 +331,7 @@ internal static class ArtifactCombatDrawing
         private int first, count, sequence;
         private double sampledAt = double.NegativeInfinity;
         internal double LastContact = double.NegativeInfinity, BlockedAt = double.NegativeInfinity;
+        private Vector3 blockPoint, blockInward;
         internal Vector3 LastPoint = foot, EdgeFrom, EdgeTo, SurfacePoint = foot;
         internal Vector2 BodyFoot = foot;
         internal float BodyRadius = .46f, EdgePower, FallSpeed;
@@ -383,9 +394,27 @@ internal static class ArtifactCombatDrawing
                     contact.Point, contact.Direction, contact, settlement.HealthLost);
         }
 
-        internal void Block(Vector3 point, Vector2 path, float force)
+        /// <summary>剑尖先落在实际挡点，折返到挡面外侧后恢复正常投影。</summary>
+        internal Vector3 BladeBlockOffset(in SpatialVisualMeshInstance pose, Vector3 centre, Vector3 tip,
+            float scale, double now)
+        {
+            if (now <= BlockedAt) return blockPoint - tip;
+            if (blockInward == Vector3.zero) return Vector3.zero;
+            Vector3 axis = Vector3.Scale(Quaternion.Inverse(pose.Rotation) * blockInward, pose.Scale);
+            Vector3 extents = pose.Model.Bounds.extents;
+            float half = Abs(axis.x) * extents.x + Abs(axis.y) * extents.y + Abs(axis.z) * extents.z;
+            Vector3 displayedCentre = Vector3.LerpUnclamped(tip, centre, scale);
+            float through = Vector3.Dot(displayedCentre - blockPoint, blockInward) + half * scale;
+            if (through < -.06f) blockInward = Vector3.zero;
+            return -blockInward * Max(0f, through);
+        }
+
+        /// <summary>实际挡实后清掉入射尾迹，留下挡点和折返要贴合的表面。</summary>
+        internal void Block(Vector3 point, Vector2 path, float force, Vector3 inward = default)
         {
             BlockedAt = World.world.getCurWorldTime();
+            blockPoint = point;
+            blockInward = inward;
             count = 0;
             LastPoint = point;
             Emit(SpellEventKind.Intercepted, point, path, default, force);

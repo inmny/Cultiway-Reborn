@@ -366,6 +366,7 @@ internal static partial class ArtifactSpatialAttackExecution
     {
         context.TargetObj = null;
         motion.phase = ArtifactSpatialAttackPhase.Returning;
+        motion.return_span = 1f;
         ref ColliderConfig collider = ref execution.GetComponent<ColliderConfig>();
         collider.Enabled = false;
     }
