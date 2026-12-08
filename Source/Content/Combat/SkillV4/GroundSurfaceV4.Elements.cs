@@ -71,15 +71,81 @@ internal sealed partial class GroundSurfaceV4
         }
     }
 
+    /// <summary>同一份放电状态按实际落区选描线，并用覆盖留下的墙前挡点收势。</summary>
+    private void DrawLightning(in MaterialArea area)
+    {
+        if (area.Volume.Round) DrawLightningBranches(area);
+        else DrawLightningStrip(area);
+        if (area.Preparing) return;
+        foreach (var stop in area.Field.Stops)
+        {
+            int beat = RecentBeat(area.Beat, stop.Section);
+            if (beat < 0) continue;
+            float age = area.Age - GroundCadenceV4.Time(beat);
+            if (age >= .14f) continue;
+            Vector2 forward = area.Volume.Round
+                ? (stop.Point - (Vector2)area.Volume.Centre).normalized : area.Volume.Forward;
+            Vector2 side = Vector2.Perpendicular(forward);
+            Vector2 middle = stop.Point - forward * .10f;
+            float glow = area.Opacity * (1f - age / .14f);
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                Vector2 bend = middle + side * (sign * .25f) - forward * .13f;
+                Line(middle, bend, .143f, "#ddf5ff", glow);
+                Line(bend, bend + side * (sign * .32f) - forward * .09f, .073f, "#78bdf6", glow);
+            }
+        }
+    }
+
+    /// <summary>从每段已导通的地格取真实支路末端。放电向外跑，暗纹留在走过的地面上。</summary>
+    private void DrawLightningBranches(in MaterialArea area)
+    {
+        Vector2 centre = area.Volume.Centre;
+        foreach (GroundCoverageV4.Site site in area.Field.Active)
+        {
+            int speck = unchecked(site.Cell.x * 541 ^ site.Cell.y * 1933 ^ area.Seed);
+            float grain = PixelMotion.Noise(speck, 3);
+            if (grain < .38f) continue;
+            Vector2 root = site.Point, away = (root - centre).normalized;
+            Vector2 kink = root + away * .20f + Vector2.Perpendicular(away) * ((grain - .68f) * .41f);
+            float alpha = area.Opacity * (area.Preparing ? .72f : .51f);
+            Line(root - away * .13f, kink, .10f, "#374968", alpha);
+            Line(kink, kink + away * .18f, .06f, "#9fc7df", alpha * .76f);
+        }
+        if (area.Preparing) return;
+        for (int section = 0; section < GroundCadenceV4.BeatsPerSweep; section++)
+        {
+            int beat = RecentBeat(area.Beat, section);
+            if (beat < 0) continue;
+            float age = area.Age - GroundCadenceV4.Time(beat);
+            if (age >= .25f) continue;
+            for (int arm = 0; arm < GroundCadenceV4.Branches; arm++)
+            {
+                if (!area.Field.TryBranch(section, arm, out Vector2 tip)) continue;
+                int seed = unchecked(area.Seed * 7919 + arm * 797);
+                Vector2 offset = tip - centre;
+                Vector2 direction = offset.normalized;
+                float length = offset.magnitude;
+                float front = section == 0 ? length : Min(length, Max(.61f, area.Volume.Half.y * .34f));
+                DrawLightningArc(tip - direction * front, direction, Vector2.Perpendicular(direction), front,
+                    Lerp(.38f, .92f, PixelMotion.Noise(seed, 19)), age,
+                    area.Opacity * Lerp(.71f, 1f, PixelMotion.Noise(seed, 31)), unchecked(seed + beat * 1999));
+            }
+        }
+    }
+
+    private static int RecentBeat(int beat, int section) =>
+        beat - (beat + GroundCadenceV4.BeatsPerSweep - section) % GroundCadenceV4.BeatsPerSweep;
+
     /// <summary>地表留细碎的冷色导线，每个实拍点亮一段并留下短余电。</summary>
     private void DrawLightningStrip(in MaterialArea area)
     {
         Vector2 forward = area.Volume.Forward;
         Vector2 side = new(-forward.y, forward.x);
         Vector2 origin = (Vector2)area.Volume.Centre - forward * area.Volume.Half.y;
-        float length = 2f * area.Volume.Half.y / GroundAreaV4.LightningSections;
+        float length = 2f * area.Volume.Half.y / GroundCadenceV4.BeatsPerSweep;
         float width = area.Volume.Half.x;
-        for (int index = 0; index < GroundAreaV4.LightningSections; index++)
+        for (int index = 0; index < GroundCadenceV4.BeatsPerSweep; index++)
         {
             Vector2 start = origin + forward * (index * length);
             int seed = unchecked(area.Seed * 7919 + index * 557);
@@ -102,12 +168,11 @@ internal sealed partial class GroundSurfaceV4
                 Line(start - edge, start - edge * .79f + forward * (length * .18f), .090f, "#a8d4ff", mark);
                 continue;
             }
-            int beat = area.Beat - (area.Beat + GroundAreaV4.LightningSections - index) % GroundAreaV4.LightningSections;
+            int beat = RecentBeat(area.Beat, index);
             if (beat < 0) continue;
-            float age = area.Age - beat * GroundAreaV4.LightningInterval;
+            float age = area.Age - GroundCadenceV4.Time(beat);
             if (age >= .25f) continue;
             DrawLightningArc(start, forward, side, length, width, age, opacity, unchecked(seed + beat * 1999));
-            DrawLightningWall((Vector2)area.Volume.Centre, start, forward, side, length, age, opacity);
         }
     }
 
@@ -143,39 +208,6 @@ internal sealed partial class GroundSurfaceV4
                 Line(spark, spark + forward * .103f, .075f, "#b4d9ff", blue * .84f);
             }
             previous = point;
-        }
-    }
-
-    /// <summary>当亮弧所在的一段碰到地形墙，电光在墙前的有效地格上摊开。</summary>
-    private void DrawLightningWall(Vector2 centre, Vector2 start, Vector2 forward, Vector2 side,
-        float length, float age, float opacity)
-    {
-        if (age >= .14f) return;
-        float begin = Vector2.Dot(start - centre, forward);
-        float end = begin + length;
-        float limit = Abs(begin) > Abs(end) ? begin : end;
-        int samples = CeilToInt(Abs(limit) * 7f);
-        Vector2 open = centre;
-        for (int step = 1; step <= samples; step++)
-        {
-            float along = limit * step / samples;
-            Vector2 point = centre + forward * along;
-            WorldTile tile = GroundCoverageV4.At(point);
-            if (GroundCoverageV4.OpenGround(tile))
-            {
-                open = point;
-                continue;
-            }
-            if (tile?.top_type?.wall != true || along < begin || along > end) return;
-            float glow = opacity * (1f - age / .14f);
-            Vector2 middle = open - forward * (Sign(limit) * .10f);
-            for (int sign = -1; sign <= 1; sign += 2)
-            {
-                Vector2 bend = middle + side * (sign * .25f) - forward * (Sign(limit) * .13f);
-                Line(middle, bend, .143f, "#ddf5ff", glow);
-                Line(bend, bend + side * (sign * .32f) - forward * (Sign(limit) * .09f), .073f, "#78bdf6", glow);
-            }
-            return;
         }
     }
 

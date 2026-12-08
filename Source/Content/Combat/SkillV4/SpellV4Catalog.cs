@@ -68,11 +68,11 @@ internal static partial class SpellV4Catalog
         RegisterMigrated();
         AddBasis(SpellV4Content.PoisonPoolId, SpellV4Content.PlainPoison, SpellV4Content.PoisonPool, "Cultiway.SkillV4.PoisonPool");
         AddGround("lightning_lane", "LightningLane", "thunder", GroundAreaV4.LightningLane, 12f, 5.5f);
-        AddGround("frost_bank", "FrostBank", "ice", GroundAreaV4.FrostBank, 9f, 3.1f);
-        AddGround("spring_well", "SpringWell", "wood", GroundAreaV4.SpringWell, 10f, 3.1f);
-        AddGround("spring_ring", "SpringRing", "wood", GroundAreaV4.SpringRing, 10f, 3.1f);
+        AddGround("frost_bank", "FrostBank", "ice", GroundAreaV4.FrostBank, 9f, 3.1f, BasicSpellRole.Control);
+        AddGround("spring_well", "SpringWell", "wood", GroundAreaV4.SpringWell, 10f, 3.1f, BasicSpellRole.Support);
+        AddGround("spring_ring", "SpringRing", "wood", GroundAreaV4.SpringRing, 10f, 3.1f, BasicSpellRole.Support);
         AddGround("ember_trail", "EmberTrail", "fire", GroundAreaV4.EmberTrail, 6f, 1.25f);
-        AddGround("mud_pool", "MudPool", "earth", GroundAreaV4.MudPool, 8f, 2.8f);
+        AddGround("mud_pool", "MudPool", "earth", GroundAreaV4.MudPool, 8f, 2.8f, BasicSpellRole.Control);
         AddPrepared(TimeStopV4.Definition, TimeStopV4.Recipe);
         AddPrepared(ReviveAllyV4.Definition, ReviveAllyV4.Recipe);
         AddPrepared(BlackHoleV4.Definition, BlackHoleV4.Recipe);
@@ -87,10 +87,13 @@ internal static partial class SpellV4Catalog
 
     }
 
-    private static void AddGround(string key, string name, string icon, SpellRecipe recipe, float cost, float radius)
+    private static void AddGround(string key, string name, string icon, SpellRecipe recipe, float cost, float radius,
+        BasicSpellRole role = BasicSpellRole.Attack)
     {
         string id = "v4." + key;
-        AddBasis(id, SpellV4Content.Register(id, name, icon, recipe, cost, radius), recipe, "Cultiway.SkillV4." + name);
+        var definition = SpellV4Content.Register(id, name, icon, recipe, cost, radius);
+        definition.Role = role;
+        AddBasis(id, definition, recipe, "Cultiway.SkillV4." + name);
     }
 
     /// <summary>登记已经带有四代施放入口的基础术。</summary>

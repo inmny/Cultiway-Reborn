@@ -90,8 +90,11 @@ internal static class ArtifactAreaConstruction
         hit.Damage = Mathf.Max(1f, hit.Damage);
         Vector3? sourcePosition = selectedTargetOnly ? null : contact.Sector?.Mouth ?? (Vector3)center;
         Vector3? direction = contact.Sector is { } sector ? (Vector3)sector.Direction : null;
+        SpellGroundFootprint? ground = selectedTargetOnly || contact.Sector.HasValue
+            ? null : SpellGroundFootprint.Circle(center, radius);
         Action<SpellEvent, Vector2> spellResult = contact.Damage > 0f && context.Follow is { IsOpen: true } follow
-            ? (result, forward) => follow.Submit(result, forward, drawing) : null;
+            ? (result, forward) => follow.Submit(new SpellEvent(result.Kind, result.Point, result.Target, result.Amount,
+                result.Direction, result.Subject, result.From, result.Tiles, result.GuardHeld, ground), forward, drawing) : null;
         return ConstructedAbilityService.StartPrepaid(owner, definition, aim, sourcePosition, damage: hit, direction: direction,
             sourceInstance: context.artifact.Id, spatialSource: context.ResolveCarrierActor(),
             selectionAlreadyChecked: true, artifactArea: contact, commitEffect: commitEffect, spellResult: spellResult);

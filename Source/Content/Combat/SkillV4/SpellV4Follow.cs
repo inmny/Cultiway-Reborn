@@ -83,6 +83,13 @@ internal sealed class SpellV4Follow
         FollowPoint aimRule = target == null && Aim == FollowPoint.Target ? Fallback ?? Aim : Aim;
         Vector3 origin = Point(originRule, effect, world, target, direction, effect.Result.Point);
         Vector3 aim = Point(aimRule, effect, world, target, direction, origin);
+        if (originRule == FollowPoint.Ground && aimRule == FollowPoint.Ground && Offset == 0f &&
+            effect.Result.Ground is { } coverage && GroundAreaV4.Inherit(recipe, coverage) is { } inherited)
+        {
+            recipe = inherited;
+            origin = aim = coverage.Source;
+            direction = coverage.Volume.Forward;
+        }
         if (Direction == FollowDirection.ToAim && ((Vector2)(aim - origin)).sqrMagnitude > 1e-6f)
             direction = ((Vector2)(aim - origin)).normalized;
         origin += (Vector3)(direction * Offset);

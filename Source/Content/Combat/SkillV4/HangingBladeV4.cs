@@ -49,6 +49,7 @@ internal static class HangingBladeV4
         Vector2 center = frame.Position;
         float span = HalfSpan * frame.Size.x, width = HalfWidth * frame.Size.y;
         Rect area = Footprint(center, span, width);
+        var ground = new SpellGroundFootprint(new SpellVolume(center, new Vector3(width, span, .04f), Vector2.right, false), center);
         var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom);
         foreach (Actor actor in CombatTargeting.EnemiesAround(center, Mathf.Sqrt(span * span + width * width), enemies))
         {
@@ -56,7 +57,7 @@ internal static class HangingBladeV4
             if (!area.Contains(foot) || foot.z > FootHeight * frame.Size.z || actor.isInAir() ||
                 actor.isAffectedByLiquid() || actor.asset.is_boat || actor.isInsideSomething() ||
                 !IsOpenGround(World.world, foot) || !cast.Allows(foot)) continue;
-            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: Vector2.right));
+            context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: Vector2.right, ground: ground));
         }
     }
 

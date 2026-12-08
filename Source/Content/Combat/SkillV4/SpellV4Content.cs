@@ -19,13 +19,7 @@ internal static class SpellV4Content
     private const SpellEventKind Impact = SpellEventKind.Actor | SpellEventKind.Ground;
     private const float BlastRadius = 2.35f;
 
-    internal static readonly SpellRecipe PoisonPool = new(new PoisonCloudShape())
-    {
-        Duration = 2.4f,
-        PulseInterval = .3f,
-        PublicDecorations = [SpellV4Decorations.Poison],
-        Effects = [new(SpellEventKind.Released | SpellEventKind.Pulse, PoisonArea, emits: SpellEventKind.StatusApplied)],
-    };
+    internal static SpellRecipe PoisonPool => GroundAreaV4.PoisonPool;
 
     internal static readonly SpellRecipe Fireball = new(new FireballShape())
     {
@@ -106,23 +100,6 @@ internal static class SpellV4Content
         }
     }
 
-    private static void PoisonArea(SpellEffectContext effect)
-    {
-        var world = (WorldSpellCast)effect.World;
-        var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
-        float power = world.Caster.GetExtend().GetPowerLevel();
-        SpellVolume volume = effect.Part.Volume;
-        foreach (Actor target in CombatTargeting.EnemiesAround(volume.Centre, volume.Reach, enemies))
-        {
-            Vector3 foot = target.current_position;
-            if (!volume.SweepPoint(foot, foot, 0f, out _) || !world.Allows(foot) || target.hasTrait(S_Trait.poison_immune) ||
-                CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _)) continue;
-            CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Poison, 3f, world.Caster, power);
-            if (CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _))
-                effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, foot, target.id, 3f));
-        }
-    }
-
     private sealed class FireballShape : SpellShape
     {
         public override SpellVolume Measure(in SpellFrame frame) =>
@@ -164,49 +141,4 @@ internal static class SpellV4Content
         }
     }
 
-    private sealed class PoisonCloudShape : SpellShape
-    {
-        private const float Radius = 2.2f;
-        private const float HalfHeight = .06f;
-
-        public override SpellVolume Measure(in SpellFrame frame) =>
-            Area(frame.Position, frame.Forward, frame.Size);
-
-        /// <summary>可见雾面取施毒判定与地面相交的那一圈。</summary>
-        public override void Draw(in SpellFrame frame, ISpellBrush brush)
-        {
-            if (brush is not WorldSpellBrush world) return;
-            float height = Mathf.Abs(frame.Position.z) / HalfHeight;
-            if (height >= 1f) return;
-            SpellVolume area = Area((Vector2)frame.Position, frame.Forward,
-                frame.ContactSize * Mathf.Sqrt(1f - height * height));
-            float fade = Mathf.InverseLerp(.72f, 1f, frame.Progress);
-            float reach = Mathf.Max(area.Half.x, area.Half.y);
-            Vector2 centre = area.Centre;
-            bool needsClip = world.Cast.Order.WorldScope != null || centre.x - reach < 0f || centre.y - reach < 0f ||
-                centre.x + reach >= MapBox.width || centre.y + reach >= MapBox.height;
-            Art(world, frame).DrawPool(area, frame.Age, fade, needsClip ? world.Cast.Allows : null);
-        }
-
-        /// <summary>只有确认中毒才让雾在该人物脚边短促翻亮。</summary>
-        public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
-        {
-            if (result.Kind != SpellEventKind.StatusApplied || brush is not WorldSpellBrush world) return;
-            Vector2 outward = ((Vector2)(result.Point - frame.Position)).normalized;
-            Art(world, frame).Touch(result.Point, outward, frame.Age);
-        }
-
-        /// <summary>绘制和施毒使用同一套半径和方向。</summary>
-        private static SpellVolume Area(Vector3 centre, Vector2 forward, Vector3 size) =>
-            new(centre, new Vector3(Radius * size.x, Radius * size.y, HalfHeight), forward, true);
-
-        /// <summary>同一阵位的雾和触点只保留一套画稿。</summary>
-        private static VenomMistDrawing Art(WorldSpellBrush world, in SpellFrame frame)
-        {
-            int seed = unchecked((int)world.Cast.Id - frame.Seed);
-            float radius = Radius * Mathf.Max(frame.ContactSize.x, frame.ContactSize.y);
-            Vector2 centre = frame.Position;
-            return world.UseArt(frame.Seed, root => new VenomMistDrawing(root, centre, seed, radius, default, 0f));
-        }
-    }
 }

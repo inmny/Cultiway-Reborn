@@ -6,6 +6,190 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 internal static class GroundCoverageV4
 {
+    /// <summary>单个有效地格及轮廓在格内实际经过的位置。薄扫痕可能只占地格的一小部分。</summary>
+    internal readonly struct Site(Vector2Int cell, Vector2 point)
+    {
+        internal readonly Vector2Int Cell = cell;
+        internal readonly Vector2 Point = point;
+    }
+
+    /// <summary>短命地面术共用的一份覆盖。只在准备和逻辑拍读地形，画面和脚点直接查询当前结果。</summary>
+    internal sealed class Field
+    {
+        private readonly SpellGroundFootprint footprint;
+        private readonly WorldSpellCast world;
+        private readonly List<Site> sites = new();
+        private readonly Dictionary<Vector2Int, int> live = new();
+        private readonly Dictionary<Vector2Int, Vector2> walls = new();
+        private readonly Dictionary<Vector2Int, byte> accessibility = new();
+        private readonly Vector2[] tips = new Vector2[GroundCadenceV4.BeatsPerSweep * GroundCadenceV4.Branches];
+        private readonly float[] weights = new float[GroundCadenceV4.BeatsPerSweep * GroundCadenceV4.Branches];
+
+        internal readonly List<Site> Active = new();
+        internal readonly List<(Vector2 Point, int Section)> Stops = new();
+        internal SpellVolume Volume { get; private set; }
+        internal float Inner => footprint.Inner;
+        internal SpellGroundFootprint Footprint => new(Volume, footprint.Source, Inner);
+
+        internal Field(WorldSpellCast world, in SpellGroundFootprint footprint)
+        {
+            this.world = world;
+            this.footprint = footprint;
+            SpellVolume area = footprint.Volume;
+            bool narrow = !area.Round && Mathf.Min(area.Half.x, area.Half.y) < .71f;
+            Vector2 centre = area.Centre;
+            Vector2Int low = Vector2Int.FloorToInt(centre - Vector2.one * (area.Reach + .5f));
+            Vector2Int high = Vector2Int.FloorToInt(centre + Vector2.one * (area.Reach + .5f));
+            for (int row = Mathf.Max(low.y, 0); row <= Mathf.Min(high.y, MapBox.height - 1); row++)
+            for (int column = Mathf.Max(low.x, 0); column <= Mathf.Min(high.x, MapBox.width - 1); column++)
+            {
+                Vector2Int cell = new(column, row);
+                Vector2 point = (Vector2)cell + Vector2.one * .5f;
+                if (Inner > 0f && (point - centre).sqrMagnitude < Inner * Inner) continue;
+                if (Contains(area, point, Inner) || narrow && BandSample(area, cell, ref point) && Contains(area, point, Inner))
+                    sites.Add(new Site(cell, point));
+            }
+        }
+
+        /// <summary>按当前扩张范围收集实际可到达的地面，并顺手记录挡住边沿的墙。</summary>
+        internal void Refresh(float scale = 1f, bool collectWalls = false)
+        {
+            SpellVolume full = footprint.Volume;
+            Volume = new SpellVolume(full.Centre, new Vector3(full.Half.x * scale, full.Half.y * scale, .04f),
+                full.Forward, full.Round);
+            Active.Clear();
+            live.Clear();
+            Stops.Clear();
+            walls.Clear();
+            accessibility.Clear();
+            System.Array.Clear(weights, 0, weights.Length);
+            foreach (Site site in sites)
+            {
+                if (scale < 1f && !Contains(Volume, site.Point, Inner)) continue;
+                if (!Trace(footprint.Source, site.Point, out Vector2 last, out Vector2Int? wall))
+                {
+                    if (collectWalls && wall.HasValue)
+                        walls[wall.Value] = last;
+                    continue;
+                }
+                Active.Add(site);
+                int section = collectWalls ? GroundCadenceV4.Section(Volume, site.Point) : 0;
+                live.Add(site.Cell, section);
+                if (collectWalls && Volume.Round) SetBranch(site, section);
+            }
+            foreach (Vector2 point in walls.Values)
+                if (live.ContainsKey(Vector2Int.FloorToInt(point)))
+                    Stops.Add((point, GroundCadenceV4.Section(Volume, point)));
+        }
+
+        internal int SectionAt(Vector2 point) => live.TryGetValue(Vector2Int.FloorToInt(point), out int section) ? section : -1;
+
+        /// <summary>人物与画面使用同一批地格。细刃再按格内真实扫过的小片判定。</summary>
+        /// <summary>圆形雷面在每一拍最多取固定数量的可导通分支，优先保留湿地上的支路。</summary>
+        private void SetBranch(in Site site, int section)
+        {
+            Vector2 offset = site.Point - (Vector2)Volume.Centre;
+            float distance = offset.sqrMagnitude;
+            if (distance < .035f) return;
+            float turn = Mathf.Repeat(Mathf.Atan2(offset.y, offset.x) / (2f * Mathf.PI) + .5f / GroundCadenceV4.Branches, 1f);
+            int arm = Mathf.FloorToInt(turn * GroundCadenceV4.Branches) % GroundCadenceV4.Branches;
+            int index = section * GroundCadenceV4.Branches + arm;
+            float weight = distance + (WetSurface.Contains(World.world, World.world.GetTileSimple(site.Cell.x, site.Cell.y)) ? 1f : 0f);
+            if (weight <= weights[index]) return;
+            weights[index] = weight;
+            tips[index] = site.Point;
+        }
+
+        internal bool TryBranch(int section, int arm, out Vector2 point)
+        {
+            int index = section * GroundCadenceV4.Branches + arm;
+            point = tips[index];
+            return weights[index] > 0f;
+        }
+
+        /// <summary>沿实际穿过的格子检查传播，所有支路在同一拍复用查到的墙和地面。</summary>
+        private bool Trace(Vector2 start, Vector2 end, out Vector2 last, out Vector2Int? wall)
+        {
+            last = start;
+            wall = null;
+            Vector2Int cell = Vector2Int.FloorToInt(start), target = Vector2Int.FloorToInt(end);
+            Vector2 offset = end - start;
+            int x = offset.x >= 0f ? 1 : -1, y = offset.y >= 0f ? 1 : -1;
+            float stepX = Mathf.Abs(offset.x) > .00001f ? 1f / Mathf.Abs(offset.x) : float.PositiveInfinity;
+            float stepY = Mathf.Abs(offset.y) > .00001f ? 1f / Mathf.Abs(offset.y) : float.PositiveInfinity;
+            float crossX = float.IsPositiveInfinity(stepX) ? stepX : (x > 0 ? cell.x + 1f - start.x : start.x - cell.x) * stepX;
+            float crossY = float.IsPositiveInfinity(stepY) ? stepY : (y > 0 ? cell.y + 1f - start.y : start.y - cell.y) * stepY;
+            while (CanCross(cell, out wall))
+            {
+                if (cell == target) return true;
+                if (cell.x == target.x) crossX = float.PositiveInfinity;
+                if (cell.y == target.y) crossY = float.PositiveInfinity;
+                float cross = Mathf.Min(crossX, crossY);
+                last = Vector2.Lerp(start, end, Mathf.Max(0f, cross - .003f));
+                if (Mathf.Abs(crossX - crossY) <= .00001f &&
+                    (!CanCross(cell + new Vector2Int(x, 0), out wall) || !CanCross(cell + new Vector2Int(0, y), out wall)))
+                    return false;
+                if (crossX <= cross + .00001f)
+                {
+                    cell.x += x;
+                    crossX += stepX;
+                }
+                if (crossY <= cross + .00001f)
+                {
+                    cell.y += y;
+                    crossY += stepY;
+                }
+            }
+            return false;
+        }
+
+        private bool CanCross(Vector2Int cell, out Vector2Int? wall)
+        {
+            if (!accessibility.TryGetValue(cell, out byte pass))
+            {
+                WorldTile tile = World.world.GetTile(cell.x, cell.y);
+                pass = !world.Allows(tile) ? (byte)0 : OpenGround(tile) ? (byte)1 :
+                    tile.top_type?.wall == true || tile.Type?.wall == true ? (byte)2 : (byte)0;
+                accessibility.Add(cell, pass);
+            }
+            wall = pass == 2 ? cell : (Vector2Int?)null;
+            return pass == 1;
+        }
+
+        /// <summary>画面和脚点共用同一批生效地格。窄带经过的格子也以整格生效。</summary>
+        internal bool HasCellAt(Vector2 point) => live.ContainsKey(Vector2Int.FloorToInt(point));
+
+        /// <summary>为一格中错过格心的窄条找一个确实位于两者内部的点。</summary>
+        private static bool BandSample(in SpellVolume area, Vector2Int cell, ref Vector2 point)
+        {
+            bool alongForward = area.Half.y >= area.Half.x;
+            Vector2 axis = alongForward ? area.Forward : Vector2.Perpendicular(area.Forward);
+            Vector2 side = Vector2.Perpendicular(axis);
+            float length = alongForward ? area.Half.y : area.Half.x;
+            float width = alongForward ? area.Half.x : area.Half.y;
+            Vector2 step = axis * (2f * length);
+            for (int row = -1; row <= 1; row++)
+            {
+                Vector2 start = (Vector2)area.Centre - axis * length + side * (width * .94f * row);
+                float from = 0f, to = 1f;
+                if (!Clip(start.x, step.x, cell.x, ref from, ref to) ||
+                    !Clip(start.y, step.y, cell.y, ref from, ref to)) continue;
+                point = start + step * ((from + to) * .5f);
+                return true;
+            }
+            return false;
+        }
+
+        private static bool Clip(float start, float step, int cell, ref float from, ref float to)
+        {
+            if (Mathf.Abs(step) < .00001f) return start >= cell && start < cell + 1;
+            float a = (cell - start) / step, b = (cell + 1f - start) / step;
+            from = Mathf.Max(from, Mathf.Min(a, b));
+            to = Mathf.Min(to, Mathf.Max(a, b));
+            return from < to;
+        }
+    }
+
     internal static Vector3 Centre(WorldTile tile) => new(tile.x + .5f, tile.y + .5f, 0f);
 
     internal static WorldTile At(Vector2 point) =>
@@ -14,25 +198,6 @@ internal static class GroundCoverageV4
     /// <summary>核对实际地表是否可以承接地面法术。</summary>
     internal static bool OpenGround(WorldTile tile) => tile?.Type is { ground: true, liquid: false, lava: false, block: false } &&
         tile.top_type?.wall != true;
-
-    internal static IEnumerable<WorldTile> Cells(WorldSpellCast world, SpellVolume volume, float inner = 0f,
-        bool clip = false)
-    {
-        float reach = volume.Reach;
-        int left = Mathf.Max(0, Mathf.FloorToInt(volume.Centre.x - reach));
-        int right = Mathf.Min(MapBox.width - 1, Mathf.FloorToInt(volume.Centre.x + reach));
-        int bottom = Mathf.Max(0, Mathf.FloorToInt(volume.Centre.y - reach));
-        int top = Mathf.Min(MapBox.height - 1, Mathf.FloorToInt(volume.Centre.y + reach));
-        for (int row = bottom; row <= top; row++)
-        for (int column = left; column <= right; column++)
-        {
-            WorldTile tile = World.world.GetTileSimple(column, row);
-            Vector3 point = Centre(tile);
-            if (!world.Allows(point) || !Contains(volume, point, inner)) continue;
-            if (clip && !Clear(world, volume.Centre, point)) continue;
-            yield return tile;
-        }
-    }
 
     internal static bool Contains(SpellVolume volume, Vector3 point, float inner)
     {
@@ -46,8 +211,8 @@ internal static class GroundCoverageV4
         int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(start, end) * 3f));
         for (int index = 0; index <= steps; index++)
         {
-            Vector2 point = Vector2.Lerp(start, end, index / (float)steps);
-            if (!world.Allows(point) || !OpenGround(At(point))) return false;
+            WorldTile tile = At(Vector2.Lerp(start, end, index / (float)steps));
+            if (!world.Allows(tile) || !OpenGround(tile)) return false;
         }
         return true;
     }

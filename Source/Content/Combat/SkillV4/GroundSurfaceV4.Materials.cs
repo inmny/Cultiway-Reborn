@@ -8,11 +8,13 @@ namespace Cultiway.Content.Combat.SkillV4;
 internal sealed partial class GroundSurfaceV4
 {
     /// <summary>每份区域保留自己的生长、出手和边缘，底层格子仍按同种材质合并。</summary>
-    private readonly struct MaterialArea(SpellVolume volume, float inner, float opacity, float age, float power,
+    private readonly struct MaterialArea(GroundCoverageV4.Field field, float opacity, float age, float power,
         int seed, bool preparing, int beat)
     {
-        internal readonly SpellVolume Volume = volume;
-        internal readonly float Inner = inner, Opacity = opacity, Age = age, Power = power;
+        internal readonly GroundCoverageV4.Field Field = field;
+        internal SpellVolume Volume => Field.Volume;
+        internal float Inner => Field.Inner;
+        internal readonly float Opacity = opacity, Age = age, Power = power;
         internal readonly int Seed = seed, Beat = beat;
         internal readonly bool Preparing = preparing;
     }
@@ -55,7 +57,7 @@ internal sealed partial class GroundSurfaceV4
         foreach (MaterialArea area in materialAreas)
         {
             if (style == GroundSurfaceStyle.Lightning)
-                DrawLightningStrip(area);
+                DrawLightning(area);
             else if (area.Preparing)
                 Rim(area.Volume, 1f, .15f, .085f, edge, area.Opacity * 2.1f, dashed: true);
             else

@@ -7,54 +7,64 @@ using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
 using Cultiway.Utils.Extension;
+using strings;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
 internal static class GroundAreaV4
 {
-    private enum Shape { Circle, Ring, Strip }
-
-    /// <summary>霜滩出手时只覆盖最后范围的一部分，预警会画出完整范围。</summary>
+    /// <summary>霜滩的预警给出全范围，生效区从较小的一片开始。</summary>
     private const float FrostStartingScale = .38f;
+    // 正常高阶法宝的圆面可以完整交接，异常过大的场地仍受大小限制。
+    private const float MaxInheritedHalf = 16f;
 
-    /// <summary>雷脉每拍放电一次，每四拍扫完一轮。</summary>
-    internal const float LightningInterval = .16f;
-    internal const int LightningSections = 4;
-    private const int LightningSweeps = 4;
-    private const float LightningTargetInterval = .45f;
+    internal static SpellRecipe Inherit(SpellRecipe recipe, in SpellGroundFootprint source)
+    {
+        if (recipe.Shape is not AreaShape area || source.Volume.Half.x <= .001f || source.Volume.Half.y <= .001f)
+            return null;
+        SpellVolume volume = source.Volume;
+        float scale = Mathf.Min(1f, MaxInheritedHalf / Mathf.Max(volume.Half.x, volume.Half.y));
+        Vector2 centre = Vector2.LerpUnclamped(source.Source, volume.Centre, scale);
+        var limited = new SpellGroundFootprint(new SpellVolume(centre, volume.Half * scale, volume.Forward,
+            volume.Round), source.Source, source.Inner * scale);
+        return recipe.Copy(area.WithFootprint(limited));
+    }
 
-    internal static readonly SpellRecipe LightningLane = Build(Shape.Strip, 1.5f, 5.5f, 2.55f, LightningInterval,
-        GroundSurfaceStyle.Lightning, SpellEventKind.Actor, Conduct, SpellEventKind.Damage | SpellEventKind.Blocked);
-    internal static readonly SpellRecipe FrostBank = Build(Shape.Circle, 3.1f, 3.1f, 3.2f, .15f,
+    internal static readonly SpellRecipe LightningLane = Build(1.5f, 5.5f, 2.55f, GroundCadenceV4.Interval,
+        GroundSurfaceStyle.Lightning, SpellEventKind.Actor, Conduct, SpellEventKind.Damage | SpellEventKind.Blocked, round: false);
+    internal static readonly SpellRecipe FrostBank = Build(3.1f, 3.1f, 3.2f, .15f,
         GroundSurfaceStyle.Frost, SpellEventKind.AreaEntered, Slow, SpellEventKind.StatusApplied, grow: .9f);
-    internal static readonly SpellRecipe SpringWell = Build(Shape.Circle, 3.1f, 3.1f, 3.5f, .75f,
+    internal static readonly SpellRecipe SpringWell = Build(3.1f, 3.1f, 3.5f, .75f,
         GroundSurfaceStyle.Spring, SpellEventKind.Actor, Restore, SpellEventKind.Healed, friendly: true);
-    internal static readonly SpellRecipe SpringRing = Build(Shape.Ring, 3.1f, 3.1f, 3.5f, .75f,
-        GroundSurfaceStyle.Spring, SpellEventKind.Actor, Restore, SpellEventKind.Healed, friendly: true);
-    internal static readonly SpellRecipe EmberTrail = Build(Shape.Circle, 1.25f, 1.25f, 1.45f, .45f,
+    internal static readonly SpellRecipe SpringRing = Build(3.1f, 3.1f, 3.5f, .75f,
+        GroundSurfaceStyle.Spring, SpellEventKind.Actor, Restore, SpellEventKind.Healed, friendly: true, ring: true);
+    internal static readonly SpellRecipe EmberTrail = Build(1.25f, 1.25f, 1.45f, .45f,
         GroundSurfaceStyle.Ember, SpellEventKind.Actor, effect => WorldSpellEffects.ApplyDamage(effect, 5f,
             ElementComposition.Static.Fire), SpellEventKind.Damage | SpellEventKind.Blocked);
-    internal static readonly SpellRecipe MudPool = Build(Shape.Circle, 2.8f, 2.8f, 3.1f, .15f,
+    internal static readonly SpellRecipe MudPool = Build(2.8f, 2.8f, 3.1f, .15f,
         GroundSurfaceStyle.Mud, SpellEventKind.AreaEntered, Slow, SpellEventKind.StatusApplied);
+    internal static readonly SpellRecipe PoisonPool = Build(2.2f, 2.2f, 2.4f, .3f,
+        GroundSurfaceStyle.Poison, SpellEventKind.Actor, Poison, SpellEventKind.StatusApplied, windup: 0f);
 
-    private static SpellRecipe Build(Shape kind, float width, float depth, float duration, float interval,
-        GroundSurfaceStyle style, SpellEventKind on, Action<SpellEffectContext> apply, SpellEventKind emits,
-        bool friendly = false, float grow = 0f)
+    private static SpellRecipe Build(float width, float depth, float duration, float interval, GroundSurfaceStyle style,
+        SpellEventKind on, Action<SpellEffectContext> apply, SpellEventKind emits, bool friendly = false,
+        bool round = true, bool ring = false, float grow = 0f, float windup = .24f)
     {
-        var shape = new AreaShape(kind, width, depth, style, interval, duration, friendly);
-        return new SpellRecipe(shape)
+        return new SpellRecipe(new AreaShape(width, depth, style, friendly, round, ring))
         {
             Origin = GroundSlot,
-            Windup = .24f,
+            Windup = windup,
             Duration = duration,
             PulseInterval = interval,
             GrowthSeconds = grow,
             Size = grow > 0f ? new Vector3(FrostStartingScale, FrostStartingScale, 1f) : Vector3.one,
             Growth = grow > 0f ? new Vector3(1f / FrostStartingScale, 1f / FrostStartingScale, 1f) : Vector3.one,
+            PublicDecorations = style == GroundSurfaceStyle.Poison ? [SpellV4Decorations.Poison] : [],
             ContactEvents =
             [
-                new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired, shape.ReadOccupants,
+                new(SpellEventKind.Released | SpellEventKind.Pulse | SpellEventKind.Expired,
+                    effect => ((AreaShape)effect.Part.Step.Shape).ReadOccupants(effect),
                     emits: SpellEventKind.Actor | SpellEventKind.AreaEntered | SpellEventKind.AreaExited),
             ],
             Effects = [new(on, apply, emits: emits)],
@@ -63,11 +73,8 @@ internal static class GroundAreaV4
 
     private static Vector3 GroundSlot(in CastAim aim, Vector3 slot) => (Vector2)slot;
 
-    private static void Conduct(SpellEffectContext effect)
-        => WorldSpellEffects.ApplyDamage(effect, effect.Result.Amount, ElementComposition.Static.Lightning);
-
-    /// <summary>放电按实例时间推进，第一拍发生在释放时。</summary>
-    internal static int LightningBeat(float age) => Mathf.FloorToInt((age + .0001f) / LightningInterval);
+    private static void Conduct(SpellEffectContext effect) =>
+        WorldSpellEffects.ApplyDamage(effect, effect.Result.Amount, ElementComposition.Static.Lightning);
 
     private static void Slow(SpellEffectContext context)
     {
@@ -94,150 +101,171 @@ internal static class GroundAreaV4
         CombatResourceEffects.RestoreHealth(target, asked);
         float restored = SpringHealCast.ReadLife(target).Current - before.Current;
         if (restored > 0f)
-            context.Emit(new SpellEvent(SpellEventKind.Healed, contact.Point, contact.Target, restored, contact.Direction));
+            context.Emit(new SpellEvent(SpellEventKind.Healed, contact.Point, contact.Target, restored, contact.Direction, ground: contact.Ground));
     }
 
-    private sealed class AreaShape(Shape kind, float width, float depth, GroundSurfaceStyle style,
-        float interval, float duration, bool friendly) : SpellShape, IWorldSpellPlacement
+    private static void Poison(SpellEffectContext effect)
+    {
+        var world = (WorldSpellCast)effect.World;
+        SpellEvent touch = effect.Result;
+        Actor target = World.world.units.get(touch.Target);
+        if (target?.data == null || !target.isAlive() || target.hasTrait(S_Trait.poison_immune) ||
+            CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _)) return;
+        CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Poison, 3f, world.Caster,
+            world.Caster.GetExtend().GetPowerLevel());
+        if (CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _))
+            effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, touch.Target, 3f, touch.Direction));
+    }
+
+    /// <summary>同一份逻辑覆盖供预警、脚点查找、地面材质和本拍雷路读取。</summary>
+    internal sealed class AreaShape(float width, float depth, GroundSurfaceStyle style, bool friendly,
+        bool round, bool ring, SpellGroundFootprint? inherited = null) : SpellShape
     {
         private sealed class Occupants
         {
             internal Dictionary<long, Vector3> Previous = new(), Current = new();
-            /// <summary>每个已接触目标最近的放电拍与累计次数，护盾挡下也占一拍。</summary>
             internal Dictionary<long, (int Beat, int Count)> Struck;
         }
 
         private readonly ConditionalWeakTable<SpellInstance, Occupants> occupants = new();
+        private bool Lightning => style == GroundSurfaceStyle.Lightning;
 
-        public override SpellVolume Measure(in SpellFrame frame) =>
-            new((Vector2)frame.Position, new Vector3(width * frame.Size.x, depth * frame.Size.y, .04f),
-                frame.Forward, kind != Shape.Strip);
+        internal AreaShape WithFootprint(in SpellGroundFootprint footprint) =>
+            new(width, depth, style, friendly, round, ring, footprint);
 
-        public bool CanPlace(WorldSpellCast world, in CastStep step, in SpellVolume volume) =>
-            GroundCoverageV4.OpenGround(GroundCoverageV4.At(volume.Centre));
+        private SpellVolume Measure(in SpellFrame frame, Vector3 size) => inherited is { } source
+            ? new SpellVolume(source.Volume.Centre,
+                new Vector3(source.Volume.Half.x * size.x, source.Volume.Half.y * size.y, .04f),
+                source.Volume.Forward, source.Volume.Round)
+            : new SpellVolume((Vector2)frame.Position, new Vector3(width * size.x, depth * size.y, .04f), frame.Forward, round);
 
-        private float Inner(SpellVolume volume) => kind == Shape.Ring ? Mathf.Min(volume.Half.x, volume.Half.y) * .52f : 0f;
+        public override SpellVolume Measure(in SpellFrame frame) => Measure(frame, frame.Size);
+
+        internal bool CanPlace(WorldSpellCast world, in CastStep step) =>
+            world.Allows(step.Origin) && world.Allows(step.Aim) && GroundCoverageV4.OpenGround(GroundCoverageV4.At(step.Origin));
+
+        internal void Prepare(WorldSpellCast world, SpellInstance part)
+        {
+            SpellVolume volume = Measure(part.Frame, Vector3.Scale(part.Recipe.Size, part.Recipe.Growth));
+            float inner = inherited?.Inner ?? 0f;
+            if (ring) inner = Mathf.Max(inner, Mathf.Min(volume.Half.x, volume.Half.y) * .52f);
+            var footprint = new SpellGroundFootprint(volume, inherited?.Source ?? (Vector2)volume.Centre, inner);
+            world.PrepareGround(part, footprint);
+        }
 
         internal void ReadOccupants(SpellEffectContext effect)
         {
             var world = (WorldSpellCast)effect.World;
+            if (world.Ground(effect.Part.Step.Index) is not { } field) return;
             var state = occupants.GetOrCreateValue(effect.Part);
-            SpellVolume volume = effect.Part.Volume;
-            bool lightning = style == GroundSurfaceStyle.Lightning;
             bool expired = effect.Result.Kind == SpellEventKind.Expired;
+            float at = effect.Result.Kind == SpellEventKind.Released ? 0f : effect.Part.NextPulse;
+            float scale = effect.Part.Recipe.GrowthSeconds > 0f
+                ? Mathf.Lerp(FrostStartingScale, 1f, at / effect.Part.Recipe.GrowthSeconds) : 1f;
+            if (!expired) field.Refresh(scale, collectWalls: Lightning);
+            int beat = Lightning ? GroundCadenceV4.Beat(at) : 0;
+            bool checkOccupancy = !Lightning || expired || GroundCadenceV4.Section(beat) == 0;
             var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
-            if (lightning && !expired)
+            if (checkOccupancy) state.Current.Clear();
+            if (!expired)
             {
-                // 同帧追上多拍时，执行器仍逐个派发到点的脉冲。用本拍的时间分段。
-                int beat = effect.Result.Kind == SpellEventKind.Released ? 0 : LightningBeat(effect.Part.NextPulse);
-                if (beat % LightningSections == 0)
-                    UpdateOccupants();
-                StrikeSection(effect, world, volume, enemies, state, beat);
-                return;
+                foreach (Actor actor in CombatTargeting.CandidateChunks(field.Volume.Centre, field.Volume.Reach + .72f))
+                    Collect(actor);
+                if (friendly) Collect(world.Caster);
             }
-            UpdateOccupants();
-
-            void UpdateOccupants()
-            {
-                state.Current.Clear();
-                if (!expired)
-                {
-                    foreach (Actor actor in CombatTargeting.CandidateChunks(volume.Centre, volume.Reach))
-                        Collect(actor);
-                    if (friendly) Collect(world.Caster);
-                }
-                foreach (var previous in state.Previous)
-                    if (!state.Current.ContainsKey(previous.Key))
-                        effect.Emit(new SpellEvent(SpellEventKind.AreaExited, previous.Value, previous.Key, direction: volume.Forward));
-                (state.Previous, state.Current) = (state.Current, state.Previous);
-            }
+            if (!checkOccupancy) return;
+            foreach (var previous in state.Previous)
+                if (!state.Current.ContainsKey(previous.Key))
+                    effect.Emit(new SpellEvent(SpellEventKind.AreaExited, previous.Value, previous.Key, direction: field.Volume.Forward));
+            (state.Previous, state.Current) = (state.Current, state.Previous);
 
             void Collect(Actor actor)
             {
-                if (!TryReadFoot(actor, world, enemies, out Vector3 foot, out Vector3 centre) ||
-                    state.Current.ContainsKey(actor.id) || !GroundCoverageV4.Contains(volume, centre, Inner(volume)) ||
-                    !GroundCoverageV4.Clear(world, volume.Centre, centre)) return;
-                state.Current.Add(actor.id, foot);
-                if (!state.Previous.ContainsKey(actor.id))
-                    effect.Emit(new SpellEvent(SpellEventKind.AreaEntered, foot, actor.id, direction: volume.Forward));
-                if (!lightning)
-                    effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: volume.Forward));
-            }
-        }
-
-        /// <summary>只结算本拍所在的一段。沿雷带跑动和被护盾挡住都不能刷新伤害额度。</summary>
-        private void StrikeSection(SpellEffectContext effect, WorldSpellCast world, SpellVolume volume,
-            CombatTargeting.CastEnemies enemies, Occupants state, int beat)
-        {
-            if (beat >= LightningSections * LightningSweeps) return;
-            var struck = state.Struck ??= new();
-            int section = beat % LightningSections;
-            float halfLength = volume.Half.y / LightningSections;
-            Vector2 centre = (Vector2)volume.Centre + volume.Forward * ((2 * section + 1 - LightningSections) * halfLength);
-            float reach = new Vector2(volume.Half.x, halfLength).magnitude;
-            foreach (Actor actor in CombatTargeting.CandidateChunks(centre, reach))
-            {
-                if (!TryReadFoot(actor, world, enemies, out Vector3 foot, out Vector3 tile) ||
-                    !GroundCoverageV4.Contains(volume, tile, 0f)) continue;
-                float along = Vector2.Dot(tile - volume.Centre, volume.Forward);
-                int slot = Mathf.Clamp(Mathf.FloorToInt(.5f * (1f + along / volume.Half.y) * LightningSections),
-                    0, LightningSections - 1);
-                if (slot != section) continue;
+                if (!TryReadFoot(actor, world, enemies, out Vector3 foot) || !field.HasCellAt(foot)) return;
+                Vector2 forward = field.Volume.Forward;
+                if (checkOccupancy)
+                {
+                    if (state.Current.ContainsKey(actor.id)) return;
+                    state.Current.Add(actor.id, foot);
+                    if (!state.Previous.ContainsKey(actor.id))
+                        effect.Emit(new SpellEvent(SpellEventKind.AreaEntered, foot, actor.id, direction: forward));
+                }
+                if (!Lightning)
+                {
+                    effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, direction: forward, ground: field.Footprint));
+                    return;
+                }
+                if (!GroundCadenceV4.InBudget(beat) || GroundCoverageV4.At(foot) is not { } tile ||
+                    field.SectionAt(foot) != GroundCadenceV4.Section(beat)) return;
+                var struck = state.Struck ??= new();
                 struck.TryGetValue(actor.id, out var last);
-                if (last.Count > 0 && (last.Count >= LightningSweeps || last.Beat / LightningSections == beat / LightningSections ||
-                    (beat - last.Beat) * LightningInterval < LightningTargetInterval)) continue;
-                if (!GroundCoverageV4.Clear(world, volume.Centre, tile)) continue;
+                if (!GroundCadenceV4.CanStrike(beat, last.Beat, last.Count)) return;
                 struck[actor.id] = (beat, last.Count + 1);
                 float power = last.Count == 0 ? 3f : 2f;
-                if (WetSurface.Contains(World.world, GroundCoverageV4.At(tile))) power += 1f;
-                effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, power, volume.Forward));
+                if (WetSurface.Contains(World.world, tile)) power += 1f;
+                Vector2 outward = (Vector2)foot - (Vector2)field.Volume.Centre;
+                if (field.Volume.Round && outward.sqrMagnitude > .0001f) forward = outward.normalized;
+                effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, power, forward, ground: field.Footprint));
             }
         }
 
-        /// <summary>不同地面材料共用脚点、敌我和离地检查。</summary>
-        private bool TryReadFoot(Actor actor, WorldSpellCast world, CombatTargeting.CastEnemies enemies,
-            out Vector3 foot, out Vector3 centre)
+        /// <summary>共用脚点、敌我和离地检查。</summary>
+        private bool TryReadFoot(Actor actor, WorldSpellCast world, CombatTargeting.CastEnemies enemies, out Vector3 foot)
         {
-            foot = centre = default;
+            foot = default;
             if (actor?.data == null || !actor.isAlive() || actor.isFlying()) return false;
             bool matches = friendly ? actor == world.Caster ||
                 SkillTargetRelationResolver.IsFriendly(world.Caster, actor, world.AttackKingdom) : enemies.Matches(actor);
             if (!matches) return false;
             foot = SpatialActorPose.Foot(actor);
-            if (foot.z > .28f || !world.Allows(foot) || GroundCoverageV4.At(foot) is not { } tile) return false;
-            centre = GroundCoverageV4.Centre(tile);
-            return true;
+            return foot.z <= (style == GroundSurfaceStyle.Poison ? .06f : .28f) && world.Allows(foot);
         }
 
         public override void DrawPreparation(in SpellFrame frame, ISpellBrush brush) => Paint(frame, brush, true);
 
         public override void Draw(in SpellFrame frame, ISpellBrush brush) => Paint(frame, brush, false);
 
-        /// <summary>对应材质只在实际结算的脚点留下短促反馈。</summary>
+        /// <summary>根据实际确认的效果在脚边画对应材质。</summary>
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world && (style, result.Kind) is
-                (GroundSurfaceStyle.Frost or GroundSurfaceStyle.Mud, SpellEventKind.StatusApplied) or
+            if (brush is not WorldSpellBrush world) return;
+            if ((style, result.Kind) is (GroundSurfaceStyle.Frost or GroundSurfaceStyle.Mud, SpellEventKind.StatusApplied) or
                 (GroundSurfaceStyle.Spring, SpellEventKind.Healed) or
                 (GroundSurfaceStyle.Ember or GroundSurfaceStyle.Lightning, SpellEventKind.Damage or SpellEventKind.Blocked))
                 world.GroundSurface(style).NoteHit(result, world.Clock);
+            if (style == GroundSurfaceStyle.Poison && result.Kind == SpellEventKind.StatusApplied &&
+                world.Cast.Ground(frame.Seed) is { } field)
+                PoisonArt(world, frame.Seed, field.Volume).Touch(result.Point,
+                    ((Vector2)(result.Point - field.Volume.Centre)).normalized, frame.Age);
         }
 
         private void Paint(in SpellFrame frame, ISpellBrush brush, bool preparing)
         {
-            if (brush is not WorldSpellBrush world) return;
-            Vector3 size = preparing && style == GroundSurfaceStyle.Frost
-                ? Vector3.Scale(frame.ContactSize, new Vector3(1f / FrostStartingScale, 1f / FrostStartingScale, 1f))
-                : frame.ContactSize;
-            var actual = new SpellFrame(frame.Position, frame.Forward, size, frame.Age, frame.Progress, frame.Seed);
-            SpellVolume area = Measure(actual);
-            float fade = preparing ? 1f : Mathf.Clamp01((1f - frame.Progress) * duration / .24f);
+            if (brush is not WorldSpellBrush world || world.Cast.Ground(frame.Seed) is not { } field || field.Active.Count == 0)
+                return;
+            if (style == GroundSurfaceStyle.Poison)
+            {
+                SpellVolume area = field.Volume;
+                PoisonArt(world, frame.Seed, area).DrawPool(area, frame.Age,
+                    Mathf.InverseLerp(.72f, 1f, frame.Progress), field.HasCellAt);
+                return;
+            }
+            SpellInstance part = world.Cast.GroundPart(frame.Seed);
+            float fade = preparing ? 1f : Mathf.Clamp01((1f - frame.Progress) * part.Duration / .24f);
             float opacity = preparing
                 ? Mathf.Lerp(.12f, .26f, frame.Progress)
                 : Mathf.Lerp(.65f, .91f, Mathf.Clamp01(frame.Age / .14f)) * fade;
-            float ripple = preparing ? 0f : Mathf.Lerp(1f, .36f, Mathf.Repeat(frame.Age / interval, 1f));
-            world.GroundSurface(style).AddArea(world.Cast, area, Inner(area), opacity, ripple,
-                style == GroundSurfaceStyle.Lightning && !preparing ? LightningBeat(frame.Age) : -1, frame, preparing);
+            float ripple = preparing ? 0f : Mathf.Lerp(1f, .36f, Mathf.Repeat(frame.Age / part.Recipe.PulseInterval, 1f));
+            world.GroundSurface(style).AddArea(field, opacity, ripple,
+                Lightning && !preparing ? GroundCadenceV4.Beat(frame.Age) : -1, frame, preparing);
+        }
+
+        private static VenomMistDrawing PoisonArt(WorldSpellBrush world, int index, in SpellVolume area)
+        {
+            int seed = unchecked((int)world.Cast.Id - index);
+            Vector2 centre = area.Centre;
+            float radius = Mathf.Max(area.Half.x, area.Half.y);
+            return world.UseArt(index, root => new VenomMistDrawing(root, centre, seed, radius, default, 0f));
         }
     }
 }

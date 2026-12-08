@@ -81,6 +81,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     /// <summary>已经独立生效的时停区域可以让施术者继续用其他招式。</summary>
     private bool detached;
     private Dictionary<int, IWorldSpellControl> controls;
+    /// <summary>每个地面阵位的实际生效地格，由逻辑提交给像素画层。</summary>
+    private Dictionary<int, (SpellInstance Part, GroundCoverageV4.Field Field)> groundFields;
     private WorldSpellBrush brush;
     private SpellInstance actionPart;
     private ActorAction actorAction;
@@ -102,6 +104,18 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     internal ActiveAbilityTarget Order => order;
     internal WorldSpellBrush Visuals => brush;
     internal Kingdom AttackKingdom => order.AttackKingdom;
+
+    internal GroundCoverageV4.Field Ground(int index) => groundFields != null && groundFields.TryGetValue(index, out var ground)
+        ? ground.Field : null;
+
+    internal SpellInstance GroundPart(int index) => groundFields[index].Part;
+
+    internal void PrepareGround(SpellInstance part, in SpellGroundFootprint footprint)
+    {
+        var field = new GroundCoverageV4.Field(this, footprint);
+        field.Refresh();
+        (groundFields ??= new()).Add(part.Step.Index, (part, field));
+    }
     /// <summary>符箓携带的原施术功力，普通出手沿用当前人物功力。</summary>
     internal float? PowerLevel { get; }
     internal float EffectScale => order.RuntimeData.ResolveEffectScale();
@@ -286,6 +300,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     bool ISpellWorldParts.BeginPart(SpellInstance part)
     {
         if (!CanPrepareWave(part)) return false;
+        if (part.Step.Shape is GroundAreaV4.AreaShape ground) ground.Prepare(this, part);
         bool actsAgain = part.Step.LeadsWave && part.Recipe.Arrangement != null &&
             (!part.Recipe.Arrangement.Independent || !firstWaveReleased);
         if (actsAgain && actionPart != null)
@@ -340,6 +355,11 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             (!(part.Recipe.Arrangement?.Independent == true && firstWaveReleased) &&
                 (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered)) || HasPrepaidSource?.Invoke() == false))
             return false;
+        if (Ground(part.Step.Index) is { } field)
+        {
+            field.Refresh();
+            if (field.Active.Count == 0) return false;
+        }
         return controls != null && controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)
             ? control.CanRelease()
             : ((ISpellWorld)this).CanPlace(part.Step, part.Volume);
@@ -369,6 +389,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     void ISpellWorldParts.EndPart(SpellInstance part)
     {
+        groundFields?.Remove(part.Step.Index);
         if (part == prepaidLead)
         {
             if (!part.Released) WithdrawPrepaidVisual();
@@ -381,20 +402,19 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         control.Dispose();
     }
 
-    internal bool Allows(Vector2 point)
-    {
-        WorldTile tile = Tile(point);
-        return tile != null && order.WorldScope?.Allows(scopeAbility, tile) != false;
-    }
+    internal bool Allows(Vector2 point) => Allows(Tile(point));
+
+    internal bool Allows(WorldTile tile) => tile != null && order.WorldScope?.Allows(scopeAbility, tile) != false;
 
     private static WorldTile Tile(Vector2 point) =>
         World.world.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
 
     bool ISpellWorld.CanPlace(in CastStep step, in SpellVolume volume)
     {
-        if (!Allows(step.Aim) || !Allows(step.Origin) || !Allows(volume.Centre)) return false;
         if (!step.IsFollowUp && arrangementRange > 0f &&
             ((Vector2)step.Aim - caster.current_position).sqrMagnitude > arrangementRange * arrangementRange) return false;
+        if (step.Shape is GroundAreaV4.AreaShape ground) return ground.CanPlace(this, step);
+        if (!Allows(step.Aim) || !Allows(step.Origin) || !Allows(volume.Centre)) return false;
         if (step.Shape is IWorldSpellPlacement placement && !placement.CanPlace(this, step, volume)) return false;
         if (volume.Bottom > .05f || order.WorldScope == null) return true;
         float reach = volume.Reach;

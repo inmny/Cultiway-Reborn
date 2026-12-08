@@ -35,7 +35,7 @@ public readonly struct SpellTileChange(long tileId, Vector3 point, string operat
 /// <summary>一次真实接触或结算结果。</summary>
 public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long target = 0, float amount = 0f,
     Vector2 direction = default, SpellSubject subject = SpellSubject.Unspecified, Vector3? from = null,
-    IReadOnlyList<SpellTileChange> tiles = null, bool? guardHeld = null)
+    IReadOnlyList<SpellTileChange> tiles = null, bool? guardHeld = null, SpellGroundFootprint? ground = null)
 {
     public SpellEventKind Kind { get; } = kind;
     public Vector3 Point { get; } = point;
@@ -44,6 +44,8 @@ public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long targe
     public Vector2 Direction { get; } = direction;
     public Vector3? From { get; } = from;
     public IReadOnlyList<SpellTileChange> Tiles { get; } = tiles;
+    /// <summary>前招已经确认的地面作用区，和单次人物触点分别保留。</summary>
+    public SpellGroundFootprint? Ground { get; } = ground;
     /// <summary>身体防御已确认是否完整接住且还站得住，其他拦截不提供此结果。</summary>
     internal bool? GuardHeld { get; } = guardHeld;
     public SpellSubject Subject => subject != SpellSubject.Unspecified ? subject : Kind switch
@@ -111,7 +113,7 @@ public readonly struct ContactRule(SpellEventKind query, SpellEventKind stop, fl
 /// <summary>成品法术数据，可由代码直接定义或从词条装配。</summary>
 public sealed class SpellRecipe(SpellShape shape)
 {
-    public SpellShape Shape { get; } = shape ?? throw new ArgumentNullException(nameof(shape));
+    public SpellShape Shape { get; private set; } = shape ?? throw new ArgumentNullException(nameof(shape));
     public OriginRule Origin = SpellOrigins.AtSlot;
     public TrajectoryRule Trajectory = SpellTrajectories.Still;
     public SpellLayout Layout;
@@ -148,7 +150,12 @@ public sealed class SpellRecipe(SpellShape shape)
     /// <summary>由外部执行器确认并送入本配方的结果。</summary>
     internal SpellEventKind ExternalResults;
 
-    internal SpellRecipe Copy() => (SpellRecipe)MemberwiseClone();
+    internal SpellRecipe Copy(SpellShape nextShape = null)
+    {
+        var copy = (SpellRecipe)MemberwiseClone();
+        copy.Shape = nextShape ?? Shape;
+        return copy;
+    }
 }
 
 /// <summary>词条只声明自己的改动。效果及属性可以由多条词条共同提供。</summary>

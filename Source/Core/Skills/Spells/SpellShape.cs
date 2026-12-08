@@ -101,5 +101,25 @@ public readonly struct SpellVolume(Vector3 centre, Vector3 half, Vector2 forward
     }
 }
 
+/// <summary>一次实际作用的地面轮廓、传播起点和可选的中空半径。</summary>
+public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, float inner = 0f)
+{
+    public SpellVolume Volume { get; } = volume;
+    public Vector2 Source { get; } = source;
+    public float Inner { get; } = inner;
+
+    /// <summary>把已经确认的圆形落区交给地面后招。</summary>
+    public static SpellGroundFootprint Circle(Vector2 centre, float radius) =>
+        new(new SpellVolume(centre, new Vector3(radius, radius, .04f), Vector2.right, true), centre);
+
+    /// <summary>保留已经裁短的实际扫击区和传播来向。</summary>
+    public static SpellGroundFootprint Strip(Vector2 from, Vector2 to, float halfWidth)
+    {
+        Vector2 offset = to - from;
+        return new SpellGroundFootprint(new SpellVolume(Vector2.Lerp(from, to, .5f),
+            new Vector3(halfWidth, offset.magnitude * .5f, .04f), offset.normalized, false), from);
+    }
+}
+
 /// <summary>一种视觉属性的共同画法。可在任何基础形态的轮廓上绘制。</summary>
 public delegate void SpellDecoration(in SpellFrame frame, in SpellVolume volume, ISpellBrush brush);

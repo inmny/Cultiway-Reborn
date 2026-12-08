@@ -144,14 +144,15 @@ internal static class IronHammerV4
         {
             Vector2 point = frame.Position, axis = art.Forward, side = new(-axis.y, axis.x);
             float depth = HalfDepth * frame.Size.y, width = HalfWidth * frame.Size.x;
-            contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, point, direction: axis)));
+            var ground = new SpellGroundFootprint(new SpellVolume(point, new Vector3(width, depth, .04f), axis, false), point);
+            contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Ground, point, direction: axis, ground: ground)));
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
                 cast.Order.Object?.getID() ?? 0L);
             foreach (Actor actor in CombatTargeting.EnemiesAround(point, Mathf.Max(width, depth), enemies))
                 if (actor.position_height <= GroundReach && cast.Allows(actor.current_position) &&
                     InFootprint(actor.current_position - point, axis, side, depth, width))
                     contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Actor, SpatialActorPose.Foot(actor),
-                        actor.id, direction: axis)));
+                        actor.id, direction: axis, ground: ground)));
         }
 
         private bool TryBlock(float from, float to, float heightScale, out Vector3 point)

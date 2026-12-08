@@ -156,10 +156,10 @@ internal static class WorldSpellEffects
             damageOrigin: world.OriginFor(context.Part));
         context.AwaitResult(confirm => CombatDamageEffects.QueueContact(hit, touch.Target, touch.Point, 1f, report =>
             confirm(report.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, touch.Point, touch.Target, report.HealthLost, touch.Direction)
+                ? new SpellEvent(SpellEventKind.Damage, touch.Point, touch.Target, report.HealthLost, touch.Direction, ground: touch.Ground)
                 : report.ShieldAbsorbed > 0f
                     ? new SpellEvent(SpellEventKind.Blocked, touch.Point, touch.Target, report.ShieldAbsorbed, touch.Direction,
-                        SpellSubject.Actor)
+                        SpellSubject.Actor, ground: touch.Ground)
                     : default)));
     }
 }

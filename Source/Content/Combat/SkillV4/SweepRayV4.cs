@@ -182,20 +182,27 @@ internal sealed class SweepRayV4 : SpellShape, IWorldSpellBody
                     !AbilityPairSweep.FindMeasured(first, last, older, newer, 0f, 1f, float.PositiveInfinity,
                         speed, float.NaN, out float fraction, out _, out _)) continue;
                 float age = Mathf.Lerp(start, end, fraction);
-                if (!Verify(body.Id, age, older.At(newer, fraction), out Contact touch) &&
-                    !(fraction < 1f && Verify(body.Id, end, newer, out touch))) continue;
+                if (!Verify(body.Id, age, older.At(newer, fraction), out Contact touch, out SpellGroundFootprint? ground) &&
+                    !(fraction < 1f && Verify(body.Id, end, newer, out touch, out ground))) continue;
                 touched.Add(body.Id);
                 flashes.Add(touch);
                 results.Add(new SpellContact(Mathf.InverseLerp(time, now, touch.Time),
-                    new SpellEvent(SpellEventKind.Actor, touch.Point, touch.Target, direction: touch.Direction)));
+                    new SpellEvent(SpellEventKind.Actor, touch.Point, touch.Target, direction: touch.Direction, ground: ground)));
             }
         }
 
-        private bool Verify(long actor, float age, in AbilityCapsule body, out Contact contact)
+        private bool Verify(long actor, float age, in AbilityCapsule body, out Contact contact,
+            out SpellGroundFootprint? ground)
         {
             Vector3 pivot = Pivot(Path(age));
             Edge edge = EdgeAt(pivot, age);
-            return TryContact(actor, body, age, pivot, edge, Reach, map, Allows, Clip, out contact);
+            ground = null;
+            if (!TryContact(actor, body, age, pivot, edge, Reach, map, Allows, Clip, out contact)) return false;
+            AbilityCapsule blade = Boundary(pivot, edge);
+            // 交接的是已确认的这一拍光刃投到地上的窄带，沿用碰墙后实际留下的长度。
+            ground = SpellGroundFootprint.Strip((Vector2)blade.A - edge.Direction * blade.Radius,
+                (Vector2)blade.B + edge.Direction * blade.Radius, blade.Radius);
+            return true;
         }
 
         public void Dispose()

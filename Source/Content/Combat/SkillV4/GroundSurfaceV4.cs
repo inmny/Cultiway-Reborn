@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal enum GroundSurfaceStyle { Lightning, Frost, Spring, Ember, Mud, Wet }
+internal enum GroundSurfaceStyle { Lightning, Frost, Spring, Ember, Mud, Wet, Poison }
 
 /// <summary>同次施放的同种地面材料共用一片覆盖，纹理只显示在有效格内。</summary>
 internal sealed partial class GroundSurfaceV4 : IDisposable
@@ -49,14 +49,14 @@ internal sealed partial class GroundSurfaceV4 : IDisposable
         canvas.Place(world.center, false);
     }
 
-    internal void AddArea(WorldSpellCast cast, SpellVolume area, float inner, float opacity, float power,
+    internal void AddArea(GroundCoverageV4.Field field, float opacity, float power,
         int beat, in SpellFrame frame, bool preparing)
     {
         if (Mathf.RoundToInt(opacity * 12f) == 0) return;
         bool any = false;
-        foreach (WorldTile tile in GroundCoverageV4.Cells(cast, area, inner, clip: true))
+        foreach (GroundCoverageV4.Site site in field.Active)
         {
-            Vector2Int cell = new(tile.x, tile.y);
+            Vector2Int cell = site.Cell;
             AddCell(cell, opacity);
             if (!preparing) activeMaterialCells.Add(cell);
             any = true;
@@ -64,10 +64,10 @@ internal sealed partial class GroundSurfaceV4 : IDisposable
         if (!any) return;
         if (areaCount++ == 0)
         {
-            roundArea = area;
-            roundInner = inner;
+            roundArea = field.Volume;
+            roundInner = field.Inner;
         }
-        materialAreas.Add(new MaterialArea(area, inner, opacity, frame.Age, power, frame.Seed, preparing, beat));
+        materialAreas.Add(new MaterialArea(field, opacity, frame.Age, power, frame.Seed, preparing, beat));
     }
 
     internal void AddCell(Vector2Int cell, float opacity)
@@ -131,7 +131,7 @@ internal sealed partial class GroundSurfaceV4 : IDisposable
         roundOutline.Clear();
         AppendLoop(radii, false);
         if (inner > 0f) AppendLoop(Vector2.one * inner, true);
-        canvas.Poly(bed, alpha * .64f, roundOutline);
+        canvas.Poly(bed, alpha * (style == GroundSurfaceStyle.Lightning ? .17f : .64f), roundOutline);
         for (int index = 0; index < sides; index++)
         {
             float strength = .19f + .19f * Mathf.Max(0f, Mathf.Sin(Mathf.PI * 2f * index / sides));

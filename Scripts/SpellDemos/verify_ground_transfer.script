@@ -1,0 +1,301 @@
+// 原版同场地核对落印、扫击和墙边地面覆盖。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.Artifacts;
+using Cultiway.Core.Combat;
+using Newtonsoft.Json;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Components;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const BindingFlags F = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+const string fixture = "__FIXTURE__", selection = "__CASES__";
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "ground-transfer");
+Directory.CreateDirectory(output);
+var assembly = typeof(ConstructedAbilityService).Assembly;
+Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+var created = V4("SpellV4Creations");
+var abilities = V4("LearnedSpellV4Abilities");
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", F).GetValue(null);
+var checks = new List<string>();
+var scenes = new List<object>();
+Vector2 camp = new(65.5f, 77.5f), aim = new(71.5f, 77.5f), away = new(13.5f, 13.5f);
+WorldTile Tile(Vector2 p) => World.world.GetTileSimple(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
+void Check(bool valid, string text)
+{
+    if (!valid) throw new InvalidOperationException(text);
+    checks.Add(text);
+    Log.Info(text);
+}
+async Task Load(string path)
+{
+    Config.paused = true;
+    Application.runInBackground = true;
+    World.world.save_manager.loadWorld(path);
+    await Game.NextFrame();
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2200);
+    for (int frame = 0; frame < 8; frame++) await Game.NextFrame();
+    Config.paused = true;
+    Config.setWorldSpeed("x1", false);
+    Config.ui_main_hidden = true;
+    World.world.console.Hide();
+}
+void Learn(ActorExtend actor, string id) => Check((bool)abilities.GetMethod("TryLearn", F).Invoke(null, new object[] { actor, id }), "学会 " + id);
+ActiveAbilityHandle Handle(ActorExtend actor, string provider, string id = null)
+{
+    var all = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(actor, all);
+    return all.Single(h => h.ProviderId == provider && (id == null || h.EntryId == id));
+}
+void Refresh(ActorExtend actor)
+{
+    actor.MarkCultiwayStatsDirty();
+    actor.Base.setStatsDirty();
+    actor.Base.updateStats();
+}
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+holdStats[BaseStatses.MaxWakan.id] = 8000f;
+holdStats[nameof(Cultiway.WorldboxGame.BaseStats.DivineSense)] = 8000f;
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.ItemSpellFollow.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.ItemSpellFollow.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    Refresh(actor.GetExtend());
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+ActorExtend Make(Vector2 point, bool xian = true, string species = "human")
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    var actor = person.GetExtend();
+    if (xian)
+    {
+        actor.AddComponent(new Xian { level = 4, wakan = 4000f });
+        actor.SetPowerLevel(4f);
+    }
+    Place(person, point);
+    return actor;
+}
+async Task Until(double end)
+{
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= end, 1500);
+}
+void Aggro(Actor source, Actor foe)
+{
+    source.addAggro(foe);
+    foe.addAggro(source);
+}
+void Use(ActorExtend actor, ActiveAbilityHandle handle, Vector2 point, Actor target = null)
+{
+    actor.Base.attack_timer = 0f;
+    bool used = ActiveAbilityService.TryUse(actor, handle, new ActiveAbilityTarget(target, point), ActiveAbilityUseOrigin.Script);
+    actor.Base.attack_timer = 999f;
+    Check(used, "正式入口受理 " + handle.ProviderId + " " + handle.EntryId);
+}
+
+string LearnSweepFollow(ActorExtend actor)
+{
+    Learn(actor, "v4.sweep_ray");
+    Learn(actor, "v4.lightning_lane");
+    var request = created.GetMethod("Capture", F).Invoke(null, new object[] { actor, actor.GetCultisys<Xian>().CurrLevel, false });
+    for (int seed = 1; seed <= 240; seed++)
+    {
+        var candidates = (IEnumerable)created.GetMethod("Generate", F).Invoke(null, new[] { request, (object)seed, null });
+        object candidate = candidates.Cast<object>().FirstOrDefault();
+        if (candidate == null) continue;
+        object entry = candidate.GetType().GetField("Item1").GetValue(candidate);
+        object design = entry.GetType().GetProperty("Design", F).GetValue(entry);
+        var parts = JObject.FromObject(design);
+        if ((string)parts["Basis"] != "v4.sweep_ray" || (string)parts["Follow"] != "v4.lightning_lane" ||
+            (int)parts["On"] != (int)SpellEventKind.Damage) continue;
+        Check((bool)typeof(ConstructedAbilityService).GetMethod("TryQueueSpellCreation", F)
+            .Invoke(null, new object[] { actor, seed }), "用正式创法队列学会扫击接雷");
+        typeof(ConstructedAbilityService).GetMethod("ProcessCreation", F).Invoke(null, null);
+        return (string)design.GetType().GetMethod("Identity", F).Invoke(design, null);
+    }
+    throw new InvalidOperationException("未抽到扫击接雷组合");
+}
+
+object Field(PixelWorldCast cast, int index) => cast?.GetType().GetMethod("Ground", F).Invoke(cast, new object[] { index });
+SpellVolume Volume(object field) => (SpellVolume)field.GetType().GetProperty("Volume", F).GetValue(field);
+bool Covered(object field, Vector2 point) => (bool)field.GetType().GetMethod("HasCellAt", F).Invoke(field, new object[] { point });
+PixelWorldFact[] Facts(PixelWorldCast cast, string eventName, int part) => cast.Facts
+    .Where(fact => fact.Phase == $"V4 {eventName} · {part}").ToArray();
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"), JsonConvert.SerializeObject(new { checks, scenes }, Formatting.Indented));
+
+await Load(fixture);
+foreach (Actor original in World.world.units.getSimpleList().ToArray()) Place(original, away);
+for (int y = 67; y <= 88; y++)
+for (int x = 57; x <= 86; x++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    tile.stopFire();
+    tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low, true);
+    tile.removeBurn();
+}
+Tooltip.blockTooltips(600f);
+Cultiway.Const.GeneralSettings.SwitchNaturalWakanRestore(false);
+
+foreach (string key in new[] { "seal-edge", "sweep", "wall-lightning", "wall-poison" })
+{
+    if (!selection.StartsWith("__") && !selection.Split(',').Contains(key)) continue;
+    bool seal = key == "seal-edge", sweep = key == "sweep", poison = key == "wall-poison";
+    int part = seal || sweep ? 1 : 0;
+    for (int y = 72; y <= 82; y++)
+        World.world.GetTileSimple(71, y).setTileTypes(TileLibrary.soil_low,
+            seal || sweep ? TopTileLibrary.grass_low : TopTileLibrary.wall_iron, true);
+    var caster = Make(sweep ? new Vector2(66.5f, 77.5f) : camp);
+    var foe = Make(away, false, "orc");
+    var other = Make(away, false, "orc");
+    Vector2 goal = seal ? aim : new Vector2(70.5f, 77.5f);
+    ActiveAbilityHandle handle;
+    float expectedRadius = 0f;
+    string expected;
+    Entity artifact = default;
+    if (seal)
+    {
+        Learn(caster, "v4.lightning_lane");
+        var asset = ArtifactAbilities.MountainSealFall;
+        var blueprint = ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+        {
+            Shape = ItemShapes.Seal,
+            Atoms = new[] { ArtifactAtoms.CommandSeal, ArtifactAtoms.EarthCore, ArtifactAtoms.MountainPattern,
+                ArtifactAtoms.MagneticIron, ArtifactAtoms.ResonantBronze },
+            Level = new ItemLevel { Stage = 3, Level = 8 },
+            Name = asset.GetName()
+        }));
+        var ability = blueprint.AbilitySet.abilities.Single(a => a.ability_id == asset.id);
+        expectedRadius = ability.GetNumber("effect_radius");
+        blueprint.AbilitySet = new ArtifactAbilitySet { abilities = new[] { ability } };
+        artifact = ArtifactBlueprintCodec.Materialize(blueprint, caster.Base.getName());
+        caster.AddSpecialItem(artifact);
+        Check(caster.EquipArtifact(artifact, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), "装备真实山岳印");
+        ArtifactLoadoutPlanner.Refresh(caster, false, 0);
+        typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", F).Invoke(null, new object[] { artifact });
+        handle = new ActiveAbilityHandle("content.artifact", artifact, ability.instance_id);
+        expected = asset.id;
+        Place(foe.Base, aim + Vector2.up * (expectedRadius * .79f));
+        Place(other.Base, aim - Vector2.right * (expectedRadius * .70f));
+    }
+    else
+    {
+        expected = sweep ? LearnSweepFollow(caster) : poison ? "v4.poison_pool" : "v4.lightning_lane";
+        if (!sweep) Learn(caster, expected);
+        handle = Handle(caster, "content.learned_spell_v4", expected);
+        Place(foe.Base, sweep ? new Vector2(69.9f, 77.58f) : new Vector2(69.5f, 77.5f));
+        Place(other.Base, sweep ? new Vector2(70.3f, 78.1f) : new Vector2(72.5f, 77.5f));
+    }
+    Aggro(caster.Base, foe.Base);
+    Aggro(caster.Base, other.Base);
+    caster.GetCultisys<Xian>().wakan = 4000f;
+    var camera = World.world.camera;
+    float zoom = seal ? expectedRadius + 1.45f : 5.1f;
+    camera.transform.position = new Vector3(seal ? 71.35f : 69.85f, 78.1f, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(zoom);
+    camera.orthographicSize = zoom;
+    World.world.setZoomOrthographic(zoom);
+    for (int frame = 0; frame < 4; frame++) await Game.NextFrame();
+    WorldTip.hideNow();
+    Tooltip.hideTooltipNow();
+    string title = key switch
+    {
+        "seal-edge" => "山岳印砸中印边 · 雷从印底铺开",
+        "sweep" => "扫击接续 · 雷沿实扫窄带走",
+        "wall-lightning" => "实墙截住雷脉",
+        _ => "同一堵实墙截住毒沼",
+    };
+    var folder = PixelFxExport.Begin(title, 6f, 30, output);
+    double start = World.world.getCurWorldTime();
+    await Until(start + .35f);
+    Use(caster, handle, goal);
+    PixelWorldCast spell = null;
+    object coverage = null;
+    while (World.world.getCurWorldTime() < start + 2f)
+    {
+        spell ??= casts.LastOrDefault(c => c.Definition == expected);
+        coverage = Field(spell, part);
+        if (coverage != null && Facts(spell, "Released", part).Length > 0) break;
+        await Game.NextFrame();
+    }
+    Check(coverage != null && Facts(spell, "Released", part).Length == 1, key + " 真实释放一份地面区");
+    SpellVolume area = Volume(coverage);
+    var covered = new List<int[]>();
+    var active = (IEnumerable)coverage.GetType().GetField("Active", F).GetValue(coverage);
+    foreach (object entry in active)
+    {
+        Vector2Int cell = (Vector2Int)entry.GetType().GetField("Cell", F).GetValue(entry);
+        covered.Add(new[] { cell.x, cell.y });
+    }
+    if (seal)
+        Check(area.Round && Vector2.Distance(area.Centre, aim) < .05f && Mathf.Abs(area.Half.x - expectedRadius) < .05f,
+            $"雷沿落印实际圆面展开，中心 {area.Centre}，半径 {area.Half.x:F2}，印底半径 {expectedRadius:F2}");
+    else if (sweep)
+        Check(!area.Round && area.Half.y >= 1.5f && area.Half.x < .25f && covered.Count >= 3 &&
+            Vector2.Distance(area.Centre, goal) > .40f, "雷路取扫击命中那一拍的窄带，相比原宽雷带大幅收窄");
+    else
+        Check(Covered(coverage, foe.Base.current_position) && !Covered(coverage, other.Base.current_position) &&
+            covered.All(cell => cell[0] < 71), "墙后的地格从实际覆盖和画面的裁剪资料中同时剔除");
+    await Until(start + 4.25d);
+    Config.paused = true;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+    Check(PixelFxExport.LastError == null && spell.Finished && Field(spell, part) == null,
+        "录像完成且实际地面区域已回收 " + key);
+    var impacts = Facts(spell, poison ? "StatusApplied" : "Damage", part);
+    var artEvents = (JArray)JObject.Parse(File.ReadAllText(Path.Combine(folder, "record.json")))["events"];
+    if (seal)
+    {
+        var hits = artEvents.Where(e => (string)e["Marker"] == "法宝像素 扣血").ToArray();
+        Check(hits.Length > 0 && hits.All(e => Vector2.Distance(new Vector2((float)e["Point"][0], (float)e["Point"][1]), aim) > 1f),
+            "山岳印实际只砸中偏离印心的人，雷路仍以印底为中心");
+    }
+    else if (sweep)
+    {
+        Check(Facts(spell, "Damage", 0).Length > 0, "扫击真实扣血才接雷");
+        Check(impacts.Any(fact => fact.Target == foe.Base.id) && impacts.All(fact => fact.Target != other.Base.id),
+            "踩在亮起地格上的敌人实际受雷伤，扫痕旁边的人无后招伤害");
+    }
+    else
+        Check(impacts.Any(fact => fact.Target == foe.Base.id) && impacts.All(fact => fact.Target != other.Base.id),
+            poison ? "墙前实际上毒，墙后无人中毒" : "墙前实际扣血，墙后没有扣血");
+    scenes.Add(new { key, title, folder, part,
+        centre = new[] { area.Centre.x, area.Centre.y }, half = new[] { area.Half.x, area.Half.y },
+        area.Round, covered, recipients = new[] { foe.Base.id, other.Base.id }, impacts = impacts.Length });
+    Save();
+    if (!artifact.IsNull) caster.UnequipArtifact(artifact, suppressAutoEquip: true);
+    foreach (Actor member in new[] { caster.Base, foe.Base, other.Base }) Place(member, away);
+}
+return new { passed = true, output, checks };
