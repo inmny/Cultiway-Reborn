@@ -75,8 +75,10 @@ internal readonly struct AbilityMeshSweep
         Bounds = bounds;
     }
 
-    internal bool Touches(in AbilityCapsule target, bool plane)
+    /// <summary>沿原扫掠找首次接触，并保留刃面实际位置和朝向。</summary>
+    internal bool Find(in AbilityCapsule target, bool plane, out Vector3 point, out Vector3 normal)
     {
+        point = normal = default;
         Bounds limits = Bounds;
         if (plane)
         {
@@ -96,9 +98,16 @@ internal readonly struct AbilityMeshSweep
             Vector3[] points = surface.Triangles;
             for (int i = 0; i < points.Length; i += 3)
             {
-                float distance = AbilityTriangleSweep.Segment(target.A, target.B, frame.MultiplyPoint3x4(points[i]),
-                    frame.MultiplyPoint3x4(points[i + 1]), frame.MultiplyPoint3x4(points[i + 2]), out _, out _);
-                if (distance <= target.Radius + .00001f) return true;
+                Vector3 a = frame.MultiplyPoint3x4(points[i]), b = frame.MultiplyPoint3x4(points[i + 1]),
+                    c = frame.MultiplyPoint3x4(points[i + 2]);
+                float distance = AbilityTriangleSweep.Segment(target.A, target.B, a, b, c, out Vector3 axis, out Vector3 face);
+                if (distance <= target.Radius + .00001f)
+                {
+                    point = face;
+                    normal = (axis - face).normalized;
+                    if (!plane && normal.sqrMagnitude < .00001f) normal = Vector3.Cross(b - a, c - a).normalized;
+                    return true;
+                }
                 nearest = Mathf.Min(nearest, distance);
             }
 

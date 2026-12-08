@@ -111,10 +111,20 @@ public sealed partial class ConstructedAbilityService
     /// <summary>等本轮所有目标确认后再返还，保持原总量和单次取整。</summary>
     private static void ConfirmArtifactAreaPulse(RunningCast running)
     {
+        ConfirmArtifactGround(running);
         if (running.CompleteArtifactPulse is not { } complete ||
             !running.Cast.Finished && running.Cast.Age <= running.Cast.Plan.Nodes[0].Active.y) return;
         running.CompleteArtifactPulse = null;
         complete();
+    }
+
+    /// <summary>到达真实作用窗口时，地面先收到一次压实结果。空地也会确认。</summary>
+    private static void ConfirmArtifactGround(RunningCast running)
+    {
+        if (running.ArtifactArea?.Drawing is not { Grounded: false } drawing || running.Replaced ||
+            running.Cast.Phase == AbilityCastPhase.Interrupted ||
+            running.Cast.Age < running.Cast.Plan.Nodes[0].Active.x) return;
+        drawing.Ground(drawing.Foot);
     }
 
     /// <summary>按原力度和境界判断，让已经受理的水平力真正沿地移动。</summary>

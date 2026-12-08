@@ -117,6 +117,7 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>用同一实际朝向计算长宽，避免斜飞时因为包围盒旋转而忽大忽小。</summary>
     internal static bool TryPaint(in FormVisualInstance instance, double time, List<PixelDraw> output)
     {
+        if (instance.PixelPainter == ArtifactCombatDrawing.ExternalGroundPainter) return true;
         if ((instance.BodySegment != BodyVisualSegment.None || instance.GroundActorId != 0) &&
             instance.Resource.Meshes.Length != 0) return false;
         string id = instance.Resource.Description.Id;
@@ -289,6 +290,7 @@ public sealed partial class PixelFxPresentation : ICanInit
     /// <summary>切换世界时丢掉全部状态和等待确认的旧结果。</summary>
     private static void Clear()
     {
+        ArtifactCombatDrawing.Clear();
         PixelWorldCast.Clear();
         PixelFxCreationDraw.Clear();
         PixelFxExport.Clear();

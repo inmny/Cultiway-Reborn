@@ -18,13 +18,14 @@ public static class SkillHitResolver
 
     /// <summary>实际刃面命中后应用法宝伤害与元素反馈。</summary>
     internal static void HitArtifact(SkillEntityAsset asset, ref SkillContext context,
-        Entity execution, BaseSimObject target, Action<DamageSettlement> settled = null)
+        Entity execution, BaseSimObject target, Action<DamageSettlement> settled, Vector3 contactPoint,
+        bool contactOwnsFeedback = false)
     {
         if (target == null || target.isRekt()) return;
 
         SkillVfxElementAsset element = execution.GetComponent<SkillEntity>().VfxElement;
         SkillGroundFx.OnImpact(target.GetSimPos(), element, 0f, isArea: false, sourceObj: context.SourceObj);
-        ApplyDamage(asset, ref context, target, element.ImpactSound, settled);
+        ApplyDamage(asset, ref context, target, element.ImpactSound, settled, contactPoint, contactOwnsFeedback);
         NotifyContact(execution, target);
     }
 
@@ -35,7 +36,7 @@ public static class SkillHitResolver
     }
 
     private static void ApplyDamage(SkillEntityAsset asset, ref SkillContext context, BaseSimObject target,
-        string contactSound, Action<DamageSettlement> settled)
+        string contactSound, Action<DamageSettlement> settled, Vector3 contactPoint, bool contactOwnsFeedback)
     {
         float damage = context.Strength * context.EffectScale;
         if (!asset.DealsBaseDamage || damage <= 0f) return;
@@ -50,6 +51,8 @@ public static class SkillHitResolver
                 Element = context.ResolveElement(asset.Element),
                 AttackType = AttackType.Other,
                 ContactSound = contactSound,
+                ContactPoint = contactPoint,
+                ContactOwnsFeedback = contactOwnsFeedback,
                 AttackerPowerLevel = context.PowerLevel,
                 DamageOrigin = context.RuntimeData.DamageOrigin,
             };
@@ -62,8 +65,9 @@ public static class SkillHitResolver
         }
 
         float before = target.getHealth();
-        Vector3 point = target.GetSimPos();
         target.b.getHit(damage, pAttacker: context.SourceObj);
-        if (target.getHealth() < before) SpatialCombatFeedback.Sound(contactSound, point);
+        if (target.getHealth() >= before) return;
+        SpatialCombatFeedback.Sound(contactSound, contactPoint);
+        settled?.Invoke(new DamageSettlement(Mathf.RoundToInt(before - target.getHealth()), 0f));
     }
 }

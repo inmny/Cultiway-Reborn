@@ -8,7 +8,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>把另一个执行器确认的结果交给四代，原来的动作和器身仍由原执行器管理。</summary>
 internal sealed class ExternalSpellFollow(string ability, Actor caster, ActiveAbilityTarget order,
-    SpellRecipe recipe, SpellEventKind trigger, string basis, string next, bool open = true)
+    SpellRecipe recipe, SpellEventKind trigger, string basis, string next, bool open = true, Action<SpellEvent> onReleased = null)
 {
     private readonly ActorData identity = caster.data;
     private readonly MapBox map = World.world;
@@ -30,7 +30,7 @@ internal sealed class ExternalSpellFollow(string ability, Actor caster, ActiveAb
             order.WorldScope?.IsValid() == false) return;
         if (worldCast == null)
             worldCast = WorldSpellCast.StartExternal(ability, recipe, caster, order, result, forward,
-                acceptsMore, basis, next);
+                acceptsMore, basis, next, onReleased);
         else if (!worldCast.Ended)
             worldCast.SubmitExternal(result);
     }

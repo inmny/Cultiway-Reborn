@@ -182,7 +182,8 @@ public partial class ArtifactAbilities
         ref ArtifactAbilityRuntimeEntry runtime,
         in ActiveAbilityTarget target,
         ArtifactBodyAnchorRef anchor,
-        float? rotation = null)
+        float? rotation = null,
+        System.Action<Entity, ArtifactDeployment> onDeployed = null)
     {
         return ArtifactAbilityLifecycle.Deploy(
             context,
@@ -190,7 +191,8 @@ public partial class ArtifactAbilities
             ref runtime,
             TargetPosition(target),
             anchor,
-            rotation);
+            rotation,
+            onDeployed);
     }
 
     /// <summary>原法宝结清本次维持费后，从实际部署点或声明的投影点开始一次圆面作用。</summary>

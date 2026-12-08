@@ -83,6 +83,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             PixelFxPresentation.Append(Meshes);
             GroundWeaponService.Append(Meshes);
             SampleArtifacts();
+            ArtifactCombatDrawing.Draw(World.world.getCurWorldTime());
         }
         nativeBatch.Clear();
         images.Clear();
@@ -148,7 +149,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             if (!ArtifactAppearanceRenderer.UsesSpatialPresentation(entity) ||
                 (!manifestation.visible && !HasSpatialController(entity)) || entity.Tags.Has<TagRecycle>() ||
                 !ArtifactAppearanceRenderer.TryGetSpatialPose(entity, out SpatialVisualMeshInstance pose)) return;
-            Meshes.Add(pose);
+            Meshes.Add(ArtifactCombatDrawing.PaintBody(entity, pose));
         });
     }
 
@@ -180,6 +181,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         {
             Vector3 point = instance.TransformPoint(bounds.center + Vector3.Scale(bounds.extents,
                 new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f)));
+            point = instance.ProjectNative(point);
             Vector3 viewport = World.world.camera.WorldToViewportPoint(new Vector3(point.x, point.y + point.z));
             min = Vector2.Min(min, viewport);
             max = Vector2.Max(max, viewport);

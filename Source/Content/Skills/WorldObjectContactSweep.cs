@@ -9,6 +9,13 @@ using UnityEngine;
 
 namespace Cultiway.Content.Skills;
 
+/// <summary>一次扫掠的已确认接触。触点高度相对实际地表。</summary>
+internal readonly struct WorldObjectContact(BaseSimObject target, Vector3 point, Vector3 normal)
+{
+    internal readonly BaseSimObject Target = target;
+    internal readonly Vector3 Point = point, Normal = normal;
+}
+
 /// <summary>共用真实飞行物与人物、建筑的作用范围，收集阶段不修改世界。</summary>
 internal sealed class WorldObjectContactSweep
 {
@@ -31,7 +38,7 @@ internal sealed class WorldObjectContactSweep
     /// <summary>使用已经确认的飞行前后姿态，返回按原顺序排列的实际接触目标。</summary>
     /// <param name="entity">具有作用规则及实际姿态的飞行物。</param>
     /// <param name="targets">由调用者在收集后结算的目标列表。</param>
-    internal void Collect(Entity entity, List<BaseSimObject> targets)
+    internal void Collect(Entity entity, List<WorldObjectContact> targets)
     {
         targets.Clear();
         ref ColliderConfig config = ref entity.GetComponent<ColliderConfig>();
@@ -111,7 +118,7 @@ internal sealed class WorldObjectContactSweep
     /// <param name="targets">实际相交的对象。</param>
     private void QueueActorHits(ref SkillContext context, ref ColliderConfig config,
         AbilityCapsule before, AbilityCapsule after, bool movingBody, Kingdom kingdom,
-        in ColliderSweptBody moving, AbilityMeshSweep surface, Bounds bounds, List<BaseSimObject> targets)
+        in ColliderSweptBody moving, AbilityMeshSweep surface, Bounds bounds, List<WorldObjectContact> targets)
     {
         if (!actorsCaptured) CaptureActorTargets();
         actorIndex.Query(OnPlane(bounds), nearbyActors);
@@ -143,9 +150,12 @@ internal sealed class WorldObjectContactSweep
             if (!CanHit(ref context, ref config, kingdom, target.Actor)) continue;
             var foot = target.Absolute ? target.Foot : ConstructedAbilityService.WorldFoot(target.Actor, target.Foot, terrain);
             var body = ActorHitBoundary.Create(foot, target.Height, target.Torso);
-            bool touches = surface.IsActive ? surface.Touches(body, plane: false) : movingBody
-                ? AbilityPairSweep.Find(before, after, body, body, out _, out _, out _) : Touches(before, body);
-            if (touches) targets.Add(target.Actor);
+            bool touches = surface.IsActive ? surface.Find(body, plane: false, out Vector3 point, out Vector3 normal) : movingBody
+                ? AbilityPairSweep.Find(before, after, body, body, out _, out point, out normal)
+                : Touches(before, body, out point, out normal);
+            if (!touches) continue;
+            point.z -= terrain?.Sample(point.x, point.y) ?? 0f;
+            targets.Add(new WorldObjectContact(target.Actor, point, normal));
         }
     }
 
@@ -157,10 +167,12 @@ internal sealed class WorldObjectContactSweep
         return new AbilityCapsule(0, a, b, body.Radius, null);
     }
 
-    private static bool Touches(in AbilityCapsule path, in AbilityCapsule actor)
+    private static bool Touches(in AbilityCapsule path, in AbilityCapsule actor, out Vector3 point, out Vector3 normal)
     {
         AbilityPairSweep.Closest(path.A, path.B, actor.A, actor.B, out var pathPoint, out var actorPoint);
         float limit = path.Radius + actor.Radius + .00001f;
+        normal = (actorPoint - pathPoint).normalized;
+        point = pathPoint + normal * path.Radius;
         return (pathPoint - actorPoint).sqrMagnitude <= limit * limit;
     }
 
@@ -176,7 +188,7 @@ internal sealed class WorldObjectContactSweep
     /// <param name="targets">实际相交的对象。</param>
     private void QueueBuildingHits(ref SkillContext context, ref ColliderConfig config,
         AbilityCapsule before, AbilityCapsule after, bool movingBody, Kingdom kingdom,
-        in AbilityMeshSweep surface, Bounds bounds, List<BaseSimObject> targets)
+        in AbilityMeshSweep surface, Bounds bounds, List<WorldObjectContact> targets)
     {
         const float buildingScanPadding = 3f;
         Vector2 padding = buildingScanPadding * Vector2.one;
@@ -199,10 +211,10 @@ internal sealed class WorldObjectContactSweep
             float buildingSize = Mathf.Max(1f, building.stats[strings.S.size]);
             Vector3 floor = building.current_position;
             var buildingBody = new AbilityCapsule(0, floor, floor, buildingSize, null);
-            bool touches = surface.IsActive ? surface.Touches(buildingBody, plane: true) : movingBody
-                ? AbilityPairSweep.Find(before, after, buildingBody, buildingBody, out _, out _, out _)
-                : SegmentIntersectsCircle(before.A, before.B, floor, before.Radius + buildingSize);
-            if (touches) targets.Add(building);
+            bool touches = surface.IsActive ? surface.Find(buildingBody, plane: true, out Vector3 point, out Vector3 normal) : movingBody
+                ? AbilityPairSweep.Find(before, after, buildingBody, buildingBody, out _, out point, out normal)
+                : SegmentIntersectsCircle(before.A, before.B, floor, before.Radius + buildingSize, out point, out normal);
+            if (touches) targets.Add(new WorldObjectContact(building, point, normal));
         }
     }
 
@@ -220,7 +232,8 @@ internal sealed class WorldObjectContactSweep
         return enemy ? config.Enemy : config.Alias;
     }
 
-    private static bool SegmentIntersectsCircle(Vector2 start, Vector2 end, Vector2 center, float radius)
+    private static bool SegmentIntersectsCircle(Vector2 start, Vector2 end, Vector2 center, float radius,
+        out Vector3 point, out Vector3 normal)
     {
         Vector2 segment = end - start;
         float lengthSquared = segment.sqrMagnitude;
@@ -228,6 +241,8 @@ internal sealed class WorldObjectContactSweep
             ? Mathf.Clamp01(Vector2.Dot(center - start, segment) / lengthSquared)
             : 0f;
         Vector2 closest = start + segment * t;
+        point = closest;
+        normal = (center - closest).normalized;
         return (center - closest).sqrMagnitude <= radius * radius;
     }
 
@@ -256,8 +271,9 @@ internal sealed class WorldObjectContactSweep
     }
 
     /// <summary>按原格子次序归并对象，同格建筑在先。</summary>
-    private static readonly IComparer<BaseSimObject> TileOrder = Comparer<BaseSimObject>.Create((a, b) =>
+    private static readonly IComparer<WorldObjectContact> TileOrder = Comparer<WorldObjectContact>.Create((left, right) =>
     {
+        BaseSimObject a = left.Target, b = right.Target;
         Vector2Int x = Vector2Int.FloorToInt(a.current_position);
         Vector2Int y = Vector2Int.FloorToInt(b.current_position);
         int order = x.x.CompareTo(y.x);

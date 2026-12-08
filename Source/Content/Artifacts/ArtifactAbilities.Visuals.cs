@@ -26,17 +26,10 @@ public partial class ArtifactAbilities
 
     private static void ConfigureFlyingSwordVisuals()
     {
-        ArtifactLocalVisualCue flash = Sparkle(
-            ArtifactVisualAnchorKind.Artifact,
-            0.055f,
-            0.9f,
-            loop: false);
         FlyingSwordAttack.Visualize(new ArtifactAbilityVisualProfile
             {
                 fallback_theme = ArtifactVisualTheme.FromPrimary(SkillVfxElements.Metal.AccentColor),
-            }
-            .Signal(ArtifactVisualChannels.Trigger, flash, 0.35f)
-            .Signal(ArtifactVisualChannels.End, flash, 0.35f));
+        });
     }
 
     private static readonly ArtifactLocalVisualCue productionFlame = new(ArtifactLocalVisualKind.Flame)

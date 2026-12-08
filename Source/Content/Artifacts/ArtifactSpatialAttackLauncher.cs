@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Systems.Logic;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Components;
@@ -29,6 +30,8 @@ internal struct ArtifactSpatialAttackLaunchRequest
     public float impact_force;
     public Color trail_tint;
     public DamageOrigin damage_origin;
+    /// <summary>实际借用器身的能力编号，用于记录这次飞行的出手和反馈。</summary>
+    public string ability_id;
 }
 
 /// <summary>
@@ -157,6 +160,7 @@ internal static class ArtifactSpatialAttackLauncher
             {
                 execution.RemoveComponent<AnimAfterimage>();
                 ArtifactSpatialAttackExecution.InitializeBlade(execution, artifact);
+                ArtifactCombatDrawing.BeginBlade(artifact, execution, request.ability_id, controller.id, direction.normalized);
             }
             ready = true;
             return true;

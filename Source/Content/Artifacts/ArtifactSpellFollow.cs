@@ -4,6 +4,7 @@ using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
@@ -11,6 +12,7 @@ using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Visuals.ActorActions;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -35,7 +37,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         relation.state >= ArtifactControlState.Ready;
 
     /// <summary>只在实际伤害后，从驾驭者已经学会且能在触点独立执行的基础术选取后招。</summary>
-    internal void Submit(SpellEvent result, Vector2 forward)
+    internal void Submit(SpellEvent result, Vector2 forward, ArtifactCombatDrawing.Motion drawing = null)
     {
         if (result.Kind != SpellEventKind.Damage || !IsOpen || !IsValid() ||
             ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(owner))) return;
@@ -58,26 +60,37 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
                 IsValid() ? ConstructionResources.TryBegin(owner, resource, definition.Cost) : null);
             used = true;
             var follow = new ExternalSpellFollow(ability, owner.Base, order, recipe, result.Kind,
-                ability, definition.Id, open: false);
+                ability, definition.Id, open: false, onReleased: drawing == null ? null : release => drawing.Follow(result, release));
             follow.Submit(result, forward);
             return;
         }
     }
 
     /// <summary>独立飞刃只转发本击的伤害回执。阵剑取阵体的同一额度。</summary>
-    internal static Action<DamageSettlement> ObserveBlade(Entity execution, Entity blade, BaseSimObject target)
+    internal static Action<DamageSettlement> ObserveBlade(Entity execution, Vector2 flightDirection,
+        in WorldObjectContact hit, ArtifactCombatDrawing.Motion drawing = null)
     {
-        if (!execution.TryGetComponent(out ArtifactBladeFollow state) || !state.Follow.IsOpen || !target.isActor())
-            return null;
-        long id = target.getID();
-        Vector3 point = SpatialActorPose.Foot(target.a);
-        Vector2 forward = blade.GetComponent<Rotation>().value;
-        point.z += SpatialActorPose.Height(target.a) * .5f;
+        bool actor = hit.Target.isActor();
+        ArtifactSpellFollow follow = actor && execution.TryGetComponent(out ArtifactBladeFollow state) && state.Follow.IsOpen
+            ? state.Follow : null;
+        if (follow == null && drawing == null) return null;
+        MapBox world = World.world;
+        Vector3 point = hit.Point;
+        Vector2 normal = (Vector2)hit.Normal;
+        Vector2 forward = flightDirection.sqrMagnitude > .0001f ? flightDirection : normal;
+        long id = hit.Target.getID();
+        Actor victim = actor ? hit.Target.a : null;
+        ActorData victimData = victim?.data;
         return settled =>
         {
+            if (World.world != world) return;
+            var result = new SpellEvent(SpellEventKind.Damage, point, id, settled.HealthLost, forward,
+                actor ? SpellSubject.Actor : SpellSubject.Object);
+            drawing?.Settled(result, settled);
+            if (drawing != null && victim?.data != null && victim.data == victimData && victim.isAlive())
+                ActorActions.ShowDamage(victim, settled, forward, world.getCurWorldTime());
             if (settled.HealthLost > 0)
-                state.Follow.Submit(new SpellEvent(SpellEventKind.Damage, point, id,
-                    settled.HealthLost, forward, SpellSubject.Actor), forward);
+                follow?.Submit(result, forward, drawing);
         };
     }
 }

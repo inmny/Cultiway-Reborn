@@ -239,6 +239,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
                 new ArtifactSpatialAttackLaunchRequest
                 {
                     target = target.Object,
+                    ability_id = FlyingSwordAttack.id,
                     attack_kingdom = target.AttackKingdom,
                     mode = ArtifactSpatialAttackMode.ContinuousHunt,
                     strength = SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier),

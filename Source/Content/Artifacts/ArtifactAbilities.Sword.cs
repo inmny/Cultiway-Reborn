@@ -227,6 +227,7 @@ public partial class ArtifactAbilities
                 new ArtifactSpatialAttackLaunchRequest
                 {
                     target = attacker,
+                    ability_id = ReturningBladeGuard.id,
                     mode = ArtifactSpatialAttackMode.StrikeAndReturn,
                     strength = SkillContext.DefaultStrength * ability.GetNumber(CounterMultiplier),
                     speed = flightSpeed,

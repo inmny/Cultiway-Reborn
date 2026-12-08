@@ -1,0 +1,436 @@
+using System.Collections.Generic;
+using Cultiway.Const;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Components;
+using Cultiway.Core.Combat;
+using Cultiway.Core.Components;
+using Cultiway.Core.PixelFx;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Visuals;
+using Friflo.Engine.ECS;
+using PixelFx;
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace Cultiway.Content.Visuals.PixelFx;
+
+/// <summary>让沿真实姿态运动的器身、地面和触点共用像素绘制时钟。</summary>
+internal static class ArtifactCombatDrawing
+{
+    /// <summary>标记由共用地面画法接管的形体。空间视角还可读取原网格。</summary>
+    internal const string ExternalGroundPainter = "cultiway:external_ground_feedback";
+    private static readonly Dictionary<int, Motion> bodies = new();
+    private static readonly List<int> finished = new();
+    private static readonly List<Feedback> feedback = new();
+    private static PixelWorldCanvas ground, air;
+    private static Rect area;
+    private static long nextId;
+    private const int Density = 16;
+    private static readonly Palette Stone = new("#4e3330", "#98704c", "#e1a25c", "#ffdb98", "#fff0c4");
+    private static readonly Palette Steel = new("#26394a", "#4c7888", "#83cbdd", "#b9f1ef", "#f0ffed");
+    private static readonly Palette Ice = new("#293c58", "#577ca0", "#8ecbed", "#c6f2ff", "#f2ffff");
+
+    /// <summary>部署已受理，读取实际落点和这次会使用的接触半径。</summary>
+    internal static void BeginFall(Entity artifact, string ability, long source, Vector3 foot, Vector3 launch, float radius)
+    {
+        var motion = new Motion(artifact, default, ability, source, foot, radius);
+        bodies[artifact.Id] = motion;
+        motion.SampleFall(launch, motion.Started);
+        motion.Note("出手", EffectEventKind.Released, launch, default);
+    }
+
+    /// <summary>真实器身已借出，轨迹从这把刃的初始位置开始。</summary>
+    internal static void BeginBlade(Entity artifact, Entity flight, string ability, long source, Vector2 forward)
+    {
+        var blade = flight.GetComponent<ColliderSweptBody>().After(1f);
+        var motion = new Motion(artifact, flight, ability, source, blade.B, 0f);
+        bodies[artifact.Id] = motion;
+        motion.AddPoint(blade.B, World.world.getCurWorldTime());
+        motion.Emit(SpellEventKind.Released, blade.B, forward, default, size: blade.Radius);
+    }
+
+    /// <summary>取得本次部署的视觉记录。</summary>
+    internal static Motion Find(Entity item) =>
+        !item.IsNull && bodies.TryGetValue(item.Id, out Motion motion) && motion.Artifact == item ? motion : null;
+
+    /// <summary>只有当前借出原件的执行实例能给这一段轨迹提交反馈。</summary>
+    internal static Motion Flying(Entity flight) =>
+        SkillExecutionLifecycle.TryGetPrimaryBody(flight, out Entity item) && Find(item) is { } motion &&
+        motion.Flight == flight ? motion : null;
+
+    /// <summary>原模型仍参与空间显示，像素面色和贴身亮缘读取同一帧的实际姿态。</summary>
+    internal static SpatialVisualMeshInstance PaintBody(Entity item, in SpatialVisualMeshInstance pose)
+    {
+        Motion motion = Find(item);
+        if (motion == null || !motion.Live) return pose;
+        double now = World.world.getCurWorldTime();
+        Vector3 centre = pose.TransformPoint(pose.Model.Bounds.center);
+        float age = (float)(now - motion.Started);
+        float contact = 1f - InverseLerp(0f, .21f, (float)(now - motion.LastContact));
+        if (motion.IsFall)
+        {
+            var deployment = item.GetComponent<ArtifactDeployment>();
+            var anchor = deployment.ResolveBodyAnchor();
+            if (!ArtifactAppearanceRenderer.TryResolveSpatialAnchor(item, anchor.slot, anchor.anchor, pose, out Vector3 face))
+                face = pose.Position;
+            Vector3 span = Vector3.Scale(pose.Model.Bounds.size, pose.Scale);
+            float projectionScale = Max(1f, Clamp(motion.Reach * .32f, 1.25f, 2.15f) /
+                Max(.06f, Max(Abs(span.x), Max(Abs(span.y), Abs(span.z)))));
+            motion.SurfacePoint = face;
+            motion.BodyRadius = Max(.36f, Abs(span.x) * .5f * projectionScale);
+            float speed = motion.SampleFall(Vector3.LerpUnclamped(face, centre, projectionScale), now);
+            float gleam = Max(.72f * InverseLerp(1f, 18f, speed), .87f * contact);
+            return pose.WithPixelBody(new SpatialPixelBody(new Color(1f, .68f, .31f, gleam), face, projectionScale));
+        }
+
+        var blade = motion.Flight.GetComponent<ColliderSweptBody>().After(1f);
+        motion.AddPoint(blade.B, now);
+        motion.BodyFoot = centre;
+        motion.EdgeFrom = blade.A;
+        motion.EdgeTo = blade.B;
+        ref var flight = ref motion.Flight.GetComponent<ArtifactSpatialAttackMotion>();
+        bool returning = flight.phase == ArtifactSpatialAttackPhase.Returning;
+        motion.EdgePower = returning ? .50f : Lerp(.42f, 1f, InverseLerp(1f, 14f, flight.current_speed));
+        float gloss = Max(motion.EdgePower * .55f, (1f - InverseLerp(0f, .18f, age)) * .88f);
+        motion.BodyRadius = Max(.20f, Abs(pose.Model.Bounds.extents.x * pose.Scale.x));
+        return pose.WithPixelBody(new SpatialPixelBody(new Color(.62f, .92f, 1f, Max(gloss, .72f * contact))));
+    }
+
+    /// <summary>整张地图只维护一份地面画稿与一份离地画稿。</summary>
+    internal static void Draw(double now)
+    {
+        if (bodies.Count == 0 && feedback.Count == 0) return;
+        EnsureCanvases();
+        ground.Clear();
+        air.Clear();
+        foreach (var entry in bodies)
+        {
+            Motion motion = entry.Value;
+            if (motion.Live)
+            {
+                if (SpatialVisualEffects.IsRelevant(motion.LastPoint, Max(3f, motion.Reach)))
+                    PaintMotion(motion, now);
+                continue;
+            }
+            motion.Note("收势", EffectEventKind.Ended, motion.LastPoint, default);
+            finished.Add(entry.Key);
+        }
+        foreach (int id in finished) bodies.Remove(id);
+        finished.Clear();
+        for (int index = feedback.Count - 1; index >= 0; index--)
+        {
+            Feedback item = feedback[index];
+            float age = (float)(now - item.At);
+            if (age >= item.Duration) feedback.RemoveAt(index);
+            else if (SpatialVisualEffects.IsRelevant(item.Result.Point, Max(2f, item.Size)))
+                PaintFeedback(item, Max(0f, age));
+        }
+        if (bodies.Count == 0 && feedback.Count == 0)
+        {
+            ground.Hide();
+            air.Hide();
+            return;
+        }
+        ground.Publish();
+        air.Publish();
+    }
+
+    /// <summary>退出原世界时，清掉尚未收完的轨迹和余波。</summary>
+    internal static void Clear()
+    {
+        bodies.Clear();
+        finished.Clear();
+        feedback.Clear();
+        ground?.Dispose();
+        ground = null;
+        air?.Dispose();
+        air = null;
+    }
+
+    private static void EnsureCanvases()
+    {
+        if (ground != null) return;
+        area = new Rect(-16f, -24f, MapBox.width + 32f, MapBox.height + 96f);
+        Transform root = PixelWorldCast.WorldEffectRoot(World.world);
+        int width = CeilToInt(area.width * Density), height = CeilToInt(area.height * Density);
+        ground = new PixelWorldCanvas(root, "法宝 · 地影与触地", RenderSortingLayerNames.Objects_4, -102, width, height, Density);
+        air = new PixelWorldCanvas(root, "法宝 · 刃光与触点", RenderSortingLayerNames.EffectsTop_5, 8, width, height, Density);
+        ground.Place(area.center, false);
+        air.Place(area.center, false);
+    }
+
+    private static void PaintMotion(Motion motion, double now)
+    {
+        Vector2 foot = motion.IsFall ? motion.Foot : motion.BodyFoot;
+        float radius = motion.BodyRadius;
+        if (motion.IsFall)
+        {
+            float speed = InverseLerp(2f, 18f, motion.FallSpeed);
+            float rest = motion.Grounded ? (float)(now - motion.LastContact) : 0f;
+            if (rest > .40f) return;
+            float shadow = Lerp(.39f, .77f, speed) * (1f - InverseLerp(.18f, .40f, rest));
+            ground.Disc(Pixel(foot), radius * 1.08f * Density, radius * .54f * Density, Stone.Dark, shadow);
+            if (motion.Grounded) return;
+            Outline(foot, motion.Reach, .29f, Stone, motion.Seed, false);
+            Vector3 centre = motion.LastPoint;
+            for (int line = 0; line < 7; line++)
+            {
+                float spread = (line / 6f * 2f - 1f) * radius;
+                float pattern = PixelMotion.Noise(motion.Seed, line + 12);
+                Vector3 edge = centre + new Vector3(spread, 0f, .09f + pattern * radius * .30f);
+                Vector3 tail = edge + Vector3.forward * ((.33f + pattern * .90f) * speed);
+                Line(air, tail, edge, .10f + pattern * .065f, Stone.Shade, speed * .87f);
+                Line(air, Vector3.Lerp(tail, edge, .32f), edge, .055f, Stone.Light, speed * .94f);
+            }
+            Vector3 lip = motion.SurfacePoint;
+            Line(air, lip - Vector3.right * radius * .83f, lip + Vector3.right * radius * .83f,
+                .0625f, Stone.White, speed * .87f);
+            return;
+        }
+
+        ground.Disc(Pixel(foot), radius * Density, radius * .40f * Density, Steel.Dark, .39f);
+        motion.DrawTrail(now);
+        // 挡点当帧仍用拦截反馈，下一帧再从真实回线生长新尾迹。
+        if (now <= motion.BlockedAt) return;
+        Vector3 start = Vector3.Lerp(motion.EdgeFrom, motion.EdgeTo, .21f);
+        Line(air, start, motion.EdgeTo, .13f, Steel.Dark, .83f * motion.EdgePower);
+        Line(air, Vector3.Lerp(start, motion.EdgeTo, .24f), motion.EdgeTo, .077f, Steel.Light, motion.EdgePower);
+        Line(air, Vector3.Lerp(start, motion.EdgeTo, .72f), motion.EdgeTo, .043f, Steel.White, motion.EdgePower);
+    }
+
+    private static void PaintFeedback(in Feedback item, float age)
+    {
+        float phase = age / item.Duration;
+        float fade = 1f - phase;
+        Vector3 point = item.Result.Point;
+        switch (item.Result.Kind)
+        {
+            case SpellEventKind.Ground:
+                float reach = Max(.5f, item.Size);
+                float front = reach * Lerp(.19f, 1f, PixelMotion.EaseOut(InverseLerp(0f, .38f, age)));
+                Outline(point, front, fade * .95f, item.Colors, item.Seed, true);
+                Outline(point, front * .79f, fade * .53f, item.Colors, item.Seed + 19, true);
+                ground.Disc(Pixel(point), front * Density, front * .33f * Density, item.Colors.Dark, fade * .19f);
+                float kick = 1f - InverseLerp(.015f, .16f, age);
+                Line(air, point + Vector3.left * reach * .23f, point + Vector3.right * reach * .20f,
+                    .22f, item.Colors.Shade, kick);
+                Line(air, point + Vector3.left * reach * .16f, point + Vector3.right * reach * .15f,
+                    .095f, item.Colors.Light, kick);
+                Scatter(point, age, item, 23, reach, groundBurst: true);
+                break;
+            case SpellEventKind.Arrived:
+                Vector3 from = item.Result.From ?? point;
+                if ((point - from).sqrMagnitude > .04f)
+                {
+                    Vector3 frontPoint = Vector3.Lerp(from, point, PixelMotion.EaseOut(phase));
+                    Line(air, Vector3.Lerp(from, frontPoint, .36f), frontPoint, .12f, item.Colors.Dark, fade * .83f);
+                    Line(air, Vector3.Lerp(from, frontPoint, .66f), frontPoint, .065f, item.Colors.Light, fade);
+                }
+                air.Disc(Pixel(point), Density * .15f * fade, Density * .105f * fade, item.Colors.White, fade * .70f);
+                break;
+            default:
+                bool clash = item.Result.Kind is SpellEventKind.Intercepted or SpellEventKind.Blocked;
+                Vector2 direction = item.Result.DirectionOr(Vector2.right);
+                Vector3 spread = (Vector3)(clash ? Vector2.Perpendicular(direction) : direction) * (clash ? .38f : .27f);
+                float flash = fade * fade;
+                Line(air, point - spread * (1f + phase), point + spread * (1f + phase), .16f,
+                    item.Colors.Mid, flash * .9f);
+                Line(air, point - spread * .51f, point + spread * .64f,
+                    .075f, item.Colors.White, flash);
+                Scatter(point, age, item, clash ? 13 : 9, clash ? .95f : .73f);
+                break;
+        }
+    }
+
+    private static void Outline(Vector2 foot, float radius, float opacity, in Palette colors, int seed, bool wave)
+    {
+        for (int i = 0; i < 24; i++)
+        {
+            float skew = wave ? PixelMotion.Noise(seed, i) : .65f;
+            float angle = i * PI / 12f;
+            Vector2 from = foot + Polar(angle, radius * Lerp(.93f, 1f, skew));
+            Vector2 to = foot + Polar(angle + Lerp(.12f, .235f, skew), radius * Lerp(.95f, 1f, skew));
+            Line(ground, from, to, wave ? .22f : .12f, colors.Dark, opacity);
+            Line(ground, Vector2.Lerp(from, to, .17f), to, i % 3 == 0 ? .105f : .065f,
+                wave && i % 3 == 0 ? colors.Light : colors.Mid, opacity);
+        }
+    }
+
+    private static Vector2 Polar(float angle, float radius) => new(Cos(angle) * radius, Sin(angle) * radius);
+
+    private static void Scatter(Vector3 origin, float age, in Feedback item, int count, float spread, bool groundBurst = false)
+    {
+        float phase = age / item.Duration;
+        for (int index = 0; index < count; index++)
+        {
+            float seed = PixelMotion.Noise(item.Seed, index * 17 + 2);
+            float travel = PixelMotion.EaseOut(Clamp01((phase - seed * .16f) / .84f));
+            float alpha = (1f - travel) * Lerp(.61f, 1f, seed);
+            Vector2 ray = Polar(index * 2.39996f + seed, spread * Lerp(.35f, .96f, seed));
+            if (!groundBurst)
+                ray += item.Result.DirectionOr(Vector2.right) * spread * .36f;
+            float lift = Sin(travel * PI) * (groundBurst ? Lerp(.14f, .46f, seed) : Lerp(.10f, .32f, seed));
+            Vector3 tip = origin + (Vector3)(ray * travel) + Vector3.forward * lift;
+            Vector3 tail = tip - (Vector3)(ray * (.13f * alpha));
+            float width = index % 5 == 0 ? .12f : .063f;
+            Line(air, tail, tip, width * 1.75f, item.Colors.Dark, alpha);
+            Line(air, Vector3.Lerp(tail, tip, .34f), tip, width, index % 3 == 0 ? item.Colors.White : item.Colors.Mid, alpha);
+        }
+    }
+
+    private static Vector2 Pixel(Vector3 world) => new((world.x - area.xMin) * Density,
+        (area.yMax - world.y - world.z) * Density);
+
+    private static void Line(PixelWorldCanvas canvas, Vector3 from, Vector3 to, float width, string tint, float alpha) =>
+        canvas.Bar(Pixel(from), Pixel(to), width * Density * .5f, tint, alpha);
+
+    /// <summary>两次取样的真实位置；只保留很短一段历史。</summary>
+    private readonly struct TrailPoint(Vector3 point, double at)
+    {
+        internal readonly Vector3 Point = point;
+        internal readonly double At = at;
+    }
+
+    /// <summary>一次独立的已确认反馈，随世界时间自然退场。</summary>
+    private readonly struct Feedback(SpellEvent result, double at, float size, float duration, Palette colors, int seed)
+    {
+        internal readonly SpellEvent Result = result;
+        internal readonly double At = at;
+        internal readonly float Size = size, Duration = duration;
+        internal readonly Palette Colors = colors;
+        internal readonly int Seed = seed;
+    }
+
+    /// <summary>同一材料从暗边到最亮芯的色阶。</summary>
+    private readonly struct Palette(string dark, string shade, string mid, string light, string white)
+    {
+        internal readonly string Dark = dark, Shade = shade, Mid = mid, Light = light, White = white;
+    }
+
+    /// <summary>同一件真实借出或部署的原件与它的绘制资料。</summary>
+    internal sealed class Motion(Entity artifact, Entity flight, string ability, long source, Vector3 foot, float reach)
+    {
+        internal readonly Entity Artifact = artifact, Flight = flight;
+        internal readonly Vector3 Foot = foot;
+        internal readonly float Reach = reach;
+        internal readonly double Started = World.world.getCurWorldTime();
+        private readonly long id = long.MinValue + ++nextId;
+        private readonly double deploymentAt = reach > 0f ? artifact.GetComponent<ArtifactDeployment>().started_at : 0d;
+        private readonly TrailPoint[] trail = new TrailPoint[20];
+        private int first, count, sequence;
+        private double sampledAt = double.NegativeInfinity;
+        internal double LastContact = double.NegativeInfinity, BlockedAt = double.NegativeInfinity;
+        internal Vector3 LastPoint = foot, EdgeFrom, EdgeTo, SurfacePoint = foot;
+        internal Vector2 BodyFoot = foot;
+        internal float BodyRadius = .46f, EdgePower, FallSpeed;
+        internal bool Grounded { get; private set; }
+        internal bool IsFall => Reach > 0f;
+        internal int Seed => unchecked((int)id);
+        internal bool Live => !Artifact.IsNull && !Artifact.Tags.Has<TagRecycle>() &&
+            (IsFall ? Artifact.TryGetComponent(out ArtifactDeployment deployment) && deployment.started_at == deploymentAt :
+                !Flight.IsNull && Artifact.TryGetComponent(out SkillExecutionBodyLease lease) && lease.execution == Flight &&
+                !Flight.GetComponent<SkillExecution>().end_requested);
+
+        internal float SampleFall(Vector3 centre, double now)
+        {
+            if (now <= sampledAt) return FallSpeed;
+            FallSpeed = sampledAt > Started ? Max(0f, (LastPoint.z - centre.z) / (float)(now - sampledAt)) : 0f;
+            sampledAt = now;
+            LastPoint = centre;
+            return FallSpeed;
+        }
+
+        internal void AddPoint(Vector3 point, double now)
+        {
+            if (now <= BlockedAt || now <= sampledAt) return;
+            while (count > 0 && (now - trail[first].At > .28d || count == trail.Length))
+            {
+                first = (first + 1) % trail.Length;
+                count--;
+            }
+            sampledAt = now;
+            LastPoint = point;
+            trail[(first + count++) % trail.Length] = new TrailPoint(point, now);
+        }
+
+        internal void DrawTrail(double now)
+        {
+            for (int i = 1; i < count; i++)
+            {
+                TrailPoint last = trail[(first + i - 1) % trail.Length], current = trail[(first + i) % trail.Length];
+                float strength = 1f - InverseLerp(0f, .26f, (float)(now - last.At));
+                float width = Lerp(.065f, .26f, strength);
+                Line(air, last.Point, current.Point, width * 1.75f, Steel.Dark, strength * .87f);
+                Line(air, last.Point, current.Point, width, Steel.Mid, strength * .92f);
+                Line(air, last.Point, current.Point, .063f, Steel.White, strength * strength * .91f);
+            }
+        }
+
+        internal void Ground(Vector3 point)
+        {
+            if (Grounded) return;
+            Grounded = true;
+            Emit(SpellEventKind.Ground, point, Vector2.right, default, size: Reach);
+        }
+
+        internal void Settled(in SpellEvent contact, in DamageSettlement settlement, bool moved = false)
+        {
+            if (settlement.ShieldAbsorbed > 0f)
+                Emit(SpellEventKind.Blocked, contact.Point, contact.Direction, contact, settlement.ShieldAbsorbed);
+            if (settlement.HealthLost > 0 || moved && settlement.ShieldAbsorbed <= 0f)
+                Emit(settlement.HealthLost > 0 ? SpellEventKind.Damage : SpellEventKind.Pulled,
+                    contact.Point, contact.Direction, contact, settlement.HealthLost);
+        }
+
+        internal void Block(Vector3 point, Vector2 path, float force)
+        {
+            BlockedAt = World.world.getCurWorldTime();
+            count = 0;
+            LastPoint = point;
+            Emit(SpellEventKind.Intercepted, point, path, default, force);
+        }
+
+        internal void Follow(in SpellEvent contact, in SpellEvent release)
+        {
+            var handoff = new SpellEvent(SpellEventKind.Arrived, release.Point, contact.Target, direction: release.Direction,
+                from: contact.Point);
+            feedback.Add(new Feedback(handoff, World.world.getCurWorldTime(), .3f, .25f, IsFall ? Stone : Steel, Seed));
+            Note("后招释放", EffectEventKind.Released, release.Point, release.Direction, contact.Target);
+        }
+
+        internal void Emit(SpellEventKind kind, Vector3 point, Vector2 direction, in SpellEvent original,
+            float amount = 0f, float size = .5f)
+        {
+            double now = World.world.getCurWorldTime();
+            bool clash = kind is SpellEventKind.Blocked or SpellEventKind.Intercepted;
+            if (kind != SpellEventKind.Released) LastContact = now;
+            var result = new SpellEvent(kind, point, original.Target, amount, direction);
+            feedback.Add(new Feedback(result, now, size, kind == SpellEventKind.Ground ? .85f : clash ? .36f : .26f,
+                clash ? Ice : IsFall ? Stone : Steel, Seed + sequence));
+            string phase = kind switch
+            {
+                SpellEventKind.Ground => "触地",
+                SpellEventKind.Released => "出手",
+                SpellEventKind.Damage => "扣血",
+                SpellEventKind.Pulled => "受力",
+                _ => "挡实",
+            };
+            Note(phase, clash ? EffectEventKind.Clash : kind switch
+            {
+                SpellEventKind.Released => EffectEventKind.Released,
+                SpellEventKind.Damage => EffectEventKind.Damage,
+                _ => EffectEventKind.Contact,
+            }, point, direction, original.Target, amount);
+        }
+
+        internal void Note(string phase, EffectEventKind kind, Vector3 point, Vector2 direction, long target = 0, float amount = 0f)
+        {
+            int eventNumber = ++sequence;
+            if (!PixelFxExport.Recording) return;
+            var value = new EffectEvent(kind, World.world.getCurWorldTime(), PixelFxMeshView.Shared(point),
+                PixelFxMeshView.Shared(direction), amount, -1, eventNumber, source, target, "法宝像素 " + phase);
+            PixelFxExport.Note(ability, id, in value);
+        }
+    }
+}

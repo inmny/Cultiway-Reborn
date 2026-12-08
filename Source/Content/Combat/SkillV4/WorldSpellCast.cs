@@ -174,10 +174,12 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             ? cast : null;
     }
 
+    private Action<SpellEvent> onExternalFollowReleased;
+
     /// <summary>把已有招式的结果交给原有词条执行，并把人物控制留给原招式。</summary>
     internal static WorldSpellCast StartExternal(string ability, SpellRecipe recipe, Actor caster,
         ActiveAbilityTarget order, in SpellEvent result, Vector2 forward, bool externalOpen,
-        string scopeAbility, string scopeFollow)
+        string scopeAbility, string scopeFollow, Action<SpellEvent> onReleased = null)
     {
         if (order.WorldScope is { } scope)
         {
@@ -192,6 +194,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             _ => new WorldSpellCast(ability, caster, order, 0, null) { detached = true }, ownsCaster: false);
         if (cast == null) return null;
         cast.externalOpen = externalOpen;
+        cast.onExternalFollowReleased = onReleased;
         Vector3 source = SpatialActorPose.Foot(caster);
         cast.externalSource = cast.runner.ExternalSource(recipe,
             new CastAim(source, order.Position, forward, order.Object?.getID() ?? 0));
@@ -511,6 +514,11 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
         part.DrawFeedback(result, brush);
+        if (result.Kind == SpellEventKind.Released && part.IsFollowUp && onExternalFollowReleased is { } notifyFollow)
+        {
+            onExternalFollowReleased = null;
+            notifyFollow(result);
+        }
         if (result.Kind == SpellEventKind.Released && !part.IsFollowUp) firstWaveReleased = true;
         if (result.Kind == SpellEventKind.Released && !part.IsFollowUp && OnReleased != null)
         {

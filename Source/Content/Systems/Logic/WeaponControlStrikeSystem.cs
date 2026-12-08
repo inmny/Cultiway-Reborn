@@ -37,7 +37,7 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
     private readonly WorldObjectContactSweep sweep = new();
 
     /// <summary>本次刃端扫过的对象。</summary>
-    private readonly List<BaseSimObject> targets = new();
+    private readonly List<WorldObjectContact> targets = new();
 
     /// <summary>完成本轮几何采集后再结算。</summary>
     private readonly List<(Entity Strike, BaseSimObject Target)> contacts = new();
@@ -74,7 +74,7 @@ internal sealed class WeaponControlStrikeSystem : QuerySystem<WeaponControlStrik
         {
             if (!Advance(strike, Tick.deltaTime)) continue;
             sweep.Collect(strike, targets);
-            foreach (BaseSimObject target in targets) contacts.Add((strike, target));
+            foreach (WorldObjectContact hit in targets) contacts.Add((strike, hit.Target));
         }
 
         foreach (var contact in contacts) Confirm(contact.Strike, contact.Target);

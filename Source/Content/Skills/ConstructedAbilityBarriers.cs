@@ -5,6 +5,7 @@ using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
@@ -113,12 +114,17 @@ public sealed partial class ConstructedAbilityService
         Vector3 stop = hasWall ? Vector3.Lerp(from, to, fraction) : to;
         if (WorldSpellCast.FindBarrier(attacker, sourceId, kingdom, from, stop, radius, out var spellWall))
         {
+            float force = context.Strength * context.EffectScale;
+            ArtifactCombatDrawing.Flying(entity)?.Block(spellWall.Point, (Vector2)(to - from), force);
             entity.GetComponent<Position>().value = spellWall.Point;
             if (!ArtifactSpatialAttackExecution.TryRecall(entity)) entity.AddTag<TagRecycle>();
-            spellWall.Confirm(context.Strength * context.EffectScale);
+            spellWall.Confirm(force);
             return true;
         }
         if (!hasWall) return false;
+        Vector3 visual = point;
+        visual.z -= simulation?.terrain?.Sample(point.x, point.y) ?? 0f;
+        ArtifactCombatDrawing.Flying(entity)?.Block(visual, (Vector2)(to - from), context.Strength);
         entity.AddTag<TagRecycle>();
         ConsumeBarrier(wall, context.Strength, point);
         return true;

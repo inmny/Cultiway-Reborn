@@ -1,6 +1,7 @@
 using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
 using Cultiway.Content.Extensions;
+using Cultiway.Content.Skills;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
@@ -198,9 +199,10 @@ internal static class ArtifactSwordArrayExecution
 
     /// <summary>对与实际剑影相交的对象结算本次出阵接触。</summary>
     /// <param name="blade">实际相交的剑影实体。</param>
-    /// <param name="target">共同几何已经确认的人物。</param>
-    internal static void ConfirmContact(Entity blade, BaseSimObject target)
+    /// <param name="hit">共同几何已确认的人物和实际触点。</param>
+    internal static void ConfirmContact(Entity blade, in WorldObjectContact hit)
     {
+        BaseSimObject target = hit.Target;
         if (blade.IsNull || !IsActiveBlade(blade) || !blade.GetComponent<ColliderConfig>().Enabled ||
             target == null || target.isRekt() || !target.isActor()) return;
         if (!blade.GetComponent<SkillHitMemory>().TargetIds.Add(ArtifactSpatialTargeting.GetTargetKey(target))) return;
@@ -209,12 +211,15 @@ internal static class ArtifactSwordArrayExecution
 
         Actor owner = context.SourceObj.a;
         if (owner.id != context.SourceId || !owner.canAttackTarget(target.a)) return;
+        var bladeEdge = blade.GetComponent<ColliderSweptBody>().After(1f);
+        Vector2 forward = bladeEdge.B - bladeEdge.A;
         SkillHitResolver.HitArtifact(
             ArtifactSkillExecutions.SwordArrayBlade,
             ref context,
             blade,
             target,
-            ArtifactSpellFollow.ObserveBlade(blade.GetComponent<SkillExecutionBodyLease>().execution, blade, target));
+            ArtifactSpellFollow.ObserveBlade(blade.GetComponent<SkillExecutionBodyLease>().execution,
+                forward.normalized, hit), hit.Point);
     }
 
     private static void UpdateForming(

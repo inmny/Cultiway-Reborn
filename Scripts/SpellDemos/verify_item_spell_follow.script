@@ -299,9 +299,12 @@ foreach (var key in new[] { "seal", "seal-miss", "sword", "sword-blocked" })
     int beforeHealth = foe.Base.getHealth();
     var found = new HashSet<PixelWorldCast>();
     var hits = new List<int>();
+    var hitPoints = new List<Vector3>();
     void Lost(Actor victim, BaseSimObject attacker, int loss, Vector3? point)
     {
-        if (victim == foe.Base && attacker == owner.Base) hits.Add(loss);
+        if (victim != foe.Base || attacker != owner.Base) return;
+        hits.Add(loss);
+        if (point.HasValue) hitPoints.Add(point.Value);
     }
     var healthEvent = typeof(ActorExtend).GetEvent("HealthLossConfirmed", F);
     Action<Actor, BaseSimObject, int, Vector3?> listener = Lost;
@@ -341,6 +344,31 @@ foreach (var key in new[] { "seal", "seal-miss", "sword", "sword-blocked" })
             Check(hits.Count > 0 && found.Count == 1 && Facts(found.Single(), "Released") == 1 && spentFollow > 0f,
                 key + " 实际扣血后只接一招并付费，主招首击 " + hits[0] + "，后招费用 " + spentFollow);
         Check(owner.GetItems().Contains(artifact) && !artifact.HasComponent<SkillExecutionBodyLease>(), key + " 法宝原件仍在且已归还");
+        var events = JArray.Parse(JObject.Parse(File.ReadAllText(Path.Combine(activeFolder, "record.json")))["events"].ToString());
+        var art = events.OfType<JObject>().Where(e => ((string)e["Marker"] ?? "").StartsWith("法宝像素 ", StringComparison.Ordinal)).ToArray();
+        JObject[] At(string name) => art.Where(e => (string)e["Marker"] == "法宝像素 " + name).ToArray();
+        Vector3 Spot(JObject e)
+        {
+            var p = (JArray)e["Point"];
+            return new Vector3((float)p[0], (float)p[1], (float)p[2]);
+        }
+        Check(At("出手").Length == 1 && At("收势").Length == 1 && art.Select(e => (long)e["Cast"]).Distinct().Count() == 1,
+            key + " 同一件原器身出手并完成战斗显示");
+        Check(At("触地").Length == (seal ? 1 : 0) &&
+              At("后招释放").Length == (misses || blocked ? 0 : 1) &&
+              (At("扣血").Length > 0) == (!misses && !blocked),
+            key + " 触地、扣血及后招画面只随真实结果出现");
+        if (blocked)
+        {
+            var draw = At("挡实").Single();
+            var fact = wall.Facts.Single(f => f.Phase.StartsWith("V4 Intercepted ·", StringComparison.Ordinal));
+            Check(Vector3.Distance(Spot(draw), new Vector3(fact.Point.x, fact.Point.y, fact.Height)) < .001f,
+                key + " 飞剑火星与冰屏裂纹共用同一个离地挡点");
+        }
+        if (!seal && !blocked)
+            Check(hitPoints.Count > 0 && Vector3.Distance(hitPoints[0], Spot(At("扣血")[0])) < .001f,
+                key + " 刃面实触点、扣血及画面使用同一坐标");
+        File.WriteAllText(Path.Combine(output, "result.json"), JsonConvert.SerializeObject(new { checks, scenes }, Formatting.Indented));
         if (defender != null) Place(defender.Base, away);
     }
     finally { healthEvent.GetRemoveMethod(true).Invoke(null, new object[] { listener }); }

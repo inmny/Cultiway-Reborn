@@ -1,4 +1,6 @@
 using Cultiway.Content.Components;
+using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
@@ -109,10 +111,11 @@ internal static partial class ArtifactSpatialAttackExecution
 
     /// <summary>结算共同扫掠已经确认的实际刃面接触，驱动随后穿出或回手。</summary>
     /// <param name="execution">仍借用原件的这一次飞行。</param>
-    /// <param name="target">真正与刃面相交的人物或建筑。</param>
-    internal static void ConfirmContact(Entity execution, BaseSimObject target)
+    /// <param name="hit">真正与刃面相交的目标和触点。</param>
+    internal static void ConfirmContact(Entity execution, in WorldObjectContact hit)
     {
         if (execution.IsNull || !execution.GetComponent<ColliderConfig>().Enabled) return;
+        BaseSimObject target = hit.Target;
         ref SkillContext context = ref execution.GetComponent<SkillContext>();
         if (!TryResolveOwnerAndBody(ref context, execution, out Actor owner, out _)) return;
         ref ArtifactSpatialAttackMotion motion = ref execution.GetComponent<ArtifactSpatialAttackMotion>();
@@ -126,8 +129,9 @@ internal static partial class ArtifactSpatialAttackExecution
         bool completesStrike = motion.mode == ArtifactSpatialAttackMode.ContinuousHunt ||
                                context.TargetObj != null &&
                                ArtifactSpatialTargeting.GetTargetKey(context.TargetObj) == targetKey;
+        var drawing = ArtifactCombatDrawing.Flying(execution);
         SkillHitResolver.HitArtifact(ArtifactSkillExecutions.FlyingSword, ref context, execution, target,
-            ArtifactSpellFollow.ObserveBlade(execution, execution, target));
+            ArtifactSpellFollow.ObserveBlade(execution, motion.direction, hit, drawing), hit.Point, drawing != null);
         if (motion.impact_force > 0f && target.isActor())
         {
             CombatForceEffects.ApplyRadialForce(

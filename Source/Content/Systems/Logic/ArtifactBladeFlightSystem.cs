@@ -17,8 +17,8 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
 
     /// <summary>同一轮先收集真实接触，结束几何采集后再结算伤害和反击。</summary>
     private readonly WorldObjectContactSweep sweep = new();
-    private readonly List<BaseSimObject> targets = new();
-    private readonly List<(Entity Blade, BaseSimObject Target, bool Projection)> contacts = new();
+    private readonly List<WorldObjectContact> targets = new();
+    private readonly List<(Entity Blade, WorldObjectContact Hit, bool Projection)> contacts = new();
 
     /// <summary>只推进实际开始且尚未进入回收的飞行。</summary>
     internal ArtifactBladeFlightSystem()
@@ -48,16 +48,17 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
             }
 
             if (!ArtifactSpatialAttackExecution.Advance(flight, Tick.deltaTime, out Entity blade)) continue;
-            if (ConstructedAbilityService.InterceptFlyingBody(flight)) continue;
+            bool blocked = ConstructedAbilityService.InterceptFlyingBody(flight);
             blade.GetComponent<Position>() = flight.GetComponent<Position>();
             blade.GetComponent<Rotation>() = flight.GetComponent<Rotation>();
+            if (blocked) continue;
             Collect(flight, projection: false);
         }
 
         foreach (var contact in contacts)
         {
-            if (contact.Projection) ArtifactSwordArrayExecution.ConfirmContact(contact.Blade, contact.Target);
-            else ArtifactSpatialAttackExecution.ConfirmContact(contact.Blade, contact.Target);
+            if (contact.Projection) ArtifactSwordArrayExecution.ConfirmContact(contact.Blade, contact.Hit);
+            else ArtifactSpatialAttackExecution.ConfirmContact(contact.Blade, contact.Hit);
         }
     }
 
@@ -68,6 +69,6 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
     {
         if (blade.IsNull || blade.Tags.Has<TagPrefab>() || blade.Tags.Has<TagRecycle>()) return;
         sweep.Collect(blade, targets);
-        foreach (BaseSimObject target in targets) contacts.Add((blade, target, projection));
+        foreach (WorldObjectContact hit in targets) contacts.Add((blade, hit, projection));
     }
 }

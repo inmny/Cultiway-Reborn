@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
@@ -47,7 +48,8 @@ public static partial class ArtifactAbilityLifecycle
         ref ArtifactAbilityRuntimeEntry runtime,
         Vector3 origin,
         ArtifactBodyAnchorRef bodyAnchor,
-        float? rotation = null)
+        float? rotation = null,
+        Action<Entity, ArtifactDeployment> onDeployed = null)
     {
         Entity artifact = context.artifact;
         if (artifact.HasComponent<ArtifactIndependentMotion>() ||
@@ -61,7 +63,8 @@ public static partial class ArtifactAbilityLifecycle
             ability.instance_id,
             origin,
             bodyAnchor,
-            rotation));
+            rotation,
+            onDeployed));
         runtime.activity_kind = ArtifactAbilityActivityKind.Deployment;
         runtime.activity_started_at = now;
         runtime.activity_until = 0d;
@@ -125,6 +128,7 @@ public static partial class ArtifactAbilityLifecycle
             };
             artifact.AddComponent(deployment);
             ArtifactManifestationTools.AlignDeploymentAnchor(artifact, deployment);
+            pending.OnDeployed?.Invoke(artifact, deployment);
         }
         PendingDeployments.Clear();
     }
@@ -153,6 +157,8 @@ public static partial class ArtifactAbilityLifecycle
         public readonly Vector3 Origin;
         public readonly ArtifactBodyAnchorRef BodyAnchor;
         public readonly float? Rotation;
+        /// <summary>器身和挂点已经落定后，通知跟随真实部署的表现。</summary>
+        public readonly Action<Entity, ArtifactDeployment> OnDeployed;
 
         public PendingDeployment(
             Entity artifact,
@@ -161,7 +167,8 @@ public static partial class ArtifactAbilityLifecycle
             string abilityInstanceId,
             Vector3 origin,
             ArtifactBodyAnchorRef bodyAnchor,
-            float? rotation)
+            float? rotation,
+            Action<Entity, ArtifactDeployment> onDeployed)
         {
             Artifact = artifact;
             Controller = controller;
@@ -170,6 +177,7 @@ public static partial class ArtifactAbilityLifecycle
             Origin = origin;
             BodyAnchor = bodyAnchor;
             Rotation = rotation;
+            OnDeployed = onDeployed;
         }
     }
 

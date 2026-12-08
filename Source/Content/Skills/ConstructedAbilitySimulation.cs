@@ -1662,7 +1662,19 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 else if (pending != null) ActorActions.WaitForDamage(actor.Actor, pending);
             }
         }
-        if (running.SpellResult != null && contactOwner.Id == running.SourceId && result == ApplyAttackState.Hit)
+        if (running.ArtifactArea?.Drawing is { } drawing)
+        {
+            ConfirmArtifactGround(running);
+            Vector3 point = hit.Point;
+            point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
+            Vector2 forward = running.Direction;
+            var settled = new Core.Skills.Spells.SpellEvent(Core.Skills.Spells.SpellEventKind.Damage,
+                point, actor.Id, response.Damage.HealthLost, forward);
+            drawing.Settled(settled, response.Damage, response.ForceApplied);
+            if (settled.Amount > 0 && contactOwner.Id == running.SourceId && result == ApplyAttackState.Hit)
+                running.SpellResult?.Invoke(settled, forward);
+        }
+        else if (running.SpellResult != null && contactOwner.Id == running.SourceId && result == ApplyAttackState.Hit)
         {
             PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Actor, hit.Point, actor.Id);
             if (observation?.Pending != true && response.Damage.HealthLost > 0)

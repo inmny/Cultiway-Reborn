@@ -70,18 +70,29 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
             Quaternion inverse=Quaternion.Inverse(instance.Rotation);
             Vector3 localLight=inverse*Light,localView=inverse*new Vector3(0,-.7071068f,.7071068f);
             bool softVolume=instance.Emissive && (model.Name=="energy_orb" || model.Name=="energy_flame");
+            Color? pixelLight = instance.NativePixelBody?.Light;
             Vector3 minimum=model.Bounds.min,size=model.Bounds.size;
             Vector3 inverseSize=new(1f/Mathf.Max(.001f,size.x),1f/Mathf.Max(.001f,size.y),1f/Mathf.Max(.001f,size.z));
             float worldSize=Vector3.Scale(size,instance.Scale).magnitude;
             for(int i=0;i<model.Vertices.Length;i++)
             {
-                Vector3 point=transform.MultiplyPoint3x4(model.Vertices[i]);
-                vertices.Add(new Vector3(point.x,point.y+point.z-instance.NativeGround,0f));
+                Vector3 point=instance.ProjectNative(transform.MultiplyPoint3x4(model.Vertices[i]));
+                Vector2 projected = new(point.x, point.y + point.z - instance.NativeGround);
+                if (pixelLight.HasValue)
+                    projected = new Vector2(Mathf.Round(projected.x * 16f) / 16f, Mathf.Round(projected.y * 16f) / 16f);
+                vertices.Add(projected);
                 float shade=instance.Emissive?1f:.62f+Mathf.Max(0f,Vector3.Dot(model.Normals[i],localLight))*.38f;
                 Color color=(Color)model.VertexColors[i]*instance.Tint;
                 if(instance.Surface==SpatialSurface.None)
                 {
                     if(softVolume)color.a*=Mathf.SmoothStep(.06f,.7f,Mathf.Abs(Vector3.Dot(model.Normals[i],localView)));
+                    if (pixelLight is { } light)
+                    {
+                        // 受光集中在转向光源的面，低光处仍保留模型本来的材质色。
+                        shade = Mathf.Round(shade * 6f) / 6f;
+                        float lit = Mathf.InverseLerp(.68f, 1f, shade) * light.a * .48f;
+                        color = Color.Lerp(color, new Color(light.r, light.g, light.b, color.a), lit);
+                    }
                     color.r*=shade;color.g*=shade;color.b*=shade;
                 }
                 colors.Add(color);

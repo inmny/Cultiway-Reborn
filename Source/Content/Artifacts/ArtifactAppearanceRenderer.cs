@@ -434,6 +434,14 @@ public static class ArtifactAppearanceRenderer
     {
         position = default;
         if (!TryGetSpatialPose(item, out SpatialVisualMeshInstance pose)) return false;
+        return TryResolveSpatialAnchor(item, slot, anchor, pose, out position);
+    }
+
+    /// <summary>使用当前帧已经取得的原模型姿态换算挂点。</summary>
+    internal static bool TryResolveSpatialAnchor(Entity item, string slot, string anchor,
+        in SpatialVisualMeshInstance pose, out Vector3 position)
+    {
+        position = default;
         ArtifactAppearance appearance = item.GetComponent<ArtifactAppearance>();
         ArtifactAppearanceCatalog catalog = ArtifactAppearanceCatalogLoader.Current;
         ArtifactAppearanceTemplateDef template = catalog.Templates[appearance.template_key];

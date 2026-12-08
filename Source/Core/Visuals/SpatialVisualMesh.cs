@@ -87,6 +87,8 @@ internal readonly struct SpatialVisualMeshInstance
     internal readonly bool PixelFx;
     /// <summary>提交这份画面的登记画法，供实机记录追溯。</summary>
     internal readonly string EffectId;
+    /// <summary>原版战斗像素投影使用的姿态修饰。</summary>
+    internal readonly SpatialPixelBody? NativePixelBody;
 
     /// <summary>从原有执行状态生成一个只读显示快照。</summary>
     /// <param name="model">共用模型。</param>
@@ -102,7 +104,8 @@ internal readonly struct SpatialVisualMeshInstance
     /// <param name="surface">本次显示明确指定的表面；省略时采用几何的默认表面。</param>
     internal SpatialVisualMeshInstance(SpatialVisualMesh model, Vector3 position, Quaternion rotation,
         Vector3 scale, Color tint, bool drawNative = false, bool emissive = false, Vector2? groundAnchor = null, Actor groundActor = null,bool additive=true,SpatialSurface? surface=null,
-        bool absoluteHeight = false, float nativeGround = 0, bool billboard = false, bool pixelFx = false, string effectId = null)
+        bool absoluteHeight = false, float nativeGround = 0, bool billboard = false, bool pixelFx = false, string effectId = null,
+        SpatialPixelBody? nativePixelBody = null)
     {
         Model = model;
         Position = position;
@@ -120,21 +123,42 @@ internal readonly struct SpatialVisualMeshInstance
         Billboard = billboard;
         PixelFx = pixelFx;
         EffectId = effectId;
+        NativePixelBody = nativePixelBody;
     }
 
     /// <summary>让身体相连的部件使用同一个地面承托点，原版投影不变。</summary>
     /// <param name="anchor">人物或法宝脚下的地图位置。</param>
     internal SpatialVisualMeshInstance WithGroundAnchor(Vector2 anchor) =>
-        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, anchor, GroundActor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId);
+        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, anchor, GroundActor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId,NativePixelBody);
 
     /// <summary>身体相连的部件使用同一个承托点；二维显示保持原有位置。</summary>
     /// <param name="actor">实际身体，不能传资源所属的另一位人物。</param>
     internal SpatialVisualMeshInstance WithBodyAnchor(Actor actor) =>
-        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, actor.current_position, actor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId);
+        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, actor.current_position, actor,Additive,Surface,AbsoluteHeight,NativeGround,Billboard,PixelFx,EffectId,NativePixelBody);
+
+    /// <summary>同一个原模型用当前战斗节拍指定原版像素面色。</summary>
+    internal SpatialVisualMeshInstance WithPixelBody(in SpatialPixelBody body) =>
+        new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, GroundAnchor, GroundActor, Additive, Surface,
+            AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, body);
+
+    /// <summary>让原版裁剪和绘制采用同一个姿态修饰。</summary>
+    internal Vector3 ProjectNative(Vector3 world) => NativePixelBody is { } body
+        ? Vector3.LerpUnclamped(body.Pivot, world, body.Scale) : world;
 
     /// <summary>取得没有经过二维投影的世界顶点。</summary>
     /// <param name="point">尚未投影的局部位置。</param>
     internal Vector3 TransformPoint(Vector3 point) => Position + Rotation * Vector3.Scale(point, Scale);
+}
+
+/// <summary>同一模型的原版像素表现，世界位置和碰撞模型独立保留。</summary>
+internal readonly struct SpatialPixelBody(Color light, Vector3 pivot = default, float scale = 1f)
+{
+    /// <summary>反光颜色，透明度控制强度。</summary>
+    internal readonly Color Light = light;
+    /// <summary>画面以该挂点放大，锚点保持世界位置。</summary>
+    internal readonly Vector3 Pivot = pivot;
+    /// <summary>原版画面缩放。</summary>
+    internal readonly float Scale = scale;
 }
 
 /// <summary>将小型凸面拆为共用三角形，保留每面的硬边。</summary>

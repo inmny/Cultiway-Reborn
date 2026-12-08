@@ -12,6 +12,7 @@ using strings;
 using UnityEngine;
 using System;
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Visuals;
 using Friflo.Engine.ECS;
@@ -125,13 +126,20 @@ public partial class ArtifactAbilities
         ActiveAbilityUseOrigin _)
     {
         runtime.SetBoolean(ImpactDone, false);
+        float radius = ability.GetNumber(EffectRadius);
         return DeployAtTarget(
             context,
             ability,
             ref runtime,
             target,
             ArtifactBodyAnchorRef.Appearance("face", "focus", ArtifactBodyAnchorKind.ForwardTip),
-            180f);
+            180f,
+            (artifact, deployment) =>
+            {
+                if (ArtifactAppearanceRenderer.TryGetSpatialPose(artifact, out var body))
+                    ArtifactCombatDrawing.BeginFall(artifact, MountainSealFall.id,
+                        deployment.controller.GetComponent<ActorBinder>().Actor.id, deployment.origin, body.Position, radius);
+            });
     }
 
     private static void ApplyMountainSealImpact(
@@ -151,7 +159,8 @@ public partial class ArtifactAbilities
         var aim = new ActiveAbilityTarget(null, position);
         if (!ArtifactAreaConstruction.Start(context, MountainSealFall, aim, ActiveAbilityUseOrigin.Reaction,
                 position, ability.GetNumber(EffectRadius), .42f, contact, "seal_crush", ElementComposition.Static.Earth,
-                SkillContext.DefaultStrength * strength, matter: "earth", strike: .025f)) return;
+                SkillContext.DefaultStrength * strength, matter: "earth", strike: .025f,
+                drawing: ArtifactCombatDrawing.Find(context.artifact))) return;
 
         runtime.SetBoolean(ImpactDone, true);
         ArtifactManifestationTools.AlignDeploymentAnchor(context.artifact, deployment);
