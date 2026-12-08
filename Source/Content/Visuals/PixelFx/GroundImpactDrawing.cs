@@ -46,12 +46,28 @@ internal sealed class GroundImpactDrawing : EffectInstance
         internal readonly Surface Material = material;
     }
 
+    /// <summary>事先固定的一段裂口，按离落点的时间次序露出来。</summary>
+    private readonly struct Fissure(Vector2 start, Vector2 end, float at, float until, float width, float rim,
+        Surface material)
+    {
+        /// <summary>画布上的两个固定折点。</summary>
+        internal readonly Vector2 Start = start, End = end;
+        /// <summary>开始与结束显露的时间、宽度及断面朝向。</summary>
+        internal readonly float At = at, Until = until, Width = width, Rim = rim;
+        /// <summary>这段裂口的地表配色。</summary>
+        internal readonly Surface Material = material;
+    }
+
     private readonly PixelWorldCanvas ground, air;
     private readonly Vector2 groundOrigin, airOrigin;
     private readonly GroundImpactMarks marks;
     private readonly int seed;
     private readonly double began;
     private readonly Ray[] rays = new Ray[Spokes];
+    /// <summary>按足下方向从远画到近，让近处土尘覆盖远处余势。</summary>
+    private readonly int[] airOrder = new int[Spokes];
+    /// <summary>裂口先确定走向，播放时只把画到的位置向外推。</summary>
+    private readonly List<Fissure> fissures;
     private readonly float span;
     private float age;
 
@@ -105,6 +121,7 @@ internal sealed class GroundImpactDrawing : EffectInstance
                 color = Material(tile);
             }
             rays[index] = new Ray(edge, last, color);
+            airOrder[index] = index;
         }
 
         Transform root = PixelWorldCast.WorldEffectRoot(World.world);
@@ -116,6 +133,9 @@ internal sealed class GroundImpactDrawing : EffectInstance
             side, side, Density);
         air = new PixelWorldCanvas(root, "触地 · 尘土与碎屑", RenderSortingLayerNames.EffectsTop_5, 2,
             airSide, airSide, Density);
+        Array.Sort(airOrder, (firstIndex, secondIndex) =>
+            (rays[secondIndex].Edge.y * rays[secondIndex].Limit).CompareTo(rays[firstIndex].Edge.y * rays[firstIndex].Limit));
+        if (Has(GroundImpactMarks.Fractures)) fissures = BuildFissures();
         ground.Place(centre, false);
         air.Place(centre + Vector2.up * contact.Point.z, false);
     }
@@ -131,17 +151,24 @@ internal sealed class GroundImpactDrawing : EffectInstance
         air.Clear();
         if (Has(GroundImpactMarks.Wave) && age < .42f) DrawWave();
         if (Has(GroundImpactMarks.BladeCut)) DrawCut();
-        for (int index = 0; index < Spokes; index++)
+        if (fissures != null) DrawFissures();
+        DrawAirDetails();
+        ground.Publish();
+        air.Publish();
+    }
+
+    /// <summary>沿不同来向分配扬尘、抛起的土片和接触火星。</summary>
+    private void DrawAirDetails()
+    {
+        foreach (int index in airOrder)
         {
             Ray ray = rays[index];
             if (ray.Limit < .08f) continue;
-            if (Has(GroundImpactMarks.Fractures) && index % 4 == (index / 4) % 3) DrawFracture(ray, index);
-            if (Has(GroundImpactMarks.Dust) && index % 2 == 0) DrawDust(ray, index);
-            if (Has(GroundImpactMarks.Debris) && index % 3 == 1) DrawChip(ray, index);
+            if (Has(GroundImpactMarks.Dust) && (((index + seed) & 1) == 0 || Grain(60 + index) > .76f))
+                DrawDust(ray, index);
+            if (Has(GroundImpactMarks.Debris)) DrawChip(ray, index);
             if (Has(GroundImpactMarks.Sparks) && index % 3 != 1) DrawSpark(ray, index);
         }
-        ground.Publish();
-        air.Publish();
     }
 
     /// <summary>一道向外退光的窄边。遇到不通的方向就断开。</summary>
@@ -159,37 +186,69 @@ internal sealed class GroundImpactDrawing : EffectInstance
         }
     }
 
-    /// <summary>粗裂口先撑开，中段露出一面土棱，末梢分叉后和落点一起淡去。</summary>
-    private void DrawFracture(in Ray ray, int index)
+    /// <summary>铺出长短错开的几条裂口。每条有自己的折点和断面，外侧留出未破开的地面。</summary>
+    private List<Fissure> BuildFissures()
     {
-        float noise = Grain(index + 51);
-        float progress = PixelMotion.EaseOut(Clamp01((age - index % 3 * .013f) / .20f));
-        if (progress <= 0f) return;
-        float remain = 1f - InverseLerp(.63f, Duration, age);
-        float length = Lerp(.33f, .91f, noise * noise) * (index % 3 == 0 ? 1f : .86f);
-        Vector2 trace = ray.Edge * (Min(ray.Limit, length) * progress);
-        Vector2 side = Vector2.Perpendicular(trace) * (index % 2 == 0 ? 1 : -1);
-        Vector2 start = Bed(trace * .045f), heel = Bed(trace * .16f - side * .075f);
-        Vector2 split = Bed(trace * .34f + side * Lerp(.07f, .18f, Grain(index + 52)));
-        Vector2 seam = Bed(trace * .49f + side * .06f);
-        Vector2 bend = Bed(trace * .70f - side * Lerp(.04f, .11f, noise));
-        Vector2 tip = Bed(trace * .86f + side * .017f), end = Bed(trace - side * .035f);
-        float width = Lerp(1.15f, 3.35f, InverseLerp(.5f, 5.5f, span)) * Lerp(.80f, 1.36f, noise);
-        ground.Bar(start, heel, width, ray.Material.Dark, remain);
-        ground.Bar(heel, split, width * .94f, ray.Material.Dark, remain);
-        ground.Bar(split, seam, width * .70f, ray.Material.Dark, remain);
-        ground.Bar(seam, bend, width * .66f, ray.Material.Dark, remain);
-        ground.Bar(bend, tip, width * .39f, ray.Material.Dark, remain * .95f);
-        ground.Bar(tip, end, width * .27f, ray.Material.Dark, remain * .80f);
-        Vector2 rim = side.normalized * (width * 1.53f);
-        ground.Poly(ray.Material.Face, remain * .91f, heel, split, Vector2.Lerp(heel, split, .71f) + rim);
-        ground.Poly(ray.Material.Face, remain * .85f, split, seam, Vector2.Lerp(split, seam, .61f) + rim * .71f);
-        ground.Bar(heel + rim * .41f, split + rim * .57f, .74f, ray.Material.Rim, remain * .64f);
-        if (progress > .43f)
+        List<Fissure> pieces = new(60);
+        for (int order = 0; order < 8; order++)
         {
-            Vector2 fork = Bed(trace * .64f + side * .23f);
-            ground.Bar(split, fork, width * .37f, ray.Material.Dark, remain * .93f);
-            ground.Bar(fork, Bed(trace * .76f + side * .21f), width * .23f, ray.Material.Dark, remain * .81f);
+            int index = ((seed & 15) + order * Spokes / 8 + (int)(Grain(23 + order) * 3f)) % Spokes;
+            Ray ray = rays[index], left = rays[(index + Spokes - 1) % Spokes], right = rays[(index + 1) % Spokes];
+            float room = Min(ray.Limit, Min(left.Limit, right.Limit));
+            if (room < .16f) continue;
+            int noise = 200 + order * 17;
+            float length = room * Lerp(.39f, .91f, Grain(noise));
+            float start = length * Lerp(.08f, .28f, Grain(noise + 1));
+            float delay = Lerp(0f, .064f, Grain(noise + 2));
+            float width = Lerp(1.04f, 2.23f, InverseLerp(.5f, 5.5f, span)) * Lerp(.74f, 1.36f, Grain(noise + 3));
+            Vector2 across = (right.Edge - left.Edge) * room * .43f;
+            Vector2 from = Bed(ray.Edge * start);
+            float at = delay;
+            for (int step = 1; step <= 7; step++)
+            {
+                float portion = (step - .78f + Grain(noise + 3 + step) * .58f) / 7f;
+                float distance = Lerp(start, length, portion);
+                float turn = Lerp(-.68f, .68f, Grain(noise + 10 + step)) * portion;
+                Vector2 to = Bed(ray.Edge * distance + across * turn);
+                float until = delay + portion * Lerp(.15f, .27f, length);
+                float shoulder = step is 2 or 4 ? (Grain(noise + step) > .48f ? 1f : -1f) : 0f;
+                pieces.Add(new Fissure(from, to, at, until, width * Lerp(1f, .29f, portion), shoulder, ray.Material));
+                if (step == 3 && length > .43f)
+                {
+                    float side = turn > 0f ? 1f : -1f;
+                    Vector2 fork = Bed(ray.Edge * (distance + length * .16f) + across * side * .55f);
+                    Vector2 tip = Bed(ray.Edge * (distance + length * .29f) + across * side * .91f);
+                    pieces.Add(new Fissure(to, fork, until, until + .054f, width * .38f, 0f, ray.Material));
+                    pieces.Add(new Fissure(fork, tip, until + .054f, until + .091f, width * .23f, 0f, ray.Material));
+                }
+                from = to;
+                at = until;
+            }
+        }
+        return pieces;
+    }
+
+    /// <summary>裂口从内向外揭开，较宽的几处露出一小段被顶起的断面。</summary>
+    private void DrawFissures()
+    {
+        float remain = 1f - InverseLerp(.52f, Duration, age);
+        foreach (Fissure piece in fissures)
+        {
+            if (age <= piece.At) continue;
+            float reveal = InverseLerp(piece.At, piece.Until, age);
+            Vector2 end = Vector2.Lerp(piece.Start, piece.End, reveal);
+            float width = piece.Width * Lerp(1f, .84f, InverseLerp(.38f, .86f, age));
+            Vector2 tangent = (piece.End - piece.Start).normalized;
+            Vector2 side = Vector2.Perpendicular(tangent);
+            Vector2 root = piece.Start - tangent * width * .52f;
+            ground.Poly(piece.Material.Dark, remain * .88f, root - side * width * .59f,
+                root + side * width * .79f, end + side * width * .57f, end - side * width * .40f);
+            if (piece.Rim == 0f || reveal < .25f) continue;
+            side *= piece.Rim * width;
+            Vector2 heel = Vector2.Lerp(piece.Start, end, .24f), lip = Vector2.Lerp(piece.Start, end, .68f);
+            ground.Poly(piece.Material.Face, remain * .89f, piece.Start + side * .40f,
+                heel + side * 1.51f, lip + side * 2.10f, end, lip + side * .39f);
+            ground.Bar(heel + side * 1.52f, lip + side * 1.94f, .43f, piece.Material.Rim, remain * .63f);
         }
     }
 
@@ -204,48 +263,113 @@ internal sealed class GroundImpactDrawing : EffectInstance
         if (flash > 0f) ground.Bar(a, b, .86f, "#ffeac3", flash);
     }
 
-    /// <summary>黄尘从近低处翻出，厚根渐渐变淡，上层的尘片晚一些退掉。</summary>
+    /// <summary>先由贴地的尘筋传力，再把深浅几片尘皮朝外翻散。</summary>
     private void DrawDust(in Ray ray, int index)
     {
-        float noise = Grain(index + 27);
-        float phase = (age - Lerp(.052f, .19f, noise)) / Lerp(.44f, .71f, noise);
+        int grain = 400 + index * 9;
+        float noise = Grain(grain);
+        float delay = Lerp(.012f, .118f, noise);
+        float phase = (age - delay) / Lerp(.36f, .72f, Grain(grain + 1));
         if (phase is < 0f or >= 1f) return;
         float drift = PixelMotion.EaseOut(phase);
-        float fade = InverseLerp(0f, .15f, phase) * (1f - InverseLerp(.32f, 1f, phase));
-        float travel = Lerp(.42f, .82f, Grain(index + 36));
-        Vector2 foot = ray.Edge * (ray.Limit * Lerp(travel * .41f, travel, drift));
-        float height = Lerp(.042f, Lerp(.32f, .90f, noise), drift) * Lerp(.67f, 1f, InverseLerp(1f, 3f, span));
-        float size = Lerp(3.2f, 15.4f, InverseLerp(.62f, 5.5f, span)) * Lerp(.76f, 1.37f, noise) * Lerp(.61f, 1.75f, drift);
-        Vector2 p = Lift(foot, height), outward = Plane(ray.Edge.normalized).normalized;
-        ground.Disc(Bed(foot), size * 1.09f, size * .34f, ray.Material.Dust, fade * .28f);
-        air.Disc(p - outward * size * .42f + new Vector2(0f, size * .25f),
-            size * .95f, size * .37f, ray.Material.Face, fade * .45f);
-        air.Disc(p, size * .82f, size * .52f, ray.Material.Dust, fade * .54f);
-        air.Disc(p + outward * size * .54f + new Vector2(0f, -size * .26f),
-            size * .58f, size * .37f, ray.Material.Dust, fade * .37f);
-        air.Disc(p - outward * size * .34f + new Vector2(0f, -size * .43f),
-            size * .46f, size * .38f, ray.Material.Dust, fade * .28f);
+        float fade = InverseLerp(0f, .13f, phase) * (1f - InverseLerp(.24f, 1f, phase));
+        float spread = Lerp(.61f, 1f, InverseLerp(.75f, 3.5f, span));
+        float travel = Lerp(.32f, .70f, Grain(grain + 2));
+        Vector2 foot = ray.Edge * (ray.Limit * Lerp(travel * .33f, travel, drift));
+        Vector2 outward = Plane(ray.Edge).normalized;
+        float width = Lerp(4.7f, 12.4f, InverseLerp(.62f, 5.5f, span)) * Lerp(.57f, 1.17f, noise);
+        float height = spread * Lerp(.22f, .66f, Grain(grain + 3)) * Sin(phase * PI * .75f);
+        Vector2 root = Bed(foot), basePoint = Lift(foot, height);
+        float thickness = width * Lerp(.54f, 1.03f, drift);
+        float skirt = width * Lerp(.61f, 1.42f, drift);
+        float weight = Lerp(.63f, 1f, Grain(grain + 4));
+
+        // 地表暗根压着走向，边上一小片浅尘盖住纹理后先退下去。
+        Vector2 trail = outward * skirt * .86f, flank = Vector2.Perpendicular(outward) * thickness * .23f;
+        ground.Poly(ray.Material.Face, fade * .32f * weight, root - trail * 1.42f - flank * .61f,
+            root - trail * .56f - flank, root + trail, root + trail * .47f + flank, root - trail * .22f + flank * .80f);
+        ground.Bar(root - trail * .68f, root + trail * .52f, .57f, ray.Material.Rim, fade * .27f * weight);
+
+        // 主尘边向外卷起，脱离的薄片晚一点才掠过前缘。
+        Vector2 curl = basePoint + outward * (skirt * .45f);
+        DrawDustFold(ray.Material, curl, outward, skirt, thickness, fade * weight, Grain(grain + 5));
+        float after = InverseLerp(.19f, .40f, phase) * (1f - InverseLerp(.56f, 1f, phase));
+        if (after <= 0f) return;
+        Vector2 side = Vector2.Perpendicular(outward) * Lerp(-.53f, .53f, Grain(grain + 6));
+        Vector2 wisp = curl + (outward * .87f + side) * skirt + Vector2.down * thickness * .49f;
+        DrawDustFold(ray.Material, wisp, outward, skirt * .53f, thickness * .49f, after * weight * .48f,
+            Grain(grain + 7));
     }
 
-    /// <summary>碎块用实色断面与亮棱，按不同高度和时差落回地表。</summary>
+    /// <summary>一片卷开的尘皮，厚根在下，轻薄边朝外，内部留出缺口。</summary>
+    private void DrawDustFold(in Surface material, Vector2 point, Vector2 outward, float width, float height,
+        float opacity, float grain)
+    {
+        float facing = outward.x < 0f ? -1f : 1f;
+        Vector2 x = new(width * facing, 0f), y = Vector2.up * height;
+        Vector2 push = outward * width * .43f;
+        Vector2 tail = point - x * 1.13f + y * .20f;
+        Vector2 rear = point - x * .89f - y * .17f;
+        Vector2 shoulder = point - x * .62f - y * Lerp(.40f, .66f, grain);
+        Vector2 notch = point - x * .36f - y * .32f;
+        Vector2 neck = point - x * .18f - y * .75f + push * .38f;
+        Vector2 crown = point + x * .14f - y * Lerp(.79f, 1.11f, grain) + push * .55f;
+        Vector2 brow = crown + x * Lerp(.22f, .43f, 1f - grain) + y * .12f;
+        Vector2 curl = point + x * .65f - y * .47f + push * .73f;
+        Vector2 lead = point + x * .96f - y * .23f + push;
+        Vector2 root = point + x * .35f + y * .31f;
+        air.Poly(material.Dust, opacity * .60f, tail, rear, shoulder, notch, neck, crown, brow, curl,
+            lead, root + x * .47f, root, point - x * .46f + y * .29f);
+        air.Poly(material.Face, opacity * .54f, tail, rear + y * .18f, notch + y * .20f,
+            neck + y * .57f, curl + y * .24f, lead, root + x * .40f, root, point - x * .44f + y * .33f);
+        air.Poly(material.Rim, opacity * .43f, neck + y * .18f, crown, brow, curl,
+            brow + y * .29f, crown + y * .33f, point - x * .13f);
+        air.Disc(lead + push * .40f - y * .24f, width * .12f, height * .10f, material.Dust, opacity * .39f);
+        air.Disc(brow - y * .25f + x * .19f, width * .13f, height * .08f, material.Rim, opacity * .27f);
+    }
+
+    /// <summary>小屑先飞开。较大的土片翻出断面，有的触地弹一下再停住。</summary>
     private void DrawChip(in Ray ray, int index)
     {
-        float noise = Grain(index + 71);
-        float phase = (age - Lerp(.014f, .094f, noise)) / Lerp(.36f, .58f, noise);
-        if (phase is < 0f or >= 1f) return;
-        float fade = 1f - InverseLerp(.59f, 1f, phase);
-        float peak = Lerp(.20f, .91f, noise) * Lerp(.64f, 1f, InverseLerp(1f, 3f, span));
-        Vector2 foot = ray.Edge * (ray.Limit * Lerp(.20f, .89f, PixelMotion.EaseOut(phase)));
-        Vector2 p = Lift(foot, peak * 4f * phase * (1f - phase));
-        float size = Lerp(1.8f, 5.4f, noise) * Lerp(.65f, 1.45f, InverseLerp(.8f, 5f, span));
-        float lean = Cos(phase * 9f + index);
-        Vector2 tip = p + new Vector2(size, size * .26f * lean);
-        Vector2 high = p + new Vector2(size * .17f * lean, -size * .65f);
-        ground.Disc(Bed(foot), size * .65f, size * .30f, ray.Material.Dark, fade * .58f);
-        air.Poly(ray.Material.Dark, fade, high, tip, p + new Vector2(-size * .24f, size * .38f),
-            p + new Vector2(-size * .57f, 0f));
-        air.Poly(ray.Material.Face, fade, high, tip, p);
-        air.Bar(high, Vector2.Lerp(high, tip, .73f), .63f, ray.Material.Rim, fade * .93f);
+        int grain = 680 + index * 11;
+        float noise = Grain(grain);
+        bool clod = ((index + seed) & 3) == 1;
+        float flight = Lerp(.23f, clod ? .58f : .43f, Grain(grain + 1));
+        float phase = (age - Lerp(0f, .095f, Grain(grain + 2))) / flight;
+        if (phase < 0f || phase > 1.7f) return;
+        float jump = Clamp01(phase);
+        float bounce = InverseLerp(1f, 1.30f, phase);
+        float fade = 1f - InverseLerp(1.15f, 1.70f, phase);
+        float distance = Lerp(.37f, .91f, Grain(grain + 3));
+        Vector2 foot = ray.Edge * (ray.Limit * distance * Lerp(.22f, .94f, jump * (2f - jump)));
+        if (clod) foot += ray.Edge * (ray.Limit * distance * .06f * bounce);
+        float size = (clod ? Lerp(2.2f, 4.8f, noise) : Lerp(.72f, 1.90f, noise)) *
+                     Lerp(.68f, 1.22f, InverseLerp(.8f, 5f, span));
+        float peak = (clod ? Lerp(.38f, 1.04f, noise) : Lerp(.14f, .64f, noise)) *
+                     Lerp(.67f, 1f, InverseLerp(.75f, 3f, span));
+        float height = peak * (4f * jump * (1f - jump) + (clod ? .62f * bounce * (1f - bounce) : 0f));
+        Vector2 point = Lift(foot, height);
+        if (clod)
+            ground.Disc(Bed(foot), size * .68f, size * .29f, ray.Material.Dark, fade * Lerp(.48f, .17f, height));
+        if (!clod)
+        {
+            Vector2 tail = Plane(ray.Edge).normalized * (size * Lerp(1.22f, .52f, jump));
+            air.Bar(point - tail, point, size * .51f, ray.Material.Face, fade * .84f);
+            air.Bar(point - tail * .38f, point + tail * .22f, size * .28f, ray.Material.Rim, fade * .80f);
+            return;
+        }
+
+        float roll = Grain(grain + 4) * 2f * PI + Min(phase, 1.30f) * Lerp(4f, 9f, Grain(grain + 5));
+        Vector2 x = new Vector2(Cos(roll), Sin(roll)) * size;
+        Vector2 y = Vector2.Perpendicular(x) * Lerp(.50f, .88f, Grain(grain + 6));
+        Vector2 a = point - x * .77f - y * .16f, b = point - x * .35f - y * .68f;
+        Vector2 c = point + x * Lerp(.25f, .70f, Grain(grain + 7)) - y * .58f;
+        Vector2 d = point + x * .87f + y * .09f, e = point + x * .19f + y * .62f;
+        Vector2 f = point - x * .62f + y * Lerp(.18f, .47f, Grain(grain + 8));
+        Vector2 ridge = point + x * .18f - y * .07f;
+        air.Poly(ray.Material.Dark, fade, a, b, c, d, e, f);
+        air.Poly(ray.Material.Face, fade, a, b, c, ridge, f);
+        air.Poly(ray.Material.Rim, fade * Lerp(.41f, .92f, (1f + Sin(roll)) * .5f), b, c, d, ridge);
     }
 
     /// <summary>明确选了金属接触时才画短促的暖火星。</summary>
