@@ -2,6 +2,7 @@ using Cultiway.Core.Visuals.ActorActions;
 using System;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
@@ -110,6 +111,10 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     internal Func<bool> HasPrepaidSource { get; set; }
     /// <summary>施放结束时归还尚未消耗的纸张。</summary>
     internal Action ReleasePrepaidSource { get; set; }
+    /// <summary>一张预付载体只跟随本次主术的首拍。</summary>
+    internal TalismanVfxManager.Activation PrepaidVisual { get; set; }
+    private SpellInstance prepaidLead;
+    private float elapsed;
 
     /// <summary>效果已经离开身体，归还后续出手所需的占用。</summary>
     internal void ReleaseCaster()
@@ -216,6 +221,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         brush.Begin(elapsed);
         if (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered))
             interruptedWaves = true;
+        this.elapsed = elapsed;
         runner.Tick(elapsed);
         AdvanceActorAction(elapsed);
         runner.Draw(brush, SpellV4Decorations.Painters);
@@ -229,6 +235,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         FinishActorAction(false, 0f);
         active.Remove(this);
         runner.Cancel();
+        WithdrawPrepaidVisual();
         ReleasePrepaidSource?.Invoke();
     }
 
@@ -304,6 +311,15 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     void ISpellWorldParts.UpdatePreparation(SpellInstance part)
     {
+        if (PrepaidVisual is { } paper && !firstWaveReleased && !part.IsFollowUp)
+        {
+            if (prepaidLead == null || part.Step.Start < prepaidLead.Step.Start) prepaidLead = part;
+            float remaining = part.Step.Start + part.PausedSeconds - elapsed;
+            float window = Mathf.Min(part.Recipe.Windup, TalismanVfxManager.PreparationWindow);
+            if (part == prepaidLead && window > 0f && remaining <= window &&
+                paper.Prepare(caster, part.Step.Forward, 1f - remaining / window))
+                ReportPaper("纸张举起", paper, part.Step.Forward);
+        }
         if (part.Step.Shape is IWorldSpellLaunch launch) launch.UpdateLaunch(this, part);
         else if (part.Recipe.Arrangement is { Mode: SpellArrangementMode.Spread, Independent: false } &&
                  !part.IsFollowUp && PowerLevel == null && reflectionCount == 0)
@@ -350,6 +366,11 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     void ISpellWorldParts.EndPart(SpellInstance part)
     {
+        if (part == prepaidLead)
+        {
+            if (!part.Released) WithdrawPrepaidVisual();
+            prepaidLead = null;
+        }
         TimeStopV4.End(part);
         if (actionPart == part) FinishActorAction(part.Released, part.Frame.Age);
         if (controls == null || !controls.TryGetValue(part.Step.Index, out IWorldSpellControl control)) return;
@@ -478,6 +499,15 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     /// <summary>实际反弹后通知返镜向下一招交接真实结果。</summary>
     internal static event Action<long, Vector3, Vector3, double, long, float> FireReflected;
 
+    private void WithdrawPrepaidVisual()
+    {
+        if (PrepaidVisual is { } paper && paper.Withdraw())
+            ReportPaper("纸张收回", paper, prepaidLead?.Step.Forward ?? Vector2.zero);
+    }
+
+    private void ReportPaper(string phase, TalismanVfxManager.Activation paper, Vector2 forward) =>
+        Report(phase, paper.Position, elapsed, forward, strength: paper.Scale, height: paper.Position.z);
+
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
         part.DrawFeedback(result, brush);
@@ -487,7 +517,16 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             Action notify = OnReleased;
             OnReleased = null;
             HasPrepaidSource = null;
-            notify();
+            try
+            {
+                if (PrepaidVisual is { } paper)
+                {
+                    paper.Release(caster, part.Step.Forward);
+                    ReportPaper("纸张离手", paper, part.Step.Forward);
+                    PrepaidVisual = null;
+                }
+            }
+            finally { notify(); }
         }
         EffectEventKind kind = result.Kind switch
         {

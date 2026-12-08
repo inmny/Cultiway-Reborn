@@ -195,10 +195,10 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
         runtime.EffectScale = runtime.ResolveEffectScale() * strength / SkillContext.DefaultStrength;
         var order = new ActiveAbilityTarget(target.Object, target.Position, target.SelectionArea, target.ExplicitTargets,
             target.AttackKingdom, runtime, target.WorldScope);
-        Vector2 point = spell.AimPoint(actor, order);
         var cast = LearnedSpellV4Abilities.StartCast(actor, spell, order, payload.PowerLevel);
         if (cast == null) return false;
 
+        cast.PrepaidVisual = TalismanVfxManager.Capture(item, payload.Skill, UsesMana, payload.PowerLevel);
         item.AddTag<TagPendingConsumable>();
         var context = SkillCasterContextService.Resolve(caster);
         cast.HasPrepaidSource = () => !item.IsNull && item.Tags.Has<TagPendingConsumable>() &&
@@ -210,8 +210,6 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
             item.AddTag<TagConsumed>();
             try
             {
-                TalismanVfxManager.QueueActivation(actor, item, payload.Skill,
-                    point - actor.current_position, payload.PowerLevel, strength);
                 using var scope = SkillCasterContextService.Enter(in context);
                 caster.OnSkillCastCompleted(payload.Skill, 1, SkillCastFundingSource.Prepaid, runtime);
             }
@@ -281,7 +279,7 @@ internal abstract class ConsumableSkillActiveAbilityProvider : IActiveAbilityPro
             try
             {
                 TalismanVfxManager.QueueActivation(emission.SpatialSource, item, payload.Skill,
-                    emission.TargetPos - emission.SourcePos, emission.PowerLevel, emission.Strength);
+                    emission.TargetPos - emission.SourcePos, emission.PowerLevel, provider.UsesMana);
             }
             finally { if (!item.IsNull) item.DeleteEntity(); }
         }

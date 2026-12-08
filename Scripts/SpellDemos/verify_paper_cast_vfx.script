@@ -1,0 +1,207 @@
+// 同一术式、站位和机位，比较纸张的封存功力。打断段使用实际硬直，再用同一张纸复试。
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Behaviours;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Combat;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Utils.Extension;
+using Friflo.Engine.ECS;
+using Newtonsoft.Json;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__", selection = "__CASES__", spell = "v4.fireball";
+const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+var assembly = typeof(ActorExtend).Assembly;
+var learned = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.PaperCast.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.PaperCast.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+var checks = new List<string>();
+var scenes = new List<object>();
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "paper-cast");
+Directory.CreateDirectory(output);
+Vector2 camp = new(67.15f, 77.5f), aim = new(72.7f, 77.5f), away = new(13.5f, 13.5f);
+WorldTile Tile(Vector2 p) => World.world.GetTileSimple(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.y));
+void Check(bool passed, string text)
+{
+    if (!passed) throw new InvalidOperationException(text);
+    checks.Add(text);
+    Log.Info(text);
+}
+void Refresh(Actor actor)
+{
+    actor.GetExtend().MarkCultiwayStatsDirty();
+    actor.setStatsDirty();
+    actor.updateStats();
+}
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    Refresh(actor);
+    actor.cancelAllBeh(); actor.clearAttackTarget(); actor.attack_timer = 999f;
+    actor.stopMovement(); actor.stopForce();
+    actor.current_position = point; actor.setCurrentTile(Tile(point)); actor.updatePos();
+}
+ActorExtend Make(string species = "human")
+{
+    Actor actor = World.world.units.createNewUnit(species, Tile(away), pAdultAge: true, pSpawnWithItems: false);
+    actor.addTrait("super_health");
+    Place(actor, away);
+    return actor.GetExtend();
+}
+async Task To(double time) => await Game.WaitUntil(() => World.world.getCurWorldTime() >= time, 1700);
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"),
+    JsonConvert.SerializeObject(new { checks, scenes }, Formatting.Indented));
+int Count(PixelWorldCast cast, string name) => cast.Facts.Count(f => f.Phase.StartsWith(name, StringComparison.Ordinal));
+
+Config.paused = true;
+Application.runInBackground = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2300);
+for (int i = 0; i < 8; i++) await Game.NextFrame();
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(900f);
+foreach (Actor actor in World.world.units.getSimpleList().ToArray()) Place(actor, away);
+for (int y = 71; y <= 86; y++)
+for (int x = 60; x <= 85; x++)
+{
+    var tile = World.world.GetTileSimple(x, y);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    tile.setTileTypes(TileLibrary.soil_low, y is 77 or 78 ? TopTileLibrary.road : TopTileLibrary.grass_low);
+}
+var camera = World.world.camera;
+var cameraPoint = new Vector3(69.25f, 78.25f, camera.transform.position.z);
+const float zoom = 4.45f;
+camera.transform.position = cameraPoint;
+MoveCamera.instance.forceZoom(zoom);
+camera.orthographicSize = zoom;
+World.world.setZoomOrthographic(zoom);
+var talismanUser = Make();
+talismanUser.AddComponent(new Xian { level = 4, wakan = 100f });
+Check((bool)learned.GetMethod("TryLearn", flags).Invoke(null, new object[] { talismanUser, spell }), "制符者学会四代火球");
+var mage = Make();
+mage.NewCultisys(Cultisyses.Magic);
+mage.GetCultisys<Magic>().level = Cultiway.Content.Const.MagicSetting.LevelNumber - 1;
+var template = (Entity)learned.GetMethod("CreateMagicRecipe", flags).Invoke(null, new object[] { spell, mage.Base });
+var published = MagicWebManager.Instance.TryPublish(template, mage);
+Check(published.Success && MagicWebManager.Instance.Learn(mage, published.Container) == SkillOwnershipResult.Added,
+    "卷轴制作者从魔网学会同一术式");
+var target = Make("orc").Base;
+var notices = new Dictionary<ActorExtend, int>();
+ActorExtend.RegisterActionOnSkillCastCompleted((actor, skill, count, funding) =>
+{
+    if ((actor == talismanUser || actor == mage) && funding == SkillCastFundingSource.Prepaid)
+        notices[actor] = notices.TryGetValue(actor, out int prior) ? prior + count : count;
+});
+int Notices(ActorExtend actor) => notices.TryGetValue(actor, out int total) ? total : 0;
+Config.paused = false;
+await To(World.world.getCurWorldTime() + 1.5d);
+Config.paused = true;
+
+foreach (bool scroll in new[] { false, true })
+foreach (var (key, power, interrupt) in new[] { ("weak", 1f, false), ("middle", 6f, false),
+    ("strong", 11f, false), ("interrupted", 11f, true) })
+{
+    string prefix = scroll ? "scroll" : "talisman", id = prefix + "-" + key;
+    if (!selection.StartsWith("__") && !selection.Split(',').Contains(id)) continue;
+    ActorExtend user = scroll ? mage : talismanUser;
+    Actor actor = user.Base;
+    Place(actor, camp);
+    Place(target, aim);
+    actor.addAggro(target); target.addAggro(actor);
+    target.restoreHealth(target.getMaxHealth());
+    user.SetPowerLevel(scroll ? power : power + 1f);
+    Refresh(actor);
+    if (scroll)
+    {
+        actor.setMana(actor.getMaxMana());
+        new BehCraftMagicScroll().execute(actor);
+        actor.setMana(0);
+    }
+    else
+    {
+        user.GetCultisys<Xian>().wakan = 100f;
+        new BehCraftTalisman().execute(actor);
+        user.GetCultisys<Xian>().wakan = 0f;
+    }
+    user.SetPowerLevel(11f);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(user, handles);
+    var handle = handles.Single(h => h.ProviderId == "content." + (scroll ? "magic_scroll" : "talisman"));
+    Entity item = handle.Source;
+    var stored = scroll ? item.GetComponent<MagicScroll>().SkillContainer : item.GetComponent<Talisman>().SkillContainer;
+    float sealedPower = scroll ? item.GetComponent<MagicScroll>().PowerLevel : item.GetComponent<Talisman>().PowerLevel;
+    Check(stored.GetComponent<SkillContainer>().SkillEntityAssetID == spell && sealedPower == power,
+        id + " 使用正式制作的同术纸张，封存功力 " + sealedPower);
+    WorldTip.hideNow();
+    Tooltip.hideTooltipNow();
+    string folder = PixelFxExport.Begin(id, 5f, 48, output);
+    double began = World.world.getCurWorldTime();
+    Config.paused = false;
+    await To(began + .48d);
+    var order = new ActiveAbilityTarget(null, aim);
+    int before = Notices(user);
+    Check(ActiveAbilityService.TryUse(user, handle, order, ActiveAbilityUseOrigin.Script), id + " 正式受理");
+    var cast = casts.Last(c => c.Definition == spell);
+    if (interrupt)
+    {
+        await Game.WaitUntil(() => Count(cast, "纸张举起") == 1, 600);
+        double lifted = cast.Facts.First(f => f.Phase == "纸张举起").WorldTime;
+        await To(lifted + .035d);
+        var state = CombatStatusEffects.ApplyConfirmedStatus(actor, StatusEffects.Stagger, .42f, target, user.GetPowerLevel());
+        Refresh(actor);
+        Check(!state.IsNull && actor.stats.hasTag(ActorControlTags.Staggered), id + " 敌方硬直已经实际生效");
+    }
+    await To(began + (interrupt ? 1.45d : 2.35d));
+    Config.paused = true;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 800);
+    var lift = cast.Facts.Single(f => f.Phase == "纸张举起");
+    float expected = power == 1f ? 1f : power == 6f ? 2f : 3f;
+    Check(Mathf.Approximately(lift.Strength, expected), id + " 纸面尺度 " + expected);
+    var facts = cast.Facts.Select(f => new { f.Phase, time = f.WorldTime - began, f.Strength, x = f.Point.x, y = f.Point.y, f.Height, f.HealthLost });
+    scenes.Add(new { id, folder, power, scale = lift.Strength, scroll, interrupt, facts, zoom, camera = new { cameraPoint.x, cameraPoint.y } });
+    Save();
+    Check(PixelFxExport.LastError == null && !casts.Contains(cast), id + " 录像和施放均已结束");
+    if (interrupt)
+    {
+        Check(!item.IsNull && Notices(user) == before && Count(cast, "纸张收回") == 1 &&
+            Count(cast, "纸张离手") == 0 && Count(cast, "V4 Released") == 0 && Count(cast, "V4 Interrupted") == 1,
+            id + " 硬直只收纸，保留原件且无出手通知");
+        CombatStatusEffects.RemoveStatus(actor, StatusEffects.Stagger);
+        Refresh(actor);
+        Check(ActiveAbilityService.TryUse(user, handle, order, ActiveAbilityUseOrigin.Script), id + " 恢复后同一张纸可再次释放");
+        Config.paused = false;
+        await To(World.world.getCurWorldTime() + 1.65d);
+        Config.paused = true;
+        Check(item.IsNull && Notices(user) == before + 1, id + " 重试只消耗一次并通知一次");
+    }
+    else
+    {
+        Check(item.IsNull && Notices(user) == before + 1 && Count(cast, "纸张离手") == 1 &&
+            Count(cast, "V4 Released") == 1 && Count(cast, "纸张收回") == 0 &&
+            cast.Facts.Single(f => f.Phase == "纸张离手").WorldTime == cast.Facts.Single(f => f.Phase.StartsWith("V4 Released")).WorldTime,
+            id + " 纸面在实际第一拍同一时点离手，只消耗和通知一次");
+    }
+    Place(actor, away);
+    await Game.NextFrame();
+}
+Save();
+return new { passed = true, output, checks, count = scenes.Count };
