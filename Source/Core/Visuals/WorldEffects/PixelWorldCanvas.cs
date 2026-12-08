@@ -44,8 +44,18 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
     private float[] stormLights;
 
     /// <summary>普通画布共用画层，按原版物件深度排序的画布保留自己的支点。</summary>
+    /// <param name="parent">画布所属的世界节点。</param>
+    /// <param name="name">独立画布的显示名。</param>
+    /// <param name="layer">原版绘制层。</param>
+    /// <param name="order">在该层里的先后顺序。</param>
+    /// <param name="width">画布宽度，以像素计。</param>
+    /// <param name="height">画布高度，以像素计。</param>
+    /// <param name="pixelsPerTile">一格世界对应的画布像素数。</param>
+    /// <param name="material">独立画布用于取得昼夜色的材质。</param>
+    /// <param name="joinNativeScene">是否需要在改用空间模型相机排序时保持同一先后顺序。</param>
     internal PixelWorldCanvas(Transform parent, string name, string layer, int order,
-        int width = Width, int height = Height, float pixelsPerTile = 8f, Material material = null)
+        int width = Width, int height = Height, float pixelsPerTile = 8f, Material material = null,
+        bool joinNativeScene = false)
     {
         this.width = width;
         this.height = height;
@@ -57,6 +67,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
             nativeMaterial = material;
             independent = new PixelWorldBatch(parent, shader, name, layer, order);
         }
+        if (joinNativeScene) (shared?.Batch ?? independent)?.JoinNativeScene();
     }
 
     /// <summary>将画布中心固定在本次实际施放的地图位置。</summary>

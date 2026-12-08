@@ -80,6 +80,9 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
         node.AddComponent<MeshFilter>().sharedMesh = mesh;
     }
 
+    /// <summary>需要穿插在空间模型前后的画层，走原版相机的同一排序。</summary>
+    internal void JoinNativeScene() => Forms.FormNativeScenePass.Register(renderer);
+
     /// <summary>有独立排序深度的画层沿用原版物件支点与昼夜色。</summary>
     internal void Place(Vector3 position, Color tint)
     {

@@ -24,11 +24,13 @@ internal static class ArtifactCombatDrawing
     private static readonly List<int> finished = new();
     private static readonly List<Feedback> feedback = new();
     private static PixelWorldCanvas ground, air;
+    /// <summary>共用的离地拖尾层，画在原版模型背后。</summary>
+    private static PixelWorldCanvas wake;
     private static Rect area;
     private static long nextId;
     private const int Density = 16;
     /// <summary>飞剑器身在完整飞行时相对原版投影的倍率。</summary>
-    private const float BladeScale = 2.2f;
+    private const float BladeScale = 4f;
     private static readonly Palette Stone = new("#4e3330", "#98704c", "#e1a25c", "#ffdb98", "#fff0c4");
     private static readonly Palette Steel = new("#26394a", "#4c7888", "#83cbdd", "#b9f1ef", "#f0ffed");
     private static readonly Palette Ice = new("#293c58", "#577ca0", "#8ecbed", "#c6f2ff", "#f2ffff");
@@ -48,7 +50,6 @@ internal static class ArtifactCombatDrawing
         var blade = flight.GetComponent<ColliderSweptBody>().After(1f);
         var motion = new Motion(artifact, flight, ability, source, blade.B, 0f);
         bodies[artifact.Id] = motion;
-        motion.AddPoint(blade.B, World.world.getCurWorldTime());
         motion.Emit(SpellEventKind.Released, blade.B, forward, default, size: blade.Radius);
     }
 
@@ -95,7 +96,6 @@ internal static class ArtifactCombatDrawing
         var edge = flight.geometry.Contact(pose).After(1f);
         Vector3 tip = edge.B + (edge.B - edge.A).normalized * edge.Radius;
         Vector3 offset = motion.BladeBlockOffset(pose, centre, tip, bladeScale, now);
-        motion.AddPoint(blade.B + offset, now);
         motion.EdgePower = returning ? .50f : Lerp(.42f, 1f, InverseLerp(1f, 14f, flight.current_speed));
         float gloss = Max(motion.EdgePower * .55f, (1f - InverseLerp(0f, .18f, age)) * .88f);
         var picture = pose.WithPixelBody(new SpatialPixelBody(
@@ -104,23 +104,27 @@ internal static class ArtifactCombatDrawing
         motion.BodyRadius = Max(.20f, Abs(pose.Model.Bounds.extents.x * pose.Scale.x) * bladeScale);
         motion.EdgeFrom = picture.ProjectNative(edge.A);
         motion.EdgeTo = picture.ProjectNative(tip);
+        motion.AddPoint(motion.EdgeFrom, blade.B + offset, now);
         return picture;
     }
 
-    /// <summary>整张地图只维护一份地面画稿与一份离地画稿。</summary>
+    /// <summary>各地面的影子、器身后方的轨迹和器身前方的闪光分别合批。</summary>
     internal static void Draw(double now)
     {
         if (bodies.Count == 0 && feedback.Count == 0) return;
         EnsureCanvases();
         ground.Clear();
         air.Clear();
+        wake?.Clear();
+        bool drewWake = false;
         foreach (var entry in bodies)
         {
             Motion motion = entry.Value;
             if (motion.Live)
             {
-                if (SpatialVisualEffects.IsRelevant(motion.LastPoint, Max(3f, motion.Reach)))
-                    PaintMotion(motion, now);
+                float reach = motion.IsFall ? motion.Reach : (motion.EdgeTo - motion.EdgeFrom).magnitude + .8f;
+                if (SpatialVisualEffects.IsRelevant(motion.LastPoint, Max(3f, reach)))
+                    drewWake |= PaintMotion(motion, now);
                 continue;
             }
             motion.Note("收势", EffectEventKind.Ended, motion.LastPoint, default);
@@ -136,6 +140,8 @@ internal static class ArtifactCombatDrawing
             else if (SpatialVisualEffects.IsRelevant(item.Result.Point, Max(2f, item.Size)))
                 PaintFeedback(item, Max(0f, age));
         }
+        if (drewWake) wake.Publish();
+        else wake?.Hide();
         if (bodies.Count == 0 && feedback.Count == 0)
         {
             ground.Hide();
@@ -156,6 +162,8 @@ internal static class ArtifactCombatDrawing
         ground = null;
         air?.Dispose();
         air = null;
+        wake?.Dispose();
+        wake = null;
     }
 
     private static void EnsureCanvases()
@@ -165,12 +173,14 @@ internal static class ArtifactCombatDrawing
         Transform root = PixelWorldCast.WorldEffectRoot(World.world);
         int width = CeilToInt(area.width * Density), height = CeilToInt(area.height * Density);
         ground = new PixelWorldCanvas(root, "法宝 · 地影与触地", RenderSortingLayerNames.Objects_4, -102, width, height, Density);
-        air = new PixelWorldCanvas(root, "法宝 · 刃光与触点", RenderSortingLayerNames.EffectsTop_5, 8, width, height, Density);
+        air = new PixelWorldCanvas(root, "法宝 · 刃光与触点", RenderSortingLayerNames.EffectsTop_5, 8,
+            width, height, Density, joinNativeScene: true);
         ground.Place(area.center, false);
         air.Place(area.center, false);
     }
 
-    private static void PaintMotion(Motion motion, double now)
+    /// <summary>画飞行主体以外的效果，并返回本拍是否提交了拖尾。</summary>
+    private static bool PaintMotion(Motion motion, double now)
     {
         Vector2 foot = motion.IsFall ? motion.Foot : motion.BodyFoot;
         float radius = motion.BodyRadius;
@@ -178,10 +188,10 @@ internal static class ArtifactCombatDrawing
         {
             float speed = InverseLerp(2f, 18f, motion.FallSpeed);
             float rest = motion.Grounded ? (float)(now - motion.LastContact) : 0f;
-            if (rest > .40f) return;
+            if (rest > .40f) return false;
             float shadow = Lerp(.39f, .77f, speed) * (1f - InverseLerp(.18f, .40f, rest));
             ground.Disc(Pixel(foot), radius * 1.08f * Density, radius * .54f * Density, Stone.Dark, shadow);
-            if (motion.Grounded) return;
+            if (motion.Grounded) return false;
             Outline(foot, motion.Reach, .29f, Stone, motion.Seed, false);
             Vector3 centre = motion.LastPoint;
             for (int line = 0; line < 7; line++)
@@ -196,19 +206,27 @@ internal static class ArtifactCombatDrawing
             Vector3 lip = motion.SurfacePoint;
             Line(air, lip - Vector3.right * radius * .83f, lip + Vector3.right * radius * .83f,
                 .0625f, Stone.White, speed * .87f);
-            return;
+            return false;
         }
 
         ground.Disc(Pixel(foot), radius * Density, radius * .40f * Density, Steel.Dark, .39f);
-        motion.DrawTrail(now);
         // 挡点当帧仍用拦截反馈，下一帧再从真实回线生长新尾迹。
-        if (now <= motion.BlockedAt) return;
-        Vector3 start = Vector3.Lerp(motion.EdgeFrom, motion.EdgeTo, .21f);
-        Line(air, start, motion.EdgeTo, .13f, Steel.Dark, .83f * motion.EdgePower);
-        Line(air, Vector3.Lerp(start, motion.EdgeTo, .24f), motion.EdgeTo, .077f, Steel.Light, motion.EdgePower);
-        Line(air, Vector3.Lerp(start, motion.EdgeTo, .72f), motion.EdgeTo, .043f, Steel.White, motion.EdgePower);
+        if (now <= motion.BlockedAt) return false;
+        Vector3 start = Vector3.Lerp(motion.EdgeFrom, motion.EdgeTo, .67f);
+        Line(air, start, Vector3.Lerp(start, motion.EdgeTo, .92f), .063f, Steel.Light, .63f * motion.EdgePower);
+        return motion.DrawTrail(now);
     }
 
+    /// <summary>第一次有飞剑拖尾时才登记批次，使它先于器身和接触闪光绘制。</summary>
+    private static PixelWorldCanvas WakeCanvas()
+    {
+        if (wake != null) return wake;
+        wake = new PixelWorldCanvas(PixelWorldCast.WorldEffectRoot(World.world), "法宝 · 空中拖尾",
+            RenderSortingLayerNames.EffectsTop_5, SpatialNativeMeshView.SortingOrder - 1,
+            CeilToInt(area.width * Density), CeilToInt(area.height * Density), Density, joinNativeScene: true);
+        wake.Place(area.center, false);
+        return wake;
+    }
     private static void PaintFeedback(in Feedback item, float age)
     {
         float phase = age / item.Duration;
@@ -352,7 +370,8 @@ internal static class ArtifactCombatDrawing
             return FallSpeed;
         }
 
-        internal void AddPoint(Vector3 point, double now)
+        /// <summary>拖尾取样沿实际姿态下的刃根，收势和镜头仍读取实际刃部位置。</summary>
+        internal void AddPoint(Vector3 point, Vector3 reference, double now)
         {
             if (now <= BlockedAt || now <= sampledAt) return;
             while (count > 0 && (now - trail[first].At > .28d || count == trail.Length))
@@ -361,21 +380,24 @@ internal static class ArtifactCombatDrawing
                 count--;
             }
             sampledAt = now;
-            LastPoint = point;
+            LastPoint = reference;
             trail[(first + count++) % trail.Length] = new TrailPoint(point, now);
         }
 
-        internal void DrawTrail(double now)
+        /// <summary>让拖尾从刃根向后退光，由前面的原模型挡住重合处。</summary>
+        internal bool DrawTrail(double now)
         {
+            if (count < 2) return false;
+            PixelWorldCanvas canvas = WakeCanvas();
             for (int i = 1; i < count; i++)
             {
                 TrailPoint last = trail[(first + i - 1) % trail.Length], current = trail[(first + i) % trail.Length];
                 float strength = 1f - InverseLerp(0f, .26f, (float)(now - last.At));
                 float width = Lerp(.065f, .26f, strength);
-                Line(air, last.Point, current.Point, width * 1.75f, Steel.Dark, strength * .87f);
-                Line(air, last.Point, current.Point, width, Steel.Mid, strength * .92f);
-                Line(air, last.Point, current.Point, .063f, Steel.White, strength * strength * .91f);
+                Line(canvas, last.Point, current.Point, width * 1.75f, Steel.Dark, strength * .80f);
+                Line(canvas, last.Point, current.Point, width, Steel.Mid, strength * .72f);
             }
+            return true;
         }
 
         internal void Ground(Vector3 point)

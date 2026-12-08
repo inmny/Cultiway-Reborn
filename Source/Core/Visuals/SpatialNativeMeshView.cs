@@ -7,6 +7,9 @@ namespace Cultiway.Core.Visuals;
 /// <summary>将共用模型投影到原版视角；只绘制，不推进招式。</summary>
 internal sealed class SpatialNativeMeshView : MonoBehaviour
 {
+    /// <summary>原版空间模型在上层效果中的绘制位置，贴身效果可在它前后排序。</summary>
+    internal const int SortingOrder = 0;
+
     /// <summary>该池化视图独占的动态网格。</summary>
     private Mesh mesh;
     /// <summary>保留硬边颜色的投影顶点。</summary>
@@ -43,6 +46,7 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
         MeshRenderer renderer = root.GetComponent<MeshRenderer>();
         renderer.sharedMaterials = new[]{WorldVisualResources.TransparentSpriteMaterial,WorldVisualResources.SurfaceMaterial,WorldVisualResources.AdditiveEnergyMaterial};
         renderer.sortingLayerName = RenderSortingLayerNames.EffectsTop_5;
+        renderer.sortingOrder = SortingOrder;
         Cultiway.Core.Visuals.Forms.FormNativeScenePass.Register(renderer);
         return view;
     }
