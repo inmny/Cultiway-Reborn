@@ -62,8 +62,7 @@ internal sealed class HangingBladeGrandDrawing(Transform root, Vector2 centre, i
         {
             float fold = InverseLerp(0f, .29f, age);
             if (fold < 1f) DrawSteel(strength, opening, 1f, fold);
-            if (!blocked) DrawLanding(contact, strength, age);
-            DrawSplinters(contact, height, strength, age, blocked);
+            if (blocked) DrawSplinters(contact, height, strength, age);
         }
         ground.Publish();
         air.Publish();
@@ -91,35 +90,6 @@ internal sealed class HangingBladeGrandDrawing(Transform root, Vector2 centre, i
             ground.Bar(Vector2.Lerp(inner, joint, .40f), joint, 1.65f, Plate, opening * .85f);
             ground.Bar(joint, outer, 1.35f, Brass, opening * Lerp(.65f, .95f, drop));
             ground.Box(outer.x, outer.y, 3f, 3f, Plate, opening);
-        }
-    }
-
-    /// <summary>触地后让亮刃线回暗，抛出的铁片用短影贴地，逐枚熄掉。</summary>
-    /// <param name="contact">真实地面接触点。</param>
-    /// <param name="strength">铁阙已经长出的比例。</param>
-    /// <param name="age">实际触地后经过的时间。</param>
-    private void DrawLanding(Vector2 contact, float strength, float age)
-    {
-        Vector2 delta = contact - centre;
-        Vector2 touch = GroundOrigin + new Vector2(delta.x, -delta.y) * Density;
-        float half = HangingBladeCast.HalfSpan * Density;
-        float edge = 1f - InverseLerp(.04f, .24f, age);
-        ground.Bar(touch - Vector2.right * half, touch + Vector2.right * half, 3.6f, Dark, edge);
-        ground.Bar(touch - Vector2.right * half, touch + Vector2.right * half, 1.65f, Flash, edge);
-
-        for (int index = 0; index < 9; index++)
-        {
-            float grain = PixelMotion.Noise(seed, index + 47);
-            float since = age - Lerp(.05f, .16f, grain);
-            float progress = since / Lerp(.24f, .40f, grain);
-            if (progress is < 0f or >= 1f) continue;
-            float sign = index % 2 == 0 ? -1f : 1f;
-            float run = PixelMotion.EaseOut(progress) * Lerp(18f, 60f, strength);
-            Vector2 mark = touch + new Vector2(sign * run * Lerp(.63f, 1f, grain), (grain - .5f) * run * .58f);
-            float remain = 1f - InverseLerp(.27f, 1f, progress);
-            Vector2 nick = new(sign * (1.5f + grain * 3f) * remain, (grain - .5f) * 4f * remain);
-            ground.Bar(mark, mark + nick, 2.3f, Dark, remain * .9f);
-            ground.Bar(mark - Vector2.up, mark + nick - Vector2.up, 1.15f, Plate, remain * .84f);
         }
     }
 
@@ -186,13 +156,12 @@ internal sealed class HangingBladeGrandDrawing(Transform root, Vector2 centre, i
         }
     }
 
-    /// <summary>由实际触点发出铁屑。挡住时向较窄的两侧反跳，触地时沿地面扇开。</summary>
+    /// <summary>剑被挡住时，铁屑从实际挡点向两侧反跳。</summary>
     /// <param name="contact">实际触点。</param>
     /// <param name="height">上一画格停住时的刃高。</param>
     /// <param name="strength">外形已经长出的比例。</param>
     /// <param name="age">接触后的时间。</param>
-    /// <param name="blocked">是否被挡面截断。</param>
-    private void DrawSplinters(Vector3 contact, float height, float strength, float age, bool blocked)
+    private void DrawSplinters(Vector3 contact, float height, float strength, float age)
     {
         Vector2 delta = (Vector2)contact - centre;
         Vector2 touch = Tip + new Vector2(delta.x, -delta.y - (contact.z - height)) * Density;
@@ -204,7 +173,7 @@ internal sealed class HangingBladeGrandDrawing(Transform root, Vector2 centre, i
             float grain = PixelMotion.Noise(seed, index);
             float progress = (age - .045f * grain) / Lerp(.21f, .52f, grain);
             if (progress is < 0f or >= 1f) continue;
-            float travel = (index % 2 == 0 ? -1f : 1f) * (blocked ? .34f : 1f) * Lerp(11f, 52f, grain) * strength;
+            float travel = (index % 2 == 0 ? -1f : 1f) * .34f * Lerp(11f, 52f, grain) * strength;
             float rise = 4f * progress * (1f - progress) * Lerp(7f, 26f, grain);
             Vector2 bit = touch + new Vector2(travel * progress, -rise + (index % 3 - 1) * 5f * progress);
             float fade = 1f - InverseLerp(.48f, 1f, progress);

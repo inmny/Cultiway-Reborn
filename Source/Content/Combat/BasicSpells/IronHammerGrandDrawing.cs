@@ -49,14 +49,7 @@ internal sealed partial class IronHammerDrawing
         {
             float mark = InverseLerp(0f, .23f, age);
             DrawOval(impact, halfDepth, halfWidth, Ink, .78f * mark);
-            DrawOval(impact, halfDepth * .86f, halfWidth * .88f, Silver, .45f * mark);
             ground.Bar(Project(impact - side * halfWidth), Project(impact + side * halfWidth), 1.5f, Edge, mark);
-        }
-        else if (blockedPoseAt < 0f)
-        {
-            float flash = 1f - InverseLerp(.03f, .18f, after);
-            DrawOval(impact, halfDepth, halfWidth, Ink, 1f - InverseLerp(.13f, .47f, after));
-            DrawOval(impact, halfDepth * .84f, halfWidth * .90f, Flash, flash);
         }
 
         var (grip, head, axis, up, size) = GrandHammerAt(age, after);
@@ -67,7 +60,7 @@ internal sealed partial class IronHammerDrawing
             DrawShaft(grip, head, 2.1f, alpha);
             DrawGrandHead(head, axis, up, size, alpha, dissolve, after is >= 0f and < .08f);
         }
-        if (after >= 0f)
+        if (blockedPoseAt >= 0f && after >= 0f)
             for (int index = 0; index < 7; index++) DrawChip(after * .65f, index);
     }
 

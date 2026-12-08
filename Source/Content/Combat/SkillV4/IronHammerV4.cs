@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
@@ -78,7 +79,12 @@ internal static class IronHammerV4
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (result.Kind != SpellEventKind.Expired || brush is not WorldSpellBrush world ||
+            if (brush is not WorldSpellBrush world) return;
+            if (result.Kind == SpellEventKind.Ground)
+                GroundImpactDrawing.Play(result, new Vector2(HalfDepth * frame.ContactSize.y, HalfWidth * frame.ContactSize.x),
+                    GroundImpactMarks.Wave | GroundImpactMarks.Fractures | GroundImpactMarks.Dust |
+                    GroundImpactMarks.Debris | GroundImpactMarks.Sparks, unchecked((int)world.Cast.Id - frame.Seed), world.Cast.Allows);
+            if (result.Kind != SpellEventKind.Expired ||
                 world.FindArt<HammerArt>(frame.Seed) is not { After: >= 0f } art) return;
             float pose = art.Pose, spent = art.After;
             world.KeepArt(frame.Seed, art.Drawing.TailTime - spent, elapsed => art.Drawing.Draw(pose, spent + elapsed));

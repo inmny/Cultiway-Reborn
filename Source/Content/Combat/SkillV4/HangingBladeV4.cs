@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills;
@@ -128,6 +129,10 @@ internal static class HangingBladeV4
             SpellFrame stopped = frame;
             Vector3 contact = result.Point;
             bool blocked = result.Kind == SpellEventKind.Obstacle;
+            if (!blocked)
+                GroundImpactDrawing.Play(result, new Vector2(HalfSpan * frame.ContactSize.x, HalfWidth * frame.ContactSize.y),
+                    GroundImpactMarks.BladeCut | GroundImpactMarks.Dust | GroundImpactMarks.Sparks,
+                    unchecked((int)world.Cast.Id - frame.Seed), world.Cast.Allows);
             float stopAt = FallAt + frame.Progress * FallFor;
             float duration = BladeArt.Scale(frame) > 1f ? HangingBladeGrandDrawing.RecoverFor : HangingBladeDrawing.RecoverFor;
             world.KeepArt(frame.Seed, duration, age => art.Draw(stopped, stopAt + age, age, contact, blocked));

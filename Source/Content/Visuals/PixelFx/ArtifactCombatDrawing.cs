@@ -36,9 +36,10 @@ internal static class ArtifactCombatDrawing
     private static readonly Palette Ice = new("#293c58", "#577ca0", "#8ecbed", "#c6f2ff", "#f2ffff");
 
     /// <summary>部署已受理，读取实际落点和这次会使用的接触半径。</summary>
-    internal static void BeginFall(Entity artifact, string ability, long source, Vector3 foot, Vector3 launch, float radius)
+    internal static void BeginFall(Entity artifact, string ability, long source, Vector3 foot, Vector3 launch, float radius,
+        GroundImpactMarks groundMarks)
     {
-        var motion = new Motion(artifact, default, ability, source, foot, radius);
+        var motion = new Motion(artifact, default, ability, source, foot, radius, groundMarks);
         bodies[artifact.Id] = motion;
         motion.SampleFall(launch, motion.Started);
         motion.Note("出手", EffectEventKind.Released, launch, default);
@@ -192,7 +193,7 @@ internal static class ArtifactCombatDrawing
             float shadow = Lerp(.39f, .77f, speed) * (1f - InverseLerp(.18f, .40f, rest));
             ground.Disc(Pixel(foot), radius * 1.08f * Density, radius * .54f * Density, Stone.Dark, shadow);
             if (motion.Grounded) return false;
-            Outline(foot, motion.Reach, .29f, Stone, motion.Seed, false);
+            MarkLanding(foot, motion.Reach);
             Vector3 centre = motion.LastPoint;
             for (int line = 0; line < 7; line++)
             {
@@ -234,19 +235,6 @@ internal static class ArtifactCombatDrawing
         Vector3 point = item.Result.Point;
         switch (item.Result.Kind)
         {
-            case SpellEventKind.Ground:
-                float reach = Max(.5f, item.Size);
-                float front = reach * Lerp(.19f, 1f, PixelMotion.EaseOut(InverseLerp(0f, .38f, age)));
-                Outline(point, front, fade * .95f, item.Colors, item.Seed, true);
-                Outline(point, front * .79f, fade * .53f, item.Colors, item.Seed + 19, true);
-                ground.Disc(Pixel(point), front * Density, front * .33f * Density, item.Colors.Dark, fade * .19f);
-                float kick = 1f - InverseLerp(.015f, .16f, age);
-                Line(air, point + Vector3.left * reach * .23f, point + Vector3.right * reach * .20f,
-                    .22f, item.Colors.Shade, kick);
-                Line(air, point + Vector3.left * reach * .16f, point + Vector3.right * reach * .15f,
-                    .095f, item.Colors.Light, kick);
-                Scatter(point, age, item, 23, reach, groundBurst: true);
-                break;
             case SpellEventKind.Arrived:
                 Vector3 from = item.Result.From ?? point;
                 if ((point - from).sqrMagnitude > .04f)
@@ -271,23 +259,23 @@ internal static class ArtifactCombatDrawing
         }
     }
 
-    private static void Outline(Vector2 foot, float radius, float opacity, in Palette colors, int seed, bool wave)
+    /// <summary>只在下落期间用四道短刻度提示真实影响半径。</summary>
+    private static void MarkLanding(Vector2 foot, float radius)
     {
-        for (int i = 0; i < 24; i++)
+        for (int i = 0; i < 4; i++)
         {
-            float skew = wave ? PixelMotion.Noise(seed, i) : .65f;
-            float angle = i * PI / 12f;
-            Vector2 from = foot + Polar(angle, radius * Lerp(.93f, 1f, skew));
-            Vector2 to = foot + Polar(angle + Lerp(.12f, .235f, skew), radius * Lerp(.95f, 1f, skew));
-            Line(ground, from, to, wave ? .22f : .12f, colors.Dark, opacity);
-            Line(ground, Vector2.Lerp(from, to, .17f), to, i % 3 == 0 ? .105f : .065f,
-                wave && i % 3 == 0 ? colors.Light : colors.Mid, opacity);
+            Vector2 axis = Polar(i * PI * .5f, 1f);
+            Vector2 mark = foot + axis * radius;
+            Vector2 cross = Vector2.Perpendicular(axis) * Min(.32f, radius * .12f);
+            Line(ground, mark - cross, mark + cross, .17f, Stone.Dark, .58f);
+            Line(ground, mark - cross * .6f, mark + cross * .6f, .069f, Stone.Light, .46f);
+            Line(ground, mark - axis * Min(.24f, radius * .10f), mark, .077f, Stone.Mid, .52f);
         }
     }
 
     private static Vector2 Polar(float angle, float radius) => new(Cos(angle) * radius, Sin(angle) * radius);
 
-    private static void Scatter(Vector3 origin, float age, in Feedback item, int count, float spread, bool groundBurst = false)
+    private static void Scatter(Vector3 origin, float age, in Feedback item, int count, float spread)
     {
         float phase = age / item.Duration;
         for (int index = 0; index < count; index++)
@@ -295,10 +283,9 @@ internal static class ArtifactCombatDrawing
             float seed = PixelMotion.Noise(item.Seed, index * 17 + 2);
             float travel = PixelMotion.EaseOut(Clamp01((phase - seed * .16f) / .84f));
             float alpha = (1f - travel) * Lerp(.61f, 1f, seed);
-            Vector2 ray = Polar(index * 2.39996f + seed, spread * Lerp(.35f, .96f, seed));
-            if (!groundBurst)
-                ray += item.Result.DirectionOr(Vector2.right) * spread * .36f;
-            float lift = Sin(travel * PI) * (groundBurst ? Lerp(.14f, .46f, seed) : Lerp(.10f, .32f, seed));
+            Vector2 ray = Polar(index * 2.39996f + seed, spread * Lerp(.35f, .96f, seed)) +
+                          item.Result.DirectionOr(Vector2.right) * spread * .36f;
+            float lift = Sin(travel * PI) * Lerp(.10f, .32f, seed);
             Vector3 tip = origin + (Vector3)(ray * travel) + Vector3.forward * lift;
             Vector3 tail = tip - (Vector3)(ray * (.13f * alpha));
             float width = index % 5 == 0 ? .12f : .063f;
@@ -337,7 +324,8 @@ internal static class ArtifactCombatDrawing
     }
 
     /// <summary>同一件真实借出或部署的原件与它的绘制资料。</summary>
-    internal sealed class Motion(Entity artifact, Entity flight, string ability, long source, Vector3 foot, float reach)
+    internal sealed class Motion(Entity artifact, Entity flight, string ability, long source, Vector3 foot, float reach,
+        GroundImpactMarks groundMarks = default)
     {
         internal readonly Entity Artifact = artifact, Flight = flight;
         internal readonly Vector3 Foot = foot;
@@ -404,7 +392,10 @@ internal static class ArtifactCombatDrawing
         {
             if (Grounded) return;
             Grounded = true;
-            Emit(SpellEventKind.Ground, point, Vector2.right, default, size: Reach);
+            LastContact = World.world.getCurWorldTime();
+            var contact = new SpellEvent(SpellEventKind.Ground, point, direction: Vector2.right);
+            GroundImpactDrawing.Play(contact, Vector2.one * Reach, groundMarks, Seed);
+            Note("触地", EffectEventKind.Contact, point, Vector2.right);
         }
 
         internal void Settled(in SpellEvent contact, in DamageSettlement settlement, bool moved = false)
@@ -457,11 +448,10 @@ internal static class ArtifactCombatDrawing
             bool clash = kind is SpellEventKind.Blocked or SpellEventKind.Intercepted;
             if (kind != SpellEventKind.Released) LastContact = now;
             var result = new SpellEvent(kind, point, original.Target, amount, direction);
-            feedback.Add(new Feedback(result, now, size, kind == SpellEventKind.Ground ? .85f : clash ? .36f : .26f,
+            feedback.Add(new Feedback(result, now, size, clash ? .36f : .26f,
                 clash ? Ice : IsFall ? Stone : Steel, Seed + sequence));
             string phase = kind switch
             {
-                SpellEventKind.Ground => "触地",
                 SpellEventKind.Released => "出手",
                 SpellEventKind.Damage => "扣血",
                 SpellEventKind.Pulled => "受力",

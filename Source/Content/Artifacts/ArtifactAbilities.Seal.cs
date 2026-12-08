@@ -138,7 +138,8 @@ public partial class ArtifactAbilities
             {
                 if (ArtifactAppearanceRenderer.TryGetSpatialPose(artifact, out var body))
                     ArtifactCombatDrawing.BeginFall(artifact, MountainSealFall.id,
-                        deployment.controller.GetComponent<ActorBinder>().Actor.id, deployment.origin, body.Position, radius);
+                        deployment.controller.GetComponent<ActorBinder>().Actor.id, deployment.origin, body.Position, radius,
+                        GroundImpactMarks.Wave | GroundImpactMarks.Fractures | GroundImpactMarks.Dust | GroundImpactMarks.Debris);
             });
     }
 

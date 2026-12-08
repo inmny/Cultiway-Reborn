@@ -17,7 +17,7 @@ internal sealed class HangingBladeDrawing : IDisposable
     private const float Span = HangingBladeCast.HalfSpan * Density;
     private const float Shoulder = HangingBladeCast.BladeHeight * Density;
     private const string Outline = "#222933", Side = "#3c4c61", Steel = "#899ea9", Edge = "#d4e7e8",
-        Gold = "#c89e62", White = "#fff5dc", ColdWhite = "#e7faff", Dust = "#82644f";
+        Gold = "#c89e62", White = "#fff5dc", ColdWhite = "#e7faff";
 
     private readonly PixelWorldCanvas ground, air;
     private readonly int seed;
@@ -67,12 +67,7 @@ internal sealed class HangingBladeDrawing : IDisposable
                 ? 4.5f * Sin(PI * InverseLerp(0f, .14f, age))
                 : -1.5f * Sin(PI * InverseLerp(0f, .155f, age));
             if (visible > 0f) Sword(1f, facing, settle, visible, 0f, flash);
-            if (!blocked)
-            {
-                Vector2 footprint = FootprintOrigin + new Vector2(delta.x / size.x, -delta.y / size.y) * Density;
-                DrawCut(footprint, touch, age, flash);
-            }
-            DrawFragments(touch, age, flash, blocked);
+            if (blocked) DrawFragments(touch, age, flash);
         }
         ground.Publish();
         air.Publish();
@@ -138,37 +133,10 @@ internal sealed class HangingBladeDrawing : IDisposable
         air.Bar(Point(-1.9f, Shoulder + 11.4f), Point(1.9f, Shoulder + 11.4f), .65f, Gold, shade);
     }
 
-    /// <summary>着地时暗刃压住地皮，亮线和低尘沿刃口两端向外推。</summary>
-    private void DrawCut(Vector2 footprint, Vector2 touch, float age, float flash)
-    {
-        float fade = 1f - InverseLerp(.12f, RecoverFor, age);
-        float expand = PixelMotion.EaseOut(InverseLerp(0f, .24f, age));
-        float reach = Lerp(Span, Span + 5.5f, expand);
-        Vector2 left = footprint - Vector2.right * reach, right = footprint + Vector2.right * reach;
-        ground.Poly(Outline, fade * .91f, left, footprint + new Vector2(-Span * .44f, -2.25f),
-            right, footprint + new Vector2(Span * .24f, 2.7f));
-        ground.Bar(left + Vector2.right, right - Vector2.right, Lerp(1.85f, .70f, expand), Dust, fade);
-        if (flash > 0f)
-        {
-            ground.Bar(left, right, 1.15f, Gold, flash);
-            air.Bar(touch - Vector2.right * Span, touch + Vector2.right * Span, .95f, White, flash);
-        }
-        for (int index = 0; index < 6; index++)
-        {
-            float side = index % 2 == 0 ? -1f : 1f;
-            float pattern = PixelMotion.Noise(seed, index + 27);
-            Vector2 start = footprint + new Vector2(side * (Span * .71f + expand * (4f + 15f * pattern)),
-                (pattern - .5f) * (4f + 6f * expand));
-            Vector2 end = start + new Vector2(side * (2f + 4f * (1f - pattern)), .6f * side);
-            ground.Bar(start, end, Lerp(1.1f, 2.2f, expand), Dust, fade * .79f);
-            ground.Bar(Vector2.Lerp(start, end, .45f), end, .70f, Gold, fade * .74f);
-        }
-    }
-
     /// <summary>挡剑的冷白断屑全从半空触点飞出，地面没有刃痕。</summary>
-    private void DrawFragments(Vector2 touch, float age, float flash, bool blocked)
+    private void DrawFragments(Vector2 touch, float age, float flash)
     {
-        if (blocked && flash > 0f)
+        if (flash > 0f)
         {
             float split = Lerp(3.5f, 9.3f, PixelMotion.EaseOut(InverseLerp(0f, .12f, age)));
             Vector2 left = touch + new Vector2(-split, -2.4f), right = touch + new Vector2(split, -1.5f);
@@ -186,11 +154,11 @@ internal sealed class HangingBladeDrawing : IDisposable
             float away = index % 2 == 0 ? -1f : 1f;
             float spread = PixelMotion.EaseOut(progress) * Lerp(7f, 25f, pattern);
             float lift = (4f * progress * (1f - progress) + .19f) * Lerp(3f, 15f, pattern);
-            float drop = blocked ? progress * progress * (4f + 12f * pattern) : 0f;
+            float drop = progress * progress * (4f + 12f * pattern);
             Vector2 start = touch + new Vector2(away * spread, -lift + drop);
             Vector2 end = start + new Vector2(away * Lerp(1.6f, 3.9f, pattern), -1.6f + 3f * progress);
             float fade = 1f - InverseLerp(.32f, 1f, progress);
-            string color = blocked ? (index % 3 == 0 ? ColdWhite : Edge) : (index % 3 == 0 ? White : Gold);
+            string color = index % 3 == 0 ? ColdWhite : Edge;
             air.Bar(start, end, Lerp(1.05f, .63f, progress), color, fade);
         }
     }

@@ -147,14 +147,6 @@ internal sealed partial class IronHammerDrawing : IDisposable
         {
             float warning = InverseLerp(0f, .10f, age);
             DrawOval(impact, halfDepth, halfWidth, Ink, .29f * warning);
-            DrawOval(impact, halfDepth * .79f, halfWidth * .86f, Silver, .18f * warning);
-        }
-        else if (blockedPoseAt < 0f)
-        {
-            float contact = 1f - InverseLerp(.025f, .13f, after);
-            DrawOval(impact, halfDepth, halfWidth, Ink, .61f * contact);
-            DrawOval(impact + forward * (halfDepth * (.12f / HalfDepth)), halfDepth * .58f, halfWidth * .88f, Flash,
-                .87f * (1f - InverseLerp(.014f, .053f, after)));
         }
 
         if (age >= .016f && after < FadeAfter)
@@ -175,7 +167,7 @@ internal sealed partial class IronHammerDrawing : IDisposable
             PixelWorldCanvas layer = InFront(stopPoint) ? front : back;
             layer.Disc(Project(stopPoint), 2.4f, 1.5f, Flash, 1f - after / .046f);
         }
-        if (after >= 0f)
+        if (blockedPoseAt >= 0f && after >= 0f)
             for (int index = 0; index < 7; index++) DrawChip(after, index);
 
         ground.Publish();
