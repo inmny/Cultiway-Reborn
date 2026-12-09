@@ -123,8 +123,8 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
                 (design.DirectionalFollow || rule.RequireDirection) && !HasDirection(design.On))
                 throw new InvalidDataException("战技结果无法交给这门后招");
             SpellV4Catalog.TryGet(follow, out var definition);
-            recipe = ExternalSpellFollow.Build(results, rule);
-            cost += definition.Cost;
+            recipe = ExternalSpellFollow.Build(results, rule, resource: SkillCastResources.Vigor.id);
+            cost += SpellV4Catalog.RecipeFor(follow).UpfrontCost;
             tactics = definition.TacticalProfile;
         }
 

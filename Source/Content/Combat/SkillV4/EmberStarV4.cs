@@ -72,7 +72,8 @@ internal static class EmberStarV4
         if (!charge.Collapsed)
         {
             Vector3 point = part.Recipe.Trajectory(part.Step, collapse);
-            if (!charge.Cast.Allows(point)) return;
+            if (!charge.CanPull() || !charge.Cast.Allows(point, part.Step.FollowPermission) ||
+                !GroundCoverageV4.OpenGround(GroundCoverageV4.At(point)) || !charge.ConfirmPayment()) return;
             charge.Collapse(part.FrameAt(point, collapse));
             effect.Emit(new SpellEvent(SpellEventKind.Ground, charge.Centre, amount: charge.Radius));
         }
@@ -109,7 +110,7 @@ internal static class EmberStarV4
         EventSystemHub.Publish(new CombatGroundPull(charge.SourceId, charge.Kingdom, effect.Part.Step.TargetId,
             centre, radius, Mathf.Lerp(2.5f, 6.2f, progress), Mathf.Min(PullInterval, remaining),
             charge.Damage.AttackerPowerLevel, () => charge.CanPull() && charge.AllowsPull(centre, radius),
-            (id, point) => charge.RememberPull(id, point, centre)));
+            (id, point) => charge.RememberPull(id, point, centre), charge.ConfirmPayment));
     }
 
     /// <summary>对确认的坍缩触点请求火伤，只把实际扣血或盾挡回报给四代。</summary>
@@ -166,7 +167,7 @@ internal static class EmberStarV4
             throw new InvalidOperationException("烬星阵位还未准备");
 
     /// <summary>从四代的尺寸与轨迹读取烬星的原画法。</summary>
-    private sealed class StarShape : SpellShape, IWorldSpellBody
+    private sealed class StarShape : SpellShape, IWorldSpellContactFollow, IWorldSpellBody
     {
         /// <summary>可换阵位和轨迹，每份仍由真实扣血打断。</summary>
         /// <param name="recipe">四代合成后的配方。</param>
@@ -284,9 +285,16 @@ internal static class EmberStarV4
         /// <summary>首次牵引前确认许可并结算原灵力费用和恢复时间。</summary>
         public bool CanRelease()
         {
-            if (!CanPull() || !((ISpellWorld)Cast).CanPlace(part.Step, part.Volume) ||
-                !EmberStarSkills.Pay(Cast.Caster.GetExtend(), 1f)) return false;
+            if (!CanPull() || !((ISpellWorld)Cast).CanPlace(part.Step, part.Volume)) return false;
             Damage = PrepareFireDamage(Cast.Caster, Cast.EffectScale, Cast.OriginFor(part));
+            return true;
+        }
+
+        internal bool ConfirmPayment()
+        {
+            if (part.EffectPaid) return true;
+            if (!CanPull() || !Cast.ConfirmEffect(part, () => EmberStarSkills.BeginRecovery(Cast.Caster.GetExtend())))
+                return false;
             return true;
         }
 

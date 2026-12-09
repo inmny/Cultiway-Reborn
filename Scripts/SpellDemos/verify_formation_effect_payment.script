@@ -1,0 +1,313 @@
+// 用正式入口验证多片落区、墙遮挡与按实际效果付款。
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Skills;
+using Newtonsoft.Json;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string selection = "__CASES__";
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "formation-effect-payment");
+Directory.CreateDirectory(output);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var assembly = typeof(ActorExtend).Assembly;
+var learner = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", flags);
+var actionBusy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", flags);
+var checks = new List<string>();
+var results = new List<object>();
+Vector2 camp = new(70.5f, 73.5f), aim = new(70.5f, 77.5f), away = new(12.5f, 12.5f);
+
+void Check(bool good, string message)
+{
+    if (!good) throw new InvalidOperationException(message);
+    checks.Add(message);
+    Log.Info(message);
+}
+
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results }).ToString());
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.GroundBlade.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.GroundBlade.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    Place(person, point);
+    return person;
+}
+
+ActorExtend Train(Actor person)
+{
+    var source = person.GetExtend();
+    if (!source.HasCultisys<Xian>()) source.NewCultisys(Cultisyses.Xian);
+    source.GetCultisys<Xian>().level = 4;
+    source.SetPowerLevel(4f);
+    source.MarkCultiwayStatsDirty();
+    return source;
+}
+
+ActiveAbilityHandle Learn(ActorExtend caster, string id)
+{
+    Check((bool)learner.Invoke(null, new object[] { caster, id }), "学习 " + id);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, handles);
+    return handles.Single(handle => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id);
+}
+
+PixelWorldCast Cast(ActorExtend caster, ActiveAbilityHandle handle, Vector2 point, Actor target = null)
+{
+    caster.GetCultisys<Xian>().wakan = 500f;
+    SkillCooldownService.ClearAll(caster);
+    caster.Base.attack_timer = 0f;
+    Check(ActiveAbilityService.TryUse(caster, handle, new ActiveAbilityTarget(target, point), ActiveAbilityUseOrigin.Script),
+        "正式入口受理 " + handle.EntryId);
+    caster.Base.attack_timer = 999f;
+    return casts.Last(cast => cast.Definition == handle.EntryId);
+}
+
+Application.runInBackground = true;
+Config.paused = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2300);
+for (int index = 0; index < 8; index++) await Game.NextFrame();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+foreach (Actor person in World.world.units.getSimpleList().ToArray()) Place(person, away);
+for (int row = 70; row <= 86; row++)
+for (int column = 60; column <= 83; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.Type.liquid || tile.Type.block || tile.top_type?.wall == true)
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var camera = World.world.camera;
+camera.transform.position = new Vector3(70.5f, 77f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(7.5f);
+camera.orthographicSize = 7.5f;
+World.world.setZoomOrthographic(7.5f);
+var caster = Train(Make(camp, "human"));
+var enemy = Make(away, "orc");
+var second = Make(away, "orc");
+var ally = Make(away, "human");
+var gap = Make(away, "orc");
+var shadow = Make(away, "orc");
+ally.setKingdom(caster.Base.kingdom);
+const string pillar = "v4.fire_pillar", star = "v4.ember_star", lightning = "v4.lightning_lane";
+var creations = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Creations", true);
+var designType = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Design", true);
+string Design(object fields)
+{
+    object design = JsonConvert.DeserializeObject(JsonConvert.SerializeObject(fields), designType);
+    creations.GetMethod("Restore", flags).Invoke(null, new[] { design });
+    return (string)designType.GetMethod("Identity", flags).Invoke(design, null);
+}
+var ring = Learn(caster, Design(new { Rules = 3, Basis = "v4.earth_spike", Follow = lightning,
+    On = SpellEventKind.Damage, AutoFollow = true,
+    Cadence = new { Layout = 2, Interval = 480, Duration = 480, Extent = 16, Together = false } }));
+var chain = Learn(caster, Design(new { Rules = 3, Basis = pillar, Follow = star,
+    On = SpellEventKind.Damage, AutoFollow = true }));
+Cultiway.Const.GeneralSettings.SwitchNaturalWakanRestore(false);
+var payments = new List<(double At, double Spent, string Resource)>();
+void Paid(long payer, IReadOnlyList<SkillCastPaymentEntry> entries)
+{
+    if (payer == caster.Base.id)
+        foreach (var item in entries) payments.Add((World.world.getCurWorldTime(), item.Spent, item.Resource.id));
+}
+SkillCastPayment.Committed += Paid;
+var canvases = new Dictionary<Canvas, bool>();
+bool Selected(string key) => selection.StartsWith("__") || selection.Split(',').Contains(key);
+bool Phase(PixelWorldFact fact, string kind) => fact.Phase.StartsWith("V4 " + kind + " · ");
+bool Hit(PixelWorldFact fact, Actor person) => fact.Target == person.id && Phase(fact, "Damage") && fact.HealthLost > 0;
+async System.Threading.Tasks.Task Advance(double seconds)
+{
+    double at = World.world.getCurWorldTime() + seconds;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= at, 1000);
+}
+void Reset(Actor actor, Vector2 at)
+{
+    Place(actor, at);
+    actor.setHealth(actor.getMaxHealth());
+    if (actor == caster.Base || actor == ally) return;
+    caster.Base.addAggro(actor);
+    actor.addAggro(caster.Base);
+}
+async System.Threading.Tasks.Task Record(string key, string title, ActiveAbilityHandle ability)
+{
+    if (!Selected(key)) return;
+    bool empty = key == "empty";
+    bool formation = key is "open" or "wall" or "empty";
+    bool wall = key == "wall", interrupt = key == "cancel";
+    foreach (var canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        if (!canvas.gameObject.scene.IsValid() || canvas.renderMode == RenderMode.WorldSpace) continue;
+        if (!canvases.ContainsKey(canvas)) canvases.Add(canvas, canvas.enabled);
+        canvas.enabled = false;
+    }
+    for (int row = 74; row <= 80; row++)
+        World.world.GetTileSimple(75, row).setTileTypes(TileLibrary.soil_low,
+            wall ? TopTileLibrary.wall_iron : TopTileLibrary.grass_low, true);
+    Reset(caster.Base, camp);
+    Reset(ally, away);
+    Reset(enemy, empty ? away : formation ? aim + Vector2.left * 4f : aim + Vector2.right * .27f);
+    Reset(second, formation ? aim + Vector2.right * 4f : aim + Vector2.right * 2.3f);
+    Reset(gap, formation ? aim : away);
+    Reset(shadow, formation ? aim + Vector2.right * 5.86f : away);
+    payments.Clear();
+    WorldTip.hideNow();
+    string folder = PixelFxExport.Begin(title, 8f, 30, output);
+    double began = World.world.getCurWorldTime();
+    Config.paused = false;
+    await Advance(.30);
+    var cast = Cast(caster, ability, aim);
+    int atAcceptance = payments.Count;
+    string next = formation ? lightning : star;
+    await Game.WaitUntil(() => cast.Facts.Any(fact => fact.Phase == "V4 接续受理 · " + next), 750);
+    var accepted = cast.Facts.First(fact => fact.Phase == "V4 接续受理 · " + next);
+    int atFollow = payments.Count;
+    if (empty) Reset(enemy, aim + Vector2.left * 4f);
+    if (interrupt)
+    {
+        await Advance(.14);
+        var element = ElementComposition.Static.Iron;
+        int before = caster.Base.getHealth();
+        caster.GetHit(72f, ref element, enemy, AttackType.Other, ignore_damage_reduction: true,
+            attacker_power_level_override: 6f);
+        Check(caster.Base.getHealth() < before, "正在凝火的施术者确实扣血");
+    }
+    await Game.WaitUntil(() => !casts.Contains(cast), 1800);
+    await Advance(.25);
+    Config.paused = true;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+    var events = cast.Facts.Select(fact => new { fact.Phase, at = fact.WorldTime - began,
+        fact.Point.x, fact.Point.y, fact.Target, fact.HealthLost, fact.Strength }).ToArray();
+    var paid = payments.Select(item => new { at = item.At - began, item.Spent, item.Resource }).ToArray();
+    results.Add(new { key, title, folder, events, atAcceptance, atFollow, paid });
+    Save();
+    Check(PixelFxExport.LastError == null && cast.Finished, key + " 录像完成，施放已收尾");
+    Check(cast.Facts.Count(fact => fact.Phase == "V4 接续受理 · " + next) == 1, key + " 后招只受理一次");
+    if (formation)
+    {
+        bool After(PixelWorldFact fact, Actor person) => fact.WorldTime > accepted.WorldTime && Hit(fact, person);
+        Check(cast.Facts.Count(fact => Phase(fact, "Ground") && fact.WorldTime <= accepted.WorldTime) == 2,
+            key + " 两次岩突均落地后才交接");
+        Check(cast.Facts.Any(fact => After(fact, enemy)) && cast.Facts.Any(fact => After(fact, second)) &&
+            !cast.Facts.Any(fact => Hit(fact, gap)), key + " 雷脉作用于两片落区，中间的人未受伤");
+        Check(cast.Facts.Any(fact => After(fact, shadow)) == !wall, key + " 墙后只在没有墙时受雷伤");
+        if (empty) Check(!cast.Facts.Any(fact => fact.WorldTime <= accepted.WorldTime && Hit(fact, enemy)),
+            "原先空着的阵位后来进入仍会受雷伤");
+    }
+    else
+    {
+        Check(atAcceptance == 1 && atFollow == 1 && Math.Abs(paid[0].Spent - 6f) < .001f,
+            key + " 炎柱先支付六点，烬星受理时未扣费");
+        Check(interrupt ? paid.Length == 1 && cast.Facts.Any(fact => Phase(fact, "Interrupted"))
+            : paid.Length == 2 && Math.Abs(paid[1].Spent - 27f) < .001f &&
+              cast.Facts.Any(fact => Phase(fact, "Pulled") || Phase(fact, "Ground")),
+            key + " 烬星实际生效才支付二十七点");
+    }
+    Save();
+}
+async System.Threading.Tasks.Task VerifyEffectOrigins()
+{
+    if (!Selected("effect-origins")) return;
+    const string mud = "v4.mud_pool", revive = "v4.revive_ally";
+    var paidRoot = Learn(caster, Design(new { Rules = 3, Basis = star, Follow = mud,
+        On = SpellEventKind.Ground, AutoFollow = true }));
+    var paidRevive = Learn(caster, Design(new { Rules = 3, Basis = revive, Follow = "v4.spring_well",
+        On = SpellEventKind.Arrived, AutoFollow = true }));
+    payments.Clear();
+    Config.paused = false;
+    Reset(caster.Base, camp);
+    foreach (Actor person in new[] { enemy, second, gap, shadow, ally }) Reset(person, away);
+    var starCast = Cast(caster, paidRoot, aim);
+    Check(payments.Count == 0, "烬星作主术时起手无扣费");
+    await Game.WaitUntil(() => starCast.Finished, 1600);
+    Check(payments.Count == 2 && payments[0].Spent == 27f && payments[1].At >= payments[0].At &&
+        starCast.Facts.Any(fact => fact.Phase == "V4 接续受理 · " + mud), "空场烬星实际坍缩才付款并另付泥沼");
+    Reset(caster.Base, camp);
+    Actor owner = caster.Base;
+    owner.joinLanguage(World.world.languages.newLanguage(owner, true));
+    owner.setCulture(World.world.cultures.newCulture(owner, true));
+    World.world.kingdoms.makeNewCivKingdom(owner);
+    var city = World.world.cities.buildNewCity(owner, owner.current_tile.zone);
+    owner.joinCity(city);
+    ally.joinCity(city);
+    ally.joinLanguage(owner.language);
+    ally.setCulture(owner.culture);
+    Reset(ally, aim);
+    Check(ally.kingdom == owner.kingdom && owner.kingdom.isCiv() && owner.kingdom.isAlive(), "回生对象和施术者属于同一存活国家");
+    Reset(enemy, aim + Vector2.right * 2.5f);
+    long restoredId = ally.id;
+    ally.setHealth(2);
+    ally.attackedBy = enemy;
+    var element = ElementComposition.Static.Iron;
+    ally.GetExtend().GetHit(100f, ref element, enemy, AttackType.Other, ignore_damage_reduction: true,
+        attacker_power_level_override: 6f);
+    await Game.WaitUntil(() => World.world.units.get(restoredId) == null, 950);
+    await Advance(.18);
+    payments.Clear();
+    var reviveCast = Cast(caster, paidRevive, aim);
+    Check(payments.Count == 0, "回生固定已战死的人物时未付款");
+    await Game.WaitUntil(() => reviveCast.Finished, 1300);
+    Check(World.world.units.get(restoredId)?.isAlive() == true && payments.Count == 2 && payments[0].Spent == 28f &&
+        reviveCast.Facts.Any(fact => Phase(fact, "Arrived") && fact.Target == restoredId) &&
+        reviveCast.Facts.Any(fact => fact.Phase == "V4 接续受理 · v4.spring_well"), "同一战死人物恢复后才结算回生并接春泉");
+    Config.paused = true;
+    Save();
+}
+
+try
+{
+    Config.paused = false;
+    await Advance(1.5);
+    Config.paused = true;
+    await Record("open", "双岩突接雷脉 · 空地", ring);
+    await Record("wall", "双岩突接雷脉 · 铁墙", ring);
+    await Record("empty", "双岩突接雷脉 · 空阵位", ring);
+    await Record("cancel", "炎柱接烬星 · 受击中断", chain);
+    await Record("paid", "炎柱接烬星 · 实际生效", chain);
+    await VerifyEffectOrigins();
+}
+finally
+{
+    SkillCastPayment.Committed -= Paid;
+    foreach (var pair in canvases) if (pair.Key != null) pair.Key.enabled = pair.Value;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+}

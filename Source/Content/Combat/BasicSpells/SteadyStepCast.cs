@@ -1,10 +1,7 @@
 using Cultiway.Content.Skills;
-using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Usage;
 using Cultiway.Core.Skills.Effects;
-using Cultiway.Utils.Extension;
-using PixelFx;
 using UnityEngine;
 
 namespace Cultiway.Content.Combat.BasicSpells;
@@ -49,11 +46,4 @@ internal static class SteadyStepCast {
         receiver.current_tile is { } tile && !tile.Type.liquid &&
         (target.WorldScope is not { } scope || scope.IsValid() && scope.Allows(AbilityId, tile));
 
-    internal static bool StopSlide(Actor caster, Actor receiver, ConstructedActorImpulse.Motion original)
-    {
-        using var payment = ConstructionResources.TryBegin(caster.GetExtend(), "wakan", Cost);
-        if (payment == null || !ConstructedActorImpulse.TryEndGroundPush(receiver, original)) return false;
-        payment.Commit();
-        return true;
-    }
 }

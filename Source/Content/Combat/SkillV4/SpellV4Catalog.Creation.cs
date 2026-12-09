@@ -62,7 +62,7 @@ internal static partial class SpellV4Catalog
     {
         uint flag = unchecked((uint)on);
         if ((on & ConfirmedResults) == 0 || (flag & (flag - 1)) != 0 ||
-            !TryGet(id, out var definition) || definition.PayOnEffect ||
+            !TryGet(id, out var definition) ||
             RecipeFor(id) is not { } recipe) return null;
         bool person = on is SpellEventKind.Damage or SpellEventKind.Healed or SpellEventKind.Arrived or
             SpellEventKind.Pulled or SpellEventKind.Braked or SpellEventKind.StatusApplied or SpellEventKind.StatusCleared or
@@ -77,7 +77,10 @@ internal static partial class SpellV4Catalog
             return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Caster, Aim = FollowPoint.Target,
                 Direction = FollowDirection.ToAim, Target = FollowTarget.ResultObject, CheckAim = true };
         }
-        if (recipe.Shape is IWorldSpellBody)
+        if (recipe.Shape is IWorldSpellResolvedAim)
+            return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Result, Aim = FollowPoint.Result,
+                CheckAim = true };
+        if (recipe.Shape is IWorldSpellBody and not IWorldSpellContactFollow)
         {
             if (recipe.Shape is not IWorldSpellRoute || on is not (SpellEventKind.Arrived or SpellEventKind.Ground or
                 SpellEventKind.Damage or SpellEventKind.Pulled or SpellEventKind.Blocked)) return null;
@@ -86,7 +89,8 @@ internal static partial class SpellV4Catalog
         }
         if (definition.TargetMode == ActiveAbilityTargetMode.Self && recipe.Shape is not IWorldSpellContactFollow)
         {
-            if (recipe.Shape is IWorldSpellLaunch or IWorldSpellMotion) return null;
+            if (recipe.Shape is IWorldSpellLaunch or IWorldSpellMotion && recipe.Shape is not IWorldSpellSelfFollow)
+                return null;
             return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Caster, Aim = FollowPoint.Caster,
                 Target = FollowTarget.Caster, CheckAim = true };
         }
@@ -137,8 +141,7 @@ internal static partial class SpellV4Catalog
     /// <summary>以基础术实际产生的结果作为接续候选。</summary>
     internal static IEnumerable<SpellEventKind> FollowResults(string basis)
     {
-        if (!bases.TryGetValue(basis, out var main) || main.Definition.PayOnEffect)
-            yield break;
+        if (!bases.TryGetValue(basis, out var main)) yield break;
         SpellEventKind emitted = RecipeComposer.AvailableEvents(main.Recipe);
         foreach (SpellEventKind result in followResults)
             if ((emitted & result) != 0) yield return result;
@@ -176,7 +179,7 @@ internal static partial class SpellV4Catalog
     /// <param name="savedFirstRules">是否按第一版约定读取已保存的接续。</param>
     private static bool SupportsGroundFollow(BasicSpellDefinition definition, SpellRecipe recipe, bool savedFirstRules = false)
     {
-        if (definition.PayOnEffect || definition.TargetMode == ActiveAbilityTargetMode.Object) return false;
+        if (definition.TargetMode == ActiveAbilityTargetMode.Object) return false;
         if (recipe.Shape is IWorldSpellContactFollow) return true;
         if (savedFirstRules)
             return definition.TargetMode is ActiveAbilityTargetMode.Point or ActiveAbilityTargetMode.ObjectOrPoint;
@@ -190,7 +193,7 @@ internal static partial class SpellV4Catalog
     {
         design.Validate();
         if (design.IsKnight) return KnightCombat.KnightSpellV4.Compile(design);
-        if (!bases.TryGetValue(design.Basis, out var main) || main.Definition.PayOnEffect)
+        if (!bases.TryGetValue(design.Basis, out var main))
             throw new InvalidDataException("主术尚未开放自行变式");
 
         bool gathered = design.Affixes.Contains(GatherForce), deepGathered = design.Affixes.Contains(DeepGatherForce);
@@ -206,6 +209,7 @@ internal static partial class SpellV4Catalog
             affixes.Add(affix);
         }
 
+        SpellRecipe followRecipe = null;
         float followCost = 0f;
         if (design.Follow != null)
         {
@@ -219,8 +223,9 @@ internal static partial class SpellV4Catalog
                 throw new InvalidDataException("前一招的实际结果无法交给这门后招");
             bool onFinalArrival = (design.Cadence?.Mode ?? design.Arrangement?.Mode) == SpellArrangementMode.Route &&
                 design.On == SpellEventKind.Arrived;
-            affixes.Add(rule.Build(RecipeFor(design.Follow), follow,
-                oncePerCast: true, finalRoutePart: onFinalArrival));
+            followRecipe = RecipeFor(design.Follow);
+            affixes.Add(rule.Build(followRecipe, follow,
+                oncePerCast: true, finalRoutePart: onFinalArrival, payOnSchedule: main.Definition.PayOnEffect));
             followCost = follow.Cost;
         }
 
@@ -233,7 +238,11 @@ internal static partial class SpellV4Catalog
             Mathf.Max(0, recipe.Count - main.Recipe.Count) * .65f;
         int components = design.Affixes.Length + (design.Arrangement != null || design.Cadence.HasValue ? 1 : 0);
         float concentration = deepGathered ? 1.25f : gathered ? .65f : 0f;
-        float cost = Mathf.Ceil(main.Definition.Cost * (1f + spread + .15f * components + concentration) + followCost);
+        float ownCost = Mathf.Ceil(main.Definition.Cost * (1f + spread + .15f * components + concentration));
+        float cost = ownCost + followCost;
+        recipe.HasEffectPayment |= followRecipe?.HasEffectPayment == true;
+        recipe.EffectCost = main.Definition.PayOnEffect ? ownCost : 0f;
+        recipe.UpfrontCost = main.Definition.PayOnEffect ? 0f : ownCost + (followRecipe?.UpfrontCost ?? 0f);
         string id = design.Identity();
         var definition = WithRecipe(id, main.Definition, recipe, main.Definition.Label, cost: cost,
             basisId: design.Basis, follow: design.Follow);

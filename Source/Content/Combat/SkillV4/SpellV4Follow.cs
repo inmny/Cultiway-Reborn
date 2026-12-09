@@ -7,6 +7,7 @@ using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Effects;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
+using Cultiway.Utils.Extension;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
@@ -19,6 +20,15 @@ internal interface IWorldSpellContactFollow { }
 
 /// <summary>仍使用自己的扫掠或动画，但可以从实际触点按给定方向离手。</summary>
 internal interface IWorldSpellDirectionalFollow { }
+
+/// <summary>跟随实际施术者的动作，即使这次由先前效果触发。</summary>
+internal interface IWorldSpellSelfFollow { }
+
+/// <summary>在受理时固定本份的特殊目标，随后按同一个实际目标结算。</summary>
+internal interface IWorldSpellResolvedAim
+{
+    SpellShape ResolveAim(Actor caster, in ActiveAbilityTarget order, out Vector3 point);
+}
 
 internal sealed class SpellV4Follow
 {
@@ -47,7 +57,8 @@ internal sealed class SpellV4Follow
 
     /// <summary>把已检查的事件和后招装进同一次施放。</summary>
     internal SpellAffix Build(SpellRecipe recipe, BasicSpellDefinition definition, bool oncePerCast = false,
-        bool finalRoutePart = false, Func<SkillCastPayment> beginPayment = null)
+        bool finalRoutePart = false, Func<SkillCastPayment> beginPayment = null, bool payOnSchedule = false,
+        string resource = null)
     {
         if (!Finite(Distance) || Distance < 0f || !Finite(Offset) || !Finite(Delay) || Delay < 0f ||
             !Finite(Cooldown) || Cooldown < 0f)
@@ -65,15 +76,17 @@ internal sealed class SpellV4Follow
                 if (Delay > 0f)
                 {
                     var hits = recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites ? effect.GroundHits() : null;
-                    effect.Delay(Delay, continued => TryCast(continued, recipe, definition, beginPayment, hits));
+                    effect.Delay(Delay, continued => TryCast(continued, recipe, definition, beginPayment, hits, payOnSchedule, resource));
                 }
-                else TryCast(effect, recipe, definition, beginPayment);
+                else TryCast(effect, recipe, definition, beginPayment, payOnSchedule: payOnSchedule, resource: resource);
             }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
                 cooldown: Cooldown, matches: TileOperation == null ? null :
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
                 decorations: Decorate ? SpellV4Decorations.ForFollow(definition, recipe) : null)
             {
-                TryApplyOnce = commitOnSchedule ? effect => TryCast(effect, recipe, definition, beginPayment) : null,
+                UsesFormationGround = commitOnSchedule && Origin == FollowPoint.Ground && Aim == FollowPoint.Ground &&
+                    Offset == 0f && recipe.Shape is GroundAreaV4.AreaShape or IWorldSpellGroundBurst,
+                TryApplyOnce = commitOnSchedule ? effect => TryCast(effect, recipe, definition, beginPayment, payOnSchedule: payOnSchedule, resource: resource) : null,
             }],
         };
     }
@@ -82,7 +95,8 @@ internal sealed class SpellV4Follow
 
     /// <summary>根据结果安排成品的实际位置，排程成立后确认费用。</summary>
     internal bool TryCast(SpellEffectContext effect, SpellRecipe recipe, BasicSpellDefinition definition,
-        Func<SkillCastPayment> beginPayment, IReadOnlyList<Vector2> hits = null)
+        Func<SkillCastPayment> beginPayment, IReadOnlyList<Vector2> hits = null, bool payOnSchedule = false,
+        string resource = null)
     {
         var world = (WorldSpellCast)effect.World;
         if (RequireDirection && effect.Result.Direction.sqrMagnitude <= 1e-6f) return false;
@@ -143,6 +157,19 @@ internal sealed class SpellV4Follow
             world.ReportFollowRejection(effect, definition.Id, "施术条件或位置不合格");
             return false;
         }
+        if (recipe.Shape is IWorldSpellResolvedAim resolver)
+        {
+            var resolved = resolver.ResolveAim(world.Caster, order, out Vector3 point);
+            if (resolved == null) return false;
+            origin = aim = point;
+            recipe = recipe.Copy(resolved);
+        }
+        resource ??= world.ResourceFor(effect.Part);
+        if (payOnSchedule && recipe.UpfrontCost > 0f)
+        {
+            float cost = recipe.UpfrontCost;
+            beginPayment = () => Skills.ConstructionResources.TryBegin(world.Caster.GetExtend(), resource, cost);
+        }
         using var payment = beginPayment?.Invoke();
         if (beginPayment != null && payment == null)
         {
@@ -151,6 +178,7 @@ internal sealed class SpellV4Follow
         }
         recipe = recipe.Copy();
         recipe.FollowPermission = permission;
+        recipe.PaymentResource = resource;
         if (!effect.Spawn(recipe, new CastAim(origin, aim, direction, selected?.getID() ?? 0)))
         {
             world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");

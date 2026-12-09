@@ -5,8 +5,6 @@ using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Spells;
-using Cultiway.Core.Skills;
-using Cultiway.Utils.Extension;
 using UnityEngine;
 using static Cultiway.Content.Combat.BasicSpells.FoldSailCast;
 
@@ -30,20 +28,18 @@ internal static class FoldSailV4
         Actor actor = cast.Caster;
         SpellEvent contact = context.Result;
         if (actor.id != contact.Target || !CanStart(actor)) return;
-        using var payment = ConstructionResources.TryBegin(actor.GetExtend(), "wakan", Cost);
-        if (payment == null) return;
-        float reduction = ReduceSlide(actor, cast.EffectScale, false, out _);
-        if (reduction <= 0f) return;
-        payment.Commit();
+        float reduction = 0f;
+        if (!cast.ConfirmEffect(context.Part,
+                () => (reduction = ReduceSlide(actor, cast.EffectScale, false, out _)) > 0f)) return;
         var art = cast.Visuals.FindArt<SailArt>(context.Part.Step.Index);
         art.Reduced = reduction;
         context.Emit(new SpellEvent(SpellEventKind.Braked, contact.Point, actor.id, reduction, contact.Direction));
     }
 
-    private sealed class SailShape : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts
+    private sealed class SailShape : SpellShape, IWorldSpellLaunch, IWorldSpellMotion, IWorldSpellContacts, IWorldSpellSelfFollow
     {
         private static bool AtFeet(SpellInstance part) =>
-            !part.IsFollowUp && part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource;
+            part.Recipe.Origin == (OriginRule)SpellOrigins.AtSource;
 
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {

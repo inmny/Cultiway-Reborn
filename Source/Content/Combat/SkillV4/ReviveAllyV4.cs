@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using Cultiway.Const;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Const;
-using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -36,8 +34,6 @@ internal static class ReviveAllyV4
     private static readonly Dictionary<long, Fallen> deaths = new();
     /// <summary>用于分批清除过期记录的编号。</summary>
     private static readonly List<long> expired = new();
-    /// <summary>每份施放只认受理时选中的那一次死亡。</summary>
-    private static ConditionalWeakTable<WorldSpellCast, Fallen> targets = new();
     /// <summary>下次清理过期记录的游戏时间。</summary>
     private static double nextPrune;
 
@@ -127,7 +123,6 @@ internal static class ReviveAllyV4
     {
         deaths.Clear();
         expired.Clear();
-        targets = new();
         nextPrune = 0d;
     }
 
@@ -172,23 +167,22 @@ internal static class ReviveAllyV4
     /// <summary>将这次施放固定到受理时所选的战死位置和人物。</summary>
     private static PixelWorldCast Start(PixelWorldCastInput input, ActiveAbilityTarget aim)
     {
-        Fallen fallen = Find(input.Source, aim);
-        if (fallen == null) return null;
-        var cast = WorldSpellCast.Create(Id, Recipe, input.Source, aim, (Vector2)fallen.Point);
-        if (cast != null) targets.Add(cast, fallen);
-        return cast;
+        return WorldSpellCast.Create(Id, Recipe, input.Source, aim);
     }
 
     /// <summary>预留灵力，恢复同一人物，并在确认存活后扣费和报告。</summary>
     private static void Raise(SpellEffectContext effect)
     {
-        if (effect.World is not WorldSpellCast cast || !targets.TryGetValue(cast, out Fallen fallen)) return;
-        targets.Remove(cast);
-        if (!CanRaise(cast.Caster, cast.Order, fallen)) return;
+        var cast = (WorldSpellCast)effect.World;
+        if (effect.Part.Step.Shape is not ReturnShape { Target: { } fallen } ||
+            !CanRaise(cast.Caster, cast.Order, fallen)) return;
+        Actor actor = null;
+        if (!cast.ConfirmEffect(effect.Part, () => (actor = Restore(fallen)) != null)) return;
+        effect.Emit(new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(actor), actor.id, actor.getHealth()));
+    }
 
-        using var payment = ConstructionResources.TryBegin(cast.Caster.GetExtend(), "wakan", Cost);
-        if (payment == null) return;
-
+    private static Actor Restore(Fallen fallen)
+    {
         ActorData data = fallen.Snapshot.ToObject<ActorData>(JsonHelper.reader);
         data.health = 1;
         data.died_time = 0d;
@@ -211,18 +205,27 @@ internal static class ReviveAllyV4
         if (actor == null)
         {
             data.Dispose();
-            return;
+            deaths[fallen.Id] = fallen;
+            return null;
         }
-        if (!actor.isAlive() || actor.id != fallen.Id) return;
+        if (!actor.isAlive() || actor.id != fallen.Id) return null;
 
         actor.setHealth(Mathf.Max(1, actor.getMaxHealthPercent(.35f)));
-        payment.Commit();
-        effect.Emit(new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(actor), actor.id, actor.getHealth()));
+        return actor;
     }
 
     /// <summary>以尸体所在格为中心聚拢余火，生效时才点亮回生火种。</summary>
-    private sealed class ReturnShape : SpellShape
+    private sealed class ReturnShape(Fallen target = null) : SpellShape, IWorldSpellResolvedAim
     {
+        internal Fallen Target { get; } = target;
+
+        public SpellShape ResolveAim(Actor caster, in ActiveAbilityTarget order, out Vector3 point)
+        {
+            Fallen found = Find(caster, order);
+            point = found?.Point ?? default;
+            return found == null ? null : new ReturnShape(found);
+        }
+
         /// <summary>仅检查复活格，不沿画面的光晕扩大地图范围。</summary>
         public override SpellVolume Measure(in SpellFrame frame) =>
             new(frame.Position, new Vector3(.04f, .04f, .02f), frame.Forward, false);

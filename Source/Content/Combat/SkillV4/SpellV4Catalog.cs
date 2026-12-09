@@ -99,6 +99,7 @@ internal static partial class SpellV4Catalog
     /// <summary>登记已经带有四代施放入口的基础术。</summary>
     private static void AddPrepared(BasicSpellDefinition definition, SpellRecipe recipe)
     {
+        SetPayment(definition, recipe);
         recipe.ActorAction = SpellActorActions.Resolve(definition.Id, recipe);
         bases.Add(definition.Id, (definition, recipe));
     }
@@ -337,9 +338,18 @@ internal static partial class SpellV4Catalog
     /// <summary>沿用原术的名字、选择条件和正常支付资料，执行时传入四代配方。</summary>
     private static void AddBasis(string id, BasicSpellDefinition original, SpellRecipe recipe, string label)
     {
+        SetPayment(original, recipe);
         recipe.ActorAction = SpellActorActions.Resolve(id, recipe);
         BasicSpellDefinition definition = WithRecipe(id, original, RecipeComposer.Compose(recipe), label, allowAutonomous: true);
         bases.Add(id, (definition, recipe));
+    }
+
+    private static void SetPayment(BasicSpellDefinition definition, SpellRecipe recipe)
+    {
+        recipe.UpfrontCost = definition.PayOnEffect ? 0f : definition.Cost;
+        recipe.EffectCost = definition.PayOnEffect ? definition.Cost : 0f;
+        recipe.HasEffectPayment = definition.PayOnEffect;
+        if (definition.PayOnEffect) recipe.SingleActivation = true;
     }
 
     /// <summary>沿用主术的目标、支付和行动规则，组合术使用自己的消耗与实际编排。</summary>

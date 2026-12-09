@@ -104,7 +104,8 @@ public readonly struct SpellVolume(Vector3 centre, Vector3 half, Vector2 forward
 
 /// <summary>一次实际作用的地面轮廓、传播起点和可选的中空半径。</summary>
 public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, float inner = 0f,
-    float arc = 360f, IReadOnlyCollection<Vector2Int> cells = null)
+    float arc = 360f, IReadOnlyCollection<Vector2Int> cells = null,
+    IReadOnlyList<SpellGroundFootprint> pieces = null)
 {
     public SpellVolume Volume { get; } = volume;
     public Vector2 Source { get; } = source;
@@ -114,13 +115,53 @@ public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, 
     /// <summary>上一拍已经生效的地格。后招仍须检查当前地形。</summary>
     internal IReadOnlyCollection<Vector2Int> Cells { get; } = cells;
 
+    /// <summary>分片各自保留传播起点和有效地格。总范围只用于粗查。</summary>
+    internal IReadOnlyList<SpellGroundFootprint> Pieces { get; } = pieces;
+
+    internal static SpellGroundFootprint Combine(List<SpellGroundFootprint> areas)
+    {
+        var pieces = new List<SpellGroundFootprint>(areas.Count);
+        foreach (var area in areas)
+        {
+            if (area.Pieces == null) Add(area);
+            else foreach (var piece in area.Pieces) Add(piece);
+        }
+        if (pieces.Count == 1) return pieces[0];
+        Vector2 low = Vector2.one * float.PositiveInfinity;
+        Vector2 high = Vector2.one * float.NegativeInfinity;
+        foreach (var piece in pieces)
+        {
+            var volume = piece.Volume;
+            Vector2 centre = volume.Centre;
+            Vector2 forward = volume.Forward, side = Vector2.Perpendicular(forward);
+            Vector2 extent = new(Mathf.Abs(side.x) * volume.Half.x + Mathf.Abs(forward.x) * volume.Half.y,
+                Mathf.Abs(side.y) * volume.Half.x + Mathf.Abs(forward.y) * volume.Half.y);
+            low = Vector2.Min(low, centre - extent);
+            high = Vector2.Max(high, centre + extent);
+        }
+        Vector2 half = (high - low) * .5f;
+        return new SpellGroundFootprint(new SpellVolume((low + high) * .5f,
+            new Vector3(half.y, half.x, .04f), Vector2.right, false), pieces[0].Source,
+            pieces: pieces.AsReadOnly());
+
+        void Add(in SpellGroundFootprint area)
+        {
+            foreach (var piece in pieces)
+                if (piece.SameOutline(area) && (ReferenceEquals(piece.Cells, area.Cells) ||
+                    piece.Cells is HashSet<Vector2Int> cells && area.Cells != null && cells.SetEquals(area.Cells))) return;
+            pieces.Add(area);
+        }
+    }
+
     internal SpellGroundFootprint WithVolume(in SpellVolume next, float hole) => new(next, Source, hole, Arc, Cells);
 
     /// <summary>同一记地面作用可以有多笔分别结算的伤害。</summary>
-    internal bool SameArea(in SpellGroundFootprint other) => Source == other.Source && Inner == other.Inner &&
+    internal bool SameArea(in SpellGroundFootprint other) => SameOutline(other) &&
+        ReferenceEquals(Cells, other.Cells) && ReferenceEquals(Pieces, other.Pieces);
+
+    private bool SameOutline(in SpellGroundFootprint other) => Source == other.Source && Inner == other.Inner &&
         Volume.Centre == other.Volume.Centre && Volume.Half == other.Volume.Half &&
-        Volume.Forward == other.Volume.Forward && Volume.Round == other.Volume.Round && Arc == other.Arc &&
-        ReferenceEquals(Cells, other.Cells);
+        Volume.Forward == other.Volume.Forward && Volume.Round == other.Volume.Round && Arc == other.Arc;
 
     /// <summary>把已经确认的圆形落区交给地面后招。</summary>
     public static SpellGroundFootprint Circle(Vector2 centre, float radius, Vector2 forward = default) =>

@@ -29,6 +29,12 @@ internal static class GroundAreaV4
     /// <summary>同一上限用于继承覆盖和按落区布阵。</summary>
     internal static SpellGroundFootprint Limit(in SpellGroundFootprint source)
     {
+        if (source.Pieces is { } pieces)
+        {
+            var limited = new List<SpellGroundFootprint>(pieces.Count);
+            foreach (var piece in pieces) limited.Add(Limit(piece));
+            return SpellGroundFootprint.Combine(limited);
+        }
         SpellVolume volume = source.Volume;
         float scale = Mathf.Min(1f, MaxInheritedHalf / Mathf.Max(volume.Half.x, volume.Half.y));
         Vector2 centre = Vector2.LerpUnclamped(source.Source, volume.Centre, scale);
@@ -157,9 +163,24 @@ internal static class GroundAreaV4
             SpellVolume volume = Measure(part.Frame, Vector3.Scale(part.Recipe.Size, part.Recipe.Growth));
             float inner = inherited?.Inner ?? 0f;
             if (ring) inner = Mathf.Max(inner, Mathf.Min(volume.Half.x, volume.Half.y) * .52f);
-            var footprint = inherited is { } source ? source.WithVolume(volume, inner) :
+            var footprint = inherited is { Pieces: not null } multi
+                ? ScalePieces(multi, Vector3.Scale(part.Recipe.Size, part.Recipe.Growth))
+                : inherited is { } source ? source.WithVolume(volume, inner) :
                 new SpellGroundFootprint(volume, volume.Centre, inner);
             world.PrepareGround(part, footprint);
+        }
+
+        private SpellGroundFootprint ScalePieces(in SpellGroundFootprint source, Vector3 size)
+        {
+            var scaled = new List<SpellGroundFootprint>(source.Pieces.Count);
+            foreach (var piece in source.Pieces)
+            {
+                var volume = new SpellVolume(piece.Volume.Centre, Vector3.Scale(piece.Volume.Half, size),
+                    piece.Volume.Forward, piece.Volume.Round);
+                float hole = ring ? Mathf.Max(piece.Inner, Mathf.Min(volume.Half.x, volume.Half.y) * .52f) : piece.Inner;
+                scaled.Add(piece.WithVolume(volume, hole));
+            }
+            return SpellGroundFootprint.Combine(scaled);
         }
 
         internal void ReadOccupants(SpellEffectContext effect)
@@ -171,15 +192,19 @@ internal static class GroundAreaV4
             float at = effect.Result.Kind == SpellEventKind.Released ? 0f : effect.Part.NextPulse;
             float scale = effect.Part.Recipe.GrowthSeconds > 0f
                 ? Mathf.Lerp(FrostStartingScale, 1f, at / effect.Part.Recipe.GrowthSeconds) : 1f;
-            if (!expired) field.Refresh(scale, collectWalls: Lightning);
+            if (!expired)
+            {
+                field.Refresh(scale, collectWalls: Lightning);
+                if (field.Active.Count != 0) effect.RecordGround(field.Footprint);
+            }
             int beat = Lightning ? GroundCadenceV4.Beat(at) : 0;
             bool checkOccupancy = !Lightning || expired || GroundCadenceV4.Section(beat) == 0;
             var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
             if (checkOccupancy) state.Current.Clear();
             if (!expired)
             {
-                foreach (Actor actor in CombatTargeting.CandidateChunks(field.Volume.Centre, field.Volume.Reach + .72f))
-                    Collect(actor);
+                if (field.Pieces == null) Scan(field);
+                else foreach (var piece in field.Pieces) Scan(piece);
                 if (friendly) Collect(world.Caster);
             }
             if (!checkOccupancy) return;
@@ -188,10 +213,17 @@ internal static class GroundAreaV4
                     effect.Emit(new SpellEvent(SpellEventKind.AreaExited, previous.Value, previous.Key, direction: field.Volume.Forward));
             (state.Previous, state.Current) = (state.Current, state.Previous);
 
+            void Scan(GroundCoverageV4.Field piece)
+            {
+                foreach (Actor actor in CombatTargeting.CandidateChunks(piece.Volume.Centre, piece.Volume.Reach + .72f))
+                    Collect(actor);
+            }
+
             void Collect(Actor actor)
             {
                 if (!TryReadFoot(actor, world, enemies, out Vector3 foot) || !field.HasCellAt(foot)) return;
-                Vector2 forward = field.Volume.Forward;
+                var piece = field.AtPiece(foot);
+                Vector2 forward = piece.Volume.Forward;
                 if (checkOccupancy)
                 {
                     if (state.Current.ContainsKey(actor.id)) return;
@@ -213,8 +245,8 @@ internal static class GroundAreaV4
                 struck[actor.id] = (beat, last.Count + 1);
                 float power = last.Count == 0 ? 3f : 2f;
                 if (WetSurface.Contains(World.world, tile)) power += 1f;
-                Vector2 outward = (Vector2)foot - (Vector2)field.Volume.Centre;
-                if (field.Volume.Round && outward.sqrMagnitude > .0001f) forward = outward.normalized;
+                Vector2 outward = (Vector2)foot - (Vector2)piece.Volume.Centre;
+                if (piece.Volume.Round && outward.sqrMagnitude > .0001f) forward = outward.normalized;
                 effect.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id, power, forward, ground: field.Footprint));
             }
         }
@@ -245,8 +277,11 @@ internal static class GroundAreaV4
                 world.GroundSurface(style).NoteHit(result, world.Clock);
             if (style == GroundSurfaceStyle.Poison && result.Kind == SpellEventKind.StatusApplied &&
                 world.Cast.Ground(frame.Seed) is { } field)
-                PoisonArt(world, frame.Seed, field.Volume).Touch(result.Point,
-                    ((Vector2)(result.Point - field.Volume.Centre)).normalized, frame.Age);
+            {
+                var piece = field.AtPiece(result.Point);
+                if (piece != null) PoisonArt(world, frame.Seed, piece).Touch(result.Point,
+                    ((Vector2)(result.Point - piece.Volume.Centre)).normalized, frame.Age);
+            }
         }
 
         private void Paint(in SpellFrame frame, ISpellBrush brush, bool preparing)
@@ -255,9 +290,8 @@ internal static class GroundAreaV4
                 return;
             if (style == GroundSurfaceStyle.Poison)
             {
-                SpellVolume area = field.Volume;
-                PoisonArt(world, frame.Seed, area).DrawPool(area, frame.Age,
-                    Mathf.InverseLerp(.72f, 1f, frame.Progress), field.HasCellAt);
+                if (field.Pieces == null) PaintPoison(world, frame, field);
+                else foreach (var piece in field.Pieces) PaintPoison(world, frame, piece);
                 return;
             }
             SpellInstance part = world.Cast.GroundPart(frame.Seed);
@@ -266,16 +300,40 @@ internal static class GroundAreaV4
                 ? Mathf.Lerp(.12f, .26f, frame.Progress)
                 : Mathf.Lerp(.65f, .91f, Mathf.Clamp01(frame.Age / .14f)) * fade;
             float ripple = preparing ? 0f : Mathf.Lerp(1f, .36f, Mathf.Repeat(frame.Age / part.Recipe.PulseInterval, 1f));
-            world.GroundSurface(style).AddArea(field, opacity, ripple,
-                Lightning && !preparing ? GroundCadenceV4.Beat(frame.Age) : -1, frame, preparing);
+            int beat = Lightning && !preparing ? GroundCadenceV4.Beat(frame.Age) : -1;
+            var surface = world.GroundSurface(style);
+            if (field.Pieces == null) surface.AddArea(field, opacity, ripple, beat, frame, preparing);
+            else foreach (var piece in field.Pieces) surface.AddArea(piece, opacity, ripple, beat, frame, preparing);
         }
 
-        private static VenomMistDrawing PoisonArt(WorldSpellBrush world, int index, in SpellVolume area)
+        private static void PaintPoison(WorldSpellBrush brush, in SpellFrame frame, GroundCoverageV4.Field piece)
         {
-            int seed = unchecked((int)world.Cast.Id - index);
-            Vector2 centre = area.Centre;
-            float radius = Mathf.Max(area.Half.x, area.Half.y);
-            return world.UseArt(index, root => new VenomMistDrawing(root, centre, seed, radius, default, 0f));
+            if (piece.Active.Count == 0) return;
+            PoisonArt(brush, frame.Seed, piece).DrawPool(piece.Volume, frame.Age,
+                Mathf.InverseLerp(.72f, 1f, frame.Progress), piece.HasCellAt);
+        }
+
+        private static VenomMistDrawing PoisonArt(WorldSpellBrush world, int index, GroundCoverageV4.Field piece) =>
+            world.UseArt(index, root => new PoisonPictures(root, unchecked((int)world.Cast.Id - index))).Get(piece);
+
+        private sealed class PoisonPictures(Transform root, int seed) : IDisposable
+        {
+            private readonly Dictionary<GroundCoverageV4.Field, VenomMistDrawing> pictures = new();
+
+            internal VenomMistDrawing Get(GroundCoverageV4.Field field)
+            {
+                if (pictures.TryGetValue(field, out var art)) return art;
+                var area = field.Volume;
+                art = new VenomMistDrawing(root, area.Centre, seed + pictures.Count,
+                    Mathf.Max(area.Half.x, area.Half.y), default, 0f);
+                pictures.Add(field, art);
+                return art;
+            }
+
+            public void Dispose()
+            {
+                foreach (var picture in pictures.Values) picture.Dispose();
+            }
         }
     }
 }

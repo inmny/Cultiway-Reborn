@@ -32,7 +32,8 @@ internal static partial class RecipientSpellV4
         SpellEvent hit = context.Result;
         if (!slides.TryGetValue(context.Part, out HeldSlide slide) || slide.Receiver.id != hit.Target ||
             !cast.Allows(hit.Point) || !slide.Read(out Vector2 actual) ||
-            !StopSlide(cast.Caster, slide.Receiver, slide.Motion)) return;
+            !cast.ConfirmEffect(context.Part,
+                () => ConstructedActorImpulse.TryEndGroundPush(slide.Receiver, slide.Motion))) return;
         context.Emit(new SpellEvent(SpellEventKind.Arrived, hit.Point, hit.Target, actual.magnitude, actual.normalized));
     }
 

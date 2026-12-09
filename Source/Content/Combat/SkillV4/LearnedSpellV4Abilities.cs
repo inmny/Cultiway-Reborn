@@ -129,7 +129,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         !skill.IsNull && skill.TryGetComponent(out SkillContainer container) &&
         SkillCastResourceResolver.UsesResource(skill, mana ? SkillCastResources.Mana : SkillCastResources.Wakan) &&
         SpellV4Catalog.TryGet(container.SkillEntityAssetID, out var spell) &&
-        (mana ? CanUseMana(spell) : !spell.PayOnEffect) ? spell : null;
+        (mana ? CanUseMana(spell) : !spell.PayOnEffect) &&
+        SpellV4Catalog.RecipeFor(spell.Id)?.HasEffectPayment != true ? spell : null;
 
     /// <summary>本人和预付载体共用同一配方的准入后执行，保留所有阵位规则。</summary>
     internal static WorldSpellCast StartCast(Actor caster, BasicSpellDefinition spell,
@@ -252,7 +253,9 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
             !SkillCastRequirements.Check(caster, handle.Source, SkillCastFundingSource.CasterResources))
             return new(ActiveAbilityControlBlockReason.Unavailable);
         string resource = IsMagicRecipe(handle.Source) ? SkillCastResources.Mana.id : "wakan";
-        return ConstructionResources.CanPay(caster, resource, spell.Cost)
+        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+        float cost = recipe == null ? spell.Cost : recipe.UpfrontCost + recipe.EffectCost;
+        return ConstructionResources.CanPay(caster, resource, cost)
             ? ActiveAbilityControlState.Ready : new(ActiveAbilityControlBlockReason.InsufficientResource);
     }
 
@@ -278,15 +281,17 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         runtime.WorldScope = target.WorldScope;
         var order = new ActiveAbilityTarget(target.Object, target.Position, target.SelectionArea,
             target.ExplicitTargets, target.AttackKingdom, runtime, target.WorldScope);
-        if (spell.PayOnEffect) return StartCast(caster.Base, spell, order) != null;
         Entity skill = handle.Source;
-        bool usesMana = IsMagicRecipe(skill);
-        using var payment = ConstructionResources.TryBegin(caster, usesMana ? SkillCastResources.Mana.id : "wakan", spell.Cost);
-        if (payment == null) return false;
+        string resource = IsMagicRecipe(skill) ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
+        float upfront = SpellV4Catalog.RecipeFor(spell.Id)?.UpfrontCost ?? spell.Cost;
+        using var payment = upfront > 0f ? ConstructionResources.TryBegin(caster, resource, upfront) : null;
+        if (upfront > 0f && payment == null) return false;
         var cast = StartCast(caster.Base, spell, order);
         if (cast == null) return false;
-        cast.OnReleased = () => NotifyRelease(caster, skill, runtime);
-        payment.Commit();
+        cast.FundingResource = resource;
+        if (spell.PayOnEffect) cast.OnEffectPaid = () => NotifyRelease(caster, skill, runtime);
+        else cast.OnReleased = () => NotifyRelease(caster, skill, runtime);
+        payment?.Commit();
         return true;
     }
 

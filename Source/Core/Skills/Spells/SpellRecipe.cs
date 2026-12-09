@@ -64,6 +64,9 @@ public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long targe
         _ => SpellSubject.Position,
     };
 
+    internal SpellEvent OnGround(in SpellGroundFootprint ground) => new(Kind, Point, Target, Amount,
+        Direction, Subject, From, Tiles, GuardHeld, ground, RecipientFoot);
+
     public Vector2 DirectionOr(Vector2 fallback) =>
         Direction.sqrMagnitude > 1e-6f ? Direction.normalized : fallback;
 }
@@ -83,6 +86,7 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     internal Action<SpellEffectContext> Apply { get; } = apply ?? throw new ArgumentNullException(nameof(apply));
     /// <summary>需要先试排程的效果只在实际受理后消耗整次施放的额度。</summary>
     internal Func<SpellEffectContext, bool> TryApplyOnce { get; set; }
+    internal bool UsesFormationGround { get; set; }
 }
 
 /// <summary>一次施放的归属位置、瞄点和朝向。</summary>
@@ -131,6 +135,11 @@ public sealed class SpellRecipe(SpellShape shape)
     internal SpellArrangement Arrangement;
     /// <summary>这份效果拥有一次性的支付、世界操作或人物状态。</summary>
     internal bool SingleActivation;
+    /// <summary>本段确实生效时才结算的费用；其余费用仍由各自的正式入口支付。</summary>
+    internal float EffectCost;
+    internal float UpfrontCost;
+    internal bool HasEffectPayment;
+    internal string PaymentResource;
     /// <summary>一次作用的数值可以按份额分配到多拍。</summary>
     internal bool SharesEffect;
     /// <summary>已装配成品的装饰，施放时直接复用。</summary>

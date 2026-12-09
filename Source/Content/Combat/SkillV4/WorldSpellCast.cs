@@ -9,6 +9,7 @@ using Cultiway.Core.Combat;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills;
+using Cultiway.Utils.Extension;
 using PixelFx;
 using UnityEngine;
 
@@ -121,6 +122,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     internal float EffectScale => order.RuntimeData.ResolveEffectScale();
     /// <summary>第一次主体实际发出时，记录一次已支付的魔法练习。</summary>
     internal Action OnReleased { get; set; }
+    internal Action OnEffectPaid { get; set; }
     /// <summary>卷轴实际发出前确认原纸张仍在持有人手中。</summary>
     internal Func<bool> HasPrepaidSource { get; set; }
     /// <summary>施放结束时归还尚未消耗的纸张。</summary>
@@ -135,6 +137,27 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     {
         detached = true;
         FinishActorAction(actionPart?.Released == true, actionPart?.Frame.Age ?? 0f);
+    }
+
+    internal string FundingResource { get; set; } = "wakan";
+
+    internal string ResourceFor(SpellInstance part) => part.Recipe.PaymentResource ?? FundingResource;
+
+    /// <summary>只在实际效果入口预留资源，效果失败时由付款事务归还。</summary>
+    internal bool ConfirmEffect(SpellInstance part, Func<bool> apply)
+    {
+        if (part.EffectPaid || part.Recipe.EffectCost <= 0f) return apply();
+        if (caster.data == null || !caster.isAlive() || order.WorldScope?.IsValid() == false) return false;
+        using var payment = ConstructionResources.TryBegin(caster.GetExtend(), ResourceFor(part), part.Recipe.EffectCost);
+        if (payment == null || !apply()) return false;
+        part.EffectPaid = true;
+        payment.Commit();
+        if (!part.IsFollowUp && OnEffectPaid is { } notify)
+        {
+            OnEffectPaid = null;
+            notify();
+        }
+        return true;
     }
 
     internal DamageOrigin OriginFor(SpellInstance part) =>
@@ -186,6 +209,12 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         {
             aim.x = resolvedPoint.Value.x;
             aim.y = resolvedPoint.Value.y;
+        }
+        if (recipe.Shape is IWorldSpellResolvedAim resolver)
+        {
+            var resolved = resolver.ResolveAim(caster, scopedOrder, out aim);
+            if (resolved == null) return null;
+            recipe = recipe.Copy(resolved);
         }
         Vector3 source = sourcePoint ?? new(caster.current_position.x, caster.current_position.y, caster.position_height);
         Vector2 direction = aim - source;

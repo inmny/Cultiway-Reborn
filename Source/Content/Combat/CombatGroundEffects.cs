@@ -71,7 +71,7 @@ internal sealed class CombatIgnitionSystem : GenericEventSystem<CombatIgnition>
 /// <summary>有限时间内的地面牵引，结束后共用受力系统归还控制。</summary>
 internal readonly struct CombatGroundPull(
     long source, Kingdom kingdom, long namedTarget, Vector2 centre, float radius, float speed,
-    float duration, float? level, Func<bool> stillActive, Action<long, Vector2> onStarted)
+    float duration, float? level, Func<bool> stillActive, Action<long, Vector2> onStarted, Func<bool> confirmPayment)
 {
     internal readonly long Source = source, NamedTarget = namedTarget;
     internal readonly Kingdom Kingdom = kingdom;
@@ -79,6 +79,7 @@ internal readonly struct CombatGroundPull(
     internal readonly float Radius = radius, Speed = speed, Duration = duration;
     internal readonly float? Level = level;
     internal readonly Func<bool> StillActive = stillActive;
+    internal readonly Func<bool> ConfirmPayment = confirmPayment;
     internal readonly Action<long, Vector2> OnStarted = onStarted;
 }
 
@@ -91,6 +92,7 @@ internal sealed class CombatGroundPullSystem : GenericEventSystem<CombatGroundPu
         Actor source = World.world.units.get(request.Source);
         if (source?.isAlive() != true) return;
         var enemies = new CombatTargeting.CastEnemies(request.Source, request.Kingdom, request.NamedTarget);
+        bool started = false;
         foreach (Actor actor in CombatTargeting.EnemiesAround(request.Centre, request.Radius, enemies))
         {
             if (actor.isFlying() || actor.position_height > .0001f || !actor.asset.can_be_moved_by_powers || actor.isImmovable())
@@ -103,11 +105,13 @@ internal sealed class CombatGroundPullSystem : GenericEventSystem<CombatGroundPu
             float speed = Mathf.Min((distance - .72f) / request.Duration,
                 request.Speed * response * Mathf.Clamp01(1.25f - distance / 7.5f));
             if (speed <= .0001f) continue;
+            if (!started && !request.ConfirmPayment()) return;
+            started = true;
             ConstructedActorImpulse.BeginDirected(actor, inward * (speed / distance),
                 request.Duration, ConstructedAbilityService.BodyTerrain);
             ConstructedAbilityService.NotifyActorChanged(actor);
             request.OnStarted?.Invoke(actor.id, given);
         }
-        GroundWeaponService.ApplyAirflow(request.Centre, Mathf.Min(5f, request.Radius), -6f, 4);
+        if (started) GroundWeaponService.ApplyAirflow(request.Centre, Mathf.Min(5f, request.Radius), -6f, 4);
     }
 }

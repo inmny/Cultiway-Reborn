@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Core;
 using Cultiway.Core.Skills.Effects;
@@ -137,18 +138,36 @@ internal static class WorldSpellEffects
         float radius = context.Part.Volume.Half.x;
         SpellGroundFootprint ground = context.Result.Ground ??
             SpellGroundFootprint.Circle(point, radius, context.Part.Frame.Forward);
+        ground = ConfirmGround(context, ground);
         foreach (Actor actor in CombatTargeting.EnemiesAround(point, radius, enemies))
         {
             Vector3 foot = SpatialActorPose.Foot(actor);
             float difference = relativeHeight ? Mathf.Abs(foot.z - context.Result.Point.z) : foot.z;
             if (difference > footHeight || (skipSwimming && actor.isAffectedByLiquid()) ||
-                accepts?.Invoke(actor) == false || !world.Allows(foot)) continue;
+                accepts?.Invoke(actor) == false || !world.Allows(foot) || !IncludesGround(ground, foot)) continue;
             Vector2 outward = (Vector2)(foot - point);
             context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id,
                 direction: outward.sqrMagnitude > 1e-6f ? outward.normalized : context.Part.Frame.Forward,
                 ground: ground, recipientFoot: foot));
         }
     }
+
+    /// <summary>将本次真正生效的地格交给整阵，包括没有人物的阵位。</summary>
+    internal static SpellGroundFootprint ConfirmGround(SpellEffectContext effect, in SpellGroundFootprint area)
+    {
+        if (!effect.RecordsFormationGround) return area;
+        var field = new GroundCoverageV4.Field((WorldSpellCast)effect.World, area, effect.Part.Step.FollowPermission);
+        field.Refresh();
+        var actual = field.Footprint;
+        effect.RecordGround(actual);
+        return actual;
+    }
+
+    internal static bool IncludesGround(in SpellGroundFootprint area, Vector2 point) => area.Cells switch
+    {
+        HashSet<Vector2Int> cells => cells.Contains(Vector2Int.FloorToInt(point)),
+        _ => true,
+    };
 
     /// <summary>复用原有抗性、护盾和伤害处理，实际结算后才发出伤害或格挡事件。</summary>
     internal static EffectRule Damage(float amount, ElementComposition element, bool scaleWithShape = false,

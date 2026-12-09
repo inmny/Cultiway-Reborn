@@ -18,6 +18,7 @@ internal static class GroundCoverageV4
     {
         private readonly SpellGroundFootprint footprint;
         private readonly WorldSpellCast world;
+        internal readonly IReadOnlyList<Field> Pieces;
         private readonly string permission;
         private readonly HashSet<Vector2Int> inheritedCells;
         private HashSet<Vector2Int> activeSnapshot;
@@ -32,8 +33,33 @@ internal static class GroundCoverageV4
         internal readonly List<(Vector2 Point, int Section)> Stops = new();
         internal SpellVolume Volume { get; private set; }
         internal float Inner => footprint.Inner;
-        internal SpellGroundFootprint Footprint => new(Volume, footprint.Source, Inner, footprint.Arc,
-            activeSnapshot ??= new HashSet<Vector2Int>(live.Keys));
+        internal SpellGroundFootprint Footprint
+        {
+            get
+            {
+                if (Pieces == null)
+                    return new(Volume, footprint.Source, Inner, footprint.Arc,
+                        activeSnapshot ??= new HashSet<Vector2Int>(live.Keys));
+                return combinedSnapshot ??= CombineActive();
+            }
+        }
+        private SpellGroundFootprint? combinedSnapshot;
+
+        private SpellGroundFootprint CombineActive()
+        {
+            var areas = new List<SpellGroundFootprint>();
+            foreach (Field piece in Pieces)
+                if (piece.Active.Count != 0) areas.Add(piece.Footprint);
+            return areas.Count != 0 ? SpellGroundFootprint.Combine(areas) : footprint;
+        }
+
+        internal Field AtPiece(Vector2 point)
+        {
+            if (Pieces == null) return this;
+            foreach (var piece in Pieces)
+                if (piece.HasCellAt(point)) return piece;
+            return null;
+        }
 
         /// <summary>阵位要完整容纳在有效扇角内。</summary>
         internal bool WithinArc(Vector2 point, float radius = 0f)
@@ -51,6 +77,13 @@ internal static class GroundCoverageV4
             this.world = world;
             this.footprint = footprint;
             this.permission = permission;
+            if (footprint.Pieces is { } pieces)
+            {
+                var fields = new List<Field>(pieces.Count);
+                foreach (var piece in pieces) fields.Add(new Field(world, piece, permission));
+                Pieces = fields;
+                return;
+            }
             if (footprint.Cells != null) inheritedCells = footprint.Cells as HashSet<Vector2Int> ?? new(footprint.Cells);
             SpellVolume area = footprint.Volume;
             bool narrow = !area.Round && Mathf.Min(area.Half.x, area.Half.y) < .71f;
@@ -73,6 +106,24 @@ internal static class GroundCoverageV4
         /// <summary>按当前扩张范围收集实际可到达的地面，并顺手记录挡住边沿的墙。</summary>
         internal void Refresh(float scale = 1f, bool collectWalls = false)
         {
+            if (Pieces != null)
+            {
+                Volume = footprint.Volume;
+                combinedSnapshot = null;
+                Active.Clear();
+                live.Clear();
+                foreach (Field piece in Pieces)
+                {
+                    piece.Refresh(scale, collectWalls);
+                    foreach (Site site in piece.Active)
+                    {
+                        if (live.ContainsKey(site.Cell)) continue;
+                        live.Add(site.Cell, piece.live[site.Cell]);
+                        Active.Add(site);
+                    }
+                }
+                return;
+            }
             SpellVolume full = footprint.Volume;
             Volume = new SpellVolume(full.Centre, new Vector3(full.Half.x * scale, full.Half.y * scale, .04f),
                 full.Forward, full.Round);

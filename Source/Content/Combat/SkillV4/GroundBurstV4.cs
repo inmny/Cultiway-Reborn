@@ -49,7 +49,7 @@ internal static class GroundBurstV4
         if (recipe.Arrangement is { Independent: true, Mode: SpellArrangementMode.Spread } arrangement)
         {
             SpellGroundPattern pattern = arrangement.GroundPattern;
-            if (pattern == SpellGroundPattern.Native && footprint.Volume.Round) pattern = SpellGroundPattern.Even;
+            if (pattern == SpellGroundPattern.Native && (footprint.Volume.Round || footprint.Pieces != null)) pattern = SpellGroundPattern.Even;
             fitted.Arrangement = pattern == SpellGroundPattern.Native
                 ? FitSlots(placement, footprint, centre, direction, radius, arrangement)
                 : ArrangeGround(placement, centre, radius, arrangement, pattern, hits, world.Id);
@@ -237,6 +237,14 @@ internal static class GroundBurstV4
         internal bool Fits(Vector2 point, float radius)
         {
             Refresh();
+            if (field.Pieces == null) return FitsField(field, point, radius);
+            foreach (var piece in field.Pieces)
+                if (FitsField(piece, point, radius)) return true;
+            return false;
+        }
+
+        private static bool FitsField(GroundCoverageV4.Field field, Vector2 point, float radius)
+        {
             if (!field.WithinArc(point, radius)) return false;
             SpellVolume area = field.Volume;
             Vector2 offset = point - (Vector2)area.Centre;

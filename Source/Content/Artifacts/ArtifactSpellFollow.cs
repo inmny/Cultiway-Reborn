@@ -89,9 +89,12 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             if (rule == null) continue;
             string resource = SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)
                 ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
-            if (!ConstructionResources.CanPay(owner, resource, definition.Cost)) continue;
-            if (rule.TryCast(effect, SpellV4Catalog.RecipeFor(id), definition, () =>
-                    IsValid() ? ConstructionResources.TryBegin(owner, resource, definition.Cost) : null)) return skill;
+            var recipe = SpellV4Catalog.RecipeFor(id);
+            if (!ConstructionResources.CanPay(owner, resource, recipe.UpfrontCost + recipe.EffectCost)) continue;
+            Func<SkillCastPayment> pay = recipe.UpfrontCost > 0f
+                ? () => IsValid() ? ConstructionResources.TryBegin(owner, resource, recipe.UpfrontCost) : null
+                : null;
+            if (rule.TryCast(effect, recipe, definition, pay, resource: resource)) return skill;
         }
         return default;
     }

@@ -69,7 +69,8 @@ internal interface ISpellWorldTime
 }
 
 /// <summary>给实际效果的上下文。后招与异步结算沿同一轮施放排队。</summary>
-public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part, SpellEvent result)
+public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part, SpellEvent result,
+    IReadOnlyList<Vector2> formationHits = null)
 {
     public ISpellWorld World => runner.World;
     public SpellInstance Part { get; } = part;
@@ -78,7 +79,11 @@ public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part
     public bool Spawn(SpellRecipe recipe, in CastAim aim) => runner.Schedule(recipe, aim, Part.Depth + 1);
 
     /// <summary>读取本批实际生效对象的脚点，后招按已学编排决定最多用几个。</summary>
-    internal IReadOnlyList<Vector2> GroundHits() => runner.GroundHits(Part, Result);
+    internal IReadOnlyList<Vector2> GroundHits() => formationHits ?? runner.GroundHits(Part, Result);
+
+    internal bool RecordsFormationGround => Part.Formation != null;
+
+    internal void RecordGround(in SpellGroundFootprint area) => Part.Formation?.Record(Part, area);
 
     public void Delay(float seconds, Action<SpellEffectContext> apply) => runner.Delay(this, seconds, apply);
 
@@ -105,6 +110,8 @@ public sealed class SpellInstance
     internal bool Arrived;
     /// <summary>本份已归还人物控制。</summary>
     internal bool Settled;
+    internal bool EffectPaid;
+    internal SpellRunner.FormationGround Formation;
 
     /// <summary>本份动作已经跳过的世界秒数，离开暂停后沿原时点继续。</summary>
     internal float PausedSeconds;
@@ -226,13 +233,67 @@ public sealed class SpellRunner(ISpellWorld world)
     private HashSet<(int Formation, int Rule, long Target)> formationEffects;
     /// <summary>整次施放已用过的招式规则，阵列内的分体共用。</summary>
     private HashSet<EffectRule> castEffects;
+    private List<FormationGround> formations;
     private int waiting, nextIndex;
+
+    /// <summary>只为借整阵地面的规则收集真正生效的阵位和结算。</summary>
+    internal sealed class FormationGround
+    {
+        private sealed class Trigger(SpellInstance part, SpellEvent first)
+        {
+            internal readonly SpellInstance Part = part;
+            internal readonly SpellEvent First = first;
+            internal readonly Dictionary<long, Vector2> Hits = new();
+        }
+
+        private readonly Dictionary<SpellInstance, SpellGroundFootprint> fixedAreas = new();
+        private readonly Dictionary<SpellInstance, List<SpellGroundFootprint>> otherAreas = new();
+        private readonly Dictionary<EffectRule, Trigger> triggers = new();
+        internal int Remaining, Waiting, Queued;
+
+        internal void Record(SpellInstance part, in SpellGroundFootprint area) => fixedAreas[part] = area;
+
+        internal void Capture(EffectRule rule, SpellInstance part, in SpellEvent result)
+        {
+            if (!triggers.TryGetValue(rule, out var entry)) triggers.Add(rule, entry = new Trigger(part, result));
+            if (result.Target != 0 && result.Subject == SpellSubject.Actor && result.Amount > 0f &&
+                !entry.Hits.ContainsKey(result.Target))
+                    entry.Hits.Add(result.Target, result.RecipientFoot ?? (Vector2)result.Point);
+        }
+
+        internal void Observe(SpellInstance part, in SpellEvent result)
+        {
+            if (result.Ground is not { } area || fixedAreas.ContainsKey(part)) return;
+            if (!otherAreas.TryGetValue(part, out var areas)) otherAreas.Add(part, areas = new());
+            foreach (var previous in areas)
+                if (previous.SameArea(area)) return;
+            areas.Add(area);
+        }
+
+        internal void Finish(SpellRunner runner)
+        {
+            if (triggers.Count == 0) return;
+            var areas = new List<SpellGroundFootprint>();
+            foreach (var area in fixedAreas.Values)
+                if (area.Cells?.Count != 0) areas.Add(area);
+            foreach (var entry in otherAreas)
+                if (!fixedAreas.ContainsKey(entry.Key)) areas.AddRange(entry.Value);
+            SpellGroundFootprint? ground = areas.Count > 0 ? SpellGroundFootprint.Combine(areas) : null;
+            foreach (var pair in triggers)
+            {
+                var trigger = pair.Value;
+                var result = ground is { } area ? trigger.First.OnGround(area) : trigger.First;
+                pair.Key.TryApplyOnce(new SpellEffectContext(runner, trigger.Part, result,
+                    new List<Vector2>(trigger.Hits.Values)));
+            }
+        }
+    }
     private float current;
     private bool cancelled;
 
     internal ISpellWorld World { get; } = world;
     private ISpellWorldParts WorldParts => World as ISpellWorldParts;
-    public bool Completed => pending.Count == 0 && waiting == 0 && parts.Count == 0 && delayed.Count == 0;
+    public bool Completed => pending.Count == 0 && waiting == 0 && parts.Count == 0 && delayed.Count == 0 && (formations == null || formations.Count == 0);
 
     /// <summary>验证整个阵列后一起排入队列，发现无效阵位时拒绝整次请求。</summary>
     public bool Schedule(SpellRecipe recipe, in CastAim aim) => Schedule(recipe, aim, 0);
@@ -273,16 +334,29 @@ public sealed class SpellRunner(ISpellWorld world)
             scheduled[index] = step;
         }
 
+        FormationGround formation = null;
+        if (count > 1 && UsesFormationGround(recipe.Effects))
+        {
+            formation = new FormationGround { Remaining = count };
+            (formations ??= new()).Add(formation);
+        }
         SpellInstance previous = null;
         foreach (CastStep step in scheduled)
         {
-            var part = new SpellInstance(recipe, step, depth, recipe.PreparedTraits);
+            var part = new SpellInstance(recipe, step, depth, recipe.PreparedTraits) { Formation = formation };
             if (arrangement?.Mode == SpellArrangementMode.Route) part.PreviousRoute = previous;
             parts.Add(part);
             previous = part;
         }
         nextIndex += scheduled.Length;
         return true;
+    }
+
+    private static bool UsesFormationGround(IReadOnlyList<EffectRule> rules)
+    {
+        foreach (var rule in rules)
+            if (rule.UsesFormationGround) return true;
+        return false;
     }
 
     internal void Delay(SpellEffectContext context, float seconds, Action<SpellEffectContext> apply) =>
@@ -330,7 +404,10 @@ public sealed class SpellRunner(ISpellWorld world)
                 groundSettlements.TryGetValue(item.Part, out var groups) && groups.Exists(group => group.Area.SameArea(area)))
                 pending.Enqueue(item);
             else
+            {
+                if (item.Part.Formation is { } formation) formation.Queued--;
                 Dispatch(item.Part, item.Event);
+            }
         }
 
         int count = parts.Count;
@@ -378,8 +455,17 @@ public sealed class SpellRunner(ISpellWorld world)
             if (!part.Ended) continue;
             WorldParts?.EndPart(part);
             part.Settled = true;
+            if (part.Formation is { } formation) formation.Remaining--;
         }
         parts.RemoveAll(part => part.Ended);
+        if (formations != null)
+            for (int index = formations.Count - 1; index >= 0; index--)
+            {
+                var formation = formations[index];
+                if (formation.Remaining != 0 || formation.Waiting != 0 || formation.Queued != 0) continue;
+                formations.RemoveAt(index);
+                formation.Finish(this);
+            }
     }
 
     private void Interrupt(SpellInstance part)
@@ -491,6 +577,7 @@ public sealed class SpellRunner(ISpellWorld world)
     {
         if (result.Kind == SpellEventKind.None) return;
         if (result.Kind == SpellEventKind.Arrived) part.Arrived = true;
+        part.Formation?.Observe(part, result);
         World.Report(part, result);
         ApplyRules(part, result, part.Recipe.ContactEvents, 0);
         ApplyRules(part, result, part.Recipe.Effects, part.Recipe.ContactEvents.Count);
@@ -505,6 +592,11 @@ public sealed class SpellRunner(ISpellWorld world)
             int key = offset + index;
             float local = current - part.PausedSeconds;
             if (rule.Cooldown > 0f && part.IsCoolingDown(key, local)) continue;
+            if (rule.UsesFormationGround && part.Formation is { } ground)
+            {
+                ground.Capture(rule, part, result);
+                continue;
+            }
             if (rule.TryApplyOnce is { } attempt)
             {
                 castEffects ??= new();
@@ -553,7 +645,9 @@ public sealed class SpellRunner(ISpellWorld world)
 
     internal void Emit(SpellInstance part, in SpellEvent result)
     {
-        if (!cancelled && result.Kind != SpellEventKind.None) pending.Enqueue((part, result));
+        if (cancelled || result.Kind == SpellEventKind.None) return;
+        if (part.Formation is { } formation) formation.Queued++;
+        pending.Enqueue((part, result));
     }
 
     internal void Await(SpellInstance part, SpellGroundFootprint? area, Func<Action<SpellEvent>, bool> enqueue)
@@ -567,6 +661,7 @@ public sealed class SpellRunner(ISpellWorld world)
             batch.Waiting++;
         }
         waiting++;
+        if (part.Formation is { } formation) formation.Waiting++;
         if (!enqueue(result =>
             {
                 if (cancelled) return;
@@ -577,6 +672,7 @@ public sealed class SpellRunner(ISpellWorld world)
         void Settled()
         {
             waiting--;
+            if (part.Formation is { } formation) formation.Waiting--;
             if (batch == null || --batch.Waiting != 0) return;
             var groups = groundSettlements[part];
             groups.Remove(batch);
@@ -614,7 +710,7 @@ public sealed class SpellRunner(ISpellWorld world)
         if (!(absorbed > 0f) || part.Ended || cancelled) return;
         part.Barrier -= absorbed;
         if (part.Barrier <= 0f || (part.Recipe.Contact.Stop & SpellEventKind.Intercepted) != 0) part.Ended = true;
-        pending.Enqueue((part, new SpellEvent(SpellEventKind.Intercepted, point, amount: absorbed, direction: direction)));
+        Emit(part, new SpellEvent(SpellEventKind.Intercepted, point, amount: absorbed, direction: direction));
     }
 
     /// <summary>交给绘制服务的蓄势和活动画面。</summary>
@@ -638,6 +734,7 @@ public sealed class SpellRunner(ISpellWorld world)
         parts.Clear();
         pending.Clear();
         groundSettlements.Clear();
+        formations?.Clear();
         waiting = 0;
     }
 }

@@ -1,7 +1,5 @@
 using System;
 using Cultiway.Abstract;
-using Cultiway.Content.Skills;
-using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -44,14 +42,10 @@ internal sealed class EmberStarSkills : ICanInit
     private static float CooldownRemaining(ActorExtend caster) =>
         caster.TryGetComponent(out Recovery state) ? (float)Math.Max(0d, state.Ready - Now) : 0f;
 
-    /// <summary>开始实际牵引时结清本招的费用及恢复时间。</summary>
-    /// <param name="caster">实际施术者。</param>
-    /// <param name="costScale">本次主位对原费用的倍率，独立施放使用一倍。</param>
-    internal static bool Pay(ActorExtend caster, float costScale)
+    /// <summary>只有首次牵引或坍缩真正生效才开始恢复时间。</summary>
+    internal static bool BeginRecovery(ActorExtend caster)
     {
-        using var payment = ConstructionResources.TryBegin(caster, "wakan", Cost * costScale);
-        if (payment == null) return false;
-        payment.Commit();
+        if (CooldownRemaining(caster) > 0f) return false;
         caster.AddComponent(new Recovery { Ready = Now + 5d });
         return true;
     }

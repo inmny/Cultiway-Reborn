@@ -16,11 +16,12 @@ internal sealed class ExternalSpellFollow(string ability, Actor caster, ActiveAb
     private bool acceptsMore = open;
 
     /// <summary>为一次外部施放编译唯一的后招，仍使用原有触点、目标和额度检查。</summary>
-    internal static SpellRecipe Build(SpellEventKind results, SpellV4Follow rule, Func<SkillCastPayment> pay = null)
+    internal static SpellRecipe Build(SpellEventKind results, SpellV4Follow rule, Func<SkillCastPayment> pay = null,
+        string resource = null)
     {
         SpellV4Catalog.TryGet(rule.Spell, out var definition);
         return RecipeComposer.Compose(new SpellRecipe(new ResultShape()) { ExternalResults = results },
-            rule.Build(SpellV4Catalog.RecipeFor(rule.Spell), definition, oncePerCast: true, beginPayment: pay));
+            rule.Build(SpellV4Catalog.RecipeFor(rule.Spell), definition, oncePerCast: true, beginPayment: pay, resource: resource));
     }
 
     /// <summary>把一次真实回报交给共用执行器，其中可尝试多个已学成品。</summary>
