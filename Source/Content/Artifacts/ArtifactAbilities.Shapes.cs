@@ -24,7 +24,7 @@ public partial class ArtifactAbilities
     private const string ForceStrength = "force_strength";
     private const string ImpactDelay = "impact_delay";
     private const string ImpactDone = "impact_done";
-    private const string ShieldCapacity = "shield_capacity";
+    internal const string ShieldCapacity = "shield_capacity";
     internal const string ShieldCurrent = "shield_current";
     private const string ShieldRegen = "shield_regen";
     private const string ReflectRatio = "reflect_ratio";
@@ -248,7 +248,6 @@ public partial class ArtifactAbilities
         ConfigureMirrorAbilityVisuals();
         ConfigureDingAbilityVisuals();
         ConfigureBannerAbilityVisuals();
-        ConfigureBellAbilityVisuals();
         ConfigureGourdAbilityVisuals();
         ConfigureTowerAbilityVisuals();
         ConfigurePearlAbilityVisuals();

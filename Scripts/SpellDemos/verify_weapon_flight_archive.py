@@ -22,6 +22,7 @@ def world_helpers(output, world, restore=False):
     helpers = (SCRIPTS / 'verify_body_footwork.script').read_text().split('var bindingType =', 1)[0]
     helpers = helpers.replace('Path.Combine(root, "artifacts/skill_rebuild/body-footwork")', json.dumps(str(output)))
     helpers = helpers.replace(f'Path.Combine(root, "{FIXTURE}")', json.dumps(str(world)))
+    helpers = helpers.replace(',\n        busy = BodyControlState.IsBusy(a.id)', '')
     helpers = helpers.replace('var hold = Cultiway.Core.Libraries.StatusEffectAsset.StartBuild',
                               'var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.SourceLoss.Hold") ?? '
                               'Cultiway.Core.Libraries.StatusEffectAsset.StartBuild')

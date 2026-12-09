@@ -110,9 +110,7 @@ public class ArtifactWorldRenderSystem
             view.shadow_renderer.flipX = manifestation.flip_x;
             view.emission_renderer.enabled = sprites.Emission != null;
             view.shadow_renderer.enabled = sprites.Shadow != null;
-            Vector3 visualPosition = position.value;
-            GoldenBellSpatialVisualCue.ApplyBodyMotion(artifact, worldTime, ref visualPosition, ref visualYaw);
-            view.transform.localPosition = visualPosition;
+            view.transform.localPosition = position.value;
             view.transform.localRotation = Quaternion.Euler(0f, 0f, visualYaw);
             view.transform.localScale = Vector3.one * (manifestation.world_size / spriteSize * pulseScale);
             view.shadow_renderer.transform.rotation = Quaternion.identity;

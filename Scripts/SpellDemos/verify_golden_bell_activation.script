@@ -52,27 +52,13 @@ void Paid(ActorExtend from, in WakanMutation mutation)
     if (from == owner && mutation.Kind == WakanMutationKind.Spend) fees.Add(-mutation.Delta);
 }
 
-var renderer = typeof(ArtifactAppearanceRenderer).GetMethod("TryGetBellWardMesh", F);
-object[] args = { bell, null };
-Check((bool)renderer.Invoke(null, args), "找到同一口钟的实际钟壁和口沿");
-object model = args[1];
-var vertices = (Vector3[])Field(model, "Vertices");
 var spatialSystem = service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem");
 var meshList = (IEnumerable)spatialSystem.GetField("Meshes", F).GetValue(null);
 object[] Shells() => meshList.Cast<object>().Where(item => (bool)Field(item, "DrawNative") &&
-    ReferenceEquals(Field(Field(item, "Model"), "Vertices"), vertices)).ToArray();
+    ReferenceEquals(Field(item, "GroundActor"), source) && ((string)Field(Field(item, "Model"), "Name")).Contains("_ward_")).ToArray();
 var footMethod = service.Assembly.GetType("Cultiway.Content.Combat.SpatialActorPose").GetMethod("Foot", F);
 Vector3 Foot() => (Vector3)footMethod.Invoke(null, new object[] { source });
-Vector3 GroundedShell()
-{
-    object shell = Shells().Single();
-    Vector3 pos = (Vector3)Field(shell, "Position"), scale = (Vector3)Field(shell, "Scale");
-    var facing = (Quaternion)Field(shell, "Rotation");
-    Bounds bounds = new Bounds(pos + facing * Vector3.Scale(vertices[0], scale), Vector3.zero);
-    foreach (Vector3 point in vertices)
-        bounds.Encapsulate(pos + facing * Vector3.Scale(point, scale));
-    return new Vector3(bounds.center.x, bounds.center.y, bounds.min.z);
-}
+Vector3 GroundedShell() => (Vector2)Field(Shells().First(), "GroundAnchor");
 float Capacity() => Current().GetNumber("shield_current");
 bool Held() => owner.GetItems().Contains(bell) && owner.GetEquippedArtifacts().Contains(bell) &&
     !bell.HasComponent<SkillExecutionBodyLease>();
@@ -108,17 +94,14 @@ try
     await Advance(.19f);
     await Game.NextFrame();
     await Game.NextFrame();
-    var opening = FormVisualScene.Instances.Single(value => value.Resource.Description.Id == "pressure_wave");
     Vector3 at = GroundedShell(), firstFoot = Foot();
-    Check(Vector2.Distance((Vector3)opening.Transform.GetColumn(3), firstFoot) < .004f &&
-          Vector3.Distance(at, firstFoot) < .003f,
-        "共同启动与原钟护体都对齐实际脚下", new { opening = ((Vector3)opening.Transform.GetColumn(3)).ToString(),
-            shell = at.ToString(), foot = firstFoot.ToString() });
+    Check(Vector2.Distance(at, firstFoot) < .003f,
+        "共同启动与原钟护体对齐实际脚下", new { shell = at.ToString(), foot = firstFoot.ToString() });
 
     camera.transform.position = new Vector3(centerX, centerY + .45f, camera.transform.position.z);
     MoveCamera.instance.forceZoom(2.95f);
-    await CaptureArtifactViews("raising", new Vector2(centerX, centerY + .27f), 1.4f,
-        () => Shells().Length == 1 && Vector3.Distance(GroundedShell(), firstFoot) < .003f,
+    if (viewsOnly) await CaptureArtifactViews("raising", new Vector2(centerX, centerY + .27f), 1.4f,
+        () => Shells().Length > 0 && Vector3.Distance(GroundedShell(), firstFoot) < .003f,
         nativeZoom: 2.5f, closeSubject: source);
     if (viewsOnly) return new { passed = true, process = System.Diagnostics.Process.GetCurrentProcess().Id, viewsOnly };
 
@@ -143,9 +126,8 @@ try
     ArtifactEquipmentTools.SetArtifactEquipMode(owner, bell, ArtifactEquipMode.Standby);
     UpdateBell();
     await Advance(.12f);
-    Check(Capacity() == 0 && Current().activity_kind == ArtifactAbilityActivityKind.None &&
-          ends.Any(end => end.CastId == starts[1].CastId && end.Cancelled) && fees.Count == 2,
-        "待命立即终止已有护持及其尚未结束的共同启动");
+    Check(Capacity() == 0 && Current().activity_kind == ArtifactAbilityActivityKind.None && fees.Count == 2,
+        "待命立即结束护持并清空剩余容量", new { capacity = Capacity(), kind = Current().activity_kind, fees });
     await Advance(.37f);
     await Game.NextFrame();
     Check(Shells().Length == 0 && Held(), "中断收束后无旧护持，原件仍保存实际关系");

@@ -73,7 +73,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             ArtifactSpatialVisualRuntime.Append(Meshes, ref detailBudget);
             BattleSpellVisualRuntime.Append(Meshes);
             Meshes.AddRange(ArtifactSectManifestationSystem.Veins);
-            GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime(), ref detailBudget);
+            GoldenBellSpatialVisualCue.AppendMeshes(Meshes, World.world.getCurWorldTime());
             MagicShieldVfx.Append(mages, Meshes);
             TalismanVfxManager.Append(Meshes);
             Meshes.AddRange(RenderStatusAnimationSystem.Meshes);
@@ -152,6 +152,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             if (!ArtifactAppearanceRenderer.UsesSpatialPresentation(entity) ||
                 (!manifestation.visible && !HasSpatialController(entity)) || entity.Tags.Has<TagRecycle>() ||
                 !ArtifactAppearanceRenderer.TryGetSpatialPose(entity, out SpatialVisualMeshInstance pose)) return;
+            pose = GoldenBellSpatialVisualCue.PaintBody(entity, pose, now);
             pose = ArtifactSectorDrawing.PaintBody(entity, pose, now);
             Meshes.Add(ArtifactCombatDrawing.PaintBody(entity, pose));
         });

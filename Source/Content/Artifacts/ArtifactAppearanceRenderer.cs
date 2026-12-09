@@ -345,7 +345,6 @@ public static class ArtifactAppearanceRenderer
         Rotation facing = rotationOverride ?? item.GetComponent<Rotation>();
         float yaw = facing.z;
         ArtifactModelPulseVisualState.Apply(item, now, ref pulse, ref tint, ref yaw);
-        GoldenBellSpatialVisualCue.ApplyBodyMotion(item, now, ref position, ref yaw);
         Vector3 scale = new Vector3(manifestation.flip_x ? -size : size, size, size) * pulse;
         Quaternion rotation = Quaternion.AngleAxis(yaw, Vector3.forward);
         if (flying) rotation *= Quaternion.AngleAxis(facing.x, Vector3.right);

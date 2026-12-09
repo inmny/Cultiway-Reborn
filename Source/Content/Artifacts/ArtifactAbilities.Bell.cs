@@ -354,9 +354,8 @@ public partial class ArtifactAbilities
         ArtifactAbilityEndReason _)
     {
         runtime.SetNumber(ShieldCurrent, 0f);
+        GoldenBellSpatialVisualCue.Close(context.artifact, World.world.getCurWorldTime());
         ArtifactBellWard.Remove(context.artifact);
-        if (!context.controller.IsNull && context.controller.TryGetComponent(out ActorBinder binder))
-            ConstructedAbilityService.CancelFromItem(binder.ID, context.artifact.Id, ability.ability_id);
     }
 
     private static void AbsorbWithGoldenBellBarrier(
@@ -370,44 +369,24 @@ public partial class ArtifactAbilities
         Vector3 direction = evt.Attacker != null && !evt.Attacker.isRekt()
             ? evt.Attacker.GetSimPos() - evt.Target.Base.GetSimPos()
             : Vector3.zero;
-        AbsorbWithGoldenBell(context, ability, ref runtime, ref evt.Damage, evt.Target, evt.Attacker, direction, evt.ContactPoint, SpatialActorPose.Foot(evt.Target.Base));
+        AbsorbWithGoldenBell(context, ref runtime, ref evt.Damage, evt.Target, direction,
+            SpatialActorPose.Foot(evt.Target.Base), World.world.getCurWorldTime());
     }
 
-    internal static float AbsorbWithGoldenBell(
-        ArtifactAbilityExecutionContext context, ArtifactAbilityInstance ability, ref ArtifactAbilityRuntimeEntry runtime,
-        ref float damage, ActorExtend target, BaseSimObject attacker, Vector3 direction, Vector3? contact, Vector3? center = null)
+    /// <summary>统一扣除护盾，实际外壳交锋额外提交碰撞位置和方向。</summary>
+    internal static float AbsorbWithGoldenBell(ArtifactAbilityExecutionContext context, ref ArtifactAbilityRuntimeEntry runtime,
+        ref float damage, ActorExtend target, Vector3 normal, Vector3 centre, double time,
+        Vector3? contact = null, float surfaceScale = 0f)
     {
-        float shield = runtime.GetNumber(ShieldCurrent);
+        float before = runtime.GetNumber(ShieldCurrent), shield = before;
         float absorbed = CombatDamageEffects.AbsorbDamage(ref damage, ref shield, target);
         runtime.SetNumber(ShieldCurrent, shield);
-        if (absorbed <= 0f) return 0f;
-        ArtifactAbilityVisuals.Emit(
-            context,
-            ability,
-            runtime,
-            ArtifactVisualChannels.Guard,
-            position: center,
-            target: attacker,
-            direction: direction,
-            intensity: absorbed / Mathf.Max(1f, ability.GetNumber(ShieldCapacity)),
-            resourceDepleted: shield <= 0f,
-            contactPoint: contact);
+        if (absorbed > 0f)
+        {
+            var receipt = new ShieldImpactReceipt(time, centre, contact, normal.normalized, before, shield,
+                absorbed, damage, surfaceScale);
+            GoldenBellSpatialVisualCue.Confirm(context.artifact, target.Base, runtime.activity_started_at, receipt);
+        }
         return absorbed;
-    }
-
-    private static void ConfigureBellAbilityVisuals() => ConfigureGoldenBellBarrierVisuals();
-
-    private static void ConfigureGoldenBellBarrierVisuals()
-    {
-        ArtifactAbilityVisualProfile profile = Theme(SkillVfxElements.Earth.AccentColor);
-        profile.spatial = true;
-        GoldenBellBarrier.Visualize(profile
-            .Loop("golden_bell_barrier", new GoldenBellSpatialVisualCue(false),
-                context => IsActivityActive(context) && context.runtime.GetNumber(ShieldCurrent) > 0f,
-                "artifact.golden_bell_barrier", ArtifactVisualStackPolicy.Strongest,
-                context => context.runtime.GetNumber(ShieldCurrent) /
-                           Mathf.Max(1f, context.ability.GetNumber(ShieldCapacity)))
-            .Signal(ArtifactVisualChannels.Guard, new GoldenBellSpatialVisualCue(true), 0.38f,
-                "artifact.golden_bell_barrier.hit", ArtifactVisualStackPolicy.SinglePerController));
     }
 }

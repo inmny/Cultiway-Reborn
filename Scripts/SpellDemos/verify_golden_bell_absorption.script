@@ -45,38 +45,25 @@ float cost = asset.lifecycle.ResolveActivationCost(execution, ability);
 if (control == ArtifactControlState.Overloaded) cost *= asset.lifecycle.overload_resource_multiplier;
 float Capacity() => Entry(bell, asset.id).GetNumber("shield_current");
 
-var impacts = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Visuals.GoldenBellSpatialVisualCue")
-    .GetField("entries", F).GetValue(null);
+var wardCue = service.Assembly.GetType("Cultiway.Content.Visuals.GoldenBellSpatialVisualCue");
+var entries = (IDictionary)wardCue.GetField("entries", F).GetValue(null);
 var meshes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem")
     .GetField("Meshes", F).GetValue(null);
-object Impact() => impacts.Cast<object>().SingleOrDefault(item => (bool)Field(item, "Impact") &&
-    ((ArtifactAbilityVisualContext)Field(item, "Context")).artifact == bell);
-Vector3? ImpactPoint(object item) => (Vector3?)Field(Field(item, "Context"), "contact_point");
-bool AtImpact(Vector3 point) => meshes.Cast<object>().Any(item =>
-    (bool)Field(item, "PixelFx") && (bool)Field(item, "Additive") &&
-    Vector3.Distance((Vector3)Field(item, "Position"), point) < .005f);
-object Ward() => meshes.Cast<object>().SingleOrDefault(item =>
-    (bool)Field(item, "PixelFx") && (bool)Field(item, "Billboard") &&
-    (Actor)Field(item, "GroundActor") == defender);
+object ActiveWard() => entries[bell];
+object Impact() => ActiveWard() is { } entry && Field(entry, "Hits") is IList hits && hits.Count > 0 ? hits[hits.Count - 1] : null;
+Vector3? ImpactPoint(object item) => item == null ? null : (Vector3?)Field(item, "Point");
+bool Broken(object impact) => impact != null && (float)Field(impact, "After") <= 0f;
+bool IsPanel(object item) => ((string)Field(Field(item, "Model"), "Name")).Contains("_ward_");
+object Ward() => meshes.Cast<object>().FirstOrDefault(item => IsPanel(item) && (Actor)Field(item, "GroundActor") == defender);
+bool Shards() => meshes.Cast<object>().Any(item => IsPanel(item) && Field(item, "GroundActor") == null);
 object WardSurface()
 {
-    object active = impacts.Cast<object>().Single(item => !(bool)Field(item, "Impact") &&
-        ((ArtifactAbilityVisualContext)Field(item, "Context")).artifact == bell);
+    object active = ActiveWard();
     object shape = Field(active, "Shape");
-    Type wardType = service.Assembly.GetType("Cultiway.Content.Artifacts.ArtifactBellWard");
-    float opening = (float)wardType.GetMethod("Opening", F)
-        .Invoke(null, new object[] { World.world.getCurWorldTime() - (double)Field(active, "Started") });
-    float scale = (float)wardType.GetMethod("OpeningScale", F).Invoke(null, new object[] { opening }) *
-        (float)Field(active, "ModelScale");
-    Vector3 center = (Vector3)Field(active, "Center");
-    Bounds bounds = (Bounds)shape.GetType().GetMethod("At", F).Invoke(shape, new object[] { center, scale });
-    object visible = Ward();
-    var size = visible == null ? Vector3.zero : (Vector3)Field(visible, "Scale");
-    Check(visible != null && Vector3.Distance((Vector3)Field(visible, "Position"), bounds.center) < .005f &&
-          Mathf.Abs(size.x - Mathf.Max(bounds.size.x, bounds.size.y)) < .005f &&
-          Mathf.Abs(size.y - bounds.size.z) < .005f,
-        "像素钟罩大小和中心取自实际生效的钟面范围");
-    return shape.GetType().GetMethod("Pose", F).Invoke(shape, new object[] { center, scale, Color.white, false, null });
+    Vector3 center = (Vector3)Field(active, "Centre");
+    Check(Ward() != null, "共用批次已收到实际罩面");
+    return shape.GetType().GetMethod("Pose", F).Invoke(shape,
+        new object[] { center, (float)Field(active, "Scale"), Color.white, false, null });
 }
 float DistanceToWard(Vector3 point, object pose)
 {
@@ -111,7 +98,7 @@ async Task Strike(string key, float damageScale, Func<bool> complete = null)
 {
     var spell = new AbilityDefinition
     {
-        Id = "test.bell-absorption." + key, Name = "实测剑气", Lifetime = .28f,
+        Id = "test.bell-absorption." + key, Name = "实测剑气", Lifetime = record ? .53f : .28f,
         TargetRange = 12f, Resource = "wakan", Cost = 1.25f, Power = 2f,
         Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source, FaceTarget = false, Height = .28f },
         Impact = new ConstructionImpact { DamageScale = damageScale },
@@ -120,24 +107,187 @@ async Task Strike(string key, float damageScale, Func<bool> complete = null)
             Id = "blade", Form = "sword_qi", Matter = "iron", Rotation = [-90f, 0f, 0f],
             OnContact = ConstructionContactResponse.Continue,
             Operations = [new ConstructionOperation { Kind = ConstructionOperationKind.Fly,
-                WorldVelocity = true, InheritVelocity = false, Vector = [55f, 0f, 0f] }]
+                WorldVelocity = true, InheritVelocity = false, Vector = [record ? 26f : 55f, 0f, 0f] }]
         }
     };
     attackerExtend.GetCultisys<Xian>().wakan = 9000f;
     await Fire(spell, attacker, defender);
     attackerExtend.E.RemoveComponent<ConstructedKnowledge>();
-    if (complete == null) await Advance(.32f);
-    else await WaitFor(complete, .35f);
+    if (complete == null) await Advance(record ? .66f : .32f);
+    else await WaitFor(complete, record ? .56f : .35f);
     await Game.NextFrame();
 }
 
 WakanResourceService.RegisterMutationCommitted(Paid);
 ConstructedAbilityService.ContactConfirmed += Confirmed;
+
+async Task<object> Film()
+{
+    const float startX = protectedX - 1.78f;
+    float[] Coordinates(Vector3 point) => new[] { point.x, point.y, point.z };
+    var sections = new List<object>();
+    var canvases = new Dictionary<Canvas, bool>();
+    var filmCamera = World.world.camera;
+    var audio = typeof(ArtifactAbilities).Assembly.GetType("Cultiway.Content.Combat.CombatVisualAudio");
+    File.WriteAllBytes(Path.Combine(folder, "bell.wav"), (byte[])audio.GetMethod("BuildBell", F).Invoke(null, null));
+    float calibrated = 0f;
+    Config.ui_main_hidden = true;
+    Tooltip.blockTooltips(1200f);
+    foreach (var canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        if (!canvas.gameObject.scene.IsValid() || canvas.renderMode == RenderMode.WorldSpace) continue;
+        canvases.Add(canvas, canvas.enabled);
+        canvas.enabled = false;
+    }
+    try
+    {
+        foreach (string key in new[] { "walk", "hold", "break", "exact" })
+        {
+            double wait = Math.Max(Entry(bell, asset.id).cooldown_until, Entry(bell, asset.id).activity_until)
+                          - World.world.getCurWorldTime();
+            if (wait > 0d) await Advance((float)wait + .09f);
+            Place(defender, key == "walk" ? startX : protectedX, centerY);
+            Place(attacker, originX, centerY);
+            ConstructedAbilityService.NotifyActorChanged(defender);
+            ConstructedAbilityService.NotifyActorChanged(attacker);
+            defender.restoreHealth(defender.getMaxHealth());
+            owner.GetCultisys<Xian>().wakan = 9000f;
+            defender.attack_timer = attacker.attack_timer = 999f;
+            defender.lookTowardsPosition(key == "walk" ? new Vector2(protectedX + 3f, centerY) : attacker.current_position);
+            attacker.lookTowardsPosition(defender.current_position);
+            filmCamera.transform.position = new Vector3(67.18f, centerY + 1.40f, filmCamera.transform.position.z);
+            MoveCamera.instance.forceZoom(4.55f);
+            filmCamera.orthographicSize = 4.55f;
+            World.world.setZoomOrthographic(4.55f);
+            await Game.NextFrame();
+            await Game.NextFrame();
+            await Advance(.12f);
+            string path = PixelFxExport.Begin("金钟护罩 " + key, 6f, 48, folder);
+            await Advance(.30f);
+            float healthBefore = defender.getHealth();
+            float initial = 0f, capacityBefore = 0f;
+            float walked = 0f;
+            double began = World.world.getCurWorldTime(), attackAt = began;
+            object impact = null;
+            if (key == "walk")
+            {
+                CombatStatusEffects.RemoveStatus(defender, hold);
+                var stats = new BaseStats();
+                stats.addTag("frozen_ai");
+                var walking = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.GoldenBell.Walk") ??
+                    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.GoldenBell.Walk")
+                        .SetStats(stats).SetDuration(10f).Build();
+                CombatStatusEffects.ApplyStatus(defender, walking, 10, defender);
+                defender.updateStats();
+                Vector2 from = defender.current_position;
+                var walk = (Func<Actor, float, Vector2, float>)typeof(Actor).GetMethod("updatePossessedMovementTowards", F)
+                    .CreateDelegate(typeof(Func<Actor, float, Vector2, float>));
+                Config.paused = false;
+                double previous = World.world.getCurWorldTime();
+                float during = 0f;
+                var goal = new Vector2(startX + 3.5f, centerY);
+                bool used = false;
+                while (during < 1.12f && walked < 3.2f)
+                {
+                    await Game.NextFrame();
+                    double now = World.world.getCurWorldTime();
+                    if (now <= previous) continue;
+                    float step = (float)(now - previous);
+                    previous = now;
+                    during += step;
+                    if (during > 1.12f) break;
+                    if (!used && during > .29f)
+                    {
+                        began = now;
+                        Check(Use(owner, handle, defender), "走动中正式开启金钟护罩");
+                        initial = Capacity();
+                        used = true;
+                    }
+                    walk(defender, step, goal);
+                    defender.setCurrentTile(World.world.GetTileSimple((int)defender.current_position.x, (int)defender.current_position.y));
+                    defender.updatePos();
+                    walked = Vector2.Distance(from, defender.current_position);
+                }
+                Config.paused = true;
+                await Game.WaitUntil(Boundary, 1800);
+                Check(used && walked > .36f && Capacity() == initial && Ward() != null,
+                    "移动中展开后随真实人物脚点", new { walked, initial, remaining = Capacity(), position = defender.current_position.ToString() });
+                ArtifactAbilityLifecycle.Recall(bell, handle.EntryId);
+                await Advance(.47f);
+                Check(Capacity() == 0f && Ward() == null && !Shards(), "召回时收拢，未画破罩");
+                CombatStatusEffects.RemoveStatus(defender, walking);
+                CombatStatusEffects.ApplyStatus(defender, hold, 10000, defender);
+                defender.updateStats();
+            }
+            else
+            {
+                Check(Use(owner, handle, defender), "同一口钟正式展开 " + key);
+                initial = Capacity();
+                if (key == "exact")
+                {
+                    // 调试场景把同一件钟预置在弱击的真实强度，后续仍走引擎的空间碰撞和吸收。
+                    var runtime = bell.GetComponent<ArtifactAbilityRuntime>();
+                    int index = Array.FindIndex(runtime.abilities, row => row.instance_id == handle.EntryId);
+                    runtime.abilities[index].SetNumber("shield_current", calibrated);
+                    bell.GetComponent<ArtifactAbilityRuntime>() = runtime;
+                }
+                capacityBefore = Capacity();
+                await Advance(.36f);
+                var shell = WardSurface();
+                attackAt = World.world.getCurWorldTime();
+                await Strike(key, key == "break" ? 15f : .65f, () => Impact() != null);
+                impact = Impact();
+                Check(impact != null && ImpactPoint(impact).HasValue && DistanceToWard(ImpactPoint(impact).Value, shell) < .014f,
+                    "回执位置在实际钟壁 " + key, new { point = ImpactPoint(impact)?.ToString() });
+                await Advance(.085f);
+                if (key == "hold")
+                {
+                    calibrated = (float)Field(impact, "Absorbed");
+                    Check(calibrated > 0f && Capacity() > 0f && BodyHits(key) == 0 && defender.getHealth() == healthBefore &&
+                          Ward() != null && !Shards(), "弱击被挡实，人物无伤");
+                }
+                else
+                {
+                    Check(Broken(impact) && Capacity() == 0 && Ward() == null && Shards(), "破罩只余脱落面片 " + key,
+                        new { capacityBefore, absorbed = Field(impact, "Absorbed"), left = Field(impact, "Remaining") });
+                    float overflow = (float)Field(impact, "Remaining");
+                    if (key == "exact")
+                        Check(overflow == 0f && defender.getHealth() == healthBefore && BodyHits(key) == 0,
+                            "恰好将护盾耗尽，人物没有受击也没有掉血", new { capacityBefore, overflow, hp = defender.getHealth() });
+                    else Check(overflow > 0f && BodyHits(key) == 1 && defender.getHealth() < healthBefore,
+                        "重击碎罩后余力穿透，人物实际扣血", new { overflow, hp = defender.getHealth() });
+                }
+                await Advance(.77f);
+            }
+            PixelFxExport.End();
+            await Game.WaitUntil(() => !PixelFxExport.Recording, 12000);
+            Check(File.Exists(Path.Combine(path, "battle.mp4")) && owner.GetEquippedArtifacts().Contains(bell), "录像完成，仍用原钟");
+            sections.Add(new { key, path, began, attackAt, initial, capacityBefore, walked,
+                damage = healthBefore - defender.getHealth(), absorb = impact == null ? null : new {
+                    time = (double)Field(impact, "Time"), point = Coordinates(ImpactPoint(impact).GetValueOrDefault()),
+                    before = (float)Field(impact, "Before"), after = (float)Field(impact, "After"),
+                    spent = (float)Field(impact, "Absorbed"), remaining = (float)Field(impact, "Remaining"),
+                    broken = Broken(impact)
+                }, body = facts.Where(row => row.AbilityId == "test.bell-absorption." + key)
+                    .Select(row => new { row.WorldTime, position = Coordinates(row.Position), row.Damage.HealthLost }).ToArray() });
+        }
+        var frames = new { passed = true, scenes = sections, item = bell.Id, zoom = 4.55f };
+        File.WriteAllText(Path.Combine(folder, "film-events.json"), JsonConvert.SerializeObject(frames, Formatting.Indented));
+        return new { passed = true, clips = sections.Count };
+    }
+    finally
+    {
+        PixelFxExport.End();
+        foreach (var row in canvases) if (row.Key != null) row.Key.enabled = row.Value;
+    }
+}
+
 try
 {
     World.world.console.Hide();
     WorldTip.hideNow();
     Tooltip.hideTooltipNow();
+    if (record) return await Film();
     owner.GetCultisys<Xian>().wakan = 9000f;
     Check(Use(owner, handle, defender) && fees.Count == 1 && Mathf.Abs(fees[0] - cost) < .003f &&
           Mathf.Abs(Capacity() - ability.GetNumber("shield_capacity") * execution.effect_scale) < .003f,
@@ -150,7 +300,7 @@ try
     await Game.NextFrame();
     var shiftedWard = Ward();
     Check(initialWard != null && shiftedWard != null &&
-        Vector3.Distance((Vector3)Field(initialWard, "Position"), (Vector3)Field(shiftedWard, "Position")) > .5f &&
+        Vector2.Distance((Vector2)Field(initialWard, "GroundAnchor"), (Vector2)Field(shiftedWard, "GroundAnchor")) > .5f &&
         Vector2.Distance((Vector2)Field(shiftedWard, "GroundAnchor"), defender.current_position) < .005f,
         "人物移位后真实钟罩跟随到新位置");
 
@@ -171,13 +321,13 @@ try
     var visual = Impact();
     Vector3? firstPoint = visual == null ? null : ImpactPoint(visual);
     float firstDistance = firstPoint.HasValue ? DistanceToWard(firstPoint.Value, WardSurface()) : -1f;
-    Check(visual != null && !(bool)Field(visual, "Broken") && firstPoint.HasValue && firstDistance < .005f &&
-          firstPoint.Value.x < defender.current_position.x && AtImpact(firstPoint.Value),
+    Check(visual != null && !Broken(visual) && firstPoint.HasValue && firstDistance < .005f &&
+          firstPoint.Value.x < defender.current_position.x,
         "拦截点与双视角共用钟面重合",
         new { point = firstPoint?.ToString(), surfaceDistance = firstDistance, center = defender.current_position.ToString() });
     if (shots)
         await CaptureArtifactViews("absorption", defender.current_position, 1.8f,
-            () => firstPoint.HasValue && AtImpact(firstPoint.Value) && Capacity() > 0f, nativeZoom: 2.8f, closeSubject: defender);
+            () => firstPoint.HasValue && Capacity() > 0f, nativeZoom: 2.8f, closeSubject: defender);
 
     await Advance(.40f);
     before = Capacity();
@@ -189,14 +339,14 @@ try
     Vector3? breakPoint = visual == null ? null : ImpactPoint(visual);
     Check(second.Damage.SettledCount == 1 && second.Damage.ShieldAbsorbed == 0f && Capacity() == 0f &&
           second.Damage.HealthLost > 0 && hp - defender.data.health == second.Damage.HealthLost &&
-          visual != null && (bool)Field(visual, "Broken") && breakPoint.HasValue &&
-          DistanceToWard(breakPoint.Value, fullWard) < .005f && breakPoint.Value.x < second.Position.x && AtImpact(breakPoint.Value),
+          visual != null && Broken(visual) && breakPoint.HasValue &&
+          DistanceToWard(breakPoint.Value, fullWard) < .005f && breakPoint.Value.x < second.Position.x && Shards() && Ward() == null,
         "钟面先耗尽剩余容量，余力飞到人物才扣血",
         new { before, after = Capacity(), lifeLost = second.Damage.HealthLost, surface = breakPoint?.ToString(),
             body = second.Position.ToString(), fees = fees.Count });
     if (shots)
         await CaptureArtifactViews("broken", defender.current_position, 1.8f,
-            () => Impact() is { } stamp && (bool)Field(stamp, "Broken") && Capacity() == 0f,
+            () => Impact() is { } stamp && Broken(stamp) && Capacity() == 0f,
             nativeZoom: 2.8f, closeSubject: defender);
 
     await Advance(.45f);
@@ -222,7 +372,7 @@ try
     await Game.NextFrame();
     visual = Impact();
     Check(hp == defender.data.health && Mathf.Abs(before - Capacity() - 40f) < .003f &&
-          visual != null && ImpactPoint(visual) == null && !(bool)Field(visual, "Broken"),
+          visual != null && ImpactPoint(visual) == null && !Broken(visual),
         "普通受击复用同一容量，没有借用上一击的空间撞点",
         new { before, current = Capacity() });
     return new { passed = true, process = System.Diagnostics.Process.GetCurrentProcess().Id };

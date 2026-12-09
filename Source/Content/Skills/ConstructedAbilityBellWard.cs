@@ -74,7 +74,7 @@ public sealed partial class ConstructedAbilityService
 
     private void ResolveBellWard(in ContactChoice hit)
     {
-        if (!ArtifactBellWard.TryRead(hit.BellWard, out var context, out var ability, out _, out int index)) return;
+        if (!ArtifactBellWard.TryRead(hit.BellWard, out var context, out _, out var entry, out int index)) return;
         Actor actor = hit.Actor.Actor;
         if (actor.data?.id != hit.Actor.Id || !actor.isAlive() || actor.hasStatus("invincible")) return;
         var running = hit.Left.Running;
@@ -87,7 +87,8 @@ public sealed partial class ConstructedAbilityService
         float original = cast.DamageForce(node) * damagePerForce;
         if (original <= 0f) return;
 
-        Sample(hit.Actor, LogicTime, out Vector3 center, out _);
+        Sample(hit.Actor, LogicTime, out Vector3 center, out float height);
+        float scale = ArtifactBellWard.TryShape(hit.BellWard, out var shape) ? shape.Scale(height, LogicTime - entry.activity_started_at) : 0f;
         // 两种显示都以护持者脚下为承托，受击点采用同一个离地基准。
         Vector3 point = hit.Point;
         float ground = terrain?.Sample(center.x, center.y) ?? 0f;
@@ -95,8 +96,8 @@ public sealed partial class ConstructedAbilityService
         center.z -= ground;
         var runtime = hit.BellWard.GetComponent<ArtifactAbilityRuntime>();
         float remaining = original;
-        float spent = ArtifactAbilities.AbsorbWithGoldenBell(context, ability, ref runtime.abilities[index], ref remaining,
-            actor.GetExtend(), running.Owner(node).Actor, -hit.Normal, point, center);
+        float spent = ArtifactAbilities.AbsorbWithGoldenBell(context, ref runtime.abilities[index], ref remaining,
+            actor.GetExtend(), -hit.Normal, center, LogicTime, point, scale);
         if (spent <= 0f) return;
         var remainingForce = cast.RemainingForce(node);
         cast.ConfirmClash(node, hit.Point, spent);

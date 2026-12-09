@@ -1,4 +1,3 @@
-using Cultiway.Content.Combat;
 using Cultiway.Content.Libraries;
 using Cultiway.Core.Components;
 using Cultiway.Core.EventSystem.Events;
@@ -30,16 +29,7 @@ internal static class GoldenBellActivation
             Use = new ConstructionUse { Channels = asset.active_use.channels, Target = ActiveAbilityTargetMode.Self },
             Binding = new ConstructionBinding { Anchor = AbilityAnchor.Source, Follow = true },
             Impact = new ConstructionImpact { Targets = SkillUseTargetRelation.Self, DamageScale = 0f },
-            Root = new ConstructionNode
-            {
-                Id = "raise", Form = "pressure_wave", Matter = "spirit", Scale = SpatialActorPose.Height(carrier) * .63f,
-                Volume = 0f, ContactRole = ConstructionContactRole.Decoration,
-                Operations =
-                [
-                    new ConstructionOperation { Kind = ConstructionOperationKind.Grow, Seconds = .13f },
-                    new ConstructionOperation { Kind = ConstructionOperationKind.Animate, Clip = "dissolve", At = .14f, Seconds = .25f }
-                ]
-            }
+            Root = new ConstructionNode { Id = "raise", Form = "pivot", ContactRole = ConstructionContactRole.Decoration }
         };
         var aim = new ActiveAbilityTarget(owner.Base, target.Position, runtimeData: runtime, worldScope: target.WorldScope);
         var force = new GetHitEvent { DamageOrigin = runtime.DamageOrigin };
