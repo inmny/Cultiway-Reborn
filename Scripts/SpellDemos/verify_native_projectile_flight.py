@@ -45,6 +45,10 @@ def main():
         body = f'const string itemId = "{item}", expectedMode = "{mode}";\n'
         body += (scripts / 'verify_melee_weapon_return.script').read_text()
     if args.section in artifacts:
+        base = base.replace('busy = BodyControlState.IsBusy(a.id)',
+                            'busy = (bool)typeof(AbilityCast).Assembly'
+                            '.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl")'
+                            '.GetMethod("IsBusy", F).Invoke(null, new object[] { a.id })')
         imports = ("using Cultiway.Content.Artifacts;\nusing Cultiway.Content.Artifacts.Baibao;\n"
                    "using Cultiway.Content.Extensions;\nusing Cultiway.Content.Libraries;\n"
                    "using Cultiway.Core.Components;\n")

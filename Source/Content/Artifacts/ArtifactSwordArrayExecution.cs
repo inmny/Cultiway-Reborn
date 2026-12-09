@@ -5,6 +5,8 @@ using Cultiway.Content.Skills;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using NeoModLoader.General;
@@ -25,7 +27,6 @@ internal static class ArtifactSwordArrayExecution
     private const float TraversalSpeed = 36f;
     private const float MinimumTraversalDuration = 0.28f;
     private const float MaximumTraversalDuration = 0.68f;
-    private const float DirectionJitter = 8f;
     private const float RingAngularSpeed = 18f;
     private const float RingFollowResponse = 11f;
     private const float NoTargetRetryInterval = 0.18f;
@@ -90,7 +91,7 @@ internal static class ArtifactSwordArrayExecution
             duration = resolvedDuration,
             formation_duration = formationDuration,
             collapse_duration = Mathf.Min(.5f, resolvedDuration * .08f),
-            next_launch_attempt_at = now + formationDuration,
+            cadence = new SpellReleaseCadence(now + formationDuration),
             attack_range = attackRange,
             ring_angle = 90f,
             angular_speed = RingAngularSpeed,
@@ -176,6 +177,7 @@ internal static class ArtifactSwordArrayExecution
         for (int i = 0; i < state.blades.Length; i++)
         {
             ref ArtifactSwordArrayBladeState blade = ref state.blades[i];
+            blade.swept_this_step = blade.phase == ArtifactSwordArrayBladePhase.Traversing;
             switch (blade.phase)
             {
                 case ArtifactSwordArrayBladePhase.Forming:
@@ -185,12 +187,15 @@ internal static class ArtifactSwordArrayExecution
                 case ArtifactSwordArrayBladePhase.Traversing:
                     UpdateTraversing(owner.current_position, ref state, i, ringHeight, now);
                     break;
+                case ArtifactSwordArrayBladePhase.Returning:
+                    UpdateReturning(owner.current_position, ref state, i, actorScale, ringHeight, now);
+                    break;
             }
         }
 
         UpdateArrayedBlades(owner.current_position, ref state, actorScale, ringHeight, deltaTime, now);
         float launchStopAt = state.started_at + collapseStart - MaximumTraversalDuration;
-        if (elapsed >= state.formation_duration && now < launchStopAt && now >= state.next_launch_attempt_at)
+        if (elapsed >= state.formation_duration && now < launchStopAt && state.cadence.Due(now))
             LaunchDueBlades(owner, ref state, actorScale, now);
 
         SyncBladeEntities(ref state, now, deltaTime, 1f);
@@ -219,7 +224,7 @@ internal static class ArtifactSwordArrayExecution
             blade,
             target,
             ArtifactSpellFollow.ObserveBlade(blade.GetComponent<SkillExecutionBodyLease>().execution,
-                forward.normalized, hit), hit.Point);
+                forward.normalized, hit, ArtifactCombatDrawing.ArrayBlade(blade)), hit.Point);
     }
 
     private static void UpdateForming(
@@ -261,99 +266,102 @@ internal static class ArtifactSwordArrayExecution
         }
     }
 
-    private static void LaunchDueBlades(
-        Actor owner,
-        ref ArtifactSwordArrayExecutionState state,
-        float actorScale,
-        float now)
+    private static void LaunchDueBlades(Actor owner, ref ArtifactSwordArrayExecutionState state, float actorScale, float now)
     {
         int inFlight = state.blades.Length - CountArrayedBlades(ref state);
         if (inFlight >= state.target_in_flight)
         {
-            if (state.next_launch_attempt_at <= now)
-            {
-                state.next_launch_attempt_at = now + ResolveLaunchInterval(ref state, state.sortie_sequence);
-            }
-
+            state.cadence.Retry(now, ResolveLaunchInterval(ref state, state.cadence.Sequence));
             return;
         }
 
         using ListPool<Actor> targets = new();
         CollectTargets(owner, state.attack_range, targets);
-        if (targets.Count == 0)
+        int candidateCount = Mathf.Min(12, targets.Count);
+        if (candidateCount == 0)
         {
-            state.next_launch_attempt_at = now + NoTargetRetryInterval;
+            state.cadence.Retry(now, NoTargetRetryInterval);
             return;
         }
-
-        Vector2 ringCenter = owner.current_position;
-        int launched = 0;
-        while (now >= state.next_launch_attempt_at &&
-               inFlight < state.target_in_flight &&
-               launched < MaxLaunchesPerUpdate)
+        using ListPool<int> assigned = new();
+        for (int i = 0; i < candidateCount; i++) assigned.Add(0);
+        foreach (var blade in state.blades)
         {
-            int sequence = state.sortie_sequence;
-            int targetIndex = Mathf.Min(
-                targets.Count - 1,
-                Mathf.FloorToInt(Sample01(state.artifact.Id, sequence, 11) * targets.Count));
-            if (!TrySelectRandomArrayedBlade(ref state, sequence, out int bladeIndex)) return;
+            if (blade.phase != ArtifactSwordArrayBladePhase.Traversing) continue;
+            for (int i = 0; i < candidateCount; i++)
+                if (targets[i].id == blade.target_id) assigned[i]++;
+        }
 
-            ref ArtifactSwordArrayBladeState blade = ref state.blades[bladeIndex];
+        Vector2 center = owner.current_position;
+        float radius = ResolveRingRadius(actorScale, state.blades.Length);
+        int launched = 0;
+        while (state.cadence.Due(now) && inFlight < state.target_in_flight && launched < MaxLaunchesPerUpdate)
+        {
+            if (!TrySelectSortie(owner, ref state, targets, assigned, candidateCount, radius, now,
+                    out int bladeIndex, out int targetIndex, out Vector2 direction))
+            {
+                state.cadence.Retry(now, NoTargetRetryInterval);
+                return;
+            }
+            ref var blade = ref state.blades[bladeIndex];
             Actor target = targets[targetIndex];
-            Vector2 targetDirection = Normalize(
-                target.current_position - (Vector2)blade.position,
-                ringCenter - (Vector2)blade.position);
-            float directionJitter = Mathf.Lerp(
-                -DirectionJitter,
-                DirectionJitter,
-                Sample01(state.artifact.Id, sequence, 23));
-            Vector2 travelDirection = Rotate(targetDirection, directionJitter);
-            BeginTraversal(
-                ref blade,
-                travelDirection,
-                ringCenter,
-                target,
-                actorScale,
-                state.blades.Length,
-                now,
-                state.artifact.Id,
-                sequence);
-            state.sortie_sequence++;
-            state.next_launch_attempt_at += ResolveLaunchInterval(ref state, sequence);
+            int sequence = state.cadence.Sequence;
+            BeginTraversal(ref blade, direction, center, target, actorScale, state.blades.Length, now, state.artifact.Id, sequence);
+            ArtifactCombatDrawing.BeginArrayBlade(blade.entity, owner.id, blade.position, direction, target.id);
+            state.cadence.Commit(ResolveLaunchInterval(ref state, sequence));
+            assigned[targetIndex]++;
             inFlight++;
             launched++;
         }
-
-        if (inFlight >= state.target_in_flight && state.next_launch_attempt_at <= now)
-        {
-            state.next_launch_attempt_at = now + ResolveLaunchInterval(ref state, state.sortie_sequence);
-        }
+        if (inFlight >= state.target_in_flight && state.cadence.Due(now))
+            state.cadence.Retry(now, ResolveLaunchInterval(ref state, state.cadence.Sequence));
     }
 
-    private static bool TrySelectRandomArrayedBlade(
-        ref ArtifactSwordArrayExecutionState state,
-        int sequence,
-        out int bladeIndex)
+    /// <summary>优先选贯穿角合适、路径畅通的候阵剑，以在途分配和轮换避免扎堆。</summary>
+    private static bool TrySelectSortie(Actor owner, ref ArtifactSwordArrayExecutionState state, ListPool<Actor> targets,
+        ListPool<int> assigned, int count, float radius, float now, out int bladeIndex, out int targetIndex,
+        out Vector2 direction)
     {
-        int arrayedCount = CountArrayedBlades(ref state);
-        if (arrayedCount == 0)
+        using ListPool<int> rejected = new();
+        Vector2 center = owner.current_position;
+        int cursor = state.cadence.Sequence % state.blades.Length;
+        for (int attempt = 0; attempt < 6; attempt++)
         {
-            bladeIndex = -1;
-            return false;
+            bladeIndex = targetIndex = -1;
+            direction = default;
+            float best = float.NegativeInfinity;
+            for (int i = 0; i < count; i++)
+            {
+                Actor target = targets[i];
+                if (!target.isAlive() || (target.current_position - center).sqrMagnitude > radius * radius) continue;
+                for (int offset = 0; offset < state.blades.Length; offset++)
+                {
+                    int index = (cursor + offset) % state.blades.Length;
+                    var blade = state.blades[index];
+                    if (blade.phase != ArtifactSwordArrayBladePhase.Arrayed || blade.phase_started_at >= now ||
+                        rejected.Contains(i * state.blades.Length + index)) continue;
+                    Vector2 delta = target.current_position - (Vector2)blade.position;
+                    if (delta.sqrMagnitude < .04f) continue;
+                    Vector2 toward = delta.normalized;
+                    float inward = Vector2.Dot(toward, (center - (Vector2)blade.position).normalized);
+                    if (inward < .17f) continue;
+                    float score = inward - assigned[i] * .53f - i * .018f - offset * .0016f;
+                    if (score <= best) continue;
+                    best = score;
+                    bladeIndex = index;
+                    targetIndex = i;
+                    direction = toward;
+                }
+            }
+            if (bladeIndex < 0) return false;
+            ref var chosen = ref state.blades[bladeIndex];
+            Actor victim = targets[targetIndex];
+            Vector3 aim = SpatialActorPose.Foot(victim) + Vector3.forward * (SpatialActorPose.Height(victim) * .49f);
+            if (!ConstructedAbilityService.HasBladeBarrier(owner, chosen.position, aim, state.blade_size * .10f)) return true;
+            rejected.Add(targetIndex * state.blades.Length + bladeIndex);
         }
-
-        int ordinal = Mathf.Min(
-            arrayedCount - 1,
-            Mathf.FloorToInt(Sample01(state.artifact.Id, sequence, 101) * arrayedCount));
-        for (int i = 0; i < state.blades.Length; i++)
-        {
-            if (state.blades[i].phase != ArtifactSwordArrayBladePhase.Arrayed) continue;
-            if (ordinal-- > 0) continue;
-            bladeIndex = i;
-            return true;
-        }
-
-        bladeIndex = -1;
+        bladeIndex = targetIndex = -1;
+        direction = default;
         return false;
     }
 
@@ -386,6 +394,7 @@ internal static class ArtifactSwordArrayExecution
         blade.departure_fraction = Mathf.Clamp(contact, .78f, .95f);
 
         blade.phase = ArtifactSwordArrayBladePhase.Traversing;
+        blade.target_id = target.id;
         blade.phase_origin = blade.position;
         blade.phase_center = ringCenter;
         blade.phase_destination = destination;
@@ -424,6 +433,56 @@ internal static class ArtifactSwordArrayExecution
         ReinsertBlade(ref state, bladeIndex, destinationSlot);
         blade.phase = ArtifactSwordArrayBladePhase.Arrayed;
         blade.phase_started_at = now;
+        ArtifactCombatDrawing.ArrayBladeReturned(blade.entity, blade.position);
+    }
+
+    /// <summary>单剑在真实挡点停伤，返到靠近挡点的一侧再重新加入编排。</summary>
+    internal static void Block(Entity bladeEntity, in ConstructedAbilityService.BladeBarrier hit)
+    {
+        if (!IsActiveBlade(bladeEntity)) return;
+        Entity execution = bladeEntity.GetComponent<SkillExecutionBodyLease>().execution;
+        ref var state = ref execution.GetComponent<ArtifactSwordArrayExecutionState>();
+        Actor owner = execution.GetComponent<SkillContext>().SourceObj?.a;
+        if (owner == null || !owner.isAlive()) return;
+        for (int i = 0; i < state.blades.Length; i++)
+        {
+            ref var blade = ref state.blades[i];
+            if (blade.entity != bladeEntity) continue;
+            Vector3 inward = hit.Inward.sqrMagnitude > .001f ? hit.Inward : (Vector3)blade.travel_direction;
+            float now = (float)World.world.getCurWorldTime();
+            var segment = bladeEntity.GetComponent<ColliderSweptBody>();
+            Vector3 previous = (segment.Before(1f).A + segment.Before(1f).B) * .5f;
+            Vector3 current = (segment.After(1f).A + segment.After(1f).B) * .5f;
+            blade.position += Vector3.Lerp(previous, current, hit.Fraction) - current;
+            blade.position -= inward * .08f;
+            blade.phase = ArtifactSwordArrayBladePhase.Returning;
+            blade.phase_origin = blade.position;
+            blade.phase_started_at = now;
+            blade.phase_duration = .32f;
+            blade.phase_destination = owner.current_position;
+            blade.swept_this_step = false;
+            WriteBladePose(ref state, ref blade, 1f, false);
+            ArtifactCombatDrawing.ArrayBladeBlocked(bladeEntity, hit.Point, blade.travel_direction, hit.Strength, inward);
+            break;
+        }
+    }
+
+    private static void UpdateReturning(Vector2 center, ref ArtifactSwordArrayExecutionState state, int bladeIndex,
+        float actorScale, float height, float now)
+    {
+        ref var blade = ref state.blades[bladeIndex];
+        Vector2 radial = Normalize((Vector2)blade.phase_origin - blade.phase_destination, -blade.travel_direction);
+        // 归队第一段回到挡点一侧，再从这一侧接回当前阵圈。
+        int slot = ResolveSlotForDirection(radial, state.blades.Length, state.ring_angle);
+        Vector3 destination = ResolveRingPosition(center, height, slot, state.blades.Length, state.blades.Length, actorScale, state.ring_angle);
+        float portion = Mathf.Clamp01((now - blade.phase_started_at) / blade.phase_duration);
+        blade.position = Vector3.Lerp(blade.phase_origin, destination, Mathf.SmoothStep(0f, 1f, portion));
+        blade.position.z += Mathf.Sin(portion * Mathf.PI) * .58f;
+        if (portion < 1f) return;
+        ReinsertBlade(ref state, bladeIndex, slot);
+        blade.phase = ArtifactSwordArrayBladePhase.Arrayed;
+        blade.phase_started_at = now;
+        ArtifactCombatDrawing.ArrayBladeReturned(blade.entity, blade.position);
     }
 
     /// <summary>将横贯圆阵的剑影插入目标侧阵位，并让沿途阵位整体轮换。</summary>
@@ -494,21 +553,28 @@ internal static class ArtifactSwordArrayExecution
             float pitch = blade.phase == ArtifactSwordArrayBladePhase.Arrayed && !state.collapsing
                 ? -16f : Mathf.Clamp(slope, -52f, 52f);
             blade.pitch = Mathf.MoveTowards(blade.pitch, pitch, 480f * deltaTime);
-            position.value = blade.position;
-
             float opacity = blade.phase == ArtifactSwordArrayBladePhase.Forming && !state.collapsing
                 ? Mathf.Clamp01((now - blade.phase_started_at) / Mathf.Max(.01f, blade.phase_duration)) : 1f;
-            var pose = ArtifactAppearanceRenderer.Project(in state.geometry, blade.position, blade.direction,
-                blade.pitch, state.blade_size, visibility * opacity);
-            entity.GetComponent<ArtifactSpatialProjection>().Pose = pose;
-
-            var contact = state.geometry.Contact(pose);
-            ref ColliderConfig collider = ref entity.GetComponent<ColliderConfig>();
-            ref ColliderSweptBody swept = ref entity.GetComponent<ColliderSweptBody>();
-            if (collider.Enabled) swept.Move(contact);
-            else swept = contact;
-            collider.Enabled = !state.collapsing && blade.phase != ArtifactSwordArrayBladePhase.Forming;
+            WriteBladePose(ref state, ref blade, visibility * opacity, !state.collapsing && blade.swept_this_step);
         }
+    }
+
+    private static void WriteBladePose(ref ArtifactSwordArrayExecutionState state, ref ArtifactSwordArrayBladeState blade,
+        float opacity, bool active)
+    {
+        Entity entity = blade.entity;
+        entity.GetComponent<Position>().value = blade.position;
+        var pose = ArtifactAppearanceRenderer.Project(in state.geometry, blade.position, blade.direction,
+            blade.pitch, state.blade_size, opacity);
+        ref var projection = ref entity.GetComponent<ArtifactSpatialProjection>();
+        projection.Pose = pose;
+        projection.LeavesWake = active;
+        var contact = state.geometry.Contact(pose);
+        ref ColliderConfig collider = ref entity.GetComponent<ColliderConfig>();
+        ref ColliderSweptBody swept = ref entity.GetComponent<ColliderSweptBody>();
+        if (collider.Enabled && active) swept.Move(contact);
+        else swept = contact;
+        collider.Enabled = active;
     }
 
     private static void DisableBladeColliders(ref ArtifactSwordArrayExecutionState state)
@@ -595,16 +661,6 @@ internal static class ArtifactSwordArrayExecution
             1.38f,
             Sample01(state.artifact.Id, sequence, 47));
         return Mathf.Max(0.006f, baseInterval * variation);
-    }
-
-    private static Vector2 Rotate(Vector2 direction, float degrees)
-    {
-        float radians = degrees * Mathf.Deg2Rad;
-        float sin = Mathf.Sin(radians);
-        float cos = Mathf.Cos(radians);
-        return new Vector2(
-            direction.x * cos - direction.y * sin,
-            direction.x * sin + direction.y * cos);
     }
 
     private static Vector2 ResolveCircleExit(

@@ -133,6 +133,8 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             float length = axis.magnitude;
             if (length <= .001f) return;
             float width = blade.Radius * 2f;
+            if (projection.LeavesWake && SpatialVisualEffects.IsRelevant(projection.Pose.Position, 2f))
+                ArtifactCombatDrawing.ArrayBlade(entity)?.AddPoint(blade.A, projection.Pose.Position, now);
             Color tint = projection.Tint;
             tint.a = projection.Pose.Tint.a;
             PixelFxCombatDraw.Pose(OfficialEffects.ArrayBlade, (blade.A + blade.B) * .5f, axis,

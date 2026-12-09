@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
@@ -31,6 +32,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     private bool pending;
     /// <summary>同一轮实际落区的伤害在接续运行之前交齐。</summary>
     private WorldSpellCast groundBatch;
+    private Action completeGround;
 
     internal bool IsOpen => !used && !pending && !cancelled;
     internal void Cancel() => cancelled = true;
@@ -43,7 +45,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
 
     /// <summary>按真实的攻击、防护或援助结果，从已学成品挑出能接的一招。</summary>
     internal void Submit(SpellEvent result, Vector2 forward, ArtifactCombatDrawing.Motion drawing = null,
-        Action<SpellEvent, SpellEvent> showFollow = null)
+        Action<SpellEvent, SpellEvent> showFollow = null, bool pointOnly = false, bool areaOnly = false)
     {
         if (used || !IsValid() || !Accepts(result)) return;
         if (pending)
@@ -58,8 +60,11 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             pending = false;
             groundBatch = null;
             if (!IsValid() || ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(owner))) return;
-            selected = Select(effect);
+            selected = Select(effect, pointOnly, areaOnly);
             used = !selected.IsNull;
+            var complete = completeGround;
+            completeGround = null;
+            if (!used) complete?.Invoke();
         });
         var cast = WorldSpellCast.StartExternal(ability, source, owner.Base, order, result, forward,
             externalOpen: false, ability, scopeFollow: null, onReleased: release =>
@@ -75,8 +80,21 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         else if (result.Ground.HasValue) groundBatch = cast;
     }
 
+    /// <summary>波前收齐后，以同一份实际落区和各笔真实触点尝试接续。</summary>
+    internal void SubmitArea(IReadOnlyList<SpellEvent> results, SpellGroundFootprint ground, Vector2 direction,
+        Action<SpellEvent, SpellEvent> showFollow)
+    {
+        if (used || results.Count == 0) return;
+        if (pending)
+        {
+            completeGround = () => SubmitArea(results, ground, direction, showFollow);
+            return;
+        }
+        foreach (var result in results) Submit(result.OnGround(ground), direction, showFollow: showFollow, areaOnly: true);
+    }
+
     /// <summary>优先试已学成品，同类条件保留学习顺序。排程成功的招式才需要付费。</summary>
-    private Entity Select(SpellEffectContext effect)
+    private Entity Select(SpellEffectContext effect, bool pointOnly, bool areaOnly)
     {
         foreach (var skill in owner.GetLearnedSkillsInOrder()
                      .Where(skill => skill.TryGetComponent<SpecializedActiveAbility>(out var entry) &&
@@ -92,6 +110,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             string resource = SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)
                 ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
             var recipe = SpellV4Catalog.RecipeFor(id);
+            if (pointOnly && rule.NeedsGround(recipe) || areaOnly && !rule.NeedsGround(recipe)) continue;
             if (!ConstructionResources.CanPay(owner, resource, recipe.UpfrontCost + recipe.EffectCost)) continue;
             Func<SkillCastPayment> pay = recipe.UpfrontCost > 0f
                 ? () => IsValid() ? ConstructionResources.TryBegin(owner, resource, recipe.UpfrontCost) : null
@@ -102,7 +121,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     }
 
     /// <summary>主动器身从结算回执接招，攻击被防住时按挡住的一方处理。</summary>
-    private static bool Accepts(in SpellEvent result) => result.Kind switch
+    internal static bool Accepts(in SpellEvent result) => result.Kind switch
     {
         SpellEventKind.Damage or SpellEventKind.Healed or SpellEventKind.StatusCleared or SpellEventKind.Intercepted =>
             result.Amount > 0f,

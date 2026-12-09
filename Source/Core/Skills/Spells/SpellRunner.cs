@@ -315,6 +315,7 @@ public sealed class SpellRunner(ISpellWorld world)
         int count = arrangement?.GroundPattern == SpellGroundPattern.HitSites ? 1 : recipe.Count;
         if (nextIndex + count > MaxParts) return false;
         var scheduled = new CastStep[count];
+        var cadence = new SpellReleaseCadence(current + recipe.Windup);
         for (int index = 0; index < count; index++)
         {
             SpellSlot part = arrangement?.Slots[index] ?? default;
@@ -325,7 +326,7 @@ public sealed class SpellRunner(ISpellWorld world)
             float delay = arrangement == null ? index * recipe.Interval : part.Delay * .001f;
             bool leadsWave = index == 0 || arrangement != null && arrangement.Slots[index - 1].Delay != part.Delay;
             float share = arrangement == null ? 1f : arrangement.EvenShares ? 1f / recipe.Count : part.Power * .01f;
-            var step = new CastStep(origin, slot, lane.Forward, current + recipe.Windup + delay,
+            var step = new CastStep(origin, slot, lane.Forward, cadence.At(delay),
                 nextIndex + index, lane.TargetId, recipe.Shape, depth != 0, index, leadsWave, aim.Forward,
                 share, recipe.FollowPermission);
             Vector3 size = recipe.GrowthSeconds > 0f ? recipe.Size : Vector3.Scale(recipe.Size, recipe.Growth);

@@ -91,7 +91,8 @@ void Frame()
     World.world.setZoomOrthographic(6.35f);
 }
 
-async Task Show(string key, string name, ArtifactAbilityAsset asset, bool wall = false, bool follow = false)
+async Task Show(string key, string name, ArtifactAbilityAsset asset, bool wall = false, bool follow = false,
+    bool move = false, bool empty = false, bool pointFollow = false)
 {
     if (selection != "all" && !selection.Split(',').Contains(key)) return;
     bool gourd = asset == ArtifactAbilities.FiveEssenceOutpouring;
@@ -101,9 +102,13 @@ async Task Show(string key, string name, ArtifactAbilityAsset asset, bool wall =
     for (int row = 68; row <= 76; row++)
         World.world.GetTileSimple(70, row).setTileTypes(TileLibrary.soil_low,
             wall ? TopTileLibrary.wall_iron : TopTileLibrary.grass_low, true);
+    for (int row = 64; row <= 80; row++)
+        World.world.GetTileSimple(68, row).setTileTypes(TileLibrary.soil_low,
+            empty ? TopTileLibrary.wall_iron : TopTileLibrary.grass_low, true);
     Reset(source, new Vector2(64.35f, 72f));
-    Reset(near, new Vector2(67.65f, 71.1f), true);
-    Reset(rear, new Vector2(72.45f, 72.42f), true);
+    Reset(near, empty ? new Vector2(62f, 74f) : new Vector2(67.65f, 71.1f), true);
+    Reset(rear, move ? new Vector2(77.45f, 75.6f) : new Vector2(75.45f, 72.42f), true);
+    Vector2 rearStart = rear.current_position;
     Reset(ally, new Vector2(67.30f, 73.7f));
     Reset(quietAlly, new Vector2(67.55f, 72.32f));
     Reset(outside, new Vector2(64.4f, 76.1f), true);
@@ -143,12 +148,50 @@ async Task Show(string key, string name, ArtifactAbilityAsset asset, bool wall =
     object[] anchor = { gear, gourd ? "mouth" : "leaf", gourd ? "focus" : "edge", pose, null };
     Check((bool)getAnchor.Invoke(null, anchor) && Vector3.Distance((Vector3)anchor[4], mouth) < .01f,
         name + " 实际原模型挂点与释放点重合", new { mouth = mouth.ToString(), anchor = anchor[4].ToString() });
-    await Advance(.17f);
+    Check(sampleHits.Count == 0, name + " 离扇时远近都还未被扫到");
+    if (move)
+    {
+        var walk = (Func<Actor, float, Vector2, float>)typeof(Actor)
+            .GetMethod("updatePossessedMovementTowards", F).CreateDelegate(typeof(Func<Actor, float, Vector2, float>));
+        Config.paused = false;
+        double previous = World.world.getCurWorldTime(), until = previous + .35f;
+        while (World.world.getCurWorldTime() < until)
+        {
+            await Game.NextFrame();
+            double now = World.world.getCurWorldTime();
+            if (now <= previous || sampleHits.Any(hit => hit.TargetId == rear.id)) continue;
+            walk(rear, (float)(now - previous), rearStart + Vector2.down * 5f);
+            rear.setCurrentTile(World.world.GetTileSimple((int)rear.current_position.x, (int)rear.current_position.y));
+            rear.updatePos();
+            previous = now;
+        }
+        Config.paused = true;
+        await Game.WaitUntil(Boundary, 1800);
+    }
+    else
+    {
+        await Advance(.10f);
+        if (!empty)
+            Check(sampleHits.Any(hit => hit.TargetId == near.id) && sampleHits.All(hit => hit.TargetId != rear.id),
+                name + " 前沿先过近处");
+    }
+    float frontEnd = (float)sector.GetType().GetProperty("FrontEnd", F).GetValue(sector);
+    await Advance(frontEnd - .15f - (move ? .35f : .10f) + .11f);
     var hits = sampleHits.Where(hit => hit.AbilityId == asset.id).ToArray();
     bool rearCovered = (bool)coverage.GetType().GetMethod("HasCellAt", F).Invoke(coverage, new object[] { rear.current_position });
-    Check(rearCovered == !wall && hits.All(hit => hit.TargetId != outside.id) && outside.getHealth() == outsideBefore,
+    Check((move || rearCovered == !(wall || empty)) && hits.All(hit => hit.TargetId != outside.id) && outside.getHealth() == outsideBefore,
         name + " 实际范围判断", new { rearCovered, wall, hits = hits.Select(hit => hit.TargetId).ToArray() });
-    if (cleanse)
+    if (empty)
+    {
+        Check(hits.Length == 0 && near.getHealth() == nearBefore && rear.getHealth() == rearBefore,
+            name + " 完整挡住且空放，没有虚假命中");
+        float stopped = (float)Field(sector, "stoppedAt");
+        Check(stopped > .15f && stopped < frontEnd - .1f, name + " 墙封满开角后提前收束", new { stopped, frontEnd });
+        double releaseTime = (double)Field(drawing, "releasedAt");
+        Check(!spellCasts.Cast<PixelWorldCast>().Any(value => value.Facts.Any(fact =>
+            fact.Phase.StartsWith("V4 接续受理") && fact.WorldTime >= releaseTime)), name + " 无虚假接续");
+    }
+    else if (cleanse)
     {
         Check(!CombatStatusEffects.HasStatus(ally, StatusEffects.ArmorBreak) &&
               !CombatStatusEffects.HasStatus(near, StatusEffects.GuardBlessing) && near.getHealth() == nearBefore,
@@ -163,13 +206,31 @@ async Task Show(string key, string name, ArtifactAbilityAsset asset, bool wall =
         if (flame || gourd) Check(CombatStatusEffects.HasStatus(near, StatusEffects.Burn) &&
             CombatStatusEffects.HasStatus(rear, StatusEffects.Burn) != wall, name + " 燃烧服从同一有效地格");
     }
+    if (!wall && !cleanse && !empty)
+    {
+        var nearHit = hits.Single(hit => hit.TargetId == near.id);
+        var farHit = hits.Single(hit => hit.TargetId == rear.id);
+        Check(farHit.WorldTime > nearHit.WorldTime + .055f, name + " 真实扣血分开两拍",
+            new { near = nearHit.WorldTime, far = farHit.WorldTime, difference = farHit.WorldTime - nearHit.WorldTime });
+        if (move) Check(farHit.Position.y < rearStart.y - .10f, name + " 横移中的实际脚点被前沿扫到",
+            new { start = rearStart.ToString(), hit = farHit.Position.ToString() });
+    }
     if (gourd)
         Check(ArtifactStorageOperations.GetAmount(gear.GetComponent<ArtifactStorageState>(), ArtifactStorageOperations.AbsorbedPower) == 0f,
             name + " 原储量确实扣除");
-    PixelWorldCast relay = follow ? spellCasts.Cast<PixelWorldCast>().SingleOrDefault(value =>
-        value.Facts.Any(fact => fact.Phase == "V4 接续受理 · v4.lightning_lane")) : null;
-    if (follow) Check(relay != null, name + " 已学雷脉确实接出");
-    await Advance(follow ? 2.3f : .76f);
+    string relayId = pointFollow ? "v4.fireball" : "v4.lightning_lane";
+    PixelWorldCast relay = follow || pointFollow ? spellCasts.Cast<PixelWorldCast>().SingleOrDefault(value =>
+        value.Facts.Any(fact => fact.Phase == "V4 接续受理 · " + relayId)) : null;
+    if (follow || pointFollow)
+    {
+        Check(relay != null, name + " 已学后招确实接出");
+        double releasedAt = (double)Field(drawing, "releasedAt");
+        double endedAt = releasedAt + (float)Field(sector, "stoppedAt") - .15f;
+        double acceptedAt = relay.Facts.First(fact => fact.Phase == "V4 接续受理 · " + relayId).WorldTime;
+        Check(pointFollow ? acceptedAt < endedAt : acceptedAt >= endedAt - .015,
+            name + " 触点后招先出，整片后招等走完", new { releasedAt, acceptedAt, endedAt });
+    }
+    await Advance(follow || pointFollow ? 2.3f : .76f);
     if (follow)
     {
         var damage = relay.Facts.Where(fact => fact.Phase == "V4 Damage · 1").ToArray();
@@ -203,6 +264,10 @@ try
         canvases.Add(canvas, canvas.enabled);
         canvas.enabled = false;
     }
+    if (selection == "sword")
+    {
+        return await ShowSwordArray();
+    }
     await Show("gale", "罡风横扫 · 无墙", ArtifactAbilities.GaleFanSweep);
     await Show("gale-wall", "罡风横扫 · 有墙", ArtifactAbilities.GaleFanSweep, wall: true);
     await Show("flame", "离火焚风 · 无墙", ArtifactAbilities.DepartingFireFan);
@@ -213,6 +278,13 @@ try
     {
         Check((bool)learner.Invoke(null, new object[] { owner, "v4.lightning_lane" }), "驾驭者正式学习雷脉");
         await Show("follow", "离火焚风接雷脉 · 铁墙", ArtifactAbilities.DepartingFireFan, wall: true, follow: true);
+    }
+    await Show("moving", "离火焚风 · 横移目标", ArtifactAbilities.DepartingFireFan, move: true);
+    if (selection == "all" || selection.Split(',').Any(key => key is "point" or "empty"))
+    {
+        Check((bool)learner.Invoke(null, new object[] { owner, "v4.fireball" }), "驾驭者正式学习火球");
+        await Show("empty", "罡风横扫 · 全挡且无人", ArtifactAbilities.GaleFanSweep, empty: true);
+        await Show("point", "罡风横扫接火球 · 行进中", ArtifactAbilities.GaleFanSweep, pointFollow: true);
     }
     return new { passed = true, cases };
 }

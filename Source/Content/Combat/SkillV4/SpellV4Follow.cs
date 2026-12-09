@@ -91,6 +91,12 @@ internal sealed class SpellV4Follow
         };
     }
 
+    /// <summary>接续必须等前招的落区或实际脚点收齐。</summary>
+    internal bool NeedsGround(SpellRecipe recipe) =>
+        recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites ||
+        Origin == FollowPoint.Ground && Aim == FollowPoint.Ground && Offset == 0f &&
+        recipe.Shape is GroundAreaV4.AreaShape or IWorldSpellGroundBurst;
+
     private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
     /// <summary>根据结果安排成品的实际位置，排程成立后确认费用。</summary>

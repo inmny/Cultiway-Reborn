@@ -100,8 +100,12 @@ void VerifyBlade(Entity execution, object pose)
     var capsule = typeof(AbilityCapsule).GetConstructors(F).Single();
     var poseType = pose.GetType();
     var makePose = poseType.GetConstructors(F).Single();
-    object PoseAt(Quaternion rotation, Vector3 position) => makePose.Invoke(new object[]
-        { model, position, rotation, Vector3.one, Color.white, true, false, null, null, true, null });
+    object PoseAt(Quaternion rotation, Vector3 position)
+    {
+        object[] required = { model, position, rotation, Vector3.one, Color.white, true };
+        return makePose.Invoke(makePose.GetParameters().Select((parameter, index) =>
+            index < required.Length ? required[index] : Type.Missing).ToArray());
+    }
     var contact = geometry.GetType().GetMethod("Contact", F);
     var move = sweptType.GetMethod("Move", F);
     var makeSweep = sweptType.GetMethod("Sweep", F);
@@ -115,7 +119,8 @@ void VerifyBlade(Entity execution, object pose)
     {
         object target = capsule.Invoke(new object[] { 0, point, point, .001f, null, 0, 0, null,
             Vector3.zero, 1f, null, null });
-        return (bool)sweep.GetType().GetMethod("Touches", F).Invoke(sweep, new[] { target, (object)plane });
+        var find = sweep.GetType().GetMethods(F).Single(method => method.Name == "Find" && method.GetParameters().Length == 4);
+        return (bool)find.Invoke(sweep, new[] { target, (object)plane, null, null });
     }
     var pivot = new Vector3(64f, 72f, 3f);
     object neutral = PoseAt(Quaternion.identity, pivot);

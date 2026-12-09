@@ -152,6 +152,9 @@ public sealed class ConstructionNode
     /// <summary>圆形范围在结算时按人物的地图位置选人，不计身体宽度和高度。</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool ContactActorCenter;
+    /// <summary>运行时来源提供行进前沿，圆形形体用于脚点候选筛选。</summary>
+    [JsonIgnore]
+    internal bool ContactActorFront;
 
     /// <summary>点名圆面的边界再计入被选者的实际尺寸。</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]

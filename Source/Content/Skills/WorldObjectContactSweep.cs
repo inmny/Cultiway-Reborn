@@ -10,10 +10,11 @@ using UnityEngine;
 namespace Cultiway.Content.Skills;
 
 /// <summary>一次扫掠的已确认接触。触点高度相对实际地表。</summary>
-internal readonly struct WorldObjectContact(BaseSimObject target, Vector3 point, Vector3 normal)
+internal readonly struct WorldObjectContact(BaseSimObject target, Vector3 point, Vector3 normal, float fraction = 0f)
 {
     internal readonly BaseSimObject Target = target;
     internal readonly Vector3 Point = point, Normal = normal;
+    internal readonly float Fraction = fraction;
 }
 
 /// <summary>共用真实飞行物与人物、建筑的作用范围，收集阶段不修改世界。</summary>
@@ -150,12 +151,13 @@ internal sealed class WorldObjectContactSweep
             if (!CanHit(ref context, ref config, kingdom, target.Actor)) continue;
             var foot = target.Absolute ? target.Foot : ConstructedAbilityService.WorldFoot(target.Actor, target.Foot, terrain);
             var body = ActorHitBoundary.Create(foot, target.Height, target.Torso);
-            bool touches = surface.IsActive ? surface.Find(body, plane: false, out Vector3 point, out Vector3 normal) : movingBody
-                ? AbilityPairSweep.Find(before, after, body, body, out _, out point, out normal)
+            float at = 0f;
+            bool touches = surface.IsActive ? surface.Find(body, plane: false, out Vector3 point, out Vector3 normal, out at) : movingBody
+                ? AbilityPairSweep.Find(before, after, body, body, out at, out point, out normal)
                 : Touches(before, body, out point, out normal);
             if (!touches) continue;
             point.z -= terrain?.Sample(point.x, point.y) ?? 0f;
-            targets.Add(new WorldObjectContact(target.Actor, point, normal));
+            targets.Add(new WorldObjectContact(target.Actor, point, normal, at));
         }
     }
 
@@ -211,10 +213,11 @@ internal sealed class WorldObjectContactSweep
             float buildingSize = Mathf.Max(1f, building.stats[strings.S.size]);
             Vector3 floor = building.current_position;
             var buildingBody = new AbilityCapsule(0, floor, floor, buildingSize, null);
-            bool touches = surface.IsActive ? surface.Find(buildingBody, plane: true, out Vector3 point, out Vector3 normal) : movingBody
-                ? AbilityPairSweep.Find(before, after, buildingBody, buildingBody, out _, out point, out normal)
+            float at = 0f;
+            bool touches = surface.IsActive ? surface.Find(buildingBody, plane: true, out Vector3 point, out Vector3 normal, out at) : movingBody
+                ? AbilityPairSweep.Find(before, after, buildingBody, buildingBody, out at, out point, out normal)
                 : SegmentIntersectsCircle(before.A, before.B, floor, before.Radius + buildingSize, out point, out normal);
-            if (touches) targets.Add(new WorldObjectContact(building, point, normal));
+            if (touches) targets.Add(new WorldObjectContact(building, point, normal, at));
         }
     }
 

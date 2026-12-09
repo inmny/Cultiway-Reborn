@@ -25,9 +25,13 @@ internal static class GroundCoverageV4
         internal readonly IReadOnlyList<Field> Pieces;
         private readonly HashSet<Vector2Int> inheritedCells;
         private HashSet<Vector2Int> activeSnapshot;
+        // 行进范围逐格增加，整片地面的原有刷新仍然可以反复调整范围。
+        private int nextSite;
+        private bool orderedByDistance;
         private readonly List<Site> sites = new();
         private readonly Dictionary<Vector2Int, int> live = new();
         private readonly Dictionary<Vector2Int, Vector2> walls = new();
+        private readonly List<Vector2> wallAngles = new();
         private readonly Dictionary<Vector2Int, byte> accessibility = new();
         private readonly Vector2[] tips = new Vector2[GroundCadenceV4.BeatsPerSweep * GroundCadenceV4.Branches];
         private readonly float[] weights = new float[GroundCadenceV4.BeatsPerSweep * GroundCadenceV4.Branches];
@@ -191,6 +195,94 @@ internal static class GroundCoverageV4
                 if (live.ContainsKey(Vector2Int.FloorToInt(point)))
                     Stops.Add((point, GroundCadenceV4.Section(Volume, point)));
         }
+
+        /// <summary>只检查这一拍刚到达的地格，先前经过的落区保留供结算和接续使用。</summary>
+        internal void AdvanceFront(float distance)
+        {
+            if (!orderedByDistance)
+            {
+                sites.Sort((a, b) => (a.Point - footprint.Source).sqrMagnitude.CompareTo(
+                    (b.Point - footprint.Source).sqrMagnitude));
+                orderedByDistance = true;
+                Volume = footprint.Volume;
+            }
+            float squared = distance * distance + .0001f;
+            accessibility.Clear();
+            while (nextSite < sites.Count && (sites[nextSite].Point - footprint.Source).sqrMagnitude <= squared)
+            {
+                Site site = sites[nextSite++];
+                if (Trace(footprint.Source, site.Point, out Vector2 stop, out Vector2Int? wall))
+                    RecordFrontCell(site);
+                else if (wall.HasValue && !walls.ContainsKey(wall.Value))
+                {
+                    walls.Add(wall.Value, stop);
+                    Stops.Add((stop, 0));
+                }
+            }
+        }
+
+        /// <summary>只有已撞到的墙盖住整个开角，且前沿已越过墙格最远的拐角，才可以提前收束。</summary>
+        internal bool StopsAcrossFront(float distance)
+        {
+            if (walls.Count == 0) return false;
+            Vector2 source = footprint.Source;
+            Vector2 forward = footprint.Volume.Forward, sideways = Vector2.Perpendicular(forward);
+            float half = footprint.Arc * .5f;
+            float reach = distance * distance;
+            wallAngles.Clear();
+            foreach (Vector2Int cell in walls.Keys)
+            {
+                if (cell == Vector2Int.FloorToInt(source)) return true;
+                Vector2 offset = (Vector2)cell - source;
+                Vector2 mid = offset + Vector2.one * .5f;
+                float facing = Bearing(mid);
+                float low = 180f, high = -180f, far = 0f;
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    Vector2 point = offset + new Vector2(corner & 1, corner >> 1);
+                    far = Mathf.Max(far, point.sqrMagnitude);
+                    if (point.sqrMagnitude < .000001f) continue;
+                    float angle = facing + Mathf.DeltaAngle(facing, Bearing(point));
+                    low = Mathf.Min(low, angle);
+                    high = Mathf.Max(high, angle);
+                }
+                if (far > reach) continue;
+                for (int turn = -1; turn <= 1; turn++)
+                {
+                    Vector2 span = new(low + turn * 360f, high + turn * 360f);
+                    if (span.x <= half && span.y >= -half) wallAngles.Add(span);
+                }
+            }
+
+            wallAngles.Sort((left, right) => left.x.CompareTo(right.x));
+            float covered = -half;
+            foreach (Vector2 span in wallAngles)
+            {
+                if (span.x > covered + .0001f) return false;
+                covered = Mathf.Max(covered, span.y);
+                if (covered >= half) return true;
+            }
+            return false;
+
+            float Bearing(Vector2 point) => Mathf.Atan2(Vector2.Dot(sideways, point), Vector2.Dot(forward, point))
+                                            * Mathf.Rad2Deg;
+        }
+
+        /// <summary>人物可以在前沿擦到格子边缘时先于格内取样点收到接触。</summary>
+        internal void RecordFrontContact(Vector2 point) => RecordFrontCell(new Site(Vector2Int.FloorToInt(point), point));
+
+        private void RecordFrontCell(in Site site)
+        {
+            if (live.ContainsKey(site.Cell)) return;
+            live.Add(site.Cell, 0);
+            Active.Add(site);
+            activeSnapshot = null;
+        }
+
+        /// <summary>预测和确认在本步共用地块判定，下一步重新检查新增或拆除的墙。</summary>
+        internal void BeginFrontCheck() => accessibility.Clear();
+
+        internal bool CanReachFront(Vector2 point) => Inside(point) && Trace(footprint.Source, point, out _, out _);
 
         internal int SectionAt(Vector2 point) => live.TryGetValue(Vector2Int.FloorToInt(point), out int section) ? section : -1;
 

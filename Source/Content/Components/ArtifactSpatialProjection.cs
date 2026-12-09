@@ -11,4 +11,6 @@ public struct ArtifactSpatialProjection : IComponent
     internal SpatialVisualMeshInstance Pose;
     /// <summary>实际法宝的主体颜色。</summary>
     internal Color Tint;
+    /// <summary>这一拍的剑影正在真实扫掠，可以留下拖尾。</summary>
+    internal bool LeavesWake;
 }

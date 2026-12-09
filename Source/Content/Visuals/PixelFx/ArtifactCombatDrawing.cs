@@ -21,6 +21,7 @@ internal static class ArtifactCombatDrawing
     /// <summary>标记由共用地面画法接管的形体。空间视角还可读取原网格。</summary>
     internal const string ExternalGroundPainter = "cultiway:external_ground_feedback";
     private static readonly Dictionary<int, Motion> bodies = new();
+    private static readonly Dictionary<int, Motion> arrayBlades = new();
     private static readonly List<int> finished = new();
     private static readonly List<Feedback> feedback = new();
     private static PixelWorldCanvas ground, air;
@@ -53,6 +54,28 @@ internal static class ArtifactCombatDrawing
         bodies[artifact.Id] = motion;
         motion.Emit(SpellEventKind.Released, blade.B, forward, default, size: blade.Radius);
     }
+
+    /// <summary>阵内每道刃沿原飞剑的尾迹和真实触点画法取样。</summary>
+    internal static void BeginArrayBlade(Entity blade, long source, Vector3 point, Vector2 direction, long target)
+    {
+        if (!arrayBlades.TryGetValue(blade.Id, out Motion motion) || motion.Artifact != blade)
+        {
+            motion = new Motion(blade, default, ArtifactAbilities.SplittingSwordArray.id, source, point, 0f, projection: true);
+            arrayBlades[blade.Id] = motion;
+        }
+        motion.ResetTrail();
+        motion.AddPoint(point, point, World.world.getCurWorldTime());
+        motion.Note("阵剑出阵", EffectEventKind.Released, point, direction, target);
+    }
+
+    internal static Motion ArrayBlade(Entity blade) => arrayBlades.TryGetValue(blade.Id, out Motion motion) &&
+        motion.Artifact == blade ? motion : null;
+
+    internal static void ArrayBladeBlocked(Entity blade, Vector3 point, Vector2 direction, float force, Vector3 inward) =>
+        ArrayBlade(blade)?.Block(point, direction, force, inward);
+
+    internal static void ArrayBladeReturned(Entity blade, Vector3 point) =>
+        ArrayBlade(blade)?.Note("阵剑归队", EffectEventKind.Contact, point, default);
 
     /// <summary>取得本次部署的视觉记录。</summary>
     internal static Motion Find(Entity item) =>
@@ -112,7 +135,7 @@ internal static class ArtifactCombatDrawing
     /// <summary>各地面的影子、器身后方的轨迹和器身前方的闪光分别合批。</summary>
     internal static void Draw(double now)
     {
-        if (bodies.Count == 0 && feedback.Count == 0) return;
+        if (bodies.Count == 0 && arrayBlades.Count == 0 && feedback.Count == 0) return;
         EnsureCanvases();
         ground.Clear();
         air.Clear();
@@ -132,6 +155,14 @@ internal static class ArtifactCombatDrawing
             finished.Add(entry.Key);
         }
         foreach (int id in finished) bodies.Remove(id);
+        finished.Clear();
+        foreach (var entry in arrayBlades)
+        {
+            Motion motion = entry.Value;
+            if (!motion.Live) finished.Add(entry.Key);
+            else if (SpatialVisualEffects.IsRelevant(motion.LastPoint, 2.5f)) drewWake |= motion.DrawTrail(now);
+        }
+        foreach (int id in finished) arrayBlades.Remove(id);
         finished.Clear();
         for (int index = feedback.Count - 1; index >= 0; index--)
         {
@@ -157,6 +188,7 @@ internal static class ArtifactCombatDrawing
     internal static void Clear()
     {
         bodies.Clear();
+        arrayBlades.Clear();
         finished.Clear();
         feedback.Clear();
         ground?.Dispose();
@@ -325,7 +357,7 @@ internal static class ArtifactCombatDrawing
 
     /// <summary>同一件真实借出或部署的原件与它的绘制资料。</summary>
     internal sealed class Motion(Entity artifact, Entity flight, string ability, long source, Vector3 foot, float reach,
-        GroundImpactMarks groundMarks = default)
+        GroundImpactMarks groundMarks = default, bool projection = false)
     {
         internal readonly Entity Artifact = artifact, Flight = flight;
         internal readonly Vector3 Foot = foot;
@@ -345,7 +377,7 @@ internal static class ArtifactCombatDrawing
         internal bool IsFall => Reach > 0f;
         internal int Seed => unchecked((int)id);
         internal bool Live => !Artifact.IsNull && !Artifact.Tags.Has<TagRecycle>() &&
-            (IsFall ? Artifact.TryGetComponent(out ArtifactDeployment deployment) && deployment.started_at == deploymentAt :
+            (projection ? ArtifactSwordArrayExecution.IsActiveBlade(Artifact) : IsFall ? Artifact.TryGetComponent(out ArtifactDeployment deployment) && deployment.started_at == deploymentAt :
                 !Flight.IsNull && Artifact.TryGetComponent(out SkillExecutionBodyLease lease) && lease.execution == Flight &&
                 !Flight.GetComponent<SkillExecution>().end_requested);
 
@@ -356,6 +388,12 @@ internal static class ArtifactCombatDrawing
             sampledAt = now;
             LastPoint = centre;
             return FallSpeed;
+        }
+
+        internal void ResetTrail()
+        {
+            count = first = 0;
+            sampledAt = BlockedAt = double.NegativeInfinity;
         }
 
         /// <summary>拖尾取样沿实际姿态下的刃根，收势和镜头仍读取实际刃部位置。</summary>
@@ -375,13 +413,13 @@ internal static class ArtifactCombatDrawing
         /// <summary>让拖尾从刃根向后退光，由前面的原模型挡住重合处。</summary>
         internal bool DrawTrail(double now)
         {
-            if (count < 2) return false;
+            if (count < 2 || now - trail[(first + count - 1) % trail.Length].At > .27d) return false;
             PixelWorldCanvas canvas = WakeCanvas();
             for (int i = 1; i < count; i++)
             {
                 TrailPoint last = trail[(first + i - 1) % trail.Length], current = trail[(first + i) % trail.Length];
                 float strength = 1f - InverseLerp(0f, .26f, (float)(now - last.At));
-                float width = Lerp(.065f, .26f, strength);
+                float width = Lerp(.065f, projection ? .16f : .26f, strength);
                 Line(canvas, last.Point, current.Point, width * 1.75f, Steel.Dark, strength * .80f);
                 Line(canvas, last.Point, current.Point, width, Steel.Mid, strength * .72f);
             }

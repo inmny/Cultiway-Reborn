@@ -320,7 +320,9 @@ public partial class ArtifactAbilities
             active_minimum_state = ArtifactControlState.Operating,
             sustain_minimum_state = ArtifactControlState.Operating,
             ResolveCooldown = (_, ability) => ability.GetNumber(Cooldown),
-            ResolveDuration = (_, ability) => ability.GetNumber(EffectDuration),
+            ResolveDuration = (context, ability) => ArtifactAreaSector.Lifetime(ability.GetNumber(AttackRange),
+                EssenceMaterial(ResolveFiveEssence(context.artifact.GetComponent<ArtifactMaterialData>())),
+                ability.GetNumber(EffectDuration)) + .04f,
             ResolveActivationCost = (_, ability) => ability.GetNumber(ActivationCost),
             Resource = SkillCastResources.Wakan,
             OnAttached = ConfigureAbsorbedPowerStorage,
@@ -353,15 +355,7 @@ public partial class ArtifactAbilities
                        (ability.GetNumber(DamageMultiplier) + stored * ability.GetNumber(StoredPowerBonus));
         float duration = ability.GetNumber(StatusDuration);
         EssenceElement element = ResolveFiveEssence(artifact.GetComponent<ArtifactMaterialData>());
-        ArtifactSectorMaterial surface = element switch
-        {
-            EssenceElement.Fire => ArtifactSectorMaterial.PourFire,
-            EssenceElement.Wood => ArtifactSectorMaterial.PourWood,
-            EssenceElement.Water => ArtifactSectorMaterial.PourWater,
-            EssenceElement.Earth => ArtifactSectorMaterial.PourEarth,
-            EssenceElement.Iron => ArtifactSectorMaterial.PourIron,
-            _ => ArtifactSectorMaterial.PourSpirit
-        };
+        var surface = EssenceMaterial(element);
         var sourceActor = context.controller.GetComponent<ActorBinder>().Actor;
         var sector = ArtifactAreaSector.Prepare(artifact, FiveEssenceOutpouring.id, sourceActor.id, TargetPosition(target),
             ability.GetNumber(AttackRange), ability.GetNumber(ConeAngle), surface, target.WorldScope,
@@ -389,6 +383,16 @@ public partial class ArtifactAbilities
             return true;
         }
     }
+
+    private static ArtifactSectorMaterial EssenceMaterial(EssenceElement element) => element switch
+    {
+        EssenceElement.Fire => ArtifactSectorMaterial.PourFire,
+        EssenceElement.Wood => ArtifactSectorMaterial.PourWood,
+        EssenceElement.Water => ArtifactSectorMaterial.PourWater,
+        EssenceElement.Earth => ArtifactSectorMaterial.PourEarth,
+        EssenceElement.Iron => ArtifactSectorMaterial.PourIron,
+        _ => ArtifactSectorMaterial.PourSpirit
+    };
 
     private enum EssenceElement { None, Fire, Wood, Water, Earth, Iron }
 

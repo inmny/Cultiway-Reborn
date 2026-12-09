@@ -1,4 +1,5 @@
 using Cultiway.Content.Artifacts;
+using Cultiway.Core.Skills.Spells;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -10,6 +11,7 @@ public enum ArtifactSwordArrayBladePhase
     Forming,
     Arrayed,
     Traversing,
+    Returning,
 }
 
 /// <summary>单道剑影的瞬时轨迹状态。每道剑影由独立 SkillEntity 负责渲染和扫掠碰撞。</summary>
@@ -30,6 +32,8 @@ public struct ArtifactSwordArrayBladeState
     public float departure_fraction;
     public float phase_started_at;
     public float phase_duration;
+    internal long target_id;
+    internal bool swept_this_step;
 }
 
 /// <summary>
@@ -39,13 +43,12 @@ public struct ArtifactSwordArrayExecutionState : IComponent
 {
     public ArtifactSwordArrayBladeState[] blades = [];
     public Entity artifact;
-    public int sortie_sequence;
+    internal SpellReleaseCadence cadence;
     public int target_in_flight;
     public float started_at;
     public float duration;
     public float formation_duration;
     public float collapse_duration;
-    public float next_launch_attempt_at;
     public float attack_range;
     public float ring_angle;
     public float angular_speed;

@@ -131,7 +131,7 @@ public sealed partial class ConstructedAbilityService
         ConfirmArtifactGround(running);
         if (running.ArtifactArea?.Sector is { } sector && !running.Replaced &&
             running.Cast.Phase != AbilityCastPhase.Interrupted && running.Cast.Age >= running.Cast.Plan.Nodes[0].Active.x)
-            sector.Release(World.world.getCurWorldTime());
+            sector.Advance(running.Cast.Age, running.LastWorldTime, contactsConfirmed: true);
         if (running.CompleteArtifactPulse is not { } complete ||
             !running.Cast.Finished && running.Cast.Age <= running.Cast.Plan.Nodes[0].Active.y) return;
         running.CompleteArtifactPulse = null;

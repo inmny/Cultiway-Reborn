@@ -1038,13 +1038,13 @@ public static partial class AbilityCompiler
         }
 
         float groundCircleRadius = 0f;
-        if (node.ContactActorCenter)
+        if (node.ContactActorCenter || node.ContactActorFront)
         {
             var contacts = resource.Description.Contacts;
             var sector = contacts?.Length == 1 ? contacts[0].Sector : null;
-            if (sector?.Angle != 360f || landscape != null ||
-                node.Contact?.Mode != ConstructionContactMode.Pulse)
-                Fail(path + "/ContactActorCenter", "需要单独的完整圆形作用面和定时结算");
+            var mode = node.ContactActorFront ? ConstructionContactMode.Once : ConstructionContactMode.Pulse;
+            if (sector?.Angle != 360f || landscape != null || node.Contact?.Mode != mode)
+                Fail(path + "/ContactActorCenter", "脚点筛选需要单独的完整圆形作用面和对应的结算规则");
             groundCircleRadius = sector.Radius;
         }
 

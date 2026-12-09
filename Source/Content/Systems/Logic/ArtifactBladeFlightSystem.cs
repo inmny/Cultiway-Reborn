@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
+using UnityEngine;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Components;
 using Friflo.Engine.ECS;
@@ -18,7 +20,8 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
     /// <summary>同一轮先收集真实接触，结束几何采集后再结算伤害和反击。</summary>
     private readonly WorldObjectContactSweep sweep = new();
     private readonly List<WorldObjectContact> targets = new();
-    private readonly List<(Entity Blade, WorldObjectContact Hit, bool Projection)> contacts = new();
+    private readonly List<(Entity Blade, WorldObjectContact Hit, bool Projection,
+        ConstructedAbilityService.BladeBarrier? Block)> contacts = new();
 
     /// <summary>只推进实际开始且尚未进入回收的飞行。</summary>
     internal ArtifactBladeFlightSystem()
@@ -48,16 +51,28 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
             }
 
             if (!ArtifactSpatialAttackExecution.Advance(flight, Tick.deltaTime, out Entity blade)) continue;
-            bool blocked = ConstructedAbilityService.InterceptFlyingBody(flight);
             blade.GetComponent<Position>() = flight.GetComponent<Position>();
             blade.GetComponent<Rotation>() = flight.GetComponent<Rotation>();
-            if (blocked) continue;
             Collect(flight, projection: false);
         }
 
         foreach (var contact in contacts)
         {
-            if (contact.Projection) ArtifactSwordArrayExecution.ConfirmContact(contact.Blade, contact.Hit);
+            if (contact.Blade.IsNull || contact.Blade.Tags.Has<TagRecycle>()) continue;
+            if (contact.Block is { } block)
+            {
+                if (contact.Projection) ArtifactSwordArrayExecution.Block(contact.Blade, block);
+                else
+                {
+                    ref var movement = ref contact.Blade.GetComponent<ArtifactSpatialAttackMotion>();
+                    ArtifactCombatDrawing.Flying(contact.Blade)?.Block(block.Point, (Vector2)movement.direction,
+                        block.Strength, block.Inward);
+                    contact.Blade.GetComponent<Position>().value = block.Point;
+                    if (!ArtifactSpatialAttackExecution.TryRecall(contact.Blade)) contact.Blade.AddTag<TagRecycle>();
+                }
+                block.Confirm();
+            }
+            else if (contact.Projection) ArtifactSwordArrayExecution.ConfirmContact(contact.Blade, contact.Hit);
             else ArtifactSpatialAttackExecution.ConfirmContact(contact.Blade, contact.Hit);
         }
     }
@@ -68,7 +83,10 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
     private void Collect(Entity blade, bool projection)
     {
         if (blade.IsNull || blade.Tags.Has<TagPrefab>() || blade.Tags.Has<TagRecycle>()) return;
+        bool blocked = ConstructedAbilityService.FindBladeBarrier(blade, out var blocker);
         sweep.Collect(blade, targets);
-        foreach (WorldObjectContact hit in targets) contacts.Add((blade, hit, projection));
+        foreach (WorldObjectContact hit in targets)
+            if (!blocked || hit.Fraction < blocker.Fraction - .0001f) contacts.Add((blade, hit, projection, null));
+        if (blocked) contacts.Add((blade, default, projection, blocker));
     }
 }

@@ -1176,6 +1176,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     nearby.Clear();
                     if (actorIndices.TryGetValue(owner.TargetId, out int designated)) nearby.Add(designated);
                 }
+                else if (running.ArtifactArea?.Sector is { } fan)
+                    actorIndex.QueryPlane(fan.Mouth, fan.FrontAtAge(running.Cast.Age) + .1f, nearby);
                 else actorIndex.QueryPlane(shape.Bounds.center, Mathf.Max(extent.x, extent.y) + groundRadius * scale, nearby);
             }
             else actorIndex.Query(shape.Bounds, nearby);
@@ -1264,18 +1266,22 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     BodySurfaceAnchor frostAnchor = default;
                     if (groundRadius > 0f)
                     {
-                        Vector3 foot = Vector3.Lerp(fromFoot, toFoot, earliest);
-                        Vector2 offset = foot - a0.A;
+                        if (running.ArtifactArea?.Sector is { } sector)
+                        {
+                            if (!sector.SweepFoot(fromFoot, toFoot, running.Cast.Age - step, step, earliest, until,
+                                    contactEvaluation, out float arrival, out Vector3 foot)) return;
+                            Vector3 outward = ((Vector2)(foot - sector.Mouth)).normalized;
+                            Include(new ContactChoice(shape, actor, null, arrival, foot, outward, step,
+                                actorShape: Slice(b0, b1, arrival)));
+                            return;
+                        }
+                        Vector3 groundFoot = Vector3.Lerp(fromFoot, toFoot, earliest);
+                        Vector2 offset = groundFoot - a0.A;
                         float radius = groundRadius * a0.Prism.OutlineScale;
                         if (form.GroundCircleAddsTargetSize) radius += actor.Actor.stats[strings.S.size];
                         if (offset.sqrMagnitude > radius * radius) return;
-                        if (running.ArtifactArea?.Sector is { } sector)
-                        {
-                            sector.Release(World.world.getCurWorldTime());
-                            if (!sector.Contains(foot)) return;
-                        }
                         at = 0f;
-                        point = running.ArtifactArea?.Sector != null ? foot : new Vector3(foot.x, foot.y, a0.A.z);
+                        point = new Vector3(groundFoot.x, groundFoot.y, a0.A.z);
                         normal = offset.sqrMagnitude > 0f ? (Vector3)offset.normalized : Vector3.forward;
                     }
                     else if (effect.FrostCoating != null)
@@ -1531,6 +1537,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         if (node >= 0 && running.Cast.Plan.Nodes[node].Correspondence?.OriginalContactOnly == true &&
             (!contactOwner.IsLive || CorrespondenceReceiver(running, node) != actor.Actor)) return;
         int reflections = running.Cast.Reflections(node);
+        if (running.ArtifactArea?.Sector is { } contactSector)
+        {
+            contactSector.Coverage.RecordFrontContact(hit.Point);
+            contactSector.Advance(running.Cast.Age, simulation.contactTime);
+        }
         ContactMemory memory = RememberContact(running, node, actor.Id);
         int number = memory.Count, stage = running.Cast.UsesBodyWindow(node) ? running.Cast.BodyStage : -1;
         AbilityMatter beforeMatter = node < 0 ? null : running.Cast.Matter(node);

@@ -75,6 +75,11 @@ async Task Until(Func<bool> test)
 }
 Entity rootExecution = default;
 ArtifactSwordArrayExecutionState State() => rootExecution.GetComponent<ArtifactSwordArrayExecutionState>();
+int Sorties()
+{
+    object cadence = Field(State(), "cadence");
+    return (int)cadence.GetType().GetProperty("Sequence", F).GetValue(cadence);
+}
 bool Collapsing() => (bool)Field(State(), "collapsing");
 bool DamageOff(IEnumerable<Entity> blades) => blades.All(blade => !blade.GetComponent<ColliderConfig>().Enabled);
 IEnumerable<object> Visible() => ((IEnumerable)visuals.GetValue(null)).Cast<object>()
@@ -160,7 +165,7 @@ try
     object[] drawings = blades.Select(BladeDrawing).Where(drawing => drawing != null).ToArray();
     object shared = drawings.Length == 0 ? null : Field(drawings[0], "Model");
     float ringDistance = MeanDistance(blades, source.GetSimPos());
-    Check(State().sortie_sequence == 0 && State().blades.All(blade => blade.phase == ArtifactSwordArrayBladePhase.Arrayed) &&
+    Check(Sorties() == 0 && State().blades.All(blade => blade.phase == ArtifactSwordArrayBladePhase.Arrayed) &&
         drawings.Length == expectedBlades && VisibleCopies(oldModel) == 0 && ringDistance > 2f && Held(),
         "两视角共用对齐真实刃段的像素剑影，范围外目标未引发出剑",
         new { expectedBlades, rendered = drawings.Length, old = VisibleCopies(oldModel), ringDistance });
@@ -169,12 +174,13 @@ try
     Place(target, 65.55f);
     double until = World.world.getCurWorldTime() + 4;
     if (recallOnly)
-        await Until(() => State().sortie_sequence > 0 || World.world.getCurWorldTime() >= until);
+        await Until(() => blades.Any(blade => blade.GetComponent<ColliderConfig>().Enabled) ||
+                          World.world.getCurWorldTime() >= until);
     else
         await Until(() => !struck.IsNull || World.world.getCurWorldTime() >= until);
     if (recallOnly)
     {
-        Check(State().sortie_sequence > 0 && blades.Any(blade => blade.GetComponent<ColliderConfig>().Enabled),
+        Check(Sorties() > 0 && blades.Any(blade => blade.GetComponent<ColliderConfig>().Enabled),
             "真实出剑期间可以主动收阵");
         health = target.data.health;
         Check(ArtifactAbilityLifecycle.Recall(artifact, ability.instance_id) && !rootExecution.IsNull && DamageOff(blades) &&
@@ -185,7 +191,7 @@ try
     else
     {
         Check(!struck.IsNull, "穿阵过程中有实际单刃接触",
-            new { State().sortie_sequence, health, remaining = target.data.health });
+            new { sorties = Sorties(), health, remaining = target.data.health });
         await Advance(.08f);
         Check(target.data.health < health && contact.Count == 1 && expenditures.Count == 1,
             "实际刃段与可见剑体一起命中并扣血，单刃不重复付费",

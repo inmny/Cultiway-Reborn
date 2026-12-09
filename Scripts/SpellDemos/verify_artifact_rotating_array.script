@@ -1,0 +1,100 @@
+// 与扇面共用原世界和录像入口。出阵以后再沿实际路线升冰屏。
+async Task<object> ShowSwordArray()
+{
+    var array = ArtifactAbilities.SplittingSwordArray;
+    var blueprint = ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+    {
+        Shape = ItemShapes.Sword,
+        Atoms = new[] { ArtifactAtoms.SwordSwarm, ArtifactAtoms.Iron, ArtifactAtoms.VoidSilk,
+            ArtifactAtoms.SpatialFold, ArtifactAtoms.ResonanceRings, ArtifactAtoms.LayeredRealmMark },
+        Level = new ItemLevel { Stage = 1, Level = 3 }, Name = "分光剑阵实测"
+    }));
+    var ability = blueprint.AbilitySet.abilities.Single(value => value.ability_id == array.id);
+    Entity artifact = ArtifactBlueprintCodec.Materialize(blueprint, source.getName());
+    owner.AddSpecialItem(artifact);
+    Check((bool)learner.Invoke(null, new object[] { owner, "v4.fireball" }), "剑阵驾驭者正式学习火球");
+    Check(owner.EquipArtifact(artifact, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), "正式装备剑阵原件");
+    ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+    lifecycle.Invoke(null, new object[] { artifact });
+    await Game.NextFrame();
+    var defender = outside.GetExtend();
+    defender.AddComponent(new Xian { level = 4, wakan = 1400f });
+    defender.SetPowerLevel(4f);
+    defender.MarkCultiwayStatsDirty();
+    Check((bool)learner.Invoke(null, new object[] { defender, "v4.ice_screen" }), "守方学会正式冰屏");
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(defender, handles);
+    var ice = handles.Single(h => h.EntryId == "v4.ice_screen");
+    Vector2 center = new(69f, 72f);
+    Reset(source, center);
+    var south = Make(68f, "orc");
+    Reset(rear, center + new Vector2(3.8f, .35f), true);
+    Reset(near, center + new Vector2(-2.6f, 3.3f), true);
+    Reset(south, center + new Vector2(.4f, -3.4f), true);
+    Reset(outside, center + new Vector2(0f, 18f), true);
+    Reset(ally, new Vector2(50f, 58f));
+    Reset(quietAlly, new Vector2(50f, 59f));
+    Frame();
+    string destination = PixelFxExport.Begin("分光剑阵 · 三面来敌，途中升冰屏", 8f, 30, folder);
+    await Advance(.45f);
+    owner.GetCultisys<Xian>().wakan = 9000f;
+    source.attack_timer = 0f;
+    Check(ActiveAbilityService.TryUse(owner, ArtifactHandle(artifact, array.id),
+        new ActiveAbilityTarget(source, source.current_position), ActiveAbilityUseOrigin.Script), "剑阵由正式入口受理");
+    source.attack_timer = 999f;
+    Entity execution = Entry(artifact, array.id).active_execution;
+    ArtifactSwordArrayExecutionState State() => execution.GetComponent<ArtifactSwordArrayExecutionState>();
+    await WaitFor(() => State().blades.Any(blade => blade.phase == ArtifactSwordArrayBladePhase.Traversing &&
+        (long)Field(blade, "target_id") == rear.id), 1.15f);
+    var route = State().blades.FirstOrDefault(blade => blade.phase == ArtifactSwordArrayBladePhase.Traversing &&
+        (long)Field(blade, "target_id") == rear.id);
+    Check(!route.entity.IsNull, "同一阵体选中东侧目标并实际出阵", new { radius = ability.GetNumber("effect_radius"),
+        targets = State().blades.Where(b => b.phase == ArtifactSwordArrayBladePhase.Traversing).Select(b => Field(b, "target_id")).ToArray() });
+    Vector2 aimWall = Vector2.Lerp(route.phase_origin, route.phase_destination, .68f);
+    Vector2 guardPoint = aimWall + route.travel_direction * 2.40f;
+    Reset(outside, guardPoint, true);
+    defender.GetCultisys<Xian>().wakan = 1400f;
+    outside.attack_timer = 0f;
+    Check(ActiveAbilityService.TryUse(defender, ice, new ActiveAbilityTarget(null, aimWall),
+        ActiveAbilityUseOrigin.Script), "已经出阵后，守方从正式入口升冰屏");
+    outside.attack_timer = 999f;
+    var screen = spellCasts.Cast<PixelWorldCast>().Last(c => c.Definition == "v4.ice_screen");
+    var bladeIds = State().blades.Select(blade => blade.entity).ToArray();
+    float maxAway = 0f;
+    bool sawReturn = false;
+    double until = World.world.getCurWorldTime() + 1.43d;
+    Config.paused = false;
+    while (World.world.getCurWorldTime() < until)
+    {
+        await Game.NextFrame();
+        if (execution.IsNull) break;
+        var bladeStates = State().blades;
+        maxAway = Mathf.Max(maxAway, bladeStates.Count(blade => blade.phase is ArtifactSwordArrayBladePhase.Traversing or ArtifactSwordArrayBladePhase.Returning));
+        sawReturn |= bladeStates.Any(blade => blade.phase == ArtifactSwordArrayBladePhase.Returning && !blade.entity.GetComponent<ColliderConfig>().Enabled);
+    }
+    Config.paused = true;
+    await Game.WaitUntil(Boundary, 1000);
+    var blocked = screen.Facts.Where(fact => fact.Phase.StartsWith("V4 Intercepted")).ToArray();
+    Check(blocked.Length > 0 && sawReturn, "冰屏真挡住一把在途剑，返程无攻击判定",
+        new { intercepted = blocked.Length, sawReturn, route = route.entity.Id, aim = aimWall.ToString(), maxAway });
+    Check(maxAway <= Mathf.CeilToInt(bladeIds.Length * .5f), "离阵与折返总数符合阵体上限");
+    Check(ArtifactAbilityLifecycle.Recall(artifact, ability.instance_id) &&
+        bladeIds.All(entity => !entity.GetComponent<ColliderConfig>().Enabled), "手动归队立即停伤");
+    await Advance(.68f);
+    PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 2300);
+    Check(owner.GetEquippedArtifacts().Contains(artifact) && bladeIds.All(entity => entity.IsNull) &&
+        File.Exists(Path.Combine(destination, "battle.mp4")), "剑阵收束后原器在手并导出实机录像");
+    var record = JObject.Parse(File.ReadAllText(Path.Combine(destination, "record.json")));
+    var events = record["events"].Children<JObject>().ToArray();
+    var launches = events.Where(e => (string)e["Marker"] == "法宝像素 阵剑出阵").ToArray();
+    var block = events.First(e => (string)e["Marker"] == "法宝像素 挡实");
+    Check(launches.Select(e => (long)e["Target"]).Distinct().Count() >= 2 &&
+        launches.Any(e => (double)e["Time"] > (double)block["Time"]), "至少两个方向出阵，一剑挡实后其余分拍继续");
+    Check(events.Any(e => (string)e["Marker"] == "法宝像素 阵剑归队" && (long)e["Cast"] == (long)block["Cast"] &&
+        (double)e["Time"] > (double)block["Time"]), "挡住的那把剑回到阵位");
+    int follows = events.Count(e => (string)e["Marker"] == "V4 接续受理 · v4.fireball");
+    Check(follows == 1, "多把剑的真实命中只为整个剑阵接一次已学后招", new { follows });
+    return new { passed = true, destination, launched = launches.Length, blocked = blocked.Length, maxAway,
+        directions = launches.Select(e => (long)e["Target"]).Distinct().Count(), follows };
+}

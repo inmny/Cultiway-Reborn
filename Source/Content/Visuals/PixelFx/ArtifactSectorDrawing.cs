@@ -14,22 +14,23 @@ namespace Cultiway.Content.Visuals.PixelFx;
 
 /// <summary>描述扇面的材质、运动和遇墙方式，与器形分开登记。</summary>
 internal sealed class ArtifactSectorMaterial(string surface, ArtifactSectorFlow flow, bool stopsAtWalls,
-    string dark, string body, string edge, string glint)
+    string dark, string body, string edge, string glint, float frontSpeed = 63f, float tailSeconds = .35f)
 {
     internal readonly string Surface = surface;
     internal readonly ArtifactSectorFlow Flow = flow;
     internal readonly bool StopsAtWalls = stopsAtWalls;
+    internal readonly float FrontSpeed = frontSpeed, TailSeconds = tailSeconds;
     internal readonly string Dark = dark, Body = body, Edge = edge, Glint = glint;
     internal Color SpatialColor => PixelWorldCanvas.MarkColor(Body);
 
     internal static readonly ArtifactSectorMaterial Gale = new("fan_gale", ArtifactSectorFlow.Shear, true,
-        "#304f5c", "#7acbcf", "#b9f1ee", "#f0fff5");
+        "#304f5c", "#7acbcf", "#b9f1ee", "#f0fff5", 72f, .25f);
     internal static readonly ArtifactSectorMaterial Flame = new("fan_flame", ArtifactSectorFlow.Flame, true,
-        "#722d26", "#e75328", "#ff953d", "#fff1a7");
+        "#722d26", "#e75328", "#ff953d", "#fff1a7", 60f, .43f);
     internal static readonly ArtifactSectorMaterial Cleanse = new("fan_cleanse", ArtifactSectorFlow.Veil, false,
-        "#318862", "#68c887", "#b9f1ad", "#f3ffdb");
+        "#318862", "#68c887", "#b9f1ad", "#f3ffdb", 59f, .38f);
     internal static readonly ArtifactSectorMaterial PourFire = new("outpouring_fire", ArtifactSectorFlow.Flame, true,
-        "#622f24", "#d35226", "#ffa847", "#fff3aa");
+        "#622f24", "#d35226", "#ffa847", "#fff3aa", 60f, .43f);
     internal static readonly ArtifactSectorMaterial PourWood = new("outpouring_wood", ArtifactSectorFlow.Veil, true,
         "#2c5235", "#57944f", "#a6dc78", "#ecffba");
     internal static readonly ArtifactSectorMaterial PourWater = new("outpouring_water", ArtifactSectorFlow.Veil, true,
@@ -70,14 +71,23 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         posing[artifact.Id] = this;
     }
 
-    internal void Release(double time)
+    private readonly List<(Vector2 Point, float Age)> wallHits = new();
+
+    internal void Release(double time, float age)
     {
         released = true;
-        releasedAt = time;
-        Note(EffectEventKind.Released, "器缘出手", sector.Mouth, sector.Direction, 0L, sector.Coverage.Active.Count);
-        foreach (var stop in sector.Coverage.Stops)
-            Note(EffectEventKind.Clash, "扇面遇墙", stop.Point, sector.Direction, 0L, 0f);
+        releasedAt = time - Max(0f, age - ArtifactAreaSector.Strike);
+        Note(EffectEventKind.Released, "器缘出手", sector.Mouth, sector.Direction, 0L, 0f, releasedAt);
     }
+
+    internal void HitWall(Vector2 point, float age, double time)
+    {
+        wallHits.Add((point, age));
+        Note(EffectEventKind.Clash, "扇面遇墙", point, sector.Direction, 0L, 0f, time);
+    }
+
+    internal void FinishFront(double time) => Note(EffectEventKind.Active, "扇面走尽", sector.Mouth,
+        sector.Direction, 0L, sector.Coverage.Active.Count, time);
 
     internal static SpatialVisualMeshInstance PaintBody(Entity item, in SpatialVisualMeshInstance pose, double now)
     {
@@ -132,7 +142,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
     internal void Follow(in SpellEvent start, in SpellEvent release) => Confirm(ArtifactSectorHit.Follow,
         release.Point, release.DirectionOr(sector.Direction), (float)(World.world.getCurWorldTime() - began), start.Target, 0f);
 
-    internal void Draw(float age, float lifetime)
+    internal void Draw(float age)
     {
         if (hidden) return;
         if (!SpatialVisualEffects.IsRelevant(sector.Mouth, sector.Radius + 1f))
@@ -146,11 +156,9 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         air.Clear();
         if (released)
         {
-            float time = Max(0f, age - ArtifactAreaSector.Strike);
-            float fade = Clamp01((lifetime - age) / .26f);
-            DrawWave(time, fade);
+            DrawWave(age);
             ground.CutGroundCells(bounds, centre - Vector2.one * (size * .5f / Density), sector.Coverage.HasCell);
-            DrawStops(time);
+            DrawStops(age);
             foreach (var hit in hits) DrawHit(hit.Kind, hit.Point, hit.Forward, age - hit.Age);
         }
         DrawMouth(age);
@@ -197,54 +205,57 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         air.Bar(at - side * span * .72f, at + side * span * .72f, 1.25f, Material.Glint, fade);
     }
 
-    private void DrawWave(float time, float fade)
+    private void DrawWave(float age)
     {
-        if (fade <= 0f) return;
-        DrawLaunchStream(time, fade);
+        float time = Max(0f, age - ArtifactAreaSector.Strike);
         float reach = sector.Radius;
-        float motion = Clamp01(time / .42f);
+        float travelled = sector.Front;
+        if (travelled < .05f) return;
+        DrawLaunchStream(time, 1f);
         bool shear = Material.Flow == ArtifactSectorFlow.Shear;
         bool fire = Material.Flow == ArtifactSectorFlow.Flame;
         bool veil = !shear && !fire;
-        float spacing = veil ? Max(4.65f, reach / 7f) : Max(fire ? 1.8f : 2.45f, reach / 13f);
-        int bands = CeilToInt(reach / spacing);
+        float spacing = veil ? 2.2f : fire ? 1.25f : 1.5f;
+        int bands = veil ? 3 : fire ? 5 : 4;
         for (int band = 0; band < bands; band++)
         {
-            float drift = veil ? motion * .42f : motion * .83f;
-            float bandReach = Min(reach, (.50f + band + drift) * spacing);
-            float strength = fade * Lerp(1f, .73f, (float)band / bands);
-            // 靠近器口的形状不会被大范围拉远。外侧按弧长添匀间隔的细节。
-            int sections = Clamp(CeilToInt(bandReach * sector.Angle * Deg2Rad / (fire ? 1.05f : 2.05f)), 4, 17);
+            float bandReach = travelled - .24f - band * spacing;
+            if (bandReach < .06f) break;
+            int sections = Clamp(CeilToInt(bandReach * sector.Angle * Deg2Rad / (fire ? .91f : 1.85f)), 4, 24);
             for (int section = 0; section < sections; section++)
             {
                 float width = 2f / sections;
                 float start = -1f + width * section;
                 float turn = start + width * .5f;
-                float wave = Sin(section * 2.4f + band * 1.95f);
-                float distance = bandReach + wave * (fire ? .43f : shear ? .30f : .09f);
-                float radius = Clamp01(distance / reach);
+                float wave = Sin(turn * 13f + band * 1.95f + time * 8f);
+                float distance = Clamp(bandReach + wave * (fire ? .38f : shear ? .23f : .12f), 0f, travelled);
+                float radius = distance / reach;
                 Vector2 root = At(turn, radius);
                 if (!SpatialVisualEffects.IsRelevant(root, 1.75f)) continue;
+                float wakeAge = Max(0f, age - sector.ArrivedAt(distance));
+                float tail = 1f - Clamp01(wakeAge / Material.TailSeconds);
+                float strength = tail * Lerp(1f, .32f, (float)band / bands);
+                if (strength <= .015f) continue;
+                float startAngle = width * (.07f + (band > 0 ? (1f - tail) * .19f : 0f));
                 if (shear)
                 {
-                    DrawRibbon(start + width * .04f, start + width * .94f, radius,
-                        (.27f + .10f * (wave + 1f)) / reach, strength, .72f);
-                    WindWhisk(At(turn, Max(0f, radius - .10f / reach)), turn, time, strength, section + band);
+                    DrawRibbon(start + startAngle, start + width * .96f, radius,
+                        (.48f + .13f * (wave + 1f)) * Mathf.Sqrt(tail) / reach, strength, .88f);
+                    if (band < 2) WindWhisk(At(turn, Max(0f, radius - .18f / reach)), turn, time, strength, section + band);
                 }
                 else if (fire)
                 {
-                    DrawRibbon(start + width * .07f, start + width * .91f, radius,
-                        (.32f + .17f * (wave + 1f)) / reach, strength, .80f);
+                    DrawRibbon(start + startAngle, start + width * .95f, radius,
+                        (.58f + .18f * (wave + 1f)) * Mathf.Sqrt(tail) / reach, strength, .88f);
                     if (sector.Contains(root))
-                        DrawTongue(root, Ray(turn), (.64f + (wave + 1f) * .46f) * (1f - motion * .30f),
+                        DrawTongue(root, Ray(turn), (.67f + (wave + 1f) * .53f) * Mathf.Sqrt(tail) * Lerp(1f, .36f, band / 5f),
                             strength, section + band * 19, time);
                 }
                 else
                 {
-                    bool centralFold = band % 2 == 0;
-                    DrawRibbon(start, start + width, radius, (centralFold ? 1.16f : .83f) / reach,
-                        strength * (centralFold ? .72f : .40f), .68f, folds: true);
-                    if (centralFold && sector.Contains(root)) DrawFold(root, turn, width, time, strength);
+                    DrawRibbon(start, start + width, radius, (band == 0 ? 1.05f : .64f) * tail / reach,
+                        strength * (band == 0 ? .91f : .60f), .72f, folds: true);
+                    if (band == 0 && sector.Contains(root)) DrawFold(root, turn, width, time, strength);
                 }
             }
         }
@@ -261,7 +272,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
             Vector2 direction = Ray(angle);
             Vector2 side = Vector2.Perpendicular(direction);
             Vector2 root = sector.Mouth;
-            float length = Min(sector.Radius, 2.3f + time * 6.1f - Abs(branch) * .23f);
+            float length = Min(sector.Front, 2.3f + time * 6.1f - Abs(branch) * .23f);
             for (float step = .20f; step < length; step += .20f)
             {
                 Vector2 next = (Vector2)sector.Mouth + direction * step;
@@ -349,12 +360,13 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         air.Bar(star - Vector2.right * 2.4f, star + Vector2.right * 2.4f, .78f, Material.Edge, fade);
     }
 
-    private void DrawStops(float time)
+    private void DrawStops(float age)
     {
-        float fade = 1f - Clamp01(time / .28f);
-        if (fade <= 0f) return;
-        foreach (var stop in sector.Coverage.Stops)
+        foreach (var stop in wallHits)
         {
+            float time = Max(0f, age - stop.Age);
+            float fade = 1f - Clamp01(time / .28f);
+            if (fade <= 0f) continue;
             Vector2 away = (stop.Point - centre).normalized;
             Vector2 at = Pixel(stop.Point, .05f);
             Vector2 side = Vector2.Perpendicular(away);
@@ -388,10 +400,11 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         }
     }
 
-    private void Note(EffectEventKind kind, string phase, Vector3 point, Vector2 direction, long target, float amount)
+    private void Note(EffectEventKind kind, string phase, Vector3 point, Vector2 direction, long target, float amount,
+        double? time = null)
     {
         if (!PixelFxExport.Recording) return;
-        var value = new EffectEvent(kind, World.world.getCurWorldTime(), PixelFxMeshView.Shared(point),
+        var value = new EffectEvent(kind, time ?? World.world.getCurWorldTime(), PixelFxMeshView.Shared(point),
             PixelFxMeshView.Shared(direction), amount, -1, ++sequence, source, target, "法宝扇面 " + phase);
         PixelFxExport.Note(ability, id, in value);
     }

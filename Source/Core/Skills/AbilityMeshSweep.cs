@@ -76,9 +76,13 @@ internal readonly struct AbilityMeshSweep
     }
 
     /// <summary>沿原扫掠找首次接触，并保留刃面实际位置和朝向。</summary>
-    internal bool Find(in AbilityCapsule target, bool plane, out Vector3 point, out Vector3 normal)
+    internal bool Find(in AbilityCapsule target, bool plane, out Vector3 point, out Vector3 normal) =>
+        Find(target, plane, out point, out normal, out _);
+
+    internal bool Find(in AbilityCapsule target, bool plane, out Vector3 point, out Vector3 normal, out float fraction)
     {
         point = normal = default;
+        fraction = 0f;
         Bounds limits = Bounds;
         if (plane)
         {
@@ -103,6 +107,7 @@ internal readonly struct AbilityMeshSweep
                 float distance = AbilityTriangleSweep.Segment(target.A, target.B, a, b, c, out Vector3 axis, out Vector3 face);
                 if (distance <= target.Radius + .00001f)
                 {
+                    fraction = at;
                     point = face;
                     normal = (axis - face).normalized;
                     if (!plane && normal.sqrMagnitude < .00001f) normal = Vector3.Cross(b - a, c - a).normalized;

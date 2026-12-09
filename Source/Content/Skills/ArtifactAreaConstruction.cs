@@ -1,5 +1,6 @@
 using System;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Visuals.PixelFx;
@@ -39,7 +40,9 @@ internal static class ArtifactAreaConstruction
         string matter = "spirit", float strike = .16f, bool selectedTargetOnly = false, float spin = 0f,
         Func<bool> commitEffect = null, float dissolve = .25f, ArtifactCombatDrawing.Motion drawing = null)
     {
-        float life = Mathf.Max(duration, strike + dissolve + .06f);
+        var reach = contact.Sector;
+        float life = reach == null ? Mathf.Max(duration, strike + dissolve + .06f) :
+            ArtifactAreaSector.Lifetime(radius, reach.Drawing.Material, duration);
         ActorExtend owner = context.controller.GetComponent<ActorBinder>().AE;
         var runtime = target.RuntimeData;
         runtime.Origin = origin;
@@ -74,11 +77,13 @@ internal static class ArtifactAreaConstruction
             {
                 Id = "reach", Form = form, Matter = matter, Scale = radius, Volume = 0f,
                 PixelPainter = drawing == null ? null : ArtifactCombatDrawing.ExternalGroundPainter,
-                ContactRole = ConstructionContactRole.Attack, ContactActorCenter = true, IgnoreFormClashes = true,
-                ActiveFrom = strike, ActiveUntil = strike + .01f,
+                ContactRole = ConstructionContactRole.Attack, ContactActorCenter = reach == null,
+                ContactActorFront = reach != null, IgnoreFormClashes = true,
+                ActiveFrom = strike, ActiveUntil = reach == null ? strike + .01f : reach.FrontEnd + .015f,
                 Contact = new ConstructionContactPolicy
                 {
-                    Mode = ConstructionContactMode.Pulse, Interval = strike, MaximumPerTarget = 1
+                    Mode = reach == null ? ConstructionContactMode.Pulse : ConstructionContactMode.Once,
+                    Interval = strike, MaximumPerTarget = 1
                 },
                 Operations = spin == 0f ? [growth, fade] :
                     [growth, new ConstructionOperation { Kind = ConstructionOperationKind.Spin, Vector = [0f, 0f, spin] }, fade]
@@ -90,21 +95,27 @@ internal static class ArtifactAreaConstruction
         hit.Damage = Mathf.Max(1f, hit.Damage);
         Vector3? sourcePosition = selectedTargetOnly ? null : contact.Sector?.Mouth ?? (Vector3)center;
         Vector3? direction = contact.Sector is { } sector ? (Vector3)sector.Direction : null;
-        var reach = contact.Sector;
         SpellGroundFootprint? circle = selectedTargetOnly || reach != null ? null :
             SpellGroundFootprint.Circle(center, radius, center - owner.Base.current_position);
         Action<SpellEvent, SpellEvent> onReleased = reach == null ? null :
             (contactResult, release) => reach.Drawing.Follow(contactResult, release);
-        Action<SpellEvent, Vector2> spellResult = context.Follow is { IsOpen: true } follow
-            ? (result, forward) =>
+        Action<SpellEvent, Vector2> spellResult = null;
+        if (context.Follow is { IsOpen: true } follow)
+        {
+            if (reach != null)
+                reach.CompleteFollow = (results, ground) => follow.SubmitArea(results, ground, reach.Direction, onReleased);
+            spellResult = (result, forward) =>
             {
-                SpellGroundFootprint? ground = reach?.Coverage.Footprint ?? circle;
-                Actor victim = ground.HasValue ? World.world.units.get(result.Target) : null;
-                Vector2? foot = result.RecipientFoot ??
+                if (!ArtifactSpellFollow.Accepts(result)) return;
+                Actor victim = circle.HasValue ? World.world.units.get(result.Target) : null;
+                Vector2? foot = reach != null ? (Vector2)result.Point : result.RecipientFoot ??
                     (victim == null ? (Vector2?)null : (Vector2)SpatialActorPose.Foot(victim));
-                follow.Submit(new SpellEvent(result.Kind, result.Point, result.Target, result.Amount,
-                    result.Direction, result.Subject, result.From, result.Tiles, result.GuardHeld, ground, foot), forward, drawing, onReleased);
-            } : null;
+                var confirmed = new SpellEvent(result.Kind, result.Point, result.Target, result.Amount,
+                    result.Direction, result.Subject, result.From, result.Tiles, result.GuardHeld, circle, foot);
+                reach?.RecordFollow(confirmed);
+                follow.Submit(confirmed, forward, drawing, onReleased, pointOnly: reach != null);
+            };
+        }
         bool started = ConstructedAbilityService.StartPrepaid(owner, definition, aim, sourcePosition, damage: hit, direction: direction,
             sourceInstance: context.artifact.Id, spatialSource: context.ResolveCarrierActor(),
             selectionAlreadyChecked: true, artifactArea: contact, commitEffect: commitEffect, spellResult: spellResult);
