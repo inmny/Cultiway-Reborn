@@ -48,6 +48,7 @@ internal static class ArtifactSpatialVisualRuntime
             float age = (float)(now - entry.Started);
             float progress = entry.Duration > 0f ? Mathf.Clamp01(age / entry.Duration) : 0f;
             float fade = 1f - closing;
+            int firstMesh = meshes.Count;
             switch (entry.Cue)
             {
                 case ArtifactBeamVisualCue cue: Beam(entry.Context, cue, age, fade, meshes, ref details); break;
@@ -60,6 +61,8 @@ internal static class ArtifactSpatialVisualRuntime
                 case ArtifactLocalVisualCue cue: Local(entry.Context, cue, age, progress, fade, meshes); break;
                 default: throw new InvalidOperationException("尚未接入空间显示的法宝部件：" + entry.Cue.GetType().Name);
             }
+            if (entry.Context.asset.visual?.TryGetSignal(entry.Context.channel, out var signal) == true && signal.spatial_only)
+                for (int mesh = firstMesh; mesh < meshes.Count; mesh++) meshes[mesh] = meshes[mesh].SpatialOnly();
         }
     }
 

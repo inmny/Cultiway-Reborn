@@ -1,3 +1,4 @@
+using System;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Core;
@@ -27,7 +28,8 @@ public static class ArtifactSummonService
         BaseSimObject target,
         int count,
         float duration,
-        float strength)
+        float strength,
+        Action<Actor> appeared = null)
     {
         strength *= context.effect_scale;
         WorldTile tile = World.world.GetTile(Mathf.FloorToInt(position.x), Mathf.FloorToInt(position.y));
@@ -65,6 +67,7 @@ public static class ArtifactSummonService
             extend.MarkCultiwayStatsDirty();
             spirit.restoreHealth(Mathf.RoundToInt(controller.stats[S.health] * 0.18f * strength));
             Visuals.ActorManifestationVisual.Show(spirit, true);
+            appeared?.Invoke(spirit);
             spawned++;
         }
         return spawned;

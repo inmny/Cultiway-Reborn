@@ -1,3 +1,4 @@
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
@@ -149,12 +150,14 @@ public partial class ArtifactAbilities
         float minimum = ability.GetNumber(StorePerTrigger) * context.effect_scale;
         float force = ability.GetNumber(ForceStrength) * context.effect_scale;
         var carrier = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
             float taken = CombatResourceEffects.DrainWakan(target, drain);
             ref ArtifactStorageState storage = ref artifact.GetComponent<ArtifactStorageState>();
-            ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.AbsorbedPower, Mathf.Max(taken, minimum));
+            float stored = ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.AbsorbedPower, Mathf.Max(taken, minimum));
+            result.Report(SpellEventKind.ResourceDrained, taken, ArtifactResultMark.Spirit);
+            result.Report(SpellEventKind.ResourceRestored, stored, ArtifactResultMark.Store);
         }, damageFirst: false, force: -force);
         StartPaidArtifactArea(context, HeavenSwallowingGourd, ability, interval, "gourd_vortex", contact,
             MaterialComposition(context), SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier), spin: -84f);

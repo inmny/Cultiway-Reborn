@@ -230,6 +230,8 @@ public sealed class ArtifactAbilityVisualSignal
     public ArtifactVisualStackPolicy stack_policy;
     public IArtifactVisualCue cue;
     public float duration = 0.5f;
+    /// <summary>保留给空间视角的表现，原版由已登记的像素画法接手。</summary>
+    internal bool spatial_only;
 }
 
 /// <summary>
@@ -273,7 +275,7 @@ public sealed class ArtifactAbilityVisualProfile
         IArtifactVisualCue cue,
         float duration,
         string stackGroup = null,
-        ArtifactVisualStackPolicy stackPolicy = ArtifactVisualStackPolicy.Independent)
+        ArtifactVisualStackPolicy stackPolicy = ArtifactVisualStackPolicy.Independent, bool spatialOnly = false)
     {
         if (string.IsNullOrEmpty(channel)) throw new ArgumentException("短时视觉缺少信号通道", nameof(channel));
         signals[channel] = new ArtifactAbilityVisualSignal
@@ -283,6 +285,7 @@ public sealed class ArtifactAbilityVisualProfile
             stack_policy = stackPolicy,
             cue = cue ?? throw new ArgumentNullException(nameof(cue)),
             duration = Mathf.Max(0.01f, duration),
+            spatial_only = spatialOnly,
         };
         return this;
     }

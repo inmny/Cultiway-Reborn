@@ -4,8 +4,10 @@ Vector3 ModelAnchor(Entity artifact, string slot, string key)
     var renderer = typeof(ArtifactAppearanceRenderer);
     object[] body = { artifact, null };
     object[] anchor = { artifact, slot, key, null };
+    var resolve = renderer.GetMethod("TryResolveSpatialAnchor", F, null,
+        new[] { typeof(Entity), typeof(string), typeof(string), typeof(Vector3).MakeByRefType() }, null);
     bool resolved = (bool)renderer.GetMethod("TryGetSpatialPose", F).Invoke(null, body) &&
-        (bool)renderer.GetMethod("TryResolveSpatialAnchor", F).Invoke(null, anchor);
+        (bool)resolve.Invoke(null, anchor);
     var meshes = (IEnumerable)service.Assembly.GetType("Cultiway.Content.Combat.CombatSpatialVisualSystem")
         .GetField("Meshes", F).GetValue(null);
     bool rendered = resolved && meshes.Cast<object>().Any(value => (bool)Field(value, "DrawNative") &&

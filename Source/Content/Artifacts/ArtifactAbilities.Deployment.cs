@@ -1,3 +1,5 @@
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
@@ -164,25 +166,15 @@ public partial class ArtifactAbilities
             deployment.ResolveBodyAnchor());
         float radius = ability.GetNumber(FieldRadius);
         float statusDuration = ability.GetNumber(StatusDuration);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
-            CombatStatusEffects.ApplyStatus(
-                target,
-                StatusEffects.Slow,
-                statusDuration,
-                S.multiplier_speed,
-                -0.45f,
-                source);
-            CombatStatusEffects.ApplyStatus(
-                target,
-                StatusEffects.Weaken,
-                statusDuration,
-                S.multiplier_damage,
-                -0.12f,
-                source);
+            bool applied = result.Status(source, target, StatusEffects.Slow, statusDuration, S.multiplier_speed, -.45f);
+            applied |= result.Status(source, target, StatusEffects.Weaken, statusDuration, S.multiplier_damage, -.12f);
+            result.Status(applied, ArtifactResultMark.Bind);
         });
         var aim = new ActiveAbilityTarget(null, position);
         ArtifactAreaConstruction.Start(context, SuppressionField, aim, ActiveAbilityUseOrigin.Reaction, position,
-            radius, interval - .01f, contact, "suppression_field", default, strike: .025f);
+            radius, interval - .01f, contact, "suppression_field", default, strike: .025f,
+            visualInstance: ability.instance_id, sustainVisual: true);
     }
 }

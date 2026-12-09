@@ -50,7 +50,7 @@ public sealed partial class ConstructedAbilityService
         if (!MatchesArtifactArea(owner, target, contact)) return default;
         Actor source = owner.Actor;
         long generation = worldGeneration, targetId = target.id;
-        if (contact.ApplyEffect != null || contact.ApplyStatus != null)
+        if (contact.ApplyEffect != null || contact.ApplyStatus != null || contact.ApplyConfirmed != null)
         {
             bool dealsDamage = contact.Damage > 0f;
             if (!contact.DamageFirst)
@@ -70,7 +70,13 @@ public sealed partial class ConstructedAbilityService
                     ApplyEffect();
                 }
                 if (contact.Force != 0f)
+                {
                     moved = ApplyArtifactAreaForce(running, node, source, target, contact.Force, out movement);
+                    Vector2 applied = movement;
+                    if (moved && applied.sqrMagnitude > 0f && contact.Force < 0f)
+                        contact.Beat?.Report(new SpellEvent(SpellEventKind.Pulled,
+                            ArtifactResultWriter.Body(target), targetId, applied.magnitude, applied.normalized));
+                }
             }
             return new ConstructedTargetResponse(targetId, movement, moved, 0f, 0f,
                 additionalDamage: dealsDamage, damage: settled);
@@ -78,6 +84,8 @@ public sealed partial class ConstructedAbilityService
             void ApplyEffect()
             {
                 contact.ApplyEffect?.Invoke(source, target);
+                contact.ApplyConfirmed?.Invoke(source, target, new ArtifactResultWriter(contact.Beat,
+                    ArtifactResultWriter.Body(target), targetId, (Vector2)running.Direction));
                 if (contact.ApplyStatus?.Invoke(source, target) == true)
                     ConfirmSectorResult(running, node, ArtifactSectorHit.Status, point, targetId, 1f);
             }
@@ -143,6 +151,9 @@ public sealed partial class ConstructedAbilityService
     private static void ConfirmArtifactAreaPulse(RunningCast running)
     {
         ConfirmArtifactGround(running);
+        if (running.ArtifactArea?.Beat is { } beat && !running.Replaced &&
+            running.Cast.Phase != AbilityCastPhase.Interrupted && running.Cast.Age >= running.Cast.Plan.Nodes[0].Active.x)
+            beat.Confirm();
         if (running.ArtifactArea?.Waves is { } waves && !running.Replaced &&
             running.Cast.Phase != AbilityCastPhase.Interrupted)
             foreach (var sector in waves.Fronts)

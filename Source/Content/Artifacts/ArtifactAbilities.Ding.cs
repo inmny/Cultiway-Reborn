@@ -1,3 +1,5 @@
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Events;
@@ -134,11 +136,12 @@ public partial class ArtifactAbilities
         float burn = SkillContext.DefaultStrength * ability.GetNumber(StatusStrength);
         float duration = ability.GetNumber(StatusDuration);
         var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            CombatStatusEffects.ApplyTickingStatus(target, StatusEffects.Burn, duration, burn,
+            bool burned = CombatStatusEffects.TryApplyTickingStatus(target, StatusEffects.Burn, duration, burn,
                 ElementComposition.Static.Fire, source);
+            result.Status(burned, ArtifactResultMark.Burn);
         }, damageFirst: false);
         StartPaidArtifactArea(context, DingFireRefinement, ability, interval, "ding_fire_rim", contact,
             ElementComposition.Static.Fire, SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier));
@@ -257,15 +260,26 @@ public partial class ArtifactAbilities
         var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
         Actor controller = Controller(context);
         float totalRecovery = 0f, totalWakan = 0f;
-        var contact = new ArtifactAreaContact((_, target) =>
+        ArtifactResultWriter confirmed = default;
+        var contact = new ArtifactAreaContact((_, target, result) =>
         {
+            confirmed = result;
             totalRecovery += recovery;
-            totalWakan += CombatResourceEffects.DrainWakan(target, drain);
+            float drawn = CombatResourceEffects.DrainWakan(target, drain);
+            totalWakan += drawn;
+            result.Report(SpellEventKind.ResourceDrained, drawn, ArtifactResultMark.Spirit);
         }, damageFirst: false, force: -force, afterPulse: () =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            RestoreCarrierHealth(context, totalRecovery);
-            CombatResourceEffects.RestoreWakan(controller, totalWakan * fraction);
+            Actor recipient = context.ResolveCarrierActor();
+            float healed = RestoreCarrierHealth(context, totalRecovery);
+            float restored = CombatResourceEffects.RestoreWakan(controller, totalWakan * fraction);
+            if (healed > 0f && recipient != null)
+                confirmed.Report(SpellEventKind.Healed, healed, ArtifactResultMark.Heal,
+                    ArtifactResultWriter.Body(recipient), recipient: recipient.id);
+            if (restored > 0f)
+                confirmed.Report(SpellEventKind.ResourceRestored, restored, ArtifactResultMark.Return,
+                    ArtifactResultWriter.Body(controller), recipient: controller.id);
         });
         StartPaidArtifactArea(context, DevouringReturn, ability, interval, "ding_devouring_funnels", contact,
             SoulComposition, damage, spin: -62f);

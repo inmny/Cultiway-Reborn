@@ -29,7 +29,7 @@ internal static class ArtifactCombatDrawing
     private static PixelWorldCanvas wake;
     private static Rect area;
     private static long nextId;
-    private const int Density = 16;
+    internal const int Density = 16;
     /// <summary>飞剑器身在完整飞行时相对原版投影的倍率。</summary>
     private const float BladeScale = 4f;
     private static readonly Palette Stone = new("#4e3330", "#98704c", "#e1a25c", "#ffdb98", "#fff0c4");
@@ -90,7 +90,7 @@ internal static class ArtifactCombatDrawing
     internal static SpatialVisualMeshInstance PaintBody(Entity item, in SpatialVisualMeshInstance pose)
     {
         Motion motion = Find(item);
-        if (motion == null || !motion.Live) return pose;
+        if (motion == null || !motion.Live) return ArtifactAreaDrawing.PaintBody(item, pose);
         double now = World.world.getCurWorldTime();
         Vector3 centre = pose.TransformPoint(pose.Model.Bounds.center);
         float age = (float)(now - motion.Started);
@@ -135,7 +135,7 @@ internal static class ArtifactCombatDrawing
     /// <summary>各地面的影子、器身后方的轨迹和器身前方的闪光分别合批。</summary>
     internal static void Draw(double now)
     {
-        if (bodies.Count == 0 && arrayBlades.Count == 0 && feedback.Count == 0) return;
+        if (bodies.Count == 0 && arrayBlades.Count == 0 && feedback.Count == 0 && !ArtifactAreaDrawing.Any) return;
         EnsureCanvases();
         ground.Clear();
         air.Clear();
@@ -174,7 +174,8 @@ internal static class ArtifactCombatDrawing
         }
         if (drewWake) wake.Publish();
         else wake?.Hide();
-        if (bodies.Count == 0 && feedback.Count == 0)
+        bool drewAreas = ArtifactAreaDrawing.Draw(ground, air, now);
+        if (bodies.Count == 0 && feedback.Count == 0 && !drewAreas)
         {
             ground.Hide();
             air.Hide();
@@ -187,6 +188,7 @@ internal static class ArtifactCombatDrawing
     /// <summary>退出原世界时，清掉尚未收完的轨迹和余波。</summary>
     internal static void Clear()
     {
+        ArtifactAreaDrawing.Clear();
         bodies.Clear();
         arrayBlades.Clear();
         finished.Clear();
@@ -305,7 +307,7 @@ internal static class ArtifactCombatDrawing
         }
     }
 
-    private static Vector2 Polar(float angle, float radius) => new(Cos(angle) * radius, Sin(angle) * radius);
+    internal static Vector2 Polar(float angle, float radius) => new(Cos(angle) * radius, Sin(angle) * radius);
 
     private static void Scatter(Vector3 origin, float age, in Feedback item, int count, float spread)
     {
@@ -326,10 +328,10 @@ internal static class ArtifactCombatDrawing
         }
     }
 
-    private static Vector2 Pixel(Vector3 world) => new((world.x - area.xMin) * Density,
+    internal static Vector2 Pixel(Vector3 world) => new((world.x - area.xMin) * Density,
         (area.yMax - world.y - world.z) * Density);
 
-    private static void Line(PixelWorldCanvas canvas, Vector3 from, Vector3 to, float width, string tint, float alpha) =>
+    internal static void Line(PixelWorldCanvas canvas, Vector3 from, Vector3 to, float width, string tint, float alpha) =>
         canvas.Bar(Pixel(from), Pixel(to), width * Density * .5f, tint, alpha);
 
     /// <summary>两次取样的真实位置；只保留很短一段历史。</summary>

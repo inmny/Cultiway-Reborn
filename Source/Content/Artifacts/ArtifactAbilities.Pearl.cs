@@ -200,7 +200,7 @@ public partial class ArtifactAbilities
     {
         float damage = SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier);
         StartPaidArtifactArea(context, FivePhasePearlStrike, ability, interval, "pearl_phase", default,
-            MaterialComposition(context), damage, center: (Vector2)runtime.activity_position, dissolve: .12f);
+            MaterialComposition(context), damage, center: (Vector2)runtime.activity_position, dissolve: .12f, sustainVisual: false);
         runtime.SetInteger(PulsesRemaining, runtime.GetInteger(PulsesRemaining) - 1);
     }
 

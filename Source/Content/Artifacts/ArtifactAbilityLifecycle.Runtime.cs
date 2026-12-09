@@ -1,5 +1,6 @@
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Components;
@@ -379,6 +380,7 @@ public static partial class ArtifactAbilityLifecycle
         runtime.activity_direction = default;
         runtime.has_activity_position = false;
         runtime.has_activity_direction = false;
+        ArtifactAreaDrawing.End(context.artifact, ability.instance_id);
         asset.lifecycle.OnActivityEnded?.Invoke(context, ability, ref runtime, reason);
         runtime.activity_carrier_actor_id = 0L;
         runtime.activity_effect_scale = 0f;

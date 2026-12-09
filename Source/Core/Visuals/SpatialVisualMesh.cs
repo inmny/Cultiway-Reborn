@@ -141,6 +141,11 @@ internal readonly struct SpatialVisualMeshInstance
         new(Model, Position, Rotation, Scale, Tint, DrawNative, Emissive, GroundAnchor, GroundActor, Additive, Surface,
             AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, body);
 
+    /// <summary>同一空间部件交给空间视角，原版另有已经提交的画面。</summary>
+    internal SpatialVisualMeshInstance SpatialOnly() =>
+        new(Model, Position, Rotation, Scale, Tint, false, Emissive, GroundAnchor, GroundActor, Additive,
+            Surface, AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, NativePixelBody);
+
     /// <summary>让原版裁剪和绘制采用同一个姿态修饰。</summary>
     internal Vector3 ProjectNative(Vector3 world) => NativePixelBody is { } body
         ? Vector3.LerpUnclamped(body.Pivot, world, body.Scale) + body.Offset : world;

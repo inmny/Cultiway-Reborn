@@ -1,3 +1,5 @@
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Events;
@@ -128,11 +130,13 @@ public partial class ArtifactAbilities
         float drain = ability.GetNumber(DrainAmount) * context.effect_scale;
         float duration = ability.GetNumber(StatusDuration);
         var carrier = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            CombatResourceEffects.DrainWakan(target, drain);
-            CombatStatusEffects.ApplyStatus(target, StatusEffects.Weaken, duration, S.multiplier_damage, -.12f, source);
+            result.Report(SpellEventKind.ResourceDrained, CombatResourceEffects.DrainWakan(target, drain),
+                ArtifactResultMark.Spirit);
+            result.Status(result.Status(source, target, StatusEffects.Weaken, duration, S.multiplier_damage, -.12f),
+                ArtifactResultMark.Bind);
         });
         StartPaidArtifactArea(context, MyriadSoulBannerArray, ability, interval, "myriad_banner", contact,
             SoulComposition, SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier));
@@ -235,10 +239,11 @@ public partial class ArtifactAbilities
     {
         float duration = ability.GetNumber(StatusDuration), damageBonus = ability.GetNumber(DamageBonus);
         var carrier = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            CombatStatusEffects.ApplyStatus(target, StatusEffects.Enlighten, duration, S.multiplier_damage, damageBonus, source);
+            result.Status(result.Status(source, target, StatusEffects.Enlighten, duration, S.multiplier_damage, damageBonus),
+                ArtifactResultMark.Ward);
         }, CombatTargeting.TargetDisposition.Friendly);
         StartPaidArtifactArea(context, CommandingBannerField, ability, interval, "command_banner", contact,
             ElementComposition.Static.empty);
@@ -379,7 +384,9 @@ public partial class ArtifactAbilities
             ref ArtifactStorageState storage = ref context.artifact.GetComponent<ArtifactStorageState>();
             float taken = ArtifactStorageOperations.Take(ref storage, ArtifactStorageOperations.SoulEssence, cost);
             if (taken >= cost && ArtifactSummonService.SummonSpirits(context, ability.instance_id, center, victim,
-                    ability.GetInteger(SummonCount), ability.GetNumber(EffectDuration), ability.GetNumber(StorePerTrigger)) > 0)
+                    ability.GetInteger(SummonCount), ability.GetNumber(EffectDuration), ability.GetNumber(StorePerTrigger),
+                    spirit => ArtifactAreaDrawing.Show(context, SpiritHostManifestation,
+                        new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(spirit), spirit.id))) > 0)
                 return true;
             ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.SoulEssence, taken);
             return false;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Utils.Extension;
@@ -129,6 +130,7 @@ public static partial class ArtifactAbilityLifecycle
             artifact.AddComponent(deployment);
             ArtifactManifestationTools.AlignDeploymentAnchor(artifact, deployment);
             pending.OnDeployed?.Invoke(artifact, deployment);
+            ArtifactAreaDrawing.Deploy(new ArtifactAbilityExecutionContext(pending.Controller, artifact, pending.ControlState), deployment);
         }
         PendingDeployments.Clear();
     }

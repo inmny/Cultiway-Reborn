@@ -1,3 +1,4 @@
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
@@ -310,12 +311,13 @@ public partial class ArtifactAbilities
     {
         float duration = ability.GetNumber(StatusDuration), drain = ability.GetNumber(DrainAmount) * context.effect_scale;
         var carrier = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            CombatStatusEffects.ApplyStatus(target, StatusEffects.Silence, duration, source);
-            CombatResourceEffects.DrainWakan(target, drain);
-        });
+            result.Status(result.Status(source, target, StatusEffects.Silence, duration), ArtifactResultMark.Bind);
+            result.Report(SpellEventKind.ResourceDrained, CombatResourceEffects.DrainWakan(target, drain),
+                ArtifactResultMark.Spirit);
+        }, damageFirst: false);
         StartPaidArtifactArea(context, SpellBanningEdict, ability, interval, "edict_seal", contact,
             ElementComposition.Static.empty);
     }
@@ -391,17 +393,19 @@ public partial class ArtifactAbilities
         float duration = ability.GetNumber(StatusDuration);
         float drain = ability.GetNumber(DrainAmount) * context.effect_scale;
         var carrier = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, recipient) =>
+        var contact = new ArtifactAreaContact((source, recipient, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            CombatStatusEffects.ApplyStatus(recipient, StatusEffects.Slow, duration, S.multiplier_speed, -strength, source);
-            CombatStatusEffects.ApplyStatus(recipient, StatusEffects.Weaken, duration, S.multiplier_damage, -strength, source);
-            CombatResourceEffects.DrainWakan(recipient, drain);
+            bool sealedMeridians = result.Status(source, recipient, StatusEffects.Slow, duration, S.multiplier_speed, -strength);
+            sealedMeridians |= result.Status(source, recipient, StatusEffects.Weaken, duration, S.multiplier_damage, -strength);
+            result.Status(sealedMeridians, ArtifactResultMark.Bind);
+            result.Report(SpellEventKind.ResourceDrained, CombatResourceEffects.DrainWakan(recipient, drain),
+                ArtifactResultMark.Spirit);
         });
         float radius = Mathf.Clamp(SpatialActorPose.Height(victim) * .68f, .38f, 3f);
         return ArtifactAreaConstruction.Start(context, MeridianSealing, target, origin,
             victim.current_position, radius, .53f, contact, "meridian_seal", ElementComposition.Static.empty,
-            strike: .045f, selectedTargetOnly: true);
+            strike: .045f, selectedTargetOnly: true, visualInstance: ability.instance_id);
     }
 
     private static void ConfigureSealAbilityVisuals()

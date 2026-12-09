@@ -1,3 +1,5 @@
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Events;
@@ -83,7 +85,7 @@ public partial class ArtifactAbilities
         ref ArtifactAbilityRuntimeEntry runtime,
         ArtifactIncomingDamageEvent evt)
     {
-        RedirectArtifactDamage(context, ability, runtime, evt, ability.GetNumber(ReflectRatio), ArtifactVisualChannels.Reflect);
+        RedirectArtifactDamage(context, ability, runtime, evt, ability.GetNumber(ReflectRatio), ArtifactVisualChannels.Reflect, SpellReflection);
     }
 
     private static void ConfigureTruthRevealingMirror()
@@ -185,19 +187,18 @@ public partial class ArtifactAbilities
         float interval)
     {
         int maxCount = ability.GetInteger(EffectCount);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
-            int affected;
             if (CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Friendly))
-                affected = CombatStatusEffects.CleanseNegativeStatuses(target, maxCount);
-            else
             {
-                affected = CombatStatusEffects.RemoveStatus(target, StatusEffects.Concealed);
-                affected += CombatStatusEffects.DispelPositiveStatuses(target, maxCount);
+                result.Report(SpellEventKind.StatusCleared, CombatStatusEffects.CleanseNegativeStatuses(target, maxCount),
+                    ArtifactResultMark.Cleanse);
+                return;
             }
-            if (affected > 0)
-                SpatialVisualEffects.Particle(SpatialActorPose.Foot(target) + Vector3.forward * .4f,
-                    Vector3.forward * .72f, new Color(.72f, .95f, 1f, .83f), .16f, .26f);
+            result.Report(SpellEventKind.StatusCleared, CombatStatusEffects.RemoveStatus(target, StatusEffects.Concealed),
+                ArtifactResultMark.Reveal);
+            result.Report(SpellEventKind.StatusCleared, CombatStatusEffects.DispelPositiveStatuses(target, maxCount),
+                ArtifactResultMark.Dispel);
         }, revealsConcealment: true);
         StartPaidArtifactArea(context, TruthRevealingMirror, ability, interval, "truth_mirror", contact,
             Cultiway.Core.ElementComposition.Static.empty);
@@ -278,18 +279,22 @@ public partial class ArtifactAbilities
         float ratio = ability.GetNumber(RestoreRatio);
         float duration = ability.GetNumber(StatusDuration);
         var carrier = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, recipient) =>
+        var contact = new ArtifactAreaContact((source, recipient, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
             float drawn = CombatResourceEffects.DrainWakan(recipient, drain);
-            CombatResourceEffects.RestoreWakan(source, drawn * ratio);
-            CombatStatusEffects.ApplyStatus(recipient, StatusEffects.Daze, duration, source);
-            CombatStatusEffects.ApplyStatus(recipient, StatusEffects.Silence, duration, source);
+            float restored = CombatResourceEffects.RestoreWakan(source, drawn * ratio);
+            bool held = result.Status(source, recipient, StatusEffects.Daze, duration);
+            held |= result.Status(source, recipient, StatusEffects.Silence, duration);
+            result.Status(held, ArtifactResultMark.Bind);
+            result.Report(SpellEventKind.ResourceDrained, drawn, ArtifactResultMark.Spirit);
+            result.Report(SpellEventKind.ResourceRestored, restored, ArtifactResultMark.Return,
+                ArtifactResultWriter.Body(source), recipient: source.id);
         });
         float radius = Mathf.Clamp(SpatialActorPose.Height(victim) * .80f, .45f, 3f);
         return ArtifactAreaConstruction.Start(context, SoulCapturingStasis, target, origin, victim.current_position,
             radius, .58f, contact, "soul_stasis_mirror", Cultiway.Core.ElementComposition.Static.empty,
-            strike: .045f, selectedTargetOnly: true);
+            strike: .045f, selectedTargetOnly: true, visualInstance: ability.instance_id);
     }
 
     private static void ConfigureMirrorAbilityVisuals()
@@ -303,8 +308,8 @@ public partial class ArtifactAbilities
         };
         SpellReflection.Visualize(
             Theme(SkillVfxElements.Pos.AccentColor)
-                .Signal(ArtifactVisualChannels.Reflect, reflection, .3f)
-                .Signal(ArtifactVisualChannels.Hit, ShieldImpact(.12f), .24f)
+                .Signal(ArtifactVisualChannels.Reflect, reflection, .3f, spatialOnly: true)
+                .Signal(ArtifactVisualChannels.Hit, ShieldImpact(.12f), .24f, spatialOnly: true)
         );
     }
 }

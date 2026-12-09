@@ -1,3 +1,7 @@
+using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Utils.Extension;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
@@ -34,7 +38,12 @@ public sealed class ArtifactSummonSystem : QuerySystem<ActorBinder, ArtifactSumm
         {
             if (!expired[i].isRekt())
             {
-                Visuals.ActorManifestationVisual.Show(expired[i], false);
+                Actor spirit = expired[i];
+                if (spirit.GetExtend().TryGetComponent(out ArtifactSummon summon) && summon.artifact.IsAvailable())
+                    ArtifactAreaDrawing.Show(new ArtifactAbilityExecutionContext(summon.controller, summon.artifact, default),
+                        ArtifactAbilities.SpiritHostManifestation, new SpellEvent(SpellEventKind.Expired,
+                            SpatialActorPose.Foot(spirit), spirit.id));
+                Visuals.ActorManifestationVisual.Show(spirit, false);
                 expired[i].dieAndDestroy(AttackType.None);
             }
         }

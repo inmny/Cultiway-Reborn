@@ -1,3 +1,4 @@
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
@@ -81,6 +82,17 @@ public partial class ArtifactAbilities
         ConfigureCelestialPearlGuard();
         ConfigureFivePhasePearlStrike();
         ConfigureLinkedPearlResonance();
+        TruthRevealingMirror.area_look = SoulCapturingStasis.area_look = SpellReflection.area_look = ArtifactAreaLook.Mirror;
+        SpellBanningEdict.area_look = MeridianSealing.area_look = SuppressionField.area_look = ArtifactAreaLook.Seal;
+        HeavenSwallowingGourd.area_look = DevouringReturn.area_look = ArtifactAreaLook.Inward;
+        DingFireRefinement.area_look = ArtifactAreaLook.Furnace;
+        TreasureTowerPrison.area_look = ArtifactAreaLook.Rampart;
+        LayeredRealmWard.area_look = ArtifactAreaLook.Canopy;
+        TowerShadowProjection.area_look = ArtifactAreaLook.Shadow;
+        MyriadSoulBannerArray.area_look = SpiritHostManifestation.area_look = ArtifactAreaLook.Souls;
+        CommandingBannerField.area_look = ArtifactAreaLook.Banner;
+        FivePhasePearlStrike.area_look = ArtifactAreaLook.Pearl;
+        HeavenlyConcealment.area_look = ArtifactAreaLook.Veil;
     }
 
     private static Actor Controller(ArtifactAbilityExecutionContext context)
@@ -198,12 +210,14 @@ public partial class ArtifactAbilities
     /// <summary>原法宝结清本次维持费后，从实际部署点或声明的投影点开始一次圆面作用。</summary>
     private static void StartPaidArtifactArea(ArtifactAbilityExecutionContext context, ArtifactAbilityAsset asset,
         ArtifactAbilityInstance ability, float interval, string form, ArtifactAreaContact contact,
-        ElementComposition element, float damage = 0f, float spin = 0f, Vector2? center = null, float dissolve = .25f)
+        ElementComposition element, float damage = 0f, float spin = 0f, Vector2? center = null, float dissolve = .25f,
+        bool sustainVisual = true)
     {
         Vector2 position = center ?? (Vector2)context.artifact.GetComponent<ArtifactDeployment>().origin;
         var aim = new ActiveAbilityTarget(null, position);
         ArtifactAreaConstruction.Start(context, asset, aim, ActiveAbilityUseOrigin.Reaction, position,
-            ability.GetNumber(EffectRadius), interval - .01f, contact, form, element, damage, strike: .025f, spin: spin, dissolve: dissolve);
+            ability.GetNumber(EffectRadius), interval - .01f, contact, form, element, damage, strike: .025f, spin: spin, dissolve: dissolve,
+            visualInstance: ability.instance_id, sustainVisual: sustainVisual);
     }
 
     /// <summary>活动结束时一并关闭原件还在进行的共同形体。</summary>

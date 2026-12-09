@@ -1,3 +1,5 @@
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
@@ -174,11 +176,9 @@ public partial class ArtifactAbilities
     {
         Actor carrier = context.ResolveCarrierActor();
         Actor controller = Controller(context);
-        CombatStatusEffects.ApplyStatus(
-            carrier,
-            StatusEffects.Concealed,
-            ability.GetNumber(EffectDuration),
-            controller);
+        if (CombatStatusEffects.TryApplyStatus(carrier, StatusEffects.Concealed, ability.GetNumber(EffectDuration), controller))
+            ArtifactAreaDrawing.Show(context, HeavenlyConcealment,
+                new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(carrier), carrier.id));
         ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime);
         return true;
     }
@@ -201,7 +201,9 @@ public partial class ArtifactAbilities
     {
         Actor controller = Controller(context);
         Actor carrier = ArtifactAbilityLifecycle.ResolveActivityCarrier(context, in runtime);
-        CombatStatusEffects.RemoveStatus(carrier, StatusEffects.Concealed, controller);
+        if (carrier != null && CombatStatusEffects.RemoveStatus(carrier, StatusEffects.Concealed, controller) > 0)
+            ArtifactAreaDrawing.Show(context, HeavenlyConcealment,
+                new SpellEvent(SpellEventKind.Expired, SpatialActorPose.Foot(carrier), carrier.id));
     }
 
     private static void ApplyHeavenlyConcealmentReduction(
@@ -221,6 +223,8 @@ public partial class ArtifactAbilities
         float height = SpatialActorPose.Height(carrier);
         Vector3 point = evt.ContactPoint ?? SpatialActorPose.Foot(carrier) +
             Vector3.forward * height * .5f + towardAttacker.normalized * (height * .22f);
+        ArtifactAreaDrawing.Show(context, HeavenlyConcealment,
+            new SpellEvent(SpellEventKind.Blocked, point, carrier.id, incoming - evt.Damage, towardAttacker));
         ArtifactAbilityVisuals.Emit(context, ability, runtime, ArtifactVisualChannels.Guard, point,
             target: evt.Attacker, intensity: reduction, contactPoint: evt.ContactPoint);
     }
@@ -347,8 +351,8 @@ public partial class ArtifactAbilities
                     ArtifactVisualStackPolicy.Strongest
                 )
                 .Signal(ArtifactVisualChannels.Guard, fold, .24f, "artifact.heavenly_concealment.hit",
-                    ArtifactVisualStackPolicy.SinglePerController)
-                .Signal("veil_reveal", reveal, .28f)
+                    ArtifactVisualStackPolicy.SinglePerController, spatialOnly: true)
+                .Signal("veil_reveal", reveal, .28f, spatialOnly: true)
         );
     }
 

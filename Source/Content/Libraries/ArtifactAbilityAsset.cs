@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Semantics;
@@ -345,6 +346,8 @@ public class ArtifactAbilityAsset : Asset
     public ArtifactActiveAbilityProfile active_use;
     public ArtifactAbilityLifecycleProfile lifecycle = new();
     public ArtifactAbilityVisualProfile visual;
+    /// <summary>通过原部署和实际接触驱动的原版像素画法。</summary>
+    internal ArtifactAreaLook? area_look;
     public ArtifactVehicleAbilityProfile vehicle_use;
     public ArtifactSectAbilityProfile sect_use;
     public ArtifactSpiritAbilityProfile spirit_use;

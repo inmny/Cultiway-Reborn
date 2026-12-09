@@ -1,3 +1,5 @@
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
@@ -127,10 +129,12 @@ public partial class ArtifactAbilities
     {
         float duration = ability.GetNumber(StatusDuration);
         var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            CombatStatusEffects.ApplyImprisonment(target, duration, source);
+            bool held = result.Status(source, target, StatusEffects.Imprisoned, duration);
+            held |= result.Status(source, target, StatusEffects.Silence, duration);
+            result.Status(held, ArtifactResultMark.Bind);
         }, damageFirst: false);
         StartPaidArtifactArea(context, TreasureTowerPrison, ability, interval, "tower_prison", contact,
             MaterialComposition(context), SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier));
@@ -233,10 +237,11 @@ public partial class ArtifactAbilities
         float duration = ability.GetNumber(StatusDuration);
         float armor = ability.GetNumber(ArmorBonus);
         var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            CombatStatusEffects.ApplyStatus(target, StatusEffects.LayeredWard, duration, S.armor, armor, source);
+            result.Status(result.Status(source, target, StatusEffects.LayeredWard, duration, S.armor, armor),
+                ArtifactResultMark.Ward);
         }, CombatTargeting.TargetDisposition.Friendly);
         StartPaidArtifactArea(context, LayeredRealmWard, ability, interval, "tower_ward", contact,
             ElementComposition.Static.empty);
@@ -337,10 +342,10 @@ public partial class ArtifactAbilities
     {
         float duration = ability.GetNumber(StatusDuration);
         var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, target) =>
+        var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            CombatStatusEffects.ApplyStatus(target, StatusEffects.Slow, duration, source);
+            result.Status(result.Status(source, target, StatusEffects.Slow, duration), ArtifactResultMark.Bind);
         }, damageFirst: false);
         StartPaidArtifactArea(context, TowerShadowProjection, ability, interval, "tower_shadow_field", contact,
             MaterialComposition(context), SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier),
