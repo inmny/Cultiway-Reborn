@@ -29,7 +29,13 @@ internal sealed class ArtifactAreaSector
     private bool released, frontFinished;
     private long prediction;
     private readonly List<SpellEvent> followResults = new();
-    internal Action<IReadOnlyList<SpellEvent>, SpellGroundFootprint> CompleteFollow;
+    private List<SpellEvent> followCandidates;
+    private ArtifactSpellFollow follow;
+    private Action<SpellEvent, SpellEvent> showFollow;
+    /// <summary>从本次施放开始算起的波前偏移。</summary>
+    internal readonly float Delay;
+    /// <summary>本次施放中的发波序号，用于同步原器身摆向。</summary>
+    internal readonly int Beat;
     internal readonly float Travel, Tail;
     internal float Front { get; private set; }
     internal float FrontEnd => Strike + Travel;
@@ -41,8 +47,10 @@ internal sealed class ArtifactAreaSector
 
     private ArtifactAreaSector(Entity item, string ability, long source, in SpatialVisualMeshInstance pose,
         Vector3 mouth, Vector3 pivot, Quaternion turn, bool swings, Vector2 direction, float radius, float angle,
-        ArtifactSectorMaterial material, ConstructionWorldScope scope, Vector3? outlet = null)
+        ArtifactSectorMaterial material, ConstructionWorldScope scope, Vector3? outlet = null, float delay = 0f, int beat = 0)
     {
+        Delay = delay;
+        Beat = beat;
         Mouth = mouth;
         Outlet = outlet ?? mouth;
         Direction = direction;
@@ -88,15 +96,31 @@ internal sealed class ArtifactAreaSector
             radius, angle, material, scope);
     }
 
-    /// <summary>从原器身定位钟口等圆形出口，空间查询仍围绕原能力中心。</summary>
-    internal static ArtifactAreaSector PrepareCircle(Entity item, string ability, long source, Vector2 centre,
-        float radius, ArtifactSectorMaterial material, ConstructionWorldScope scope, string slot, string anchor)
+    /// <summary>把原器身移到真实圆心上方，随后各拍都从同一钟口发出。</summary>
+    internal static ArtifactSectorWaves PrepareCircle(Entity item, string ability, long source, Vector2 centre,
+        float radius, ArtifactSectorMaterial material, ConstructionWorldScope scope, string slot, string anchor,
+        in ArtifactWaveCadence cadence)
     {
         Vector3 outlet = centre;
-        if (ArtifactAppearanceRenderer.TryGetSpatialPose(item, out var pose) &&
-            ArtifactAppearanceRenderer.TryResolveSpatialAnchor(item, slot, anchor, pose, out var lip)) outlet = lip;
-        return new ArtifactAreaSector(item, ability, source, pose, centre, outlet, Quaternion.identity, false,
-            Vector2.right, radius, 360f, material, scope, outlet);
+        ArtifactAppearanceRenderer.TryGetSpatialPose(item, out var pose);
+        if (pose.Model != null && ArtifactAppearanceRenderer.TryResolveSpatialAnchor(item, slot, anchor, pose, out var lip))
+        {
+            Vector3 shift = (Vector3)(centre - (Vector2)pose.Position);
+            shift.z = Mathf.Max(0f, 1.45f - lip.z);
+            outlet = pose.Position + shift + (lip - pose.Position) * ArtifactSectorDrawing.RadialBodyScale;
+            pose = new SpatialVisualMeshInstance(pose.Model, pose.Position + shift, pose.Rotation, pose.Scale,
+                pose.Tint, pose.DrawNative, groundAnchor: centre, groundActor: pose.GroundActor);
+        }
+        var clock = new SpellReleaseCadence(0d);
+        var fronts = new ArtifactAreaSector[cadence.Count];
+        for (int index = 0; index < fronts.Length; index++)
+        {
+            fronts[index] = new ArtifactAreaSector(item, ability, source, pose, centre, pose.Position,
+                Quaternion.identity, false, Vector2.right, radius, 360f, material, scope, outlet,
+                clock.At(0f), clock.Sequence);
+            clock.Commit(cadence.Interval);
+        }
+        return new ArtifactSectorWaves(fronts, cadence.Interval);
     }
 
     /// <summary>圆形波的受力与接续沿实际触点向外。</summary>
@@ -176,7 +200,25 @@ internal sealed class ArtifactAreaSector
         }
     }
 
-    internal void RecordFollow(in SpellEvent result) => followResults.Add(result);
+    /// <summary>每波保存自己的已命中名单，整次用同一个实伤闸门。</summary>
+    internal void ConnectFollow(ArtifactSpellFollow source)
+    {
+        follow = source;
+        followCandidates = new List<SpellEvent>();
+        showFollow = (contact, release) => Drawing.Follow(contact, release);
+    }
+
+    /// <summary>点触发当下交接，地面编排等这一道前沿走完。</summary>
+    internal void SubmitContact(SpellEventKind kind, Vector3 point, long target, float amount)
+    {
+        if (follow == null) return;
+        Vector2 direction = IsRadial ? DirectionAt(point) : Direction;
+        var result = new SpellEvent(kind, point, target, amount, direction, SpellSubject.Actor,
+            recipientFoot: point);
+        if (!ArtifactSpellFollow.Accepts(result)) return;
+        followResults.Add(result);
+        follow.Submit(result, direction, showFollow: showFollow, waveCandidates: followCandidates);
+    }
 
     internal void Advance(float age, double time, bool contactsConfirmed = false)
     {
@@ -195,11 +237,12 @@ internal sealed class ArtifactAreaSector
         frontFinished = true;
         stoppedAt = age;
         Drawing.FinishFront(time);
-        if (followResults.Count != 0) CompleteFollow?.Invoke(followResults, Coverage.Footprint);
+        if (followResults.Count != 0)
+            follow.SubmitArea(followResults, Coverage.Footprint, Direction, showFollow, followCandidates);
     }
 
     /// <summary>空间视角也使用实际格子。原版以同一地面区域裁切像素稿。</summary>
-    internal void AppendSpatialView(in FormVisualInstance volume, float age, List<FormVisualInstance> views)
+    internal void AppendSpatialView(FormResource resource, AbilityHeightField terrain, float age, List<FormVisualInstance> views)
     {
         float tailEnd = (frontFinished ? stoppedAt : FrontEnd) + Tail;
         if (!released || Coverage.Active.Count == 0 || age >= tailEnd) return;
@@ -208,14 +251,14 @@ internal sealed class ArtifactAreaSector
         if (spatialView == null || step != spatialStep || frontFinished && !spatialFinal)
         {
             if (spatialView != null) UnityEngine.Object.Destroy(spatialView);
-            spatialView = CreateSpatialMesh(volume.Terrain, age);
+            spatialView = CreateSpatialMesh(terrain, age);
             spatialStep = step;
             spatialFinal = frontFinished;
         }
         float alpha = Mathf.Clamp01((tailEnd - age) / Tail);
         Color tint = Drawing.Material.SpatialColor;
         tint.a *= alpha;
-        views.Add(new FormVisualInstance(volume.Resource, spatialView, Matrix4x4.identity, tint, volume.Terrain,
+        views.Add(new FormVisualInstance(resource, spatialView, Matrix4x4.identity, tint, terrain,
             Drawing.Material.Surface, pixelPainter: ArtifactCombatDrawing.ExternalGroundPainter));
     }
 
@@ -263,19 +306,82 @@ internal sealed class ArtifactAreaSector
     }
 }
 
+/// <summary>按出波间隔与持续窗口计算发波次数，含第一拍。</summary>
+internal readonly struct ArtifactWaveCadence(float interval, float window)
+{
+    internal readonly float Interval = interval;
+    internal int Count => 1 + Mathf.FloorToInt(window / Interval + .0001f);
+    internal float Last => (Count - 1) * Interval;
+}
+
+/// <summary>一组相继释放的区域形体，按接触部位取各自的波前。</summary>
+internal sealed class ArtifactSectorWaves(ArtifactAreaSector[] fronts, float interval = 0f)
+{
+    internal readonly ArtifactAreaSector[] Fronts = fronts;
+    internal readonly float Interval = interval;
+    internal int Count => Fronts.Length;
+    private Dictionary<long, int> cleared;
+    private HashSet<long> impacted;
+
+    internal int Node(int index) => Count == 1 ? index : index + 1;
+    internal ArtifactAreaSector AtNode(int node)
+    {
+        int index = Count == 1 ? node : node - 1;
+        return (uint)index < (uint)Count ? Fronts[index] : null;
+    }
+
+    /// <summary>第一次接触保留完整震退和眩晕，之后的波仍独立结算伤害。</summary>
+    internal bool FirstImpact(long target) => Count == 1 || (impacted ??= new HashSet<long>()).Add(target);
+
+    /// <summary>先逐波洗去状态，最后一波可用完单人剩余的解除额度。</summary>
+    internal int CleanseLimit(long target, int count, int node)
+    {
+        int remaining = count - (cleared != null && cleared.TryGetValue(target, out int used) ? used : 0);
+        return node == Node(Count - 1) ? remaining : Mathf.Min(1, remaining);
+    }
+
+    internal void RecordCleanse(long target, int count)
+    {
+        if (Count == 1 || count <= 0) return;
+        cleared ??= new Dictionary<long, int>();
+        cleared.TryGetValue(target, out int total);
+        cleared[target] = total + count;
+    }
+
+    /// <summary>只由首道波的画法持有全程器身，后续波只画各自的前沿。</summary>
+    internal void Begin()
+    {
+        double now = World.world.getCurWorldTime();
+        for (int index = 0; index < Count; index++) Fronts[index].Drawing.Begin(now, index == 0 ? this : null);
+    }
+
+    internal void Dispose()
+    {
+        foreach (var wave in Fronts) wave.Dispose();
+    }
+}
+
 public sealed partial class ConstructedAbilityService
 {
     private void AppendArtifactAreaVisuals(RunningCast running)
     {
-        int first = visuals.Count;
-        running.Cast.AppendVisuals(visuals);
-        if (running.ArtifactArea?.Sector is not { } sector) return;
-        if (running.Replaced || running.Cast.Phase == AbilityCastPhase.Interrupted) sector.Drawing.Hide();
-        else sector.Drawing.Draw(running.Cast.Age);
-        if (first == visuals.Count) return;
-        var volume = visuals[first];
-        visuals.RemoveAt(first);
-        if (running.Cast.Phase != AbilityCastPhase.Interrupted && !running.Replaced)
-            sector.AppendSpatialView(volume, running.Cast.Age, visuals);
+        if (running.ArtifactArea?.Waves is not { } waves)
+        {
+            running.Cast.AppendVisuals(visuals);
+            return;
+        }
+        for (int index = 0; index < waves.Count; index++)
+        {
+            var wave = waves.Fronts[index];
+            if (running.Replaced || running.Cast.Phase == AbilityCastPhase.Interrupted)
+            {
+                wave.Drawing.Hide();
+                continue;
+            }
+            float localAge = running.Cast.Age - wave.Delay;
+            wave.Drawing.Draw(localAge);
+            var resource = running.Cast.Plan.Nodes[waves.Node(index)].Resource;
+            wave.AppendSpatialView(resource, terrain, localAge, visuals);
+        }
     }
 }

@@ -1176,8 +1176,8 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     nearby.Clear();
                     if (actorIndices.TryGetValue(owner.TargetId, out int designated)) nearby.Add(designated);
                 }
-                else if (running.ArtifactArea?.Sector is { } fan)
-                    actorIndex.QueryPlane(fan.Mouth, fan.FrontAtAge(running.Cast.Age) + .1f, nearby);
+                else if (running.ArtifactArea?.Waves?.AtNode(shape.To.Node) is { } fan)
+                    actorIndex.QueryPlane(fan.Mouth, fan.FrontAtAge(running.Cast.Age - fan.Delay) + .1f, nearby);
                 else actorIndex.QueryPlane(shape.Bounds.center, Mathf.Max(extent.x, extent.y) + groundRadius * scale, nearby);
             }
             else actorIndex.Query(shape.Bounds, nearby);
@@ -1266,9 +1266,9 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     BodySurfaceAnchor frostAnchor = default;
                     if (groundRadius > 0f)
                     {
-                        if (running.ArtifactArea?.Sector is { } sector)
+                        if (running.ArtifactArea?.Waves?.AtNode(node) is { } sector)
                         {
-                            if (!sector.SweepFoot(fromFoot, toFoot, running.Cast.Age - step, step, earliest, until,
+                            if (!sector.SweepFoot(fromFoot, toFoot, running.Cast.Age - sector.Delay - step, step, earliest, until,
                                     contactEvaluation, out float arrival, out Vector3 foot)) return;
                             Vector3 outward = ((Vector2)(foot - sector.Mouth)).normalized;
                             Include(new ContactChoice(shape, actor, null, arrival, foot, outward, step,
@@ -1537,10 +1537,11 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         if (node >= 0 && running.Cast.Plan.Nodes[node].Correspondence?.OriginalContactOnly == true &&
             (!contactOwner.IsLive || CorrespondenceReceiver(running, node) != actor.Actor)) return;
         int reflections = running.Cast.Reflections(node);
-        if (running.ArtifactArea?.Sector is { } contactSector)
+        var contactWave = running.ArtifactArea?.Waves?.AtNode(node);
+        if (contactWave != null)
         {
-            contactSector.Coverage.RecordFrontContact(hit.Point);
-            contactSector.Advance(running.Cast.Age, simulation.contactTime);
+            contactWave.Coverage.RecordFrontContact(hit.Point);
+            contactWave.Advance(running.Cast.Age - contactWave.Delay, simulation.contactTime);
         }
         ContactMemory memory = RememberContact(running, node, actor.Id);
         int number = memory.Count, stage = running.Cast.UsesBodyWindow(node) ? running.Cast.BodyStage : -1;
@@ -1678,12 +1679,14 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                 else if (pending != null) ActorActions.WaitForDamage(actor.Actor, pending);
             }
         }
-        if (running.ArtifactArea?.Sector != null)
+        if (contactWave != null)
         {
             if (response.Damage.HealthLost > 0)
-                ConfirmSectorResult(running, ArtifactSectorHit.Damage, hit.Point, actor.Id, response.Damage.HealthLost);
+                ConfirmSectorResult(running, node, ArtifactSectorHit.Damage, hit.Point, actor.Id, response.Damage.HealthLost,
+                    spellResult: contactOwner.Id == running.SourceId && result == ApplyAttackState.Hit
+                        ? Core.Skills.Spells.SpellEventKind.Damage : null);
             if (response.ForceApplied)
-                ConfirmSectorResult(running, ArtifactSectorHit.Force, hit.Point, actor.Id, response.VelocityChange.magnitude,
+                ConfirmSectorResult(running, node, ArtifactSectorHit.Force, hit.Point, actor.Id, response.VelocityChange.magnitude,
                     ((Vector2)response.VelocityChange).normalized);
         }
         if (running.ArtifactArea?.Drawing is { } drawing)

@@ -136,7 +136,8 @@ async Task Show(string key, string name, ArtifactAbilityAsset asset, bool wall =
         ActiveAbilityUseOrigin.Script) && sampleStarts.Count == 1 && sampleHits.Count == 0, name + " 受理后再结算");
     source.attack_timer = 999f;
     object cast = active.Cast<object>().Single(row => (long)Field(row, "Id") == sampleStarts[0].CastId);
-    object sector = Field(Field(cast, "ArtifactArea"), "Sector");
+    var fronts = (Array)Field(Field(Field(cast, "ArtifactArea"), "Waves"), "Fronts");
+    object sector = fronts.GetValue(0);
     object coverage = Field(sector, "Coverage");
     object drawing = Field(sector, "Drawing");
     Vector3 mouth = (Vector3)Field(sector, "Mouth");

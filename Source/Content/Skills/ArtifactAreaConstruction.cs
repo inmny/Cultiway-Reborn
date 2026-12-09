@@ -40,7 +40,8 @@ internal static class ArtifactAreaConstruction
         string matter = "spirit", float strike = .16f, bool selectedTargetOnly = false, float spin = 0f,
         Func<bool> commitEffect = null, float dissolve = .25f, ArtifactCombatDrawing.Motion drawing = null)
     {
-        var reach = contact.Sector;
+        var waves = contact.Waves;
+        var reach = waves?.Fronts[0];
         float life = reach == null ? Mathf.Max(duration, strike + dissolve + .06f) :
             ArtifactAreaSector.Lifetime(radius, reach.Drawing.Material, duration);
         ActorExtend owner = context.controller.GetComponent<ActorBinder>().AE;
@@ -48,14 +49,9 @@ internal static class ArtifactAreaConstruction
         runtime.Origin = origin;
         var aim = new ActiveAbilityTarget(selectedTargetOnly ? target.Object : null, center,
             runtimeData: runtime, worldScope: target.WorldScope);
-        var growth = new ConstructionOperation { Kind = ConstructionOperationKind.Grow, Seconds = strike };
-        var fade = new ConstructionOperation
-        {
-            Kind = ConstructionOperationKind.Animate, Clip = "dissolve", At = life - dissolve, Seconds = dissolve
-        };
         var definition = new AbilityDefinition
         {
-            Id = asset.id, Name = asset.GetName(), Resource = "none", Cost = 0f, Cooldown = 0f, Lifetime = life,
+            Id = asset.id, Name = asset.GetName(), Resource = "none", Cost = 0f, Cooldown = 0f, Lifetime = life + (waves?.Fronts[waves.Count - 1].Delay ?? 0f),
             Use = new ConstructionUse
             {
                 Channels = asset.active_use.channels,
@@ -73,13 +69,34 @@ internal static class ArtifactAreaConstruction
                     : SkillUseTargetRelation.Hostile,
                 DamageScale = 0f, SelectedTargetOnly = selectedTargetOnly
             },
-            Root = new ConstructionNode
+            Root = Piece(0, 0f)
+        };
+        if (waves is { Count: > 1 })
+        {
+            var pieces = new ConstructionNode[waves.Count];
+            for (int index = 0; index < pieces.Length; index++) pieces[index] = Piece(index, waves.Fronts[index].Delay);
+            definition.Root = new ConstructionNode
             {
-                Id = "reach", Form = form, Matter = matter, Scale = radius, Volume = 0f,
+                Id = "waves", Form = "pivot", ContactRole = ConstructionContactRole.Decoration, Children = pieces
+            };
+        }
+
+        // 各波共享施放时钟，拥有各自的部位、接触限额和退场时点。
+        ConstructionNode Piece(int index, float delay)
+        {
+            var growth = new ConstructionOperation { Kind = ConstructionOperationKind.Grow, At = delay, Seconds = strike };
+            var fade = new ConstructionOperation
+            {
+                Kind = ConstructionOperationKind.Animate, Clip = "dissolve", At = delay + life - dissolve, Seconds = dissolve
+            };
+            return new ConstructionNode
+            {
+                Id = index == 0 ? "reach" : "reach_" + index, Form = form, Matter = matter, Scale = radius, Volume = 0f,
                 PixelPainter = drawing == null ? null : ArtifactCombatDrawing.ExternalGroundPainter,
                 ContactRole = ConstructionContactRole.Attack, ContactActorCenter = reach == null,
                 ContactActorFront = reach != null, IgnoreFormClashes = true,
-                ActiveFrom = strike, ActiveUntil = reach == null ? strike + .01f : reach.FrontEnd + .015f,
+                AppearAt = delay, DisappearAt = delay + life, ActiveFrom = delay + strike,
+                ActiveUntil = delay + (reach == null ? strike + .01f : reach.FrontEnd + .015f),
                 Contact = new ConstructionContactPolicy
                 {
                     Mode = reach == null ? ConstructionContactMode.Pulse : ConstructionContactMode.Once,
@@ -87,40 +104,35 @@ internal static class ArtifactAreaConstruction
                 },
                 Operations = spin == 0f ? [growth, fade] :
                     [growth, new ConstructionOperation { Kind = ConstructionOperationKind.Spin, Vector = [0f, 0f, spin] }, fade]
-            }
-        };
+            };
+        }
         var hit = CombatDamageEffects.PrepareEffect(owner.Base, damage, element);
         contact = contact.WithDamage(hit.Damage, drawing);
         // 圆面只依赖实际接触，无伤净化也会抵达实际目标。
         hit.Damage = Mathf.Max(1f, hit.Damage);
-        Vector3? sourcePosition = selectedTargetOnly ? null : contact.Sector?.Mouth ?? (Vector3)center;
-        Vector3? direction = contact.Sector is { } sector ? (Vector3)sector.Direction : null;
+        Vector3? sourcePosition = selectedTargetOnly ? null : reach?.Mouth ?? (Vector3)center;
+        Vector3? direction = reach != null ? (Vector3)reach.Direction : null;
         SpellGroundFootprint? circle = selectedTargetOnly || reach != null ? null :
             SpellGroundFootprint.Circle(center, radius, center - owner.Base.current_position);
-        Action<SpellEvent, SpellEvent> onReleased = reach == null ? null :
-            (contactResult, release) => reach.Drawing.Follow(contactResult, release);
         Action<SpellEvent, Vector2> spellResult = null;
         if (context.Follow is { IsOpen: true } follow)
         {
-            if (reach != null)
-                reach.CompleteFollow = (results, ground) => follow.SubmitArea(results, ground, reach.Direction, onReleased);
-            spellResult = (result, forward) =>
+            if (waves != null)
+            {
+                foreach (var wave in waves.Fronts) wave.ConnectFollow(follow);
+            }
+            else spellResult = (result, forward) =>
             {
                 if (!ArtifactSpellFollow.Accepts(result)) return;
-                Actor victim = circle.HasValue ? World.world.units.get(result.Target) : null;
-                Vector2? foot = reach != null ? (Vector2)result.Point : result.RecipientFoot ??
-                    (victim == null ? (Vector2?)null : (Vector2)SpatialActorPose.Foot(victim));
-                if (reach is { IsRadial: true }) forward = reach.DirectionAt(result.Point);
-                var confirmed = new SpellEvent(result.Kind, result.Point, result.Target, result.Amount,
-                    reach is { IsRadial: true } ? forward : result.Direction, result.Subject, result.From, result.Tiles, result.GuardHeld, circle, foot);
-                reach?.RecordFollow(confirmed);
-                follow.Submit(confirmed, forward, drawing, onReleased, pointOnly: reach != null);
+                var confirmed = circle is { } ground ? result.OnGround(ground) : result;
+                follow.Submit(confirmed, forward, drawing);
             };
         }
         bool started = ConstructedAbilityService.StartPrepaid(owner, definition, aim, sourcePosition, damage: hit, direction: direction,
             sourceInstance: context.artifact.Id, spatialSource: context.ResolveCarrierActor(),
             selectionAlreadyChecked: true, artifactArea: contact, commitEffect: commitEffect, spellResult: spellResult);
-        if (started) reach?.Drawing.Begin();
+        if (started) waves?.Begin();
+        else waves?.Dispose();
         return started;
     }
 }
@@ -149,7 +161,7 @@ internal readonly struct ArtifactAreaContact
     /// <summary>照影可接触友方与有敌意的人物，包括被隐身挡住的敌人。</summary>
     internal readonly bool RevealsConcealment;
     /// <summary>扇面额外约束实际方向，圆形粗筛仍按原半径。</summary>
-    internal readonly ArtifactAreaSector Sector;
+    internal readonly ArtifactSectorWaves Waves;
     /// <summary>由实际作用确认后再推进的像素反馈。</summary>
     internal readonly ArtifactCombatDrawing.Motion Drawing;
     /// <summary>本次是否净化。</summary>
@@ -170,7 +182,7 @@ internal readonly struct ArtifactAreaContact
         CombatTargeting.TargetDisposition disposition = CombatTargeting.TargetDisposition.Hostile,
         bool revealsConcealment = false, bool damageFirst = true, float force = 0f, ArtifactAreaSector sector = null,
         Action afterPulse = null, Func<Actor, Actor, bool> applyStatus = null)
-        : this(null, 0f, force, 0f, damageFirst, applyEffect, disposition, revealsConcealment, sector, afterPulse,
+        : this(null, 0f, force, 0f, damageFirst, applyEffect, disposition, revealsConcealment, sector == null ? null : new ArtifactSectorWaves([sector]), afterPulse,
             applyStatus: applyStatus) { }
 
     /// <summary>保存本次准备完毕的原伤害和接触资料。</summary>
@@ -179,18 +191,22 @@ internal readonly struct ArtifactAreaContact
     /// <param name="damageFirst">原能力是否先处理伤害。</param>
     private ArtifactAreaContact(int? count, float daze, float force, float damage, bool damageFirst,
         Action<Actor, Actor> applyEffect, CombatTargeting.TargetDisposition disposition = CombatTargeting.TargetDisposition.Hostile,
-        bool revealsConcealment = false, ArtifactAreaSector sector = null, Action afterPulse = null,
+        bool revealsConcealment = false, ArtifactSectorWaves waves = null, Action afterPulse = null,
         ArtifactCombatDrawing.Motion drawing = null, Func<Actor, Actor, bool> applyStatus = null) =>
-        (CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Sector, AfterPulse, Drawing, ApplyStatus) =
-        (count, daze, force, damage, damageFirst, applyEffect, disposition, revealsConcealment, sector, afterPulse, drawing, applyStatus);
+        (CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Waves, AfterPulse, Drawing, ApplyStatus) =
+        (count, daze, force, damage, damageFirst, applyEffect, disposition, revealsConcealment, waves, afterPulse, drawing, applyStatus);
 
     /// <summary>保留本击实际作用，在人物中心的定时接触上增加扇角。</summary>
-    internal ArtifactAreaContact WithSector(ArtifactAreaSector sector) =>
-        new(CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, sector, AfterPulse, Drawing, ApplyStatus);
+    internal ArtifactAreaContact WithSector(ArtifactAreaSector sector) => WithWaves(new ArtifactSectorWaves([sector]));
+
+    /// <summary>同一次施放可以有多个互相独立的前沿。</summary>
+    internal ArtifactAreaContact WithWaves(ArtifactSectorWaves waves) =>
+        new(CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition,
+            RevealsConcealment, waves, AfterPulse, Drawing, ApplyStatus);
 
     /// <summary>保存按原施法来源折算的本击伤害。</summary>
     /// <param name="damage">已准备的伤害。</param>
     /// <param name="drawing">同一次器身的画法。</param>
     internal ArtifactAreaContact WithDamage(float damage, ArtifactCombatDrawing.Motion drawing) =>
-        new(CleanseCount, Daze, Force, damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Sector, AfterPulse, drawing, ApplyStatus);
+        new(CleanseCount, Daze, Force, damage / (Waves?.Count ?? 1), DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Waves, AfterPulse, drawing, ApplyStatus);
 }

@@ -983,9 +983,9 @@ Cultiway.ArtifactAbility.CommandingBannerField.Description,法域半径 {0:0.#} 
 Cultiway.ArtifactAbility.SpiritHostManifestation,阴兵显化
 Cultiway.ArtifactAbility.SpiritHostManifestation.Description,魂力储量 {0:0.#} · 每次击杀收取 {1:0.##} · 召唤 {2} 名阴兵 · 持续 {3:0.#} 秒
 Cultiway.ArtifactAbility.SoulShakingChime,震魂钟鸣
-Cultiway.ArtifactAbility.SoulShakingChime.Description,半径 {0:0.#} · 伤害 ×{1:0.##} · 震慑 {2:0.#} 秒 · 冷却 {3:0.#} 秒
+Cultiway.ArtifactAbility.SoulShakingChime.Description,半径 {0:0.#} · 伤害 ×{1:0.##} · 震慑 {2:0.#} 秒 · {4} 波（间隔 {5:0.00} 秒） · 冷却 {3:0.#} 秒
 Cultiway.ArtifactAbility.PurifyingChime,清音涤尘
-Cultiway.ArtifactAbility.PurifyingChime.Description,半径 {0:0.#} · 每目标净化或驱散 {1} 个状态 · 冷却 {2:0.#} 秒
+Cultiway.ArtifactAbility.PurifyingChime.Description,半径 {0:0.#} · 每目标净化或驱散 {1} 个状态 · {3} 波（间隔 {4:0.00} 秒） · 冷却 {2:0.#} 秒
 Cultiway.ArtifactAbility.GoldenBellBarrier,金钟护界
 Cultiway.ArtifactAbility.GoldenBellBarrier.Description,护盾 {0:0.#} · 持续 {1:0.#} 秒 · 冷却 {2:0.#} 秒
 Cultiway.ArtifactAbility.HeavenSwallowingGourd,吞天葫芦

@@ -47,6 +47,9 @@ void Paid(ActorExtend caster, in WakanMutation mutation)
 }
 
 float Radius(string id) => Definition(bell, id).GetNumber("effect_radius");
+float Interval(string id) => Definition(bell, id).GetNumber("release_interval");
+int WaveCount(string id) => 1 + Mathf.FloorToInt(Definition(bell, id).GetNumber("release_window") / Interval(id) + .0001f);
+float EndTime(string id) => .95f + Interval(id) * (WaveCount(id) - 1);
 string FormId(FormVisualInstance instance) => instance.Resource.Description.Id;
 IEnumerable<ConstructedContact> Contacts(long cast) => hits.Where(value => value.CastId == cast);
 float ExpectedCost(ArtifactAbilityAsset asset, string id)
@@ -85,7 +88,9 @@ async Task RecordView(string name, string form, float radius)
 {
     await Game.NextFrame();
     await Game.NextFrame();
-    FormVisualInstance pose = FormVisualScene.Instances.Single(value => FormId(value) == form);
+    FormVisualInstance pose = FormVisualScene.Instances.Where(value => FormId(value) == form)
+        .OrderByDescending(value => ((Mesh)typeof(FormVisualInstance).GetField("Geometry", F).GetValue(value)).bounds.extents.x)
+        .First();
     var geometry = (Mesh)typeof(FormVisualInstance).GetField("Geometry", F).GetValue(pose);
     Check(geometry != null && geometry.vertexCount > 0, "两个视角已收到同一批生效地格", new { name, form });
     Bounds bounds = geometry.bounds;
@@ -96,8 +101,8 @@ async Task RecordView(string name, string form, float radius)
     if (!shots) return;
     await CaptureArtifactViews(name, new Vector2(centerX, centerY), radius + 2f, () =>
     {
-        var published = FormVisualScene.Instances.Single(value => FormId(value) == form);
-        return ReferenceEquals(typeof(FormVisualInstance).GetField("Geometry", F).GetValue(published), geometry);
+        return FormVisualScene.Instances.Any(value => FormId(value) == form &&
+            ReferenceEquals(typeof(FormVisualInstance).GetField("Geometry", F).GetValue(value), geometry));
     });
 }
 
@@ -156,7 +161,8 @@ try
         int health = near.data.health, outside = far.data.health;
         float beforePush = near.current_position.x;
         long cast = Activate(shake, ArtifactAbilities.SoulShakingChime);
-        await Advance(.22f);
+        Check(!Use(owner, cleanse, source), "同一口钟发波途中保持原圆心，另一种钟声等本轮收束");
+        await Advance(.20f);
         Check(!Contacts(cast).Any(), "震波到达外缘目标前还没有结算");
         await Advance(.25f);
         var contact = Contacts(cast).ToArray();
@@ -173,9 +179,10 @@ try
         await Advance(.12f);
         Check(near.current_position.x > beforePush + .002f,
             "受力后实际向圆心外滑动", new { beforePush, current = near.current_position.x });
-        await Advance(.56f);
-        Check(ended.Any(end => end.CastId == cast && !end.Cancelled) && Contacts(cast).Count() == 1,
-            "震魂钟声自然收束且同一敌人只结算一次");
+        await Advance(EndTime(shockId));
+        Check(ended.Any(end => end.CastId == cast && !end.Cancelled) &&
+              Contacts(cast).Where(hit => hit.TargetId == near.id).GroupBy(hit => hit.Node).All(group => group.Count() == 1),
+            "震魂钟声自然收束，目标离开范围后不额外追加接触，同波不重复");
         CombatStatusEffects.RemoveStatus(near, StatusEffects.Daze);
     }
 
@@ -199,7 +206,9 @@ try
         int hp = near.data.health;
         long cast = Activate(cleanse, ArtifactAbilities.PurifyingChime);
         await Advance(.50f);
-        var targets = Contacts(cast).Select(hit => hit.TargetId).OrderBy(id => id).ToArray();
+        await RecordView("cleanse", "purifying_curtain", radius);
+        await Advance(EndTime(cleanseId));
+        var targets = Contacts(cast).Select(hit => hit.TargetId).Distinct().OrderBy(id => id).ToArray();
         int allyRemoved = penalties.Count(status => !CombatStatusEffects.HasStatus(ally, status));
         int enemyRemoved = benefits.Count(status => !CombatStatusEffects.HasStatus(near, status));
         Check(allyRemoved == Math.Min(penalties.Length, limit) && enemyRemoved == Math.Min(benefits.Length, limit) &&
@@ -209,10 +218,12 @@ try
             "清音按原敌我关系解除，范围外状态保留",
             new { radius, limit, allyRemoved, enemyRemoved, targets, source = source.id, near = near.id,
                 ally = ally.id, far = far.id });
-        await RecordView("cleanse", "purifying_curtain", radius);
-        await Advance(.60f);
-        Check(ended.Any(end => end.CastId == cast && !end.Cancelled) && Contacts(cast).Count() == 3,
-            "清音自然收束且同次目标不重复解除");
+        var received = Contacts(cast).Where(hit => hit.TargetId == ally.id).OrderBy(hit => hit.Age).ToArray();
+        Check(ended.Any(end => end.CastId == cast && !end.Cancelled) && received.Length == WaveCount(cleanseId) &&
+              received.Select(hit => hit.Node).Distinct().Count() == received.Length &&
+              received.Skip(1).Zip(received, (after, before) => Math.Abs(after.Age - before.Age - Interval(cleanseId)))
+                  .All(error => error < .035f), "清音每波独立经过同一人，按保存的节拍推进",
+            new { count = WaveCount(cleanseId), interval = Interval(cleanseId), touches = received.Select(hit => hit.Age) });
     }
 
     string firstId = section == "shake" ? shockId : cleanseId;
@@ -221,11 +232,29 @@ try
     float remaining = (float)(Entry(bell, firstId).cooldown_until - World.world.getCurWorldTime());
     await Advance(Mathf.Max(.1f, remaining + .12f));
     Arrange(Radius(firstId));
+    // 用同一个正式入口验证另一种保存的节拍和不同波数。
+    var values = Definition(bell, firstId).parameters;
+    values[Array.FindIndex(values, value => value.key == "release_interval")] = ArtifactAbilityValue.Number("release_interval", .40f);
+    values[Array.FindIndex(values, value => value.key == "release_window")] = ArtifactAbilityValue.Number("release_window", .60f);
+    Place(near, centerX + 2.2f, centerY);
     long again = Activate(repeat, repeatedAsset, false);
-    await Advance(1.05f);
+    await Advance(EndTime(firstId));
+    var repeatedHits = Contacts(again).Where(hit => hit.TargetId == near.id).OrderBy(hit => hit.Age).ToArray();
+    Check(repeatedHits.Length == 2 && Math.Abs(repeatedHits[1].Age - repeatedHits[0].Age - .40f) < .04f,
+        "缩短窗口后只放两波，间隔取保存的节拍", repeatedHits.Select(hit => hit.Age).ToArray());
     Check(ended.Any(end => end.CastId == again && !end.Cancelled) &&
           owner.GetEquippedArtifacts().Contains(bell) && owner.GetItems().Contains(bell) &&
           !bell.HasComponent<SkillExecutionBodyLease>(), "冷却后同一法钟可再用并正常结束");
+    remaining = (float)(Entry(bell, firstId).cooldown_until - World.world.getCurWorldTime());
+    await Advance(Mathf.Max(.1f, remaining + .12f));
+    Arrange(Radius(firstId));
+    Place(near, centerX + 2.2f, centerY);
+    long recalled = Activate(repeat, repeatedAsset, false);
+    await Advance(.29f);
+    Check(ArtifactAbilityLifecycle.Recall(bell, repeat.EntryId), "首波后召回法钟");
+    await Advance(.60f);
+    Check(ended.Any(end => end.CastId == recalled && end.Cancelled) &&
+          Contacts(recalled).Where(hit => hit.TargetId == near.id).Count() == 1, "召回取消后续发波和接触");
     return new { passed = true, section, process = System.Diagnostics.Process.GetCurrentProcess().Id };
 }
 finally

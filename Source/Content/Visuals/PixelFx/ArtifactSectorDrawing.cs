@@ -33,7 +33,7 @@ internal sealed class ArtifactSectorMaterial(string surface, ArtifactSectorFlow 
     internal static readonly ArtifactSectorMaterial Cleanse = new("fan_cleanse", ArtifactSectorFlow.Veil, false,
         "#318862", "#68c887", "#b9f1ad", "#f3ffdb", 59f, .38f);
     internal static readonly ArtifactSectorMaterial ChimePressure = new("pressure_wave", ArtifactSectorFlow.Shear, false,
-        "#533329", "#c06932", "#ffa94d", "#fff0b7", 46f, .22f, CombatContactFeedback.Metal);
+        "#533329", "#c06932", "#ffa94d", "#fff0b7", 46f, .22f);
     internal static readonly ArtifactSectorMaterial ChimeCleanse = new("purifying_curtain", ArtifactSectorFlow.Veil, false,
         "#326e5b", "#72c7a0", "#bbf4d0", "#f7fff0", 45f, .29f);
     internal static readonly ArtifactSectorMaterial PourFire = new("outpouring_fire", ArtifactSectorFlow.Flame, true,
@@ -70,12 +70,16 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
     private const int Density = 16;
     private double began, releasedAt;
     private bool released, hidden;
+    private ArtifactSectorWaves bodyWaves;
+    /// <summary>保留原器身轮廓，运器时提亮并放大到可读尺度。</summary>
+    internal const float RadialBodyScale = 2.05f;
     internal readonly ArtifactSectorMaterial Material = material;
 
-    internal void Begin()
+    internal void Begin(double time, ArtifactSectorWaves holdBody)
     {
-        began = World.world.getCurWorldTime();
-        if (original.Model != null) posing[artifact.Id] = this;
+        began = time + sector.Delay;
+        bodyWaves = holdBody;
+        if (holdBody != null && original.Model != null) posing[artifact.Id] = this;
     }
 
     private readonly List<(Vector2 Point, float Age)> wallHits = new();
@@ -84,7 +88,8 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
     {
         released = true;
         releasedAt = time - Max(0f, age - ArtifactAreaSector.Strike);
-        SpatialCombatFeedback.Sound(Material.ReleaseSound, sector.Outlet);
+        if (sector.IsRadial) CombatVisualAudio.PlayBell(sector.Outlet, Material.Flow == ArtifactSectorFlow.Shear ? .56f : .38f);
+        else SpatialCombatFeedback.Sound(Material.ReleaseSound, sector.Outlet);
         Note(EffectEventKind.Released, sector.IsRadial ? "器口出手" : "器缘出手",
             sector.Outlet, sector.Direction, 0L, 0f, releasedAt);
     }
@@ -107,18 +112,13 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
 
     private SpatialVisualMeshInstance BodyPose(in SpatialVisualMeshInstance live, double now)
     {
-        if (now - began > .36d) return live;
         float age = (float)(now - began);
+        if (sector.IsRadial) return RadialBodyPose(live, age);
+        if (age > .36f) return live;
         float blend = released ? 1f - SmoothStep(0f, 1f, (float)(now - releasedAt) / .19f) : 1f;
         float windup = SmoothStep(0f, 1f, age / ArtifactAreaSector.Strike);
         Quaternion step = TurnAt(windup);
         float size = SizeAt(windup);
-        if (sector.IsRadial)
-        {
-            float ring = (float)(now - releasedAt);
-            float rocking = released ? Mathf.Cos(ring * 36f) * 13f * blend : -17f * windup;
-            step = Quaternion.AngleAxis(rocking, Vector3.right);
-        }
         Vector3 point = Vector3.Lerp(live.Position, pivot + step * (original.Position - pivot) * size, blend);
         Quaternion facing = Quaternion.Slerp(live.Rotation, step * original.Rotation, blend);
         Vector3 scale = Vector3.Lerp(live.Scale, original.Scale * size, blend);
@@ -129,6 +129,38 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         return body.WithPixelBody(new SpatialPixelBody(sheen, sector.Mouth, 1f));
     }
 
+    /// <summary>全程只画一口钟，每次实际发波时钟身正好摆过竖直位置。</summary>
+    private SpatialVisualMeshInstance RadialBodyPose(in SpatialVisualMeshInstance live, float age)
+    {
+        float sinceLast = age - bodyWaves.Fronts[bodyWaves.Count - 1].Delay - ArtifactAreaSector.Strike;
+        float blend = SmoothStep(0f, 1f, age / .12f) * (1f - SmoothStep(0f, 1f, (sinceLast - .18f) / .22f));
+        if (blend <= 0f) return live;
+        Quaternion swing = Quaternion.identity;
+        float nearest = float.PositiveInfinity;
+        foreach (var wave in bodyWaves.Fronts)
+        {
+            float fromRelease = age - wave.Delay - ArtifactAreaSector.Strike;
+            if (Abs(fromRelease) >= Abs(nearest)) continue;
+            nearest = fromRelease;
+            swing = BellTilt(fromRelease, wave.Beat);
+        }
+        var body = new SpatialVisualMeshInstance(live.Model, Vector3.Lerp(live.Position, original.Position, blend),
+            Quaternion.Slerp(live.Rotation, swing * original.Rotation, blend),
+            Vector3.Lerp(live.Scale, original.Scale * RadialBodyScale, blend), live.Tint, live.DrawNative,
+            groundAnchor: Vector2.Lerp(live.GroundAnchor, sector.Mouth, blend), groundActor: live.GroundActor);
+        Color sheen = PixelWorldCanvas.MarkColor(Material.Glint);
+        sheen.a = blend * (.39f + .34f * (1f - Clamp01(Abs(nearest) / .14f)));
+        return body.WithPixelBody(new SpatialPixelBody(sheen, sector.Mouth, 1f));
+    }
+
+    /// <summary>相邻发声反向摆动，钟口在释放瞬间经过原挂点。</summary>
+    private static Quaternion BellTilt(float age, int beat)
+    {
+        float phase = Clamp(age / .15f, -1f, 1f);
+        float angle = Sin(phase * PI) * (beat % 2 == 0 ? 35f : -35f);
+        return Quaternion.AngleAxis(angle, new Vector3(.42f, 0f, .91f));
+    }
+
     private Quaternion TurnAt(float windup)
     {
         if (released) return turn;
@@ -136,7 +168,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         return swings ? Quaternion.AngleAxis(-32f * Sin(windup * PI), Vector3.forward) * step : step;
     }
 
-    private float SizeAt(float windup) => sector.IsRadial ? Lerp(1f, 1.55f, windup) :
+    private float SizeAt(float windup) =>
         swings ? Lerp(1f, ArtifactAreaSector.SwingScale, released ? 1f : windup) : 1f;
 
     internal void Confirm(ArtifactSectorHit kind, Vector3 point, Vector2 forward, float age, long target, float amount)
@@ -161,7 +193,8 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
     internal void Draw(float age)
     {
         if (hidden) return;
-        if (!SpatialVisualEffects.IsRelevant(sector.Mouth, sector.Radius + 1f))
+        if (age < 0f || age > sector.FrontEnd + sector.Tail + .14f ||
+            !SpatialVisualEffects.IsRelevant(sector.Mouth, sector.Radius + 1f))
         {
             ground?.Hide();
             air?.Hide();
@@ -199,8 +232,11 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         air.Place(centre, false);
     }
 
+    /// <summary>世界向北或离地升高，在从上向下编号的画布里都向上一行。</summary>
     private Vector2 Pixel(Vector2 point, float height = 0f) =>
-        (point - centre + Vector2.up * height) * Density + Vector2.one * (size * .5f);
+        PixelOffset(point - centre, height) * Density + Vector2.one * (size * .5f);
+
+    private static Vector2 PixelOffset(Vector2 world, float height = 0f) => new(world.x, -world.y - height);
 
     private Vector2 Ray(float turn) => Quaternion.AngleAxis(turn * sector.Angle * .5f, Vector3.forward) * sector.Direction;
     private Vector2 At(float turn, float distance) => (Vector2)sector.Mouth + Ray(turn) * (distance * sector.Radius);
@@ -219,7 +255,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         float fullScale = swings ? ArtifactAreaSector.SwingScale : 1f;
         Vector3 lip = pivot + TurnAt(windup) * (Quaternion.Inverse(turn) * (sector.Mouth - pivot)) *
             (SizeAt(windup) / fullScale);
-        Vector2 side = Vector2.Perpendicular(sector.Direction);
+        Vector2 side = PixelOffset(Vector2.Perpendicular(sector.Direction));
         Vector2 at = Pixel(lip, lip.z);
         float span = (.12f + fade * .30f) * Density;
         air.Bar(at - side * span, at + side * span, 2.35f, Material.Body, .75f * fade);
@@ -294,6 +330,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         Vector3 origin = sector.Outlet;
         float spread = Clamp01((age - strike) / .095f);
         if (released) origin = Vector3.Lerp(origin, sector.Mouth, spread);
+        else origin = pivot + BellTilt(age - strike, sector.Beat) * (origin - pivot);
         Vector2 centre = Pixel(origin, origin.z);
         float radius = (.20f + fade * .33f + spread * .53f) * Density;
         const int count = 14;
@@ -304,7 +341,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
             Vector2 a = new Vector2(Cos(angle), Sin(angle) * .48f) * radius;
             Vector2 b = new Vector2(Cos(next), Sin(next) * .48f) * radius;
             air.Bar(centre + a, centre + b, 2.8f, Material.Dark, fade * .84f);
-            air.Bar(centre + a, centre + b, 1.2f, Sin(angle) < 0f ? Material.Glint : Material.Edge, fade);
+            air.Bar(centre + a, centre + b, 1.2f, Sin(angle) > 0f ? Material.Glint : Material.Edge, fade);
         }
     }
 
@@ -358,7 +395,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         {
             float angle = branch * .32f;
             Vector2 direction = Ray(angle);
-            Vector2 side = Vector2.Perpendicular(direction);
+            Vector2 side = PixelOffset(Vector2.Perpendicular(direction));
             Vector2 root = sector.Mouth;
             float length = Min(sector.Front, 2.3f + time * 6.1f - Abs(branch) * .23f);
             for (float step = .20f; step < length; step += .20f)
@@ -371,7 +408,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
             var fire = Material.Flow == ArtifactSectorFlow.Flame;
             float width = (fire ? .32f : .25f) * Density;
             Vector2 tail = Pixel(root, fire ? .36f : .12f);
-            Vector2 bend = Vector2.Lerp(lip, tail, .58f) + Vector2.up * Density * (fire ? .21f : .09f);
+            Vector2 bend = Vector2.Lerp(lip, tail, .58f) + Vector2.down * Density * (fire ? .21f : .09f);
             air.Poly(Material.Body, strength * .79f, lip + side * branch * .95f, bend - side * width,
                 tail, bend + side * width * .51f);
             air.Bar(Vector2.Lerp(lip, bend, .32f), bend - side * width * .31f, 1.21f, Material.Edge, strength);
@@ -411,16 +448,16 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         if (!sector.Contains(heel) || !sector.Contains(root) || !sector.Contains(tip)) return;
         Vector2 at = Pixel(root, .22f + time * .26f);
         Vector2 left = Pixel(heel, .11f), right = Pixel(tip, .28f);
-        air.Poly(Material.Body, fade * .82f, left, at + Vector2.up * 3.3f, right, at - Vector2.up * 2.1f);
+        air.Poly(Material.Body, fade * .82f, left, at + Vector2.down * 3.3f, right, at - Vector2.down * 2.1f);
         air.Bar(Vector2.Lerp(left, at, .27f), Vector2.Lerp(at, right, .72f), 1.05f, Material.Glint, fade * .9f);
-        air.Disc(Vector2.Lerp(at, right, .77f) + Vector2.up * 3.5f, 1.1f, .7f, Material.Edge, fade);
+        air.Disc(Vector2.Lerp(at, right, .77f) + Vector2.down * 3.5f, 1.1f, .7f, Material.Edge, fade);
     }
 
     private void DrawTongue(Vector2 foot, Vector2 forward, float height, float fade, int seed, float time)
     {
-        Vector2 side = Vector2.Perpendicular(forward) * Density * (.23f + .12f * Sin(seed * 3.1f + time * 14f));
+        Vector2 side = PixelOffset(Vector2.Perpendicular(forward)) * Density * (.23f + .12f * Sin(seed * 3.1f + time * 14f));
         Vector2 root = Pixel(foot, .018f);
-        Vector2 lift = Vector2.up * (height * Density), push = forward * (Density * .17f);
+        Vector2 lift = Vector2.down * (height * Density), push = PixelOffset(forward) * (Density * .17f);
         Vector2 end = root + push * 2.4f + lift;
         air.Poly(Material.Dark, fade * .92f, root - side, root - side + lift * .39f, end,
             end - push * .2f - lift * .45f, root + side + push);
@@ -429,7 +466,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         air.Poly(Material.Edge, fade * .97f, root - side * .26f, root + lift * .34f,
             end - lift * .12f, end - lift * .69f + side * .40f);
         air.Bar(root + push * .45f, root + push * 1.25f + lift * .40f, .87f, Material.Glint, fade);
-        air.Disc(end + side * .6f + Vector2.up * (1f + (seed % 3)), 1.05f, 1.05f, Material.Edge, fade * .88f);
+        air.Disc(end + side * .6f + Vector2.down * (1f + (seed % 3)), 1.05f, 1.05f, Material.Edge, fade * .88f);
     }
 
     private void DrawFold(Vector2 foot, float angle, float turnWidth, float time, float fade)
@@ -437,8 +474,8 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         Vector2 side = Vector2.Perpendicular(Ray(angle));
         float span = Clamp(Vector2.Distance(foot, sector.Mouth) * turnWidth * sector.Angle * Deg2Rad * .235f, .44f, 1.07f);
         if (!sector.Contains(foot - side * span) || !sector.Contains(foot + side * span)) return;
-        Vector2 tangent = side * (Density * span);
-        Vector2 at = Pixel(foot), lift = Vector2.up * Density * (.94f + .38f * Sin(angle * 14f + time * 9f));
+        Vector2 tangent = PixelOffset(side) * (Density * span);
+        Vector2 at = Pixel(foot), lift = Vector2.down * Density * (.94f + .38f * Sin(angle * 14f + time * 9f));
         air.Poly(Material.Body, fade * .53f, at - tangent, at - tangent + lift * .65f,
             at + lift * 1.12f, at + tangent + lift * .72f, at + tangent * .86f);
         air.Bar(at - tangent + lift * .65f, at + lift * 1.12f, 1.35f, Material.Edge, fade * .92f);
@@ -460,7 +497,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
             Vector2 side = Vector2.Perpendicular(away);
             for (int i = -1; i <= 1; i++)
             {
-                Vector2 end = at + (Vector2.up * (.19f + time) - away * time + side * i * .14f) * Density;
+                Vector2 end = at + PixelOffset(-away * time + side * i * .14f, .19f + time) * Density;
                 air.Bar(at, end, 1.4f, Material.Edge, fade * .70f);
                 air.Disc(end, 1.3f, .9f, Material.Glint, fade);
             }
@@ -487,7 +524,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         {
             Vector2 heading = Quaternion.AngleAxis(throwIndex * 25f, Vector3.forward) * direction;
             float spread = kind == ArtifactSectorHit.Force ? .88f : .39f;
-            Vector2 moved = (heading * (spread * (.23f + t)) + Vector2.up * (lift * t)) * Density;
+            Vector2 moved = PixelOffset(heading * (spread * (.23f + t)), lift * t) * Density;
             air.Bar(at + moved * .51f, at + moved, 1.2f, Material.Edge, fade * .84f);
             air.Disc(at + moved, 1.35f, 1.25f, Material.Glint, fade);
         }
@@ -501,9 +538,9 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         {
             float offset = index * (friendly ? 1.8f + time * 5f : 4.5f + time * 5.5f);
             float lift = friendly ? 4f + time * 20f - Abs(index) * 2.1f : 10f - time * 13f - Abs(index) * 1.1f;
-            Vector2 at = root + new Vector2(offset, lift);
+            Vector2 at = root + new Vector2(offset, -lift);
             float height = (friendly ? 3.8f : 2.5f) * Sqrt(fade);
-            Vector2 vertical = Vector2.up * height, side = Vector2.right * height * .55f;
+            Vector2 vertical = Vector2.down * height, side = Vector2.right * height * .55f;
             air.Poly(friendly ? Material.Dark : Material.Body, fade * .84f,
                 at - side, at + vertical, at + side * 1.3f, at - vertical * 1.25f);
             air.Bar(at, at + vertical * .79f, 1.16f, friendly ? Material.Glint : Material.Edge, fade);

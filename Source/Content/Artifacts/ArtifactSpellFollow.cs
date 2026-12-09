@@ -31,7 +31,6 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     private readonly SpellDamageGate damage = new(FrequencyFor(context.artifact, context.controller.GetComponent<ActorBinder>().Actor.id));
     private readonly Queue<Action<SpellEffectContext>> submitted = new();
     private readonly List<SpellGroundFootprint> transferred = new();
-    private readonly List<SpellEvent> waveCandidates = new();
     private WorldSpellCast cast;
     private bool cancelled, finished, usedOtherResult;
 
@@ -65,8 +64,9 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
 
     /// <summary>同一次主动运器的回执依次进入同一个四代执行实例。</summary>
     internal void Submit(SpellEvent result, Vector2 forward, ArtifactCombatDrawing.Motion drawing = null,
-        Action<SpellEvent, SpellEvent> showFollow = null, bool pointOnly = false)
+        Action<SpellEvent, SpellEvent> showFollow = null, List<SpellEvent> waveCandidates = null)
     {
+        bool pointOnly = waveCandidates != null;
         if (!IsOpen || !IsValid() || !Accepts(result)) return;
         bool isDamage = result.Kind == SpellEventKind.Damage;
         bool eligibleDamage = !isDamage || damage.Accept(result);
@@ -83,7 +83,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
 
     /// <summary>波前收齐后才交接完整地面，逐脚编排仍可读取这一轮所有实际受术者。</summary>
     internal void SubmitArea(IReadOnlyList<SpellEvent> results, SpellGroundFootprint ground, Vector2 direction,
-        Action<SpellEvent, SpellEvent> showFollow)
+        Action<SpellEvent, SpellEvent> showFollow, List<SpellEvent> waveCandidates)
     {
         if (!IsOpen || !IsValid() || results.Count == 0) return;
         var hits = results.Where(result => result.Subject == SpellSubject.Actor && result.Target > 0 && result.Amount > 0f)
