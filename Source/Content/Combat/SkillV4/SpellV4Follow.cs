@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Skills;
@@ -53,7 +54,11 @@ internal sealed class SpellV4Follow
             AddEffects = [new(On, effect =>
             {
                 if (finalRoutePart && effect.Part.Step.FormationIndex + 1 < effect.Part.Recipe.Count) return;
-                if (Delay > 0f) effect.Delay(Delay, continued => TryCast(continued, recipe, definition, beginPayment));
+                if (Delay > 0f)
+                {
+                    var hits = recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites ? effect.GroundHits() : null;
+                    effect.Delay(Delay, continued => TryCast(continued, recipe, definition, beginPayment, hits));
+                }
                 else TryCast(effect, recipe, definition, beginPayment);
             }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
                 cooldown: Cooldown, matches: TileOperation == null ? null :
@@ -66,9 +71,10 @@ internal sealed class SpellV4Follow
 
     /// <summary>根据结果安排成品的实际位置，排程成立后确认费用。</summary>
     internal bool TryCast(SpellEffectContext effect, SpellRecipe recipe, BasicSpellDefinition definition,
-        Func<SkillCastPayment> beginPayment)
+        Func<SkillCastPayment> beginPayment, IReadOnlyList<Vector2> hits = null)
     {
         var world = (WorldSpellCast)effect.World;
+        if (recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites && effect.Result.Ground == null) return false;
         BaseSimObject target = Select(world, effect.Result, definition);
         if (target == null && (definition.TargetMode == ActiveAbilityTargetMode.Object ||
             Target != FollowTarget.None && !Fallback.HasValue))
@@ -94,10 +100,11 @@ internal sealed class SpellV4Follow
                 origin = aim = coverage.Source;
                 direction = coverage.Volume.Forward;
             }
-            else if (GroundBurstV4.UsesFootprint(recipe))
+            else if (GroundBurstV4.UsesFootprint(recipe, coverage))
             {
                 direction = coverage.Volume.Forward;
-                if (!GroundBurstV4.TryFit(world, coverage, direction, permission, ref recipe, out Vector2 centre))
+                if (recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites) hits ??= effect.GroundHits();
+                if (!GroundBurstV4.TryFit(world, coverage, direction, permission, hits, ref recipe, out Vector2 centre))
                 {
                     world.ReportFollowRejection(effect, definition.Id, "落区内没有可用阵位");
                     return false;

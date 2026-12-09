@@ -77,6 +77,9 @@ public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part
 
     public bool Spawn(SpellRecipe recipe, in CastAim aim) => runner.Schedule(recipe, aim, Part.Depth + 1);
 
+    /// <summary>读取本批实际扣血的脚点，后招按已学编排决定最多用几个。</summary>
+    internal IReadOnlyList<Vector2> GroundHits() => runner.GroundHits(Part, Result);
+
     public void Delay(float seconds, Action<SpellEffectContext> apply) => runner.Delay(this, seconds, apply);
 
     public void AwaitResult(Func<Action<SpellEvent>, bool> enqueue) => runner.Await(Part, enqueue);
@@ -240,10 +243,11 @@ public sealed class SpellRunner(ISpellWorld world)
     {
         if (cancelled || depth > MaxChainDepth) return false;
         if (recipe.PreparedTraits == null) recipe = RecipeComposer.Compose(recipe);
-        if (nextIndex + recipe.Count > MaxParts) return false;
-        var scheduled = new CastStep[recipe.Count];
         SpellArrangement arrangement = recipe.Arrangement;
-        for (int index = 0; index < recipe.Count; index++)
+        int count = arrangement?.GroundPattern == SpellGroundPattern.HitSites ? 1 : recipe.Count;
+        if (nextIndex + count > MaxParts) return false;
+        var scheduled = new CastStep[count];
+        for (int index = 0; index < count; index++)
         {
             SpellSlot part = arrangement?.Slots[index] ?? default;
             CastAim lane = arrangement != null ? arrangement.Aim(aim, part) :
@@ -502,6 +506,26 @@ public sealed class SpellRunner(ISpellWorld world)
             if (!accepted) continue;
             if (rule.Cooldown > 0f) part.SetCooldown(key, local + rule.Cooldown);
             rule.Apply(new SpellEffectContext(this, part, result));
+        }
+    }
+
+    /// <summary>只收同一执行部件、同一作用区里的已确认受伤者；无需扫描附近人物。</summary>
+    internal IReadOnlyList<Vector2> GroundHits(SpellInstance part, in SpellEvent first)
+    {
+        if (first.Kind != SpellEventKind.Damage || first.Ground is not { } footprint) return [];
+        var positions = new List<Vector2>();
+        var targets = new HashSet<long>();
+        Add(first);
+        foreach (var item in pending)
+            if (item.Part == part) Add(item.Event);
+        return positions;
+
+        void Add(in SpellEvent result)
+        {
+            if (result.Kind == SpellEventKind.Damage && result.Amount > 0f && result.Target != 0 &&
+                result.Subject != SpellSubject.Object && result.Ground is { } ground &&
+                footprint.SameArea(ground) && targets.Add(result.Target))
+                positions.Add(result.RecipientFoot ?? (Vector2)result.Point);
         }
     }
 

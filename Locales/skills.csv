@@ -584,3 +584,6 @@ Cultiway.KnightTechnique.SpearSet,横枪拒阵
 Cultiway.KnightTechnique.SpearSet.Description,沉身架稳枪杆，迎住真正踏入枪距的敌人。
 Cultiway.KnightTechnique.SpearSet.Execution,横枪拒阵
 Cultiway.KnightTechnique.SpearSet.Execution.Impact,横枪拒阵命中
+Cultiway.SkillV4.GroundPattern.Even,落区均布
+Cultiway.SkillV4.GroundPattern.Scatter,落区散布
+Cultiway.SkillV4.GroundPattern.HitSites,逐脚起势

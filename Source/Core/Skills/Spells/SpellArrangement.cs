@@ -16,6 +16,8 @@ internal readonly struct SpellSlot
     public readonly int Delay;
     /// <summary>该份法术得到的作用百分比。</summary>
     public readonly int Power;
+    /// <summary>运行时已按真实地面确定的位置，存档只保存编排规律。</summary>
+    internal readonly Vector2? GroundPoint;
 
     /// <summary>字段与游戏的存档格式一致，读回时恢复同一份阵位。</summary>
     [JsonConstructor]
@@ -26,11 +28,19 @@ internal readonly struct SpellSlot
         Turn = turn;
         Delay = delay;
         Power = power;
+        GroundPoint = null;
     }
+
+    /// <summary>落区确定后只替换位置，原阵位的朝向和节拍照用。</summary>
+    internal SpellSlot(in SpellSlot source, Vector2 groundPoint)
+        : this(source.Forward, source.Side, source.Turn, source.Delay, source.Power) => GroundPoint = groundPoint;
 }
 
 /// <summary>共用排程可以摆独立阵位、分配原地作用或串起实际路线。</summary>
 internal enum SpellArrangementMode { Tempo, Spread, Pulse, Route }
+
+/// <summary>原阵形之外，独立地面术可以按地块或已确认的实伤点来排阵。</summary>
+internal enum SpellGroundPattern { Native, Even, Scatter, HitSites }
 
 /// <summary>已定下来的阵位和时点。地面偏移以四分之一格计，时点以毫秒计。</summary>
 internal sealed class SpellArrangement
@@ -45,11 +55,13 @@ internal sealed class SpellArrangement
     public bool Independent;
     /// <summary>按拍均分同一份作用总量。</summary>
     internal bool EvenShares;
+    /// <summary>借前招地面时采用的排布方式，由已学编排提供。</summary>
+    internal SpellGroundPattern GroundPattern;
 
     /// <summary>把阵位转换为这一次施放的瞄点和朝向。</summary>
     internal CastAim Aim(in CastAim aim, SpellSlot slot)
     {
-        Vector3 target = Mode == SpellArrangementMode.Route
+        Vector3 target = slot.GroundPoint is { } point ? point : Mode == SpellArrangementMode.Route
             ? Vector3.LerpUnclamped(aim.Source, aim.Target, slot.Forward * .001f) + (Vector3)(aim.Side * (slot.Side * .25f))
             : aim.Target + (Vector3)((aim.Forward * slot.Forward + aim.Side * slot.Side) * .25f);
         if (slot.Turn == 0) return new CastAim(aim.Source, target, aim.Forward, aim.TargetId);

@@ -3,7 +3,7 @@ using Cultiway.Core.Skills.Spells;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>根据原术的作用选择阵位生成方式。</summary>
-internal enum SpellV4Layout { Tempo, Fan, Line, Column, BentLine, Pulse, Route }
+internal enum SpellV4Layout { Tempo, Fan, Line, Column, BentLine, Pulse, Route, GroundEven, GroundScatter, GroundHits }
 
 /// <summary>新编排只保存规律，由登记时的排程生成实际阵位。</summary>
 internal struct SpellV4Cadence
@@ -21,6 +21,15 @@ internal struct SpellV4Cadence
 
     /// <summary>首拍位于零点，后续每逢一拍安排一份。</summary>
     internal readonly int Count => Interval == 0 ? 1 : 1 + Duration / Interval;
+
+    /// <summary>独立地面阵位在借落区时采用的排法。</summary>
+    internal readonly SpellGroundPattern GroundPattern => Layout switch
+    {
+        SpellV4Layout.GroundEven => SpellGroundPattern.Even,
+        SpellV4Layout.GroundScatter => SpellGroundPattern.Scatter,
+        SpellV4Layout.GroundHits => SpellGroundPattern.HitSites,
+        _ => SpellGroundPattern.Native,
+    };
 
     /// <summary>对应共用执行器的实际施放方式。</summary>
     internal readonly SpellArrangementMode Mode => Layout switch

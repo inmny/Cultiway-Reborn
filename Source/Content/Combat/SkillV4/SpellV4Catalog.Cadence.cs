@@ -64,6 +64,12 @@ internal static partial class SpellV4Catalog
             yield return OpeningCadence(basis, SpellV4Layout.Line);
             yield return OpeningCadence(basis, SpellV4Layout.Column);
             yield return OpeningCadence(basis, SpellV4Layout.BentLine);
+            if (recipe.Shape is IWorldSpellGroundBurst)
+            {
+                yield return OpeningCadence(basis, SpellV4Layout.GroundEven);
+                yield return OpeningCadence(basis, SpellV4Layout.GroundScatter);
+                yield return OpeningCadence(basis, SpellV4Layout.GroundHits);
+            }
         }
         else if (Launches(recipe))
         {
@@ -162,7 +168,7 @@ internal static partial class SpellV4Catalog
         {
             SpellV4Layout.Route => 3,
             SpellV4Layout.Fan => 13,
-            SpellV4Layout.Pulse => 0,
+            SpellV4Layout.Pulse or SpellV4Layout.GroundHits => 0,
             _ => Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(definition.Range * .55f, definition.Radius * 2.8f)), 4, limit),
         };
         if (recipe.Contact.Barrier > 0f && layout is SpellV4Layout.Line or SpellV4Layout.BentLine)
@@ -186,7 +192,7 @@ internal static partial class SpellV4Catalog
         return layout switch
         {
             SpellV4Layout.Tempo => TempoLimit(recipe.Windup),
-            SpellV4Layout.Pulse => 0,
+            SpellV4Layout.Pulse or SpellV4Layout.GroundHits => 0,
             SpellV4Layout.Fan => 25,
             SpellV4Layout.Route => 4,
             SpellV4Layout.Column => Mathf.Clamp(Mathf.FloorToInt(definition.Range * 2f) + 3, 4, 24),
@@ -196,12 +202,13 @@ internal static partial class SpellV4Catalog
 
     /// <summary>只有独立落地之术能在施法者出手后自行展开。</summary>
     private static bool IsIndependent(SpellRecipe recipe, SpellV4Layout layout) =>
-        (layout is SpellV4Layout.Fan or SpellV4Layout.Line or SpellV4Layout.Column or SpellV4Layout.BentLine) &&
+        (layout is SpellV4Layout.Fan or SpellV4Layout.Line or SpellV4Layout.Column or SpellV4Layout.BentLine or
+            SpellV4Layout.GroundEven or SpellV4Layout.GroundScatter or SpellV4Layout.GroundHits) &&
         UsesSlot(recipe) && !Launches(recipe);
 
     /// <summary>阵位按整角或四分之一格存放，空间太密时两份会落在同一点。</summary>
     private static bool HasDistinctPositions(SpellV4Cadence cadence) => cadence.Mode != SpellArrangementMode.Spread ||
-        cadence.Count <= Math.Abs(cadence.Extent) * 2 + 1;
+        cadence.GroundPattern == SpellGroundPattern.HitSites || cadence.Count <= Math.Abs(cadence.Extent) * 2 + 1;
 
     /// <summary>先验证保存参数与实际原术，再从零拍开始排出时间和位置。</summary>
     private static SpellRecipe ApplyCadence(string basis, SpellRecipe recipe, SpellV4Cadence cadence)
@@ -227,6 +234,12 @@ internal static partial class SpellV4Catalog
                     Mathf.RoundToInt(Mathf.Sin(progress * Mathf.PI) * cadence.Extent), 0, delay);
                 continue;
             }
+            if (cadence.GroundPattern != SpellGroundPattern.Native)
+            {
+                Vector2 offsetInCircle = GroundBurstV4.NativeOffset(cadence.GroundPattern, i, slots.Length) * cadence.Extent;
+                slots[i] = new SpellSlot(Mathf.RoundToInt(offsetInCircle.x), Mathf.RoundToInt(offsetInCircle.y), 0, delay);
+                continue;
+            }
             // 纵列从近到远，其余空间阵形从中心向两翼展开。
             int middle = (slots.Length - 1) / 2;
             int rank = cadence.Layout == SpellV4Layout.Column ? i : middle + (i % 2 == 0 ? -i / 2 : (i + 1) / 2);
@@ -244,7 +257,8 @@ internal static partial class SpellV4Catalog
         recipe.Count = slots.Length;
         recipe.Interval = cadence.Interval * .001f;
         recipe.Arrangement = new SpellArrangement { Mode = cadence.Mode, Slots = slots,
-            Independent = IsIndependent(bases[basis].Recipe, cadence.Layout), EvenShares = cadence.Layout == SpellV4Layout.Pulse };
+            Independent = IsIndependent(bases[basis].Recipe, cadence.Layout), EvenShares = cadence.Layout == SpellV4Layout.Pulse,
+            GroundPattern = cadence.GroundPattern };
         return recipe;
 
         bool InvalidParameters(SpellV4Cadence value, int limit)

@@ -35,9 +35,12 @@ public readonly struct SpellTileChange(long tileId, Vector3 point, string operat
 /// <summary>一次真实接触或结算结果。</summary>
 public readonly struct SpellEvent(SpellEventKind kind, Vector3 point, long target = 0, float amount = 0f,
     Vector2 direction = default, SpellSubject subject = SpellSubject.Unspecified, Vector3? from = null,
-    IReadOnlyList<SpellTileChange> tiles = null, bool? guardHeld = null, SpellGroundFootprint? ground = null)
+    IReadOnlyList<SpellTileChange> tiles = null, bool? guardHeld = null, SpellGroundFootprint? ground = null,
+    Vector2? recipientFoot = null)
 {
     public SpellEventKind Kind { get; } = kind;
+    /// <summary>已结算对象当时的脚点，可能和碰撞发生的位置不同。</summary>
+    public Vector2? RecipientFoot { get; } = recipientFoot;
     public Vector3 Point { get; } = point;
     public long Target { get; } = target;
     public float Amount { get; } = amount;

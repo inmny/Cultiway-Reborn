@@ -29,6 +29,8 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     private bool used, cancelled;
     /// <summary>已有一笔伤害回报排入四代队列。</summary>
     private bool pending;
+    /// <summary>同一轮实际落区的伤害在接续运行之前交齐。</summary>
+    private WorldSpellCast groundBatch;
 
     internal bool IsOpen => !used && !pending && !cancelled;
     internal void Cancel() => cancelled = true;
@@ -42,12 +44,18 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     /// <summary>只在实际扣血后，从已学成品挑出能借真实触点施展的一招。</summary>
     internal void Submit(SpellEvent result, Vector2 forward, ArtifactCombatDrawing.Motion drawing = null)
     {
-        if (result.Kind != SpellEventKind.Damage || result.Amount <= 0f || !IsOpen || !IsValid()) return;
+        if (result.Kind != SpellEventKind.Damage || result.Amount <= 0f || used || !IsValid()) return;
+        if (pending)
+        {
+            if (result.Ground.HasValue) groundBatch?.SubmitExternal(result);
+            return;
+        }
         Entity selected = default;
         pending = true;
         var source = ExternalSpellFollow.BuildSelection(result.Kind, effect =>
         {
             pending = false;
+            groundBatch = null;
             if (!IsValid() || ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(owner))) return;
             selected = Select(effect, forward);
             used = !selected.IsNull;
@@ -62,6 +70,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
                 LearnedSpellV4Abilities.NotifyRelease(owner, selected, runtime);
             });
         if (cast == null) pending = false;
+        else if (result.Ground.HasValue) groundBatch = cast;
     }
 
     /// <summary>优先试已学成品，同类条件保留学习顺序。排程成功的招式才需要付费。</summary>

@@ -92,6 +92,17 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
                 Rarity = SkillModifierRarity.Rare,
                 ValueTier = 1,
             });
+        if (spell.Design.Cadence is { GroundPattern: not SpellGroundPattern.Native } cadence)
+        {
+            string key = "Cultiway.SkillV4.GroundPattern." + cadence.GroundPattern;
+            naming.Modifiers.Add(new SkillNamingModifier
+            {
+                Id = key,
+                Kind = "Arrangement",
+                LocalizedName = LMTools.GetOrKey(key),
+                ValueTier = 1,
+            });
+        }
         if (spell.Recipe.Count > SpellV4Catalog.RecipeFor(spell.Design.Basis).Count)
             naming.Modifiers.Add(new SkillNamingModifier
             {

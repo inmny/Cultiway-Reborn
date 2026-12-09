@@ -15,13 +15,29 @@ internal static class GroundBurstV4
     /// <summary>在狭地试出能容纳的尺寸时使用的精度。</summary>
     private const int FitSteps = 7;
 
-    /// <summary>单柱基础术仍在触点起焰。地面阵列和聚势才读取整片落区。</summary>
-    internal static bool UsesFootprint(SpellRecipe recipe) => recipe.Shape is IWorldSpellGroundBurst &&
-        (recipe.Arrangement is { Independent: true, Mode: SpellArrangementMode.Spread } || recipe.Size.x > 1f);
+    /// <summary>圆面可以从中心起柱；其他来源按原阵形和是否聚势决定如何借地。</summary>
+    internal static bool UsesFootprint(SpellRecipe recipe, in SpellGroundFootprint footprint) =>
+        recipe.Shape is IWorldSpellGroundBurst && (footprint.Volume.Round || recipe.Size.x > 1f ||
+            recipe.Arrangement is { Independent: true, Mode: SpellArrangementMode.Spread });
+
+    /// <summary>通常直接施法时，按瞄点周围的圆面排阵；逐脚式没有前招时只用主位。</summary>
+    internal static Vector2 NativeOffset(SpellGroundPattern pattern, int index, int count)
+    {
+        if (pattern == SpellGroundPattern.HitSites) return Vector2.zero;
+        float radius = Mathf.Sqrt((index + .5f) / count);
+        float angle = index * 2.3999632f;
+        if (pattern == SpellGroundPattern.Scatter)
+        {
+            var random = new System.Random(unchecked(index * 73856093 + count * 19349663));
+            radius = Mathf.Sqrt((float)random.NextDouble());
+            angle = (float)random.NextDouble() * 2f * Mathf.PI;
+        }
+        return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
+    }
 
     /// <summary>复用已有地格和遮挡结果。确定临时的阵位或尺寸，保留原成品规约。</summary>
     internal static bool TryFit(WorldSpellCast world, in SpellGroundFootprint source, Vector2 direction,
-        string permission, ref SpellRecipe recipe, out Vector2 centre)
+        string permission, IReadOnlyList<Vector2> hits, ref SpellRecipe recipe, out Vector2 centre)
     {
         var footprint = GroundAreaV4.Limit(source);
         var placement = new Placed(recipe.Shape, world, footprint, permission);
@@ -31,7 +47,11 @@ internal static class GroundBurstV4
         float radius = recipe.Shape.Measure(frame).Half.x;
         if (recipe.Arrangement is { Independent: true, Mode: SpellArrangementMode.Spread } arrangement)
         {
-            fitted.Arrangement = FitSlots(placement, footprint, centre, direction, radius, arrangement);
+            SpellGroundPattern pattern = arrangement.GroundPattern;
+            if (pattern == SpellGroundPattern.Native && footprint.Volume.Round) pattern = SpellGroundPattern.Even;
+            fitted.Arrangement = pattern == SpellGroundPattern.Native
+                ? FitSlots(placement, footprint, centre, direction, radius, arrangement)
+                : ArrangeGround(placement, centre, radius, arrangement, pattern, hits, world.Id);
             fitted.Count = fitted.Arrangement.Slots.Length;
             fitted.SharesGroundBurst = true;
             if (fitted.Count == 0) return false;
@@ -45,6 +65,63 @@ internal static class GroundBurstV4
         }
         recipe = fitted;
         return true;
+    }
+
+    /// <summary>只换落点。每个可用位置继承原阵位的朝向、时间与份额。</summary>
+    private static SpellArrangement ArrangeGround(Placed placement, Vector2 centre, float radius,
+        SpellArrangement original, SpellGroundPattern pattern, IReadOnlyList<Vector2> hits, long castId)
+    {
+        var slots = new List<SpellSlot>(original.Slots.Length);
+        if (pattern == SpellGroundPattern.HitSites)
+        {
+            if (hits != null)
+                foreach (Vector2 foot in hits)
+                {
+                    if (slots.Count == original.Slots.Length) break;
+                    if (placement.Fits(foot, radius)) Add(foot);
+                }
+        }
+        else
+        {
+            List<Vector2> candidates = placement.Candidates(radius);
+            float separation = radius * radius * 2.25f;
+            if (pattern == SpellGroundPattern.Scatter)
+            {
+                var random = new System.Random(unchecked((int)castId));
+                for (int index = candidates.Count - 1; index >= 0 && slots.Count < original.Slots.Length; index--)
+                {
+                    int pick = random.Next(index + 1);
+                    Vector2 point = candidates[pick];
+                    candidates[pick] = candidates[index];
+                    if (slots.TrueForAll(slot => (slot.GroundPoint.Value - point).sqrMagnitude >= separation)) Add(point);
+                }
+            }
+            else if (candidates.Count != 0)
+            {
+                // 先占中心，再依次填离已有阵位最远的空地。
+                if (placement.TryAnchor(centre, radius, out Vector2 anchor)) Add(anchor);
+                var distances = new float[candidates.Count];
+                for (int index = 0; index < distances.Length; index++) distances[index] = float.PositiveInfinity;
+                while (slots.Count > 0 && slots.Count < original.Slots.Length)
+                {
+                    Vector2 last = slots[^1].GroundPoint.Value;
+                    int pick = -1;
+                    float farthest = separation;
+                    for (int index = 0; index < distances.Length; index++)
+                    {
+                        distances[index] = Mathf.Min(distances[index], (candidates[index] - last).sqrMagnitude);
+                        if (distances[index] <= farthest) continue;
+                        farthest = distances[index];
+                        pick = index;
+                    }
+                    if (pick < 0) break;
+                    Add(candidates[pick]);
+                }
+            }
+        }
+        return WithSlots(original, slots);
+
+        void Add(Vector2 point) => slots.Add(new SpellSlot(original.Slots[slots.Count], point));
     }
 
     /// <summary>保持横纵比例、阵位顺序与原时点，去掉放不下的柱脚。</summary>
@@ -77,9 +154,15 @@ internal static class GroundBurstV4
             if (positions.Add((ahead, across)) && placement.Fits(point, radius))
                 slots.Add(new SpellSlot(ahead, across, slot.Turn, slot.Delay, slot.Power));
         }
-        return new SpellArrangement { Mode = arrangement.Mode, Independent = arrangement.Independent,
-            Preparation = arrangement.Preparation, EvenShares = arrangement.EvenShares, Slots = slots.ToArray() };
+        return WithSlots(arrangement, slots);
     }
+
+    /// <summary>临时阵位已经有实际位置，执行时无需重复选择地块。</summary>
+    private static SpellArrangement WithSlots(SpellArrangement original, List<SpellSlot> slots) => new()
+    {
+        Mode = original.Mode, Independent = original.Independent, Preparation = original.Preparation,
+        EvenShares = original.EvenShares, Slots = slots.ToArray(),
+    };
 
     /// <summary>场地裁切由同一份形态共用，原招仍画自己的柱脚和火体。</summary>
     internal sealed class Placed(SpellShape shape, WorldSpellCast world, SpellGroundFootprint footprint, string permission)
@@ -96,6 +179,16 @@ internal static class GroundBurstV4
 
         /// <summary>每次逻辑时点最多重新取一次地格，挡面变化时后拍随实际场地取消。</summary>
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) => Fits(volume.Centre, volume.Half.x);
+
+        /// <summary>取能放下完整柱脚的有效地格，边界和墙沿用前招的地面判断。</summary>
+        internal List<Vector2> Candidates(float radius)
+        {
+            Refresh();
+            var points = new List<Vector2>();
+            foreach (var site in field.Active)
+                if (Fits(site.Point, radius)) points.Add(site.Point);
+            return points;
+        }
 
         /// <summary>在原中心附近找能放下柱脚的合法位置，遇墙时仍从同一侧起势。</summary>
         internal bool TryAnchor(Vector2 preferred, float radius, out Vector2 centre)
@@ -129,12 +222,7 @@ internal static class GroundBurstV4
         /// <summary>规定柱脚完整落在可达地格内，预警与命中圈可以共用原来的圆形读数。</summary>
         internal bool Fits(Vector2 point, float radius)
         {
-            double now = World.world.getCurWorldTime();
-            if (checkedAt != now)
-            {
-                field.Refresh();
-                checkedAt = now;
-            }
+            Refresh();
             SpellVolume area = field.Volume;
             Vector2 offset = point - (Vector2)area.Centre;
             if (area.Round)
@@ -158,6 +246,15 @@ internal static class GroundBurstV4
                     return false;
             }
             return true;
+        }
+
+        /// <summary>同一逻辑帧内共用地格列表。</summary>
+        private void Refresh()
+        {
+            double now = World.world.getCurWorldTime();
+            if (checkedAt == now) return;
+            field.Refresh();
+            checkedAt = now;
         }
     }
 }

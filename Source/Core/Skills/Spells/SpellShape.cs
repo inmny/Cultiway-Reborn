@@ -108,6 +108,11 @@ public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, 
     public Vector2 Source { get; } = source;
     public float Inner { get; } = inner;
 
+    /// <summary>同一记地面作用可以有多笔分别结算的伤害。</summary>
+    internal bool SameArea(in SpellGroundFootprint other) => Source == other.Source && Inner == other.Inner &&
+        Volume.Centre == other.Volume.Centre && Volume.Half == other.Volume.Half &&
+        Volume.Forward == other.Volume.Forward && Volume.Round == other.Volume.Round;
+
     /// <summary>把已经确认的圆形落区交给地面后招。</summary>
     public static SpellGroundFootprint Circle(Vector2 centre, float radius, Vector2 forward = default) =>
         new(new SpellVolume(centre, new Vector3(radius, radius, .04f),
