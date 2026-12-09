@@ -115,8 +115,8 @@ internal static partial class KnightWeaponTechniques
         profile.Maneuver = new KnightManeuverUse(maneuver, minimum, range, choosesOpenSide: side);
         profile.ReleasesInFan = fan;
         profile.ReleasesEachStage = rounds;
-        profile.Release = (context, start, forward, stage, cadence, confirm, decorations) =>
-            Shoot(context, start, forward, flight, stage, context.Technique.AiDamageMultiplier, range, cadence, confirm, decorations);
+        profile.Release = (context, start, forward, stage, cadence, confirm, decorations, expectFlight) =>
+            Shoot(context, start, forward, flight, stage, context.Technique.AiDamageMultiplier, range, cadence, confirm, decorations, expectFlight);
         return profile;
     }
 
@@ -130,7 +130,8 @@ internal static partial class KnightWeaponTechniques
 
     /// <summary>从正式松弦点放出实际箭，雨箭用两排各自的落点和到达时间。</summary>
     private static void Shoot(KnightTechniqueContext context, Vector3 start, Vector2 forward, KnightArrowFlight flight,
-        int stage, float power, float range, SpellV4Cadence? cadence, Action<SpellEvent, Vector2> confirm, string[] decorations)
+        int stage, float power, float range, SpellV4Cadence? cadence, Action<SpellEvent, Vector2> confirm, string[] decorations,
+        Action<float> expectFlight)
     {
         Actor caster = context.Caster.Base;
         BaseSimObject target = context.Target;
@@ -194,6 +195,7 @@ internal static partial class KnightWeaponTechniques
             if (at == 0f) at = Mathf.Max(.12f, Vector2.Distance(start, landing) / (strong ? 19f : 16f));
             float endHeight = flight == KnightArrowFlight.Rain ? 0f : .38f;
             PatchConstructedProjectileBarrier.AimArrow(arrow, start, landing, at, endHeight);
+            expectFlight?.Invoke(at);
             PatchKnightArrowFollows.Track(arrow, caster, (landing - (Vector2)start).normalized, confirm, decorations,
                 flight, strong, stage, context.ActiveTarget.WorldScope, power);
         }

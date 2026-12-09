@@ -30,7 +30,8 @@ def main():
                        + (SCRIPTS / 'verify_artifact_views.script').read_text()
                        + f'\nconst string selection = {json.dumps(args.section)};\n'
                        + Path(__file__).with_suffix('.script').read_text()
-                       + (SCRIPTS / 'verify_artifact_rotating_array.script').read_text())
+                       + (SCRIPTS / 'verify_artifact_rotating_array.script').read_text()
+                       + (SCRIPTS / 'verify_sword_damage_frequency.script').read_text())
     print(output, flush=True)
     result = baseline.call('run', str(program), '210000')
     if not result['passed']:

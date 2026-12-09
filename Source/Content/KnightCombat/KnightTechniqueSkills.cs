@@ -107,8 +107,9 @@ public sealed class KnightTechniqueSkills : ICanInit
         if (spell.Design.Follow is { } id && SpellV4Catalog.TryGet(id, out var follow))
             naming.Modifiers.Add(new SkillNamingModifier
             {
-                Id = "v4.follow", Kind = "Follow", LocalizedName = LMTools.GetOrKey(follow.Label),
-                Rarity = SkillModifierRarity.Rare, ValueTier = 1,
+                Id = "v4.follow", Kind = "Follow", LocalizedName = spell.Design.DamageFrequency == default ? LMTools.GetOrKey(follow.Label) :
+                    LMTools.GetOrKey("Cultiway.SkillV4.DamageFollow." + spell.Design.DamageFrequency) + "·" + LMTools.GetOrKey(follow.Label),
+                Rarity = SkillModifierRarity.Rare, ValueTier = System.Math.Max(1, (int)spell.Design.DamageFrequency),
             });
         if (spell.Design.Cadence is { } cadence)
             naming.Modifiers.Add(new SkillNamingModifier

@@ -1,0 +1,89 @@
+// 同一件剑阵、同一驾驭者和站位，分别以三档祭炼程度从正式入口运器。
+async Task<object> ShowSwordDamageFrequency()
+{
+    const string followId = "v4.fire_pillar";
+    var array = ArtifactAbilities.SplittingSwordArray;
+    Entity artifact = MakeArtifact(owner, array.id, ArtifactAtoms.SwordSwarm, ArtifactAtoms.Iron,
+        ArtifactAtoms.VoidSilk, ArtifactAtoms.SpatialFold, ArtifactAtoms.ResonanceRings, ArtifactAtoms.LayeredRealmMark);
+    Check((bool)learner.Invoke(null, new object[] { owner, followId }), "正式学习基础炎柱");
+    var known = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, known);
+    Check(known.Count(h => h.ProviderId == "content.learned_spell_v4") == 1 && known.Any(h => h.EntryId == followId),
+        "三场都只学一门后招");
+
+    var south = Make(68f, "orc");
+    var targets = new[] { rear, near, south };
+    foreach (var target in targets) target.addTrait("super_health");
+    var tiers = new[] { (Name: "首伤", Mastery: 15f), (Name: "逐目标首伤", Mastery: 55f), (Name: "逐笔实伤", Mastery: 90f) };
+    Vector2 centre = new(69f, 72f);
+    var clips = new List<object>();
+    foreach (var tier in tiers)
+    {
+        float cooldown = (float)(Entry(artifact, array.id).cooldown_until - World.world.getCurWorldTime());
+        if (cooldown > 0f) await Advance(cooldown + .06f);
+        artifact.GetComponent<ArtifactAttunement>().mastery = tier.Mastery;
+        ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+        lifecycle.Invoke(null, new object[] { artifact });
+        Reset(source, centre);
+        Reset(rear, centre + new Vector2(3.8f, .35f), true);
+        Reset(near, centre + new Vector2(-2.6f, 3.3f), true);
+        Reset(south, centre + new Vector2(.4f, -3.4f), true);
+        Reset(outside, new Vector2(32f, 72f));
+        Reset(ally, new Vector2(32f, 58f));
+        Reset(quietAlly, new Vector2(32f, 59f));
+        Camera camera = World.world.camera;
+        camera.transform.position = new Vector3(69f, 73.05f, camera.transform.position.z);
+        MoveCamera.instance.forceZoom(10.4f);
+        camera.orthographicSize = 10.4f;
+        World.world.setZoomOrthographic(10.4f);
+        await Game.NextFrame();
+        await Advance(.20f);
+        string destination = PixelFxExport.Begin("分光剑阵接炎柱 · " + tier.Name, 10f, 30, folder, new { tier.Name, tier.Mastery });
+        await Advance(.40f);
+        owner.GetCultisys<Xian>().wakan = 9000f;
+        source.attack_timer = 0f;
+        Check(ActiveAbilityService.TryUse(owner, ArtifactHandle(artifact, array.id),
+            new ActiveAbilityTarget(source, source.current_position), ActiveAbilityUseOrigin.Script), tier.Name + " 正式受理");
+        source.attack_timer = 999f;
+        Entity execution = Entry(artifact, array.id).active_execution;
+        var state = execution.GetComponent<ArtifactSwordArrayExecutionState>();
+        var blades = state.blades.Select(blade => blade.entity).ToArray();
+        double began = state.started_at;
+        double deadline = began + 2.65d;
+        Config.paused = false;
+        await Game.WaitUntil(() => World.world.getCurWorldTime() >= deadline, 16000);
+        Check(ArtifactAbilityLifecycle.Recall(artifact, Definition(artifact, array.id).instance_id), tier.Name + " 收阵");
+        await Advance(1.35f);
+        PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 15000);
+        Check(File.Exists(Path.Combine(destination, "battle.mp4")) && PixelFxExport.LastError == null, tier.Name + " 原版录像已导出");
+        Check(blades.All(blade => blade.IsNull) && owner.GetEquippedArtifacts().Contains(artifact), tier.Name + " 临时剑影归还原件");
+
+        var record = JObject.Parse(File.ReadAllText(Path.Combine(destination, "record.json")));
+        var events = record["events"].Children<JObject>().ToArray();
+        long Target(JObject e) => (long)e["Target"];
+        double Time(JObject e) => (double)e["Time"];
+        Vector2 Point(JObject e) => new((float)e["Point"][0], (float)e["Point"][1]);
+        var hits = events.Where(e => (string)e["Marker"] == "法宝像素 扣血" && (float)e["Strength"] > 0f).ToArray();
+        var accepted = events.Where(e => (string)e["Marker"] == "V4 接续受理 · " + followId).ToArray();
+        var expected = tier.Mastery < 40f ? hits.Take(1).ToArray() : tier.Mastery < 80f ?
+            hits.GroupBy(Target).Select(group => group.First()).ToArray() : hits;
+        Check(hits.Select(Target).Distinct().Count() == targets.Length && hits.Length > targets.Length,
+            tier.Name + " 三位目标均有实伤且至少一人重复受伤", new { count = hits.Length, targets = hits.Select(Target).ToArray() });
+        Check(accepted.Length == expected.Length && accepted.Zip(expected, (follow, hit) =>
+            Target(follow) == Target(hit) && Time(follow) >= Time(hit) && Vector2.Distance(Point(follow), Point(hit)) < .065f).All(match => match),
+            tier.Name + " 每条受理都对应这一档应接的实际伤害", new { accepted, expected });
+        long cast = (long)accepted[0]["Cast"];
+        var releases = events.Where(e => (long)e["Cast"] == cast && ((string)e["Marker"]).StartsWith("V4 Released · ")).ToArray();
+        var fireHits = events.Where(e => (long)e["Cast"] == cast && ((string)e["Marker"]).StartsWith("V4 Damage · ") &&
+            (string)e["Marker"] != "V4 Damage · 0" && (float)e["Strength"] > 0f).ToArray();
+        Check(accepted.All(e => (long)e["Cast"] == cast) && releases.Length == accepted.Length && fireHits.Length >= releases.Length,
+            tier.Name + " 同一后招执行保留全部炎柱，炎柱另有实伤", new { releases = releases.Length, damage = fireHits.Length });
+        Check(releases.Zip(accepted, (release, follow) => Vector2.Distance(Point(release), Point(follow)) < .065f).All(match => match),
+            tier.Name + " 每根柱子从对应实伤触点出手");
+        var trigger = events.First(e => (string)e["Marker"] == "trigger" && (string)e["Ability"] == array.id);
+        clips.Add(new { tier.Name, tier.Mastery, destination, began, bladeCount = blades.Length, trigger, hits, accepted, releases, fireHits });
+        File.WriteAllText(Path.Combine(folder, "damage-frequency.json"), JsonConvert.SerializeObject(clips, Formatting.Indented));
+    }
+    return new { passed = true, artifact = artifact.Id, recordings = clips.Count };
+}

@@ -78,12 +78,17 @@ public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part
 
     public bool Spawn(SpellRecipe recipe, in CastAim aim) => runner.Schedule(recipe, aim, Part.Depth + 1);
 
+    internal bool Spawn(SpellRecipe recipe, in CastAim aim, Action<SpellEvent> onReleased) =>
+        runner.Schedule(recipe, aim, Part.Depth + 1, onReleased);
+
     /// <summary>读取本批实际生效对象的脚点，后招按已学编排决定最多用几个。</summary>
     internal IReadOnlyList<Vector2> GroundHits() => formationHits ?? runner.GroundHits(Part, Result);
 
     internal bool RecordsFormationGround => Part.Formation != null;
 
     internal void RecordGround(in SpellGroundFootprint area) => Part.Formation?.Record(Part, area);
+
+    internal SpellEffectContext WithResult(in SpellEvent result) => new(runner, Part, result, formationHits);
 
     public void Delay(float seconds, Action<SpellEffectContext> apply) => runner.Delay(this, seconds, apply);
 
@@ -111,6 +116,7 @@ public sealed class SpellInstance
     /// <summary>本份已归还人物控制。</summary>
     internal bool Settled;
     internal bool EffectPaid;
+    internal Action<SpellEvent> NotifyRelease;
     internal SpellRunner.FormationGround Formation;
 
     /// <summary>本份动作已经跳过的世界秒数，离开暂停后沿原时点继续。</summary>
@@ -234,15 +240,17 @@ public sealed class SpellRunner(ISpellWorld world)
     /// <summary>整次施放已用过的招式规则，阵列内的分体共用。</summary>
     private HashSet<EffectRule> castEffects;
     private List<FormationGround> formations;
+    private Dictionary<(int Group, EffectRule Rule), SpellDamageGate> damageGates;
+    private Dictionary<(int Group, EffectRule Rule), List<SpellGroundFootprint>> transferredGround;
     private int waiting, nextIndex;
 
     /// <summary>只为借整阵地面的规则收集真正生效的阵位和结算。</summary>
     internal sealed class FormationGround
     {
-        private sealed class Trigger(SpellInstance part, SpellEvent first)
+        private sealed class Trigger
         {
-            internal readonly SpellInstance Part = part;
-            internal readonly SpellEvent First = first;
+            internal SpellInstance Part;
+            internal SpellEvent First;
             internal readonly Dictionary<long, Vector2> Hits = new();
         }
 
@@ -253,9 +261,14 @@ public sealed class SpellRunner(ISpellWorld world)
 
         internal void Record(SpellInstance part, in SpellGroundFootprint area) => fixedAreas[part] = area;
 
-        internal void Capture(EffectRule rule, SpellInstance part, in SpellEvent result)
+        internal void Capture(EffectRule rule, SpellInstance part, in SpellEvent result, bool eligible)
         {
-            if (!triggers.TryGetValue(rule, out var entry)) triggers.Add(rule, entry = new Trigger(part, result));
+            if (!triggers.TryGetValue(rule, out var entry)) triggers.Add(rule, entry = new Trigger());
+            if (eligible && entry.Part == null)
+            {
+                entry.Part = part;
+                entry.First = result;
+            }
             if (result.Target != 0 && result.Subject == SpellSubject.Actor && result.Amount > 0f &&
                 !entry.Hits.ContainsKey(result.Target))
                     entry.Hits.Add(result.Target, result.RecipientFoot ?? (Vector2)result.Point);
@@ -282,6 +295,7 @@ public sealed class SpellRunner(ISpellWorld world)
             foreach (var pair in triggers)
             {
                 var trigger = pair.Value;
+                if (trigger.Part == null) continue;
                 var result = ground is { } area ? trigger.First.OnGround(area) : trigger.First;
                 pair.Key.TryApplyOnce(new SpellEffectContext(runner, trigger.Part, result,
                     new List<Vector2>(trigger.Hits.Values)));
@@ -307,7 +321,7 @@ public sealed class SpellRunner(ISpellWorld world)
         return new SpellInstance(recipe, step, 0, []);
     }
 
-    internal bool Schedule(SpellRecipe recipe, in CastAim aim, int depth)
+    internal bool Schedule(SpellRecipe recipe, in CastAim aim, int depth, Action<SpellEvent> onReleased = null)
     {
         if (cancelled || depth > MaxChainDepth) return false;
         if (recipe.PreparedTraits == null) recipe = RecipeComposer.Compose(recipe);
@@ -341,10 +355,17 @@ public sealed class SpellRunner(ISpellWorld world)
             formation = new FormationGround { Remaining = count };
             (formations ??= new()).Add(formation);
         }
+        // 同一个后招的所有阵位共用一次实际离手通知，跳过被取消的阵位。
+        Action<SpellEvent> notify = onReleased == null ? null : result =>
+        {
+            var release = onReleased;
+            onReleased = null;
+            release?.Invoke(result);
+        };
         SpellInstance previous = null;
         foreach (CastStep step in scheduled)
         {
-            var part = new SpellInstance(recipe, step, depth, recipe.PreparedTraits) { Formation = formation };
+            var part = new SpellInstance(recipe, step, depth, recipe.PreparedTraits) { Formation = formation, NotifyRelease = notify };
             if (arrangement?.Mode == SpellArrangementMode.Route) part.PreviousRoute = previous;
             parts.Add(part);
             previous = part;
@@ -593,9 +614,31 @@ public sealed class SpellRunner(ISpellWorld world)
             int key = offset + index;
             float local = current - part.PausedSeconds;
             if (rule.Cooldown > 0f && part.IsCoolingDown(key, local)) continue;
-            if (rule.UsesFormationGround && part.Formation is { } ground)
+            bool graded = rule.DamageFrequency != SpellDamageFrequency.Legacy;
+            int formation = part.Step.Index - part.Step.FormationIndex;
+            bool transferGround = rule.UsesFormationGround && result.Ground.HasValue;
+            var group = (formation, rule);
+            bool damageAccepted = !graded || AcceptDamage(group, result);
+            if (rule.UsesFormationGround && (!graded || transferGround) && part.Formation is { } ground)
             {
-                ground.Capture(rule, part, result);
+                ground.Capture(rule, part, result, damageAccepted);
+                continue;
+            }
+            if (graded)
+            {
+                if (!damageAccepted) continue;
+                if (transferGround)
+                {
+                    var area = result.Ground.Value;
+                    transferredGround ??= new();
+                    if (!transferredGround.TryGetValue(group, out var areas)) transferredGround.Add(group, areas = new());
+                    if (!areas.Exists(previous => previous.SameArea(area)))
+                    {
+                        areas.Add(area);
+                        rule.TryApplyOnce(new SpellEffectContext(this, part, result));
+                    }
+                }
+                else rule.Apply(new SpellEffectContext(this, part, result));
                 continue;
             }
             if (rule.TryApplyOnce is { } attempt)
@@ -608,7 +651,6 @@ public sealed class SpellRunner(ISpellWorld world)
                 }
                 continue;
             }
-            int formation = part.Step.Index - part.Step.FormationIndex;
             bool accepted = rule.Repeat switch
             {
                 SpellRepeat.OncePerFormationTarget => (formationEffects ??= new()).Add((formation, key, result.Target)),
@@ -621,6 +663,14 @@ public sealed class SpellRunner(ISpellWorld world)
             if (rule.Cooldown > 0f) part.SetCooldown(key, local + rule.Cooldown);
             rule.Apply(new SpellEffectContext(this, part, result));
         }
+    }
+
+    private bool AcceptDamage((int Group, EffectRule Rule) group, in SpellEvent result)
+    {
+        damageGates ??= new();
+        if (!damageGates.TryGetValue(group, out var gate))
+            damageGates.Add(group, gate = new SpellDamageGate(group.Rule.DamageFrequency));
+        return gate.Accept(result);
     }
 
     /// <summary>只收同一执行部件与作用区里、本次确认的受术者。</summary>

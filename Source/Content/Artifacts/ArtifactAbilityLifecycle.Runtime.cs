@@ -366,7 +366,9 @@ public static partial class ArtifactAbilityLifecycle
                 ability.instance_id));
         }
 
-        if (reason is not (ArtifactAbilityEndReason.Completed or ArtifactAbilityEndReason.DurationElapsed))
+        if (reason is ArtifactAbilityEndReason.Completed or ArtifactAbilityEndReason.DurationElapsed)
+            runtime.spell_follow?.Finish();
+        else
             runtime.spell_follow?.Cancel();
         runtime.spell_follow = null;
         runtime.activity_kind = ArtifactAbilityActivityKind.None;

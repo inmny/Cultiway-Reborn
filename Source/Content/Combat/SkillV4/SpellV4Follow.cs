@@ -58,7 +58,7 @@ internal sealed class SpellV4Follow
     /// <summary>把已检查的事件和后招装进同一次施放。</summary>
     internal SpellAffix Build(SpellRecipe recipe, BasicSpellDefinition definition, bool oncePerCast = false,
         bool finalRoutePart = false, Func<SkillCastPayment> beginPayment = null, bool payOnSchedule = false,
-        string resource = null)
+        string resource = null, SpellDamageFrequency frequency = SpellDamageFrequency.Legacy)
     {
         if (!Finite(Distance) || Distance < 0f || !Finite(Offset) || !Finite(Delay) || Delay < 0f ||
             !Finite(Cooldown) || Cooldown < 0f)
@@ -80,12 +80,12 @@ internal sealed class SpellV4Follow
                 }
                 else TryCast(effect, recipe, definition, beginPayment, payOnSchedule: payOnSchedule, resource: resource);
             }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
-                cooldown: Cooldown, matches: TileOperation == null ? null :
+                cooldown: Cooldown, matches: frequency != SpellDamageFrequency.Legacy ? SpellDamageGate.IsDamage : TileOperation == null ? null :
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
                 decorations: Decorate ? SpellV4Decorations.ForFollow(definition, recipe) : null)
             {
-                UsesFormationGround = commitOnSchedule && Origin == FollowPoint.Ground && Aim == FollowPoint.Ground &&
-                    Offset == 0f && recipe.Shape is GroundAreaV4.AreaShape or IWorldSpellGroundBurst,
+                DamageFrequency = frequency,
+                UsesFormationGround = commitOnSchedule && NeedsGround(recipe),
                 TryApplyOnce = commitOnSchedule ? effect => TryCast(effect, recipe, definition, beginPayment, payOnSchedule: payOnSchedule, resource: resource) : null,
             }],
         };
@@ -102,7 +102,7 @@ internal sealed class SpellV4Follow
     /// <summary>根据结果安排成品的实际位置，排程成立后确认费用。</summary>
     internal bool TryCast(SpellEffectContext effect, SpellRecipe recipe, BasicSpellDefinition definition,
         Func<SkillCastPayment> beginPayment, IReadOnlyList<Vector2> hits = null, bool payOnSchedule = false,
-        string resource = null)
+        string resource = null, Action<SpellEvent> onReleased = null)
     {
         var world = (WorldSpellCast)effect.World;
         if (RequireDirection && effect.Result.Direction.sqrMagnitude <= 1e-6f) return false;
@@ -185,7 +185,7 @@ internal sealed class SpellV4Follow
         recipe = recipe.Copy();
         recipe.FollowPermission = permission;
         recipe.PaymentResource = resource;
-        if (!effect.Spawn(recipe, new CastAim(origin, aim, direction, selected?.getID() ?? 0)))
+        if (!effect.Spawn(recipe, new CastAim(origin, aim, direction, selected?.getID() ?? 0), onReleased))
         {
             world.ReportFollowRejection(effect, definition.Id, "阵位或接续额度不合格");
             return false;

@@ -504,6 +504,7 @@ public class ArtifactAbilityAsset : Asset
             ArtifactAbilityLifecycle.CommitActive(this, context, ability, ref runtime);
             runtime.spell_follow?.Cancel();
             runtime.spell_follow = runtime.activity_kind == ArtifactAbilityActivityKind.None ? null : follow;
+            if (runtime.spell_follow == null) follow.Finish();
             Entity execution = runtime.active_execution;
             if (!execution.IsNull && (execution.HasComponent<ArtifactSpatialAttackMotion>() ||
                 execution.HasComponent<ArtifactSwordArrayExecutionState>()))

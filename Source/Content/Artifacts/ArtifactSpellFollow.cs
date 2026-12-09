@@ -27,15 +27,35 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     private readonly ActorData identity = context.controller.GetComponent<ActorBinder>().Actor.data;
     private readonly MapBox map = World.world;
     private readonly double started = World.world.getCurWorldTime();
-    private bool used, cancelled;
-    /// <summary>已有一笔伤害回报排入四代队列。</summary>
-    private bool pending;
-    /// <summary>同一轮实际落区的伤害在接续运行之前交齐。</summary>
-    private WorldSpellCast groundBatch;
-    private Action completeGround;
+    // 本轮所有剑影共用同一档。运器途中提高祭炼熟练度从下次起生效。
+    private readonly SpellDamageGate damage = new(FrequencyFor(context.artifact, context.controller.GetComponent<ActorBinder>().Actor.id));
+    private readonly Queue<Action<SpellEffectContext>> submitted = new();
+    private readonly List<SpellGroundFootprint> transferred = new();
+    private readonly List<SpellEvent> waveCandidates = new();
+    private WorldSpellCast cast;
+    private bool cancelled, finished, usedOtherResult;
 
-    internal bool IsOpen => !used && !pending && !cancelled;
-    internal void Cancel() => cancelled = true;
+    internal bool IsOpen => !cancelled && cast?.Ended != true;
+
+    internal static SpellDamageFrequency FrequencyFor(Entity artifact, long ownerId)
+    {
+        if (!artifact.TryGetComponent(out ArtifactAttunement attunement) || attunement.owner_actor_id != ownerId)
+            return SpellDamageFrequency.First;
+        return attunement.mastery >= 80f ? SpellDamageFrequency.Every :
+            attunement.mastery >= 40f ? SpellDamageFrequency.FirstPerTarget : SpellDamageFrequency.First;
+    }
+
+    internal void Finish()
+    {
+        finished = true;
+        cast?.FinishExternal();
+    }
+
+    internal void Cancel()
+    {
+        cancelled = true;
+        Finish();
+    }
 
     private bool IsValid() => !cancelled && map == World.world && map.getCurWorldTime() >= started &&
         owner.Base.data == identity && owner.Base.isAlive() && !context.artifact.IsNull &&
@@ -43,59 +63,70 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         owner.E.TryGetRelation<EquippedArtifactRelation, Entity>(context.artifact, out var relation) &&
         relation.state >= ArtifactControlState.Ready;
 
-    /// <summary>按真实的攻击、防护或援助结果，从已学成品挑出能接的一招。</summary>
+    /// <summary>同一次主动运器的回执依次进入同一个四代执行实例。</summary>
     internal void Submit(SpellEvent result, Vector2 forward, ArtifactCombatDrawing.Motion drawing = null,
-        Action<SpellEvent, SpellEvent> showFollow = null, bool pointOnly = false, bool areaOnly = false)
+        Action<SpellEvent, SpellEvent> showFollow = null, bool pointOnly = false)
     {
-        if (used || !IsValid() || !Accepts(result)) return;
-        if (pending)
+        if (!IsOpen || !IsValid() || !Accepts(result)) return;
+        bool isDamage = result.Kind == SpellEventKind.Damage;
+        bool eligibleDamage = !isDamage || damage.Accept(result);
+        Enqueue(result, forward, effect =>
         {
-            if (result.Ground.HasValue) groundBatch?.SubmitExternal(result);
-            return;
-        }
-        Entity selected = default;
-        pending = true;
-        var source = ExternalSpellFollow.BuildSelection(result.Kind, effect =>
-        {
-            pending = false;
-            groundBatch = null;
-            if (!IsValid() || ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(owner))) return;
-            selected = Select(effect, pointOnly, areaOnly);
-            used = !selected.IsNull;
-            var complete = completeGround;
-            completeGround = null;
-            if (!used) complete?.Invoke();
-        });
-        var cast = WorldSpellCast.StartExternal(ability, source, owner.Base, order, result, forward,
-            externalOpen: false, ability, scopeFollow: null, onReleased: release =>
+            if (!eligibleDamage || !isDamage && usedOtherResult) return;
+            if (Select(effect, true, !pointOnly && result.Ground.HasValue, drawing, showFollow, pointOnly: pointOnly))
             {
-                drawing?.Follow(result, release);
-                showFollow?.Invoke(result, release);
-                if (selected.IsNull) return;
-                var runtime = order.RuntimeData;
-                runtime.Origin = ActiveAbilityUseOrigin.Reaction;
-                LearnedSpellV4Abilities.NotifyRelease(owner, selected, runtime);
-            });
-        if (cast == null) pending = false;
-        else if (result.Ground.HasValue) groundBatch = cast;
+                if (!isDamage) usedOtherResult = true;
+            }
+            else if (pointOnly) waveCandidates.Add(result);
+        });
     }
 
-    /// <summary>波前收齐后，以同一份实际落区和各笔真实触点尝试接续。</summary>
+    /// <summary>波前收齐后才交接完整地面，逐脚编排仍可读取这一轮所有实际受术者。</summary>
     internal void SubmitArea(IReadOnlyList<SpellEvent> results, SpellGroundFootprint ground, Vector2 direction,
         Action<SpellEvent, SpellEvent> showFollow)
     {
-        if (used || results.Count == 0) return;
-        if (pending)
+        if (!IsOpen || !IsValid() || results.Count == 0) return;
+        var hits = results.Where(result => result.Subject == SpellSubject.Actor && result.Target > 0 && result.Amount > 0f)
+            .GroupBy(result => result.Target).Select(group => group.First())
+            .Select(result => result.RecipientFoot ?? (Vector2)result.Point).ToArray();
+        Enqueue(results[0].OnGround(ground), direction, effect =>
         {
-            completeGround = () => SubmitArea(results, ground, direction, showFollow);
+            foreach (var result in waveCandidates)
+            {
+                if (result.Kind != SpellEventKind.Damage && usedOtherResult) continue;
+                if (!Select(effect.WithResult(result.OnGround(ground)), false, true, null, showFollow, hits)) continue;
+                if (result.Kind != SpellEventKind.Damage) usedOtherResult = true;
+                break;
+            }
+            waveCandidates.Clear();
+        });
+    }
+
+    private void Enqueue(SpellEvent result, Vector2 forward, Action<SpellEffectContext> receive)
+    {
+        submitted.Enqueue(receive);
+        if (cast != null)
+        {
+            cast.SubmitExternal(result);
             return;
         }
-        foreach (var result in results) Submit(result.OnGround(ground), direction, showFollow: showFollow, areaOnly: true);
+        const SpellEventKind results = SpellEventKind.Damage | SpellEventKind.Healed | SpellEventKind.StatusCleared |
+            SpellEventKind.Intercepted | SpellEventKind.Blocked;
+        var source = ExternalSpellFollow.BuildSelection(results, effect =>
+        {
+            var handle = submitted.Dequeue();
+            if (IsValid() && !ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(owner))) handle(effect);
+        });
+        cast = WorldSpellCast.StartExternal(ability, source, owner.Base, order, result, forward,
+            externalOpen: !finished, ability, scopeFollow: null);
+        if (cast == null) submitted.Clear();
     }
 
     /// <summary>优先试已学成品，同类条件保留学习顺序。排程成功的招式才需要付费。</summary>
-    private Entity Select(SpellEffectContext effect, bool pointOnly, bool areaOnly)
+    private bool Select(SpellEffectContext effect, bool allowPoint, bool allowArea, ArtifactCombatDrawing.Motion drawing,
+        Action<SpellEvent, SpellEvent> showFollow, IReadOnlyList<Vector2> hits = null, bool pointOnly = false)
     {
+        var result = effect.Result;
         foreach (var skill in owner.GetLearnedSkillsInOrder()
                      .Where(skill => skill.TryGetComponent<SpecializedActiveAbility>(out var entry) &&
                                      entry.ProviderId == LearnedSpellV4Abilities.Provider)
@@ -103,27 +134,41 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         {
             string id = skill.GetComponent<SpecializedActiveAbility>().EntryId;
             if (!SpellV4Catalog.TryGet(id, out var definition) ||
-                !AcceptsRole(effect.Result.Kind, definition.Role) ||
+                !AcceptsRole(result.Kind, definition.Role) ||
                 !SkillCastRequirements.Check(owner, skill, SkillCastFundingSource.CasterResources)) continue;
-            var rule = SpellV4Catalog.ResultFollow(id, effect.Result.Kind);
+            var rule = SpellV4Catalog.ResultFollow(id, result.Kind);
             if (rule == null) continue;
+            var recipe = SpellV4Catalog.RecipeFor(id);
+            bool needsGround = rule.NeedsGround(recipe);
+            if (pointOnly && needsGround) continue;
+            bool area = needsGround && result.Ground.HasValue;
+            if (area ? !allowArea : !allowPoint) continue;
+            if (area && result.Ground is { } footprint && transferred.Exists(previous => previous.SameArea(footprint)))
+                return false;
             string resource = SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)
                 ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
-            var recipe = SpellV4Catalog.RecipeFor(id);
-            if (pointOnly && rule.NeedsGround(recipe) || areaOnly && !rule.NeedsGround(recipe)) continue;
             if (!ConstructionResources.CanPay(owner, resource, recipe.UpfrontCost + recipe.EffectCost)) continue;
-            Func<SkillCastPayment> pay = recipe.UpfrontCost > 0f
-                ? () => IsValid() ? ConstructionResources.TryBegin(owner, resource, recipe.UpfrontCost) : null
-                : null;
-            if (rule.TryCast(effect, recipe, definition, pay, resource: resource)) return skill;
+            if (!rule.TryCast(effect, recipe, definition, null, hits, payOnSchedule: true, resource: resource,
+                    onReleased: release =>
+                    {
+                        drawing?.Follow(result, release);
+                        showFollow?.Invoke(result, release);
+                        if (skill.IsNull) return;
+                        var runtime = order.RuntimeData;
+                        runtime.Origin = ActiveAbilityUseOrigin.Reaction;
+                        LearnedSpellV4Abilities.NotifyRelease(owner, skill, runtime);
+                    })) continue;
+            if (area && result.Ground is { } accepted) transferred.Add(accepted);
+            return true;
         }
-        return default;
+        return false;
     }
 
     /// <summary>主动器身从结算回执接招，攻击被防住时按挡住的一方处理。</summary>
     internal static bool Accepts(in SpellEvent result) => result.Kind switch
     {
-        SpellEventKind.Damage or SpellEventKind.Healed or SpellEventKind.StatusCleared or SpellEventKind.Intercepted =>
+        SpellEventKind.Damage => SpellDamageGate.IsDamage(result),
+        SpellEventKind.Healed or SpellEventKind.StatusCleared or SpellEventKind.Intercepted =>
             result.Amount > 0f,
         SpellEventKind.Blocked => result.GuardHeld == true,
         _ => false,

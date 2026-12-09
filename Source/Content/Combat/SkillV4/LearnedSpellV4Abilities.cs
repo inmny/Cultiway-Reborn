@@ -88,9 +88,10 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
             {
                 Id = "v4.follow",
                 Kind = "Follow",
-                LocalizedName = LMTools.GetOrKey(next.Label),
+                LocalizedName = spell.Design.DamageFrequency == default ? LMTools.GetOrKey(next.Label) :
+                    LMTools.GetOrKey("Cultiway.SkillV4.DamageFollow." + spell.Design.DamageFrequency) + "·" + LMTools.GetOrKey(next.Label),
                 Rarity = SkillModifierRarity.Rare,
-                ValueTier = 1,
+                ValueTier = System.Math.Max(1, (int)spell.Design.DamageFrequency),
             });
         if (spell.Design.Cadence is { GroundPattern: not SpellGroundPattern.Native } cadence)
         {

@@ -87,6 +87,7 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     /// <summary>需要先试排程的效果只在实际受理后消耗整次施放的额度。</summary>
     internal Func<SpellEffectContext, bool> TryApplyOnce { get; set; }
     internal bool UsesFormationGround { get; set; }
+    internal SpellDamageFrequency DamageFrequency { get; set; }
 }
 
 /// <summary>一次施放的归属位置、瞄点和朝向。</summary>

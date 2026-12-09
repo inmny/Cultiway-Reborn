@@ -223,12 +223,10 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             ? cast : null;
     }
 
-    private Action<SpellEvent> onExternalFollowReleased;
-
     /// <summary>把已有招式的结果交给原有词条执行，并把人物控制留给原招式。</summary>
     internal static WorldSpellCast StartExternal(string ability, SpellRecipe recipe, Actor caster,
         ActiveAbilityTarget order, in SpellEvent result, Vector2 forward, bool externalOpen,
-        string scopeAbility, string scopeFollow, Action<SpellEvent> onReleased = null)
+        string scopeAbility, string scopeFollow)
     {
         if (order.WorldScope is { } scope)
         {
@@ -245,7 +243,6 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             _ => new WorldSpellCast(ability, caster, order, 0, null) { detached = true }, ownsCaster: false);
         if (cast == null) return null;
         cast.externalOpen = externalOpen;
-        cast.onExternalFollowReleased = onReleased;
         Vector3 source = SpatialActorPose.Foot(caster);
         cast.externalSource = cast.runner.ExternalSource(recipe,
             new CastAim(source, order.Position, forward, order.Object?.getID() ?? 0));
@@ -257,7 +254,13 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     internal void SubmitExternal(in SpellEvent result) => runner.Emit(externalSource, result);
 
     /// <summary>原招式已经收势，已经发出的后招按自己的时间结束。</summary>
-    internal void FinishExternal() => externalOpen = false;
+    internal void FinishExternal(double retainThrough = 0d)
+    {
+        externalOpen = false;
+        externalUntil = retainThrough;
+    }
+
+    private double externalUntil;
 
     protected override void Begin(PixelWorldCastInput input)
     {
@@ -280,7 +283,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         AdvanceActorAction(elapsed);
         runner.Draw(brush, SpellV4Decorations.Painters);
         brush.Publish();
-        if (!externalOpen && runner.Completed && !brush.HasAftermath) Complete();
+        if (!externalOpen && Map.getCurWorldTime() >= externalUntil && runner.Completed && !brush.HasAftermath) Complete();
     }
 
     protected override void OnCancel()
@@ -579,9 +582,9 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
         part.DrawFeedback(result, brush);
-        if (result.Kind == SpellEventKind.Released && part.IsFollowUp && onExternalFollowReleased is { } notifyFollow)
+        if (result.Kind == SpellEventKind.Released && part.NotifyRelease is { } notifyFollow)
         {
-            onExternalFollowReleased = null;
+            part.NotifyRelease = null;
             notifyFollow(result);
         }
         if (result.Kind == SpellEventKind.Released && !part.IsFollowUp) firstWaveReleased = true;

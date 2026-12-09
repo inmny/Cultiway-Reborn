@@ -22,19 +22,22 @@ internal static class MagicSpellImprovementPlanner
         int sourceLevel = source.GetComponent<ItemLevel>();
         var previous = SpellV4Creations.DesignOf(sourceId);
         var upgrades = previous == null ? [] : SpellV4Catalog.ImproveCadence(previous).ToArray();
+        string refinedDamage = previous?.RefineDamage(request.Level)?.Identity();
+        bool RefinesExisting(CompiledSpellV4 spell) => spell.Id == refinedDamage || RefinesCadence(spell);
         bool RefinesCadence(CompiledSpellV4 spell) => spell.Design.Cadence is { } cadence &&
             upgrades.Contains(cadence) && spell.Design.Affixes.SequenceEqual(previous.Affixes) &&
-            spell.Design.Follow == previous.Follow && spell.Design.On == previous.On;
+            spell.Design.Follow == previous.Follow && spell.Design.On == previous.On &&
+            spell.Design.DamageFrequency == previous.DamageFrequency;
 
         foreach (var (spell, original) in SpellV4Creations.Generate(request, seed, sourceId)
-            .OrderByDescending(candidate => RefinesCadence(candidate.Spell)).ThenBy(candidate => candidate.Spell.Definition.Cost))
+            .OrderByDescending(candidate => RefinesExisting(candidate.Spell)).ThenBy(candidate => candidate.Spell.Definition.Cost))
         {
             if (!LearnedSpellV4Abilities.CanUseMana(spell.Definition) ||
                 !SpellV4Creations.TryRegister(spell, out bool registered)) continue;
             string id = spell.Definition.Id;
             Entity candidate = LearnedSpellV4Abilities.CreateMagicRecipe(id, actor.Base);
             int candidateLevel = candidate.GetComponent<ItemLevel>();
-            if ((candidateLevel > sourceLevel || candidateLevel == sourceLevel && RefinesCadence(spell)) &&
+            if ((candidateLevel > sourceLevel || candidateLevel == sourceLevel && RefinesExisting(spell)) &&
                 MagicSpellProfile.Evaluate(candidate).Ring <= maxRing)
             {
                 candidate.AddComponent(new SpellV4Author { ActorId = actor.Base.id, Source = original });

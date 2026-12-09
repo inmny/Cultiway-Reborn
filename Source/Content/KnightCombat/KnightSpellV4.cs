@@ -123,8 +123,10 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
                 (design.DirectionalFollow || rule.RequireDirection) && !HasDirection(design.On))
                 throw new InvalidDataException("战技结果无法交给这门后招");
             SpellV4Catalog.TryGet(follow, out var definition);
-            recipe = ExternalSpellFollow.Build(results, rule, resource: SkillCastResources.Vigor.id);
-            cost += SpellV4Catalog.RecipeFor(follow).UpfrontCost;
+            recipe = ExternalSpellFollow.Build(results, rule, resource: SkillCastResources.Vigor.id,
+                frequency: design.DamageFrequency);
+            if (design.DamageFrequency == SpellDamageFrequency.Legacy)
+                cost += SpellV4Catalog.RecipeFor(follow).UpfrontCost;
             tactics = definition.TacticalProfile;
         }
 
@@ -176,15 +178,17 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
 
     /// <summary>同一次前招的接触共用四代的接续额度，收招后才到的箭也沿用这份记录。</summary>
     internal static Action<SpellEvent, Vector2> ForCast(CompiledSpellV4 spell, Actor caster, ActiveAbilityTarget order,
-        out string[] decorations, out Action finished)
+        out string[] decorations, out Action finished, out Action<float> flight)
     {
         finished = null;
+        flight = null;
         var recipe = spell?.Recipe;
         decorations = recipe?.PreparedTraits;
         if (recipe == null) return null;
         var follow = new ExternalSpellFollow(spell.Id, caster, order, recipe, spell.Design.On,
             spell.Design.Basis, spell.Design.Follow);
         finished = follow.Finish;
+        flight = follow.ExpectFlight;
         return follow.Submit;
     }
 }

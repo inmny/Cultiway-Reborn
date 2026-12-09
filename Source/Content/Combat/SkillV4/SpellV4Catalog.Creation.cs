@@ -225,7 +225,9 @@ internal static partial class SpellV4Catalog
                 design.On == SpellEventKind.Arrived;
             followRecipe = RecipeFor(design.Follow);
             affixes.Add(rule.Build(followRecipe, follow,
-                oncePerCast: true, finalRoutePart: onFinalArrival, payOnSchedule: main.Definition.PayOnEffect));
+                oncePerCast: true, finalRoutePart: onFinalArrival,
+                payOnSchedule: main.Definition.PayOnEffect || design.DamageFrequency != SpellDamageFrequency.Legacy,
+                frequency: design.DamageFrequency));
             followCost = follow.Cost;
         }
 
@@ -242,7 +244,8 @@ internal static partial class SpellV4Catalog
         float cost = ownCost + followCost;
         recipe.HasEffectPayment |= followRecipe?.HasEffectPayment == true;
         recipe.EffectCost = main.Definition.PayOnEffect ? ownCost : 0f;
-        recipe.UpfrontCost = main.Definition.PayOnEffect ? 0f : ownCost + (followRecipe?.UpfrontCost ?? 0f);
+        recipe.UpfrontCost = main.Definition.PayOnEffect ? 0f : ownCost +
+            (design.DamageFrequency == SpellDamageFrequency.Legacy ? followRecipe?.UpfrontCost ?? 0f : 0f);
         string id = design.Identity();
         var definition = WithRecipe(id, main.Definition, recipe, main.Definition.Label, cost: cost,
             basisId: design.Basis, follow: design.Follow);

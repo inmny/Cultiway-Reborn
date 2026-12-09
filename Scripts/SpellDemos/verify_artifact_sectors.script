@@ -264,6 +264,7 @@ try
         canvases.Add(canvas, canvas.enabled);
         canvas.enabled = false;
     }
+    if (selection == "damage-frequency") return await ShowSwordDamageFrequency();
     if (selection == "sword")
     {
         return await ShowSwordArray();

@@ -72,7 +72,7 @@ public sealed class KnightTechniqueActiveUseProfile
     internal KnightCombat.KnightManeuverUse Maneuver;
     public KnightTechniqueUseHandler TryUse;
     /// <summary>已经确认出手的原动作允许使用真实装备发出离手的事物。</summary>
-    internal Action<KnightTechniqueContext, Vector3, Vector2, int, SpellV4Cadence?, Action<SpellEvent, Vector2>, string[]> Release;
+    internal Action<KnightTechniqueContext, Vector3, Vector2, int, SpellV4Cadence?, Action<SpellEvent, Vector2>, string[], Action<float>> Release;
     /// <summary>分次搭弓的招式在每次正式松弦时出箭。</summary>
     internal bool ReleasesEachStage;
     /// <summary>离手物支持同一次释放朝扇面各方向发出。</summary>

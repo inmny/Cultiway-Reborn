@@ -236,7 +236,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         Vector3? direction = context.Technique.ActiveUse.TargetMode == ActiveAbilityTargetMode.Self
             ? KnightTechniqueRuntimeService.ResolveDirection(context.Caster.Base) : null;
         var follows = KnightSpellV4.ForCast(variant, context.Caster.Base, target,
-            out string[] decorations, out var finished);
+            out string[] decorations, out var finished, out var flight);
         var launch = context.Technique.ActiveUse.Release;
         var groundImpact = context.Technique.ActiveUse.GroundImpact;
         bool SameWeapon() => KnightTechniqueAccessService.TryResolveCurrentWeapon(
@@ -263,7 +263,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
                                 KnightTechniqueChains.Observe(context.Caster.Base, observedCast, hit);
                                 follows?.Invoke(hit, heading);
                             };
-                        launch?.Invoke(context, result.Point, forward, releaseStage++, variant?.Design.Cadence, arrow, decorations);
+                        launch?.Invoke(context, result.Point, forward, releaseStage++, variant?.Design.Cadence, arrow, decorations, flight);
                         if (canPractice && first)
                             ConstructedAbilityService.NotifyKnightPractice(context.Caster, context.Technique,
                                 context.WeaponAsset.group_id, construction, variant);

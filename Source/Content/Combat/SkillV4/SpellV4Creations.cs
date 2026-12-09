@@ -113,7 +113,7 @@ internal static class SpellV4Creations
 
     /// <summary>确认人物已经认识至少一种可组合的主术。</summary>
     internal static bool CanCompose(SpellV4CreationRequest request) => request.Known.Any(id =>
-        CanChange(SpellV4Catalog.FamilyOf(id)) ||
+        DesignOf(id)?.RefineDamage(request.Level) != null || CanChange(SpellV4Catalog.FamilyOf(id)) ||
         SpellV4Catalog.ResultsOf(SpellV4Catalog.FamilyOf(id)).Any(result =>
             request.Known.Any(next => next != id && SpellV4Catalog.ResultFollow(next, result) != null)));
 
@@ -142,14 +142,14 @@ internal static class SpellV4Creations
         string[] roots = request.Known.Where(id =>
         {
             string basis = SpellV4Catalog.FamilyOf(id);
-            return CanChange(basis) || request.Level >= 2 && pairs[basis].Any(pair => pair.Spell != id);
+            return DesignOf(id)?.RefineDamage(request.Level) != null || CanChange(basis) || request.Level >= 2 && pairs[basis].Any(pair => pair.Spell != id);
         }).ToArray();
         if (source != null && !roots.Contains(source)) yield break;
         if (roots.Length == 0) yield break;
 
         // 学过的成品也能成为创法起点。每种原术先尝试原有编排的各个升级方向。
         var developed = roots.Where(id => DesignOf(id) is { } design &&
-            (design.Cadence.HasValue || design.Arrangement != null)).ToArray();
+            (design.Cadence.HasValue || design.Arrangement != null || design.On == SpellEventKind.Damage)).ToArray();
         var explored = new HashSet<string>(StringComparer.Ordinal);
         for (int attempt = 0; attempt < CandidateLimit; attempt++)
         {
@@ -165,13 +165,17 @@ internal static class SpellV4Creations
             string follow = previous?.Follow;
             SpellEventKind on = previous?.On ?? SpellEventKind.None;
             bool autoFollow = previous?.AutoFollow ?? false;
+            var frequency = previous?.DamageFrequency ?? SpellDamageFrequency.Legacy;
+            if (previous?.RefineDamage(request.Level) is { } refined && Build(refined) is { } betterFollow)
+                yield return (betterFollow, original);
 
             if (hasPattern && explored.Add(original))
             {
                 foreach (var upgrade in SpellV4Catalog.ImproveCadence(previous).OrderBy(_ => random.Next()))
                 {
                     var candidate = Build(new SpellV4Design { Rules = 3, Basis = basis, Affixes = previous.Affixes,
-                        Cadence = upgrade, Follow = previous.Follow, On = previous.On, AutoFollow = previous.AutoFollow });
+                        Cadence = upgrade, Follow = previous.Follow, On = previous.On, AutoFollow = previous.AutoFollow,
+                        DamageFrequency = frequency });
                     if (candidate != null) yield return (candidate, original);
                 }
             }
@@ -183,7 +187,7 @@ internal static class SpellV4Creations
                 var upgrade = Build(new SpellV4Design { Rules = cadence.HasValue ? 3 : 2, Basis = basis,
                     Affixes = affixes.Select(id => id == SpellV4Catalog.GatherForce ? SpellV4Catalog.DeepGatherForce : id)
                         .OrderBy(id => id, StringComparer.Ordinal).ToArray(), Cadence = cadence, Follow = follow, On = on,
-                    AutoFollow = autoFollow });
+                    AutoFollow = autoFollow, DamageFrequency = frequency });
                 if (upgrade != null) yield return (upgrade, original);
             }
 
@@ -204,6 +208,7 @@ internal static class SpellV4Creations
                 var compatible = availableFollows.Where(pair => pair.Spell == follow).ToArray();
                 on = compatible[random.Next(compatible.Length)].Result;
                 autoFollow = true;
+                frequency = on == SpellEventKind.Damage ? SpellDamageFrequency.First : SpellDamageFrequency.Legacy;
             }
             if (!changeFollow || previous == null && request.Level >= 3 && random.Next(2) == 0)
             {
@@ -219,6 +224,7 @@ internal static class SpellV4Creations
                 Rules = cadence.HasValue ? 3 : 2, Basis = basis,
                 Affixes = affixes.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
                 Arrangement = arrangement, Cadence = cadence, Follow = follow, On = on, AutoFollow = autoFollow,
+                DamageFrequency = frequency,
             });
             if (spell != null) yield return (spell, original);
         }
@@ -240,6 +246,7 @@ internal static class SpellV4Creations
         SpellV4Design previous = DesignOf(request.PracticedVariant);
         if (request.PracticedVariant != null && (previous?.IsKnight != true ||
             previous.Basis != request.KnightBasis || previous.WeaponGroup != request.WeaponGroup)) yield break;
+        if (previous?.RefineDamage(request.Level) is { } refined) yield return refined;
         SpellEventKind emitted = KnightSpellV4.Results(technique, motion);
         var results = SpellV4Catalog.IndividualResults(emitted).ToArray();
         var compatible = request.Known.Concat(SpellV4Catalog.Recipes.Select(entry => entry.Definition.Id)
@@ -257,30 +264,37 @@ internal static class SpellV4Creations
         if (cadence.HasValue)
         {
             foreach (var upgraded in patterns)
-                yield return Draft(upgraded, previous.Follow, previous.On, previous.DirectionalFollow, previous.AutoFollow);
+                yield return Draft(upgraded, previous.Follow, previous.On, previous.DirectionalFollow, previous.AutoFollow,
+                    previous.DamageFrequency);
         }
 
         bool learnsPattern = patterns.Length > 0 && !cadence.HasValue;
         if (learnsPattern && (previous?.Follow != null || results.Length == 0 || random.Next(3) == 0))
             foreach (var pattern in patterns)
                 yield return Draft(pattern, previous?.Follow, previous?.On ?? SpellEventKind.None,
-                    previous?.DirectionalFollow ?? false, previous?.AutoFollow ?? false);
+                    previous?.DirectionalFollow ?? false, previous?.AutoFollow ?? false,
+                    previous?.DamageFrequency ?? SpellDamageFrequency.Legacy);
         if (results.Length == 0 || pool.Length == 0) yield break;
         for (int attempt = 0; attempt < CandidateLimit; attempt++)
         {
             string next = PickSpell(preferred.Length > 0 && random.Next(4) != 0 ? preferred : pool,
                 request, random, favorControl: true);
             var eligible = compatible[next];
+            var on = eligible[random.Next(eligible.Length)];
+            var frequency = previous?.Follow == next && previous.On == on ? previous.DamageFrequency :
+                on == SpellEventKind.Damage ? SpellDamageFrequency.First : SpellDamageFrequency.Legacy;
             yield return Draft(cadence ?? (learnsPattern && request.Level >= 4 && random.Next(2) == 0
-                ? patterns[random.Next(patterns.Length)] : null), next, eligible[random.Next(eligible.Length)], false, true);
+                ? patterns[random.Next(patterns.Length)] : null), next, on, false, true, frequency);
         }
         if (learnsPattern && previous == null)
             foreach (var pattern in patterns) yield return Draft(pattern, null, SpellEventKind.None, false, false);
 
-        SpellV4Design Draft(SpellV4Cadence? cadence, string next, SpellEventKind on, bool directional, bool autoFollow) => new()
+        SpellV4Design Draft(SpellV4Cadence? cadence, string next, SpellEventKind on, bool directional,
+            bool autoFollow, SpellDamageFrequency frequency = SpellDamageFrequency.Legacy) => new()
         {
             Rules = 4, Basis = request.KnightBasis, WeaponGroup = request.WeaponGroup,
             Cadence = cadence, Follow = next, On = on, DirectionalFollow = directional, AutoFollow = autoFollow,
+            DamageFrequency = frequency,
         };
     }
 

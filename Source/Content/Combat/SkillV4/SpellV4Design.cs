@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using Cultiway.Content.Const;
 using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Content.KnightCombat;
 using Cultiway.Core.Skills.Spells;
@@ -38,6 +39,28 @@ internal sealed class SpellV4Design
     /// <summary>前一招必须实际产生的结果。</summary>
     public SpellEventKind On;
 
+    /// <summary>实伤接续的进阶。缺省保持旧成品的编号和触发规则。</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public SpellDamageFrequency DamageFrequency;
+
+    internal SpellV4Design RefineDamage(int level)
+    {
+        if (Follow == null || On != SpellEventKind.Damage) return null;
+        int second = IsKnight ? 4 : XianLevels.Yuanying;
+        int third = IsKnight ? 7 : XianLevels.Huashen;
+        var next = DamageFrequency switch
+        {
+            SpellDamageFrequency.Legacy when level >= 2 => SpellDamageFrequency.First,
+            SpellDamageFrequency.First when level >= second => SpellDamageFrequency.FirstPerTarget,
+            SpellDamageFrequency.FirstPerTarget when level >= third => SpellDamageFrequency.Every,
+            _ => DamageFrequency,
+        };
+        if (next == DamageFrequency) return null;
+        var refined = (SpellV4Design)MemberwiseClone();
+        refined.DamageFrequency = next;
+        return refined;
+    }
+
     /// <summary>此成品由持械动作负责前半招。</summary>
     internal bool IsKnight => Rules == 4;
 
@@ -57,6 +80,7 @@ internal sealed class SpellV4Design
                 $"|{(int)cadence.Layout}|{cadence.Interval}|{cadence.Duration}|{cadence.Extent}|{cadence.Together}");
         if (AutoFollow) structure += "|result";
         if (IsKnight) structure += $"|{WeaponGroup}|{DirectionalFollow}";
+        if (DamageFrequency != SpellDamageFrequency.Legacy) structure += $"|damage:{(int)DamageFrequency}";
         return "v4.created." + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(structure)))
             .Replace("-", "").ToLowerInvariant();
     }
@@ -64,6 +88,9 @@ internal sealed class SpellV4Design
     /// <summary>读档和登记共用的边界检查，避免坏资料进入结构编号。</summary>
     internal void Validate()
     {
+        if (DamageFrequency is < SpellDamageFrequency.Legacy or > SpellDamageFrequency.Every ||
+            DamageFrequency != SpellDamageFrequency.Legacy && (Follow == null || On != SpellEventKind.Damage))
+            throw new InvalidDataException("实伤接续等级需要实际伤害和明确的后招");
         if (AutoFollow && (Follow == null || DirectionalFollow))
             throw new InvalidDataException("按结果接续需要明确的后招");
         bool composed = Arrangement != null || Cadence.HasValue;
