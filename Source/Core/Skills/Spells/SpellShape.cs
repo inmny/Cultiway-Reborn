@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Cultiway.Core.Skills.Spells;
@@ -102,21 +103,33 @@ public readonly struct SpellVolume(Vector3 centre, Vector3 half, Vector2 forward
 }
 
 /// <summary>一次实际作用的地面轮廓、传播起点和可选的中空半径。</summary>
-public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, float inner = 0f)
+public readonly struct SpellGroundFootprint(SpellVolume volume, Vector2 source, float inner = 0f,
+    float arc = 360f, IReadOnlyCollection<Vector2Int> cells = null)
 {
     public SpellVolume Volume { get; } = volume;
     public Vector2 Source { get; } = source;
     public float Inner { get; } = inner;
+    /// <summary>从传播起点看过去的有效开角。</summary>
+    public float Arc { get; } = arc;
+    /// <summary>上一拍已经生效的地格。后招仍须检查当前地形。</summary>
+    internal IReadOnlyCollection<Vector2Int> Cells { get; } = cells;
+
+    internal SpellGroundFootprint WithVolume(in SpellVolume next, float hole) => new(next, Source, hole, Arc, Cells);
 
     /// <summary>同一记地面作用可以有多笔分别结算的伤害。</summary>
     internal bool SameArea(in SpellGroundFootprint other) => Source == other.Source && Inner == other.Inner &&
         Volume.Centre == other.Volume.Centre && Volume.Half == other.Volume.Half &&
-        Volume.Forward == other.Volume.Forward && Volume.Round == other.Volume.Round;
+        Volume.Forward == other.Volume.Forward && Volume.Round == other.Volume.Round && Arc == other.Arc &&
+        ReferenceEquals(Cells, other.Cells);
 
     /// <summary>把已经确认的圆形落区交给地面后招。</summary>
     public static SpellGroundFootprint Circle(Vector2 centre, float radius, Vector2 forward = default) =>
         new(new SpellVolume(centre, new Vector3(radius, radius, .04f),
             forward.sqrMagnitude > .0001f ? forward.normalized : Vector2.right, true), centre);
+
+    /// <summary>从真实器口和角度交出扇形地面范围。</summary>
+    public static SpellGroundFootprint Sector(Vector2 origin, float reach, Vector2 direction, float angle) =>
+        new(new SpellVolume(origin, new Vector3(reach, reach, .04f), direction, true), origin, arc: angle);
 
     /// <summary>保留已经裁短的实际扫击区和传播来向。</summary>
     public static SpellGroundFootprint Strip(Vector2 from, Vector2 to, float halfWidth)

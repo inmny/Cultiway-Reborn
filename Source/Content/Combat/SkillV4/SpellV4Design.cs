@@ -24,13 +24,16 @@ internal sealed class SpellV4Design
     /// <summary>后招从真实触点发向来袭方向。</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool DirectionalFollow;
+    /// <summary>按实际结果与成品形体自动选择交接方式。</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool AutoFollow;
     /// <summary>按稳定顺序记录互不冲突的词条。</summary>
     public string[] Affixes = [];
     /// <summary>第二版成品存下的具体阵位和出手时点。</summary>
     public SpellArrangement Arrangement;
     /// <summary>第三版成品用来生成阵位的节拍和布局。</summary>
     public SpellV4Cadence? Cadence;
-    /// <summary>可选的基础后招。</summary>
+    /// <summary>可选的基础术或已学成品。</summary>
     public string Follow;
     /// <summary>前一招必须实际产生的结果。</summary>
     public SpellEventKind On;
@@ -52,6 +55,7 @@ internal sealed class SpellV4Design
         if (Cadence is { } cadence)
             structure += FormattableString.Invariant(
                 $"|{(int)cadence.Layout}|{cadence.Interval}|{cadence.Duration}|{cadence.Extent}|{cadence.Together}");
+        if (AutoFollow) structure += "|result";
         if (IsKnight) structure += $"|{WeaponGroup}|{DirectionalFollow}";
         return "v4.created." + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(structure)))
             .Replace("-", "").ToLowerInvariant();
@@ -60,6 +64,8 @@ internal sealed class SpellV4Design
     /// <summary>读档和登记共用的边界检查，避免坏资料进入结构编号。</summary>
     internal void Validate()
     {
+        if (AutoFollow && (Follow == null || DirectionalFollow))
+            throw new InvalidDataException("按结果接续需要明确的后招");
         bool composed = Arrangement != null || Cadence.HasValue;
         if (IsKnight)
         {

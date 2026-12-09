@@ -209,7 +209,7 @@ try
             object layout = Enum.Parse(V4("SpellV4Layout"), even ? "GroundEven" : scatter ? "GroundScatter" : "GroundHits");
             expected = Design(caster, new { Rules = 3, Basis = pillar, Cadence = new { Layout = layout,
                 Interval = 300, Duration = 2400, Extent = feet ? 0 : 12, Together = !feet },
-                Follow = even ? ember : null, On = even ? (int)SpellEventKind.Damage : 0 });
+                AutoFollow = even, Follow = even ? ember : null, On = even ? (int)SpellEventKind.Damage : 0 });
         }
         if (giant)
             expected = Design(caster, new { Rules = 3, Basis = pillar, Affixes = new[] { "gather_force_deep" },

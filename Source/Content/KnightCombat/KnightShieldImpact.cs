@@ -28,6 +28,8 @@ internal static class KnightShieldImpact
         Actor source = context.Caster.Base;
         ActorData caster = source.data;
         MapBox map = World.world;
+        var ground = SpellGroundFootprint.Sector(center, Radius, forward, HalfAngle * 2f);
+        confirm(new SpellEvent(SpellEventKind.Ground, center, direction: forward, ground: ground), forward);
         var damage = CombatDamageEffects.PrepareEffect(source, source.stats[strings.S.damage] * context.Technique.AiDamageMultiplier, ElementComposition.Static.Earth);
         CombatTargeting.ForEachHostile(source, center, Radius, target =>
         {
@@ -44,7 +46,8 @@ internal static class KnightShieldImpact
                 if (World.world != map || settled.HealthLost <= 0) return;
                 if (source.data == caster && source.isAlive() && target.data == identity && target.isAlive())
                     ConstructedAbilityService.ApplyLegacyGroundSlide(target, source, direction.x * 2.95f, direction.y * 2.95f);
-                confirm(new SpellEvent(SpellEventKind.Damage, struck, targetId, settled.HealthLost, direction), direction);
+                confirm(new SpellEvent(SpellEventKind.Damage, struck, targetId, settled.HealthLost, direction,
+                        ground: ground, recipientFoot: struck), direction);
             });
         });
     }

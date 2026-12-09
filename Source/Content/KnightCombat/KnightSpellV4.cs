@@ -39,7 +39,7 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
         var impacts = strikes.Concat(attacks).ToArray();
         SpellEventKind result = SpellEventKind.None;
         if (body.Guard.Enabled) result |= SpellEventKind.Blocked;
-        if (body.WeaponGround) result |= SpellEventKind.Ground;
+        if (body.WeaponGround) result |= SpellEventKind.Ground | SpellEventKind.Obstacle;
         if (plan.Use.SelfStatus != null || impacts.Any(impact => impact.Statuses.Count > 0))
             result |= SpellEventKind.StatusApplied;
         if (body.Construction.FootworkTravel > .01f) result |= SpellEventKind.Arrived;
@@ -115,10 +115,12 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
         if (design.Follow is { } follow)
         {
             SpellEventKind results = Results(technique, source);
-            var rule = SpellV4Catalog.ContactFollow(follow, design.On, design.DirectionalFollow);
+            var rule = design.AutoFollow
+                ? SpellV4Catalog.CanReference(design) ? SpellV4Catalog.ResultFollow(follow, design.On) : null
+                : SpellV4Catalog.ContactFollow(follow, design.On, design.DirectionalFollow);
             if ((results & design.On) != design.On || design.On == SpellEventKind.None ||
                 (((int)design.On & ((int)design.On - 1)) != 0) || rule == null ||
-                design.DirectionalFollow && !HasDirection(design.On))
+                (design.DirectionalFollow || rule.RequireDirection) && !HasDirection(design.On))
                 throw new InvalidDataException("战技结果无法交给这门后招");
             SpellV4Catalog.TryGet(follow, out var definition);
             recipe = ExternalSpellFollow.Build(results, rule);
@@ -145,7 +147,8 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
 
     /// <summary>这些真实接触带有可供后招继续使用的朝向。</summary>
     internal static bool HasDirection(SpellEventKind result) =>
-        result is SpellEventKind.Damage or SpellEventKind.Ground or SpellEventKind.Blocked or SpellEventKind.Arrived;
+        result is SpellEventKind.Damage or SpellEventKind.Ground or SpellEventKind.Blocked or SpellEventKind.Arrived or
+            SpellEventKind.Obstacle or SpellEventKind.StatusApplied;
 
     /// <summary>只压缩准备段，后续接触、移动和收势一起前移，时长保持一致。</summary>
     private static AbilityDefinition Retime(AbilityDefinition source, float shorter)

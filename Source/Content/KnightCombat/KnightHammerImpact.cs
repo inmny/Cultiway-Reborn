@@ -29,6 +29,8 @@ internal static class KnightHammerImpact
         long cast = KnightTechniqueChains.CurrentCast(source, context.Technique);
         bool dive = context.Technique.ActiveUse.Maneuver.Motion == KnightManeuver.Skyfall;
         float radius = dive ? DiveRadius : Radius;
+        var ground = SpellGroundFootprint.Circle(center, radius, forward);
+        confirm(new SpellEvent(SpellEventKind.Ground, center, direction: forward, ground: ground), forward);
         float strength = source.stats[strings.S.damage] * (dive ? .64f : .40f);
         var damage = CombatDamageEffects.PrepareEffect(source, strength, ElementComposition.Static.Earth);
         MapBox map = World.world;
@@ -49,7 +51,8 @@ internal static class KnightHammerImpact
                     if (source.data == caster && source.isAlive() && target.data == identity && target.isAlive() &&
                         ConstructedAbilityService.ApplyLegacyGroundSlide(target, source, direction.x * 2.8f, direction.y * 2.8f))
                         KnightTechniqueChains.GroundSlide(source, cast, targetId);
-                    confirm(new SpellEvent(SpellEventKind.Damage, struck, targetId, settled.HealthLost, direction), direction);
+                    confirm(new SpellEvent(SpellEventKind.Damage, struck, targetId, settled.HealthLost, direction,
+                        ground: ground, recipientFoot: struck), direction);
                 });
         });
     }

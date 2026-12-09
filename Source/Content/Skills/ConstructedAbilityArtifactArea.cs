@@ -3,6 +3,7 @@ using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Effects;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Visuals;
 using Cultiway.Utils.Extension;
 using UnityEngine;
@@ -82,8 +83,11 @@ public sealed partial class ConstructedAbilityService
             if (CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Hostile))
                 changed += CombatStatusEffects.DispelPositiveStatuses(target, count);
             if (changed > 0)
+            {
                 SpatialVisualEffects.Particle(point + Vector3.forward * .42f, Vector3.forward * .8f,
                     new Color(.64f, 1f, .82f), .20f, .34f);
+                PublishSpellResult(running, SpellEventKind.StatusCleared, point, targetId, changed);
+            }
             return default;
         }
 

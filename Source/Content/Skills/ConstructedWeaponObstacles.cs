@@ -73,7 +73,14 @@ public sealed partial class ConstructedAbilityService
         if (hit.Environment.Value.Reason == "GroundContact")
         {
             SpatialCombatFeedback.Sound(CombatContactFeedback.Stone, hit.Point);
-            PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Ground, hit.Point);
+            Vector2 start = Vector3.Lerp(hit.Left.From.A, hit.Left.To.A, hit.Fraction);
+            Vector2 end = hit.Point;
+            float width = Mathf.Max(.12f, hit.Left.To.Radius);
+            // 兵器实际触地的轴段保留其宽度，竖直落击只交触地点周围的兵器接触面。
+            var ground = (end - start).sqrMagnitude > .01f
+                ? Core.Skills.Spells.SpellGroundFootprint.Strip(start, end, width)
+                : Core.Skills.Spells.SpellGroundFootprint.Circle(end, width, running.Direction);
+            PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Ground, hit.Point, ground: ground);
         }
         else
             PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.Obstacle, hit.Point);

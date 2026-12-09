@@ -1,0 +1,330 @@
+// 用正式施放入口录双向接续与冰屏拦截。
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Skills;
+using Newtonsoft.Json;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string selection = "__CASES__";
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "mutual-spell-follow");
+Directory.CreateDirectory(output);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var assembly = typeof(ActorExtend).Assembly;
+var learner = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", flags);
+var actionBusy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", flags);
+var checks = new List<string>();
+var results = new List<object>();
+Vector2 camp = new(67.25f, 77.5f), aim = new(70.5f, 77.5f), away = new(12.5f, 12.5f);
+
+void Check(bool good, string message)
+{
+    if (!good) throw new InvalidOperationException(message);
+    checks.Add(message);
+    Log.Info(message);
+}
+
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results }).ToString());
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.GroundBlade.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.GroundBlade.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    Place(person, point);
+    return person;
+}
+
+ActorExtend Train(Actor person)
+{
+    var source = person.GetExtend();
+    if (!source.HasCultisys<Xian>()) source.NewCultisys(Cultisyses.Xian);
+    source.GetCultisys<Xian>().level = 4;
+    source.SetPowerLevel(4f);
+    source.MarkCultiwayStatsDirty();
+    return source;
+}
+
+ActiveAbilityHandle Learn(ActorExtend caster, string id)
+{
+    Check((bool)learner.Invoke(null, new object[] { caster, id }), "学习 " + id);
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, handles);
+    return handles.Single(handle => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id);
+}
+
+PixelWorldCast Cast(ActorExtend caster, ActiveAbilityHandle handle, Vector2 point, Actor target = null)
+{
+    caster.GetCultisys<Xian>().wakan = 500f;
+    SkillCooldownService.ClearAll(caster);
+    caster.Base.attack_timer = 0f;
+    Check(ActiveAbilityService.TryUse(caster, handle, new ActiveAbilityTarget(target, point), ActiveAbilityUseOrigin.Script),
+        "正式入口受理 " + handle.EntryId);
+    caster.Base.attack_timer = 999f;
+    return casts.Last(cast => cast.Definition == handle.EntryId);
+}
+
+Application.runInBackground = true;
+Config.paused = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2300);
+for (int index = 0; index < 8; index++) await Game.NextFrame();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+foreach (Actor person in World.world.units.getSimpleList().ToArray()) Place(person, away);
+for (int row = 70; row <= 86; row++)
+for (int column = 60; column <= 83; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.Type.liquid || tile.Type.block || tile.top_type?.wall == true)
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var camera = World.world.camera;
+camera.transform.position = new Vector3(69.7f, 78.55f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(6.15f);
+camera.orthographicSize = 6.15f;
+World.world.setZoomOrthographic(6.15f);
+var caster = Train(Make(camp, "human"));
+var sentry = Train(Make(away, "orc"));
+var enemy = Make(away, "orc");
+var second = Make(away, "orc");
+var ally = Make(away, "human");
+var healthy = Make(away, "human");
+ally.setKingdom(caster.Base.kingdom);
+healthy.setKingdom(caster.Base.kingdom);
+const string frost = "v4.frost_bank", pillar = "v4.fire_pillar", blade = "v4.hanging_blade", mud = "v4.mud_pool";
+var creations = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Creations", true);
+var designType = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Design", true);
+string Design(object fields)
+{
+    object design = JsonConvert.DeserializeObject(JsonConvert.SerializeObject(fields), designType);
+    creations.GetMethod("Restore", flags).Invoke(null, new[] { design });
+    return (string)designType.GetMethod("Identity", flags).Invoke(design, null);
+}
+var feetPillar = Design(new { Rules = 3, Basis = pillar, Cadence = new { Layout = 9, Interval = 290,
+    Duration = 1160, Extent = 0, Together = false }, Follow = "v4.ember_trail", On = SpellEventKind.Damage, AutoFollow = true });
+var frostThenPillar = Learn(caster, Design(new { Rules = 3, Basis = frost,
+    Follow = feetPillar, On = SpellEventKind.StatusApplied, AutoFollow = true }));
+var pillarThenFrost = Learn(caster, Design(new { Rules = 3, Basis = pillar,
+    Affixes = new[] { "gather_force" }, Follow = frost, On = SpellEventKind.Damage, AutoFollow = true }));
+var bladeThenMud = Learn(caster, Design(new { Rules = 3, Basis = blade,
+    Follow = mud, On = SpellEventKind.Ground, AutoFollow = true }));
+var ice = Learn(sentry, "v4.ice_screen");
+var sceneCanvases = new Dictionary<Canvas, bool>();
+Config.paused = false;
+double warm = World.world.getCurWorldTime();
+await Game.WaitUntil(() => World.world.getCurWorldTime() >= warm + 1.55f, 300);
+Config.paused = true;
+
+void Opponents()
+{
+    foreach (Actor person in new[] { sentry.Base, enemy, second })
+    {
+        caster.Base.addAggro(person);
+        person.addAggro(caster.Base);
+    }
+}
+
+bool Selected(string key) => selection.StartsWith("__") || selection.Split(',').Contains(key);
+bool Phase(PixelWorldFact fact, string prefix) => fact.Phase.StartsWith("V4 " + prefix + " · ");
+async System.Threading.Tasks.Task Record(string key, string title, ActiveAbilityHandle handle, string follow)
+{
+    bool blocked = key == "blocked";
+    bool frostSide = key == "frost-pillar";
+    bool bladeSide = key is "blade" or "blocked";
+    foreach (var canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        if (!canvas.gameObject.scene.IsValid() || canvas.renderMode == RenderMode.WorldSpace) continue;
+        if (!sceneCanvases.ContainsKey(canvas)) sceneCanvases.Add(canvas, canvas.enabled);
+        canvas.enabled = false;
+    }
+    Place(caster.Base, camp);
+    Place(sentry.Base, blocked ? aim + Vector2.right * 2.3f : away);
+    Place(enemy, bladeSide ? aim + Vector2.right * .13f : aim + new Vector2(-.66f, 0f));
+    Place(second, bladeSide ? away : aim + new Vector2(.65f, 0f));
+    Place(ally, frostSide ? aim + new Vector2(-1.22f, .65f) : away);
+    ally.setKingdom(enemy.kingdom);
+    Place(healthy, away);
+    if (frostSide) { caster.Base.addAggro(ally); ally.addAggro(caster.Base); }
+    Opponents();
+    // 让同一拍的目标落在霜滩已经铺开的中心，第二簇验证错位的脚点。
+    foreach (Actor person in new[] { enemy, second, ally }) person.setHealth(person.getMaxHealth());
+    WorldTip.hideNow();
+    string folder = PixelFxExport.Begin(title, 6.8f, 30, output);
+    double began = World.world.getCurWorldTime();
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= began + .32f, 500);
+    var screen = blocked ? Cast(sentry, ice, aim) : null;
+    if (screen != null)
+        await Game.WaitUntil(() => screen.Facts.Any(fact => Phase(fact, "Released")) &&
+            World.world.getCurWorldTime() >= began + .76f, 500);
+    var spell = Cast(caster, handle, aim);
+    await Game.WaitUntil(() => !casts.Contains(spell) && (screen == null || !casts.Contains(screen)) &&
+        World.world.getCurWorldTime() >= began + 4.25f, 1650);
+    Config.paused = true;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+    object[] Events(PixelWorldCast cast) => cast.Facts.Select(fact => (object)new
+    {
+        phase = fact.Phase, at = fact.WorldTime - began, x = fact.Point.x, y = fact.Point.y,
+        fact.Height, fact.Target, fact.Strength, fact.HealthLost,
+    }).ToArray();
+    var accepted = spell.Facts.Where(fact => fact.Phase == "V4 接续受理 · " + follow).ToArray();
+    results.Add(new { key, title, folder, events = Events(spell), screen = screen == null ? Array.Empty<object>() : Events(screen) });
+    Save();
+    Check(PixelFxExport.LastError == null && spell.Finished && !(bool)actionBusy.Invoke(null, new object[] { caster.Base.id }),
+        key + " 施法与人物控制已收尾");
+    if (blocked)
+        Check(screen.Facts.Any(fact => Phase(fact, "Intercepted")) && spell.Facts.Any(fact => Phase(fact, "Obstacle")) &&
+            !spell.Facts.Any(fact => Phase(fact, "Ground") || Phase(fact, "Damage")) && accepted.Length == 0,
+            "冰屏挡实，剑没有落到屏后，泥沼未出手");
+    else
+        Check(accepted.Length == 1 && spell.Facts.Count(fact => Phase(fact, "Released")) >= 2,
+            key + " 原招真实结果只接一次已登记后招");
+    if (frostSide)
+        Check(spell.Facts.Any(fact => fact.Phase == "V4 接续受理 · v4.ember_trail"), "逐脚炎柱保留自己的余焰后招");
+    Save();
+}
+
+async System.Threading.Tasks.Task Aid(string key, string title, ActiveAbilityHandle handle, string follow, bool directed)
+{
+    foreach (var canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        if (!canvas.gameObject.scene.IsValid() || canvas.renderMode == RenderMode.WorldSpace) continue;
+        if (!sceneCanvases.ContainsKey(canvas)) sceneCanvases.Add(canvas, canvas.enabled);
+        canvas.enabled = false;
+    }
+    Place(caster.Base, camp);
+    Actor patient = Make(aim, "human");
+    patient.setKingdom(caster.Base.kingdom);
+    foreach (Actor person in new[] { sentry.Base, enemy, second, healthy, ally }) Place(person, away);
+    string folder = PixelFxExport.Begin(title, 6f, 30, output);
+    double began = World.world.getCurWorldTime();
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= began + .32f, 500);
+    patient.setHealth(patient.getMaxHealth() / 2);
+    CombatStatusEffects.ApplyStatus(patient, Cultiway.Content.StatusEffects.Poison, 45f, caster.Base);
+    var spell = Cast(caster, handle, aim, directed ? patient : null);
+    await Game.WaitUntil(() => !casts.Contains(spell) && World.world.getCurWorldTime() >= began + 4.4f, 1600);
+    Config.paused = true;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+    var events = spell.Facts.Select(fact => new { phase = fact.Phase, at = fact.WorldTime - began,
+        x = fact.Point.x, y = fact.Point.y, fact.Height, fact.Target, fact.Strength }).ToArray();
+    results.Add(new { key, title, folder, events });
+    Save();
+    Check(PixelFxExport.LastError == null && spell.Finished &&
+        spell.Facts.Any(fact => Phase(fact, "Healed") && fact.Target == patient.id && fact.Strength > 0f) &&
+        spell.Facts.Any(fact => Phase(fact, "StatusCleared") && fact.Target == patient.id && fact.Strength > 0f) &&
+        spell.Facts.Count(fact => fact.Phase == "V4 接续受理 · " + follow) == 1,
+        key + " 同一个友方实际回血并清毒，后招只出一次");
+    Place(patient, away);
+    Save();
+}
+
+try
+{
+    if (Selected("frost-pillar")) await Record("frost-pillar", "霜滩接逐脚炎柱", frostThenPillar, feetPillar);
+    if (Selected("pillar-frost")) await Record("pillar-frost", "聚势炎柱接霜滩", pillarThenFrost, frost);
+    if (Selected("blade")) await Record("blade", "悬剑落地接泥沼", bladeThenMud, mud);
+    if (Selected("blocked")) await Record("blocked", "冰屏挡住悬剑", bladeThenMud, mud);
+    if (Selected("aid"))
+    {
+        const string spring = "v4.spring_well", cleanse = "v4.cleanse_poison";
+        var springFirst = Learn(caster, Design(new { Rules = 3, Basis = spring, Follow = cleanse,
+            On = SpellEventKind.Healed, AutoFollow = true }));
+        var cleanseFirst = Learn(caster, Design(new { Rules = 3, Basis = cleanse, Follow = spring,
+            On = SpellEventKind.StatusCleared, AutoFollow = true }));
+        await Aid("spring-cleanse", "春泉回血后接涤毒", springFirst, cleanse, false);
+        await Aid("cleanse-spring", "涤毒成功后开春泉", cleanseFirst, spring, true);
+    }
+    if (Selected("learn"))
+    {
+        Learn(caster, frost);
+        Learn(caster, feetPillar);
+        object request = creations.GetMethod("Capture", flags).Invoke(null, new object[] { caster, 4, false });
+        bool found = false;
+        for (int seed = 1; seed <= 96 && !found; seed++)
+        {
+            var candidates = (System.Collections.IEnumerable)creations.GetMethod("Generate", flags)
+                .Invoke(null, new[] { request, (object)seed, frost });
+            foreach (object pair in candidates)
+            {
+                object parsed = pair.GetType().GetField("Item1").GetValue(pair);
+                object draft = parsed.GetType().GetProperty("Design", flags).GetValue(parsed);
+                if ((string)designType.GetField("Follow", flags).GetValue(draft) != feetPillar ||
+                    (SpellEventKind)designType.GetField("On", flags).GetValue(draft) != SpellEventKind.StatusApplied) continue;
+                found = true;
+                break;
+            }
+        }
+        Check(found, "自主创法能从已学成品选择逐脚炎柱并监听实际减速");
+        Save();
+    }
+    if (Selected("save"))
+    {
+        long actorId = caster.Base.id;
+        string directory = Path.Combine(output, "archive");
+        World.world.units.checkContainer();
+        World.world.items.checkLists();
+        SaveManager.saveWorldToDirectory(directory);
+        var report = Cultiway.ModClass.I.WorldSaves.LastReport;
+        World.world.save_manager.loadWorld(directory);
+        await Game.NextFrame();
+        await Game.WaitUntil(() => !SmoothLoader.isLoading() &&
+            !ReferenceEquals(report, Cultiway.ModClass.I.WorldSaves.LastReport), 2200);
+        var restored = World.world.units.get(actorId).GetExtend();
+        var handles = new List<ActiveAbilityHandle>();
+        ActiveAbilityService.Collect(restored, handles);
+        var restoredCast = handles.Single(handle => handle.EntryId == frostThenPillar.EntryId);
+        object parent = creations.GetMethod("DesignOf", flags).Invoke(null, new object[] { restoredCast.EntryId });
+        object child = creations.GetMethod("DesignOf", flags).Invoke(null, new object[] { feetPillar });
+        Check((string)designType.GetField("Follow", flags).GetValue(parent) == feetPillar &&
+            (string)designType.GetField("Follow", flags).GetValue(child) == "v4.ember_trail" &&
+            designType.GetField("Cadence", flags).GetValue(child) != null,
+            "世界读回保留成品依赖、节拍和第二层后招");
+        Save();
+    }
+}
+finally
+{
+    foreach (var pair in sceneCanvases) if (pair.Key != null) pair.Key.enabled = pair.Value;
+}
+return new { passed = true, output, checks };

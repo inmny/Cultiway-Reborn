@@ -246,7 +246,7 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
         int releaseStage = 0;
         long observedCast = 0;
         Action<SpellEvent, Vector2> effects = follows;
-        if (launch != null || canPractice || context.Technique.ActiveUse.Maneuver.Motion != KnightManeuver.None)
+        if (launch != null || groundImpact != null || canPractice || context.Technique.ActiveUse.Maneuver.Motion != KnightManeuver.None)
         {
             effects = (result, forward) =>
             {
@@ -270,16 +270,20 @@ internal sealed class KnightTechniqueAbilityProvider : IActiveAbilityProvider
                     }
                 }
                 if (observedCast > 0) KnightTechniqueChains.Observe(context.Caster.Base, observedCast, result);
-                follows?.Invoke(result, forward);
-                if (result.Kind == SpellEventKind.Ground && groundImpact != null && !grounded && SameWeapon())
+                if (result.Kind != SpellEventKind.Ground || groundImpact == null)
                 {
-                    grounded = true;
-                    groundImpact(context, result.Point, forward, (hit, heading) =>
-                    {
-                        if (observedCast > 0) KnightTechniqueChains.GroundDamage(context.Caster.Base, observedCast, hit);
-                        follows?.Invoke(hit, heading);
-                    });
+                    follows?.Invoke(result, forward);
+                    return;
                 }
+                if (grounded || !SameWeapon()) return;
+                grounded = true;
+                // 有实际震波的武技在结算入口交出完整范围，兵器触地点仍供原动作使用。
+                groundImpact(context, result.Point, forward, (hit, heading) =>
+                {
+                    if (observedCast > 0 && hit.Kind == SpellEventKind.Damage)
+                        KnightTechniqueChains.GroundDamage(context.Caster.Base, observedCast, hit);
+                    follows?.Invoke(hit, heading);
+                });
             };
         }
         bool started = ConstructedAbilityService.StartPrepaid(context.Caster, construction,

@@ -18,7 +18,8 @@ internal static class GroundBurstV4
     /// <summary>圆面可以从中心起柱；其他来源按原阵形和是否聚势决定如何借地。</summary>
     internal static bool UsesFootprint(SpellRecipe recipe, in SpellGroundFootprint footprint) =>
         recipe.Shape is IWorldSpellGroundBurst && (footprint.Volume.Round || recipe.Size.x > 1f ||
-            recipe.Arrangement is { Independent: true, Mode: SpellArrangementMode.Spread });
+            recipe.Arrangement is { Independent: true, Mode: SpellArrangementMode.Spread } ||
+            Mathf.Min(footprint.Volume.Half.x, footprint.Volume.Half.y) > .20f);
 
     /// <summary>通常直接施法时，按瞄点周围的圆面排阵；逐脚式没有前招时只用主位。</summary>
     internal static Vector2 NativeOffset(SpellGroundPattern pattern, int index, int count)
@@ -52,13 +53,26 @@ internal static class GroundBurstV4
             fitted.Arrangement = pattern == SpellGroundPattern.Native
                 ? FitSlots(placement, footprint, centre, direction, radius, arrangement)
                 : ArrangeGround(placement, centre, radius, arrangement, pattern, hits, world.Id);
+            if (pattern == SpellGroundPattern.HitSites && fitted.Arrangement.Slots.Length < (hits?.Count ?? 0))
+            {
+                // 刚铺开的地面可能只有脚边几格。逐脚式可以缩小柱脚，保留原位置和拍点。
+                foreach (float scale in new[] { .7f, .5f, .35f })
+                {
+                    var smaller = ArrangeGround(placement, centre, radius * scale, arrangement, pattern, hits, world.Id);
+                    if (smaller.Slots.Length <= fitted.Arrangement.Slots.Length) continue;
+                    fitted.Size = recipe.Size * scale;
+                    fitted.Arrangement = smaller;
+                    if (smaller.Slots.Length >= Mathf.Min(hits.Count, arrangement.Slots.Length)) break;
+                }
+            }
             fitted.Count = fitted.Arrangement.Slots.Length;
             fitted.SharesGroundBurst = true;
             if (fitted.Count == 0) return false;
         }
         else
         {
-            float baseRadius = radius / recipe.Size.x;
+            float baseRadius = Mathf.Min(radius / recipe.Size.x,
+                Mathf.Min(footprint.Volume.Half.x, footprint.Volume.Half.y));
             if (!placement.TryAnchor(centre, baseRadius, out centre)) return false;
             float fit = placement.FitRadius(centre, baseRadius, radius) / radius;
             fitted.Size *= fit;
@@ -223,6 +237,7 @@ internal static class GroundBurstV4
         internal bool Fits(Vector2 point, float radius)
         {
             Refresh();
+            if (!field.WithinArc(point, radius)) return false;
             SpellVolume area = field.Volume;
             Vector2 offset = point - (Vector2)area.Centre;
             if (area.Round)

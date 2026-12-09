@@ -70,7 +70,7 @@ internal static class IceLanceV4
         }
     }
 
-    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts
+    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {

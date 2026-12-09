@@ -458,7 +458,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             float at = Mathf.Clamp01(first.Bottom / (first.Bottom - last.Bottom));
             Vector3 point = Vector3.Lerp(from, to, at);
             point.z = 0f;
-            if (Allows(point)) results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Ground, point)));
+            if (Allows(point)) results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Ground, point,
+                direction: next.Forward, ground: WorldSpellEffects.LandingFootprint(part, point, next.Forward))));
         }
         if ((query & SpellEventKind.Obstacle) != 0)
         {
@@ -470,7 +471,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
                 WorldTile tile = Tile(point);
                 if (tile != null && Allows(point) && (point.z - first.Half.z > 1.35f ||
                     !tile.Type.block && tile.top_type?.wall != true)) continue;
-                results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Obstacle, point)));
+                results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Obstacle, point, direction: next.Forward)));
                 break;
             }
         }
@@ -483,7 +484,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             if (ConstructedAbilityService.FindFlightBarrier(from, to, Mathf.Max(first.Half.x, first.Half.y),
                     AttackKingdom ?? Source.kingdom, Source.id, part.ContactForce, float.PositiveInfinity,
                     out float interceptAt, out Vector3 intercepted, out Action confirm, reflect))
-                results.Add(new SpellContact(interceptAt, new SpellEvent(SpellEventKind.Blocked, intercepted), confirm));
+                results.Add(new SpellContact(interceptAt, new SpellEvent(SpellEventKind.Blocked, intercepted, direction: next.Forward), confirm));
         }
         if ((query & SpellEventKind.Actor) == 0) return;
         Vector2 centre = (from + to) * .5f;

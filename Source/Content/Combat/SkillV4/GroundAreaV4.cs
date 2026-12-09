@@ -32,8 +32,8 @@ internal static class GroundAreaV4
         SpellVolume volume = source.Volume;
         float scale = Mathf.Min(1f, MaxInheritedHalf / Mathf.Max(volume.Half.x, volume.Half.y));
         Vector2 centre = Vector2.LerpUnclamped(source.Source, volume.Centre, scale);
-        return new SpellGroundFootprint(new SpellVolume(centre, volume.Half * scale, volume.Forward,
-            volume.Round), source.Source, source.Inner * scale);
+        return source.WithVolume(new SpellVolume(centre, volume.Half * scale, volume.Forward,
+            volume.Round), source.Inner * scale);
     }
 
     internal static readonly SpellRecipe LightningLane = Build(1.5f, 5.5f, 2.55f, GroundCadenceV4.Interval,
@@ -91,7 +91,8 @@ internal static class GroundAreaV4
             world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = -.26f });
         if (!applied.Instance.IsNull)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, contact.Point, contact.Target, applied.Remaining, contact.Direction));
+            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, contact.Point, contact.Target, applied.Remaining,
+                contact.Direction, ground: contact.Ground, recipientFoot: contact.RecipientFoot));
     }
 
     private static void Restore(SpellEffectContext context)
@@ -119,7 +120,8 @@ internal static class GroundAreaV4
         CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Poison, 3f, world.Caster,
             world.Caster.GetExtend().GetPowerLevel());
         if (CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _))
-            effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, touch.Target, 3f, touch.Direction));
+            effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, touch.Target, 3f, touch.Direction,
+                ground: touch.Ground, recipientFoot: touch.RecipientFoot));
     }
 
     /// <summary>同一份逻辑覆盖供预警、脚点查找、地面材质和本拍雷路读取。</summary>
@@ -155,7 +157,8 @@ internal static class GroundAreaV4
             SpellVolume volume = Measure(part.Frame, Vector3.Scale(part.Recipe.Size, part.Recipe.Growth));
             float inner = inherited?.Inner ?? 0f;
             if (ring) inner = Mathf.Max(inner, Mathf.Min(volume.Half.x, volume.Half.y) * .52f);
-            var footprint = new SpellGroundFootprint(volume, inherited?.Source ?? (Vector2)volume.Centre, inner);
+            var footprint = inherited is { } source ? source.WithVolume(volume, inner) :
+                new SpellGroundFootprint(volume, volume.Centre, inner);
             world.PrepareGround(part, footprint);
         }
 
@@ -194,7 +197,8 @@ internal static class GroundAreaV4
                     if (state.Current.ContainsKey(actor.id)) return;
                     state.Current.Add(actor.id, foot);
                     if (!state.Previous.ContainsKey(actor.id))
-                        effect.Emit(new SpellEvent(SpellEventKind.AreaEntered, foot, actor.id, direction: forward));
+                        effect.Emit(new SpellEvent(SpellEventKind.AreaEntered, foot, actor.id, direction: forward,
+                            ground: field.Footprint, recipientFoot: foot));
                 }
                 if (!Lightning)
                 {

@@ -19,6 +19,8 @@ internal static class GroundCoverageV4
         private readonly SpellGroundFootprint footprint;
         private readonly WorldSpellCast world;
         private readonly string permission;
+        private readonly HashSet<Vector2Int> inheritedCells;
+        private HashSet<Vector2Int> activeSnapshot;
         private readonly List<Site> sites = new();
         private readonly Dictionary<Vector2Int, int> live = new();
         private readonly Dictionary<Vector2Int, Vector2> walls = new();
@@ -30,13 +32,26 @@ internal static class GroundCoverageV4
         internal readonly List<(Vector2 Point, int Section)> Stops = new();
         internal SpellVolume Volume { get; private set; }
         internal float Inner => footprint.Inner;
-        internal SpellGroundFootprint Footprint => new(Volume, footprint.Source, Inner);
+        internal SpellGroundFootprint Footprint => new(Volume, footprint.Source, Inner, footprint.Arc,
+            activeSnapshot ??= new HashSet<Vector2Int>(live.Keys));
+
+        /// <summary>阵位要完整容纳在有效扇角内。</summary>
+        internal bool WithinArc(Vector2 point, float radius = 0f)
+        {
+            if (footprint.Arc >= 360f) return true;
+            Vector2 delta = point - footprint.Source;
+            if (delta.sqrMagnitude < 1e-6f) return radius == 0f;
+            if (radius > delta.magnitude) return false;
+            float clearance = radius > 0f ? Mathf.Asin(radius / delta.magnitude) * Mathf.Rad2Deg : 0f;
+            return Vector2.Angle(footprint.Volume.Forward, delta) + clearance <= footprint.Arc * .5f;
+        }
 
         internal Field(WorldSpellCast world, in SpellGroundFootprint footprint, string permission = null)
         {
             this.world = world;
             this.footprint = footprint;
             this.permission = permission;
+            if (footprint.Cells != null) inheritedCells = footprint.Cells as HashSet<Vector2Int> ?? new(footprint.Cells);
             SpellVolume area = footprint.Volume;
             bool narrow = !area.Round && Mathf.Min(area.Half.x, area.Half.y) < .71f;
             Vector2 centre = area.Centre;
@@ -46,7 +61,9 @@ internal static class GroundCoverageV4
             for (int column = Mathf.Max(low.x, 0); column <= Mathf.Min(high.x, MapBox.width - 1); column++)
             {
                 Vector2Int cell = new(column, row);
+                if (inheritedCells != null && !inheritedCells.Contains(cell)) continue;
                 Vector2 point = (Vector2)cell + Vector2.one * .5f;
+                if (!WithinArc(point)) continue;
                 if (Inner > 0f && (point - centre).sqrMagnitude < Inner * Inner) continue;
                 if (Contains(area, point, Inner) || narrow && BandSample(area, cell, ref point) && Contains(area, point, Inner))
                     sites.Add(new Site(cell, point));
@@ -59,6 +76,7 @@ internal static class GroundCoverageV4
             SpellVolume full = footprint.Volume;
             Volume = new SpellVolume(full.Centre, new Vector3(full.Half.x * scale, full.Half.y * scale, .04f),
                 full.Forward, full.Round);
+            activeSnapshot = null;
             Active.Clear();
             live.Clear();
             Stops.Clear();

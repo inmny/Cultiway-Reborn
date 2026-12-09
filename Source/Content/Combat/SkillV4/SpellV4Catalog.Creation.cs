@@ -33,6 +33,88 @@ internal static partial class SpellV4Catalog
     private static readonly SpellEventKind[] followResults =
         [SpellEventKind.Damage, SpellEventKind.Intercepted, SpellEventKind.Arrived, SpellEventKind.Ground, SpellEventKind.Healed];
 
+    /// <summary>已确认的接触或生效结果可用于领悟。生命周期和探测时点由配方自己使用。</summary>
+    internal const SpellEventKind ConfirmedResults = SpellEventKind.Damage | SpellEventKind.Intercepted |
+        SpellEventKind.Arrived | SpellEventKind.Ground | SpellEventKind.Healed | SpellEventKind.Blocked |
+        SpellEventKind.Obstacle | SpellEventKind.Pulled | SpellEventKind.Braked | SpellEventKind.Reflected |
+        SpellEventKind.Split | SpellEventKind.StatusApplied | SpellEventKind.StatusCleared | SpellEventKind.WaterReached |
+        SpellEventKind.Repaired | SpellEventKind.TileChanged | SpellEventKind.TileBatch | SpellEventKind.Extinguished |
+        SpellEventKind.Ignited | SpellEventKind.ResourceRestored | SpellEventKind.ResourceDrained | SpellEventKind.Grown;
+
+    /// <summary>在已登记术式中按实际配方读取能提供的接续结果。</summary>
+    internal static IEnumerable<SpellEventKind> ResultsOf(string id) =>
+        RecipeFor(id) is { } recipe ? IndividualResults(RecipeComposer.AvailableEvents(recipe)) : [];
+
+    /// <summary>每条接续词条只订阅一个明确的结果。</summary>
+    internal static IEnumerable<SpellEventKind> IndividualResults(SpellEventKind mask)
+    {
+        uint available = unchecked((uint)(mask & ConfirmedResults));
+        while (available != 0)
+        {
+            uint next = available & unchecked(0u - available);
+            yield return (SpellEventKind)next;
+            available ^= next;
+        }
+    }
+
+    /// <summary>用后招自身的目标和形体选择入口，供领悟和实战共用。</summary>
+    internal static SpellV4Follow ResultFollow(string id, SpellEventKind on)
+    {
+        uint flag = unchecked((uint)on);
+        if ((on & ConfirmedResults) == 0 || (flag & (flag - 1)) != 0 ||
+            !TryGet(id, out var definition) || definition.PayOnEffect ||
+            RecipeFor(id) is not { } recipe) return null;
+        bool person = on is SpellEventKind.Damage or SpellEventKind.Healed or SpellEventKind.Arrived or
+            SpellEventKind.Pulled or SpellEventKind.Braked or SpellEventKind.StatusApplied or SpellEventKind.StatusCleared or
+            SpellEventKind.ResourceRestored or SpellEventKind.ResourceDrained or SpellEventKind.Blocked;
+        if (recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites && !person) return null;
+        if (definition.TargetMode == ActiveAbilityTargetMode.Object || definition.PrepareTarget != null || definition.PrepareWithAim)
+        {
+            if (!person && on != SpellEventKind.Repaired) return null;
+            if ((on is SpellEventKind.Healed or SpellEventKind.ResourceRestored) &&
+                definition.Role is BasicSpellRole.Attack or BasicSpellRole.Control) return null;
+            if (on == SpellEventKind.Damage && definition.Role == BasicSpellRole.Support) return null;
+            return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Caster, Aim = FollowPoint.Target,
+                Direction = FollowDirection.ToAim, Target = FollowTarget.ResultObject, CheckAim = true };
+        }
+        if (recipe.Shape is IWorldSpellBody)
+        {
+            if (recipe.Shape is not IWorldSpellRoute || on is not (SpellEventKind.Arrived or SpellEventKind.Ground or
+                SpellEventKind.Damage or SpellEventKind.Pulled or SpellEventKind.Blocked)) return null;
+            return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Caster, Aim = FollowPoint.Forward,
+                Direction = FollowDirection.Result, Distance = definition.Range, CheckAim = true, RequireDirection = true };
+        }
+        if (definition.TargetMode == ActiveAbilityTargetMode.Self && recipe.Shape is not IWorldSpellContactFollow)
+        {
+            if (recipe.Shape is IWorldSpellLaunch or IWorldSpellMotion) return null;
+            return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Caster, Aim = FollowPoint.Caster,
+                Target = FollowTarget.Caster, CheckAim = true };
+        }
+        if (recipe.Shape is IWorldSpellGroundBurst || SupportsGroundFollow(definition, recipe))
+            return SpellV4Follow.AtGround(id, on);
+        if (recipe.Shape is IWorldSpellDirectionalFollow && !recipe.SingleActivation)
+            return new SpellV4Follow { Spell = id, On = on, Origin = FollowPoint.Result, Aim = FollowPoint.Forward,
+                Direction = FollowDirection.Result, Distance = definition.Range, RequireDirection = true };
+        var directed = ContactFollow(id, on, directional: true);
+        if (directed != null) directed.RequireDirection = true;
+        return directed;
+    }
+
+    /// <summary>沿已登记引用检查深度和循环，实例运行时仍受共用总额度约束。</summary>
+    internal static bool CanReference(SpellV4Design design)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal) { design.Identity() };
+        string next = design.Follow;
+        for (int depth = 0; next != null; depth++)
+        {
+            if (depth >= 8 || !seen.Add(next)) return false;
+            if (IsBasis(next)) return true;
+            if (SpellV4Creations.Find(next) is not { Knight: null } entry) return false;
+            next = entry.Design.Follow;
+        }
+        return true;
+    }
+
     /// <summary>大部分基础术依照自身的默认配置进入学习候选。</summary>
     internal static bool IsBasis(string id) => id != null && bases.ContainsKey(id);
 
@@ -127,15 +209,19 @@ internal static partial class SpellV4Catalog
         float followCost = 0f;
         if (design.Follow != null)
         {
-            if (design.Follow == design.Basis || !bases.TryGetValue(design.Follow, out var follow) ||
-                !SupportsGroundFollow(follow.Definition, follow.Recipe, design.Rules == 1) ||
-                !FollowResults(design.Basis).Contains(design.On))
+            var rule = design.AutoFollow && ResultsOf(design.Basis).Contains(design.On) && CanReference(design)
+                ? ResultFollow(design.Follow, design.On) : null;
+            if (!design.AutoFollow && design.Follow != design.Basis && bases.TryGetValue(design.Follow, out var legacy) &&
+                SupportsGroundFollow(legacy.Definition, legacy.Recipe, design.Rules == 1) &&
+                FollowResults(design.Basis).Contains(design.On))
+                rule = SpellV4Follow.AtGround(design.Follow, design.On);
+            if (rule == null || !TryGet(design.Follow, out var follow))
                 throw new InvalidDataException("前一招的实际结果无法交给这门后招");
             bool onFinalArrival = (design.Cadence?.Mode ?? design.Arrangement?.Mode) == SpellArrangementMode.Route &&
                 design.On == SpellEventKind.Arrived;
-            affixes.Add(SpellV4Follow.AtGround(design.Follow, design.On).Build(follow.Recipe, follow.Definition,
+            affixes.Add(rule.Build(RecipeFor(design.Follow), follow,
                 oncePerCast: true, finalRoutePart: onFinalArrival));
-            followCost = follow.Definition.Cost;
+            followCost = follow.Cost;
         }
 
         SpellRecipe recipe = RecipeComposer.Compose(main.Recipe, affixes.ToArray());

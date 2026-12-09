@@ -25,7 +25,7 @@ internal static class EarthSpikeV4
     };
 
     /// <summary>随当前位置绘制原岩突，预警、破土和松裂使用原来的画稿。</summary>
-    private sealed class SpikeShape : SpellShape
+    private sealed class SpikeShape : SpellShape, IWorldSpellGroundBurst
     {
         /// <summary>用原作用半径提供圆形触地区。</summary>
         public override SpellVolume Measure(in SpellFrame frame) => WorldSpellEffects.GroundVolume(frame, Radius);

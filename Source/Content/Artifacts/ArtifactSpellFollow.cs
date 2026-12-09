@@ -41,10 +41,10 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         owner.E.TryGetRelation<EquippedArtifactRelation, Entity>(context.artifact, out var relation) &&
         relation.state >= ArtifactControlState.Ready;
 
-    /// <summary>只在实际扣血后，从已学成品挑出能借真实触点施展的一招。</summary>
+    /// <summary>按真实的攻击、防护或援助结果，从已学成品挑出能接的一招。</summary>
     internal void Submit(SpellEvent result, Vector2 forward, ArtifactCombatDrawing.Motion drawing = null)
     {
-        if (result.Kind != SpellEventKind.Damage || result.Amount <= 0f || used || !IsValid()) return;
+        if (used || !IsValid() || !Accepts(result)) return;
         if (pending)
         {
             if (result.Ground.HasValue) groundBatch?.SubmitExternal(result);
@@ -57,7 +57,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             pending = false;
             groundBatch = null;
             if (!IsValid() || ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(owner))) return;
-            selected = Select(effect, forward);
+            selected = Select(effect);
             used = !selected.IsNull;
         });
         var cast = WorldSpellCast.StartExternal(ability, source, owner.Base, order, result, forward,
@@ -74,7 +74,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     }
 
     /// <summary>优先试已学成品，同类条件保留学习顺序。排程成功的招式才需要付费。</summary>
-    private Entity Select(SpellEffectContext effect, Vector2 forward)
+    private Entity Select(SpellEffectContext effect)
     {
         foreach (var skill in owner.GetLearnedSkillsInOrder()
                      .Where(skill => skill.TryGetComponent<SpecializedActiveAbility>(out var entry) &&
@@ -83,11 +83,9 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         {
             string id = skill.GetComponent<SpecializedActiveAbility>().EntryId;
             if (!SpellV4Catalog.TryGet(id, out var definition) ||
-                definition.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control) ||
+                !AcceptsRole(effect.Result.Kind, definition.Role) ||
                 !SkillCastRequirements.Check(owner, skill, SkillCastFundingSource.CasterResources)) continue;
-            var rule = SpellV4Catalog.ContactFollow(id, effect.Result.Kind, directional: false);
-            if (rule == null && forward.sqrMagnitude > .0001f)
-                rule = SpellV4Catalog.ContactFollow(id, effect.Result.Kind, directional: true);
+            var rule = SpellV4Catalog.ResultFollow(id, effect.Result.Kind);
             if (rule == null) continue;
             string resource = SkillCastResourceResolver.UsesResource(skill, SkillCastResources.Mana)
                 ? SkillCastResources.Mana.id : SkillCastResources.Wakan.id;
@@ -97,6 +95,23 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         }
         return default;
     }
+
+    /// <summary>主动器身从结算回执接招，攻击被防住时按挡住的一方处理。</summary>
+    private static bool Accepts(in SpellEvent result) => result.Kind switch
+    {
+        SpellEventKind.Damage or SpellEventKind.Healed or SpellEventKind.StatusCleared or SpellEventKind.Intercepted =>
+            result.Amount > 0f,
+        SpellEventKind.Blocked => result.GuardHeld == true,
+        _ => false,
+    };
+
+    /// <summary>选择与本次结果相符的攻击、防御或援助用途。</summary>
+    private static bool AcceptsRole(SpellEventKind kind, BasicSpellRole role) => kind switch
+    {
+        SpellEventKind.Healed or SpellEventKind.StatusCleared => role is BasicSpellRole.Support or BasicSpellRole.Guard,
+        SpellEventKind.Intercepted or SpellEventKind.Blocked => role is BasicSpellRole.Attack or BasicSpellRole.Control or BasicSpellRole.Guard,
+        _ => role is BasicSpellRole.Attack or BasicSpellRole.Control,
+    };
 
     /// <summary>独立飞刃只转发本击的伤害回执。阵剑取阵体的同一额度。</summary>
     internal static Action<DamageSettlement> ObserveBlade(Entity execution, Vector2 flightDirection,

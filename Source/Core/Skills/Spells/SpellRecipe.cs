@@ -81,6 +81,8 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     internal Predicate<SpellEvent> Matches { get; } = matches;
     internal IReadOnlyList<string> Decorations { get; } = decorations ?? Array.Empty<string>();
     internal Action<SpellEffectContext> Apply { get; } = apply ?? throw new ArgumentNullException(nameof(apply));
+    /// <summary>需要先试排程的效果只在实际受理后消耗整次施放的额度。</summary>
+    internal Func<SpellEffectContext, bool> TryApplyOnce { get; set; }
 }
 
 /// <summary>一次施放的归属位置、瞄点和朝向。</summary>

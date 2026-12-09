@@ -17,6 +17,9 @@ internal enum FollowTarget { None, ResultObject, OriginalTarget, Caster, Nearest
 /// <summary>声明本形体可在真实触点独立生效，即使原本是自身术、落击或一次性术。</summary>
 internal interface IWorldSpellContactFollow { }
 
+/// <summary>仍使用自己的扫掠或动画，但可以从实际触点按给定方向离手。</summary>
+internal interface IWorldSpellDirectionalFollow { }
+
 internal sealed class SpellV4Follow
 {
     public string Spell { get; set; }
@@ -33,6 +36,10 @@ internal sealed class SpellV4Follow
     public float Cooldown { get; set; }
     public bool Decorate { get; set; } = true;
     public string TileOperation { get; set; }
+    /// <summary>依靠实际方向起术的后招必须收到方向。</summary>
+    internal bool RequireDirection;
+    /// <summary>本人动作和指定受术者继续走原术的瞄准规则。</summary>
+    internal bool CheckAim;
 
     internal static SpellV4Follow AtGround(string spell, SpellEventKind on) =>
         new() { Spell = spell, On = on, Origin = FollowPoint.Ground, Aim = FollowPoint.Ground,
@@ -49,9 +56,10 @@ internal sealed class SpellV4Follow
             throw new ArgumentException($"后招「{definition.Id}」需要选择对象");
         if (TileOperation != null) TileOperationV4.Get(TileOperation);
 
+        bool commitOnSchedule = oncePerCast && !finalRoutePart && Delay == 0f;
         return new SpellAffix
         {
-            AddEffects = [new(On, effect =>
+            AddEffects = [new EffectRule(On, effect =>
             {
                 if (finalRoutePart && effect.Part.Step.FormationIndex + 1 < effect.Part.Recipe.Count) return;
                 if (Delay > 0f)
@@ -63,7 +71,10 @@ internal sealed class SpellV4Follow
             }, finalRoutePart ? SpellRepeat.OncePerPart : oncePerCast ? SpellRepeat.OncePerCast : Repeat,
                 cooldown: Cooldown, matches: TileOperation == null ? null :
                 result => result.Tiles?.Any(tile => tile.Operation == TileOperation) == true,
-                decorations: Decorate ? SpellV4Decorations.ForFollow(definition, recipe) : null)],
+                decorations: Decorate ? SpellV4Decorations.ForFollow(definition, recipe) : null)
+            {
+                TryApplyOnce = commitOnSchedule ? effect => TryCast(effect, recipe, definition, beginPayment) : null,
+            }],
         };
     }
 
@@ -74,6 +85,7 @@ internal sealed class SpellV4Follow
         Func<SkillCastPayment> beginPayment, IReadOnlyList<Vector2> hits = null)
     {
         var world = (WorldSpellCast)effect.World;
+        if (RequireDirection && effect.Result.Direction.sqrMagnitude <= 1e-6f) return false;
         if (recipe.Arrangement?.GroundPattern == SpellGroundPattern.HitSites && effect.Result.Ground == null) return false;
         BaseSimObject target = Select(world, effect.Result, definition);
         if (target == null && (definition.TargetMode == ActiveAbilityTargetMode.Object ||
@@ -112,6 +124,9 @@ internal sealed class SpellV4Follow
                 origin = aim = centre;
             }
         }
+        if (recipe.Shape is IWorldSpellRoute route && CheckAim &&
+            !route.CanTraverse(world.Caster, origin, new ActiveAbilityTarget(null, aim,
+                attackKingdom: world.AttackKingdom, worldScope: world.Order.WorldScope), permission)) return false;
         if (Direction == FollowDirection.ToAim && ((Vector2)(aim - origin)).sqrMagnitude > 1e-6f)
             direction = ((Vector2)(aim - origin)).normalized;
         origin += (Vector3)(direction * Offset);
@@ -121,7 +136,8 @@ internal sealed class SpellV4Follow
         Actor readinessActor = definition.TargetMode == ActiveAbilityTargetMode.Self && target is Actor recipient
             ? recipient : world.Caster;
         if (definition.Ready?.Invoke(readinessActor) == false ||
-            definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false ||
+            CheckAim && !definition.CanAim(world.Caster, order) ||
+            !CheckAim && definition.TargetMode != ActiveAbilityTargetMode.Point && definition.AimRule?.Invoke(world.Caster, order) == false ||
             !world.Allows(origin, permission) || !world.Allows(aim, permission))
         {
             world.ReportFollowRejection(effect, definition.Id, "施术条件或位置不合格");

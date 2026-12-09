@@ -41,8 +41,15 @@ internal static class WorldSpellEffects
         Vector3 point = context.Result.Point;
         if (point.z > .01f || !((WorldSpellCast)context.World).Allows(point)) return;
         point.z = 0f;
-        context.Emit(new SpellEvent(SpellEventKind.Ground, point, direction: context.Part.Frame.Forward));
+        Vector2 forward = context.Part.Frame.Forward;
+        context.Emit(new SpellEvent(SpellEventKind.Ground, point, direction: forward,
+            ground: LandingFootprint(context.Part, point, forward)));
     }
+
+    /// <summary>可落地布阵的形体用自己的真实作用半径交出柱脚或落圈。</summary>
+    internal static SpellGroundFootprint? LandingFootprint(SpellInstance part, Vector2 point, Vector2 forward) =>
+        part.Recipe.Shape is IWorldSpellGroundBurst or GroundBurstV4.Placed
+            ? SpellGroundFootprint.Circle(point, part.Volume.Half.x, forward) : null;
 
     internal static void TouchCasterAndGround(SpellEffectContext context)
     {
@@ -127,7 +134,10 @@ internal static class WorldSpellEffects
         if (!world.Allows(point)) return;
         var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom ?? world.Caster.kingdom,
             preferSelected ? context.Part.Step.TargetId : 0L);
-        foreach (Actor actor in CombatTargeting.EnemiesAround(point, context.Part.Volume.Half.x, enemies))
+        float radius = context.Part.Volume.Half.x;
+        SpellGroundFootprint ground = context.Result.Ground ??
+            SpellGroundFootprint.Circle(point, radius, context.Part.Frame.Forward);
+        foreach (Actor actor in CombatTargeting.EnemiesAround(point, radius, enemies))
         {
             Vector3 foot = SpatialActorPose.Foot(actor);
             float difference = relativeHeight ? Mathf.Abs(foot.z - context.Result.Point.z) : foot.z;
@@ -135,7 +145,8 @@ internal static class WorldSpellEffects
                 accepts?.Invoke(actor) == false || !world.Allows(foot)) continue;
             Vector2 outward = (Vector2)(foot - point);
             context.Emit(new SpellEvent(SpellEventKind.Actor, foot, actor.id,
-                direction: outward.sqrMagnitude > 1e-6f ? outward.normalized : context.Part.Frame.Forward));
+                direction: outward.sqrMagnitude > 1e-6f ? outward.normalized : context.Part.Frame.Forward,
+                ground: ground, recipientFoot: foot));
         }
     }
 
@@ -154,12 +165,18 @@ internal static class WorldSpellEffects
         if (!world.Allows(touch.Point)) return;
         var hit = CombatDamageEffects.PrepareDamage(world.Caster, amount * world.EffectScale, element,
             damageOrigin: world.OriginFor(context.Part));
+        Vector2 direction = touch.DirectionOr(context.Part.Frame.Forward);
         context.AwaitResult(confirm => CombatDamageEffects.QueueContact(hit, touch.Target, touch.Point, 1f, report =>
+        {
+            Actor actor = World.world.units.get(touch.Target);
+            Vector2? foot = actor?.data == null ? touch.RecipientFoot : (Vector2)SpatialActorPose.Foot(actor);
             confirm(report.HealthLost > 0
-                ? new SpellEvent(SpellEventKind.Damage, touch.Point, touch.Target, report.HealthLost, touch.Direction, ground: touch.Ground)
+                ? new SpellEvent(SpellEventKind.Damage, touch.Point, touch.Target, report.HealthLost, direction,
+                    ground: touch.Ground, recipientFoot: foot)
                 : report.ShieldAbsorbed > 0f
-                    ? new SpellEvent(SpellEventKind.Blocked, touch.Point, touch.Target, report.ShieldAbsorbed, touch.Direction,
-                        SpellSubject.Actor, ground: touch.Ground)
-                    : default)));
+                    ? new SpellEvent(SpellEventKind.Blocked, touch.Point, touch.Target, report.ShieldAbsorbed, direction,
+                        SpellSubject.Actor, ground: touch.Ground, recipientFoot: foot)
+                    : default);
+        }));
     }
 }
