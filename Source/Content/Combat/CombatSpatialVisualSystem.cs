@@ -143,12 +143,14 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
     /// <summary>复用组合模型和材质；原有显化系统仍负责位置、大小与控制状态。</summary>
     private void SampleArtifacts()
     {
+        double now = World.world.getCurWorldTime();
         artifacts.ForEachEntity((ref Position position, ref Rotation rotation, ref ArtifactAppearance _,
             ref ArtifactManifestation manifestation, Entity entity) =>
         {
             if (!ArtifactAppearanceRenderer.UsesSpatialPresentation(entity) ||
                 (!manifestation.visible && !HasSpatialController(entity)) || entity.Tags.Has<TagRecycle>() ||
                 !ArtifactAppearanceRenderer.TryGetSpatialPose(entity, out SpatialVisualMeshInstance pose)) return;
+            pose = ArtifactSectorDrawing.PaintBody(entity, pose, now);
             Meshes.Add(ArtifactCombatDrawing.PaintBody(entity, pose));
         });
     }

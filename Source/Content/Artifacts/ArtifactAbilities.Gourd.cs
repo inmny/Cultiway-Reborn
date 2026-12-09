@@ -14,6 +14,7 @@ using strings;
 using UnityEngine;
 using System;
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Visuals;
 
 namespace Cultiway.Content;
@@ -345,9 +346,6 @@ public partial class ArtifactAbilities
         ActiveAbilityUseOrigin origin)
     {
         var artifact = context.artifact;
-        if (!ArtifactAppearanceRenderer.TryResolveSpatialAnchor(artifact, "mouth", "focus", out Vector3 mouth) &&
-            !ArtifactAppearanceRenderer.TryResolveSpatialAnchor(artifact, "mouth", "center", out mouth))
-            mouth = ControllerPosition(context);
         var storage = artifact.GetComponent<ArtifactStorageState>();
         float stored = Mathf.Max(0f, Mathf.Min(ability.GetNumber(StoredResourceCost),
             ArtifactStorageOperations.GetAmount(in storage, ArtifactStorageOperations.AbsorbedPower)));
@@ -355,28 +353,31 @@ public partial class ArtifactAbilities
                        (ability.GetNumber(DamageMultiplier) + stored * ability.GetNumber(StoredPowerBonus));
         float duration = ability.GetNumber(StatusDuration);
         EssenceElement element = ResolveFiveEssence(artifact.GetComponent<ArtifactMaterialData>());
-        string surface = element switch
+        ArtifactSectorMaterial surface = element switch
         {
-            EssenceElement.Fire => "outpouring_fire",
-            EssenceElement.Wood => "outpouring_wood",
-            EssenceElement.Water => "outpouring_water",
-            EssenceElement.Earth => "outpouring_earth",
-            EssenceElement.Iron => "outpouring_iron",
-            _ => "spirit_core"
+            EssenceElement.Fire => ArtifactSectorMaterial.PourFire,
+            EssenceElement.Wood => ArtifactSectorMaterial.PourWood,
+            EssenceElement.Water => ArtifactSectorMaterial.PourWater,
+            EssenceElement.Earth => ArtifactSectorMaterial.PourEarth,
+            EssenceElement.Iron => ArtifactSectorMaterial.PourIron,
+            _ => ArtifactSectorMaterial.PourSpirit
         };
-        var sector = new ArtifactAreaSector(mouth, (Vector2)(TargetPosition(target) - mouth),
-            ability.GetNumber(ConeAngle), surface);
+        var sourceActor = context.controller.GetComponent<ActorBinder>().Actor;
+        var sector = ArtifactAreaSector.Prepare(artifact, FiveEssenceOutpouring.id, sourceActor.id, TargetPosition(target),
+            ability.GetNumber(AttackRange), ability.GetNumber(ConeAngle), surface, target.WorldScope,
+            "mouth", "focus", alternateOutlet: "center");
+        if (sector == null) return false;
         var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, victim) =>
+        var contact = new ArtifactAreaContact(applyEffect: null, damageFirst: false, sector: sector, applyStatus: (source, victim) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            ApplyFiveEssenceStatus(source, victim, element, duration, damage * .16f);
-        }, damageFirst: false, sector: sector);
+            return ApplyFiveEssenceStatus(source, victim, element, duration, damage * .16f);
+        });
 
-        if (!ArtifactAreaConstruction.Start(context, FiveEssenceOutpouring, target, origin, mouth,
-                ability.GetNumber(AttackRange), ability.GetNumber(EffectDuration), contact, "gourd_vortex",
-                MaterialComposition(context), damage, strike: .10f, commitEffect: SpendStoredPower)) return false;
-        ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime, mouth, sector.Direction);
+        if (!ArtifactAreaConstruction.Start(context, FiveEssenceOutpouring, target, origin, sector.Mouth,
+                sector.Radius, ability.GetNumber(EffectDuration), contact, "gourd_vortex",
+                MaterialComposition(context), damage, strike: ArtifactAreaSector.Strike, commitEffect: SpendStoredPower)) return false;
+        ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime, sector.Mouth, sector.Direction);
         return true;
 
         bool SpendStoredPower()
@@ -407,30 +408,18 @@ public partial class ArtifactAbilities
         return maximum == earth ? EssenceElement.Earth : EssenceElement.Iron;
     }
 
-    private static void ApplyFiveEssenceStatus(
-        Actor source, Actor target, EssenceElement element, float duration, float tickDamage)
+    private static bool ApplyFiveEssenceStatus(
+        Actor source, Actor target, EssenceElement element, float duration, float tickDamage) => element switch
     {
-        switch (element)
-        {
-            case EssenceElement.Fire:
-                CombatStatusEffects.ApplyTickingStatus(target, StatusEffects.Burn, duration, tickDamage,
-                    new ElementComposition(fire: 1f), source);
-                break;
-            case EssenceElement.Wood:
-                CombatStatusEffects.ApplyTickingStatus(target, StatusEffects.Poison, duration, tickDamage,
-                    new ElementComposition(wood: 1f), source);
-                break;
-            case EssenceElement.Water:
-                CombatStatusEffects.ApplyStatus(target, StatusEffects.Slow, duration, source);
-                break;
-            case EssenceElement.Earth:
-                CombatStatusEffects.ApplyStatus(target, StatusEffects.Daze, duration * .35f, source);
-                break;
-            case EssenceElement.Iron:
-                CombatStatusEffects.ApplyStatus(target, StatusEffects.ArmorBreak, duration, source);
-                break;
-        }
-    }
+        EssenceElement.Fire => CombatStatusEffects.TryApplyTickingStatus(target, StatusEffects.Burn, duration, tickDamage,
+            new ElementComposition(fire: 1f), source),
+        EssenceElement.Wood => CombatStatusEffects.TryApplyTickingStatus(target, StatusEffects.Poison, duration, tickDamage,
+            new ElementComposition(wood: 1f), source),
+        EssenceElement.Water => CombatStatusEffects.TryApplyStatus(target, StatusEffects.Slow, duration, source),
+        EssenceElement.Earth => CombatStatusEffects.TryApplyStatus(target, StatusEffects.Daze, duration * .35f, source),
+        EssenceElement.Iron => CombatStatusEffects.TryApplyStatus(target, StatusEffects.ArmorBreak, duration, source),
+        _ => false,
+    };
 
     private static void ConfigureGourdAbilityVisuals() => ConfigureSpiritGourdReserveVisuals();
 

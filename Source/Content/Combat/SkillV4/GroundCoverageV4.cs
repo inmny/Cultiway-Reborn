@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Cultiway.Core.Skills.Spells;
 using UnityEngine;
@@ -13,13 +14,15 @@ internal static class GroundCoverageV4
         internal readonly Vector2 Point = point;
     }
 
+    internal enum Surface { Ground, OpenAir, ThroughWalls }
+
     /// <summary>短命地面术共用的一份覆盖。只在准备和逻辑拍读地形，画面和脚点直接查询当前结果。</summary>
     internal sealed class Field
     {
         private readonly SpellGroundFootprint footprint;
-        private readonly WorldSpellCast world;
+        private readonly Func<WorldTile, bool> allows;
+        private readonly Surface surface;
         internal readonly IReadOnlyList<Field> Pieces;
-        private readonly string permission;
         private readonly HashSet<Vector2Int> inheritedCells;
         private HashSet<Vector2Int> activeSnapshot;
         private readonly List<Site> sites = new();
@@ -73,14 +76,17 @@ internal static class GroundCoverageV4
         }
 
         internal Field(WorldSpellCast world, in SpellGroundFootprint footprint, string permission = null)
+            : this(footprint, tile => world.Allows(tile, permission), Surface.Ground) { }
+
+        internal Field(in SpellGroundFootprint footprint, Func<WorldTile, bool> allows, Surface surface)
         {
-            this.world = world;
+            this.allows = allows;
             this.footprint = footprint;
-            this.permission = permission;
+            this.surface = surface;
             if (footprint.Pieces is { } pieces)
             {
                 var fields = new List<Field>(pieces.Count);
-                foreach (var piece in pieces) fields.Add(new Field(world, piece, permission));
+                foreach (var piece in pieces) fields.Add(new Field(piece, allows, surface));
                 Pieces = fields;
                 return;
             }
@@ -96,15 +102,48 @@ internal static class GroundCoverageV4
                 Vector2Int cell = new(column, row);
                 if (inheritedCells != null && !inheritedCells.Contains(cell)) continue;
                 Vector2 point = (Vector2)cell + Vector2.one * .5f;
-                if (!WithinArc(point)) continue;
+                if (surface != Surface.Ground && footprint.Arc < 360f && !Inside(point))
+                {
+                    if (!SampleSector(area, cell, ref point)) continue;
+                }
+                else if (!WithinArc(point)) continue;
                 if (Inner > 0f && (point - centre).sqrMagnitude < Inner * Inner) continue;
                 if (Contains(area, point, Inner) || narrow && BandSample(area, cell, ref point) && Contains(area, point, Inner))
                     sites.Add(new Site(cell, point));
             }
         }
 
+        private bool Inside(Vector2 point) => WithinArc(point) && Contains(footprint.Volume, point, Inner);
+
+        /// <summary>扇边没有压到格心时，保留实际擦过的格内部分。</summary>
+        private bool SampleSector(in SpellVolume area, Vector2Int cell, ref Vector2 point)
+        {
+            Vector2 low = (Vector2)cell + Vector2.one * .001f;
+            Vector2 high = (Vector2)cell + Vector2.one * .999f;
+            Vector2 origin = area.Centre;
+            Vector2 closest = new(Mathf.Clamp(origin.x, low.x, high.x), Mathf.Clamp(origin.y, low.y, high.y));
+            if (Inside(closest)) { point = closest; return true; }
+            for (int corner = 0; corner < 4; corner++)
+            {
+                Vector2 sample = new((corner & 1) == 0 ? low.x : high.x, (corner & 2) == 0 ? low.y : high.y);
+                if (!Inside(sample)) continue;
+                point = sample;
+                return true;
+            }
+            for (int side = -1; side <= 1; side++)
+            {
+                Vector2 span = Quaternion.AngleAxis(side * footprint.Arc * .4999f, Vector3.forward) * area.Forward * area.Reach;
+                float from = 0f, to = 1f;
+                if (!Clip(origin.x, span.x, cell.x, ref from, ref to) ||
+                    !Clip(origin.y, span.y, cell.y, ref from, ref to)) continue;
+                point = origin + span * ((from + to) * .5f);
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>按当前扩张范围收集实际可到达的地面，并顺手记录挡住边沿的墙。</summary>
-        internal void Refresh(float scale = 1f, bool collectWalls = false)
+        internal void Refresh(float scale = 1f, bool collectWalls = false, bool traceStops = false)
         {
             if (Pieces != null)
             {
@@ -114,7 +153,7 @@ internal static class GroundCoverageV4
                 live.Clear();
                 foreach (Field piece in Pieces)
                 {
-                    piece.Refresh(scale, collectWalls);
+                    piece.Refresh(scale, collectWalls, traceStops);
                     foreach (Site site in piece.Active)
                     {
                         if (live.ContainsKey(site.Cell)) continue;
@@ -139,7 +178,7 @@ internal static class GroundCoverageV4
                 if (scale < 1f && !Contains(Volume, site.Point, Inner)) continue;
                 if (!Trace(footprint.Source, site.Point, out Vector2 last, out Vector2Int? wall))
                 {
-                    if (collectWalls && wall.HasValue)
+                    if ((collectWalls || traceStops) && wall.HasValue)
                         walls[wall.Value] = last;
                     continue;
                 }
@@ -219,8 +258,10 @@ internal static class GroundCoverageV4
             if (!accessibility.TryGetValue(cell, out byte pass))
             {
                 WorldTile tile = World.world.GetTile(cell.x, cell.y);
-                pass = !world.Allows(tile, permission) ? (byte)0 : OpenGround(tile) ? (byte)1 :
-                    tile.top_type?.wall == true || tile.Type?.wall == true ? (byte)2 : (byte)0;
+                bool wallTile = tile?.top_type?.wall == true || tile?.Type?.wall == true;
+                pass = tile == null || !allows(tile) ? (byte)0 :
+                    surface == Surface.ThroughWalls ? (byte)1 : wallTile ? (byte)2 :
+                    surface == Surface.OpenAir || OpenGround(tile) ? (byte)1 : (byte)0;
                 accessibility.Add(cell, pass);
             }
             wall = pass == 2 ? cell : (Vector2Int?)null;
@@ -228,7 +269,8 @@ internal static class GroundCoverageV4
         }
 
         /// <summary>画面和脚点共用同一批生效地格。窄带经过的格子也以整格生效。</summary>
-        internal bool HasCellAt(Vector2 point) => live.ContainsKey(Vector2Int.FloorToInt(point));
+        internal bool HasCellAt(Vector2 point) => HasCell(Vector2Int.FloorToInt(point));
+        internal bool HasCell(Vector2Int cell) => live.ContainsKey(cell);
 
         /// <summary>为一格中错过格心的窄条找一个确实位于两者内部的点。</summary>
         private static bool BandSample(in SpellVolume area, Vector2Int cell, ref Vector2 point)

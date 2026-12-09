@@ -119,9 +119,9 @@ public readonly struct FormVisualInstance
 
     /// <summary>让短暂自有形体复用已经采集的模型，逐帧只改变显示姿态。</summary>
     internal FormVisualInstance(FormResource resource, Mesh geometry, Matrix4x4 transform, Color? tint, AbilityHeightField terrain,
-        string surface = null, long groundActorId = 0, Vector2? groundAnchor = null)
+        string surface = null, long groundActorId = 0, Vector2? groundAnchor = null, string pixelPainter = null)
         : this(resource, transform, surface: surface, tint: tint, groundAnchor: groundAnchor, groundActorId: groundActorId,
-            terrain: terrain)
+            terrain: terrain, pixelPainter: pixelPainter)
     {
         Geometry = geometry;
     }

@@ -173,11 +173,15 @@ public static partial class CombatStatusEffects
     }
 
     /// <summary>施加只使用状态资产固有属性的共享状态。</summary>
-    public static void ApplyStatus(Actor target, StatusEffectAsset effect, float duration, Actor source)
+    public static void ApplyStatus(Actor target, StatusEffectAsset effect, float duration, Actor source) =>
+        TryApplyStatus(target, effect, duration, source);
+
+    /// <summary>回报这次状态是否真正施加或刷新。</summary>
+    internal static bool TryApplyStatus(Actor target, StatusEffectAsset effect, float duration, Actor source)
     {
         duration *= ResolveCurrentCarrierScale(source);
-        ApplyConfiguredStatus(target, effect, duration, source,
-            defaultStats: effect?.stats);
+        return !ApplyConfiguredStatus(target, effect, duration, source,
+            defaultStats: effect?.stats).IsNull;
     }
 
     /// <summary>真实接触使用受理时固定的来源境界；同源再次接触不缩短已有控制。</summary>
@@ -254,7 +258,11 @@ public static partial class CombatStatusEffects
     }
 
     /// <summary>施加带独立周期强度和元素构成的持续状态。</summary>
-    public static void ApplyTickingStatus(
+    public static void ApplyTickingStatus(Actor target, StatusEffectAsset effect, float duration, float tickValue,
+        ElementComposition element, Actor source) => TryApplyTickingStatus(target, effect, duration, tickValue, element, source);
+
+    /// <summary>带周期效果的状态成功施加或刷新后才返回真。</summary>
+    internal static bool TryApplyTickingStatus(
         Actor target,
         StatusEffectAsset effect,
         float duration,
@@ -264,12 +272,12 @@ public static partial class CombatStatusEffects
     {
         float scale = ResolveCurrentCarrierScale(source);
         tickValue *= scale;
-        ApplyConfiguredStatus(target, effect, duration, source, status =>
+        return !ApplyConfiguredStatus(target, effect, duration, source, status =>
         {
             ref StatusTickState tick = ref status.GetComponent<StatusTickState>();
             tick.Value = tickValue;
             tick.Element = element;
-        });
+        }).IsNull;
     }
 
     /// <summary>实际扣血留下附身余焰。弱火延长时间，强火接管余焰，原来的下一跳照常发生。</summary>

@@ -138,6 +138,8 @@ public class ArtifactPresentations : ExtendLibrary<ArtifactPresentationAsset, Ar
                 flip_with_actor = true,
             });
 
+        Fan.spatial_body = true;
+
         Configure(Tower, 0.24f,
             HoverLine(new Vector2(0f, 0.84f), 0.2f, 0.58f, 0.035f, 1f, 0.65f),
             HoverLine(new Vector2(0f, 0.86f), 0.22f, 0.76f, 0.08f, 5f, 0.95f, 0.55f, 0.12f));

@@ -1,0 +1,225 @@
+// 使用正式炼制、装备和主动入口，录制同机位的法扇和葫芦。
+PrepareArtifactArena(49, 91, 55, 89);
+var renderer = typeof(ArtifactAppearanceRenderer);
+var getAnchor = renderer.GetMethods(F).Single(method => method.Name == "TryResolveSpatialAnchor" && method.GetParameters().Length == 5);
+var getPose = renderer.GetMethod("TryGetSpatialPose", F);
+var paintBody = service.Assembly.GetType("Cultiway.Content.Visuals.PixelFx.ArtifactSectorDrawing").GetMethod("PaintBody", F);
+var active = (IList)service.GetField("casts", F).GetValue(null);
+var spellCasts = (IList)typeof(PixelWorldCast).GetField("Active", F).GetValue(null);
+var learner = service.Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn", F);
+var quietStats = new BaseStats();
+quietStats.addTag("frozen_ai");
+var quiet = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.ArtifactSector.Quiet") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.ArtifactSector.Quiet")
+        .SetStats(quietStats).SetDuration(10000f).Build();
+var source = Make(64.35f);
+var rear = Make(75f, "orc");
+var near = Make(67f, "orc");
+var ally = Make(67f);
+var quietAlly = Make(66f);
+var outside = Make(64f, "orc");
+var owner = source.GetExtend();
+owner.AddComponent(new Xian { level = 4, wakan = 9000f });
+owner.SetPowerLevel(4f);
+await Setup(source, near);
+ally.setKingdom(source.kingdom);
+quietAlly.setKingdom(source.kingdom);
+var cases = new List<object>();
+var sampleHits = new List<ConstructedContact>();
+var sampleStarts = new List<ConstructedCastStarted>();
+var canvases = new Dictionary<Canvas, bool>();
+Entity held = default;
+Vector2 aim = new(68.4f, 72.4f);
+
+void OnStart(ConstructedCastStarted value)
+{
+    if (value.SourceId == source.id) sampleStarts.Add(value);
+}
+void OnContact(ConstructedContact value)
+{
+    if (value.SourceId == source.id) sampleHits.Add(value);
+}
+void Reset(Actor person, Vector2 point, bool enemy = false)
+{
+    foreach (var effect in new[] { StatusEffects.Burn, StatusEffects.ArmorBreak, StatusEffects.GuardBlessing })
+        CombatStatusEffects.RemoveStatus(person, effect);
+    CombatStatusEffects.RemoveStatus(person, hold);
+    CombatStatusEffects.ApplyStatus(person, quiet, 10000f, person);
+    person.cancelAllBeh();
+    person.clearAttackTarget();
+    person.updateStats();
+    Place(person, point.x, point.y);
+    person.restoreHealth(person.getMaxHealth());
+    person.attack_timer = 999f;
+    if (enemy)
+    {
+        source.addAggro(person);
+        person.addAggro(source);
+    }
+}
+
+async Task<Entity> Equip(ArtifactAbilityAsset asset, bool gourd)
+{
+    var designs = gourd ? new[] { new[] { ArtifactAtoms.DevouringGourd, ArtifactAtoms.DevouringVortex,
+        ArtifactAtoms.SunfireGlass, ArtifactAtoms.SoulJade } } : new[] {
+        new[] { ArtifactAtoms.TempestFan, ArtifactAtoms.SunfireGlass, ArtifactAtoms.FrostJade, ArtifactAtoms.PureYang },
+        new[] { ArtifactAtoms.FlameFan, ArtifactAtoms.SunfireGlass, ArtifactAtoms.PureYang },
+        new[] { ArtifactAtoms.TempestFan, ArtifactAtoms.MoonWater, ArtifactAtoms.FrostJade, ArtifactAtoms.PureYang }
+    };
+    var blueprint = designs.Select(atoms => ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(
+        new ArtifactDesignRequest { Shape = gourd ? ItemShapes.Gourd : ItemShapes.Fan, Atoms = atoms,
+            Level = new ItemLevel { Stage = 3, Level = 8 }, Name = "器缘实测" })))
+        .First(candidate => candidate.AbilitySet.abilities.Any(entry => entry.ability_id == asset.id));
+    Entity item = ArtifactBlueprintCodec.Materialize(blueprint, source.getName());
+    owner.AddSpecialItem(item);
+    if (!held.IsNull) owner.UnequipArtifact(held, suppressAutoEquip: true);
+    held = item;
+    Check(owner.EquipArtifact(item, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), asset.id + " 正式装备");
+    ArtifactLoadoutPlanner.Refresh(owner, false, 0);
+    lifecycle.Invoke(null, new object[] { item });
+    await Game.NextFrame();
+    await Game.NextFrame();
+    return item;
+}
+
+void Frame()
+{
+    Camera camera = World.world.camera;
+    camera.transform.position = new Vector3(69.35f, 72.8f, camera.transform.position.z);
+    MoveCamera.instance.forceZoom(6.35f);
+    camera.orthographicSize = 6.35f;
+    World.world.setZoomOrthographic(6.35f);
+}
+
+async Task Show(string key, string name, ArtifactAbilityAsset asset, bool wall = false, bool follow = false)
+{
+    if (selection != "all" && !selection.Split(',').Contains(key)) return;
+    bool gourd = asset == ArtifactAbilities.FiveEssenceOutpouring;
+    bool cleanse = asset == ArtifactAbilities.CleansingWindFan;
+    bool gale = asset == ArtifactAbilities.GaleFanSweep;
+    bool flame = asset == ArtifactAbilities.DepartingFireFan;
+    for (int row = 68; row <= 76; row++)
+        World.world.GetTileSimple(70, row).setTileTypes(TileLibrary.soil_low,
+            wall ? TopTileLibrary.wall_iron : TopTileLibrary.grass_low, true);
+    Reset(source, new Vector2(64.35f, 72f));
+    Reset(near, new Vector2(67.65f, 71.1f), true);
+    Reset(rear, new Vector2(72.45f, 72.42f), true);
+    Reset(ally, new Vector2(67.30f, 73.7f));
+    Reset(quietAlly, new Vector2(67.55f, 72.32f));
+    Reset(outside, new Vector2(64.4f, 76.1f), true);
+    if (cleanse)
+    {
+        CombatStatusEffects.ApplyStatus(ally, StatusEffects.ArmorBreak, 30f, ally);
+        CombatStatusEffects.ApplyStatus(near, StatusEffects.GuardBlessing, 30f, near);
+    }
+    var gear = await Equip(asset, gourd);
+    Frame();
+    float stored = 0f;
+    if (gourd)
+    {
+        stored = ArtifactStorageOperations.Store(ref gear.GetComponent<ArtifactStorageState>(), ArtifactStorageOperations.AbsorbedPower,
+            Definition(gear, asset.id).GetNumber("stored_resource_cost") * .7f);
+        Check(stored > 0f, "葫芦有实际储量");
+    }
+    sampleStarts.Clear(); sampleHits.Clear();
+    string destination = PixelFxExport.Begin(name, 5f, 30, folder, new { key, wall, follow });
+    await Advance(.45f);
+    int nearBefore = near.getHealth(), rearBefore = rear.getHealth(), outsideBefore = outside.getHealth();
+    owner.GetCultisys<Xian>().wakan = 9000f;
+    source.attack_timer = 0f;
+    Check(ActiveAbilityService.TryUse(owner, ArtifactHandle(gear, asset.id), new ActiveAbilityTarget(null, aim),
+        ActiveAbilityUseOrigin.Script) && sampleStarts.Count == 1 && sampleHits.Count == 0, name + " 受理后再结算");
+    source.attack_timer = 999f;
+    object cast = active.Cast<object>().Single(row => (long)Field(row, "Id") == sampleStarts[0].CastId);
+    object sector = Field(Field(cast, "ArtifactArea"), "Sector");
+    object coverage = Field(sector, "Coverage");
+    object drawing = Field(sector, "Drawing");
+    Vector3 mouth = (Vector3)Field(sector, "Mouth");
+    await WaitFor(() => (bool)Field(drawing, "released"), .45f);
+    Check((bool)Field(drawing, "released"), name + " 确认器缘释放");
+    object[] live = { gear, null };
+    Check((bool)getPose.Invoke(null, live), name + " 取得原模型");
+    object pose = paintBody.Invoke(null, new[] { (object)gear, live[1], Field(drawing, "releasedAt") });
+    object[] anchor = { gear, gourd ? "mouth" : "leaf", gourd ? "focus" : "edge", pose, null };
+    Check((bool)getAnchor.Invoke(null, anchor) && Vector3.Distance((Vector3)anchor[4], mouth) < .01f,
+        name + " 实际原模型挂点与释放点重合", new { mouth = mouth.ToString(), anchor = anchor[4].ToString() });
+    await Advance(.17f);
+    var hits = sampleHits.Where(hit => hit.AbilityId == asset.id).ToArray();
+    bool rearCovered = (bool)coverage.GetType().GetMethod("HasCellAt", F).Invoke(coverage, new object[] { rear.current_position });
+    Check(rearCovered == !wall && hits.All(hit => hit.TargetId != outside.id) && outside.getHealth() == outsideBefore,
+        name + " 实际范围判断", new { rearCovered, wall, hits = hits.Select(hit => hit.TargetId).ToArray() });
+    if (cleanse)
+    {
+        Check(!CombatStatusEffects.HasStatus(ally, StatusEffects.ArmorBreak) &&
+              !CombatStatusEffects.HasStatus(near, StatusEffects.GuardBlessing) && near.getHealth() == nearBefore,
+            name + " 友方净化和敌方驱散真实生效");
+    }
+    else
+    {
+        Check(near.getHealth() < nearBefore && (rear.getHealth() == rearBefore) == wall &&
+              hits.Any(hit => hit.TargetId == near.id) && hits.Any(hit => hit.TargetId == rear.id) != wall,
+            name + " 开放侧扣血，墙后保护", new { nearBefore, nearAfter = near.getHealth(), rearBefore, rearAfter = rear.getHealth() });
+        if (gale) Check(hits.Any(hit => hit.TargetId == near.id && hit.ForceApplied), name + " 真实受力");
+        if (flame || gourd) Check(CombatStatusEffects.HasStatus(near, StatusEffects.Burn) &&
+            CombatStatusEffects.HasStatus(rear, StatusEffects.Burn) != wall, name + " 燃烧服从同一有效地格");
+    }
+    if (gourd)
+        Check(ArtifactStorageOperations.GetAmount(gear.GetComponent<ArtifactStorageState>(), ArtifactStorageOperations.AbsorbedPower) == 0f,
+            name + " 原储量确实扣除");
+    PixelWorldCast relay = follow ? spellCasts.Cast<PixelWorldCast>().SingleOrDefault(value =>
+        value.Facts.Any(fact => fact.Phase == "V4 接续受理 · v4.lightning_lane")) : null;
+    if (follow) Check(relay != null, name + " 已学雷脉确实接出");
+    await Advance(follow ? 2.3f : .76f);
+    if (follow)
+    {
+        var damage = relay.Facts.Where(fact => fact.Phase == "V4 Damage · 1").ToArray();
+        Check(damage.Any(fact => fact.Target == near.id) && damage.All(fact => fact.Target != rear.id) &&
+              rear.getHealth() == rearBefore, name + " 雷脉沿实际落区生效，屏后无后招扣血");
+    }
+    PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 2300);
+    Check(File.Exists(Path.Combine(destination, "battle.mp4")), name + " 导出实机录像");
+    Check(!active.Contains(cast) && owner.GetEquippedArtifacts().Contains(gear), name + " 收势结束且保留原件");
+    cases.Add(new { key, name, destination, wall, follow, nearDamage = nearBefore - near.getHealth(),
+        rearDamage = rearBefore - rear.getHealth(), stored, mouth = new { mouth.x, mouth.y, mouth.z },
+        radius = (float)Field(sector, "Radius"), angle = (float)Field(sector, "Angle"),
+        cells = ((IList)Field(coverage, "Active")).Count });
+    File.WriteAllText(Path.Combine(folder, "scenes.json"), JsonConvert.SerializeObject(cases, Formatting.Indented));
+}
+
+ConstructedAbilityService.CastStarted += OnStart;
+ConstructedAbilityService.ContactConfirmed += OnContact;
+try
+{
+    ControllableUnit.clear(false);
+    MoveCamera.clearFocusUnitOnly();
+    Config.ui_main_hidden = true;
+    World.world.console.Hide();
+    Tooltip.blockTooltips(600f);
+    WorldTip.hideNow();
+    foreach (var canvas in Resources.FindObjectsOfTypeAll<Canvas>())
+    {
+        if (!canvas.gameObject.scene.IsValid() || canvas.renderMode == RenderMode.WorldSpace) continue;
+        canvases.Add(canvas, canvas.enabled);
+        canvas.enabled = false;
+    }
+    await Show("gale", "罡风横扫 · 无墙", ArtifactAbilities.GaleFanSweep);
+    await Show("gale-wall", "罡风横扫 · 有墙", ArtifactAbilities.GaleFanSweep, wall: true);
+    await Show("flame", "离火焚风 · 无墙", ArtifactAbilities.DepartingFireFan);
+    await Show("flame-wall", "离火焚风 · 有墙", ArtifactAbilities.DepartingFireFan, wall: true);
+    await Show("cleanse", "清风涤障", ArtifactAbilities.CleansingWindFan);
+    await Show("gourd", "五炁倾泻 · 葫芦口", ArtifactAbilities.FiveEssenceOutpouring);
+    if (selection == "all" || selection.Split(',').Contains("follow"))
+    {
+        Check((bool)learner.Invoke(null, new object[] { owner, "v4.lightning_lane" }), "驾驭者正式学习雷脉");
+        await Show("follow", "离火焚风接雷脉 · 铁墙", ArtifactAbilities.DepartingFireFan, wall: true, follow: true);
+    }
+    return new { passed = true, cases };
+}
+finally
+{
+    PixelFxExport.End();
+    ConstructedAbilityService.CastStarted -= OnStart;
+    ConstructedAbilityService.ContactConfirmed -= OnContact;
+    foreach (var row in canvases) if (row.Key != null) row.Key.enabled = row.Value;
+}

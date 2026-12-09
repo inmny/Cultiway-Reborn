@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.KnightCombat;
 using Cultiway.Core.Performance;
 using Cultiway.Core.Combat;
@@ -1267,10 +1268,14 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                         Vector2 offset = foot - a0.A;
                         float radius = groundRadius * a0.Prism.OutlineScale;
                         if (form.GroundCircleAddsTargetSize) radius += actor.Actor.stats[strings.S.size];
-                        if (offset.sqrMagnitude > radius * radius ||
-                            running.ArtifactArea?.Sector is { } sector && !sector.Contains(offset)) return;
+                        if (offset.sqrMagnitude > radius * radius) return;
+                        if (running.ArtifactArea?.Sector is { } sector)
+                        {
+                            sector.Release(World.world.getCurWorldTime());
+                            if (!sector.Contains(foot)) return;
+                        }
                         at = 0f;
-                        point = new Vector3(foot.x, foot.y, a0.A.z);
+                        point = running.ArtifactArea?.Sector != null ? foot : new Vector3(foot.x, foot.y, a0.A.z);
                         normal = offset.sqrMagnitude > 0f ? (Vector3)offset.normalized : Vector3.forward;
                     }
                     else if (effect.FrostCoating != null)
@@ -1661,6 +1666,14 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                     ActorActions.Pulse(actor.Actor, ActorReactionKind.Resisted, hit.Normal, LogicTime, pending: pending);
                 else if (pending != null) ActorActions.WaitForDamage(actor.Actor, pending);
             }
+        }
+        if (running.ArtifactArea?.Sector != null)
+        {
+            if (response.Damage.HealthLost > 0)
+                ConfirmSectorResult(running, ArtifactSectorHit.Damage, hit.Point, actor.Id, response.Damage.HealthLost);
+            if (response.ForceApplied)
+                ConfirmSectorResult(running, ArtifactSectorHit.Force, hit.Point, actor.Id, response.VelocityChange.magnitude,
+                    ((Vector2)response.VelocityChange).normalized);
         }
         if (running.ArtifactArea?.Drawing is { } drawing)
         {

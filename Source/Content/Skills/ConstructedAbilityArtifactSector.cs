@@ -1,147 +1,154 @@
+using System.Collections.Generic;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Combat.SkillV4;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Spells;
+using Cultiway.Core.Visuals;
 using Cultiway.Core.Visuals.Forms;
+using Friflo.Engine.ECS;
 using UnityEngine;
 
 namespace Cultiway.Content.Skills;
 
-/// <summary>用同一次施放冻结的开角制作实体扇面并校验定时接触。</summary>
-internal readonly struct ArtifactAreaSector
+/// <summary>一次扇面释放的器口姿态、实际可到达的落区和共同结算时点。</summary>
+internal sealed class ArtifactAreaSector
 {
+    internal const float Strike = .10f;
+    internal const float SwingScale = 1.38f;
     internal readonly Vector3 Mouth;
     internal readonly Vector2 Direction;
-    internal readonly float Angle;
-    internal readonly string Surface;
-    private readonly float minimumDot;
-    private readonly Vector2[] profile;
+    internal readonly float Radius, Angle;
+    internal readonly GroundCoverageV4.Field Coverage;
+    internal readonly ArtifactSectorDrawing Drawing;
+    private bool released;
+    private Mesh spatialView;
 
-    private static readonly Vector2[] PouringProfile =
-    [
-        new(0f, .012f), new(.24f, .02f), new(.43f, .093f), new(.55f, .036f),
-        new(.70f, .137f), new(.79f, .054f), new(.93f, .173f), new(1f, .028f),
-        new(.98f, .009f), new(0f, .002f)
-    ];
-
-    internal ArtifactAreaSector(Vector3 mouth, Vector2 direction, float angle, string surface, Vector2[] profile = null)
+    private ArtifactAreaSector(Entity item, string ability, long source, in SpatialVisualMeshInstance pose,
+        Vector3 mouth, Vector3 pivot, Quaternion turn, bool swings, Vector2 direction, float radius, float angle,
+        ArtifactSectorMaterial material, ConstructionWorldScope scope)
     {
         Mouth = mouth;
-        Direction = direction.sqrMagnitude > .0001f ? direction.normalized : Vector2.up;
+        Direction = direction;
         Angle = Mathf.Clamp(angle, 0f, 360f);
-        Surface = surface;
-        this.profile = profile;
-        minimumDot = Mathf.Cos(Angle * .5f * Mathf.Deg2Rad);
+        Radius = radius;
+        Coverage = new GroundCoverageV4.Field(SpellGroundFootprint.Sector(mouth, radius, direction, Angle),
+            tile => scope?.Allows(ability, tile) != false, material.StopsAtWalls
+                ? GroundCoverageV4.Surface.OpenAir : GroundCoverageV4.Surface.ThroughWalls);
+        Drawing = new ArtifactSectorDrawing(this, item, ability, source, pose, pivot, turn, swings, material);
     }
 
-    /// <summary>在实际接触时按脚下位置沿用原扇形判定。</summary>
-    internal bool Contains(Vector2 offset) =>
-        offset.sqrMagnitude <= .0001f || Vector2.Dot(Direction, offset.normalized) >= minimumDot;
-
-    /// <summary>从器口扩展成有前缘和数层起伏的薄浪。扇形两侧和外缘使用原角度及距离。</summary>
-    internal ArtifactSectorView CreateView(float radius)
+    /// <summary>从实际模型读取出口。有转轴的器形先把挥动后的转轴至外缘对准瞄点。</summary>
+    internal static ArtifactAreaSector Prepare(Entity item, string ability, long source, Vector2 target,
+        float radius, float angle, ArtifactSectorMaterial material, ConstructionWorldScope scope,
+        string slot, string outlet, string pivotAnchor = null, string alternateOutlet = null)
     {
-        int steps = Mathf.Max(12, Mathf.CeilToInt(Angle / 4f));
-        Vector2[] outline = profile ?? PouringProfile;
-        // 放宽渲染跨度时加密径向格网，避免大三角面直接穿过相邻坡顶。
-        var sections = new System.Collections.Generic.List<Vector2>(outline.Length);
-        for (int i = 0; i < outline.Length; i++)
+        if (!ArtifactAppearanceRenderer.TryGetSpatialPose(item, out var pose) ||
+            !ArtifactAppearanceRenderer.TryResolveSpatialAnchor(item, slot, outlet, pose, out Vector3 edge) &&
+            (alternateOutlet == null || !ArtifactAppearanceRenderer.TryResolveSpatialAnchor(item, slot,
+                alternateOutlet, pose, out edge))) return null;
+        Vector3 pivot = pose.Position;
+        Quaternion turn = Quaternion.identity;
+        bool swings = pivotAnchor != null;
+        if (swings)
         {
-            Vector2 a = outline[i], b = outline[(i + 1) % outline.Length];
-            int count = Mathf.Clamp(Mathf.CeilToInt(Mathf.Abs(b.x - a.x) * radius / 2f), 1, 24);
-            for (int j = 0; j < count; j++) sections.Add(Vector2.Lerp(a, b, (float)j / count));
+            if (!ArtifactAppearanceRenderer.TryResolveSpatialAnchor(item, slot, pivotAnchor, pose, out pivot)) return null;
+            Quaternion tilt = Quaternion.AngleAxis(27f, pose.Rotation * Vector3.right);
+            Vector3 span = tilt * (edge - pivot);
+            Vector2 aim = target - (Vector2)pivot;
+            float yaw = aim.sqrMagnitude > .0001f ? Vector2.SignedAngle(span, aim) : 0f;
+            turn = Quaternion.AngleAxis(yaw, Vector3.forward) * tilt;
+            edge = pivot + turn * (edge - pivot) * SwingScale;
         }
-        Vector2[] shape = sections.ToArray();
-        int stride = shape.Length + 1;
-        var vertices = new Vector3[(steps + 1) * stride];
-        var uv = new Vector2[vertices.Length];
-        var triangles = new int[steps * shape.Length * 6];
-        int face = 0;
-        for (int column = 0; column <= steps; column++)
+        Vector2 offset = target - (Vector2)edge;
+        if (offset.sqrMagnitude < .0001f) offset = edge - pivot;
+        Vector2 direction = offset.sqrMagnitude > .0001f ? offset.normalized : Vector2.up;
+        return new ArtifactAreaSector(item, ability, source, pose, edge, pivot, turn, swings, direction,
+            radius, angle, material, scope);
+    }
+
+    internal bool Contains(Vector2 point)
+    {
+        return (point - (Vector2)Mouth).sqrMagnitude <= Radius * Radius && Coverage.WithinArc(point) &&
+               Coverage.HasCellAt(point);
+    }
+
+    internal void Release(double time)
+    {
+        if (released) return;
+        released = true;
+        Coverage.Refresh(traceStops: Drawing.Material.StopsAtWalls);
+        Drawing.Release(time);
+    }
+
+    /// <summary>空间视角也使用实际格子。原版以同一地面区域裁切像素稿。</summary>
+    internal void AppendSpatialView(in FormVisualInstance volume, float age, float lifetime, List<FormVisualInstance> views)
+    {
+        if (!released || Coverage.Active.Count == 0) return;
+        spatialView ??= CreateSpatialMesh(volume.Terrain);
+        float alpha = Mathf.Clamp01((lifetime - age) / .25f);
+        Color tint = Drawing.Material.SpatialColor;
+        tint.a *= alpha;
+        views.Add(new FormVisualInstance(volume.Resource, spatialView, Matrix4x4.identity, tint, volume.Terrain,
+            Drawing.Material.Surface, pixelPainter: ArtifactCombatDrawing.ExternalGroundPainter));
+    }
+
+    private Mesh CreateSpatialMesh(AbilityHeightField terrain)
+    {
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        // 逐格保留实际轮廓。相邻地格的采样点一致，墙后不生成形体。
+        const int divisions = 2;
+        foreach (var site in Coverage.Active)
         {
-            float u = (float)column / steps;
-            float polar = Mathf.Lerp(-Angle * .5f, Angle * .5f, u) * Mathf.Deg2Rad;
-            float across = Mathf.Sin(Mathf.PI * u);
-            Vector2 ray = new(Mathf.Sin(polar), Mathf.Cos(polar));
-            for (int layer = 0; layer <= shape.Length; layer++)
+            for (int row = 0; row < divisions; row++)
+            for (int column = 0; column < divisions; column++)
             {
-                Vector2 section = shape[layer % shape.Length];
-                float ripple = 1f + across * .26f * Mathf.Cos(u * 35f - section.x * 15f);
-                float height = section.y * Mathf.Lerp(.30f, 1f, across) * ripple;
-                int a = column * stride + layer;
-                vertices[a] = new Vector3(ray.x * section.x, ray.y * section.x, height);
-                uv[a] = new Vector2(u, (float)layer / shape.Length);
-                if (column == steps || layer == shape.Length) continue;
-                int b = a + stride;
-                triangles[face++] = a;
-                triangles[face++] = b;
-                triangles[face++] = a + 1;
-                triangles[face++] = a + 1;
-                triangles[face++] = b;
-                triangles[face++] = b + 1;
+                Vector2 lower = (Vector2)site.Cell + new Vector2(column, row) / divisions;
+                Vector2 middle = lower + Vector2.one * (.5f / divisions);
+                if (!Contains(middle)) continue;
+                int first = vertices.Count;
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    Vector2 point = lower + new Vector2(corner & 1, corner >> 1) / divisions;
+                    float phase = Vector2.Distance(Mouth, point) / Radius;
+                    float height = (terrain?.Sample(point.x, point.y) ?? 0f) + .035f;
+                    height += Mathf.Max(0f, 1f - phase) * .22f;
+                    vertices.Add(new Vector3(point.x, point.y, height));
+                }
+                triangles.Add(first); triangles.Add(first + 1); triangles.Add(first + 2);
+                triangles.Add(first + 2); triangles.Add(first + 1); triangles.Add(first + 3);
             }
         }
-
-        var mesh = new Mesh
-        {
-            name = "Cultiway Artifact Sector", hideFlags = HideFlags.DontSave,
-            vertices = vertices, uv = uv, triangles = triangles
-        };
-        return new ArtifactSectorView(mesh, vertices);
-    }
-}
-
-/// <summary>只在展开或地面采样改变时校正网格高度，水平形状保持不变。</summary>
-internal sealed class ArtifactSectorView
-{
-    internal readonly Mesh Mesh;
-    private readonly Vector3[] original, adjusted;
-    private AbilityHeightField previousTerrain;
-    private Matrix4x4 previousTransform;
-
-    internal ArtifactSectorView(Mesh mesh, Vector3[] vertices)
-    {
-        Mesh = mesh;
-        original = vertices;
-        adjusted = new Vector3[vertices.Length];
-        Mesh.MarkDynamic();
-        Mesh.RecalculateNormals();
-        Mesh.RecalculateBounds();
+        var mesh = new Mesh { name = "Cultiway Artifact Sector", hideFlags = HideFlags.DontSave };
+        if (vertices.Count > ushort.MaxValue) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
     }
 
-    internal void SetTerrain(Matrix4x4 transform, AbilityHeightField terrain, float scale)
+    internal void Dispose()
     {
-        if (ReferenceEquals(terrain, previousTerrain) && (terrain == null || transform == previousTransform)) return;
-        previousTerrain = terrain;
-        previousTransform = transform;
-        float start = terrain?.Sample(transform.m03, transform.m13) ?? 0f;
-        for (int i = 0; i < original.Length; i++)
-        {
-            Vector3 local = original[i];
-            Vector3 world = transform.MultiplyPoint3x4(local);
-            if (terrain != null)
-                local.z += Mathf.Max(0f, terrain.Sample(world.x, world.y) - start) / scale;
-            adjusted[i] = local;
-        }
-        Mesh.vertices = adjusted;
-        Mesh.RecalculateNormals();
-        Mesh.RecalculateBounds();
+        Drawing.Dispose();
+        if (spatialView != null) Object.Destroy(spatialView);
     }
 }
 
 public sealed partial class ConstructedAbilityService
 {
-    /// <summary>扇面保留原施放的起点、展开和收束，两个视角读取同一份实体。</summary>
     private void AppendArtifactAreaVisuals(RunningCast running)
     {
-        int start = visuals.Count;
+        int first = visuals.Count;
         running.Cast.AppendVisuals(visuals);
-        if (running.ArtifactArea?.Sector is not { } sector || visuals.Count == start) return;
-        FormVisualInstance volume = visuals[start];
-        float scale = volume.Transform.MultiplyVector(Vector3.right).magnitude;
-        float yaw = Mathf.Atan2(-sector.Direction.x, sector.Direction.y) * Mathf.Rad2Deg;
-        var transform = Matrix4x4.TRS(volume.Transform.GetColumn(3), Quaternion.AngleAxis(yaw, Vector3.forward),
-            Vector3.one * scale);
-        running.ArtifactSectorView ??= sector.CreateView(running.Cast.Plan.Nodes[0].Scale);
-        if (scale > .0001f) running.ArtifactSectorView.SetTerrain(transform, volume.Terrain, scale);
-        visuals[start] = new FormVisualInstance(volume.Resource, running.ArtifactSectorView.Mesh, transform,
-            volume.Dye, volume.Terrain, sector.Surface);
+        if (running.ArtifactArea?.Sector is not { } sector) return;
+        if (running.Replaced || running.Cast.Phase == AbilityCastPhase.Interrupted) sector.Drawing.Hide();
+        else sector.Drawing.Draw(running.Cast.Age, running.Cast.Plan.Lifetime);
+        if (first == visuals.Count) return;
+        var volume = visuals[first];
+        visuals.RemoveAt(first);
+        if (running.Cast.Phase != AbilityCastPhase.Interrupted && !running.Replaced)
+            sector.AppendSpatialView(volume, running.Cast.Age, running.Cast.Plan.Lifetime, visuals);
     }
 }

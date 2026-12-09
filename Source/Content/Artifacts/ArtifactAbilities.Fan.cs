@@ -3,7 +3,9 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Semantics;
 using Cultiway.Content.Skills;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
+using Cultiway.Core.Components;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Usage;
@@ -98,7 +100,7 @@ public partial class ArtifactAbilities
     {
         var contact = new ArtifactAreaContact(0f, ability.GetNumber(ForceStrength) * context.effect_scale, damageFirst: true);
         return StartFanSector(context, GaleFanSweep, ability, ref runtime, target, origin, contact,
-            "fan_gale", GaleProfile, GaleComposition, SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier));
+            ArtifactSectorMaterial.Gale, GaleComposition, SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier));
     }
 
     private static void ConfigureDepartingFireFan()
@@ -177,13 +179,13 @@ public partial class ArtifactAbilities
         float duration = ability.GetNumber(StatusDuration);
         ElementComposition fire = new(fire: 1f);
         var caster = ArtifactAbilityLifecycle.ResolveSkillContext(context);
-        var contact = new ArtifactAreaContact((source, victim) =>
+        var contact = new ArtifactAreaContact(applyEffect: null, damageFirst: false, applyStatus: (source, victim) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            CombatStatusEffects.ApplyTickingStatus(victim, StatusEffects.Burn, duration, burn, fire, source);
-        }, damageFirst: false);
+            return CombatStatusEffects.TryApplyTickingStatus(victim, StatusEffects.Burn, duration, burn, fire, source);
+        });
         return StartFanSector(context, DepartingFireFan, ability, ref runtime, target, origin, contact,
-            "fan_flame", FlameProfile, fire, damage);
+            ArtifactSectorMaterial.Flame, fire, damage);
     }
 
     private static void ConfigureCleansingWindFan()
@@ -258,39 +260,22 @@ public partial class ArtifactAbilities
     {
         var contact = new ArtifactAreaContact(ability.GetInteger(EffectCount));
         return StartFanSector(context, CleansingWindFan, ability, ref runtime, target, origin, contact,
-            "fan_cleanse", CleansingProfile, ElementComposition.Static.empty);
+            ArtifactSectorMaterial.Cleanse, ElementComposition.Static.empty);
     }
 
     private static bool StartFanSector(ArtifactAbilityExecutionContext context, ArtifactAbilityAsset asset,
         ArtifactAbilityInstance ability, ref ArtifactAbilityRuntimeEntry runtime, in ActiveAbilityTarget target,
-        ActiveAbilityUseOrigin origin, ArtifactAreaContact contact, string surface, Vector2[] profile,
+        ActiveAbilityUseOrigin origin, ArtifactAreaContact contact, ArtifactSectorMaterial material,
         ElementComposition element, float damage = 0f)
     {
-        Vector3 center = ControllerPosition(context);
-        var sector = new ArtifactAreaSector(center, TargetPosition(target) - center, ability.GetNumber(ConeAngle),
-            surface, profile);
-        if (!ArtifactAreaConstruction.Start(context, asset, target, origin, center, ability.GetNumber(AttackRange),
+        var source = context.controller.GetComponent<ActorBinder>().Actor;
+        var sector = ArtifactAreaSector.Prepare(context.artifact, asset.id, source.id, TargetPosition(target),
+            ability.GetNumber(AttackRange), ability.GetNumber(ConeAngle), material, target.WorldScope,
+            "leaf", "edge", pivotAnchor: "hinge");
+        if (sector == null || !ArtifactAreaConstruction.Start(context, asset, target, origin, sector.Mouth, sector.Radius,
                 ability.GetNumber(EffectDuration), contact.WithSector(sector), "gourd_vortex", element, damage,
-                strike: .10f)) return false;
-        ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime, (Vector2)center, sector.Direction);
+                strike: ArtifactAreaSector.Strike)) return false;
+        ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime, sector.Mouth, sector.Direction);
         return true;
     }
-
-    private static readonly Vector2[] GaleProfile =
-    [
-        new(0f, .012f), new(.21f, .019f), new(.38f, .031f), new(.46f, .105f), new(.51f, .053f),
-        new(.69f, .033f), new(.85f, .087f), new(.91f, .092f), new(1f, .014f), new(.96f, .006f), new(0f, .003f)
-    ];
-
-    private static readonly Vector2[] FlameProfile =
-    [
-        new(0f, .012f), new(.19f, .03f), new(.47f, .101f), new(.55f, .042f), new(.68f, .158f),
-        new(.74f, .071f), new(.85f, .221f), new(.93f, .127f), new(1f, .029f), new(.98f, .007f), new(0f, .003f)
-    ];
-
-    private static readonly Vector2[] CleansingProfile =
-    [
-        new(0f, .013f), new(.17f, .019f), new(.42f, .035f), new(.53f, .018f), new(.67f, .044f),
-        new(.74f, .186f), new(.77f, .192f), new(.83f, .062f), new(1f, .013f), new(.97f, .006f), new(0f, .003f)
-    ];
 }

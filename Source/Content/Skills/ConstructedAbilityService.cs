@@ -1196,8 +1196,6 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
         internal ArtifactAreaContact? ArtifactArea;
         /// <summary>仅在本轮已有实际接触时安排一次合计返还。</summary>
         internal Action CompleteArtifactPulse;
-        /// <summary>本次扇面专有网格，收束或换世界时释放。</summary>
-        internal ArtifactSectorView ArtifactSectorView;
 
         /// <summary>由点名修炼反应在真实接触时提交的效果。</summary>
         internal FormationTargetContact FormationTarget;

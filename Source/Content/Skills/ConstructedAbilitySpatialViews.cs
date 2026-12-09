@@ -24,11 +24,7 @@ public sealed partial class ConstructedAbilityService
 
     private static void ReleaseSpatialViews(RunningCast running)
     {
-        if (running.ArtifactSectorView != null)
-        {
-            Object.Destroy(running.ArtifactSectorView.Mesh);
-            running.ArtifactSectorView = null;
-        }
+        running.ArtifactArea?.Sector?.Dispose();
         if (running.SpatialViews == null) return;
         foreach (var relief in running.SpatialViews)
             if (relief != null) Object.Destroy(relief.Mesh);

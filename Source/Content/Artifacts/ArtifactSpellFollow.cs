@@ -42,7 +42,8 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
         relation.state >= ArtifactControlState.Ready;
 
     /// <summary>按真实的攻击、防护或援助结果，从已学成品挑出能接的一招。</summary>
-    internal void Submit(SpellEvent result, Vector2 forward, ArtifactCombatDrawing.Motion drawing = null)
+    internal void Submit(SpellEvent result, Vector2 forward, ArtifactCombatDrawing.Motion drawing = null,
+        Action<SpellEvent, SpellEvent> showFollow = null)
     {
         if (used || !IsValid() || !Accepts(result)) return;
         if (pending)
@@ -64,6 +65,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             externalOpen: false, ability, scopeFollow: null, onReleased: release =>
             {
                 drawing?.Follow(result, release);
+                showFollow?.Invoke(result, release);
                 if (selected.IsNull) return;
                 var runtime = order.RuntimeData;
                 runtime.Origin = ActiveAbilityUseOrigin.Reaction;

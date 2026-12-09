@@ -90,21 +90,26 @@ internal static class ArtifactAreaConstruction
         hit.Damage = Mathf.Max(1f, hit.Damage);
         Vector3? sourcePosition = selectedTargetOnly ? null : contact.Sector?.Mouth ?? (Vector3)center;
         Vector3? direction = contact.Sector is { } sector ? (Vector3)sector.Direction : null;
-        SpellGroundFootprint? ground = selectedTargetOnly ? null : contact.Sector is { } reach
-            ? SpellGroundFootprint.Sector(reach.Mouth, radius, reach.Direction, reach.Angle)
-            : SpellGroundFootprint.Circle(center, radius, center - owner.Base.current_position);
+        var reach = contact.Sector;
+        SpellGroundFootprint? circle = selectedTargetOnly || reach != null ? null :
+            SpellGroundFootprint.Circle(center, radius, center - owner.Base.current_position);
+        Action<SpellEvent, SpellEvent> onReleased = reach == null ? null :
+            (contactResult, release) => reach.Drawing.Follow(contactResult, release);
         Action<SpellEvent, Vector2> spellResult = context.Follow is { IsOpen: true } follow
             ? (result, forward) =>
             {
+                SpellGroundFootprint? ground = reach?.Coverage.Footprint ?? circle;
                 Actor victim = ground.HasValue ? World.world.units.get(result.Target) : null;
                 Vector2? foot = result.RecipientFoot ??
                     (victim == null ? (Vector2?)null : (Vector2)SpatialActorPose.Foot(victim));
                 follow.Submit(new SpellEvent(result.Kind, result.Point, result.Target, result.Amount,
-                    result.Direction, result.Subject, result.From, result.Tiles, result.GuardHeld, ground, foot), forward, drawing);
+                    result.Direction, result.Subject, result.From, result.Tiles, result.GuardHeld, ground, foot), forward, drawing, onReleased);
             } : null;
-        return ConstructedAbilityService.StartPrepaid(owner, definition, aim, sourcePosition, damage: hit, direction: direction,
+        bool started = ConstructedAbilityService.StartPrepaid(owner, definition, aim, sourcePosition, damage: hit, direction: direction,
             sourceInstance: context.artifact.Id, spatialSource: context.ResolveCarrierActor(),
             selectionAlreadyChecked: true, artifactArea: contact, commitEffect: commitEffect, spellResult: spellResult);
+        if (started) reach?.Drawing.Begin();
+        return started;
     }
 }
 
@@ -123,6 +128,8 @@ internal readonly struct ArtifactAreaContact
     internal readonly bool DamageFirst;
     /// <summary>本次确实接触人物时沿用来源的状态和资源结算。</summary>
     internal readonly Action<Actor, Actor> ApplyEffect;
+    /// <summary>向扇面回报实际施加的状态。</summary>
+    internal readonly Func<Actor, Actor, bool> ApplyStatus;
     /// <summary>同一轮已确认的接触全部结算后，只提交一次的来源收益。</summary>
     internal readonly Action AfterPulse;
     /// <summary>接触继续按照原法宝的敌我关系筛选。</summary>
@@ -130,7 +137,7 @@ internal readonly struct ArtifactAreaContact
     /// <summary>照影可接触友方与有敌意的人物，包括被隐身挡住的敌人。</summary>
     internal readonly bool RevealsConcealment;
     /// <summary>扇面额外约束实际方向，圆形粗筛仍按原半径。</summary>
-    internal readonly ArtifactAreaSector? Sector;
+    internal readonly ArtifactAreaSector Sector;
     /// <summary>由实际作用确认后再推进的像素反馈。</summary>
     internal readonly ArtifactCombatDrawing.Motion Drawing;
     /// <summary>本次是否净化。</summary>
@@ -149,9 +156,10 @@ internal readonly struct ArtifactAreaContact
     /// <summary>保存原能力已经冻结的作用参数，由真正接触的人物触发。</summary>
     internal ArtifactAreaContact(Action<Actor, Actor> applyEffect,
         CombatTargeting.TargetDisposition disposition = CombatTargeting.TargetDisposition.Hostile,
-        bool revealsConcealment = false, bool damageFirst = true, float force = 0f, ArtifactAreaSector? sector = null,
-        Action afterPulse = null)
-        : this(null, 0f, force, 0f, damageFirst, applyEffect, disposition, revealsConcealment, sector, afterPulse) { }
+        bool revealsConcealment = false, bool damageFirst = true, float force = 0f, ArtifactAreaSector sector = null,
+        Action afterPulse = null, Func<Actor, Actor, bool> applyStatus = null)
+        : this(null, 0f, force, 0f, damageFirst, applyEffect, disposition, revealsConcealment, sector, afterPulse,
+            applyStatus: applyStatus) { }
 
     /// <summary>保存本次准备完毕的原伤害和接触资料。</summary>
     /// <param name="count">清音的解除上限。</param><param name="daze">原眩晕时长。</param>
@@ -159,18 +167,18 @@ internal readonly struct ArtifactAreaContact
     /// <param name="damageFirst">原能力是否先处理伤害。</param>
     private ArtifactAreaContact(int? count, float daze, float force, float damage, bool damageFirst,
         Action<Actor, Actor> applyEffect, CombatTargeting.TargetDisposition disposition = CombatTargeting.TargetDisposition.Hostile,
-        bool revealsConcealment = false, ArtifactAreaSector? sector = null, Action afterPulse = null,
-        ArtifactCombatDrawing.Motion drawing = null) =>
-        (CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Sector, AfterPulse, Drawing) =
-        (count, daze, force, damage, damageFirst, applyEffect, disposition, revealsConcealment, sector, afterPulse, drawing);
+        bool revealsConcealment = false, ArtifactAreaSector sector = null, Action afterPulse = null,
+        ArtifactCombatDrawing.Motion drawing = null, Func<Actor, Actor, bool> applyStatus = null) =>
+        (CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Sector, AfterPulse, Drawing, ApplyStatus) =
+        (count, daze, force, damage, damageFirst, applyEffect, disposition, revealsConcealment, sector, afterPulse, drawing, applyStatus);
 
     /// <summary>保留本击实际作用，在人物中心的定时接触上增加扇角。</summary>
     internal ArtifactAreaContact WithSector(ArtifactAreaSector sector) =>
-        new(CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, sector, AfterPulse, Drawing);
+        new(CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, sector, AfterPulse, Drawing, ApplyStatus);
 
     /// <summary>保存按原施法来源折算的本击伤害。</summary>
     /// <param name="damage">已准备的伤害。</param>
     /// <param name="drawing">同一次器身的画法。</param>
     internal ArtifactAreaContact WithDamage(float damage, ArtifactCombatDrawing.Motion drawing) =>
-        new(CleanseCount, Daze, Force, damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Sector, AfterPulse, drawing);
+        new(CleanseCount, Daze, Force, damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Sector, AfterPulse, drawing, ApplyStatus);
 }

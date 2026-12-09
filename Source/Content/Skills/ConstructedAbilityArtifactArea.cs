@@ -1,4 +1,5 @@
 using Cultiway.Content.Combat;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Combat;
 using Cultiway.Core.EventSystem.Systems;
 using Cultiway.Core.Skills;
@@ -49,13 +50,13 @@ public sealed partial class ConstructedAbilityService
         if (!MatchesArtifactArea(owner, target, contact)) return default;
         Actor source = owner.Actor;
         long generation = worldGeneration, targetId = target.id;
-        if (contact.ApplyEffect != null)
+        if (contact.ApplyEffect != null || contact.ApplyStatus != null)
         {
             bool dealsDamage = contact.Damage > 0f;
             if (!contact.DamageFirst)
             {
                 running.CompleteArtifactPulse ??= contact.AfterPulse;
-                contact.ApplyEffect(source, target);
+                ApplyEffect();
             }
             DamageSettlement settled = dealsDamage && generation == worldGeneration && target.data?.id == targetId
                 ? SettleAreaDamage(owner, targetId, contact.Damage) : default;
@@ -66,25 +67,37 @@ public sealed partial class ConstructedAbilityService
                 if (contact.DamageFirst)
                 {
                     running.CompleteArtifactPulse ??= contact.AfterPulse;
-                    contact.ApplyEffect(source, target);
+                    ApplyEffect();
                 }
                 if (contact.Force != 0f)
                     moved = ApplyArtifactAreaForce(running, node, source, target, contact.Force, out movement);
             }
             return new ConstructedTargetResponse(targetId, movement, moved, 0f, 0f,
                 additionalDamage: dealsDamage, damage: settled);
+
+            void ApplyEffect()
+            {
+                contact.ApplyEffect?.Invoke(source, target);
+                if (contact.ApplyStatus?.Invoke(source, target) == true)
+                    ConfirmSectorResult(running, ArtifactSectorHit.Status, point, targetId, 1f);
+            }
         }
 
         if (contact.CleanseCount is { } count)
         {
-            int changed = 0;
-            if (CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Friendly))
-                changed += CombatStatusEffects.CleanseNegativeStatuses(target, count);
-            if (CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Hostile))
-                changed += CombatStatusEffects.DispelPositiveStatuses(target, count);
+            int cleared = CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Friendly)
+                ? CombatStatusEffects.CleanseNegativeStatuses(target, count) : 0;
+            int dispelled = CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Hostile)
+                ? CombatStatusEffects.DispelPositiveStatuses(target, count) : 0;
+            int changed = cleared + dispelled;
             if (changed > 0)
             {
-                SpatialVisualEffects.Particle(point + Vector3.forward * .42f, Vector3.forward * .8f,
+                if (contact.Sector != null)
+                {
+                    if (cleared > 0) ConfirmSectorResult(running, ArtifactSectorHit.Cleansed, point, targetId, cleared);
+                    if (dispelled > 0) ConfirmSectorResult(running, ArtifactSectorHit.Dispelled, point, targetId, dispelled);
+                }
+                else SpatialVisualEffects.Particle(point + Vector3.forward * .42f, Vector3.forward * .8f,
                     new Color(.64f, 1f, .82f), .20f, .34f);
                 PublishSpellResult(running, SpellEventKind.StatusCleared, point, targetId, changed);
             }
@@ -116,10 +129,21 @@ public sealed partial class ConstructedAbilityService
     private static void ConfirmArtifactAreaPulse(RunningCast running)
     {
         ConfirmArtifactGround(running);
+        if (running.ArtifactArea?.Sector is { } sector && !running.Replaced &&
+            running.Cast.Phase != AbilityCastPhase.Interrupted && running.Cast.Age >= running.Cast.Plan.Nodes[0].Active.x)
+            sector.Release(World.world.getCurWorldTime());
         if (running.CompleteArtifactPulse is not { } complete ||
             !running.Cast.Finished && running.Cast.Age <= running.Cast.Plan.Nodes[0].Active.y) return;
         running.CompleteArtifactPulse = null;
         complete();
+    }
+
+    private static void ConfirmSectorResult(RunningCast running, ArtifactSectorHit kind, Vector3 point,
+        long target, float amount, Vector2? actualDirection = null)
+    {
+        if (running.ArtifactArea?.Sector is not { } sector) return;
+        point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
+        sector.Drawing.Confirm(kind, point, actualDirection ?? sector.Direction, running.Cast.Age, target, amount);
     }
 
     /// <summary>到达真实作用窗口时，地面先收到一次压实结果。空地也会确认。</summary>
