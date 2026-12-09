@@ -12,6 +12,7 @@ using NeoModLoader.General;
 using UnityEngine;
 using System;
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Utils.Extension;
 using Cultiway.Core.Skills.Visuals;
@@ -79,7 +80,8 @@ public partial class ArtifactAbilities
             active_minimum_state = ArtifactControlState.Operating,
             sustain_minimum_state = ArtifactControlState.Operating,
             ResolveCooldown = (_, ability) => ability.GetNumber(Cooldown),
-            ResolveDuration = (_, ability) => ability.GetNumber(EffectDuration),
+            ResolveDuration = (_, ability) => ArtifactAreaSector.Lifetime(ability.GetNumber(EffectRadius),
+                ArtifactSectorMaterial.ChimePressure, ability.GetNumber(EffectDuration)),
             ResolveActivationCost = (_, ability) => ability.GetNumber(ActivationCost),
             Resource = SkillCastResources.Wakan,
         });
@@ -103,11 +105,9 @@ public partial class ArtifactAbilities
     {
         var contact = new ArtifactAreaContact(ability.GetNumber(StatusDuration) * context.effect_scale,
             ability.GetNumber(ForceStrength) * context.effect_scale);
-        if (!ArtifactAreaConstruction.Start(context, SoulShakingChime, target, origin, ControllerPosition(context),
-                ability.GetNumber(EffectRadius), ability.GetNumber(EffectDuration), contact, "pressure_wave", SoulComposition,
-                SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier))) return false;
-        ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime);
-        return true;
+        return RingChime(context, ability, ref runtime, target, origin, SoulShakingChime, contact,
+            ArtifactSectorMaterial.ChimePressure, SoulComposition,
+            SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier));
     }
 
     private static void ConfigurePurifyingChime()
@@ -153,7 +153,8 @@ public partial class ArtifactAbilities
             active_minimum_state = ArtifactControlState.Operating,
             sustain_minimum_state = ArtifactControlState.Operating,
             ResolveCooldown = (_, ability) => ability.GetNumber(Cooldown),
-            ResolveDuration = (_, ability) => ability.GetNumber(EffectDuration),
+            ResolveDuration = (_, ability) => ArtifactAreaSector.Lifetime(ability.GetNumber(EffectRadius),
+                ArtifactSectorMaterial.ChimeCleanse, ability.GetNumber(EffectDuration)),
             ResolveActivationCost = (_, ability) => ability.GetNumber(ActivationCost),
             Resource = SkillCastResources.Wakan,
         });
@@ -176,10 +177,24 @@ public partial class ArtifactAbilities
         ActiveAbilityUseOrigin origin)
     {
         var contact = new ArtifactAreaContact(ability.GetInteger(EffectCount));
-        if (!ArtifactAreaConstruction.Start(context, PurifyingChime, target, origin, ControllerPosition(context),
-                ability.GetNumber(EffectRadius), ability.GetNumber(EffectDuration), contact, "purifying_curtain",
-                ElementComposition.Static.empty)) return false;
-        ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime);
+        return RingChime(context, ability, ref runtime, target, origin, PurifyingChime, contact,
+            ArtifactSectorMaterial.ChimeCleanse, ElementComposition.Static.empty);
+    }
+
+    /// <summary>两种钟声从同一个原器口释放，沿各自的波前结算。</summary>
+    private static bool RingChime(ArtifactAbilityExecutionContext context, ArtifactAbilityInstance ability,
+        ref ArtifactAbilityRuntimeEntry runtime, in ActiveAbilityTarget target, ActiveAbilityUseOrigin origin,
+        ArtifactAbilityAsset asset, ArtifactAreaContact contact, ArtifactSectorMaterial material,
+        ElementComposition element, float damage = 0f)
+    {
+        Vector2 centre = ControllerPosition(context);
+        float radius = ability.GetNumber(EffectRadius);
+        var reach = ArtifactAreaSector.PrepareCircle(context.artifact, asset.id, Controller(context).id, centre,
+            radius, material, target.WorldScope, "mouth", "focus");
+        if (!ArtifactAreaConstruction.Start(context, asset, target, origin, centre, radius,
+                ability.GetNumber(EffectDuration), contact.WithSector(reach), material.Surface, element, damage,
+                strike: ArtifactAreaSector.Strike)) return false;
+        ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime, centre, reach.Direction);
         return true;
     }
 
@@ -319,50 +334,7 @@ public partial class ArtifactAbilities
         return absorbed;
     }
 
-    private static void ConfigureBellAbilityVisuals()
-    {
-        ConfigureSoulShakingChimeVisuals();
-        ConfigurePurifyingChimeVisuals();
-        ConfigureGoldenBellBarrierVisuals();
-    }
-
-    private static void ConfigureSoulShakingChimeVisuals()
-    {
-        SoulShakingChime.Visualize(
-            Theme(SkillVfxElements.Neg.AccentColor)
-                .Signal(
-                    ArtifactVisualChannels.Trigger,
-                    new ArtifactCompositeVisualCue(
-                        new ArtifactAudioVisualCue
-                        {
-                            anchor = ArtifactVisualAnchorKind.Artifact,
-                            sound = "event:/SFX/HIT/HitMetal",
-                        },
-                        ChimeBodyPulse(5f)
-                    ),
-                    0.24f
-                )
-        );
-    }
-
-    private static void ConfigurePurifyingChimeVisuals()
-    {
-        PurifyingChime.Visualize(
-            Theme(SkillVfxElements.Pos.AccentColor)
-                .Signal(ArtifactVisualChannels.Trigger, ChimeBodyPulse(2.8f), 0.24f)
-        );
-    }
-
-    /// <summary>原钟共用同一段短促摆动，衰减后回到实际朝向。</summary>
-    /// <param name="yaw">本次钟响的最大摆动角。</param>
-    private static ArtifactModelPulseVisualCue ChimeBodyPulse(float yaw) => new()
-    {
-        pulse_amplitude = 0f,
-        pulse_speed = 52f,
-        yaw_amplitude = yaw,
-        tint_blend = 0.18f,
-        fade_out = true
-    };
+    private static void ConfigureBellAbilityVisuals() => ConfigureGoldenBellBarrierVisuals();
 
     private static void ConfigureGoldenBellBarrierVisuals()
     {

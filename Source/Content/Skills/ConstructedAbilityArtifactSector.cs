@@ -12,14 +12,18 @@ using UnityEngine;
 
 namespace Cultiway.Content.Skills;
 
-/// <summary>一次扇面释放的器口姿态、实际可到达的落区和共同结算时点。</summary>
+/// <summary>从器口释放的波前。扇形和圆形共用实际落区与接触时钟。</summary>
 internal sealed class ArtifactAreaSector
 {
     internal const float Strike = .15f;
     internal const float SwingScale = 1.38f;
+    /// <summary>地面作用中心，仍使用原能力约定的位置。</summary>
     internal readonly Vector3 Mouth;
+    /// <summary>原器身上的实际出光点。圆形波面的中心另由原作用决定。</summary>
+    internal readonly Vector3 Outlet;
     internal readonly Vector2 Direction;
     internal readonly float Radius, Angle;
+    internal bool IsRadial => Angle >= 360f;
     internal readonly GroundCoverageV4.Field Coverage;
     internal readonly ArtifactSectorDrawing Drawing;
     private bool released, frontFinished;
@@ -37,16 +41,19 @@ internal sealed class ArtifactAreaSector
 
     private ArtifactAreaSector(Entity item, string ability, long source, in SpatialVisualMeshInstance pose,
         Vector3 mouth, Vector3 pivot, Quaternion turn, bool swings, Vector2 direction, float radius, float angle,
-        ArtifactSectorMaterial material, ConstructionWorldScope scope)
+        ArtifactSectorMaterial material, ConstructionWorldScope scope, Vector3? outlet = null)
     {
         Mouth = mouth;
+        Outlet = outlet ?? mouth;
         Direction = direction;
         Angle = Mathf.Clamp(angle, 0f, 360f);
         Radius = radius;
         speed = material.FrontSpeed;
         Travel = TravelTime(radius, speed);
         Tail = material.TailSeconds;
-        Coverage = new GroundCoverageV4.Field(SpellGroundFootprint.Sector(mouth, radius, direction, Angle),
+        var footprint = IsRadial ? SpellGroundFootprint.Circle(mouth, radius, direction) :
+            SpellGroundFootprint.Sector(mouth, radius, direction, Angle);
+        Coverage = new GroundCoverageV4.Field(footprint,
             tile => scope?.Allows(ability, tile) != false, material.StopsAtWalls
                 ? GroundCoverageV4.Surface.OpenAir : GroundCoverageV4.Surface.ThroughWalls);
         Drawing = new ArtifactSectorDrawing(this, item, ability, source, pose, pivot, turn, swings, material);
@@ -79,6 +86,24 @@ internal sealed class ArtifactAreaSector
         Vector2 direction = offset.sqrMagnitude > .0001f ? offset.normalized : Vector2.up;
         return new ArtifactAreaSector(item, ability, source, pose, edge, pivot, turn, swings, direction,
             radius, angle, material, scope);
+    }
+
+    /// <summary>从原器身定位钟口等圆形出口，空间查询仍围绕原能力中心。</summary>
+    internal static ArtifactAreaSector PrepareCircle(Entity item, string ability, long source, Vector2 centre,
+        float radius, ArtifactSectorMaterial material, ConstructionWorldScope scope, string slot, string anchor)
+    {
+        Vector3 outlet = centre;
+        if (ArtifactAppearanceRenderer.TryGetSpatialPose(item, out var pose) &&
+            ArtifactAppearanceRenderer.TryResolveSpatialAnchor(item, slot, anchor, pose, out var lip)) outlet = lip;
+        return new ArtifactAreaSector(item, ability, source, pose, centre, outlet, Quaternion.identity, false,
+            Vector2.right, radius, 360f, material, scope, outlet);
+    }
+
+    /// <summary>圆形波的受力与接续沿实际触点向外。</summary>
+    internal Vector2 DirectionAt(Vector2 point)
+    {
+        Vector2 offset = point - (Vector2)Mouth;
+        return IsRadial && offset.sqrMagnitude > .0001f ? offset.normalized : Direction;
     }
 
     internal bool Contains(Vector2 point)

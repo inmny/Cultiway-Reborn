@@ -17,7 +17,7 @@ namespace Cultiway.Content.Skills;
 /// <summary>让法宝的一次圆面作用共用实际范围、可见形体和接触时刻。</summary>
 internal static class ArtifactAreaConstruction
 {
-    /// <summary>原法宝入口负责费用。形体到达完整半径时在固定的位置结算一次。</summary>
+    /// <summary>原入口负责费用。一次性区域按整面结算，有传播波前的区域按真实触点结算。</summary>
     /// <param name="context">原法宝、主人和实际施法载体。</param>
     /// <param name="asset">原能力编号、名称和出手渠道。</param>
     /// <param name="target">原入口的此次调用资料。</param>
@@ -110,8 +110,9 @@ internal static class ArtifactAreaConstruction
                 Actor victim = circle.HasValue ? World.world.units.get(result.Target) : null;
                 Vector2? foot = reach != null ? (Vector2)result.Point : result.RecipientFoot ??
                     (victim == null ? (Vector2?)null : (Vector2)SpatialActorPose.Foot(victim));
+                if (reach is { IsRadial: true }) forward = reach.DirectionAt(result.Point);
                 var confirmed = new SpellEvent(result.Kind, result.Point, result.Target, result.Amount,
-                    result.Direction, result.Subject, result.From, result.Tiles, result.GuardHeld, circle, foot);
+                    reach is { IsRadial: true } ? forward : result.Direction, result.Subject, result.From, result.Tiles, result.GuardHeld, circle, foot);
                 reach?.RecordFollow(confirmed);
                 follow.Submit(confirmed, forward, drawing, onReleased, pointOnly: reach != null);
             };

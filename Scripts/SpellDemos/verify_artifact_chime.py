@@ -24,7 +24,9 @@ def main():
     folder = Path(tempfile.mkdtemp(prefix=f'artifact-chime-{args.section}-', dir=os.environ['CULTIWAY_DEV_OUTPUT']))
     inputs = f'\nconst string section = "{args.section}";\nconst bool shots = {str(not args.skip_views).lower()};\n'
     script = folder / 'input.script'
-    script.write_text(IMPORTS + world_helpers(folder, PROJECT / FIXTURE)
+    fixture = world_helpers(folder, PROJECT / FIXTURE)
+    common = fixture.split('async Task Fire', 1)[0] + 'void Ready(' + fixture.split('void Ready(', 1)[1]
+    script.write_text(IMPORTS + common
                       + (SCRIPTS / 'weapon_flight_scene.script').read_text()
                       + (SCRIPTS / 'verify_artifact_views.script').read_text() + inputs
                       + Path(__file__).with_suffix('.script').read_text())

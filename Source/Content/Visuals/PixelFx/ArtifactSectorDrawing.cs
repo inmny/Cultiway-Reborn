@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Const;
+using Cultiway.Content.Combat;
 using Cultiway.Content.Skills;
 using Cultiway.Core.PixelFx;
 using Cultiway.Core.Skills.Spells;
@@ -12,15 +13,17 @@ using static UnityEngine.Mathf;
 
 namespace Cultiway.Content.Visuals.PixelFx;
 
-/// <summary>描述扇面的材质、运动和遇墙方式，与器形分开登记。</summary>
+/// <summary>描述波前的材质、运动和遇墙方式，与器形分开登记。</summary>
 internal sealed class ArtifactSectorMaterial(string surface, ArtifactSectorFlow flow, bool stopsAtWalls,
-    string dark, string body, string edge, string glint, float frontSpeed = 63f, float tailSeconds = .35f)
+    string dark, string body, string edge, string glint, float frontSpeed = 63f, float tailSeconds = .35f,
+    string releaseSound = null)
 {
     internal readonly string Surface = surface;
     internal readonly ArtifactSectorFlow Flow = flow;
     internal readonly bool StopsAtWalls = stopsAtWalls;
     internal readonly float FrontSpeed = frontSpeed, TailSeconds = tailSeconds;
     internal readonly string Dark = dark, Body = body, Edge = edge, Glint = glint;
+    internal readonly string ReleaseSound = releaseSound;
     internal Color SpatialColor => PixelWorldCanvas.MarkColor(Body);
 
     internal static readonly ArtifactSectorMaterial Gale = new("fan_gale", ArtifactSectorFlow.Shear, true,
@@ -29,6 +32,10 @@ internal sealed class ArtifactSectorMaterial(string surface, ArtifactSectorFlow 
         "#722d26", "#e75328", "#ff953d", "#fff1a7", 60f, .43f);
     internal static readonly ArtifactSectorMaterial Cleanse = new("fan_cleanse", ArtifactSectorFlow.Veil, false,
         "#318862", "#68c887", "#b9f1ad", "#f3ffdb", 59f, .38f);
+    internal static readonly ArtifactSectorMaterial ChimePressure = new("pressure_wave", ArtifactSectorFlow.Shear, false,
+        "#533329", "#c06932", "#ffa94d", "#fff0b7", 46f, .22f, CombatContactFeedback.Metal);
+    internal static readonly ArtifactSectorMaterial ChimeCleanse = new("purifying_curtain", ArtifactSectorFlow.Veil, false,
+        "#326e5b", "#72c7a0", "#bbf4d0", "#f7fff0", 45f, .29f);
     internal static readonly ArtifactSectorMaterial PourFire = new("outpouring_fire", ArtifactSectorFlow.Flame, true,
         "#622f24", "#d35226", "#ffa847", "#fff3aa", 60f, .43f);
     internal static readonly ArtifactSectorMaterial PourWood = new("outpouring_wood", ArtifactSectorFlow.Veil, true,
@@ -68,7 +75,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
     internal void Begin()
     {
         began = World.world.getCurWorldTime();
-        posing[artifact.Id] = this;
+        if (original.Model != null) posing[artifact.Id] = this;
     }
 
     private readonly List<(Vector2 Point, float Age)> wallHits = new();
@@ -77,7 +84,9 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
     {
         released = true;
         releasedAt = time - Max(0f, age - ArtifactAreaSector.Strike);
-        Note(EffectEventKind.Released, "器缘出手", sector.Mouth, sector.Direction, 0L, 0f, releasedAt);
+        SpatialCombatFeedback.Sound(Material.ReleaseSound, sector.Outlet);
+        Note(EffectEventKind.Released, sector.IsRadial ? "器口出手" : "器缘出手",
+            sector.Outlet, sector.Direction, 0L, 0f, releasedAt);
     }
 
     internal void HitWall(Vector2 point, float age, double time)
@@ -86,7 +95,7 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         Note(EffectEventKind.Clash, "扇面遇墙", point, sector.Direction, 0L, 0f, time);
     }
 
-    internal void FinishFront(double time) => Note(EffectEventKind.Active, "扇面走尽", sector.Mouth,
+    internal void FinishFront(double time) => Note(EffectEventKind.Active, sector.IsRadial ? "圆波走尽" : "扇面走尽", sector.Mouth,
         sector.Direction, 0L, sector.Coverage.Active.Count, time);
 
     internal static SpatialVisualMeshInstance PaintBody(Entity item, in SpatialVisualMeshInstance pose, double now)
@@ -104,6 +113,12 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         float windup = SmoothStep(0f, 1f, age / ArtifactAreaSector.Strike);
         Quaternion step = TurnAt(windup);
         float size = SizeAt(windup);
+        if (sector.IsRadial)
+        {
+            float ring = (float)(now - releasedAt);
+            float rocking = released ? Mathf.Cos(ring * 36f) * 13f * blend : -17f * windup;
+            step = Quaternion.AngleAxis(rocking, Vector3.right);
+        }
         Vector3 point = Vector3.Lerp(live.Position, pivot + step * (original.Position - pivot) * size, blend);
         Quaternion facing = Quaternion.Slerp(live.Rotation, step * original.Rotation, blend);
         Vector3 scale = Vector3.Lerp(live.Scale, original.Scale * size, blend);
@@ -121,7 +136,8 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         return swings ? Quaternion.AngleAxis(-32f * Sin(windup * PI), Vector3.forward) * step : step;
     }
 
-    private float SizeAt(float windup) => swings ? Lerp(1f, ArtifactAreaSector.SwingScale, released ? 1f : windup) : 1f;
+    private float SizeAt(float windup) => sector.IsRadial ? Lerp(1f, 1.55f, windup) :
+        swings ? Lerp(1f, ArtifactAreaSector.SwingScale, released ? 1f : windup) : 1f;
 
     internal void Confirm(ArtifactSectorHit kind, Vector3 point, Vector2 forward, float age, long target, float amount)
     {
@@ -176,8 +192,8 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         Vector2Int high = Vector2Int.CeilToInt(centre + reach);
         bounds = new RectInt(low, high - low);
         Transform root = PixelWorldCast.WorldEffectRoot(World.world);
-        ground = new PixelWorldCanvas(root, "器缘扇面", RenderSortingLayerNames.Objects_4, -92, size, size, Density);
-        air = new PixelWorldCanvas(root, "扇面浪尖和回执", RenderSortingLayerNames.Objects_4, 18, size, size,
+        ground = new PixelWorldCanvas(root, "法宝地面波前", RenderSortingLayerNames.Objects_4, -92, size, size, Density);
+        air = new PixelWorldCanvas(root, "法宝波峰和回执", RenderSortingLayerNames.Objects_4, 18, size, size,
             Density, joinNativeScene: true);
         ground.Place(centre, false);
         air.Place(centre, false);
@@ -194,6 +210,11 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         float fade = age < ArtifactAreaSector.Strike ? age / ArtifactAreaSector.Strike :
             1f - Clamp01((age - ArtifactAreaSector.Strike) / .13f);
         if (fade <= 0f) return;
+        if (sector.IsRadial)
+        {
+            DrawBellLip(age, fade);
+            return;
+        }
         float windup = SmoothStep(0f, 1f, age / ArtifactAreaSector.Strike);
         float fullScale = swings ? ArtifactAreaSector.SwingScale : 1f;
         Vector3 lip = pivot + TurnAt(windup) * (Quaternion.Inverse(turn) * (sector.Mouth - pivot)) *
@@ -211,6 +232,11 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         float reach = sector.Radius;
         float travelled = sector.Front;
         if (travelled < .05f) return;
+        if (sector.IsRadial)
+        {
+            DrawRadialFront(age, travelled);
+            return;
+        }
         DrawLaunchStream(time, 1f);
         bool shear = Material.Flow == ArtifactSectorFlow.Shear;
         bool fire = Material.Flow == ArtifactSectorFlow.Flame;
@@ -257,6 +283,68 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
                         strength * (band == 0 ? .91f : .60f), .72f, folds: true);
                     if (band == 0 && sector.Contains(root)) DrawFold(root, turn, width, time, strength);
                 }
+            }
+        }
+    }
+
+    /// <summary>钟口先聚光，第一圈从实际器口落到原作用中心。</summary>
+    private void DrawBellLip(float age, float fade)
+    {
+        float strike = ArtifactAreaSector.Strike;
+        Vector3 origin = sector.Outlet;
+        float spread = Clamp01((age - strike) / .095f);
+        if (released) origin = Vector3.Lerp(origin, sector.Mouth, spread);
+        Vector2 centre = Pixel(origin, origin.z);
+        float radius = (.20f + fade * .33f + spread * .53f) * Density;
+        const int count = 14;
+        for (int index = 0; index < count; index++)
+        {
+            float angle = index * 2f * PI / count;
+            float next = (index + 1) * 2f * PI / count;
+            Vector2 a = new Vector2(Cos(angle), Sin(angle) * .48f) * radius;
+            Vector2 b = new Vector2(Cos(next), Sin(next) * .48f) * radius;
+            air.Bar(centre + a, centre + b, 2.8f, Material.Dark, fade * .84f);
+            air.Bar(centre + a, centre + b, 1.2f, Sin(angle) < 0f ? Material.Glint : Material.Edge, fade);
+        }
+    }
+
+    /// <summary>圆形波保持一道主边。厚的震波留下碎屑，清音从同一前沿掀起薄幕。</summary>
+    private void DrawRadialFront(float age, float front)
+    {
+        bool pressure = Material.Flow == ArtifactSectorFlow.Shear;
+        float fade = 1f - Clamp01((age - sector.ArrivedAt(front)) / Material.TailSeconds);
+        if (fade <= .015f) return;
+        float reach = sector.Radius;
+        float width = (pressure ? .93f : .57f) * Sqrt(fade);
+        int count = Clamp(CeilToInt(front * 2f * PI / (pressure ? 1.35f : 1.55f)), 12, 72);
+        float span = 2f / count;
+        for (int index = 0; index < count; index++)
+        {
+            float from = -1f + index * span;
+            float middle = from + span * .5f;
+            Vector2 direction = Ray(middle);
+            Vector2 edge = (Vector2)sector.Mouth + direction * Max(0f, front - .18f);
+            if (!SpatialVisualEffects.IsRelevant(edge, 2f)) continue;
+            float grain = .82f + .18f * Sin(index * 2.39f + front * .17f);
+            DrawRibbon(from, from + span, front / reach, width * grain / reach,
+                fade * (.70f + .30f * grain), pressure ? .94f : .73f, folds: true);
+            if (front < 1.25f || !sector.Contains(edge)) continue;
+            if (pressure)
+            {
+                float drag = .35f + (index % 4) * .17f;
+                Vector2 foot = edge - direction * drag;
+                if (!sector.Contains(foot)) continue;
+                Vector2 tangent = Vector2.Perpendicular(direction) * (index % 2 == 0 ? -.16f : .16f);
+                Vector2 basePoint = Pixel(foot);
+                Vector2 tip = Pixel(foot + tangent + direction * .28f, (.13f + .22f * grain) * fade);
+                air.Poly(Material.Dark, fade * .63f, basePoint, Pixel(foot - direction * .19f, .09f), tip,
+                    Pixel(foot + tangent * .45f, .04f));
+                air.Bar(Vector2.Lerp(basePoint, tip, .44f), tip, 1.1f, Material.Edge, fade * grain);
+            }
+            else if (index % 2 == 0)
+            {
+                float distance = Max(0f, front - .46f);
+                DrawFold(At(middle, distance / reach), middle, span, age, fade * .85f);
             }
         }
     }
@@ -383,6 +471,11 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
     {
         float t = Clamp01(age / .32f), fade = 1f - t;
         if (fade <= 0f) return;
+        if (sector.IsRadial && kind is ArtifactSectorHit.Cleansed or ArtifactSectorHit.Dispelled)
+        {
+            DrawPurified(kind == ArtifactSectorHit.Cleansed, point, t, fade);
+            return;
+        }
         if (kind == ArtifactSectorHit.Status && Material.Flow == ArtifactSectorFlow.Flame)
         {
             DrawTongue(point, direction, .60f + t * .23f, fade, 5, age);
@@ -400,12 +493,29 @@ internal sealed class ArtifactSectorDrawing(ArtifactAreaSector sector, Entity it
         }
     }
 
+    /// <summary>友方洗去暗色污迹，敌方护光裂落。只有真实解除才画。</summary>
+    private void DrawPurified(bool friendly, Vector3 point, float time, float fade)
+    {
+        Vector2 root = Pixel(point, point.z + .45f);
+        for (int index = -2; index <= 2; index++)
+        {
+            float offset = index * (friendly ? 1.8f + time * 5f : 4.5f + time * 5.5f);
+            float lift = friendly ? 4f + time * 20f - Abs(index) * 2.1f : 10f - time * 13f - Abs(index) * 1.1f;
+            Vector2 at = root + new Vector2(offset, lift);
+            float height = (friendly ? 3.8f : 2.5f) * Sqrt(fade);
+            Vector2 vertical = Vector2.up * height, side = Vector2.right * height * .55f;
+            air.Poly(friendly ? Material.Dark : Material.Body, fade * .84f,
+                at - side, at + vertical, at + side * 1.3f, at - vertical * 1.25f);
+            air.Bar(at, at + vertical * .79f, 1.16f, friendly ? Material.Glint : Material.Edge, fade);
+        }
+    }
+
     private void Note(EffectEventKind kind, string phase, Vector3 point, Vector2 direction, long target, float amount,
         double? time = null)
     {
         if (!PixelFxExport.Recording) return;
         var value = new EffectEvent(kind, time ?? World.world.getCurWorldTime(), PixelFxMeshView.Shared(point),
-            PixelFxMeshView.Shared(direction), amount, -1, ++sequence, source, target, "法宝扇面 " + phase);
+            PixelFxMeshView.Shared(direction), amount, -1, ++sequence, source, target, (sector.IsRadial ? "法宝圆波 " : "法宝扇面 ") + phase);
         PixelFxExport.Note(ability, id, in value);
     }
 

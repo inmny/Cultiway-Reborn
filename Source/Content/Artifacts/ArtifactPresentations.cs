@@ -93,6 +93,7 @@ public class ArtifactPresentations : ExtendLibrary<ArtifactPresentationAsset, Ar
         Configure(Bell, 0.17f,
             HoverLine(new Vector2(0f, 0.76f), 0.18f, 0.54f, 0.055f, 3f, 0.8f),
             HoverLine(new Vector2(0f, 0.78f), 0.2f, 0.68f, 0.1f, 13f, 1.25f, 0.75f));
+        Bell.spatial_body = true;
 
         Configure(Gourd, 0.18f,
             SideHover(0.42f, 0.62f, 0.58f, 0.08f, 5f, 0.72f),

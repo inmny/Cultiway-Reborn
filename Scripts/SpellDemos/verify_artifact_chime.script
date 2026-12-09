@@ -86,17 +86,18 @@ async Task RecordView(string name, string form, float radius)
     await Game.NextFrame();
     await Game.NextFrame();
     FormVisualInstance pose = FormVisualScene.Instances.Single(value => FormId(value) == form);
-    var sector = pose.Resource.Description.Contacts.Single().Sector;
-    float extent = sector.Radius * pose.Transform.MultiplyVector(Vector3.right).magnitude;
-    Check(Mathf.Abs(extent - radius) < .006f &&
-          Vector2.Distance((Vector3)pose.Transform.GetColumn(3), new Vector2(centerX, centerY)) < .002f,
-        "已发布共用画面圆面达到原半径及中心",
-        new { name, form, extent, radius, pos = ((Vector3)pose.Transform.GetColumn(3)).ToString() });
+    var geometry = (Mesh)typeof(FormVisualInstance).GetField("Geometry", F).GetValue(pose);
+    Check(geometry != null && geometry.vertexCount > 0, "两个视角已收到同一批生效地格", new { name, form });
+    Bounds bounds = geometry.bounds;
+    float extent = Mathf.Min(bounds.extents.x, bounds.extents.y);
+    Check(Mathf.Abs(extent - radius) < .7f &&
+          Vector2.Distance(bounds.center, new Vector2(centerX, centerY)) < .35f,
+        "共用波前到达原半径及中心", new { name, form, extent, radius, pos = bounds.center.ToString() });
     if (!shots) return;
     await CaptureArtifactViews(name, new Vector2(centerX, centerY), radius + 2f, () =>
     {
         var published = FormVisualScene.Instances.Single(value => FormId(value) == form);
-        return Vector3.Distance(published.Transform.GetColumn(3), pose.Transform.GetColumn(3)) < .001f;
+        return ReferenceEquals(typeof(FormVisualInstance).GetField("Geometry", F).GetValue(published), geometry);
     });
 }
 
@@ -106,7 +107,14 @@ ConstructedAbilityService.ContactConfirmed += Contact;
 WakanResourceService.RegisterMutationCommitted(Paid);
 try
 {
+    // 禁止对练对象在波前到达前自行走位，保留实击后的外力。
+    var quietStats = new BaseStats();
+    quietStats.addTag("frozen_ai");
+    var quiet = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.Verify.Chime.Quiet") ??
+        Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.Verify.Chime.Quiet")
+            .SetStats(quietStats).SetNegative().SetDuration(10000f).Build();
     CombatStatusEffects.RemoveStatus(near, hold);
+    CombatStatusEffects.ApplyStatus(near, quiet, 10000f, near);
     near.updateStats();
     CombatStatusEffects.ApplyStatus(source, hold, 10000, source);
     source.updateStats();
@@ -131,7 +139,7 @@ try
                 CombatStatusEffects.ApplyStatus(near, StatusEffects.GuardBlessing, 18f, near);
             }
             Activate(sample.handle, sample.asset, checkDelay: false);
-            await Advance(.20f);
+            await Advance(.50f);
             await RecordView(sample.name, sample.form, radius);
             await Advance(.65f);
         }
@@ -148,7 +156,9 @@ try
         int health = near.data.health, outside = far.data.health;
         float beforePush = near.current_position.x;
         long cast = Activate(shake, ArtifactAbilities.SoulShakingChime);
-        await Advance(.20f);
+        await Advance(.22f);
+        Check(!Contacts(cast).Any(), "震波到达外缘目标前还没有结算");
+        await Advance(.25f);
         var contact = Contacts(cast).ToArray();
         Check(contact.Length == 1 && contact[0].TargetId == near.id && near.data.health < health &&
               far.data.health == outside && CombatStatusEffects.HasStatus(near, StatusEffects.Daze, source) &&
@@ -188,7 +198,7 @@ try
               CombatStatusEffects.HasStatus(far, blessing), "原有共享状态都已实际存在");
         int hp = near.data.health;
         long cast = Activate(cleanse, ArtifactAbilities.PurifyingChime);
-        await Advance(.20f);
+        await Advance(.50f);
         var targets = Contacts(cast).Select(hit => hit.TargetId).OrderBy(id => id).ToArray();
         int allyRemoved = penalties.Count(status => !CombatStatusEffects.HasStatus(ally, status));
         int enemyRemoved = benefits.Count(status => !CombatStatusEffects.HasStatus(near, status));
@@ -212,7 +222,7 @@ try
     await Advance(Mathf.Max(.1f, remaining + .12f));
     Arrange(Radius(firstId));
     long again = Activate(repeat, repeatedAsset, false);
-    await Advance(.85f);
+    await Advance(1.05f);
     Check(ended.Any(end => end.CastId == again && !end.Cancelled) &&
           owner.GetEquippedArtifacts().Contains(bell) && owner.GetItems().Contains(bell) &&
           !bell.HasComponent<SkillExecutionBodyLease>(), "冷却后同一法钟可再用并正常结束");
@@ -224,7 +234,6 @@ finally
     ConstructedAbilityService.CastStarted -= Started;
     ConstructedAbilityService.CastEnded -= Finished;
     ConstructedAbilityService.ContactConfirmed -= Contact;
-    ConstructedAbilityService.ContactConfirmed -= Hit;
     ConstructedAbilityService.CastEnded -= Ended;
     payments.SetValue(null, oldPayments);
     ControllableUnit.clear(false);

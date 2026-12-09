@@ -143,7 +143,7 @@ public sealed partial class ConstructedAbilityService
     {
         if (running.ArtifactArea?.Sector is not { } sector) return;
         point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
-        sector.Drawing.Confirm(kind, point, actualDirection ?? sector.Direction, running.Cast.Age, target, amount);
+        sector.Drawing.Confirm(kind, point, actualDirection ?? sector.DirectionAt(point), running.Cast.Age, target, amount);
     }
 
     /// <summary>到达真实作用窗口时，地面先收到一次压实结果。空地也会确认。</summary>
