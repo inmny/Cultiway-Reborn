@@ -325,8 +325,8 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         SpellRecipe recipe = SpellV4Catalog.RecipeFor(handle.EntryId);
         if (recipe == null) return float.PositiveInfinity;
         if (recipe.Shape == GustPalmV4.Recipe.Shape)
-            return GustPalmCast.CanPush(target) ? recipe.Windup + recipe.Duration : float.PositiveInfinity;
-        return recipe.Windup;
+            return GustPalmCast.CanPush(target) ? recipe.Preparation + recipe.Duration : float.PositiveInfinity;
+        return recipe.Preparation;
     }
 
     /// <summary>有明确战斗目标时使用法术登记的选招权重。</summary>

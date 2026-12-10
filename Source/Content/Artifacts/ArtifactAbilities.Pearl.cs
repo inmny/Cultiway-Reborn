@@ -23,6 +23,7 @@ public partial class ArtifactAbilities
 {
     private const string PulsesRemaining = "pulses_remaining";
     private const string ResonanceRestore = "resonance_restore";
+    private static readonly SpellOpening PearlOpening = new(.28f, .84f, 215f, lead: .84f);
     private const float PearlInterval = .22f;
     private const float PearlBaseMultiplier = .32f;
 
@@ -214,9 +215,9 @@ public partial class ArtifactAbilities
         return true;
     }
 
-    /// <summary>沿用基础术的作用和画法，蓄势交由器身姿态表现。</summary>
+    /// <summary>沿用基础术的作用和画法，从真实珠面起手。</summary>
     private static SpellRecipe PearlShot(SpellRecipe basis, TrajectoryRule flight = null) =>
-        RecipeComposer.Compose(basis, new SpellAffix { Origin = SpellOrigins.AtSource, Windup = 0f, Trajectory = flight });
+        RecipeComposer.Compose(basis, new SpellAffix { Origin = SpellOrigins.AtSource, Windup = 0f, Trajectory = flight, Opening = PearlOpening });
 
     /// <summary>旧法珠再次发动时也至少轮转完整一轮。</summary>
     private static int PearlShotCount(ArtifactAbilityInstance ability) =>
@@ -238,15 +239,15 @@ public partial class ArtifactAbilities
         double now = World.world.getCurWorldTime();
         if (body == null || !body.TrySampleOutlet(now, out Vector3 source)) return;
 
-        // 各招沿用自身的有效射程。较短的招式会先落在靠近法珠的一侧。
-        Vector2 aim = (Vector2)source + Vector2.ClampMagnitude(target - (Vector2)source, range);
         var follow = context.Follow;
         var original = follow?.Order ?? default;
         var data = original.RuntimeData;
         data.EffectScale = ability.GetNumber(DamageMultiplier) / PearlBaseMultiplier;
-        var order = new ActiveAbilityTarget(null, aim, attackKingdom: original.AttackKingdom,
+        var order = new ActiveAbilityTarget(null, target, attackKingdom: original.AttackKingdom,
             runtimeData: data, worldScope: original.WorldScope);
-        var shot = WorldSpellCast.Project(id, recipe, carrier, source, order, FivePhasePearlStrike.id, () => !body.Closing);
+        var shot = WorldSpellCast.Project(id, recipe, carrier, source, order, FivePhasePearlStrike.id, () => !body.Closing,
+            () => body.TrySampleOutlet(World.world.getCurWorldTime(), out var outlet) ? outlet : null,
+            openingSide: (PearlShotCount(ability) - remaining) % 2 == 0 ? 1f : -1f, range: range);
         if (shot != null)
         {
             follow?.TrackProjectile(shot);
@@ -259,7 +260,7 @@ public partial class ArtifactAbilities
             };
         }
         runtime.SetInteger(PulsesRemaining, remaining - 1);
-        if (remaining == 1) runtime.activity_until = now + .15d;
+        if (remaining == 1) runtime.activity_until = now + PearlOpening.Seconds + .15d;
     }
 
     private static void EndFivePhasePearlStrike(

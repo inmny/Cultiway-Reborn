@@ -1,0 +1,260 @@
+// 从已学入口录制四代出手与弹道，保留真实轨迹与结算。
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string selection = "__CASES__";
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "projectile-flight");
+Directory.CreateDirectory(output);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var assembly = typeof(ActorExtend).Assembly;
+var learner = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", flags);
+var actionBusy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", flags);
+var checks = new List<string>();
+var results = new List<object>();
+Vector2 camp = new(65.5f, 77.5f), aim = new(71.4f, 77.5f), away = new(12.5f, 12.5f);
+
+void Check(bool good, string message)
+{
+    if (!good) throw new InvalidOperationException(message);
+    checks.Add(message);
+    Log.Info(message);
+}
+
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results }).ToString());
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.GroundBlade.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.GroundBlade.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    Place(person, point);
+    return person;
+}
+
+ActorExtend Train(Actor person)
+{
+    var source = person.GetExtend();
+    if (!source.HasCultisys<Xian>()) source.NewCultisys(Cultisyses.Xian);
+    source.GetCultisys<Xian>().level = 4;
+    source.SetPowerLevel(4f);
+    source.MarkCultiwayStatsDirty();
+    return source;
+}
+
+ActiveAbilityHandle Learn(ActorExtend caster, string id)
+{
+    bool Matches(ActiveAbilityHandle handle) => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id;
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, handles);
+    if (handles.Any(Matches)) return handles.Single(Matches);
+    Check((bool)learner.Invoke(null, new object[] { caster, id }), "学习 " + id);
+    handles.Clear();
+    ActiveAbilityService.Collect(caster, handles);
+    return handles.Single(Matches);
+}
+
+PixelWorldCast Cast(ActorExtend caster, ActiveAbilityHandle handle, Vector2 point)
+{
+    caster.GetCultisys<Xian>().wakan = 300f;
+    Check(ActiveAbilityService.TryUse(caster, handle, new ActiveAbilityTarget(null, point), ActiveAbilityUseOrigin.Script),
+        "正式入口受理 " + handle.EntryId);
+    return casts.Last(cast => cast.Definition == handle.EntryId);
+}
+
+Application.runInBackground = true;
+Config.paused = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2300);
+for (int index = 0; index < 8; index++) await Game.NextFrame();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+foreach (Actor person in World.world.units.getSimpleList().ToArray()) Place(person, away);
+for (int row = 67; row <= 89; row++)
+for (int column = 56; column <= 84; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.Type.liquid || tile.Type.block || tile.top_type?.wall == true)
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var camera = World.world.camera;
+camera.transform.position = new Vector3(68.7f, 79.5f, camera.transform.position.z);
+MoveCamera.instance.forceZoom(6.8f);
+camera.orthographicSize = 6.8f;
+World.world.setZoomOrthographic(6.8f);
+var caster = Train(Make(camp, "human"));
+var enemy = Make(away, "orc");
+var second = Make(away, "orc");
+const BindingFlags instance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+Type designType = V4("SpellV4Design");
+var restore = V4("SpellV4Creations").GetMethod("Restore", flags);
+var identity = designType.GetMethod("Identity", instance);
+var runnerField = V4("WorldSpellCast").GetField("runner", instance);
+var partsField = typeof(Cultiway.Core.Skills.Spells.SpellRunner).GetField("parts", instance);
+var staggerStats = new BaseStats();
+staggerStats.addTag(ActorControlTags.Staggered);
+var stagger = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.ProjectileFlight.Interrupt") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.ProjectileFlight.Interrupt")
+        .SetStats(staggerStats).SetDuration(.55f).Build();
+
+ActiveAbilityHandle Variant(string basis, string[] affixes, bool fan = false, bool follow = false)
+{
+    Array.Sort(affixes, StringComparer.Ordinal);
+    var data = new JObject { ["Rules"] = fan ? 3 : 2, ["Basis"] = basis, ["Affixes"] = new JArray(affixes) };
+    if (fan) data["Cadence"] = new JObject { ["Layout"] = 1, ["Extent"] = 15, ["Interval"] = 255, ["Duration"] = 765 };
+    if (follow)
+    {
+        data["Follow"] = "v4.fire_pillar";
+        data["On"] = 32;
+        data["AutoFollow"] = true;
+        data["DamageFrequency"] = 1;
+    }
+    object design = data.ToObject(designType);
+    restore.Invoke(null, new[] { design });
+    return Learn(caster, (string)identity.Invoke(design, null));
+}
+
+bool Selected(string key) => selection.StartsWith("__") || selection.Split(',').Contains(key);
+Config.paused = false;
+double warm = World.world.getCurWorldTime();
+await Game.WaitUntil(() => World.world.getCurWorldTime() >= warm + 1.8f, 400);
+Config.paused = true;
+
+async System.Threading.Tasks.Task Record(string key, string title, string basis, string[] affixes,
+    bool fan = false, bool follow = false, bool wall = false, bool interrupt = false)
+{
+    if (!Selected(key)) return;
+    var handle = Variant(basis, affixes, fan, follow);
+    Place(caster.Base, camp);
+    Place(enemy, key == "return" ? camp + new Vector2(3.45f, 1.43f) : aim);
+    Place(second, key == "return" ? camp + new Vector2(2.75f, -1.52f) : away);
+    foreach (var person in new[] { enemy, second })
+    {
+        person.setHealth(person.getMaxHealth());
+        caster.Base.addAggro(person);
+        person.addAggro(caster.Base);
+    }
+    if (wall)
+        for (int row = 73; row <= 82; row++)
+            World.world.GetTileSimple(68, row).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+    WorldTip.hideNow();
+    string folder = PixelFxExport.Begin(title, 3.6f, 30, output);
+    double began = World.world.getCurWorldTime();
+    Config.paused = false;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= began + .36f, 600);
+    Vector2 target = key == "return" ? camp + new Vector2(4.6f, 0f) : aim;
+    var cast = Cast(caster, handle, target);
+    var runner = runnerField.GetValue(cast);
+    var trace = new List<object>();
+    bool stopped = false;
+    while (World.world.getCurWorldTime() < began + 3.05f)
+    {
+        await Game.NextFrame();
+        double now = World.world.getCurWorldTime() - began;
+        if (interrupt && !stopped && now >= .58f)
+        {
+            CombatStatusEffects.ApplyStatus(caster.Base, stagger, .55f, enemy);
+            caster.Base.setStatsDirty();
+            caster.Base.updateStats();
+            stopped = true;
+        }
+        var parts = (List<Cultiway.Core.Skills.Spells.SpellInstance>)partsField.GetValue(runner);
+        foreach (var part in parts)
+            trace.Add(new { at = now, part.Step.Index, x = part.Frame.Position.x, y = part.Frame.Position.y,
+                z = part.Frame.Position.z, part.Frame.Age });
+    }
+    Config.paused = true;
+    if (PixelFxExport.Recording) PixelFxExport.End();
+    await Game.WaitUntil(() => !PixelFxExport.Recording, 900);
+    var events = cast.Facts.Select(fact => new { phase = fact.Phase, at = fact.WorldTime - began,
+        x = fact.Point.x, y = fact.Point.y, fact.Height, target = fact.Target, fact.HealthLost }).ToArray();
+    results.Add(new { key, title, folder, events, trace });
+    Save();
+    Check(PixelFxExport.LastError == null && cast.Finished && !(bool)actionBusy.Invoke(null, new object[] { caster.Base.id }),
+        "恢复 " + key);
+    var released = cast.Facts.Where(fact => fact.Phase.StartsWith("V4 Released") && fact.Target == 0).ToArray();
+    if (interrupt)
+        Check(!released.Any() && cast.Facts.Any(fact => fact.Phase.StartsWith("V4 Interrupted")), "蓄势中断后取消出手");
+    else if (wall)
+        Check(events.Any(fact => fact.phase.StartsWith("V4 Obstacle")) && !events.Any(fact => fact.HealthLost > 0), "墙在真实位置截停投射物");
+    else if (fan)
+        Check(released.Length >= 3 && released[0].Point.y - camp.y < -.35f && released[1].Point.y - camp.y > .35f &&
+            released[1].WorldTime > released[0].WorldTime + .14f, "按阵位节拍左右错拍离手");
+    else if (key == "return")
+        Check(events.Any(fact => fact.phase.StartsWith("V4 Arrived")) &&
+            events.Any(fact => fact.HealthLost > 0 && fact.target == enemy.id) &&
+            events.Any(fact => fact.HealthLost > 0 && fact.target == second.id), "金轮往返各有真实命中并完成回返");
+    else
+        Check(released.Any() && events.Any(fact => fact.HealthLost > 0), "离手与扣血 " + key);
+    if (follow) Check(events.Any(fact => fact.phase == "V4 Released · 1"), "实伤后按原词条放出炎柱");
+    if (wall)
+        for (int row = 73; row <= 82; row++)
+            World.world.GetTileSimple(68, row).setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low, true);
+    Save();
+}
+
+await Record("orbit", "绕身甩射", "v4.fireball", new[] { "orbit_release" }, follow: true);
+await Record("deep", "绕身甩射 · 精进", "v4.fireball", new[] { "orbit_release_deep" });
+await Record("fan", "双侧交发", "v4.fireball", new[] { "orbit_release" }, fan: true);
+await Record("stack", "绕身侧切 · 扇形错拍", "v4.fireball", new[] { "orbit_release", "flank_flight" }, fan: true);
+await Record("flank", "外弧侧切", "v4.fireball", new[] { "flank_flight" });
+await Record("dive", "升空俯冲", "v4.fireball", new[] { "dive_flight" });
+await Record("return", "返程掠击", "v4.returning_disc", new[] { "return_sweep" });
+await Record("wall", "外弧侧切 · 遇墙", "v4.fireball", new[] { "flank_flight" }, wall: true);
+await Record("interrupt", "绕身甩射 · 被打断", "v4.fireball", new[] { "orbit_release" }, interrupt: true);
+// 从实际已学内容生成新创法，覆盖旧档重新登记与新候选两个入口。
+var creations = V4("SpellV4Creations");
+var capture = creations.GetMethod("Capture", flags);
+var generate = creations.GetMethod("Generate", flags);
+Learn(caster, "v4.fireball");
+object request = capture.Invoke(null, new object[] { caster, 5, false });
+var candidates = new HashSet<string>();
+for (int seed = 12; seed < 26; seed++)
+    foreach (object pair in (System.Collections.IEnumerable)generate.Invoke(null, new object[] { request, seed, "v4.fireball" }))
+    {
+        object spell = pair.GetType().GetField("Item1").GetValue(pair);
+        object draft = spell.GetType().GetProperty("Design", instance).GetValue(spell);
+        foreach (var affix in (string[])designType.GetField("Affixes").GetValue(draft)) candidates.Add(affix);
+    }
+Check(candidates.Contains("orbit_release") && candidates.Contains("flank_flight") && candidates.Contains("dive_flight"),
+    "正式创法候选能从已学火球悟出共用起手和弹道");
+Save();
+return new { passed = true, output, checks };

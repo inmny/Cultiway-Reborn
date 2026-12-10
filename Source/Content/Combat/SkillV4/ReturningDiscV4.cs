@@ -10,7 +10,8 @@ using static Cultiway.Content.Combat.BasicSpells.ReturningDiscCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellLaunch
+internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellLaunch,
+    IWorldSpellReturningProjectile
 {
     private const SpellEventKind Stop = SpellEventKind.Obstacle | SpellEventKind.Arrived;
 
@@ -33,6 +34,13 @@ internal sealed class ReturningDiscV4 : SpellShape, IWorldSpellContacts, IWorldS
 
     private static Vector3 Route(SpellInstance part, float age)
     {
+        if (part.Recipe.FlightRoute == SpellFlightRoute.Return)
+        {
+            Vector3 aim = part.Step.Aim;
+            aim.z = part.Step.Origin.z;
+            return SpellFlight.At(SpellFlightRoute.Return, part.Step.Origin, aim, default,
+                part.Step.Forward, age, part.Duration, (part.Step.FormationIndex & 1) == 0 ? 1f : -1f);
+        }
         if (part.Recipe.Trajectory != (TrajectoryRule)Oval) return part.Recipe.Trajectory(part.Step, age);
         Vector2 axis = part.Step.Forward;
         Vector3 anchor = part.Step.Origin - (Vector3)axis * HandLead - Vector3.forward * .63f;

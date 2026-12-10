@@ -191,11 +191,26 @@ internal static class SpellV4Creations
                 if (upgrade != null) yield return (upgrade, original);
             }
 
+            if (request.Level >= 4 && affixes.Contains(SpellV4Catalog.OrbitRelease) && explored.Add(original + "/orbit"))
+            {
+                var upgrade = Build(new SpellV4Design { Rules = arrangement != null ? previous.Rules : cadence.HasValue ? 3 : 2,
+                    Basis = basis, Affixes = affixes.Select(id => id == SpellV4Catalog.OrbitRelease
+                        ? SpellV4Catalog.DeepOrbitRelease : id).OrderBy(id => id, StringComparer.Ordinal).ToArray(),
+                    Arrangement = arrangement, Cadence = cadence, Follow = follow, On = on,
+                    AutoFollow = autoFollow, DamageFrequency = frequency });
+                if (upgrade != null) yield return (upgrade, original);
+            }
+
             int capacity = request.Level >= 4 ? 2 : 1;
+            bool canCompleteFlight = request.Level >= 5 && (hasPattern || affixes.Count == 2) &&
+                affixes.Any(id => SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id));
             bool hasRoom = affixes.Count + (hasPattern ? 1 : 0) < capacity;
-            string[] options = hasRoom ? allowed.Where(id => !affixes.Contains(id) && id != SpellV4Catalog.DeepGatherForce &&
+            string[] options = hasRoom || canCompleteFlight && cadence.HasValue && affixes.Count == 1
+                ? allowed.Where(id => !affixes.Contains(id) && id is not (SpellV4Catalog.DeepGatherForce or SpellV4Catalog.DeepOrbitRelease) &&
+                SpellV4Catalog.CanAddFlightAffix(affixes, id) && (hasRoom || SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id)) &&
                 (id != SpellV4Catalog.GatherForce || !deepGathered && SpellV4Catalog.CanGather(previous))).ToArray() : [];
-            var patterns = hasRoom && !hasPattern ? SpellV4Catalog.ArrangementOptions(basis)
+            var patterns = !hasPattern && (hasRoom || canCompleteFlight && affixes.Any(SpellV4Catalog.IsOpening) &&
+                affixes.Any(SpellV4Catalog.IsFlight)) ? SpellV4Catalog.ArrangementOptions(basis)
                 .Where(pattern => !gathered && !deepGathered || pattern.Layout == SpellV4Layout.Tempo).ToArray() : [];
             var availableFollows = pairs[basis].Where(pair => pair.Spell != original &&
                 (pair.Spell != follow || pair.Result != on)).ToArray();

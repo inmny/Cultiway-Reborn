@@ -53,6 +53,12 @@ public interface ISpellWorldParts
     void EndPart(SpellInstance part);
 }
 
+internal interface ISpellWorldOpening
+{
+    Vector3 OpeningAnchor(SpellInstance part);
+    float OpeningSide { get; }
+}
+
 public interface ISpellWorldMotion
 {
     Vector3 PositionAt(SpellInstance part, float age, Vector3 planned);
@@ -118,6 +124,13 @@ public sealed class SpellInstance
     internal bool EffectPaid;
     internal Action<SpellEvent> NotifyRelease;
     internal SpellRunner.FormationGround Formation;
+    internal Vector3 OpeningAnchor { get; private set; }
+    internal Vector3 NominalOrigin { get; private set; }
+    internal Vector2 NominalForward { get; private set; }
+    private Vector3 departureVelocity;
+    private Vector3 nativeVelocityCorrection;
+    private bool behind;
+    private float Side => (Step.FormationIndex & 1) == 0 ? 1f : -1f;
 
     /// <summary>本份动作已经跳过的世界秒数，离开暂停后沿原时点继续。</summary>
     internal float PausedSeconds;
@@ -140,6 +153,8 @@ public sealed class SpellInstance
         Recipe = recipe;
         Depth = depth;
         Step = step;
+        NominalOrigin = step.Origin;
+        NominalForward = step.Forward;
         Duration = recipe.Duration;
         Frame = FrameAt(step.Origin, 0f);
         Barrier = recipe.Contact.Barrier;
@@ -177,9 +192,57 @@ public sealed class SpellInstance
     public void MoveOrigin(Vector3 origin, Vector2 forward, Vector3? aim = null, long? targetId = null)
     {
         if (Released || Ended) return;
+        NominalOrigin = origin;
+        NominalForward = forward;
+        PlaceLaunch(origin, forward, aim, targetId);
+    }
+
+    private void PlaceLaunch(Vector3 origin, Vector2 forward, Vector3? aim = null, long? targetId = null)
+    {
         Step = new CastStep(origin, aim ?? Step.Aim, forward, Step.Start, Step.Index, targetId ?? Step.TargetId,
             Step.Shape, Step.IsFollowUp, Step.FormationIndex, Step.LeadsWave, Step.CastForward, Step.EffectShare, Step.FollowPermission);
         Frame = new SpellFrame(origin, forward, Frame.Size, 0f, 0f, Step.Index, aim: Step.Aim);
+    }
+
+    internal void PrepareOpening(float remaining, Vector3 anchor, float side)
+    {
+        if (Recipe.Opening.Seconds <= 0f) return;
+        OpeningAnchor = anchor;
+        float sign = Side * side;
+        SpellLaunchPose pose = Recipe.Opening.SampleToward(anchor, NominalOrigin, Step.Aim, NominalForward,
+            Recipe.Opening.Seconds - remaining, sign);
+        PlaceLaunch(pose.Position, pose.Facing(NominalForward));
+        departureVelocity = pose.Velocity;
+        behind = pose.Behind;
+        Frame = new SpellFrame(pose.Position, Step.Forward, Frame.Size, 0f, 0f, Step.Index, pose.Velocity, Step.Aim);
+    }
+
+    /// <summary>外部器物从真正脱离挂点的位置限制飞行落点。</summary>
+    internal void LimitAim(float range)
+    {
+        Vector2 offset = Step.Aim - Step.Origin;
+        if (offset.sqrMagnitude <= range * range) return;
+        Vector2 clamped = (Vector2)Step.Origin + offset.normalized * range;
+        PlaceLaunch(Step.Origin, Step.Forward, new Vector3(clamped.x, clamped.y, Step.Aim.z));
+        Frame = new SpellFrame(Step.Origin, Step.Forward, Frame.Size, 0f, 0f, Step.Index, departureVelocity, Step.Aim);
+    }
+
+    internal void ConfirmOpening()
+    {
+        if (Recipe.Opening.Seconds <= 0f || Recipe.FlightRoute != SpellFlightRoute.Native) return;
+        const float step = .003f;
+        Vector3 nativeVelocity = (Recipe.Trajectory(Step, step) - Recipe.Trajectory(Step, 0f)) / step;
+        nativeVelocityCorrection = departureVelocity - nativeVelocity;
+    }
+
+    internal Vector3 PlannedAt(float age)
+    {
+        age = Mathf.Min(age, Duration);
+        if (Recipe.FlightRoute != SpellFlightRoute.Native)
+            return SpellFlight.At(Recipe.FlightRoute, Step.Origin, Step.Aim, departureVelocity, Step.Forward, age, Duration, Side);
+        Vector3 planned = Recipe.Trajectory(Step, age);
+        return Recipe.Opening.Seconds > 0f
+            ? SpellFlight.Carry(planned, nativeVelocityCorrection, age, Mathf.Min(.18f, Duration * .5f)) : planned;
     }
 
     internal bool AcceptEffect(int rule, SpellRepeat repeat, long target) => repeat switch
@@ -199,10 +262,11 @@ public sealed class SpellInstance
 
     internal void DrawPreparation(float now, ISpellBrush brush)
     {
-        float age = now - (Step.Start - Recipe.Windup);
-        if (Recipe.Windup <= 0f || age < 0f) return;
+        float age = now - (Step.Start - Recipe.Preparation);
+        if (Recipe.Preparation <= 0f || age < 0f) return;
         Recipe.Shape.DrawPreparation(new SpellFrame(Step.Origin, Step.Forward, Frame.Size * Recipe.VisualScale,
-            age, Mathf.Clamp01(age / Recipe.Windup), Step.Index, aim: Step.Aim, contactSize: Frame.Size), brush);
+            age, Mathf.Clamp01(age / Recipe.Preparation), Step.Index, Frame.Velocity, Step.Aim, contactSize: Frame.Size,
+            movingPreparation: Recipe.Opening.Seconds > 0f, behind: behind), brush);
     }
 
     public void DrawFeedback(in SpellEvent result, ISpellBrush brush) =>
@@ -329,7 +393,7 @@ public sealed class SpellRunner(ISpellWorld world)
         int count = arrangement?.GroundPattern == SpellGroundPattern.HitSites ? 1 : recipe.Count;
         if (nextIndex + count > MaxParts) return false;
         var scheduled = new CastStep[count];
-        var cadence = new SpellReleaseCadence(current + recipe.Windup);
+        var cadence = new SpellReleaseCadence(current + recipe.Preparation);
         for (int index = 0; index < count; index++)
         {
             SpellSlot part = arrangement?.Slots[index] ?? default;
@@ -442,7 +506,7 @@ public sealed class SpellRunner(ISpellWorld world)
             {
                 if (!route.Settled)
                 {
-                    if (current - part.PausedSeconds >= part.Step.Start - part.Recipe.Windup)
+                    if (current - part.PausedSeconds >= part.Step.Start - part.Recipe.Preparation)
                         part.PausedSeconds += current - previous;
                     continue;
                 }
@@ -459,7 +523,7 @@ public sealed class SpellRunner(ISpellWorld world)
                 continue;
             }
             float local = current - part.PausedSeconds;
-            if (local < part.Step.Start - part.Recipe.Windup) continue;
+            if (local < part.Step.Start - part.Recipe.Preparation) continue;
             if (!part.Started)
             {
                 part.Started = true;
@@ -469,7 +533,16 @@ public sealed class SpellRunner(ISpellWorld world)
                     continue;
                 }
             }
-            if (!part.Released) WorldParts?.UpdatePreparation(part);
+            if (!part.Released)
+            {
+                WorldParts?.UpdatePreparation(part);
+                if (part.Recipe.Opening.Seconds > 0f)
+                {
+                    var opening = World as ISpellWorldOpening;
+                    part.PrepareOpening(part.Step.Start - local, opening?.OpeningAnchor(part) ?? part.NominalOrigin,
+                        opening?.OpeningSide ?? 1f);
+                }
+            }
             if (local >= part.Step.Start) Advance(part, local - part.Step.Start, time);
         }
         foreach (SpellInstance part in parts)
@@ -512,12 +585,26 @@ public sealed class SpellRunner(ISpellWorld world)
                 float measured = durationByStep(part.Step);
                 if (measured > 0f && measured < float.PositiveInfinity) part.Duration = measured;
             }
+            part.ConfirmOpening();
             part.Released = true;
-            Dispatch(part, new SpellEvent(SpellEventKind.Released, part.Frame.Position));
+            Dispatch(part, new SpellEvent(SpellEventKind.Released, part.Frame.Position, direction: part.Frame.Forward));
         }
 
         float total = part.Duration + recipe.AfterTravel;
         float age = Mathf.Min(requestedAge, total);
+        if (recipe.FlightRoute != SpellFlightRoute.Native || recipe.Opening.Seconds > 0f)
+        {
+            while (age - part.Frame.Age > SpellFlight.SweepStep)
+            {
+                if (!AdvanceSegment(part, part.Frame.Age + SpellFlight.SweepStep, requestedAge, total, time)) return;
+            }
+        }
+        AdvanceSegment(part, age, requestedAge, total, time);
+    }
+
+    private bool AdvanceSegment(SpellInstance part, float age, float requestedAge, float total, ISpellWorldTime time)
+    {
+        SpellRecipe recipe = part.Recipe;
         Vector3 destination = PositionAt(part, age);
         Vector3 previous = part.Frame.Position;
         float fraction = time?.TravelFraction(part, previous, destination) ?? 1f;
@@ -526,7 +613,7 @@ public sealed class SpellRunner(ISpellWorld world)
             // 先前进到边界，再扣掉这一步在边界等待的时间。接触检测只看真正经过的一段。
             age = Mathf.Lerp(part.Frame.Age, age, fraction);
             part.PausedSeconds += requestedAge - age;
-            if (fraction <= 0f) return;
+            if (fraction <= 0f) return false;
             destination = Vector3.Lerp(previous, destination, fraction);
         }
         SpellFrame next = part.FrameAt(destination, age);
@@ -546,7 +633,7 @@ public sealed class SpellRunner(ISpellWorld world)
                     ReportTravel(part, previous);
                     Dispatch(part, contact.Result);
                     part.Ended = true;
-                    return;
+                    return false;
                 }
                 Dispatch(part, contact.Result);
             }
@@ -565,6 +652,7 @@ public sealed class SpellRunner(ISpellWorld world)
             Dispatch(part, new SpellEvent(SpellEventKind.Expired, next.Position));
             part.Ended = true;
         }
+        return fraction >= 1f && !part.Ended;
     }
 
     private void ReportTravel(SpellInstance part, Vector3 previous)
@@ -578,7 +666,7 @@ public sealed class SpellRunner(ISpellWorld world)
 
     private Vector3 PositionAt(SpellInstance part, float age)
     {
-        Vector3 planned = part.Recipe.Trajectory(part.Step, Mathf.Min(age, part.Duration));
+        Vector3 planned = part.PlannedAt(age);
         return World is ISpellWorldMotion motion ? motion.PositionAt(part, age, planned) : planned;
     }
 

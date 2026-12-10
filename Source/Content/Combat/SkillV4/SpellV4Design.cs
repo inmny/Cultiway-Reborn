@@ -104,7 +104,9 @@ internal sealed class SpellV4Design
         }
         if (WeaponGroup != null || DirectionalFollow || Rules is not (1 or 2 or 3) || Rules != 2 && Arrangement != null ||
             Rules != 3 && Cadence.HasValue || Arrangement is { Slots: null } ||
-            !IsToken(Basis) || Affixes == null || Affixes.Length + (composed ? 1 : 0) > 2 ||
+            !IsToken(Basis) || Affixes == null || (Affixes.Length + (composed ? 1 : 0) > 2 &&
+                !(Cadence.HasValue && Affixes.Length == 2 && Affixes.Any(SpellV4Catalog.IsOpening) &&
+                  Affixes.Any(SpellV4Catalog.IsFlight))) ||
             Affixes.Any(id => !IsToken(id)) || !Affixes.SequenceEqual(Affixes.Distinct(StringComparer.Ordinal)
                 .OrderBy(id => id, StringComparer.Ordinal)) ||
             (Follow == null ? On != SpellEventKind.None || Affixes.Length == 0 && !composed : !IsToken(Follow)))

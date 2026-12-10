@@ -98,8 +98,17 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     private static bool DescendsSteeply(in SpellFrame frame) =>
         frame.Velocity.z < -((Vector2)frame.Velocity).magnitude && frame.Velocity.z < -.1f;
 
-    internal void PaintGather(in SpellFrame frame, float radius) =>
-        Fire().Gather(frame.Position, frame.Forward, radius, frame.Progress, frame.Age);
+    internal void PaintGather(in SpellFrame frame, float radius)
+    {
+        if (!frame.MovingPreparation || frame.Progress < .21f)
+        {
+            Fire().Gather(frame.Position, frame.Forward, radius,
+                frame.MovingPreparation ? frame.Progress / .32f : frame.Progress, frame.Age);
+            return;
+        }
+        Fire().Orb(frame.Position, frame.Forward, frame.Velocity, radius * Mathf.Lerp(.68f, 1f, frame.Progress),
+            frame.Age, frame.Seed, FireballPath.Straight, frame.Behind);
+    }
 
     internal void PaintFlyingFire(in SpellFrame frame, float radius) =>
         Fire().Orb(frame.Position, frame.Forward, frame.Velocity, radius, frame.Age, frame.Seed,

@@ -82,7 +82,8 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
     /// <param name="projection">是否由阵体生成并控制。</param>
     private void Collect(Entity blade, bool projection)
     {
-        if (blade.IsNull || blade.Tags.Has<TagPrefab>() || blade.Tags.Has<TagRecycle>()) return;
+        if (blade.IsNull || blade.Tags.Has<TagPrefab>() || blade.Tags.Has<TagRecycle>() ||
+            !blade.GetComponent<ColliderConfig>().Enabled) return;
         bool blocked = ConstructedAbilityService.FindBladeBarrier(blade, out var blocker);
         sweep.Collect(blade, targets);
         foreach (WorldObjectContact hit in targets)

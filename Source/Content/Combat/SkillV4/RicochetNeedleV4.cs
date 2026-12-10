@@ -11,7 +11,7 @@ using static Cultiway.Content.Combat.BasicSpells.RicochetNeedleCast;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion
+internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellOpeningProjectile
 {
     private const SpellEventKind Stop = SpellEventKind.Actor | SpellEventKind.Obstacle | SpellEventKind.WaterReached;
 
@@ -43,7 +43,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
     {
         if (part.IsFollowUp || part.Recipe.Origin != (OriginRule)AtHand) return;
         ConstructedAbilityService.StartingPose(cast.Caster, out Vector3 foot, out float height);
-        Vector2 axis = part.Step.Forward;
+        Vector2 axis = part.NominalForward;
         part.MoveOrigin(foot + (Vector3)axis * LaunchLead + Vector3.forward * Mathf.Clamp(height * .53f, .25f, 1.05f), axis);
     }
 
@@ -107,7 +107,7 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
 
         internal Vector3 At(SpellInstance part, float age)
         {
-            Vector3 point = part.Recipe.Trajectory(part.Step, Mathf.Min(age, part.Duration));
+            Vector3 point = part.PlannedAt(age);
             if (reflections == 0) return point;
             Vector3 delta = point - nominalKnee;
             return knee + (Vector3)(basisX * delta.x + basisY * delta.y) + Vector3.forward * delta.z;

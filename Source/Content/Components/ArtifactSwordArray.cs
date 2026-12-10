@@ -27,6 +27,7 @@ public struct ArtifactSwordArrayBladeState
     public Vector2 phase_center;
     public Vector2 phase_destination;
     public Vector2 travel_direction;
+    internal Vector2 departure_velocity;
     public float contact_height;
     public float approach_fraction;
     public float departure_fraction;

@@ -56,6 +56,10 @@ float cost = asset.lifecycle.ResolveActivationCost(execution, ability) *
 string[] sequence = ["v4.ricochet_needle", "v4.bouncing_seed", "v4.water_orb", "v4.fireball", "v4.lob_stone"];
 int count = ability.GetInteger("pulse_count");
 var shotsSeen = new List<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
+var departureAnchors = new Dictionary<long, Vector3>();
+var shotRunner = worldSpell.GetField("runner", F);
+var shotParts = typeof(Cultiway.Core.Skills.Spells.SpellRunner).GetField("parts", F);
+var openingAnchor = typeof(Cultiway.Core.Skills.Spells.SpellInstance).GetProperty("OpeningAnchor", F);
 var fees = new List<float>();
 var payment = typeof(WakanResourceService).GetField("mutationCommitted", F);
 object previous = payment.GetValue(null);
@@ -132,7 +136,12 @@ try
     {
         await Game.NextFrame();
         foreach (var cast in PearlProjectiles(source))
+        {
             if (!shotsSeen.Contains(cast)) shotsSeen.Add(cast);
+            if (departureAnchors.ContainsKey(cast.Id) || !cast.Facts.Any(fact => fact.Phase == "V4 Released · 0")) continue;
+            var parts = (List<Cultiway.Core.Skills.Spells.SpellInstance>)shotParts.GetValue(shotRunner.GetValue(cast));
+            if (parts.Count != 0) departureAnchors.Add(cast.Id, (Vector3)openingAnchor.GetValue(parts[0]));
+        }
         if (natural && fees.Count > 0) source.attack_timer = 999f;
         if (recall && !recalled && shotsSeen.Any(cast => cast.Facts.Any(fact => fact.Phase.StartsWith("V4 Released"))))
             recalled = ArtifactAbilityLifecycle.Recall(pearl, ability.instance_id);
@@ -168,7 +177,9 @@ try
     File.WriteAllText(Path.Combine(folder, "facts.json"), JsonConvert.SerializeObject(result, Formatting.Indented));
     Check(released.Length == (recall ? 1 : count) &&
           released.Select(row => row.spell).SequenceEqual(Enumerable.Range(0, released.Length).Select(i => sequence[i % sequence.Length])) &&
-          released.All(fact => fact.z > .25f && Math.Abs(fact.x - 64.35f) < 3f), "五行按次序从抬高的原珠出手", released);
+          released.All(fact => fact.z > .25f && departureAnchors.TryGetValue(fact.Id, out Vector3 outlet) &&
+              Vector2.Distance(outlet, new Vector2(fact.x, fact.y)) < 1.8f && Mathf.Abs(outlet.z - fact.z) < .1f),
+        "五行按次序从同拍记录的真实珠面出手", released);
     Check(!Operating() && Remaining() == 0 && !PearlProjectiles(source).Any() && owner.GetEquippedArtifacts().Contains(pearl),
         "尾拍结束后恢复原珠装备，世界投射物已退场");
     Check(fees.Count == (lateFollow ? 2 : 1) && Mathf.Abs(fees[0] - cost) < .003f &&

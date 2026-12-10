@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
+using Cultiway.Core.Skills.Spells;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -14,6 +15,7 @@ public enum ArtifactSpatialAttackPhase
     Piercing,
     Cruising,
     Returning,
+    Opening,
 }
 
 /// <summary>
@@ -59,6 +61,12 @@ public struct ArtifactSpatialAttackMotion : IComponent
     internal ArtifactFlightGeometry geometry;
     internal readonly bool spatial_model => geometry.Model != null;
     internal float launch_size, flight_age;
+    /// <summary>起手取同一器身原来的位置，并用当前驾驭者作锚点。</summary>
+    internal SpellOpening opening;
+    internal Vector3 start_offset;
+    internal Vector2 opening_forward;
+    internal float opening_age;
+    internal bool release_pending;
     /// <summary>收回原件时，从完整飞行尺寸过渡到随身尺寸的比例。</summary>
     internal float return_span;
 }

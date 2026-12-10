@@ -53,11 +53,11 @@ internal static class BouncingSeedV4
     private static Vector3 Ballistic(Vector3 from, Vector3 end, float duration, float age) =>
         Vector3.LerpUnclamped(from, end, age / duration) + Vector3.forward * (.5f * Gravity * age * (duration - age));
 
-    private sealed class SeedShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion
+    private sealed class SeedShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellMotion, IWorldSpellOpeningProjectile
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
-            Vector2 axis = part.Step.Forward;
+            Vector2 axis = part.NominalForward;
             if (UsesHand(part)) part.MoveOrigin(Hand(cast.Caster, axis, 1f), axis);
         }
 
@@ -65,7 +65,8 @@ internal static class BouncingSeedV4
         {
             SeedArt art = Art(cast.Visuals, part.Step.Index);
             if (art.Bounced) return art.Rebound(age);
-            return part.Recipe.Trajectory == (TrajectoryRule)Toss ? planned : planned + Vector3.forward * Ground(planned);
+            return part.Recipe.Trajectory == (TrajectoryRule)Toss || part.Recipe.FlightRoute != SpellFlightRoute.Native
+                ? planned : planned + Vector3.forward * Ground(planned);
         }
 
         public SpellEventKind CollectContacts(WorldSpellCast cast, SpellInstance part, in SpellFrame next,

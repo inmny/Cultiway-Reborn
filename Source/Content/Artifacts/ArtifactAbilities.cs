@@ -242,6 +242,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
                     ability_id = FlyingSwordAttack.id,
                     attack_kingdom = target.AttackKingdom,
                     mode = ArtifactSpatialAttackMode.ContinuousHunt,
+                    opening = Cultiway.Core.Skills.Spells.SpellOpening.Orbit,
                     strength = SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier),
                     speed = ability.GetNumber(FlightSpeed) * ArtifactSpatialAttackExecution.BaseSpeedMultiplier,
                     turn_rate = ability.GetNumber(TurnRate) * ArtifactSpatialAttackExecution.TurnRateMultiplier,

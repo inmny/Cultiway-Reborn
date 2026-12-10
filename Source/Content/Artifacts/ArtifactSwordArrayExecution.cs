@@ -306,7 +306,8 @@ internal static class ArtifactSwordArrayExecution
             ref var blade = ref state.blades[bladeIndex];
             Actor target = targets[targetIndex];
             int sequence = state.cadence.Sequence;
-            BeginTraversal(ref blade, direction, center, target, actorScale, state.blades.Length, now, state.artifact.Id, sequence);
+            BeginTraversal(ref blade, direction, center, target, actorScale, state.blades.Length, now, state.artifact.Id,
+                sequence, state.angular_speed);
             ArtifactCombatDrawing.BeginArrayBlade(blade.entity, owner.id, blade.position, direction, target.id);
             state.cadence.Commit(ResolveLaunchInterval(ref state, sequence));
             assigned[targetIndex]++;
@@ -374,7 +375,8 @@ internal static class ArtifactSwordArrayExecution
         int bladeCount,
         float now,
         int variationSeed,
-        int sequence)
+        int sequence,
+        float angularSpeed)
     {
         float radius = ResolveRingRadius(actorScale, bladeCount);
         Vector2 destination = ResolveCircleExit(
@@ -400,6 +402,8 @@ internal static class ArtifactSwordArrayExecution
         blade.phase_destination = destination;
         blade.travel_direction = travelDirection;
         blade.phase_started_at = now;
+        Vector2 radial = (Vector2)blade.position - ringCenter;
+        blade.departure_velocity = new Vector2(-radial.y, radial.x) * (angularSpeed * Mathf.Deg2Rad);
         blade.phase_duration = Mathf.Clamp(
             distance / (TraversalSpeed * actorScale * speedVariation),
             MinimumTraversalDuration,
@@ -421,6 +425,10 @@ internal static class ArtifactSwordArrayExecution
         float progress = Mathf.Clamp01(
             (now - blade.phase_started_at) / Mathf.Max(.01f, blade.phase_duration));
         Vector2 point = Vector2.LerpUnclamped(origin, destination, progress);
+        float opening = Mathf.Min(.14f, blade.approach_fraction * .8f) * blade.phase_duration;
+        Vector2 lineVelocity = (destination - origin) / blade.phase_duration;
+        point = SpellFlight.Carry(point,
+            blade.departure_velocity + lineVelocity * .48f - lineVelocity, progress * blade.phase_duration, opening);
         float height = progress < blade.approach_fraction
             ? Mathf.SmoothStep(blade.phase_origin.z, blade.contact_height, progress / blade.approach_fraction)
             : Mathf.SmoothStep(blade.contact_height, ringHeight,
@@ -546,7 +554,8 @@ internal static class ArtifactSwordArrayExecution
             Entity entity = blade.entity;
             ref Position position = ref entity.GetComponent<Position>();
             Vector3 change = blade.position - position.value;
-            Vector2 direction = blade.phase == ArtifactSwordArrayBladePhase.Traversing ? blade.travel_direction : Vector2.down;
+            Vector2 direction = blade.phase == ArtifactSwordArrayBladePhase.Traversing
+                ? Normalize(change, blade.travel_direction) : Vector2.down;
             if (state.collapsing) direction = Normalize(change, blade.direction);
             blade.direction = (Vector2)Vector3.RotateTowards(blade.direction, direction, 1120f * Mathf.Deg2Rad * deltaTime, 0f);
             float slope = Mathf.Atan2(change.z, Mathf.Max(.015f, ((Vector2)change).magnitude)) * Mathf.Rad2Deg;

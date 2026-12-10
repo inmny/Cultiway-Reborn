@@ -131,6 +131,11 @@ public sealed class SpellRecipe(SpellShape shape)
     public float Spacing;
     public float Interval;
     public float Windup;
+    /// <summary>可选的离手前运动。准备和节拍共用一次计时。</summary>
+    internal SpellOpening Opening;
+    /// <summary>可选的离手后路线。基础术仍持有自己的形体与作用。</summary>
+    internal SpellFlightRoute FlightRoute;
+    internal float Preparation => Mathf.Max(Windup, Opening.Seconds);
     public bool PoseOncePerFormation;
     /// <summary>创法确定的实际排程，原生阵列仍使用原来的内建设置。</summary>
     internal SpellArrangement Arrangement;
@@ -189,6 +194,8 @@ public sealed class SpellAffix
     public ContactRule? Contact;
     public float? Duration;
     public float? Windup;
+    internal SpellOpening? Opening;
+    internal SpellFlightRoute? FlightRoute;
     public float? PulseInterval;
     public Vector3? Growth;
     public float? GrowthSeconds;
@@ -220,6 +227,8 @@ public static class RecipeComposer
             ReplaceValue(ref result.Contact, affix.Contact, replaced, nameof(affix.Contact));
             ReplaceValue(ref result.Duration, affix.Duration, replaced, nameof(affix.Duration));
             if (affix.Duration.HasValue) result.DurationByStep = null;
+            ReplaceValue(ref result.Opening, affix.Opening, replaced, nameof(affix.Opening));
+            ReplaceValue(ref result.FlightRoute, affix.FlightRoute, replaced, nameof(affix.FlightRoute));
             ReplaceValue(ref result.Windup, affix.Windup, replaced, nameof(affix.Windup));
             ReplaceValue(ref result.PulseInterval, affix.PulseInterval, replaced, nameof(affix.PulseInterval));
             ReplaceValue(ref result.Growth, affix.Growth, replaced, nameof(affix.Growth));

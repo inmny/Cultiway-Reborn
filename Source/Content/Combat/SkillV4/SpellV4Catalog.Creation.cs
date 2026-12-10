@@ -14,6 +14,9 @@ internal static partial class SpellV4Catalog
     /// <summary>聚势由可放大实际柱脚的地面术领悟，也能在原来的词条上精进。</summary>
     internal const string GatherForce = "gather_force", DeepGatherForce = "gather_force_deep";
 
+    internal const string OrbitRelease = "orbit_release", DeepOrbitRelease = "orbit_release_deep";
+    internal const string FlankFlight = "flank_flight", DiveFlight = "dive_flight", ReturnSweep = "return_sweep";
+
     /// <summary>已保存的旧词条及通用的飞行轨迹。</summary>
     private static readonly Dictionary<string, SpellAffix> affixRules = new(StringComparer.Ordinal)
     {
@@ -24,6 +27,11 @@ internal static partial class SpellV4Catalog
         ["arc"] = new() { Trajectory = SpellTrajectories.ArcToAim(.54f, 2.6f), Duration = .60f },
         ["low_arc"] = new() { Trajectory = SpellTrajectories.ArcToAim(.39f, .80f), Duration = .42f },
         ["sky_fall"] = new() { Origin = SpellOrigins.AboveSlot(5.5f), Trajectory = SpellTrajectories.ToAim(.72f), Duration = .78f },
+        [OrbitRelease] = new() { Opening = SpellOpening.Orbit },
+        [DeepOrbitRelease] = new() { Opening = SpellOpening.DeepOrbit },
+        [FlankFlight] = new() { FlightRoute = SpellFlightRoute.Flank },
+        [DiveFlight] = new() { FlightRoute = SpellFlightRoute.Dive },
+        [ReturnSweep] = new() { FlightRoute = SpellFlightRoute.Return },
         [GatherForce] = new() { SizeMultiplier = new Vector3(2.8f, 2.8f, 3.1f) },
         [DeepGatherForce] = new() { SizeMultiplier = new Vector3(4.2f, 4.2f, 4.6f) },
         ["wave_line"] = new() { Trajectory = SpellTrajectories.ToAim(.48f), Duration = .54f },
@@ -129,10 +137,20 @@ internal static partial class SpellV4Catalog
         var recipe = entry.Recipe;
         if (recipe.Count != 1 || recipe.SingleActivation) return [];
         if (recipe.Shape is IWorldSpellGroundBurst) return [GatherForce, DeepGatherForce];
-        if (Launches(recipe) && recipe.Shape is not (IWorldSpellLaunch or IWorldSpellContacts) && recipe.DurationByStep == null)
-            return ["arc", "low_arc", "sky_fall"];
-        return [];
+        if (recipe.Shape is IWorldSpellReturningProjectile) return [ReturnSweep];
+        if (recipe.Shape is IWorldSpellOpeningProjectile) return [OrbitRelease, DeepOrbitRelease];
+        if (!Launches(recipe) || recipe.DurationByStep != null ||
+            recipe.Shape is IWorldSpellContacts or IWorldSpellLaunch) return [];
+        return [OrbitRelease, DeepOrbitRelease, "arc", "low_arc", "sky_fall", FlankFlight, DiveFlight];
     }
+
+    internal static bool IsOpening(string id) => id is OrbitRelease or DeepOrbitRelease;
+    internal static bool IsFlight(string id) => id is "arc" or "low_arc" or "sky_fall" or FlankFlight or DiveFlight or ReturnSweep;
+
+    /// <summary>出手和弹道各占一项。空降出手有自己的起点。</summary>
+    internal static bool CanAddFlightAffix(IEnumerable<string> known, string next) => known.All(id =>
+        !(IsOpening(id) && (IsOpening(next) || next == "sky_fall") ||
+          IsOpening(next) && id == "sky_fall" || IsFlight(id) && IsFlight(next)));
 
     /// <summary>一个主位才能聚势，已有缩短起手的词条仍可并用。</summary>
     internal static bool CanGather(SpellV4Design design) => design?.Arrangement == null &&
@@ -200,7 +218,10 @@ internal static partial class SpellV4Catalog
         if ((gathered || deepGathered) && (!CanGather(design) || gathered && deepGathered ||
             main.Recipe.Shape is not IWorldSpellGroundBurst))
             throw new InvalidDataException("聚势需要可独立放大的地面主位");
-        var affixes = new List<SpellAffix>(3);
+        if (design.Affixes.Any(IsOpening) && design.Affixes.Contains("sky_fall") ||
+            design.Affixes.Count(IsOpening) > 1 || design.Affixes.Count(IsFlight) > 1)
+            throw new InvalidDataException("每次出手只选一种起手和一种飞行弹道");
+        var affixes = new List<SpellAffix>(4);
         foreach (string affixId in design.Affixes)
         {
             if (!affixRules.TryGetValue(affixId, out var affix) ||

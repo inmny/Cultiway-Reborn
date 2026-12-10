@@ -204,7 +204,7 @@ internal static class RoundThrowV4
             for (float start = part.Frame.Age; start < next.Age;)
             {
                 float end = Mathf.Min(next.Age, start + .02f);
-                Vector3 to = end == next.Age ? next.Position : part.Recipe.Trajectory(part.Step, end);
+                Vector3 to = end == next.Age ? next.Position : part.PlannedAt(end);
                 var before = new AbilityCapsule(0, from, from, reach, null);
                 var after = new AbilityCapsule(0, to, to, reach, null);
                 Bounds bounds = AbilityContactIndex.Swept(before, after);

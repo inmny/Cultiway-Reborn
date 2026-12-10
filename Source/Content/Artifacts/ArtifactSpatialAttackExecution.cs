@@ -1,9 +1,11 @@
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using strings;
@@ -68,8 +70,17 @@ internal static partial class ArtifactSpatialAttackExecution
             BeginReturning(ref context, ref motion, execution);
         }
 
+        // 离手当拍停在真实出手点，下一次更新才扫出第一段有效刃路。
+        if (motion.release_pending && motion.phase == ArtifactSpatialAttackPhase.Pursuing)
+        {
+            motion.release_pending = false;
+            execution.GetComponent<ColliderConfig>().Enabled = true;
+        }
         switch (motion.phase)
         {
+            case ArtifactSpatialAttackPhase.Opening:
+                UpdateOpening(ref context, owner, execution, ref motion, ref position, ref rotation, deltaTime);
+                break;
             case ArtifactSpatialAttackPhase.Pursuing:
                 UpdatePursuing(
                     ref context,
@@ -106,6 +117,8 @@ internal static partial class ArtifactSpatialAttackExecution
         if (execution.GetComponent<SkillExecution>().end_requested) return false;
         if (motion.spatial_model) UpdateBlade(execution, body, in motion, position.value, rotation);
         else UpdateAfterimage(execution, motion.current_speed);
+        if (motion.release_pending)
+            ArtifactCombatDrawing.ReleaseBlade(execution, motion.direction);
         return true;
     }
 
@@ -150,6 +163,33 @@ internal static partial class ArtifactSpatialAttackExecution
             motion.pierce_remaining,
             motion.pierce_distance + target.stats[S.size]);
         motion.phase = ArtifactSpatialAttackPhase.Piercing;
+    }
+
+    internal static Vector3 OpeningAnchor(Actor owner) => SpatialActorPose.Foot(owner) +
+        Vector3.forward * Mathf.Clamp(SpatialActorPose.Height(owner) * .82f, .65f, 1.65f);
+
+    private static void UpdateOpening(ref SkillContext context, Actor owner, Entity execution,
+        ref ArtifactSpatialAttackMotion motion, ref Position position, ref Rotation rotation, float deltaTime)
+    {
+        if (!ArtifactSpatialTargeting.IsValidTarget(owner, context.TargetObj, motion.control_range,
+                context.ResolveAttackKingdom()) || owner.isInMagnet() || owner.stats.hasTag(ActorControlTags.Staggered))
+        {
+            BeginReturning(ref context, ref motion, execution);
+            return;
+        }
+        Vector3 anchor = OpeningAnchor(owner);
+        motion.opening_age += deltaTime;
+        SpellLaunchPose opening = motion.opening.Sample(anchor, anchor + motion.start_offset, motion.opening_forward,
+            motion.opening_age, motion.orbit_sign);
+        position.value = opening.Position;
+        motion.direction = opening.Facing(motion.opening_forward);
+        context.TargetDir = motion.direction;
+        rotation.z = Mathf.Atan2(motion.direction.y, motion.direction.x) * Mathf.Rad2Deg - 90f;
+        rotation.x = Mathf.Atan2(opening.Velocity.z, Mathf.Max(.01f, ((Vector2)opening.Velocity).magnitude)) * Mathf.Rad2Deg;
+        if (motion.opening_age < motion.opening.Seconds) return;
+        motion.current_speed = ((Vector2)opening.Velocity).magnitude;
+        motion.phase = ArtifactSpatialAttackPhase.Pursuing;
+        motion.release_pending = true;
     }
 
     private static void UpdatePursuing(
@@ -367,6 +407,7 @@ internal static partial class ArtifactSpatialAttackExecution
         context.TargetObj = null;
         motion.phase = ArtifactSpatialAttackPhase.Returning;
         motion.return_span = 1f;
+        motion.release_pending = false;
         ref ColliderConfig collider = ref execution.GetComponent<ColliderConfig>();
         collider.Enabled = false;
     }

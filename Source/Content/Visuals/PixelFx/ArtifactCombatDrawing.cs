@@ -47,12 +47,19 @@ internal static class ArtifactCombatDrawing
     }
 
     /// <summary>真实器身已借出，轨迹从这把刃的初始位置开始。</summary>
-    internal static void BeginBlade(Entity artifact, Entity flight, string ability, long source, Vector2 forward)
+    internal static void BeginBlade(Entity artifact, Entity flight, string ability, long source, Vector2 forward, bool release)
     {
         var blade = flight.GetComponent<ColliderSweptBody>().After(1f);
         var motion = new Motion(artifact, flight, ability, source, blade.B, 0f);
         bodies[artifact.Id] = motion;
-        motion.Emit(SpellEventKind.Released, blade.B, forward, default, size: blade.Radius);
+        if (release) ReleaseBlade(flight, forward);
+        else motion.Note("绕身蓄势", EffectEventKind.Active, blade.B, forward);
+    }
+
+    internal static void ReleaseBlade(Entity flight, Vector2 forward)
+    {
+        var blade = flight.GetComponent<ColliderSweptBody>().After(1f);
+        Flying(flight)?.Emit(SpellEventKind.Released, blade.B, forward, default, size: blade.Radius);
     }
 
     /// <summary>阵内每道刃沿原飞剑的尾迹和真实触点画法取样。</summary>

@@ -6,6 +6,7 @@ using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using strings;
@@ -32,6 +33,7 @@ internal struct ArtifactSpatialAttackLaunchRequest
     public DamageOrigin damage_origin;
     /// <summary>实际借用器身的能力编号，用于记录这次飞行的出手和反馈。</summary>
     public string ability_id;
+    internal SpellOpening opening;
 }
 
 /// <summary>
@@ -134,6 +136,8 @@ internal static class ArtifactSpatialAttackLauncher
                 direction.magnitude / (speed * ArtifactSpatialAttackExecution.LaunchSpeedRatio) + 0.8f,
                 0.8f,
                 3.5f);
+            bool opens = spatial && request.opening.Seconds > 0f;
+            if (opens) execution.GetComponent<ColliderConfig>().Enabled = false;
             execution.AddComponent(new ArtifactSpatialAttackMotion
             {
                 mode = request.mode,
@@ -152,7 +156,10 @@ internal static class ArtifactSpatialAttackLauncher
                 impact_force = request.impact_force,
                 orbit_sign = (artifact.Id & 1) == 0 ? 1f : -1f,
                 hit_target_keys = new HashSet<long>(),
-                phase = ArtifactSpatialAttackPhase.Pursuing,
+                phase = opens ? ArtifactSpatialAttackPhase.Opening : ArtifactSpatialAttackPhase.Pursuing,
+                opening = request.opening,
+                start_offset = position - ArtifactSpatialAttackExecution.OpeningAnchor(spatialController),
+                opening_forward = direction.normalized,
                 geometry = geometry,
                 launch_size = initialSize,
             });
@@ -160,7 +167,7 @@ internal static class ArtifactSpatialAttackLauncher
             {
                 execution.RemoveComponent<AnimAfterimage>();
                 ArtifactSpatialAttackExecution.InitializeBlade(execution, artifact);
-                ArtifactCombatDrawing.BeginBlade(artifact, execution, request.ability_id, controller.id, direction.normalized);
+                ArtifactCombatDrawing.BeginBlade(artifact, execution, request.ability_id, controller.id, direction.normalized, !opens);
             }
             ready = true;
             return true;
