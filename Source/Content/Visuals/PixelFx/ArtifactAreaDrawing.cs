@@ -191,6 +191,9 @@ internal static partial class ArtifactAreaDrawing
 
         internal Vector3 AnchorPoint => ReadAnchor(Item, anchor, lastAnchor);
 
+        /// <summary>召回后余下的雾仍收向器口最后部署的位置。</summary>
+        internal Vector3 IntakeAnchor => Closing ? lastAnchor : AnchorPoint;
+
         /// <summary>只在正式施放受理后出现，恢复活动后从当前挂点开始。</summary>
         internal void Begin()
         {
@@ -233,6 +236,7 @@ internal static partial class ArtifactAreaDrawing
         internal void End()
         {
             if (Closing) return;
+            if (Look == ArtifactAreaLook.Inward) lastAnchor = AnchorPoint;
             Ended = World.world.getCurWorldTime();
             Note(ability, Id, Ended, source, sequence, new SpellEvent(SpellEventKind.Expired, Center), default);
         }

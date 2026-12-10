@@ -47,7 +47,7 @@ internal static partial class ArtifactAreaDrawing
         {
             case ArtifactAreaLook.Mirror: PaintMirror(ground, area, age, opacity, beat); break;
             case ArtifactAreaLook.Seal: PaintSeal(ground, area, age, opacity, beat); break;
-            case ArtifactAreaLook.Inward: PaintIntake(ground, air, area, area.AnchorPoint, age, opacity, beat); break;
+            case ArtifactAreaLook.Inward: PaintIntake(ground, air, area, area.IntakeAnchor, age, opacity); break;
             case ArtifactAreaLook.Furnace: PaintFurnace(ground, air, area, area.AnchorPoint, age, opacity, beat); break;
             case ArtifactAreaLook.Rampart: PaintRampart(ground, air, area, age, opacity, beat, ward: false); break;
             case ArtifactAreaLook.Canopy: PaintRampart(ground, air, area, age, opacity, beat, ward: true); break;
@@ -83,8 +83,8 @@ internal static partial class ArtifactAreaDrawing
         }
         if (flash.Mark == ArtifactResultMark.Store)
         {
-            ShapesOnActor(ground, air, point, Vector2.right, flash.Look, colors, phase, fade);
-            Spark(air, point, .21f * fade, colors.Core, fade);
+            Spark(air, point, .23f * fade, colors.Bright, .72f * fade);
+            Spark(air, point, .105f * fade, colors.Core, fade);
             return;
         }
         switch (result.Kind)
@@ -97,6 +97,11 @@ internal static partial class ArtifactAreaDrawing
                     Mist(air, point + Vector3.forward * phase, Vector3.forward, .78f, .61f, phase * 4f, Jade, fade * .83f);
                 Vector3 from = result.From ?? flash.Anchor;
                 if (result.Kind == SpellEventKind.ResourceDrained && result.From == null) (from, point) = (point, from);
+                if (result.Kind == SpellEventKind.ResourceDrained && flash.Look == ArtifactAreaLook.Inward)
+                {
+                    PaintIntakeDrain(air, from, point, phase, colors, result.Amount);
+                    break;
+                }
                 Stream(air, from, point, phase, flash.Mark == ArtifactResultMark.Heal ? Jade : colors, result.Amount);
                 break;
             case SpellEventKind.Reflected:
