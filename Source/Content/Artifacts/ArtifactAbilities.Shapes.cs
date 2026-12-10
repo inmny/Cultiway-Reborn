@@ -95,8 +95,32 @@ public partial class ArtifactAbilities
         TowerShadowProjection.area_look = ArtifactAreaLook.Shadow;
         MyriadSoulBannerArray.area_look = SpiritHostManifestation.area_look = ArtifactAreaLook.Souls;
         CommandingBannerField.area_look = ArtifactAreaLook.Banner;
+        ConfigureFieldBodies();
         FivePhasePearlStrike.area_look = ArtifactAreaLook.Pearl;
         HeavenlyConcealment.area_look = ArtifactAreaLook.Veil;
+    }
+
+    /// <summary>同器形借同一套姿态和出力方向，法域材质仍随具体作用。</summary>
+    private static void ConfigureFieldBodies()
+    {
+        TruthRevealingMirror.area_body = new(5.30f, 4.65f, default, fill: .16f,
+            motion: new(new(new Vector3(-12f, -68f, -18f), 1.12f),
+                new(new Vector3(8f, 5f, 12f), 1.02f), new(new Vector3(12f, -12f, 6f), .88f),
+                new(5, -.45f, 1.48f, .84f, .083f, .15f)));
+        SpellBanningEdict.area_body = new(4.65f, 4.0f, default,
+            outlet: ArtifactBodyAnchorRef.Appearance("base", "center"), fill: .20f,
+            motion: new(new(new Vector3(0f, 0f, -24f), 3.25f),
+                new(new Vector3(18f, 0f, 9f), .42f), new(new Vector3(10f, 0f, 4f), .78f),
+                new(4, -.5f, 6.28f, .32f, .091f, 0f)));
+        TreasureTowerPrison.area_body = LayeredRealmWard.area_body = new(5.65f, 4.95f, default, fill: .21f,
+            motion: new(new(new Vector3(-16f, 0f, -35f), .87f),
+                new(new Vector3(12f, 0f, 4f), 1.06f), new(new Vector3(12f, 0f, 0f), 1.06f),
+                new(8, -.63f, 6.28f, .88f, .056f, -.10f)));
+        MyriadSoulBannerArray.area_body = CommandingBannerField.area_body = new(5.85f, 5.05f, default,
+            fill: .22f, pivot: ArtifactBodyAnchorRef.Appearance("pole", "base"),
+            motion: new(new(new Vector3(-10f, 12f, -41f), .54f),
+                new(new Vector3(5f, -12f, 24f), .76f), new(new Vector3(7f, 0f, 0f), .60f),
+                new(6, -.39f, 2.8f, .79f, .108f, .69f)));
     }
 
     private static Actor Controller(ArtifactAbilityExecutionContext context)

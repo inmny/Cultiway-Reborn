@@ -28,14 +28,16 @@ internal static partial class ArtifactAreaDrawing
             Vector2 cut = Polar((start + stop) * .5f + .21f * ring, (inner + outer) * .5f);
             float glare = 1f - Clamp01(Abs(Vector2.Dot(cut, new Vector2(.86f, .51f)) - sweep) / .35f);
             float shine = Max(glare, beat * .69f);
+            // 靠近原镜只留较暗的托底，亮折面主要扫到外圈。
+            float light = ring == 0 ? .36f : 1f;
             Vector2 a = area.Center + Polar(start + .21f * ring, radius * inner);
             Vector2 b = area.Center + Polar(stop + .21f * ring, radius * inner);
             Vector2 c = area.Center + Polar(stop + .21f * (ring + 1), radius * outer);
             Vector2 d = area.Center + Polar(start + .21f * (ring + 1), radius * outer);
             Quad(ground, a, b, c, d, grain < .38f ? Glass.Dark : Glass.Mid, opacity * (.44f + grain * .31f));
-            Triangle(ground, a, b, c, Glass.Bright, opacity * (.074f + .65f * shine));
-            Triangle(ground, a, Vector2.Lerp(d, c, .17f + grain * .26f), d, Glass.Core, opacity * (.11f + shine * .59f));
-            Line(ground, d, c, Min(radius * .022f, .11f), Glass.Core, opacity * (.27f + .68f * shine));
+            Triangle(ground, a, b, c, Glass.Bright, opacity * (.074f + .65f * shine) * light);
+            Triangle(ground, a, Vector2.Lerp(d, c, .17f + grain * .26f), d, Glass.Core, opacity * (.11f + shine * .59f) * light);
+            Line(ground, d, c, Min(radius * .022f, .11f), Glass.Core, opacity * (.27f + .68f * shine) * light);
         }
     }
 
@@ -112,21 +114,21 @@ internal static partial class ArtifactAreaDrawing
         float radius = area.Radius;
         int count = ward ? Clamp(CeilToInt(radius * 1.17f), 8, 19) : Clamp(CeilToInt(radius * 1.8f), 11, 32);
         float step = PI * 2f / count;
-        float spread = SmoothStep(.72f, 1f, Clamp01(age / .30f));
         for (int index = 0; index < count; index++)
         {
             // 从镜头远侧排到近侧，叠起的墙趾不会盖住前排墙顶。
             float angle = -PI / 2f + (index % 2 == 0 ? 1f : -1f) * ((index + 1) / 2) * step;
             Vector2 radial = Polar(angle, 1f);
             Vector2 across = Vector2.Perpendicular(radial);
-            Vector3 foot = area.Center + radial * radius * spread * (ward ? .88f : .93f);
+            Vector3 foot = area.Center + radial * radius * (ward ? .88f : .93f);
             float stone = PixelMotion.Noise(index, 57);
-            float rise = SmoothStep(0f, 1f, Clamp01((age - (1f + radial.x) * .08f) / .29f));
+            float rise = SmoothStep(0f, 1f, Clamp01((age - .17f - (1f + radial.x) * .08f) / .26f));
+            if (rise <= 0f) continue;
             float width = radius * step * (ward ? .51f : .40f);
             if (ward)
             {
                 Roof(air, foot, across, -radial, width * .90f, (1.25f + .75f * beat) * rise,
-                    area.Palette, opacity * (.71f + stone * .27f));
+                    area.Palette, opacity * rise * (.71f + stone * .27f));
             }
             else
             {
@@ -135,7 +137,7 @@ internal static partial class ArtifactAreaDrawing
                 Quad(ground, foot - side, foot + side - stepIn * .53f, foot + side + stepIn, foot - side + stepIn,
                     "#462b2f", opacity * rise * .48f);
                 StoneBlock(air, foot, across, -radial, width,
-                    (1f + stone * .57f + (index % 3 == 0 ? .62f : 0f)) * rise, area.Palette, opacity);
+                    (1f + stone * .57f + (index % 3 == 0 ? .62f : 0f)) * rise, area.Palette, opacity * rise);
             }
         }
     }

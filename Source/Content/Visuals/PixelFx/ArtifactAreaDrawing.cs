@@ -206,6 +206,7 @@ internal static partial class ArtifactAreaDrawing
         internal Color BrightColor { get; } = Parse(palette.Bright);
         internal double Started { get; private set; } = double.NaN;
         internal double LastPulse { get; private set; } = double.NegativeInfinity;
+        private double firstPulse = double.PositiveInfinity;
         internal double Ended { get; private set; } = double.NaN;
         internal bool Closing => !double.IsNaN(Ended);
         private int sequence;
@@ -215,6 +216,10 @@ internal static partial class ArtifactAreaDrawing
 
         /// <summary>召回后余下的雾仍收向器口最后部署的位置。</summary>
         internal Vector3 DrawAnchor => Body.Sampled ? Body.Anchor : Closing ? lastAnchor : AnchorPoint;
+
+        /// <summary>器身先完成起手，铺开和发力等第一拍实际生效再出现。</summary>
+        internal float TimeSinceRelease(double now) =>
+            (float)(now - System.Math.Max(Started + ArtifactAreaBodyMotion.ReadyTime, firstPulse));
 
         /// <summary>只在正式施放受理后出现，恢复活动后从当前挂点开始。</summary>
         internal void Begin()
@@ -244,6 +249,7 @@ internal static partial class ArtifactAreaDrawing
             Center = actualCenter;
             Radius = actualRadius;
             LastPulse = World.world.getCurWorldTime();
+            firstPulse = System.Math.Min(firstPulse, LastPulse);
             lastAnchor = AnchorPoint;
             sequence++;
             var result = new SpellEvent(SpellEventKind.Pulse, Center, amount: Radius);
@@ -261,7 +267,8 @@ internal static partial class ArtifactAreaDrawing
                 : result;
             Note(ability, Id, now, source, sequence, display, mark);
             if (display.Kind == SpellEventKind.Released) return;
-            var mounted = mark == ArtifactResultMark.Store || display.Kind == SpellEventKind.ResourceDrained ? this : null;
+            var mounted = BodyProfile?.Motion != null || mark == ArtifactResultMark.Store ||
+                display.Kind == SpellEventKind.ResourceDrained ? this : null;
             flashes.Add(new Flash(now, Look, Palette, display, mark, origin, Id, Radius, mounted));
         }
 

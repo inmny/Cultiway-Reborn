@@ -40,6 +40,20 @@ internal static partial class ArtifactAreaDrawing
         float age = (float)(now - area.Started);
         float end = area.Closing ? 1f - Clamp01((float)(now - area.Ended) / FieldTail) : 1f;
         float beat = (1f - Clamp01((float)(now - area.LastPulse) / .32f)) * end;
+        var motion = area.BodyProfile?.Motion;
+        if (motion != null)
+        {
+            // 地纹先预示范围，确认第一拍后才从器身铺出材料。
+            age = area.TimeSinceRelease(now);
+            if (age < 0f)
+            {
+                ground.Disc(Pixel(area.Center), area.Radius * Density, area.Radius * Density, area.Palette.Dark, .06f * end);
+                return false;
+            }
+            if (area.Body.Sampled)
+                PaintEmission(behind, area, motion.Emission, age, beat, end);
+            air = behind;
+        }
         float opacity = SmoothStep(.16f, 1f, Clamp01(age / .22f)) * end;
         float radius = area.Radius * Density;
         ground.Disc(Pixel(area.Center), radius, radius, area.Palette.Dark, opacity * (.073f + beat * .045f));
@@ -59,7 +73,7 @@ internal static partial class ArtifactAreaDrawing
             case ArtifactAreaLook.Souls: PaintBanners(ground, air, area, age, opacity, beat, souls: true); break;
             case ArtifactAreaLook.Banner: PaintBanners(ground, air, area, age, opacity, beat, souls: false); break;
         }
-        return false;
+        return motion != null;
     }
 
     private static void Triangle(PixelWorldCanvas canvas, Vector3 a, Vector3 b, Vector3 c, string color, float alpha)
@@ -77,6 +91,8 @@ internal static partial class ArtifactAreaDrawing
     private static bool PaintFlash(PixelWorldCanvas ground, PixelWorldCanvas behind, PixelWorldCanvas air,
         in Flash flash, float phase)
     {
+        bool protectedBody = flash.Mounted?.BodyProfile?.Motion != null;
+        if (protectedBody) air = behind;
         var result = flash.Result;
         var colors = flash.Palette;
         Vector3 point = result.Point;
@@ -85,14 +101,14 @@ internal static partial class ArtifactAreaDrawing
         {
             Stream(air, result.From ?? point, point, phase, colors, 4f);
             Spark(air, point, .26f * fade, colors.Core, fade);
-            return false;
+            return protectedBody;
         }
         if (flash.Mark == ArtifactResultMark.Store)
         {
             if (flash.Mounted is { Body.Sampled: true } mounted) point = mounted.DrawAnchor;
             Spark(air, point, .23f * fade, colors.Bright, .60f * fade);
             Spark(air, point, .105f * fade, colors.Core, fade);
-            return false;
+            return protectedBody;
         }
         switch (result.Kind)
         {
@@ -102,7 +118,7 @@ internal static partial class ArtifactAreaDrawing
             case SpellEventKind.Healed:
                 if (result.Kind == SpellEventKind.Healed && flash.Mark == ArtifactResultMark.Heal)
                     Mist(air, point + Vector3.forward * phase, Vector3.forward, .78f, .61f, phase * 4f, Jade, fade * .83f);
-                Vector3 from = result.From ?? flash.Anchor;
+                Vector3 from = result.From ?? (protectedBody ? flash.Mounted.DrawAnchor : flash.Anchor);
                 if (result.Kind == SpellEventKind.ResourceDrained && result.From == null) (from, point) = (point, from);
                 if (result.Kind == SpellEventKind.ResourceDrained && flash.Look == ArtifactAreaLook.Inward)
                 {
@@ -155,7 +171,52 @@ internal static partial class ArtifactAreaDrawing
                 Particles(air, point, colors, flash.Seed, phase, 6, .66f, (Vector3)result.Direction * .43f);
                 break;
         }
-        return false;
+        return protectedBody;
+    }
+
+    /// <summary>从当前可见挂点铺出带暗背、亮折面和碎光的材料束，停在本次法域以内。</summary>
+    private static void PaintEmission(PixelWorldCanvas behind, Area area, ArtifactAreaEmission art, float age,
+        float beat, float end)
+    {
+        float opening = 1f - InverseLerp(.22f, .59f, age);
+        float strength = Max(opening, beat * .38f) * end;
+        if (strength <= .005f) return;
+        Vector3 outlet = area.DrawAnchor;
+        ArtPalette colors = area.Palette;
+        for (int index = 0; index < art.Count; index++)
+        {
+            float grain = PixelMotion.Noise((int)area.Id, index + 371);
+            float step = (index + .5f) / art.Count - .5f;
+            Vector2 direction = Polar(art.Angle + step * art.Spread, 1f);
+            Vector3 across = Vector2.Perpendicular(direction);
+            Vector3 foot = area.Center + direction * (area.Radius * art.Reach * (.81f + grain * .19f));
+            float reach = Lerp(.29f, 1f, Clamp01((age - Abs(step) * .13f) / .28f));
+            float width = area.Body.Height * art.Width * (.71f + grain * .39f);
+            float curl = art.Curl * (.41f + grain * .59f);
+            float alpha = strength * (.73f + grain * .26f);
+
+            Vector3 Position(float t) => Vector3.Lerp(outlet, foot, t) +
+                (across * (curl * Cos(t * 5f - age * 7.2f)) + Vector3.forward * (.13f + curl)) * Sin(t * PI);
+            Vector3 last = outlet;
+            Vector3 edge = across * width * .49f;
+            for (int segment = 1; segment <= 4; segment++)
+            {
+                float t = reach * segment / 4f;
+                Vector3 next = Position(t);
+                Vector3 wing = across * width * (segment == 4 ? .11f : Lerp(1f, .40f, t));
+                Quad(behind, last - edge, last + edge, next + wing, next - wing, colors.Dark, alpha * .82f);
+                Quad(behind, last - edge * .62f, last + edge * .28f, next + wing * .60f, next - wing * .27f,
+                    colors.Mid, alpha * .88f);
+                Quad(behind, last + edge * .30f, last + edge * .80f, next + wing * .71f, next - wing * .05f,
+                    segment % 2 == 0 ? colors.Bright : colors.Mid, alpha * .88f);
+                if (segment < 3)
+                    Line(behind, last + edge * .57f, next + wing * .65f, .055f, colors.Core, alpha * .79f);
+                last = next;
+                edge = wing;
+            }
+            float mote = Repeat(age * 1.91f + grain, 1f) * reach;
+            Spark(behind, Position(mote) + across * width, .070f + .045f * grain, colors.Core, alpha);
+        }
     }
 
     /// <summary>同一个状态触点按材质合拢、落印或展开衣褶。</summary>
