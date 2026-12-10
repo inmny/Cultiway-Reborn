@@ -19,7 +19,7 @@ namespace Cultiway.Content.Visuals.PixelFx;
 internal enum ArtifactAreaLook { Mirror, Seal, Inward, Furnace, Rampart, Canopy, Shadow, Souls, Banner, Pearl, Veil }
 
 /// <summary>同一种结果在画面上需要表达的区别。</summary>
-internal enum ArtifactResultMark { Ordinary, Cleanse, Reveal, Dispel, Bind, Ward, Burn, Store, Heal, Spirit, Return, Follow }
+internal enum ArtifactResultMark { Ordinary, Cleanse, Reveal, Dispel, Bind, Ward, Burn, Store, Heal, Spirit, Return, Follow, GuardBroken, GuardRecovered, Project, Summon, Backlash }
 
 /// <summary>法宝从当前世界的部署、维持与实际接触驱动同一份画面。</summary>
 internal static partial class ArtifactAreaDrawing
@@ -42,10 +42,8 @@ internal static partial class ArtifactAreaDrawing
             ArtifactAreaLook.Mirror => ArtifactBodyAnchorRef.Appearance("surface", "center"),
             _ => new ArtifactBodyAnchorRef(ArtifactBodyAnchorKind.Center)
         };
-        Actor carrier = context.ResolveCarrierActor();
-        float referenceHeight = asset.area_body != null && carrier != null ? Max(1f, SpatialActorPose.Height(carrier)) : 1f;
-        return new Area(context.artifact, instance, asset.id, carrier?.id ?? 0,
-            center, radius, sustained, selected, look, Colors(look, element), anchor, asset.area_body, referenceHeight);
+        return new Area(context.artifact, instance, asset.id, context.ResolveCarrierActor()?.id ?? 0,
+            center, radius, sustained, selected, look, Colors(look, element), anchor, context, asset);
     }
 
     /// <summary>原件部署已经落定时，从真实范围预备法域的底纹。</summary>
@@ -67,6 +65,7 @@ internal static partial class ArtifactAreaDrawing
     /// <summary>停止原活动后，刚结束的底纹只有很短的视觉余势。</summary>
     internal static void End(Entity artifact, string instance)
     {
+        ArtifactBodyDrawing.End(artifact, instance);
         if (fields.TryGetValue((artifact, instance), out var area)) area.End();
     }
 
@@ -87,7 +86,31 @@ internal static partial class ArtifactAreaDrawing
         double now = World.world.getCurWorldTime();
         long id = --nextId;
         Note(asset.id, id, now, context.ResolveCarrierActor()?.id ?? 0, 0, result, mark);
-        flashes.Add(new Flash(now, look, Colors(look), result, mark, result.From ?? result.Point, id));
+        var body = ArtifactBodyDrawing.Find(context.artifact);
+        flashes.Add(new Flash(now, look, Colors(look), result, mark, result.From ?? result.Point, id, body: body));
+    }
+
+    /// <summary>没有部署法域的原件也可从真实受理或反应开始显化。</summary>
+    internal static ArtifactBodyDrawing.Body BeginBody(ArtifactAbilityExecutionContext context, ArtifactAbilityAsset asset,
+        string instance, Vector3? aim = null, float duration = 0f, bool reaction = false)
+    {
+        if (asset.area_look is not { } look) return null;
+        return ArtifactBodyDrawing.Begin(context, asset, instance, new ArtifactBodyAnchorRef(ArtifactBodyAnchorKind.Center),
+            Parse(Colors(look).Bright), duration, aim, reaction);
+    }
+
+    /// <summary>短反应读取已经发生的挡击、恢复或转伤。</summary>
+    internal static void React(ArtifactAbilityExecutionContext context, ArtifactAbilityAsset asset, string instance,
+        in SpellEvent result, ArtifactResultMark mark = ArtifactResultMark.Ordinary, Vector3? aim = null)
+    {
+        var body = BeginBody(context, asset, instance, aim, .48f, reaction: true);
+        if (body != null)
+        {
+            double now = World.world.getCurWorldTime();
+            if (body.Instance == instance) body.Pulse(now, aim);
+            else body.Accent(now);
+        }
+        Show(context, asset, result, mark);
     }
 
     /// <summary>形体按实际时间绘制，持续底纹和短反馈共用现有的地面、离地画层。</summary>
@@ -101,18 +124,14 @@ internal static partial class ArtifactAreaDrawing
             Area area = entry.Value;
             if (!area.Item.IsAvailable()) area.End();
             double closing = area.Closing ? now - area.Ended : 0d;
-            if (closing >= (area.BodyProfile == null ? FieldTail : BodyTail)) expired.Add(entry.Key);
+            if (closing >= FieldTail) expired.Add(entry.Key);
             else if (closing < FieldTail && SpatialVisualEffects.IsRelevant(area.Center, area.Radius + 2f))
             {
                 drewBehind |= PaintField(ground, behind, air, area, now);
                 drawn = true;
             }
         }
-        foreach (var key in expired)
-        {
-            if (bodyAreas.TryGetValue(key.Item1, out Area body) && body == fields[key]) bodyAreas.Remove(key.Item1);
-            fields.Remove(key);
-        }
+        foreach (var key in expired) fields.Remove(key);
         expired.Clear();
         int detailBudget = 96;
         for (int index = flashes.Count - 1; index >= 0; --index)
@@ -121,7 +140,8 @@ internal static partial class ArtifactAreaDrawing
             float age = (float)(now - flash.At);
             if (age >= flash.Life) flashes.RemoveAt(index);
             else if (detailBudget > 0 && (SpatialVisualEffects.IsRelevant(flash.Result.Point, 3f) ||
-                flash.Result.From is { } from && SpatialVisualEffects.IsRelevant(from, 3f)))
+                flash.Result.From is { } from && SpatialVisualEffects.IsRelevant(from, 3f) ||
+                flash.Body?.Frame is { Sampled: true } frame && SpatialVisualEffects.IsRelevant(frame.Anchor, 3f)))
             {
                 detailBudget--;
                 drewBehind |= PaintFlash(ground, behind, air, flash, Clamp01(age / flash.Life));
@@ -132,13 +152,13 @@ internal static partial class ArtifactAreaDrawing
     }
 
     internal static bool Any => fields.Count != 0 || flashes.Count != 0;
-    internal static bool HasFields => fields.Count != 0;
+    internal static bool HasFields => fields.Count != 0 || flashes.Count != 0;
 
     /// <summary>换图时清掉旧活动和余势。</summary>
     internal static void Clear()
     {
         fields.Clear();
-        bodyAreas.Clear();
+        ArtifactBodyDrawing.Clear();
         expired.Clear();
         flashes.Clear();
     }
@@ -147,9 +167,7 @@ internal static partial class ArtifactAreaDrawing
     internal static SpatialVisualMeshInstance PaintBody(Entity item, in SpatialVisualMeshInstance pose)
     {
         bool deployed = item.TryGetComponent(out ArtifactDeployment deployment);
-        if (bodyAreas.TryGetValue(item, out Area body) &&
-            (!deployed || body.Instance == deployment.ability_instance_id))
-            return PaintActiveBody(body, pose, World.world.getCurWorldTime());
+        if (ArtifactBodyDrawing.UsesActiveBody(item)) return ArtifactBodyDrawing.Paint(item, pose, World.world.getCurWorldTime());
         if (!deployed || !fields.TryGetValue((item, deployment.ability_instance_id), out var area) || area.Closing) return pose;
         double now = World.world.getCurWorldTime();
         float beat = 1f - Clamp01((float)(now - area.LastPulse) / .27f);
@@ -189,15 +207,13 @@ internal static partial class ArtifactAreaDrawing
     /// <summary>一次已受理的法域，记录每拍及其真实出力位置。</summary>
     internal sealed class Area(Entity item, string instance, string ability, long source, Vector2 center, float radius,
         bool sustained, bool selected, ArtifactAreaLook look, ArtPalette palette, ArtifactBodyAnchorRef anchor,
-        ArtifactAreaBodyProfile bodyProfile, float referenceHeight)
+        ArtifactAbilityExecutionContext context, ArtifactAbilityAsset asset)
     {
         internal readonly Entity Item = item;
         internal readonly string Instance = instance;
-        internal readonly ArtifactAreaBodyProfile BodyProfile = bodyProfile;
-        internal readonly ArtifactBodyAnchorRef BodyAnchor = anchor;
-        internal readonly float ReferenceHeight = referenceHeight;
-        internal AreaBodyFrame Body;
-        internal SpatialVisualMesh OpenModel { get; private set; }
+        internal readonly ArtifactBodyProfile BodyProfile = asset.area_body;
+        internal ArtifactBodyDrawing.Body Body { get; private set; }
+        internal ArtifactBodyDrawing.BodyFrame Frame => Body?.Frame ?? default;
         internal Vector2 Center { get; private set; } = center;
         internal float Radius { get; private set; } = radius;
         internal readonly ArtifactAreaLook Look = look;
@@ -212,14 +228,14 @@ internal static partial class ArtifactAreaDrawing
         private int sequence;
         private Vector3 lastAnchor = center;
 
-        internal Vector3 AnchorPoint => ReadAnchor(Item, BodyAnchor, lastAnchor);
+        internal Vector3 AnchorPoint => ReadAnchor(Item, anchor, lastAnchor);
 
         /// <summary>召回后余下的雾仍收向器口最后部署的位置。</summary>
-        internal Vector3 DrawAnchor => Body.Sampled ? Body.Anchor : Closing ? lastAnchor : AnchorPoint;
+        internal Vector3 DrawAnchor => Frame.Sampled ? Frame.Anchor : Closing ? lastAnchor : AnchorPoint;
 
         /// <summary>器身先完成起手，铺开和发力等第一拍实际生效再出现。</summary>
         internal float TimeSinceRelease(double now) =>
-            (float)(now - System.Math.Max(Started + ArtifactAreaBodyMotion.ReadyTime, firstPulse));
+            (float)(now - System.Math.Max(Started + (BodyProfile?.Motion?.ReadyTime ?? .20f), firstPulse));
 
         /// <summary>只在正式施放受理后出现，恢复活动后从当前挂点开始。</summary>
         internal void Begin()
@@ -227,17 +243,10 @@ internal static partial class ArtifactAreaDrawing
             if (!double.IsNaN(Started)) return;
             Started = World.world.getCurWorldTime();
             lastAnchor = AnchorPoint;
-            if (sustained)
-            {
-                fields[(Item, Instance)] = this;
-                if (BodyProfile != null)
-                {
-                    bodyAreas[Item] = this;
-                    if (BodyProfile.Cover is { } cover && ArtifactAppearanceRenderer.TryGetUncoveredSpatialMesh(Item,
-                        cover, out var openModel)) OpenModel = openModel;
-                }
-                else bodyAreas.Remove(Item);
-            }
+            if (sustained) fields[(Item, Instance)] = this;
+            if (BodyProfile != null)
+                Body = ArtifactBodyDrawing.Begin(context, asset, Instance, anchor, BrightColor,
+                    selected ? .52f : 0f, selected ? (Vector3?)Center : null);
             Note(ability, Id, Started, source, 0, new SpellEvent(SpellEventKind.Released, lastAnchor), default);
             if (selected) Add(new SpellEvent(SpellEventKind.Travelled, Center, from: lastAnchor), default);
         }
@@ -249,12 +258,17 @@ internal static partial class ArtifactAreaDrawing
             Center = actualCenter;
             Radius = actualRadius;
             LastPulse = World.world.getCurWorldTime();
+            bool first = double.IsPositiveInfinity(firstPulse);
             firstPulse = System.Math.Min(firstPulse, LastPulse);
+            if (Body?.Instance == Instance) Body.Pulse(LastPulse, selected ? (Vector3?)Center : null);
+            else Body?.Accent(LastPulse);
             lastAnchor = AnchorPoint;
             sequence++;
             var result = new SpellEvent(SpellEventKind.Pulse, Center, amount: Radius);
             if (!sustained && !selected) Add(result, default);
             else Note(ability, Id, LastPulse, source, sequence, result, default);
+            if (first && Look == ArtifactAreaLook.Shadow)
+                Add(new SpellEvent(SpellEventKind.Travelled, Center, amount: Radius), ArtifactResultMark.Project);
         }
 
         /// <summary>同一拍可以取得实际状态、扣血、受力及资源变化。</summary>
@@ -269,7 +283,7 @@ internal static partial class ArtifactAreaDrawing
             if (display.Kind == SpellEventKind.Released) return;
             var mounted = BodyProfile?.Motion != null || mark == ArtifactResultMark.Store ||
                 display.Kind == SpellEventKind.ResourceDrained ? this : null;
-            flashes.Add(new Flash(now, Look, Palette, display, mark, origin, Id, Radius, mounted));
+            flashes.Add(new Flash(now, Look, Palette, display, mark, origin, Id, Radius, mounted, Body));
         }
 
         /// <summary>活动退出后保留已确认的短反馈，范围底纹收束。</summary>
@@ -315,7 +329,7 @@ internal static partial class ArtifactAreaDrawing
 
     /// <summary>短反馈只持有数值和已确认的结果。</summary>
     private readonly struct Flash(double at, ArtifactAreaLook look, ArtPalette palette, SpellEvent result,
-        ArtifactResultMark mark, Vector3 anchor, long seed, float radius = 0f, Area mounted = null)
+        ArtifactResultMark mark, Vector3 anchor, long seed, float radius = 0f, Area mounted = null, ArtifactBodyDrawing.Body body = null)
     {
         internal readonly double At = at;
         internal readonly ArtifactAreaLook Look = look;
@@ -326,6 +340,9 @@ internal static partial class ArtifactAreaDrawing
         internal readonly long Seed = seed;
         internal readonly float Radius = radius;
         internal readonly Area Mounted = mounted;
+        internal readonly ArtifactBodyDrawing.Body Body = body;
+        internal Vector3 Outlet => Body?.Frame is { Sampled: true } frame ? frame.Anchor : Anchor;
+        internal Vector3 ReverseOutlet => Body?.Frame is { Sampled: true } frame ? frame.Reverse : Anchor;
         internal float Life => Result.Kind switch
         {
             SpellEventKind.StatusApplied when Mark == ArtifactResultMark.Bind => .56f,

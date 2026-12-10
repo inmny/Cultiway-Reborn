@@ -40,8 +40,8 @@ internal static partial class ArtifactAreaDrawing
         float age = (float)(now - area.Started);
         float end = area.Closing ? 1f - Clamp01((float)(now - area.Ended) / FieldTail) : 1f;
         float beat = (1f - Clamp01((float)(now - area.LastPulse) / .32f)) * end;
-        var motion = area.BodyProfile?.Motion;
-        if (motion != null)
+        var emission = area.BodyProfile?.Motion?.Emission;
+        if (emission != null)
         {
             // 地纹先预示范围，确认第一拍后才从器身铺出材料。
             age = area.TimeSinceRelease(now);
@@ -50,8 +50,8 @@ internal static partial class ArtifactAreaDrawing
                 ground.Disc(Pixel(area.Center), area.Radius * Density, area.Radius * Density, area.Palette.Dark, .06f * end);
                 return false;
             }
-            if (area.Body.Sampled)
-                PaintEmission(behind, area, motion.Emission, age, beat, end);
+            if (area.Frame.Sampled)
+                PaintEmission(behind, area, emission, age, beat, end);
             air = behind;
         }
         float opacity = SmoothStep(.16f, 1f, Clamp01(age / .22f)) * end;
@@ -69,11 +69,11 @@ internal static partial class ArtifactAreaDrawing
                 return true;
             case ArtifactAreaLook.Rampart: PaintRampart(ground, air, area, age, opacity, beat, ward: false); break;
             case ArtifactAreaLook.Canopy: PaintRampart(ground, air, area, age, opacity, beat, ward: true); break;
-            case ArtifactAreaLook.Shadow: PaintShadow(ground, area, area.AnchorPoint, age, opacity, beat); break;
+            case ArtifactAreaLook.Shadow: PaintShadow(ground, area, area.DrawAnchor, age, opacity, beat); break;
             case ArtifactAreaLook.Souls: PaintBanners(ground, air, area, age, opacity, beat, souls: true); break;
             case ArtifactAreaLook.Banner: PaintBanners(ground, air, area, age, opacity, beat, souls: false); break;
         }
-        return motion != null;
+        return emission != null;
     }
 
     private static void Triangle(PixelWorldCanvas canvas, Vector3 a, Vector3 b, Vector3 c, string color, float alpha)
@@ -91,7 +91,8 @@ internal static partial class ArtifactAreaDrawing
     private static bool PaintFlash(PixelWorldCanvas ground, PixelWorldCanvas behind, PixelWorldCanvas air,
         in Flash flash, float phase)
     {
-        bool protectedBody = flash.Mounted?.BodyProfile?.Motion != null;
+        bool protectedBody = flash.Body?.Profile.Motion != null;
+        PixelWorldCanvas front = air;
         if (protectedBody) air = behind;
         var result = flash.Result;
         var colors = flash.Palette;
@@ -105,10 +106,26 @@ internal static partial class ArtifactAreaDrawing
         }
         if (flash.Mark == ArtifactResultMark.Store)
         {
-            if (flash.Mounted is { Body.Sampled: true } mounted) point = mounted.DrawAnchor;
+            if (flash.Mounted is { Frame.Sampled: true } mounted) point = mounted.DrawAnchor;
             Spark(air, point, .23f * fade, colors.Bright, .60f * fade);
             Spark(air, point, .105f * fade, colors.Core, fade);
             return protectedBody;
+        }
+        if (flash.Mark is ArtifactResultMark.GuardBroken or ArtifactResultMark.GuardRecovered || result.GuardHeld.HasValue)
+        {
+            PaintGuard(behind, front, flash, phase);
+            return true;
+        }
+        if (flash.Mark is ArtifactResultMark.Project or ArtifactResultMark.Summon)
+        {
+            PaintPacket(behind, flash.Outlet, point, phase, flash.Mark == ArtifactResultMark.Project ? .73f : .45f,
+                flash.Mark == ArtifactResultMark.Project ? 1.1f : 1.72f, colors, fade);
+            if (flash.Mark == ArtifactResultMark.Summon)
+            {
+                PaintVeil(behind, point, 1f - phase, fade, colors);
+                Particles(front, point, colors, flash.Seed, phase, 9, 1.0f, Vector3.forward * .8f);
+            }
+            return true;
         }
         switch (result.Kind)
         {
@@ -118,11 +135,21 @@ internal static partial class ArtifactAreaDrawing
             case SpellEventKind.Healed:
                 if (result.Kind == SpellEventKind.Healed && flash.Mark == ArtifactResultMark.Heal)
                     Mist(air, point + Vector3.forward * phase, Vector3.forward, .78f, .61f, phase * 4f, Jade, fade * .83f);
-                Vector3 from = result.From ?? (protectedBody ? flash.Mounted.DrawAnchor : flash.Anchor);
+                Vector3 from = result.From ?? flash.Outlet;
+                if (protectedBody && flash.Look is ArtifactAreaLook.Pearl or ArtifactAreaLook.Veil or ArtifactAreaLook.Mirror
+                    or ArtifactAreaLook.Seal or ArtifactAreaLook.Souls)
+                {
+                    if (result.Kind == SpellEventKind.ResourceDrained && result.From == null) (from, point) = (point, from);
+                    if (result.Kind == SpellEventKind.ResourceRestored && flash.Look == ArtifactAreaLook.Mirror && result.From != null)
+                        PaintPacket(air, result.From.Value, flash.Outlet, phase, .32f, .42f, colors, fade);
+                    PaintPacket(air, result.Kind == SpellEventKind.ResourceRestored ? flash.Outlet : from, point, phase,
+                        Clamp(.28f + Sqrt(Max(0f, result.Amount)) * .04f, .28f, .62f), .68f, colors, fade);
+                    break;
+                }
                 if (result.Kind == SpellEventKind.ResourceDrained && result.From == null) (from, point) = (point, from);
                 if (result.Kind == SpellEventKind.ResourceDrained && flash.Look == ArtifactAreaLook.Inward)
                 {
-                    if (result.From == null && flash.Mounted is { Body.Sampled: true } mounted)
+                    if (result.From == null && flash.Mounted is { Frame.Sampled: true } mounted)
                         point = mounted.DrawAnchor;
                     PaintIntakeDrain(behind, from, point, phase, colors, result.Amount);
                     return true;
@@ -131,6 +158,14 @@ internal static partial class ArtifactAreaDrawing
                 break;
             case SpellEventKind.Reflected:
                 Vector3 reflectFrom = result.From ?? flash.Anchor;
+                if (protectedBody)
+                {
+                    Vector3 fold = flash.Look == ArtifactAreaLook.Veil && point.x >= reflectFrom.x ? flash.ReverseOutlet : flash.Outlet;
+                    PaintPacket(behind, reflectFrom, fold, phase, .34f, .28f, colors, fade);
+                    PaintPacket(behind, fold, point, phase, .44f, .74f, colors, fade);
+                    Particles(front, point, colors, flash.Seed, phase, 12, 1.28f, (Vector3)result.DirectionOr(Vector2.right) * .6f);
+                    break;
+                }
                 Lens(air, reflectFrom + Vector3.forward * .79f, new Vector2(.93f, 1.08f), new Vector2(.16f, .987f),
                     Glass, fade, 1f - phase);
                 Stream(air, reflectFrom, point, phase, Glass, result.Amount);
@@ -148,11 +183,18 @@ internal static partial class ArtifactAreaDrawing
                 Particles(air, point, colors, flash.Seed, phase, 13, 1.12f, Vector3.forward * rise);
                 break;
             case SpellEventKind.Pulse:
+                if (protectedBody) PaintPacket(behind, flash.Outlet, point, phase, .58f, .74f, colors, fade);
                 PearlBurst(ground, air, point, flash.Radius, colors, phase, flash.Seed);
                 break;
             case SpellEventKind.Arrived:
             case SpellEventKind.Expired:
-                ShapesOnActor(ground, air, point, Vector2.right, flash.Look, colors,
+                if (protectedBody && flash.Look == ArtifactAreaLook.Veil)
+                {
+                    bool closing = result.Kind == SpellEventKind.Arrived;
+                    Vector3 root = Vector3.Lerp(flash.Outlet, point + Vector3.forward, closing ? phase : 1f - phase);
+                    PaintVeil(air, root - Vector3.forward, closing ? phase : 1f - phase, fade, colors);
+                }
+                else ShapesOnActor(ground, air, point, Vector2.right, flash.Look, colors,
                     result.Kind == SpellEventKind.Arrived ? phase : 1f - phase, fade);
                 Particles(air, point, colors, flash.Seed, phase, 10, .90f, Vector3.forward * .64f);
                 break;
@@ -163,6 +205,14 @@ internal static partial class ArtifactAreaDrawing
             case SpellEventKind.Intercepted:
             case SpellEventKind.Blocked:
                 Vector2 edge = Vector2.Perpendicular(result.DirectionOr(Vector2.right)) * .73f;
+                if (protectedBody && flash.Look == ArtifactAreaLook.Veil)
+                {
+                    Vector3 sleeve = result.Direction.x >= 0f ? flash.Outlet : flash.ReverseOutlet;
+                    PaintPacket(behind, point, sleeve, phase, .48f, .38f, colors, fade);
+                    Drapery(front, point, edge.normalized, 1.52f * fade, .85f * fade, phase * 8f, colors, fade);
+                    Particles(front, point, colors, flash.Seed, phase, 9, 1.18f, edge * .44f);
+                    break;
+                }
                 Lens(air, point + Vector3.forward * .29f, new Vector2(.53f, .69f) * fade,
                     new Vector2(edge.x * .35f, 1f).normalized, colors, fade, fade);
                 Particles(air, point, colors, flash.Seed, phase, 11, 1.05f, edge * .28f);
@@ -191,7 +241,7 @@ internal static partial class ArtifactAreaDrawing
             Vector3 across = Vector2.Perpendicular(direction);
             Vector3 foot = area.Center + direction * (area.Radius * art.Reach * (.81f + grain * .19f));
             float reach = Lerp(.29f, 1f, Clamp01((age - Abs(step) * .13f) / .28f));
-            float width = area.Body.Height * art.Width * (.71f + grain * .39f);
+            float width = area.Frame.Height * art.Width * (.71f + grain * .39f);
             float curl = art.Curl * (.41f + grain * .59f);
             float alpha = strength * (.73f + grain * .26f);
 

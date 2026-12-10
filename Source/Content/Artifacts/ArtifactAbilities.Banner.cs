@@ -342,6 +342,9 @@ public partial class ArtifactAbilities
             ability.GetNumber(StorePerTrigger) * context.effect_scale);
         if (stored > 0f)
         {
+            ArtifactAreaDrawing.React(context, SpiritHostManifestation, ability.instance_id,
+                new SpellEvent(SpellEventKind.ResourceDrained, SpatialActorPose.Foot(evt.Victim), evt.Victim.id, stored),
+                ArtifactResultMark.Spirit, SpatialActorPose.Foot(evt.Victim));
             ArtifactAbilityVisuals.Emit(
                 context,
                 ability,
@@ -385,8 +388,15 @@ public partial class ArtifactAbilities
             float taken = ArtifactStorageOperations.Take(ref storage, ArtifactStorageOperations.SoulEssence, cost);
             if (taken >= cost && ArtifactSummonService.SummonSpirits(context, ability.instance_id, center, victim,
                     ability.GetInteger(SummonCount), ability.GetNumber(EffectDuration), ability.GetNumber(StorePerTrigger),
-                    spirit => ArtifactAreaDrawing.Show(context, SpiritHostManifestation,
-                        new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(spirit), spirit.id))) > 0)
+                    spirit =>
+                    {
+                        var body = ArtifactAreaDrawing.BeginBody(context, SpiritHostManifestation, ability.instance_id,
+                            center, .62f);
+                        body?.Pulse(World.world.getCurWorldTime());
+                        ArtifactAreaDrawing.Show(context, SpiritHostManifestation,
+                            new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(spirit), spirit.id),
+                            ArtifactResultMark.Summon);
+                    }) > 0)
                 return true;
             ArtifactStorageOperations.Store(ref storage, ArtifactStorageOperations.SoulEssence, taken);
             return false;

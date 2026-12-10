@@ -77,17 +77,17 @@ internal static partial class ArtifactAreaDrawing
             mouthLight = Max(mouthLight, swallow);
         }
         PaintAperture(front, area, age, opacity, mouthLight);
-        if (area.Body.Sampled)
+        if (area.Frame.Sampled)
         {
             // 小股气流先从开口前方进入，远处的雾开始移动时已有明确来处。
-            Vector3 normal = area.Body.Normal;
+            Vector3 normal = area.Frame.Normal;
             float first = (age - .086f) / .36f;
             for (int strand = 0; strand < 3; strand++)
             {
                 float phase = first - strand * .16f;
                 if (phase is <= 0f or >= 1f) continue;
-                Vector3 start = anchor + normal * (area.ReferenceHeight * (1.14f + strand * .12f)) +
-                    Vector3.right * ((strand - 1f) * area.ReferenceHeight * .38f);
+                Vector3 start = anchor + normal * (area.Body.ReferenceHeight * (1.14f + strand * .12f)) +
+                    Vector3.right * ((strand - 1f) * area.Body.ReferenceHeight * .38f);
                 var path = new IntakePath(start, anchor, .35f, .22f);
                 Vector3 head = path.At(phase), tail = path.At(phase - .16f);
                 float alpha = opacity * Sin(phase * PI);
@@ -95,7 +95,7 @@ internal static partial class ArtifactAreaDrawing
             }
         }
         // 器口中心保持暗色，大股气流在下方的器身背层结束。
-        if (mouthLight > 0f && !area.Body.Sampled)
+        if (mouthLight > 0f && !area.Frame.Sampled)
             Spark(front, anchor, .16f * mouthLight, colors.Core, opacity * mouthLight);
     }
 

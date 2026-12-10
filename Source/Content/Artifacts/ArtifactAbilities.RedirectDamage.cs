@@ -36,16 +36,22 @@ public partial class ArtifactAbilities
             if ((outcome.HealthLost <= 0 && outcome.ShieldAbsorbed <= 0f) || target.data?.id != targetId) return;
             Vector3 point = SpatialActorPose.Foot(target) + Vector3.forward * SpatialActorPose.Height(target) * .55f;
             if (pixelFeedback)
-                ArtifactAreaDrawing.Show(context, appearance,
-                    new SpellEvent(SpellEventKind.Reflected, point, targetId,
-                        outcome.HealthLost + outcome.ShieldAbsorbed, point - origin, from: origin));
+            {
+                if (outcome.HealthLost > 0)
+                    ArtifactAreaDrawing.Show(context, appearance, new SpellEvent(SpellEventKind.Reflected, point,
+                        targetId, outcome.HealthLost, point - origin, from: origin), ArtifactResultMark.Backlash);
+                if (outcome.ShieldAbsorbed > 0f)
+                    ArtifactAreaDrawing.Show(context, appearance, new SpellEvent(SpellEventKind.Intercepted, point,
+                        targetId, outcome.ShieldAbsorbed, point - origin, from: origin));
+            }
             ArtifactAbilityVisuals.Emit(context, ability, runtime, ArtifactVisualChannels.Hit, position: point,
                 direction: point - origin, intensity: ratio, contactPoint: point);
         }) { Pending = true };
         EventSystemHub.Publish(hit);
         if (pixelFeedback)
-            ArtifactAreaDrawing.Show(context, appearance, new SpellEvent(SpellEventKind.Blocked, origin,
-                protectedActor.id, removed, (Vector2)target.current_position - (Vector2)origin));
+            ArtifactAreaDrawing.React(context, appearance, ability.instance_id, new SpellEvent(SpellEventKind.Blocked,
+                origin, protectedActor.id, removed, (Vector2)target.current_position - (Vector2)origin),
+                aim: SpatialActorPose.Foot(target));
         ArtifactAbilityVisuals.Emit(context, ability, runtime, channel, position: origin,
             target: target, intensity: ratio, contactPoint: origin);
     }

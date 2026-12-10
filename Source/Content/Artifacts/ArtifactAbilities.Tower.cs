@@ -321,12 +321,13 @@ public partial class ArtifactAbilities
 
     private static bool ProjectTowerShadow(
         ArtifactAbilityExecutionContext context,
-        ArtifactAbilityInstance _,
+        ArtifactAbilityInstance ability,
         ref ArtifactAbilityRuntimeEntry runtime,
         in ActiveAbilityTarget target,
         ActiveAbilityUseOrigin __)
     {
         Vector3 point = TargetPosition(target);
+        ArtifactAreaDrawing.BeginBody(context, TowerShadowProjection, ability.instance_id, point);
         ArtifactAbilityLifecycle.BeginTimedActivity(
             ref runtime,
             point,

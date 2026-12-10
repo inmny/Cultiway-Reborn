@@ -177,8 +177,12 @@ public partial class ArtifactAbilities
         Actor carrier = context.ResolveCarrierActor();
         Actor controller = Controller(context);
         if (CombatStatusEffects.TryApplyStatus(carrier, StatusEffects.Concealed, ability.GetNumber(EffectDuration), controller))
+        {
+            var body = ArtifactAreaDrawing.BeginBody(context, HeavenlyConcealment, ability.instance_id, duration: .58f);
+            body?.Pulse(World.world.getCurWorldTime());
             ArtifactAreaDrawing.Show(context, HeavenlyConcealment,
                 new SpellEvent(SpellEventKind.Arrived, SpatialActorPose.Foot(carrier), carrier.id));
+        }
         ArtifactAbilityLifecycle.BeginTimedActivity(ref runtime);
         return true;
     }
@@ -195,14 +199,14 @@ public partial class ArtifactAbilities
 
     private static void EndHeavenlyConcealment(
         ArtifactAbilityExecutionContext context,
-        ArtifactAbilityInstance _,
+        ArtifactAbilityInstance ability,
         ref ArtifactAbilityRuntimeEntry runtime,
         ArtifactAbilityEndReason ___)
     {
         Actor controller = Controller(context);
         Actor carrier = ArtifactAbilityLifecycle.ResolveActivityCarrier(context, in runtime);
         if (carrier != null && CombatStatusEffects.RemoveStatus(carrier, StatusEffects.Concealed, controller) > 0)
-            ArtifactAreaDrawing.Show(context, HeavenlyConcealment,
+            ArtifactAreaDrawing.React(context, HeavenlyConcealment, ability.instance_id,
                 new SpellEvent(SpellEventKind.Expired, SpatialActorPose.Foot(carrier), carrier.id));
     }
 
@@ -287,12 +291,19 @@ public partial class ArtifactAbilities
     {
         Actor controller = Controller(context);
         Actor attacker = evt.Attacker.a;
-        RedirectArtifactDamage(context, ability, runtime, evt, ability.GetNumber(DamageReduction), ArtifactVisualChannels.Counter);
+        RedirectArtifactDamage(context, ability, runtime, evt, ability.GetNumber(DamageReduction),
+            ArtifactVisualChannels.Counter, DamageDiversion);
         Vector2 away = attacker.current_position -
             (Vector2)ArtifactYuanshenControlService.ResolveOrigin(controller, context.artifact);
         Vector2 push = (away.sqrMagnitude < .0001f ? Vector2.up : away.normalized) *
             (ability.GetNumber(ForceStrength) * context.effect_scale);
-        ConstructedAbilityService.ApplyLegacyGroundSlide(attacker, controller, push.x, push.y);
+        Vector2 before = ConstructedActorImpulse.Velocity(attacker);
+        if (ConstructedAbilityService.ApplyLegacyGroundSlide(attacker, controller, push.x, push.y))
+        {
+            Vector2 motion = (Vector2)ConstructedActorImpulse.Velocity(attacker) - before;
+            ArtifactAreaDrawing.Show(context, DamageDiversion,
+                new SpellEvent(SpellEventKind.Pulled, SpatialActorPose.Foot(attacker), attacker.id, motion.magnitude, motion));
+        }
     }
 
     private static void ConfigureRobeAbilityVisuals()

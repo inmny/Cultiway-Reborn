@@ -1,4 +1,7 @@
 using Cultiway.Content.Artifacts;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Components;
 using Cultiway.Content.Events;
 using Cultiway.Content.Libraries;
@@ -185,6 +188,7 @@ public partial class ArtifactAbilities
     {
         Vector3 point = TargetPosition(target);
         runtime.SetInteger(PulsesRemaining, ability.GetInteger(PulseCount));
+        ArtifactAreaDrawing.BeginBody(context, FivePhasePearlStrike, ability.instance_id, point);
         ArtifactAbilityLifecycle.BeginTimedActivity(
             ref runtime,
             point,
@@ -267,8 +271,12 @@ public partial class ArtifactAbilities
         float restored = CombatResourceEffects.RestoreWakan(
             Controller(context),
             ability.GetNumber(ResonanceRestore) * Mathf.Sqrt(counted) * context.effect_scale);
-        if (restored > 0f)
-            ArtifactAbilityVisuals.Emit(context, ability, runtime, ArtifactVisualChannels.Restore, intensity: restored);
+        if (restored <= 0f) return;
+        Actor carrier = Controller(context);
+        ArtifactAreaDrawing.React(context, LinkedPearlResonance, ability.instance_id,
+            new SpellEvent(SpellEventKind.ResourceRestored, SpatialActorPose.Foot(carrier) +
+                Vector3.forward * SpatialActorPose.Height(carrier) * .54f, carrier.id, restored), ArtifactResultMark.Return);
+        ArtifactAbilityVisuals.Emit(context, ability, runtime, ArtifactVisualChannels.Restore, intensity: restored);
     }
 
     private static void ConfigurePearlAbilityVisuals()

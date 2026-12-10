@@ -98,6 +98,7 @@ public partial class ArtifactAbilities
         ConfigureFieldBodies();
         FivePhasePearlStrike.area_look = ArtifactAreaLook.Pearl;
         HeavenlyConcealment.area_look = ArtifactAreaLook.Veil;
+        ConfigureFollowingBodies();
     }
 
     /// <summary>同器形借同一套姿态和出力方向，法域材质仍随具体作用。</summary>

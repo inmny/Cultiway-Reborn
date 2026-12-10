@@ -135,6 +135,7 @@ internal static class ArtifactCombatDrawing
     /// <summary>各地面的影子、器身后方的轨迹和器身前方的闪光分别合批。</summary>
     internal static void Draw(double now)
     {
+        ArtifactBodyDrawing.Update(now);
         if (bodies.Count == 0 && arrayBlades.Count == 0 && feedback.Count == 0 && !ArtifactAreaDrawing.Any) return;
         EnsureCanvases();
         ground.Clear();
