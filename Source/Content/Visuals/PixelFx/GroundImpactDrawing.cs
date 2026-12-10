@@ -308,24 +308,7 @@ internal sealed class GroundImpactDrawing : EffectInstance
         float facing = outward.x < 0f ? -1f : 1f;
         Vector2 x = new(width * facing, 0f), y = Vector2.up * height;
         Vector2 push = outward * width * .43f;
-        Vector2 tail = point - x * 1.13f + y * .20f;
-        Vector2 rear = point - x * .89f - y * .17f;
-        Vector2 shoulder = point - x * .62f - y * Lerp(.40f, .66f, grain);
-        Vector2 notch = point - x * .36f - y * .32f;
-        Vector2 neck = point - x * .18f - y * .75f + push * .38f;
-        Vector2 crown = point + x * .14f - y * Lerp(.79f, 1.11f, grain) + push * .55f;
-        Vector2 brow = crown + x * Lerp(.22f, .43f, 1f - grain) + y * .12f;
-        Vector2 curl = point + x * .65f - y * .47f + push * .73f;
-        Vector2 lead = point + x * .96f - y * .23f + push;
-        Vector2 root = point + x * .35f + y * .31f;
-        air.Poly(material.Dust, opacity * .60f, tail, rear, shoulder, notch, neck, crown, brow, curl,
-            lead, root + x * .47f, root, point - x * .46f + y * .29f);
-        air.Poly(material.Face, opacity * .54f, tail, rear + y * .18f, notch + y * .20f,
-            neck + y * .57f, curl + y * .24f, lead, root + x * .40f, root, point - x * .44f + y * .33f);
-        air.Poly(material.Rim, opacity * .43f, neck + y * .18f, crown, brow, curl,
-            brow + y * .29f, crown + y * .33f, point - x * .13f);
-        air.Disc(lead + push * .40f - y * .24f, width * .12f, height * .10f, material.Dust, opacity * .39f);
-        air.Disc(brow - y * .25f + x * .19f, width * .13f, height * .08f, material.Rim, opacity * .27f);
+        PixelMistFold.Draw(air, point, x, y, push, material.Dust, material.Face, material.Rim, opacity, grain);
     }
 
     /// <summary>小屑先飞开。较大的土片翻出断面，有的触地弹一下再停住。</summary>
