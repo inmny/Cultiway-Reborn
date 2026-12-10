@@ -129,6 +129,12 @@ internal static partial class ArtifactAreaDrawing
         }
         switch (result.Kind)
         {
+            case SpellEventKind.Travelled when flash.Look == ArtifactAreaLook.Pearl && flash.Mounted is { } volley:
+                if (!double.IsNegativeInfinity(volley.LastPulse) || volley.Closing || flash.Body is { Closing: true })
+                    return false;
+                float travel = Min(.94f, phase * flash.Life / Max(.01f, result.Amount));
+                PaintPearlFlight(behind, volley.DrawAnchor, PearlLanding(point), travel, flash.Radius, colors);
+                return true;
             case SpellEventKind.Travelled:
             case SpellEventKind.ResourceDrained:
             case SpellEventKind.ResourceRestored:
@@ -182,10 +188,9 @@ internal static partial class ArtifactAreaDrawing
                 ShapesOnActor(ground, air, point, Vector2.right, flash.Look, colors, 1f - phase, fade * .66f);
                 Particles(air, point, colors, flash.Seed, phase, 13, 1.12f, Vector3.forward * rise);
                 break;
-            case SpellEventKind.Pulse:
-                if (protectedBody) PaintPacket(behind, flash.Outlet, point, phase, .58f, .74f, colors, fade);
-                PearlBurst(ground, air, point, flash.Radius, colors, phase, flash.Seed);
-                break;
+            case SpellEventKind.Pulse when flash.Look == ArtifactAreaLook.Pearl:
+                PaintPearlImpact(ground, behind, result.From ?? flash.Anchor, point, flash.Radius, colors, phase, flash.Seed);
+                return true;
             case SpellEventKind.Arrived:
             case SpellEventKind.Expired:
                 if (protectedBody && flash.Look == ArtifactAreaLook.Veil)
@@ -303,26 +308,6 @@ internal static partial class ArtifactAreaDrawing
                 Mist(air, point + Vector3.forward * .72f, Vector3.forward, 1.10f, spread, phase * 2.6f, colors, alpha);
                 break;
         }
-    }
-
-    /// <summary>连珠按每笔实际爆点翻出彩色晶片，再落回暗色的尘面。</summary>
-    private static void PearlBurst(PixelWorldCanvas ground, PixelWorldCanvas air, Vector3 point, float radius,
-        ArtPalette colors, float phase, long seed)
-    {
-        float fade = Pow(1f - phase, .7f);
-        float distance = PixelMotion.EaseOut(phase);
-        Mist(ground, point, Vector3.right, radius * .92f, radius * .77f, phase * 3f, colors, .72f * fade);
-        for (int index = 0; index < 12; index++)
-        {
-            float grain = PixelMotion.Noise((int)seed, index * 11 + 23);
-            Vector2 axis = Polar(index * 2.399963f + grain * .74f, 1f);
-            float size = Lerp(.23f, .61f, grain) * fade;
-            Vector3 root = point + (Vector3)axis * (radius * (.23f + (.46f + grain * .22f) * distance));
-            root.z += Sin(phase * PI) * (.26f + .96f * grain);
-            Lens(air, root, new Vector2(.53f * size, size), axis, colors, fade * .91f, 1f - phase);
-        }
-        Spark(air, point + Vector3.forward * .33f, .57f * fade, colors.Bright, fade);
-        Spark(air, point + Vector3.forward * .41f, .29f * fade, colors.Core, fade);
     }
 
     /// <summary>分束的流光逐段沿两端移动，强度取真实数额。</summary>

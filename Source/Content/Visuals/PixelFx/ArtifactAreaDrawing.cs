@@ -92,11 +92,11 @@ internal static partial class ArtifactAreaDrawing
 
     /// <summary>没有部署法域的原件也可从真实受理或反应开始显化。</summary>
     internal static ArtifactBodyDrawing.Body BeginBody(ArtifactAbilityExecutionContext context, ArtifactAbilityAsset asset,
-        string instance, Vector3? aim = null, float duration = 0f, bool reaction = false)
+        string instance, Vector3? aim = null, float duration = 0f, bool reaction = false, ElementComposition element = default)
     {
         if (asset.area_look is not { } look) return null;
         return ArtifactBodyDrawing.Begin(context, asset, instance, new ArtifactBodyAnchorRef(ArtifactBodyAnchorKind.Center),
-            Parse(Colors(look).Bright), duration, aim, reaction);
+            Parse(Colors(look, element).Bright), duration, aim, reaction);
     }
 
     /// <summary>短反应读取已经发生的挡击、恢复或转伤。</summary>
@@ -264,7 +264,8 @@ internal static partial class ArtifactAreaDrawing
             else Body?.Accent(LastPulse);
             lastAnchor = AnchorPoint;
             sequence++;
-            var result = new SpellEvent(SpellEventKind.Pulse, Center, amount: Radius);
+            Vector3? outlet = Look == ArtifactAreaLook.Pearl ? DrawAnchor : null;
+            var result = new SpellEvent(SpellEventKind.Pulse, Center, amount: Radius, from: outlet);
             if (!sustained && !selected) Add(result, default);
             else Note(ability, Id, LastPulse, source, sequence, result, default);
             if (first && Look == ArtifactAreaLook.Shadow)
@@ -301,7 +302,12 @@ internal static partial class ArtifactAreaDrawing
     {
         private bool confirmed;
 
-        internal void Begin() => area.Begin();
+        internal void Begin(float approach)
+        {
+            area.Begin();
+            if (area.Look == ArtifactAreaLook.Pearl)
+                area.Add(new SpellEvent(SpellEventKind.Travelled, center, amount: approach, from: area.DrawAnchor));
+        }
 
         internal void Confirm()
         {
@@ -345,6 +351,8 @@ internal static partial class ArtifactAreaDrawing
         internal Vector3 ReverseOutlet => Body?.Frame is { Sampled: true } frame ? frame.Reverse : Anchor;
         internal float Life => Result.Kind switch
         {
+            SpellEventKind.Travelled when Look == ArtifactAreaLook.Pearl && Mounted != null => Result.Amount + .055f,
+            SpellEventKind.Pulse when Look == ArtifactAreaLook.Pearl => .21f,
             SpellEventKind.StatusApplied when Mark == ArtifactResultMark.Bind => .56f,
             SpellEventKind.ResourceDrained or SpellEventKind.ResourceRestored or SpellEventKind.Healed => .48f,
             SpellEventKind.StatusCleared or SpellEventKind.Arrived or SpellEventKind.Expired => .46f,

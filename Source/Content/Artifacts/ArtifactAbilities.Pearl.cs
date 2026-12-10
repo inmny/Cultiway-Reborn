@@ -188,7 +188,8 @@ public partial class ArtifactAbilities
     {
         Vector3 point = TargetPosition(target);
         runtime.SetInteger(PulsesRemaining, ability.GetInteger(PulseCount));
-        ArtifactAreaDrawing.BeginBody(context, FivePhasePearlStrike, ability.instance_id, point);
+        ArtifactAreaDrawing.BeginBody(context, FivePhasePearlStrike, ability.instance_id, point,
+            element: MaterialComposition(context));
         ArtifactAbilityLifecycle.BeginTimedActivity(
             ref runtime,
             point,
@@ -282,7 +283,6 @@ public partial class ArtifactAbilities
     private static void ConfigurePearlAbilityVisuals()
     {
         ConfigureCelestialPearlGuardVisuals();
-        ConfigureFivePhasePearlStrikeVisuals();
         ConfigureLinkedPearlResonanceVisuals();
     }
 
@@ -314,27 +314,6 @@ public partial class ArtifactAbilities
                 ArtifactVisualStackPolicy.Strongest, RecoveringShieldRatio)
             .Signal(ArtifactVisualChannels.Guard, ShieldImpact(.11f), .3f,
                 "artifact.celestial_pearl_guard.hit", ArtifactVisualStackPolicy.Strongest));
-    }
-
-    private static void ConfigureFivePhasePearlStrikeVisuals()
-    {
-        var barrage = new ArtifactOrbitProjectionVisualCue
-        {
-            anchor = ArtifactVisualAnchorKind.Point,
-            ResolveCount = context => context.runtime.GetInteger(PulsesRemaining),
-            ResolveRadius = context => context.ability.GetNumber(EffectRadius) * .57f,
-            ResolveWorldSize = context => context.ability.GetNumber(EffectRadius) * .21f,
-            vertical_ratio = .35f,
-            angular_speed = 110f,
-            rotation_offset = 0f,
-            alpha = .77f,
-            pulse_amplitude = .06f,
-            radial_facing = false,
-            match_actor_scale = false,
-        };
-        FivePhasePearlStrike.Visualize(Theme(SkillVfxElements.Pos.AccentColor).Loop(
-            "five_phase_pearl_strike", barrage,
-            context => IsActivityActive(context) && context.runtime.GetInteger(PulsesRemaining) > 0));
     }
 
     private static void ConfigureLinkedPearlResonanceVisuals()

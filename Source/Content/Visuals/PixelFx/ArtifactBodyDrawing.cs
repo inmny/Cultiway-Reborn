@@ -49,13 +49,15 @@ internal readonly struct ArtifactBodyPose(Vector3 angle, float height)
 
 /// <summary>器身预备、发力和稳定三拍共用的姿态和材料出力参数。</summary>
 internal sealed class ArtifactBodyMotion(ArtifactBodyPose ready, ArtifactBodyPose strike,
-    ArtifactBodyPose held, ArtifactAreaEmission emission = null, float readyTime = .20f)
+    ArtifactBodyPose held, ArtifactAreaEmission emission = null, float readyTime = .20f, float pulseDrop = 0f)
 {
     /// <summary>给器身在第一拍显化的时间。长前摇继续保持预备姿势。</summary>
     internal readonly float ReadyTime = readyTime;
     /// <summary>发力后的三拍姿态及从器身到实际落区的铺开方式。</summary>
     internal readonly ArtifactBodyPose Ready = ready, Strike = strike, Held = held;
     internal readonly ArtifactAreaEmission Emission = emission;
+    /// <summary>每次确认发力时下沉的高度，以人物身高为单位。</summary>
+    internal readonly float PulseDrop = pulseDrop;
 
     /// <summary>尺寸先显出来，发力加快，之后让器身保持清楚的稳定朝向。</summary>
     internal ArtifactBodyPose Sample(float age, float sinceRelease)
@@ -218,7 +220,9 @@ internal static class ArtifactBodyDrawing
         float extent = ProjectedHeight((model ?? pose.Model).Bounds, tilt * pose.Rotation, pose.Scale);
         float desired = body.ReferenceHeight * Lerp(profile.HeldHeight, profile.OpeningHeight, opening);
         float scale = Lerp(1f, Max(1f, desired / Max(.05f, extent)), lift);
-        Vector3 center = pivot + Vector3.forward * (body.ReferenceHeight * action.Height);
+        float recoil = profile.Motion == null ? 0f :
+            profile.Motion.PulseDrop * Max(0f, 1f - (float)(time - body.LastPulse) / .14f);
+        Vector3 center = pivot + Vector3.forward * (body.ReferenceHeight * (action.Height - recoil));
         if (body.Closing)
         {
             // 留住部署姿态直到余雾收口，再把显示平滑交回随身模型。

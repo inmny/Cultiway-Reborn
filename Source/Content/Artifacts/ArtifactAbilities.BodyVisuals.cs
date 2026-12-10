@@ -16,9 +16,9 @@ public partial class ArtifactAbilities
         var mirror = ArtifactBodyAnchorRef.Appearance("surface", "center");
         CelestialPearlGuard.area_look = LinkedPearlResonance.area_look = ArtifactAreaLook.Pearl;
         CloudRobeShield.area_look = DamageDiversion.area_look = ArtifactAreaLook.Veil;
-        FivePhasePearlStrike.area_body = new(4.6f, 3.85f, default, core, fill: .23f,
-            motion: new(new(new Vector3(-18f, -52f, -20f), 1.32f), new(new Vector3(10f, 0f, 19f), .85f),
-                new(new Vector3(0f, -12f, 6f), 1.05f), readyTime: .15f));
+        FivePhasePearlStrike.area_body = new(5.2f, 4.5f, default, core, fill: .28f,
+            motion: new(new(new Vector3(-18f, -52f, -20f), 1.46f), new(new Vector3(10f, 0f, 19f), .90f),
+                new(new Vector3(0f, -12f, 6f), 1.12f), readyTime: .085f, pulseDrop: .29f));
         CelestialPearlGuard.area_body = new(3.8f, 2.6f, default, core, fill: .26f,
             motion: new(new(new Vector3(-12f, -23f, -24f), .46f), new(new Vector3(8f, 12f, 21f), .31f),
                 new(new Vector3(0f, 0f, 7f), .45f), readyTime: .065f));
