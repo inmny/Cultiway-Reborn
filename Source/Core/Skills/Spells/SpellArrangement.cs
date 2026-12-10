@@ -37,7 +37,7 @@ internal readonly struct SpellSlot
 }
 
 /// <summary>共用排程可以摆独立阵位、分配原地作用或串起实际路线。</summary>
-internal enum SpellArrangementMode { Tempo, Spread, Pulse, Route }
+internal enum SpellArrangementMode { Tempo, Spread, Pulse, Route, Ring }
 
 /// <summary>原阵形之外，独立地面术可以按地块或已确认的实伤点来排阵。</summary>
 internal enum SpellGroundPattern { Native, Even, Scatter, HitSites }
@@ -53,6 +53,8 @@ internal sealed class SpellArrangement
     public int Preparation = 0;
     /// <summary>法术脱手后可自行布置后续阵位。</summary>
     public bool Independent;
+    /// <summary>环阵普通阵位与人物的最小间隔，实际还会考虑形体宽度。</summary>
+    internal float RingRadius;
     /// <summary>按拍均分同一份作用总量。</summary>
     internal bool EvenShares;
     /// <summary>借前招地面时采用的排布方式，由已学编排提供。</summary>

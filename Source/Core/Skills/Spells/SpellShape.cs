@@ -6,7 +6,7 @@ namespace Cultiway.Core.Skills.Spells;
 /// <summary>形态在某个时刻的值。Z 是离地高度，尺寸沿本地三个方向分别增长。</summary>
 public readonly struct SpellFrame(Vector3 position, Vector2 forward, Vector3 size, float age, float progress, int seed,
     Vector3 velocity = default, Vector3 aim = default, float landedAge = -1f, Vector3? contactSize = null,
-    bool movingPreparation = false, bool behind = false)
+    bool movingPreparation = false, bool behind = false, bool inRing = false)
 {
     public Vector3 Position { get; } = position;
     public Vector2 Forward { get; } = forward;
@@ -20,6 +20,7 @@ public readonly struct SpellFrame(Vector3 position, Vector2 forward, Vector3 siz
     public float LandedAge { get; } = landedAge;
     internal bool MovingPreparation { get; } = movingPreparation;
     internal bool Behind { get; } = behind;
+    internal bool InRing { get; } = inRing;
     public Vector2 Side => new(-Forward.y, Forward.x);
 
     /// <summary>将局部的横向、前向和竖向位置放入世界。</summary>

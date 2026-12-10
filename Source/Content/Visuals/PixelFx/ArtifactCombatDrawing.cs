@@ -59,6 +59,14 @@ internal static class ArtifactCombatDrawing
     internal static void ReleaseBlade(Entity flight, Vector2 forward)
     {
         var blade = flight.GetComponent<ColliderSweptBody>().After(1f);
+        if (flight.HasComponent<ArtifactSpatialProjection>())
+        {
+            ref var context = ref flight.GetComponent<SkillContext>();
+            var motion = new Motion(flight, default, ArtifactAbilities.FlyingSwordAttack.id,
+                context.SourceId, blade.B, 0f, projection: true);
+            arrayBlades[flight.Id] = motion;
+            motion.AddPoint(blade.A, blade.B, World.world.getCurWorldTime());
+        }
         Flying(flight)?.Emit(SpellEventKind.Released, blade.B, forward, default, size: blade.Radius);
     }
 
@@ -78,6 +86,11 @@ internal static class ArtifactCombatDrawing
     internal static Motion ArrayBlade(Entity blade) => arrayBlades.TryGetValue(blade.Id, out Motion motion) &&
         motion.Artifact == blade ? motion : null;
 
+    internal static bool IsProjectedBladeLive(Entity blade) =>
+        !blade.Tags.Has<TagRecycle>() && blade.TryGetComponent(out SkillExecutionBodyLease lease) &&
+        !lease.execution.IsNull && !lease.execution.GetComponent<SkillExecution>().end_requested &&
+        (!blade.TryGetComponent(out SkillExecution shot) || !shot.end_requested);
+
     internal static void ArrayBladeBlocked(Entity blade, Vector3 point, Vector2 direction, float force, Vector3 inward) =>
         ArrayBlade(blade)?.Block(point, direction, force, inward);
 
@@ -90,6 +103,7 @@ internal static class ArtifactCombatDrawing
 
     /// <summary>只有当前借出原件的执行实例能给这一段轨迹提交反馈。</summary>
     internal static Motion Flying(Entity flight) =>
+        flight.HasComponent<ArtifactSpatialProjection>() ? ArrayBlade(flight) :
         SkillExecutionLifecycle.TryGetPrimaryBody(flight, out Entity item) && Find(item) is { } motion &&
         motion.Flight == flight ? motion : null;
 
@@ -122,7 +136,8 @@ internal static class ArtifactCombatDrawing
         ref var flight = ref motion.Flight.GetComponent<ArtifactSpatialAttackMotion>();
         bool returning = flight.phase == ArtifactSpatialAttackPhase.Returning;
         float flightSpan = Min(flight.flight_age / .16f, returning ? flight.return_span : 1f);
-        float bladeScale = SmoothStep(1f, BladeScale, flightSpan);
+        float bladeScale = flight.opening_ring != null && flight.phase == ArtifactSpatialAttackPhase.Opening
+            ? 1.15f : SmoothStep(1f, BladeScale, flightSpan);
         // 取刃段外沿作剑尖。挡实后放大的器身与尾迹一起退到挡面外侧。
         var edge = flight.geometry.Contact(pose).After(1f);
         Vector3 tip = edge.B + (edge.B - edge.A).normalized * edge.Radius;
@@ -388,7 +403,7 @@ internal static class ArtifactCombatDrawing
         internal bool IsFall => Reach > 0f;
         internal int Seed => unchecked((int)id);
         internal bool Live => !Artifact.IsNull && !Artifact.Tags.Has<TagRecycle>() &&
-            (projection ? ArtifactSwordArrayExecution.IsActiveBlade(Artifact) : IsFall ? Artifact.TryGetComponent(out ArtifactDeployment deployment) && deployment.started_at == deploymentAt :
+            (projection ? IsProjectedBladeLive(Artifact) : IsFall ? Artifact.TryGetComponent(out ArtifactDeployment deployment) && deployment.started_at == deploymentAt :
                 !Flight.IsNull && Artifact.TryGetComponent(out SkillExecutionBodyLease lease) && lease.execution == Flight &&
                 !Flight.GetComponent<SkillExecution>().end_requested);
 

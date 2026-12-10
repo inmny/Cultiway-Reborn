@@ -34,6 +34,8 @@ internal struct ArtifactSpatialAttackLaunchRequest
     /// <summary>实际借用器身的能力编号，用于记录这次飞行的出手和反馈。</summary>
     public string ability_id;
     internal SpellOpening opening;
+    internal int opening_count;
+    internal bool opening_together;
 }
 
 /// <summary>
@@ -167,6 +169,9 @@ internal static class ArtifactSpatialAttackLauncher
             {
                 execution.RemoveComponent<AnimAfterimage>();
                 ArtifactSpatialAttackExecution.InitializeBlade(execution, artifact);
+                if (request.opening_count > 1 &&
+                    !ArtifactFlightOpeningRing.TryCreate(execution, controller, artifact, request, geometry, position))
+                    return false;
                 ArtifactCombatDrawing.BeginBlade(artifact, execution, request.ability_id, controller.id, direction.normalized, !opens);
             }
             ready = true;

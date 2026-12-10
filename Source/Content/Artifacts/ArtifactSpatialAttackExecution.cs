@@ -52,10 +52,15 @@ internal static partial class ArtifactSpatialAttackExecution
         execution.GetComponent<PrevPosition>() = new PrevPosition { Value = position.v2, Height = position.z };
         ref ArtifactSpatialAttackMotion motion = ref execution.GetComponent<ArtifactSpatialAttackMotion>();
 
+        bool projected = motion.ring_slot != 0;
         ref ArtifactManifestation manifestation = ref body.GetComponent<ArtifactManifestation>();
-        manifestation.visible = owner.is_visible;
-        if (motion.spatial_model && motion.phase != ArtifactSpatialAttackPhase.Returning)
-            ExpandBlade(body, owner, ref motion, deltaTime);
+        if (!projected)
+        {
+            manifestation.visible = owner.is_visible;
+            motion.opening_ring?.RestoreStrength(ref context);
+            if (motion.spatial_model && motion.phase != ArtifactSpatialAttackPhase.Returning)
+                ExpandBlade(body, owner, ref motion, deltaTime);
+        }
 
         if (motion.phase != ArtifactSpatialAttackPhase.Returning && !IsOperating(owner, body, motion.mode))
         {
@@ -107,7 +112,9 @@ internal static partial class ArtifactSpatialAttackExecution
                 UpdateCruising(ref context, owner, ref motion, ref position, ref rotation, deltaTime, worldTime);
                 break;
             case ArtifactSpatialAttackPhase.Returning:
-                if (motion.spatial_model)
+                if (projected)
+                    ReturnProjection(owner, execution, ref motion, ref position, deltaTime);
+                else if (motion.spatial_model)
                     ReturnToFollower(owner, body, execution, ref motion, ref position, ref rotation, deltaTime);
                 else
                     UpdateReturning(owner, execution, ref motion, ref position, ref rotation, deltaTime);
@@ -115,7 +122,8 @@ internal static partial class ArtifactSpatialAttackExecution
         }
 
         if (execution.GetComponent<SkillExecution>().end_requested) return false;
-        if (motion.spatial_model) UpdateBlade(execution, body, in motion, position.value, rotation);
+        if (projected) UpdateProjection(execution, in motion, position.value, rotation);
+        else if (motion.spatial_model) UpdateBlade(execution, body, in motion, position.value, rotation);
         else UpdateAfterimage(execution, motion.current_speed);
         if (motion.release_pending)
             ArtifactCombatDrawing.ReleaseBlade(execution, motion.direction);
@@ -144,7 +152,8 @@ internal static partial class ArtifactSpatialAttackExecution
                                ArtifactSpatialTargeting.GetTargetKey(context.TargetObj) == targetKey;
         var drawing = ArtifactCombatDrawing.Flying(execution);
         SkillHitResolver.HitArtifact(ArtifactSkillExecutions.FlyingSword, ref context, execution, target,
-            ArtifactSpellFollow.ObserveBlade(execution, motion.direction, hit, drawing), hit.Point, drawing != null);
+            ArtifactSpellFollow.ObserveBlade(motion.opening_ring?.Root ?? execution, motion.direction, hit, drawing),
+            hit.Point, drawing != null);
         if (motion.impact_force > 0f && target.isActor())
         {
             CombatForceEffects.ApplyRadialForce(
@@ -178,6 +187,29 @@ internal static partial class ArtifactSpatialAttackExecution
             return;
         }
         Vector3 anchor = OpeningAnchor(owner);
+        if (motion.opening_ring is { } ring)
+        {
+            double now = World.world.getCurWorldTime();
+            motion.opening_age = ring.Age(now);
+            position.value = ring.Position(anchor, motion.start_offset, motion.opening_age, motion.ring_slot,
+                motion.opening_forward);
+            motion.direction = ArtifactSpatialMotionTools.DirectionTo(position.v2, context.TargetObj.current_position,
+                motion.opening_forward);
+            context.TargetDir = motion.direction;
+            rotation.z = Mathf.Atan2(motion.direction.y, motion.direction.x) * Mathf.Rad2Deg - 90f;
+            rotation.x = -8f;
+            if (!ring.Due(motion.ring_slot, now)) return;
+            if (ConstructedAbilityService.HasBladeBarrier(owner, anchor, position.value,
+                execution.GetComponent<ColliderSphere>().Radius))
+            {
+                BeginReturning(ref context, ref motion, execution);
+                return;
+            }
+            motion.return_at = (float)now + 1.4f;
+            motion.phase = ArtifactSpatialAttackPhase.Pursuing;
+            motion.release_pending = true;
+            return;
+        }
         motion.opening_age += deltaTime;
         SpellLaunchPose opening = motion.opening.Sample(anchor, anchor + motion.start_offset, motion.opening_forward,
             motion.opening_age, motion.orbit_sign);
@@ -419,8 +451,10 @@ internal static partial class ArtifactSpatialAttackExecution
         out Entity body)
     {
         owner = context.SourceObj?.a;
+        var ring = execution.GetComponent<ArtifactSpatialAttackMotion>().opening_ring;
+        Entity root = ring?.Root ?? execution;
         if (owner == null || owner.isRekt() || owner.id != context.SourceId ||
-            !SkillExecutionLifecycle.TryGetPrimaryBody(execution, out body) ||
+            !SkillExecutionLifecycle.TryGetPrimaryBody(root, out body) ||
             body.IsNull ||
             !body.HasComponent<ArtifactManifestation>())
         {

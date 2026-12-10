@@ -7,6 +7,7 @@ using Cultiway.Content.Semantics;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
 using NeoModLoader.General;
@@ -32,6 +33,8 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
     private const string ProgressBonus = "progress_bonus";
     private const string DurationMultiplier = "duration_multiplier";
     private const string QualityBonus = "quality_bonus";
+    private const string OpeningCount = "opening_count";
+    private const string OpeningTogether = "opening_together";
 
     /// <summary>主动持续攻击能力；驱动法器加速追踪并反复穿刺敌人，可连续换目标并按施法伤害与法器倍率结算。</summary>
     public static ArtifactAbilityAsset FlyingSwordAttack { get; private set; }
@@ -75,6 +78,8 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
             NumberSpec(TurnRate),
             NumberSpec(PierceDistance),
             NumberSpec(Cooldown),
+            new ArtifactAbilityValueSpec { key = OpeningCount, kind = ArtifactAbilityValueKind.Integer },
+            new ArtifactAbilityValueSpec { key = OpeningTogether, kind = ArtifactAbilityValueKind.Boolean },
         ];
         // 旧蓝图曾把冷却时间保存在能力私有状态中；仅保留可选规格用于读取，运行时统一使用生命周期冷却。
         FlyingSwordAttack.state_schema =
@@ -98,6 +103,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
             float edge = Mathf.Min(6f, context.GetTrait(ArtifactMaterialTraits.Edge));
             float mobility = Mathf.Min(6f, context.GetTrait(ArtifactMaterialTraits.Mobility));
             float spirituality = Mathf.Min(6f, context.GetTrait(ArtifactMaterialTraits.Spirituality));
+            float quantity = context.GetTrait(ArtifactMaterialTraits.Quantity);
             return
             [
                 ArtifactAbilityValue.Number(
@@ -110,6 +116,9 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
                 ArtifactAbilityValue.Number(
                     Cooldown,
                     Mathf.Max(0.8f, 3.4f - quality * 0.055f - mobility * 0.08f)),
+                ArtifactAbilityValue.Integer(OpeningCount,
+                    Mathf.Clamp(1 + Mathf.RoundToInt(quantity * 10f), 1, SpellRingFormation.MaximumOpeningCount)),
+                ArtifactAbilityValue.Boolean(OpeningTogether, context.GetTrait(ArtifactMaterialTraits.Resonance) >= quantity),
             ];
         };
         FlyingSwordAttack.DescribeInstance = ability => string.Format(
@@ -119,7 +128,10 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
             ability.GetNumber(AttackRange),
             ability.GetNumber(TurnRate) * ArtifactSpatialAttackExecution.TurnRateMultiplier,
             ability.GetNumber(PierceDistance),
-            ability.GetNumber(Cooldown));
+            ability.GetNumber(Cooldown),
+            LM.Get("Cultiway.ArtifactAbility.FlyingSwordAttack.Opening." + (
+                FlightOpeningCount(ability) == 1 ? "Orbit" : FlightOpeningTogether(ability) ? "Together" : "InOrder")),
+            FlightOpeningCount(ability));
         FlyingSwordAttack.ConfigureLifecycle(new ArtifactAbilityLifecycleProfile
         {
             active_minimum_state = ArtifactControlState.Operating,
@@ -137,6 +149,21 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
             CanUse = CanLaunchFlyingSword,
             TryUse = LaunchFlyingSword,
         });
+    }
+
+    private static int FlightOpeningCount(ArtifactAbilityInstance ability)
+    {
+        foreach (var parameter in ability.parameters)
+            if (parameter.key == OpeningCount)
+                return Mathf.Clamp(parameter.integer, 1, SpellRingFormation.MaximumOpeningCount);
+        return 1;
+    }
+
+    private static bool FlightOpeningTogether(ArtifactAbilityInstance ability)
+    {
+        foreach (var parameter in ability.parameters)
+            if (parameter.key == OpeningTogether) return parameter.boolean;
+        return false;
     }
 
     private static void ConfigureDingAlchemyAssist()
@@ -242,7 +269,9 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
                     ability_id = FlyingSwordAttack.id,
                     attack_kingdom = target.AttackKingdom,
                     mode = ArtifactSpatialAttackMode.ContinuousHunt,
-                    opening = Cultiway.Core.Skills.Spells.SpellOpening.Orbit,
+                    opening = SpellOpening.Orbit,
+                    opening_count = FlightOpeningCount(ability),
+                    opening_together = FlightOpeningTogether(ability),
                     strength = SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier),
                     speed = ability.GetNumber(FlightSpeed) * ArtifactSpatialAttackExecution.BaseSpeedMultiplier,
                     turn_rate = ability.GetNumber(TurnRate) * ArtifactSpatialAttackExecution.TurnRateMultiplier,

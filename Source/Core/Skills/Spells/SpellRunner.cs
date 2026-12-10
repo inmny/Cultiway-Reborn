@@ -124,6 +124,9 @@ public sealed class SpellInstance
     internal bool EffectPaid;
     internal Action<SpellEvent> NotifyRelease;
     internal SpellRunner.FormationGround Formation;
+    /// <summary>普通阵位各自开始准备，环阵所有阵位在同一个时点开始。</summary>
+    internal float PreparationAt { get; set; }
+    internal float RingRadius { get; set; }
     internal Vector3 OpeningAnchor { get; private set; }
     internal Vector3 NominalOrigin { get; private set; }
     internal Vector2 NominalForward { get; private set; }
@@ -153,6 +156,7 @@ public sealed class SpellInstance
         Recipe = recipe;
         Depth = depth;
         Step = step;
+        PreparationAt = step.Start - recipe.Preparation;
         NominalOrigin = step.Origin;
         NominalForward = step.Forward;
         Duration = recipe.Duration;
@@ -217,6 +221,24 @@ public sealed class SpellInstance
         Frame = new SpellFrame(pose.Position, Step.Forward, Frame.Size, 0f, 0f, Step.Index, pose.Velocity, Step.Aim);
     }
 
+    /// <summary>在等待离阵时跟随施术者，已经离开的阵位由原弹道推进。</summary>
+    internal void PrepareRing(float age, Vector3 anchor)
+    {
+        OpeningAnchor = anchor;
+        Vector2 axis = Step.CastForward.sqrMagnitude > .001f ? Step.CastForward : NominalForward;
+        // 第一个阵位在目标一侧，已有阵位一律保留编号和角间隔。
+        float phase = Mathf.Atan2(axis.y, axis.x) + age * SpellRingFormation.AngularSpeed;
+        Vector2 radial = SpellRingFormation.Radial(Step.FormationIndex, Recipe.Count, phase);
+        Vector3 slot = anchor + (Vector3)(radial * RingRadius);
+        Vector3 point = SpellRingFormation.Form(anchor, slot, age);
+        Vector2 heading = Step.Aim - point;
+        Vector2 direction = heading.sqrMagnitude > .001f ? heading.normalized : radial;
+        PlaceLaunch(point, direction);
+        behind = radial.y > .06f;
+        Vector3 motion = new Vector3(-radial.y, radial.x) * (RingRadius * SpellRingFormation.AngularSpeed);
+        Frame = new SpellFrame(point, direction, Frame.Size, 0f, 0f, Step.Index, motion, Step.Aim);
+    }
+
     /// <summary>外部器物从真正脱离挂点的位置限制飞行落点。</summary>
     internal void LimitAim(float range)
     {
@@ -262,11 +284,12 @@ public sealed class SpellInstance
 
     internal void DrawPreparation(float now, ISpellBrush brush)
     {
-        float age = now - (Step.Start - Recipe.Preparation);
+        float age = now - PreparationAt;
         if (Recipe.Preparation <= 0f || age < 0f) return;
+        float formTime = Recipe.FormsRing ? SpellRingFormation.FormSeconds : Recipe.Preparation;
         Recipe.Shape.DrawPreparation(new SpellFrame(Step.Origin, Step.Forward, Frame.Size * Recipe.VisualScale,
-            age, Mathf.Clamp01(age / Recipe.Preparation), Step.Index, Frame.Velocity, Step.Aim, contactSize: Frame.Size,
-            movingPreparation: Recipe.Opening.Seconds > 0f, behind: behind), brush);
+            age, Mathf.Clamp01(age / formTime), Step.Index, Frame.Velocity, Step.Aim, contactSize: Frame.Size,
+            movingPreparation: Recipe.FormsRing || Recipe.Opening.Seconds > 0f, behind: behind, inRing: Recipe.FormsRing), brush);
     }
 
     public void DrawFeedback(in SpellEvent result, ISpellBrush brush) =>
@@ -394,6 +417,14 @@ public sealed class SpellRunner(ISpellWorld world)
         if (nextIndex + count > MaxParts) return false;
         var scheduled = new CastStep[count];
         var cadence = new SpellReleaseCadence(current + recipe.Preparation);
+        float ringRadius = 0f;
+        if (recipe.FormsRing)
+        {
+            var sample = new SpellFrame(aim.Source, aim.Forward, recipe.Size, 0f, 0f, nextIndex);
+            SpellVolume volume = recipe.Shape.Measure(sample);
+            float radius = Mathf.Max(volume.Half.x, volume.Half.y) * recipe.VisualScale;
+            ringRadius = SpellRingFormation.Radius(count, arrangement.RingRadius, Mathf.Max(.70f, radius * 2f + .22f));
+        }
         for (int index = 0; index < count; index++)
         {
             SpellSlot part = arrangement?.Slots[index] ?? default;
@@ -431,6 +462,11 @@ public sealed class SpellRunner(ISpellWorld world)
         {
             var part = new SpellInstance(recipe, step, depth, recipe.PreparedTraits) { Formation = formation, NotifyRelease = notify };
             if (arrangement?.Mode == SpellArrangementMode.Route) part.PreviousRoute = previous;
+            if (recipe.FormsRing)
+            {
+                part.PreparationAt = current;
+                part.RingRadius = ringRadius;
+            }
             parts.Add(part);
             previous = part;
         }
@@ -506,7 +542,7 @@ public sealed class SpellRunner(ISpellWorld world)
             {
                 if (!route.Settled)
                 {
-                    if (current - part.PausedSeconds >= part.Step.Start - part.Recipe.Preparation)
+                    if (current - part.PausedSeconds >= part.PreparationAt)
                         part.PausedSeconds += current - previous;
                     continue;
                 }
@@ -523,7 +559,7 @@ public sealed class SpellRunner(ISpellWorld world)
                 continue;
             }
             float local = current - part.PausedSeconds;
-            if (local < part.Step.Start - part.Recipe.Preparation) continue;
+            if (local < part.PreparationAt) continue;
             if (!part.Started)
             {
                 part.Started = true;
@@ -536,7 +572,12 @@ public sealed class SpellRunner(ISpellWorld world)
             if (!part.Released)
             {
                 WorldParts?.UpdatePreparation(part);
-                if (part.Recipe.Opening.Seconds > 0f)
+                if (part.Recipe.FormsRing)
+                {
+                    Vector3 anchor = (World as ISpellWorldOpening)?.OpeningAnchor(part) ?? part.NominalOrigin;
+                    part.PrepareRing(local - part.PreparationAt, anchor);
+                }
+                else if (part.Recipe.Opening.Seconds > 0f)
                 {
                     var opening = World as ISpellWorldOpening;
                     part.PrepareOpening(part.Step.Start - local, opening?.OpeningAnchor(part) ?? part.NominalOrigin,

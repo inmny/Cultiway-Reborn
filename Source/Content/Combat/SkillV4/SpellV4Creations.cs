@@ -207,11 +207,13 @@ internal static class SpellV4Creations
             bool hasRoom = affixes.Count + (hasPattern ? 1 : 0) < capacity;
             string[] options = hasRoom || canCompleteFlight && cadence.HasValue && affixes.Count == 1
                 ? allowed.Where(id => !affixes.Contains(id) && id is not (SpellV4Catalog.DeepGatherForce or SpellV4Catalog.DeepOrbitRelease) &&
+                (cadence?.Layout != SpellV4Layout.Ring || !SpellV4Catalog.ConflictsWithRing(id)) &&
                 SpellV4Catalog.CanAddFlightAffix(affixes, id) && (hasRoom || SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id)) &&
                 (id != SpellV4Catalog.GatherForce || !deepGathered && SpellV4Catalog.CanGather(previous))).ToArray() : [];
             var patterns = !hasPattern && (hasRoom || canCompleteFlight && affixes.Any(SpellV4Catalog.IsOpening) &&
                 affixes.Any(SpellV4Catalog.IsFlight)) ? SpellV4Catalog.ArrangementOptions(basis)
-                .Where(pattern => !gathered && !deepGathered || pattern.Layout == SpellV4Layout.Tempo).ToArray() : [];
+                .Where(pattern => (!gathered && !deepGathered || pattern.Layout == SpellV4Layout.Tempo) &&
+                    (pattern.Layout != SpellV4Layout.Ring || !affixes.Any(SpellV4Catalog.ConflictsWithRing))).ToArray() : [];
             var availableFollows = pairs[basis].Where(pair => pair.Spell != original &&
                 (pair.Spell != follow || pair.Result != on)).ToArray();
             bool canAddFollow = request.Level >= 2 && availableFollows.Length > 0;

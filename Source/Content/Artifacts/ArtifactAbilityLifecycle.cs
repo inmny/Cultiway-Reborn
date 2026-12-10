@@ -293,7 +293,7 @@ public static partial class ArtifactAbilityLifecycle
             if (!execution.IsNull && execution.HasComponent<ArtifactSwordArrayExecutionState>())
                 return ArtifactSwordArrayExecution.TryRecall(execution);
             bool flyingBack = ArtifactSpatialAttackExecution.ReturnsOnRecall(execution);
-            if (flyingBack && !ArtifactSpatialAttackExecution.TryRecall(execution)) return false;
+            if (flyingBack && !ArtifactSpatialAttackExecution.TryRecall(execution, withOpening: true)) return false;
             EndActivity(asset, context, ability, ref runtime.abilities[i], ArtifactAbilityEndReason.Recalled, !flyingBack);
             artifact.GetComponent<ArtifactAbilityRuntime>() = runtime;
             return true;

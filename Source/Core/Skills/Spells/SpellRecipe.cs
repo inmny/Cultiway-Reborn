@@ -135,7 +135,8 @@ public sealed class SpellRecipe(SpellShape shape)
     internal SpellOpening Opening;
     /// <summary>可选的离手后路线。基础术仍持有自己的形体与作用。</summary>
     internal SpellFlightRoute FlightRoute;
-    internal float Preparation => Mathf.Max(Windup, Opening.Seconds);
+    internal bool FormsRing => Arrangement?.Mode == SpellArrangementMode.Ring;
+    internal float Preparation => Mathf.Max(Windup, FormsRing ? SpellRingFormation.FirstRelease : Opening.Seconds);
     public bool PoseOncePerFormation;
     /// <summary>创法确定的实际排程，原生阵列仍使用原来的内建设置。</summary>
     internal SpellArrangement Arrangement;

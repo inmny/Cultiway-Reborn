@@ -4,6 +4,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Systems.Logic;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -33,7 +34,8 @@ internal static partial class ArtifactSpatialAttackExecution
     private static void ExpandBlade(Entity artifact, Actor owner, ref ArtifactSpatialAttackMotion motion, float seconds)
     {
         motion.flight_age += seconds;
-        float fullSize = ArtifactManifestationTools.ResolveActiveWorldSize(artifact, owner);
+        float fullSize = motion.phase == ArtifactSpatialAttackPhase.Opening && motion.opening_ring != null
+            ? motion.opening_ring.Size : ArtifactManifestationTools.ResolveActiveWorldSize(artifact, owner);
         SetSize(artifact, Mathf.SmoothStep(motion.launch_size, fullSize, motion.flight_age / .16f));
     }
 
@@ -65,13 +67,42 @@ internal static partial class ArtifactSpatialAttackExecution
     internal static bool ReturnsOnRecall(Entity execution) => !execution.IsNull &&
         execution.TryGetComponent(out ArtifactSpatialAttackMotion motion) && motion.spatial_model;
 
-    internal static bool TryRecall(Entity execution)
+    internal static bool TryRecall(Entity execution, bool withOpening = false)
     {
-        if (!SkillExecutionLifecycle.TryGetPrimaryBody(execution, out _)) return false;
+        if (execution.IsNull || !execution.HasComponent<ArtifactSpatialAttackMotion>()) return false;
         ref var motion = ref execution.GetComponent<ArtifactSpatialAttackMotion>();
-        if (motion.phase == ArtifactSpatialAttackPhase.Returning) return false;
+        if (!SkillExecutionLifecycle.TryGetPrimaryBody(motion.opening_ring?.Root ?? execution, out _) ||
+            execution.GetComponent<SkillExecution>().end_requested) return false;
+        bool recalledOpening = withOpening && motion.opening_ring?.RecallProjections() == true;
+        if (motion.phase == ArtifactSpatialAttackPhase.Returning) return recalledOpening;
         BeginReturning(ref execution.GetComponent<SkillContext>(), ref motion, execution);
         return true;
+    }
+
+    private static void UpdateProjection(Entity shot, in ArtifactSpatialAttackMotion motion, Vector3 position,
+        Rotation rotation)
+    {
+        float opacity = motion.phase == ArtifactSpatialAttackPhase.Opening
+            ? Mathf.InverseLerp(0f, SpellRingFormation.FormSeconds * .70f, motion.opening_age)
+            : motion.phase == ArtifactSpatialAttackPhase.Returning ? motion.return_span : 1f;
+        var pose = ArtifactAppearanceRenderer.Project(in motion.geometry, position, motion.direction, rotation.x,
+            motion.opening_ring.Size, opacity);
+        ref var projection = ref shot.GetComponent<ArtifactSpatialProjection>();
+        projection.Pose = pose;
+        projection.LeavesWake = shot.GetComponent<ColliderConfig>().Enabled;
+        shot.GetComponent<ColliderSphere>().Radius = motion.geometry.Radius * pose.Scale.y;
+        shot.GetComponent<ColliderSweptBody>().Move(motion.geometry.Contact(pose));
+    }
+
+    private static void ReturnProjection(Actor owner, Entity shot, ref ArtifactSpatialAttackMotion motion,
+        ref Position position, float seconds)
+    {
+        Vector3 destination = OpeningAnchor(owner);
+        Vector3 next = Vector3.MoveTowards(position.value, destination, motion.speed * ReturnSpeedRatio * seconds);
+        motion.direction = ArtifactSpatialMotionTools.DirectionTo(position.v2, next, motion.direction);
+        position.value = next;
+        motion.return_span = Mathf.Clamp01((destination - next).magnitude / 2.1f);
+        if (motion.return_span <= .015f) SkillExecutionLifecycle.RequestEnd(shot);
     }
 
     /// <summary>追上随身体移动的原随身槽，近处先减速并连续对齐姿态，再交还原本体。</summary>
@@ -112,6 +143,7 @@ internal static partial class ArtifactSpatialAttackExecution
 
         position.value = destination;
         rotation.value = new Vector3(0f, 0f, follower.rotation);
+        if (motion.opening_ring is { HasLiveProjections: true }) return;
         var shape = (ArtifactShapeAsset)artifact.GetComponent<ItemShape>().Type;
         artifact.GetComponent<ArtifactManifestation>().active_visual = false;
         ArtifactManifestationSystem.ApplyPose(artifact, follower, shape.presentation.body_radius);

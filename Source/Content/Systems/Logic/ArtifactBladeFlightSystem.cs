@@ -51,8 +51,11 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
             }
 
             if (!ArtifactSpatialAttackExecution.Advance(flight, Tick.deltaTime, out Entity blade)) continue;
-            blade.GetComponent<Position>() = flight.GetComponent<Position>();
-            blade.GetComponent<Rotation>() = flight.GetComponent<Rotation>();
+            if (!flight.HasComponent<ArtifactSpatialProjection>())
+            {
+                blade.GetComponent<Position>() = flight.GetComponent<Position>();
+                blade.GetComponent<Rotation>() = flight.GetComponent<Rotation>();
+            }
             Collect(flight, projection: false);
         }
 

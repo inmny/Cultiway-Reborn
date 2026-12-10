@@ -126,7 +126,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         double now = World.world.getCurWorldTime();
         projections.ForEachEntity((ref ArtifactSpatialProjection projection, Entity entity) =>
         {
-            if (projection.Pose.Tint.a <= 0f || !ArtifactSwordArrayExecution.IsActiveBlade(entity) ||
+            if (projection.Pose.Tint.a <= 0f || !ArtifactCombatDrawing.IsProjectedBladeLive(entity) ||
                 !entity.TryGetComponent(out ColliderSweptBody body)) return;
             var blade = body.After(1f);
             Vector3 axis = blade.B - blade.A;
@@ -135,6 +135,13 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             float width = blade.Radius * 2f;
             if (projection.LeavesWake && SpatialVisualEffects.IsRelevant(projection.Pose.Position, 2f))
                 ArtifactCombatDrawing.ArrayBlade(entity)?.AddPoint(blade.A, projection.Pose.Position, now);
+            if (entity.HasComponent<ArtifactSpatialAttackMotion>())
+            {
+                Color light = Color.Lerp(projection.Tint, Color.white, .33f);
+                light.a = .70f;
+                Meshes.Add(projection.Pose.WithPixelBody(new SpatialPixelBody(light, blade.B, 1.15f)));
+                return;
+            }
             Color tint = projection.Tint;
             tint.a = projection.Pose.Tint.a;
             PixelFxCombatDraw.Pose(OfficialEffects.ArrayBlade, (blade.A + blade.B) * .5f, axis,

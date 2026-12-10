@@ -67,6 +67,8 @@ public struct ArtifactSpatialAttackMotion : IComponent
     internal Vector2 opening_forward;
     internal float opening_age;
     internal bool release_pending;
+    internal ArtifactFlightOpeningRing opening_ring;
+    internal int ring_slot;
     /// <summary>收回原件时，从完整飞行尺寸过渡到随身尺寸的比例。</summary>
     internal float return_span;
 }

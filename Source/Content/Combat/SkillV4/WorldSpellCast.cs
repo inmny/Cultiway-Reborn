@@ -335,7 +335,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (actorAction == null) return;
         SpellInstance part = actionPart;
         Vector2 direction = part.Step.Forward;
-        if (part.Recipe.Arrangement?.Mode == SpellArrangementMode.Spread)
+        if (part.Recipe.Arrangement?.Mode is SpellArrangementMode.Spread or SpellArrangementMode.Ring)
             direction = part.Step.CastForward;
         else if (part.Recipe.PoseOncePerFormation && part.Recipe.Layout == SpellLayout.Fan)
         {
@@ -345,7 +345,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (!part.Released)
         {
             float windup = part.Recipe.Preparation;
-            float age = elapsed - part.PausedSeconds - (part.Step.Start - windup);
+            float age = elapsed - part.PausedSeconds - part.PreparationAt;
             actorAction.Set(ActorActionPhase.Prepare, windup > 0f ? age / windup : 1f, direction);
             return;
         }
@@ -375,7 +375,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (!CanPrepareWave(part)) return false;
         if (part.Step.Shape is GroundBurstV4.Placed burst && !burst.CanPlace(this, part.Step, part.Volume)) return false;
         if (part.Step.Shape is GroundAreaV4.AreaShape ground) ground.Prepare(this, part);
-        bool actsAgain = part.Step.LeadsWave && part.Recipe.Arrangement != null &&
+        bool actsAgain = !part.Recipe.FormsRing && part.Step.LeadsWave && part.Recipe.Arrangement != null &&
             (!part.Recipe.Arrangement.Independent || !firstWaveReleased);
         bool overlapsOpening = actsAgain && part.Recipe.Opening.Seconds > 0f && actionPart is { Released: false };
         if (actsAgain && actionPart != null && !overlapsOpening)
@@ -388,7 +388,9 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             (controls ??= new()).Add(part.Step.Index, control);
         }
         bool needsPose = actsAgain || part.Step.FormationIndex == 0 || body != null && !part.Recipe.PoseOncePerFormation;
-        return actionPart != null || !needsPose || StartActorAction(part, body == null);
+        if (actionPart != null || !needsPose || StartActorAction(part, body == null)) return true;
+        if (part.Recipe.FormsRing) interruptedWaves = true;
+        return false;
     }
 
     private bool StartActorAction(SpellInstance part, bool needsControl)
@@ -401,7 +403,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         }
         actionPart = part;
         actorAction = ActorActions.Begin(caster, SpellActorActions.Resolve(ability, part.Recipe),
-            part.Recipe.Arrangement?.Mode == SpellArrangementMode.Spread ? part.Step.CastForward : part.Step.Forward);
+            part.Recipe.Arrangement?.Mode is SpellArrangementMode.Spread or SpellArrangementMode.Ring ? part.Step.CastForward : part.Step.Forward);
         return true;
     }
 
@@ -426,7 +428,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (part.Recipe.Opening.Seconds > 0f && detached && projectileOutlet?.Invoke() is { } outlet)
             part.MoveOrigin(outlet, part.NominalForward);
         else if (part.Step.Shape is IWorldSpellLaunch launch) launch.UpdateLaunch(this, part);
-        else if ((part.Recipe.Opening.Seconds > 0f && part.Recipe.Arrangement?.Independent != true ||
+        else if (((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && part.Recipe.Arrangement?.Independent != true ||
                   part.Recipe.Arrangement is { Mode: SpellArrangementMode.Spread, Independent: false }) && !detached &&
                  !part.IsFollowUp && PowerLevel == null && reflectionCount == 0)
         {
@@ -450,7 +452,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     {
         if (!CanPrepareWave(part)) return false;
         if (projectileRange > 0f && !part.IsFollowUp) part.LimitAim(projectileRange);
-        if (part.Recipe.Opening.Seconds > 0f &&
+        if ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) &&
             FindFlightWall(part.OpeningAnchor, part.Step.Origin, part.Volume.Half.z, part.Step.FollowPermission) <= 1f)
             return false;
         if (!part.IsFollowUp && HasPrepaidSource?.Invoke() == false) return false;

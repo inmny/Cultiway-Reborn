@@ -3,7 +3,7 @@ using Cultiway.Core.Skills.Spells;
 namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>根据原术的作用选择阵位生成方式。</summary>
-internal enum SpellV4Layout { Tempo, Fan, Line, Column, BentLine, Pulse, Route, GroundEven, GroundScatter, GroundHits }
+internal enum SpellV4Layout { Tempo, Fan, Line, Column, BentLine, Pulse, Route, GroundEven, GroundScatter, GroundHits, Ring }
 
 /// <summary>新编排只保存规律，由登记时的排程生成实际阵位。</summary>
 internal struct SpellV4Cadence
@@ -37,6 +37,7 @@ internal struct SpellV4Cadence
         SpellV4Layout.Tempo => SpellArrangementMode.Tempo,
         SpellV4Layout.Pulse => SpellArrangementMode.Pulse,
         SpellV4Layout.Route => SpellArrangementMode.Route,
+        SpellV4Layout.Ring => SpellArrangementMode.Ring,
         _ => SpellArrangementMode.Spread,
     };
 }

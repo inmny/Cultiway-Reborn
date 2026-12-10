@@ -75,6 +75,8 @@ internal static partial class SpellV4Catalog
         {
             yield return OpeningCadence(basis, SpellV4Layout.Column);
             yield return OpeningCadence(basis, SpellV4Layout.Fan);
+            if (recipe.Shape is not (IWorldSpellLaunch or IWorldSpellContacts))
+                yield return OpeningCadence(basis, SpellV4Layout.Ring);
         }
     }
 
@@ -84,7 +86,7 @@ internal static partial class SpellV4Catalog
         if (cadence.Layout == SpellV4Layout.Tempo) return cadence;
         cadence.Interval = Math.Min(MaximumWindow, cadence.Interval + random.Next(0, 106));
         cadence.Duration = Mathf.Clamp(cadence.Duration + random.Next(-120, 241), cadence.Interval, MaximumWindow);
-        cadence.Together = cadence.Mode == SpellArrangementMode.Spread && random.Next(4) == 0;
+        cadence.Together = CanFireTogether(cadence) && random.Next(cadence.Layout == SpellV4Layout.Ring ? 2 : 4) == 0;
         return cadence;
     }
 
@@ -103,6 +105,12 @@ internal static partial class SpellV4Catalog
             yield break;
         }
 
+        if (cadence.Layout == SpellV4Layout.Ring)
+        {
+            improved.Together = !cadence.Together;
+            yield return improved;
+            improved = cadence;
+        }
         if (cadence.Duration < MaximumWindow)
         {
             improved.Duration = Mathf.Min(MaximumWindow, cadence.Duration + Math.Max(cadence.Interval, 460));
@@ -168,6 +176,7 @@ internal static partial class SpellV4Catalog
         {
             SpellV4Layout.Route => 3,
             SpellV4Layout.Fan => 13,
+            SpellV4Layout.Ring => 11,
             SpellV4Layout.Pulse or SpellV4Layout.GroundHits => 0,
             _ => Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(definition.Range * .55f, definition.Radius * 2.8f)), 4, limit),
         };
@@ -183,7 +192,8 @@ internal static partial class SpellV4Catalog
     /// <summary>人物要来得及再次发力，分段移动还要等前一段真正收束。</summary>
     private static int MinimumBeat(SpellRecipe recipe, SpellV4Layout layout) => layout == SpellV4Layout.Route
         ? Mathf.CeilToInt((recipe.Windup + recipe.Duration + recipe.AfterTravel + .09f) * 1000f)
-        : Mathf.Max(layout == SpellV4Layout.Pulse ? 340 : 240, Mathf.CeilToInt(recipe.Windup * 1000f) + 40);
+        : layout == SpellV4Layout.Ring ? SpellRingFormation.MinimumBeat :
+            Mathf.Max(layout == SpellV4Layout.Pulse ? 340 : 240, Mathf.CeilToInt(recipe.Windup * 1000f) + 40);
 
     /// <summary>横向、纵向和朝向受原术的距离与阵位精度约束。</summary>
     private static int ExtentLimit(string basis, SpellV4Layout layout)
@@ -194,6 +204,7 @@ internal static partial class SpellV4Catalog
             SpellV4Layout.Tempo => TempoLimit(recipe.Windup),
             SpellV4Layout.Pulse or SpellV4Layout.GroundHits => 0,
             SpellV4Layout.Fan => 25,
+            SpellV4Layout.Ring => 24,
             SpellV4Layout.Route => 4,
             SpellV4Layout.Column => Mathf.Clamp(Mathf.FloorToInt(definition.Range * 2f) + 3, 4, 24),
             _ => Mathf.Clamp(Mathf.FloorToInt(definition.Range * 2.8f) + 3, 4, 24),
@@ -209,6 +220,11 @@ internal static partial class SpellV4Catalog
     /// <summary>阵位按整角或四分之一格存放，空间太密时两份会落在同一点。</summary>
     private static bool HasDistinctPositions(SpellV4Cadence cadence) => cadence.Mode != SpellArrangementMode.Spread ||
         cadence.GroundPattern == SpellGroundPattern.HitSites || cadence.Count <= Math.Abs(cadence.Extent) * 2 + 1;
+
+    private static bool CanFireTogether(SpellV4Cadence cadence) =>
+        cadence.Mode is SpellArrangementMode.Spread or SpellArrangementMode.Ring;
+
+    internal static bool ConflictsWithRing(string affix) => IsOpening(affix) || affix == "sky_fall";
 
     /// <summary>先验证保存参数与实际原术，再从零拍开始排出时间和位置。</summary>
     private static SpellRecipe ApplyCadence(string basis, SpellRecipe recipe, SpellV4Cadence cadence)
@@ -258,7 +274,7 @@ internal static partial class SpellV4Catalog
         recipe.Interval = cadence.Interval * .001f;
         recipe.Arrangement = new SpellArrangement { Mode = cadence.Mode, Slots = slots,
             Independent = IsIndependent(bases[basis].Recipe, cadence.Layout), EvenShares = cadence.Layout == SpellV4Layout.Pulse,
-            GroundPattern = cadence.GroundPattern };
+            GroundPattern = cadence.GroundPattern, RingRadius = cadence.Layout == SpellV4Layout.Ring ? cadence.Extent * .25f : 0f };
         return recipe;
 
         bool InvalidParameters(SpellV4Cadence value, int limit)
@@ -267,7 +283,7 @@ internal static partial class SpellV4Catalog
                 return value.Extent < 20 || value.Extent > limit || value.Interval != 0 || value.Duration != 0 || value.Together;
             return value.Interval < MinimumBeat(recipe, value.Layout) || value.Duration < value.Interval ||
                 value.Duration > MaximumWindow || value.Extent < (value.Layout == SpellV4Layout.Route ? -limit : 0) ||
-                value.Extent > limit || value.Together && value.Mode != SpellArrangementMode.Spread || !HasDistinctPositions(value);
+                value.Extent > limit || value.Together && !CanFireTogether(value) || !HasDistinctPositions(value);
         }
     }
 }

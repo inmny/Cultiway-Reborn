@@ -933,7 +933,10 @@ Cultiway.Artifact.EquipMode.Automatic,自动
 Cultiway.Artifact.EquipMode.Standby,仅待命
 Cultiway.Artifact.EquipMode.ForcedOperating,强制运转
 Cultiway.ArtifactAbility.FlyingSwordAttack,飞剑攻击
-Cultiway.ArtifactAbility.FlyingSwordAttack.Description,伤害 ×{0:0.##} · 飞行 {1:0.#} · 控域 {2:0.#} · 转向 {3:0} · 穿出 {4:0.#} · 复击 {5:0.#}
+Cultiway.ArtifactAbility.FlyingSwordAttack.Description,伤害 ×{0:0.##} · 飞行 {1:0.#} · 控域 {2:0.#} · 转向 {3:0} · 穿出 {4:0.#} · 复击 {5:0.#} · 起手 {6}（{7}）
+Cultiway.ArtifactAbility.FlyingSwordAttack.Opening.Orbit,单剑绕身
+Cultiway.ArtifactAbility.FlyingSwordAttack.Opening.InOrder,成环逐发
+Cultiway.ArtifactAbility.FlyingSwordAttack.Opening.Together,成环齐发
 Cultiway.ArtifactAbility.DingAlchemyAssist,鼎辅炼丹
 Cultiway.ArtifactAbility.DingAlchemyAssist.Description,工序 +{0} · 耗时 ×{1:P0} · 品级 +{2}
 Cultiway.ArtifactAbility.GuardianWard,护主灵障

@@ -107,7 +107,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
             return;
         }
         Fire().Orb(frame.Position, frame.Forward, frame.Velocity, radius * Mathf.Lerp(.68f, 1f, frame.Progress),
-            frame.Age, frame.Seed, FireballPath.Straight, frame.Behind);
+            frame.Age, frame.Seed, frame.InRing ? FireballPath.Orbit : FireballPath.Straight, frame.Behind);
     }
 
     internal void PaintFlyingFire(in SpellFrame frame, float radius) =>

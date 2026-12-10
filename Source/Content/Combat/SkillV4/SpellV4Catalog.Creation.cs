@@ -176,7 +176,8 @@ internal static partial class SpellV4Catalog
         var recipe = RecipeFor(basis);
         if (!directional)
             return SupportsGroundFollow(definition, recipe) ? SpellV4Follow.AtGround(basis, on) : null;
-        if (!AllowsSlots(definition) || recipe.Count != 1 && recipe.Arrangement?.Mode != SpellArrangementMode.Spread ||
+        if (!AllowsSlots(definition) || recipe.Count != 1 &&
+            recipe.Arrangement?.Mode is not (SpellArrangementMode.Spread or SpellArrangementMode.Ring) ||
             recipe.SingleActivation || recipe.Shape is IWorldSpellLaunch or IWorldSpellContacts or IWorldSpellBody or IWorldSpellMotion)
             return null;
         bool travels = Launches(recipe);
@@ -221,6 +222,9 @@ internal static partial class SpellV4Catalog
         if (design.Affixes.Any(IsOpening) && design.Affixes.Contains("sky_fall") ||
             design.Affixes.Count(IsOpening) > 1 || design.Affixes.Count(IsFlight) > 1)
             throw new InvalidDataException("每次出手只选一种起手和一种飞行弹道");
+        if (design.Cadence is { Layout: SpellV4Layout.Ring } &&
+            design.Affixes.Any(ConflictsWithRing))
+            throw new InvalidDataException("环阵从已经成形的阵位离手");
         var affixes = new List<SpellAffix>(4);
         foreach (string affixId in design.Affixes)
         {
