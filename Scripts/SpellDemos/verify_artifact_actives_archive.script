@@ -1,5 +1,5 @@
 // 正式存读用相同的一对人物和各批已经验证过的三件原物。
-const string fieldForm = "suppression_field", pearlForm = "pearl_phase";
+const string fieldForm = "suppression_field";
 var fieldAsset = ArtifactAbilities.SuppressionField;
 var pearlAsset = ArtifactAbilities.FivePhasePearlStrike;
 var robeAsset = ArtifactAbilities.HeavenlyConcealment;
@@ -36,6 +36,9 @@ Entity MakeItem(ActorExtend owner, ArtifactShapeAsset shape, ArtifactAbilityAsse
         Shape = shape, Atoms = atoms, Level = new ItemLevel { Stage = 3, Level = 8 }, Name = asset.GetName() + "存档"
     }));
     Check(blueprint.AbilitySet.abilities.Any(row => row.ability_id == asset.id), "正式取得" + asset.GetName());
+    // 这场要同开三件，只装备各自受验的主动能力，免得无关能力用完分念。
+    blueprint.AbilitySet = new ArtifactAbilitySet
+        { abilities = blueprint.AbilitySet.abilities.Where(row => row.ability_id == asset.id).ToArray() };
     Entity item = ArtifactBlueprintCodec.Materialize(blueprint, owner.Base.getName());
     owner.AddSpecialItem(item);
     Check(owner.EquipArtifact(item, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100),
@@ -73,11 +76,19 @@ try
         ArtifactLoadoutPlanner.Refresh(owner, false, 0);
         foreach (Entity item in new[] { sword, pearl, robe }) lifecycle.Invoke(null, new object[] { item });
         await Game.NextFrame();
-        Check(UseArtifact(owner, sword, fieldAsset, center) && UseArtifact(owner, robe, robeAsset, source.GetSimPos(), true) &&
-              UseArtifact(owner, pearl, pearlAsset, center), "三种原活动从实际入口启动");
-        await WaitFor(() => Shows(fieldForm) && Shows(pearlForm) && Veil(), .95f);
+        owner.GetCultisys<Xian>().wakan = 9000f;
+        Check(UseArtifact(owner, sword, fieldAsset, center), "原剑法域从实际入口启动");
+        Check(UseArtifact(owner, robe, robeAsset, source.GetSimPos(), true), "原衣遁形从实际入口启动");
+        Check(UseArtifact(owner, pearl, pearlAsset, center), "原珠连发从实际入口启动", new
+        {
+            control = owner.E.GetRelation<EquippedArtifactRelation, Entity>(pearl).state,
+            wakan = owner.GetCultisys<Xian>().wakan,
+            activity = Entry(pearl, pearlAsset.id).activity_kind,
+            cooldown = Entry(pearl, pearlAsset.id).cooldown_until
+        });
+        await WaitFor(() => Shows(fieldForm) && PearlProjectiles(source).Any() && Veil(), .95f);
         int remaining = Entry(pearl, pearlAsset.id).GetInteger("pulses_remaining");
-        Check(Shows(fieldForm) && Shows(pearlForm) && Veil() && CombatStatusEffects.HasStatus(source, StatusEffects.Concealed) &&
+        Check(Shows(fieldForm) && PearlProjectiles(source).Any() && Veil() && CombatStatusEffects.HasStatus(source, StatusEffects.Concealed) &&
               sword.HasComponent<ArtifactDeployment>() && remaining > 0 &&
               remaining < Definition(pearl, pearlAsset.id).GetInteger("pulse_count"),
             "原剑法域、未结束的连珠和遁形同时存在", remaining);
@@ -102,7 +113,7 @@ try
         Config.paused = true;
         await Game.WaitUntil(Boundary, 1800);
         await Game.NextFrame();
-        Check(!Shows(fieldForm) && !Shows(pearlForm) && !Veil() &&
+        Check(!Shows(fieldForm) && !PearlProjectiles(source).Any() && !Veil() &&
             !Cultiway.ModClass.I.W.Query<ArtifactDeployment>().Entities.Any(), "切换原场景清除旧活动和显示");
         return new { passed = true, process, archive = path };
     }
@@ -130,16 +141,17 @@ try
           Vector2.Distance(ArtifactManifestationTools.ResolveWorldAnchor(restoredSword, ArtifactBodyAnchorKind.ForwardTip), center) < .02f &&
           CombatStatusEffects.HasStatus(restored, StatusEffects.Concealed) &&
           Mathf.Abs(restoredOwner.GetCultisys<Xian>().wakan - (float)saved["wakan"]) < .002f &&
-          !Shows(fieldForm) && !Shows(pearlForm),
+          !Shows(fieldForm) && !PearlProjectiles(restored).Any(),
         "部署与真正隐匿保留，上一进程的单轮形体未重播");
     foreach (Actor actor in World.world.units.getSimpleList()) CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
     restored.attack_timer = foe.attack_timer = 999f;
     restored.addAggro(foe);
     foe.addAggro(restored);
     var resumed = new List<ConstructedCastStarted>();
+    var pearlShots = new HashSet<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
     void Started(ConstructedCastStarted value)
     {
-        if (value.SourceId == restored.id && (value.AbilityId == fieldAsset.id || value.AbilityId == pearlAsset.id))
+        if (value.SourceId == restored.id && value.AbilityId == fieldAsset.id)
             resumed.Add(value);
     }
     ConstructedAbilityService.CastStarted += Started;
@@ -153,17 +165,24 @@ try
             "实际隐匿读回后，披帛从原穿戴活动恢复");
         Place(foe, center.x + 1f, center.y);
         int beforeHealth = foe.data.health;
-        await WaitFor(() => resumed.Any(cast => cast.AbilityId == fieldAsset.id) &&
-                            Entry(restoredPearl, pearlAsset.id).GetInteger("pulses_remaining") == 0, 1.2f);
-        await Advance(.13f);
-        Check(resumed.Count(cast => cast.AbilityId == pearlAsset.id) == left && foe.data.health < beforeHealth &&
-              resumed.First(cast => cast.AbilityId == pearlAsset.id).WorldTime >= nextPearl - .012d &&
+        await WaitFor(() =>
+        {
+            foreach (var shot in PearlProjectiles(restored)) pearlShots.Add(shot);
+            return resumed.Count > 0 && pearlShots.Count >= left && !PearlProjectiles(restored).Any();
+        }, 3f);
+        var launches = pearlShots.SelectMany(shot => shot.Facts.Where(fact => fact.Phase.StartsWith("V4 Released"))
+            .Select(fact => (shot.Definition, fact.WorldTime))).OrderBy(fact => fact.WorldTime).ToArray();
+        string[] sequence = ["v4.ricochet_needle", "v4.bouncing_seed", "v4.water_orb", "v4.fireball", "v4.lob_stone"];
+        int first = Definition(restoredPearl, pearlAsset.id).GetInteger("pulse_count") - left;
+        Check(launches.Length == left && launches.Select(fact => fact.Definition).SequenceEqual(
+                  Enumerable.Range(first, left).Select(index => sequence[index % sequence.Length])) &&
+              foe.data.health < beforeHealth && launches[0].WorldTime >= nextPearl - .012d &&
               resumed.First(cast => cast.AbilityId == fieldAsset.id).WorldTime >= nextField - .012d &&
               CombatStatusEffects.HasStatus(foe, StatusEffects.Weaken, restored) &&
               !CombatStatusEffects.HasStatus(restored, StatusEffects.Concealed) &&
               Entry(restoredRobe, robeAsset.id).activity_kind == ArtifactAbilityActivityKind.None,
             "原剑和原珠从下一轮继续，剩余次数只兑现一次，实际造成伤害后破隐",
-            new { left, pearlPulses = resumed.Count(cast => cast.AbilityId == pearlAsset.id), nextField, nextPearl,
+            new { left, pearlPulses = launches.Length, nextField, nextPearl,
                 damage = beforeHealth - foe.data.health });
     }
     finally

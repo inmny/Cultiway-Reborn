@@ -1,0 +1,10 @@
+// 从实际执行器取已经受理的法宝投射，排除人物自己施放的同名术。
+var pixelCasts = (IEnumerable)typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast).GetField("Active", F).GetValue(null);
+Type worldSpell = service.Assembly.GetType("Cultiway.Content.Combat.SkillV4.WorldSpellCast", true);
+var spellOwner = worldSpell.GetProperty("Caster", F);
+var spellItemAbility = worldSpell.GetProperty("WorldAbility", F);
+IEnumerable<Cultiway.Content.Visuals.PixelFx.PixelWorldCast> PearlProjectiles(Actor actor) =>
+    pixelCasts.Cast<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>().Where(cast => worldSpell.IsInstanceOfType(cast) &&
+        ReferenceEquals(spellOwner.GetValue(cast), actor) &&
+        (string)spellItemAbility.GetValue(cast) == ArtifactAbilities.FivePhasePearlStrike.id &&
+        cast.Definition.StartsWith("v4.", StringComparison.Ordinal));

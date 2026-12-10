@@ -12,9 +12,12 @@ from verify_weapon_flight_archive import FIXTURE, IMPORTS, SCRIPTS, world_helper
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--skip-views', action='store_true', help='只检查正式行为、形体与作用范围')
+    parser.add_argument('--skip-views', action='store_true', help='只核对实机结果，不录制镜头')
     parser.add_argument('--natural', action='store_true', help='从人物自然交战启动原法珠')
+    parser.add_argument('--case', choices=('open', 'wall', 'recall', 'late-follow'), default='open')
     args = parser.parse_args()
+    if args.natural and args.case != 'open':
+        parser.error('自主出招使用开阔场地')
     if not os.environ.get('CULTIWAY_DEV_ACTIVE'):
         parser.error('请通过独立游戏的 dev.py exec 运行')
 
@@ -26,6 +29,8 @@ def main():
     program.write_text(IMPORTS + world_helpers(output, PROJECT / FIXTURE)
                        + (SCRIPTS / 'weapon_flight_scene.script').read_text()
                        + (SCRIPTS / 'verify_artifact_views.script').read_text()
+                       + (SCRIPTS / 'artifact_pearl_projectiles.script').read_text()
+                       + f'const string scenario = {json.dumps(args.case)};\n'
                        + f'const bool shots = {str(not args.skip_views).lower()};\n'
                        + f'const bool natural = {str(args.natural).lower()};\n'
                        + Path(__file__).with_suffix('.script').read_text())

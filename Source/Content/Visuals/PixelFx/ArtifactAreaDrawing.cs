@@ -29,7 +29,7 @@ internal static partial class ArtifactAreaDrawing
     private static readonly List<Flash> flashes = new();
     private static long nextId;
 
-    /// <summary>按现有施放实例复用法域。点名与连珠只需各自的短余势。</summary>
+    /// <summary>按现有施放实例复用法域。点名只需保留短余势。</summary>
     internal static Area Prepare(ArtifactAbilityExecutionContext context, ArtifactAbilityAsset asset,
         string instance, Vector2 center, float radius, bool sustained, bool selected, ElementComposition element)
     {
@@ -264,8 +264,7 @@ internal static partial class ArtifactAreaDrawing
             else Body?.Accent(LastPulse);
             lastAnchor = AnchorPoint;
             sequence++;
-            Vector3? outlet = Look == ArtifactAreaLook.Pearl ? DrawAnchor : null;
-            var result = new SpellEvent(SpellEventKind.Pulse, Center, amount: Radius, from: outlet);
+            var result = new SpellEvent(SpellEventKind.Pulse, Center, amount: Radius);
             if (!sustained && !selected) Add(result, default);
             else Note(ability, Id, LastPulse, source, sequence, result, default);
             if (first && Look == ArtifactAreaLook.Shadow)
@@ -284,7 +283,7 @@ internal static partial class ArtifactAreaDrawing
             if (display.Kind == SpellEventKind.Released) return;
             var mounted = BodyProfile?.Motion != null || mark == ArtifactResultMark.Store ||
                 display.Kind == SpellEventKind.ResourceDrained ? this : null;
-            flashes.Add(new Flash(now, Look, Palette, display, mark, origin, Id, Radius, mounted, Body));
+            flashes.Add(new Flash(now, Look, Palette, display, mark, origin, Id, mounted, Body));
         }
 
         /// <summary>活动退出后保留已确认的短反馈，范围底纹收束。</summary>
@@ -302,12 +301,7 @@ internal static partial class ArtifactAreaDrawing
     {
         private bool confirmed;
 
-        internal void Begin(float approach)
-        {
-            area.Begin();
-            if (area.Look == ArtifactAreaLook.Pearl)
-                area.Add(new SpellEvent(SpellEventKind.Travelled, center, amount: approach, from: area.DrawAnchor));
-        }
+        internal void Begin() => area.Begin();
 
         internal void Confirm()
         {
@@ -335,7 +329,7 @@ internal static partial class ArtifactAreaDrawing
 
     /// <summary>短反馈只持有数值和已确认的结果。</summary>
     private readonly struct Flash(double at, ArtifactAreaLook look, ArtPalette palette, SpellEvent result,
-        ArtifactResultMark mark, Vector3 anchor, long seed, float radius = 0f, Area mounted = null, ArtifactBodyDrawing.Body body = null)
+        ArtifactResultMark mark, Vector3 anchor, long seed, Area mounted = null, ArtifactBodyDrawing.Body body = null)
     {
         internal readonly double At = at;
         internal readonly ArtifactAreaLook Look = look;
@@ -344,15 +338,12 @@ internal static partial class ArtifactAreaDrawing
         internal readonly ArtifactResultMark Mark = mark;
         internal readonly Vector3 Anchor = anchor;
         internal readonly long Seed = seed;
-        internal readonly float Radius = radius;
         internal readonly Area Mounted = mounted;
         internal readonly ArtifactBodyDrawing.Body Body = body;
         internal Vector3 Outlet => Body?.Frame is { Sampled: true } frame ? frame.Anchor : Anchor;
         internal Vector3 ReverseOutlet => Body?.Frame is { Sampled: true } frame ? frame.Reverse : Anchor;
         internal float Life => Result.Kind switch
         {
-            SpellEventKind.Travelled when Look == ArtifactAreaLook.Pearl && Mounted != null => Result.Amount + .055f,
-            SpellEventKind.Pulse when Look == ArtifactAreaLook.Pearl => .21f,
             SpellEventKind.StatusApplied when Mark == ArtifactResultMark.Bind => .56f,
             SpellEventKind.ResourceDrained or SpellEventKind.ResourceRestored or SpellEventKind.Healed => .48f,
             SpellEventKind.StatusCleared or SpellEventKind.Arrived or SpellEventKind.Expired => .46f,

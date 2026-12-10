@@ -29,9 +29,6 @@ internal sealed partial class FormResourceGeneration
         CreateRadialPanels("command_banner", 8, Vector3.forward * .029f,
             [new(0f, .28f, .056f), new(.16f, .51f, .085f), new(.16f, .91f, .133f),
                 new(0f, 1f, .11f), new(-.16f, .91f, .133f), new(-.16f, .51f, .085f)]);
-        CreatePulseForm("pearl_phase", "pearl_phase", .24f, 5,
-            [new(.04f, .39f), new(.26f, .442f), new(.52f, .393f), new(.69f, .29f),
-                new(.85f, .183f), new(.96f, .082f), new(1f, .033f), new(.97f, .011f), new(.04f, .008f)]);
         CreateRadialPanels("suppression_field", 8, Vector3.forward * .095f,
             [new(-.17f, .46f, .23f), new(-.23f, .77f, .39f), new(0f, 1f, .17f),
                 new(.23f, .77f, .39f), new(.17f, .46f, .23f)]);

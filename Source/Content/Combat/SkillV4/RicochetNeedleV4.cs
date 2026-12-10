@@ -25,6 +25,17 @@ internal sealed class RicochetNeedleV4 : SpellShape, IWorldSpellLaunch, IWorldSp
         Effects = [WorldSpellEffects.Damage(BaseDamage, ElementComposition.Static.Iron, scaleWithShape: true)],
     };
 
+    /// <summary>高处器物发出的回针沿原速度压至瞄点高度，擦墙仍沿用回针原来的转向。</summary>
+    internal static Vector3 ProjectFromElevation(in CastStep step, float age)
+    {
+        float distance = age * Speed;
+        Vector3 point = step.Origin + (Vector3)step.Forward * distance;
+        float level = (ConstructedAbilityService.BodyTerrain?.Sample(step.Aim.x, step.Aim.y) ?? 0f) + .52f;
+        float reach = Mathf.Max(.45f, Vector2.Distance(step.Origin, step.Aim) - Length * .5f);
+        point.z = Mathf.Lerp(step.Origin.z, level, distance / reach);
+        return point;
+    }
+
     private static Vector3 AtHand(in CastAim aim, Vector3 slot) =>
         aim.Source + (Vector3)aim.Forward * LaunchLead + Vector3.forward * .52f;
 

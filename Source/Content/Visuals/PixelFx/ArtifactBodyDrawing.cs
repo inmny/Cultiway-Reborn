@@ -169,6 +169,16 @@ internal static class ArtifactBodyDrawing
         private double firstPulse = double.PositiveInfinity;
         internal BodyFrame Frame;
 
+        /// <summary>从本拍器身姿态取挂点，离屏时也不依赖上次绘制留下的坐标。</summary>
+        internal bool TrySampleOutlet(double now, out Vector3 point)
+        {
+            point = default;
+            if (Closing || !ArtifactAppearanceRenderer.TryGetSpatialPose(Item, out var pose)) return false;
+            PaintActiveBody(this, pose, now);
+            point = Frame.Anchor;
+            return true;
+        }
+
         /// <summary>真实发力事件点亮器身并可更新瞄准方向。</summary>
         internal void Pulse(double now, Vector3? point = null)
         {

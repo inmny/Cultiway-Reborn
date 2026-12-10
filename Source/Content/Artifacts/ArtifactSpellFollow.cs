@@ -33,8 +33,11 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     private readonly List<SpellGroundFootprint> transferred = new();
     private WorldSpellCast cast;
     private bool cancelled, finished, usedOtherResult;
+    /// <summary>已出手的法球仍有可能返回实伤，直到各自结束才关掉接续入口。</summary>
+    private int projectiles;
 
     internal bool IsOpen => !cancelled && cast?.Ended != true;
+    internal ActiveAbilityTarget Order => order;
 
     internal static SpellDamageFrequency FrequencyFor(Entity artifact, long ownerId)
     {
@@ -47,7 +50,18 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     internal void Finish()
     {
         finished = true;
-        cast?.FinishExternal();
+        if (projectiles == 0 || cancelled) cast?.FinishExternal();
+    }
+
+    /// <summary>原件收势后仍接收已经发出的一轮法球的真实结果。</summary>
+    internal void TrackProjectile(WorldSpellCast projectile)
+    {
+        projectiles++;
+        projectile.OnEnded += () =>
+        {
+            projectiles--;
+            if (finished && projectiles == 0) cast?.FinishExternal();
+        };
     }
 
     internal void Cancel()
@@ -118,7 +132,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             if (IsValid() && !ActiveAbilityService.IsSilenced(SkillCasterContextService.Resolve(owner))) handle(effect);
         });
         cast = WorldSpellCast.StartExternal(ability, source, owner.Base, order, result, forward,
-            externalOpen: !finished, ability, scopeFollow: null);
+            externalOpen: !finished || projectiles > 0, ability, scopeFollow: null);
         if (cast == null) submitted.Clear();
     }
 

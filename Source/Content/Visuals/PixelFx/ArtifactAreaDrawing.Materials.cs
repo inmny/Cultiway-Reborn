@@ -129,12 +129,6 @@ internal static partial class ArtifactAreaDrawing
         }
         switch (result.Kind)
         {
-            case SpellEventKind.Travelled when flash.Look == ArtifactAreaLook.Pearl && flash.Mounted is { } volley:
-                if (!double.IsNegativeInfinity(volley.LastPulse) || volley.Closing || flash.Body is { Closing: true })
-                    return false;
-                float travel = Min(.94f, phase * flash.Life / Max(.01f, result.Amount));
-                PaintPearlFlight(behind, volley.DrawAnchor, PearlLanding(point), travel, flash.Radius, colors);
-                return true;
             case SpellEventKind.Travelled:
             case SpellEventKind.ResourceDrained:
             case SpellEventKind.ResourceRestored:
@@ -188,9 +182,6 @@ internal static partial class ArtifactAreaDrawing
                 ShapesOnActor(ground, air, point, Vector2.right, flash.Look, colors, 1f - phase, fade * .66f);
                 Particles(air, point, colors, flash.Seed, phase, 13, 1.12f, Vector3.forward * rise);
                 break;
-            case SpellEventKind.Pulse when flash.Look == ArtifactAreaLook.Pearl:
-                PaintPearlImpact(ground, behind, result.From ?? flash.Anchor, point, flash.Radius, colors, phase, flash.Seed);
-                return true;
             case SpellEventKind.Arrived:
             case SpellEventKind.Expired:
                 if (protectedBody && flash.Look == ArtifactAreaLook.Veil)

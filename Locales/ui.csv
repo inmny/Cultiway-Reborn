@@ -1009,7 +1009,7 @@ Cultiway.ArtifactAbility.TowerShadowProjection.Description,投射距离 {0:0.#} 
 Cultiway.ArtifactAbility.CelestialPearlGuard,周天珠护
 Cultiway.ArtifactAbility.CelestialPearlGuard.Description,护盾 {0:0.#} · 每秒恢复 {1:0.#}
 Cultiway.ArtifactAbility.FivePhasePearlStrike,五行连珠
-Cultiway.ArtifactAbility.FivePhasePearlStrike.Description,距离 {0:0.#} · 连击 {1} 次 · 每击伤害 ×{2:0.##} · 爆发半径 {3:0.#}
+Cultiway.ArtifactAbility.FivePhasePearlStrike.Description,距离 {0:0.#} · 连发 {1} 次 · 法术威力 ×{2:0.##} · 回针、跳籽、水弹、火球、飞岩轮流出手
 Cultiway.ArtifactAbility.LinkedPearlResonance,连珠共鸣
 Cultiway.ArtifactAbility.LinkedPearlResonance.Description,施法恢复 {0:0.##} 灵气 · 最多计入 {1} 个投射物 · 冷却 {2:0.#} 秒
 Cultiway.UI.WindowActorTargetFilter Title,目标筛选

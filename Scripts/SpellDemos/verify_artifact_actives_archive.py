@@ -41,6 +41,7 @@ def main():
         'verify_artifact_views.script', 'verify_artifact_model_anchor.script')) if args.case == 'structure' else ''
     program.write_text(IMPORTS + world_helpers(output, world, restore=restoring)
                        + (SCRIPTS / 'weapon_flight_scene.script').read_text() + anchors
+                       + (SCRIPTS / 'artifact_pearl_projectiles.script').read_text()
                        + settings + body.read_text())
     try:
         result = baseline.call('run', str(program), '150000')

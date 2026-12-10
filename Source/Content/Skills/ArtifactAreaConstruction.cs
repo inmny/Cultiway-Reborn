@@ -132,7 +132,7 @@ internal static class ArtifactAreaConstruction
             selectionAlreadyChecked: true, artifactArea: contact, commitEffect: commitEffect, spellResult: spellResult);
         if (started)
         {
-            beat?.Begin(strike);
+            beat?.Begin();
             waves?.Begin();
         }
         else waves?.Dispose();

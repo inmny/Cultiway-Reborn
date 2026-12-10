@@ -123,6 +123,9 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     /// <summary>第一次主体实际发出时，记录一次已支付的魔法练习。</summary>
     internal Action OnReleased { get; set; }
     internal Action OnEffectPaid { get; set; }
+    /// <summary>借用基础术的载体可以接收本次投射的真实结果和退场通知。</summary>
+    internal Action<SpellEvent, Vector2> OnPrimaryResult { get; set; }
+    internal Action OnEnded { get; set; }
     /// <summary>卷轴实际发出前确认原纸张仍在持有人手中。</summary>
     internal Func<bool> HasPrepaidSource { get; set; }
     /// <summary>施放结束时归还尚未消耗的纸张。</summary>
@@ -223,6 +226,23 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             ? cast : null;
     }
 
+    /// <summary>已付费的器物从给定挂点施放基础术，人物继续执行自己的动作。</summary>
+    internal static WorldSpellCast Project(string ability, SpellRecipe recipe, Actor caster, Vector3 source,
+        in ActiveAbilityTarget order, string carrierAbility, Func<bool> canRelease)
+    {
+        var shot = order;
+        var input = new PixelWorldCastInput(caster, shot.Position, opponents: shot.AttackKingdom, options: shot);
+        return (WorldSpellCast)Start(ability, input, _ =>
+        {
+            var cast = Create(ability, recipe, caster, shot, sourcePoint: source,
+                scopeAbility: carrierAbility, scopeFollow: ability);
+            if (cast == null) return null;
+            cast.detached = true;
+            cast.HasPrepaidSource = canRelease;
+            return cast;
+        }, ownsCaster: false);
+    }
+
     /// <summary>把已有招式的结果交给原有词条执行，并把人物控制留给原招式。</summary>
     internal static WorldSpellCast StartExternal(string ability, SpellRecipe recipe, Actor caster,
         ActiveAbilityTarget order, in SpellEvent result, Vector2 forward, bool externalOpen,
@@ -294,6 +314,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         runner.Cancel();
         WithdrawPrepaidVisual();
         ReleasePrepaidSource?.Invoke();
+        OnEnded?.Invoke();
     }
 
     /// <summary>人物动作随真实准备、释放和持续阶段推进。</summary>
@@ -392,9 +413,10 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     bool ISpellWorldParts.CanRelease(SpellInstance part)
     {
         if (!CanPrepareWave(part)) return false;
+        if (!part.IsFollowUp && HasPrepaidSource?.Invoke() == false) return false;
         if (!part.IsFollowUp && reflectionCount == 0 && !detached &&
-            (!(part.Recipe.Arrangement?.Independent == true && firstWaveReleased) &&
-                (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered)) || HasPrepaidSource?.Invoke() == false))
+            !(part.Recipe.Arrangement?.Independent == true && firstWaveReleased) &&
+            (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered)))
             return false;
         if (Ground(part.Step.Index) is { } field)
         {
@@ -582,6 +604,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
         part.DrawFeedback(result, brush);
+        if (!part.IsFollowUp) OnPrimaryResult?.Invoke(result, result.DirectionOr(part.Frame.Forward));
         if (result.Kind == SpellEventKind.Released && part.NotifyRelease is { } notifyFollow)
         {
             part.NotifyRelease = null;

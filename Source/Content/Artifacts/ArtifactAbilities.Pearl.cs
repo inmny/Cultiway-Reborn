@@ -1,5 +1,7 @@
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Components;
@@ -21,11 +23,24 @@ public partial class ArtifactAbilities
 {
     private const string PulsesRemaining = "pulses_remaining";
     private const string ResonanceRestore = "resonance_restore";
+    private const float PearlInterval = .22f;
+    private const float PearlBaseMultiplier = .32f;
+
+    /// <summary>一轮五行直接使用已登记的基础术，器物只接管出手点和节拍。</summary>
+    private static readonly (string Id, SpellRecipe Recipe, float Range)[] PearlShots =
+    [
+        ("v4.ricochet_needle", PearlShot(RicochetNeedleV4.Recipe, RicochetNeedleV4.ProjectFromElevation),
+            RicochetNeedleCast.Range),
+        ("v4.bouncing_seed", PearlShot(BouncingSeedV4.Recipe), BouncingSeedCast.Range),
+        ("v4.water_orb", PearlShot(WaterOrbV4.Recipe), WaterOrbCast.Range),
+        (SpellV4Content.FireballId, PearlShot(SpellV4Content.Fireball), SpellV4Content.PlainFire.Range),
+        ("v4.lob_stone", PearlShot(RoundThrowV4.LobStone), LobStoneCast.Range),
+    ];
 
     /// <summary>充能护体被动；维持可自动恢复的护盾池，吸收持有者受到的伤害。</summary>
     public static ArtifactAbilityAsset CelestialPearlGuard { get; private set; }
 
-    /// <summary>持续脉冲主动；在活动期间多次对目标区域造成范围元素伤害。</summary>
+    /// <summary>按金木水火土轮流从珠芯投出基础术。</summary>
     public static ArtifactAbilityAsset FivePhasePearlStrike { get; private set; }
 
     /// <summary>施法共鸣被动；角色施法后按实际发射数量恢复灵气，并受计数上限与冷却限制。</summary>
@@ -113,9 +128,11 @@ public partial class ArtifactAbilities
         FivePhasePearlStrike.thread_cost = 1;
         FivePhasePearlStrike.parameter_schema =
         [
-            NumberSpec(AttackRange), NumberSpec(EffectRadius), NumberSpec(DamageMultiplier),
+            NumberSpec(AttackRange), NumberSpec(DamageMultiplier),
             IntegerSpec(PulseCount), NumberSpec(EffectDuration), NumberSpec(Cooldown),
             NumberSpec(ActivationCost),
+            // 旧法珠存过圆面半径，读入原件时仍允许这项参数。
+            new ArtifactAbilityValueSpec { key = EffectRadius, kind = ArtifactAbilityValueKind.Number, required = false },
         ];
         FivePhasePearlStrike.state_schema =
         [
@@ -133,14 +150,13 @@ public partial class ArtifactAbilities
              context.GetTrait(ArtifactMaterialTraits.Volatility) * 0.22f);
         FivePhasePearlStrike.ComposeParameters = context =>
         {
-            int pulses = Mathf.Clamp(Mathf.FloorToInt(context.scales.Capacity) + 2, 3, 8);
+            int pulses = Mathf.Clamp(Mathf.FloorToInt(context.scales.Capacity) + 2, PearlShots.Length, 8);
             return
             [
                 ArtifactAbilityValue.Number(AttackRange, 9f * context.scales.Range),
-                ArtifactAbilityValue.Number(EffectRadius, 1.35f * context.scales.Range),
-                ArtifactAbilityValue.Number(DamageMultiplier, 0.32f * context.scales.Potency),
+                ArtifactAbilityValue.Number(DamageMultiplier, PearlBaseMultiplier * context.scales.Potency),
                 ArtifactAbilityValue.Integer(PulseCount, pulses),
-                ArtifactAbilityValue.Number(EffectDuration, pulses * 0.22f + 0.15f),
+                ArtifactAbilityValue.Number(EffectDuration, pulses * PearlInterval + .15f),
                 ArtifactAbilityValue.Number(Cooldown, ScaledCooldown(context, 9.5f, 2.8f)),
                 ArtifactAbilityValue.Number(ActivationCost, ScaledCost(context, 3.5f)),
             ];
@@ -149,17 +165,18 @@ public partial class ArtifactAbilities
             [ArtifactAbilityValue.Integer(PulsesRemaining, 0)];
         FivePhasePearlStrike.DescribeInstance = ability => string.Format(
             LM.Get("Cultiway.ArtifactAbility.FivePhasePearlStrike.Description"),
-            ability.GetNumber(AttackRange), ability.GetInteger(PulseCount),
-            ability.GetNumber(DamageMultiplier), ability.GetNumber(EffectRadius));
+            ability.GetNumber(AttackRange), PearlShotCount(ability),
+            ability.GetNumber(DamageMultiplier) / PearlBaseMultiplier);
         FivePhasePearlStrike.ConfigureLifecycle(new ArtifactAbilityLifecycleProfile
         {
             active_minimum_state = ArtifactControlState.Operating,
             sustain_minimum_state = ArtifactControlState.Operating,
             tick_minimum_state = ArtifactControlState.Operating,
-            tick_interval = 0.22f,
+            tick_interval = PearlInterval,
             tick_requires_activity = true,
             ResolveCooldown = (_, ability) => ability.GetNumber(Cooldown),
-            ResolveDuration = (_, ability) => ability.GetNumber(EffectDuration),
+            ResolveDuration = (_, ability) => ability.GetNumber(EffectDuration) +
+                (PearlShotCount(ability) - ability.GetInteger(PulseCount)) * PearlInterval + .25f,
             ResolveActivationCost = (_, ability) => ability.GetNumber(ActivationCost),
             Resource = SkillCastResources.Wakan,
             CanTick = (_, _, runtime) => runtime.GetInteger(PulsesRemaining) > 0,
@@ -173,7 +190,6 @@ public partial class ArtifactAbilities
             activation_mode = ActiveAbilityActivationMode.Sustained,
             ai_weight = 8,
             ResolveRange = (_, ability) => ability.GetNumber(AttackRange),
-            ResolveEffectRadius = (_, ability) => ability.GetNumber(EffectRadius),
             CanUse = CanUseWorldTargetInRange,
             TryUse = BeginFivePhasePearlStrike,
         });
@@ -187,36 +203,72 @@ public partial class ArtifactAbilities
         ActiveAbilityUseOrigin _)
     {
         Vector3 point = TargetPosition(target);
-        runtime.SetInteger(PulsesRemaining, ability.GetInteger(PulseCount));
+        runtime.SetInteger(PulsesRemaining, PearlShotCount(ability));
         ArtifactAreaDrawing.BeginBody(context, FivePhasePearlStrike, ability.instance_id, point,
             element: MaterialComposition(context));
         ArtifactAbilityLifecycle.BeginTimedActivity(
             ref runtime,
             point,
             point - ControllerPosition(context));
+        runtime.next_tick_at = runtime.activity_started_at + PearlInterval;
         return true;
     }
 
+    /// <summary>沿用基础术的作用和画法，蓄势交由器身姿态表现。</summary>
+    private static SpellRecipe PearlShot(SpellRecipe basis, TrajectoryRule flight = null) =>
+        RecipeComposer.Compose(basis, new SpellAffix { Origin = SpellOrigins.AtSource, Windup = 0f, Trajectory = flight });
+
+    /// <summary>旧法珠再次发动时也至少轮转完整一轮。</summary>
+    private static int PearlShotCount(ArtifactAbilityInstance ability) =>
+        Mathf.Max(PearlShots.Length, ability.GetInteger(PulseCount));
+
+    /// <summary>这一拍只受理一个基础术。飞行、挡实和受伤都等待该基础术报告。</summary>
     private static void PulseFivePhasePearlStrike(
         ArtifactAbilityExecutionContext context,
         ArtifactAbilityInstance ability,
         ref ArtifactAbilityRuntimeEntry runtime,
-        float interval)
+        float _)
     {
-        float damage = SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier);
-        StartPaidArtifactArea(context, FivePhasePearlStrike, ability, interval, "pearl_phase", default,
-            MaterialComposition(context), damage, center: (Vector2)runtime.activity_position, dissolve: .12f, sustainVisual: false);
-        runtime.SetInteger(PulsesRemaining, runtime.GetInteger(PulsesRemaining) - 1);
+        int remaining = runtime.GetInteger(PulsesRemaining);
+        var (id, recipe, range) = PearlShots[(PearlShotCount(ability) - remaining) % PearlShots.Length];
+        Vector2 target = runtime.activity_position;
+        Actor carrier = Controller(context);
+        var body = ArtifactAreaDrawing.BeginBody(context, FivePhasePearlStrike, ability.instance_id, target,
+            element: MaterialComposition(context));
+        double now = World.world.getCurWorldTime();
+        if (body == null || !body.TrySampleOutlet(now, out Vector3 source)) return;
+
+        // 各招沿用自身的有效射程。较短的招式会先落在靠近法珠的一侧。
+        Vector2 aim = (Vector2)source + Vector2.ClampMagnitude(target - (Vector2)source, range);
+        var follow = context.Follow;
+        var original = follow?.Order ?? default;
+        var data = original.RuntimeData;
+        data.EffectScale = ability.GetNumber(DamageMultiplier) / PearlBaseMultiplier;
+        var order = new ActiveAbilityTarget(null, aim, attackKingdom: original.AttackKingdom,
+            runtimeData: data, worldScope: original.WorldScope);
+        var shot = WorldSpellCast.Project(id, recipe, carrier, source, order, FivePhasePearlStrike.id, () => !body.Closing);
+        if (shot != null)
+        {
+            follow?.TrackProjectile(shot);
+            shot.OnPrimaryResult = (result, forward) =>
+            {
+                if (result.Kind == SpellEventKind.Released)
+                    body.Pulse(World.world.getCurWorldTime());
+                else if (follow != null && ArtifactSpellFollow.Accepts(result))
+                    follow.Submit(result, forward);
+            };
+        }
+        runtime.SetInteger(PulsesRemaining, remaining - 1);
+        if (remaining == 1) runtime.activity_until = now + .15d;
     }
 
     private static void EndFivePhasePearlStrike(
-        ArtifactAbilityExecutionContext context,
-        ArtifactAbilityInstance ability,
+        ArtifactAbilityExecutionContext _,
+        ArtifactAbilityInstance __,
         ref ArtifactAbilityRuntimeEntry runtime,
-        ArtifactAbilityEndReason reason)
+        ArtifactAbilityEndReason ___)
     {
         runtime.SetInteger(PulsesRemaining, 0);
-        EndArtifactConstruction(context, ability, ref runtime, reason);
     }
 
     private static void ConfigureLinkedPearlResonance()

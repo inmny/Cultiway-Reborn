@@ -170,6 +170,7 @@ try
         events.Clear();
         observedContacts = startedCount = 0;
         var frames = new List<object>();
+        var pearlShots = new HashSet<Cultiway.Content.Visuals.PixelFx.PixelWorldCast>();
         bool activeSeen = false, stopped = false;
         string caption = "正式施放前";
         double begin = World.world.getCurWorldTime();
@@ -194,6 +195,16 @@ try
             double now = World.world.getCurWorldTime();
             bool active = Entry(artifact, abilityId).activity_kind != ArtifactAbilityActivityKind.None;
             activeSeen |= active;
+            bool pearlFlying = false;
+            if (key == "FivePhasePearlStrike")
+            {
+                foreach (var shot in PearlProjectiles(caster))
+                {
+                    pearlShots.Add(shot);
+                    pearlFlying = true;
+                }
+                startedCount = pearlShots.Count;
+            }
             if (active && !stopped && now - begin >= 2.1d && key != "FivePhasePearlStrike")
             {
                 stopped = ArtifactAbilityLifecycle.Recall(artifact, ability.instance_id);
@@ -201,7 +212,7 @@ try
                 events.Add(new { kind = "recall", time = now });
             }
             bool returned = (startedCount > 0 || key == "HeavenlyConcealment" && activeSeen) &&
-                !active && activeCasts.Count == 0 && !artifact.HasComponent<ArtifactDeployment>();
+                !active && !pearlFlying && activeCasts.Count == 0 && !artifact.HasComponent<ArtifactDeployment>();
             if (returned && finished == 0d) finished = now;
             caption = returned ? "原件收束" : stopped ? "结束活动" : activeSeen || startedCount > 0 ? "实际生效" : "起势";
             await Frame();
@@ -209,6 +220,14 @@ try
         }
         Check(finished > 0d && (startedCount > 0 || activeSeen) && casterExtend.GetItems().Contains(artifact),
             asset.GetName() + "完整录到实际起势与收束", new { startedCount, observedContacts, frames = frames.Count });
+        foreach (var shot in pearlShots)
+        foreach (var fact in shot.Facts)
+        {
+            if (fact.HealthLost > 0) observedContacts++;
+            if (fact.Phase.StartsWith("V4 Released") || fact.HealthLost > 0)
+                events.Add(new { kind = fact.Phase, spell = shot.Definition, time = fact.WorldTime, cast = shot.Id,
+                    target = fact.Target, damage = fact.HealthLost });
+        }
         File.WriteAllText(Path.Combine(clip, "recording.json"), JsonConvert.SerializeObject(new { view, frames, events }));
         File.WriteAllText(Path.Combine(clip, "definition.json"), JsonConvert.SerializeObject(ability));
         File.WriteAllText(Path.Combine(clip, "result.json"), JsonConvert.SerializeObject(new
