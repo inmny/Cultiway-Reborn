@@ -181,7 +181,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
         if (MapBox.isRenderMiniMap()) return false;
         Vector2 min = new(float.PositiveInfinity, float.PositiveInfinity);
         Vector2 max = new(float.NegativeInfinity, float.NegativeInfinity);
-        Bounds bounds = instance.Model.Bounds;
+        Bounds bounds = instance.NativeModel.Bounds;
         for (int i = 0; i < 8; i++)
         {
             Vector3 point = instance.TransformPoint(bounds.center + Vector3.Scale(bounds.extents,

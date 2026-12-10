@@ -147,8 +147,16 @@ internal readonly struct SpatialVisualMeshInstance
             Surface, AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, NativePixelBody);
 
     /// <summary>让原版裁剪和绘制采用同一个姿态修饰。</summary>
-    internal Vector3 ProjectNative(Vector3 world) => NativePixelBody is { } body
-        ? Vector3.LerpUnclamped(body.Pivot, world, body.Scale) + body.Offset : world;
+    internal Vector3 ProjectNative(Vector3 world)
+    {
+        if (NativePixelBody is not { } body) return world;
+        var delta = world - body.Pivot;
+        if (body.Rotation is { } rotation) delta = rotation * delta;
+        return body.Pivot + delta * body.Scale + body.Offset;
+    }
+
+    /// <summary>可替换原版目前可见的部件，空间画面和接触仍读完整模型。</summary>
+    internal SpatialVisualMesh NativeModel => NativePixelBody?.Model ?? Model;
 
     /// <summary>取得没有经过二维投影的世界顶点。</summary>
     /// <param name="point">尚未投影的局部位置。</param>
@@ -156,7 +164,8 @@ internal readonly struct SpatialVisualMeshInstance
 }
 
 /// <summary>同一模型的原版像素表现，世界位置和碰撞模型独立保留。</summary>
-internal readonly struct SpatialPixelBody(Color light, Vector3 pivot = default, float scale = 1f, Vector3 offset = default)
+internal readonly struct SpatialPixelBody(Color light, Vector3 pivot = default, float scale = 1f,
+    Vector3 offset = default, Quaternion? rotation = null, SpatialVisualMesh model = null, float fill = 0f)
 {
     /// <summary>反光颜色，透明度控制强度。</summary>
     internal readonly Color Light = light;
@@ -166,6 +175,12 @@ internal readonly struct SpatialPixelBody(Color light, Vector3 pivot = default, 
     internal readonly float Scale = scale;
     /// <summary>本拍画面为贴合真实触点而单独使用的位移。</summary>
     internal readonly Vector3 Offset = offset;
+    /// <summary>围绕原版支点的转动。</summary>
+    internal readonly Quaternion? Rotation = rotation;
+    /// <summary>仅在原版显示中选用的器身部件。</summary>
+    internal readonly SpatialVisualMesh Model = model;
+    /// <summary>暗面保留的额外器身反光。</summary>
+    internal readonly float Fill = fill;
 }
 
 /// <summary>将小型凸面拆为共用三角形，保留每面的硬边。</summary>

@@ -13,12 +13,12 @@ internal static partial class ArtifactAreaDrawing
     private static readonly ArtPalette IntakeGrit = new("#47382b", "#886345", "#ddba80", "#fff4c5");
 
     /// <summary>雾和碎屑从各自的外缘出发，最后沿同一条加速轨迹进入实际器口。</summary>
-    private static void PaintIntake(PixelWorldCanvas ground, PixelWorldCanvas air, Area area, Vector3 anchor,
-        float age, float opacity)
+    private static void PaintIntake(PixelWorldCanvas ground, PixelWorldCanvas behind, PixelWorldCanvas front,
+        Area area, Vector3 anchor, float age, float opacity)
     {
         float radius = area.Radius;
         float emitUntil = area.Closing ? (float)(area.Ended - area.Started) : age;
-        float closing = Clamp01((age - emitUntil) / .28f);
+        float closing = Clamp01((age - emitUntil) / FieldTail);
         var colors = area.Palette;
         int lanes = Clamp(CeilToInt(radius * 1.1f), 7, 12);
         float mouthLight = 0f;
@@ -27,7 +27,7 @@ internal static partial class ArtifactAreaDrawing
             int pathSeed = unchecked((int)area.Id * 251 + index * 13);
             float grain = PixelMotion.Noise(pathSeed, 0);
             float cadence = Lerp(1.13f, 1.47f, grain);
-            float clock = emitUntil - index * .025f - grain * .073f;
+            float clock = emitUntil - (area.BodyProfile == null ? 0f : .14f) - index * .025f - grain * .073f;
             if (clock < 0f) continue;
             int packet = FloorToInt(clock / cadence);
             float phase = (clock - packet * cadence) / (cadence * .82f);
@@ -50,8 +50,8 @@ internal static partial class ArtifactAreaDrawing
                 float length = Max(size * .61f, thrust.magnitude * .58f) * Lerp(1f, .42f, gathered);
                 Mist(ground, new Vector2(head.x, head.y), thrust, size * .87f * shape, size * .63f * shape,
                     age + grain * 7f, IntakeMist, fade * .56f * (1f - gathered));
-                Spark(air, head - thrust * .37f, size * shape * .67f, IntakeMist.Mid, fade * .32f);
-                Mist(air, head - thrust * .27f, thrust, length, size * shape,
+                Spark(behind, head - thrust * .37f, size * shape * .67f, IntakeMist.Mid, fade * .32f);
+                Mist(behind, head - thrust * .27f, thrust, length, size * shape,
                     age + grain * 7f, IntakeMist, fade * 1.41f);
             }
             // 几片带重量的碎屑落后于雾头，靠近时拖影变长，亮块缩到器口。
@@ -70,14 +70,33 @@ internal static partial class ArtifactAreaDrawing
                 float scale = Lerp(.13f, .30f, grainShard) * Lerp(1f, .49f, travel);
                 float fade = opacity * SmoothStep(0f, 1f, Clamp01(travel * 12f)) * (1f - Pow(travel, 10f));
                 if (travel > .29f)
-                    Line(air, tail, head, scale * .77f, colors.Bright, fade * (travel - .07f));
-                IntakeShard(air, head, spin, scale, fade, shard % 2 == 0 ? IntakeGrit : colors);
+                    Line(behind, tail, head, scale * .77f, colors.Bright, fade * (travel - .07f));
+                IntakeShard(behind, head, spin, scale, fade, shard % 2 == 0 ? IntakeGrit : colors);
             }
             float swallow = 1f - Clamp01(Abs(phase - 1.04f) / .095f);
             mouthLight = Max(mouthLight, swallow);
         }
-        Spark(air, anchor, .26f * mouthLight, colors.Bright, opacity * mouthLight * .87f);
-        Spark(air, anchor, .118f * mouthLight, colors.Core, opacity * mouthLight);
+        PaintAperture(front, area, age, opacity, mouthLight);
+        if (area.Body.Sampled)
+        {
+            // 小股气流先从开口前方进入，远处的雾开始移动时已有明确来处。
+            Vector3 normal = area.Body.Normal;
+            float first = (age - .086f) / .36f;
+            for (int strand = 0; strand < 3; strand++)
+            {
+                float phase = first - strand * .16f;
+                if (phase is <= 0f or >= 1f) continue;
+                Vector3 start = anchor + normal * (area.ReferenceHeight * (1.14f + strand * .12f)) +
+                    Vector3.right * ((strand - 1f) * area.ReferenceHeight * .38f);
+                var path = new IntakePath(start, anchor, .35f, .22f);
+                Vector3 head = path.At(phase), tail = path.At(phase - .16f);
+                float alpha = opacity * Sin(phase * PI);
+                Mist(front, head, head - tail, .24f, .12f, phase, colors, alpha * .82f);
+            }
+        }
+        // 器口中心保持暗色，大股气流在下方的器身背层结束。
+        if (mouthLight > 0f && !area.Body.Sampled)
+            Spark(front, anchor, .16f * mouthLight, colors.Core, opacity * mouthLight);
     }
 
     /// <summary>一片能看见翻转和亮边的浮尘碎屑。</summary>
@@ -127,8 +146,8 @@ internal static partial class ArtifactAreaDrawing
     }
 
     /// <summary>用炎柱已有的逐像素火体画矮炉火，火心和回落的炭块各有自己的时点。</summary>
-    private static void PaintFurnace(PixelWorldCanvas ground, PixelWorldCanvas air, Area area, Vector3 anchor,
-        float age, float opacity, float beat)
+    private static void PaintFurnace(PixelWorldCanvas ground, PixelWorldCanvas behind, PixelWorldCanvas front,
+        Area area, Vector3 anchor, float age, float opacity, float beat)
     {
         float radius = area.Radius;
         float open = SmoothStep(.15f, 1f, Clamp01(age / .39f));
@@ -155,18 +174,18 @@ internal static partial class ArtifactAreaDrawing
             {
                 Vector3 root = foot + Polar(seed * 5f + tongue * 2.4f, .37f * scale);
                 float crown = scale * (.68f + .72f * heat) * Lerp(.56f, 1.15f, (tongue + 1) / 3f);
-                Flame(air, root, scale * (.22f + .055f * tongue) * grow, crown * grow,
+                Flame(behind, root, scale * (.22f + .055f * tongue) * grow, crown * grow,
                     Sin(age * 3.7f + seed * 8f + tongue) * scale * .44f, age + seed, heat);
             }
             float rising = Repeat(age * .67f + seed, 1f);
             Vector3 mote = foot + Polar(seed * PI * 2f, rising * .88f);
             mote.z = scale * (.64f + rising * 1.68f);
             if (index % 3 == 0)
-                Mist(air, mote, new Vector3(.42f, 0f, .80f), scale * .91f, scale * .56f,
+                Mist(behind, mote, new Vector3(.42f, 0f, .80f), scale * .91f, scale * .56f,
                     age + seed * 11f, Ash, grow * (.36f + rising * .14f));
-            Spark(air, mote, .061f + seed * .076f, Fire.Core, grow * (1f - rising));
+            Spark(behind, mote, .061f + seed * .076f, Fire.Core, grow * (1f - rising));
         }
-        Flame(air, anchor, .63f * open * opacity, (1.05f + 1.25f * beat) * open * opacity,
+        Flame(front, anchor, .56f * open * opacity, (1.05f + 1.25f * beat) * open * opacity,
             Sin(age * 5f) * .51f, age, .57f + beat * .43f);
     }
 

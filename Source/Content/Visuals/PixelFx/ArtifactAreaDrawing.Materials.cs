@@ -35,10 +35,10 @@ internal static partial class ArtifactAreaDrawing
     };
 
     /// <summary>法域共用实际半径和时钟，各材质按自身的形体展开。</summary>
-    private static void PaintField(PixelWorldCanvas ground, PixelWorldCanvas air, Area area, double now)
+    private static bool PaintField(PixelWorldCanvas ground, PixelWorldCanvas behind, PixelWorldCanvas air, Area area, double now)
     {
         float age = (float)(now - area.Started);
-        float end = area.Closing ? 1f - Clamp01((float)(now - area.Ended) / .28f) : 1f;
+        float end = area.Closing ? 1f - Clamp01((float)(now - area.Ended) / FieldTail) : 1f;
         float beat = (1f - Clamp01((float)(now - area.LastPulse) / .32f)) * end;
         float opacity = SmoothStep(.16f, 1f, Clamp01(age / .22f)) * end;
         float radius = area.Radius * Density;
@@ -47,14 +47,19 @@ internal static partial class ArtifactAreaDrawing
         {
             case ArtifactAreaLook.Mirror: PaintMirror(ground, area, age, opacity, beat); break;
             case ArtifactAreaLook.Seal: PaintSeal(ground, area, age, opacity, beat); break;
-            case ArtifactAreaLook.Inward: PaintIntake(ground, air, area, area.IntakeAnchor, age, opacity); break;
-            case ArtifactAreaLook.Furnace: PaintFurnace(ground, air, area, area.AnchorPoint, age, opacity, beat); break;
+            case ArtifactAreaLook.Inward:
+                PaintIntake(ground, behind, air, area, area.DrawAnchor, age, opacity);
+                return true;
+            case ArtifactAreaLook.Furnace:
+                PaintFurnace(ground, behind, air, area, area.DrawAnchor, age, opacity, beat);
+                return true;
             case ArtifactAreaLook.Rampart: PaintRampart(ground, air, area, age, opacity, beat, ward: false); break;
             case ArtifactAreaLook.Canopy: PaintRampart(ground, air, area, age, opacity, beat, ward: true); break;
             case ArtifactAreaLook.Shadow: PaintShadow(ground, area, area.AnchorPoint, age, opacity, beat); break;
             case ArtifactAreaLook.Souls: PaintBanners(ground, air, area, age, opacity, beat, souls: true); break;
             case ArtifactAreaLook.Banner: PaintBanners(ground, air, area, age, opacity, beat, souls: false); break;
         }
+        return false;
     }
 
     private static void Triangle(PixelWorldCanvas canvas, Vector3 a, Vector3 b, Vector3 c, string color, float alpha)
@@ -69,7 +74,8 @@ internal static partial class ArtifactAreaDrawing
         canvas.Disc(Pixel(at), radius * Density, radius * .68f * Density, color, alpha);
 
     /// <summary>人物、储量与撞点都从已确认的事件定位。</summary>
-    private static void PaintFlash(PixelWorldCanvas ground, PixelWorldCanvas air, in Flash flash, float phase)
+    private static bool PaintFlash(PixelWorldCanvas ground, PixelWorldCanvas behind, PixelWorldCanvas air,
+        in Flash flash, float phase)
     {
         var result = flash.Result;
         var colors = flash.Palette;
@@ -79,13 +85,14 @@ internal static partial class ArtifactAreaDrawing
         {
             Stream(air, result.From ?? point, point, phase, colors, 4f);
             Spark(air, point, .26f * fade, colors.Core, fade);
-            return;
+            return false;
         }
         if (flash.Mark == ArtifactResultMark.Store)
         {
-            Spark(air, point, .23f * fade, colors.Bright, .72f * fade);
+            if (flash.Mounted is { Body.Sampled: true } mounted) point = mounted.DrawAnchor;
+            Spark(air, point, .23f * fade, colors.Bright, .60f * fade);
             Spark(air, point, .105f * fade, colors.Core, fade);
-            return;
+            return false;
         }
         switch (result.Kind)
         {
@@ -99,8 +106,10 @@ internal static partial class ArtifactAreaDrawing
                 if (result.Kind == SpellEventKind.ResourceDrained && result.From == null) (from, point) = (point, from);
                 if (result.Kind == SpellEventKind.ResourceDrained && flash.Look == ArtifactAreaLook.Inward)
                 {
-                    PaintIntakeDrain(air, from, point, phase, colors, result.Amount);
-                    break;
+                    if (result.From == null && flash.Mounted is { Body.Sampled: true } mounted)
+                        point = mounted.DrawAnchor;
+                    PaintIntakeDrain(behind, from, point, phase, colors, result.Amount);
+                    return true;
                 }
                 Stream(air, from, point, phase, flash.Mark == ArtifactResultMark.Heal ? Jade : colors, result.Amount);
                 break;
@@ -146,6 +155,7 @@ internal static partial class ArtifactAreaDrawing
                 Particles(air, point, colors, flash.Seed, phase, 6, .66f, (Vector3)result.Direction * .43f);
                 break;
         }
+        return false;
     }
 
     /// <summary>同一个状态触点按材质合拢、落印或展开衣褶。</summary>

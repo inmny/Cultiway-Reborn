@@ -3,6 +3,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Content.Utils;
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Components;
@@ -41,6 +42,8 @@ public static class ArtifactAppearanceRenderer
     /// <summary>与二维烘焙共用外观编号和颜色解析的三维模型缓存。</summary>
     private static readonly Dictionary<string, SpatialVisualMesh> SpatialCache = new();
     private static readonly Dictionary<string, SpatialVisualMesh> BellWardCache = new();
+    /// <summary>原版开口时复用按部件省去盖子的模型。</summary>
+    private static readonly Dictionary<(string, string), SpatialVisualMesh> UncoveredCache = new();
 
     public static void ClearCache()
     {
@@ -52,6 +55,7 @@ public static class ArtifactAppearanceRenderer
         MeshCache.Clear();
         SpatialCache.Clear();
         BellWardCache.Clear();
+        UncoveredCache.Clear();
     }
 
     /// <summary>取得用于物品栏和编辑器的法器图标。</summary>
@@ -219,7 +223,22 @@ public static class ArtifactAppearanceRenderer
         return model != null;
     }
 
-    private static SpatialVisualMesh BuildSpatialMesh(ArtifactAppearanceMesh mesh, ArtifactAppearance appearance, string key, bool ward)
+    /// <summary>保留原组合的颜色和其余部件，只在显示时露出指定盖子下的轮廓。</summary>
+    internal static bool TryGetUncoveredSpatialMesh(Entity item, string cover, out SpatialVisualMesh model)
+    {
+        model = null;
+        if (!TryGetMesh(item, out var mesh)) return false;
+        var appearance = item.GetComponent<ArtifactAppearance>();
+        var key = (appearance.GetCacheKey(), cover);
+        if (!UncoveredCache.TryGetValue(key, out model))
+        {
+            model = BuildSpatialMesh(mesh, appearance, key.Item1 + "_open", ward: false, cover);
+            UncoveredCache.Add(key, model);
+        }
+        return model != null;
+    }
+
+    private static SpatialVisualMesh BuildSpatialMesh(ArtifactAppearanceMesh mesh, ArtifactAppearance appearance, string key, bool ward, string cover = null)
     {
         ArtifactAppearanceCatalog catalog = ArtifactAppearanceCatalogLoader.Current;
         SpatialVisualMeshBuilder builder = new();
@@ -227,6 +246,7 @@ public static class ArtifactAppearanceRenderer
         foreach (ArtifactAppearanceMeshFace face in mesh.Faces)
         {
             if (ward && face.Slot is not ("body" or "mouth")) continue;
+            if (cover != null && face.Slot == cover) continue;
             Color32[] ramp = ArtifactAppearanceRasterizer.ResolveMaterialRamp(
                 appearance, catalog, face.Slot, face.Material);
             builder.AddFace(face.Points, ramp[ramp.Length / 2], face.Normals);
@@ -247,7 +267,8 @@ public static class ArtifactAppearanceRenderer
 
     /// <summary>具有真实部件落点的器身，以及活动中的飞行或俯冲器身，使用共用模型。</summary>
     internal static bool UsesSpatialPresentation(Entity item) =>
-        UsesSpatialFlight(item) || ArtifactAbilities.IsMountainSealDeployment(item) || UsesModelBody(item);
+        UsesSpatialFlight(item) || ArtifactAbilities.IsMountainSealDeployment(item) || UsesModelBody(item) ||
+        (ArtifactAreaDrawing.UsesActiveBody(item) && TryGetMesh(item, out _));
 
     /// <summary>有可用组合模型的器形才切换到真实器身。</summary>
     /// <param name="item">当前显化的法宝。</param>
@@ -354,7 +375,7 @@ public static class ArtifactAppearanceRenderer
         rotation = Skills.ConstructedArtifactCarrier.Heading(item, rotation);
         if (template.SpatialOriginAtBase) position.z -= Bottom(model.Bounds, rotation, scale);
         pose = new SpatialVisualMeshInstance(model, position, rotation, scale, tint,
-            drawNative: flying || fallingSeal || PrefersModelBody(item),
+            drawNative: flying || fallingSeal || PrefersModelBody(item) || ArtifactAreaDrawing.UsesActiveBody(item),
             groundAnchor: groundAnchor);
         if (body != null) pose = pose.WithBodyAnchor(body);
         return true;

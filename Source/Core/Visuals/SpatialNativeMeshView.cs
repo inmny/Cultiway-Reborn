@@ -62,20 +62,21 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
         for (int n = 0; n < instances.Count; n++)
         {
             SpatialVisualMeshInstance instance = instances[n];
-            Vector3 center = instance.ProjectNative(instance.TransformPoint(instance.Model.Bounds.center));
+            Vector3 center = instance.ProjectNative(instance.TransformPoint(instance.NativeModel.Bounds.center));
             order.Add((n, center.z - center.y - instance.NativeGround));
         }
         order.Sort((left,right)=>left.depth.CompareTo(right.depth));
         foreach(var draw in order)
         {
             SpatialVisualMeshInstance instance=instances[draw.instance];
-            SpatialVisualMesh model=instance.Model;
+            SpatialVisualMesh model=instance.NativeModel;
             int offset=vertices.Count;
             Matrix4x4 transform=Matrix4x4.TRS(instance.Position,instance.Rotation,instance.Scale);
-            Quaternion inverse=Quaternion.Inverse(instance.Rotation);
+            Quaternion inverse=Quaternion.Inverse((instance.NativePixelBody?.Rotation ?? Quaternion.identity) * instance.Rotation);
             Vector3 localLight=inverse*Light,localView=inverse*new Vector3(0,-.7071068f,.7071068f);
             bool softVolume=instance.Emissive && (model.Name=="energy_orb" || model.Name=="energy_flame");
             Color? pixelLight = instance.NativePixelBody?.Light;
+            float bodyFill = instance.NativePixelBody?.Fill ?? 0f;
             Vector3 minimum=model.Bounds.min,size=model.Bounds.size;
             Vector3 inverseSize=new(1f/Mathf.Max(.001f,size.x),1f/Mathf.Max(.001f,size.y),1f/Mathf.Max(.001f,size.z));
             float worldSize=Vector3.Scale(size,instance.Scale).magnitude;
@@ -95,7 +96,7 @@ internal sealed class SpatialNativeMeshView : MonoBehaviour
                     {
                         // 受光集中在转向光源的面，低光处仍保留模型本来的材质色。
                         shade = Mathf.Round(shade * 6f) / 6f;
-                        float lit = Mathf.InverseLerp(.68f, 1f, shade) * light.a * .48f;
+                        float lit = bodyFill + Mathf.InverseLerp(.68f, 1f, shade) * light.a * .48f;
                         color = Color.Lerp(color, new Color(light.r, light.g, light.b, color.a), lit);
                     }
                     color.r*=shade;color.g*=shade;color.b*=shade;

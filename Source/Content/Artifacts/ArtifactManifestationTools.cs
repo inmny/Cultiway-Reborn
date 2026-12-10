@@ -1,6 +1,7 @@
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
 using Cultiway.Core.Components;
+using Cultiway.Core.Visuals;
 using Friflo.Engine.ECS;
 using UnityEngine;
 
@@ -143,14 +144,21 @@ public static class ArtifactManifestationTools
     /// <param name="position">地图位置和独立离地高度。</param>
     internal static bool TryResolveSpatialBodyAnchor(Entity artifact, ArtifactBodyAnchorRef anchor, out Vector3 position)
     {
-        if (anchor.UsesAppearanceAnchor &&
-            ArtifactAppearanceRenderer.TryResolveSpatialAnchor(artifact, anchor.slot, anchor.anchor, out position)) return true;
         position = default;
         if (!ArtifactAppearanceRenderer.TryGetSpatialPose(artifact, out var pose)) return false;
-        position = anchor.fallback == ArtifactBodyAnchorKind.ForwardTip
+        position = ResolveSpatialBodyAnchor(artifact, anchor, pose);
+        return true;
+    }
+
+    /// <summary>从已取到的原模型姿态选挂点，省去再次取样。</summary>
+    internal static Vector3 ResolveSpatialBodyAnchor(Entity artifact, ArtifactBodyAnchorRef anchor,
+        in SpatialVisualMeshInstance pose)
+    {
+        if (anchor.UsesAppearanceAnchor && ArtifactAppearanceRenderer.TryResolveSpatialAnchor(artifact,
+            anchor.slot, anchor.anchor, pose, out Vector3 position)) return position;
+        return anchor.fallback == ArtifactBodyAnchorKind.ForwardTip
             ? pose.TransformPoint(new Vector3(0f, pose.Model.Bounds.max.y, 0f))
             : pose.Position;
-        return true;
     }
 
     /// <summary>取得法器本体锚点的世界坐标。</summary>

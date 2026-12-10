@@ -86,6 +86,10 @@ public partial class ArtifactAbilities
         SpellBanningEdict.area_look = MeridianSealing.area_look = SuppressionField.area_look = ArtifactAreaLook.Seal;
         HeavenSwallowingGourd.area_look = DevouringReturn.area_look = ArtifactAreaLook.Inward;
         DingFireRefinement.area_look = ArtifactAreaLook.Furnace;
+        HeavenSwallowingGourd.area_body = new(4.55f, 3.60f, new Vector3(-19f, -8f, -34f),
+            cover: "stopper", aperture: .122f, fill: .20f);
+        DingFireRefinement.area_body = new(3.90f, 3.25f, new Vector3(8f, 0f, 6f),
+            ArtifactBodyAnchorRef.Appearance("vessel", "mouth"), cover: "lid");
         TreasureTowerPrison.area_look = ArtifactAreaLook.Rampart;
         LayeredRealmWard.area_look = ArtifactAreaLook.Canopy;
         TowerShadowProjection.area_look = ArtifactAreaLook.Shadow;

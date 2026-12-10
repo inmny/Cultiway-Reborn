@@ -348,6 +348,8 @@ public class ArtifactAbilityAsset : Asset
     public ArtifactAbilityVisualProfile visual;
     /// <summary>通过原部署和实际接触驱动的原版像素画法。</summary>
     internal ArtifactAreaLook? area_look;
+    /// <summary>活动中按器形设置的原版器身大小和姿态。</summary>
+    internal ArtifactAreaBodyProfile area_body;
     public ArtifactVehicleAbilityProfile vehicle_use;
     public ArtifactSectAbilityProfile sect_use;
     public ArtifactSpiritAbilityProfile spirit_use;

@@ -172,9 +172,10 @@ internal static class ArtifactCombatDrawing
             else if (SpatialVisualEffects.IsRelevant(item.Result.Point, Max(2f, item.Size)))
                 PaintFeedback(item, Max(0f, age));
         }
-        if (drewWake) wake.Publish();
+        var behind = ArtifactAreaDrawing.HasFields ? WakeCanvas() : wake ?? ground;
+        bool drewAreas = ArtifactAreaDrawing.Draw(ground, behind, air, now, out bool drewBehind);
+        if (drewWake || drewBehind) wake?.Publish();
         else wake?.Hide();
-        bool drewAreas = ArtifactAreaDrawing.Draw(ground, air, now);
         if (bodies.Count == 0 && feedback.Count == 0 && !drewAreas)
         {
             ground.Hide();
@@ -252,11 +253,11 @@ internal static class ArtifactCombatDrawing
         return motion.DrawTrail(now);
     }
 
-    /// <summary>第一次有飞剑拖尾时才登记批次，使它先于器身和接触闪光绘制。</summary>
+    /// <summary>飞剑拖尾和法域雾流共用器身后方的画层。</summary>
     private static PixelWorldCanvas WakeCanvas()
     {
         if (wake != null) return wake;
-        wake = new PixelWorldCanvas(PixelWorldCast.WorldEffectRoot(World.world), "法宝 · 空中拖尾",
+        wake = new PixelWorldCanvas(PixelWorldCast.WorldEffectRoot(World.world), "法宝 · 器身后方",
             RenderSortingLayerNames.EffectsTop_5, SpatialNativeMeshView.SortingOrder - 1,
             CeilToInt(area.width * Density), CeilToInt(area.height * Density), Density, joinNativeScene: true);
         wake.Place(area.center, false);
