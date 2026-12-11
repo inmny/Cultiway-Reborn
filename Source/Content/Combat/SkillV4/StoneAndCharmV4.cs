@@ -141,7 +141,7 @@ internal static class StoneAndCharmV4
             target.cancelAllBeh();
             target.updateStats();
         }
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, target.id, duration, hit.Direction));
+        context.EmitStatus(CombatStatusEffects.NativeApplication(target, id));
     }
 
     /// <summary>从原版状态表读取仍属于本人的状态。</summary>

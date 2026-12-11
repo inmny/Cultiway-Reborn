@@ -38,9 +38,7 @@ internal static partial class RecipientSpellV4
         if (actor?.data == null || !actor.isAlive() || !cast.Allows(hit.Point)) return;
         var foot = SpatialActorPose.Foot(actor);
         if (!cast.Allows(foot)) return;
-        float duration = Conceal(cast.Caster, actor, cast.EffectScale);
-        if (duration > 0f)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, foot, actor.id, duration, hit.Direction));
+        context.EmitStatus(Conceal(cast.Caster, actor, cast.EffectScale), foot);
     }
 
     private sealed class SmokeShape() : RecipientShape<SmokeArt>(.28f, FlySmoke, false, chooseAtSlot: true)

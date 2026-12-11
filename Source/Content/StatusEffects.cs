@@ -65,6 +65,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
     protected override void OnInit()
     {
         Enlighten = StatusEffectAsset.StartBuild(nameof(Enlighten))
+            .SetDispellable(30)
             .SetIconPath("cultiway/icons/iconWakan")
             .SetDuration(60)
             .SetSpatialVisual(StatusSpatialForm.Recovery, new Color(1f, .83f, .37f, .66f))
@@ -196,6 +197,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
                 { Form = StatusSpatialForm.Bind, Color = new Color(1f, 1f, 1f, .91f), RadiusRatio = .48f })
             .Build();
         LayeredWard = StatusEffectAsset.StartBuild(nameof(LayeredWard))
+            .SetDispellable(70)
             .SetIconPath("cultiway/icons/element_root/earth")
             .SetDuration(2f)
             .SetSpatialVisual(StatusSpatialForm.Guard, new Color(.93f, .75f, .36f, .64f))
@@ -214,6 +216,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .EnableTick(TickInterval, CombatStatusEffects.DamageTick(AttackType.Other))
             .Build();
         Rejuvenating = StatusEffectAsset.StartBuild(nameof(Rejuvenating))
+            .SetDispellable(60)
             .SetIconPath("cultiway/icons/skills/rejuvenation_field")
             .SetDuration(1.25f)
             .SetSpatialVisual(StatusSpatialForm.Recovery, new Color(.46f, .93f, .59f, .66f))
@@ -221,6 +224,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .AddComponent(new StatusPotency())
             .Build();
         BattleBlessing = StatusEffectAsset.StartBuild("BattleBlessingStatus")
+            .SetDispellable(50)
             .SetIconPath("cultiway/icons/skills/battle_blessing")
             .SetDuration(8f)
             .SetSpatialVisual(StatusSpatialForm.Battle, new Color(1f, .48f, .36f, .70f))
@@ -228,6 +232,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .AddComponent(new StatusOverwriteStats { stats = new BaseStats() })
             .Build();
         GuardBlessing = StatusEffectAsset.StartBuild("GuardBlessingStatus")
+            .SetDispellable(60)
             .SetIconPath("cultiway/icons/skills/guard_blessing")
             .SetDuration(8f)
             .SetSpatialVisual(StatusSpatialForm.Guard, new Color(.48f, .78f, 1f, .66f))
@@ -235,6 +240,7 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .AddComponent(new StatusOverwriteStats { stats = new BaseStats() })
             .Build();
         HasteBlessing = StatusEffectAsset.StartBuild("HasteBlessingStatus")
+            .SetDispellable(40)
             .SetIconPath("cultiway/icons/skills/haste_blessing")
             .SetDuration(8f)
             .SetSpatialVisual(StatusSpatialForm.Haste, new Color(1f, .87f, .38f, .76f))

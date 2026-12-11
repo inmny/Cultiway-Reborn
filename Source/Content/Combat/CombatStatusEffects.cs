@@ -31,128 +31,6 @@ public static partial class CombatStatusEffects
         return !statusEntity.IsNull;
     }
 
-    /// <summary>移除最多指定数量的负面共享状态；上限小于一表示不限制数量。</summary>
-    public static int CleanseNegativeStatuses(Actor target, int maxCount = 0)
-    {
-        if (target == null || target.isRekt()) return 0;
-        ActorExtend extend = target.GetExtend();
-        int removed = 0;
-        foreach (Entity status in extend.GetStatuses())
-        {
-            StatusComponent component = status.GetComponent<StatusComponent>();
-            if (!component.Type.GetExtend<StatusAssetExtend>().negative) continue;
-            extend.RemoveSharedStatus(status);
-            removed++;
-            if (maxCount > 0 && removed >= maxCount) break;
-        }
-
-        return removed;
-    }
-
-    /// <summary>在共享状态与原版状态中移除优先级最高的一个负面状态。</summary>
-    public static bool CleanseHighestPriorityNegativeStatus(Actor target)
-    {
-        if (target == null || target.isRekt()) return false;
-        ActorExtend extend = target.GetExtend();
-        Entity selected = default;
-        string selectedVanillaId = null;
-        int selectedPriority = int.MinValue;
-        foreach (Entity status in extend.GetStatuses())
-        {
-            StatusComponent component = status.GetComponent<StatusComponent>();
-            if (!component.Type.GetExtend<StatusAssetExtend>().negative) continue;
-            int priority = ResolveCleansePriority(component.Type);
-            if (priority <= selectedPriority) continue;
-            selected = status;
-            selectedPriority = priority;
-        }
-
-        foreach (Status status in target.getStatuses())
-        {
-            StatusAsset asset = status.asset;
-            if (status.is_finished || asset == null || !asset.GetExtend<StatusAssetExtend>().negative) continue;
-            int priority = ResolveCleansePriority(asset);
-            if (priority <= selectedPriority) continue;
-            selected = default;
-            selectedVanillaId = asset.id;
-            selectedPriority = priority;
-        }
-
-        if (selectedVanillaId != null)
-        {
-            target.finishStatusEffect(selectedVanillaId);
-            return true;
-        }
-
-        if (selected.IsNull) return false;
-        extend.RemoveSharedStatus(selected);
-        return true;
-    }
-
-    /// <summary>返回目标在共享状态与原版状态中的最高净化优先级；没有负面状态时返回零。</summary>
-    public static int ResolveHighestNegativePriority(Actor target)
-    {
-        if (target == null || target.isRekt()) return 0;
-        int result = 0;
-        foreach (Entity status in target.GetExtend().GetStatuses())
-        {
-            StatusComponent component = status.GetComponent<StatusComponent>();
-            if (!component.Type.GetExtend<StatusAssetExtend>().negative) continue;
-            result = Math.Max(result, ResolveCleansePriority(component.Type));
-        }
-
-        foreach (Status status in target.getStatuses())
-        {
-            StatusAsset asset = status.asset;
-            if (status.is_finished || asset == null || !asset.GetExtend<StatusAssetExtend>().negative) continue;
-            result = Math.Max(result, ResolveCleansePriority(asset));
-        }
-
-        return result;
-    }
-
-    /// <summary>移除最多指定数量的非负面共享状态；上限小于一表示不限制数量。</summary>
-    public static int DispelPositiveStatuses(Actor target, int maxCount = 0)
-    {
-        if (target == null || target.isRekt()) return 0;
-        ActorExtend extend = target.GetExtend();
-        int removed = 0;
-        foreach (Entity status in extend.GetStatuses())
-        {
-            StatusComponent component = status.GetComponent<StatusComponent>();
-            if (component.Type.GetExtend<StatusAssetExtend>().negative) continue;
-            extend.RemoveSharedStatus(status);
-            removed++;
-            if (maxCount > 0 && removed >= maxCount) break;
-        }
-
-        return removed;
-    }
-
-    /// <summary>移除指定类型的共享状态；提供来源时只移除该来源施加的实例。</summary>
-    public static int RemoveStatus(Actor target, StatusEffectAsset effect, Actor source = null) =>
-        RemoveStatus(target, effect, source, int.MaxValue);
-
-    /// <summary>按状态现有顺序解除匹配层数，不计已回收的状态。</summary>
-    public static int RemoveStatus(Actor target, StatusEffectAsset effect, Actor source, int maximum)
-    {
-        if (target == null || target.isRekt() || effect == null || maximum <= 0) return 0;
-        ActorExtend extend = target.GetExtend();
-        int removed = 0;
-        foreach (Entity status in extend.GetStatuses())
-        {
-            StatusComponent component = status.GetComponent<StatusComponent>();
-            if (component.Type != effect || source != null && !StatusService.MatchesSource(component, source)) continue;
-            extend.RemoveSharedStatus(status);
-            if (++removed >= maximum) break;
-        }
-
-        return removed;
-    }
-
-    internal static bool DetachSharedStatus(Actor target, Entity status) =>
-        StatusService.IsActive(status) && StatusService.Detach(target.GetExtend(), status);
-
     /// <summary>施加带单项运行时属性覆盖的共享状态。</summary>
     public static void ApplyStatus(
         Actor target,
@@ -166,31 +44,39 @@ public static partial class CombatStatusEffects
     internal static Entity ApplyStatusWithStat(
         Actor target, StatusEffectAsset effect, float duration, string statId, float statValue, Actor source)
     {
+        return ApplyStatusResult(target, effect, duration, source, statId, statValue).Instance;
+    }
+
+    /// <summary>施加状态或覆盖指定属性，返回实际生效的资料。</summary>
+    internal static StatusReceipt ApplyStatusResult(Actor target, StatusEffectAsset effect, float duration,
+        Actor source, string statId = null, float statValue = 0f)
+    {
         float scale = ResolveCurrentCarrierScale(source);
-        statValue *= scale;
-        return ApplyConfiguredStatus(target, effect, duration, source,
-            status => ConfigureStatusStat(status, statId, statValue));
+        return statId == null
+            ? StatusService.Apply(target, effect, duration * scale, source, refreshStats: effect?.stats)
+            : StatusService.Apply(target, effect, duration, source,
+                status => ConfigureStatusStat(status, statId, statValue * scale));
     }
 
     /// <summary>施加只使用状态资产固有属性的共享状态。</summary>
     public static void ApplyStatus(Actor target, StatusEffectAsset effect, float duration, Actor source) =>
-        TryApplyStatus(target, effect, duration, source);
+        ApplyStatusResult(target, effect, duration, source);
 
     /// <summary>回报这次状态是否真正施加或刷新。</summary>
-    internal static bool TryApplyStatus(Actor target, StatusEffectAsset effect, float duration, Actor source)
-    {
-        duration *= ResolveCurrentCarrierScale(source);
-        return !ApplyConfiguredStatus(target, effect, duration, source,
-            defaultStats: effect?.stats).IsNull;
-    }
+    internal static bool TryApplyStatus(Actor target, StatusEffectAsset effect, float duration, Actor source) =>
+        ApplyStatusResult(target, effect, duration, source).Changed;
 
     /// <summary>真实接触使用受理时固定的来源境界；同源再次接触不缩短已有控制。</summary>
     /// <param name="target">实际目标。</param><param name="effect">共享状态。</param>
     /// <param name="duration">构造声明的世界秒数。</param><param name="source">仍未被对象池换人的来源，可为空。</param>
     /// <param name="sourcePowerLevel">本次施放保存的来源境界。</param>
     public static Entity ApplyConfirmedStatus(Actor target, StatusEffectAsset effect, float duration, Actor source,
-        float sourcePowerLevel) => ApplyConfiguredStatus(target, effect, duration, source,
-        defaultStats: effect?.stats, sourcePowerLevel: sourcePowerLevel, keepLonger: true);
+        float sourcePowerLevel) => ApplyConfirmedResult(target, effect, duration, source, sourcePowerLevel).Instance;
+
+    /// <summary>按施放时保存的来源处理接触，保留实际生效回执。</summary>
+    internal static StatusReceipt ApplyConfirmedResult(Actor target, StatusEffectAsset effect, float duration, Actor source,
+        float sourcePowerLevel) => StatusService.Apply(target, effect, duration, source,
+        refreshStats: effect?.stats, sourcePower: sourcePowerLevel, keepLonger: true);
 
     /// <summary>已确认接触沿用状态的叠加或同类刷新，不重新读取来源当前倍率。</summary>
     /// <param name="target">实际目标。</param><param name="effect">已登记状态。</param>
@@ -205,17 +91,17 @@ public static partial class CombatStatusEffects
     /// <param name="target">真实目标。</param><param name="effect">已经编译的状态。</param>
     /// <param name="source">本次真实来源。</param><param name="sourcePowerLevel">固定来源境界。</param>
     /// <param name="stats">本次已计算的属性。</param><param name="tickValue">按真实余力计算的每秒量。</param>
-    internal static Entity ApplyStatusDeclaration(Actor target, CompiledConstructionStatus effect, Actor source,
+    internal static StatusReceipt ApplyStatusDeclaration(Actor target, CompiledConstructionStatus effect, Actor source,
         float sourcePowerLevel, BaseStats stats, float tickValue) =>
         ApplyContactStatusValues(target, effect.Asset, effect.Duration, source, sourcePowerLevel, effect.Application, stats,
-            effect.StackLimit, effect.Tick != null || effect.Asset.SupportsTickValue ? tickValue : null, effect.Tick?.Element ?? default).Instance;
+            effect.StackLimit, effect.Tick != null || effect.Asset.SupportsTickValue ? tickValue : null, effect.Tick?.Element ?? default);
 
     /// <summary>统一配置来源、属性及可选周期值；叠加只改变已有状态的选择规则。</summary>
     /// <param name="target">真实目标。</param><param name="effect">共享状态。</param><param name="duration">未过抗性的时长。</param>
     /// <param name="source">本次来源。</param><param name="sourcePowerLevel">固定境界。</param><param name="application">合并方式。</param>
     /// <param name="stats">覆盖属性。</param><param name="stackLimit">同源有限层数。</param>
     /// <param name="tickValue">可选每秒量。</param><param name="tickElement">周期伤害元素。</param>
-    internal static StatusApplication ApplyContactStatusValues(Actor target, StatusEffectAsset effect, float duration, Actor source,
+    internal static StatusReceipt ApplyContactStatusValues(Actor target, StatusEffectAsset effect, float duration, Actor source,
         float sourcePowerLevel, ConstructionStatusApplication application, BaseStats stats, int stackLimit = 0,
         float? tickValue = null, ElementComposition tickElement = default)
     {
@@ -270,31 +156,36 @@ public static partial class CombatStatusEffects
         ElementComposition element,
         Actor source)
     {
-        float scale = ResolveCurrentCarrierScale(source);
-        tickValue *= scale;
-        return !ApplyConfiguredStatus(target, effect, duration, source, status =>
+        return ApplyTickingStatusResult(target, effect, duration, tickValue, element, source).Changed;
+    }
+
+    /// <summary>记录周期作用并返回同一次状态施加回执。</summary>
+    internal static StatusReceipt ApplyTickingStatusResult(Actor target, StatusEffectAsset effect, float duration,
+        float tickValue, ElementComposition element, Actor source)
+    {
+        tickValue *= ResolveCurrentCarrierScale(source);
+        return StatusService.Apply(target, effect, duration, source, status =>
         {
             ref StatusTickState tick = ref status.GetComponent<StatusTickState>();
             tick.Value = tickValue;
             tick.Element = element;
-        }).IsNull;
+        });
     }
 
     /// <summary>实际扣血留下附身余焰。弱火延长时间，强火接管余焰，原来的下一跳照常发生。</summary>
-    internal static bool RefreshContactBurn(Actor target, Actor source, Cultiway.Core.EventSystem.Events.GetHitEvent hit)
+    internal static StatusReceipt RefreshContactBurn(Actor target, Actor source, Cultiway.Core.EventSystem.Events.GetHitEvent hit)
     {
         const float duration = 3.6f, ratioPerSecond = .28f;
         float strength = hit.Damage * ratioPerSecond;
         Entity existing = StatusService.Find(target, StatusEffects.Burn);
         bool weaker = !existing.IsNull && existing.GetComponent<StatusTickState>().Value > strength;
-        var result = StatusService.Apply(target, StatusEffects.Burn, duration, source, entity =>
+        return StatusService.Apply(target, StatusEffects.Burn, duration, source, entity =>
         {
             if (weaker) return;
             ref StatusTickState tick = ref entity.GetComponent<StatusTickState>();
             tick.Value = strength;
             tick.Element = hit.Element;
         }, StatusMerge.AnySource, hit.AttackerPowerLevel, keepLonger: true, keepExistingSource: weaker);
-        return !result.Instance.IsNull;
     }
 
     /// <summary>判断目标是否已经持有强度不低于给定值的同类全局状态。</summary>
@@ -314,10 +205,10 @@ public static partial class CombatStatusEffects
     /// <summary>按全局最强规则施加带运行时属性的状态。</summary>
     public static bool ApplyStrongestStatus(Actor target, StatusEffectAsset effect, float duration,
         float potency, Actor source, BaseStats stats) =>
-        !ApplyStrongestStats(target, effect, duration, potency, source, stats).IsNull;
+        ApplyStrongestStats(target, effect, duration, potency, source, stats).Changed;
 
     /// <summary>返回实际参与覆盖的那一份状态。</summary>
-    internal static Entity ApplyStrongestStats(
+    internal static StatusReceipt ApplyStrongestStats(
         Actor target,
         StatusEffectAsset effect,
         float duration,
@@ -345,12 +236,12 @@ public static partial class CombatStatusEffects
         ElementComposition element,
         Actor source)
     {
-        return !ApplyStrongestConfiguredStatus(target, effect, duration, potency, source, status =>
+        return ApplyStrongestConfiguredStatus(target, effect, duration, potency, source, status =>
         {
             ref StatusTickState tick = ref status.GetComponent<StatusTickState>();
             tick.Value = tickValue;
             tick.Element = element;
-        }).IsNull;
+        }).Changed;
     }
 
     /// <summary>通过共享状态统一施加禁止移动和行动的空间囚禁。</summary>
@@ -372,39 +263,16 @@ public static partial class CombatStatusEffects
             keepLonger: keepLonger, refreshStats: defaultStats).Instance;
 
     /// <summary>按全局强度比较，只修改已受理的状态。</summary>
-    private static Entity ApplyStrongestConfiguredStatus(Actor target, StatusEffectAsset effect, float duration,
+    private static StatusReceipt ApplyStrongestConfiguredStatus(Actor target, StatusEffectAsset effect, float duration,
         float potency, Actor source, Action<Entity> configure) =>
         StatusService.Apply(target, effect, duration, source, configure,
-            StatusMerge.Strongest, strength: Mathf.Max(0f, potency)).Instance;
+            StatusMerge.Strongest, strength: Mathf.Max(0f, potency));
 
     /// <summary>查找目标身上指定类型的最强状态。</summary>
     private static bool TryGetStrongestStatus(Actor target, StatusEffectAsset effect, out Entity status, out float strength)
     {
         status = StatusService.Strongest(target, effect, out strength);
         return !status.IsNull;
-    }
-
-    /// <summary>把强控制、致命诅咒和普通减益映射到稳定的净化顺序。</summary>
-    private static int ResolveCleansePriority(StatusEffectAsset effect)
-    {
-        if (effect == StatusEffects.Imprisoned) return 100;
-        if (effect == StatusEffects.Freeze || effect == StatusEffects.Daze) return 90;
-        if (effect == StatusEffects.DeathSentence) return 85;
-        if (effect == StatusEffects.Silence) return 80;
-        if (effect == StatusEffects.EternalCurse) return 70;
-        if (effect == StatusEffects.ArmorBreak || effect == StatusEffects.Weaken) return 60;
-        if (effect == StatusEffects.Poison || effect == StatusEffects.Burn) return 50;
-        if (effect == StatusEffects.Slow) return 40;
-        return 10;
-    }
-
-    /// <summary>把仓库已标记的原版负面状态映射到与共享状态一致的净化顺序。</summary>
-    private static int ResolveCleansePriority(StatusAsset effect)
-    {
-        if (effect == WorldboxGame.StatusEffects.Frozen || effect == WorldboxGame.StatusEffects.Stunned) return 90;
-        if (effect == WorldboxGame.StatusEffects.SpellSilence) return 80;
-        if (effect == WorldboxGame.StatusEffects.Burning) return 50;
-        return 10;
     }
 
     /// <summary>写入共享状态的单项属性覆盖。</summary>

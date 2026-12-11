@@ -124,7 +124,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
             cast.SubmitExternal(result);
             return;
         }
-        const SpellEventKind results = SpellEventKind.Damage | SpellEventKind.Healed | SpellEventKind.StatusCleared |
+        const SpellEventKind results = SpellEventKind.Damage | SpellEventKind.Healed | SpellEventKind.StatusCleared | SpellEventKind.StatusApplied |
             SpellEventKind.Intercepted | SpellEventKind.Blocked;
         var source = ExternalSpellFollow.BuildSelection(results, effect =>
         {
@@ -182,7 +182,7 @@ internal sealed class ArtifactSpellFollow(string ability, ArtifactAbilityExecuti
     internal static bool Accepts(in SpellEvent result) => result.Kind switch
     {
         SpellEventKind.Damage => SpellDamageGate.IsDamage(result),
-        SpellEventKind.Healed or SpellEventKind.StatusCleared or SpellEventKind.Intercepted =>
+        SpellEventKind.Healed or SpellEventKind.StatusCleared or SpellEventKind.StatusApplied or SpellEventKind.Intercepted =>
             result.Amount > 0f,
         SpellEventKind.Blocked => result.GuardHeld == true,
         _ => false,

@@ -42,6 +42,8 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
         if (body.WeaponGround) result |= SpellEventKind.Ground | SpellEventKind.Obstacle;
         if (plan.Use.SelfStatus != null || impacts.Any(impact => impact.Statuses.Count > 0))
             result |= SpellEventKind.StatusApplied;
+        if (impacts.Any(impact => impact.Restoration is { } restore &&
+            (restore.CleanseCount > 0 || restore.RemovedStatus != null))) result |= SpellEventKind.StatusCleared;
         if (body.Construction.FootworkTravel > .01f) result |= SpellEventKind.Arrived;
         if (technique.ActiveUse.Release != null || technique.ActiveUse.GroundImpact != null ||
             impacts.Any(impact => impact.DamageScale > 0f))
@@ -150,7 +152,7 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
     /// <summary>这些真实接触带有可供后招继续使用的朝向。</summary>
     internal static bool HasDirection(SpellEventKind result) =>
         result is SpellEventKind.Damage or SpellEventKind.Ground or SpellEventKind.Blocked or SpellEventKind.Arrived or
-            SpellEventKind.Obstacle or SpellEventKind.StatusApplied;
+            SpellEventKind.Obstacle or SpellEventKind.StatusApplied or SpellEventKind.StatusCleared;
 
     /// <summary>只压缩准备段，后续接触、移动和收势一起前移，时长保持一致。</summary>
     private static AbilityDefinition Retime(AbilityDefinition source, float shorter)

@@ -1618,7 +1618,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             : running.ArtifactArea is { } area
             ? ApplyArtifactAreaContact(running, node, actor.Actor, hit.Point, area)
             : running.FormationTarget.Effect != FormationTargetEffect.None
-            ? ApplyFormationTargetContact(contactOwner, actor.Actor, actor.Id, running.FormationTarget, primaryDamage)
+            ? ApplyFormationTargetContact(running, contactOwner, actor.Actor, actor.Id, running.FormationTarget, primaryDamage)
             : ApplyTargetResponse(running, node, actor.Actor, actor.Id, impact, result,
                 priorVelocity: priorVelocity, forceReceiver: forceReceiver,
                 strength: strength, settled: primaryDamage, contact: hit.Point);
@@ -1773,16 +1773,18 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             if (!owner.IsLive) return;
             target = owner.Actor;
         }
+        StatusReceipt removed = default;
         if (effect.RemovedStatus != null && (!effect.RemovalOwnSourceOnly || owner.IsLive))
-            CombatStatusEffects.RemoveStatus(target, effect.RemovedStatus,
+            removed = CombatStatusEffects.RemoveStatusResult(target, effect.RemovedStatus,
                 effect.RemovalOwnSourceOnly ? owner.Actor : null, effect.RemovalMaximum);
         float amount = effect.Health + Mathf.RoundToInt((forceBasis ?? (node < 0 ? running.Power : running.Cast.RemainingForce(node))) * attenuation * effect.HealthPerForce);
         if (amount > 0f) RestoreLivingActor(target, amount);
         if (effect.HealthPerSecond > 0f && target.data.health < target.getMaxHealth() && owner.IsLive)
             CombatStatusEffects.ApplyStrongestTickingStatus(target, StatusEffects.Rejuvenating, effect.Duration,
                 effect.HealthPerSecond, effect.HealthPerSecond, owner.Damage.Element, owner.Actor);
-        for (int i = 0; i < effect.CleanseCount; i++)
-            if (!CombatStatusEffects.CleanseHighestPriorityNegativeStatus(target)) break;
+        if (effect.CleanseCount > 0)
+            removed = CombatStatusEffects.MergeRemovals(removed, CombatStatusEffects.CleanseResult(target, effect.CleanseCount));
+        PublishStatusResult(running, owner, removed, BodyFoot(target));
     }
 
     /// <summary>在已确认接触处计算目标比例并沿用共享状态规则，不创建第二套状态更新。</summary>
@@ -1800,11 +1802,9 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
         foreach (CompiledConstructionStatus effect in effects)
             if (effect.AfterDamage == afterDamage)
             {
-                Entity applied = ApplyStatus(target, owner, effect, attenuation,
+                var applied = ApplyStatus(target, owner, effect, attenuation,
                     effect.Tick == null ? 0f : forceBasis ?? (node < 0 ? running.Power : running.Cast.RemainingForce(node)));
-                if (!applied.IsNull && running.SpellResult != null && owner.Id == running.SourceId)
-                    PublishSpellResult(running, Core.Skills.Spells.SpellEventKind.StatusApplied,
-                        BodyFoot(target), target.id);
+                PublishStatusResult(running, owner, applied, BodyFoot(target));
             }
     }
 
@@ -1812,7 +1812,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     /// <param name="target">实际接受者。</param><param name="owner">当前归属人物。</param>
     /// <param name="effect">已编译状态。</param><param name="attenuation">接触或传播的实际衰减。</param>
     /// <param name="forceBasis">用于周期伤害的实际作用量。</param>
-    private static Entity ApplyStatus(Actor target, CastAuthority owner, CompiledConstructionStatus effect,
+    private static StatusReceipt ApplyStatus(Actor target, CastAuthority owner, CompiledConstructionStatus effect,
         float attenuation, float forceBasis)
     {
         BaseStats stats = null;
@@ -1835,21 +1835,22 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
                  !CombatStatusEffects.TryGetStatus(target, effect.Asset, null, out _))) return default;
         }
 
-        Entity status;
+        StatusReceipt applied;
         if (effect.Application == ConstructionStatusApplication.Strongest)
         {
-            status = CombatStatusEffects.ApplyStrongestStats(target, effect.Asset, effect.Duration, effect.Potency,
+            applied = CombatStatusEffects.ApplyStrongestStats(target, effect.Asset, effect.Duration, effect.Potency,
                 owner.Actor, stats);
         }
         else
         {
             float tickValue = effect.Tick == null ? 0f : forceBasis * attenuation * effect.Tick.ForcePerSecond;
             if (effect.Tick != null && tickValue <= 0f) return default;
-            status = CombatStatusEffects.ApplyStatusDeclaration(target, effect, owner.Actor,
+            applied = CombatStatusEffects.ApplyStatusDeclaration(target, effect, owner.Actor,
                 owner.Damage.AttackerPowerLevel ?? 0f, stats, tickValue);
         }
-        if (!status.IsNull)
+        if (applied.Changed)
         {
+            Entity status = applied.Instance;
             if (effect.WaitForDuration)
             {
                 status.AddComponent(new Core.Components.StatusActionWait());
@@ -1857,7 +1858,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
             }
             else status.RemoveComponent<Core.Components.StatusActionWait>();
         }
-        return status;
+        return applied;
     }
 
     /// <summary>直接接触和真实水路等传播都从这一入口应用目标响应。</summary>

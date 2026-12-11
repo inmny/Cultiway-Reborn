@@ -34,9 +34,8 @@ internal static partial class RecipientSpellV4
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
         if (actor?.data == null || !actor.isAlive() || !world.Allows(hit.Point) ||
-            !vigorWeaknesses.TryGetValue(context.Part, out StartingWeakness starting) || starting.Entry == null ||
-            !starting.Entry.Clear(actor)) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, actor.id, 1f, hit.Direction));
+            !vigorWeaknesses.TryGetValue(context.Part, out StartingWeakness starting) || starting.Entry == null) return;
+        context.EmitStatus(starting.Entry.Clear(actor));
     }
 
     private sealed class StartingWeakness(Actor actor)

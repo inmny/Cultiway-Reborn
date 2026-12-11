@@ -85,9 +85,9 @@ public sealed partial class ConstructedAbilityService
             {
                 contact.ApplyEffect?.Invoke(source, target);
                 contact.ApplyConfirmed?.Invoke(source, target, new ArtifactResultWriter(contact.Beat,
-                    ArtifactResultWriter.Body(target), targetId, (Vector2)running.Direction));
-                if (contact.ApplyStatus?.Invoke(source, target) == true)
-                    ConfirmSectorResult(running, node, ArtifactSectorHit.Status, point, targetId, 1f);
+                    ArtifactResultWriter.Body(target), targetId, (Vector2)running.Direction, running.SpellResult));
+                if (contact.ApplyStatus?.Invoke(source, target) is { Changed: true } receipt)
+                    ConfirmSectorStatus(running, node, ArtifactSectorHit.Status, point, receipt);
             }
         }
 
@@ -95,26 +95,23 @@ public sealed partial class ConstructedAbilityService
         {
             if (contact.Waves is { } waves) count = waves.CleanseLimit(targetId, count, node);
             if (count <= 0) return default;
-            int cleared = CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Friendly)
-                ? CombatStatusEffects.CleanseNegativeStatuses(target, count) : 0;
-            int dispelled = CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Hostile)
-                ? CombatStatusEffects.DispelPositiveStatuses(target, count) : 0;
-            int changed = cleared + dispelled;
-            if (changed > 0)
+            bool friendly = CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Friendly);
+            bool hostile = CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Hostile);
+            var removed = friendly ? CombatStatusEffects.CleanseResult(target, count) :
+                hostile ? CombatStatusEffects.DispelResult(target, count) : default;
+            if (removed.Changed)
             {
                 if (contact.Waves != null)
                 {
-                    contact.Waves.RecordCleanse(targetId, changed);
-                    if (cleared > 0) ConfirmSectorResult(running, node, ArtifactSectorHit.Cleansed, point, targetId,
-                        cleared, spellResult: SpellEventKind.StatusCleared);
-                    if (dispelled > 0) ConfirmSectorResult(running, node, ArtifactSectorHit.Dispelled, point, targetId,
-                        dispelled, spellResult: SpellEventKind.StatusCleared);
+                    contact.Waves.RecordCleanse(targetId, removed.Removed);
+                    ConfirmSectorStatus(running, node, friendly ? ArtifactSectorHit.Cleansed : ArtifactSectorHit.Dispelled,
+                        point, removed);
                 }
                 else
                 {
-                    SpatialVisualEffects.Particle(point + Vector3.forward * .42f, Vector3.forward * .8f,
-                        new Color(.64f, 1f, .82f), .20f, .34f);
-                    PublishSpellResult(running, SpellEventKind.StatusCleared, point, targetId, changed);
+                    new ArtifactResultWriter(contact.Beat, ArtifactResultWriter.Body(target), targetId,
+                        running.Direction, running.SpellResult).Status(removed,
+                        friendly ? ArtifactResultMark.Cleanse : ArtifactResultMark.Dispel);
                 }
             }
             return default;
@@ -135,10 +132,15 @@ public sealed partial class ConstructedAbilityService
         if (contact.Waves?.FirstImpact(targetId) != false)
         {
             pushed = ApplyArtifactAreaForce(running, node, source, target, contact.Force, out change);
-            CombatStatusEffects.ApplyContactStatus(target, StatusEffects.Daze, contact.Daze, source,
+            var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Daze, contact.Daze, source,
                 owner.Damage.AttackerPowerLevel ?? source.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Strongest,
                 pushed ? impactDazeStats : null);
-            daze = CombatStatusEffects.GetStatusRemaining(target, StatusEffects.Daze);
+            daze = applied.Remaining;
+            if (applied.Changed)
+            {
+                if (contact.Waves != null) ConfirmSectorStatus(running, node, ArtifactSectorHit.Status, point, applied);
+                else PublishStatusResult(running, owner, applied, point);
+            }
         }
         if (!contact.DamageFirst && contact.Damage > 0f && generation == worldGeneration &&
             target.data?.id == targetId && target.isAlive())
@@ -162,6 +164,19 @@ public sealed partial class ConstructedAbilityService
             !running.Cast.Finished && running.Cast.Age <= running.Cast.Plan.Nodes[0].Active.y) return;
         running.CompleteArtifactPulse = null;
         complete();
+    }
+
+    /// <summary>一道真实波前的状态结果同时供波前画面和接续使用。</summary>
+    private static void ConfirmSectorStatus(RunningCast running, int node, ArtifactSectorHit kind, Vector3 point,
+        StatusReceipt receipt)
+    {
+        if (running.ArtifactArea?.Waves?.AtNode(node) is not { } sector) return;
+        point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
+        Vector2 direction = sector.IsRadial ? sector.DirectionAt(point) : sector.Direction;
+        var result = receipt.ToSpellResult(point, direction);
+        sector.Drawing.Confirm(kind, result.Point, result.Direction, running.Cast.Age - sector.Delay,
+            result.Target, result.Amount);
+        sector.SubmitContact(result);
     }
 
     private static void ConfirmSectorResult(RunningCast running, int node, ArtifactSectorHit kind, Vector3 point,

@@ -56,7 +56,7 @@ internal static class GroundAreaV4
     internal static readonly SpellRecipe MudPool = Build(2.8f, 2.8f, 3.1f, .15f,
         GroundSurfaceStyle.Mud, SpellEventKind.AreaEntered, Slow, SpellEventKind.StatusApplied);
     internal static readonly SpellRecipe PoisonPool = Build(2.2f, 2.2f, 2.4f, .3f,
-        GroundSurfaceStyle.Poison, SpellEventKind.Actor, Poison, SpellEventKind.StatusApplied, windup: 0f);
+        GroundSurfaceStyle.Poison, SpellEventKind.AreaEntered, Poison, SpellEventKind.StatusApplied, windup: 0f);
 
     private static SpellRecipe Build(float width, float depth, float duration, float interval, GroundSurfaceStyle style,
         SpellEventKind on, Action<SpellEffectContext> apply, SpellEventKind emits, bool friendly = false,
@@ -78,7 +78,8 @@ internal static class GroundAreaV4
                     effect => ((AreaShape)effect.Part.Step.Shape).ReadOccupants(effect),
                     emits: SpellEventKind.Actor | SpellEventKind.AreaEntered | SpellEventKind.AreaExited),
             ],
-            Effects = [new(on, apply, emits: emits)],
+            Effects = [new(on, apply, style == GroundSurfaceStyle.Poison ? SpellRepeat.OncePerTarget : SpellRepeat.EveryEvent,
+                emits: emits)],
         };
     }
 
@@ -96,9 +97,7 @@ internal static class GroundAreaV4
         var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.3f, world.Caster,
             world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = -.26f });
-        if (!applied.Instance.IsNull)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, contact.Point, contact.Target, applied.Remaining,
-                contact.Direction, ground: contact.Ground, recipientFoot: contact.RecipientFoot));
+        context.EmitStatus(applied);
     }
 
     private static void Restore(SpellEffectContext context)
@@ -121,13 +120,12 @@ internal static class GroundAreaV4
         var world = (WorldSpellCast)effect.World;
         SpellEvent touch = effect.Result;
         Actor target = World.world.units.get(touch.Target);
-        if (target?.data == null || !target.isAlive() || target.hasTrait(S_Trait.poison_immune) ||
-            CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _)) return;
-        CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Poison, 3f, world.Caster,
-            world.Caster.GetExtend().GetPowerLevel());
-        if (CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _))
-            effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, touch.Target, 3f, touch.Direction,
-                ground: touch.Ground, recipientFoot: touch.RecipientFoot));
+        if (target?.data == null || !target.isAlive() || !world.Allows(touch.Point) || target.hasTrait(S_Trait.poison_immune) ||
+            CombatStatusEffects.HasStatus(target, StatusEffects.Poison)) return;
+        const float poisonSeconds = 3f, damagePerSecond = 3f;
+        effect.EmitStatus(CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Poison, poisonSeconds, world.Caster,
+            world.PowerLevel ?? world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null,
+            tickValue: damagePerSecond * world.EffectScale, tickElement: ElementComposition.Static.Poison));
     }
 
     /// <summary>同一份逻辑覆盖供预警、脚点查找、地面材质和本拍雷路读取。</summary>

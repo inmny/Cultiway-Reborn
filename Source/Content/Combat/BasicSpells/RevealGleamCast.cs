@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Skills;
@@ -52,11 +53,10 @@ ActiveAbilityTargetMode.Point)
 
     /// <summary>从灯的地面落点逐点查光路，墙格和任务禁区遮光，敌方屏障沿用正式拦截检查。</summary>
     /// <param name="point">画面中的地面像素或候选敌人脚点。</param>
-    internal static int Reveal(Actor actor)
+    internal static StatusReceipt Reveal(Actor actor)
     {
-        if (!CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Concealed, out _)) return 0;
-        int removed = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Concealed);
-        if (removed > 0) actor.updateStats();
+        var removed = CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.Concealed);
+        if (removed.Changed) actor.updateStats();
         return removed;
     }
 

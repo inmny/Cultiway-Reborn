@@ -8,6 +8,7 @@ caster.removeTrait("super_health");
 caster.updateStats();
 await Advance(.2f);
 caster.setHealth(caster.getMaxHealth() / 2);
+int initialCasterHealth = caster.getHealth();
 receiver.setHealth(receiver.getMaxHealth());
 int startHealth = receiver.getHealth();
 
@@ -65,8 +66,6 @@ Entity StatusOn(Actor actor, Cultiway.Core.Libraries.StatusEffectAsset effect) =
 object Trace() => ticks.Select(tick => new
     { type = tick.Type.ToString(), tick.Attacker, tick.Amount, tick.Element, tick.Reaction, tick.At }).ToArray();
 bool Close(float first, float second) => Mathf.Abs(first - second) < .004f;
-var repairs = (IList)service.GetField("lifeRepairs", F).GetValue(null);
-object LastRepair() => repairs.Cast<object>().LastOrDefault(repair => (long)Field(repair, "Id") == sourceId);
 var beforeAttack = typeof(ActorExtend).GetField("action_before_be_attacked", F);
 var previous = beforeAttack.GetValue(null);
 ActorExtend.RegisterActionBeforeBeAttacked(Observe);
@@ -78,7 +77,7 @@ try
     Entity healing = StatusOn(caster, restoration);
     float firstTimer = active[0].GetComponent<StatusTickState>().Timer;
     Check(contacts.Any(hit => hit.TargetId == receiver.id) && ticks.Count == 0 &&
-        receiver.getHealth() == startHealth && LastRepair() == null &&
+        receiver.getHealth() == startHealth && caster.getHealth() == initialCasterHealth &&
         firstTimer > .1f && firstTimer < 1f, "同次真实接触施加三种伤害与回春，未提前结算",
         new { startHealth, firstTimer, contacts = contacts.Count });
 
@@ -91,21 +90,21 @@ try
     caster.setHealth(caster.getMaxHealth() / 2);
     int startHealing = caster.getHealth();
     await Advance(.43f);
-    object repair = LastRepair();
     Check(ticks.Count == harm.Length && harm.Select((effect, index) => ticks.Count(tick =>
         tick.Type == effect.Item2 && tick.Attacker == sourceId && Close(tick.Amount, amounts[index]) &&
         Enumerable.Range(0, 8).All(element => Close(tick.Element[element], effect.Item5[element])) &&
         tick.Reaction) == 1).All(match => match) && receiver.getHealth() < startHealth &&
-        repair != null && (int)Field(repair, "Amount") == 12 && caster.getHealth() >= startHealing + 12,
+        caster.getHealth() == startHealing + 12,
         "每类只提交一次原类别、元素和份量，回春实际恢复十二点",
         new { ticks = Trace(), amounts, hp = receiver.getHealth(), recovered = caster.getHealth() - startHealing });
 
     Check(CombatStatusEffects.RemoveStatus(receiver, harm[0].Item1, caster) == 1, "按原来源指定解除灼烧");
+    int afterHealing = caster.getHealth();
     await Advance(1.22f);
     Check(ticks.Count(tick => tick.Type == AttackType.Fire) == 1 &&
         ticks.Count(tick => tick.Type == AttackType.Poison) == 2 &&
         ticks.Count(tick => tick.Type == AttackType.Other) == 2 &&
-        !CombatStatusEffects.HasStatus(caster, restoration) && LastRepair() == null,
+        !CombatStatusEffects.HasStatus(caster, restoration) && caster.getHealth() == afterHealing,
         "解除的灼烧停止，其他状态继续，回春到期后不再恢复", Trace());
 
     caster.dieAndDestroy(AttackType.None);

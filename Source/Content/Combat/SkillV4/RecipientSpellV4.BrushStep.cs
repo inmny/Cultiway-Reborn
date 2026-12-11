@@ -31,9 +31,8 @@ internal static partial class RecipientSpellV4
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
         BrushStepArt art = world.Visuals.FindArt<BrushStepArt>(context.Part.Step.Index);
-        if (actor?.data == null || !world.Allows(hit.Point) || art == null ||
-            !ClearSlowness(actor, art.Slow, art.SlowId)) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusCleared, SpatialActorPose.Foot(actor), actor.id, 1f, hit.Direction));
+        if (actor?.data == null || !world.Allows(hit.Point) || art == null) return;
+        context.EmitStatus(ClearSlowness(actor, art.Slow, art.SlowId), SpatialActorPose.Foot(actor));
     }
 
     private sealed class BrushStepShape()

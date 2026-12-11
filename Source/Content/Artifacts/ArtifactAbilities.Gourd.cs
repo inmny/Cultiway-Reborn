@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
@@ -415,17 +416,17 @@ public partial class ArtifactAbilities
         return maximum == earth ? EssenceElement.Earth : EssenceElement.Iron;
     }
 
-    private static bool ApplyFiveEssenceStatus(
+    private static StatusReceipt ApplyFiveEssenceStatus(
         Actor source, Actor target, EssenceElement element, float duration, float tickDamage) => element switch
     {
-        EssenceElement.Fire => CombatStatusEffects.TryApplyTickingStatus(target, StatusEffects.Burn, duration, tickDamage,
+        EssenceElement.Fire => CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Burn, duration, tickDamage,
             new ElementComposition(fire: 1f), source),
-        EssenceElement.Wood => CombatStatusEffects.TryApplyTickingStatus(target, StatusEffects.Poison, duration, tickDamage,
+        EssenceElement.Wood => CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Poison, duration, tickDamage,
             new ElementComposition(wood: 1f), source),
-        EssenceElement.Water => CombatStatusEffects.TryApplyStatus(target, StatusEffects.Slow, duration, source),
-        EssenceElement.Earth => CombatStatusEffects.TryApplyStatus(target, StatusEffects.Daze, duration * .35f, source),
-        EssenceElement.Iron => CombatStatusEffects.TryApplyStatus(target, StatusEffects.ArmorBreak, duration, source),
-        _ => false,
+        EssenceElement.Water => CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Slow, duration, source),
+        EssenceElement.Earth => CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Daze, duration * .35f, source),
+        EssenceElement.Iron => CombatStatusEffects.ApplyStatusResult(target, StatusEffects.ArmorBreak, duration, source),
+        _ => default,
     };
 
     private static void ConfigureGourdAbilityVisuals() => ConfigureSpiritGourdReserveVisuals();

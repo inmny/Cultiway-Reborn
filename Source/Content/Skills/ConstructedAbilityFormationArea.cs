@@ -27,16 +27,16 @@ public sealed partial class ConstructedAbilityService
                 if ((target == source || target.kingdom == source.kingdom) &&
                     !SkillTargetRelationResolver.HasHostileRelation(source, target))
                 {
-                    CombatStatusEffects.CleanseNegativeStatuses(target, 2);
+                    PublishStatusResult(running, owner, CombatStatusEffects.CleanseResult(target, 2), BodyFoot(target));
                     CombatResourceEffects.RestoreHealth(target, target.stats[S.health] * .05f * formation.Strength);
                 }
                 if (enemy)
-                    CombatStatusEffects.ApplyTickingStatus(target, StatusEffects.Burn, 4f,
-                        source.stats[S.damage] * .05f * formation.Strength, new Core.ElementComposition(pos: 1f), source);
+                    PublishStatusResult(running, owner, CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Burn, 4f,
+                        source.stats[S.damage] * .05f * formation.Strength, new Core.ElementComposition(pos: 1f), source), BodyFoot(target));
                 break;
             case FormationAreaKind.Yin when enemy:
-                CombatStatusEffects.ApplyStatus(target, StatusEffects.Freeze, 1f, source);
-                CombatStatusEffects.ApplyStatus(target, StatusEffects.Silence, 3f, source);
+                PublishStatusResult(running, owner, CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Freeze, 1f, source), BodyFoot(target));
+                PublishStatusResult(running, owner, CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Silence, 3f, source), BodyFoot(target));
                 DrainFormationWakan(source, target, 12f * formation.Strength);
                 break;
         }

@@ -29,12 +29,8 @@ internal static class StoneSkinV4
     {
         var cast = (WorldSpellCast)context.World;
         Actor person = cast.Caster;
-        if (person?.data == null || person.id != context.Result.Target || !CanStart(person) ||
-            !GiveArmor(person, person, Duration, ArmorBonus * cast.EffectScale)) return;
-        float duration = CombatStatusEffects.GetStatusRemaining(person, StatusEffects.GuardBlessing);
-        if (duration > 0f)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, context.Result.Point, person.id, duration,
-                context.Result.Direction));
+        if (person?.data == null || person.id != context.Result.Target || !CanStart(person)) return;
+        context.EmitStatus(GiveArmor(person, person, Duration, ArmorBonus * cast.EffectScale));
     }
 
     private sealed class SkinShape : SpellShape, IWorldSpellLaunch

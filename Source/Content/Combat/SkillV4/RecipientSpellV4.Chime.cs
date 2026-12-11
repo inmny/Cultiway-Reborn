@@ -38,8 +38,8 @@ internal static partial class RecipientSpellV4
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
         if (actor?.data == null || !actor.isAlive() || !world.Allows(hit.Point) ||
-            ReadSleep(actor) is not { } sleep || !Wake(actor, sleep)) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, actor.id, 1f, hit.Direction));
+            ReadSleep(actor) is not { } sleep) return;
+        context.EmitStatus(Wake(actor, sleep));
     }
 
     private sealed class ChimeShape() : RecipientShape<ChimeArt>(0f, FlyChime, true, chooseAtSlot: true)

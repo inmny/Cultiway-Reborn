@@ -45,11 +45,9 @@ internal static class FrostFoldV4
         Actor actor = World.world.units.get(hit.Target);
         if (actor?.data == null || !world.Allows(hit.Point) ||
             CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Slow, out _)) return;
-        var status = CombatStatusEffects.ApplyContactStatus(actor, StatusEffects.Slow, FrostFoldCast.SlowTime,
+        var status = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Slow, FrostFoldCast.SlowTime,
             world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, FrostFoldCast.SlowStats);
-        if (!status.IsNull && !status.Tags.Has<TagRecycle>())
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, hit.Target,
-                status.GetComponent<AliveTimeLimit>().value, hit.Direction));
+        context.EmitStatus(status);
     }
 
     private sealed class Feet

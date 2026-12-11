@@ -34,8 +34,8 @@ internal static class ShadowShearsV4
         Actor actor = World.world.units.get(hit.Target);
         var art = cast.Visuals.FindArt<ShearsArt>(context.Part.Step.Index);
         if (actor?.data == null || art == null || art.Identity != actor.data ||
-            !HasOriginalHaste(actor, art.Haste) || !CombatStatusEffects.DetachSharedStatus(actor, art.Haste)) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, hit.Target, 1f, hit.Direction));
+            !HasOriginalHaste(actor, art.Haste)) return;
+        context.EmitStatus(CombatStatusEffects.RemoveInstanceResult(actor, art.Haste));
     }
 
     private sealed class ShearsShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts

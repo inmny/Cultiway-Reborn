@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using System.Collections.Generic;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
@@ -52,14 +53,14 @@ ActiveAbilityTargetMode.Point)
             IsOpen(TileAt(map, source.current_position), target.WorldScope);
     }
 
-    internal static float ApplyStagger(Actor target, Actor source, float sourcePower, out bool interrupted)
+    internal static StatusReceipt ApplyStagger(Actor target, Actor source, float sourcePower, out bool interrupted)
     {
         interrupted = false;
         bool couldCast = target.canUseSpells();
-        var stagger = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Stagger, StaggerTime, source, sourcePower);
-        if (stagger.IsNull || stagger.Tags.Has<TagRecycle>()) return 0f;
+        var stagger = CombatStatusEffects.ApplyConfirmedResult(target, StatusEffects.Stagger, StaggerTime, source, sourcePower);
+        if (!stagger.Changed) return default;
         target.updateStats();
         interrupted = couldCast && !target.canUseSpells();
-        return stagger.GetComponent<AliveTimeLimit>().value;
+        return stagger;
     }
 }

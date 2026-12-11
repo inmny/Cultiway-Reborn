@@ -54,6 +54,9 @@ object Field(object value, string name) => value.GetType().GetField(name, F).Get
 var runnerType = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Performance.CooperativeSimulationRunner");
 var runner = runnerType.GetProperty("Instance").GetValue(null);
 bool Boundary() => (bool)runnerType.GetProperty("IsAtCycleBoundary").GetValue(runner);
+var actionControl = typeof(AbilityCast).Assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true);
+var isBusy = actionControl.GetMethod("IsBusy", F);
+bool ActionIsBusy(Actor actor) => (bool)isBusy.Invoke(null, new object[] { actor.id });
 
 async Task Advance(float seconds)
 {
@@ -155,7 +158,7 @@ async Task Fire(AbilityDefinition d, Actor a, Actor target, ConstructionWorldSco
     {
         a.id, flying = a.isFlying(), weapon = a.hasWeapon(),
         frozen = a.stats.hasTag("frozen_ai"), immovable = a.stats.hasTag("immovable"),
-        busy = BodyControlState.IsBusy(a.id)
+        busy = ActionIsBusy(a)
     });
     a.attack_timer = 999;
 }
@@ -580,7 +583,7 @@ try
                 "移动后真实接触仍由同刻身体结算一次", new { count = contacts.Count });
         Place(target, 12, 12);
         await Advance(.7f);
-        Check(!BodyControlState.IsBusy(source.id) && source.position_height == 0,
+        Check(!ActionIsBusy(source) && source.position_height == 0,
             d.Id + "收势归还身体并保留实际终点");
         var ending = endings.Last(e => e.Fact.AbilityId == d.Id);
         Check(!ending.Fact.Cancelled && ending.Fact.Age >= 1.59f, d.Id + "由真实正常结束事实确认完整动作",

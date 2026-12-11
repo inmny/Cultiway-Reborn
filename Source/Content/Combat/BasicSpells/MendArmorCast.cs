@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
@@ -51,11 +52,6 @@ internal static partial class MendArmorCast {
         receiver.current_tile is { } tile &&
         (target.WorldScope == null || target.WorldScope.IsValid() && target.WorldScope.Allows(AbilityId, tile));
 
-    internal static int ClearArmorBreak(Actor actor)
-    {
-        int removed = 0;
-        while (CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.ArmorBreak, out var status) &&
-               CombatStatusEffects.DetachSharedStatus(actor, status)) removed++;
-        return removed;
-    }
+    internal static StatusReceipt ClearArmorBreak(Actor actor) =>
+        CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.ArmorBreak);
 }

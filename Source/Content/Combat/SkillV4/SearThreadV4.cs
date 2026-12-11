@@ -43,11 +43,7 @@ internal static class SearThreadV4
         var applied = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Burn, BurnDuration,
             world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null,
             tickValue: BurnPerSecond, tickElement: ElementComposition.Static.Fire);
-        if (applied.Instance.IsNull) return;
-        if (applied.Created)
-            StatusService.RecordContact(applied.Instance, actor, contact.Point, contact.Direction);
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, contact.Point, contact.Target,
-            applied.Remaining, contact.Direction));
+        context.EmitStatus(applied);
     }
 
     private sealed class PathState

@@ -31,9 +31,7 @@ internal static class WashCircleV4
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
         if (actor?.data == null || !actor.isAlive() || !cast.Allows(hit.Point)) return;
-        int removed = ClearPoison(actor);
-        if (removed > 0)
-            context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, actor.id, removed, hit.Direction));
+        context.EmitStatus(CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.Poison));
     }
 
     private static float Spread(float scale) => Mathf.Lerp(SpreadTime, .89f, scale - 1f);

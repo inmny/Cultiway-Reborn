@@ -50,11 +50,7 @@ internal static class VenomDartV4
             !flights.TryGetValue(context.Part, out Flight flight)) return;
         GetHitEvent attack = flight.Attack;
         Actor owner = attack.AttackerIsActor ? World.world.units.get(attack.AttackerID) : null;
-        Entity poison = ApplyPoison(victim, owner, attack.AttackerPowerLevel ?? 0f);
-        if (poison.IsNull) return;
-        StatusService.RecordContact(poison, victim, hit.Point, hit.Direction);
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, hit.Target,
-            poison.GetComponent<AliveTimeLimit>().value, hit.Direction));
+        context.EmitStatus(ApplyPoison(victim, owner, attack.AttackerPowerLevel ?? 0f));
     }
 
     private sealed class Flight

@@ -32,9 +32,7 @@ internal static partial class RecipientSpellV4
         var hit = context.Result;
         Actor target = World.world.units.get(hit.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(hit.Point)) return;
-        int count = MendArmorCast.ClearArmorBreak(target);
-        if (count > 0)
-            context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, target.id, count, hit.Direction));
+        context.EmitStatus(MendArmorCast.ClearArmorBreak(target));
     }
 
     private sealed class MendShape() : RecipientShape<MendArt>(0f, FlyPlates, true, AtCasterFoot, chooseAtSlot: true)

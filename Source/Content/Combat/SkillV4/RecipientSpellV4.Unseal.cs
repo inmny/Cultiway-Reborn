@@ -24,8 +24,8 @@ internal static partial class RecipientSpellV4
         var cast = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
-        if (actor?.data == null || !actor.isAlive() || !cast.Allows(hit.Point) || !RemoveSilence(actor)) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, hit.Target, 1f, hit.Direction));
+        if (actor?.data == null || !actor.isAlive() || !cast.Allows(hit.Point)) return;
+        context.EmitStatus(RemoveSilence(actor));
     }
 
     private sealed class UnsealShape()

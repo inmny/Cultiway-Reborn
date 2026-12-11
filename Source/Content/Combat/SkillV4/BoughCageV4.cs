@@ -52,13 +52,13 @@ internal static class BoughCageV4
         var cast = (WorldSpellCast)context.World;
         CageTarget aim = targets.GetValue(cast, static _ => new())[context.Part.Step.Index];
         if (!aim.Present(cast) || aim.Actor.id != context.Result.Target) return;
-        aim.Binding = CombatStatusEffects.ApplyConfirmedStatus(aim.Actor, StatusEffects.Bound, HoldFor, cast.Caster,
+        var applied = CombatStatusEffects.ApplyConfirmedResult(aim.Actor, StatusEffects.Bound, HoldFor, cast.Caster,
             cast.Caster.GetExtend().GetPowerLevel());
+        aim.Binding = applied.Instance;
         if (!aim.Holding()) return;
         SpellEvent hit = context.Result;
-        float duration = aim.Binding.GetComponent<AliveTimeLimit>().value;
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, hit.Target, duration, hit.Direction));
-        context.Emit(new SpellEvent(SpellEventKind.Ground, hit.Point, hit.Target, duration, hit.Direction));
+        context.EmitStatus(applied);
+        context.Emit(new SpellEvent(SpellEventKind.Ground, hit.Point, hit.Target, applied.Remaining, hit.Direction));
     }
 
     private static bool Eligible(WorldSpellCast cast, Actor actor) => CanTarget(cast.Caster,

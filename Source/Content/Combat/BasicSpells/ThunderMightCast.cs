@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Effects;
@@ -43,8 +44,8 @@ internal static class ThunderMightCast
     /// <param name="actor">准备施法的人物。</param>
     internal static bool CanStart(Actor actor) => !CombatStatusEffects.HasStatus(actor, StatusEffects.BattleBlessing);
 
-    internal static bool GiveMight(Actor source, Actor receiver, float bonus) =>
-        CombatStatusEffects.ApplyStrongestStatus(receiver, StatusEffects.BattleBlessing, Duration, bonus,
+    internal static StatusReceipt GiveMight(Actor source, Actor receiver, float bonus) =>
+        CombatStatusEffects.ApplyStrongestStats(receiver, StatusEffects.BattleBlessing, Duration, bonus,
             source, new BaseStats { [S.multiplier_damage] = bonus });
 
     /// <summary>确认当下是人物自己踩在干地上。</summary>

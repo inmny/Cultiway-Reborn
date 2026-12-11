@@ -39,11 +39,10 @@ internal static class TailwindV4
         MapBox map = World.world;
         Actor receiver = map.units.get(touch.Target);
         if (!WorldSpellEffects.FriendlyWithin(cast, receiver, TransferReach) || !CanHasten(receiver)) return;
-        Entity status = GiveHaste(cast.Caster, receiver, MoveBonus * cast.EffectScale);
-        if (status.IsNull) return;
+        var status = GiveHaste(cast.Caster, receiver, MoveBonus * cast.EffectScale);
+        if (!status.Changed) return;
         Vector3 foot = SpatialActorPose.Foot(receiver);
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, foot, receiver.id,
-            status.GetComponent<AliveTimeLimit>().value, touch.Direction));
+        context.EmitStatus(status, foot);
         context.AwaitResult(confirm =>
         {
             map.StartCoroutine(WaitForStep(map, cast, receiver, foot, confirm));

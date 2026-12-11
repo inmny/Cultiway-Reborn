@@ -853,12 +853,11 @@ public sealed partial class ConstructedAbilityService : BaseSystem, IActiveAbili
             castId = running.Id;
             if (!practice && plan.Use.SelfStatus is { } stance)
             {
-                Entity status = ApplyStatus(targetActor, running.InitialOwner, stance, 1f, power);
+                var applied = ApplyStatus(targetActor, running.InitialOwner, stance, 1f, power);
                 KnightTechniqueAsset technique = KnightTechniqueStatuses.RequiredTechnique(stance.Asset);
-                if (!status.IsNull && technique != null)
-                    KnightTechniqueStatuses.BindStance(status, technique, body.Weapon, running.Id);
-                if (!status.IsNull)
-                    PublishSpellResult(running, SpellEventKind.StatusApplied, BodyFoot(targetActor), targetActor.id);
+                if (applied.Changed && technique != null)
+                    KnightTechniqueStatuses.BindStance(applied.Instance, technique, body.Weapon, running.Id);
+                PublishStatusResult(running, running.InitialOwner, applied, BodyFoot(targetActor));
             }
             CastStarted?.Invoke(new ConstructedCastStarted(running.Id, id, sourceId, origin, startedAt,
                 running.CorrelationId));

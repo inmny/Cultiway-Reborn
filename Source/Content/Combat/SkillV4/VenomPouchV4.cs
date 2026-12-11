@@ -72,9 +72,7 @@ internal static class VenomPouchV4
         SpellEvent touch = context.Result;
         Actor actor = World.world.units.get(touch.Target);
         if (actor?.data == null || !actor.isAlive() || !cast.Allows(touch.Point)) return;
-        float duration = PutPoison(actor, cast.Caster, ContactFor(context.Part).Power, cast.EffectScale);
-        if (duration > 0f)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, actor.id, duration, touch.Direction));
+        context.EmitStatus(PutPoison(actor, cast.Caster, ContactFor(context.Part).Power, cast.EffectScale));
     }
 
     private sealed class DropContact

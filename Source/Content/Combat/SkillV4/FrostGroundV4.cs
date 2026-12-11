@@ -39,13 +39,12 @@ internal static class FrostGroundV4
         SpellEvent touch = context.Result;
         Actor actor = World.world.units.get(touch.Target);
         if (actor?.data == null || !world.Allows(touch.Point)) return;
-        var applied = CombatStatusEffects.ApplyContactStatus(actor, StatusEffects.Slow, FrostGroundCast.SlowTime,
+        var applied = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Slow, FrostGroundCast.SlowTime,
             world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = FrostGroundCast.SpeedChange });
-        if (applied.IsNull || applied.Tags.Has<TagRecycle>()) return;
-        world.Visuals.FindArt<FrostPicture>(context.Part.Frame.Seed)?.Mark(actor, world.Caster, applied);
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, touch.Target,
-            CombatStatusEffects.GetStatusRemaining(actor, StatusEffects.Slow), touch.Direction));
+        if (!applied.Changed) return;
+        world.Visuals.FindArt<FrostPicture>(context.Part.Frame.Seed)?.Mark(actor, world.Caster, applied.Instance);
+        context.EmitStatus(applied);
     }
 
     private sealed class FrostShape : SpellShape

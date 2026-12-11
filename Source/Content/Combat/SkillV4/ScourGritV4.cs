@@ -65,9 +65,7 @@ internal static class ScourGritV4
         Actor actor = World.world.units.get(touch.Target);
         if (actor?.data == null || !actor.isAlive() || !WallSparkContact.IsGrounded(World.world, actor) ||
             !cast.Allows(touch.Point)) return;
-        float duration = ApplyBreak(actor, cast.Caster, State(context.Part).Power);
-        if (duration > 0f)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, actor.id, duration, touch.Direction));
+        context.EmitStatus(ApplyBreak(actor, cast.Caster, State(context.Part).Power));
     }
 
     private sealed class GritPass

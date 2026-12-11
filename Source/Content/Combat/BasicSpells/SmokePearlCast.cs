@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -69,13 +70,13 @@ internal static class SmokePearlCast
         map?.GetTile(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y)) is { } tile &&
         request.WorldScope?.Allows(AbilityId, tile) != false;
 
-    internal static float Conceal(Actor source, Actor target, float strength)
+    internal static StatusReceipt Conceal(Actor source, Actor target, float strength)
     {
-        if (CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Concealed, out _)) return 0f;
-        var status = CombatStatusEffects.ApplyConfirmedStatus(
+        if (CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Concealed, out _)) return default;
+        var status = CombatStatusEffects.ApplyConfirmedResult(
             target, StatusEffects.Concealed, Duration * strength, source, source.GetExtend().GetPowerLevel());
-        if (status.IsNull) return 0f;
+        if (!status.Changed) return default;
         target.updateStats();
-        return status.GetComponent<AliveTimeLimit>().value;
+        return status;
     }
 }

@@ -34,11 +34,10 @@ internal static class ThunderMightV4
         var cast = (WorldSpellCast)context.World;
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
-        if (!WorldSpellEffects.FriendlyWithin(cast, actor, TransferRange) || !CanStart(actor) ||
-            !GiveMight(cast.Caster, actor, DamageBonus * cast.EffectScale)) return;
-        float duration = CombatStatusEffects.GetStatusRemaining(actor, StatusEffects.BattleBlessing);
-        if (duration <= 0f) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, actor.id, duration, hit.Direction));
+        if (!WorldSpellEffects.FriendlyWithin(cast, actor, TransferRange) || !CanStart(actor)) return;
+        var applied = GiveMight(cast.Caster, actor, DamageBonus * cast.EffectScale);
+        if (!applied.Changed) return;
+        context.EmitStatus(applied);
         if (actor != cast.Caster || !stances.TryGetValue(context.Part, out GatheredStep stance) ||
             !stance.Grounded || !HasFooting(actor)) return;
         Vector2 movement = (Vector2)hit.Point - stance.Start;

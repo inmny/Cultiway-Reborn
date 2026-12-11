@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.Core.Skills.Effects;
@@ -48,7 +49,7 @@ internal static class StoneSkinCast
     /// <param name="actor">准备施法的人物。</param>
     internal static bool CanStart(Actor actor) => !CombatStatusEffects.HasStatus(actor, StatusEffects.GuardBlessing);
 
-    internal static bool GiveArmor(Actor source, Actor target, float duration, float armor) =>
-        CombatStatusEffects.ApplyStrongestStatus(target, StatusEffects.GuardBlessing, duration,
+    internal static StatusReceipt GiveArmor(Actor source, Actor target, float duration, float armor) =>
+        CombatStatusEffects.ApplyStrongestStats(target, StatusEffects.GuardBlessing, duration,
             armor, source, new BaseStats { [S.armor] = armor });
 }

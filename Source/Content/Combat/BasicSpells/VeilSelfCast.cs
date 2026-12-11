@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Content.Components;
@@ -34,12 +35,12 @@ internal static class VeilSelfCast
         source?.data != null && source.isAlive() &&
         !CombatStatusEffects.TryGetActiveStatus(source, StatusEffects.Concealed, out _);
 
-    internal static Entity ConcealSelf(Actor source, float scale)
+    internal static StatusReceipt ConcealSelf(Actor source, float scale)
     {
-        Entity status = CombatStatusEffects.ApplyConfirmedStatus(source, StatusEffects.Concealed, Duration * scale,
+        var status = CombatStatusEffects.ApplyConfirmedResult(source, StatusEffects.Concealed, Duration * scale,
             source, source.GetExtend().GetPowerLevel());
-        if (status.IsNull) return status;
-        status.AddComponent(new VeilStatusAppearance());
+        if (!status.Changed) return status;
+        status.Instance.AddComponent(new VeilStatusAppearance());
         source.updateStats();
         return status;
     }

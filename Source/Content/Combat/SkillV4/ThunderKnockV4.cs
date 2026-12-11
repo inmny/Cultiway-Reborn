@@ -36,11 +36,10 @@ internal static class ThunderKnockV4
         SpellEvent touch = context.Result;
         Actor target = World.world.units.get(touch.Target);
         if (target?.data == null || !cast.Allows(touch.Point)) return;
-        float duration = ApplyStagger(target, cast.Caster, cast.Caster.GetExtend().GetPowerLevel(), out bool interrupted);
-        if (duration <= 0f) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, target.id, duration, touch.Direction));
+        var applied = ApplyStagger(target, cast.Caster, cast.Caster.GetExtend().GetPowerLevel(), out bool interrupted);
+        context.EmitStatus(applied);
         if (interrupted)
-            context.Emit(new SpellEvent(SpellEventKind.Intercepted, touch.Point, target.id, duration, touch.Direction));
+            context.Emit(new SpellEvent(SpellEventKind.Intercepted, touch.Point, target.id, applied.Remaining, touch.Direction));
     }
 
     private sealed class KnockShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts

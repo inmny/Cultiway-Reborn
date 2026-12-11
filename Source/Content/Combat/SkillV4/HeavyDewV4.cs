@@ -80,11 +80,9 @@ internal static class HeavyDewV4
         Actor actor = World.world.units.get(touch.Target);
         if (actor?.data == null || !world.Allows(touch.Point)) return;
         float power = world.Caster.GetExtend().GetPowerLevel();
-        var active = CombatStatusEffects.ApplyContactStatus(actor, StatusEffects.Weaken, WeakenTime, world.Caster,
+        var active = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Weaken, WeakenTime, world.Caster,
             power, ConstructionStatusApplication.Refresh, new BaseStats { [strings.S.multiplier_damage] = DamageMultiplierDelta });
-        if (!active.IsNull)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, touch.Target,
-                CombatStatusEffects.GetStatusRemaining(actor, StatusEffects.Weaken), touch.Direction));
+        context.EmitStatus(active);
     }
 
     /// <summary>同一滴露团用原画布，从结算过程中更新靠近人物脚边的亮痕。</summary>

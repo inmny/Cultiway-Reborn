@@ -24,11 +24,9 @@ internal static partial class RecipientSpellV4
         Actor actor = World.world.units.get(hit.Target);
         if (actor?.data == null || !actor.isAlive() || !world.Allows(hit.Point)) return;
         Actor caster = world.Caster;
-        Entity status = CombatStatusEffects.ApplyConfirmedStatus(actor, StatusEffects.Freeze, FreezeTime, caster,
+        var status = CombatStatusEffects.ApplyConfirmedResult(actor, StatusEffects.Freeze, FreezeTime, caster,
             caster.GetExtend().GetPowerLevel());
-        if (!status.IsNull)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, SpatialActorPose.Foot(actor), hit.Target,
-                status.GetComponent<AliveTimeLimit>().value, hit.Direction));
+        context.EmitStatus(status, SpatialActorPose.Foot(actor));
     }
 
     private sealed class LockShape() : RecipientShape<LockArt>(0f, SpellTrajectories.Still, true, SpellOrigins.AtSlot,

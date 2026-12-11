@@ -44,14 +44,11 @@ internal static class ArmorFadeV4
         if (person?.StillHere != true || !person.CanTarget(world) || !world.Allows(context.Result.Point)) return;
         var caster = world.Caster.GetExtend();
         float duration = ArmorFadeCast.Duration * SkillCasterContextService.Resolve(caster).EffectScale;
-        Entity applied = CombatStatusEffects.ApplyConfirmedStatus(person.Actor, StatusEffects.ArmorBreak,
+        var applied = CombatStatusEffects.ApplyConfirmedResult(person.Actor, StatusEffects.ArmorBreak,
             duration, world.Caster, caster.GetPowerLevel());
-        if (applied.IsNull || applied.Tags.Has<TagRecycle>() ||
-            !CombatStatusEffects.TryGetStatus(person.Actor, StatusEffects.ArmorBreak, world.Caster, out Entity current) ||
-            current != applied) return;
-        person.Applied = applied;
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, SpatialActorPose.Foot(person.Actor),
-            person.Actor.id, applied.GetComponent<AliveTimeLimit>().value, context.Result.Direction));
+        if (!applied.Changed) return;
+        person.Applied = applied.Instance;
+        context.EmitStatus(applied, SpatialActorPose.Foot(person.Actor));
     }
 
     private sealed class Person(Actor actor, Actor caster)

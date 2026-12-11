@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Libraries;
@@ -62,8 +63,8 @@ internal static class BarkShelterCast {
     internal static Vector3 Landing(Vector3 foot, float side, float height) =>
         foot + new Vector3(side * .19f, -.19f, .27f) * height;
 
-    internal static bool ApplyGuard(Actor source, Actor recipient, float armor) =>
-        CanReceiveArmor(recipient) &&
-        CombatStatusEffects.ApplyStrongestStatus(recipient, StatusEffects.GuardBlessing, Duration, armor, source,
-            new BaseStats { [S.armor] = armor });
+    internal static StatusReceipt ApplyGuard(Actor source, Actor recipient, float armor) =>
+        CanReceiveArmor(recipient) ?
+        CombatStatusEffects.ApplyStrongestStats(recipient, StatusEffects.GuardBlessing, Duration, armor, source,
+            new BaseStats { [S.armor] = armor }) : default;
 }

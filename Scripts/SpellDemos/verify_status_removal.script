@@ -106,6 +106,25 @@ try
     Check(Layers(other) == 0 && CombatStatusEffects.HasStatus(target, untouched, source),
         "明确允许解除任一来源时，仍限于指定类型");
 
+    CombatStatusEffects.ApplyStatus(target, StatusEffects.Slow, 8f, target);
+    var frozen = Cultiway.WorldboxGame.StatusEffects.Frozen;
+    Check(target.addStatusEffect(frozen, 4f, pColorEffect: false), "布置原版冰冻");
+    var freeze = target.getStatusesDict()[frozen.id];
+    Check(CombatStatusEffects.ResolveHighestNegativePriority(target) == 90 &&
+          CombatStatusEffects.CleanseNegativeStatuses(target, 1) == 1 && freeze.is_finished &&
+          CombatStatusEffects.HasStatus(target, StatusEffects.Slow),
+        "一个净化名额先解原版冰冻，保留模组减速");
+    CombatStatusEffects.ApplyStatus(target, StatusEffects.SignalRally, 8f, target);
+    CombatStatusEffects.ApplyStatus(target, StatusEffects.LayeredWard, 8f, target);
+    var caffeinated = Cultiway.WorldboxGame.StatusEffects.Caffeinated;
+    Check(target.addStatusEffect(caffeinated, 4f, pColorEffect: false), "布置原版增益");
+    var coffee = target.getStatusesDict()[caffeinated.id];
+    Check(CombatStatusEffects.DispelPositiveStatuses(target, 1) == 1 && !coffee.is_finished &&
+          !CombatStatusEffects.HasStatus(target, StatusEffects.LayeredWard) &&
+          CombatStatusEffects.DispelPositiveStatuses(target) == 1 && coffee.is_finished &&
+          CombatStatusEffects.HasStatus(target, StatusEffects.SignalRally),
+        "驱散先解护持，再解原版增益，保留集结信号");
+
     long sourceId = source.id;
     ConstructedAbilityService.Learn(source.GetExtend(), remove.Id);
     var expected = JObject.FromObject(remove);

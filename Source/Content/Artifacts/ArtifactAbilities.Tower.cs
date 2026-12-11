@@ -1,3 +1,4 @@
+using Cultiway.Content.Combat;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Artifacts;
@@ -132,9 +133,9 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            bool held = result.Status(source, target, StatusEffects.Imprisoned, duration);
-            held |= result.Status(source, target, StatusEffects.Silence, duration);
-            result.Status(held, ArtifactResultMark.Bind);
+            var first = CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Imprisoned, duration, source);
+            var second = CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Silence, duration, source);
+            result.Status(first.Remaining >= second.Remaining && first.Changed ? first : second, ArtifactResultMark.Bind);
         }, damageFirst: false);
         StartPaidArtifactArea(context, TreasureTowerPrison, ability, interval, "tower_prison", contact,
             MaterialComposition(context), SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier));
@@ -240,8 +241,7 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            result.Status(result.Status(source, target, StatusEffects.LayeredWard, duration, S.armor, armor),
-                ArtifactResultMark.Ward);
+            result.Status(source, target, StatusEffects.LayeredWard, duration, ArtifactResultMark.Ward, S.armor, armor);
         }, CombatTargeting.TargetDisposition.Friendly);
         StartPaidArtifactArea(context, LayeredRealmWard, ability, interval, "tower_ward", contact,
             ElementComposition.Static.empty);
@@ -346,7 +346,7 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            result.Status(result.Status(source, target, StatusEffects.Slow, duration), ArtifactResultMark.Bind);
+            result.Status(source, target, StatusEffects.Slow, duration, ArtifactResultMark.Bind);
         }, damageFirst: false);
         StartPaidArtifactArea(context, TowerShadowProjection, ability, interval, "tower_shadow_field", contact,
             MaterialComposition(context), SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier),

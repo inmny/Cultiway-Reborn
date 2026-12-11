@@ -30,7 +30,7 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
     public RenderStatusAnimationSystem()
     {
         Filter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive, TagRecycle>());
-        StatusService.Detached += (actor, status) => detached.Add((actor, status));
+        StatusService.Detached += result => detached.Add((result.Target.id, result.Id));
     }
 
     /// <summary>各层照常独立运行，同类画面按持有者采样一次。</summary>

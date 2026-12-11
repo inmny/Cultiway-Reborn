@@ -59,12 +59,6 @@ internal static class UncurseTouchCast {
             ? curse : null;
 
     /// <summary>从当前画出的身体原点和头部挂点取胸口高度，前沿随人物朝向翻转。</summary>
-    internal static bool ClearCurse(Actor actor, Status curse)
-    {
-        actor.finishStatusEffect(CurseId);
-        return curse.is_finished;
-    }
-
     internal static Vector3 ChestAt(Actor recipient, out float scale, out float facing)
     {
         float height = SpatialActorPose.Height(recipient);

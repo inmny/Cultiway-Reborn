@@ -35,6 +35,7 @@ internal static class KnightTechniqueStatuses
             KnightTechniques.GuardStance,
             2.5f, StatusSpatialForm.Guard, new Color(.72f, .82f, .94f, .55f));
         GuardianBulwark = StatusEffectAsset.StartBuild("KnightGuardianBulwark")
+            .SetDispellable(70)
             .SetName(KnightTechniques.GuardianBulwark.ResolveName())
             .SetDescription(KnightTechniques.GuardianBulwark.ResolveDescription())
             .SetIconPath(KnightTechniques.GuardianBulwark.IconPath)

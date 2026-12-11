@@ -184,7 +184,7 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact(applyEffect: null, damageFirst: false, applyStatus: (source, victim) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            return CombatStatusEffects.TryApplyTickingStatus(victim, StatusEffects.Burn, duration, burn, fire, source);
+            return CombatStatusEffects.ApplyTickingStatusResult(victim, StatusEffects.Burn, duration, burn, fire, source);
         });
         return StartFanSector(context, DepartingFireFan, ability, ref runtime, target, origin, contact,
             ArtifactSectorMaterial.Flame, fire, damage);

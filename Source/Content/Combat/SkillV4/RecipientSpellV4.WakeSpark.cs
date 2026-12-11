@@ -31,11 +31,7 @@ internal static partial class RecipientSpellV4
         Actor ally = World.world.units.get(touch.Target);
         WakeArt art = world.Visuals.FindArt<WakeArt>(context.Part.Step.Index);
         if (art == null || !art.HasStun(ally) || !world.Allows(touch.Point)) return;
-        Status stun = art.Stun;
-        ally.finishStatusEffect(stun.asset.id);
-        if (stun.is_finished && FindStun(ally) == null)
-            context.Emit(new SpellEvent(SpellEventKind.StatusCleared, SpatialActorPose.Foot(ally), ally.id, 1f,
-                touch.Direction));
+        context.EmitStatus(CombatStatusEffects.RemoveVanillaResult(ally, art.Stun.asset.id), SpatialActorPose.Foot(ally));
     }
 
     private sealed class WakeShape() : RecipientShape<WakeArt>(0f, FlyWake, true, chooseAtSlot: true)

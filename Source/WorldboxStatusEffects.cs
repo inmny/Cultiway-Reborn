@@ -19,6 +19,7 @@ public partial class WorldboxGame
         protected override bool AutoRegisterAssets() => true;
         protected override void OnInit()
         {
+            Caffeinated.GetExtend<StatusAssetExtend>().DispelPriority = 10;
             Burning.GetExtend<StatusAssetExtend>().negative = true;
             SpellSilence.GetExtend<StatusAssetExtend>().negative = true;
             Frozen.GetExtend<StatusAssetExtend>().negative = true;

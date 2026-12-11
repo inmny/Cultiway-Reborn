@@ -32,10 +32,7 @@ internal static partial class RecipientSpellV4
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
         if (actor?.data == null || !world.Allows(hit.Point)) return;
-        int count = RemoveSlow(actor);
-        if (count > 0)
-            context.Emit(new SpellEvent(SpellEventKind.StatusCleared, SpatialActorPose.Foot(actor),
-                actor.id, count, hit.Direction));
+        context.EmitStatus(RemoveSlow(actor), SpatialActorPose.Foot(actor));
     }
 
     private sealed class LoosenShape()

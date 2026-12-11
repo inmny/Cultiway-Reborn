@@ -29,9 +29,8 @@ internal static partial class RecipientSpellV4
         Actor actor = World.world.units.get(hit.Target);
         if (actor?.data == null || !actor.isAlive() || !world.Allows(hit.Point) ||
             !startingCurses.TryGetValue(context.Part, out CurseAtLaunch starting) ||
-            starting.Data == null || FindCurse(actor) is not { } curse || curse.data != starting.Data ||
-            !ClearCurse(actor, curse)) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, actor.id, 1f, hit.Direction));
+            starting.Data == null || FindCurse(actor) is not { } curse || curse.data != starting.Data) return;
+        context.EmitStatus(CombatStatusEffects.RemoveVanillaResult(actor, curse.asset.id));
     }
 
     private sealed class UncurseShape()

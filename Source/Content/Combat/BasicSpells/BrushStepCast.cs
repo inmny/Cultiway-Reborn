@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -57,10 +58,9 @@ internal static partial class BrushStepCast {
         actor.getStatusesDict().TryGetValue(NativeSlowId, out var slow) && !slow.is_finished &&
         slow.getRemainingTime() > 0 ? slow : null;
 
-    internal static bool ClearSlowness(Actor actor, Status expected, long id)
+    internal static StatusReceipt ClearSlowness(Actor actor, Status expected, long id)
     {
-        if (expected == null || expected.id != id || ReadSlowness(actor) != expected) return false;
-        actor.finishStatusEffect(NativeSlowId);
-        return expected.is_finished;
+        if (expected == null || expected.id != id || ReadSlowness(actor) != expected) return default;
+        return CombatStatusEffects.RemoveVanillaResult(actor, NativeSlowId);
     }
 }

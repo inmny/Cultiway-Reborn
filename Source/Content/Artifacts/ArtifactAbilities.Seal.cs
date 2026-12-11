@@ -1,3 +1,4 @@
+using Cultiway.Content.Combat;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
@@ -314,7 +315,7 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            result.Status(result.Status(source, target, StatusEffects.Silence, duration), ArtifactResultMark.Bind);
+            result.Status(source, target, StatusEffects.Silence, duration, ArtifactResultMark.Bind);
             result.Report(SpellEventKind.ResourceDrained, CombatResourceEffects.DrainWakan(target, drain),
                 ArtifactResultMark.Spirit);
         }, damageFirst: false);
@@ -396,9 +397,9 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, recipient, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            bool sealedMeridians = result.Status(source, recipient, StatusEffects.Slow, duration, S.multiplier_speed, -strength);
-            sealedMeridians |= result.Status(source, recipient, StatusEffects.Weaken, duration, S.multiplier_damage, -strength);
-            result.Status(sealedMeridians, ArtifactResultMark.Bind);
+            var first = CombatStatusEffects.ApplyStatusResult(recipient, StatusEffects.Slow, duration, source, S.multiplier_speed, -strength);
+            var second = CombatStatusEffects.ApplyStatusResult(recipient, StatusEffects.Weaken, duration, source, S.multiplier_damage, -strength);
+            result.Status(first.Remaining >= second.Remaining && first.Changed ? first : second, ArtifactResultMark.Bind);
             result.Report(SpellEventKind.ResourceDrained, CombatResourceEffects.DrainWakan(recipient, drain),
                 ArtifactResultMark.Spirit);
         });

@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -52,5 +53,5 @@ internal static partial class LoosenWindCast {
 
     internal static float FootScale(Actor actor) => Mathf.Clamp(SpatialActorPose.Height(actor) * .70f, .68f, 1.10f);
 
-    internal static int RemoveSlow(Actor actor) => CombatStatusEffects.RemoveStatus(actor, StatusEffects.Slow);
+    internal static StatusReceipt RemoveSlow(Actor actor) => CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.Slow);
 }

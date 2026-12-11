@@ -39,10 +39,10 @@ internal static partial class RecipientSpellV4
         var cast = (WorldSpellCast)context.World;
         if (!rouseStuns.TryGetValue(context.Part, out HeldStun stun) || stun.Receiver.id != hit.Target ||
             !cast.Allows(hit.Point) || !stun.StillHere) return;
-        stun.Receiver.finishStatusEffect(stun.Status.asset.id);
-        if (!stun.Status.is_finished) return;
+        var removed = CombatStatusEffects.RemoveVanillaResult(stun.Receiver, stun.Status.asset.id);
+        if (!removed.Changed) return;
         CombatVisualAudio.PlayBell(hit.Point, .16f);
-        context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, hit.Target, 1f, hit.Direction));
+        context.EmitStatus(removed);
     }
 
     private sealed class RouseShape() : RecipientShape<RouseArt>(0f, FlyRouse, true, chooseAtSlot: true)

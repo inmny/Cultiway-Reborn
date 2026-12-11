@@ -60,7 +60,7 @@ internal static partial class UnbindVigorCast {
             entity.GetComponent<StatusComponent>().ApplicationRevision == revision &&
             actor.GetExtend().E.TryGetRelation<StatusRelation, Entity>(entity, out _);
 
-        internal bool Clear(Actor actor) => StillActive(actor) && CombatStatusEffects.DetachSharedStatus(actor, entity);
+        internal StatusReceipt Clear(Actor actor) => StillActive(actor) ? CombatStatusEffects.RemoveInstanceResult(actor, entity) : default;
     }
 
     internal readonly struct StripPose(Vector3 foot, Vector3 chest, Vector3 shoulder, Vector2 outward,

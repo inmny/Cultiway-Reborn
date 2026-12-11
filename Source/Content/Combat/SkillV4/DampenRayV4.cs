@@ -43,12 +43,9 @@ internal static class DampenRayV4
         Actor actor = state.Actor;
         if (!state.CanReach(world) || actor.id != context.Result.Target ||
             CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Weaken, out _)) return;
-        var applied = CombatStatusEffects.ApplyContactStatus(actor, StatusEffects.Weaken, Duration, world.Caster, state.Power,
+        var applied = CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Weaken, Duration, world.Caster, state.Power,
             ConstructionStatusApplication.Stack, new BaseStats { [strings.S.multiplier_damage] = DamageMultiplierDelta });
-        if (!applied.IsNull && CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Weaken, out var active) &&
-            active == applied)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, context.Result.Point, actor.id,
-                direction: context.Result.Direction));
+        context.EmitStatus(applied);
     }
 
     /// <summary>本份光签召回时仍认同一个原版人物，保存前一帧身体和起手战力。</summary>

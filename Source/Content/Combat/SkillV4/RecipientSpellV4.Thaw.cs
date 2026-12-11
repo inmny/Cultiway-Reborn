@@ -29,8 +29,7 @@ internal static partial class RecipientSpellV4
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
         if (!world.Allows(hit.Point) || !ThawAidCast.HasActiveFreeze(actor)) return;
-        if (CombatStatusEffects.RemoveStatus(actor, StatusEffects.Freeze) > 0 && !ThawAidCast.HasActiveFreeze(actor))
-            context.Emit(new SpellEvent(SpellEventKind.StatusCleared, hit.Point, actor.id, 1f, hit.Direction));
+        context.EmitStatus(CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.Freeze));
     }
 
     private sealed class ThawShape() : RecipientShape<ThawArt>(.42f, FlyWarmBreath, true, chooseAtSlot: true)

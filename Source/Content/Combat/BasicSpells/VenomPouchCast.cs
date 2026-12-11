@@ -1,3 +1,5 @@
+using Cultiway.Core.Combat;
+using Cultiway.Core.Skills;
 using System.Collections.Generic;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
@@ -57,17 +59,11 @@ internal static partial class VenomPouchCast
         return centre;
     }
 
-    internal static float PutPoison(Actor target, Actor owner, float power, float scale)
+    internal static StatusReceipt PutPoison(Actor target, Actor owner, float power, float scale)
     {
-        if (target.hasTrait(S_Trait.poison_immune) ||
-            CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out _)) return 0f;
-        var poison = CombatStatusEffects.ApplyConfirmedStatus(target, StatusEffects.Poison, PoisonDuration, owner, power);
-        if (poison.IsNull || !CombatStatusEffects.TryGetActiveStatus(target, StatusEffects.Poison, out var active) ||
-            active != poison) return 0f;
-        ref var tick = ref poison.GetComponent<StatusTickState>();
-        tick.Timer = 0f;
-        tick.Value = PoisonPerSecond * scale;
-        tick.Element = ElementComposition.Static.Poison;
-        return poison.GetComponent<AliveTimeLimit>().value;
+        if (target.hasTrait(S_Trait.poison_immune) || CombatStatusEffects.HasStatus(target, StatusEffects.Poison)) return default;
+        return CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Poison, PoisonDuration, owner, power,
+            ConstructionStatusApplication.Stack, null, tickValue: PoisonPerSecond * scale,
+            tickElement: ElementComposition.Static.Poison);
     }
 }

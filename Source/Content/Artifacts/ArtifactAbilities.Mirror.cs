@@ -191,13 +191,13 @@ public partial class ArtifactAbilities
         {
             if (CombatTargeting.MatchesDisposition(source, target, CombatTargeting.TargetDisposition.Friendly))
             {
-                result.Report(SpellEventKind.StatusCleared, CombatStatusEffects.CleanseNegativeStatuses(target, maxCount),
+                result.Status(CombatStatusEffects.CleanseResult(target, maxCount),
                     ArtifactResultMark.Cleanse);
                 return;
             }
-            result.Report(SpellEventKind.StatusCleared, CombatStatusEffects.RemoveStatus(target, StatusEffects.Concealed),
+            result.Status(CombatStatusEffects.RemoveStatusResult(target, StatusEffects.Concealed),
                 ArtifactResultMark.Reveal);
-            result.Report(SpellEventKind.StatusCleared, CombatStatusEffects.DispelPositiveStatuses(target, maxCount),
+            result.Status(CombatStatusEffects.DispelResult(target, maxCount),
                 ArtifactResultMark.Dispel);
         }, revealsConcealment: true);
         StartPaidArtifactArea(context, TruthRevealingMirror, ability, interval, "truth_mirror", contact,
@@ -284,9 +284,9 @@ public partial class ArtifactAbilities
             using var scope = SkillCasterContextService.Enter(in carrier);
             float drawn = CombatResourceEffects.DrainWakan(recipient, drain);
             float restored = CombatResourceEffects.RestoreWakan(source, drawn * ratio);
-            bool held = result.Status(source, recipient, StatusEffects.Daze, duration);
-            held |= result.Status(source, recipient, StatusEffects.Silence, duration);
-            result.Status(held, ArtifactResultMark.Bind);
+            var first = CombatStatusEffects.ApplyStatusResult(recipient, StatusEffects.Daze, duration, source);
+            var second = CombatStatusEffects.ApplyStatusResult(recipient, StatusEffects.Silence, duration, source);
+            result.Status(first.Remaining >= second.Remaining && first.Changed ? first : second, ArtifactResultMark.Bind);
             result.Report(SpellEventKind.ResourceDrained, drawn, ArtifactResultMark.Spirit);
             result.Report(SpellEventKind.ResourceRestored, restored, ArtifactResultMark.Return,
                 ArtifactResultWriter.Body(source), recipient: source.id);

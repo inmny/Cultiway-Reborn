@@ -29,10 +29,7 @@ internal static class VeilSelfV4
         var cast = (WorldSpellCast)context.World;
         Actor caster = cast.Caster;
         if (!VeilSelfCast.CanStart(caster) || caster.id != context.Result.Target) return;
-        var status = VeilSelfCast.ConcealSelf(caster, cast.EffectScale);
-        if (status.IsNull) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, context.Result.Point, caster.id,
-            status.GetComponent<AliveTimeLimit>().value, context.Result.Direction));
+        context.EmitStatus(VeilSelfCast.ConcealSelf(caster, cast.EffectScale));
     }
 
     private sealed class VeilShape : SpellShape, IWorldSpellLaunch

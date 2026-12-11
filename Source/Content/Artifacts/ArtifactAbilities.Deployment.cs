@@ -1,3 +1,4 @@
+using Cultiway.Content.Combat;
 using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Content.Artifacts;
@@ -168,9 +169,9 @@ public partial class ArtifactAbilities
         float statusDuration = ability.GetNumber(StatusDuration);
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
-            bool applied = result.Status(source, target, StatusEffects.Slow, statusDuration, S.multiplier_speed, -.45f);
-            applied |= result.Status(source, target, StatusEffects.Weaken, statusDuration, S.multiplier_damage, -.12f);
-            result.Status(applied, ArtifactResultMark.Bind);
+            var first = CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Slow, statusDuration, source, S.multiplier_speed, -.45f);
+            var second = CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Weaken, statusDuration, source, S.multiplier_damage, -.12f);
+            result.Status(first.Remaining >= second.Remaining && first.Changed ? first : second, ArtifactResultMark.Bind);
         });
         var aim = new ActiveAbilityTarget(null, position);
         ArtifactAreaConstruction.Start(context, SuppressionField, aim, ActiveAbilityUseOrigin.Reaction, position,

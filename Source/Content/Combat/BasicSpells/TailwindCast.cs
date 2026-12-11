@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -64,12 +65,12 @@ internal static class TailwindCast
         stepAt = time;
     }
 
-    internal static Entity GiveHaste(Actor caster, Actor recipient, float bonus)
+    internal static StatusReceipt GiveHaste(Actor caster, Actor recipient, float bonus)
     {
-        Entity status = CombatStatusEffects.ApplyContactStatus(recipient, StatusEffects.HasteBlessing, HasteTime,
+        var status = CombatStatusEffects.ApplyContactStatusValues(recipient, StatusEffects.HasteBlessing, HasteTime,
             caster, caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
             new BaseStats { [S.multiplier_speed] = bonus });
-        if (!status.IsNull) status.GetComponent<StatusPotency>().Value = bonus;
+        if (status.Changed) status.Instance.GetComponent<StatusPotency>().Value = bonus;
         return status;
     }
 }

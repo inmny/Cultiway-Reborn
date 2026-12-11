@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using System;
 using Cultiway.Content.Combat;
 using Cultiway.Content.Artifacts;
@@ -160,7 +161,7 @@ internal readonly struct ArtifactAreaContact
     /// <summary>本次可绘制的实际接触拍。</summary>
     internal readonly ArtifactAreaDrawing.Beat Beat;
     /// <summary>向扇面回报实际施加的状态。</summary>
-    internal readonly Func<Actor, Actor, bool> ApplyStatus;
+    internal readonly Func<Actor, Actor, StatusReceipt> ApplyStatus;
     /// <summary>同一轮已确认的接触全部结算后，只提交一次的来源收益。</summary>
     internal readonly Action AfterPulse;
     /// <summary>接触继续按照原法宝的敌我关系筛选。</summary>
@@ -188,7 +189,7 @@ internal readonly struct ArtifactAreaContact
     internal ArtifactAreaContact(Action<Actor, Actor> applyEffect,
         CombatTargeting.TargetDisposition disposition = CombatTargeting.TargetDisposition.Hostile,
         bool revealsConcealment = false, bool damageFirst = true, float force = 0f, ArtifactAreaSector sector = null,
-        Action afterPulse = null, Func<Actor, Actor, bool> applyStatus = null)
+        Action afterPulse = null, Func<Actor, Actor, StatusReceipt> applyStatus = null)
         : this(null, 0f, force, 0f, damageFirst, applyEffect, disposition, revealsConcealment, sector == null ? null : new ArtifactSectorWaves([sector]), afterPulse,
             applyStatus: applyStatus) { }
 
@@ -206,7 +207,7 @@ internal readonly struct ArtifactAreaContact
     private ArtifactAreaContact(int? count, float daze, float force, float damage, bool damageFirst,
         Action<Actor, Actor> applyEffect, CombatTargeting.TargetDisposition disposition = CombatTargeting.TargetDisposition.Hostile,
         bool revealsConcealment = false, ArtifactSectorWaves waves = null, Action afterPulse = null,
-        ArtifactCombatDrawing.Motion drawing = null, Func<Actor, Actor, bool> applyStatus = null,
+        ArtifactCombatDrawing.Motion drawing = null, Func<Actor, Actor, StatusReceipt> applyStatus = null,
         Action<Actor, Actor, ArtifactResultWriter> applyConfirmed = null, ArtifactAreaDrawing.Beat beat = null) =>
         (CleanseCount, Daze, Force, Damage, DamageFirst, ApplyEffect, Disposition, RevealsConcealment, Waves, AfterPulse, Drawing, ApplyStatus, ApplyConfirmed, Beat) =
         (count, daze, force, damage, damageFirst, applyEffect, disposition, revealsConcealment, waves, afterPulse, drawing, applyStatus, applyConfirmed, beat);

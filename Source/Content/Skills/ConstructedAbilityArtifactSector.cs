@@ -215,9 +215,15 @@ internal sealed class ArtifactAreaSector
         Vector2 direction = IsRadial ? DirectionAt(point) : Direction;
         var result = new SpellEvent(kind, point, target, amount, direction, SpellSubject.Actor,
             recipientFoot: point);
-        if (!ArtifactSpellFollow.Accepts(result)) return;
+        SubmitContact(result);
+    }
+
+    /// <summary>已经含有触点和实际结果时直接共用该回执。</summary>
+    internal void SubmitContact(in SpellEvent result)
+    {
+        if (follow == null || !ArtifactSpellFollow.Accepts(result)) return;
         followResults.Add(result);
-        follow.Submit(result, direction, showFollow: showFollow, waveCandidates: followCandidates);
+        follow.Submit(result, result.Direction, showFollow: showFollow, waveCandidates: followCandidates);
     }
 
     internal void Advance(float age, double time, bool contactsConfirmed = false)

@@ -63,12 +63,13 @@ internal readonly struct FormationTargetContact
 public sealed partial class ConstructedAbilityService
 {
     /// <summary>对真实接触者施加状态，同源条件继续使用共享状态的来源规则。</summary>
+    /// <param name="running">本次施放，保留真实状态结果供接续使用。</param>
     /// <param name="owner">点名出手的修炼者及本次强度。</param>
     /// <param name="target">共同作用面已经确认的人物。</param>
     /// <param name="targetId">接触时确认的人物身份。</param>
     /// <param name="contact">本次形成反应和已经确定的倍率。</param>
     /// <param name="settled">点名接触已经完成的原伤害。</param>
-    private static ConstructedTargetResponse ApplyFormationTargetContact(CastAuthority owner, Actor target, long targetId,
+    private static ConstructedTargetResponse ApplyFormationTargetContact(RunningCast running, CastAuthority owner, Actor target, long targetId,
         FormationTargetContact contact, DamageSettlement settled)
     {
         if (!owner.IsLive || target.data?.id != targetId || !target.isAlive() || !target.hasHealth())
@@ -92,11 +93,11 @@ public sealed partial class ConstructedAbilityService
                     slowed ? .75f : 3f, source);
                 break;
             case FormationTargetEffect.Burn:
-                CombatStatusEffects.ApplyTickingStatus(target, StatusEffects.Burn, 4f, strength * .2f / 4f,
-                    ElementComposition.Static.Fire, source);
+                PublishStatusResult(running, owner, CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Burn, 4f,
+                    strength * .2f / 4f, ElementComposition.Static.Fire, source), BodyFoot(target));
                 break;
             case FormationTargetEffect.EmberBurst:
-                CombatStatusEffects.RemoveStatus(target, StatusEffects.Burn, source);
+                PublishStatusResult(running, owner, CombatStatusEffects.RemoveStatusResult(target, StatusEffects.Burn, source), BodyFoot(target));
                 break;
             case FormationTargetEffect.BodyCounter:
                 Vector2 direction = target.current_position - source.current_position;
@@ -110,14 +111,14 @@ public sealed partial class ConstructedAbilityService
                 long generation = worldGeneration;
                 float drained = DrainFormationWakan(source, target, 8f * contact.EffectScale);
                 if (drained > 0f || generation != worldGeneration) break;
-                CombatStatusEffects.ApplyStatus(target, StatusEffects.Weaken, 4f, source);
+                PublishStatusResult(running, owner, CombatStatusEffects.ApplyStatusResult(target, StatusEffects.Weaken, 4f, source), BodyFoot(target));
                 return ResolveFormationReactionDamage(owner, target, strength * .25f, owner.Damage.Element, settled);
             case FormationTargetEffect.LifeReturn:
                 CombatResourceEffects.RestoreHealth(source, source.stats[S.health] * .025f * contact.EffectScale);
                 CombatResourceEffects.RestoreWakan(source, 6f * contact.EffectScale);
                 break;
             case FormationTargetEffect.YangCleanse:
-                CombatStatusEffects.CleanseNegativeStatuses(source, 1);
+                PublishStatusResult(running, owner, CombatStatusEffects.CleanseResult(source, 1), BodyFoot(source));
                 float maximum = Mathf.Max(1f, source.stats[S.health]);
                 CombatResourceEffects.RestoreHealth(source, Mathf.Min(maximum * .075f,
                     maximum * .03f * contact.EffectScale));

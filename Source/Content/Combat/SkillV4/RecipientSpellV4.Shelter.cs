@@ -35,12 +35,8 @@ internal static partial class RecipientSpellV4
         var world = (WorldSpellCast)context.World;
         var hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
-        if (actor?.data == null || !actor.isAlive() || !world.Allows(hit.Point) ||
-            !ApplyGuard(world.Caster, actor, ArmorBonus * world.EffectScale)) return;
-        float remaining = CombatStatusEffects.GetStatusRemaining(actor, StatusEffects.GuardBlessing);
-        if (remaining > 0f)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, SpatialActorPose.Foot(actor), actor.id, remaining,
-                hit.Direction));
+        if (actor?.data == null || !actor.isAlive() || !world.Allows(hit.Point)) return;
+        context.EmitStatus(ApplyGuard(world.Caster, actor, ArmorBonus * world.EffectScale), SpatialActorPose.Foot(actor));
     }
 
     private sealed class ShelterShape() : RecipientShape<ShelterArt>(.35f, FlyShelter, true, chooseAtSlot: true)

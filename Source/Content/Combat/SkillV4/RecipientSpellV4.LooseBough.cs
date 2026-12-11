@@ -24,8 +24,8 @@ internal static partial class RecipientSpellV4
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
         LooseBoughArt art = world.Visuals.FindArt<LooseBoughArt>(context.Part.Step.Index);
-        if (actor?.data == null || art == null || !world.Allows(hit.Point) || RemoveBinding(actor, art.Binding) == 0) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusCleared, SpatialActorPose.Foot(actor), actor.id, 1f, hit.Direction));
+        if (actor?.data == null || art == null || !world.Allows(hit.Point)) return;
+        context.EmitStatus(RemoveBinding(actor, art.Binding), SpatialActorPose.Foot(actor));
     }
 
     private sealed class LooseBoughShape()

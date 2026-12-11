@@ -1,3 +1,4 @@
+using Cultiway.Core.Skills;
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -63,14 +64,9 @@ internal static class TrapV4
         Actor actor = World.world.units.get(touch.Target);
         if (actor?.data == null || !world.Allows(touch.Point) || actor.hasTrait(S_Trait.poison_immune) ||
             CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Poison, out _)) return;
-        var poison = CombatStatusEffects.ApplyConfirmedStatus(actor, StatusEffects.Poison, FumePodCast.PoisonFor,
-            world.Caster, world.Caster.GetExtend().GetPowerLevel());
-        if (poison.IsNull) return;
-        ref var tick = ref poison.GetComponent<StatusTickState>();
-        tick.Value = FumePodCast.PoisonPerSecond * world.EffectScale;
-        tick.Element = ElementComposition.Static.Poison;
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, actor.id,
-            direction: touch.Direction));
+        context.EmitStatus(CombatStatusEffects.ApplyContactStatusValues(actor, StatusEffects.Poison, FumePodCast.PoisonFor,
+            world.Caster, world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Stack, null,
+            tickValue: FumePodCast.PoisonPerSecond * world.EffectScale, tickElement: ElementComposition.Static.Poison));
     }
 
     /// <summary>保存每拍接地脚点，用于区分一开始就在圈内和之后进入。</summary>

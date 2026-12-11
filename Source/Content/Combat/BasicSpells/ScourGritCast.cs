@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using System.Collections.Generic;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
@@ -51,10 +52,6 @@ internal static class ScourGritCast
         return tile != null && scope?.Allows(AbilityId, tile) != false;
     }
 
-    internal static float ApplyBreak(Actor victim, Actor source, float power)
-    {
-        var status = CombatStatusEffects.ApplyConfirmedStatus(victim, StatusEffects.ArmorBreak,
-            BreakDuration, source, power);
-        return status.IsNull ? 0f : status.GetComponent<AliveTimeLimit>().value;
-    }
+    internal static StatusReceipt ApplyBreak(Actor victim, Actor source, float power) =>
+        CombatStatusEffects.ApplyConfirmedResult(victim, StatusEffects.ArmorBreak, BreakDuration, source, power);
 }

@@ -139,7 +139,7 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in caster);
-            bool burned = CombatStatusEffects.TryApplyTickingStatus(target, StatusEffects.Burn, duration, burn,
+            var burned = CombatStatusEffects.ApplyTickingStatusResult(target, StatusEffects.Burn, duration, burn,
                 ElementComposition.Static.Fire, source);
             result.Status(burned, ArtifactResultMark.Burn);
         }, damageFirst: false);

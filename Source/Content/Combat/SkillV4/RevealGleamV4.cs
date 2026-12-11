@@ -28,9 +28,7 @@ internal static class RevealGleamV4
         SpellEvent touch = context.Result;
         Actor actor = World.world.units.get(touch.Target);
         if (actor?.data == null || !actor.isAlive() || !cast.Allows(touch.Point)) return;
-        int removed = Reveal(actor);
-        if (removed > 0)
-            context.Emit(new SpellEvent(SpellEventKind.StatusCleared, touch.Point, actor.id, removed, touch.Direction));
+        context.EmitStatus(Reveal(actor));
     }
 
     private static float SweepTime(float scale) => Mathf.Lerp(SweepFor, .95f, Mathf.InverseLerp(1f, 1.8f, scale));

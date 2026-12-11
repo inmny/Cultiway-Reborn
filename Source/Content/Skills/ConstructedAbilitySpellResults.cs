@@ -1,3 +1,5 @@
+using Cultiway.Content.Combat;
+using Cultiway.Core.Combat;
 using System.Collections.Generic;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Visuals.PixelFx;
@@ -13,6 +15,16 @@ public sealed partial class ConstructedAbilityService
     /// <summary>可见的附魔兵器共用一张画层与同一个取样缓冲。</summary>
     private WorldSpellBrush weaponSpellBrush;
     private readonly List<AbilityCapsule> decorationShapes = new();
+
+    /// <summary>只有实际作用才会把状态回执交给这次构造的技能。</summary>
+    private static void PublishStatusResult(RunningCast running, CastAuthority owner, StatusReceipt receipt, Vector3 point)
+    {
+        if (!receipt.Changed) return;
+        point.z -= simulation.terrain?.Sample(point.x, point.y) ?? 0f;
+        Vector2 direction = running.Direction;
+        var result = receipt.ToSpellResult(point, direction);
+        if (owner.Id == running.SourceId) running.SpellResult?.Invoke(result, direction);
+    }
 
     /// <summary>使用四代法术的世界坐标与结果格式交接真实构造触点。</summary>
     private static void PublishSpellResult(RunningCast running, SpellEventKind kind, Vector3 point,

@@ -38,11 +38,8 @@ internal static partial class RecipientSpellV4
         if (actor?.data == null || !world.Allows(hit.Point)) return;
         var request = new ActiveAbilityTarget(actor, actor.current_position, attackKingdom: world.AttackKingdom,
             worldScope: world.Order.WorldScope);
-        if (!DazeShadeCast.CanTarget(world.Caster, request) || !DazeShadeCast.Confuse(actor) ||
-            !actor.getStatusesDict().TryGetValue(DazeShadeCast.ConfusedId, out Status status) ||
-            status.sim_object != actor || status.is_finished || status.getRemainingTime() <= 0d) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, hit.Point, actor.id,
-            (float)status.getRemainingTime(), hit.Direction));
+        if (!DazeShadeCast.CanTarget(world.Caster, request) || !DazeShadeCast.Confuse(actor)) return;
+        context.EmitStatus(CombatStatusEffects.NativeApplication(actor, DazeShadeCast.ConfusedId));
     }
 
     private sealed class DazeShape() : RecipientShape<DazeShadeDrawing>(.22f, FlyDaze, false, AtShadow, chooseAtSlot: true)

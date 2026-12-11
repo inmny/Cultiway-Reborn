@@ -104,8 +104,7 @@ internal static class RoundThrowV4
         SpellEvent touch = context.Result;
         Actor actor = World.world.units.get(touch.Target);
         if (actor?.data == null || !actor.isAlive() || !world.Allows(touch.Point) || !DroppedBellCast.TryStun(actor)) return;
-        context.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, actor.id, DroppedBellCast.StunTime,
-            touch.Direction));
+        context.EmitStatus(CombatStatusEffects.NativeApplication(actor, WorldboxGame.StatusEffects.Stunned.id));
     }
 
     private static Vector3 Throw(in CastStep step, float progress, float radius, float lift)
@@ -132,11 +131,9 @@ internal static class RoundThrowV4
         SpellEvent touch = context.Result;
         Actor actor = World.world.units.get(touch.Target);
         if (actor?.data == null || !world.Allows(touch.Point)) return;
-        var status = CombatStatusEffects.ApplyConfirmedStatus(actor, StatusEffects.Slow, SnowballCast.SlowTime,
+        var status = CombatStatusEffects.ApplyConfirmedResult(actor, StatusEffects.Slow, SnowballCast.SlowTime,
             world.Caster, world.Caster.GetExtend().GetPowerLevel());
-        if (!status.IsNull)
-            context.Emit(new SpellEvent(SpellEventKind.StatusApplied, touch.Point, touch.Target,
-                status.GetComponent<AliveTimeLimit>().value, touch.Direction));
+        context.EmitStatus(status);
     }
 
     private abstract class FlightArt : IDisposable

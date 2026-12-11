@@ -171,6 +171,7 @@ public class StatusEffectAsset : Asset
     {
         private StatusEffectAsset _under_build;
         private bool _negative;
+        private int dispelPriority;
         public Builder(string id)
         {
             _under_build = new StatusEffectAsset()
@@ -192,6 +193,12 @@ public class StatusEffectAsset : Asset
         public Builder SetNegative(bool negative = true)
         {
             _negative = negative;
+            return this;
+        }
+        /// <summary>登记正面增益的驱散资格和优先级。</summary>
+        public Builder SetDispellable(int priority = 10)
+        {
+            dispelPriority = priority;
             return this;
         }
         public Builder SetDuration(float duration)
@@ -267,7 +274,9 @@ public class StatusEffectAsset : Asset
             {
                 ModClass.L.StatusEffectLibrary.add(_under_build);
             }
-            _under_build.GetExtend<StatusAssetExtend>().negative = _negative;
+            var removal = _under_build.GetExtend<StatusAssetExtend>();
+            removal.negative = _negative;
+            removal.DispelPriority = _negative ? 0 : dispelPriority;
 
             if (_under_build.TickSettings.enabled)
             {

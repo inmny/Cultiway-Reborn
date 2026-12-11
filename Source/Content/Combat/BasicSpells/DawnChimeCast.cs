@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -55,10 +56,11 @@ internal static class DawnChimeCast {
         receiver.getStatusesDict().TryGetValue("sleeping", out Status sleep) &&
         sleep.sim_object == receiver && !sleep.is_finished && sleep.getRemainingTime() > 0d ? sleep : null;
 
-    internal static bool Wake(Actor actor, Status sleep)
+    internal static StatusReceipt Wake(Actor actor, Status sleep)
     {
         actor.stopSleeping();
-        return !actor.getStatusesDict().TryGetValue("sleeping", out Status current) ||
+        bool removed = !actor.getStatusesDict().TryGetValue("sleeping", out Status current) ||
             current == sleep && current.is_finished;
+        return removed ? new StatusReceipt(actor, default, "sleeping", 0f, 1) : default;
     }
 }

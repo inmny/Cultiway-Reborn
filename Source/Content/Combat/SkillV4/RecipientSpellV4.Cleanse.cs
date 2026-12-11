@@ -34,10 +34,7 @@ internal static partial class RecipientSpellV4
         SpellEvent hit = context.Result;
         Actor actor = World.world.units.get(hit.Target);
         if (!world.Allows(hit.Point) || !CleansePoisonCast.HasActivePoison(actor)) return;
-        int removed = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison);
-        if (removed > 0 && !CleansePoisonCast.HasActivePoison(actor))
-            context.Emit(new SpellEvent(SpellEventKind.StatusCleared, SpatialActorPose.Foot(actor),
-                actor.id, removed, hit.Direction));
+        context.EmitStatus(CombatStatusEffects.RemoveStatusResult(actor, StatusEffects.Poison), SpatialActorPose.Foot(actor));
     }
 
     private sealed class CleanseShape()

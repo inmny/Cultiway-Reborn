@@ -135,8 +135,7 @@ public partial class ArtifactAbilities
             using var scope = SkillCasterContextService.Enter(in carrier);
             result.Report(SpellEventKind.ResourceDrained, CombatResourceEffects.DrainWakan(target, drain),
                 ArtifactResultMark.Spirit);
-            result.Status(result.Status(source, target, StatusEffects.Weaken, duration, S.multiplier_damage, -.12f),
-                ArtifactResultMark.Bind);
+            result.Status(source, target, StatusEffects.Weaken, duration, ArtifactResultMark.Bind, S.multiplier_damage, -.12f);
         });
         StartPaidArtifactArea(context, MyriadSoulBannerArray, ability, interval, "myriad_banner", contact,
             SoulComposition, SkillContext.DefaultStrength * ability.GetNumber(DamageMultiplier));
@@ -242,8 +241,7 @@ public partial class ArtifactAbilities
         var contact = new ArtifactAreaContact((source, target, result) =>
         {
             using var scope = SkillCasterContextService.Enter(in carrier);
-            result.Status(result.Status(source, target, StatusEffects.Enlighten, duration, S.multiplier_damage, damageBonus),
-                ArtifactResultMark.Ward);
+            result.Status(source, target, StatusEffects.Enlighten, duration, ArtifactResultMark.Ward, S.multiplier_damage, damageBonus);
         }, CombatTargeting.TargetDisposition.Friendly);
         StartPaidArtifactArea(context, CommandingBannerField, ability, interval, "command_banner", contact,
             ElementComposition.Static.empty);

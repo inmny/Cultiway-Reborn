@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
@@ -99,20 +100,18 @@ ActiveAbilityTargetMode.Object)
     }
 
     /// <summary>优先清除仍在生效的模组禁言，其次走原版已有的状态结束入口。</summary>
-    internal static bool RemoveSilence(Actor recipient)
+    internal static StatusReceipt RemoveSilence(Actor recipient)
     {
         ActorExtend receiver = recipient.GetExtend();
-        bool removed = false;
+        StatusReceipt removed = default;
         foreach (Entity status in receiver.GetStatuses())
         {
             if (!IsActiveModSilence(status)) continue;
-            removed |= CombatStatusEffects.DetachSharedStatus(recipient, status);
+            removed = CombatStatusEffects.MergeRemovals(removed, CombatStatusEffects.RemoveInstanceResult(recipient, status));
         }
-        if (removed) return true;
+        if (removed.Changed) return removed;
 
         Status native = FindNativeSilence(recipient);
-        if (native == null) return false;
-        recipient.finishStatusEffect(native.asset.id);
-        return native.is_finished;
+        return native == null ? default : CombatStatusEffects.RemoveVanillaResult(recipient, native.asset.id);
     }
 }

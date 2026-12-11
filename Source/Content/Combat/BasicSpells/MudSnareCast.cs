@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Components;
@@ -91,8 +92,8 @@ internal static class MudSnareCast {
         return first;
     }
 
-    internal static Entity ApplySlow(Actor target, Actor source, float power) =>
-        CombatStatusEffects.ApplyContactStatus(target, StatusEffects.Slow, SlowDuration,
+    internal static StatusReceipt ApplySlow(Actor target, Actor source, float power) =>
+        CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, SlowDuration,
             source, power, ConstructionStatusApplication.Stack, new BaseStats { [S.multiplier_speed] = MovePenalty });
 
     /// <summary>检查射程时使用双方的实际脚位，同时核对任务许可。</summary>

@@ -66,13 +66,6 @@ ActiveAbilityTargetMode.Point)
         actor.isAlive() && !actor.asset.is_boat && !actor.isInsideSomething() && !actor.isInAir() && !actor.isInMagnet() &&
         Mathf.Max(0f, foot.z) + Mathf.Max(0f, actor.move_jump_offset.y) <= .12f;
 
-    internal static int ClearPoison(Actor actor)
-    {
-        if (!CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Poison, out _)) return 0;
-        int removed = CombatStatusEffects.RemoveStatus(actor, StatusEffects.Poison);
-        return CombatStatusEffects.TryGetActiveStatus(actor, StatusEffects.Poison, out _) ? 0 : removed;
-    }
-
     internal static void ReadClosedGround(MapBox map, Vector2 centre, float radius, in ActiveAbilityTarget order,
         List<Vector2Int> closedCells)
     {

@@ -112,8 +112,7 @@ internal static class ElementalStormsV4
         if (target?.data == null || !target.isAlive() || !world.Allows(target.current_position)) return;
         var hit = CombatDamageEffects.PrepareEffect(world.Caster, contact.Amount, ElementComposition.Static.Fire,
             attackerPowerLevel: world.PowerLevel);
-        if (CombatStatusEffects.RefreshContactBurn(target, world.Caster, hit))
-            ReportStatus(effect, target, StatusEffects.Burn);
+        effect.EmitStatus(CombatStatusEffects.RefreshContactBurn(target, world.Caster, hit));
     }
 
     /// <summary>冻伤后刷新脚下的减速，离开雪涡后仍可在短时间内恢复。</summary>
@@ -124,19 +123,11 @@ internal static class ElementalStormsV4
         SpellEvent contact = effect.Result;
         Actor target = World.world.units.get(contact.Target);
         if (target?.data == null || !target.isAlive() || !world.Allows(target.current_position)) return;
-        var applied = CombatStatusEffects.ApplyContactStatus(target, StatusEffects.Slow, 1.45f, world.Caster,
+        var applied = CombatStatusEffects.ApplyContactStatusValues(target, StatusEffects.Slow, 1.45f, world.Caster,
             world.PowerLevel ?? world.Caster.GetExtend().GetPowerLevel(), ConstructionStatusApplication.Refresh,
             new BaseStats { [strings.S.multiplier_speed] = -.31f });
-        if (!applied.IsNull && !applied.Tags.Has<TagRecycle>()) ReportStatus(effect, target, StatusEffects.Slow);
+        effect.EmitStatus(applied);
     }
-
-    /// <summary>记录共享状态实际生效的时长与位置。</summary>
-    /// <param name="effect">实际扣血后的效果入口。</param>
-    /// <param name="target">成功受术的人物。</param>
-    /// <param name="status">已经施加的状态。</param>
-    private static void ReportStatus(SpellEffectContext effect, Actor target, StatusEffectAsset status) =>
-        effect.Emit(new SpellEvent(SpellEventKind.StatusApplied, target.current_position, target.id,
-            CombatStatusEffects.GetStatusRemaining(target, status), effect.Result.Direction));
 
     /// <summary>每拍先在云下挑选落点，然后交给普通四代落雷完成预警和真实接地。</summary>
     /// <param name="effect">同一朵云的释放或周期事件。</param>

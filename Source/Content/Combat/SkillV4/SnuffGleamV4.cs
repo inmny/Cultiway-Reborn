@@ -37,10 +37,7 @@ internal static class SnuffGleamV4
         var world = (WorldSpellCast)context.World;
         Target target = Find(world, context.Part.Step.Index);
         if (target?.HoldsBoost(world) != true || !world.Allows(context.Result.Point)) return;
-        target.Actor.finishStatusEffect(SnuffGleamCast.BoostId);
-        if (target.Boost.is_finished)
-            context.Emit(new SpellEvent(SpellEventKind.StatusCleared, context.Result.Point, target.Actor.id,
-                1f, context.Result.Direction));
+        context.EmitStatus(CombatStatusEffects.RemoveVanillaResult(target.Actor, SnuffGleamCast.BoostId));
     }
 
     private static ActiveAbilityTarget AimAt(WorldSpellCast world, Actor actor) => new(actor, actor.current_position,

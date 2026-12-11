@@ -1,3 +1,4 @@
+using Cultiway.Core.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core;
 using Cultiway.Core.Components;
@@ -79,13 +80,13 @@ internal static class LooseBoughCast
     }
 
     /// <summary>通过共享状态入口移除仍在受术者身上的原束缚，并标记回收。</summary>
-    internal static int RemoveBinding(Actor recipient, Entity binding)
+    internal static StatusReceipt RemoveBinding(Actor recipient, Entity binding)
     {
         if (binding.IsNull || binding.Tags.Has<TagRecycle>() ||
             binding.GetComponent<StatusComponent>().Type != StatusEffects.Bound ||
             binding.TryGetComponent(out AliveTimeLimit limit) && binding.GetComponent<AliveTimer>().value >= limit.value)
-            return 0;
+            return default;
 
-        return CombatStatusEffects.DetachSharedStatus(recipient, binding) ? 1 : 0;
+        return CombatStatusEffects.RemoveInstanceResult(recipient, binding);
     }
 }

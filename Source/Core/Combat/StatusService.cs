@@ -13,22 +13,33 @@ internal enum StatusMerge
     SameSource, AnySource, Independent, LimitedBySource, Strongest
 }
 
-/// <summary>一次施加真正生效的实例及结果。</summary>
-internal readonly struct StatusApplication(Entity instance, bool created, float remaining)
+/// <summary>已经发生的施加、刷新或解除。批量解除用同一份回执汇报总数。</summary>
+/// <param name="Target">实际持有者。</param><param name="Instance">单次变更的模组实例。</param>
+/// <param name="Id">单次变更的状态编号，批量时为空。</param><param name="Remaining">施加后的实际秒数。</param>
+/// <param name="Removed">实际解除的层数。</param>
+internal readonly struct StatusReceipt(Actor Target, Entity Instance, string Id, float Remaining, int Removed = 0)
 {
-    /// <summary>实际生效的状态。</summary>
-    internal Entity Instance { get; } = instance;
-    /// <summary>是否新建了状态。</summary>
-    internal bool Created { get; } = created;
-    /// <summary>施加后的实际剩余秒数。</summary>
-    internal float Remaining { get; } = remaining;
+    /// <summary>实际持有者。</summary>
+    internal Actor Target { get; } = Target;
+    /// <summary>单次变更的实例。</summary>
+    internal Entity Instance { get; } = Instance;
+    /// <summary>单次变更的编号。</summary>
+    internal string Id { get; } = Id;
+    /// <summary>生效后剩余的秒数。</summary>
+    internal float Remaining { get; } = Remaining;
+    /// <summary>实际解除的层数。</summary>
+    internal int Removed { get; } = Removed;
+
+
+    /// <summary>施加或解除确实发生。</summary>
+    internal bool Changed => this.Target != null && (this.Remaining > 0f || this.Removed > 0);
 }
 
 /// <summary>施加、查询和解除角色身上的模组状态。</summary>
 internal static class StatusService
 {
     /// <summary>实际解除后的画面通知。自然到期由状态时钟停下。</summary>
-    internal static event Action<long, string> Detached;
+    internal static event Action<StatusReceipt> Detached;
 
     /// <summary>状态已经启用，且仍处于有效时限内。</summary>
     internal static bool IsActive(Entity status) => IsPresent(status) &&
@@ -89,7 +100,7 @@ internal static class StatusService
     }
 
     /// <summary>结算压制、选出需要更新的实例，再一次性写入并生效。</summary>
-    internal static StatusApplication Apply(Actor target, StatusEffectAsset effect, float duration, BaseSimObject source,
+    internal static StatusReceipt Apply(Actor target, StatusEffectAsset effect, float duration, BaseSimObject source,
         Action<Entity> configure = null, StatusMerge merge = StatusMerge.SameSource, float? sourcePower = null,
         bool keepLonger = false, int limit = 0, float strength = 0f, BaseStats refreshStats = null,
         bool keepExistingSource = false)
@@ -136,7 +147,7 @@ internal static class StatusService
         }
         if (created) Attach(owner, status);
         else target.setStatsDirty();
-        return new StatusApplication(status, created, Remaining(status));
+        return new StatusReceipt(target, status, effect.id, Remaining(status));
     }
 
     /// <summary>按来源和层数选择刷新对象。有限叠层保持原先的选择顺序。</summary>
@@ -191,17 +202,21 @@ internal static class StatusService
         owner.Base.setStatsDirty();
     }
 
-    /// <summary>解除一份持有关系。最后一位持有者脱离后回收状态。</summary>
-    internal static bool Detach(ActorExtend owner, Entity status)
+    /// <summary>解除持有关系，结算完成后将同一份回执交给画面和调用者。</summary>
+    internal static StatusReceipt Remove(ActorExtend owner, Entity status)
     {
-        if (status.IsNull || !owner.E.TryGetRelation<StatusRelation, Entity>(status, out _)) return false;
+        if (status.IsNull || !owner.E.TryGetRelation<StatusRelation, Entity>(status, out _)) return default;
         Actor actor = owner.Base;
-        if (actor?.data != null && IsActive(status) && status.HasComponent<StatusAnimationState>())
-            Detached?.Invoke(actor.id, status.GetComponent<StatusComponent>().id);
+        bool active = actor?.data != null && IsActive(status);
+        var result = active ? new StatusReceipt(actor, status, status.GetComponent<StatusComponent>().id, 0f, 1) : default;
         owner.E.RemoveRelation<StatusRelation>(status);
         actor?.setStatsDirty();
         if (status.GetIncomingLinks<StatusRelation>().Count == 0)
             ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
-        return true;
+        if (active) Detached?.Invoke(result);
+        return result;
     }
+
+    /// <summary>解除一份持有关系，供一般生命周期清理使用。</summary>
+    internal static void Detach(ActorExtend owner, Entity status) => Remove(owner, status);
 }
