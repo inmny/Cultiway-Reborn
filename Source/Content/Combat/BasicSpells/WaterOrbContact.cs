@@ -140,8 +140,18 @@ namespace Cultiway.Content.Skills
             bool hasConstructedBarrier = barriers.Count != 0 && FindBarrier(before, after, kingdom, source, null, false, out wall,
                 out fraction, out point, out normal) && fraction < limit;
             Actor actor = source == 0 ? null : World.world.units.get(source);
-            if (WorldSpellCast.FindBarrier(actor, source, kingdom, from, to, radius, out var newWall) &&
-                newWall.Fraction < (hasConstructedBarrier ? fraction : limit))
+            bool hasSpellBarrier = WorldSpellCast.FindBarrier(actor, source, kingdom, from, to, radius, out var newWall) &&
+                newWall.Fraction < (hasConstructedBarrier ? fraction : limit);
+            if (PreparedProjectileGuard.Find(from, to, radius, kingdom, source, force,
+                    hasSpellBarrier ? newWall.Fraction : hasConstructedBarrier ? fraction : limit,
+                    out float guardAt, out Vector3 guardPoint, out var guardConfirm))
+            {
+                fraction = guardAt;
+                point = guardPoint;
+                confirm = guardConfirm;
+                return true;
+            }
+            if (hasSpellBarrier)
             {
                 fraction = newWall.Fraction;
                 point = newWall.Point;

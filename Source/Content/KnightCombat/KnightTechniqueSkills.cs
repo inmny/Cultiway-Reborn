@@ -104,6 +104,7 @@ public sealed class KnightTechniqueSkills : ICanInit
         });
         if (namingActor == null) return container;
         var naming = SkillRuleNameComposer.CreateContext(container);
+        SpellProjectileOptions.AddNaming(naming, spell.Design);
         if (spell.Design.Follow is { } id && SpellV4Catalog.TryGet(id, out var follow))
             naming.Modifiers.Add(new SkillNamingModifier
             {

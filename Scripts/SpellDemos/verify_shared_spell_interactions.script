@@ -1,0 +1,386 @@
+// 从正式施放入口录制待发、穿行、触水、水路与远端分拍。
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.KnightCombat;
+using Cultiway.Core.Skills;
+using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.Spells;
+using Friflo.Engine.ECS;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway.Content;
+using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
+using Cultiway.Content.Visuals.PixelFx;
+using Cultiway.Core;
+using Cultiway.Core.Skills.ActiveAbilities;
+using Cultiway.Utils.Extension;
+using Newtonsoft.Json.Linq;
+using UnityEngine;
+
+const string fixture = "__FIXTURE__";
+const string selection = "__CASES__";
+const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+string output = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "shared-spell-interactions");
+Directory.CreateDirectory(output);
+var casts = (List<PixelWorldCast>)typeof(PixelWorldCast).GetField("Active", flags).GetValue(null);
+var assembly = typeof(ActorExtend).Assembly;
+var learner = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true).GetMethod("TryLearn", flags);
+var actionBusy = assembly.GetType("Cultiway.Core.Visuals.ActorActions.ActorActionControl", true).GetMethod("IsBusy", flags);
+var checks = new List<string>();
+var failures = new List<string>();
+var results = new List<object>();
+Vector2 camp = new(65.5f, 77.5f), aim = new(71.4f, 77.5f), away = new(12.5f, 12.5f);
+
+void Check(bool good, string message)
+{
+    if (!good) throw new InvalidOperationException(message);
+    checks.Add(message);
+    Log.Info(message);
+}
+
+void Save() => File.WriteAllText(Path.Combine(output, "result.json"), JObject.FromObject(new { checks, results, failures }).ToString());
+WorldTile Tile(Vector2 point) => World.world.GetTileSimple(Mathf.FloorToInt(point.x), Mathf.FloorToInt(point.y));
+var holdStats = new BaseStats();
+holdStats.addTag("frozen_ai");
+var hold = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.GroundBlade.Film") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.GroundBlade.Film")
+        .SetStats(holdStats).SetDuration(10000f).Build();
+void Place(Actor actor, Vector2 point)
+{
+    CombatStatusEffects.ApplyStatus(actor, hold, 10000f, actor);
+    actor.setStatsDirty();
+    actor.updateStats();
+    actor.cancelAllBeh();
+    actor.clearAttackTarget();
+    actor.attack_timer = 999f;
+    actor.stopMovement();
+    actor.stopForce();
+    actor.current_position = point;
+    actor.setCurrentTile(Tile(point));
+    actor.updatePos();
+}
+
+Actor Make(Vector2 point, string species)
+{
+    Actor person = World.world.units.createNewUnit(species, Tile(point), pAdultAge: true, pSpawnWithItems: false);
+    person.addTrait("super_health");
+    Place(person, point);
+    return person;
+}
+
+ActorExtend Train(Actor person)
+{
+    var source = person.GetExtend();
+    if (!source.HasCultisys<Xian>()) source.NewCultisys(Cultisyses.Xian);
+    source.GetCultisys<Xian>().level = 4;
+    source.SetPowerLevel(4f);
+    source.MarkCultiwayStatsDirty();
+    return source;
+}
+
+ActiveAbilityHandle Learn(ActorExtend caster, string id)
+{
+    bool Matches(ActiveAbilityHandle handle) => handle.ProviderId == "content.learned_spell_v4" && handle.EntryId == id;
+    var handles = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(caster, handles);
+    if (handles.Any(Matches)) return handles.Single(Matches);
+    Check((bool)learner.Invoke(null, new object[] { caster, id }), "学习 " + id);
+    handles.Clear();
+    ActiveAbilityService.Collect(caster, handles);
+    return handles.Single(Matches);
+}
+
+Application.runInBackground = true;
+Config.paused = true;
+World.world.save_manager.loadWorld(fixture);
+await Game.NextFrame();
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 2300);
+for (int index = 0; index < 8; index++) await Game.NextFrame();
+Config.paused = true;
+Config.setWorldSpeed("x1", false);
+Config.ui_main_hidden = true;
+World.world.console.Hide();
+Tooltip.blockTooltips(600f);
+foreach (Actor person in World.world.units.getSimpleList().ToArray()) Place(person, away);
+for (int row = 67; row <= 89; row++)
+for (int column = 56; column <= 84; column++)
+{
+    WorldTile tile = World.world.GetTileSimple(column, row);
+    if (tile.building != null) tile.building.removeBuildingFinal();
+    if (tile.Type.liquid || tile.Type.block || tile.top_type?.wall == true)
+        tile.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
+}
+var caster = Train(Make(camp, "human"));
+var enemy = Make(away, "orc");
+var second = Make(away, "orc");
+const BindingFlags instance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+Type V4(string name) => assembly.GetType("Cultiway.Content.Combat.SkillV4." + name, true);
+Type designType = V4("SpellV4Design");
+var restore = V4("SpellV4Creations").GetMethod("Restore", flags);
+var identity = designType.GetMethod("Identity", instance);
+var runnerField = V4("WorldSpellCast").GetField("runner", instance);
+var partsField = typeof(Cultiway.Core.Skills.Spells.SpellRunner).GetField("parts", instance);
+Type guardType = assembly.GetType("Cultiway.Content.Combat.PreparedProjectileGuard", true);
+var guards = (IList)guardType.GetField("active", flags).GetValue(null);
+const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
+T Field<T>(object subject, string name) => (T)subject.GetType().GetField(name, all).GetValue(subject);
+object Guard(Actor person) => guards.Cast<object>().FirstOrDefault(value => Field<Actor>(value, "holder") == person);
+var third = Make(away, "orc");
+var attacker = Make(away, "orc");
+var knightPerson = Make(away, "human");
+var knight = knightPerson.GetExtend();
+knight.E.RemoveComponent<Xian>();
+knight.E.RemoveComponent<Magic>();
+knight.E.RemoveComponent<Knight>();
+knight.E.AddComponent(new Knight { level = 7 });
+knight.SetPowerLevel(5f);
+const string hammerId = "Cultiway.KnightTechnique.HammerQuake";
+var hammerStyle = KnightTechniqueCatalog.Get(hammerId).Style;
+KnightStyleMasteryService.Master(knight, hammerStyle);
+KnightTechniqueSkills.LearnStyle(knight, hammerStyle);
+knightPerson.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("hammer_iron"), pTries: 0, pActor: knightPerson), knightPerson);
+var sword = Train(Make(away, "human"));
+var boost = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SharedSpell.FilmSword") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SharedSpell.FilmSword")
+        .SetStats(new BaseStats { [BaseStatses.MaxWakan.id] = 10000,
+            [nameof(Cultiway.WorldboxGame.BaseStats.DivineSense)] = 10000 }).SetDuration(10000).Build();
+CombatStatusEffects.ApplyStatus(sword.Base, boost, 10000, sword.Base);
+sword.MarkCultiwayStatsDirty();
+var swordSpec = ArtifactBlueprintCodec.FromComposeResult(ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+{
+    Shape = ItemShapes.Sword, Atoms = new[] { ArtifactAtoms.SwordEdge, ArtifactAtoms.Iron },
+    Level = new Cultiway.Core.Components.ItemLevel { Stage = 1, Level = 3 }, Name = "引锋飞剑",
+}));
+var swordAbility = swordSpec.AbilitySet.abilities.Single(a => a.ability_id == ArtifactAbilities.FlyingSwordAttack.id);
+swordAbility.parameters = swordAbility.parameters.Where(value => value.key != "opening_count" && value.key != "opening_together")
+    .Concat(new[] { ArtifactAbilityValue.Integer("opening_count", 5), ArtifactAbilityValue.Boolean("opening_together", false) }).ToArray();
+swordSpec.AbilitySet = new ArtifactAbilitySet { abilities = new[] { swordAbility } };
+Entity swordItem = ArtifactBlueprintCodec.Materialize(swordSpec, sword.Base.getName());
+sword.AddSpecialItem(swordItem);
+Check(sword.EquipArtifact(swordItem, locked: true, mode: ArtifactEquipMode.ForcedOperating, priority: 100), "实际装备原飞剑");
+ArtifactLoadoutPlanner.Refresh(sword, false, 0);
+typeof(ArtifactAbilityLifecycle).GetMethod("Synchronize", all).Invoke(null, new object[] { swordItem });
+
+var staggerStats = new BaseStats();
+staggerStats.addTag(ActorControlTags.Staggered);
+var stagger = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SharedSpell.FilmInterrupt") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("Cultiway.SharedSpell.FilmInterrupt")
+        .SetStats(staggerStats).SetDuration(1f).Build();
+
+ActiveAbilityHandle Variant(ActorExtend owner, string basis, string[] affixes, int layout = -1, bool melee = false)
+{
+    Array.Sort(affixes, StringComparer.Ordinal);
+    var data = new JObject { ["Rules"] = melee ? 4 : 3, ["Basis"] = basis, ["Affixes"] = new JArray(affixes) };
+    if (layout == 10) data["Cadence"] = new JObject { ["Layout"] = 10, ["Extent"] = 10, ["Interval"] = 250, ["Duration"] = 1000 };
+    if (layout == 3) data["Cadence"] = new JObject { ["Layout"] = 3, ["Extent"] = 12, ["Interval"] = 510, ["Duration"] = 2040 };
+    if (melee) data["WeaponGroup"] = "hammer";
+    object design = data.ToObject(designType);
+    restore.Invoke(null, new[] { design });
+    string id = (string)identity.Invoke(design, null);
+    if (!melee) return Learn(owner, id);
+    var compiled = V4("SpellV4Creations").GetMethod("Find", all).Invoke(null, new object[] { id });
+    var skill = (Entity)typeof(KnightTechniqueSkills).GetMethod("CreateVariant", all).Invoke(null, new[] { compiled, owner.Base });
+    Check(SkillOwnershipService.Learn(owner, skill) == SkillOwnershipResult.Added, "正式学习岸击引电战技");
+    var list = new List<ActiveAbilityHandle>();
+    ActiveAbilityService.Collect(owner, list);
+    return list.Single(handle => handle.EntryId == id);
+}
+
+async System.Threading.Tasks.Task Advance(double seconds)
+{
+    double end = World.world.getCurWorldTime() + seconds;
+    await Game.WaitUntil(() => World.world.getCurWorldTime() >= end, 1500);
+}
+
+bool Selected(string key) => selection.StartsWith("__") || selection.Split(',').Contains(key);
+var cases = new (string Key, string Title)[]
+{
+    ("fire-guard", "火球 · 挡箭后离阵"), ("sword-guard", "飞剑 · 挡箭后离阵"),
+    ("fire-pierce", "穿火 · 实伤后续行"), ("ice-pierce", "冰锥 · 实伤后续行"), ("pierce-wall", "冰锥 · 穿行仍被挡"),
+    ("water-fire", "火球触水 · 蒸汽熄散"), ("water-lightning", "落雷 · 浅水逐拍传导"),
+    ("water-hammer", "落锤 · 岸边震波进入浅水"), ("water-wall", "落雷 · 铁墙截断水路"),
+    ("rain", "远端分波 · 流星火雨"), ("thunder", "远端分波 · 雷云"),
+    ("rain-wall", "远端分波 · 火雨遇墙"), ("thunder-interrupt", "远端分波 · 雷云中断"),
+};
+Config.paused = false;
+await Advance(2.1f);
+Config.paused = true;
+foreach (var row in cases.Where(row => Selected(row.Key)))
+{
+    string key = row.Key;
+    try
+    {
+        bool weather = key is "rain" or "rain-wall" or "thunder" or "thunder-interrupt";
+        bool water = key.StartsWith("water-");
+        Vector2 origin = key == "water-hammer" ? new Vector2(66.5f, 77.25f) : camp;
+        Vector2 target = weather ? new Vector2(73.5f, 77.5f) : new Vector2(73.65f, 77.5f);
+        if (key == "water-lightning" || key == "water-wall") target = new Vector2(69.5f, 77.5f);
+        if (key == "water-hammer") target = origin + Vector2.right * 1.1f;
+        if (key == "fire-pierce") target = new Vector2(79.5f, 77.5f);
+        ActorExtend owner = key == "water-hammer" ? knight : key == "sword-guard" ? sword : caster;
+        foreach (var person in new[] { caster.Base, sword.Base, knightPerson, enemy, second, third, attacker }) Place(person, away);
+        for (int y = 69; y <= 87; y++)
+        for (int x = 61; x <= 85; x++)
+            World.world.GetTileSimple(x, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low, true);
+        Place(owner.Base, origin);
+        if (key == "water-hammer")
+        {
+            CombatStatusEffects.RemoveStatus(knightPerson, hold);
+            knightPerson.setStatsDirty(); knightPerson.updateStats(); knightPerson.data.stamina = 100;
+            ControllableUnit.setControllableCreature(knightPerson);
+            Config.paused = true;
+        }
+        if (water)
+        {
+            int first = key == "water-fire" ? 70 : 69;
+            for (int x = first; x <= 80; x++)
+            for (int y = 76; y <= 78; y++)
+                World.world.GetTileSimple(x, y).setTileTypes(TileLibrary.shallow_waters, null, true);
+        }
+        if (key == "water-wall")
+            for (int y = 75; y <= 79; y++) World.world.GetTileSimple(72, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+        if (key is "rain-wall" or "pierce-wall")
+        {
+            int wallX = key == "rain-wall" ? 73 : 70;
+            for (int y = 74; y <= 80; y++) World.world.GetTileSimple(wallX, y).setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron, true);
+        }
+        if (key == "fire-pierce")
+        {
+            Place(enemy, new Vector2(75.1f, 77.5f)); Place(second, new Vector2(76.6f, 77.5f)); Place(third, new Vector2(78.25f, 77.5f));
+        }
+        else if (key is "ice-pierce" or "pierce-wall")
+        {
+            Place(enemy, new Vector2(68.15f, 77.5f)); Place(second, new Vector2(69.65f, 77.5f)); Place(third, new Vector2(72f, 77.5f));
+        }
+        else if (weather)
+        {
+            Place(enemy, target + Vector2.left * 3f); Place(second, target + Vector2.right * 2.25f); Place(third, target + Vector2.right * 4f);
+        }
+        else if (key is "water-hammer" or "water-lightning" or "water-wall")
+        {
+            Place(enemy, new Vector2(73.5f, 77.5f)); Place(second, new Vector2(73.5f, 80.35f));
+        }
+        else if (key.EndsWith("guard"))
+        {
+            Place(enemy, target - Vector2.right); Place(attacker, origin + new Vector2(2f, -4f));
+        }
+        foreach (Actor foe in new[] { enemy, second, third, attacker })
+        {
+            foe.setHealth(foe.getMaxHealth()); owner.Base.addAggro(foe); foe.addAggro(owner.Base);
+        }
+        ActiveAbilityHandle handle = key switch
+        {
+            "fire-guard" => Variant(owner, "v4.fireball", new[] { "intercept_before_release" }, 10),
+            "sword-guard" => new ActiveAbilityHandle("content.artifact", swordItem, swordAbility.instance_id),
+            "fire-pierce" => Variant(owner, "v4.fireball", new[] { "low_arc", "pierce_on_damage" }),
+            "ice-pierce" or "pierce-wall" => Variant(owner, "v4.ice_lance", new[] { "pierce_on_damage" }),
+            "water-fire" => Learn(owner, "v4.fireball"),
+            "water-lightning" or "water-wall" => Variant(owner, "v4.lightning", new[] { "conduct_through_water" }),
+            "water-hammer" => Variant(owner, hammerId, new[] { "conduct_through_water" }, melee: true),
+            "rain" or "rain-wall" => Variant(owner, "v4.fireball", new[] { "remote_release" }, 3),
+            _ => Variant(owner, "v4.lightning", new[] { "remote_release" }, 3),
+        };
+        var camera = World.world.camera;
+        float zoom = weather ? 12.2f : water || key == "fire-pierce" ? 8.5f : 7.6f;
+        camera.transform.position = new Vector3(weather ? 73f : water || key == "fire-pierce" ? 71.4f : 69.45f, weather ? 80.2f : 78.6f, camera.transform.position.z);
+        MoveCamera.instance.forceZoom(zoom); camera.orthographicSize = zoom; World.world.setZoomOrthographic(zoom);
+        WorldTip.hideNow();
+        Config.paused = false;
+        await Advance(.25f);
+        var before = new[] { enemy.getHealth(), second.getHealth(), third.getHealth() };
+        float captureSeconds = key == "water-hammer" ? 8f : weather ? 4.8f : 4f;
+        string folder = PixelFxExport.Begin(row.Title, captureSeconds, 30, output);
+        double began = World.world.getCurWorldTime();
+        await Advance(.33f);
+        owner.Base.attack_timer = 0;
+        SkillCooldownService.ClearAll(owner);
+        if (key == "water-hammer")
+        {
+            owner.Base.data.stamina = 100;
+            owner.GetCultisys<Knight>().vigor = owner.Base.stats[BaseStatses.MaxVigor.id];
+        }
+        else owner.GetCultisys<Xian>().wakan = key == "sword-guard" ? 4000 : 300;
+        var found = new HashSet<PixelWorldCast>();
+        var targetOrder = new ActiveAbilityTarget(key == "sword-guard" ? enemy : null, target, attackKingdom: owner.Base.kingdom);
+        var state = ActiveAbilityService.ResolveControlState(owner, handle);
+        Check(ActiveAbilityService.TryUse(owner, handle, targetOrder, ActiveAbilityUseOrigin.Script), "正式受理 " + key + " " + state.BlockReason);
+        foreach (var cast in casts.Where(cast => cast.Definition == handle.EntryId)) found.Add(cast);
+        double used = World.world.getCurWorldTime();
+        bool stopped = false, arrow = false;
+        object scheduledGuard = null;
+        Vector3 shotPoint = default;
+        while (World.world.getCurWorldTime() - began < (weather ? 4.3 : 3.6))
+        {
+            await Game.NextFrame();
+            foreach (var cast in casts.Where(cast => cast.Definition == handle.EntryId)) found.Add(cast);
+            if (key == "thunder-interrupt" && !stopped && found.Any(c => c.Facts.Count(f => f.Phase.StartsWith("V4 Released")) >= 1))
+            {
+                CombatStatusEffects.ApplyStatus(owner.Base, stagger, 1f, attacker);
+                owner.Base.setStatsDirty(); owner.Base.updateStats();
+                stopped = true;
+            }
+            if (!key.EndsWith("guard") || arrow || (scheduledGuard = Guard(owner.Base)) == null) continue;
+            shotPoint = Field<Vector3>(scheduledGuard, "position");
+            Vector2 from = (Vector2)shotPoint + Vector2.down * .05f;
+            World.world.projectiles.spawn(attacker, owner.Base, "arrow", from,
+                (Vector2)shotPoint + Vector2.up * 3f, pTargetZ: shotPoint.z, pStartPosZ: shotPoint.z);
+            arrow = true;
+        }
+        Config.paused = true;
+        if (PixelFxExport.Recording) PixelFxExport.End();
+        await Game.WaitUntil(() => !PixelFxExport.Recording, 1000);
+        var events = found.SelectMany(c => c.Facts).Select(fact => new { phase = fact.Phase, at = fact.WorldTime - used,
+            x = fact.Point.x, y = fact.Point.y, fact.Height, target = fact.Target, damage = fact.HealthLost }).ToArray();
+        var damage = events.Where(f => f.phase.StartsWith("V4 Damage") && f.damage > 0).ToArray();
+        bool struckInOrder = damage.Select(f => f.target).SequenceEqual(new[] { enemy.id, second.id, third.id }) &&
+            damage[0].damage > damage[1].damage && damage[1].damage > damage[2].damage;
+        var losses = new[] { before[0] - enemy.getHealth(), before[1] - second.getHealth(), before[2] - third.getHealth() };
+        float absorbed = scheduledGuard == null ? 0f : Field<float>(scheduledGuard, "spent");
+        int releaseCount = events.Count(f => f.phase.StartsWith("V4 Released"));
+        int waterCount = events.Count(f => f.phase.StartsWith("V4 WaterReached"));
+        var shieldTap = events.FirstOrDefault(f => f.phase.StartsWith("V4 Intercepted"));
+        var film = JObject.Parse(File.ReadAllText(Path.Combine(folder, "record.json")));
+        var strike = film["events"].FirstOrDefault(f => (string)f["Marker"] == "法宝像素 挡实");
+        var bladeRelease = strike == null ? null : film["events"].FirstOrDefault(f => (long)f["Cast"] == (long)strike["Cast"] &&
+            (string)f["Kind"] == "Released" && (double)f["Time"] > (double)strike["Time"]);
+        bool sameBladeHit = bladeRelease != null && film["events"].Any(f => (long)f["Cast"] == (long)strike["Cast"] &&
+            (string)f["Kind"] == "Damage" && (double)f["Time"] > (double)bladeRelease["Time"]);
+        bool passed = key switch
+        {
+            "fire-guard" => absorbed > 0 && shieldTap != null && events.Any(f => f.at >= shieldTap.at &&
+                f.phase == shieldTap.phase.Replace("Intercepted", "Released")),
+            "sword-guard" => absorbed > 0 && sameBladeHit,
+            "fire-pierce" or "ice-pierce" => struckInOrder,
+            "pierce-wall" => damage.Select(f => f.target).SequenceEqual(new[] { enemy.id, second.id }) &&
+                events.Any(f => f.phase.StartsWith("V4 Obstacle") && f.at >= damage[1].at),
+            "water-fire" => events.Any(f => f.phase.StartsWith("V4 Extinguished")) && events.All(f => f.damage == 0),
+            "water-lightning" or "water-hammer" => waterCount > 2 &&
+                events.Any(f => f.target == enemy.id && f.damage > 0) && events.All(f => f.target != second.id || f.damage == 0),
+            "water-wall" => waterCount > 0 && events.All(f => f.damage == 0) && events.Where(f => f.phase.StartsWith("V4 WaterReached")).All(f => f.x < 72f),
+            "thunder-interrupt" => stopped && releaseCount == 1 && events.Any(f => f.phase.StartsWith("V4 Interrupted")),
+            "rain-wall" => releaseCount == 5 && events.Any(f => f.phase.StartsWith("V4 Obstacle") && f.Height > 0f),
+            _ => releaseCount == 5 && events.Any(f => f.phase.StartsWith("V4 Ground")),
+        };
+        results.Add(new { key, row.Title, folder, passed, losses, absorbed, releaseCount, waterCount, events });
+        if (key == "water-hammer")
+        {
+            ControllableUnit.remove(knightPerson); knightPerson.finishStatusEffect("possessed");
+            knightPerson.setPossessedMovement(false);
+        }
+        if (!passed) failures.Add(key + " 实机结果不符");
+        else checks.Add(key + " 实机结果通过");
+        Save();
+    }
+    catch (Exception error)
+    {
+        if (PixelFxExport.Recording) PixelFxExport.End();
+        failures.Add(key + " " + error); Save();
+    }
+}
+return new { checks, failures, count = results.Count, output };

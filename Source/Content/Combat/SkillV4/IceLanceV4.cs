@@ -36,7 +36,7 @@ internal static class IceLanceV4
         internal readonly List<CombatTargeting.TargetBody> Bodies = new();
         internal readonly Dictionary<long, AbilityCapsule> Before = new();
 
-        internal bool TryContact(WorldSpellCast cast, in SpellFrame previous, in SpellFrame next, out SpellContact found)
+        internal bool TryContact(WorldSpellCast cast, SpellInstance part, in SpellFrame previous, in SpellFrame next, out SpellContact found)
         {
             AbilityCapsule coreFrom = Boundary(previous.Position, previous.Forward, false, previous.Size);
             AbilityCapsule coreTo = Boundary(next.Position, next.Forward, false, next.Size);
@@ -47,6 +47,7 @@ internal static class IceLanceV4
             long actor = 0;
             foreach (var body in Bodies)
             {
+                if (part.HasTouched(body.Id)) continue;
                 AbilityCapsule current = body.Boundary;
                 if (!Before.TryGetValue(body.Id, out AbilityCapsule prior)) prior = current;
                 Check(coreFrom, coreTo, prior, current, body.Id);
@@ -70,7 +71,7 @@ internal static class IceLanceV4
         }
     }
 
-    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow
+    private sealed class LanceShape : SpellShape, IWorldSpellLaunch, IWorldSpellContacts, IWorldSpellDirectionalFollow, ISpellPenetratingProjectile
     {
         public void UpdateLaunch(WorldSpellCast cast, SpellInstance part)
         {
@@ -92,14 +93,14 @@ internal static class IceLanceV4
             var enemies = new CombatTargeting.CastEnemies(cast.Caster.id, cast.AttackKingdom ?? cast.Caster.kingdom,
                 part.Step.TargetId);
             CombatTargeting.CaptureBodies(centre, reach, enemies, noExclusions, flight.Bodies);
-            if (flight.TryContact(cast, previous, next, out SpellContact result))
+            if (flight.TryContact(cast, part, previous, next, out SpellContact result))
                 contacts.Add(result);
             else if (next.Age >= part.Duration)
                 contacts.Add(new SpellContact(1f, new SpellEvent(SpellEventKind.Arrived, next.Position,
                     direction: next.Forward)));
             flight.Before.Clear();
             foreach (var body in flight.Bodies) flight.Before[body.Id] = body.Boundary;
-            return SpellEventKind.None;
+            return part.Queries & (SpellEventKind.Obstacle | SpellEventKind.Blocked);
         }
 
         public override SpellVolume Measure(in SpellFrame frame)
@@ -128,7 +129,10 @@ internal static class IceLanceV4
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is not WorldSpellBrush world || (result.Kind & (Stops | SpellEventKind.Expired)) == 0) return;
+            if (brush is not WorldSpellBrush world || world.PenetrationContact ||
+                (result.Kind & (Stops | SpellEventKind.Expired | SpellEventKind.Blocked | SpellEventKind.Obstacle)) == 0) return;
+            if (result.Subject == SpellSubject.Actor && result.Kind == SpellEventKind.Blocked &&
+                world.FindArt<LanceArt>(frame.Seed)?.Part.Recipe.Penetrations == 0) return;
             LanceArt art = Art(world, frame.Seed);
             IceLanceDrawing drawing = art.Use(world.Cast, frame);
             Vector3 point = result.Point;

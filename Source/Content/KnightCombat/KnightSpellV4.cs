@@ -132,6 +132,13 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
             tactics = definition.TacticalProfile;
         }
 
+        if (design.Affixes.Contains(SpellMaterialEffects.ConductionId))
+        {
+            if (!CanConduct(technique, source)) throw new InvalidDataException("只有真实触地的战技才能沿水传导");
+            recipe = ExternalSpellFollow.WithConduction(recipe);
+            cost += Mathf.Ceil(technique.VigorCost * .15f);
+        }
+
         AbilityDefinition motion = source;
         if (design.Cadence is { } cadence)
         {
@@ -148,6 +155,9 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
         }
         return new CompiledSpellV4(design, null, recipe, new KnightSpellV4(technique, motion, cost, tactics));
     }
+
+    internal static bool CanConduct(KnightTechniqueAsset technique, AbilityDefinition motion) =>
+        (Results(technique, motion) & SpellEventKind.Ground) != 0;
 
     /// <summary>这些真实接触带有可供后招继续使用的朝向。</summary>
     internal static bool HasDirection(SpellEventKind result) =>
@@ -187,7 +197,9 @@ internal sealed class KnightSpellV4(KnightTechniqueAsset technique, AbilityDefin
         var recipe = spell?.Recipe;
         decorations = recipe?.PreparedTraits;
         if (recipe == null) return null;
-        var follow = new ExternalSpellFollow(spell.Id, caster, order, recipe, spell.Design.On,
+        SpellEventKind triggers = spell.Design.On;
+        if (spell.Design.Affixes.Contains(SpellMaterialEffects.ConductionId)) triggers |= SpellEventKind.Ground;
+        var follow = new ExternalSpellFollow(spell.Id, caster, order, recipe, triggers,
             spell.Design.Basis, spell.Design.Follow);
         finished = follow.Finish;
         flight = follow.ExpectFlight;

@@ -293,6 +293,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     }
 
     private double externalUntil;
+    private Dictionary<int, PreparedProjectileGuard> openingGuards;
 
     protected override void Begin(PixelWorldCastInput input)
     {
@@ -324,6 +325,9 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         FinishActorAction(false, 0f);
         active.Remove(this);
         runner.Cancel();
+        if (openingGuards != null)
+            foreach (var guard in openingGuards.Values) guard.Dispose();
+        openingGuards?.Clear();
         WithdrawPrepaidVisual();
         ReleasePrepaidSource?.Invoke();
         OnEnded?.Invoke();
@@ -438,6 +442,33 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         }
     }
 
+    void ISpellWorldOpening.PrepareBody(SpellInstance part)
+    {
+        if (part.Recipe.RemoteRelease)
+            brush.PaintRemoteSource(part, Mathf.Clamp01((elapsed - part.PreparationAt) / .36f));
+        if (!part.Recipe.GuardsOpening || !part.Recipe.FormsRing || !CanPrepareWave(part) || HasPrepaidSource != null ||
+            elapsed - part.PausedSeconds - part.PreparationAt < SpellRingFormation.FormSeconds ||
+            !Allows(part.Frame.Position, part.Step.FollowPermission)) return;
+        var guards = openingGuards ??= new();
+        if (!guards.TryGetValue(part.Step.Index, out var guard))
+        {
+            guard = new PreparedProjectileGuard(caster, AttackKingdom ?? caster.kingdom, 48f,
+                (point, travel, force) => runner.Emit(part, new SpellEvent(SpellEventKind.Intercepted, point,
+                    amount: force, direction: -((Vector2)travel).normalized)));
+            guards.Add(part.Step.Index, guard);
+        }
+        var volume = part.Volume;
+        guard.Place(volume.Centre, Mathf.Max(.38f, volume.Half.x));
+    }
+
+    private void ReleaseOpeningGuard(SpellInstance part)
+    {
+        if (openingGuards == null || !openingGuards.TryGetValue(part.Step.Index, out var guard)) return;
+        part.RemainingForce *= guard.Remaining;
+        guard.Dispose();
+        openingGuards.Remove(part.Step.Index);
+    }
+
     float ISpellWorldOpening.OpeningSide => projectileOpeningSide;
 
     Vector3 ISpellWorldOpening.OpeningAnchor(SpellInstance part)
@@ -475,7 +506,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     {
         if (part.IsFollowUp) return SourceAlive;
         if (part.Recipe.Arrangement is not { } arrangement) return SourceAlive;
-        if (arrangement.Independent && firstWaveReleased) return true;
+        if (arrangement.Independent && firstWaveReleased && !part.Recipe.RemoteRelease) return true;
         return SourceAlive && !interruptedWaves;
     }
 
@@ -494,6 +525,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     void ISpellWorldParts.EndPart(SpellInstance part)
     {
+        ReleaseOpeningGuard(part);
         groundFields?.Remove(part.Step.Index);
         if (part == prepaidLead)
         {
@@ -554,8 +586,14 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             float at = Mathf.Clamp01(first.Bottom / (first.Bottom - last.Bottom));
             Vector3 point = Vector3.Lerp(from, to, at);
             point.z = 0f;
-            if (Allows(point)) results.Add(new SpellContact(at, new SpellEvent(SpellEventKind.Ground, point,
-                direction: next.Forward, ground: WorldSpellEffects.LandingFootprint(part, point, next.Forward))));
+            if (Allows(point))
+            {
+                bool water = (query & SpellEventKind.WaterReached) != 0 && SpellMaterialEffects.IsWater(point);
+                results.Add(new SpellContact(at, water
+                    ? new SpellEvent(SpellEventKind.WaterReached, point, direction: next.Forward, subject: SpellSubject.Tile)
+                    : new SpellEvent(SpellEventKind.Ground, point, direction: next.Forward,
+                        ground: WorldSpellEffects.LandingFootprint(part, point, next.Forward))));
+            }
         }
         if ((query & SpellEventKind.Obstacle) != 0)
         {
@@ -658,7 +696,14 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
+        if (result.Kind == SpellEventKind.Released) ReleaseOpeningGuard(part);
+        brush.PenetrationContact = part.AwaitingPenetration && result.Kind == SpellEventKind.Actor;
         part.DrawFeedback(result, brush);
+        brush.PenetrationContact = false;
+        if ((result.Kind == SpellEventKind.Intercepted && part.Recipe.GuardsOpening) ||
+            result.Kind == SpellEventKind.Damage && part.Recipe.Penetrations > 0 ||
+            result.Kind is SpellEventKind.WaterReached or SpellEventKind.Extinguished && result.Subject == SpellSubject.Tile)
+            brush.NoteInteraction(result);
         if (!part.IsFollowUp) OnPrimaryResult?.Invoke(result, result.DirectionOr(part.Frame.Forward));
         if (result.Kind == SpellEventKind.Released && part.NotifyRelease is { } notifyFollow)
         {

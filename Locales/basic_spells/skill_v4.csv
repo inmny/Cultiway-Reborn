@@ -214,3 +214,7 @@ Cultiway.SkillV4.MetalNeedles,金针
 Cultiway.SkillV4.TileScatter,瓦雨
 Cultiway.SkillV4.SplitFrost,分霜
 Cultiway.SkillV4.ChaosSplinters,乱晶
+Cultiway.SkillV4.Interaction.intercept_before_release,护阵
+Cultiway.SkillV4.Interaction.pierce_on_damage,贯穿
+Cultiway.SkillV4.Interaction.remote_release,云发
+Cultiway.SkillV4.Interaction.conduct_through_water,渡雷

@@ -27,9 +27,13 @@ internal static class SpellV4Content
         Trajectory = SpellTrajectories.ArcToAim(.8f, 1.65f),
         Windup = .12f,
         Duration = .9f,
-        Contact = new ContactRule(Impact | SpellEventKind.Obstacle | SpellEventKind.Blocked,
-            Impact | SpellEventKind.Obstacle | SpellEventKind.Blocked, force: 4f),
-        Effects = [new(Impact, FireBlast, SpellRepeat.OncePerPart, emits: SpellEventKind.Damage)],
+        Contact = new ContactRule(Impact | SpellEventKind.Obstacle | SpellEventKind.Blocked | SpellEventKind.WaterReached,
+            Impact | SpellEventKind.Obstacle | SpellEventKind.Blocked | SpellEventKind.WaterReached, force: 4f),
+        Effects =
+        [
+            new(Impact, FireBlast, emits: SpellEventKind.Damage | SpellEventKind.Blocked) { ConfirmsDirectHit = true },
+            SpellMaterialEffects.Extinguish,
+        ],
         ContactEvents = [new(SpellEventKind.Released, RecordFireballUse, SpellRepeat.OncePerPart)],
     };
 
@@ -83,14 +87,19 @@ internal static class SpellV4Content
 
     private static void FireBlast(SpellEffectContext effect)
     {
+        if (effect.Part.AwaitingPenetration)
+        {
+            WorldSpellEffects.ApplyDamage(effect, 24f, ElementComposition.Static.Fire);
+            return;
+        }
         var world = (WorldSpellCast)effect.World;
         Vector3 point = effect.Result.Point;
         var enemies = new CombatTargeting.CastEnemies(world.Caster.id, world.AttackKingdom);
-        var payload = CombatDamageEffects.PrepareDamage(world.Caster, 24f * world.EffectScale,
+        var payload = CombatDamageEffects.PrepareDamage(world.Caster, 24f * world.EffectScale * effect.Part.RemainingForce,
             ElementComposition.Static.Fire, attackerPowerLevel: world.PowerLevel, damageOrigin: world.OriginFor(effect.Part));
         foreach (Actor target in CombatTargeting.EnemiesAround(point, BlastRadius, enemies))
         {
-            if (!world.Allows(target.current_position)) continue;
+            if (!world.Allows(target.current_position) || effect.Part.HasTouched(target.id) && target.id != effect.Result.Target) continue;
             long id = target.id;
             Vector3 contact = new(target.current_position.x, target.current_position.y, target.position_height);
             effect.AwaitResult(confirmed => CombatDamageEffects.QueueContact(payload, id, contact, 1f, result =>
@@ -117,7 +126,8 @@ internal static class SpellV4Content
 
         public override void DrawFeedback(in SpellFrame frame, in SpellEvent result, ISpellBrush brush)
         {
-            if (brush is WorldSpellBrush world) world.NoteFireImpact(frame, result, BlastRadius, Measure(frame).Half.x);
+            if (brush is WorldSpellBrush world && !world.PenetrationContact)
+                world.NoteFireImpact(frame, result, BlastRadius, Measure(frame).Half.x);
         }
     }
 

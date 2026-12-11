@@ -83,6 +83,7 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
 
         Entity container = builder.Build(SkillContainerBuildMode.Restored);
         var naming = SkillRuleNameComposer.CreateContext(container);
+        SpellProjectileOptions.AddNaming(naming, spell.Design);
         if (spell.Design.Follow is { } follow && SpellV4Catalog.TryGet(follow, out var next))
             naming.Modifiers.Add(new SkillNamingModifier
             {

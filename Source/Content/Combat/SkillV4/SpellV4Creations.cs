@@ -208,13 +208,20 @@ internal static class SpellV4Creations
             string[] options = hasRoom || canCompleteFlight && cadence.HasValue && affixes.Count == 1
                 ? allowed.Where(id => !affixes.Contains(id) && id is not (SpellV4Catalog.DeepGatherForce or SpellV4Catalog.DeepOrbitRelease) &&
                 (cadence?.Layout != SpellV4Layout.Ring || !SpellV4Catalog.ConflictsWithRing(id)) &&
+                (id != SpellProjectileOptions.Guard || cadence?.Layout == SpellV4Layout.Ring) &&
+                (id != SpellProjectileOptions.Remote || cadence?.Layout is not (SpellV4Layout.Ring or SpellV4Layout.Route)) &&
                 SpellV4Catalog.CanAddFlightAffix(affixes, id) && (hasRoom || SpellV4Catalog.IsOpening(id) || SpellV4Catalog.IsFlight(id)) &&
                 (id != SpellV4Catalog.GatherForce || !deepGathered && SpellV4Catalog.CanGather(previous))).ToArray() : [];
             var patterns = !hasPattern && (hasRoom || canCompleteFlight && affixes.Any(SpellV4Catalog.IsOpening) &&
                 affixes.Any(SpellV4Catalog.IsFlight)) ? SpellV4Catalog.ArrangementOptions(basis)
                 .Where(pattern => (!gathered && !deepGathered || pattern.Layout == SpellV4Layout.Tempo) &&
                     (pattern.Layout != SpellV4Layout.Ring || !affixes.Any(SpellV4Catalog.ConflictsWithRing))).ToArray() : [];
-            var availableFollows = pairs[basis].Where(pair => pair.Spell != original &&
+            var routes = previous != null && previous.Affixes.Length > 0
+                ? SpellV4Catalog.ResultsOf(original).SelectMany(result => request.Known
+                    .Where(next => next != basis && SpellV4Catalog.ResultFollow(next, result) != null)
+                    .Select(next => (Spell: next, Result: result)))
+                : pairs[basis];
+            var availableFollows = routes.Where(pair => pair.Spell != original &&
                 (pair.Spell != follow || pair.Result != on)).ToArray();
             bool canAddFollow = request.Level >= 2 && availableFollows.Length > 0;
             bool changeFollow = canAddFollow && (options.Length + patterns.Length == 0 || random.Next(3) == 0);
@@ -285,6 +292,15 @@ internal static class SpellV4Creations
                     previous.DamageFrequency);
         }
 
+        if (request.Level >= 3 && KnightSpellV4.CanConduct(technique, motion) &&
+            previous?.Affixes.Contains(SpellMaterialEffects.ConductionId) != true)
+        {
+            var grounded = Draft(cadence, previous?.Follow, previous?.On ?? SpellEventKind.None,
+                previous?.DirectionalFollow ?? false, previous?.AutoFollow ?? false,
+                previous?.DamageFrequency ?? SpellDamageFrequency.Legacy);
+            grounded.Affixes = [SpellMaterialEffects.ConductionId];
+            yield return grounded;
+        }
         bool learnsPattern = patterns.Length > 0 && !cadence.HasValue;
         if (learnsPattern && (previous?.Follow != null || results.Length == 0 || random.Next(3) == 0))
             foreach (var pattern in patterns)
@@ -311,7 +327,7 @@ internal static class SpellV4Creations
         {
             Rules = 4, Basis = request.KnightBasis, WeaponGroup = request.WeaponGroup,
             Cadence = cadence, Follow = next, On = on, DirectionalFollow = directional, AutoFollow = autoFollow,
-            DamageFrequency = frequency,
+            Affixes = previous?.Affixes ?? [], DamageFrequency = frequency,
         };
     }
 

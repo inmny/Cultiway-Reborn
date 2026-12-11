@@ -213,7 +213,8 @@ public sealed partial class ConstructedAbilityService
     internal static bool InterceptProjectile(Projectile projectile, Vector3 from, Vector3 to, out Vector3 hit)
     {
         hit = default;
-        if (barriers.Count == 0 && !WorldSpellCast.HasActive || !projectile.canBeCollided()) return false;
+        if (barriers.Count == 0 && !WorldSpellCast.HasActive && !PreparedProjectileGuard.HasActive ||
+            !projectile.canBeCollided()) return false;
         Vector3 start = BarrierWorldPoint(from), end = BarrierWorldPoint(to);
         float radius = Mathf.Max(0f, projectile.asset.size);
         var a = new AbilityCapsule(0, start, start, radius, null);
@@ -227,6 +228,12 @@ public sealed partial class ConstructedAbilityService
         bool hasV4 = ordinary && WorldSpellCast.FindBarrier(projectile, sourceId, from, stop, out v4Hit);
         if (hasV4) stop = v4Hit.Point;
         float force = Mathf.Max(1f, projectile.asset.mass * 10f);
+        if (ordinary && PreparedProjectileGuard.Find(from, stop, radius, projectile.kingdom, sourceId, force, 1f,
+                out _, out hit, out var guard))
+        {
+            guard();
+            return true;
+        }
         if (hasV4)
         {
             hit = stop;

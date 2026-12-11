@@ -57,6 +57,7 @@ internal interface ISpellWorldOpening
 {
     Vector3 OpeningAnchor(SpellInstance part);
     float OpeningSide { get; }
+    void PrepareBody(SpellInstance part);
 }
 
 public interface ISpellWorldMotion
@@ -99,6 +100,10 @@ public readonly struct SpellEffectContext(SpellRunner runner, SpellInstance part
     public void Delay(float seconds, Action<SpellEffectContext> apply) => runner.Delay(this, seconds, apply);
 
     public void AwaitResult(Func<Action<SpellEvent>, bool> enqueue) => runner.Await(Part, Result.Ground, enqueue);
+
+    /// <summary>物体先停在真实触点，只让这笔直接伤害决定能否从那里继续。</summary>
+    internal void AwaitImpact(Func<Action<SpellEvent>, bool> enqueue) =>
+        runner.Await(Part, Result.Ground, enqueue, Part.AwaitingPenetration && Result.Target == Part.PenetrationTarget);
 
     /// <summary>把已经确认的结果交给下一轮，避免某条效果中的结果重入同一条规则。</summary>
     public void Emit(in SpellEvent result) => runner.Emit(Part, result);
@@ -144,7 +149,16 @@ public sealed class SpellInstance
     public bool IsFollowUp => Depth > 0;
     public float Duration { get; internal set; }
     public SpellEventKind Queries => Recipe.Contact.Query;
-    public float ContactForce => Recipe.Contact.Force;
+    public float ContactForce => Recipe.Contact.Force * RemainingForce;
+    /// <summary>记录本法体逐次穿行或防守后的实际余力。</summary>
+    internal float RemainingForce = 1f;
+    internal float RemainingSize = 1f;
+    internal int PenetrationsLeft;
+    internal long PenetrationTarget;
+    internal bool AwaitingPenetration => PenetrationTarget != 0;
+    internal float PenetrationResumeAt;
+    internal bool PenetrationReceiptQueued;
+    internal bool HasTouched(long target) => touched.Contains(target);
     public float Barrier { get; internal set; }
     public IReadOnlyList<string> Traits { get; }
 
@@ -162,6 +176,7 @@ public sealed class SpellInstance
         Duration = recipe.Duration;
         Frame = FrameAt(step.Origin, 0f);
         Barrier = recipe.Contact.Barrier;
+        PenetrationsLeft = recipe.Penetrations;
         Traits = Array.AsReadOnly(traits);
         NextPulse = recipe.PulseInterval;
         TracksTravel = ListensToTravel(recipe.Effects) || ListensToTravel(recipe.ContactEvents);
@@ -177,7 +192,7 @@ public sealed class SpellInstance
     internal SpellFrame FrameAt(Vector3 position, float age)
     {
         float grew = Recipe.GrowthSeconds > 0f ? Mathf.Clamp01(age / Recipe.GrowthSeconds) : 1f;
-        Vector3 size = Vector3.Scale(Recipe.Size, Vector3.LerpUnclamped(Vector3.one, Recipe.Growth, grew));
+        Vector3 size = Vector3.Scale(Recipe.Size, Vector3.LerpUnclamped(Vector3.one, Recipe.Growth, grew)) * RemainingSize;
         Vector3 travelled = position - Frame.Position;
         Vector2 forward = Frame.Forward;
         if (((Vector2)travelled).sqrMagnitude > 1e-6f && age > 0f) forward = ((Vector2)travelled).normalized;
@@ -580,6 +595,7 @@ public sealed class SpellRunner(ISpellWorld world)
                     part.PrepareOpening(part.Step.Start - local, opening?.OpeningAnchor(part) ?? part.NominalOrigin,
                         opening?.OpeningSide ?? 1f);
                 }
+                (World as ISpellWorldOpening)?.PrepareBody(part);
             }
             if (local >= part.Step.Start) Advance(part, local - part.Step.Start, time);
         }
@@ -610,6 +626,21 @@ public sealed class SpellRunner(ISpellWorld world)
     private void Advance(SpellInstance part, float requestedAge, ISpellWorldTime time)
     {
         SpellRecipe recipe = part.Recipe;
+        if (part.AwaitingPenetration)
+        {
+            part.PausedSeconds += Mathf.Max(0f, requestedAge - part.Frame.Age);
+            return;
+        }
+        if (part.PenetrationResumeAt > 0f)
+        {
+            float wait = Mathf.Min(requestedAge - part.Frame.Age, part.PenetrationResumeAt);
+            if (wait > 0f)
+            {
+                part.PausedSeconds += wait;
+                requestedAge -= wait;
+                part.PenetrationResumeAt -= wait;
+            }
+        }
         if (part.Released && requestedAge <= part.Frame.Age) return;
         if (!part.Released)
         {
@@ -665,6 +696,17 @@ public sealed class SpellRunner(ISpellWorld world)
             {
                 if (!part.AcceptContact(contact.Result)) continue;
                 contact.Confirm();
+                if (contact.Result.Kind == SpellEventKind.Actor && part.PenetrationsLeft > 0)
+                {
+                    part.Frame = part.FrameAt(segment.At(contact.Fraction), Mathf.Lerp(part.Frame.Age, next.Age, contact.Fraction));
+                    part.PausedSeconds += Mathf.Max(0f, requestedAge - part.Frame.Age);
+                    part.PenetrationTarget = contact.Result.Target;
+                    part.PenetrationReceiptQueued = false;
+                    ReportTravel(part, previous);
+                    Dispatch(part, contact.Result);
+                    if (part.AwaitingPenetration && !part.PenetrationReceiptQueued) SettlePenetration(part, default);
+                    return false;
+                }
                 if ((contact.Result.Kind & recipe.Contact.Stop) != 0)
                 {
                     part.Frame = part.FrameAt(new SpellFlightSegment(previous, next.Position).At(contact.Fraction),
@@ -828,8 +870,28 @@ public sealed class SpellRunner(ISpellWorld world)
         pending.Enqueue((part, result));
     }
 
-    internal void Await(SpellInstance part, SpellGroundFootprint? area, Func<Action<SpellEvent>, bool> enqueue)
+    private void SettlePenetration(SpellInstance part, in SpellEvent outcome)
     {
+        long target = part.PenetrationTarget;
+        part.PenetrationTarget = 0;
+        if (outcome.Kind != SpellEventKind.Damage || outcome.Target != target || outcome.Amount <= 0f)
+        {
+            part.Ended = true;
+            if (outcome.Kind == SpellEventKind.None)
+                Emit(part, new SpellEvent(SpellEventKind.Obstacle, part.Frame.Position, direction: part.Frame.Forward));
+            return;
+        }
+        part.PenetrationsLeft--;
+        part.RemainingForce *= .67f;
+        part.RemainingSize *= .82f;
+        part.Frame = part.FrameAt(part.Frame.Position, part.Frame.Age);
+        part.PenetrationResumeAt = .035f;
+    }
+
+    internal void Await(SpellInstance part, SpellGroundFootprint? area, Func<Action<SpellEvent>, bool> enqueue,
+        bool penetration = false)
+    {
+        if (penetration) part.PenetrationReceiptQueued = true;
         GroundSettlement batch = null;
         if (area is { } footprint)
         {
@@ -844,8 +906,13 @@ public sealed class SpellRunner(ISpellWorld world)
             {
                 if (cancelled) return;
                 Settled();
+                if (penetration) SettlePenetration(part, result);
                 Emit(part, result);
-            })) Settled();
+            }))
+        {
+            Settled();
+            if (penetration) SettlePenetration(part, default);
+        }
 
         void Settled()
         {

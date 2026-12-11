@@ -35,6 +35,10 @@ internal static partial class SpellV4Catalog
         [GatherForce] = new() { SizeMultiplier = new Vector3(2.8f, 2.8f, 3.1f) },
         [DeepGatherForce] = new() { SizeMultiplier = new Vector3(4.2f, 4.2f, 4.6f) },
         ["wave_line"] = new() { Trajectory = SpellTrajectories.ToAim(.48f), Duration = .54f },
+        [SpellProjectileOptions.Guard] = new() { GuardsOpening = true },
+        [SpellProjectileOptions.Pierce] = new() { Penetrations = 2 },
+        [SpellProjectileOptions.Remote] = new() { RemoteRelease = true },
+        [SpellMaterialEffects.ConductionId] = new() { AddEffects = [SpellMaterialEffects.Conduct] },
     };
 
     /// <summary>能向地面后招交接真实位置的效果，顺序用于稳定选取。</summary>
@@ -136,12 +140,22 @@ internal static partial class SpellV4Catalog
         if (!bases.TryGetValue(basis, out var entry) || entry.Definition.PayOnEffect || !AllowsSlots(entry.Definition)) return [];
         var recipe = entry.Recipe;
         if (recipe.Count != 1 || recipe.SingleActivation) return [];
-        if (recipe.Shape is IWorldSpellGroundBurst) return [GatherForce, DeepGatherForce];
-        if (recipe.Shape is IWorldSpellReturningProjectile) return [ReturnSweep];
-        if (recipe.Shape is IWorldSpellOpeningProjectile) return [OrbitRelease, DeepOrbitRelease];
-        if (!Launches(recipe) || recipe.DurationByStep != null ||
-            recipe.Shape is IWorldSpellContacts or IWorldSpellLaunch) return [];
-        return [OrbitRelease, DeepOrbitRelease, "arc", "low_arc", "sky_fall", FlankFlight, DiveFlight];
+        var result = new List<string>();
+        if (recipe.Shape is IWorldSpellGroundBurst) result.AddRange([GatherForce, DeepGatherForce]);
+        if (recipe.Shape is IWorldSpellReturningProjectile) result.Add(ReturnSweep);
+        if (recipe.Shape is IWorldSpellOpeningProjectile) result.AddRange([OrbitRelease, DeepOrbitRelease]);
+        bool standardFlight = Launches(recipe) && recipe.DurationByStep == null &&
+            recipe.Shape is not (IWorldSpellContacts or IWorldSpellLaunch);
+        if (standardFlight)
+        {
+            if (!result.Contains(OrbitRelease)) result.AddRange([OrbitRelease, DeepOrbitRelease]);
+            result.AddRange(["arc", "low_arc", "sky_fall", FlankFlight, DiveFlight, SpellProjectileOptions.Guard]);
+        }
+        if (SpellProjectileOptions.CanPierce(recipe)) result.Add(SpellProjectileOptions.Pierce);
+        if (SpellProjectileOptions.CanReleaseRemotely(recipe)) result.Add(SpellProjectileOptions.Remote);
+        if ((RecipeComposer.AvailableEvents(recipe) & SpellEventKind.Ground) != 0)
+            result.Add(SpellMaterialEffects.ConductionId);
+        return result.ToArray();
     }
 
     internal static bool IsOpening(string id) => id is OrbitRelease or DeepOrbitRelease;
@@ -225,6 +239,11 @@ internal static partial class SpellV4Catalog
         if (design.Cadence is { Layout: SpellV4Layout.Ring } &&
             design.Affixes.Any(ConflictsWithRing))
             throw new InvalidDataException("环阵从已经成形的阵位离手");
+        bool remote = design.Affixes.Contains(SpellProjectileOptions.Remote);
+        if (remote && (design.Affixes.Any(IsOpening) || design.Affixes.Any(IsFlight) ||
+                       design.Cadence?.Layout is SpellV4Layout.Ring or SpellV4Layout.Route ||
+                       design.Arrangement?.Mode is SpellArrangementMode.Ring or SpellArrangementMode.Route))
+            throw new InvalidDataException("远端出手需要自己的云口和独立阵位");
         var affixes = new List<SpellAffix>(4);
         foreach (string affixId in design.Affixes)
         {
@@ -238,7 +257,8 @@ internal static partial class SpellV4Catalog
         float followCost = 0f;
         if (design.Follow != null)
         {
-            var rule = design.AutoFollow && ResultsOf(design.Basis).Contains(design.On) && CanReference(design)
+            var actualResults = RecipeComposer.AvailableEvents(RecipeComposer.Compose(main.Recipe, affixes.ToArray()));
+            var rule = design.AutoFollow && (actualResults & design.On) == design.On && CanReference(design)
                 ? ResultFollow(design.Follow, design.On) : null;
             if (!design.AutoFollow && design.Follow != design.Basis && bases.TryGetValue(design.Follow, out var legacy) &&
                 SupportsGroundFollow(legacy.Definition, legacy.Recipe, design.Rules == 1) &&
@@ -259,6 +279,25 @@ internal static partial class SpellV4Catalog
         SpellRecipe recipe = RecipeComposer.Compose(main.Recipe, affixes.ToArray());
         if (design.Arrangement != null) recipe = ApplySavedArrangement(design.Basis, recipe, design.Arrangement);
         if (design.Cadence is { } cadence) recipe = ApplyCadence(design.Basis, recipe, cadence);
+        if (recipe.Penetrations > 0)
+        {
+            var contact = recipe.Contact;
+            const SpellEventKind barriers = SpellEventKind.Obstacle | SpellEventKind.Blocked;
+            recipe.Contact = new ContactRule(contact.Query | barriers, contact.Stop | barriers,
+                contact.Barrier, contact.RepeatContacts, contact.Force);
+        }
+        if (recipe.GuardsOpening && !recipe.FormsRing)
+            throw new InvalidDataException("待发拦截需要实际成形的环阵");
+        if (recipe.RemoteRelease)
+        {
+            recipe.Windup = Mathf.Max(recipe.Windup, .64f);
+            if (recipe.Shape is not ISpellOverheadStrike)
+            {
+                recipe.Origin = SpellProjectileOptions.Origin;
+                recipe.Trajectory = SpellTrajectories.ToAim(.72f);
+                recipe.Duration = .78f;
+            }
+        }
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe))
             throw new InvalidDataException("人物只能沿可通行的实际路线施法");
         float spread = recipe.Arrangement?.Mode == SpellArrangementMode.Pulse ? 0f :

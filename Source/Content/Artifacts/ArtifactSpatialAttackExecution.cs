@@ -1,3 +1,4 @@
+using Cultiway.Content.Combat;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
 using Cultiway.Content.Visuals.PixelFx;
@@ -124,6 +125,14 @@ internal static partial class ArtifactSpatialAttackExecution
         if (projected) UpdateProjection(execution, in motion, position.value, rotation);
         else if (motion.spatial_model) UpdateBlade(execution, body, in motion, position.value, rotation);
         else UpdateAfterimage(execution, motion.current_speed);
+        if (motion.phase == ArtifactSpatialAttackPhase.Opening && motion.opening_ring != null && motion.spatial_model &&
+            motion.opening_age >= SpellRingFormation.FormSeconds && execution.TryGetComponent(out ColliderSweptBody edge))
+        {
+            motion.opening_guard ??= new PreparedProjectileGuard(owner, context.ResolveAttackKingdom() ?? owner.kingdom, 48f,
+                (point, travel, force) => ArtifactCombatDrawing.Flying(execution)?.Block(point,
+                    ((Vector2)travel).normalized, force, travel.normalized, SpellEventKind.Intercepted));
+            motion.opening_guard.Place(edge.After(1f));
+        }
         if (motion.release_pending)
             ArtifactCombatDrawing.ReleaseBlade(execution, motion.direction);
         return true;
@@ -248,6 +257,12 @@ internal static partial class ArtifactSpatialAttackExecution
             {
                 BeginReturning(ref context, ref motion, execution);
                 return;
+            }
+            if (motion.opening_guard is { } guard)
+            {
+                context.Strength *= guard.Remaining;
+                guard.Dispose();
+                motion.opening_guard = null;
             }
             motion.return_at = (float)now + 1.4f;
             motion.phase = ArtifactSpatialAttackPhase.Pursuing;
@@ -486,6 +501,8 @@ internal static partial class ArtifactSpatialAttackExecution
         ref ArtifactSpatialAttackMotion motion,
         Entity execution)
     {
+        motion.opening_guard?.Dispose();
+        motion.opening_guard = null;
         context.TargetObj = null;
         motion.phase = ArtifactSpatialAttackPhase.Returning;
         motion.return_span = 1f;

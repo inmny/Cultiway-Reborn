@@ -174,7 +174,7 @@ internal static class WorldSpellEffects
         SpellRepeat repeat = SpellRepeat.OncePerTarget) =>
         new(SpellEventKind.Actor, context =>
             ApplyDamage(context, scaleWithShape ? amount * GroundScale(context.Part.Frame.ContactSize) : amount, element),
-            repeat, emits: SpellEventKind.Damage | SpellEventKind.Blocked);
+            repeat, emits: SpellEventKind.Damage | SpellEventKind.Blocked) { ConfirmsDirectHit = true };
 
     /// <summary>把实际接触位置、方向和伤害结果一起送给后续词条。</summary>
     internal static void ApplyDamage(SpellEffectContext context, float amount, ElementComposition element)
@@ -182,10 +182,10 @@ internal static class WorldSpellEffects
         var world = (WorldSpellCast)context.World;
         SpellEvent touch = context.Result;
         if (!world.Allows(touch.Point)) return;
-        var hit = CombatDamageEffects.PrepareDamage(world.Caster, amount * world.EffectScale, element,
+        var hit = CombatDamageEffects.PrepareDamage(world.Caster, amount * world.EffectScale * context.Part.RemainingForce, element,
             damageOrigin: world.OriginFor(context.Part));
         Vector2 direction = touch.DirectionOr(context.Part.Frame.Forward);
-        context.AwaitResult(confirm => CombatDamageEffects.QueueContact(hit, touch.Target, touch.Point, 1f, report =>
+        context.AwaitImpact(confirm => CombatDamageEffects.QueueContact(hit, touch.Target, touch.Point, 1f, report =>
         {
             Actor actor = World.world.units.get(touch.Target);
             Vector2? foot = actor?.data == null ? touch.RecipientFoot : (Vector2)SpatialActorPose.Foot(actor);

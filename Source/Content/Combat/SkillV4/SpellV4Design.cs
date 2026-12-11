@@ -97,8 +97,9 @@ internal sealed class SpellV4Design
         if (IsKnight)
         {
             if (string.IsNullOrEmpty(Basis) || Basis.Length > 128 || !IsToken(WeaponGroup) ||
-                Arrangement != null || Affixes?.Length != 0 ||
-                (Follow == null ? On != SpellEventKind.None || DirectionalFollow || !Cadence.HasValue : !IsToken(Follow)))
+                Arrangement != null || Affixes == null || Affixes.Length > 1 ||
+                Affixes.Any(id => id != SpellMaterialEffects.ConductionId) ||
+                (Follow == null ? On != SpellEventKind.None || DirectionalFollow || !Cadence.HasValue && Affixes.Length == 0 : !IsToken(Follow)))
                 throw new InvalidDataException("骑士创法缺少实际的战技、节拍或接续");
             return;
         }

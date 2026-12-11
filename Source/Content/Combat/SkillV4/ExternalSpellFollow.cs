@@ -31,10 +31,17 @@ internal sealed class ExternalSpellFollow(string ability, Actor caster, ActiveAb
         RecipeComposer.Compose(new SpellRecipe(new ResultShape()) { ExternalResults = result },
             new SpellAffix { AddEffects = [new(result, select)] });
 
+    internal static SpellRecipe WithConduction(SpellRecipe source)
+    {
+        var recipe = source?.Copy() ?? new SpellRecipe(new ResultShape());
+        recipe.ExternalResults |= SpellEventKind.Ground;
+        return RecipeComposer.Compose(recipe, new SpellAffix { AddEffects = [SpellMaterialEffects.Conduct] });
+    }
+
     /// <summary>只用原世界中的真实结果触发，所有触点共用本次前招的额度。</summary>
     internal void Submit(SpellEvent result, Vector2 forward)
     {
-        if (result.Kind != trigger || World.world != map || caster.data != identity || caster.isRekt() ||
+        if ((result.Kind & trigger) == 0 || World.world != map || caster.data != identity || caster.isRekt() ||
             order.WorldScope?.IsValid() == false) return;
         if (worldCast == null)
         {

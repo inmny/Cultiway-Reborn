@@ -32,6 +32,92 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     private readonly List<GroundSurfaceStyle> dry = new();
     private FireballDrawing fire;
     private float elapsed;
+    private readonly HashSet<int> remoteSources = new();
+    private readonly List<(SpellEvent Event, float At)> interactions = new();
+    internal bool PenetrationContact { get; set; }
+    internal bool IsRemoteSource(int seed) => remoteSources.Contains(seed);
+    internal void NoteInteraction(in SpellEvent result) => interactions.Add((result, elapsed));
+
+    /// <summary>沿真实云口组织连续云体。出手时刻由原阵位的节拍决定。</summary>
+    internal void PaintRemoteSource(SpellInstance part, float rise)
+    {
+        remoteSources.Add(part.Step.Index);
+        bool overhead = part.Step.Shape is ISpellOverheadStrike;
+        Vector2 axis = part.Step.CastForward;
+        Vector2 side = Vector2.Perpendicular(axis);
+        Vector3 outlet = SpellProjectileOptions.Outlet(part.Step.Aim, axis, overhead);
+        string shadow = overhead ? "#24274f" : "#4a2432";
+        string body = overhead ? "#515367" : "#823c42";
+        string inner = overhead ? "#8c9fb7" : "#d46a4c";
+        string flash = overhead ? "#d8f0fb" : "#ffe39c";
+        float near = 1f - Mathf.Clamp01((part.Step.Start - elapsed) / .29f);
+        for (int i = 0; i < 8; i++)
+        {
+            float offset = i * .48f - 1.45f;
+            float phase = elapsed * 2.4f + i * 2.2f + part.Step.Index;
+            Vector3 p = outlet + (Vector3)(axis * offset + side * Mathf.Sin(phase) * .39f);
+            float span = .88f + Mathf.Cos(phase) * .26f;
+            Disc(p - Vector3.up * .13f, new Vector2(span * 1.22f, .66f), shadow, rise * .54f);
+            Disc(p + Vector3.up * .11f, new Vector2(span, .54f), body, rise * .60f);
+            if ((i & 1) == 0)
+                Disc(p + Vector3.up * .23f, new Vector2(span * .72f, .16f), inner, rise * (.27f + near * .33f));
+        }
+        Disc(outlet, new Vector2(.39f + .38f * near, .11f + .11f * near), shadow, rise * .90f);
+        Disc(outlet + Vector3.up * .055f, new Vector2(.43f + .22f * near, .055f + .04f * near), flash, rise * near * .95f);
+    }
+
+    /// <summary>同拍读取挡点、剩余火芯及真正到达的水格。</summary>
+    private void DrawInteractions()
+    {
+        for (int index = interactions.Count - 1; index >= 0; index--)
+        {
+            var (result, at) = interactions[index];
+            float life = result.Kind == SpellEventKind.WaterReached ? .21f : .37f;
+            float age = elapsed - at;
+            if (age >= life)
+            {
+                interactions.RemoveAt(index);
+                continue;
+            }
+            float fade = 1f - Mathf.Clamp01(age / life);
+            Vector3 point = result.Point;
+            if (result.Kind == SpellEventKind.WaterReached)
+            {
+                float width = Mathf.Clamp(result.Amount * .45f, .1f, .47f);
+                Disc(point, new Vector2(width, width * .8f), "#537ed6", fade * .63f);
+                if (result.From is { } from)
+                {
+                    Vector3 delta = from - point;
+                    if (delta.sqrMagnitude <= 2.25f)
+                    {
+                        Vector3 mid = (from + point) * .5f + (Vector3)Vector2.Perpendicular(delta).normalized * .12f;
+                        Line(point, mid, .12f, "#509dd7", fade);
+                        Line(mid, from, .065f, "#ceefff", fade);
+                    }
+                }
+                continue;
+            }
+            if (result.Kind == SpellEventKind.Extinguished)
+            {
+                for (int i = 0; i < 7; i++)
+                {
+                    float phase = i * 2.39f;
+                    Vector3 cloud = point + new Vector3(Mathf.Cos(phase) * age * 2.1f, Mathf.Sin(phase) * age, age * (1f + i * .25f));
+                    Disc(cloud, new Vector2(.18f + age * .95f, .09f + age * .43f), i % 3 == 0 ? "#acd9e9" : "#e2e8e6", fade * .69f);
+                }
+                continue;
+            }
+            Vector2 axis = result.DirectionOr(Vector2.right), side = Vector2.Perpendicular(axis);
+            Disc(point, new Vector2(.32f, .23f) * fade, "#fff1b4", fade * .90f);
+            for (int i = -3; i <= 3; i++)
+            {
+                Vector3 dir = (axis * (1.6f - Mathf.Abs(i) * .22f) + side * (i * .65f)).normalized;
+                Vector3 tip = point + dir * (.28f + age * (2.2f + Mathf.Abs(i) * .56f));
+                Line(Vector3.Lerp(point, tip, age * 1.6f), tip, .09f * fade,
+                    (i & 1) == 0 ? "#ffe8b0" : "#ee9568", fade);
+            }
+        }
+    }
 
     internal WorldSpellBrush(Transform root)
     {
@@ -43,7 +129,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         canvas.Place(worldArea.center, false);
     }
 
-    internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0;
+    internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 || interactions.Count != 0;
     internal bool HasLiveSurface
     {
         get
@@ -164,6 +250,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
 
     internal void Publish()
     {
+        DrawInteractions();
         for (int index = wet.Count - 1; index >= 0; index--)
         {
             var surface = wet[index];

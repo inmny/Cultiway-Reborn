@@ -86,6 +86,8 @@ public sealed class EffectRule(SpellEventKind events, Action<SpellEffectContext>
     internal Action<SpellEffectContext> Apply { get; } = apply ?? throw new ArgumentNullException(nameof(apply));
     /// <summary>需要先试排程的效果只在实际受理后消耗整次施放的额度。</summary>
     internal Func<SpellEffectContext, bool> TryApplyOnce { get; set; }
+    /// <summary>连同当前命中目标一起送回直接伤害回执，可供飞行法体决定是否继续。</summary>
+    internal bool ConfirmsDirectHit { get; set; }
     internal bool UsesFormationGround { get; set; }
     internal SpellDamageFrequency DamageFrequency { get; set; }
 }
@@ -135,6 +137,12 @@ public sealed class SpellRecipe(SpellShape shape)
     internal SpellOpening Opening;
     /// <summary>可选的离手后路线。基础术仍持有自己的形体与作用。</summary>
     internal SpellFlightRoute FlightRoute;
+    /// <summary>实际扣血后还能继续飞过的人数。</summary>
+    internal int Penetrations;
+    /// <summary>待发法体可以花费自己的强度挡下投射物。</summary>
+    internal bool GuardsOpening;
+    /// <summary>同一编排从阵位上方的共同云层出手。</summary>
+    internal bool RemoteRelease;
     internal bool FormsRing => Arrangement?.Mode == SpellArrangementMode.Ring;
     internal float Preparation => Mathf.Max(Windup, FormsRing ? SpellRingFormation.FirstRelease : Opening.Seconds);
     public bool PoseOncePerFormation;
@@ -197,6 +205,9 @@ public sealed class SpellAffix
     public float? Windup;
     internal SpellOpening? Opening;
     internal SpellFlightRoute? FlightRoute;
+    internal int? Penetrations;
+    internal bool? GuardsOpening;
+    internal bool? RemoteRelease;
     public float? PulseInterval;
     public Vector3? Growth;
     public float? GrowthSeconds;
@@ -230,6 +241,9 @@ public static class RecipeComposer
             if (affix.Duration.HasValue) result.DurationByStep = null;
             ReplaceValue(ref result.Opening, affix.Opening, replaced, nameof(affix.Opening));
             ReplaceValue(ref result.FlightRoute, affix.FlightRoute, replaced, nameof(affix.FlightRoute));
+            ReplaceValue(ref result.Penetrations, affix.Penetrations, replaced, nameof(affix.Penetrations));
+            ReplaceValue(ref result.GuardsOpening, affix.GuardsOpening, replaced, nameof(affix.GuardsOpening));
+            ReplaceValue(ref result.RemoteRelease, affix.RemoteRelease, replaced, nameof(affix.RemoteRelease));
             ReplaceValue(ref result.Windup, affix.Windup, replaced, nameof(affix.Windup));
             ReplaceValue(ref result.PulseInterval, affix.PulseInterval, replaced, nameof(affix.PulseInterval));
             ReplaceValue(ref result.Growth, affix.Growth, replaced, nameof(affix.Growth));
@@ -303,7 +317,7 @@ public static class RecipeComposer
     {
         SpellEventKind available = SpellEventKind.Released | SpellEventKind.Expired |
             SpellEventKind.Interrupted | SpellEventKind.Travelled | recipe.Contact.Query | recipe.ExternalResults;
-        if (recipe.Contact.Barrier > 0f) available |= SpellEventKind.Intercepted;
+        if (recipe.Contact.Barrier > 0f || recipe.GuardsOpening) available |= SpellEventKind.Intercepted;
         if (recipe.PulseInterval > 0f) available |= SpellEventKind.Pulse;
         SpellEventKind previous;
         do
