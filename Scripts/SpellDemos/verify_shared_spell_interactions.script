@@ -175,13 +175,14 @@ var stagger = Cultiway.ModClass.L.StatusEffectLibrary.get("Cultiway.SharedSpell.
 
 const int remoteBeat = 510;
 ActiveAbilityHandle Variant(ActorExtend owner, string basis, string[] affixes, int layout = -1, bool melee = false,
-    int extent = 12)
+    int extent = 12, bool together = false)
 {
     Array.Sort(affixes, StringComparer.Ordinal);
     var data = new JObject { ["Rules"] = melee ? 4 : 3, ["Basis"] = basis, ["Affixes"] = new JArray(affixes) };
     if (layout == 10) data["Cadence"] = new JObject { ["Layout"] = 10, ["Extent"] = 10, ["Interval"] = 250, ["Duration"] = 1000 };
     if (layout == 3) data["Cadence"] = new JObject
-        { ["Layout"] = 3, ["Extent"] = extent, ["Interval"] = remoteBeat, ["Duration"] = remoteBeat * 4 };
+        { ["Layout"] = 3, ["Extent"] = extent, ["Interval"] = remoteBeat, ["Duration"] = remoteBeat * 4,
+          ["Together"] = together };
     if (melee) data["WeaponGroup"] = "hammer";
     object design = data.ToObject(designType);
     restore.Invoke(null, new[] { design });
@@ -213,6 +214,7 @@ var remote = new Dictionary<string, (string Basis, string Title)>
     ["blade"] = ("v4.hanging_blade", "远端分波 · 悬剑"),
     ["rain-wall"] = ("v4.fireball", "远端分波 · 火雨遇墙"),
     ["thunder-interrupt"] = ("v4.lightning", "远端分波 · 雷云中断"),
+    ["thunder-together"] = ("v4.lightning", "远端分波 · 单团雷云齐发"),
 };
 bool Selected(string key) => selection.StartsWith("__") ||
     (selection == "remote-all" ? remote.ContainsKey(key) : selection.Split(',').Contains(key));
@@ -321,7 +323,8 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
             foe.setHealth(foe.getMaxHealth()); owner.Base.addAggro(foe); foe.addAggro(owner.Base);
         }
         ActiveAbilityHandle handle = weather
-            ? Variant(owner, cloud.Basis, new[] { "remote_release" }, 3, extent: close ? 6 : 12)
+            ? Variant(owner, cloud.Basis, new[] { "remote_release" }, 3, extent: close ? 6 : 12,
+                together: key == "thunder-together")
             : key switch
         {
             "fire-guard" => Variant(owner, "v4.fireball", new[] { "intercept_before_release" }, 10),
@@ -354,6 +357,8 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         }
         else owner.GetCultisys<Xian>().wakan = key == "sword-guard" ? 4000 : 300;
         var found = new HashSet<PixelWorldCast>();
+        var cloudSamples = new List<(double Time, int Count, Vector2 Centre, bool Retiring)>();
+        var cloudProperty = weather ? V4("WorldSpellCast").GetProperty("RemoteCloud", all) : null;
         var targetOrder = new ActiveAbilityTarget(key == "sword-guard" ? enemy : null, target, attackKingdom: owner.Base.kingdom);
         var state = ActiveAbilityService.ResolveControlState(owner, handle);
         Check(ActiveAbilityService.TryUse(owner, handle, targetOrder, ActiveAbilityUseOrigin.Script), "正式受理 " + key + " " + state.BlockReason);
@@ -366,6 +371,14 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         {
             await Game.NextFrame();
             foreach (var cast in casts.Where(cast => cast.Definition == handle.EntryId)) found.Add(cast);
+            if (weather && found.FirstOrDefault() is { } recording && cloudProperty.GetValue(recording) is { } drawing)
+            {
+                var bodies = Field<IList>(drawing, "clouds");
+                var body = bodies.Count > 0 ? bodies[0] : null;
+                bool drawn = body != null && Field<float>(body, "LastDraw") >= 0f;
+                cloudSamples.Add((World.world.getCurWorldTime() - used, drawn ? bodies.Count : 0,
+                    drawn ? Field<Rect>(body, "Body").center : default, drawn && Field<float>(body, "End") >= 0f));
+            }
             if (key == "thunder-interrupt" && !stopped && found.Any(c => c.Facts.Count(f => f.Phase.StartsWith("V4 Released")) >= 1))
             {
                 CombatStatusEffects.ApplyStatus(owner.Base, stagger, 1f, attacker);
@@ -391,6 +404,12 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
         float absorbed = scheduledGuard == null ? 0f : Field<float>(scheduledGuard, "spent");
         var releases = events.Where(f => f.phase.StartsWith("V4 Released")).ToArray();
         int releaseCount = releases.Length;
+        double lastRelease = releaseCount == 0 ? -1d : releases[^1].at;
+        var inFlight = releaseCount == 0 ? Array.Empty<(double Time, int Count, Vector2 Centre, bool Retiring)>() :
+            cloudSamples.Where(sample => sample.Time >= releases[0].at && sample.Time <= lastRelease + .0001).ToArray();
+        float drift = inFlight.Length < 2 ? 0f : Vector2.Distance(inFlight[0].Centre, inFlight[^1].Centre);
+        bool oneCloud = cloudSamples.All(sample => sample.Count <= 1) &&
+            cloudSamples.Any(sample => sample.Count == 1 && sample.Retiring) && cloudSamples[^1].Count == 0;
         bool correctBeats = releaseCount == 5 && releases.Skip(1).Select((next, index) =>
             Math.Abs(next.at - releases[index].at - remoteBeat * .001f) < .0401f).All(correct => correct);
         bool airborne = releases.All(f => f.Height >= 6.79f);
@@ -418,11 +437,18 @@ foreach (var row in cases.Where(row => Selected(row.Key)))
             "rain-wall" => correctBeats && airborne && events.Any(f => f.phase.StartsWith("V4 Obstacle") && f.Height > 0f),
             "douse" => correctBeats && airborne && events.Any(f => f.phase.StartsWith("V4 Extinguished")),
             "thunder" => correctBeats && events.Count(f => f.phase.StartsWith("V4 Ground")) == 5,
+            "thunder-together" => releaseCount == 5 && lastRelease - releases[0].at < .025 &&
+                events.Count(f => f.phase.StartsWith("V4 Ground")) == 5,
             "rain" => correctBeats && airborne && damage.Length > 0,
             _ => correctBeats && airborne && damage.Length > 0 && events.Count(f => f.phase.StartsWith("V4 Ground")) == 5,
         };
-        if (weather) passed &= !(bool)actionBusy.Invoke(null, new object[] { owner.Base.id });
-        results.Add(new { key, row.Title, folder, passed, losses, absorbed, releaseCount, waterCount, events });
+        if (weather)
+        {
+            passed &= oneCloud && !(bool)actionBusy.Invoke(null, new object[] { owner.Base.id });
+            if (correctBeats) passed &= inFlight.Length >= 15 && inFlight.All(sample => sample.Count == 1) && drift > 24f;
+        }
+        results.Add(new { key, row.Title, folder, passed, losses, absorbed, releaseCount, waterCount, events,
+            cloud = new { oneCloud, observedFrames = inFlight.Length, drift } });
         if (key == "water-hammer")
         {
             ControllableUnit.remove(knightPerson); knightPerson.finishStatusEffect("possessed");

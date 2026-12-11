@@ -294,6 +294,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
 
     private double externalUntil;
     private Dictionary<int, PreparedProjectileGuard> openingGuards;
+    /// <summary>已确认编排的云体画稿随本次施放和实际回执推进。</summary>
+    internal RemoteCloudDrawing RemoteCloud { get; private set; }
 
     protected override void Begin(PixelWorldCastInput input)
     {
@@ -312,6 +314,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         if (caster.isInMagnet() || caster.stats.hasTag(ActorControlTags.Staggered))
             interruptedWaves = true;
         this.elapsed = elapsed;
+        if (RemoteCloud != null && (interruptedWaves || !SourceAlive)) RemoteCloud.Withdraw(elapsed, SourceAlive);
         runner.Tick(elapsed);
         AdvanceActorAction(elapsed);
         runner.Draw(brush, SpellV4Decorations.Painters);
@@ -442,12 +445,15 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
         }
     }
 
+    void ISpellWorldOpening.PlanOpening(SpellRecipe recipe, IReadOnlyList<CastStep> steps) =>
+        (RemoteCloud ??= new RemoteCloudDrawing()).Plan(steps, recipe.Preparation, recipe.Arrangement != null);
+
     void ISpellWorldOpening.PrepareBody(SpellInstance part)
     {
         if (part.Recipe.RemoteRelease)
         {
-            if (CanPrepareWave(part)) brush.PrepareRemoteSource(part);
-            else brush.FinishRemoteSource(part.Step.Index, false);
+            if (CanPrepareWave(part)) RemoteCloud?.Prepare(part, elapsed);
+            else RemoteCloud?.Finish(part.Step.Index, elapsed, false);
         }
         if (!part.Recipe.GuardsOpening || !part.Recipe.FormsRing || !CanPrepareWave(part) || HasPrepaidSource != null ||
             elapsed - part.PausedSeconds - part.PreparationAt < SpellRingFormation.FormSeconds ||
@@ -701,7 +707,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     {
         if (result.Kind == SpellEventKind.Released) ReleaseOpeningGuard(part);
         if (part.Recipe.RemoteRelease && result.Kind is SpellEventKind.Released or SpellEventKind.Interrupted)
-            brush.FinishRemoteSource(part.Step.Index, result.Kind == SpellEventKind.Released);
+            RemoteCloud?.Finish(part.Step.Index, elapsed, result.Kind == SpellEventKind.Released);
         brush.PenetrationContact = part.AwaitingPenetration && result.Kind == SpellEventKind.Actor;
         part.DrawFeedback(result, brush);
         brush.PenetrationContact = false;

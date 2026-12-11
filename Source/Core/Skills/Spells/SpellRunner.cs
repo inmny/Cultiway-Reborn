@@ -57,6 +57,7 @@ internal interface ISpellWorldOpening
 {
     Vector3 OpeningAnchor(SpellInstance part);
     float OpeningSide { get; }
+    void PlanOpening(SpellRecipe recipe, IReadOnlyList<CastStep> steps);
     void PrepareBody(SpellInstance part);
 }
 
@@ -483,6 +484,8 @@ public sealed class SpellRunner(ISpellWorld world)
             previous = part;
         }
         nextIndex += scheduled.Length;
+        if (recipe.RemoteRelease && World is ISpellWorldOpening opening)
+            opening.PlanOpening(recipe, scheduled);
         return true;
     }
 

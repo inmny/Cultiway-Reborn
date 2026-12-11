@@ -7,10 +7,10 @@ using UnityEngine;
 
 namespace Cultiway.Content.Combat.SkillV4;
 
-/// <summary>把实际云口叠成有背脊、云腹和前缘的云层，逐拍读出手与收势。</summary>
-internal sealed class RemoteCloudDrawing(PixelWorldCanvas canvas, Func<Vector3, Vector2> project, int seed)
+/// <summary>整阵共用一团连续移动的云。各阵位只负责云口及实际出手的反馈。</summary>
+internal sealed class RemoteCloudDrawing
 {
-    private const float Lifetime = .54f, Density = 12f;
+    private const float RiseTime = .45f, FadeTime = .72f;
 
     private readonly struct Ink(string deep, string belly, string face, string ridge, string wisp, string flash)
     {
@@ -57,151 +57,219 @@ internal sealed class RemoteCloudDrawing(PixelWorldCanvas canvas, Func<Vector3, 
 
     private readonly Vector2[] large = new Vector2[Silhouette.Length], small = new Vector2[Curl.Length];
     private readonly Dictionary<int, Outlet> outlets = new();
-    private readonly List<int> retired = new();
-    private readonly List<Outlet> ordered = new();
+    private readonly List<Cloud> clouds = new();
 
-    private sealed class Outlet
+    /// <summary>一组已受理的阵位从成云到散去只画一次主体。</summary>
+    private sealed class Cloud(float begins, bool withdrawOnInterrupt, Ink colors)
     {
-        internal Vector3 Point;
-        internal Vector2 Forward;
-        internal Ink Colors;
-        internal int Index;
-        internal float Rise, Near, End = -1f;
+        internal readonly float Begins = begins;
+        internal readonly bool WithdrawOnInterrupt = withdrawOnInterrupt;
+        internal readonly Ink Colors = colors;
+        internal readonly List<Beat> Beats = new();
+        internal int Cursor, Pending;
+        internal float End = -1f, LastDraw = -1f;
+        internal Rect Body;
+    }
+
+    /// <summary>齐发的几个口共享本拍云体的中心和宽度。</summary>
+    private sealed class Beat(float due)
+    {
+        internal readonly List<Outlet> Ports = new();
+        internal int Pending;
+        internal readonly float Due = due;
+        internal float FinishedAt;
+    }
+
+    /// <summary>单个云口存储位置与回执，不持有云体。</summary>
+    private sealed class Outlet(Cloud cloud, Beat beat, in CastStep step)
+    {
+        internal readonly Cloud Owner = cloud;
+        internal readonly Beat Beat = beat;
+        internal readonly int Index = step.Index;
+        internal Vector3 Point = SpellProjectileOptions.Outlet(step);
+        internal float Near, End = -1f;
         internal bool Released;
     }
 
-    /// <summary>是否还有云口正在形成或散开。</summary>
-    internal bool HasCloud => outlets.Count > 0;
+    /// <summary>是否还要保留至少一团正在形成、施放或散去的云。</summary>
+    internal bool HasCloud => clouds.Count > 0;
 
     /// <summary>画落雷时由同一云口确定可用的纵向通路。</summary>
     internal bool Contains(int slot) => outlets.ContainsKey(slot);
 
-    /// <summary>出手前以当前阵位与当地时钟更新云口。</summary>
-    internal void Prepare(SpellInstance part, float now)
+    /// <summary>从已经验准的阵位建立一份云体计划，首拍起手时即可连贯显示。</summary>
+    internal void Plan(IReadOnlyList<CastStep> steps, float preparation, bool arranged)
     {
-        int index = part.Step.Index;
-        if (!outlets.TryGetValue(index, out var outlet))
+        CastStep first = steps[0];
+        var cloud = new Cloud(first.Start - preparation, arranged && !first.IsFollowUp,
+            first.Shape is ISpellOverheadStrike ? Storm : Bank) { Pending = steps.Count };
+        Beat beat = null;
+        foreach (CastStep step in steps)
         {
-            outlet = new Outlet
+            if (beat == null || step.Start != beat.Due)
             {
-                Index = index, Colors = part.Step.Shape is ISpellOverheadStrike ? Storm : Bank,
-            };
-            outlets.Add(index, outlet);
+                beat = new Beat(step.Start);
+                cloud.Beats.Add(beat);
+            }
+            var outlet = new Outlet(cloud, beat, step);
+            outlets.Add(step.Index, outlet);
+            beat.Ports.Add(outlet);
+            beat.Pending++;
         }
-        if (outlet.End >= 0f) return;
-        float clock = now - part.PausedSeconds;
-        outlet.Point = SpellProjectileOptions.Outlet(part);
-        outlet.Forward = part.Step.CastForward;
-        outlet.Rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .37f, clock - part.PreparationAt));
-        outlet.Near = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.31f, 0f, part.Step.Start - clock));
+        clouds.Add(cloud);
     }
 
-    /// <summary>封住本阵位的时钟。已经结束的阵位不再被后续回执点亮。</summary>
+    /// <summary>确认出手前，云口仍跟随这一份的实际位置及当地时钟。</summary>
+    internal void Prepare(SpellInstance part, float now)
+    {
+        if (!outlets.TryGetValue(part.Step.Index, out var outlet) || outlet.End >= 0f || outlet.Owner.End >= 0f)
+            return;
+        outlet.Point = SpellProjectileOptions.Outlet(part.Step);
+        outlet.Near = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.23f, 0f, part.Step.Start - (now - part.PausedSeconds)));
+    }
+
+    /// <summary>云口收到实发回执才翻开，最后一拍结束后整个云体才开始散去。</summary>
     internal void Finish(int slot, float now, bool released)
     {
         if (!outlets.TryGetValue(slot, out var outlet) || outlet.End >= 0f) return;
         outlet.End = now;
-        outlet.Released = released;
+        outlet.Released = released && outlet.Owner.End < 0f;
+        if (--outlet.Beat.Pending == 0) outlet.Beat.FinishedAt = now;
+        if (--outlet.Owner.Pending == 0 && outlet.Owner.End < 0f) outlet.Owner.End = now;
     }
 
-    /// <summary>先画后景暗壳，再分层压上云腹和高光。最后统一显示真实发端。</summary>
-    internal void Draw(float now)
+    /// <summary>被打断的整阵在原处收束，已经确认的出手仍可留下短促的云口。</summary>
+    internal void Withdraw(float now, bool sourceAlive)
     {
-        ordered.Clear();
-        foreach (var pair in outlets)
+        foreach (Cloud cloud in clouds)
+            if (cloud.End < 0f && (!sourceAlive || cloud.WithdrawOnInterrupt)) cloud.End = now;
+    }
+
+    /// <summary>只画整阵当前这一团云，再把局部出手反馈画在前面。</summary>
+    internal void Draw(PixelWorldCanvas canvas, Func<Vector3, Vector2> project, float density, int seed, float now)
+    {
+        for (int index = clouds.Count - 1; index >= 0; index--)
         {
-            Outlet outlet = pair.Value;
-            if (outlet.End >= 0f && now - outlet.End >= Lifetime) retired.Add(pair.Key);
-            else ordered.Add(outlet);
+            Cloud cloud = clouds[index];
+            if (cloud.End >= 0f && now - cloud.End >= FadeTime)
+            {
+                foreach (Beat beat in cloud.Beats)
+                    foreach (Outlet outlet in beat.Ports) outlets.Remove(outlet.Index);
+                clouds.RemoveAt(index);
+                continue;
+            }
+            if (now < cloud.Begins) continue;
+            float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(cloud.Begins, cloud.Begins + RiseTime,
+                cloud.End < 0f ? now : cloud.End));
+            float fade = cloud.End < 0f ? 0f : Mathf.SmoothStep(0f, 1f, (now - cloud.End) / FadeTime);
+            if (rise * (1f - fade) <= .008f) continue;
+
+            if (cloud.LastDraw < 0f) cloud.Body = Guide(cloud, now, project);
+            else if (cloud.End < 0f)
+            {
+                float move = 1f - Mathf.Exp((cloud.LastDraw - now) * 15f);
+                cloud.Body = Blend(cloud.Body, Guide(cloud, now, project), move);
+            }
+            cloud.LastDraw = now;
+            DrawBank(canvas, cloud, now, density, rise, fade);
+            foreach (Beat beat in cloud.Beats)
+                foreach (Outlet outlet in beat.Ports) DrawBreach(canvas, project, outlet, now, density, seed, rise * (1f - fade));
         }
-        foreach (int slot in retired) outlets.Remove(slot);
-        retired.Clear();
-        ordered.Sort(BackToFront);
-        for (int layer = 0; layer < 3; layer++)
-            foreach (Outlet outlet in ordered) DrawBank(outlet, now, layer);
-        foreach (Outlet outlet in ordered) DrawBreach(outlet, now);
     }
 
-    /// <summary>地图偏北或更高的云团先画，再由近处的卷缘遮住。</summary>
-    private static int BackToFront(Outlet first, Outlet second)
+    /// <summary>在确认出手的阵位和下一拍之间连续移动。未收到回执时，最多移到当拍云口。</summary>
+    private static Rect Guide(Cloud cloud, float now, Func<Vector3, Vector2> project)
     {
-        int depth = (second.Point.y + second.Point.z * .83f).CompareTo(first.Point.y + first.Point.z * .83f);
-        return depth != 0 ? depth : first.Index.CompareTo(second.Index);
+        while (cloud.Cursor + 1 < cloud.Beats.Count && cloud.Beats[cloud.Cursor].Pending == 0)
+            cloud.Cursor++;
+        Beat next = cloud.Beats[cloud.Cursor];
+        Rect destination = Bounds(next, project);
+        if (cloud.Cursor == 0) return destination;
+        Beat previous = cloud.Beats[cloud.Cursor - 1];
+        float progress = Mathf.InverseLerp(previous.FinishedAt, Mathf.Max(next.Due, previous.FinishedAt + .12f), now);
+        return Blend(Bounds(previous, project), destination, progress);
     }
 
-    /// <summary>云背先拢成实色，分层隆起的云脊再滑向各自云口。</summary>
-    private void DrawBank(Outlet outlet, float now, int layer)
+    /// <summary>只在齐发时拓宽主体，逐发时主体宽度保持稳定。</summary>
+    private static Rect Bounds(Beat beat, Func<Vector3, Vector2> project)
+    {
+        Vector2 low = project(beat.Ports[0].Point), high = low;
+        foreach (Outlet outlet in beat.Ports)
+        {
+            Vector2 point = project(outlet.Point);
+            low = Vector2.Min(low, point);
+            high = Vector2.Max(high, point);
+        }
+        return new Rect(low, high - low);
+    }
+
+    /// <summary>中心和宽度一起插值，云体不会在相邻阵位间跳变。</summary>
+    private static Rect Blend(Rect first, Rect second, float progress) =>
+        new(Vector2.Lerp(first.position, second.position, progress), Vector2.Lerp(first.size, second.size, progress));
+
+    /// <summary>画一次完整轮廓，云脊和薄云丝以连续时钟沿同一块云面滑动。</summary>
+    private void DrawBank(PixelWorldCanvas canvas, Cloud cloud, float now, float density, float rise, float fade)
+    {
+        float roll = (now - cloud.Begins) * 2.35f;
+        float opacity = rise * (1f - fade);
+        float width = (density * 2.38f + cloud.Body.width * .62f) * Mathf.Lerp(.58f, 1f, rise) * (1f + fade * .14f);
+        float height = (density * 1.15f + cloud.Body.height * .68f) * Mathf.Lerp(.49f, 1f, rise) * (1f - fade * .43f);
+        Vector2 centre = cloud.Body.center + density * new Vector2(.16f * Mathf.Sin(roll) + fade * .70f,
+            -.53f - fade * .42f + .09f * Mathf.Cos(roll * .72f));
+        Ink color = cloud.Colors;
+        Paint(canvas, Silhouette, centre, width, height, color.Deep, opacity * .98f, roll);
+        Paint(canvas, Face, centre, width * .93f, height * .94f, color.Belly, opacity, roll);
+        Paint(canvas, Face, centre + new Vector2(width * -.09f, height * -.24f), width * .75f, height * .67f,
+            color.Face, opacity * .92f, roll + .25f);
+
+        float flow = Mathf.Sin(roll * .65f);
+        Paint(canvas, Curl, centre + new Vector2(width * (-.25f + .09f * flow), height * -.45f),
+            width * .53f, height * .45f, color.Ridge, opacity * .69f, roll);
+        Paint(canvas, Curl, centre + new Vector2(width * (.25f + .07f * flow), height * .09f),
+            width * .57f, height * .40f, color.Face, opacity * .73f, roll);
+        Paint(canvas, Curl, centre + new Vector2(width * (.75f + .08f * flow), height * (.17f - .29f * fade)),
+            width * (.33f + fade * .12f), height * .26f, color.Ridge, opacity * .48f, roll);
+    }
+
+    /// <summary>把出手的光限制在当拍云口。卷开的暗面比闪光保留得更久。</summary>
+    private void DrawBreach(PixelWorldCanvas canvas, Func<Vector3, Vector2> project, Outlet outlet,
+        float now, float density, int seed, float opacity)
     {
         float age = outlet.End < 0f ? 0f : now - outlet.End;
-        float breakup = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / Lifetime));
-        float opacity = outlet.Rise * (1f - breakup);
-        if (opacity < .012f) return;
+        float after = outlet.Released ? 1f - Mathf.SmoothStep(0f, 1f, age / .34f) : 0f;
+        float opening = outlet.End < 0f && outlet.Owner.End < 0f ? outlet.Near * .20f : after;
+        if (opening <= .01f) return;
 
-        int mark = outlet.Index * 17 + layer * 7;
-        float grain = PixelMotion.Noise(seed, mark);
-        float drift = Mathf.Sin(now * (1.1f + layer * .27f) + grain * 6.28f);
-        float wake = outlet.Released ? Mathf.Sin(Mathf.PI * Mathf.Clamp01(age / .40f)) : 0f;
-        float scatter = outlet.End < 0f ? 0f : outlet.Released ? breakup : -breakup * .55f;
-        float spread = Mathf.Lerp(.67f, 1f, outlet.Rise) * (1f + scatter * .24f);
-        float sign = (outlet.Index & 1) == 0 ? 1f : -1f;
-        Vector2 centre = project(outlet.Point);
-        centre.x += Density * (drift * .17f + sign * (.13f + .27f * layer) * (1f + scatter * 1.4f));
-        centre.y += Density * (layer * .34f - .80f - wake * (.39f - layer * .18f) +
-            (1f - outlet.Rise) * .53f - scatter * .47f);
-        float width = Density * (1.68f + grain * .42f - layer * .17f) * spread;
-        float height = Density * (.80f + grain * .29f - layer * .12f) *
-            Mathf.Lerp(.52f, 1f, outlet.Rise) * (1f - breakup * .45f);
-        Ink color = outlet.Colors;
-        Paint(Silhouette, centre, width, height, layer == 0 ? color.Belly : color.Deep, opacity * .96f, sign);
-        Paint(Face, centre - Vector2.up * (.085f * Density), width * .94f, height * .94f,
-            layer == 0 ? color.Face : color.Belly, opacity * .96f, sign);
-        Paint(Curl, centre + new Vector2(-width * .10f * sign, -height * .36f), width * .63f, height * .60f,
-            layer == 0 ? color.Ridge : color.Face, opacity * (.66f + .21f * outlet.Near), sign);
-        if (layer != 1) return;
-        Paint(Curl, centre + new Vector2(width * .96f * sign, -height * .10f), width * (.34f + scatter * .20f),
-            height * .35f, color.Ridge, opacity * .63f, sign);
-        Paint(Curl, centre + new Vector2(-width * .97f * sign, height * .28f), width * .45f,
-            height * .30f, color.Face, opacity * .61f, -sign);
-    }
-
-    /// <summary>出手把暗口压开并甩脱云丝。取消只有短促回拢，没有出手亮芯。</summary>
-    private void DrawBreach(Outlet outlet, float now)
-    {
         Vector2 point = project(outlet.Point);
-        Ink color = outlet.Colors;
-        float age = outlet.End < 0f ? 0f : now - outlet.End;
-        float after = outlet.Released ? Mathf.Clamp01(1f - age / .30f) : 0f;
-        float ready = outlet.End < 0f ? outlet.Near : 0f;
-        float force = Mathf.Max(ready * .46f, after);
-        float alpha = outlet.Rise * force;
-        if (alpha <= .01f) return;
-
-        float width = Density * (.36f + force * .84f + after * age * 3.4f);
-        float depth = Density * (.12f + force * .35f);
-        Paint(Mouth, point, width, depth, color.Deep, alpha * .97f);
-        Paint(Mouth, point + Vector2.up * (depth * .24f), width * .81f, depth * .59f, color.Wisp, alpha * .97f);
-        Paint(Curl, point, width * .70f, depth * .41f, color.Flash, alpha * after);
-        if (after <= 0f) return;
-
-        for (int index = 0; index < 7; index++)
+        Ink color = outlet.Owner.Colors;
+        float width = density * (.35f + opening * .55f + after * age * 2.9f);
+        float depth = density * (.10f + opening * .35f);
+        Paint(canvas, Mouth, point, width, depth, color.Deep, opacity * opening * .96f);
+        Paint(canvas, Curl, point, width * .70f, depth * .60f, color.Wisp, opacity * after * .82f);
+        float shine = after * Mathf.Clamp01(1f - age / .12f);
+        Paint(canvas, Curl, point, width * .40f, depth * .32f, color.Flash, opacity * shine * .68f);
+        for (int index = 0; index < 3 && after > .05f; index++)
         {
             float sample = PixelMotion.Noise(seed + outlet.Index, index * 3 + 123);
             float side = (index & 1) == 0 ? -1f : 1f;
-            var motion = new Vector2(side * (.73f + sample * 1.40f),
-                -.45f - sample * .75f + outlet.Forward.y * .22f);
-            Vector2 tip = point + motion * (Density * (.28f + age * 5.2f));
-            Vector2 root = tip - motion * (Density * (.10f + sample * .20f) * after);
-            canvas.Bar(root, tip, .75f + sample * 1.15f, index < 2 ? color.Flash : color.Wisp, alpha * .89f);
+            var motion = new Vector2(side * (1.10f + sample), -.53f - sample * .52f);
+            Vector2 tip = point + motion * (density * (.32f + age * 4f));
+            Vector2 root = tip - motion * (density * (.11f + sample * .16f) * after);
+            canvas.Bar(root, tip, .82f + sample * .78f, color.Wisp, opacity * after * .70f);
         }
     }
 
     /// <summary>重用点位缓冲，按云团的实际像素密度把轮廓交给原版画层。</summary>
-    private void Paint(Vector2[] contour, Vector2 centre, float width, float height, string color, float alpha,
-        float facing = 1f)
+    private void Paint(PixelWorldCanvas canvas, Vector2[] contour, Vector2 centre, float width, float height,
+        string color, float alpha, float roll = 0f)
     {
         Vector2[] points = contour.Length == large.Length ? large : small;
         for (int index = 0; index < points.Length; index++)
-            points[index] = centre + new Vector2(contour[index].x * width * facing, contour[index].y * height);
+        {
+            Vector2 facet = contour[index];
+            float fold = Mathf.Sin(roll - facet.x * 2.6f) * .10f;
+            points[index] = centre + new Vector2(facet.x * width, (facet.y + fold) * height);
+        }
         canvas.Poly(color, alpha, points);
     }
 }

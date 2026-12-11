@@ -33,9 +33,9 @@ internal static class SpellProjectileOptions
         (recipe.Shape is ISpellRemoteFlight || recipe.Shape is not (IWorldSpellContacts or IWorldSpellLaunch));
 
     /// <summary>雷路在上方接通，飞行法体从执行器收到的实际云口离开。</summary>
-    internal static Vector3 Outlet(SpellInstance part) => part.Step.Shape is ISpellOverheadStrike
-        ? new Vector3(part.Step.Origin.x, part.Step.Origin.y, CloudHeight)
-        : part.Step.Origin;
+    internal static Vector3 Outlet(in CastStep step) => step.Shape is ISpellOverheadStrike
+        ? new Vector3(step.Origin.x, step.Origin.y, CloudHeight)
+        : step.Origin;
 
     /// <summary>变更出手点。已有独立下坠曲线的法体保留自己的落势。</summary>
     internal static void ConfigureRemoteRelease(SpellRecipe recipe)

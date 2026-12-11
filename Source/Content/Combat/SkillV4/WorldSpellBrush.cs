@@ -32,21 +32,10 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     private readonly List<GroundSurfaceStyle> dry = new();
     private FireballDrawing fire;
     private float elapsed;
-    private RemoteCloudDrawing remoteCloud;
     private readonly List<(SpellEvent Event, float At)> interactions = new();
     internal bool PenetrationContact { get; set; }
-    internal bool IsRemoteSource(int seed) => remoteCloud?.Contains(seed) == true;
+    internal bool IsRemoteSource(int seed) => Cast.RemoteCloud?.Contains(seed) == true;
     internal void NoteInteraction(in SpellEvent result) => interactions.Add((result, elapsed));
-
-    /// <summary>采集蓄势中的实际云口，绘制时合成前后各层。</summary>
-    internal void PrepareRemoteSource(SpellInstance part)
-    {
-        remoteCloud ??= new RemoteCloudDrawing(canvas, Pixel, unchecked((int)Cast.Id));
-        remoteCloud.Prepare(part, elapsed);
-    }
-
-    /// <summary>只有真实出手才冲开云口，取消时只收回已经形成的云。</summary>
-    internal void FinishRemoteSource(int slot, bool released) => remoteCloud?.Finish(slot, elapsed, released);
 
     /// <summary>同拍读取挡点、剩余火芯及真正到达的水格。</summary>
     private void DrawInteractions()
@@ -112,7 +101,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     }
 
     internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 ||
-        interactions.Count != 0 || remoteCloud?.HasCloud == true;
+        interactions.Count != 0 || Cast.RemoteCloud?.HasCloud == true;
     internal bool HasLiveSurface
     {
         get
@@ -233,7 +222,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
 
     internal void Publish()
     {
-        remoteCloud?.Draw(elapsed);
+        Cast.RemoteCloud?.Draw(canvas, Pixel, Density, unchecked((int)Cast.Id), elapsed);
         DrawInteractions();
         for (int index = wet.Count - 1; index >= 0; index--)
         {
