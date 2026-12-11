@@ -55,6 +55,9 @@ internal sealed class RemoteCloudDrawing
         new(.50f,.24f), new(.28f,.59f), new(-.26f,.68f), new(-.57f,.38f),
     ];
 
+    /// <summary>宽云上缘和下缘的采样数，云脊的波长仍用世界格衡量。</summary>
+    private const int BankSamples = 41;
+    private readonly Vector2[] bankBody = new Vector2[BankSamples * 2], bankFace = new Vector2[BankSamples * 2];
     private readonly Vector2[] large = new Vector2[Silhouette.Length], small = new Vector2[Curl.Length];
     private readonly Dictionary<int, Outlet> outlets = new();
     private readonly List<Cloud> clouds = new();
@@ -217,6 +220,12 @@ internal sealed class RemoteCloudDrawing
         Vector2 centre = cloud.Body.center + density * new Vector2(.16f * Mathf.Sin(roll) + fade * .70f,
             -.53f - fade * .42f + .09f * Mathf.Cos(roll * .72f));
         Ink color = cloud.Colors;
+        if (cloud.Body.width >= density)
+        {
+            height += density * Mathf.Min(cloud.Body.width / density * .14f, .95f) * (1f - fade * .60f);
+            DrawWideBank(canvas, centre, new Vector2(width, height), density, color, opacity, roll);
+            return;
+        }
         Paint(canvas, Silhouette, centre, width, height, color.Deep, opacity * .98f, roll);
         Paint(canvas, Face, centre, width * .93f, height * .94f, color.Belly, opacity, roll);
         Paint(canvas, Face, centre + new Vector2(width * -.09f, height * -.24f), width * .75f, height * .67f,
@@ -229,6 +238,49 @@ internal sealed class RemoteCloudDrawing
             width * .57f, height * .40f, color.Face, opacity * .73f, roll);
         Paint(canvas, Curl, centre + new Vector2(width * (.75f + .08f * flow), height * (.17f - .29f * fade)),
             width * (.33f + fade * .12f), height * .26f, color.Ridge, opacity * .48f, roll);
+    }
+
+    /// <summary>宽阵沿整段云腹生长云脊，轮廓和亮面一起采样，保留圆肩和厚度。</summary>
+    private void DrawWideBank(PixelWorldCanvas canvas, Vector2 centre, Vector2 size, float density, Ink color,
+        float opacity, float roll)
+    {
+        for (int index = 0; index < BankSamples; index++)
+        {
+            float across = 2f * index / (BankSamples - 1) - 1f;
+            float x = across * size.x;
+            float worldX = x / density;
+            // 两侧在约一格的距离内圆拢。阵位拉开时，中段增加云脊，边缘弧度仍接近普通云。
+            float rim = Mathf.Clamp01((size.x - Mathf.Abs(x)) / (density * 1.20f));
+            float shoulder = Mathf.Sqrt(rim * (2f - rim));
+            float crest = Mathf.Cos(worldX * 1.85f + Mathf.Sin(worldX * .72f) * .63f - roll * .24f);
+            float spine = Mathf.SmoothStep(0f, 1f, .5f + crest * .5f);
+            float bodyRoll = Mathf.Sin(worldX * .91f + .65f + roll * .19f);
+            float top = size.y * shoulder * (.62f + spine * (.34f + bodyRoll * .14f) + bodyRoll * .14f);
+            float bottom = size.y * shoulder * (.48f + Mathf.Cos(worldX * 1.35f + roll * .23f) * .10f);
+            float y = centre.y + density * Mathf.Sin(worldX * .88f - roll * .23f) * .12f;
+            int opposite = bankBody.Length - 1 - index;
+            bankBody[index] = new Vector2(centre.x + x, y - top);
+            bankBody[opposite] = new Vector2(centre.x + x, y + bottom);
+            bankFace[index] = new Vector2(centre.x + x * .95f, y - top * .91f);
+            bankFace[opposite] = new Vector2(centre.x + x * .95f, y + bottom * (.30f + spine * .32f));
+        }
+        canvas.Poly(color.Deep, opacity * .98f, bankBody);
+        canvas.Poly(color.Belly, opacity, bankFace);
+
+        // 每片受光面的宽度由云脊决定。齐发时可以看见多个起伏连成一道云墙。
+        int crests = Mathf.Clamp(Mathf.CeilToInt(size.x / (density * 1.28f)), 3, 11);
+        for (int index = 0; index < crests; index++)
+        {
+            float along = (index + .5f) / crests;
+            int sample = Mathf.RoundToInt(Mathf.Lerp(.06f, .94f, along) * (BankSamples - 1));
+            Vector2 ridge = Vector2.Lerp(bankFace[sample], bankFace[bankFace.Length - 1 - sample], .46f);
+            float lift = .80f + Mathf.Sin(index * 2.27f + roll * .58f) * .20f;
+            Paint(canvas, Face, ridge, density * (.85f + .55f * lift), size.y * .50f * lift,
+                color.Face, opacity * .81f, roll + index * .75f);
+            float highlight = Mathf.InverseLerp(.67f, 1f, lift);
+            Paint(canvas, Curl, ridge - Vector2.up * (size.y * .16f), density * (.48f + .35f * lift), size.y * .18f,
+                color.Ridge, opacity * .49f * highlight, roll + index * .75f);
+        }
     }
 
     /// <summary>把出手的光限制在当拍云口。卷开的暗面比闪光保留得更久。</summary>
