@@ -8,16 +8,18 @@ namespace Cultiway.Content.Combat;
 /// <summary>内容系统共用的生命与灵气转移原语。</summary>
 public static class CombatResourceEffects
 {
-    /// <summary>恢复目标生命，并把正数小数至少折算为一点治疗。</summary>
-    public static void RestoreHealth(Actor target, float amount)
+    /// <summary>恢复生命或命魂完整度。</summary>
+    public static void RestoreHealth(Actor target, float amount) => RestoreHealthResult(target, amount);
+
+    /// <summary>恢复生命或命魂完整度，返回实际回复值。</summary>
+    internal static float RestoreHealthResult(Actor target, float amount)
     {
-        if (target == null || target.isRekt() || amount <= 0f) return;
+        if (target == null || target.isRekt() || amount <= 0f) return 0f;
         if (target.GetExtend().HasComponent<YuanshenSoulCarrierState>())
-        {
-            YuanshenTravelService.RestoreSoulCarrierIntegrity(target, amount);
-            return;
-        }
+            return YuanshenTravelService.RestoreSoulCarrierIntegrity(target, amount);
+        int before = target.getHealth();
         target.restoreHealth(Mathf.Max(1, Mathf.RoundToInt(amount)));
+        return Mathf.Max(0, target.getHealth() - before);
     }
 
     /// <summary>在目标灵气上限内恢复灵气，并返回实际恢复量。</summary>

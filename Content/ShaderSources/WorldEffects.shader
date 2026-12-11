@@ -153,7 +153,6 @@ Shader "Cultiway/WorldEffects"
                 if (kind == 20u) return WaterCurrent(pixel, shape);
                 if (kind == 21u) return BasicSpellInk(pixel, shape);
                 if (kind == 22u && hasGroundGrid) return GroundHazardInk(pixel, shape, groundPoint, groundEdge, groundDensity);
-                if (kind == 23u) return PoisonStainsInk(pixel, shape);
                 if (kind == 24u)
                 {
                     uint2 sampleAt = (uint2)clamp(floor(input.pixel), 0.0, shape.anchor.xy - 1.0);

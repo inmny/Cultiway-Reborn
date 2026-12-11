@@ -4,6 +4,7 @@ using Cultiway.Content.Components;
 using Cultiway.Content.CreatureCompositions.Combat;
 using Friflo.Engine.ECS;
 using Cultiway.Core;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.Utils.Extension;
 using UnityEngine;
@@ -97,6 +98,7 @@ public static class YaoNirvanaService
         {
             // 原地恢复身体与能力。
             actorBase.restoreHealth(actorBase.getMaxHealth());
+            StatusService.RecordResult(actorBase, StatusEffects.NirvanaStillness, 1f);
             YaoWorldLog.NirvanaReborn(actor);
         }
         else

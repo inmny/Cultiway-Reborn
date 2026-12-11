@@ -1,13 +1,15 @@
 using System.Collections.Generic;
 using Cultiway.Core.Libraries;
+using Cultiway.Content.Visuals.PixelFx;
 using PixelFx;
+using PixelFx.Cultiway;
 using UnityEngine;
 using Point = System.Numerics.Vector3;
 
 namespace Cultiway.Content.Visuals.Status;
 
 /// <summary>跟随状态阶段变化的像素画法。素材首次使用时生成，之后复用。</summary>
-internal static class StatusMotion
+internal static partial class StatusMotion
 {
     /// <summary>首段成形的世界秒数。</summary>
     internal const float SettleTime = .18f;
@@ -30,13 +32,10 @@ internal static class StatusMotion
     private static readonly PixelImage MirroredSlash = Flip(Slash);
     private static readonly PixelImage MirroredLeaf = Flip(Leaf);
 
-    /// <summary>护持、储备、毒斑仍复用像素效果库的画法。</summary>
-    internal static bool Handles(StatusSpatialForm form) =>
-        form is not (StatusSpatialForm.Guard or StatusSpatialForm.Reserve or StatusSpatialForm.Poison);
-
     /// <summary>按照身体空间、世界时间和状态阶段绘制本帧。</summary>
     internal static void Draw(List<PixelDraw> output, StatusSpatialForm form, Point foot, float width, float height,
-        float age, float release, float pulse, Rgba32 tint, Vector2 direction, Point offset, long seed, bool removedEarly)
+        float age, float remaining, float release, float pulse, Rgba32 tint, Vector2 direction, Point offset, long seed,
+        bool removedEarly, double now)
     {
         float settle = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / SettleTime));
         float end = release < 0f ? 0f : Mathf.Clamp01(release / ReleaseTime);
@@ -44,6 +43,19 @@ internal static class StatusMotion
         float instant = 1f - Mathf.Clamp01(pulse / .15f);
         switch (form)
         {
+            case StatusSpatialForm.Guard:
+            case StatusSpatialForm.Reserve:
+                var pose = new EffectPose(foot, default, new Point(width, width, height),
+                    faded.WithAlpha((byte)(faded.A * settle)), 1f, now, true);
+                PixelFxPresentation.TryPaint(form == StatusSpatialForm.Guard ? OfficialEffects.StatusGuard :
+                    OfficialEffects.StatusReserve, pose, output);
+                break;
+            case StatusSpatialForm.Poison:
+                DrawPoison(output, foot, offset, width, height, age, remaining, end, pulse, faded, direction, seed);
+                break;
+            case StatusSpatialForm.Nirvana:
+                DrawNirvana(output, foot, width, height, age, end, faded);
+                break;
             case StatusSpatialForm.Burn:
                 for (int i = 0; i < 3; i++)
                 {
@@ -128,6 +140,13 @@ internal static class StatusMotion
                     DrawFacing(output, Glint, center, width * .17f, height * .18f, tint);
                 }
                 break;
+            case StatusSpatialForm.Confusion:
+                float drift = Mathf.Sin(age * 4.1f);
+                var markAt = foot + new Point(drift * width * .24f * settle, 0f, height * (1.21f + .065f * wave));
+                DrawFacing(output, ConfusionCurl, markAt, width * .30f * settle, height * .29f * settle, tint);
+                DrawFacing(output, ConfusionDot, markAt - Point.UnitZ * height * .18f,
+                    width * .08f * settle, height * .08f * settle, tint);
+                break;
             case StatusSpatialForm.Silence:
                 DrawFacing(output, LockBar, foot + Point.UnitZ * height * .79f,
                     width * (.26f + .18f * (1f - settle + end)), height * .11f, tint);
@@ -147,13 +166,7 @@ internal static class StatusMotion
                 }
                 break;
             case StatusSpatialForm.Recovery:
-                for (int i = -1; i <= 1; i += 2)
-                {
-                    var center = foot + new Point(i * width * (.31f + .07f * wave), 0f,
-                        height * (.31f + .09f * wave + pulse * .24f + end * .31f));
-                    DrawFacing(output, i < 0 ? MirroredLeaf : Leaf, center, width * (.22f + .11f * pulse) * settle,
-                        height * (.15f + .09f * pulse), tint);
-                }
+                DrawRecovery(output, foot, width, height, wave, settle, end, pulse, tint);
                 break;
             case StatusSpatialForm.Curse:
                 for (int i = -1; i <= 1; i += 2)
@@ -169,23 +182,6 @@ internal static class StatusMotion
                 DrawFacing(output, form == StatusSpatialForm.Warning ? Glint : Chevron, signal,
                     width * .34f * settle, height * .28f, tint);
                 break;
-        }
-    }
-
-    /// <summary>中毒或实际扣血时，让两块小毒斑在身侧短促鼓起回落。</summary>
-    internal static void DrawPoisonAccent(List<PixelDraw> output, Point foot, Point offset, float width, float height,
-        float age, float pulse, Vector2 direction)
-    {
-        float time = Mathf.Min(age, pulse);
-        if (time >= SettleTime) return;
-        float progress = Mathf.Clamp01(time / SettleTime);
-        float side = direction.x > 0f ? -1f : 1f;
-        var tint = new Rgba32(255, 255, 255, (byte)(225 * (1f - progress)));
-        for (int i = 0; i < 2; i++)
-        {
-            var point = foot + new Point(side * width * (.18f + i * .18f), 0f, height * (.51f + progress * .28f));
-            if (age < SettleTime && direction != Vector2.zero) point = Point.Lerp(foot + offset, point, progress);
-            DrawFacing(output, PoisonDrop, point, width * (.15f - i * .04f), height * (.15f - i * .04f), tint);
         }
     }
 

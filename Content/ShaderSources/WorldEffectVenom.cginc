@@ -31,32 +31,6 @@ float4 VenomDropInk(float2 pixel, Shape shape)
     return SpellColor(VenomDropColor(depth, head, light), hasPlacement ? shape.paint.z : 1.0);
 }
 
-// 把多块黏斑放在一块矩形里。斑点留在角色身上，只有轮廓随世界时间微动。
-float4 PoisonStainsInk(float2 pixel, Shape shape)
-{
-    float2 position = pixel / shape.anchor.x - 0.5;
-    int seed = (int)shape.anchor.y;
-    float time = shape.anchor.z;
-    float4 result = 0.0;
-    for (int i = 0; i < 7; i++)
-    {
-        float2 center = float2((i % 3 - 1.0) * 0.23, (i / 3 - 1.0) * 0.16);
-        center += (float2(SeededNoise(seed, 2 * i), SeededNoise(seed, 2 * i + 1)) - 0.5) * 0.12;
-        float radius = 0.045 + SeededNoise(seed, i + 31) * 0.044;
-        radius *= 0.92 + 0.08 * sin(time * 5.0 + i * 2.4);
-        float2 offset = (position - center) / radius;
-        if (max(abs(offset.x), abs(offset.y)) > 1.35) continue;
-        float head, light;
-        float depth = VenomDropDepth(offset, float2(i % 2 == 0 ? 1.0 : -1.0, 0.0), 0.34, 0.0, head, light);
-        if (depth > 1.0) continue;
-        float3 color = VenomDropColor(depth, head, light) / 255.0;
-        float3 tint = lerp(color, shape.paint.rgb, 0.32 + 0.20 * saturate(light));
-        result = Over(result, Paint(tint, shape.anchor.w * (i < 4 ? 0.72 : 0.92)));
-    }
-    clip(result.a - 0.001);
-    return result;
-}
-
 float4 VenomSplashInk(float2 pixel, Shape shape)
 {
     float size = shape.anchor.z;

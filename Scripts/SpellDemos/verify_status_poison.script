@@ -1,8 +1,7 @@
 var assembly = typeof(Cultiway.ModClass).Assembly;
 var castType = typeof(Cultiway.Content.Visuals.PixelFx.PixelWorldCast);
 var castList = (IList)castType.GetField("Active", F).GetValue(null);
-var poisonType = assembly.GetType("Cultiway.Content.Visuals.Status.PoisonStatusDrawing", true);
-var canvases = (IDictionary)poisonType.GetField("Canvases", F).GetValue(null);
+var statusMeshes = typeof(Cultiway.Content.Visuals.Status.RenderStatusAnimationSystem).GetField("Meshes", F);
 var learned = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities", true);
 var learn = learned.GetMethod("TryLearn", F, null, new[] { typeof(ActorExtend), typeof(string) }, null);
 const string spell = "v4.venom_dart";
@@ -49,13 +48,10 @@ Cultiway.Content.Visuals.PixelFx.PixelWorldCast FireDart()
 }
 
 float Remaining() => CombatStatusEffects.GetStatusRemaining(target, poison);
-bool Marked() => canvases.Contains(target.id);
-object FrontBatch()
-{
-    var root = GameObject.Find("Cultiway.WorldEffects");
-    return root?.GetComponentsInChildren<MeshRenderer>().SingleOrDefault(renderer =>
-        renderer.sortingLayerName == Cultiway.Const.RenderSortingLayerNames.EffectsTop_5 && renderer.sortingOrder == 1);
-}
+bool Marked() => ((IList)statusMeshes.GetValue(null)).Cast<object>().Any(mesh =>
+    ReferenceEquals(mesh.GetType().GetField("GroundActor", F).GetValue(mesh), target) &&
+    (string)mesh.GetType().GetField("EffectId", F).GetValue(mesh) == "status:Poison" &&
+    (bool)mesh.GetType().GetField("DrawNative", F).GetValue(mesh));
 
 var wall = World.world.GetTileSimple(67, 72);
 wall.setTileTypes(TileLibrary.soil_low, TopTileLibrary.wall_iron);
@@ -68,19 +64,14 @@ Check(blocked.Finished && blocked.Facts.Any(fact => fact.Phase.StartsWith("V4 Ob
 wall.setTileTypes(TileLibrary.soil_low, TopTileLibrary.grass_low);
 await Advance(1f);
 
-Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("毒矢与中毒共用画层", 8f, 24, folder);
+Cultiway.Content.Visuals.PixelFx.PixelFxExport.Begin("毒矢与共用跟身毒斑", 8f, 24, folder);
 var hit = FireDart();
 await Advance(.17f);
-object sharedRenderer = FrontBatch();
-Check(sharedRenderer != null && !Marked(), "毒矢已登记前层，命中前没有贴身毒斑");
+Check(!Marked(), "毒矢飞行时，还没有贴身毒斑");
 await Advance(.35f);
 await Game.NextFrame();
-var actual = (MeshRenderer)FrontBatch();
 Check(hit.Facts.Any(fact => fact.Phase.StartsWith("V4 StatusApplied") && fact.Target == target.id) &&
       target.getHealth() < initialHealth && Remaining() > 0f && Marked(), "真实命中后绘制状态毒斑");
-Check(ReferenceEquals(sharedRenderer, actual) && actual.enabled && actual.sharedMaterial.shader.name == "Cultiway/WorldEffects" &&
-      actual.GetComponent<MeshFilter>().sharedMesh.vertexCount >= 4,
-    "毒矢前层和贴身毒斑使用同一个渲染物件");
 int actorHealth = target.getHealth();
 await Advance(.88f);
 Check(hit.Finished && Marked() && target.getHealth() < actorHealth, "毒矢退场后仍保留毒斑并实际产生周期毒伤");
@@ -88,13 +79,13 @@ Check(CombatStatusEffects.CleanseNegativeStatuses(target) == 1, "通过正式净
 await Advance(.08f);
 Check(Remaining() == 0f && Marked(), "净化后保留有限退场");
 await Advance(.31f);
-Check(!Marked() && FrontBatch() == null, "退场结束回收共享画层");
+Check(!Marked(), "退场结束清除跟身毒斑");
 
 var expires = FireDart();
 await Advance(.68f);
 Check(expires.Finished || Remaining() > 0f, "下一次施毒正常启动");
 await Advance(2.6f);
-Check(expires.Finished && Remaining() == 0f && !Marked() && FrontBatch() == null, "自然到期也回收毒斑和画层");
+Check(expires.Finished && Remaining() == 0f && !Marked(), "自然到期也回收毒斑和画层");
 Cultiway.Content.Visuals.PixelFx.PixelFxExport.End();
 await Game.WaitUntil(() => !Cultiway.Content.Visuals.PixelFx.PixelFxExport.Recording, 900);
 Check(Cultiway.Content.Visuals.PixelFx.PixelFxExport.LastError == null, "保存原版实机录像");

@@ -13,7 +13,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     /// <summary>绘制类别须与着色器入口顺序一致。</summary>
     private enum Mark { Solid, Ellipse, Polygon, Mouth, GroundFlash, Impact, Core, Ember,
         Lightning = 9, LightningTrace, DistrictFront, Pillar, PillarGlow, Copper, Dune, SunGround, SunVolume, Scorch,
-        Storm, WaterCurrent, SpellInk, GroundHazard, PoisonStains, Image }
+        Storm, WaterCurrent, SpellInk, GroundHazard, Image = 24 }
 
     /// <summary>每四个顶点共用一份图形资料。</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -170,12 +170,7 @@ internal sealed class PixelWorldBatch : IPixelWorldMarks, IDisposable
     internal void SpellInk(PixelSpellInk ink, Rect bounds, Vector4 anchor, Vector4 state, Vector4 palette,
         IReadOnlyList<Vector2> data, int start, int count)
     {
-        Mark mark = ink switch
-        {
-            >= PixelSpellInk.HazardBed and <= PixelSpellInk.HazardArc => Mark.GroundHazard,
-            PixelSpellInk.PoisonStains => Mark.PoisonStains,
-            _ => Mark.SpellInk
-        };
+        Mark mark = ink is >= PixelSpellInk.HazardBed and <= PixelSpellInk.HazardArc ? Mark.GroundHazard : Mark.SpellInk;
         if (!Add(mark, bounds.min, bounds.max, anchor, state, palette,
                 new Vector4((float)ink, points.Count, count))) return;
         for (int index = start; index < start + count; index++) points.Add(data[index]);

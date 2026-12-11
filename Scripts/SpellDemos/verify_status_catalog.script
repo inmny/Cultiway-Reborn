@@ -8,9 +8,12 @@ Entity Find(Actor actor, string type) => actor.GetExtend().GetStatuses()
 var unmarked = statusLibrary.list.Where(definition => definition.SpatialSettings == null && definition != hold)
     .Select(definition => definition.id).ToArray();
 Check(unmarked.Length == 0, "所有预置模组状态都有明确的画法", unmarked);
-string[] quiet = { "Stagger", "Concealed", "NirvanaStillness" };
+string[] quiet = { "Stagger", "Concealed" };
 Check(quiet.All(id => statusLibrary.get(id).SpatialSettings.Form.ToString() == "None"),
-    "受击停顿、隐匿、涅槃由原动作或专用演出接管");
+    "受击停顿和隐匿由原动作或来源演出接管");
+Check(statusLibrary.get("NirvanaStillness").SpatialSettings.Form.ToString() == "Nirvana" &&
+      !statusLibrary.get("CoreFormationState_vital").SpatialSettings.ShowWhileActive,
+    "涅槃用跟身时间线，精元蓄积期间无画面");
 Check(new[] { "KnightGuardStance", "KnightGuardianBulwark", "KnightArmorBreak" }
     .All(id => statusLibrary.get(id).SpatialSettings.Form.ToString() != "None"), "骑士状态已登记画法");
 var formations = statusLibrary.list.Where(definition => definition.id.StartsWith("CoreFormationState_")).ToArray();
@@ -103,6 +106,9 @@ Apply(right, "Slow", 20f);
 Find(right, "Slow").GetComponent<StatusAnimationState>().ScaleMultiplier = 1.25f;
 await Advance(.36f);
 float elapsed = Find(right, "Slow").GetComponent<AliveTimer>().value;
+Apply(center, "NirvanaStillness", 20f);
+// 旧档的涅槃静息存有时间和作用，缺少本版新增的画面资料。
+Find(center, "NirvanaStillness").RemoveComponent<StatusAnimationState>();
 long sourceId = source.id, smokeId = left.id, plainId = center.id, slowId = right.id;
 string archive = Path.Combine(folder, "active-status-save");
 SaveManager.saveWorldToDirectory(archive);

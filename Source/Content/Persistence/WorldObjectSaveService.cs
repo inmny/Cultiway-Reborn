@@ -9,6 +9,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Content.Extensions;
 using Cultiway.Content.KnightCombat;
 using Cultiway.Core;
+using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
 using Cultiway.Core.Persistence;
 using Cultiway.Core.Skills;
@@ -245,6 +246,7 @@ internal static partial class WorldObjectSaveService
             }
             if (entity.HasComponent<SpecialItem>()) entity.GetComponent<SpecialItem>().self = entity;
             if (entity.TryGetComponent(out BookBinder book)) RestoreKnowledge(book.BE, record.Knowledge);
+            if (entity.TryGetComponent(out StatusComponent status)) StatusService.RestoreVisual(entity, status);
         }
         // 缺失定义的物件整件丢弃，关系不会接到半件法宝或失效丹药上。
         foreach (WorldObjectRecord record in pendingLoad.Objects)

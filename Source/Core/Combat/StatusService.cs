@@ -35,11 +35,62 @@ internal readonly struct StatusReceipt(Actor Target, Entity Instance, string Id,
     internal bool Changed => this.Target != null && (this.Remaining > 0f || this.Removed > 0);
 }
 
+/// <summary>画面可使用的已确认状态变化。</summary>
+internal enum StatusVisualPhase { Applied, Pulse, Removed }
+
+/// <summary>状态结算与绘制交换的资料。</summary>
+/// <param name="Receipt">本次真实状态回执。</param><param name="Settings">登记画法。</param>
+/// <param name="Phase">实际发生的变化。</param><param name="Amount">实际生效量。</param>
+/// <param name="Native">由原版管理的状态实例。</param><param name="Early">是否提前解除。</param>
+internal readonly struct StatusVisualChange(StatusReceipt Receipt, StatusSpatialSettings Settings,
+    StatusVisualPhase Phase, float Amount = 0f, Status Native = null, bool Early = false)
+{
+    internal StatusReceipt Receipt { get; } = Receipt;
+    internal StatusSpatialSettings Settings { get; } = Settings;
+    internal StatusVisualPhase Phase { get; } = Phase;
+    internal float Amount { get; } = Amount;
+    internal Status Native { get; } = Native;
+    internal bool Early { get; } = Early;
+}
+
 /// <summary>施加、查询和解除角色身上的模组状态。</summary>
 internal static class StatusService
 {
-    /// <summary>实际解除后的画面通知。自然到期由状态时钟停下。</summary>
-    internal static event Action<StatusReceipt> Detached;
+    /// <summary>跟身画面和独立余势共用的变化通知。</summary>
+    internal static event Action<StatusVisualChange> VisualChanged;
+
+    /// <summary>共享状态和原版接入都只提交已经确认的变化。</summary>
+    internal static void PublishVisual(in StatusVisualChange change)
+    {
+        if (change.Settings != null && change.Settings.Form != StatusSpatialForm.None &&
+            (change.Receipt.Changed || change.Phase == StatusVisualPhase.Pulse &&
+                change.Receipt.Target?.data != null && change.Amount > 0f))
+            VisualChanged?.Invoke(change);
+    }
+
+    /// <summary>报告已经结算的过程结果，余势可独立于状态时限播放。</summary>
+    internal static void RecordResult(Actor target, StatusEffectAsset effect, float amount) =>
+        PublishVisual(new StatusVisualChange(new StatusReceipt(target, default, effect.id, 0f),
+            effect.SpatialSettings, StatusVisualPhase.Pulse, amount));
+
+    /// <summary>旧档里的已有状态按当前定义补齐画面资料，直接进入持续段。</summary>
+    internal static void RestoreVisual(Entity status, StatusComponent data)
+    {
+        if (data.Type?.HasSpatialVisual == true && !status.HasComponent<StatusAnimationState>())
+            status.AddComponent(new StatusAnimationState { ScaleMultiplier = 1f });
+    }
+
+    /// <summary>记录真正发生的状态作用。零伤害和零回复不推进画面。</summary>
+    internal static void RecordPulse(Entity status, Actor target, float amount)
+    {
+        if (!(amount > 0f) || target?.data == null || !IsActive(status) ||
+            !status.HasComponent<StatusAnimationState>() ||
+            !target.GetExtend().E.TryGetRelation<StatusRelation, Entity>(status, out _)) return;
+        status.GetComponent<StatusAnimationState>().PulseTime = World.world.getCurWorldTime();
+        var effect = status.GetComponent<StatusComponent>().Type;
+        PublishVisual(new StatusVisualChange(new StatusReceipt(target, status, effect.id, Remaining(status)),
+            effect.SpatialSettings, StatusVisualPhase.Pulse, amount));
+    }
 
     /// <summary>状态已经启用，且仍处于有效时限内。</summary>
     internal static bool IsActive(Entity status) => IsPresent(status) &&
@@ -147,7 +198,9 @@ internal static class StatusService
         }
         if (created) Attach(owner, status);
         else target.setStatsDirty();
-        return new StatusReceipt(target, status, effect.id, Remaining(status));
+        var receipt = new StatusReceipt(target, status, effect.id, Remaining(status));
+        PublishVisual(new StatusVisualChange(receipt, effect.SpatialSettings, StatusVisualPhase.Applied));
+        return receipt;
     }
 
     /// <summary>按来源和层数选择刷新对象。有限叠层保持原先的选择顺序。</summary>
@@ -186,6 +239,12 @@ internal static class StatusService
         }
 
         Attach(owner, status);
+        if (status.HasComponent<StatusAnimationState>())
+        {
+            StatusEffectAsset effect = status.GetComponent<StatusComponent>().Type;
+            PublishVisual(new StatusVisualChange(new StatusReceipt(owner.Base, status, effect.id, Remaining(status)),
+                effect.SpatialSettings, StatusVisualPhase.Applied));
+        }
         return true;
     }
 
@@ -213,7 +272,9 @@ internal static class StatusService
         actor?.setStatsDirty();
         if (status.GetIncomingLinks<StatusRelation>().Count == 0)
             ModClass.I.CommandBuffer.AddTag<TagRecycle>(status.Id);
-        if (active) Detached?.Invoke(result);
+        if (active)
+            PublishVisual(new StatusVisualChange(result, status.GetComponent<StatusComponent>().Type.SpatialSettings,
+                StatusVisualPhase.Removed, Early: true));
         return result;
     }
 

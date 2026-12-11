@@ -9,5 +9,5 @@ internal enum PixelSpellInk
     VenomMist, VenomRolls, MoonCrescent, SeaSkim, SunbeamFloor, SunbeamLight, WashCircle,
     CrawlingBolt, PrismRay, PrismKnot, RevealGleam, WindCut,
     FanEmber, ChannelRipple, ShoreRing, Particle, LightningWarning, LightningGround, LightningGroundArc,
-    HazardBed, HazardTongue, HazardSpark, HazardArc, PoisonStains
+    HazardBed, HazardTongue, HazardSpark, HazardArc
 }

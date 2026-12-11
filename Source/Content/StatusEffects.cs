@@ -171,8 +171,11 @@ public class StatusEffects : ExtendLibrary<StatusEffectAsset, StatusEffects>
             .SetIconPath("cultiway/icons/iconCultivation")
             .SetDuration(YaoBeasts.YaoNirvanaService.StillnessDuration)
             .SetStats(CreateReactionStats(true))
-            // 涅槃过程有自己的身体演出。
-            .SetSpatialVisual(StatusSpatialForm.None)
+            .SetSpatialVisual(new StatusSpatialSettings
+            {
+                Form = StatusSpatialForm.Nirvana, Color = new Color(1f, 1f, 1f, .99f),
+                RadiusRatio = .96f, ResultDuration = 1.05f,
+            })
             .Build();
         Silence = StatusEffectAsset.StartBuild(nameof(Silence))
             .SetNegative()

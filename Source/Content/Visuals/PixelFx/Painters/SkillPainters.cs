@@ -7,8 +7,7 @@ namespace PixelFx.Cultiway;
 public sealed partial class OfficialEffects
 {
     /// <summary>人物状态附着在实际持有者，护持大小由游戏提供。</summary>
-    public const string StatusReserve = "cultiway:status/reserve", StatusPoison = "cultiway:status/poison",
-        StatusGuard = "cultiway:status/guard";
+    public const string StatusReserve = "cultiway:status/reserve", StatusGuard = "cultiway:status/guard";
 
     /// <summary>分光剑影与钟罩共用的能力画法编号。</summary>
     public const string ArrayBlade = "cultiway:skill/array-blade", BellWard = "cultiway:ward/bell",
@@ -19,7 +18,6 @@ public sealed partial class OfficialEffects
     private void RegisterSkillPainters(EffectRegistry registry)
     {
         registry.AddPainter(StatusReserve, DrawReserve);
-        registry.AddPainter(StatusPoison, DrawPoison);
         registry.AddPainter(StatusGuard, DrawGuard);
         registry.AddPainter(ArrayBlade, DrawArrayBlade);
         registry.AddPainter(BellWard, DrawBell);
@@ -39,15 +37,6 @@ public sealed partial class OfficialEffects
             output.Add(new PixelDraw(Get(Shape.Shard, 0), point, Vector3.UnitX * bead, Vector3.UnitZ * bead,
                 PixelPlacement.Billboard, pose.Tint, relativeHeight: pose.RelativeHeight));
         }
-    }
-
-    /// <summary>毒斑贴在身边，颜色分组随时间缓慢变化。</summary>
-    private void DrawPoison(in EffectPose pose, List<PixelDraw> output)
-    {
-        int phase = (int)(pose.Time * 6d) % 12;
-        output.Add(new PixelDraw(Get(Shape.PoisonStain, phase), pose.Center + Vector3.UnitZ * pose.Size.Z * .46f,
-            Vector3.UnitX * pose.Size.X, Vector3.UnitZ * pose.Size.Z * .8f, PixelPlacement.Billboard, pose.Tint,
-            relativeHeight: pose.RelativeHeight));
     }
 
     /// <summary>护持以脚下范围为底，高处的短弧随世界时间缓慢转动。</summary>
@@ -95,22 +84,10 @@ public sealed partial class OfficialEffects
     }
 
     /// <summary>状态和护罩各有独立像素剪影。</summary>
-    private static void PaintSkillSilhouette(Shape shape, PixelSurface surface, int phase)
+    private static void PaintSkillSilhouette(Shape shape, PixelSurface surface)
     {
         switch (shape)
         {
-            case Shape.PoisonStain:
-                for (int i = 0; i < 10; i++)
-                {
-                    float x = 7f + PixelMotion.Noise(35, i) * 33f;
-                    float y = 4f + PixelMotion.Noise(36, i) * 23f;
-                    float radius = 1.7f + PixelMotion.Noise(37, i + phase / 3) * 4.5f;
-                    surface.Polygon(Gray(i < 7 ? 111 : 182, 119), new(x - radius, y - 2), new(x - radius, y + 2),
-                        new(x, y + radius), new(x + radius, y + 1), new(x + radius - 1, y - 2),
-                        new(x + 1, y - radius));
-                    if (i > 5) surface.Set((int)x, (int)y + 1, Gray(219, 211));
-                }
-                break;
             case Shape.Binding:
                 surface.Polygon(Gray(103, 165), new(1, 12), new(7, 19), new(17, 16), new(23, 11),
                     new(32, 9), new(46, 14), new(47, 18), new(34, 15), new(30, 5), new(23, 3),

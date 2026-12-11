@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Cultiway.Abstract;
+using Cultiway.Content.Combat;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
@@ -9,7 +10,6 @@ using Cultiway.Core.Visuals;
 using Friflo.Engine.ECS;
 using Friflo.Engine.ECS.Systems;
 using PixelFx;
-using PixelFx.Cultiway;
 using UnityEngine;
 
 namespace Cultiway.Content.Visuals.Status;
@@ -25,12 +25,41 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
     private Dictionary<(long, string), Cue> current = new();
     private Dictionary<(long, string), Cue> previous = new();
     private readonly List<Release> releases = new();
+    private readonly Dictionary<(long, string), NativeCue> native = new();
+    private readonly Dictionary<(long, string), Cue> results = new();
+    private readonly List<(long, string)> ended = new();
 
     /// <summary>跳过尚未启用与已经回收的状态。</summary>
     public RenderStatusAnimationSystem()
     {
         Filter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive, TagRecycle>());
-        StatusService.Detached += result => detached.Add((result.Target.id, result.Id));
+        StatusService.VisualChanged += Receive;
+    }
+
+    /// <summary>接收原版挂载、实际解除和能够独立播完的生效余势。</summary>
+    private void Receive(StatusVisualChange change)
+    {
+        Actor actor = change.Receipt.Target;
+        var key = (actor.id, change.Receipt.Id);
+        double now = World.world.getCurWorldTime();
+        if (change.Phase == StatusVisualPhase.Applied && change.Native != null)
+            native[key] = new NativeCue(actor, change.Native, change.Settings, now);
+        if (change.Phase == StatusVisualPhase.Removed && change.Early && change.Settings.ShowWhileActive)
+            detached.Add(key);
+        if (change.Phase == StatusVisualPhase.Pulse && change.Settings.ResultDuration > 0f)
+        {
+            float scale = !change.Receipt.Instance.IsNull &&
+                change.Receipt.Instance.TryGetComponent(out StatusAnimationState view) && view.ScaleMultiplier > 0f
+                ? view.ScaleMultiplier : 1f;
+            results[key] = new Cue(actor, key.Item1, change.Settings, scale, now, now + change.Settings.ResultDuration,
+                default, default, now);
+        }
+        if (PixelFxExport.Recording)
+        {
+            var fact = new EffectEvent(EffectEventKind.WorldResult, now, PixelFxMeshView.Shared(SpatialActorPose.Foot(actor)),
+                default, change.Amount, -1, 0, 0, actor.id, $"状态 · {change.Phase}");
+            PixelFxExport.Note(change.Receipt.Id, 0, fact);
+        }
     }
 
     /// <summary>各层照常独立运行，同类画面按持有者采样一次。</summary>
@@ -43,7 +72,7 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
         Query.ForEachEntity((ref StatusComponent status, ref StatusAnimationState state, Entity entity) =>
         {
             StatusSpatialSettings settings = status.Type.SpatialSettings;
-            if (!status.Type.HasSpatialVisual || !StatusService.IsActive(entity)) return;
+            if (!status.Type.HasSpatialVisual || !settings.ShowWhileActive || !StatusService.IsActive(entity)) return;
             foreach (Entity owner in entity.GetIncomingLinks<StatusRelation>().Entities)
             {
                 if (!owner.TryGetComponent(out ActorBinder binder)) continue;
@@ -76,11 +105,27 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
             }
         });
 
+        foreach (var entry in native)
+        {
+            NativeCue cue = entry.Value;
+            double remaining = cue.Status.getRemainingTime();
+            if (cue.Actor.data?.id != entry.Key.Item1 || !cue.Actor.isAlive() ||
+                cue.Status.is_finished || cue.Status.sim_object != cue.Actor || remaining <= 0)
+            {
+                ended.Add(entry.Key);
+                continue;
+            }
+            current[entry.Key] = new Cue(cue.Actor, entry.Key.Item1, cue.Settings, 1f, cue.Started, now + remaining,
+                default, default, 0d);
+        }
+        foreach (var key in ended) native.Remove(key);
+        ended.Clear();
+
         foreach (var entry in current) Draw(entry.Value, now, -1f, false);
         foreach (var entry in previous)
         {
             Cue cue = entry.Value;
-            if (!current.ContainsKey(entry.Key) && cue.HasActor)
+            if (!current.ContainsKey(entry.Key) && cue.HasActor && !results.ContainsKey(entry.Key))
                 releases.Add(new Release(cue, now, detached.Contains(entry.Key)));
         }
         detached.Clear();
@@ -92,11 +137,18 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
             else Draw(release.Cue, release.Time, age, release.RemovedEarly);
         }
         (previous, current) = (current, previous);
-        PoisonStatusDrawing.FinishFrame();
+        foreach (var entry in results)
+        {
+            Cue cue = entry.Value;
+            if (now >= cue.Until || !cue.HasActor) ended.Add(entry.Key);
+            else Draw(cue, now, -1f, false, entry.Key.Item2);
+        }
+        foreach (var key in ended) results.Remove(key);
+        ended.Clear();
     }
 
     /// <summary>使用持有者实际位置、比例和离地高度提交画面。</summary>
-    private void Draw(Cue cue, double now, float release, bool removedEarly)
+    private void Draw(Cue cue, double now, float release, bool removedEarly, string resultId = null)
     {
         Actor actor = cue.Actor;
         Vector3 foot = new(actor.current_position.x, actor.current_position.y, actor.position_height);
@@ -106,52 +158,22 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
 
         StatusSpatialForm form = cue.Settings.Form;
         Color color = cue.Settings.Color;
-        if (form == StatusSpatialForm.Poison)
-            color.a *= release < 0f
-                ? Mathf.SmoothStep(.38f, 1f, Mathf.Clamp01((float)(cue.Until - now) / .65f))
-                : Mathf.Lerp(.5f, 0f, release / StatusMotion.ReleaseTime);
-        if (form is StatusSpatialForm.Guard or StatusSpatialForm.Reserve)
-            color.a *= release < 0f
-                ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((float)(now - cue.Started) / StatusMotion.SettleTime))
-                : 1f - release / StatusMotion.ReleaseTime;
         if (controlled.Contains(cue.ActorId) && form is not (StatusSpatialForm.Bind or StatusSpatialForm.Freeze)) color.a *= .7f;
         if (color.a <= 0f) return;
 
         Color32 colorBytes = color;
         float age = (float)System.Math.Max(0d, now - cue.Started);
         float pulse = cue.Pulse > 0d ? (float)(now - cue.Pulse) : float.PositiveInfinity;
-        bool drawNativeMesh = true;
-        if (form == StatusSpatialForm.Poison && PixelWorldBatch.SupportedShader() != null)
-        {
-            if (MapBox.isRenderGameplay() && !MapBox.isRenderMiniMap())
-                PoisonStatusDrawing.Draw(cue.ActorId, foot, width, height, color, age, now, release, pulse,
-                    cue.Direction, cue.Offset);
-            if (!SpatialVisualEffects.HasSpatialView) return;
-            drawNativeMesh = false;
-        }
         var tint = new Rgba32(colorBytes.r, colorBytes.g, colorBytes.b, colorBytes.a);
         var center = PixelFxMeshView.Shared(foot);
-        var offset = PixelFxMeshView.Shared(cue.Offset);
         drawing.Clear();
-        if (StatusMotion.Handles(form))
-        {
-            StatusMotion.Draw(drawing, form, center, width, height, age, release, pulse, tint,
-                cue.Direction, offset, cue.ActorId, removedEarly);
-        }
+        if (resultId == null)
+            StatusMotion.Draw(drawing, form, center, width, height, age, (float)(cue.Until - now),
+                release, pulse, tint, cue.Direction, PixelFxMeshView.Shared(cue.Offset), cue.ActorId, removedEarly, now);
         else
-        {
-            string painter = form switch
-            {
-                StatusSpatialForm.Reserve => OfficialEffects.StatusReserve,
-                StatusSpatialForm.Poison => OfficialEffects.StatusPoison,
-                _ => OfficialEffects.StatusGuard
-            };
-            var pose = new EffectPose(center, default, new System.Numerics.Vector3(width, width, height), tint, 1f, now, true);
-            PixelFxPresentation.TryPaint(painter, pose, drawing);
-            if (form == StatusSpatialForm.Poison && release < 0f)
-                StatusMotion.DrawPoisonAccent(drawing, center, offset, width, height, age, pulse, cue.Direction);
-        }
-        PixelFxMeshView.Append(drawing, null, Meshes, actor.current_position, actor, $"status:{form}", drawNativeMesh);
+            StatusMotion.DrawResult(drawing, form, center, width, height, age / cue.Settings.ResultDuration, tint);
+        PixelFxMeshView.Append(drawing, null, Meshes, actor.current_position, actor,
+            resultId == null ? $"status:{form}" : $"status-result:{resultId}");
     }
 
     /// <summary>换世界后舍弃旧画面和对原持有者的引用。</summary>
@@ -164,7 +186,18 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
         releases.Clear();
         controlled.Clear();
         detached.Clear();
-        PoisonStatusDrawing.FinishFrame();
+        native.Clear();
+        results.Clear();
+        ended.Clear();
+    }
+
+    /// <summary>旁观原版状态的有效时间，不另起一个时钟。</summary>
+    private readonly struct NativeCue(Actor actor, global::Status status, StatusSpatialSettings settings, double started)
+    {
+        internal readonly Actor Actor = actor;
+        internal readonly global::Status Status = status;
+        internal readonly StatusSpatialSettings Settings = settings;
+        internal readonly double Started = started;
     }
 
     /// <summary>一名人物的一种状态画面。</summary>

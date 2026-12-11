@@ -52,6 +52,10 @@ public enum StatusSpatialForm
     Battle,
     /// <summary>画面由专用演出负责，或本状态无需在地图上标记。</summary>
     None,
+    /// <summary>迷乱时随人物移动的小记号。</summary>
+    Confusion,
+    /// <summary>涅槃过程的火羽与重生。</summary>
+    Nirvana,
 }
 
 /// <summary>状态的空间形式、颜色和相对体型。</summary>
@@ -63,6 +67,10 @@ public sealed class StatusSpatialSettings
     public float RadiusRatio = .6f;
     /// <summary>该状态使用的画法。</summary>
     public StatusSpatialForm Form;
+    /// <summary>是否在有效期间持续跟身显示。</summary>
+    public bool ShowWhileActive = true;
+    /// <summary>实际生效后可独立播完的画面秒数。</summary>
+    public float ResultDuration;
 }
 
 public class StatusEffectAsset : Asset

@@ -12,7 +12,7 @@ public sealed partial class OfficialEffects
     private enum Shape
     {
         Shard, Blade, Sword, Palm, Flame, Vapor, Wave, Wall, Shield, Growth, Lightning, Seal, Field, Whale,
-        Colossus, Orbit, Portal, Leaf, Bloom, Beam, Crack, Ring, Spark, PoisonStain, Binding, Frost, Bell, Dragon, SectVein,
+        Colossus, Orbit, Portal, Leaf, Bloom, Beam, Crack, Ring, Spark, Binding, Frost, Bell, Dragon, SectVein,
         Veil, FoldedWard, Wake
     }
 
@@ -154,11 +154,10 @@ public sealed partial class OfficialEffects
             case Shape.SectVein:
                 PaintFormationSilhouette(shape, surface);
                 break;
-            case Shape.PoisonStain:
             case Shape.Binding:
             case Shape.Frost:
             case Shape.Bell:
-                PaintSkillSilhouette(shape, surface, phase);
+                PaintSkillSilhouette(shape, surface);
                 break;
             case Shape.Sword:
             case Shape.Blade:

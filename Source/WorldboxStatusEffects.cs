@@ -2,8 +2,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Cultiway.Abstract;
 using Cultiway.Core;
+using Cultiway.Core.Libraries;
 using Cultiway.Utils.Extension;
 using strings;
+using UnityEngine;
 
 namespace Cultiway;
 
@@ -24,6 +26,10 @@ public partial class WorldboxGame
             SpellSilence.GetExtend<StatusAssetExtend>().negative = true;
             Frozen.GetExtend<StatusAssetExtend>().negative = true;
             Stunned.GetExtend<StatusAssetExtend>().negative = true;
+            AssetManager.status.get("confused").GetExtend<StatusAssetExtend>().SpatialSettings = new StatusSpatialSettings
+            {
+                Form = StatusSpatialForm.Confusion, Color = new Color(.87f, .62f, .96f, .87f), RadiusRatio = .40f,
+            };
         }
     }
 }

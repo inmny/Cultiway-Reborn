@@ -31,7 +31,15 @@ internal static class CoreFormationStatusFactory
                 [BaseStatses.KnockbackReduction.id] = 8f
             });
         }
-        if (visualScale > 0f)
+        if (definition.family_id == CoreFormationEffectFamilies.Vital)
+        {
+            builder.SetSpatialVisual(new StatusSpatialSettings
+            {
+                Form = StatusSpatialForm.Recovery, Color = new Color(.6f, 1f, .52f, .96f),
+                RadiusRatio = .65f, ShowWhileActive = false, ResultDuration = .52f,
+            });
+        }
+        else if (visualScale > 0f)
         {
             Color color = definition.family_id switch
             {

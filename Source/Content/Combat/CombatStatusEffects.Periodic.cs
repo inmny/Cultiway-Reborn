@@ -58,19 +58,14 @@ public static partial class CombatStatusEffects
             {
                 damage.TargetID = target.id;
                 if (status.HasComponent<StatusAnimationState>())
-                    damage.Observation = new DamageObservation(damage.AttackerID, target.id, result =>
-                    {
-                        if (result.HealthLost > 0 && StatusService.IsActive(status))
-                            status.GetComponent<StatusAnimationState>().PulseTime = World.world.getCurWorldTime();
-                    }) { Pending = true };
+                    damage.Observation = new DamageObservation(damage.AttackerID, target.id,
+                        result => StatusService.RecordPulse(status, target, result.HealthLost)) { Pending = true };
                 EventSystemHub.Publish(damage);
             }
             else
             {
-                int before = target.getHealth();
-                CombatResourceEffects.RestoreHealth(target, amount);
-                if (target.getHealth() > before && status.HasComponent<StatusAnimationState>())
-                    status.GetComponent<StatusAnimationState>().PulseTime = World.world.getCurWorldTime();
+                float restored = CombatResourceEffects.RestoreHealthResult(target, amount);
+                StatusService.RecordPulse(status, target, restored);
             }
         }
     }

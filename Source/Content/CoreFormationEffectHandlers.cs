@@ -242,7 +242,8 @@ internal static class CoreFormationEffectHandlers
         float recovery = owner.HasComponent<YuanshenSoulCarrierState>()
             ? healed
             : Mathf.RoundToInt(remaining) - Mathf.RoundToInt(stored.value);
-        CombatResourceEffects.RestoreHealth(owner.Base, recovery);
+        float restored = CombatResourceEffects.RestoreHealthResult(owner.Base, recovery);
+        StatusService.RecordPulse(status, owner.Base, restored);
         if (stored.value <= 0f)
             CoreFormationStateService.Remove(owner, effect);
         else
