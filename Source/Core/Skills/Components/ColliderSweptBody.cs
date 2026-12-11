@@ -27,6 +27,9 @@ internal struct ColliderSweptBody(Vector3 start, Vector3 end, float radius, Abil
         currentPose = next.currentPose;
     }
 
+    internal readonly Vector3 PositionAt(float fraction) =>
+        new Spells.SpellFlightSegment(previousPose.Position, currentPose.Position).At(fraction);
+
     internal readonly AbilityCapsule Before(float scale) => new(0, previousStart, previousEnd, previousRadius * scale, null);
     internal readonly AbilityCapsule After(float scale) => new(0, currentStart, currentEnd, currentRadius * scale, null);
     internal readonly AbilityMeshSweep Sweep(AbilityHeightField terrain = null) =>

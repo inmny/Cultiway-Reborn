@@ -85,13 +85,22 @@ internal static partial class ArtifactSpatialAttackExecution
         float opacity = motion.phase == ArtifactSpatialAttackPhase.Opening
             ? Mathf.InverseLerp(0f, SpellRingFormation.FormSeconds * .70f, motion.opening_age)
             : motion.phase == ArtifactSpatialAttackPhase.Returning ? motion.return_span : 1f;
-        var pose = ArtifactAppearanceRenderer.Project(in motion.geometry, position, motion.direction, rotation.x,
-            motion.opening_ring.Size, opacity);
+        WriteProjectedBlade(shot, in motion.geometry, position, motion.direction, rotation.x, motion.opening_ring.Size,
+            opacity, shot.GetComponent<ColliderConfig>().Enabled);
+    }
+
+    internal static void WriteProjectedBlade(Entity shot, in ArtifactFlightGeometry geometry, Vector3 position,
+        Vector2 direction, float pitch, float size, float opacity, bool active)
+    {
+        shot.GetComponent<Position>().value = position;
+        var pose = ArtifactAppearanceRenderer.Project(in geometry, position, direction, pitch, size, opacity);
         ref var projection = ref shot.GetComponent<ArtifactSpatialProjection>();
         projection.Pose = pose;
-        projection.LeavesWake = shot.GetComponent<ColliderConfig>().Enabled;
-        shot.GetComponent<ColliderSphere>().Radius = motion.geometry.Radius * pose.Scale.y;
-        shot.GetComponent<ColliderSweptBody>().Move(motion.geometry.Contact(pose));
+        projection.LeavesWake = active;
+        shot.GetComponent<ColliderSphere>().Radius = geometry.Radius * pose.Scale.y;
+        ref var swept = ref shot.GetComponent<ColliderSweptBody>();
+        swept.Move(geometry.Contact(pose));
+        shot.GetComponent<ColliderConfig>().Enabled = active;
     }
 
     private static void ReturnProjection(Actor owner, Entity shot, ref ArtifactSpatialAttackMotion motion,

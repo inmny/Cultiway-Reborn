@@ -130,3 +130,12 @@ internal static class SpellFlight
     private static Vector3 InitialHandle(Vector3 origin, Vector3 velocity, float duration, Vector3 fallback) =>
         velocity.sqrMagnitude > .001f ? origin + velocity * (duration / 3f) : fallback;
 }
+
+/// <summary>一段投射运动的两端。接触参数沿此段取实际停点。</summary>
+internal readonly struct SpellFlightSegment(Vector3 from, Vector3 to)
+{
+    internal Vector3 From { get; } = from;
+    internal Vector3 To { get; } = to;
+    internal Vector3 At(float fraction) => Vector3.LerpUnclamped(From, To, fraction);
+    internal static bool BeforeBarrier(float contact, float barrier) => contact < barrier - .0001f;
+}

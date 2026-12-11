@@ -134,7 +134,7 @@ internal sealed class CombatSpatialVisualSystem : BaseSystem, IWorldStateClearab
             if (length <= .001f) return;
             float width = blade.Radius * 2f;
             if (projection.LeavesWake && SpatialVisualEffects.IsRelevant(projection.Pose.Position, 2f))
-                ArtifactCombatDrawing.ArrayBlade(entity)?.AddPoint(blade.A, projection.Pose.Position, now);
+                ArtifactCombatDrawing.ProjectedBlade(entity)?.AddPoint(blade.A, projection.Pose.Position, now);
             if (entity.HasComponent<ArtifactSpatialAttackMotion>())
             {
                 Color light = Color.Lerp(projection.Tint, Color.white, .33f);

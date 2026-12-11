@@ -21,7 +21,7 @@ internal static class ArtifactCombatDrawing
     /// <summary>标记由共用地面画法接管的形体。空间视角还可读取原网格。</summary>
     internal const string ExternalGroundPainter = "cultiway:external_ground_feedback";
     private static readonly Dictionary<int, Motion> bodies = new();
-    private static readonly Dictionary<int, Motion> arrayBlades = new();
+    private static readonly Dictionary<int, Motion> projectedBlades = new();
     private static readonly List<int> finished = new();
     private static readonly List<Feedback> feedback = new();
     private static PixelWorldCanvas ground, air;
@@ -56,34 +56,30 @@ internal static class ArtifactCombatDrawing
         else motion.Note("绕身蓄势", EffectEventKind.Active, blade.B, forward);
     }
 
-    internal static void ReleaseBlade(Entity flight, Vector2 forward)
+    internal static void ReleaseBlade(Entity flight, Vector2 forward, long source = 0, long target = 0,
+        bool newPassage = false)
     {
         var blade = flight.GetComponent<ColliderSweptBody>().After(1f);
+        Motion motion = Flying(flight);
         if (flight.HasComponent<ArtifactSpatialProjection>())
         {
-            ref var context = ref flight.GetComponent<SkillContext>();
-            var motion = new Motion(flight, default, ArtifactAbilities.FlyingSwordAttack.id,
-                context.SourceId, blade.B, 0f, projection: true);
-            arrayBlades[flight.Id] = motion;
+            if (motion == null)
+            {
+                string ability = newPassage ? ArtifactAbilities.SplittingSwordArray.id : ArtifactAbilities.FlyingSwordAttack.id;
+                if (source == 0) source = flight.GetComponent<SkillContext>().SourceId;
+                motion = new Motion(flight, default, ability, source, blade.B, 0f, projection: true);
+                projectedBlades[flight.Id] = motion;
+            }
+            motion.ResetTrail();
             motion.AddPoint(blade.A, blade.B, World.world.getCurWorldTime());
         }
-        Flying(flight)?.Emit(SpellEventKind.Released, blade.B, forward, default, size: blade.Radius);
+        if (newPassage)
+            motion?.Note("阵剑出阵", EffectEventKind.Released, flight.GetComponent<Position>().value, forward, target);
+        else
+            motion?.Emit(SpellEventKind.Released, blade.B, forward, default, size: blade.Radius);
     }
 
-    /// <summary>阵内每道刃沿原飞剑的尾迹和真实触点画法取样。</summary>
-    internal static void BeginArrayBlade(Entity blade, long source, Vector3 point, Vector2 direction, long target)
-    {
-        if (!arrayBlades.TryGetValue(blade.Id, out Motion motion) || motion.Artifact != blade)
-        {
-            motion = new Motion(blade, default, ArtifactAbilities.SplittingSwordArray.id, source, point, 0f, projection: true);
-            arrayBlades[blade.Id] = motion;
-        }
-        motion.ResetTrail();
-        motion.AddPoint(point, point, World.world.getCurWorldTime());
-        motion.Note("阵剑出阵", EffectEventKind.Released, point, direction, target);
-    }
-
-    internal static Motion ArrayBlade(Entity blade) => arrayBlades.TryGetValue(blade.Id, out Motion motion) &&
+    internal static Motion ProjectedBlade(Entity blade) => projectedBlades.TryGetValue(blade.Id, out Motion motion) &&
         motion.Artifact == blade ? motion : null;
 
     internal static bool IsProjectedBladeLive(Entity blade) =>
@@ -91,11 +87,8 @@ internal static class ArtifactCombatDrawing
         !lease.execution.IsNull && !lease.execution.GetComponent<SkillExecution>().end_requested &&
         (!blade.TryGetComponent(out SkillExecution shot) || !shot.end_requested);
 
-    internal static void ArrayBladeBlocked(Entity blade, Vector3 point, Vector2 direction, float force, Vector3 inward) =>
-        ArrayBlade(blade)?.Block(point, direction, force, inward);
-
     internal static void ArrayBladeReturned(Entity blade, Vector3 point) =>
-        ArrayBlade(blade)?.Note("阵剑归队", EffectEventKind.Contact, point, default);
+        ProjectedBlade(blade)?.Note("阵剑归队", EffectEventKind.Contact, point, default);
 
     /// <summary>取得本次部署的视觉记录。</summary>
     internal static Motion Find(Entity item) =>
@@ -103,7 +96,7 @@ internal static class ArtifactCombatDrawing
 
     /// <summary>只有当前借出原件的执行实例能给这一段轨迹提交反馈。</summary>
     internal static Motion Flying(Entity flight) =>
-        flight.HasComponent<ArtifactSpatialProjection>() ? ArrayBlade(flight) :
+        flight.HasComponent<ArtifactSpatialProjection>() ? ProjectedBlade(flight) :
         SkillExecutionLifecycle.TryGetPrimaryBody(flight, out Entity item) && Find(item) is { } motion &&
         motion.Flight == flight ? motion : null;
 
@@ -158,7 +151,7 @@ internal static class ArtifactCombatDrawing
     internal static void Draw(double now)
     {
         ArtifactBodyDrawing.Update(now);
-        if (bodies.Count == 0 && arrayBlades.Count == 0 && feedback.Count == 0 && !ArtifactAreaDrawing.Any) return;
+        if (bodies.Count == 0 && projectedBlades.Count == 0 && feedback.Count == 0 && !ArtifactAreaDrawing.Any) return;
         EnsureCanvases();
         ground.Clear();
         air.Clear();
@@ -179,13 +172,13 @@ internal static class ArtifactCombatDrawing
         }
         foreach (int id in finished) bodies.Remove(id);
         finished.Clear();
-        foreach (var entry in arrayBlades)
+        foreach (var entry in projectedBlades)
         {
             Motion motion = entry.Value;
             if (!motion.Live) finished.Add(entry.Key);
             else if (SpatialVisualEffects.IsRelevant(motion.LastPoint, 2.5f)) drewWake |= motion.DrawTrail(now);
         }
-        foreach (int id in finished) arrayBlades.Remove(id);
+        foreach (int id in finished) projectedBlades.Remove(id);
         finished.Clear();
         for (int index = feedback.Count - 1; index >= 0; index--)
         {
@@ -214,7 +207,7 @@ internal static class ArtifactCombatDrawing
     {
         ArtifactAreaDrawing.Clear();
         bodies.Clear();
-        arrayBlades.Clear();
+        projectedBlades.Clear();
         finished.Clear();
         feedback.Clear();
         ground?.Dispose();
@@ -420,6 +413,7 @@ internal static class ArtifactCombatDrawing
         {
             count = first = 0;
             sampledAt = BlockedAt = double.NegativeInfinity;
+            blockInward = Vector3.zero;
         }
 
         /// <summary>拖尾取样沿实际姿态下的刃根，收势和镜头仍读取实际刃部位置。</summary>
@@ -487,14 +481,15 @@ internal static class ArtifactCombatDrawing
         }
 
         /// <summary>实际挡实后清掉入射尾迹，留下挡点和折返要贴合的表面。</summary>
-        internal void Block(Vector3 point, Vector2 path, float force, Vector3 inward = default)
+        internal void Block(Vector3 point, Vector2 path, float force, Vector3 inward = default,
+            SpellEventKind kind = SpellEventKind.Intercepted)
         {
             BlockedAt = World.world.getCurWorldTime();
             blockPoint = point;
             blockInward = inward;
             count = 0;
             LastPoint = point;
-            Emit(SpellEventKind.Intercepted, point, path, default, force);
+            Emit(kind, point, path, default, force);
         }
 
         internal void Follow(in SpellEvent contact, in SpellEvent release)
@@ -509,16 +504,17 @@ internal static class ArtifactCombatDrawing
             float amount = 0f, float size = .5f)
         {
             double now = World.world.getCurWorldTime();
-            bool clash = kind is SpellEventKind.Blocked or SpellEventKind.Intercepted;
+            bool clash = kind is SpellEventKind.Blocked or SpellEventKind.Intercepted or SpellEventKind.Obstacle;
             if (kind != SpellEventKind.Released) LastContact = now;
             var result = new SpellEvent(kind, point, original.Target, amount, direction);
             feedback.Add(new Feedback(result, now, size, clash ? .36f : .26f,
-                clash ? Ice : IsFall ? Stone : Steel, Seed + sequence));
+                kind == SpellEventKind.Obstacle ? Stone : clash ? Ice : IsFall ? Stone : Steel, Seed + sequence));
             string phase = kind switch
             {
                 SpellEventKind.Released => "出手",
                 SpellEventKind.Damage => "扣血",
                 SpellEventKind.Pulled => "受力",
+                SpellEventKind.Obstacle => "撞墙",
                 _ => "挡实",
             };
             Note(phase, clash ? EffectEventKind.Clash : kind switch

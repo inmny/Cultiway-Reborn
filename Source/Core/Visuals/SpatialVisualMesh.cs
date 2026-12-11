@@ -126,6 +126,11 @@ internal readonly struct SpatialVisualMeshInstance
         NativePixelBody = nativePixelBody;
     }
 
+    internal SpatialVisualMeshInstance At(Vector3 position) =>
+        new(Model, position, Rotation, Scale, Tint, DrawNative, Emissive,
+            GroundAnchor + (Vector2)(position - Position), GroundActor, Additive, Surface,
+            AbsoluteHeight, NativeGround, Billboard, PixelFx, EffectId, NativePixelBody);
+
     /// <summary>让身体相连的部件使用同一个地面承托点，原版投影不变。</summary>
     /// <param name="anchor">人物或法宝脚下的地图位置。</param>
     internal SpatialVisualMeshInstance WithGroundAnchor(Vector2 anchor) =>

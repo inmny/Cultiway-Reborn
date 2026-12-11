@@ -2,8 +2,7 @@ using System.Collections.Generic;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Skills;
-using Cultiway.Content.Visuals.PixelFx;
-using UnityEngine;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Components;
 using Cultiway.Core.Skills.Components;
 using Friflo.Engine.ECS;
@@ -20,7 +19,7 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
     /// <summary>同一轮先收集真实接触，结束几何采集后再结算伤害和反击。</summary>
     private readonly WorldObjectContactSweep sweep = new();
     private readonly List<WorldObjectContact> targets = new();
-    private readonly List<(Entity Blade, WorldObjectContact Hit, bool Projection,
+    private readonly List<(Entity Blade, WorldObjectContact Hit,
         ConstructedAbilityService.BladeBarrier? Block)> contacts = new();
 
     /// <summary>只推进实际开始且尚未进入回收的飞行。</summary>
@@ -46,7 +45,7 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
             {
                 if (ArtifactSwordArrayExecution.Advance(flight, Tick.deltaTime))
                     foreach (ArtifactSwordArrayBladeState bladeState in flight.GetComponent<ArtifactSwordArrayExecutionState>().blades)
-                        Collect(bladeState.entity, projection: true);
+                        Collect(bladeState.entity);
                 continue;
             }
 
@@ -56,41 +55,28 @@ internal sealed class ArtifactBladeFlightSystem : QuerySystem<SkillExecution, Sk
                 blade.GetComponent<Position>() = flight.GetComponent<Position>();
                 blade.GetComponent<Rotation>() = flight.GetComponent<Rotation>();
             }
-            Collect(flight, projection: false);
+            Collect(flight);
         }
 
         foreach (var contact in contacts)
         {
             if (contact.Blade.IsNull || contact.Blade.Tags.Has<TagRecycle>()) continue;
-            if (contact.Block is { } block)
-            {
-                if (contact.Projection) ArtifactSwordArrayExecution.Block(contact.Blade, block);
-                else
-                {
-                    ref var movement = ref contact.Blade.GetComponent<ArtifactSpatialAttackMotion>();
-                    ArtifactCombatDrawing.Flying(contact.Blade)?.Block(block.Point, (Vector2)movement.direction,
-                        block.Strength, block.Inward);
-                    contact.Blade.GetComponent<Position>().value = block.Point;
-                    if (!ArtifactSpatialAttackExecution.TryRecall(contact.Blade)) contact.Blade.AddTag<TagRecycle>();
-                }
-                block.Confirm();
-            }
-            else if (contact.Projection) ArtifactSwordArrayExecution.ConfirmContact(contact.Blade, contact.Hit);
+            if (contact.Block is { } block) ArtifactSpatialAttackExecution.Block(contact.Blade, block);
             else ArtifactSpatialAttackExecution.ConfirmContact(contact.Blade, contact.Hit);
         }
     }
 
     /// <summary>先记录当轮真正相交的对象，再统一处理相应的命中规则。</summary>
     /// <param name="blade">原件或阵内的剑影。</param>
-    /// <param name="projection">是否由阵体生成并控制。</param>
-    private void Collect(Entity blade, bool projection)
+    private void Collect(Entity blade)
     {
         if (blade.IsNull || blade.Tags.Has<TagPrefab>() || blade.Tags.Has<TagRecycle>() ||
             !blade.GetComponent<ColliderConfig>().Enabled) return;
         bool blocked = ConstructedAbilityService.FindBladeBarrier(blade, out var blocker);
         sweep.Collect(blade, targets);
         foreach (WorldObjectContact hit in targets)
-            if (!blocked || hit.Fraction < blocker.Fraction - .0001f) contacts.Add((blade, hit, projection, null));
-        if (blocked) contacts.Add((blade, default, projection, blocker));
+            if (!blocked || SpellFlightSegment.BeforeBarrier(hit.Fraction, blocker.Fraction))
+                contacts.Add((blade, hit, null));
+        if (blocked) contacts.Add((blade, default, blocker));
     }
 }

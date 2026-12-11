@@ -3,13 +3,12 @@ using UnityEngine;
 namespace Cultiway.Core.Skills.Spells;
 
 /// <summary>环阵先将全部实际阵位铺开，出手以后保留其余阵位原来的间隔。</summary>
-internal static class SpellRingFormation
+internal readonly struct SpellRingFormation(int count, float radius, float phase, float angularSpeed = SpellRingFormation.AngularSpeed)
 {
     internal const float FormSeconds = .22f;
     internal const float FirstRelease = .46f;
     internal const float AngularSpeed = .63f;
     internal const int MinimumBeat = 130;
-    internal const float BeatSeconds = MinimumBeat * .001f;
     internal const int MaximumOpeningCount = 18;
 
     /// <summary>等角阵位的半径应能容下相邻的实际形体。</summary>
@@ -17,13 +16,27 @@ internal static class SpellRingFormation
         count < 2 ? minimum : Mathf.Max(minimum, spacing / (2f * Mathf.Sin(Mathf.PI / count)));
 
     /// <summary>所有阵位使用同一个角相位，只按稳定序号等分。</summary>
-    internal static Vector2 Radial(int index, int count, float phase)
+    internal Vector3 Slot(Vector3 anchor, int index, float age = 0f) =>
+        anchor + (Vector3)(Radial(index, age) * radius);
+
+    internal SpellLaunchPose Sample(Vector3 anchor, Vector3 origin, int index, float age,
+        float formSeconds = FormSeconds, float stagger = 0f)
     {
-        float angle = phase + index * (2f * Mathf.PI / count);
+        Vector2 radial = Radial(index, age);
+        float progress = Mathf.Clamp01((age - stagger) / Mathf.Max(.01f, formSeconds - stagger));
+        float remaining = 1f - progress;
+        Vector3 destination = anchor + (Vector3)(radial * radius);
+        Vector3 point = Vector3.LerpUnclamped(origin, destination, 1f - remaining * remaining * remaining);
+        Vector3 velocity = new Vector3(-radial.y, radial.x) * (radius * angularSpeed);
+        return new SpellLaunchPose(point, velocity, radial.y > .06f);
+    }
+
+    private Vector2 Radial(int index, float age)
+    {
+        float angle = phase + age * angularSpeed + index * (2f * Mathf.PI / count);
         return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
     }
 
-    /// <summary>同时成阵，先快后慢停到应有的等角位置。</summary>
-    internal static Vector3 Form(Vector3 origin, Vector3 slot, float age) =>
-        Vector3.LerpUnclamped(origin, slot, 1f - Mathf.Pow(1f - Mathf.Clamp01(age / FormSeconds), 3f));
+    internal static float Phase(Vector2 forward) => Mathf.Atan2(forward.y, forward.x);
+
 }

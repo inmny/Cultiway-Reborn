@@ -24,17 +24,8 @@ public struct ArtifactSwordArrayBladeState
     public Vector2 direction;
     public float pitch;
     public Vector3 phase_origin;
-    public Vector2 phase_center;
-    public Vector2 phase_destination;
-    public Vector2 travel_direction;
-    internal Vector2 departure_velocity;
-    public float contact_height;
-    public float approach_fraction;
-    public float departure_fraction;
     public float phase_started_at;
-    public float phase_duration;
     internal long target_id;
-    internal bool swept_this_step;
 }
 
 /// <summary>

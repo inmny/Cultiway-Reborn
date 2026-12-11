@@ -6,10 +6,13 @@ internal struct SpellReleaseCadence(double start)
     internal double Next { get; private set; } = start;
     internal int Sequence { get; private set; }
 
-    /// <summary>固定阵位按预定距离取实际出手时间。</summary>
+    /// <summary>齐发占同一拍，逐发在相同的时点规则上错开。</summary>
+    internal static int SlotDelay(int slot, bool together, int interval) => together ? 0 : slot * interval;
+
+    /// <summary>固定阵位按预定延时取实际出手时间。</summary>
     internal float At(float delay) => (float)Next + delay;
 
-    internal bool Due(double time) => time >= Next;
+    internal bool Due(double time, float delay = 0f) => time >= Next + delay;
 
     /// <summary>只在一步已经受理时消耗这一拍，保持落后的世界更新可按原节拍补发。</summary>
     internal void Commit(float interval)

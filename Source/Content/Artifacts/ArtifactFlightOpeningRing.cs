@@ -10,12 +10,15 @@ using UnityEngine;
 namespace Cultiway.Content.Artifacts;
 
 /// <summary>一次普通运器的共用起手。原器身占一个阵位，其余刃影沿同一飞行与接触流程出手。</summary>
-internal sealed class ArtifactFlightOpeningRing(Entity root, int count, bool together, float size, float radius, double started)
+internal sealed class ArtifactFlightOpeningRing(Entity root, int count, bool together, float size, float radius, double started, Vector2 forward)
 {
     internal Entity Root { get; } = root;
     internal float Size { get; } = size;
     private readonly List<Entity> projections = new(count - 1);
-    private float strength;
+    private readonly SpellRingFormation formation = new(count, radius, SpellRingFormation.Phase(forward));
+    private readonly SpellReleaseCadence cadence = new(started + SpellRingFormation.FirstRelease);
+    private readonly ArtifactSpatialTargeting targeting = new();
+    private double searchedAt = double.NegativeInfinity;
 
     internal bool HasLiveProjections
     {
@@ -29,20 +32,20 @@ internal sealed class ArtifactFlightOpeningRing(Entity root, int count, bool tog
 
     internal float Age(double now) => (float)(now - started);
     internal bool Due(int slot, double now) =>
-        Age(now) >= SpellRingFormation.FirstRelease + (together ? 0f : slot * SpellRingFormation.BeatSeconds);
+        cadence.Due(now, SpellReleaseCadence.SlotDelay(slot, together, SpellRingFormation.MinimumBeat) * .001f);
 
-    internal Vector3 Position(Vector3 anchor, Vector3 from, float age, int slot, Vector2 forward)
-    {
-        float phase = Mathf.Atan2(forward.y, forward.x) + age * SpellRingFormation.AngularSpeed;
-        Vector3 offset = SpellRingFormation.Radial(slot, count, phase) * radius;
-        return SpellRingFormation.Form(anchor + from, anchor + offset, age);
-    }
+    internal SpellLaunchPose Sample(Vector3 anchor, Vector3 from, float age, int slot) =>
+        formation.Sample(anchor, anchor + from, slot, age);
 
-    internal void RestoreStrength(ref SkillContext context)
+    internal BaseSimObject Retarget(Actor owner, Vector2 position, Kingdom kingdom,
+        in ArtifactSpatialAttackMotion motion, double now)
     {
-        if (strength <= 0f || HasLiveProjections) return;
-        context.Strength = strength;
-        strength = 0f;
+        if (searchedAt != now)
+        {
+            targeting.CollectCandidates(owner, motion.control_range, kingdom);
+            searchedAt = now;
+        }
+        return targeting.BestCandidate(position, in motion);
     }
 
     internal bool RecallProjections()
@@ -59,14 +62,14 @@ internal sealed class ArtifactFlightOpeningRing(Entity root, int count, bool tog
         int count = request.opening_count;
         float size = Mathf.Clamp(ArtifactManifestationTools.ResolveActiveWorldSize(item, owner), 1.15f, 1.65f);
         float radius = SpellRingFormation.Radius(count, 2.25f, size * 1.08f);
-        var ring = new ArtifactFlightOpeningRing(root, count, request.opening_together, size, radius, World.world.getCurWorldTime());
         var motion = root.GetComponent<ArtifactSpatialAttackMotion>();
+        var ring = new ArtifactFlightOpeningRing(root, count, request.opening_together, size, radius,
+            World.world.getCurWorldTime(), motion.opening_forward);
         motion.opening_ring = ring;
         root.GetComponent<ArtifactSpatialAttackMotion>() = motion;
         var context = root.GetComponent<SkillContext>();
-        ring.strength = context.Strength;
+        // 临时投影分用同一份额，原剑本身的功力与投影何时回收无关。
         context.Strength /= count;
-        root.GetComponent<SkillContext>() = context;
         for (int i = 1; i < count; i++)
         {
             Entity shot = ArtifactSkillExecutions.FlyingSword.NewEntity();

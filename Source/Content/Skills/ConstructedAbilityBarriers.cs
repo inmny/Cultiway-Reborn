@@ -10,6 +10,7 @@ using Cultiway.Core.Components;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.Components;
 using Cultiway.Core.Skills.Modifiers;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Core.Skills.Utils;
 using Friflo.Engine.ECS;
 using UnityEngine;
@@ -85,11 +86,13 @@ public sealed partial class ConstructedAbilityService
         b.Running.Cast.Plan.Nodes[b.Shape.Node].BlocksGroundActors);
 
     /// <summary>真器和剑影的同一次扫掠只消费最先挡到的屏障。</summary>
-    internal readonly struct BladeBarrier(float fraction, Vector3 point, Vector3 inward, float strength, System.Action settle)
+    internal readonly struct BladeBarrier(float fraction, Vector3 point, Vector3 inward, float strength, System.Action settle,
+        SpellEventKind kind = SpellEventKind.Intercepted)
     {
         internal readonly float Fraction = fraction, Strength = strength;
         internal readonly Vector3 Point = point, Inward = inward;
-        internal void Confirm() => settle();
+        internal readonly SpellEventKind Kind = kind;
+        internal void Confirm() => settle?.Invoke();
     }
 
     private static bool HasBladeBarriers => barriers.Count != 0 || WorldSpellCast.HasActive;
@@ -97,6 +100,7 @@ public sealed partial class ConstructedAbilityService
     /// <summary>编排只借这次查询估计路线，真实消费仍由飞行接触确认。</summary>
     internal static bool HasBladeBarrier(Actor attacker, Vector3 start, Vector3 end, float radius)
     {
+        if (WorldSpellCast.FindFlightWall(new SpellFlightSegment(start, end), radius) <= 1f) return true;
         if (!HasBladeBarriers) return false;
         Vector3 from = BarrierWorldPoint(start), to = BarrierWorldPoint(end);
         return FindBarrier(new AbilityCapsule(0, from, from, radius, null),
@@ -108,13 +112,14 @@ public sealed partial class ConstructedAbilityService
     internal static bool FindBladeBarrier(Entity entity, out BladeBarrier hit)
     {
         hit = default;
-        if (!HasBladeBarriers || !entity.GetComponent<ColliderConfig>().Enabled) return false;
+        if (!entity.GetComponent<ColliderConfig>().Enabled) return false;
         SkillContext context = entity.GetComponent<SkillContext>();
         Actor attacker = context.SourceObj?.isActor() == true ? context.SourceObj.a : null;
         long sourceId = attacker != null ? context.SourceId : 0;
         Kingdom kingdom = context.ResolveAttackKingdom();
         AbilityCapsule start, end;
-        if (entity.TryGetComponent(out ColliderSweptBody swept))
+        bool modeled = entity.TryGetComponent(out ColliderSweptBody swept);
+        if (modeled)
         {
             float scale = SkillEffectRadius.Resolve(entity, 1f);
             start = swept.Before(scale);
@@ -139,22 +144,49 @@ public sealed partial class ConstructedAbilityService
             start = new AbilityCapsule(0, from - direction * behind, from + direction * ahead, radius, null);
             end = new AbilityCapsule(0, to - direction * behind, to + direction * ahead, radius, null);
         }
-        var a = new AbilityCapsule(0, BarrierWorldPoint(start.A), BarrierWorldPoint(start.B), start.Radius, null);
-        var b = new AbilityCapsule(0, BarrierWorldPoint(end.A), BarrierWorldPoint(end.B), end.Radius, null);
-        bool oldWall = FindBarrier(a, b, kingdom, sourceId, attacker, false, out var wall, out float fraction,
-            out Vector3 point, out Vector3 normal);
-        float first = oldWall ? fraction : 1f;
+        BarrierContact wall = default;
+        Vector3 point = default, normal = default;
+        float first = float.PositiveInfinity;
+        bool hasBarriers = HasBladeBarriers;
+        bool oldWall = false;
+        if (hasBarriers)
+        {
+            var a = new AbilityCapsule(0, BarrierWorldPoint(start.A), BarrierWorldPoint(start.B), start.Radius, null);
+            var b = new AbilityCapsule(0, BarrierWorldPoint(end.A), BarrierWorldPoint(end.B), end.Radius, null);
+            oldWall = FindBarrier(a, b, kingdom, sourceId, attacker, false, out wall, out float fraction,
+                out point, out normal);
+            if (oldWall) first = fraction;
+        }
         WorldSpellCast.BarrierHit newWall = default;
+        BladeBarrier? terrain = null;
+        float strength = context.Strength * context.EffectScale;
         for (int index = 0; index < 3; index++)
         {
             float part = index * .5f;
             Vector3 from = Vector3.Lerp(start.A, start.B, part), to = Vector3.Lerp(end.A, end.B, part);
-            if (!WorldSpellCast.FindBarrier(attacker, sourceId, kingdom, from, to, end.Radius, out var candidate) ||
+            var path = new SpellFlightSegment(from, to);
+            if (modeled)
+            {
+                float wallAt = WorldSpellCast.FindFlightWall(path, end.Radius);
+                if (wallAt < first)
+                {
+                    first = wallAt;
+                    terrain = new BladeBarrier(wallAt, path.At(wallAt), (to - from).normalized, strength,
+                        null, SpellEventKind.Obstacle);
+                    newWall = default;
+                }
+            }
+            if (!hasBarriers || !WorldSpellCast.FindBarrier(attacker, sourceId, kingdom, from, to, end.Radius, out var candidate) ||
                 candidate.Fraction >= first) continue;
             first = candidate.Fraction;
             newWall = candidate;
+            terrain = null;
         }
-        float strength = context.Strength * context.EffectScale;
+        if (terrain is { } obstacle)
+        {
+            hit = obstacle;
+            return true;
+        }
         if (newWall.Part != null)
         {
             hit = new BladeBarrier(first, newWall.Point, newWall.Inward, strength, () => newWall.Confirm(strength));

@@ -425,7 +425,7 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
             if (actionPart != null) FinishActorAction(true, actionPart.Frame.Age);
             StartActorAction(part, needsControl: true);
         }
-        if (part.Recipe.Opening.Seconds > 0f && detached && projectileOutlet?.Invoke() is { } outlet)
+        if ((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && detached && projectileOutlet?.Invoke() is { } outlet)
             part.MoveOrigin(outlet, part.NominalForward);
         else if (part.Step.Shape is IWorldSpellLaunch launch) launch.UpdateLaunch(this, part);
         else if (((part.Recipe.FormsRing || part.Recipe.Opening.Seconds > 0f) && part.Recipe.Arrangement?.Independent != true ||
@@ -596,15 +596,20 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     }
 
     /// <summary>沿给定的一小段真实路线核对墙面、高度与地块许可。</summary>
-    private float FindFlightWall(Vector3 from, Vector3 to, float halfHeight, string permission)
+    private float FindFlightWall(Vector3 from, Vector3 to, float halfHeight, string permission) =>
+        FindFlightWall(new SpellFlightSegment(from, to), halfHeight, this, permission);
+
+    /// <summary>法体和实体投射物共用相对地面的墙高。法术宿主可再核对施放许可。</summary>
+    internal static float FindFlightWall(in SpellFlightSegment segment, float halfHeight,
+        WorldSpellCast cast = null, string permission = null)
     {
-        int segments = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(from, to) * 5f));
+        int segments = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(segment.From, segment.To) * 5f));
         for (int index = 1; index <= segments; index++)
         {
             float at = (float)index / segments;
-            Vector3 point = Vector3.Lerp(from, to, at);
+            Vector3 point = segment.At(at);
             WorldTile tile = Tile(point);
-            if (Allows(tile, permission) && (point.z - halfHeight > 1.35f ||
+            if (tile != null && cast?.Allows(tile, permission) != false && (point.z - halfHeight > 1.35f ||
                 !tile.Type.block && tile.top_type?.wall != true)) continue;
             return at;
         }

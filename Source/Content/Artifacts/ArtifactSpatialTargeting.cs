@@ -70,7 +70,7 @@ internal sealed class ArtifactSpatialTargeting
         return unchecked((target.getID() << 1) | (target.isActor() ? 0L : 1L));
     }
 
-    private void CollectCandidates(Actor owner, float controlRange, Kingdom attackKingdom)
+    internal void CollectCandidates(Actor owner, float controlRange, Kingdom attackKingdom)
     {
         _candidates.Clear();
         _candidateKeys.Clear();
@@ -103,10 +103,13 @@ internal sealed class ArtifactSpatialTargeting
         _candidates.Add(candidate);
     }
 
+    internal BaseSimObject BestCandidate(Vector2 position, in ArtifactSpatialAttackMotion motion) =>
+        FindBestCandidate(position, motion.direction, in motion, avoidLastTarget: false);
+
     private BaseSimObject FindBestCandidate(
         Vector2 artifactPosition,
         Vector2 direction,
-        ArtifactSpatialAttackMotion motion,
+        in ArtifactSpatialAttackMotion motion,
         bool avoidLastTarget)
     {
         BaseSimObject best = null;

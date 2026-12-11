@@ -57,7 +57,6 @@ internal static partial class ArtifactSpatialAttackExecution
         if (!projected)
         {
             manifestation.visible = owner.is_visible;
-            motion.opening_ring?.RestoreStrength(ref context);
             if (motion.spatial_model && motion.phase != ArtifactSpatialAttackPhase.Returning)
                 ExpandBlade(body, owner, ref motion, deltaTime);
         }
@@ -130,48 +129,84 @@ internal static partial class ArtifactSpatialAttackExecution
         return true;
     }
 
-    /// <summary>结算共同扫掠已经确认的实际刃面接触，驱动随后穿出或回手。</summary>
-    /// <param name="execution">仍借用原件的这一次飞行。</param>
-    /// <param name="hit">真正与刃面相交的目标和触点。</param>
+    /// <summary>追踪、穿阵和回手均从共同扫掠取实际接触，只有出击规则决定命中后如何继续。</summary>
     internal static void ConfirmContact(Entity execution, in WorldObjectContact hit)
     {
-        if (execution.IsNull || !execution.GetComponent<ColliderConfig>().Enabled) return;
+        if (!execution.GetComponent<ColliderConfig>().Enabled) return;
         BaseSimObject target = hit.Target;
+        if (target == null || target.isRekt()) return;
         ref SkillContext context = ref execution.GetComponent<SkillContext>();
-        if (!TryResolveOwnerAndBody(ref context, execution, out Actor owner, out _)) return;
-        ref ArtifactSpatialAttackMotion motion = ref execution.GetComponent<ArtifactSpatialAttackMotion>();
-        if (!ArtifactSpatialTargeting.IsValidTarget(
-                owner, target, motion.control_range, context.ResolveAttackKingdom()))
-            return;
+        Actor owner = context.SourceObj?.a;
+        if (owner == null || owner.isRekt() || owner.id != context.SourceId) return;
+        long key = ArtifactSpatialTargeting.GetTargetKey(target);
 
-        long targetKey = ArtifactSpatialTargeting.GetTargetKey(target);
-        if (!motion.hit_target_keys.Add(targetKey)) return;
+        if (execution.TryGetComponent(out ArtifactBladePassage passage))
+        {
+            if (passage.Returning || !target.isActor() || !owner.canAttackTarget(target.a) ||
+                !execution.GetComponent<SkillHitMemory>().TargetIds.Add(key)) return;
+            var root = execution.GetComponent<SkillExecutionBodyLease>().execution;
+            if (root.IsNull || root.GetComponent<SkillExecution>().end_requested) return;
+            SettleContact(execution, root, ref context, hit, passage.Direction);
+            return;
+        }
+
+        if (!TryResolveOwnerAndBody(ref context, execution, out _, out _)) return;
+        ref ArtifactSpatialAttackMotion motion = ref execution.GetComponent<ArtifactSpatialAttackMotion>();
+        if (!ArtifactSpatialTargeting.IsValidTarget(owner, target, motion.control_range, context.ResolveAttackKingdom()) ||
+            !motion.hit_target_keys.Add(key)) return;
 
         bool completesStrike = motion.mode == ArtifactSpatialAttackMode.ContinuousHunt ||
-                               context.TargetObj != null &&
-                               ArtifactSpatialTargeting.GetTargetKey(context.TargetObj) == targetKey;
-        var drawing = ArtifactCombatDrawing.Flying(execution);
-        SkillHitResolver.HitArtifact(ArtifactSkillExecutions.FlyingSword, ref context, execution, target,
-            ArtifactSpellFollow.ObserveBlade(motion.opening_ring?.Root ?? execution, motion.direction, hit, drawing),
-            hit.Point, drawing != null);
+                               context.TargetObj != null && ArtifactSpatialTargeting.GetTargetKey(context.TargetObj) == key;
+        SettleContact(execution, motion.opening_ring?.Root ?? execution, ref context, hit, motion.direction);
         if (motion.impact_force > 0f && target.isActor())
-        {
-            CombatForceEffects.ApplyRadialForce(
-                owner,
-                target.a,
-                owner.current_position,
-                motion.impact_force,
-                pull: false);
-        }
+            CombatForceEffects.ApplyRadialForce(owner, target.a, owner.current_position, motion.impact_force, pull: false);
         if (!completesStrike) return;
 
-        motion.last_target_key = targetKey;
+        motion.last_target_key = key;
         motion.has_last_target = true;
         motion.repeat_ready_at = (float)World.world.getCurWorldTime() + motion.repeat_cooldown;
-        motion.pierce_remaining = Mathf.Max(
-            motion.pierce_remaining,
-            motion.pierce_distance + target.stats[S.size]);
+        motion.pierce_remaining = Mathf.Max(motion.pierce_remaining, motion.pierce_distance + target.stats[S.size]);
         motion.phase = ArtifactSpatialAttackPhase.Piercing;
+    }
+
+    private static void SettleContact(Entity flight, Entity root, ref SkillContext context,
+        in WorldObjectContact hit, Vector2 direction)
+    {
+        var drawing = ArtifactCombatDrawing.Flying(flight);
+        SkillHitResolver.HitArtifact(flight.GetComponent<SkillEntity>().Asset, ref context, flight, hit.Target,
+            ArtifactSpellFollow.ObserveBlade(root, direction, hit, drawing), hit.Point,
+            contactOwnsFeedback: drawing != null);
+    }
+
+    /// <summary>沿共同扫掠停回真实挡点所在姿态；投射载体各自决定回手还是归阵。</summary>
+    internal static void Block(Entity flight, in ConstructedAbilityService.BladeBarrier hit)
+    {
+        if (!flight.GetComponent<ColliderConfig>().Enabled) return;
+        bool passage = flight.TryGetComponent(out ArtifactBladePassage path);
+        Vector2 direction = passage ? path.Direction : flight.GetComponent<ArtifactSpatialAttackMotion>().direction;
+        Vector3 stop = flight.TryGetComponent(out ColliderSweptBody body)
+            ? body.PositionAt(hit.Fraction) : hit.Point;
+        Vector3 inward = hit.Inward.sqrMagnitude > .001f ? hit.Inward : (Vector3)direction;
+        stop -= inward * .08f;
+        if (flight.TryGetComponent(out ArtifactSpatialProjection projection))
+        {
+            // 尾迹与停在挡点的器身共用这一次位置修正。
+            projection.Pose = projection.Pose.At(stop);
+            projection.LeavesWake = false;
+            flight.GetComponent<ArtifactSpatialProjection>() = projection;
+        }
+        flight.GetComponent<Position>().value = stop;
+        ArtifactCombatDrawing.Flying(flight)?.Block(hit.Point, direction, hit.Strength, inward, hit.Kind);
+        if (passage)
+            ReturnPassage(flight, stop, flight.GetComponent<SkillContext>().SourceObj.current_position, direction);
+        else
+        {
+            if (SkillExecutionLifecycle.TryGetPrimaryBody(flight, out Entity item) && !flight.HasComponent<ArtifactSpatialProjection>())
+                item.GetComponent<Position>().value = stop;
+            if (!TryRecall(flight)) SkillExecutionLifecycle.RequestEnd(flight);
+        }
+        // 屏障自己确认防守归属与消耗，被挡的攻击不会提交挡实接续。
+        hit.Confirm();
     }
 
     internal static Vector3 OpeningAnchor(Actor owner) => SpatialActorPose.Foot(owner) +
@@ -180,8 +215,7 @@ internal static partial class ArtifactSpatialAttackExecution
     private static void UpdateOpening(ref SkillContext context, Actor owner, Entity execution,
         ref ArtifactSpatialAttackMotion motion, ref Position position, ref Rotation rotation, float deltaTime)
     {
-        if (!ArtifactSpatialTargeting.IsValidTarget(owner, context.TargetObj, motion.control_range,
-                context.ResolveAttackKingdom()) || owner.isInMagnet() || owner.stats.hasTag(ActorControlTags.Staggered))
+        if (owner.isInMagnet() || owner.stats.hasTag(ActorControlTags.Staggered))
         {
             BeginReturning(ref context, ref motion, execution);
             return;
@@ -191,15 +225,25 @@ internal static partial class ArtifactSpatialAttackExecution
         {
             double now = World.world.getCurWorldTime();
             motion.opening_age = ring.Age(now);
-            position.value = ring.Position(anchor, motion.start_offset, motion.opening_age, motion.ring_slot,
-                motion.opening_forward);
-            motion.direction = ArtifactSpatialMotionTools.DirectionTo(position.v2, context.TargetObj.current_position,
-                motion.opening_forward);
+            SpellLaunchPose pose = ring.Sample(anchor, motion.start_offset, motion.opening_age, motion.ring_slot);
+            position.value = pose.Position;
+            Kingdom kingdom = context.ResolveAttackKingdom();
+            bool canRelease = ring.Due(motion.ring_slot, now);
+            bool valid = ArtifactSpatialTargeting.IsValidTarget(owner, context.TargetObj, motion.control_range, kingdom);
+            if (!valid && canRelease)
+            {
+                context.TargetObj = ring.Retarget(owner, position.v2, kingdom, in motion, now);
+                valid = context.TargetObj != null;
+                if (valid) context.TargetPos = context.TargetObj.GetSimPos();
+            }
+            motion.direction = valid
+                ? ArtifactSpatialMotionTools.DirectionTo(position.v2, context.TargetObj.current_position, motion.opening_forward)
+                : pose.Facing(motion.opening_forward);
             context.TargetDir = motion.direction;
             rotation.z = Mathf.Atan2(motion.direction.y, motion.direction.x) * Mathf.Rad2Deg - 90f;
             rotation.x = -8f;
-            if (!ring.Due(motion.ring_slot, now)) return;
-            if (ConstructedAbilityService.HasBladeBarrier(owner, anchor, position.value,
+            if (!canRelease) return;
+            if (!valid || ConstructedAbilityService.HasBladeBarrier(owner, anchor, position.value,
                 execution.GetComponent<ColliderSphere>().Radius))
             {
                 BeginReturning(ref context, ref motion, execution);
@@ -208,6 +252,12 @@ internal static partial class ArtifactSpatialAttackExecution
             motion.return_at = (float)now + 1.4f;
             motion.phase = ArtifactSpatialAttackPhase.Pursuing;
             motion.release_pending = true;
+            return;
+        }
+        if (!ArtifactSpatialTargeting.IsValidTarget(owner, context.TargetObj, motion.control_range,
+                context.ResolveAttackKingdom()))
+        {
+            BeginReturning(ref context, ref motion, execution);
             return;
         }
         motion.opening_age += deltaTime;

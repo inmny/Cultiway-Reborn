@@ -226,17 +226,14 @@ public sealed class SpellInstance
     {
         OpeningAnchor = anchor;
         Vector2 axis = Step.CastForward.sqrMagnitude > .001f ? Step.CastForward : NominalForward;
-        // 第一个阵位在目标一侧，已有阵位一律保留编号和角间隔。
-        float phase = Mathf.Atan2(axis.y, axis.x) + age * SpellRingFormation.AngularSpeed;
-        Vector2 radial = SpellRingFormation.Radial(Step.FormationIndex, Recipe.Count, phase);
-        Vector3 slot = anchor + (Vector3)(radial * RingRadius);
-        Vector3 point = SpellRingFormation.Form(anchor, slot, age);
-        Vector2 heading = Step.Aim - point;
-        Vector2 direction = heading.sqrMagnitude > .001f ? heading.normalized : radial;
-        PlaceLaunch(point, direction);
-        behind = radial.y > .06f;
-        Vector3 motion = new Vector3(-radial.y, radial.x) * (RingRadius * SpellRingFormation.AngularSpeed);
-        Frame = new SpellFrame(point, direction, Frame.Size, 0f, 0f, Step.Index, motion, Step.Aim);
+        var formation = new SpellRingFormation(Recipe.Count, RingRadius, SpellRingFormation.Phase(axis));
+        SpellLaunchPose pose = formation.Sample(anchor, anchor, Step.FormationIndex, age);
+        Vector2 heading = Step.Aim - pose.Position;
+        Vector2 direction = heading.sqrMagnitude > .001f ? heading.normalized :
+            ((Vector2)(formation.Slot(anchor, Step.FormationIndex, age) - anchor)).normalized;
+        PlaceLaunch(pose.Position, direction);
+        behind = pose.Behind;
+        Frame = new SpellFrame(pose.Position, direction, Frame.Size, 0f, 0f, Step.Index, pose.Velocity, Step.Aim);
     }
 
     /// <summary>外部器物从真正脱离挂点的位置限制飞行落点。</summary>
@@ -633,7 +630,7 @@ public sealed class SpellRunner(ISpellWorld world)
 
         float total = part.Duration + recipe.AfterTravel;
         float age = Mathf.Min(requestedAge, total);
-        if (recipe.FlightRoute != SpellFlightRoute.Native || recipe.Opening.Seconds > 0f)
+        if (recipe.FlightRoute != SpellFlightRoute.Native || recipe.FormsRing || recipe.Opening.Seconds > 0f)
         {
             while (age - part.Frame.Age > SpellFlight.SweepStep)
             {
@@ -648,6 +645,7 @@ public sealed class SpellRunner(ISpellWorld world)
         SpellRecipe recipe = part.Recipe;
         Vector3 destination = PositionAt(part, age);
         Vector3 previous = part.Frame.Position;
+        var segment = new SpellFlightSegment(previous, destination);
         float fraction = time?.TravelFraction(part, previous, destination) ?? 1f;
         if (fraction < 1f)
         {
@@ -655,7 +653,7 @@ public sealed class SpellRunner(ISpellWorld world)
             age = Mathf.Lerp(part.Frame.Age, age, fraction);
             part.PausedSeconds += requestedAge - age;
             if (fraction <= 0f) return false;
-            destination = Vector3.Lerp(previous, destination, fraction);
+            destination = segment.At(fraction);
         }
         SpellFrame next = part.FrameAt(destination, age);
         if (recipe.Contact.Query != SpellEventKind.None)
@@ -669,7 +667,7 @@ public sealed class SpellRunner(ISpellWorld world)
                 contact.Confirm();
                 if ((contact.Result.Kind & recipe.Contact.Stop) != 0)
                 {
-                    part.Frame = part.FrameAt(Vector3.Lerp(part.Frame.Position, next.Position, contact.Fraction),
+                    part.Frame = part.FrameAt(new SpellFlightSegment(previous, next.Position).At(contact.Fraction),
                         Mathf.Lerp(part.Frame.Age, next.Age, contact.Fraction));
                     ReportTravel(part, previous);
                     Dispatch(part, contact.Result);

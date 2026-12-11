@@ -50,8 +50,9 @@ async Task<object> ShowSwordArray()
         (long)Field(blade, "target_id") == rear.id);
     Check(!route.entity.IsNull, "同一阵体选中东侧目标并实际出阵", new { radius = ability.GetNumber("effect_radius"),
         targets = State().blades.Where(b => b.phase == ArtifactSwordArrayBladePhase.Traversing).Select(b => Field(b, "target_id")).ToArray() });
-    Vector2 aimWall = Vector2.Lerp(route.phase_origin, route.phase_destination, .68f);
-    Vector2 guardPoint = aimWall + route.travel_direction * 2.40f;
+    var passage = route.entity.GetComponent<Cultiway.Content.Components.ArtifactBladePassage>();
+    Vector2 aimWall = Vector2.Lerp(passage.Origin, passage.Destination, .68f);
+    Vector2 guardPoint = aimWall + ((Vector2)(passage.Destination - passage.Origin)).normalized * 2.40f;
     Reset(outside, guardPoint, true);
     defender.GetCultisys<Xian>().wakan = 1400f;
     outside.attack_timer = 0f;

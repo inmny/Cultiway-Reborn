@@ -242,7 +242,7 @@ internal static partial class SpellV4Catalog
         var slots = new SpellSlot[cadence.Count];
         for (int i = 0; i < slots.Length; i++)
         {
-            int delay = cadence.Together ? 0 : i * cadence.Interval;
+            int delay = SpellReleaseCadence.SlotDelay(i, cadence.Together, cadence.Interval);
             if (cadence.Layout == SpellV4Layout.Route)
             {
                 float progress = (i + 1f) / slots.Length;
