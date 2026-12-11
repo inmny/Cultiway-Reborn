@@ -14,9 +14,12 @@ internal static class WorldSaveContent
     {
         WorldObjectSaveService.Initialize();
         ModClass.I.WorldSaves.WorldRestored += YaoNirvanaService.RestoreStillness;
-        ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, WorldObjectSaveData>("objects", "物件与知识", 4,
+        ModClass.I.WorldSaves.World.Register(new SaveSection<MapBox, WorldObjectSaveData>("objects", "物件与知识", 5,
                 WorldObjectSaveService.Capture, WorldObjectSaveService.Prepare,
-                migrations: new ISaveMigration[] { new WorldObjectsV1ToV2(), new WorldObjectsV2ToV3(), new WorldObjectsV3ToV4() })
+                migrations: new ISaveMigration[]
+                {
+                    new WorldObjectsV1ToV2(), new WorldObjectsV2ToV3(), new WorldObjectsV3ToV4(), new WorldObjectsV4ToV5()
+                })
             { BeforeActors = true });
         WorldEnvironmentSaveService.Initialize();
         var actors = ModClass.I.WorldSaves.Actors;

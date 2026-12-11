@@ -81,15 +81,14 @@ internal static class CoreFormationEffectHandlers
     {
         if (evt.Kind == CoreFormationEffectEventKind.FinalDamageIncoming)
         {
-            if (evt.Damage <= 0f ||
-                !CoreFormationStateService.TryGet(owner, effect, out Entity status, out CoreFormationEffectState state) ||
-                state.value <= 0f) return;
+            if (evt.Damage <= 0f) return;
+            Entity status = CoreFormationStateService.Find(owner, effect);
+            if (status.IsNull) return;
+            ref float remaining = ref status.GetComponent<CoreFormationWard>().Remaining;
+            if (remaining <= 0f) return;
             float before = evt.Damage;
-            CombatDamageEffects.AbsorbDamage(ref evt.Damage, ref state.value, owner);
-            if (state.value <= 0f)
-                CoreFormationStateService.Remove(owner, effect);
-            else
-                CoreFormationStateService.Save(status, state);
+            CombatDamageEffects.AbsorbDamage(ref evt.Damage, ref remaining, owner);
+            if (remaining <= 0f) CoreFormationStateService.Remove(owner, status);
             if (evt.Damage < before)
                 Trigger(effect, owner, CoreFormationSkills.EarthWardImpact, owner.Base, before - evt.Damage);
             return;
@@ -97,10 +96,13 @@ internal static class CoreFormationEffectHandlers
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction || evt.Damage <= 0f ||
             !TryProc(effect, owner)) return;
         float cap = owner.Base.stats[S.health] * 0.18f;
-        Entity ward = CoreFormationStateService.GetOrCreate(owner, effect, out CoreFormationEffectState wardState);
+        float absorbed = evt.Damage * 0.25f * effect.Potency;
+        Entity ward = CoreFormationStateService.Apply(owner, effect, status =>
+        {
+            ref float remaining = ref status.GetComponent<CoreFormationWard>().Remaining;
+            remaining = Mathf.Min(cap, remaining + absorbed);
+        });
         if (ward.IsNull) return;
-        wardState.value = Mathf.Min(cap, wardState.value + evt.Damage * 0.25f * effect.Potency);
-        CoreFormationStateService.Save(ward, wardState);
         Trigger(effect, owner, CoreFormationSkills.EarthWard, owner.Base, evt.Damage);
     }
 
@@ -179,22 +181,15 @@ internal static class CoreFormationEffectHandlers
         if (evt.Kind == CoreFormationEffectEventKind.SkillCastCompleted)
         {
             if (evt.FundingSource != SkillCastFundingSource.CasterResources || !TryProc(effect, owner)) return;
-            Entity charge = CoreFormationStateService.GetOrCreate(
-                owner,
-                effect,
-                out CoreFormationEffectState chargeState);
-            if (charge.IsNull) return;
-            chargeState.charges = 1;
-            CoreFormationStateService.Save(charge, chargeState);
+            if (CoreFormationStateService.Apply(owner, effect).IsNull) return;
             Trigger(effect, owner, CoreFormationSkills.ReservoirOrb, owner.Base, SkillContext.DefaultStrength);
             return;
         }
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
-            !TryGetActor(evt.Other, out Actor target) ||
-            !CoreFormationStateService.TryGet(owner, effect, out _, out CoreFormationEffectState state) ||
-            state.charges <= 0) return;
-        if (!Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage, evt.Composition)) return;
-        CoreFormationStateService.Remove(owner, effect);
+            !TryGetActor(evt.Other, out Actor target)) return;
+        Entity charge = CoreFormationStateService.Find(owner, effect);
+        if (charge.IsNull || !Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage, evt.Composition)) return;
+        CoreFormationStateService.Remove(owner, charge);
         CombatResourceEffects.RestoreWakan(owner.Base, 8f * effect.Potency);
     }
 
@@ -245,7 +240,7 @@ internal static class CoreFormationEffectHandlers
         float restored = CombatResourceEffects.RestoreHealthResult(owner.Base, recovery);
         StatusService.RecordPulse(status, owner.Base, restored);
         if (stored.value <= 0f)
-            CoreFormationStateService.Remove(owner, effect);
+            CoreFormationStateService.Remove(owner, status);
         else
             CoreFormationStateService.Save(status, stored);
     }
@@ -258,18 +253,11 @@ internal static class CoreFormationEffectHandlers
     {
         if (evt.Kind != CoreFormationEffectEventKind.SkillCastCompleted ||
             evt.FundingSource != SkillCastFundingSource.CasterResources) return;
-        Entity status = default;
-        CoreFormationEffectState state = default;
-        bool empowered = effect.Definition.rank >= 2 &&
-                         CoreFormationStateService.TryGet(owner, effect, out status, out state) &&
-                         state.charges > 0;
+        Entity status = effect.Definition.rank >= 2 ? CoreFormationStateService.Find(owner, effect) : default;
+        bool empowered = !status.IsNull && status.GetComponent<CoreFormationEchoes>().Remaining > 0;
         if (!empowered && !TryProc(effect, owner)) return;
         if (!EchoOneStep(owner, evt.SkillContainer, effect.Potency)) return;
-        if (empowered)
-        {
-            state.charges--;
-            CoreFormationStateService.Save(status, state);
-        }
+        if (empowered) status.GetComponent<CoreFormationEchoes>().Remaining--;
         Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength);
     }
 
@@ -282,7 +270,7 @@ internal static class CoreFormationEffectHandlers
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
             !TryGetActor(evt.Other, out Actor target)) return;
         bool empowered = effect.Definition.rank >= 2 &&
-                         CoreFormationStateService.TryGet(owner, effect, out _, out _);
+                         !CoreFormationStateService.Find(owner, effect).IsNull;
         if (empowered)
         {
             if (!SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill)) return;
@@ -304,7 +292,7 @@ internal static class CoreFormationEffectHandlers
         if (evt.Kind == CoreFormationEffectEventKind.FinalDamageIncoming)
         {
             if (effect.Definition.rank >= 2 &&
-                CoreFormationStateService.TryGet(owner, effect, out _, out _))
+                !CoreFormationStateService.Find(owner, effect).IsNull)
                 evt.Damage = Mathf.Min(evt.Damage, owner.Base.stats[S.health] * 0.15f);
             return;
         }
@@ -368,7 +356,7 @@ internal static class CoreFormationEffectHandlers
             state.value -= released;
             WakanResourceService.Gain(owner, ref xian, released);
             if (state.value <= 0f)
-                CoreFormationStateService.Remove(owner, effect);
+                CoreFormationStateService.Remove(owner, status);
             else
                 CoreFormationStateService.Save(status, state);
         }
@@ -394,7 +382,7 @@ internal static class CoreFormationEffectHandlers
             CoreFormationStateService.Save(status, state);
             return;
         }
-        CoreFormationStateService.Remove(owner, effect);
+        CoreFormationStateService.Remove(owner, status);
         SkillCooldownService.Start(owner, effect.Definition.CooldownSkill, effect.Definition.cooldown);
         Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength);
     }
@@ -428,33 +416,29 @@ internal static class CoreFormationEffectHandlers
         ActorExtend owner,
         CoreFormationEffectEvent evt)
     {
-        if (!CoreFormationStateService.TryGet(
-                owner,
-                effect,
-                out Entity status,
-                out CoreFormationEffectState state)) return;
+        Entity status = CoreFormationStateService.Find(owner, effect);
+        if (status.IsNull) return;
+        ref var phase = ref status.GetComponent<CoreFormationPhase>();
         if (evt.Kind == CoreFormationEffectEventKind.Tick)
         {
-            state.auxiliary_timer -= evt.DeltaTime;
-            state.secondary_value = Mathf.Max(0f, state.secondary_value - evt.DeltaTime);
-            if (state.auxiliary_timer <= 0f)
+            phase.UntilNextElement -= evt.DeltaTime;
+            phase.HitCooldown = Mathf.Max(0f, phase.HitCooldown - evt.DeltaTime);
+            if (phase.UntilNextElement <= 0f)
             {
-                state.phase = (state.phase + 1) % 5;
-                state.auxiliary_timer += 2f;
+                phase.Element = (phase.Element + 1) % 5;
+                phase.UntilNextElement += 2f;
             }
-            CoreFormationStateService.Save(status, state);
             return;
         }
         if (evt.Kind == CoreFormationEffectEventKind.FinalDamageIncoming)
         {
-            if (DominantElement(evt.Composition) == state.phase) evt.Damage *= 0.75f;
+            if (DominantElement(evt.Composition) == phase.Element) evt.Damage *= 0.75f;
             return;
         }
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt || evt.IsReaction ||
-            state.secondary_value > 0f || !TryGetActor(evt.Other, out Actor target)) return;
-        state.secondary_value = 1f;
-        CoreFormationStateService.Save(status, state);
-        Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage, Element(state.phase));
+            phase.HitCooldown > 0f || !TryGetActor(evt.Other, out Actor target)) return;
+        phase.HitCooldown = 1f;
+        Trigger(effect, owner, effect.Definition.TriggerSkill, target, evt.Damage, Element(phase.Element));
     }
 
     /// <summary>判断一个以当前战斗目标为环境依据的主动形态是否值得准备。</summary>

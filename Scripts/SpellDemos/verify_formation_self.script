@@ -169,11 +169,14 @@ try
         float duration = state.GetComponent<AliveTimeLimit>().value;
         Check(Mathf.Abs(duration - effect.Definition.active.duration) < .01f,
             id + "实际状态保有原时长", duration);
-        var data = state.GetComponent<CoreFormationEffectState>();
+        Check(!state.HasComponent<CoreFormationEffectState>(), id + "独立于纯机制进度");
         if (id.EndsWith(".SwordEmbryoAura"))
             Check(HasAura(swordTint), "剑胎正式生效后在实际持有者位置显示像素剑");
         if (id.EndsWith(".SpiritPlatform"))
-            Check(data.charges == 4 && HasAura(spiritTint), "灵台显神保有四次回响并提交像素法相", data.charges);
+        {
+            int echoes = state.GetComponent<CoreFormationEchoes>().Remaining;
+            Check(echoes == 4 && HasAura(spiritTint), "灵台显神保有四次回响并提交像素法相", echoes);
+        }
         if (id.EndsWith(".PrimalBody"))
         {
             int capped = StrikeOwner();
@@ -182,9 +185,9 @@ try
         }
         if (id.EndsWith(".FivePhase"))
         {
-            Check(data.phase == 0 && HasAura(metalTint) && !HasAura(woodTint), "五相轮转从金相像素剑开始");
+            Check(state.GetComponent<CoreFormationPhase>().Element == 0 && HasAura(metalTint) && !HasAura(woodTint), "五相轮转从金相像素剑开始");
             await Advance(2.15f);
-            Check(Status(effect).GetComponent<CoreFormationEffectState>().phase == 1 && HasAura(woodTint) && !HasAura(metalTint),
+            Check(Status(effect).GetComponent<CoreFormationPhase>().Element == 1 && HasAura(woodTint) && !HasAura(metalTint),
                 "真实相位进入木相后切到根蔓画面，金相退出主体");
         }
         outcomes.Add(new { id, fee, cast = cast.CastId, activeAt = active[0].Fact.Age, duration });

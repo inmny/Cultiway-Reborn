@@ -178,7 +178,9 @@ internal static class StatusService
         bool created = status.IsNull;
         if (created) status = effect.NewEntity();
         else if (keepLonger) duration = Mathf.Max(duration, Remaining(status));
-        status.GetComponent<AliveTimeLimit>().value = duration;
+        if (float.IsPositiveInfinity(duration)) status.RemoveComponent<AliveTimeLimit>();
+        else if (status.HasComponent<AliveTimeLimit>()) status.GetComponent<AliveTimeLimit>().value = duration;
+        else status.AddComponent(new AliveTimeLimit { value = duration });
         status.GetComponent<AliveTimer>().value = 0f;
         ref StatusComponent data = ref status.GetComponent<StatusComponent>();
         if (created || !keepExistingSource)

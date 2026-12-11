@@ -82,7 +82,10 @@ public class StatusEffectAsset : Asset
     public StatusTickSettings TickSettings { get; private set; } = StatusTickSettings.Disabled;
     public StatusSpatialSettings SpatialSettings { get; private set; }
     internal bool HasSpatialVisual => SpatialSettings != null && SpatialSettings.Form != StatusSpatialForm.None;
-    internal float DefaultDuration => _prefab.GetComponent<AliveTimeLimit>().value;
+    /// <summary>没有到期时限的状态由它自己的结算条件解除。</summary>
+    internal float DefaultDuration => _prefab.TryGetComponent(out AliveTimeLimit limit) ? limit.value : float.PositiveInfinity;
+    /// <summary>能否由构造术的普通起势或接触直接施加。</summary>
+    internal bool AllowsConstructionApplication { get; private set; } = true;
     /// <summary>该已登记状态是否提供同类强度与可覆盖属性，供构造资料边界核对。</summary>
     internal bool SupportsStatOverwrite => !_prefab.IsNull && _prefab.HasComponent<StatusPotency>() && _prefab.HasComponent<StatusOverwriteStats>();
 
@@ -209,12 +212,17 @@ public class StatusEffectAsset : Asset
             dispelPriority = priority;
             return this;
         }
+        /// <summary>设定默认时限。正无穷表示由状态的实际消耗或来源解除。</summary>
         public Builder SetDuration(float duration)
         {
-            _under_build._prefab.AddComponent(new AliveTimeLimit()
-            {
-                value = duration
-            });
+            if (float.IsPositiveInfinity(duration)) _under_build._prefab.RemoveComponent<AliveTimeLimit>();
+            else _under_build._prefab.AddComponent(new AliveTimeLimit { value = duration });
+            return this;
+        }
+        /// <summary>由原能力负责施加及初始化，普通构造术仍可查询该状态。</summary>
+        internal Builder RestrictConstructionApplication()
+        {
+            _under_build.AllowsConstructionApplication = false;
             return this;
         }
         public Builder SetName(string name)

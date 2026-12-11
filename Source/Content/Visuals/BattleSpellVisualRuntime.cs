@@ -83,9 +83,10 @@ internal static class BattleSpellVisualRuntime
                 tint = new Color32(255, 194, 51, 174);
                 break;
             case CoreFormationEffectFamilies.FivePhase:
-                if (!CoreFormationStateService.TryGet(actor.GetExtend(), effect, out _, out var phaseState)) return;
-                key = OfficialEffects.PhaseAura(phaseState.phase);
-                phaseProgress = Mathf.Clamp01(1f - phaseState.auxiliary_timer / 2f);
+                var phaseStatus = CoreFormationStateService.Find(actor.GetExtend(), effect);
+                if (phaseStatus.IsNull || !phaseStatus.TryGetComponent(out CoreFormationPhase phaseState)) return;
+                key = OfficialEffects.PhaseAura(phaseState.Element);
+                phaseProgress = Mathf.Clamp01(1f - phaseState.UntilNextElement / 2f);
                 tint = new Color32(255, 255, 255, 180);
                 break;
             default:

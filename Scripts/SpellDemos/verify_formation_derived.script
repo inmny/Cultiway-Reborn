@@ -198,16 +198,19 @@ try
         }
         Entity ward = State(earth);
         Check(!ward.IsNull, "真实造成伤害积累厚土护盾");
-        float shield = ward.GetComponent<CoreFormationEffectState>().value;
+        float shield = ward.GetComponent<CoreFormationWard>().Remaining;
+        Check(!ward.HasComponent<AliveTimeLimit>(), "厚土结界存续由实际盾量决定");
         await FinishCue("EarthWard", source.data.health);
-        Check(Mathf.Abs(State(earth).GetComponent<CoreFormationEffectState>().value - shield) < .001f,
+        Check(Mathf.Abs(State(earth).GetComponent<CoreFormationWard>().Remaining - shield) < .001f,
             "护盾显形没有重复补盾", shield);
         int previous = source.data.health;
         var absorbed = Strike(enemy, source, shield * .45f);
-        float after = State(earth).GetComponent<CoreFormationEffectState>().value;
+        float after = State(earth).GetComponent<CoreFormationWard>().Remaining;
         Check(absorbed.HealthLost == 0 && source.data.health == previous && after < shield,
             "真实吸收削减原护盾余额，只产生一次反震提示", new { shield, after });
         await FinishCue("EarthWardImpact", previous);
+        var breakthrough = Strike(enemy, source, after + 75f);
+        Check(breakthrough.HealthLost > 0 && State(earth).IsNull, "盾量耗尽后解除，超出的伤害实际扣血");
 
         var balance = Install(CoreFormationAtoms.StructureBalanced, "balanced", CoreFormationRealm.Jindan);
         for (int i = 0; i < 100; i++)
@@ -259,11 +262,11 @@ try
 
         var condensed = Install(CoreFormationAtoms.StructureCondensed, "condensed", CoreFormationRealm.Jindan);
         await PaidCastUntil(condensed);
-        var charge = State(condensed).GetComponent<CoreFormationEffectState>();
-        Check(charge.charges == 1, "凝元蓄势实际只建立一次充能");
+        var charge = State(condensed);
+        Check(!charge.IsNull && !charge.HasComponent<AliveTimeLimit>(), "凝元蓄势等待一次有效命中");
         int paid = spends.Count;
         await FinishCue("ReservoirOrb", source.data.health);
-        Check(State(condensed).GetComponent<CoreFormationEffectState>().charges == 1 && spends.Count == paid,
+        Check(State(condensed) == charge && spends.Count == paid,
             "储备提示期间没有再次充能或付款");
 
         var spiritual = Install(CoreFormationAtoms.StructureSpiritual, "spiritual", CoreFormationRealm.Jindan);
@@ -434,16 +437,16 @@ try
             var aim = new ActiveAbilityTarget(source, source.GetSimPos());
             Check(ActiveAbilityService.TryUse(owner, handle, aim, ActiveAbilityUseOrigin.Player), "五相由正式主动入口开启");
             await Advance(.68f);
-            Check(State(five).GetComponent<CoreFormationEffectState>().phase == 0, "首次实际相位是金");
+            Check(State(five).GetComponent<CoreFormationPhase>().Element == 0, "首次实际相位是金");
             int before = spends.Count;
             Strike(source, enemy, 145);
             Strike(source, enemy, 145);
             await Advance(.20f);
             Check(started.Count(item => item.AbilityId == Id("FivePhaseStrike")) == 1, "第二次同秒攻击没有触发五相");
             await ConfirmStrike("FivePhaseStrike", enemy, .25f, 0);
-            for (int i = 0; i < 28 && State(five).GetComponent<CoreFormationEffectState>().phase == 0; i++)
+            for (int i = 0; i < 28 && State(five).GetComponent<CoreFormationPhase>().Element == 0; i++)
                 await Advance(.12f);
-            Check(State(five).GetComponent<CoreFormationEffectState>().phase == 1, "由原计时转为木相");
+            Check(State(five).GetComponent<CoreFormationPhase>().Element == 1, "由原计时转为木相");
             Strike(source, enemy, 145);
             await Advance(.20f);
             await ConfirmStrike("FivePhaseStrike", enemy, .25f, 1);
@@ -1017,7 +1020,7 @@ try
                     for (int frame = 0; frame < 5 && spends.Count == before; frame++) await Advance(.12f);
                     Check(spends.Count == before + 1, "蓄势来源法术确实支付一次");
                 }
-                Check(!State(condensed).IsNull && State(condensed).GetComponent<CoreFormationEffectState>().charges == 1,
+                Check(!State(condensed).IsNull,
                     "真实已付费法术建立一次凝元蓄势");
                 Place(outside, 71.4f, 72.5f);
                 typeof(BaseSimObject).GetField("position_height", F).SetValue(outside, 5f);

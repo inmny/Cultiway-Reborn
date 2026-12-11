@@ -1,4 +1,5 @@
 using System;
+using Friflo.Engine.ECS;
 using System.Collections.Generic;
 using System.Text;
 using Cultiway.Const;
@@ -123,16 +124,10 @@ internal static class CoreFormationEffectPresentation
                 "Cultiway.CoreFormation.Effect.Value.Seconds",
                 effect.Definition.cooldown);
 
-        CoreFormationEffectState state = default;
-        bool hasState = includeRuntimeState &&
-                        CoreFormationStateService.TryGet(
-                            actor,
-                            effect,
-                            out _,
-                            out state);
-        AppendActive(lines, text, actor, effect, includeRuntimeState, hasState);
+        Entity status = includeRuntimeState ? CoreFormationStateService.Find(actor, effect) : default;
+        AppendActive(lines, text, actor, effect, includeRuntimeState, !status.IsNull);
         if (includeRuntimeState)
-            AppendRuntimeState(lines, text, actor, effect, hasState, state);
+            AppendRuntimeState(lines, text, actor, effect, status);
     }
 
     /// <summary>追加主动能力的固定消耗、持续时间、范围和当前冷却。</summary>
@@ -180,8 +175,7 @@ internal static class CoreFormationEffectPresentation
         StringBuilder text,
         ActorExtend actor,
         in CoreFormationResolvedEffect effect,
-        bool hasState,
-        CoreFormationEffectState state)
+        Entity status)
     {
         float cooldownRemaining = SkillCooldownService.GetRemaining(actor, effect.Definition.CooldownSkill);
         if (cooldownRemaining > 0f)
@@ -189,27 +183,28 @@ internal static class CoreFormationEffectPresentation
                 "Cultiway.CoreFormation.Effect.ProcCooldownRemaining",
                 "Cultiway.CoreFormation.Effect.Value.Seconds",
                 cooldownRemaining);
-        if (!hasState) return;
+        if (status.IsNull) return;
+        status.TryGetComponent(out CoreFormationEffectState state);
         switch (effect.Definition.family_id)
         {
-            case CoreFormationEffectFamilies.Earth when state.value > 0f:
-                text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Ward".Localize(), state.value));
+            case CoreFormationEffectFamilies.Earth when status.GetComponent<CoreFormationWard>().Remaining > 0f:
+                text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Ward".Localize(),
+                    status.GetComponent<CoreFormationWard>().Remaining));
                 break;
             case CoreFormationEffectFamilies.Balanced when state.value > 0f:
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Adaptation".Localize(),
                     state.value));
                 break;
-            case CoreFormationEffectFamilies.Condensed when state.charges > 0:
-                text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Charges".Localize(),
-                    state.charges));
+            case CoreFormationEffectFamilies.Condensed:
+                text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Charges".Localize(), 1));
                 break;
             case CoreFormationEffectFamilies.Vital when state.value > 0f:
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.StoredHealing".Localize(),
                     state.value));
                 break;
-            case CoreFormationEffectFamilies.Spiritual when state.charges > 0:
+            case CoreFormationEffectFamilies.Spiritual when status.GetComponent<CoreFormationEchoes>().Remaining > 0:
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Echoes".Localize(),
-                    state.charges));
+                    status.GetComponent<CoreFormationEchoes>().Remaining));
                 break;
             case CoreFormationEffectFamilies.Reservoir when state.value > 0f:
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Reserve".Localize(),
@@ -220,7 +215,7 @@ internal static class CoreFormationEffectPresentation
                     state.counter));
                 break;
             case CoreFormationEffectFamilies.FivePhase:
-                int phase = Math.Max(ElementIndex.Iron, Math.Min(ElementIndex.Earth, state.phase));
+                int phase = Math.Max(ElementIndex.Iron, Math.Min(ElementIndex.Earth, status.GetComponent<CoreFormationPhase>().Element));
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Phase".Localize(),
                     ElementIndex.ElementNames[phase].Localize()));
                 break;

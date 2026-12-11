@@ -6,24 +6,41 @@ using UnityEngine;
 
 namespace Cultiway.Content;
 
-/// <summary>为每个形成效果建立保存机制数据和空间标记的普通共享状态。</summary>
+/// <summary>按明确登记的形成效果创建其自身状态。</summary>
 internal static class CoreFormationStatusFactory
 {
+    /// <summary>正式存档使用的形成状态编号前缀。</summary>
+    internal const string IdPrefix = "CoreFormationState_";
 
-    /// <summary>按效果定义建立独立状态资产，并按需绑定空间标记和运行时属性。</summary>
+    /// <summary>按效果定义建立状态，并绑定对应的寿命、运行时数据和画法。</summary>
     internal static StatusEffectAsset Build(
         string key,
         CoreFormationEffectDefinition definition,
-        CoreFormationActiveProfile active,
         float visualScale = 0f)
     {
+        bool storesProgress = definition.family_id is CoreFormationEffectFamilies.Balanced or
+            CoreFormationEffectFamilies.Vital or CoreFormationEffectFamilies.Reservoir or CoreFormationEffectFamilies.Dragon;
         StatusEffectAsset.Builder builder = StatusEffectAsset
-            .StartBuild($"CoreFormationState_{key}")
+            .StartBuild(IdPrefix + key)
             .SetName(definition.GetName())
             .SetDescription(definition.GetDescription())
-            .SetIconPath(active?.icon_path ?? StatusEffectAsset.DefaultIconPath)
-            .SetDuration(CoreFormationStateService.PersistentDuration)
-            .AddComponent(new CoreFormationEffectState());
+            .SetIconPath(definition.active?.icon_path ?? StatusEffectAsset.DefaultIconPath)
+            .SetDuration(storesProgress ? CoreFormationStateService.PersistentDuration :
+                definition.active?.duration ?? float.PositiveInfinity);
+        if (storesProgress) builder.AddComponent(new CoreFormationEffectState());
+        else builder.RestrictConstructionApplication();
+        switch (definition.family_id)
+        {
+            case CoreFormationEffectFamilies.Earth:
+                builder.AddComponent(new CoreFormationWard());
+                break;
+            case CoreFormationEffectFamilies.Spiritual:
+                builder.AddComponent(new CoreFormationEchoes());
+                break;
+            case CoreFormationEffectFamilies.FivePhase:
+                builder.AddComponent(new CoreFormationPhase());
+                break;
+        }
         if (definition.family_id == CoreFormationEffectFamilies.Body && definition.rank >= 2)
         {
             builder.SetStats(new BaseStats

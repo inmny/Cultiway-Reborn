@@ -65,14 +65,16 @@ JObject Record(int index)
     Check(CoreFormationEffectResolver.TryGetFormation(owner, out var formation), "存在可用组合 " + names[index]);
     Entity entity = State(index);
     Check(!entity.IsNull, "正式施法留下实际状态 " + names[index]);
-    var state = entity.GetComponent<CoreFormationEffectState>();
-    float remaining = entity.GetComponent<AliveTimeLimit>().value - entity.GetComponent<AliveTimer>().value;
+    var phase = entity.TryGetComponent(out CoreFormationPhase rotation) ? new CoreFormationPhase?(rotation) : null;
+    float? remaining = entity.TryGetComponent(out AliveTimeLimit limit)
+        ? limit.value - entity.GetComponent<AliveTimer>().value : null;
     float cooldown = SkillCooldownService.GetRemaining(owner, Cooling(index));
-    Check(remaining > 0f && cooldown > 0f, "实际状态与冷却未结束 " + names[index], new { remaining, cooldown });
+    Check((index == 0 ? remaining == null : remaining > 0f) && cooldown > 0f,
+        "实际状态与冷却未结束 " + names[index], new { remaining, cooldown });
     return JObject.FromObject(new
     {
         Snapshot = formation.Snapshot, formation.Stage, formation.Strength, Potency = formations[index].Potency,
-        State = state, Remaining = remaining, Cooldown = cooldown, Active = Granted(owner),
+        Phase = phase, Remaining = remaining, Cooldown = cooldown, Active = Granted(owner),
         actors[index].data.health, Wakan = owner.GetCultisys<Xian>().wakan
     });
 }
@@ -110,15 +112,18 @@ try
             owners[i].GetCultisys<Xian>().wakan = actors[i].stats[BaseStatses.MaxWakan.id] * .7f;
         }
         Resolve();
-        Entity draft = new SkillContainerBuilder(SkillEntities.SpiritShield).UseAnimation(0).Build(SkillContainerBuildMode.RuleOnly);
-        owners[0].LearnSkill(draft);
-        var shield = Skill(owners[0], "core.learned_skill", SkillEntities.SpiritShield.id);
+        const string shieldId = "v4.spirit_guard";
+        var learn = typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities")
+            .GetMethod("TryLearn", F);
+        Check((bool)learn.Invoke(null, new object[] { owners[0], shieldId }), "读档对练者正式学会四代护盾");
+        var shield = Skill(owners[0], "content.learned_spell_v4", shieldId);
         for (int attempt = 0; attempt < 30 && State(0).IsNull; attempt++)
         {
             Check(Use(owners[0], shield), "用于蓄势的已学护盾正式受理");
-            await Advance(.16f);
+            await Advance(.24f);
+            if (State(0).IsNull) await Advance(1.65f);
         }
-        Check(!State(0).IsNull && State(0).GetComponent<CoreFormationEffectState>().charges == 1,
+        Check(!State(0).IsNull && !State(0).HasComponent<AliveTimeLimit>(),
             "保存前通过正式付费法术留下凝元充能");
         // 先蓄势再启动有时限的状态，保存时三种状态都仍生效。
         for (int i = 1; i < owners.Length; i++)
@@ -161,14 +166,16 @@ try
         // 按与归档相同的 JSON 表示比较浮点值，避开内存中单精度与读档后双精度的类型差异。
         var current = JObject.Parse(Record(i).ToString(Formatting.None));
         var previous = (JObject)expected["Records"][i];
-        float remaining = (float)current["Remaining"], cooldown = (float)current["Cooldown"];
+        float? remaining = (float?)current["Remaining"], previousRemaining = (float?)previous["Remaining"];
+        float cooldown = (float)current["Cooldown"];
         Check(JToken.DeepEquals(previous["Snapshot"], current["Snapshot"]) &&
-            JToken.DeepEquals(previous["State"], current["State"]) &&
+            JToken.DeepEquals(previous["Phase"], current["Phase"]) &&
             JToken.DeepEquals(previous["Active"], current["Active"]) &&
             JToken.DeepEquals(previous["health"], current["health"]) &&
             Math.Abs((float)previous["Potency"] - (float)current["Potency"]) < .0001f &&
             Math.Abs((float)previous["Wakan"] - (float)current["Wakan"]) < .003f &&
-            Math.Abs((float)previous["Remaining"] - remaining) < .075f &&
+            (previousRemaining == remaining || remaining.HasValue && previousRemaining.HasValue &&
+                Math.Abs(previousRemaining.Value - remaining.Value) < .075f) &&
             Math.Abs((float)previous["Cooldown"] - cooldown) < .075f,
             names[i] + "组合、授予、状态、资源与冷却读回一致",
             new { remaining, cooldown, previous, current });

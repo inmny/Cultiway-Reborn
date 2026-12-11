@@ -1815,6 +1815,7 @@ public sealed partial class ConstructedAbilityService : ICooperativeSystemStep
     private static StatusReceipt ApplyStatus(Actor target, CastAuthority owner, CompiledConstructionStatus effect,
         float attenuation, float forceBasis)
     {
+        if (!effect.Asset.AllowsConstructionApplication) return default;
         BaseStats stats = null;
         if (effect.Stats != null)
         {

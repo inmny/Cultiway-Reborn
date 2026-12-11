@@ -79,6 +79,9 @@ internal static partial class WorldObjectSaveService
         Component<KnightBoundWeaponStatus>("status.knight-weapon", value => Require(
             value.Weapon != null && value.Technique != null, "战技状态的武器或定义已移除"));
         Component<CoreFormationEffectState>("status.formation");
+        Component<CoreFormationWard>("status.formation-ward");
+        Component<CoreFormationEchoes>("status.formation-echoes");
+        Component<CoreFormationPhase>("status.formation-phase");
         Component<AliveTimer>("life.elapsed");
         Component<AliveTimeLimit>("life.duration");
         Component<Position>("position");

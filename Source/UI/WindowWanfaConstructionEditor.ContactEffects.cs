@@ -64,7 +64,8 @@ public sealed partial class WindowWanfaConstructionEditor
         statuses ??= Array.Empty<ConstructionStatus>();
         if (statuses.Length < 16)
             ActionRow(prefix + "AddContactStatus", T("ContactStatusHint"), () => menu.Show(T(prefix + "AddContactStatus"),
-                ModClass.L.StatusEffectLibrary.list.OrderBy(asset => asset.id, StringComparer.Ordinal).Select(asset =>
+                ModClass.L.StatusEffectLibrary.list.Where(asset => asset.AllowsConstructionApplication)
+                    .OrderBy(asset => asset.id, StringComparer.Ordinal).Select(asset =>
                     new UiOptionMenuOption
                     {
                         Label = asset.GetName(), SearchText = asset.id + " " + asset.GetDescription(),
