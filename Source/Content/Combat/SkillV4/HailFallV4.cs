@@ -37,7 +37,7 @@ internal static class HailFallV4
     }
 
     /// <summary>保持原雹粒地影、冰面翻滚及触地碎屑的画法。</summary>
-    private sealed class HailShape : SpellShape, IWorldSpellGroundBurst
+    private sealed class HailShape : SpellShape, IWorldSpellGroundBurst, ISpellRemoteDrop
     {
         /// <summary>整簇只在实际落地那一拍使用这一圆形作用区。</summary>
         public override SpellVolume Measure(in SpellFrame frame) => WorldSpellEffects.GroundVolume(frame, Radius);

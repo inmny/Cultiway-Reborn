@@ -61,7 +61,8 @@ internal static class HangingBladeV4
         }
     }
 
-    private sealed class BladeShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, IWorldSpellContacts
+    private sealed class BladeShape : SpellShape, IWorldSpellContactFollow, IWorldSpellPlacement, IWorldSpellContacts,
+        ISpellRemoteDrop
     {
         public bool CanPlace(WorldSpellCast cast, in CastStep step, in SpellVolume volume) =>
             Allows(World.world, step.Aim, cast.Order.WorldScope, volume.Half.x, volume.Half.y);

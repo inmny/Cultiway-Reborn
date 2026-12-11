@@ -288,16 +288,7 @@ internal static partial class SpellV4Catalog
         }
         if (recipe.GuardsOpening && !recipe.FormsRing)
             throw new InvalidDataException("待发拦截需要实际成形的环阵");
-        if (recipe.RemoteRelease)
-        {
-            recipe.Windup = Mathf.Max(recipe.Windup, .64f);
-            if (recipe.Shape is not ISpellOverheadStrike)
-            {
-                recipe.Origin = SpellProjectileOptions.Origin;
-                recipe.Trajectory = SpellTrajectories.ToAim(.72f);
-                recipe.Duration = .78f;
-            }
-        }
+        if (recipe.RemoteRelease) SpellProjectileOptions.ConfigureRemoteRelease(recipe);
         if (recipe.Shape is IWorldSpellBody body && !body.CanSchedule(recipe))
             throw new InvalidDataException("人物只能沿可通行的实际路线施法");
         float spread = recipe.Arrangement?.Mode == SpellArrangementMode.Pulse ? 0f :

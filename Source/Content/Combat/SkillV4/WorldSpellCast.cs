@@ -445,7 +445,10 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     void ISpellWorldOpening.PrepareBody(SpellInstance part)
     {
         if (part.Recipe.RemoteRelease)
-            brush.PaintRemoteSource(part, Mathf.Clamp01((elapsed - part.PreparationAt) / .36f));
+        {
+            if (CanPrepareWave(part)) brush.PrepareRemoteSource(part);
+            else brush.FinishRemoteSource(part.Step.Index, false);
+        }
         if (!part.Recipe.GuardsOpening || !part.Recipe.FormsRing || !CanPrepareWave(part) || HasPrepaidSource != null ||
             elapsed - part.PausedSeconds - part.PreparationAt < SpellRingFormation.FormSeconds ||
             !Allows(part.Frame.Position, part.Step.FollowPermission)) return;
@@ -697,6 +700,8 @@ internal sealed class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpellWorldP
     void ISpellWorld.Report(SpellInstance part, in SpellEvent result)
     {
         if (result.Kind == SpellEventKind.Released) ReleaseOpeningGuard(part);
+        if (part.Recipe.RemoteRelease && result.Kind is SpellEventKind.Released or SpellEventKind.Interrupted)
+            brush.FinishRemoteSource(part.Step.Index, result.Kind == SpellEventKind.Released);
         brush.PenetrationContact = part.AwaitingPenetration && result.Kind == SpellEventKind.Actor;
         part.DrawFeedback(result, brush);
         brush.PenetrationContact = false;

@@ -32,39 +32,21 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
     private readonly List<GroundSurfaceStyle> dry = new();
     private FireballDrawing fire;
     private float elapsed;
-    private readonly HashSet<int> remoteSources = new();
+    private RemoteCloudDrawing remoteCloud;
     private readonly List<(SpellEvent Event, float At)> interactions = new();
     internal bool PenetrationContact { get; set; }
-    internal bool IsRemoteSource(int seed) => remoteSources.Contains(seed);
+    internal bool IsRemoteSource(int seed) => remoteCloud?.Contains(seed) == true;
     internal void NoteInteraction(in SpellEvent result) => interactions.Add((result, elapsed));
 
-    /// <summary>沿真实云口组织连续云体。出手时刻由原阵位的节拍决定。</summary>
-    internal void PaintRemoteSource(SpellInstance part, float rise)
+    /// <summary>采集蓄势中的实际云口，绘制时合成前后各层。</summary>
+    internal void PrepareRemoteSource(SpellInstance part)
     {
-        remoteSources.Add(part.Step.Index);
-        bool overhead = part.Step.Shape is ISpellOverheadStrike;
-        Vector2 axis = part.Step.CastForward;
-        Vector2 side = Vector2.Perpendicular(axis);
-        Vector3 outlet = SpellProjectileOptions.Outlet(part.Step.Aim, axis, overhead);
-        string shadow = overhead ? "#24274f" : "#4a2432";
-        string body = overhead ? "#515367" : "#823c42";
-        string inner = overhead ? "#8c9fb7" : "#d46a4c";
-        string flash = overhead ? "#d8f0fb" : "#ffe39c";
-        float near = 1f - Mathf.Clamp01((part.Step.Start - elapsed) / .29f);
-        for (int i = 0; i < 8; i++)
-        {
-            float offset = i * .48f - 1.45f;
-            float phase = elapsed * 2.4f + i * 2.2f + part.Step.Index;
-            Vector3 p = outlet + (Vector3)(axis * offset + side * Mathf.Sin(phase) * .39f);
-            float span = .88f + Mathf.Cos(phase) * .26f;
-            Disc(p - Vector3.up * .13f, new Vector2(span * 1.22f, .66f), shadow, rise * .54f);
-            Disc(p + Vector3.up * .11f, new Vector2(span, .54f), body, rise * .60f);
-            if ((i & 1) == 0)
-                Disc(p + Vector3.up * .23f, new Vector2(span * .72f, .16f), inner, rise * (.27f + near * .33f));
-        }
-        Disc(outlet, new Vector2(.39f + .38f * near, .11f + .11f * near), shadow, rise * .90f);
-        Disc(outlet + Vector3.up * .055f, new Vector2(.43f + .22f * near, .055f + .04f * near), flash, rise * near * .95f);
+        remoteCloud ??= new RemoteCloudDrawing(canvas, Pixel, unchecked((int)Cast.Id));
+        remoteCloud.Prepare(part, elapsed);
     }
+
+    /// <summary>只有真实出手才冲开云口，取消时只收回已经形成的云。</summary>
+    internal void FinishRemoteSource(int slot, bool released) => remoteCloud?.Finish(slot, elapsed, released);
 
     /// <summary>同拍读取挡点、剩余火芯及真正到达的水格。</summary>
     private void DrawInteractions()
@@ -129,7 +111,8 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         canvas.Place(worldArea.center, false);
     }
 
-    internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 || interactions.Count != 0;
+    internal bool HasAftermath => bursts.Count != 0 || veils.Count != 0 || pictures.Count != 0 || wet.Count != 0 ||
+        interactions.Count != 0 || remoteCloud?.HasCloud == true;
     internal bool HasLiveSurface
     {
         get
@@ -250,6 +233,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
 
     internal void Publish()
     {
+        remoteCloud?.Draw(elapsed);
         DrawInteractions();
         for (int index = wet.Count - 1; index >= 0; index--)
         {
