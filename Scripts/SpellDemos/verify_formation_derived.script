@@ -110,18 +110,18 @@ try
         var vital = Install(CoreFormationAtoms.StructureVital, "vital", CoreFormationRealm.Jindan);
         int lost = Strike(enemy, source, 90f).HealthLost;
         int hurt = source.getHealth();
-        Entity status = State(vital);
-        var stored = status.IsNull ? default : status.GetComponent<CoreFormationEffectState>();
-        Check(lost > 0 && !status.IsNull && stored.value > 0 && stored.value < lost &&
-            Math.Abs(stored.auxiliary_timer - 3f) < .03f,
-            "精元回生保存实际承伤的一部分以及三秒等待", new { lost, hurt, stored.value, stored.auxiliary_timer });
+        Check(lost > 0 && owner.TryGetComponent(out FormationVitalRecovery initialRecovery) &&
+            initialRecovery.RemainingHealth > 0f && initialRecovery.RemainingHealth < lost &&
+            Math.Abs(initialRecovery.WaitRemaining - 3f) < .03f && State(vital).IsNull,
+            "精元回生只在人物上保存实际承伤的一部分以及三秒等待");
+        var stored = owner.E.GetComponent<FormationVitalRecovery>();
         await Advance(2.7f);
-        Check(source.getHealth() == hurt && !State(vital).IsNull, "等待期间没有提前恢复");
+        Check(source.getHealth() == hurt && owner.HasComponent<FormationVitalRecovery>(), "等待期间没有提前恢复");
         await Advance(1.05f);
         int healedBefore = source.getHealth() - hurt;
-        float remaining = State(vital).GetComponent<CoreFormationEffectState>().value;
-        Check(healedBefore > 0 && remaining > 0 && healedBefore + Mathf.RoundToInt(remaining) == Mathf.RoundToInt(stored.value),
-            "恢复中已到账的生命和剩余储备吻合", new { healedBefore, remaining, stored.value });
+        float remaining = owner.E.GetComponent<FormationVitalRecovery>().RemainingHealth;
+        Check(healedBefore > 0 && remaining > 0 && healedBefore + Mathf.RoundToInt(remaining) == Mathf.RoundToInt(stored.RemainingHealth),
+            "恢复中已到账的生命和剩余储备吻合", new { healedBefore, remaining, stored.RemainingHealth });
 
         long sourceId = source.id;
         World.world.units.checkContainer();
@@ -140,15 +140,14 @@ try
         owner = source.GetExtend();
         CombatStatusEffects.ApplyStatus(source, hold, 10000f, source);
         source.updateStats();
-        Check(CoreFormationEffectResolver.TryResolveFamily(owner, "vital", out vital) &&
-            State(vital).TryGetComponent(out CoreFormationEffectState restored) &&
-            restored.value <= remaining + .01f && source.getHealth() - hurt + Mathf.RoundToInt(restored.value)
-                == Mathf.RoundToInt(stored.value),
+        Check(owner.TryGetComponent(out FormationVitalRecovery restored) &&
+            restored.RemainingHealth <= remaining + .01f && source.getHealth() - hurt + Mathf.RoundToInt(restored.RemainingHealth)
+                == Mathf.RoundToInt(stored.RemainingHealth),
             "正式读回继续原回生储备，已恢复的生命没有重复增加");
-        for (int frame = 0; frame < 40 && !State(vital).IsNull; frame++) await Advance(.18f);
+        for (int frame = 0; frame < 40 && owner.HasComponent<FormationVitalRecovery>(); frame++) await Advance(.18f);
         int healed = source.getHealth() - hurt;
-        Check(State(vital).IsNull && healed == Mathf.RoundToInt(stored.value),
-            "整段精元回生只返还蓄积的生命", new { lost, healed, expected = Mathf.RoundToInt(stored.value), archive });
+        Check(!owner.HasComponent<FormationVitalRecovery>() && healed == Mathf.RoundToInt(stored.RemainingHealth),
+            "整段精元回生只返还蓄积的生命", new { lost, healed, expected = Mathf.RoundToInt(stored.RemainingHealth), archive });
         await Advance(.25f);
         Check(source.getHealth() - hurt == healed, "储备耗尽后停止恢复");
     }
@@ -160,14 +159,14 @@ try
         float maximum = source.stats[BaseStatses.MaxWakan.id];
         owner.GetCultisys<Xian>().wakan = maximum;
         await Advance(.4f);
-        Entity filled = State(reservoir);
-        float stored = filled.IsNull ? 0 : filled.GetComponent<CoreFormationEffectState>().value;
+        owner.TryGetComponent(out FormationSpiritReserve filled);
+        float stored = filled.Wakan;
         Check(stored > 0f && WorldWakanService.GetClean(tile) < 100f,
             "灵气充足时真正从脚下地块收存储备", new { stored, tileWakan = WorldWakanService.GetClean(tile) });
         float initial = maximum * .5f;
         owner.GetCultisys<Xian>().wakan = initial;
         await Advance(.12f);
-        Check(State(reservoir) == filled && filled.GetComponent<CoreFormationEffectState>().value == stored &&
+        Check(State(reservoir).IsNull && owner.TryGetComponent(out FormationSpiritReserve reserve) && reserve.Wakan == stored &&
             Mathf.Abs(owner.GetCultisys<Xian>().wakan - initial) < .004f, "主灵气充足时不释放储备");
         float received = 0f, ambient = 0f;
         void ObserveReserve(ActorExtend actor, in WakanMutation mutation)
@@ -182,11 +181,11 @@ try
         WakanResourceService.RegisterMutationCommitted(ObserveReserve);
         owner.GetCultisys<Xian>().wakan = 0;
         await Advance(.8f);
-        Check(State(reservoir).IsNull && Mathf.Abs(received - stored) < .004f,
+        Check(!owner.HasComponent<FormationSpiritReserve>() && Mathf.Abs(received - stored) < .004f,
             "主灵气不足时只归还刚收存的储备", new { stored, received, ambient });
         float paidBack = received;
         await Advance(.20f);
-        Check(State(reservoir).IsNull && received == paidBack, "储备归还后停止回注");
+        Check(!owner.HasComponent<FormationSpiritReserve>() && received == paidBack, "储备归还后停止回注");
     }
     if (Allowed("ward"))
     {
@@ -217,12 +216,11 @@ try
         {
             source.restoreHealth(source.getMaxHealth());
             Strike(enemy, source, 135);
-            Entity status = State(balance);
-            if (!status.IsNull && status.GetComponent<CoreFormationEffectState>().value > 0) break;
+            if (owner.TryGetComponent(out FormationDamageAdaptation current) && current.Reduction > 0f) break;
         }
-        var adapted = State(balance).GetComponent<CoreFormationEffectState>();
-        Check(adapted.counter >= 2 && adapted.value > 0 && adapted.value <= .3f,
-            "连续真实受击才建立对应元素适应", new { adapted.counter, adapted.value });
+        var adapted = owner.E.GetComponent<FormationDamageAdaptation>();
+        Check(adapted.ConsecutiveHits >= 2 && adapted.Reduction > 0 && adapted.Reduction <= .3f && State(balance).IsNull,
+            "连续真实受击才建立对应元素适应", new { adapted.ConsecutiveHits, adapted.Reduction });
         await FinishCue("BalancedAdaptation", source.data.health);
     }
 
@@ -321,7 +319,8 @@ try
                      (CoreFormationAtoms.ManifestDragonAspect, "DragonAspectMight", CoreFormationRealm.Yuanying) })
         {
             var dragon = Install(row.Item1, "dragon", row.Item3);
-            int Counter() => State(dragon).IsNull ? 0 : State(dragon).GetComponent<CoreFormationEffectState>().counter;
+            int Counter() => owner.TryGetComponent(out FormationDragonMomentum momentum) &&
+                momentum.EffectId == dragon.Definition.id ? momentum.Stacks : 0;
             for (int i = 0; i < 120 && Counter() < 4; i++)
             {
                 enemy.restoreHealth(enemy.getMaxHealth());

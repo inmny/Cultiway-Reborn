@@ -126,7 +126,7 @@ public static class CoreFormationEffectResolver
             while (output.Count > CoreFormationGrantRuntime.MaxEffects) output.RemoveAt(output.Count - 1);
     }
 
-    /// <summary>确保角色运行时与当前合并效果族一致，并按效果族保留已有状态。</summary>
+    /// <summary>同步当前实际授予的形成能力。</summary>
     public static bool Synchronize(ActorExtend actor, IList<CoreFormationResolvedEffect> resolved = null)
     {
         if (actor == null || actor.Base == null || actor.Base.isRekt()) return false;
@@ -159,22 +159,13 @@ public static class CoreFormationEffectResolver
             return false;
         }
 
-        CoreFormationGrantRuntime previous = actor.E.TryGetComponent(out CoreFormationGrantRuntime current)
-            ? current
-            : default;
+        bool hadGrant = actor.E.TryGetComponent(out CoreFormationGrantRuntime previous);
         if (MatchesCurrentGrant(previous, source.Snapshot.signature, source.Stage, resolved)) return true;
-        if (actor.E.HasComponent<CoreFormationGrantRuntime>()) ClearGrantedState(actor);
+        if (hadGrant) ClearTemporaryEffects(actor);
+        CoreFormationPassiveLifecycle.Reconcile(actor.E, resolved);
 
-        var grants = new CoreFormationGrantedEffect[resolved.Count];
-        for (var i = 0; i < resolved.Count; i++)
-        {
-            CoreFormationEffectDefinition definition = resolved[i].Definition;
-            grants[i] = new CoreFormationGrantedEffect
-            {
-                family_id = definition.family_id,
-                rank = definition.rank,
-            };
-        }
+        var grants = new string[resolved.Count];
+        for (var i = 0; i < resolved.Count; i++) grants[i] = resolved[i].Definition.id;
 
         var grant = new CoreFormationGrantRuntime
         {
@@ -182,27 +173,37 @@ public static class CoreFormationEffectResolver
             stage = source.Stage,
             effects = grants,
         };
-        if (actor.E.HasComponent<CoreFormationGrantRuntime>())
-            actor.E.GetComponent<CoreFormationGrantRuntime>() = grant;
-        else
-            actor.E.AddComponent(grant);
+        actor.E.AddComponent(grant);
         return true;
     }
 
-    /// <summary>撤销角色自身由当前形成维护的状态和形成技能冷却。</summary>
+    /// <summary>结束当前形成维护的临时状态、技能冷却和被动进度。</summary>
     internal static void ClearGrantedState(ActorExtend actor)
     {
         if (actor == null) return;
+        ClearTemporaryEffects(actor);
+        CoreFormationPassiveLifecycle.Reconcile(actor.E, Array.Empty<CoreFormationResolvedEffect>());
+    }
+
+    /// <summary>换境或升阶时撤回原法相和冷却。被动进度另按新授予核对。</summary>
+    private static void ClearTemporaryEffects(ActorExtend actor)
+    {
         CoreFormationStateService.ClearSelfStates(actor);
         CoreFormationSkills.ClearCooldowns(actor);
     }
 
-    /// <summary>撤销形成授予并移除同步标记组件。</summary>
+    /// <summary>撤销人物原有的形成授予。</summary>
     private static void RemoveGrant(ActorExtend actor)
     {
-        if (!actor.E.HasComponent<CoreFormationGrantRuntime>()) return;
-        ClearGrantedState(actor);
+        if (actor.E.RemoveComponent<CoreFormationGrantRuntime>()) ClearGrantedState(actor);
+    }
+
+    /// <summary>在正式读回人物资料之后重建授予，让已保存的被动继续推进。</summary>
+    internal static void RestoreGrant(ActorExtend actor)
+    {
         actor.E.RemoveComponent<CoreFormationGrantRuntime>();
+        if (!Synchronize(actor))
+            CoreFormationPassiveLifecycle.Reconcile(actor.E, Array.Empty<CoreFormationResolvedEffect>());
     }
 
     /// <summary>判断已有授予清单是否已经与当前形成来源及解析结果完全一致。</summary>
@@ -219,11 +220,7 @@ public static class CoreFormationEffectResolver
             return false;
         for (var i = 0; i < resolved.Count; i++)
         {
-            CoreFormationEffectDefinition definition = resolved[i].Definition;
-            CoreFormationGrantedEffect granted = grant.effects[i];
-            if (!string.Equals(granted.family_id, definition.family_id, StringComparison.Ordinal) ||
-                granted.rank != definition.rank)
-                return false;
+            if (!string.Equals(grant.effects[i], resolved[i].Definition.id, StringComparison.Ordinal)) return false;
         }
         return true;
     }

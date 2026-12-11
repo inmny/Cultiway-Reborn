@@ -272,7 +272,7 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             CoreFormationEffectTrigger.FinalDamageIncoming, 0.25f, 0.4f, 1f,
             CoreFormationEffectHandlers.Balanced,
             CoreFormationSkills.BalancedAdaptation,
-            finalStage: FinalDamageStage.Adaptation, hasState: true));
+            finalStage: FinalDamageStage.Adaptation));
         SetEffects(StructureCondensed, Effect(StructureCondensed, CoreFormationEffectFamilies.Condensed,
             "condensed", 1, CoreFormationEffectTrigger.SkillCastCompleted | CoreFormationEffectTrigger.DamageDealt,
             0.25f, 0.4f, 3f, CoreFormationEffectHandlers.Condensed,
@@ -281,7 +281,7 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             statusVisualScale: 0.075f, hasState: true));
         SetEffects(StructureVital, Effect(StructureVital, CoreFormationEffectFamilies.Vital, "vital", 1,
             CoreFormationEffectTrigger.DamageTaken | CoreFormationEffectTrigger.Tick,
-            1f, 1f, 0f, CoreFormationEffectHandlers.Vital, hasState: true));
+            1f, 1f, 0f, CoreFormationEffectHandlers.Vital));
         SetEffects(StructureSpiritual, Effect(StructureSpiritual, CoreFormationEffectFamilies.Spiritual,
             "spiritual", 1, CoreFormationEffectTrigger.SkillCastCompleted,
             0.2f, 0.35f, 5f, CoreFormationEffectHandlers.Spiritual,
@@ -299,13 +299,11 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             CoreFormationSkills.IllusionDecoy,
             finalStage: FinalDamageStage.Avoidance));
         SetEffects(PathReservoir, Effect(PathReservoir, CoreFormationEffectFamilies.Reservoir, "reservoir", 1,
-            CoreFormationEffectTrigger.Tick, 1f, 1f, 0f, CoreFormationEffectHandlers.Reservoir,
-
-            statusVisualScale: 0.075f, hasState: true));
+            CoreFormationEffectTrigger.Tick, 1f, 1f, 0f, CoreFormationEffectHandlers.Reservoir));
         SetEffects(ThemeDragon, Effect(ThemeDragon, CoreFormationEffectFamilies.Dragon, "dragon", 1,
             CoreFormationEffectTrigger.DamageDealt | CoreFormationEffectTrigger.DamageTaken,
             0.3f, 0.45f, 8f, CoreFormationEffectHandlers.Dragon,
-            CoreFormationSkills.DragonMight, hasState: true));
+            CoreFormationSkills.DragonMight));
 
         SetEffects(ManifestInfant, Effect(ManifestInfant, CoreFormationEffectFamilies.Survival, "infant", 1,
             CoreFormationEffectTrigger.FinalDamageIncoming, 1f, 1f, 60f,
@@ -328,7 +326,7 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
             CoreFormationSkills.DragonAspectMight,
             active: Active("dragon_aspect", "cultiway/icons/element_root/earth", 0f, 15f,
                 12f, 4f, ActiveAbilityTargetMode.Area, 32, CoreFormationSkills.DragonAspectBurst,
-                CoreFormationEffectHandlers.PrepareCombatBuff), hasState: true));
+                CoreFormationEffectHandlers.PrepareCombatBuff)));
         SetEffects(ManifestSpiritPlatform, Effect(ManifestSpiritPlatform, CoreFormationEffectFamilies.Spiritual,
             "spirit_platform", 2, CoreFormationEffectTrigger.SkillCastCompleted,
             0.2f, 0.35f, 5f, CoreFormationEffectHandlers.Spiritual,
@@ -414,6 +412,7 @@ public sealed class CoreFormationAtoms : ExtendLibrary<CoreFormationAtomAsset, C
     {
         var definition = new CoreFormationEffectDefinition
         {
+            id = key,
             family_id = familyId,
             rank = rank,
             triggers = triggers,

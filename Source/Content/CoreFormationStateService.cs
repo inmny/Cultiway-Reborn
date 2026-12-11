@@ -9,39 +9,12 @@ using Friflo.Engine.ECS;
 
 namespace Cultiway.Content;
 
-/// <summary>管理形成能力实际授予的状态，以及暂由状态保存的形成进度。</summary>
+/// <summary>管理形成能力确实施加的人物状态。</summary>
 internal static class CoreFormationStateService
 {
-    /// <summary>仍由状态保存的纯机制进度使用的持久秒数。</summary>
-    internal const float PersistentDuration = 100000000f;
-
     /// <summary>查询由人物自身形成效果授予且仍在生效的状态。</summary>
     internal static Entity Find(ActorExtend owner, in CoreFormationResolvedEffect effect) =>
         StatusService.Find(owner?.Base, effect.Definition.StateStatus, owner?.Base);
-
-    /// <summary>读取仍由状态保存的机制进度。</summary>
-    internal static bool TryGet(
-        ActorExtend owner,
-        in CoreFormationResolvedEffect effect,
-        out Entity status,
-        out CoreFormationEffectState state)
-    {
-        status = Find(owner, effect);
-        if (!status.IsNull && status.TryGetComponent(out state)) return true;
-        state = default;
-        return false;
-    }
-
-    /// <summary>取得或建立存放机制进度的状态。</summary>
-    internal static Entity GetOrCreate(
-        ActorExtend owner,
-        in CoreFormationResolvedEffect effect,
-        out CoreFormationEffectState state)
-    {
-        Entity status = Apply(owner, effect);
-        state = status.IsNull ? default : status.GetComponent<CoreFormationEffectState>();
-        return status;
-    }
 
     /// <summary>正式出手后展开有时限的自身法相，并准备追击、回响或轮转。</summary>
     internal static void ActivateSelf(ActorExtend owner, in CoreFormationResolvedEffect effect)
@@ -57,10 +30,6 @@ internal static class CoreFormationStateService
         if (!status.IsNull && family == CoreFormationEffectFamilies.Sword)
             SkillCooldownService.Clear(owner, effect.Definition.CooldownSkill);
     }
-
-    /// <summary>保存适应、回生、储备或层数的最新进度。</summary>
-    internal static void Save(Entity status, in CoreFormationEffectState state) =>
-        status.GetComponent<CoreFormationEffectState>() = state;
 
     /// <summary>解除实际存在的形成状态。</summary>
     internal static void Remove(ActorExtend owner, Entity status) => StatusService.Remove(owner, status);

@@ -183,38 +183,37 @@ internal static class CoreFormationEffectPresentation
                 "Cultiway.CoreFormation.Effect.ProcCooldownRemaining",
                 "Cultiway.CoreFormation.Effect.Value.Seconds",
                 cooldownRemaining);
-        if (status.IsNull) return;
-        status.TryGetComponent(out CoreFormationEffectState state);
         switch (effect.Definition.family_id)
         {
-            case CoreFormationEffectFamilies.Earth when status.GetComponent<CoreFormationWard>().Remaining > 0f:
+            case CoreFormationEffectFamilies.Earth when !status.IsNull && status.GetComponent<CoreFormationWard>().Remaining > 0f:
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Ward".Localize(),
                     status.GetComponent<CoreFormationWard>().Remaining));
                 break;
-            case CoreFormationEffectFamilies.Balanced when state.value > 0f:
+            case CoreFormationEffectFamilies.Balanced when actor.TryGetComponent(out FormationDamageAdaptation adaptation) && adaptation.Reduction > 0f:
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Adaptation".Localize(),
-                    state.value));
+                    adaptation.Reduction));
                 break;
-            case CoreFormationEffectFamilies.Condensed:
+            case CoreFormationEffectFamilies.Condensed when !status.IsNull:
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Charges".Localize(), 1));
                 break;
-            case CoreFormationEffectFamilies.Vital when state.value > 0f:
+            case CoreFormationEffectFamilies.Vital when actor.TryGetComponent(out FormationVitalRecovery recovery):
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.StoredHealing".Localize(),
-                    state.value));
+                    recovery.RemainingHealth));
                 break;
-            case CoreFormationEffectFamilies.Spiritual when status.GetComponent<CoreFormationEchoes>().Remaining > 0:
+            case CoreFormationEffectFamilies.Spiritual when !status.IsNull && status.GetComponent<CoreFormationEchoes>().Remaining > 0:
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Echoes".Localize(),
                     status.GetComponent<CoreFormationEchoes>().Remaining));
                 break;
-            case CoreFormationEffectFamilies.Reservoir when state.value > 0f:
+            case CoreFormationEffectFamilies.Reservoir when actor.TryGetComponent(out FormationSpiritReserve reserve):
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Reserve".Localize(),
-                    state.value));
+                    reserve.Wakan));
                 break;
-            case CoreFormationEffectFamilies.Dragon when state.counter > 0:
+            case CoreFormationEffectFamilies.Dragon when actor.TryGetComponent(out FormationDragonMomentum momentum) &&
+                                                       momentum.EffectId == effect.Definition.id:
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Dragon".Localize(),
-                    state.counter));
+                    momentum.Stacks));
                 break;
-            case CoreFormationEffectFamilies.FivePhase:
+            case CoreFormationEffectFamilies.FivePhase when !status.IsNull:
                 int phase = Math.Max(ElementIndex.Iron, Math.Min(ElementIndex.Earth, status.GetComponent<CoreFormationPhase>().Element));
                 text.AppendLine(string.Format("Cultiway.CoreFormation.Effect.State.Phase".Localize(),
                     ElementIndex.ElementNames[phase].Localize()));

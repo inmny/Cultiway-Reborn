@@ -169,7 +169,6 @@ try
         float duration = state.GetComponent<AliveTimeLimit>().value;
         Check(Mathf.Abs(duration - effect.Definition.active.duration) < .01f,
             id + "实际状态保有原时长", duration);
-        Check(!state.HasComponent<CoreFormationEffectState>(), id + "独立于纯机制进度");
         if (id.EndsWith(".SwordEmbryoAura"))
             Check(HasAura(swordTint), "剑胎正式生效后在实际持有者位置显示像素剑");
         if (id.EndsWith(".SpiritPlatform"))

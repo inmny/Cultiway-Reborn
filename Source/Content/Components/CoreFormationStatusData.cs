@@ -2,25 +2,6 @@ using Friflo.Engine.ECS;
 
 namespace Cultiway.Content.Components;
 
-/// <summary>仍由形成状态实体保存的适应、回生、灵气储备和龙威进度。</summary>
-public struct CoreFormationEffectState : IComponent
-{
-    /// <summary>等待精元开始恢复的剩余时间。</summary>
-    public float auxiliary_timer;
-
-    /// <summary>适应减伤比例、待回复生命或已储存灵气。</summary>
-    public float value;
-
-    /// <summary>精元逐步恢复的剩余时间。</summary>
-    public float secondary_value;
-
-    /// <summary>连续命中、适应次数和龙威层数。</summary>
-    public int counter;
-
-    /// <summary>元素适应记录的最近元素。</summary>
-    public int phase;
-}
-
 /// <summary>厚土结界当前还能吸收的伤害。</summary>
 public struct CoreFormationWard : IComponent
 {

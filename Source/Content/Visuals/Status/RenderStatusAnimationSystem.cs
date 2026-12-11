@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Cultiway.Abstract;
 using Cultiway.Content.Combat;
+using Cultiway.Content.Components;
 using Cultiway.Content.Visuals.PixelFx;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Components;
@@ -15,10 +16,12 @@ using UnityEngine;
 namespace Cultiway.Content.Visuals.Status;
 
 /// <summary>按实际持有关系收集贴身画面，再为已结束的状态播放有限余势。</summary>
-public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, StatusAnimationState>, IWorldStateClearable
+public sealed partial class RenderStatusAnimationSystem : QuerySystem<StatusComponent, StatusAnimationState>, IWorldStateClearable
 {
     /// <summary>两个视角共用的状态画面。</summary>
     internal static readonly List<SpatialVisualMeshInstance> Meshes = new();
+    /// <summary>只访问已经实际积蓄灵气的人物。</summary>
+    private readonly ArchetypeQuery<ActorBinder, FormationSpiritReserve> formationReserves;
     private readonly List<PixelDraw> drawing = new();
     private readonly HashSet<long> controlled = new();
     private readonly HashSet<(long, string)> detached = new();
@@ -32,7 +35,9 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
     /// <summary>跳过尚未启用与已经回收的状态。</summary>
     public RenderStatusAnimationSystem()
     {
-        Filter.WithoutAnyTags(Tags.Get<TagPrefab, TagInactive, TagRecycle>());
+        var inactive = Tags.Get<TagPrefab, TagInactive, TagRecycle>();
+        Filter.WithoutAnyTags(inactive);
+        formationReserves = ModClass.I.W.Query<ActorBinder, FormationSpiritReserve>().WithoutAnyTags(inactive);
         StatusService.VisualChanged += Receive;
     }
 
@@ -50,7 +55,7 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
         {
             float scale = !change.Receipt.Instance.IsNull &&
                 change.Receipt.Instance.TryGetComponent(out StatusAnimationState view) && view.ScaleMultiplier > 0f
-                ? view.ScaleMultiplier : 1f;
+                ? view.ScaleMultiplier : change.Scale;
             results[key] = new Cue(actor, key.Item1, change.Settings, scale, now, now + change.Settings.ResultDuration,
                 default, default, now);
         }
@@ -121,6 +126,7 @@ public sealed class RenderStatusAnimationSystem : QuerySystem<StatusComponent, S
         foreach (var key in ended) native.Remove(key);
         ended.Clear();
 
+        CollectFormationReserves(now);
         foreach (var entry in current) Draw(entry.Value, now, -1f, false);
         foreach (var entry in previous)
         {

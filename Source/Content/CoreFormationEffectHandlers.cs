@@ -2,6 +2,7 @@ using System;
 using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
+using Cultiway.Content.Visuals.Status;
 using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Skills;
@@ -147,29 +148,15 @@ internal static class CoreFormationEffectHandlers
         CoreFormationEffectEvent evt)
     {
         if (evt.Kind != CoreFormationEffectEventKind.FinalDamageIncoming || evt.Damage <= 0f) return;
-        Entity status = CoreFormationStateService.GetOrCreate(
-            owner,
-            effect,
-            out CoreFormationEffectState state);
-        if (status.IsNull) return;
-        int dominant = DominantElement(evt.Composition);
-        if (state.phase == dominant + 1)
-        {
-            state.counter++;
-        }
-        else
-        {
-            state.phase = dominant + 1;
-            state.counter = 1;
-            state.value = 0f;
-        }
-        if (state.counter >= 2 && TryProc(effect, owner))
-        {
-            state.value = Mathf.Min(0.3f, state.value + 0.05f * effect.Potency);
-            Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength);
-        }
-        evt.Damage *= 1f - Mathf.Clamp(state.value, 0f, 0.3f);
-        CoreFormationStateService.Save(status, state);
+        int element = DominantElement(evt.Composition);
+        if (!owner.TryGetComponent(out FormationDamageAdaptation adaptation) || adaptation.Element != element)
+            adaptation = new FormationDamageAdaptation { Element = element };
+        if (adaptation.ConsecutiveHits < int.MaxValue) adaptation.ConsecutiveHits++;
+        bool strengthened = adaptation.ConsecutiveHits >= 2 && TryProc(effect, owner);
+        if (strengthened) adaptation.Reduction = Mathf.Min(.3f, adaptation.Reduction + .05f * effect.Potency);
+        evt.Damage *= 1f - adaptation.Reduction;
+        owner.E.AddComponent(adaptation);
+        if (strengthened) Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength);
     }
 
     /// <summary>在技能完成后积累一次凝元蓄力，并由下一次有效命中释放范围爆发。</summary>
@@ -201,48 +188,38 @@ internal static class CoreFormationEffectHandlers
     {
         if (evt.Kind == CoreFormationEffectEventKind.DamageTaken)
         {
-            if (evt.Damage <= 0f) return;
-            Entity reserve = CoreFormationStateService.GetOrCreate(
-                owner,
-                effect,
-                out CoreFormationEffectState state);
-            if (reserve.IsNull) return;
-            float cap = owner.Base.stats[S.health] * 0.3f;
-            state.value = Mathf.Min(cap, state.value + evt.Damage * 0.35f * effect.Potency);
-            state.auxiliary_timer = 3f;
-            state.secondary_value = 0f;
-            CoreFormationStateService.Save(reserve, state);
+            if (evt.Damage <= 0f || !owner.Base.isAlive()) return;
+            owner.TryGetComponent(out FormationVitalRecovery recovery);
+            recovery.RemainingHealth = Mathf.Min(owner.Base.stats[S.health] * .3f,
+                recovery.RemainingHealth + evt.Damage * .35f * effect.Potency);
+            recovery.WaitRemaining = 3f;
+            recovery.RecoveryRemaining = 0f;
+            owner.E.AddComponent(recovery);
             return;
         }
-        if (evt.Kind != CoreFormationEffectEventKind.Tick ||
-            !CoreFormationStateService.TryGet(
-                owner,
-                effect,
-                out Entity status,
-                out CoreFormationEffectState stored) ||
-            stored.value <= 0f) return;
-        if (stored.auxiliary_timer > 0f)
+        if (evt.Kind != CoreFormationEffectEventKind.Tick || !owner.TryGetComponent(out FormationVitalRecovery stored)) return;
+        stored.RemainingHealth = Mathf.Min(stored.RemainingHealth, owner.Base.stats[S.health] * .3f);
+        if (stored.WaitRemaining > 0f)
         {
-            stored.auxiliary_timer = Mathf.Max(0f, stored.auxiliary_timer - evt.DeltaTime);
-            CoreFormationStateService.Save(status, stored);
+            stored.WaitRemaining = Mathf.Max(0f, stored.WaitRemaining - evt.DeltaTime);
+            owner.E.AddComponent(stored);
             return;
         }
-        if (stored.secondary_value <= 0f) stored.secondary_value = 5f;
-        float remaining = stored.value;
+        if (stored.RecoveryRemaining <= 0f) stored.RecoveryRemaining = 5f;
+        float remaining = stored.RemainingHealth;
         float healed = Mathf.Min(remaining,
-            remaining * evt.DeltaTime / Mathf.Max(evt.DeltaTime, stored.secondary_value));
-        stored.value -= healed;
-        stored.secondary_value = Mathf.Max(0f, stored.secondary_value - evt.DeltaTime);
+            remaining * evt.DeltaTime / Mathf.Max(evt.DeltaTime, stored.RecoveryRemaining));
+        stored.RemainingHealth -= healed;
+        stored.RecoveryRemaining = Mathf.Max(0f, stored.RecoveryRemaining - evt.DeltaTime);
         // 普通生命按剩余总量跨过的整数结算，读回后仍用同一份剩余量。
-        float recovery = owner.HasComponent<YuanshenSoulCarrierState>()
+        float recoveryAmount = owner.HasComponent<YuanshenSoulCarrierState>()
             ? healed
-            : Mathf.RoundToInt(remaining) - Mathf.RoundToInt(stored.value);
-        float restored = CombatResourceEffects.RestoreHealthResult(owner.Base, recovery);
-        StatusService.RecordPulse(status, owner.Base, restored);
-        if (stored.value <= 0f)
-            CoreFormationStateService.Remove(owner, status);
-        else
-            CoreFormationStateService.Save(status, stored);
+            : Mathf.RoundToInt(remaining) - Mathf.RoundToInt(stored.RemainingHealth);
+        if (stored.RemainingHealth <= 0f) owner.E.RemoveComponent<FormationVitalRecovery>();
+        else owner.E.AddComponent(stored);
+        float restored = CombatResourceEffects.RestoreHealthResult(owner.Base, recoveryAmount);
+        StatusService.RecordResult(owner.Base, FormationPassiveVisuals.RecoveryId,
+            FormationPassiveVisuals.Recovery, restored, effect.Potency);
     }
 
     /// <summary>在自行支付技能后产生一次预付费单步回响，灵台形态激活时最多回响四次。</summary>
@@ -322,44 +299,31 @@ internal static class CoreFormationEffectHandlers
         CoreFormationEffectEvent evt)
     {
         if (evt.Kind != CoreFormationEffectEventKind.Tick || !owner.HasCultisys<Xian>()) return;
-        ref Xian xian = ref owner.GetCultisys<Xian>();
         float maxWakan = Mathf.Max(0f, owner.Base.stats[BaseStatses.MaxWakan.id]);
         if (maxWakan <= 0f) return;
+        float wakan = owner.GetCultisys<Xian>().wakan;
+        bool hasReserve = owner.TryGetComponent(out FormationSpiritReserve reserve);
         float cap = 80f * effect.Potency;
-        bool hasReserve = CoreFormationStateService.TryGet(
-            owner,
-            effect,
-            out Entity status,
-            out CoreFormationEffectState state);
-        if (xian.wakan >= maxWakan * 0.9f && (!hasReserve || state.value < cap) &&
-            owner.Base.current_tile != null)
+        float stored = Mathf.Min(reserve.Wakan, cap);
+        float released = 0f;
+        if (wakan >= maxWakan * .9f && stored < cap && owner.Base.current_tile != null)
         {
             Vector2Int tile = owner.Base.current_tile.pos;
             int tileId = WorldWakanService.GetTileId(tile.x, tile.y);
-            float available = WorldWakanService.GetClean(tileId);
-            float currentReserve = hasReserve ? state.value : 0f;
-            float taken = Mathf.Min(cap - currentReserve, available, 4f * effect.Potency * evt.DeltaTime);
-            if (taken <= 0f) return;
-            if (!hasReserve)
-            {
-                status = CoreFormationStateService.GetOrCreate(owner, effect, out state);
-                if (status.IsNull) return;
-            }
-            float actualTaken = WorldWakanService.WithdrawClean(tileId, taken);
-            state.value += actualTaken;
-            CoreFormationStateService.Save(status, state);
+            float taken = Mathf.Min(cap - stored, 4f * effect.Potency * evt.DeltaTime);
+            stored += WorldWakanService.WithdrawClean(tileId, taken);
         }
-        else if (xian.wakan < maxWakan * 0.3f && hasReserve && state.value > 0f)
+        else if (wakan < maxWakan * .3f && stored > 0f)
         {
-            float released = Mathf.Min(state.value, 16f * effect.Potency * evt.DeltaTime,
-                maxWakan - xian.wakan);
-            state.value -= released;
-            WakanResourceService.Gain(owner, ref xian, released);
-            if (state.value <= 0f)
-                CoreFormationStateService.Remove(owner, status);
-            else
-                CoreFormationStateService.Save(status, state);
+            released = Mathf.Min(stored, 16f * effect.Potency * evt.DeltaTime, maxWakan - wakan);
+            stored -= released;
         }
+        if (stored != reserve.Wakan)
+        {
+            if (stored > 0f) owner.E.AddComponent(new FormationSpiritReserve { Wakan = stored });
+            else if (hasReserve) owner.E.RemoveComponent<FormationSpiritReserve>();
+        }
+        if (released > 0f) WakanResourceService.Gain(owner, ref owner.GetCultisys<Xian>(), released);
     }
 
     /// <summary>从攻防事件积累龙威，满五层后震慑并推开周围敌人。</summary>
@@ -371,18 +335,17 @@ internal static class CoreFormationEffectHandlers
         if (evt.Kind != CoreFormationEffectEventKind.DamageDealt &&
             evt.Kind != CoreFormationEffectEventKind.DamageTaken || evt.IsReaction ||
             !SkillCooldownService.IsReady(owner, effect.Definition.CooldownSkill) || !Roll(effect)) return;
-        Entity status = CoreFormationStateService.GetOrCreate(
-            owner,
-            effect,
-            out CoreFormationEffectState state);
-        if (status.IsNull) return;
-        state.counter++;
-        if (state.counter < 5)
+        owner.TryGetComponent(out FormationDragonMomentum momentum);
+        string effectId = effect.Definition.id;
+        if (!string.Equals(momentum.EffectId, effectId, StringComparison.Ordinal))
+            momentum = new FormationDragonMomentum { EffectId = effectId };
+        momentum.Stacks++;
+        if (momentum.Stacks < 5)
         {
-            CoreFormationStateService.Save(status, state);
+            owner.E.AddComponent(momentum);
             return;
         }
-        CoreFormationStateService.Remove(owner, status);
+        owner.E.RemoveComponent<FormationDragonMomentum>();
         SkillCooldownService.Start(owner, effect.Definition.CooldownSkill, effect.Definition.cooldown);
         Trigger(effect, owner, effect.Definition.TriggerSkill, owner.Base, SkillContext.DefaultStrength);
     }

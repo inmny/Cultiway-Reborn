@@ -42,8 +42,9 @@ internal enum StatusVisualPhase { Applied, Pulse, Removed }
 /// <param name="Receipt">本次真实状态回执。</param><param name="Settings">登记画法。</param>
 /// <param name="Phase">实际发生的变化。</param><param name="Amount">实际生效量。</param>
 /// <param name="Native">由原版管理的状态实例。</param><param name="Early">是否提前解除。</param>
+/// <param name="Scale">独立结果指定的大小倍率。</param>
 internal readonly struct StatusVisualChange(StatusReceipt Receipt, StatusSpatialSettings Settings,
-    StatusVisualPhase Phase, float Amount = 0f, Status Native = null, bool Early = false)
+    StatusVisualPhase Phase, float Amount = 0f, Status Native = null, bool Early = false, float Scale = 1f)
 {
     internal StatusReceipt Receipt { get; } = Receipt;
     internal StatusSpatialSettings Settings { get; } = Settings;
@@ -51,6 +52,7 @@ internal readonly struct StatusVisualChange(StatusReceipt Receipt, StatusSpatial
     internal float Amount { get; } = Amount;
     internal Status Native { get; } = Native;
     internal bool Early { get; } = Early;
+    internal float Scale { get; } = Scale;
 }
 
 /// <summary>施加、查询和解除角色身上的模组状态。</summary>
@@ -70,8 +72,12 @@ internal static class StatusService
 
     /// <summary>报告已经结算的过程结果，余势可独立于状态时限播放。</summary>
     internal static void RecordResult(Actor target, StatusEffectAsset effect, float amount) =>
-        PublishVisual(new StatusVisualChange(new StatusReceipt(target, default, effect.id, 0f),
-            effect.SpatialSettings, StatusVisualPhase.Pulse, amount));
+        RecordResult(target, effect.id, effect.SpatialSettings, amount);
+
+    /// <summary>按真实结算量绘制独立余势，调用方提供名称、画法和大小。</summary>
+    internal static void RecordResult(Actor target, string id, StatusSpatialSettings settings, float amount, float scale = 1f) =>
+        PublishVisual(new StatusVisualChange(new StatusReceipt(target, default, id, 0f),
+            settings, StatusVisualPhase.Pulse, amount, Scale: scale));
 
     /// <summary>旧档里的已有状态按当前定义补齐画面资料，直接进入持续段。</summary>
     internal static void RestoreVisual(Entity status, StatusComponent data)

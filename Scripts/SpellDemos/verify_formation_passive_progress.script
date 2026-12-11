@@ -1,0 +1,108 @@
+// 使用共用对练场，实际受击、从地块收存灵气和切换形成授予。
+bool ambientHealing = Cultiway.Const.GeneralSettings.EnableNaturalHealthRestore;
+var actor = Make(66f);
+var enemy = Make(69f, "wolf");
+var owner = actor.GetExtend();
+owner.AddComponent(new Xian { level = Cultiway.Content.Const.XianLevels.Yuanying });
+var stats = new BaseStats { [BaseStatses.MaxWakan.id] = 10000 };
+var resources = Cultiway.ModClass.L.StatusEffectLibrary.get("VerifyFormationPassiveResources") ??
+    Cultiway.Core.Libraries.StatusEffectAsset.StartBuild("VerifyFormationPassiveResources")
+        .SetStats(stats).SetDuration(10000).Build();
+CombatStatusEffects.ApplyStatus(actor, resources, 10000, actor);
+actor.updateStats();
+
+void Grant(string signature, int stage, params CoreFormationAtomAsset[] atoms)
+{
+    owner.AddComponent(new Yuanying
+    {
+        stage = stage, strength = 4f, formation = new CoreFormationSnapshot
+        {
+            version = CoreFormationSnapshot.CurrentVersion, signature = signature, canonical_name = signature,
+            finalized = true, realm = CoreFormationRealm.Yuanying, strength = 4f, refinement = stage,
+            composition = ElementComposition.Static.Earth,
+            atoms = atoms.Select(atom => new CoreFormationAtomState { atom_id = atom.id, weight = 1f }).ToArray(),
+            stats = Array.Empty<CoreFormationStatValue>(), semantics = Array.Empty<Cultiway.Core.Semantics.SemanticContribution>()
+        }
+    });
+    CoreFormationEffectResolver.Synchronize(owner);
+}
+
+var settlement = typeof(Cultiway.Core.EventSystem.Systems.GetHitEventSystem).GetMethod("Resolve", F);
+int HitWith(Actor source, Actor receiver, ElementComposition element)
+{
+    var hit = new Cultiway.Core.EventSystem.Events.GetHitEvent
+    {
+        TargetID = receiver.id, Damage = 40f, IgnoreDamageReduction = true, AttackType = AttackType.Other,
+        Element = element, DamageOrigin = Cultiway.Core.Combat.DamageOrigin.Primary
+    };
+    hit.BindAttacker(source);
+    return ((Cultiway.Core.Combat.DamageSettlement)settlement.Invoke(null, new object[] { hit })).HealthLost;
+}
+
+int Stacks(string id) => owner.TryGetComponent(out FormationDragonMomentum momentum) && momentum.EffectId == id
+    ? momentum.Stacks : 0;
+
+try
+{
+    Cultiway.Const.GeneralSettings.SwitchNaturalHealthRestore(false);
+    var adaptive = CoreFormationAtoms.StructureBalanced;
+    var vital = CoreFormationAtoms.StructureVital;
+    var reservoir = CoreFormationAtoms.PathReservoir;
+    var dragon = CoreFormationAtoms.ThemeDragon;
+    var aspect = CoreFormationAtoms.ManifestDragonAspect;
+    Grant("passives", 5, adaptive, vital, reservoir, dragon);
+    owner.GetCultisys<Xian>().wakan = actor.stats[BaseStatses.MaxWakan.id];
+    int tile = WorldWakanService.GetTileId(actor.current_tile.pos.x, actor.current_tile.pos.y);
+    WorldWakanService.SetClean(tile, 100f);
+    await Advance(.33f);
+    owner.GetCultisys<Xian>().wakan = actor.stats[BaseStatses.MaxWakan.id] * .5f;
+    actor.setHealth(actor.getMaxHealth());
+    for (int i = 0; i < 60; i++)
+    {
+        HitWith(enemy, actor, ElementComposition.Static.Fire);
+        if (owner.TryGetComponent(out FormationDamageAdaptation defense) && defense.Reduction > 0f) break;
+    }
+    var adaptation = owner.E.GetComponent<FormationDamageAdaptation>();
+    Check(adaptation.Element == Cultiway.Const.ElementIndex.Fire && adaptation.ConsecutiveHits >= 2 && adaptation.Reduction > 0f,
+        "连续火伤只累计火的适应进度");
+    HitWith(enemy, actor, ElementComposition.Static.Water);
+    var switched = owner.E.GetComponent<FormationDamageAdaptation>();
+    Check(switched.Element == Cultiway.Const.ElementIndex.Water && switched.ConsecutiveHits == 1 && switched.Reduction == 0f,
+        "实际换成承受水伤时重新计算混元适应");
+    Check(owner.TryGetComponent(out FormationVitalRecovery healing) && healing.RemainingHealth > 0f &&
+          owner.TryGetComponent(out FormationSpiritReserve reserve) && reserve.Wakan > 0f &&
+          owner.GetStatuses().All(state => !state.GetComponent<StatusComponent>().id.StartsWith("CoreFormationState_")),
+        "回生和储备分别落在人物资料上，角色状态列表保持干净");
+    reserve = owner.E.GetComponent<FormationSpiritReserve>();
+    Grant("passives", 6, adaptive, vital, reservoir, dragon);
+    Check(owner.E.GetComponent<FormationVitalRecovery>().RemainingHealth == healing.RemainingHealth &&
+          owner.E.GetComponent<FormationSpiritReserve>().Wakan == reserve.Wakan &&
+          owner.E.GetComponent<FormationDamageAdaptation>().Element == switched.Element,
+        "仍获得同一被动的升阶保留各自的进度");
+
+    // 从四层龙威切到龙相。如果错误继承，下一次触发会直接震荡。
+    for (int i = 0; i < 100 && Stacks("dragon") < 4; i++) HitWith(actor, enemy, ElementComposition.Static.Earth);
+    Check(Stacks("dragon") == 4, "旧档龙威实际积累至四层");
+    Grant("passives.aspect", 6, adaptive, vital, reservoir, dragon, aspect);
+    Check(!owner.HasComponent<FormationDragonMomentum>(), "覆盖为龙相后撤销旧档龙威层数");
+    CoreFormationEffectResolver.TryResolveFamily(owner, "dragon", out var aspectEffect);
+    for (int i = 0; i < 80 && Stacks("dragon_aspect") == 0 && SkillCooldownService.IsReady(owner, aspectEffect.Definition.CooldownSkill); i++)
+        HitWith(actor, enemy, ElementComposition.Static.Earth);
+    Check(Stacks("dragon_aspect") == 1 && SkillCooldownService.IsReady(owner, aspectEffect.Definition.CooldownSkill),
+        "龙相从自己的第一层起步");
+    Grant("passives.no-vital", 6, adaptive, reservoir, dragon, aspect);
+    Check(!owner.HasComponent<FormationVitalRecovery>() && owner.HasComponent<FormationDamageAdaptation>() &&
+          owner.HasComponent<FormationSpiritReserve>() && Stacks("dragon_aspect") == 1,
+        "只撤掉精元回生时只清它的进度");
+    Grant("passives.removed", 6);
+    Check(!owner.HasComponent<FormationDamageAdaptation>() && !owner.HasComponent<FormationSpiritReserve>() &&
+          !owner.HasComponent<FormationDragonMomentum>(), "撤去全部来源后各自清空");
+    return new { passed = true, checks };
+}
+finally
+{
+    Config.paused = true;
+    Cultiway.Const.GeneralSettings.SwitchNaturalHealthRestore(ambientHealing);
+    ConstructedAbilityService.CastEnded -= Ended;
+    ConstructedAbilityService.ContactConfirmed -= Hit;
+}

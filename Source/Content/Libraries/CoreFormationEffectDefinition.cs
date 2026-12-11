@@ -184,6 +184,9 @@ public delegate bool CoreFormationActivePrepareAction(
 /// <summary>由形成原子提供、可按效果族合并升级的一项实际机制。</summary>
 public sealed class CoreFormationEffectDefinition
 {
+    /// <summary>区分同族各档效果的稳定编号。</summary>
+    public string id;
+
     /// <summary>跨原子合并状态和执行升级覆盖的稳定效果族 ID。</summary>
     public string family_id;
 
@@ -223,7 +226,7 @@ public sealed class CoreFormationEffectDefinition
     /// <summary>负责事件筛选、同步伤害规则和技能请求构造的处理器。</summary>
     public CoreFormationEffectHandler Handle;
 
-    /// <summary>保存持续机制数据和循环表现的普通共享状态。</summary>
+    /// <summary>效果确有需要时施加的共享状态。</summary>
     public StatusEffectAsset StateStatus;
 
     /// <summary>存在时把该效果暴露为统一主动能力。</summary>

@@ -11,17 +11,15 @@ Check(unmarked.Length == 0, "所有预置模组状态都有明确的画法", unm
 string[] quiet = { "Stagger", "Concealed" };
 Check(quiet.All(id => statusLibrary.get(id).SpatialSettings.Form.ToString() == "None"),
     "受击停顿和隐匿由原动作或来源演出接管");
-Check(statusLibrary.get("NirvanaStillness").SpatialSettings.Form.ToString() == "Nirvana" &&
-      !statusLibrary.get("CoreFormationState_vital").SpatialSettings.ShowWhileActive,
-    "涅槃用跟身时间线，精元蓄积期间无画面");
+Check(statusLibrary.get("NirvanaStillness").SpatialSettings.Form.ToString() == "Nirvana",
+    "涅槃用跟身时间线");
 Check(new[] { "KnightGuardStance", "KnightGuardianBulwark", "KnightArmorBreak" }
     .All(id => statusLibrary.get(id).SpatialSettings.Form.ToString() != "None"), "骑士状态已登记画法");
 var formations = statusLibrary.list.Where(definition => definition.id.StartsWith("CoreFormationState_")).ToArray();
-string[] progress = { "balanced", "vital", "reservoir", "dragon", "dragon_aspect" };
 string[] owned = { "earth", "condensed", "sword_embryo", "spirit_platform", "primal_body", "five_phase" };
 Check(formations.Select(asset => asset.id).OrderBy(id => id).SequenceEqual(
-    progress.Concat(owned).Select(id => "CoreFormationState_" + id).OrderBy(id => id)),
-    "形成状态目录只保留实际使用的十一项", formations.Select(asset => asset.id).ToArray());
+    owned.Select(id => "CoreFormationState_" + id).OrderBy(id => id)),
+    "形成状态目录只保留实际生效的六项", formations.Select(asset => asset.id).ToArray());
 var permitsConstruction = typeof(Cultiway.Core.Libraries.StatusEffectAsset).GetProperty("AllowsConstructionApplication", F);
 Check(owned.All(key => !(bool)permitsConstruction.GetValue(statusLibrary.get("CoreFormationState_" + key))) &&
     (bool)permitsConstruction.GetValue(Cultiway.Content.StatusEffects.Poison),

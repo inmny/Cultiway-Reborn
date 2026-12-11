@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Cultiway.Abstract;
+using Cultiway.Const;
 using Cultiway.Content.Artifacts;
 using Cultiway.Content.Components;
 using Cultiway.Content.Libraries;
@@ -78,7 +79,17 @@ internal static partial class WorldObjectSaveService
         Component<CreatureEffectStatusSource>("status.organ-source");
         Component<KnightBoundWeaponStatus>("status.knight-weapon", value => Require(
             value.Weapon != null && value.Technique != null, "战技状态的武器或定义已移除"));
-        Component<CoreFormationEffectState>("status.formation");
+        Component<FormationDamageAdaptation>("formation.adaptation", value => Require(
+            value.Element >= 0 && value.Element < ElementIndex.Count && value.ConsecutiveHits > 0 &&
+            value.Reduction >= 0f && value.Reduction <= .3f, "混元适应的连续受击或减伤数值无效"));
+        Component<FormationSpiritReserve>("formation.reserve", value => Require(
+            value.Wakan > 0f && value.Wakan <= 200f, "灵渊储备的灵气数值无效"));
+        Component<FormationVitalRecovery>("formation.recovery", value => Require(
+            value.RemainingHealth > 0f && !float.IsInfinity(value.RemainingHealth) &&
+            value.WaitRemaining >= 0f && value.WaitRemaining <= 3f && value.RecoveryRemaining >= 0f &&
+            value.RecoveryRemaining <= 5f, "精元回生的剩余量或恢复时间无效"));
+        Component<FormationDragonMomentum>("formation.dragon", value => Require(
+            value.EffectId is "dragon" or "dragon_aspect" && value.Stacks is > 0 and < 5, "龙威所属效果或层数无效"));
         Component<CoreFormationWard>("status.formation-ward");
         Component<CoreFormationEchoes>("status.formation-echoes");
         Component<CoreFormationPhase>("status.formation-phase");
@@ -335,6 +346,12 @@ internal static partial class WorldObjectSaveService
             .OrderBy(entity => entity.HasComponent<ArtifactSpiritAvatar>() || entity.HasComponent<ArtifactSummon>() ||
                                entity.HasComponent<YuanshenSoulCarrierState>()).ToArray();
         foreach (Entity entity in actors) entity.GetComponent<ActorBinder>().AE.MarkCultiwayStatsDirty();
-        foreach (Entity entity in actors) entity.GetComponent<ActorBinder>().Actor.updateStats();
+        foreach (Entity entity in actors)
+        {
+            var binder = entity.GetComponent<ActorBinder>();
+            binder.Actor.updateStats();
+            if (binder.AE.HasCultisys<Xian>() || CoreFormationPassiveLifecycle.HasProgress(entity))
+                CoreFormationEffectResolver.RestoreGrant(binder.AE);
+        }
     }
 }
