@@ -221,6 +221,7 @@ public class Manager : ICanInit
         WindowWanfaPavilion.CreateAndInit(WindowWanfaPavilion.Id, WindowWanfaPavilion.WindowSize);
         WindowWanfaConstructionEditor.CreateAndInit(WindowWanfaConstructionEditor.Id, WindowWanfaConstructionEditor.WindowSize);
         WindowMagicWebBrowser.CreateAndInit(WindowMagicWebBrowser.Id, WindowMagicWebBrowser.WindowSize);
+        PatchMapBox.RegisterActionOnClearWorld(WindowMagicWebBrowser.ClearWorldState);
 
         _magicWebButton = PowerButtonCreator.CreateWindowButton(
             $"{WindowMagicWebBrowser.Id} Title", WindowMagicWebBrowser.Id,

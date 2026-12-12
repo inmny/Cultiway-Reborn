@@ -173,3 +173,36 @@ Cultiway.Check.CoreForTransformation,妖丹完好,Intact beast core
 Cultiway.Profile.JoinSect,拜入{0},Joined {0}
 Cultiway.Inspect.Target,作用目标,Target
 Cultiway.Inspect.Activation,使用方式,Mode
+Cultiway.Catalog.Grid,图格,Grid
+Cultiway.Catalog.Compare,对照,Compare
+Cultiway.Catalog.Items,查找物品或类别,Item or category
+Cultiway.Inspect.NoCreations,本界尚无人创出术式,No spells devised in this world
+Cultiway.Inspect.Manage,打理,Manage
+Cultiway.Inspect.SortFilter,器形排序,Filter / sort
+Cultiway.Inspect.EmptyPlans,尚未藏有法宝\n可在左侧新建或收录,Forge or archive an artifact to start
+Cultiway.Inspect.EmptyGift,查看法宝后可将它加入套装,Inspect an artifact to add it to this set
+Cultiway.Inspect.NoPlans,没有相符的法宝,No matching artifacts
+Cultiway.Inspect.NoArtifacts,此人没有可收录的法宝,No artifacts to archive
+Cultiway.Inspect.Batch,批量选择,Select many
+Cultiway.Inspect.SearchItem,查找法宝,Find artifact
+Cultiway.Inspect.Reset,重置,Reset
+Cultiway.Inspect.Family,同族法术,Spell family
+Cultiway.Inspect.EmptyWeb,魔网尚未收录法术,No spells in the web
+Cultiway.Inspect.Lifetime,存续,Retention
+Cultiway.Inspect.Ring,环位,Ring
+Cultiway.Inspect.Study,亲和与环位,Affinity / Ring
+Cultiway.Inspect.Known,已知同族,Known family
+Cultiway.Inspect.SelectMage,选中法师可查看研习条件,Select a mage to check study requirements
+Cultiway.Inspect.Published,上传年份,Published
+Cultiway.Inspect.Motion,本体与轨迹,Form / path
+Cultiway.Inspect.Tags,术式特性,Traits
+Cultiway.Inspect.All,全部,All
+Cultiway.Inspect.Ascending,升序,Ascending
+Cultiway.Inspect.Descending,降序,Descending
+Cultiway.Inspect.MinLevel,最低品阶,Min grade
+Cultiway.Inspect.MaxLevel,最高品阶,Max grade
+Cultiway.Inspect.TagHelp,点选切换  + 必须包含  − 排除,Click to require (+) or exclude (−)
+Cultiway.Inspect.Capacity,法术容量,Capacity
+Cultiway.Inspect.Full,已满,Full
+Cultiway.Inspect.AffinityNeed,亲和与要求,Affinity / need
+Cultiway.Inspect.RingLimit,环位与上限,Ring / limit

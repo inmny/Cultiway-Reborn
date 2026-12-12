@@ -24,6 +24,39 @@ internal sealed partial class JournalInspection : MonoBehaviour
     private SpellRehearsal spell;
     private int start;
     private float clock;
+    private Tab catalogTitle;
+    private bool browsing;
+    private object selectedEntry;
+
+    /// <summary>同一对象切换目录和详情时，保留演武时点或器身转角。</summary>
+    internal void SelectEntry(object entry, bool docked, Action bind)
+    {
+        if (!Equals(entry, selectedEntry) || !gameObject.activeSelf)
+        {
+            bind();
+            selectedEntry = entry;
+        }
+        Browse(docked);
+    }
+
+    /// <summary>在目录旁继续运行同一份演示，展开资料时只切换右栏。</summary>
+    internal void Browse(bool showList = true)
+    {
+        browsing = true;
+        catalogTitle.Text.text = title.text + "  ·  " + subtitle.text;
+        if (artifact != null) Place(picture.rectTransform, (stage.rect.width - 160) / 2, showList ? 54 : 42, 160, 160);
+        catalogTitle.Button.gameObject.SetActive(showList);
+        journal.Details.gameObject.SetActive(showList);
+        details.gameObject.SetActive(!showList);
+    }
+
+    /// <summary>目录附加的来源和研究记录也参与详情翻页。</summary>
+    internal void Prepend(IEnumerable<(string Key, string Value)> facts)
+    {
+        int position = 0;
+        foreach (var fact in facts) lines.Insert(position++, (fact.Key, fact.Value, null));
+        ShowPage(0);
+    }
     private bool paused, slow, looping;
 
     internal static JournalInspection Build(UiJournal layout)
@@ -60,6 +93,12 @@ internal sealed partial class JournalInspection : MonoBehaviour
         picture = new GameObject("Picture", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
         picture.transform.SetParent(stage, false);
         picture.raycastTarget = false;
+        catalogTitle = new Tab(stage, "Read", 0, 28, width, 25, null, () => Browse(false));
+        catalogTitle.Button.image.sprite = UiResources.GetSprite(UiResources.Inscription);
+        catalogTitle.Text.color = Style.Gold;
+        catalogTitle.Text.rectTransform.offsetMin = new Vector2(40, 0);
+        catalogTitle.Text.rectTransform.offsetMax = new Vector2(-40, 0);
+        catalogTitle.Button.gameObject.SetActive(false);
         left = Command(stage, "Left", 0, 218, 50, () => Control(0));
         middle = Command(stage, "Middle", 52, 218, 50, () => Control(1));
         right = Command(stage, "Right", 104, 218, 50, () => Control(2));
@@ -246,6 +285,11 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void Dismiss()
     {
+        if (browsing)
+        {
+            Browse();
+            return;
+        }
         var restore = returnToRecord;
         Close();
         restore?.Invoke();
@@ -262,6 +306,10 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void OnDisable()
     {
+        selectedEntry = null;
+        browsing = false;
+        catalogTitle.Button.gameObject.SetActive(false);
+        details.gameObject.SetActive(true);
         ClearArena();
         picture.texture = null;
         ClearRoute();

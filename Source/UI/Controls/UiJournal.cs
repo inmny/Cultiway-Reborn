@@ -35,6 +35,22 @@ internal sealed class UiJournal
         context.ApplyJournalFrame();
     }
 
+    /// <summary>六枚主签避开原版返回按钮。</summary>
+    internal Tab Link(int index, string id, string icon, UnityAction select) =>
+        new(Navigation, id, 4, 39 + index * NavigationStep, 86, 30, icon, select);
+
+    /// <summary>用同一套题签和右栏位置展示分类、排序与物品命令。</summary>
+    internal UiOptionMenu Menu(UiWindowContext context, UnityAction close = null) =>
+        new(context.Background, Stage.parent.gameObject.AddComponent<CanvasGroup>(), context.ScrollbarTemplate,
+            new UiOptionMenuConfig
+            {
+                JournalDetails = Details, PanelWidth = Details.rect.width, MaxVisibleRows = 4,
+                SearchPlaceholder = "Cultiway.Construction.Search", EmptyText = "Cultiway.Construction.Empty",
+                CloseText = "Cultiway.Construction.Close", LocalizeLabels = true, CloseWindow = close,
+                CloseTooltipTitle = "Cultiway.UI.OptionMenu.Action.Close",
+                CloseTooltipDescription = "Cultiway.UI.OptionMenu.Tooltip.Close"
+            });
+
     /// <summary>题材插画和界面配件共用定位，图像不接管鼠标。</summary>
     internal static Image Art(Transform host, string name, float x, float y, float w, float h, string path)
     {

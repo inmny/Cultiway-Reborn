@@ -1,0 +1,193 @@
+using System;
+using System.Linq;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+if(!Application.persistentDataPath.Contains("cultiway-dev"))throw new Exception("只能使用独立调试环境");
+Config.paused=true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n=6){for(int i=0;i<n;i++)await Game.NextFrame();}
+ScrollWindow.hideAllEvent(false); await Frames(16);
+var actor=World.world.units.createNewUnit("human",World.world.tiles_list.First(t=>t.main_type.ground&&!t.Type.block&&t.neighbours.All(n=>n.main_type.ground)),pAdultAge:true);
+actor.setName("沈青玄");
+World.world.units.checkContainer();
+var owner=actor.GetExtend();
+if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level=4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan=1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"),pActor:actor),actor);
+if(!owner.HasElementRoot())owner.AddComponent(new ElementRoot(new float[]{0,0,1,0,0,0,0,0}));
+if (!owner.HasCultisys<Magic>()) owner.NewCultisys(Cultisyses.Magic);
+owner.GetCultisys<Magic>().level=4;
+var service = BaibaoPavilionService.Instance;
+var original = new HashSet<string>(service.Blueprints.Select(plan=>plan.Id));
+var issues = new List<string>();
+void Check(bool ok, string what) { if (!ok) issues.Add(what); }
+void Give(string name, ArtifactShapeAsset shape, params ArtifactAtomAsset[] atoms)
+{
+    var design = ArtifactComposer.ComposeDesign(new ArtifactDesignRequest
+    {
+        Shape = shape, Atoms = atoms, Level = new ItemLevel { Stage=3, Level=8 }, Name = name
+    });
+    var item = ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design), actor.getName());
+    owner.AddSpecialItem(item);
+    if (name=="青冥") owner.EquipArtifact(item,locked:true,mode:ArtifactEquipMode.Standby,priority:100);
+}
+Give("镇狱玄塔", ItemShapes.Tower, ArtifactAtoms.PrisonTower, ArtifactAtoms.EarthCore, ArtifactAtoms.FrostJade, ArtifactAtoms.GuardianHalo);
+Give("青冥", ItemShapes.Sword, ArtifactAtoms.SwordBreaker, ArtifactAtoms.EarthCore, ArtifactAtoms.VoidStone, ArtifactAtoms.LayeredRealmMark);
+Give("山河印", ItemShapes.Seal, ArtifactAtoms.CommandSeal, ArtifactAtoms.EarthCore, ArtifactAtoms.MountainPattern, ArtifactAtoms.MagneticIron, ArtifactAtoms.ResonantBronze);
+Give("涤尘钟", ItemShapes.Bell, ArtifactAtoms.PurifyingBell, ArtifactAtoms.ResonantBronze, ArtifactAtoms.ResonanceRings, ArtifactAtoms.SoulJade);
+Give("照影镜", ItemShapes.Mirror, ArtifactAtoms.SoulMirror, ArtifactAtoms.MoonWater, ArtifactAtoms.FrostJade, ArtifactAtoms.PureYang);
+Give("离火扇", ItemShapes.Fan, ArtifactAtoms.TempestFan, ArtifactAtoms.SunfireGlass, ArtifactAtoms.FrostJade, ArtifactAtoms.PureYang);
+Give("吞天葫芦", ItemShapes.Gourd, ArtifactAtoms.DevouringGourd, ArtifactAtoms.DevouringVortex, ArtifactAtoms.SunfireGlass, ArtifactAtoms.SoulJade);
+Give("万魂幡", ItemShapes.Banner, ArtifactAtoms.SoulBanner, ArtifactAtoms.SoulJade, ArtifactAtoms.CommandRunes, ArtifactAtoms.EarthCore, ArtifactAtoms.WorldWood);
+Give("太虚鼎", ItemShapes.Ding, ArtifactAtoms.SpiritDing, ArtifactAtoms.SunfireGlass, ArtifactAtoms.VoidStone, ArtifactAtoms.DevouringVortex, ArtifactAtoms.TransformationPattern);
+Give("五行珠", ItemShapes.Pearl, ArtifactAtoms.ElementPearl, ArtifactAtoms.SunfireGlass, ArtifactAtoms.StarlightMarrow, ArtifactAtoms.TransformationPattern);
+Give("流云袍", ItemShapes.Robe, ArtifactAtoms.CloudRobe, ArtifactAtoms.VoidSilk, ArtifactAtoms.VoidMark, ArtifactAtoms.CloudPattern);
+Give("清虚宝塔", ItemShapes.Tower, ArtifactAtoms.RealmTower, ArtifactAtoms.FrostJade, ArtifactAtoms.EarthCore, ArtifactAtoms.LayeredRealmMark);
+Give("两仪归元摄魂镇海长明镜", ItemShapes.Mirror, ArtifactAtoms.VoidMirror, ArtifactAtoms.SoulJade, ArtifactAtoms.SoulCore, ArtifactAtoms.SoulBindingScript);
+actor.updateStats();
+SelectedUnit.select(actor);
+Transform Root() => ScrollWindow.getCurrentWindow().transform.Find("Background/Journal");
+Button ButtonAt(string path) => Root().Find(path).GetComponent<Button>();
+void Click(string path) => ButtonAt(path).onClick.Invoke();
+InputField Search() => Root().Find("Details/Search").GetComponent<InputField>();
+string Page() => Root().Find("Details/Page").GetComponent<Text>().text;
+int Playing() => Root().GetComponentsInChildren<RawImage>().Count(i => i.name=="Picture" && i.texture!=null);
+async Task Capture(string id)
+{
+    await Frames(4);
+    Screen.Capture("directory-"+id+".png");
+    await Frames(2);
+}
+async Task Close()
+{
+    var root = Root();
+    ScrollWindow.hideAllEvent(false);
+    await Frames(35);
+    Check(root.Find("Inspection/Stage/Picture").GetComponent<RawImage>().texture==null,"关窗未归还预览");
+}
+
+// 观察装备与对照行。
+WindowNewCreatureInfo.Show();
+await Frames(36);
+Click("Navigation/Items");
+await Frames();
+Root().Find("Details/Chapters").GetComponentsInChildren<Button>().Last(b=>b.name=="Chapter").onClick.Invoke();
+await Capture("bag");
+var bag=Root().Find("Details").GetComponentsInChildren<Button>().First(b=>b.name=="Compare");
+bag.onClick.Invoke();
+await Capture("bag-list");
+await Close();
+
+// 批量收录后验证蓝图详情及空结果的资源回收。
+WindowBaibaoArchive.Open(actor);
+await Frames(35);
+Click("Navigation/Batch");
+Click("Navigation/SelectAll");
+await Capture("archive");
+Click("Navigation/Archive");
+await Frames(18);
+await Close();
+ScrollWindow.showWindow(WindowBaibaoPavilion.Id);
+await Frames(45);
+await Capture("treasures");
+Check(Playing()==1,"器身未显示");
+var model = Root().Find("Inspection/Stage/Picture").GetComponent<RawImage>().texture;
+Click("Details/Blueprint0");
+Check(Root().Find("Inspection/Stage/Picture").GetComponent<RawImage>().texture==model, "切到详情重建了器身");
+await Capture("treasure");
+Click("Inspection/Details/Use");
+await Capture("manage");
+var menu=Root().parent.Find("OptionMenu");
+Check(menu.gameObject.activeInHierarchy,"未打开法宝操作菜单");
+menu.GetComponentsInChildren<Button>().First(b=>b.name=="Close").onClick.Invoke();
+Click("Inspection/Stage/Read");
+Click("Inspection/Stage/Left");
+Click("Inspection/Details/DismissDetail");
+Click("Details/Next");
+string page=Page();
+Check(page.StartsWith("2 /"),"百宝阁没有翻页");
+Click("Details/Blueprint0");
+Click("Inspection/Details/DismissDetail");
+Check(Page()==page && Playing()==1,"器身详情丢失位置");
+Search().text="没有此物";
+Check(Playing()==0,"空页仍在运行预览");
+Search().text="塔";
+await Capture("tower");
+await Close();
+
+// 两个法术目录共用演武。
+ScrollWindow.showWindow(WindowWanfaPavilion.Id);
+await Frames(36);
+Click("Navigation/Basis");
+string spells=Page();
+Check(Root().Find("Details").GetComponentsInChildren<Button>().Count(b=>b.name.StartsWith("Spell"))==12,"万法阁没有限制可见格子数");
+await Capture("spells");
+Click("Details/Next");
+Check(Playing()==1,"万法阁翻页后演示数量异常");
+Click("Navigation/Technique");
+await Capture("techniques");
+Click("Navigation/Basis");
+Search().text="火";
+await Frames(16);
+await Capture("fire");
+Click("Details/Spell0");
+Click("Inspection/Details/DismissDetail");
+Check(Search().text=="火" && Playing()==1,"法术检索未保留");
+await Close();
+var web = MagicWebManager.Instance;
+var access = web.Query(new MagicWebQuery{MaxResults=1000}).ToDictionary(e=>e.Signature,e=>e.LastAccessWorldTime);
+SelectedUnit.select(actor);
+ScrollWindow.showWindow(WindowMagicWebBrowser.Id);
+await Frames(36);
+Click("Navigation/Reset");
+if (Root().Find("Details/Compare/Label").GetComponent<Text>().text=="Cultiway.Catalog.Grid".Localize())
+    Click("Details/Compare");
+string magic=Page();
+await Capture("web");
+var preview = Root().Find("Inspection/Stage/Picture").GetComponent<RawImage>().texture;
+Click("Details/Compare");
+Check(Root().Find("Inspection/Stage/Picture").GetComponent<RawImage>().texture==preview, "对照视图重建了演武");
+await Capture("web-list");
+Click("Details/Magic0");
+await Capture("research");
+Check(Root().Find("Inspection/Details/Facts").GetComponentsInChildren<Text>().Any(t=>t.text==actor.getName()),"未读取选中法师的研习条件");
+Click("Inspection/Details/NextDetail");
+await Capture("affinity");
+Click("Inspection/Details/DismissDetail");
+Check(Playing()==1,"魔网法术未进入演武");
+Click("Navigation/Family");
+await Capture("family");
+Click("Navigation/Reset");
+Click("Navigation/Filters");
+await Capture("filters");
+var filters=Root().parent.Find("OptionMenu");
+filters.GetComponentsInChildren<Button>().First(b=>b.name=="Close").onClick.Invoke();
+Click("Navigation/Source");
+Click("Navigation/Source");
+if (web.Query(new MagicWebQuery { MaxResults=1000 }).All(e=>e.IsDefault))
+    Check(Playing()==0,"空的上传目录残留预览");
+Click("Navigation/Reset");
+Check(Playing()==1,"重置后演示未恢复");
+await Close();
+Check(web.Query(new MagicWebQuery{MaxResults=1000}).All(e=>access[e.Signature]==e.LastAccessWorldTime),"查看改变了魔网存续时间");
+int plans = service.Blueprints.Count;
+foreach(var plan in service.Blueprints.Where(plan=>!original.Contains(plan.Id)).ToList()) service.Delete(plan.Id);
+if (issues.Count != 0) throw new Exception(string.Join(" / ", issues));
+return new { magic, spells, page, plans };

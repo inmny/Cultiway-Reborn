@@ -27,24 +27,11 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
         UiWideWindowFit.Attach(BackgroundTransform);
         var journal = new UiJournal(context, UiResources.MoonValley);
         index = new SpellIndex(journal, ShowCreationChoices, ShowConstructionLibrary, RecordPixelFx);
-        _optionMenu = new UiOptionMenu(BackgroundTransform, journal.Stage.parent.gameObject.AddComponent<CanvasGroup>(), context.ScrollbarTemplate,
-            new UiOptionMenuConfig
-            {
-                JournalDetails = journal.Details,
-                PanelWidth = journal.Details.rect.width,
-                MaxVisibleRows = 4,
-                CloseWindow = () =>
-                {
-                    _optionMenu.Hide();
-                    index.ShowSection(null);
-                },
-                SearchPlaceholder = "Cultiway.Construction.Search",
-                EmptyText = "Cultiway.Construction.Empty",
-                CloseText = "Cultiway.Construction.Close",
-                LocalizeLabels = true,
-                CloseTooltipTitle = "Cultiway.UI.OptionMenu.Action.Close",
-                CloseTooltipDescription = "Cultiway.UI.OptionMenu.Tooltip.Close",
-            });
+        _optionMenu = journal.Menu(context, () =>
+        {
+            _optionMenu.Hide();
+            index.ShowSection(null);
+        });
     }
 
     public override void OnNormalEnable()
@@ -59,7 +46,8 @@ public sealed partial class WindowWanfaPavilion : AbstractWideWindow<WindowWanfa
 
     public override void OnNormalDisable()
     {
-        ClearConstructionMenus();
+        _optionMenu.Clear();
+        index.Clear();
         StopListening();
     }
 

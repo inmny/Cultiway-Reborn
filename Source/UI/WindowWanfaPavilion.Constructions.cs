@@ -13,7 +13,7 @@ public sealed partial class WindowWanfaPavilion
     private void ClearConstructionMenus()
     {
         _optionMenu?.Clear();
-        index?.Clear();
+        index?.Clear(true);
     }
 
     /// <summary>收藏显示已保存的独立修订，换世界仍从同一份本机资料读取。</summary>

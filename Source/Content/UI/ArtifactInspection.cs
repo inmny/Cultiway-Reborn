@@ -27,6 +27,9 @@ internal sealed class ArtifactInspection : IDisposable
         ArtifactAppearanceRenderer.TryGetMesh(item, out var mesh)
             ? new ArtifactInspection(item.GetComponent<ArtifactAppearance>(), mesh) : null;
 
+    internal static ArtifactInspection TryCreate(ArtifactAppearance appearance) =>
+        ArtifactAppearanceRenderer.TryGetMesh(appearance, out var mesh) ? new ArtifactInspection(appearance, mesh) : null;
+
     private ArtifactInspection(ArtifactAppearance appearance, ArtifactAppearanceMesh mesh)
     {
         this.appearance = appearance;

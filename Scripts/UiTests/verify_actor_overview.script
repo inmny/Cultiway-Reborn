@@ -166,14 +166,14 @@ foreach(string id in new[]{"Practice","SkillPage","Items","Combat","Relations","
         Btn("DismissDetail").onClick.Invoke();
         details.Find("Chapters").GetComponentsInChildren<Button>().Last(button=>button.name=="Chapter").onClick.Invoke();
         await Capture("bag");
-        var item=info.GetComponentsInChildren<Cultiway.UI.Prefab.SpecialItemDisplay>().First();
-        item.Button.onClick.Invoke();
+        var item=Btn("Item0");
+        item.onClick.Invoke();
         await Capture("bag-item");
         Check(owner.IsArtifactEquipped(sword) && picture.texture != null,"背包查看不应卸下法宝");
         Btn("Use").onClick.Invoke();await Frames();
         Check(!owner.IsArtifactEquipped(sword) && Current()=="InventoryPage","卸下后没有返回背包");
-        item=info.GetComponentsInChildren<Cultiway.UI.Prefab.SpecialItemDisplay>().First();
-        item.Button.onClick.Invoke();Btn("Use").onClick.Invoke();await Frames();
+        item=Btn("Item0");
+        item.onClick.Invoke();Btn("Use").onClick.Invoke();await Frames();
         Check(owner.IsArtifactEquipped(sword),"背包不能重新装备");
     }
     if(id!="Practice")continue;
@@ -284,6 +284,7 @@ await Frames(40);
 var pavilion=ScrollWindow.getCurrentWindow();
 var catalog=pavilion.transform.Find("Background/Journal");
 Check(catalog!=null,"万法阁未接入卷册");
+catalog.Find("Navigation/Basis").GetComponent<Button>().onClick.Invoke();
 await Capture("catalog");
 catalog.Find("Navigation/Designs").GetComponent<Button>().onClick.Invoke();
 await Capture("designs");

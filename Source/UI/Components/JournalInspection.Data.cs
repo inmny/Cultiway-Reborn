@@ -1,4 +1,5 @@
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Artifacts.Baibao;
 using Cultiway.Content.KnightCombat;
 using Cultiway.Content.Libraries;
 using System.Linq;
@@ -159,12 +160,7 @@ internal sealed partial class JournalInspection
             artifact = ArtifactInspection.TryCreate(item);
             if (owner.GetExtend().TryGetArtifactEquipRelation(item, out var relation))
                 Add(T("Control"), relation.state.GetName() + "  ·  " + relation.mode.GetName());
-            if (item.TryGetComponent(out ArtifactAbilitySet abilities) && abilities.abilities != null)
-                foreach (var ability in abilities.abilities)
-                {
-                    var asset = Content.Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id);
-                    if (asset != null) Add(asset.GetName(), asset.GetDescription(ability));
-                }
+            if (item.TryGetComponent(out ArtifactAbilitySet abilities)) AddAbilities(abilities);
             if (item.TryGetComponent(out ArtifactMaterialData material))
                 Add(T("Stability"), $"{material.stability * 100:0.#}%");
             if (item.TryGetComponent(out ArtifactAppearance appearance)) Add(T("Parts"), appearance.parts.Length.ToString());
@@ -196,5 +192,31 @@ internal sealed partial class JournalInspection
             Add(T("Affinity"), IngredientNameGenerator.LocalizeElement(context.PrimaryElementIndex));
         }
         Present(name, kind, special.GetSprite(), action, apply);
+    }
+
+    private void AddAbilities(ArtifactAbilitySet abilities)
+    {
+        foreach (var ability in abilities.abilities ?? [])
+            Add(BaibaoPresentation.GetAbilityName(ability.ability_id), BaibaoPresentation.GetAbilityDescription(ability));
+    }
+
+    /// <summary>直接读取本地蓝图，与人物携带的实物使用同一个器身观察器。</summary>
+    internal void ShowBlueprint(ArtifactBlueprint plan, Action actions)
+    {
+        Close();
+        var service = BaibaoPavilionService.Instance;
+        string error = service.Validate(plan);
+        if (error == null) artifact = ArtifactInspection.TryCreate(plan.Appearance);
+        else Add(T("Current"), error);
+        Add(T("Source"), BaibaoPresentation.GetOrigin(plan));
+        Add(T("Stability"), $"{plan.MaterialData.stability * 100:0.#}%");
+        Add(T("Parts"), string.Join(" · ", (plan.AtomData.entries ?? []).Select(part =>
+            Content.Libraries.Manager.ArtifactAtomLibrary.get(part.atom_id) is { } atom
+                ? BaibaoPresentation.GetAtomName(atom) : part.atom_id)));
+        AddAbilities(plan.AbilitySet);
+        foreach (var part in plan.Appearance.parts ?? [])
+            Add(BaibaoPresentation.GetModuleName(part.module), BaibaoPresentation.GetVariantName(part.module, part.variant));
+        Present(plan.Name, BaibaoPresentation.GetShapeName(plan) + " · " + plan.Level.GetName(),
+            service.GetIcon(plan), T("Manage"), actions);
     }
 }
