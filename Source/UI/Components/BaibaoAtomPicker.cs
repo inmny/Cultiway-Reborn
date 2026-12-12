@@ -170,7 +170,7 @@ internal sealed class BaibaoAtomPicker
         UiLayout.ClearChildren(_facetContent);
         Button all = UiElements.CreateButton(_facetContent, "All",
             "Cultiway.Baibao.UI.AtomPicker.AllSemantics".Localize(), 72f, 22f, () => SelectSemantic(null));
-        UiStateStyle.SetSelected(all, string.IsNullOrEmpty(_semanticId));
+        UiJournal.SetTabSurface(all.GetComponent<Image>(), string.IsNullOrEmpty(_semanticId));
         UiTooltip.Set(all.gameObject, "Cultiway.Baibao.UI.AtomPicker.AllSemantics".Localize(),
             "Cultiway.Baibao.UI.AtomPicker.AllSemantics.Description".Localize());
 
@@ -195,7 +195,7 @@ internal sealed class BaibaoAtomPicker
             label.resizeTextForBestFit = true;
             label.resizeTextMinSize = 5;
             label.resizeTextMaxSize = 7;
-            UiStateStyle.SetSelected(button, semantic.id == _semanticId);
+            UiJournal.SetTabSurface(button.GetComponent<Image>(), semantic.id == _semanticId);
             UiTooltip.Set(button.gameObject, $"{semantic.Facet.GetName()} · {semantic.GetName()}",
                 semantic.GetDescription());
         }

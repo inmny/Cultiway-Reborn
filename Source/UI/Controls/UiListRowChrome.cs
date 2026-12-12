@@ -19,12 +19,7 @@ internal sealed class UiListRowChrome
     private UiListRowChrome(Image background, Button button)
     {
         journal = background.GetComponentInParent<UiJournalScope>(true) != null;
-        if (journal)
-        {
-            background.sprite = null;
-            background.type = Image.Type.Simple;
-            background.color = UiTheme.Current.Journal.Row;
-        }
+        if (journal) UiJournal.SetRowSurface(background, false);
         Background = background;
         Button = button;
     }
@@ -49,8 +44,9 @@ internal sealed class UiListRowChrome
     {
         if (journal)
         {
-            var style = UiTheme.Current.Journal;
-            Background.color = state == UiControlState.Selected ? style.Selected : style.Row * UiStateStyle.ResolveColor(state);
+            UiJournal.SetRowSurface(Background, state == UiControlState.Selected);
+            if (state is not (UiControlState.Selected or UiControlState.Normal))
+                Background.color = UiStateStyle.ResolveColor(state);
         }
         else UiStateStyle.ApplyRow(Background, state);
     }

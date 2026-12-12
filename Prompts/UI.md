@@ -223,7 +223,8 @@ BuildInspector(frame.Content); // 业务元素只进入 Content，不进入带�
 - 从 `UiTheme.Current.Journal` 取墨底、玉色、铜边、资源条和文字的语义色。字号、分栏宽度、主导航行距和每排页签数在 `UiJournalStyle` 统一调整。原版字体跟随当前语言。
 - 通过 `UiWindowContext.Bind` 取得原版窗口节点，用 `UiWideWindowFit.Attach` 适配尺寸。`ApplyJournalFrame` 就地换题签、返回和关闭的图件，保留原版按钮、历史、窗口动画和滚动条模板。
 - 可变宽的签条、姓名底纹和资源槽在图件同目录的 `sprites.json` 中声明 `BorderL/R/B/T`，让加载器把边界写进 `Sprite`。`UiJournal.Art` 对有边界的图使用 `Image.Type.Sliced`。选中、普通两态都要配置，文字留白按切片宽度换算。验收时比较一、二、三栏的端饰。带居中玉钉的图件按设计尺寸使用，需要伸缩时先把玉钉独立出来。
-- `UiJournal` 负责左侧导航、中间展示、右侧详情三栏。坐标按各栏左上角计算。只需局部样式时可单用 `Tab`、`Label`、`Rule` 和 `UiResourceMeter`。列表在预制体创建时调用 `UiListRowChrome.Attach`，实例初始化时调用 `From`，由所在卷册决定行底色。
+- `UiJournal` 负责左侧导航、中间展示、右侧详情三栏。坐标按各栏左上角计算。只需局部样式时可单用 `Tab`、`Label`、`Rule` 和 `UiResourceMeter`。列表在预制体创建时调用 `UiListRowChrome.Attach`，实例初始化时调用 `From`，由所在卷册决定行底纹。
+- 卷册列表和对照行共用 `UiJournal.SetRowSurface` 的墨色云纹与选中玉扣，复用为图格时清除行底图。行内操作用 `SetKeySurface`，导航和筛选用 `SetTabSurface`，输入用 `StyleSearch`。`UiScrollPane` 按原版滑动比例绘制切片轨道与玉滑块，居中握扣保持固定尺寸，避开指针检测。
 - 编辑窗口参照[创法与炼器](../Doc/界面全面重构/第5阶段-创法与炼器.md)。宽参数页使用 `UiJournalEditor` 固定预览和确认区，术式推演复用 `JournalInspection.ShowDraft`。可选项和校验交给玩法规则，明确确认后才写回。
 - 右侧多页内容用 `UiJournalChapters`。按当前实体筛选可用页，将切页回调与标题解析器交给控件。内容插入 `Content`，只为访问过的页实例化一次。页面保存世界引用或悬停回调时实现 `IWorldBoundCreatureInfoPage`，归还池化条目时清理回调。
 - 人物扩展页面在玩法登记处用 `RegisterPage(CreatureInfoSection, ...)` 声明所属分组。首屏数据通过 `ActorProfileReader` 读取。新玩法不应在导航层增加按页面名称判断的分支。

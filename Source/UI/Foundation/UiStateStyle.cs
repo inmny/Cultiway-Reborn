@@ -16,7 +16,7 @@ internal static class UiStateStyle
         Image image = button.GetComponent<Image>();
         if (state is UiControlState.Normal or UiControlState.Selected && button.GetComponentInParent<UiJournalEditScope>(true) != null)
         {
-            UiJournal.SetTabSurface(image, state == UiControlState.Selected);
+            UiJournal.SetKeySurface(image, state == UiControlState.Selected);
             return;
         }
         UiResources.ApplySurface(image,

@@ -128,10 +128,25 @@ await Shot("anchors");
 Click("Details/Page1");
 await Shot("parts");
 Root().Find("Details/Parameters").GetComponentsInChildren<Button>().First(b=>b.name=="Action"&&b.interactable&&b.GetComponentInChildren<Text>().text=="添加构件").onClick.Invoke();
-await Shot("picker");Background().Find("BaibaoAtomPicker").GetComponentsInChildren<Button>().First(b=>b.name=="Close").onClick.Invoke();
+await Shot("picker");
+var picker = Background().Find("BaibaoAtomPicker");
+var bars = picker.GetComponentsInChildren<Scrollbar>();
+Check(bars.Length > 0, "选材区缺少滚动条");
+foreach (var bar in bars)
+{
+    var handle = bar.handleRect.GetComponent<Image>();
+    Check(handle.hasBorder && handle.type == Image.Type.Sliced, "玉滑块缺少切片");
+    Check(!bar.handleRect.Find("Clasp").GetComponent<Image>().raycastTarget, "握扣拦截拖动");
+}
+picker.GetComponentsInChildren<Button>().First(b => b.name == "Close").onClick.Invoke();
 await Frames();
 Click("Details/Page2");
 await Shot("appearance");
+// 原版图标若残留在 overrideSprite 中，全部色样都会变成染色的调色盘。
+var samples = Root().Find("Details/Parameters").GetComponentsInChildren<Image>()
+    .Where(image => image.sprite != null && image.sprite.name == "sample").ToArray();
+Check(samples.Length > 1 && samples.All(image => image.overrideSprite == image.sprite), "配色样本被图标覆盖");
+Check(samples.Select(image => image.color).Distinct().Count() > 1, "配色样本未使用实际颜色");
 Click("Details/Page3");
 await Shot("powers");
 Click("Details/Footer/Undo");

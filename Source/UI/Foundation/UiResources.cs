@@ -38,7 +38,11 @@ internal static class UiResources
         Back = journal + "return", Dismiss = journal + "dismiss", Shade = journal + "shade",
         Chosen = journal + "chosen", Rest = journal + "rest", Inscription = journal + "inscription",
         Socket = journal + "socket", Channel = journal + "channel", Liquid = journal + "liquid",
-        Rule = journal + "rule", Shadow = journal + "shadow";
+        Rule = journal + "rule", Shadow = journal + "shadow",
+        Leaf = journal + "leaf", LitLeaf = journal + "leaf_lit", Wash = journal + "wash",
+        Inkwell = journal + "inkwell", Key = journal + "key", Choice = journal + "choice",
+        Sample = journal + "sample", SampleSeat = journal + "sample_seat", SampleSelected = journal + "sample_selected",
+        Rail = journal + "rail", Runner = journal + "runner", Clasp = journal + "clasp";
 
     public const string UnitAvatar = "ui/AvatarLoader";
     public const string Button = "ui/special/button";
@@ -144,7 +148,6 @@ internal static class UiIcons
     public const string Cancel = "ui/icons/iconClose";
     public const string Options = "ui/icons/iconOptions";
     public const string Info = "ui/icons/iconMainInfo";
-    public const string Color = "ui/icons/iconColorCustomization";
     public const string World = "ui/icons/iconWorldInfo";
     public const string ToggleOn = "ui/icons/iconOn";
     public const string ToggleOff = "ui/icons/iconOff";

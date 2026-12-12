@@ -521,6 +521,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
             {
                 GameObject line = UiLayout.Create(controls, $"{role.Key}{start / schemesPerLine}", true,
                     306f, 22f, 2f, TextAnchor.MiddleLeft);
+                line.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(10, 6, 0, 0);
                 UiElements.CreateText(line.transform, "Role",
                     start == 0 ? ColorRoleName(role.Key) : string.Empty,
                     48f, 21f, 7, TextAnchor.MiddleLeft, FontStyle.Bold);
@@ -530,8 +531,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
                     ArtifactAppearanceColorSchemeDef scheme = schemes[start + i];
                     Button swatch = UiElements.CreateSwatchButton(line.transform, scheme.Key,
                         BaibaoPresentation.GetColorSchemeSwatch(scheme, role), 18f,
-                        () => SelectColorRole(role.Key, scheme.Key));
-                    UiStateStyle.SetSelected(swatch, selectedScheme == scheme.Key);
+                        () => SelectColorRole(role.Key, scheme.Key), selectedScheme == scheme.Key);
                     UiTooltip.Set(swatch.gameObject,
                         $"{ColorRoleName(role.Key)} · {BaibaoPresentation.GetColorSchemeName(scheme.Key)}",
                         ColorRoleDescription(role.Key));

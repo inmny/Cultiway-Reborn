@@ -64,7 +64,7 @@ internal static class UiElements
         UiResources.ApplySurface(obj.GetComponent<Image>(), UiSurface.Button);
         Button button = obj.GetComponent<Button>();
         if (parent.GetComponentInParent<UiJournalEditScope>(true) != null)
-            UiJournal.SetTabSurface(obj.GetComponent<Image>(), false);
+            UiJournal.SetKeySurface(obj.GetComponent<Image>(), false);
         if (action != null) button.onClick.AddListener(action);
         return button;
     }
@@ -294,13 +294,11 @@ internal static class UiElements
     }
 
     public static Button CreateSwatchButton(Transform parent, string name, Color color, float size,
-        UnityAction action)
+        UnityAction action, bool selected)
     {
-        Button button = CreateIconButton(parent, name, UiIcons.Color, size, size, action);
-        Image icon = button.transform.Find("Icon").GetComponent<Image>();
-        icon.sprite = null;
-        icon.color = color;
-        icon.preserveAspect = false;
+        Button button = CreateIconButton(parent, name, UiResources.Sample, size, size, action, 3f);
+        UiResources.SetImage(button.GetComponent<Image>(), selected ? UiResources.SampleSelected : UiResources.SampleSeat);
+        button.transform.Find("Icon").GetComponent<Image>().color = color;
         return button;
     }
 }

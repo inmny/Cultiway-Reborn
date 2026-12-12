@@ -38,7 +38,7 @@ internal sealed class UiJournal
             Navigation = Block(shell, "Navigation", Margin, Margin, RailWidth, inner, Color.clear).rectTransform;
             left += RailWidth + Gap;
         }
-        else Block(shell, "Ink", w - Margin - right - Gap, Margin, right + Gap, inner, Style.Dusk);
+        else Art(shell, "Ink", w - Margin - right - 42, 1, right + 53, h - 2, UiResources.Wash);
         Stage = Block(shell, "Stage", left, Margin, w - left - Gap - right - Margin, inner, Color.clear).rectTransform;
         Details = Block(shell, "Details", w - Margin - right, Margin, right, inner, Color.clear).rectTransform;
         Art(shell, "Binding", 0, 0, w, h, UiResources.Binding);
@@ -135,17 +135,28 @@ internal sealed class UiJournal
         return button;
     }
 
-    internal static void SetTabSurface(Image image, bool selected)
+    internal static void SetTabSurface(Image image, bool selected) =>
+        Slice(image, selected ? UiResources.Chosen : UiResources.Rest);
+
+    internal static void SetRowSurface(Image image, bool selected) =>
+        Slice(image, selected ? UiResources.LitLeaf : UiResources.Leaf);
+
+    internal static void SetKeySurface(Image image, bool selected) =>
+        Slice(image, selected ? UiResources.Chosen : UiResources.Key);
+
+    /// <summary>原版模板可能持有覆盖图。改用卷册图件时一并归还，端饰由图件边界保护。</summary>
+    internal static void Slice(Image image, string path)
     {
         image.overrideSprite = null;
-        image.sprite = UiResources.GetSprite(selected ? UiResources.Chosen : UiResources.Rest);
+        image.sprite = UiResources.GetSprite(path);
         image.type = Image.Type.Sliced;
         image.color = Color.white;
     }
 
     internal static void StyleSearch(InputField search)
     {
-        SetTabSurface(search.GetComponent<Image>(), false);
+        Slice(search.GetComponent<Image>(), UiResources.Inkwell);
+        search.targetGraphic = search.GetComponent<Image>();
         search.textComponent.color = Style.Ivory;
         search.placeholder.color = Style.Muted;
     }
@@ -159,7 +170,8 @@ internal sealed class UiJournal
 
         internal Entry(Transform host, string id, float height = 46, bool timeline = false)
         {
-            var row = Block(host, id, 0, 0, 236, height, timeline ? Color.clear : Style.Row);
+            var row = Block(host, id, 0, 0, 236, height, Color.clear);
+            if (!timeline) SetRowSurface(row, false);
             button = Action(row, null);
             if (timeline)
             {
@@ -172,8 +184,8 @@ internal sealed class UiJournal
                 state = Label(row.transform, "State", 64, 23, 170, 17, Caption, Style.Gold);
                 return;
             }
-            Art(row.transform, "Socket", 2, 2, 42, 42, UiResources.Socket);
-            icon = Block(row.transform, "Item", 7, 7, 32, 32, Color.white);
+            Art(row.transform, "Socket", 6, 2, 42, 42, UiResources.Socket);
+            icon = Block(row.transform, "Item", 11, 7, 32, 32, Color.white);
             icon.preserveAspect = true;
             title = Label(row.transform, "Name", 51, 3, 177, 20, Body, Style.Gold);
             state = Label(row.transform, "State", 51, 24, 177, 17, Caption, Style.Jade);

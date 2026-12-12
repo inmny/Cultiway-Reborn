@@ -78,9 +78,9 @@ public sealed class WindowSpellWorkshop : AbstractWideWindow<WindowSpellWorkshop
             int index = i;
             float y = 36 + i * 26;
             tabs[i] = new Tab(host, fields[i], 6, y, 81, 26, null, () => Choose(index));
-            var row = Block(host, fields[i] + "Choice", 88, y, 165, 26, Color.clear);
+            var row = Art(host, fields[i] + "Choice", 88, y + 2, 165, 22, UiResources.Choice);
             Action(row, () => Choose(index));
-            values[i] = Label(row.transform, "Value", 1, 0, 159, 26, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
+            values[i] = Label(row.transform, "Value", 5, 0, 145, 22, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
         }
         Rule(host, 9, 196, 242);
         status = Label(host, "Status", 8, 202, 150, 43, UiJournalStyle.Caption, Style.Jade, TextAnchor.MiddleCenter);

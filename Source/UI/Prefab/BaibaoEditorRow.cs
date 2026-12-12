@@ -35,7 +35,7 @@ public sealed class BaibaoEditorRow : APrefabPreview<BaibaoEditorRow>
         _labels = transform.Find("Header/Labels");
         _inlineControls = transform.Find("Header/InlineControls");
         _action = transform.Find("Header/Action").GetComponent<Button>();
-        UiJournal.SetTabSurface(_action.GetComponent<Image>(), false);
+        UiJournal.SetKeySurface(_action.GetComponent<Image>(), false);
         _title.color = UiJournal.Style.Gold;
         _detail.color = UiJournal.Style.Muted;
         _title.fontSize = UiJournalStyle.Body;

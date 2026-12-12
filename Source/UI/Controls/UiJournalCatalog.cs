@@ -192,11 +192,16 @@ internal sealed class UiJournalCatalog<T>
         internal void Show(Face face, bool selected, bool row, float x, float y, float w, float h)
         {
             root.gameObject.SetActive(true);
-            root.color = row ? Style.Row : Color.clear;
+            if (row) SetRowSurface(root, selected);
+            else
+            {
+                root.sprite = null;
+                root.color = Color.clear;
+            }
             socket.color = selected ? Style.Jade : Color.white;
             Place(root.rectTransform, x + 1, y + 1, w - 2, h - 2);
             float size = Mathf.Min(37, h - (row ? 4 : 17));
-            float left = row ? 2 : (w - size) / 2 - 1;
+            float left = row ? 6 : (w - size) / 2 - 1;
             Place(socket.rectTransform, left, 1, size, size);
             Place(icon.rectTransform, left + 4, 5, size - 8, size - 8);
             Place(mark.rectTransform, left + size - 9, 0, 16, 15);
@@ -207,12 +212,12 @@ internal sealed class UiJournalCatalog<T>
             title.text = face.Name;
             title.color = selected ? Style.Jade : Style.Ivory;
             title.alignment = row ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
-            if (row) Place(title.rectTransform, 43, 0, 91, h - 2);
+            if (row) Place(title.rectTransform, 50, 0, 85, h - 2);
             else Place(title.rectTransform, 1, size, w - 4, h - size - 2);
             summary.enabled = row;
             if (row)
             {
-                Place(summary.rectTransform, 137, 0, w - 145, h - 2);
+                Place(summary.rectTransform, 137, 0, w - 149, h - 2);
                 summary.text = face.Summary;
             }
             if (face.Hover == null) UiTooltip.Set(root.gameObject, face.Name, face.Summary);

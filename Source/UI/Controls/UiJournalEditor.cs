@@ -30,7 +30,7 @@ internal sealed class UiJournalEditor
         float stageWidth = Stage.rect.width;
         var shade = Art(Stage, "Shade", -10, -3, stageWidth + 26, height + 6, UiResources.Shade);
         shade.color = Style.Dusk;
-        Block(Stage, "Foot", 0, height - 113, stageWidth, 111, Style.Dusk);
+        Art(Stage, "Foot", -32, height - 126, stageWidth + 44, 136, UiResources.Wash);
         host.gameObject.AddComponent<UiJournalEditScope>();
         Name = UiElements.CreateInput(host, "Name", "", name, width - 116, 24);
         StyleSearch(Name);

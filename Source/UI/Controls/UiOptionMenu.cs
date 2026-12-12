@@ -190,7 +190,7 @@ internal sealed class UiOptionMenu
             UiElements.SetButtonIcon(button,
                 option.Selected ? UiIcons.Confirm : option.IconPath ?? _config.DefaultIconPath);
             if (_config.JournalDetails == null) UiStateStyle.SetSelected(button, option.Selected);
-            else UiJournal.SetTabSurface(button.GetComponent<Image>(), option.Selected);
+            else UiJournal.SetKeySurface(button.GetComponent<Image>(), option.Selected);
             _optionButtons.Add(button);
             _options.Add(option);
         }
