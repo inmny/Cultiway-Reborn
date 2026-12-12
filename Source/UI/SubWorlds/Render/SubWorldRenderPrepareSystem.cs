@@ -8,16 +8,19 @@ internal sealed class SubWorldRenderPrepareSystem : BaseSystem
 {
     private readonly SubWorldGrid grid;
     private readonly SubWorldRenderState state;
+    private readonly bool isDomain;
 
-    internal SubWorldRenderPrepareSystem(SubWorldGrid grid, SubWorldRenderState state)
+    internal SubWorldRenderPrepareSystem(SubWorldRuntime runtime, SubWorldRenderState state)
     {
-        this.grid = grid;
+        grid = runtime.Grid;
+        isDomain = runtime.Settlement != null;
         this.state = state;
     }
 
     protected override void OnUpdateGroup()
     {
-        state.OverviewMode = MapBox.isRenderMiniMap();
+        state.KeepLocalDetail = isDomain && World.world.camera.orthographicSize <= 33f;
+        state.OverviewMode = !state.KeepLocalDetail && MapBox.isRenderMiniMap();
         state.DirtyTiles.Clear();
         if (state.Visible) grid.ConsumeDirtyTiles(state.DirtyTiles);
     }

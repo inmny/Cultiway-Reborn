@@ -15,6 +15,7 @@ internal sealed class SubWorldWorldView
     private readonly GameObject root;
     private readonly SystemRoot renderRoot;
     private readonly SubWorldRenderState renderState;
+    private readonly SubWorldLandscape landscape;
 
     internal SubWorldWorldView(SubWorldRuntime runtime, SubWorldSpatialSlot slot)
     {
@@ -23,24 +24,28 @@ internal sealed class SubWorldWorldView
         root = new GameObject($"SubWorld.{runtime.InstanceId}");
         root.transform.SetParent(MapBox.instance.transform, false);
         root.transform.position = new Vector3(slot.WorldOrigin.x, slot.WorldOrigin.y, 0f);
+        if (runtime.Settlement != null) landscape = new SubWorldLandscape(runtime, slot, MapBox.instance.transform);
 
         renderState = new SubWorldRenderState();
         renderRoot = new SystemRoot(runtime.EntityStore, $"SubWorld.Render.{runtime.InstanceId}");
-        renderRoot.Add(new SubWorldRenderPrepareSystem(runtime.Grid, renderState));
+        renderRoot.Add(new SubWorldRenderPrepareSystem(runtime, renderState));
         renderRoot.Add(new SubWorldOverviewRenderSystem(
             runtime.InstanceId, runtime.Grid, renderState, root.transform));
         renderRoot.Add(new SubWorldBuildingOverviewRenderSystem(
             runtime.InstanceId, runtime.Grid, renderState, root.transform));
         renderRoot.Add(new SubWorldTerrainRenderSystem(runtime.Grid, renderState, root.transform));
         renderRoot.Add(new SubWorldWallRenderSystem(runtime.Grid, runtime.Seed, renderState, root.transform));
-        renderRoot.Add(new SubWorldBuildingRenderSystem(renderState, root.transform));
-        renderRoot.Add(new SubWorldUnitRenderSystem(renderState, root.transform));
+        renderRoot.Add(new SubWorldBuildingRenderSystem(runtime, renderState, root.transform));
+        renderRoot.Add(new SubWorldUnitRenderSystem(runtime, renderState, root.transform));
         renderRoot.Update(new UpdateTick(0f, Time.time));
     }
 
     internal long InstanceId => runtime.InstanceId;
     internal SubWorldSpatialSlot Slot { get; }
     internal Rect WorldBounds => Slot.WorldBounds;
+
+    /// <summary>即使镜头在主世界，也更新两端能看见的门光。</summary>
+    internal void DrawLandscape() => landscape?.Draw(renderState.Visible);
 
     /// <summary>设置实例是否处于主相机视野，并返回状态是否发生变化。</summary>
     internal bool SetVisible(bool value)
@@ -58,6 +63,7 @@ internal sealed class SubWorldWorldView
 
     internal void Destroy()
     {
+        landscape?.Dispose();
         WorldSystemLifecycle.ClearSystemStates(renderRoot);
         renderRoot.RemoveStore(runtime.EntityStore);
         Object.Destroy(root);

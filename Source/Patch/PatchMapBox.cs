@@ -191,6 +191,8 @@ internal static class PatchMapBox
     [HarmonyPrefix, HarmonyPatch(typeof(MapBox), nameof(MapBox.clearWorld))]
     private static void clearWorld_prefix()
     {
+        Core.ActorAI.MainWorldActorTasks.Instance.Clear();
+        ModClass.I?.SubWorldStories.Clear();
         ModClass.I?.SubWorldManager?.Clear();
         EventSystemHub.PauseAndClear();
         ModClass.I.CommandBuffer.Clear();

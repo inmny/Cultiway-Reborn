@@ -7,6 +7,8 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
 {
     public static WorldLogAsset LogCultisysLevelup { get; private set; }
     public static WorldLogAsset LogSectFounded { get; private set; }
+    /// <summary>化神修士开辟洞天时的宗门事件。</summary>
+    public static WorldLogAsset LogSectDomainOpened { get; private set; }
     public static WorldLogAsset LogSectJoined { get; private set; }
     public static WorldLogAsset LogSectPromoted { get; private set; }
     public static WorldLogAsset LogSectSuccession { get; private set; }
@@ -55,6 +57,8 @@ public class WorldLogs : ExtendLibrary<WorldLogAsset, WorldLogs>
         };
 
         SetupSectLog(LogSectFounded, "Cultiway.WorldLog.SectFounded", "cultiway/icons/iconSect", Toolbox.color_log_good);
+        SetupSectLog(LogSectDomainOpened, "Cultiway.WorldLog.SectDomainOpened", "cultiway/icons/iconSect",
+            Toolbox.color_log_good);
         SetupSectLog(LogSectJoined, "Cultiway.WorldLog.SectJoined", "cultiway/icons/iconMasterApprentice", Toolbox.color_log_good);
         SetupSectLog(LogSectPromoted, "Cultiway.WorldLog.SectPromoted", "ui/icons/iconInterestingPeople", Toolbox.color_log_good);
         SetupSectLog(LogSectSuccession, "Cultiway.WorldLog.SectSuccession", "ui/Icons/iconKings", Toolbox.color_log_warning);

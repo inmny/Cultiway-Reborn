@@ -87,6 +87,7 @@ public class SectWindow : WindowMetaGeneric<Sect, SectData>, ITraitWindow<SectTr
         showStatRow("Cultiway.Sect.Skillbooks", sect.data.SkillbookCount, MetaType.None, -1L, "iconKnowledge");
         ShowFounderInfo(sect);
         ShowHomeCityInfo(sect);
+        ShowDomainInfo(sect);
         ShowDoctrineInfo(sect);
     }
 
@@ -706,6 +707,20 @@ public class SectWindow : WindowMetaGeneric<Sect, SectData>, ITraitWindow<SectTr
         {
             showStatRow("Cultiway.Sect.HomeCity", residenceName, MetaType.None, -1L, "iconCity");
         }
+    }
+
+    /// <summary>从宗门页观察门内驻地或主世界的石门。</summary>
+    private void ShowDomainInfo(Sect sect)
+    {
+        var worlds = ModClass.I.SubWorldManager;
+        long id = sect.getID();
+        if (worlds?.GetSectDomain(id) == null) return;
+        var domain = showStatRow("Cultiway.SubWorld.Observe.SectDomain",
+            "Cultiway.SubWorld.Template.CloudTerrace".Localize(), MetaType.None, -1L, "iconWorldInfo");
+        domain.on_click_value = () => worlds.FocusSectDomain(id, outside: false);
+        var gate = showStatRow("Cultiway.SubWorld.Observe.SectEntrance",
+            "Cultiway.SubWorld.Observe.Locate".Localize(), MetaType.None, -1L, "iconWorldInfo");
+        gate.on_click_value = () => worlds.FocusSectDomain(id, outside: true);
     }
 
     private void ShowDoctrineInfo(Sect sect)

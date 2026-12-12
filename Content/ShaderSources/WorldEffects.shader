@@ -163,6 +163,7 @@ Shader "Cultiway/WorldEffects"
                     if (shape.anchor.w > 0.5) result.a = 0.0;
                     return result;
                 }
+                if (kind == 25u) return Landscape(pixel, shape);
                 return 0.0;
             }
             ENDCG

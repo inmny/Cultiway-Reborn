@@ -10,6 +10,8 @@ internal sealed class SubWorldNavigationContext
     private static int nextGeneration;
 
     private readonly SubWorldGrid grid;
+    /// <summary>洞天建筑占用时，步行路线绕开占地。</summary>
+    internal Func<int, bool> BlocksBuilding { get; set; }
     private long navigationRevision;
 
     internal SubWorldNavigationContext(long instanceId, SubWorldGrid grid)
@@ -49,7 +51,10 @@ internal sealed class SubWorldNavigationContext
         var tiles = new PathTileSnapshot[grid.TileCount];
         for (int index = 0; index < tiles.Length; index++)
         {
-            tiles[index] = PathTileSnapshot.Capture(grid.GetTerrainType(index));
+            PathTileSnapshot tile = PathTileSnapshot.Capture(grid.GetTerrainType(index));
+            if (BlocksBuilding?.Invoke(index) == true)
+                tile = new PathTileSnapshot(tile.Flags | PathTileFlags.Block, tile.Damage, tile.WalkMultiplier, tile.RegionId);
+            tiles[index] = tile;
         }
 
         CurrentGrid = PathNavigationGrid.Create(WorldKey, grid.Width, grid.Height, tiles, navigationRevision);

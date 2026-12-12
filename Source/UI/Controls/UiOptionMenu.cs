@@ -30,6 +30,8 @@ internal sealed class UiOptionMenuConfig
     public string DefaultIconPath = UiIcons.Options;
     /// <summary>前三个文本值为本地化键时，用原版文本组件跟随语言切换。</summary>
     public bool LocalizeLabels;
+    /// <summary>可选的独立窗口关闭入口。</summary>
+    public UnityEngine.Events.UnityAction CloseWindow;
 }
 
 /// <summary>可搜索、自动限高并使用原版滚动条的通用模态选项菜单。</summary>
@@ -116,7 +118,7 @@ internal sealed class UiOptionMenu
             TextAnchor.MiddleCenter);
         footer.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(6, 6, 4, 4);
         Button close = UiElements.CreateIconTextButton(footer.transform, "Close", UiIcons.Cancel,
-            config.CloseText, _innerWidth - 12f, CloseHeight, Hide);
+            config.CloseText, _innerWidth - 12f, CloseHeight, config.CloseWindow ?? Hide);
         UiTooltip.Set(close.gameObject, config.CloseTooltipTitle, config.CloseTooltipDescription);
         if (config.LocalizeLabels)
         {

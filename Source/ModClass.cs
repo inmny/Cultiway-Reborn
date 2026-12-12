@@ -89,6 +89,8 @@ namespace Cultiway
         private float time_for_save_loggers = 0;
         private float time_for_scheduler_diagnostics = 0;
         private readonly CultiwayLogicScheduler logicScheduler = new();
+        /// <summary>小世界中的自主差事在原版模拟步之间交接。</summary>
+        internal readonly SubWorldSimulation SubWorldStories = new();
         private bool schedulerHookFailureReported;
         private bool autoCreateDeveloperSubWorld;
         private int developerSubWorldWorldId = -1;
@@ -205,6 +207,7 @@ namespace Cultiway
                     using var observation = FrameWorkTrace.Measure("world", "mod.logic");
                     float logicDeltaTime = Game.GetLogicDeltaTime();
                     SimulationTime.SynchronizeFromWorld(World.world);
+                    UpdateSubWorldStories();
                     var logicUpdateTick = new UpdateTick(logicDeltaTime, SimulationTime.NowFloat);
                     GeneralLogicSystems.Update(logicUpdateTick);
                     TileLogicSystems.Update(logicUpdateTick);
@@ -242,6 +245,14 @@ namespace Cultiway
             {
                 FramePriorityGovernor.EndHostMeasurement(hostMeasurement, "mod.update");
             }
+        }
+
+        /// <summary>主世界逻辑步结束后处理已到场的修士与新的小世界事务。</summary>
+        internal void UpdateSubWorldStories()
+        {
+            if (SubWorldManager != null && !Config.paused && !SmoothLoader.isLoading() &&
+                !TileExtendManager.IsWorldInitializationPending)
+                SubWorldStories.Update(SubWorldManager);
         }
 
         internal void AbortPerformanceSchedulers()
@@ -404,6 +415,7 @@ namespace Cultiway
         public void Reload()
         {
             Core.Visuals.Forms.FormResources.Reload();
+            SubWorldStories.Clear();
             SubWorldManager.Clear();
             developerSubWorldWorldId = -1;
             LoadLocales();
@@ -519,6 +531,7 @@ namespace Cultiway
 
             GeneralLogicSystems.Add(new WaterConnectivitySystem());
             GeneralLogicSystems.Add(PortalManager.Instance);
+            GeneralLogicSystems.Add(Core.ActorAI.MainWorldActorTasks.Instance);
 
             GeneralRenderSystems.Add(new RenderAnimFrameSystem(W));
             GeneralRenderSystems.Add(new RenderMotionRibbonTrailSystem());
@@ -537,7 +550,8 @@ namespace Cultiway
 #if CHINESENAME
             Core.AIGCLib.ChineseNameIntegration.Register(GetDeclaration().FolderPath);
 #endif
-            SubWorldManager = new SubWorldManager(W.JobRunner);
+            SubWorldManager = new SubWorldManager(W.JobRunner, Content.SubWorlds.SubWorldContent.Populate,
+                Content.SubWorlds.SubWorldContent.GiveResource, SubWorldSimulation.Cultivate);
             SimulationTickBenchmark.Initialize();
             Wanfa = new WanfaPavilionService();
             Wanfa.Init();

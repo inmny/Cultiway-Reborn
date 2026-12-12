@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Cultiway.Core.ActorAI;
 using Cultiway.Core.SubWorlds.Model;
 using Cultiway.Core.SubWorlds.Objects;
 
@@ -22,12 +23,24 @@ internal sealed class SubWorldInstanceSaveData
     public long Id;
     /// <summary>模板编号，读取时沿用当前表现与规则。</summary>
     public string Template;
+    /// <summary>玩法用途和驻点所属宗门。</summary>
+    public SubWorldPurpose Purpose;
+    public long SectId;
+    /// <summary>由世界生成或宗门开辟的正式实例。</summary>
+    public bool Automatic;
+    /// <summary>宗门驻地正在进行的建设与当前设施。</summary>
+    public SubWorldSettlement Settlement;
+    /// <summary>本地建筑的岗位标记和有限资源。</summary>
+    public List<int> DutyPosts = new();
+    public Dictionary<int, SubWorldResourceState> Resources = new();
     /// <summary>创建种子。</summary>
     public int Seed;
     /// <summary>主世界入口横坐标。</summary>
     public int AnchorX;
     /// <summary>主世界入口纵坐标。</summary>
     public int AnchorY;
+    /// <summary>主世界中绑定的入口建筑编号。</summary>
+    public long Entrance;
     /// <summary>实际修改后的地块。</summary>
     public SubWorldMapData Map;
     /// <summary>命名出生点。</summary>
@@ -44,15 +57,62 @@ internal sealed class SubWorldInstanceSaveData
     public float RunningSpeed;
     /// <summary>本地建筑编号分配器。</summary>
     public int NextObjectId;
+    /// <summary>最后分配的本地人物编号。</summary>
+    public long LastActorId;
     /// <summary>本地人物及其移动目标。</summary>
     public List<SubWorldActorSaveData> Actors = new();
     /// <summary>本地建筑及其稳定编号。</summary>
     public List<SubWorldBuildingSaveData> Buildings = new();
 }
 
+/// <summary>宗门洞天内已经落成和正在建造的设施。</summary>
+internal sealed class SubWorldSettlement
+{
+    /// <summary>主世界开辟者的稳定编号和宗门名称。</summary>
+    public long Founder;
+    public string Name;
+    /// <summary>门、正殿、库房、藏书阁及住房的本地建筑编号。</summary>
+    public int Gate = 1;
+    public int Hall;
+    public int Storehouse;
+    public int Library;
+    public List<int> Homes = new();
+    /// <summary>已经亲自走到住处的本地弟子。</summary>
+    public HashSet<long> MovedIn = new();
+    /// <summary>同一时间只有一个工地。每次到岗施工贡献一份进度。</summary>
+    public int Worksite;
+    public int WorkDone;
+    /// <summary>宗门迁驻完成后，原驻点只保留门。</summary>
+    public bool Relocated;
+    /// <summary>本地灵泉剩余灵气。</summary>
+    public float SpringWakan = 120;
+    /// <summary>复制存档时冻结住房列表和当前数据。</summary>
+    internal SubWorldSettlement Copy()
+    {
+        var copy = (SubWorldSettlement)MemberwiseClone();
+        copy.Homes = new List<int>(Homes);
+        copy.MovedIn = new HashSet<long>(MovedIn);
+        return copy;
+    }
+}
+
 /// <summary>本地人物当前状态，不保存寻路后台句柄。</summary>
 internal sealed class SubWorldActorSaveData
 {
+    /// <summary>本地人物编号。</summary>
+    public long Id;
+    /// <summary>若为访客，保存原人物编号和返回点。</summary>
+    public long Source;
+    public int ReturnX;
+    public int ReturnY;
+    /// <summary>设施任务当前步骤。</summary>
+    public ActorTaskSave Task;
+    /// <summary>轮值人员的下一次可接任务时间。</summary>
+    public double? DutyAt;
+    /// <summary>生态角色的出生点及当前活动进度。</summary>
+    public SubWorldAnimalActivity Activity;
+    /// <summary>撤离失败时保留原因，等玩家取消或重试。</summary>
+    public string WithdrawalFailure;
     /// <summary>人物资产编号。</summary>
     public string Asset;
     /// <summary>当前位置横坐标。</summary>
@@ -77,6 +137,21 @@ internal sealed class SubWorldActorSaveData
     public bool Controllable;
 }
 
+/// <summary>一处遗迹材料的固定种类和是否已被拿走。</summary>
+internal sealed class SubWorldResourceState
+{
+    public string Material;
+    public bool Depleted;
+}
+
+/// <summary>一只本地动物的栖息地和下次活动时间。</summary>
+internal sealed class SubWorldAnimalActivity
+{
+    public int Home;
+    public int Sequence;
+    public double NextAt;
+}
+
 /// <summary>本地建筑的稳定身份与显示阶段。</summary>
 internal sealed class SubWorldBuildingSaveData
 {
@@ -94,4 +169,9 @@ internal sealed class SubWorldBuildingSaveData
     public int Variant;
     /// <summary>显示阶段。</summary>
     public SubWorldVisualState Visual;
+    /// <summary>原版朝向和可选染色。</summary>
+    public bool Flip;
+    public string Color;
+    /// <summary>实例建成时间，负值为场景已存在建筑。</summary>
+    public double AppearanceTime = -1;
 }

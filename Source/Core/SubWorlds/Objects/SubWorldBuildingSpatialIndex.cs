@@ -65,6 +65,14 @@ internal sealed class SubWorldBuildingSpatialIndex
         return false;
     }
 
+    /// <summary>查询建筑的占地坐标。</summary>
+    internal bool TryGetBounds(LocalObjectId id, out SubWorldBuildingBounds bounds)
+    {
+        bool exists = buildings.TryGetValue(id, out IndexedBuilding indexed);
+        bounds = indexed.Bounds;
+        return exists;
+    }
+
     internal bool TryGetAtTile(int tileIndex, out Entity entity)
     {
         if ((uint)tileIndex >= (uint)buildingByTile.Length)

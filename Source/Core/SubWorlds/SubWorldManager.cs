@@ -28,6 +28,12 @@ internal sealed partial class SubWorldManager
     private readonly SubWorldCameraNavigator cameraNavigator = new();
     private readonly SubWorldNavigationSection navigationSection;
     private readonly SubWorldWorldInputRouter inputRouter;
+    /// <summary>生成器放完地图对象后，由玩法内容布置资源和动物。</summary>
+    private readonly Action<SubWorldRuntime> populatePurpose;
+    /// <summary>向访客的原版人物背包发放本次采集的材料。</summary>
+    private readonly Func<Actor, string, bool> giveResource;
+    /// <summary>使用已存在的修炼结算服务，返回实际吸收量。</summary>
+    private readonly Func<Actor, float, float> cultivate;
     private long nextInstanceId;
     private bool acceptingOperations = true;
 
@@ -35,9 +41,13 @@ internal sealed partial class SubWorldManager
     /// 使用项目共享的 ECS 并行执行器创建 Manager。
     /// </summary>
     /// <param name="jobRunner">项目共享的 ECS 并行任务执行器。</param>
-    internal SubWorldManager(ParallelJobRunner jobRunner)
+    internal SubWorldManager(ParallelJobRunner jobRunner, Action<SubWorldRuntime> populatePurpose = null,
+        Func<Actor, string, bool> giveResource = null, Func<Actor, float, float> cultivate = null)
     {
         this.jobRunner = jobRunner ?? throw new ArgumentNullException(nameof(jobRunner));
+        this.populatePurpose = populatePurpose;
+        this.giveResource = giveResource;
+        this.cultivate = cultivate;
         navigationSection = new SubWorldNavigationSection(this);
         navigationSection.Build();
         inputRouter = new SubWorldWorldInputRouter(this, spatialLayout, worldViews);
@@ -45,6 +55,20 @@ internal sealed partial class SubWorldManager
 
     /// <summary>当前会话内存活的小世界实例数量。</summary>
     internal int Count => runtimes.Count;
+
+    /// <summary>当前可供玩法更新的小世界。</summary>
+    internal IEnumerable<SubWorldRuntime> Worlds => runtimes.Values;
+
+    /// <summary>按宗门找到仍在存续的洞天。</summary>
+    internal SubWorldRuntime GetSectDomain(long sectId)
+    {
+        foreach (var runtime in runtimes.Values)
+            if (runtime.Settlement != null && runtime.SectId == sectId) return runtime;
+        return null;
+    }
+
+    /// <summary>小世界神力栏和地图编辑共用的鼠标工具。</summary>
+    internal SubWorldWorldInputRouter Tools => inputRouter;
 
     /// <summary>WORLD 神力分区当前选中的小世界；为空表示主世界。</summary>
     internal long? FocusedInstanceId => cameraNavigator.FocusedInstanceId;
@@ -61,10 +85,15 @@ internal sealed partial class SubWorldManager
         string templateId,
         SubWorldAnchor anchor,
         int seed,
-        SubWorldCreationParameters parameters = null)
+        SubWorldCreationParameters parameters = null,
+        SubWorldPurpose purpose = SubWorldPurpose.Sandbox,
+        long sectId = 0, bool automatic = false)
     {
         EnsureAcceptingOperations();
         SubWorldTemplateAsset template = ModClass.L.SubWorldTemplateLibrary.GetRequired(templateId);
+        if (!template.AllowsPurpose(purpose) || purpose is (SubWorldPurpose.Station or SubWorldPurpose.SectDomain) &&
+            WorldboxGame.I.Sects.get(sectId) == null)
+            throw new InvalidOperationException("小世界用途、场景或所属宗门无效");
         SubWorldGeneratorAsset generator = ModClass.L.SubWorldGeneratorLibrary.GetRequired(template.generator_id);
         SubWorldClockProfileAsset clockProfile = ModClass.L.SubWorldClockProfileLibrary.GetRequired(
             template.clock_profile_id);
@@ -101,8 +130,15 @@ internal sealed partial class SubWorldManager
                 scene,
                 clockProfile,
                 visualProfile,
-                jobRunner);
+                jobRunner)
+            {
+                Purpose = purpose, SectId = sectId, GiveResource = GiveResource,
+                Automatic = automatic, CultivateAtSpring = cultivate,
+                Settlement = purpose == SubWorldPurpose.SectDomain ? new SubWorldSettlement() : null,
+                TaskFeedback = (actor, reason) => inputRouter.ShowTaskFeedback(instanceId, actor, reason)
+            };
             runtime.InitializeScene(scene);
+            populatePurpose?.Invoke(runtime);
             runtime.Start();
             SubWorldSpatialSlot slot = spatialLayout.Allocate(instanceId, runtime.Grid.Width, runtime.Grid.Height);
             slotAllocated = true;
@@ -140,7 +176,9 @@ internal sealed partial class SubWorldManager
         string templateId,
         int width,
         int height,
-        SubWorldGenerationSettings settings)
+        SubWorldGenerationSettings settings,
+        SubWorldPurpose purpose = SubWorldPurpose.Sandbox,
+        long sectId = 0)
     {
         EnsureAcceptingOperations();
         if (World.world == null || World.world.map_stats == null)
@@ -152,7 +190,7 @@ internal sealed partial class SubWorldManager
         long instanceId = Create(templateId,
             new SubWorldAnchor(MapBox.width / 2, MapBox.height / 2),
             seed,
-            new SubWorldCreationParameters(width, height, settings));
+            new SubWorldCreationParameters(width, height, settings), purpose, sectId);
         Focus(instanceId);
         return instanceId;
     }
@@ -202,6 +240,7 @@ internal sealed partial class SubWorldManager
     internal bool Destroy(long instanceId)
     {
         if (!runtimes.TryGetValue(instanceId, out SubWorldRuntime runtime)) return false;
+        if (!TryReturnVisitors(runtime, !acceptingOperations)) return false;
         worldViews[instanceId].Destroy();
         worldViews.Remove(instanceId);
         spatialLayout.Release(instanceId);
@@ -244,6 +283,7 @@ internal sealed partial class SubWorldManager
                 {
                     runtime.RunTick();
                 }
+                ProcessWithdrawals(runtime);
                 tickCount++;
             }
         }
@@ -277,6 +317,47 @@ internal sealed partial class SubWorldManager
         navigationSection.Refresh();
     }
 
+    /// <summary>宗门页可定位对应的石门或洞天驻地。</summary>
+    internal void FocusSectDomain(long sectId, bool outside)
+    {
+        var runtime = GetSectDomain(sectId);
+        if (runtime == null) return;
+        ScrollWindow.hideAllEvent(false);
+        if (outside)
+            cameraNavigator.FocusMainWorld(new Vector3(runtime.Anchor.X + .5f, runtime.Anchor.Y + .5f));
+        else
+        {
+            int building = runtime.Settlement.Hall == 0 ? runtime.Settlement.Gate : runtime.Settlement.Hall;
+            var slot = spatialLayout.Get(runtime.InstanceId);
+            Vector2 position = runtime.Buildings.TryGet(new Objects.LocalObjectId(building), out Entity entity)
+                ? slot.ToWorld(entity.GetComponent<Core.Components.Position>().v2)
+                : slot.WorldBounds.center;
+            cameraNavigator.FocusAt(runtime.InstanceId, position);
+        }
+        navigationSection.Refresh();
+    }
+
+    /// <summary>切镜头观察已生成的小世界门后，人物仍按原有任务行动。</summary>
+    internal bool ObserveEntrance(Building entrance)
+    {
+        if (entrance?.data == null) return false;
+        foreach (var runtime in runtimes.Values)
+        {
+            if (!runtime.Automatic || runtime.EntranceId != entrance.getID()) continue;
+            if (runtime.Settlement != null) FocusSectDomain(runtime.SectId, outside: false);
+            else Focus(runtime.InstanceId);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>跟随选中的洞天人物或生态动物。</summary>
+    internal void FollowSelected()
+    {
+        if (FocusedInstanceId is not long id) return;
+        cameraNavigator.ToggleFollow(id, spatialLayout.Get(id), inputRouter.GetSelected(Get(id)));
+    }
+
     /// <summary>聚焦 WORLD 神力分区当前目标中的测试 Pawn。</summary>
     internal void FocusPawn()
     {
@@ -304,6 +385,7 @@ internal sealed partial class SubWorldManager
     internal void UpdateWorldViews()
     {
         if (!acceptingOperations || worldViews.Count == 0) return;
+        cameraNavigator.UpdateFollow(spatialLayout);
         visibilitySystem.Update(MoveCamera.instance.main_camera, worldViews);
         navigationSection.Refresh();
     }
@@ -336,8 +418,10 @@ internal sealed partial class SubWorldManager
                 Destroy(instanceIds[i]);
             }
             worldViews.Clear();
+            parked.clear();
             spatialLayout.Clear();
             navigationSection.Clear();
+            inputRouter.Clear();
             cameraNavigator.Reset();
             nextInstanceId = 0;
         }

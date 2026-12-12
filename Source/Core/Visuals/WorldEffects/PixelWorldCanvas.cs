@@ -9,7 +9,7 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
 {
     internal const int Width = 224, Height = 128;
     private enum Mark { Box, Disc, Polygon, Lightning, LightningTrace, DistrictFront, Pillar, PillarGlow, Copper, Dune,
-        FireCore, FireLight, MeteorImpact, SunGround, SunVolume, Scorch, Storm, WaterCurrent, SpellInk }
+        FireCore, FireLight, MeteorImpact, SunGround, SunVolume, Scorch, Storm, WaterCurrent, SpellInk, Landscape }
     private readonly struct Stroke(Mark kind, Vector4 shape, string color, float alpha, Vector4 state = default,
         Vector4 detail = default, Rect bounds = default, int dataStart = 0, int dataCount = 0)
     {
@@ -205,6 +205,9 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
                 case Mark.WaterCurrent:
                     batch.WaterCurrent(shape, stroke.State);
                     break;
+                case Mark.Landscape:
+                    batch.Landscape(shape, stroke.State, stroke.Color, stroke.Alpha);
+                    break;
                 case Mark.SpellInk:
                     batch.SpellInk((PixelSpellInk)stroke.Alpha, stroke.Bounds, shape, stroke.State, stroke.Detail,
                         points, stroke.DataStart, stroke.DataCount);
@@ -359,6 +362,11 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
 
     public void Disc(Vector2 at, float radiusX, float radiusY, string color, float alpha) =>
         Draw(new Stroke(Mark.Disc, new Vector4(at.x, at.y, radiusX, radiusY), color, alpha));
+
+    /// <summary>登记要交给共用着色器的云雾、水流或门光。</summary>
+    internal void Landscape(Vector2 at, Vector2 reach, float time, int kind, float phase, string color, float opacity) =>
+        Draw(new Stroke(Mark.Landscape, new Vector4(at.x, at.y, reach.x, reach.y), color, opacity,
+            new Vector4(time, kind, phase)));
 
     public void Poly(string color, float alpha, params Vector2[] outline) =>
         Poly(color, alpha, (IReadOnlyList<Vector2>)outline);

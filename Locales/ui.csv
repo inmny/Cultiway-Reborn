@@ -421,6 +421,7 @@ Cultiway.Sect.Affair.OrganizeScripture.Info,整理宗门典籍并积累贡献
 Cultiway.Sect.Affair.LectureCultibook,宗门讲法
 Cultiway.Sect.Affair.LectureCultibook.Info,为同宗成员讲解功法，使其了解或学会新功法
 Cultiway.WorldLog.SectFounded,$actor$ 创立了 $sect$，立下主修传承：$value$
+Cultiway.WorldLog.SectDomainOpened,$actor$ 在灵眼旁为 $sect$ 开辟了云台洞天
 Cultiway.WorldLog.SectJoined,$actor$ 加入了 $sect$，身份：$value$
 Cultiway.WorldLog.SectPromoted,$sect$ 提拔 $actor$ 为 $value$
 Cultiway.WorldLog.SectSuccession,$actor$ 继任为 $sect$ 掌门
@@ -1744,3 +1745,73 @@ Cultiway.SpiritVein.HallArea,明堂可用地块
 Cultiway.SpiritVein.Convergence,聚气程度
 Cultiway.SpiritVein.Shelter,藏风程度
 Cultiway.SpiritVein.Leakage,泄气程度
+Cultiway.SubWorld.Buildings,建筑目录
+Cultiway.SubWorld.Buildings.Description,从原版目录选取一座建筑并放在小世界
+Cultiway.SubWorld.RemoveBuilding,拆除建筑
+Cultiway.SubWorld.RemoveBuilding.Description,点击小世界内的建筑以拆除
+Cultiway.SubWorld.SetEntrance,设置入口
+Cultiway.SubWorld.SetEntrance.Description,在主世界点击一座建筑作为这个小世界的入口
+Cultiway.SubWorld.Enter,进入小世界
+Cultiway.SubWorld.Enter.Description,让主世界中已选中并靠近入口的人物进入这个小世界
+Cultiway.SubWorld.Leave,撤离
+Cultiway.SubWorld.Leave.Description,结束当前工作并让选中的访客从出口返回主世界
+Cultiway.SubWorld.Facility,设施值守
+Cultiway.SubWorld.Facility.Description,为选中的人物指定一座建筑。人物会到场值守并返回
+Cultiway.SubWorld.CancelTask,取消任务
+Cultiway.SubWorld.CancelTask.Description,结束选中人物当前的任务并释放他占用的位置
+Cultiway.SubWorld.Tool.Place,左键放置建筑，右键取消
+Cultiway.SubWorld.Tool.Remove,左键拆除建筑，右键取消
+Cultiway.SubWorld.Tool.Entrance,请在主世界点击要作为入口的建筑
+Cultiway.SubWorld.Tool.Facility,请点击一座建筑作为值守目标
+Cultiway.SubWorld.Tool.MainFacility,请选择主世界人物，再点击一座建筑作为值守目标
+Cultiway.SubWorld.Tool.Applied,已执行
+Cultiway.SubWorld.Tool.Failed,当前位置或对象无法执行此操作
+Cultiway.SubWorld.Tool.EnterFailed,请设置入口并选中附近可进入的人物。驻点只接纳所属宗门的弟子
+Cultiway.SubWorld.Tool.Leaving,人物正前往出口，到达后自动返回主世界
+Cultiway.SubWorld.Tool.Returned,人物已返回主世界
+Cultiway.SubWorld.Tool.NoExitPath,人物走不到出口，可调整路线后重试
+Cultiway.SubWorld.Tool.NoLanding,主世界没有安全的落脚点，人物仍在小世界
+Cultiway.SubWorld.Create.Purpose,选择小世界用途
+Cultiway.SubWorld.Create.Sect,选择所属宗门
+Cultiway.SubWorld.Create.NoSects,主世界还没有宗门
+Cultiway.SubWorld.Navigation.NamedRuntime,{0} {1}
+Cultiway.SubWorld.Purpose.Sandbox,测试小世界
+Cultiway.SubWorld.Purpose.Station,宗门驻点
+Cultiway.SubWorld.Purpose.Station.Description,接纳所属宗门的弟子，指定建筑作为轮值岗位
+Cultiway.SubWorld.Purpose.Ruins,遗迹
+Cultiway.SubWorld.Purpose.Ruins.Description,派人物进入，指定可见的资源点进行采集
+Cultiway.SubWorld.Purpose.Ecology,生态小世界
+Cultiway.SubWorld.Purpose.Ecology.Description,观察自然环境和本地动物的活动
+Cultiway.SubWorld.Purpose.SectDomain,宗门洞天
+Cultiway.SubWorld.Template.CloudTerrace,云台洞天
+Cultiway.SubWorld.Observe.SectDomain,观察洞天
+Cultiway.SubWorld.Observe.SectEntrance,查看洞天入口
+Cultiway.SubWorld.Observe.Locate,定位
+Cultiway.SubWorld.Observe.Follow,跟随人物
+Cultiway.SubWorld.Observe.Follow.Description,点击洞天内的人物，在此跟随或停止跟随
+Cultiway.SubWorld.Template.RuinedDaoGround,残破古修道场
+Cultiway.SubWorld.Template.RuinedDaoGround.Description,废弃道场里散落着可采集的材料
+Cultiway.SubWorld.DutyPost,设置值守岗位
+Cultiway.SubWorld.DutyPost.Description,点击驻点建筑，登记或取消它的轮值岗位
+Cultiway.SubWorld.DutyMember,切换轮值资格
+Cultiway.SubWorld.DutyMember.Description,将选中的弟子加入或移出本驻点的轮值名单
+Cultiway.SubWorld.Gather,采集遗迹资源
+Cultiway.SubWorld.Gather.Description,为选中的访客指定一个资源点
+Cultiway.SubWorld.GatherCancel,取消采集
+Cultiway.SubWorld.GatherCancel.Description,结束选中人物的当前任务并释放占用
+Cultiway.SubWorld.Tool.DutyPost,点击建筑以设置或取消轮值岗位
+Cultiway.SubWorld.Tool.DutyPostAdded,建筑已登记为轮值岗位
+Cultiway.SubWorld.Tool.DutyPostRemoved,已取消该建筑的轮值岗位
+Cultiway.SubWorld.Tool.DutyPostVacant,值守岗位空闲
+Cultiway.SubWorld.Tool.DutyPostWorking,{0} 正在值守
+Cultiway.SubWorld.Tool.DutyPostApproach,{0} 正前往岗位
+Cultiway.SubWorld.Tool.DutyMemberAdded,已加入轮值名单
+Cultiway.SubWorld.Tool.DutyMemberRemoved,已移出轮值名单
+Cultiway.SubWorld.Tool.Gather,点击一个遗迹资源点
+Cultiway.SubWorld.Tool.ResourceReady,可采集 {0}
+Cultiway.SubWorld.Tool.ResourceTaken,有人正在采集 {0}
+Cultiway.SubWorld.Tool.Depleted,这里的资源已经采尽
+Cultiway.SubWorld.Tool.Gathered,材料已放入人物背包
+Cultiway.SubWorld.Tool.GatherFailed,人物未能完成采集
+Cultiway.UI.SubWorldBuildingCatalog Title,小世界建筑
+Cultiway.SubWorld.Tool.SelectBuilding,选择建筑

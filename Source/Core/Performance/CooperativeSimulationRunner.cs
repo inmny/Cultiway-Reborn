@@ -175,10 +175,13 @@ internal sealed class CooperativeSimulationRunner
                 break;
             }
 
+            bool finishing = stage == SimulationStage.Complete && !cyclePaused;
             FramePriorityGovernor.RunPhase(
                 domain,
                 phase,
                 ExecuteCurrentStage);
+            // 只在正常模拟结束处启动世界差事。读档、存档和主动排空可能正在容器遍历中。
+            if (finishing && !Active) ModClass.I?.UpdateSubWorldStories();
         }
     }
 

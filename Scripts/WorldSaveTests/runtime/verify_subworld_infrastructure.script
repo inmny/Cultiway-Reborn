@@ -1,0 +1,152 @@
+// 小世界验收：原版目录、占地、两个角色争用、人物归属与当前格式读档。
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Collections.Generic;
+using Friflo.Engine.ECS;
+using UnityEngine;
+using Cultiway;
+
+var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+object Get(object value, string name) => value.GetType().GetProperty(name, flags).GetValue(value);
+object Call(object value, string name, params object[] args) =>
+    value.GetType().GetMethod(name, flags).Invoke(value, args);
+void Check(bool result, string message) { if (!result) throw new InvalidOperationException(message); }
+
+string output = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+string fixture = Path.Combine(output, "subworld-fixture");
+Config.paused = true;
+Game.Resume();
+World.world.save_manager.loadWorld(fixture);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+await Game.NextFrame();
+Config.paused = true;
+object manager = Cultiway.ModClass.I.GetType().GetProperty("SubWorldManager", flags).GetValue(Cultiway.ModClass.I);
+object sandbox = Enum.ToObject(typeof(Cultiway.ModClass).Assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"), 0);
+string test = (string)manager.GetType().GetField("TestSubWorldTemplateId", flags).GetRawConstantValue();
+long id = (long)Call(manager, "CreateFromWorld", test, 32, 32, null, sandbox, 0L);
+object runtime = Call(manager, "Get", id);
+object clock = Get(runtime, "Clock");
+object runner = Get(runtime, "Tasks");
+var assembly = typeof(Cultiway.ModClass).Assembly;
+var objects = "Cultiway.Core.SubWorlds.Objects.";
+var visualType = assembly.GetType(objects + "SubWorldVisual");
+var movementType = assembly.GetType("Cultiway.Core.SubWorlds.Runtime.SubWorldMovement");
+
+for (int y = 20; y < 34; y++)
+for (int x = 20; x < 34; x++) World.world.GetTileSimple(x, y).setTileTypes("soil_low", null);
+WorldTile mainTile = World.world.GetTileSimple(22, 25);
+Building entrance = World.world.buildings.addBuilding("statue", mainTile);
+Check(entrance != null && AssetManager.buildings.list.Contains(entrance.asset), "样板建筑必须来自同一原版目录");
+long entranceId = entrance.getID();
+Check((bool)Call(manager, "TrySetEntrance", id, entrance), "入口绑定失败");
+Actor original = World.world.units.createNewUnit("wolf", World.world.GetTileSimple(21, 25), pAdultAge: true);
+long actorId = original.getID();
+object originalBatch = original.batch;
+Check((bool)Call(manager, "TryEnter", id, original), "真实人物进入失败");
+Check(!(bool)Call(manager, "TryEnter", id, original), "同一人物重复进入");
+Check((bool)Call(manager, "IsAway", original) && !ReferenceEquals(originalBatch, original.batch) &&
+    !original.is_visible && World.world.units.get(actorId) == original, "人物必须由小世界单独推进且可存档");
+object[] request = { actorId, 0L, 0L };
+Check((bool)Call(manager, "TryGetVisitor", request), "入口没有登记访客");
+long visitor = (long)request[2];
+
+int facilityTile = 18 * 32 + 4;
+object[] place = { "statue", facilityTile, null };
+Check((bool)Call(runtime, "TryPlaceBuilding", place), "无法用原版编号放置建筑");
+int building = (int)Get(place[2], "Value");
+Check(!(bool)Call(runtime, "TryPlaceBuilding", new object[] { "statue", facilityTile, null }), "重叠未拒绝");
+var addActor = runtime.GetType().GetMethod("AddActor", flags);
+for (long n = 25; n < 57; n++)
+{
+    int tile = 16 * 32 + 1;
+    var position = new Vector3(1.5f, 16.5f, 0f);
+    object movement = Activator.CreateInstance(movementType, flags, null, new object[] { 4f, tile }, null);
+    _ = addActor.Invoke(runtime, new[] { (object)"wolf", position, Activator.CreateInstance(visualType), movement, n, 0L });
+    Check((bool)Call(runner, "TryAssign", n, (long)building, 0), "本地角色任务登记失败");
+}
+Check((bool)Call(runner, "TryAssign", visitor, (long)building, 5), "访客任务登记失败");
+Call(clock, "SetPaused", false);
+Call(clock, "Accumulate", 1f, false);
+Call(runtime, "RunTick");
+Check((long)Call(runner, "GetClaimOwner", (long)building) == visitor, "同批竞争应服从优先级");
+Call(runtime, "RunTick");
+Check((bool)Call(runner, "Cancel", visitor), "无法取消值守任务");
+Call(runtime, "RunTick");
+Check((long)Call(runner, "GetClaimOwner", (long)building) == 25L, "取消后应该唤醒下一角色");
+Check((bool)Call(runtime, "TryRemoveBuildingAt", facilityTile), "装修拆除失败");
+Check((long)Call(runner, "GetClaimOwner", (long)building) == 0L &&
+    !(bool)Call(runner, "Owns", 25L), "拆除后仍占用位置");
+place[2] = null;
+Check((bool)Call(runtime, "TryPlaceBuilding", place), "拆除后原格无法再次放置");
+int replacement = (int)Get(place[2], "Value");
+Check(replacement > building, "拆除后复用了建筑编号");
+Check((bool)Call(runner, "TryAssign", visitor, (long)replacement, 5), "访客新任务没接上");
+Call(runtime, "RunTick");
+Call(clock, "SetPaused", true);
+Call(manager, "Focus", id);
+var views = (System.Collections.IDictionary)manager.GetType().GetField("worldViews", flags).GetValue(manager);
+var bounds = (Rect)Get(views[id], "WorldBounds");
+MoveCamera.instance.focusOn(new Vector3(bounds.xMin + 4.5f, bounds.yMin + 18.5f));
+MoveCamera.instance.forceZoom(12f);
+for (int frame = 0; frame < 40; frame++) await Game.NextFrame();
+string buildingScreenshot = Screen.Capture("小世界原版建筑.png");
+await Game.NextFrame();
+var catalog = assembly.GetType("Cultiway.UI.SubWorlds.SubWorldBuildingCatalogWindow");
+catalog.GetMethod("Open", flags).Invoke(null, new object[] { (Action<string>)(_ => { }) });
+await Game.WaitUntil(() => ScrollWindow.isCurrentWindow("Cultiway.UI.SubWorldBuildingCatalog"), 600);
+float visibleAt = Time.unscaledTime + .5f;
+await Game.WaitUntil(() => Time.unscaledTime >= visibleAt, 600);
+object catalogWindow = catalog.GetField("instance", flags).GetValue(null);
+object menu = catalog.GetField("menu", flags).GetValue(catalogWindow);
+int options = ((System.Collections.ICollection)menu.GetType().GetField("_options", flags).GetValue(menu)).Count;
+Check(options == AssetManager.buildings.list.Count, "目录没有沿用原版的完整建筑列表");
+string catalogScreenshot = Screen.Capture("小世界建筑目录.png");
+for (int frame = 0; frame < 10; frame++) await Game.NextFrame();
+catalog.GetMethod("CloseIfOpen", flags).Invoke(null, null);
+
+string save = Path.Combine(output, "subworld-travel-save");
+Directory.CreateDirectory(save);
+SavedMap saved = SaveManager.saveWorldToDirectory(save);
+Check(saved.actors_data.Any(data => data.id == actorId), "原人物没有进入原版存档");
+World.world.save_manager.loadWorld(save);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+await Game.NextFrame();
+Config.paused = true;
+object restored = Call(manager, "Get", id);
+object restoredRunner = Get(restored, "Tasks");
+Actor loaded = World.world.units.get(actorId);
+Check(loaded != null && (bool)Call(manager, "IsAway", loaded), "读档丢失人物世界归属");
+Check((long)Call(restoredRunner, "GetClaimOwner", (long)replacement) == visitor, "读档丢失任务占用");
+object restoredClock = Get(restored, "Clock");
+Config.paused = false;
+Call(restoredClock, "SetPaused", false);
+Call(restoredClock, "TrySetLocalSpeed", 4f);
+for (int frame = 0; frame < 2200 && (bool)Call(restoredRunner, "Owns", visitor); frame++) await Game.NextFrame();
+Config.paused = true;
+var outcome = Get(restoredRunner, "LastResult");
+Check((long)outcome.GetType().GetField("Item1").GetValue(outcome) == visitor &&
+    outcome.GetType().GetField("Item2").GetValue(outcome).ToString() == "Completed", "读档后的任务没有正常完成");
+Check((bool)Call(manager, "Destroy", id), "销毁世界归还访客失败");
+Check(!(bool)Call(manager, "IsAway", loaded) && loaded.isAlive() && loaded.batch != null &&
+    World.world.units.get(actorId) == loaded && World.world.units.getSimpleList().Count(actor => actor.getID() == actorId) == 1,
+    "归还后原版没有恰好一个活人物");
+long ruin = (long)Call(manager, "CreateFromWorld", Cultiway.Content.SubWorlds.SubWorldTemplates.RuinedDaoGround.id, 48, 48, null, sandbox, 0L);
+Building restoredEntrance = World.world.buildings.get(entranceId);
+Check((bool)Call(manager, "TrySetEntrance", ruin, restoredEntrance), "返回样板入口绑定失败");
+Check((bool)Call(manager, "TryEnter", ruin, loaded) && (bool)Call(manager, "TryLeave", actorId), "正常出口往返失败");
+var mainTasksType = assembly.GetType("Cultiway.Core.ActorAI.MainWorldActorTasks");
+object mainTasks = mainTasksType.GetProperty("Instance", flags).GetValue(null);
+WorldTile start = loaded.current_tile;
+Check((bool)Call(mainTasks, "TryAssign", loaded, restoredEntrance), "主世界任务无法接管");
+bool walked = false;
+Config.paused = false;
+for (int frame = 0; frame < 1800 && (bool)Call(mainTasks, "Owns", loaded); frame++)
+{
+    await Game.NextFrame();
+    walked |= loaded.current_tile != start;
+}
+Config.paused = true;
+Check(walked && loaded.current_tile == start && !(bool)Call(mainTasks, "Owns", loaded), "主世界任务未能走到设施并返回");
+return new { instance = id, actorId, parallelActors = 33, firstClaim = visitor, nextClaim = 25, replacement, options, buildingScreenshot, catalogScreenshot, restored = true, returned = true, mainTask = true };

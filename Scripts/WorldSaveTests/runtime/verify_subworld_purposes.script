@@ -1,0 +1,276 @@
+// 验证三种小世界用途、任务中断、真实人物归还与当前存档续跑。
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.Content.SubWorlds;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+
+var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+var assembly = typeof(Cultiway.ModClass).Assembly;
+object Get(object value, string name) => value.GetType().GetProperty(name, flags).GetValue(value);
+object Field(object value, string name) => value.GetType().GetField(name, flags).GetValue(value);
+object Call(object value, string name, params object[] args) => value.GetType().GetMethod(name, flags).Invoke(value, args);
+object Purpose(string name) => Enum.Parse(assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldPurpose"), name);
+void Check(bool result, string message)
+{
+    if (!result) throw new InvalidOperationException(message);
+    Log.Info(message);
+}
+string output = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+string fixture = Path.Combine(output, "subworld-fixture");
+void Save(string path)
+{
+    Directory.CreateDirectory(path);
+    SaveManager.saveWorldToDirectory(path);
+}
+async System.Threading.Tasks.Task Load(string path)
+{
+    Config.paused = true;
+    World.world.save_manager.loadWorld(path);
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
+    await Game.NextFrame();
+    Config.paused = true;
+}
+Game.Resume();
+await Load(fixture);
+object manager = Get(Cultiway.ModClass.I, "SubWorldManager");
+object Runtime(long id) => Call(manager, "Get", id);
+object Tasks(object runtime) => Get(runtime, "Tasks");
+long Open(string template, int size, string purpose, long sect = 0) =>
+    (long)Call(manager, "CreateFromWorld", template, size, size, null, Purpose(purpose), sect);
+void Play(object runtime, bool active)
+{
+    var clock = Get(runtime, "Clock");
+    if (active) Call(clock, "TrySetLocalSpeed", 4f);
+    Call(clock, "SetPaused", !active);
+}
+bool Owns(object runtime, long local) => (bool)Call(Tasks(runtime), "Owns", local);
+long Claim(object runtime, int target) => (long)Call(Tasks(runtime), "GetClaimOwner", (long)target);
+long Enter(long world, Actor actor)
+{
+    Check((bool)Call(manager, "TryEnter", world, actor), "真实人物进入小世界");
+    object[] link = { actor.getID(), 0L, 0L };
+    Check((bool)Call(manager, "TryGetVisitor", link), "小世界保留原人物身份");
+    return (long)link[2];
+}
+Actor Spawn(int x, int y) => World.world.units.createNewUnit("human", World.world.GetTileSimple(x, y), pAdultAge: true);
+Building Entrance(int x, int y) => World.world.buildings.addBuilding("statue", World.world.GetTileSimple(x, y));
+void FocusTile(long world, int tile)
+{
+    Call(manager, "Focus", world);
+    var views = (IDictionary)Field(manager, "worldViews");
+    var bounds = (Rect)Get(views[world], "WorldBounds");
+    var grid = Get(Runtime(world), "Grid");
+    int width = (int)Get(grid, "Width");
+    MoveCamera.instance.focusOn(new Vector3(bounds.xMin + tile % width + 0.5f, bounds.yMin + tile / width + 0.5f));
+    MoveCamera.instance.forceZoom(12f);
+}
+
+for (int y = 20; y < 43; y++)
+for (int x = 20; x < 43; x++) World.world.GetTileSimple(x, y).setTileTypes("soil_low", null);
+Actor first = Spawn(21, 25), second = Spawn(23, 25), outsider = Spawn(21, 24);
+var sect = WorldboxGame.I.Sects.newObject();
+sect.Setup(first);
+second.GetExtend().SetSect(sect);
+long firstId = first.getID(), secondId = second.getID();
+
+var window = assembly.GetType("Cultiway.UI.SubWorlds.SubWorldCreationWindow");
+window.GetMethod("Open", flags).Invoke(null, new[] { manager });
+await Game.WaitUntil(() => ScrollWindow.isCurrentWindow("Cultiway.UI.SubWorldCreationWindow"), 600);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 600);
+float captureAt = Time.unscaledTime + 0.6f;
+await Game.WaitUntil(() => Time.unscaledTime >= captureAt, 600);
+object creation = window.GetField("instance", flags).GetValue(null);
+var purposeButtons = ((GameObject)Field(creation, "purposePage")).GetComponentsInChildren<UnityEngine.UI.Button>();
+Check(purposeButtons.Length == 3 && purposeButtons.All(button => button.gameObject.activeInHierarchy),
+    "创建窗口显示宗门驻点、遗迹、生态三种可点击的用途");
+string purposesImage = Screen.Capture(Path.Combine(output, "小世界用途选择.png"));
+await Game.NextFrame();
+Call(creation, "ChoosePurpose", Purpose("Station"));
+Call(creation, "SelectTemplate", SubWorldTemplates.BoringPlains.id);
+Call(creation, "ChooseSect");
+var sectMenu = Field(creation, "sectMenu");
+var option = ((IEnumerable)Field(sectMenu, "_options")).Cast<object>().First(item => (string)Field(item, "Label") == sect.name);
+((Action)Field(option, "Select"))();
+Call(sectMenu, "Clear");
+Call(creation, "TryCreate");
+long stationId = (long)Get(manager, "FocusedInstanceId");
+object station = Runtime(stationId);
+Check(Get(station, "Purpose").ToString() == "Station" && (long)Get(station, "SectId") == sect.getID(),
+    "通过创建窗口选择的用途、模板和宗门都已生效");
+Building stationEntrance = Entrance(22, 25);
+Check((bool)Call(manager, "TrySetEntrance", stationId, stationEntrance), "驻点入口绑定原版建筑");
+Check(!(bool)Call(manager, "TryEnter", stationId, outsider), "驻点拒绝外宗人物");
+long firstLocal = Enter(stationId, first), secondLocal = Enter(stationId, second);
+int entry = ((int[])Field(Get(station, "MapData"), "EntryTileIndices"))[0];
+int post = 0;
+foreach (int tile in ((IEnumerable)Call(station, "ReachableGround", entry, 8)).Cast<int>().Skip(4))
+{
+    object[] placement = { "statue", tile, null };
+    if (!(bool)Call(station, "TryPlaceBuilding", placement)) continue;
+    post = (int)Get(placement[2], "Value");
+    if ((bool)Call(station, "ToggleDutyPost", post)) break;
+    Call(station, "TryRemoveBuildingAt", tile);
+    post = 0;
+}
+Check(post > 0, "原版石像建立为驻点岗位");
+Check((bool)Call(station, "ToggleDutyMember", firstLocal) && (bool)Call(station, "ToggleDutyMember", secondLocal),
+    "两名弟子加入本驻点的轮值名单");
+Play(station, true);
+Config.paused = false;
+await Game.WaitUntil(() => Claim(station, post) != 0, 1200);
+Check(Claim(station, post) == firstLocal, "同时等待时按稳定角色编号安排首班");
+await Game.WaitUntil(() => (bool)Call(Tasks(station), "IsUsing", firstLocal), 2400);
+Check((bool)Call(station, "TryWithdraw", firstLocal), "撤离指令打断首班值守");
+await Game.WaitUntil(() => !(bool)Call(manager, "IsAway", first) && Claim(station, post) == secondLocal, 2400);
+Check(World.world.units.get(firstId) == first && first.isAlive(), "原人物返回主世界且下一名弟子接班");
+Play(station, false);
+Config.paused = true;
+
+long ruinId = Open(SubWorldTemplates.RuinedDaoGround.id, 48, "Ruins");
+object ruin = Runtime(ruinId);
+var resources = (IDictionary)Get(ruin, "Resources");
+Check(resources.Count >= 2 && resources.Count <= 4, "遗迹随机生成二至四处可采资源");
+string ResourceLayout(object runtime)
+{
+    var points = (IDictionary)Get(runtime, "Resources");
+    return string.Join("|", points.Keys.Cast<int>().OrderBy(key => key)
+        .Select(key => $"{key}:{Field(points[key], "Material")}"));
+}
+int ruinSeed = (int)Get(ruin, "Seed");
+long RepeatRuins(int seed) => (long)Call(manager, "Create", SubWorldTemplates.RuinedDaoGround.id,
+    Get(ruin, "Anchor"), seed, null, Purpose("Ruins"), 0L, false);
+long repeated = RepeatRuins(ruinSeed);
+Check(ResourceLayout(Runtime(repeated)) == ResourceLayout(ruin), "相同种子抽到同一组资源");
+Call(manager, "Destroy", repeated);
+long varied = RepeatRuins(ruinSeed + 23);
+Check(ResourceLayout(Runtime(varied)) != ResourceLayout(ruin), "不同种子的资源有所变化");
+Call(manager, "Destroy", varied);
+int target = resources.Keys.Cast<int>().First();
+object[] useTile = { (long)target, 0 };
+Check((bool)Call(ruin, "TryGetUseTile", useTile), "遗迹资源有可达使用格");
+FocusTile(ruinId, (int)useTile[1]);
+float ruinCaptureAt = Time.unscaledTime + 0.6f;
+await Game.WaitUntil(() => Time.unscaledTime >= ruinCaptureAt, 1800);
+string ruinsImage = Screen.Capture(Path.Combine(output, "遗迹资源.png"));
+await Game.NextFrame();
+Building ruinEntrance = Entrance(35, 25);
+Check((bool)Call(manager, "TrySetEntrance", ruinId, ruinEntrance), "遗迹入口连接主世界");
+Actor gatherer = Spawn(34, 25), waiter = Spawn(36, 25);
+long gathererId = gatherer.getID(), waiterId = waiter.getID();
+int initial = gatherer.GetExtend().GetItems().Count(), waitingInitial = waiter.GetExtend().GetItems().Count();
+long collector = Enter(ruinId, gatherer), waiting = Enter(ruinId, waiter);
+int exit = ((int[])Field(Get(ruin, "MapData"), "ExitTileIndices"))[0];
+var tileType = assembly.GetType("Cultiway.Core.SubWorlds.Model.SubWorldTile");
+object Tile(string top) => Activator.CreateInstance(tileType, flags, null, new object[] { "soil_low", top }, null);
+Call(ruin, "SetTile", exit, Tile("wall_ancient"));
+Check((bool)Call(ruin, "TryWithdraw", collector), "出口暂时受阻时仍可收到撤离请求");
+Play(ruin, true);
+Config.paused = false;
+await Game.WaitUntil(() => ((IDictionary)Get(ruin, "WithdrawalFailures")).Contains(collector), 1200);
+Check((bool)Call(manager, "IsAway", gatherer), "撤离失败时保留小世界归属");
+Config.paused = true;
+Call(ruin, "SetTile", exit, Tile(null));
+Call(ruin, "CancelTask", collector);
+Check((bool)Call(ruin, "TryGather", collector, target) && (bool)Call(ruin, "TryGather", waiting, target),
+    "两个访客都能收到玩家指定的采集任务");
+
+long ecoId = Open(SubWorldTemplates.NaturalWorld.id, 64, "Ecology");
+object ecology = Runtime(ecoId);
+var animals = (IDictionary)Get(ecology, "Animals");
+Check(animals.Count == 6 && !(bool)Call(manager, "TrySetEntrance", ecoId, ruinEntrance) &&
+    !(bool)Call(ecology, "TryPlaceBuilding", new object[] { "statue", 0, null }),
+    "生态世界生成六只本地动物并只开放观察");
+var getActorTile = assembly.GetType("Cultiway.Core.ActorAI.IActorTaskWorld").GetMethod("TryGetActorTile");
+int ActorTile(object runtime, long local)
+{
+    object[] query = { local, 0 };
+    return (bool)getActorTile.Invoke(runtime, query) ? (int)query[1] : -1;
+}
+var startingTiles = animals.Keys.Cast<long>().ToDictionary(local => local, local => ActorTile(ecology, local));
+int habitat = (int)Field(animals[animals.Keys.Cast<long>().First()], "Home");
+FocusTile(ecoId, habitat);
+Play(ecology, true);
+Config.paused = false;
+await Game.WaitUntil(() => startingTiles.Any(pair => ActorTile(ecology, pair.Key) != pair.Value), 1800);
+Check(startingTiles.Any(pair => ActorTile(ecology, pair.Key) >= 0 &&
+    ActorTile(ecology, pair.Key) != pair.Value), "生态动物沿真实路径走到另一个格子");
+string ecologyImage = Screen.Capture(Path.Combine(output, "生态小世界.png"));
+await Game.WaitUntil(() => (bool)Call(Tasks(ruin), "IsUsing", collector), 3600);
+Check(Claim(ruin, target) == collector && Owns(ruin, waiting), "两人争同一点时只允许一人开始采集");
+Config.paused = true;
+Play(ruin, false);
+Play(ecology, false);
+string save = Path.Combine(output, "subworld-purposes-progress");
+Save(save);
+await Load(save);
+ruin = Runtime(ruinId);
+ecology = Runtime(ecoId);
+station = Runtime(stationId);
+var loadedGatherer = World.world.units.get(gathererId);
+var loadedWaiter = World.world.units.get(waiterId);
+Check(Claim(station, post) == secondLocal && ((IDictionary)Get(station, "DutyRoster")).Contains(secondLocal) &&
+    (bool)Call(manager, "IsAway", World.world.units.get(secondId)), "实际读档保留驻点岗位、轮值名单和人物归属");
+Check(Claim(ruin, target) == collector && Owns(ruin, waiting), "实际读档恢复采集中占位和排队");
+animals = (IDictionary)Get(ecology, "Animals");
+Check(animals.Count == 6, "实际读档保留六只动物");
+int before = animals.Values.Cast<object>().Sum(value => (int)Field(value, "Sequence"));
+Play(ruin, true);
+Play(ecology, true);
+Config.paused = false;
+await Game.WaitUntil(() => !Owns(ruin, collector) && !Owns(ruin, waiting), 2400);
+Check(loadedGatherer.GetExtend().GetItems().Count() == initial + 1 &&
+    loadedWaiter.GetExtend().GetItems().Count() == waitingInitial, "同一资源只发一份材料，结算到原人物背包");
+Check((bool)Call(ruin, "TryWithdraw", collector), "采集完毕后可以撤离");
+await Game.WaitUntil(() => !(bool)Call(manager, "IsAway", loadedGatherer), 3600);
+Check(loadedGatherer.GetExtend().GetItems().Count() == initial + 1, "撤离后仍持有所采材料");
+await Game.WaitUntil(() => animals.Values.Cast<object>().Sum(value => (int)Field(value, "Sequence")) > before, 2400);
+Config.paused = true;
+string depletedSave = Path.Combine(output, "subworld-purposes-depleted");
+Save(depletedSave);
+await Load(depletedSave);
+var loadedResources = (IDictionary)Get(Runtime(ruinId), "Resources");
+Check(loadedResources.Count == resources.Count && (bool)Field(loadedResources[target], "Depleted"),
+    "再次读档保留原来的资源数量与采尽状态");
+
+station = Runtime(stationId);
+Call(station, "CancelTask", secondLocal);
+var roster = (IDictionary)Get(station, "DutyRoster");
+roster.Clear();
+var savedSect = WorldboxGame.I.Sects.get((long)Get(station, "SectId"));
+for (int i = 0; i < 18; i++)
+{
+    Actor member = Spawn(21, 25);
+    member.GetExtend().SetSect(savedSect);
+    object[] lookup = { member.getID(), 0L, 0L };
+    if (!(bool)Call(manager, "TryEnter", stationId, member) || !(bool)Call(manager, "TryGetVisitor", lookup) ||
+        !(bool)Call(station, "ToggleDutyMember", (long)lookup[2]))
+        throw new InvalidOperationException("无法准备同批轮值弟子");
+}
+var parallel = (System.Threading.Tasks.ParallelOptions)Field(Tasks(station), "parallel");
+int defaultThreads = parallel.MaxDegreeOfParallelism;
+double stationTime = (double)Get(Get(station, "Clock"), "LocalTime");
+(long Owner, double Ms) Assign(int threads)
+{
+    parallel.MaxDegreeOfParallelism = threads;
+    foreach (long actor in roster.Keys.Cast<long>().ToArray()) roster[actor] = stationTime;
+    var timer = System.Diagnostics.Stopwatch.StartNew();
+    Call(station, "AssignDuty", stationTime);
+    timer.Stop();
+    long owner = Claim(station, post);
+    Call(station, "CancelTask", owner);
+    return (owner, timer.Elapsed.TotalMilliseconds);
+}
+var singleThread = Assign(1);
+var fourThreads = Assign(4);
+parallel.MaxDegreeOfParallelism = defaultThreads;
+Check(singleThread.Owner > 0 && singleThread.Owner == fourThreads.Owner, "18 名弟子同批选岗，单线程和四线程的占位结果相同");
+return new
+{
+    stationId, ruinId, ecoId, purposesImage, ruinsImage, ecologyImage, resources = loadedResources.Count,
+    singleThread = new { singleThread.Owner, singleThread.Ms }, fourThreads = new { fourThreads.Owner, fourThreads.Ms }
+};
