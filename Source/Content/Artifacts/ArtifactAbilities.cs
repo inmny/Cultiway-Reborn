@@ -151,7 +151,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
         });
     }
 
-    private static int FlightOpeningCount(ArtifactAbilityInstance ability)
+    internal static int FlightOpeningCount(ArtifactAbilityInstance ability)
     {
         foreach (var parameter in ability.parameters)
             if (parameter.key == OpeningCount)
@@ -159,7 +159,7 @@ public partial class ArtifactAbilities : ExtendLibrary<ArtifactAbilityAsset, Art
         return 1;
     }
 
-    private static bool FlightOpeningTogether(ArtifactAbilityInstance ability)
+    internal static bool FlightOpeningTogether(ArtifactAbilityInstance ability)
     {
         foreach (var parameter in ability.parameters)
             if (parameter.key == OpeningTogether) return parameter.boolean;

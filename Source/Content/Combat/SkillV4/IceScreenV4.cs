@@ -82,7 +82,7 @@ internal static class IceScreenV4
             if (brush is not WorldSpellBrush world ||
                 result.Kind is not (SpellEventKind.Intercepted or SpellEventKind.Expired)) return;
 
-            double now = World.world.getCurWorldTime();
+            double now = world.PictureTime;
             ScreenArt art = world.FindArt<ScreenArt>(frame.Seed) ?? GetArt(world, frame.Seed);
             art.Fit(frame, frame.Age + IceScreenCast.Rise);
             Vector3? hit = result.Kind == SpellEventKind.Intercepted ? art.Strike(result.Point, now) : null;
@@ -101,7 +101,7 @@ internal static class IceScreenV4
         /// <param name="world">管理画面的四代画笔。</param>
         /// <param name="seed">这一段的独立编号。</param>
         private static ScreenArt GetArt(WorldSpellBrush world, int seed) =>
-            world.UseArt(seed, _ => new ScreenArt(seed));
+            world.UseArt(seed, _ => new ScreenArt(seed, world));
     }
 
     /// <summary>沿用原屏的像素片，在发布时把原画法的局部坐标放到实际挡面上。</summary>
@@ -119,11 +119,11 @@ internal static class IceScreenV4
 
         /// <summary>按共同世界时钟播放原冰屏。</summary>
         /// <param name="seed">这一段画面的细节种子。</param>
-        internal ScreenArt(int seed)
+        internal ScreenArt(int seed, WorldSpellBrush world)
         {
-            drawing = new IceScreenDrawing(Vector2.zero, Vector2.up, World.world.getCurWorldTime(), seed, default,
+            drawing = new IceScreenDrawing(Vector2.zero, Vector2.up, world.PictureTime, seed, default,
                 Vector2.left);
-            PixelFxPresentation.Play(this);
+            if (world.Cast?.Local == null) PixelFxPresentation.Play(this);
         }
 
         /// <summary>保存这一段实际绘制的姿态。</summary>

@@ -1,4 +1,6 @@
 using Cultiway.Content.Visuals;
+using Cultiway.Content.Artifacts;
+using Cultiway.Core.Skills.Spells;
 using Cultiway.Content.Artifacts.Baibao;
 using Cultiway.Content.KnightCombat;
 using Cultiway.Content.Libraries;
@@ -191,7 +193,7 @@ internal sealed partial class JournalInspection
             artifact = ArtifactInspection.TryCreate(item);
             if (owner.GetExtend().TryGetArtifactEquipRelation(item, out var relation))
                 Add(T("Control"), relation.state.GetName() + "  ·  " + relation.mode.GetName());
-            if (item.TryGetComponent(out ArtifactAbilitySet abilities)) AddAbilities(abilities);
+            if (item.TryGetComponent(out ArtifactAbilitySet abilities)) AddAbilities(abilities, owner, ArtifactSpellFollow.FrequencyFor(item, owner.id));
             if (item.TryGetComponent(out ArtifactMaterialData material))
                 Add(T("Stability"), $"{material.stability * 100:0.#}%");
             if (item.TryGetComponent(out ArtifactAppearance appearance)) Add(T("Parts"), appearance.parts.Length.ToString());
@@ -225,10 +227,56 @@ internal sealed partial class JournalInspection
         Present(name, kind, special.GetSprite(), action, apply);
     }
 
-    private void AddAbilities(ArtifactAbilitySet abilities)
+    private Action demonstrate;
+    private string itemKind;
+
+    private void AddAbilities(ArtifactAbilitySet abilities, Actor owner = null, SpellDamageFrequency frequency = SpellDamageFrequency.First)
     {
         foreach (var ability in abilities.abilities ?? [])
-            Add(BaibaoPresentation.GetAbilityName(ability.ability_id), BaibaoPresentation.GetAbilityDescription(ability));
+        {
+            Action play = null;
+            if (artifact != null && Content.Libraries.Manager.ArtifactAbilityLibrary.get(ability.ability_id)?.active_use != null)
+            {
+                play = () => Demonstrate(ability, owner, frequency);
+                demonstrate ??= play;
+            }
+            Add(BaibaoPresentation.GetAbilityName(ability.ability_id), BaibaoPresentation.GetAbilityDescription(ability), play);
+        }
+    }
+
+    private void Demonstrate(ArtifactAbilityInstance ability, Actor owner, SpellDamageFrequency frequency)
+    {
+        if (artifact == null) return;
+        ClearArena();
+        spell?.Dispose();
+        spell = SpellRehearsal.TryArtifact(artifact.Appearance, ability, owner, frequency);
+        if (spell == null) { RestoreModel(); return; }
+        arenaActor = owner;
+        itemKind ??= subtitle.text;
+        subtitle.text = BaibaoPresentation.GetAbilityName(ability.ability_id);
+        int row = lines.FindIndex(line => line.Key == subtitle.text);
+        if (row >= 0) ShowPage(row / keys.Length * keys.Length);
+        if (browsing) catalogTitle.Text.text = title.text + " · " + subtitle.text;
+        paused = slow = false;
+        looping = true;
+        picture.texture = spell.Image;
+        UiJournal.Place(picture.rectTransform, 0, 55, journal.Stage.rect.width, journal.Stage.rect.width / 1.2f);
+        spell.Advance(0);
+        BindArena();
+        Controls();
+    }
+
+    private void RestoreModel()
+    {
+        ClearArena();
+        spell?.Dispose();
+        spell = null;
+        if (itemKind != null) subtitle.text = itemKind;
+        if (browsing) catalogTitle.Text.text = title.text + " · " + subtitle.text;
+        picture.texture = artifact.Image;
+        note.text = T("Model");
+        UiJournal.Place(picture.rectTransform, (stage.rect.width - 160) / 2, 48, 160, 160);
+        Controls();
     }
 
     /// <summary>直接读取本地蓝图，与人物携带的实物使用同一个器身观察器。</summary>
@@ -248,6 +296,6 @@ internal sealed partial class JournalInspection
         foreach (var part in plan.Appearance.parts ?? [])
             Add(BaibaoPresentation.GetModuleName(part.module), BaibaoPresentation.GetVariantName(part.module, part.variant));
         Present(plan.Name, BaibaoPresentation.GetShapeName(plan) + " · " + plan.Level.GetName(),
-            service.GetIcon(plan), T("Manage"), actions);
+            service.GetIcon(plan), actions == null ? null : T("Manage"), actions);
     }
 }

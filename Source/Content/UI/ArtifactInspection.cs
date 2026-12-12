@@ -13,6 +13,7 @@ internal sealed class ArtifactInspection : IDisposable
 {
     private const int Size = 112;
     private readonly ArtifactAppearance appearance;
+    internal ArtifactAppearance Appearance => appearance;
     private readonly ArtifactAppearanceMesh mesh;
     private readonly ArtifactAppearanceTemplateDef template;
     private readonly List<Vector3> anchors = new();

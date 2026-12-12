@@ -426,6 +426,7 @@ public sealed class SpellRunner(ISpellWorld world)
 
     internal ISpellWorld World { get; } = world;
     private ISpellWorldParts WorldParts => World as ISpellWorldParts;
+    internal IReadOnlyList<SpellInstance> Parts => parts;
     public bool Completed => pending.Count == 0 && waiting == 0 && parts.Count == 0 && delayed.Count == 0 && (formations == null || formations.Count == 0);
 
     /// <summary>验证整个阵列后一起排入队列，发现无效阵位时拒绝整次请求。</summary>

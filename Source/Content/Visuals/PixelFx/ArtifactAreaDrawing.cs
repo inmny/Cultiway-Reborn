@@ -29,7 +29,10 @@ internal static partial class ArtifactAreaDrawing
     private static readonly List<Flash> flashes = new();
     private static long nextId;
 
-    /// <summary>按现有施放实例复用法域。点名只需保留短余势。</summary>
+    /// <summary>演武只借用画法和成品配色，局部画稿由预览窗口持有。</summary>
+    internal static Area LocalArea(ArtifactAbilityAsset asset, ArtifactAreaLook look, float radius) =>
+        new(default, null, asset.id, 0, default, radius, true, false, look, Colors(look), default, default, asset);
+
     internal static Area Prepare(ArtifactAbilityExecutionContext context, ArtifactAbilityAsset asset,
         string instance, Vector2 center, float radius, bool sustained, bool selected, ElementComposition element)
     {
@@ -218,7 +221,7 @@ internal static partial class ArtifactAreaDrawing
         internal float Radius { get; private set; } = radius;
         internal readonly ArtifactAreaLook Look = look;
         internal readonly ArtPalette Palette = palette;
-        internal readonly long Id = --nextId;
+        internal readonly long Id = item.IsNull ? -1 : --nextId;
         internal Color BrightColor { get; } = Parse(palette.Bright);
         internal double Started { get; private set; } = double.NaN;
         internal double LastPulse { get; private set; } = double.NegativeInfinity;
@@ -228,7 +231,19 @@ internal static partial class ArtifactAreaDrawing
         private int sequence;
         private Vector3 lastAnchor = center;
 
-        internal Vector3 AnchorPoint => ReadAnchor(Item, anchor, lastAnchor);
+        internal Vector3 AnchorPoint => Item.IsNull ? lastAnchor : ReadAnchor(Item, anchor, lastAnchor);
+
+        internal void DrawLocal(PixelWorldCanvas ground, PixelWorldCanvas air, Vector2 point, Vector3 outlet,
+            float now, float began, float pulse, float end)
+        {
+            Center = point;
+            lastAnchor = outlet;
+            Started = 0;
+            firstPulse = began;
+            LastPulse = pulse;
+            Ended = now >= end ? end : double.NaN;
+            PaintField(ground, air, air, this, now);
+        }
 
         /// <summary>召回后余下的雾仍收向器口最后部署的位置。</summary>
         internal Vector3 DrawAnchor => Frame.Sampled ? Frame.Anchor : Closing ? lastAnchor : AnchorPoint;

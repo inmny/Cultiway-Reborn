@@ -10,6 +10,7 @@ using Cultiway.Content.UI.Railways;
 using Cultiway.Content.UI.Territories;
 using Cultiway.Content.UI.VillageDuties;
 using Cultiway.Core;
+using Cultiway.Const;
 using Cultiway.Core.SubWorlds.Runtime;
 using Cultiway.Core.SubWorlds.Objects;
 using Cultiway.Core.Components;
@@ -35,7 +36,7 @@ internal sealed partial class WorldAtlas
     }
 
     private static readonly string[] symbols = { "cultiway/icons/iconSect", "ui/icons/iconKingdomList", "ui/icons/iconCity",
-        "cultiway/icons/plots/iconTrainStation", "ui/icons/iconZones", UiIcons.World };
+        "cultiway/icons/plots/iconTrainStation", "ui/icons/iconZones", UiIcons.World, "cultiway/icons/iconWakan" };
 
     private void Header(string name, string note, Sprite face, WorldTile tile, Action manage, params string[] tabs)
     {
@@ -96,6 +97,11 @@ internal sealed partial class WorldAtlas
     /// <summary>名录按对象编号翻页。天然地区和玩家划区分开，避免同号误选。</summary>
     private void ReadDirectory()
     {
+        if (layer == Layer.Wakan)
+        {
+            ShowWakan();
+            return;
+        }
         bool regions = layer == Layer.Region;
         Header(T(layer.ToString()), "", null, null,
             null, regions ? new[] { "Natural", "Custom" } : Array.Empty<string>());
@@ -217,6 +223,32 @@ internal sealed partial class WorldAtlas
         entries[entries.Count - 1].PersonId = key;
     }
 
+    private void ShowWakan()
+    {
+        string tide = "";
+        var record = ModClass.I.WorldRecord.E;
+        if (!record.IsNull && record.HasComponent<WakanTideStatus>())
+        {
+            var status = record.GetComponent<WakanTideStatus>();
+            tide = F(status.rise ? "Rising" : "Ebb", status.switch_timer / TimeScales.SecPerYear);
+        }
+        Header(T("Wakan"), tide, null, null, null);
+        if (!WorldWakanService.IsInitialized) return;
+        Describe("Pure", WorldWakanService.GetCleanStatistics());
+        Describe("Turbid", WorldWakanService.GetDirtyStatistics());
+        foreach (var city in World.world.cities.list.Where(c => c.isAlive() && c.getTile() != null))
+        {
+            var tile = city.getTile();
+            Link(Layer.Village, city.id, city.name, F("Breath", WorldWakanService.GetClean(tile),
+                WorldWakanService.GetDirty(tile)), tile, tile.building?.getLastColoredSprite() ?? Icon(symbols[(int)Layer.Village]));
+        }
+        void Describe(string key, WorldWakanStatistics value)
+        {
+            Add(T(key), F("TotalMean", value.Sum, value.Average), icon: Icon(symbols[(int)layer]));
+            Add(T(key + "Range"), F("Limits", value.Minimum, value.Maximum), icon: CivicArt.Icon("field"));
+        }
+    }
+
     private void ShowSect(Sect sect)
     {
         var gate = sect.GetResidenceTile();
@@ -246,8 +278,17 @@ internal sealed partial class WorldAtlas
                 if (building?.current_tile != null) Add(LMTools.GetOrFallback(building.asset.id, T("BuildingSite")),
                     T(building.isNormal() ? "Built" : "Building"), building.current_tile, icon: building.getLastColoredSprite());
             ShowVeins(zones);
+            var teachers = new HashSet<Sect>();
+            foreach (var member in sect.GetLivingMembers())
+            {
+                var master = member.GetExtend().GetMaster();
+                if (master?.data != null && master.isAlive() && master.GetExtend().sect is { } school &&
+                    school != sect && !school.isRekt() && teachers.Add(school))
+                    Link(Layer.Sect, school.getID(), school.name, F("TeacherLink", master.getName(), member.getName()),
+                        school.GetResidenceTile(), school.getBannerIcon());
+            }
             foreach (var peer in WorldboxGame.I.Sects)
-                if (peer != sect && !peer.isRekt() && home != null && peer.GetHomeCity() == home) SectLink(peer);
+                if (peer != sect && !peer.isRekt() && !teachers.Contains(peer) && home != null && peer.GetHomeCity() == home) SectLink(peer);
         }
         else if (chapter == 1)
         {
@@ -450,6 +491,11 @@ internal sealed partial class WorldAtlas
             Fact(2, "banner", countries.Count, T("Kingdom"));
             foreach (var city in settlements) CityLink(city);
             foreach (var country in countries) KingdomLink(country);
+            var cities = new HashSet<City>(settlements);
+            foreach (var sect in WorldboxGame.I.Sects)
+                if (!sect.isRekt() && cities.Contains(sect.GetHomeCity())) SectLink(sect);
+            foreach (var station in World.world.buildings.getSimpleList())
+                if (station.asset == Buildings.TrainStation && cities.Contains(station.city)) StationLink(station);
         }
         else foreach (var nextRegion in chapter == 1 ? manager.GetAdjacentRegions(region, region.data.Layer, int.MaxValue) :
                           manager.GetOverlappingRegions(region, int.MaxValue)) RegionLink(nextRegion);

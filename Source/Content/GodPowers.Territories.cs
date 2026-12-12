@@ -34,14 +34,14 @@ public partial class GodPowers
         ConfigureTerritoryPower(RenameTerritory, "rename", "iconEdit", TerritoryTools.Rename, false);
         TerritoryTools.PaintButton = PowerButtonCreator.CreateGodPowerButton(DrawTerritory.id,
             SpriteTextureLoader.getSprite("ui/icons/iconBorderBrush"));
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 1900,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OTHERS, PowerTabSections.WorldTools, 1900,
             "world.territory.select",
             PowerButtonCreator.CreateGodPowerButton(CreateTerritory.id, SpriteTextureLoader.getSprite("ui/icons/iconCityZones")),
             PowerButtonCreator.CreateGodPowerButton(SelectTerritory.id, SpriteTextureLoader.getSprite("ui/icons/iconVillages")));
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 1910,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OTHERS, PowerTabSections.WorldTools, 1910,
             "world.territory.paint", TerritoryTools.PaintButton,
             PowerButtonCreator.CreateGodPowerButton(EraseTerritory.id, SpriteTextureLoader.getSprite("ui/icons/iconEraser")));
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 1920,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OTHERS, PowerTabSections.WorldTools, 1920,
             "world.territory.delete",
             PowerButtonCreator.CreateGodPowerButton(DeleteTerritory.id, SpriteTextureLoader.getSprite("ui/icons/iconDemolish")),
             PowerButtonCreator.CreateGodPowerButton(RenameTerritory.id, SpriteTextureLoader.getSprite(UiIcons.Edit)));

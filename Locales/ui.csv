@@ -120,11 +120,8 @@ GeoRegionLandmassLayer,陆块图层
 GeoRegionLandmassLayer Description,阿巴阿巴
 GeoRegionMorphologyLayer,形态图层
 GeoRegionMorphologyLayer Description,阿巴阿巴
-Cultiway.UI.WindowWorldWakan Title,世界灵气
 Cultiway.UI.WindowNewCreatureInfo Title,人物志
-Cultiway.UI.WindowModInfo Title,模组介绍
 Cultiway.UI.WindowModInfo Title Description,查看修真之路的模组介绍
-Cultiway.UI.WindowSourcelessDamageLevelConfig Title,无来源伤害等级配置
 Cultiway.UI.WindowSourcelessDamageLevelConfig Title Description,配置各类无来源伤害（缺失攻击者）替代的境界等级
 Cultiway.SourcelessDamage.Header,无来源替代境界等级
 Cultiway.SourcelessDamage.AttackType.Acid,酸蚀
@@ -191,7 +188,6 @@ Cultiway.Benchmark.Pathfinding.Note,说明
 Cultiway.Benchmark.Pathfinding.WorkerNote,后台时间为各工作线程耗时之和
 Cultiway.UI.WindowModInfo.Tab.Warhammer,混沌降临
 Cultiway.UI.WindowModInfo.Tab.Warhammer Description,战锤四神、魔神化、魔塔、秩序阵营
-Cultiway.UI.WindowRealmNames Title,境界名称
 Cultiway.UI.WindowRealmNames Title Description,设置各修炼体系的境界显示名称
 Cultiway.UI.WindowRealmNames Description,这些名称保存到独立配置文件，不占用模组设置。编辑后会实时保存，默认按钮会按本地文本恢复当前页。
 Cultiway.UI.WindowRealmNames.Reset,默认
@@ -274,7 +270,6 @@ Cultiway.GeoRegion.Window.AdjacentRegions,邻接区域
 Cultiway.GeoRegion.Window.RegionRowValue,$layer$ · $tiles$ 格
 Cultiway.GeoRegion.Window.CityRowValue,人口：$population$
 Cultiway.GeoRegion.Window.Empty,暂无
-Cultiway.SelectedGeoRegion.Overview,概况
 Cultiway.SelectedGeoRegion.Related,重叠
 Cultiway.SelectedGeoRegion.Adjacent,邻接
 Cultiway.SelectedGeoRegion.Contains,包含
@@ -346,7 +341,6 @@ Cultiway.Sect.MapMode.Members,宗门人员
 Cultiway.Sect.Cultibooks,功法
 Cultiway.Sect.ElixirRecipes,丹方
 Cultiway.Sect.Skillbooks,术法
-Cultiway.Sect.Leader,掌门
 Cultiway.Sect.Founder,创派人
 Cultiway.Sect.HomeCity,驻地
 Cultiway.Sect.DoctrineCultibook,主修功法
@@ -1016,7 +1010,6 @@ Cultiway.ArtifactAbility.FivePhasePearlStrike,五行连珠
 Cultiway.ArtifactAbility.FivePhasePearlStrike.Description,距离 {0:0.#} · 连发 {1} 次 · 法术威力 ×{2:0.##} · 回针、跳籽、水弹、火球、飞岩轮流出手
 Cultiway.ArtifactAbility.LinkedPearlResonance,连珠共鸣
 Cultiway.ArtifactAbility.LinkedPearlResonance.Description,施法恢复 {0:0.##} 灵气 · 最多计入 {1} 个投射物 · 冷却 {2:0.#} 秒
-Cultiway.UI.WindowActorTargetFilter Title,目标筛选
 Cultiway.UI.WindowActorTargetFilter Title Description,配置当前世界工具允许影响的角色。
 Cultiway.ActorTargetFilter.UI.Context.Wanfa,万法阁 · 赐法目标
 Cultiway.ActorTargetFilter.UI.Context.Baibao,百宝阁 · 赠宝目标
@@ -1027,7 +1020,6 @@ Cultiway.UI.OptionMenu.State.Empty,没有匹配的选项
 Cultiway.UI.OptionMenu.FullLabel,完整名称
 Cultiway.UI.OptionMenu.Action.Close,关闭
 Cultiway.UI.OptionMenu.Tooltip.Close,关闭当前选项菜单并返回原窗口。
-Cultiway.UI.WindowUpgradeRainConfig Title,帝流浆配置
 Cultiway.UI.WindowUpgradeRainConfig Title Description,配置帝流浆的提升方式、数量和目标过滤条件。
 Cultiway.UpgradeRain.UI.Section.Mode,提升方式
 Cultiway.UpgradeRain.UI.Mode.FixedMinor,提升小境界
@@ -1089,7 +1081,6 @@ Cultiway.ActorFilter.UI.FilterType.Alliance,联盟
 Cultiway.ActorFilter.UI.FilterType.Army,军队
 Cultiway.ActorFilter.UI.FilterType.Sect,宗门
 Cultiway.ActorFilter.UI.FilterType.GeoRegion,地理区域
-Cultiway.UI.WindowElementRootRainConfig Title,灵根雨配置
 Cultiway.UI.WindowElementRootRainConfig Title Description,配置灵根雨的元素比例、综合强度和目标过滤条件。
 Cultiway.ElementRootRain.UI.Section.Composition,灵根比例与强度
 Cultiway.ElementRootRain.UI.Strength,综合强度
@@ -1815,12 +1806,3 @@ Cultiway.SubWorld.Tool.Gathered,材料已放入人物背包
 Cultiway.SubWorld.Tool.GatherFailed,人物未能完成采集
 Cultiway.UI.SubWorldBuildingCatalog Title,小世界建筑
 Cultiway.SubWorld.Tool.SelectBuilding,选择建筑
-Cultiway.Hud.Identity,{0} 岁 · 等级 {1} · 击败 {2}
-Cultiway.Hud.Prepare,蓄势
-Cultiway.Hud.Act,施展
-Cultiway.Hud.Bag,随身物品
-Cultiway.Hud.BagHint,查看背包、穿卸法宝或服用丹药
-Cultiway.Hud.Artifact,法宝
-Cultiway.Hud.Weapon,持械招式
-Cultiway.Hud.Paper,符箓与卷轴
-Cultiway.Hud.Cycle,点击选中下一项 · {0} 项可选

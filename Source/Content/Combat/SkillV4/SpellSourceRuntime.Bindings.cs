@@ -113,7 +113,7 @@ internal sealed partial class SpellSourceRuntime
         foreach (var mark in binding.Marks)
             if (Refresh(group, mark))
             {
-                if (world.Local == null) Listen(group);
+                if (world.Local == null && !world.Previewing) Listen(group);
                 return true;
             }
         return false;
@@ -346,7 +346,7 @@ internal sealed partial class SpellSourceRuntime
             Vector3 placed = port.OriginalOrigin + shift;
             if ((part.Step.Origin - placed).sqrMagnitude < .0001f) return;
             part.MoveOrigin(placed, part.Step.Forward, aim);
-            if (part.Step.Shape is GroundAreaV4.AreaShape ground) ground.Prepare(world, part);
+            if (!world.Previewing && part.Step.Shape is GroundAreaV4.AreaShape ground) ground.Prepare(world, part);
         }
     }
 }

@@ -19,6 +19,12 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
 
     private static ControlledTaskCommandLibrary CommandLibrary => ModClass.L.ControlledTaskCommandLibrary;
     private static ControlledTaskCommandPalette instance;
+    internal static Func<Actor, Item> NearbyWeapon;
+    internal static Func<Actor, long, Item, bool> PickUp;
+    private Item heldWeapon;
+    private Button usable, pickup;
+    private long offeredItem;
+    private bool usableOnly = true;
 
     private readonly List<ResolvedCommand> resolvedCommands = new();
     private readonly List<CategoryButton> categoryButtons = new();
@@ -242,9 +248,31 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         title.rectTransform.anchorMin = Vector2.zero;
         title.rectTransform.anchorMax = Vector2.one;
         title.rectTransform.offsetMin = new Vector2(25f, 1f);
-        title.rectTransform.offsetMax = new Vector2(-28f, -1f);
+        title.rectTransform.offsetMax = new Vector2(-158f, -1f);
         title.GetComponent<LayoutElement>().ignoreLayout = true;
         title.raycastTarget = false;
+
+        usable = HeaderAction("Usable", 216, () =>
+        {
+            usableOnly = !usableOnly;
+            confirmationCommandId = null;
+            RefreshCommands();
+            commandPane.ResetToTop();
+        });
+        pickup = HeaderAction("Pick", 151, () =>
+        {
+            if (!TryResolveSessionActor(out var current) || offeredItem == 0) return;
+            PickUp?.Invoke(current, offeredItem, heldWeapon);
+            RefreshCommands();
+        });
+        Button HeaderAction(string key, int x, Action action)
+        {
+            var button = UiElements.CreateButton(row, key, ("Cultiway.Hud." + key).Localize(), 61, 21, null);
+            button.onClick.AddListener(action.Invoke);
+            UiJournal.Place((RectTransform)button.transform, x, 1, 61, 21);
+            UiJournal.Slice((Image)button.targetGraphic, UiResources.Key);
+            return button;
+        }
 
         Button close = UiElements.CreateIconButton(row, "Close", UiIcons.Cancel, 24f, 22f, CloseSession, 4f);
         UiJournal.Slice((Image)close.targetGraphic, UiResources.Key);
@@ -382,6 +410,8 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         parameterPicker?.CancelSilently();
         panelOpen = false;
         if (panelRect != null) panelRect.gameObject.SetActive(false);
+        heldWeapon = null;
+        offeredItem = 0;
         sessionActorId = 0;
         confirmationCommandId = null;
         submissionReasonLocaleKey = null;
@@ -394,6 +424,8 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         parameterPicker?.CancelSilently();
         panelOpen = false;
         if (panelRect != null) panelRect.gameObject.SetActive(false);
+        heldWeapon = null;
+        offeredItem = 0;
         sessionActorId = 0;
         confirmationCommandId = null;
         RestoreRightPanel();
@@ -421,14 +453,21 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
         resolvedCommands.Clear();
         activeCategories.Clear();
         IReadOnlyList<ControlledTaskCommandAsset> commands = CommandLibrary.Commands;
-        for (var i = 0; i < commands.Count; i++) activeCategories.Add(commands[i].Category);
-        UpdateCategoryVisibility();
-
+        offeredItem = NearbyWeapon?.Invoke(actor)?.id ?? 0;
+        pickup.gameObject.SetActive(offeredItem != 0);
+        heldWeapon = offeredItem == 0 ? null : actor.getWeapon();
+        if (offeredItem != 0)
+        {
+            var label = (heldWeapon == null ? "Cultiway.Hud.Pick" : "Cultiway.Hud.Swap").Localize();
+            UiElements.SetButtonLabel(pickup, label);
+            UiTooltip.Set(pickup.gameObject, label, "Cultiway.Hud.PickHint".Localize());
+        }
+        UiJournal.SetKeySurface((Image)usable.targetGraphic, usableOnly);
+        usable.GetComponentInChildren<Text>().text = (usableOnly ? "Cultiway.Hud.Usable" : "Cultiway.ControlledTask.Category.All").Localize();
         string query = searchField.Input.text?.Trim() ?? string.Empty;
         for (var i = 0; i < commands.Count; i++)
         {
             ControlledTaskCommandAsset command = commands[i];
-            if (selectedCategory.HasValue && command.Category != selectedCategory.Value) continue;
             if (!MatchesSearch(command, query)) continue;
             ControlledTaskAvailability availability;
             try
@@ -441,9 +480,13 @@ internal sealed class ControlledTaskCommandPalette : MonoBehaviour
                 availability = ControlledTaskAvailability.Unavailable(
                     "Cultiway.ControlledTask.Reason.InternalError");
             }
+            if (usableOnly && !availability.Enabled) continue;
+            activeCategories.Add(command.Category);
             resolvedCommands.Add(new ResolvedCommand(command, availability));
         }
 
+        UpdateCategoryVisibility();
+        if (selectedCategory.HasValue) resolvedCommands.RemoveAll(row => row.Command.Category != selectedCategory.Value);
         if (!ContainsResolved(selectedCommandId))
             selectedCommandId = resolvedCommands.Count > 0 ? resolvedCommands[0].Command.id : null;
 

@@ -186,7 +186,7 @@ public partial class ArtifactAbilities
         var ability = artifact.GetComponent<ArtifactAbilitySet>().abilities[index];
         float progress = Mathf.Clamp01((float)(World.world.getCurWorldTime() - deployment.started_at) /
                                        Mathf.Max(.001f, ability.GetNumber(ImpactDelay)));
-        float height = Mathf.Lerp(3.6f, .035f, progress * progress);
+        float height = FallHeight(progress);
         return deployment.origin + new Vector3(0f, height, height);
     }
 
@@ -196,6 +196,8 @@ public partial class ArtifactAbilities
         TryGetMountainSeal(artifact, deployment.ability_instance_id, out _);
 
     /// <summary>用原能力实例匹配配置，正式读档后可以继续计算同一印身位置。</summary>
+    internal static float FallHeight(float progress) => Mathf.Lerp(3.6f, .035f, progress * progress);
+
     private static bool TryGetMountainSeal(Entity artifact, string instance, out int index)
     {
         if (artifact.TryGetComponent(out ArtifactAbilitySet set))

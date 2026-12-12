@@ -141,7 +141,7 @@ public class WindowRealmNames : TabbedWindow
             GameObject card = CreateAutoGroup(parent, name, width, false,
                 UiTheme.Current.Metrics.SpacingXs + 1f, TextAnchor.UpperLeft);
             Image background = card.AddComponent<Image>();
-            UiResources.ApplySurface(background, UiSurface.WindowInner);
+            UiJournal.Slice(background, UiResources.Wash);
             card.GetComponent<VerticalLayoutGroup>().padding = new RectOffset(7, 7, 6, 6);
             return card.transform;
         }

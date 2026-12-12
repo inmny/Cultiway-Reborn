@@ -24,10 +24,10 @@ internal static class ArtifactSwordArrayExecution
 
     private const int MaxLaunchesPerUpdate = 4;
     private const float InFlightRatio = 0.5f;
-    private const float TraversalSpeed = 36f;
+    internal const float TraversalSpeed = 36f;
     private const float MinimumTraversalDuration = 0.28f;
     private const float MaximumTraversalDuration = 0.68f;
-    private const float RingAngularSpeed = 18f;
+    internal const float RingAngularSpeed = 18f;
     private const float RingFollowResponse = 11f;
     private const float NoTargetRetryInterval = 0.18f;
 
@@ -466,7 +466,7 @@ internal static class ArtifactSwordArrayExecution
         return PositiveModulo(slot, bladeCount);
     }
 
-    private static float ResolveRingRadius(float actorScale, int bladeCount)
+    internal static float ResolveRingRadius(float actorScale, int bladeCount)
     {
         return actorScale * Mathf.Sqrt(bladeCount);
     }

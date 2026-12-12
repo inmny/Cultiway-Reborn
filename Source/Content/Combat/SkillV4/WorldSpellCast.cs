@@ -153,7 +153,8 @@ internal sealed partial class WorldSpellCast : PixelWorldCast, ISpellWorld, ISpe
     }
     /// <summary>符箓携带的原施术功力，普通出手沿用当前人物功力。</summary>
     internal float? PowerLevel { get; }
-    internal float EffectScale => Local == null ? order.RuntimeData.ResolveEffectScale() : 1f;
+    internal float LocalEffectScale { get; set; } = 1f;
+    internal float EffectScale => Local == null ? order.RuntimeData.ResolveEffectScale() : LocalEffectScale;
     /// <summary>第一次主体实际发出时，记录一次已支付的魔法练习。</summary>
     internal Action OnReleased { get; set; }
     internal Action OnEffectPaid { get; set; }

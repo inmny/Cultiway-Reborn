@@ -61,6 +61,7 @@ public class Manager : ICanInit
     public void Init()
     {
         Instance = this;
+        Cultiway.UI.Manager.BindPowerTitles();
         WindowRegionName.CreateAndInit(WindowRegionName.Id, WindowRegionName.WindowSize);
         TerritoryNameLayer.Initialize();
         PatchMapBox.RegisterActionOnClearWorld(WorldAtlas.ClearWorldState);
@@ -68,7 +69,7 @@ public class Manager : ICanInit
             SpriteTextureLoader.getSprite("ui/icons/iconZones"));
         UiTooltip.Set(atlas.gameObject, LocalizedTextManager.getText("Cultiway.Atlas.Title"),
             LocalizedTextManager.getText("Cultiway.Atlas.Help"));
-        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldTools, 150, "world.tools.atlas", atlas);
+        Cultiway.UI.Manager.AddButton(TabButtonType.OTHERS, PowerTabSections.WorldTools, 150, "world.tools.atlas", atlas);
         PatchMapBox.RegisterActionOnClearWorld(WindowRegionName.ClearWorldState);
         PatchMapBox.RegisterActionOnClearWorld(TerritoryNameLayer.ClearWorldState);
         PatchMapBox.RegisterActionOnClearWorld(WindowRailwayInfo.ClearWorldState);
@@ -124,6 +125,9 @@ public class Manager : ICanInit
         CharacterPanelExtensions.RegisterProgressBar("cultiway_vigor",
             a => a.GetExtend().HasCultisys<Knight>(),
             ReadVigorPanelValue);
+        ControlledTaskCommandPalette.NearbyWeapon = Combat.GroundWeaponService.Nearest;
+        ControlledTaskCommandPalette.PickUp = Combat.GroundWeaponService.Exchange;
+        ControlledActiveAbilityBar.ReadEffect = Combat.SkillV4.WorldSpellCast.RemainingEffect;
         ControlledQuickChoice.Classify = handle => handle.ProviderId switch
         {
             ArtifactActiveAbilityProvider.ProviderId => ControlledQuickChoice.Group.Artifact,
@@ -142,15 +146,10 @@ public class Manager : ICanInit
             a => new CharacterPanelProgressBarState(a.getMana(), a.getMaxMana(), "ui/icons/iconMana",
                 "Cultiway.CultisysTooltip.Resource.Mana", fillColor: UiTheme.Current.Journal.Mana));
 
-        WindowWorldWakan.CreateAndInit($"Cultiway.UI.{nameof(WindowWorldWakan)}");
-        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldWakan, 100,
-            WindowWorldWakan.WindowId,
-            PowerButtonCreator.CreateWindowButton(
-                $"Cultiway.UI.{nameof(WindowWorldWakan)} Title",
-                $"Cultiway.UI.{nameof(WindowWorldWakan)}",
-                SpriteTextureLoader.getSprite("cultiway/icons/iconWakan")
-            )
-        );
+        var wakan = PowerButtonCreator.CreateSimpleButton("Cultiway.Atlas.Wakan",
+            () => WorldAtlas.Open(WorldAtlas.Layer.Wakan), SpriteTextureLoader.getSprite("cultiway/icons/iconWakan"));
+        UiTooltip.Set(wakan.gameObject, LocalizedTextManager.getText("Cultiway.Atlas.Wakan"), LocalizedTextManager.getText("Cultiway.Atlas.WakanHint"));
+        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldWakan, 100, "Cultiway.UI.WindowWorldWakan", wakan);
         Cultiway.UI.Manager.AddButton(TabButtonType.RACE, PowerTabSections.RaceMain, 100,
             GodPowers.EasternHuman.id,
             PowerButtonCreator.CreateGodPowerButton(
@@ -279,11 +278,11 @@ public class Manager : ICanInit
         BaibaoArchiveButton = PowerButtonCreator.CreateGodPowerButton(
             WorldboxGame.GodPowers.BaibaoArchive.id, SpriteTextureLoader.getSprite(BaibaoUiIcons.Archive));
 
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 200,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 50,
             "world.tools.magic_web_archive", _magicWebButton, BaibaoArchiveButton);
-        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 100,
+        Cultiway.UI.Manager.AddButton(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 100,
             "world.pavilions_and_rains.wanfa", _wanfaPavilionButton);
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 200,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 200,
             "world.pavilions_and_rains.baibao", pavilionButton, BaibaoGrantButton);
         service.ArchiveRequested += WindowBaibaoArchive.Open;
     }
@@ -299,7 +298,7 @@ public class Manager : ICanInit
         UiPowerButtonAdapter.ApplyWorldToolConfigStyle(configButton);
         UpgradeRainButton = PowerButtonCreator.CreateGodPowerButton(
             WorldboxGame.GodPowers.UpgradeRain.id, SpriteTextureLoader.getSprite(DiliujiangIcon));
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 300,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 300,
             WorldboxGame.GodPowers.UpgradeRain.id, configButton, UpgradeRainButton);
     }
 
@@ -307,7 +306,7 @@ public class Manager : ICanInit
     public void InitYaoAwakeningRain()
     {
         YaoBeasts.YaoAwakeningRainService.Initialize();
-        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 500,
+        Cultiway.UI.Manager.AddButton(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 500,
             WorldboxGame.GodPowers.YaoAwakeningRain.id,
             PowerButtonCreator.CreateGodPowerButton(WorldboxGame.GodPowers.YaoAwakeningRain.id,
                 SpriteTextureLoader.getSprite("cultiway/icons/world_tools/iconYaoAwakeningRain")));
@@ -325,7 +324,7 @@ public class Manager : ICanInit
         UiPowerButtonAdapter.ApplyWorldToolConfigStyle(configButton);
         ElementRootRainButton = PowerButtonCreator.CreateGodPowerButton(
             WorldboxGame.GodPowers.ElementRootRain.id, SpriteTextureLoader.getSprite(ElementRootRainIcon));
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 400,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 400,
             WorldboxGame.GodPowers.ElementRootRain.id, configButton, ElementRootRainButton);
     }
 

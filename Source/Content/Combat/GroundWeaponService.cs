@@ -133,23 +133,71 @@ internal sealed partial class GroundWeaponService : BaseSystem
         return true;
     }
 
+    internal static Item Nearest(Actor actor)
+    {
+        if (actor == null || entries.Count == 0 || !CanChangeWeapon(actor)) return null;
+        float best = float.PositiveInfinity;
+        Item result = null;
+        foreach (Entry entry in entries.Values)
+        {
+            if (!InReach(actor, entry, out float distance) || distance >= best) continue;
+            best = distance;
+            result = entry.Item;
+        }
+        return result;
+    }
+
+    private static bool InReach(Actor actor, Entry entry, out float distance)
+    {
+        distance = float.PositiveInfinity;
+        if (!entry.Data.Resting || actor.isRekt() || !actor.isAlive() ||
+            ActorActionControl.IsBusy(actor.id) || !actor.asset.use_items || !entry.Item.isAlive() ||
+            entry.Item.shouldbe_removed || entry.Item.hasActor() || entry.Item.hasCity()) return false;
+        Vector3 foot = SpatialActorPose.Foot(actor);
+        float height = SpatialActorPose.Height(actor);
+        foot.z += Floor(foot.x, foot.y) + height * .5f;
+        distance = Vector3.Distance(foot, Vector(entry.Data.Position));
+        return distance <= height * .8f;
+    }
+
     /// <summary>只拾取真实可触及的落地兵器，不能覆盖另一件武器或抢占出招中的手。</summary>
     /// <param name="actor">实际拾取者。</param><param name="itemId">原版物品编号。</param>
     internal static bool TryPickUp(Actor actor, long itemId)
     {
-        if (!entries.TryGetValue(itemId, out Entry entry) || !entry.Data.Resting || actor.isRekt() ||
-            !actor.isAlive() || actor.hasWeapon() || ActorActionControl.IsBusy(actor.id) ||
-            !actor.asset.use_items || !entry.Item.isAlive() || entry.Item.hasActor() || entry.Item.hasCity()) return false;
-        Vector3 foot = SpatialActorPose.Foot(actor);
-        float floor = Floor(foot.x, foot.y), height = SpatialActorPose.Height(actor);
-        foot.z += floor + height * .5f;
-        if (Vector3.Distance(foot, Vector(entry.Data.Position)) > height * .8f) return false;
+        if (actor.hasWeapon() || !entries.TryGetValue(itemId, out Entry entry) || !InReach(actor, entry, out _)) return false;
+        Equip(actor, entry);
+        return true;
+    }
+
+    private static bool CanChangeWeapon(Actor actor) => !actor.isRekt() && actor.isAlive() && actor.asset.use_items &&
+        (!actor.hasWeapon() || EquippedWeaponVisualService.IsCurrent(actor, actor.getWeapon()) && actor.equipment.weapon.canChangeSlot());
+
+    /// <summary>先按两件物品的编号复核交互，再放下原件和拾起新件。装备锁和动作锁都由原服务判定。</summary>
+    internal static bool Exchange(Actor actor, long itemId, Item expected)
+    {
+        if (!CanChangeWeapon(actor) || !ReferenceEquals(actor.getWeapon(), expected)) return false;
+        if (expected == null) return TryPickUp(actor, itemId);
+        if (!entries.TryGetValue(itemId, out var candidate) || !InReach(actor, candidate, out _)) return false;
+        var image = EquippedWeaponVisualService.ResolveSprite(actor, expected.getAsset());
+        if (image == null) return false;
+        var surface = NativeAppearance(image);
+        if (!surface.Parts.Any(part => part.Triangles.Length > 0)) return false;
+        var position = Vector(candidate.Data.Position);
+        var placement = Matrix4x4.TRS(position, Quaternion.identity, Vector3.one * actor.actor_scale);
+        for (int i = 0; i < surface.Matrices.Length; i++) surface.Matrices[i] = placement;
+        var held = new BodySurfacePose(surface.Parts, surface.Matrices, position, image.rect.height / image.pixelsPerUnit * actor.actor_scale, 0f);
+        if (!TryDrop(actor, held, Vector3.zero, World.world.getCurWorldTime(), null, out _)) return false;
+        Equip(actor, candidate);
+        return true;
+    }
+
+    private static void Equip(Actor actor, Entry entry)
+    {
         actor.equipment.setItem(entry.Item, actor);
         actor.setStatsDirty();
         actor.updateStats();
-        entries.Remove(itemId);
-        retained.Remove(itemId);
-        return true;
+        entries.Remove(entry.Item.id);
+        retained.Remove(entry.Item.id);
     }
 
     /// <summary>只按世界时间推进重力和首次落地；暂停及绘制不会移动物品。</summary>

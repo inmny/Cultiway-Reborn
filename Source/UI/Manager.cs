@@ -84,21 +84,21 @@ public class Manager
         category_separator.localScale = Vector3.one;
         category_separator.gameObject.SetActive(true);
 
-        ConstructTabContainer(TabButtonType.INFO,     SpriteTextureLoader.getSprite("ui/icons/iconAbout"));
-        ConstructTabContainer(TabButtonType.WORLD,    SpriteTextureLoader.getSprite("ui/icons/iconWorldInfo"));
-        ConstructTabContainer(TabButtonType.BIOME,    SpriteTextureLoader.getSprite("cultiway/icons/biomes/Bamboo"));
-        ConstructTabContainer(TabButtonType.RACE,     SpriteTextureLoader.getSprite("ui/icons/iconHumans"));
-        ConstructTabContainer(TabButtonType.CREATURE, SpriteTextureLoader.getSprite("ui/icons/iconSheep"));
-        ConstructTabContainer(TabButtonType.BUILDING, SpriteTextureLoader.getSprite("ui/icons/iconBuildings"));
-        ConstructTabContainer(TabButtonType.DROP,     SpriteTextureLoader.getSprite("ui/icons/iconRain"));
-        ConstructTabContainer(TabButtonType.DEBUG,    SpriteTextureLoader.getSprite("ui/icons/iconDebug"));
+        ConstructTabContainer(TabButtonType.WORLD, "Land", "ui/icons/iconWorldInfo");
+        ConstructTabContainer(TabButtonType.RACE, "Life", "ui/icons/iconHumans");
+        ConstructTabContainer(TabButtonType.OVERWORLD, "Practice", "cultiway/icons/iconCultivation");
+        ConstructTabContainer(TabButtonType.BUILDING, "Making", "ui/icons/iconBuildings");
+        ConstructTabContainer(TabButtonType.DROP, "Powers", "ui/icons/iconRain");
+        ConstructTabContainer(TabButtonType.OTHERS, "Factions", "ui/icons/iconKingdomList");
+        ConstructTabContainer(TabButtonType.INFO, "Observe", "ui/icons/iconAbout");
+        ConstructTabContainer(TabButtonType.DEBUG, "Debug", "ui/icons/iconDebug");
 
         RegisterTabSections();
         AddButtonsForDebug();
 
         powers_tab.UpdateLayout();
 
-        SwitchTab(TabButtonType.INFO);
+        SwitchTab(TabButtonType.WORLD);
     }
 
     private static void RegisterTabSections()
@@ -106,18 +106,17 @@ public class Manager
         AddSection(TabButtonType.INFO, PowerTabSections.InfoMain, 100);
 
         AddSection(TabButtonType.WORLD, PowerTabSections.WorldWakan, 100);
-        AddSection(TabButtonType.WORLD, PowerTabSections.WorldMapModes, 200);
+        AddSection(TabButtonType.INFO, PowerTabSections.WorldMapModes, 200);
         AddSection(TabButtonType.WORLD, PowerTabSections.WorldTools, 300);
-        AddSection(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 400);
+        AddSection(TabButtonType.OVERWORLD, PowerTabSections.WorldPavilionsAndRains, 100);
+        AddSection(TabButtonType.OTHERS, PowerTabSections.WorldTools, 100);
         AddSection(TabButtonType.WORLD, PowerTabSections.WorldSubWorlds, 500);
-        AddSeparator(TabButtonType.WORLD, PowerTabSections.WorldMapModes, 0, "world.map_modes.separator");
+        AddSeparator(TabButtonType.INFO, PowerTabSections.WorldMapModes, 0, "world.map_modes.separator");
         AddSeparator(TabButtonType.WORLD, PowerTabSections.WorldTools, 0, "world.tools.separator");
-        AddSeparator(TabButtonType.WORLD, PowerTabSections.WorldPavilionsAndRains, 0,
-            "world.pavilions_and_rains.separator");
 
-        AddSection(TabButtonType.BIOME, PowerTabSections.BiomeMain, 100);
+        AddSection(TabButtonType.WORLD, PowerTabSections.BiomeMain, 200);
         AddSection(TabButtonType.RACE, PowerTabSections.RaceMain, 100);
-        AddSection(TabButtonType.CREATURE, PowerTabSections.CreatureMain, 100);
+        AddSection(TabButtonType.RACE, PowerTabSections.CreatureMain, 200);
         AddSection(TabButtonType.BUILDING, PowerTabSections.BuildingMain, 100);
         AddSection(TabButtonType.DROP, PowerTabSections.DropMain, 100);
         AddSection(TabButtonType.DEBUG, PowerTabSections.DebugMain, 100);
@@ -605,6 +604,8 @@ public class Manager
 
     private static PowerTabGroupLayout GetButtonGroup(TabButtonType type)
     {
+        if (type == TabButtonType.CREATURE) type = TabButtonType.RACE;
+        if (type == TabButtonType.BIOME) type = TabButtonType.WORLD;
         if (!button_groups.TryGetValue(type, out PowerTabGroupLayout group))
         {
             throw new InvalidOperationException($"神力 Tab 分类未注册: {type}");
@@ -613,10 +614,20 @@ public class Manager
         return group;
     }
 
-    private static void ConstructTabContainer(TabButtonType type, Sprite icon)
+    private static readonly Dictionary<TabButtonType, string> categoryTitles = new();
+
+    internal static void BindPowerTitles()
     {
-        PowerButton categoryButton = PowerButtonCreator.CreateSimpleButton(type.ToString(),
-            () => { SwitchTab(type); }, icon);
+        foreach (var entry in categoryTitles)
+            UiTooltip.Set(category_buttons[entry.Key].gameObject, LocalizedTextManager.getText(entry.Value),
+                LocalizedTextManager.getText(entry.Value + "Hint"));
+    }
+
+    private static void ConstructTabContainer(TabButtonType type, string title, string path)
+    {
+        PowerButton categoryButton = PowerButtonCreator.CreateSimpleButton("Cultiway.Power." + title,
+            () => SwitchTab(type), SpriteTextureLoader.getSprite(path));
+        categoryTitles[type] = "Cultiway.Power." + title;
         RectTransform rect = categoryButton.GetComponent<RectTransform>();
         categoryButton.rect_transform = rect;
         rect.SetParent(tab_layout_root, false);

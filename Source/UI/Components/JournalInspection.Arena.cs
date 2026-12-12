@@ -180,7 +180,7 @@ internal sealed partial class JournalInspection
         bool hurt = age - actor.LastHit < .25;
         if (!hurt && actor.Id != 1) return new ActorActionPose(0, 1, 1);
         var clip = ActorActionClips.Get(hurt ? ActorActionId.Recoil : spell.Weapon?.Motion ?? recipe?.ActorAction ?? ActorActionId.Cast);
-        float preparation = spell.Weapon?.Preparation ?? recipe.Preparation;
+        float preparation = spell.Weapon?.Preparation ?? spell.Artifact?.Preparation ?? recipe.Preparation;
         float action = hurt ? (float)(age - actor.LastHit) : age - preparation;
         if (action < 0) return clip.Sample(ActorActionPhase.Prepare, age / preparation);
         if (action < clip.Action) return clip.Sample(ActorActionPhase.Act, action / clip.Action);

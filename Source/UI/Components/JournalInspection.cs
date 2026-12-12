@@ -44,7 +44,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
     {
         browsing = true;
         catalogTitle.Text.text = title.text + "  ·  " + subtitle.text;
-        if (artifact != null) Place(picture.rectTransform, (stage.rect.width - 160) / 2, showList ? 54 : 42, 160, 160);
+        if (artifact != null && spell == null) Place(picture.rectTransform, (stage.rect.width - 160) / 2, showList ? 54 : 42, 160, 160);
         catalogTitle.Button.gameObject.SetActive(showList);
         journal.Details.gameObject.SetActive(showList);
         details.gameObject.SetActive(!showList);
@@ -69,7 +69,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
         var page = root.gameObject.AddComponent<JournalInspection>();
         page.journal = layout;
         page.Setup();
-        root.SetSiblingIndex(layout.Navigation.GetSiblingIndex());
+        root.SetSiblingIndex((layout.Navigation ?? layout.Stage).GetSiblingIndex());
         root.gameObject.SetActive(false);
         return page;
     }
@@ -206,7 +206,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
             RefreshArena();
             Caption(left, T(spell.Finished ? "Replay" : paused ? "Play" : "Pause"));
             Caption(middle, slow ? "0.5×" : "1×");
-            Caption(right, T(looping ? "Loop" : "Once"));
+            Caption(right, artifact != null ? T("BackModel") : T(looping ? "Loop" : "Once"));
             Caption(fourth, T(spell.PersonalShield ? "Open" : spell.CanBlock && !spell.Blocked ? "Block" : "Shield"));
         }
         else
@@ -214,7 +214,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
             Caption(left, artifact != null ? T("Left") : null);
             Caption(middle, artifact != null ? T("Right") : null);
             Caption(right, artifact?.HasAnchors == true ? T("Anchors") : null);
-            Caption(fourth, null);
+            Caption(fourth, demonstrate == null ? null : T("Demo"));
         }
     }
 
@@ -226,9 +226,11 @@ internal sealed partial class JournalInspection : MonoBehaviour
             else SelectLevel(index == 1 ? null : selectedLevel + index - 1);
             return;
         }
-        if (artifact != null)
+        if (artifact != null && spell != null && index == 2) { RestoreModel(); return; }
+        if (artifact != null && spell == null)
         {
-            if (index == 2) artifact.ToggleAnchors();
+            if (index == 3) demonstrate?.Invoke();
+            else if (index == 2) artifact.ToggleAnchors();
             else artifact.Turn(index == 0 ? -30 : 30);
             return;
         }
@@ -316,6 +318,8 @@ internal sealed partial class JournalInspection : MonoBehaviour
         still.sprite = emblem.sprite = null;
         artifact?.Dispose();
         artifact = null;
+        demonstrate = null;
+        itemKind = null;
         spell?.Dispose();
         spell = null;
         clock = 0;

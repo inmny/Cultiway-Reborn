@@ -45,7 +45,7 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
     }
 
     /// <summary>显示当前地物或所选田块。地形低频更新，缩放只影响本窗口。</summary>
-    internal void Bind(City city, WorldTile focus, int span, long? household = null)
+    internal void Bind(City city, WorldTile focus, int span, long? household = null, IEnumerable<Actor> subjects = null)
     {
         if (focus == null) return;
         int width = Mathf.Clamp(span, 16, 88);
@@ -92,10 +92,10 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
             float h = w * sprite.rect.height / sprite.rect.width;
             Stamp(sprite, x + .5f, y + .5f, w, h, sprite.pivot.y / sprite.rect.height);
         }
-        if (city != null)
+        if (city != null || subjects != null)
         {
             int people = 0;
-            foreach (var actor in city.units)
+            foreach (var actor in subjects ?? city.units)
             {
                 var pos = actor.current_position;
                 if (!actor.isAlive() || pos.x < left || pos.x >= left + columns || pos.y < bottom || pos.y >= bottom + rows) continue;

@@ -22,7 +22,7 @@ internal sealed class BaibaoArtifactPreview
     private float angle;
     private bool mark;
 
-    internal BaibaoArtifactPreview(RectTransform stage)
+    internal BaibaoArtifactPreview(RectTransform stage, JournalInspection inspection)
     {
         float width = stage.rect.width;
         Art(stage, "Inscription", 0, 39, width, 28, UiResources.Inscription);
@@ -34,17 +34,21 @@ internal sealed class BaibaoArtifactPreview
         sample = Block(stage, "Sprite", (width - 114) / 2, 82, 114, 114, Color.white);
         sample.preserveAspect = true;
         effects = Label(stage, "Effects", 3, 219, width - 6, 25, UiJournalStyle.Caption, Style.Ivory, TextAnchor.MiddleCenter);
-        rotate = Command(stage, 0, 3, "Turn", TextOf("Turn"), () =>
+        rotate = Command(stage, 0, 4, "Turn", TextOf("Turn"), () =>
         {
             angle = Mathf.Repeat(angle + 30, 360);
             model.Turn(30);
         }, y: 246);
-        anchors = Command(stage, 1, 3, "Anchors", JournalInspection.T("Anchors"), () =>
+        anchors = Command(stage, 1, 4, "Anchors", JournalInspection.T("Anchors"), () =>
         {
             mark = !mark;
             model.ToggleAnchors();
         }, y: 246);
-        mode = Command(stage, 2, 3, "View", "", () =>
+        Command(stage, 3, 4, "Demo", JournalInspection.T("Demo"), () =>
+        {
+            if (plan != null) inspection.ShowBlueprint(plan, null);
+        }, y: 246);
+        mode = Command(stage, 2, 4, "View", "", () =>
         {
             view = (view + 1) % 3;
             Draw();

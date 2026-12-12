@@ -28,7 +28,7 @@ public partial class GodPowers
             SpriteTextureLoader.getSprite("cultiway/icons/plots/iconTrainNet"));
         var erase = railwayEraseButton = PowerButtonCreator.CreateGodPowerButton(EraseRailway.id,
             SpriteTextureLoader.getSprite(UiIcons.Delete));
-        Cultiway.UI.Manager.AddButtonPair(TabButtonType.WORLD, PowerTabSections.WorldTools, 1800,
+        Cultiway.UI.Manager.AddButtonPair(TabButtonType.OTHERS, PowerTabSections.WorldTools, 1800,
             "world.railway.paint", paint, erase);
     }
 

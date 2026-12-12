@@ -67,6 +67,8 @@ internal static class UiTabbedWindowAdapter
         foreach (TabbedWindow component in window.GetComponents<TabbedWindow>())
             Object.DestroyImmediate(component);
 
+        var context = UiWindowContext.Bind(window.transform.Find("Background"), hideOriginalScrollView: false);
+        UiMapSheet.Management(context);
         ConfigureWindow(window.transform, scrollWindow, options);
         ConfigurePages(window.transform, scrollWindow, options, pages);
         window.AddComponent<TWindow>();

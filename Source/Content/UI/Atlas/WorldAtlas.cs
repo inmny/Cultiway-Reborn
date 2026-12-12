@@ -12,7 +12,7 @@ namespace Cultiway.Content.UI.Atlas;
 /// <summary>六类经营对象共用实际地图和一册侧栏。地图定位与打开经营窗口各自独立。</summary>
 internal sealed partial class WorldAtlas : MonoBehaviour
 {
-    internal enum Layer { Sect, Kingdom, Village, Railway, Region, Realm }
+    internal enum Layer { Sect, Kingdom, Village, Railway, Region, Realm, Wakan }
     // 第一个宗门或地貌可能恰好拥有零号。手绘地区使用负号，与天然地区隔开。
     private const long DirectoryId = long.MinValue;
     private const int Capacity = 4;
@@ -27,7 +27,7 @@ internal sealed partial class WorldAtlas : MonoBehaviour
     private Image emblem, landmark;
     private Text title, description, count, empty;
     private Tab previous, next, directory, locate, inspect;
-    private readonly Tab[] layers = new Tab[6], chapters = new Tab[3];
+    private readonly Tab[] layers = new Tab[7], chapters = new Tab[3];
     private readonly EntryView[] visible = new EntryView[Capacity];
     private readonly List<Entry> entries = new();
     private readonly Stack<(Layer layer, long id, int chapter, int page, string query, View view)> history = new();
@@ -168,7 +168,7 @@ internal sealed partial class WorldAtlas : MonoBehaviour
         for (int i = 0; i < layers.Length; i++)
         {
             var choice = (Layer)i;
-            layers[i] = new Tab(sheet, choice.ToString(), 11 + i % 3 * 74, 30 + i / 3 * 22, 74, 22, null,
+            layers[i] = new Tab(sheet, choice.ToString(), 11 + i % 4 * 55, 30 + i / 4 * 22, 55, 22, null,
                 () => Select(choice, DirectoryId));
         }
         Rule(sheet, 12, 76, 220);

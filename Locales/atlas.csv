@@ -101,3 +101,62 @@ Cultiway.Atlas.Mineral,矿藏,Minerals
 Cultiway.Atlas.Library,藏书阁,Library
 Cultiway.Atlas.Storehouse,库房,Storehouse
 Cultiway.Atlas.House,弟子居所,Disciples' quarters
+Cultiway.Atlas.Wakan,灵气,Qi
+Cultiway.Atlas.WakanHint,观察天地灵浊与各城气息,Inspect the tide and settlements
+Cultiway.Atlas.Rising,涨潮 · {0:0.#} 年后转落,Rising · {0:0.#} years left
+Cultiway.Atlas.Ebb,落潮 · {0:0.#} 年后转涨,Ebb · {0:0.#} years left
+Cultiway.Atlas.Pure,天地灵气,World qi
+Cultiway.Atlas.Turbid,天地浊气,Turbid qi
+Cultiway.Atlas.PureRange,灵气分布,Qi range
+Cultiway.Atlas.TurbidRange,浊气分布,Turbid range
+Cultiway.Atlas.TotalMean,总量 {0:G4} · 均值 {1:G3},Total {0:G4} · mean {1:G3}
+Cultiway.Atlas.Limits,最低 {0:G3} · 最高 {1:G3},Low {0:G3} · high {1:G3}
+Cultiway.Atlas.Breath,城心灵气 {0:G3} · 浊气 {1:G3},Qi {0:G3} · turbid {1:G3}
+Cultiway.Atlas.TeacherLink,{0} 传艺于 {1},{0} taught {1}
+Cultiway.Power.Land,天地,World
+Cultiway.Power.LandHint,灵气、地貌、小世界与时辰,Qi and worlds
+Cultiway.Power.Life,生灵,Life
+Cultiway.Power.LifeHint,族群与生物,Peoples and creatures
+Cultiway.Power.Practice,修行,Practice
+Cultiway.Power.PracticeHint,法术、法宝、魔网和灵雨,Spells and relics
+Cultiway.Power.Making,造物,Build
+Cultiway.Power.MakingHint,放置建筑与设施,Structures
+Cultiway.Power.Powers,神通,Powers
+Cultiway.Power.PowersHint,投放天降之物,Drops
+Cultiway.Power.Factions,势力,Realms
+Cultiway.Power.FactionsHint,山河志、领地和铁路,Atlas and railways
+Cultiway.Power.Observe,观察,Inspect
+Cultiway.Power.ObserveHint,地图图层、模组与世界设置,Layers and settings
+Cultiway.Power.Debug,调试,Debug
+Cultiway.Power.DebugHint,开发工具,Development tools
+Cultiway.Power.Preview,查看范围,Preview
+Cultiway.Power.Change,改条件,Edit
+Cultiway.Power.Matches,符合条件的人物,Matching people
+Cultiway.Power.MatchCount,全图 {0} 人 · {1},Matches {0} · {1}
+Cultiway.Power.Done,完成设置,Done
+Cultiway.UI.WindowModInfo Title,模组介绍,Cultiway
+Cultiway.UI.WindowSourcelessDamageLevelConfig Title,无来源伤害等级配置,Ambient damage
+Cultiway.UI.WindowRealmNames Title,境界名称,Realm names
+Cultiway.SelectedGeoRegion.Overview,概况,Overview
+Cultiway.Sect.Leader,掌门,Leader
+Cultiway.UI.WindowActorTargetFilter Title,目标筛选,Targets
+Cultiway.UI.WindowUpgradeRainConfig Title,帝流浆配置,Growth rain
+Cultiway.UI.WindowElementRootRainConfig Title,灵根雨配置,Root rain
+Cultiway.Hud.Identity,{0} 岁 · 等级 {1} · 击败 {2},Age {0} · Lv. {1} · Kills {2}
+Cultiway.Hud.Prepare,蓄势,Ready
+Cultiway.Hud.Act,施展,Cast
+Cultiway.Hud.Bag,随身物品,Inventory
+Cultiway.Hud.BagHint,查看背包、穿卸法宝或服用丹药,Equip items and take elixirs
+Cultiway.Hud.Artifact,法宝,Relics
+Cultiway.Hud.Weapon,持械招式,Techniques
+Cultiway.Hud.Paper,符箓与卷轴,Seals and scrolls
+Cultiway.Hud.Cycle,点击选中下一项 · {0} 项可选,Select next · {0} available
+Cultiway.Hud.Lasting,持续,Active
+Cultiway.Hud.Pick,拾取兵器,Pick up
+Cultiway.Hud.PickHint,取用最近的落地兵器，原手持物留在地上,Take the nearest weapon and leave your current one on the ground
+Cultiway.Hud.Usable,可执行,Ready
+Cultiway.Inspect.Demo,演武,Duel
+Cultiway.Inspect.BackModel,器身,Model
+Cultiway.UI.WindowYaoOrganEditor Title,妖兽器官,Beast organs
+sect,宗门,Sect
+Cultiway.Hud.Swap,交换兵器,Swap

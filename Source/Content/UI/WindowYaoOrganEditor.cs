@@ -35,6 +35,7 @@ public sealed class WindowYaoOrganEditor : AbstractWideWindow<WindowYaoOrganEdit
     private Actor _actor;
     private string _selectedFormId;
     private Text _targetLabel;
+    private Image portrait;
     private Text _capacityLabel;
     private Button _formButton;
     private MonoObjPool<YaoOrganSlotRow> _rowPool;
@@ -64,11 +65,16 @@ public sealed class WindowYaoOrganEditor : AbstractWideWindow<WindowYaoOrganEdit
     {
         _instance = this;
         UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
+        UiMapSheet.Management(context);
         var root = UiLayout.Create(BackgroundTransform, "OrganEditorRoot", false, 520f, RootHeight, 4f);
         root.transform.localPosition = new Vector3(0f, -8f);
         _rootCanvas = root.AddComponent<CanvasGroup>();
 
         var toolbar = UiLayout.Create(root.transform, "Toolbar", true, 520f, 24f, 4f);
+        var socket = UiJournal.Art(toolbar.transform, "Portrait", 0, 0, 34, 34, UiResources.Socket);
+        UiLayout.SetSize(socket.transform, 34, 34);
+        portrait = UiJournal.Block(socket.transform, "Actor", 3, 3, 28, 28, Color.white);
+        portrait.preserveAspect = true;
         _targetLabel = UiElements.CreateText(toolbar.transform, "Target", string.Empty, 168f, 22f, 7,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         _formButton = UiElements.CreateIconTextButton(toolbar.transform, "Form", UiIcons.Options, string.Empty,
@@ -80,7 +86,7 @@ public sealed class WindowYaoOrganEditor : AbstractWideWindow<WindowYaoOrganEdit
 
         UiScrollPane list = UiScrollPane.CreateVertical(root.transform, "SlotList", 520f, ListHeight);
         list.AttachOriginalScrollbar(context.ScrollbarTemplate);
-        list.SetWindowFrame(UiTheme.Current.Metrics.SpacingMd);
+        list.SetSurface(UiSurface.WindowInner, UiTheme.Current.Metrics.SpacingMd);
         _rowPool = new MonoObjPool<YaoOrganSlotRow>(YaoOrganSlotRow.Prefab, list.Content);
         _optionMenu = new UiOptionMenu(BackgroundTransform, _rootCanvas, context.ScrollbarTemplate,
             new UiOptionMenuConfig
@@ -115,6 +121,8 @@ public sealed class WindowYaoOrganEditor : AbstractWideWindow<WindowYaoOrganEdit
     {
         if (_rowPool == null) return;
         _rowPool.Clear();
+        portrait.sprite = _actor?.data != null ? ActorPortraitStage.Frame(_actor) : null;
+        portrait.enabled = portrait.sprite != null;
         if (!TryReadEditingForm(out YaoBody body, out YaoFormRecord form, out ActorExtend extend))
         {
             _targetLabel.text = string.Empty;

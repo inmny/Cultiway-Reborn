@@ -89,6 +89,15 @@ internal sealed partial class WorldSpellCast
         return cast;
     }
 
+    internal bool BlockLocalFlight(Vector3 from, Vector3 to, float force, out Vector3 contact)
+    {
+        contact = to;
+        if (!runner.FindBarrier(from, to, .13f, out var barrier, out float fraction)) return false;
+        contact = Vector3.Lerp(from, to, fraction);
+        runner.Intercept(barrier, contact, force, to - from);
+        return true;
+    }
+
     internal void StepLocal() => Advance((float)(Local.Time - localStart));
 
     /// <summary>只在最早的碰撞被执行器确认时消耗对方屏障，空挥和被抢先截住都不扣容量。</summary>

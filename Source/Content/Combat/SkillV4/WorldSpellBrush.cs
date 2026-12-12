@@ -117,6 +117,7 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
         }
     }
     internal float Clock => elapsed;
+    internal double PictureTime => Cast?.Local?.Time ?? World.world.getCurWorldTime();
     internal WorldSpellCast Cast { get; set; }
 
     /// <summary>同一阵位从蓄势到退场只持有一套原画法。回调只提交本帧画面。</summary>
@@ -290,6 +291,13 @@ internal sealed class WorldSpellBrush : ISpellBrush, IDisposable
             {
                 picture.Art.Dispose();
                 retired.Add(entry.Key);
+                continue;
+            }
+            // 演武只向本场的投影列表提交，避免注册到主地图的特效时钟。
+            if (Cast?.Local != null && picture.Art is EffectInstance localArt)
+            {
+                localArt.Update(PictureTime);
+                if (!localArt.Completed) localArt.Draw(Cast.Models.Draws);
             }
             picture.Used = false;
         }

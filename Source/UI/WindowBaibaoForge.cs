@@ -81,6 +81,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
     private Button _nameMode;
     private Text _draftState;
     private BaibaoArtifactPreview _preview;
+    private JournalInspection inspection;
     private MonoObjPool<BaibaoEditorRow> _rowPool;
     private Button _undoButton;
     private Button _redoButton;
@@ -125,7 +126,8 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
         _nameMode = new UiJournal.Tab(editor.Journal.Details, "NameMode", 245, 7, 108, 26, UiIcons.Edit, ToggleNameMode).Button;
         UiTooltip.Set(_nameMode.gameObject, "Cultiway.Baibao.UI.Tooltip.NameMode.Title", "Cultiway.Baibao.UI.Tooltip.NameMode");
         _draftState = editor.State;
-        _preview = new BaibaoArtifactPreview(editor.Stage);
+        inspection = JournalInspection.Build(editor.Journal);
+        _preview = new BaibaoArtifactPreview(editor.Stage, inspection);
         _rowPool = new MonoObjPool<BaibaoEditorRow>(BaibaoEditorRow.Prefab, editor.Parameters.Content);
         Button Tool(int index, string id, string key, UnityEngine.Events.UnityAction action) =>
             Command(editor.Footer, index, 6, id, ("Cultiway.Baibao.UI.Action." + key).Localize(), action, id == "Save");
@@ -181,6 +183,7 @@ public sealed class WindowBaibaoForge : AbstractWideWindow<WindowBaibaoForge>
 
     public override void OnNormalDisable()
     {
+        inspection.Close();
         _atomPicker.Hide();
         _preview.Clear();
         if (_draft == null) return;

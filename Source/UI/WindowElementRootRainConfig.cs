@@ -38,6 +38,7 @@ public sealed class WindowElementRootRainConfig : AbstractWideWindow<WindowEleme
     protected override void Init()
     {
         UiWindowContext context = UiWindowContext.Bind(BackgroundTransform);
+        UiMapSheet.Management(context);
         UiScrollPane pane = UiScrollPane.CreateVertical(BackgroundTransform, "ElementRootRainScroll",
             ScrollWidth, RootHeight);
         pane.Root.localPosition = new Vector3(0f, -8f);

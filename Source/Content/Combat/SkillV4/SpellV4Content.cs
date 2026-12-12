@@ -38,7 +38,7 @@ internal static class SpellV4Content
     };
 
     /// <summary>已指定法宝或符箓的出手点时，直接使用该点。</summary>
-    private static readonly SpellRecipe ProjectedFireball = RecipeComposer.Compose(Fireball,
+    internal static readonly SpellRecipe ProjectedFireball = RecipeComposer.Compose(Fireball,
         new SpellAffix { Origin = SpellOrigins.AtSource });
 
     internal static readonly SpellRecipe WaterVeil = new(new WaterVeilShape())

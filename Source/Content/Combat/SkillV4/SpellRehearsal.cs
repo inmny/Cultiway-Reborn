@@ -1,4 +1,5 @@
 using Cultiway.Const;
+using Cultiway.Content.Components;
 using Cultiway.Utils.Extension;
 using Cultiway.Content.Visuals;
 using System.Collections.Generic;
@@ -42,6 +43,31 @@ internal sealed class SpellRehearsal : IDisposable
         session.Dispose();
         return null;
     }
+    internal ArtifactDuel Artifact { get; private set; }
+
+    internal static SpellRehearsal TryArtifact(ArtifactAppearance appearance, ArtifactAbilityInstance instance,
+        Actor owner, SpellDamageFrequency frequency)
+    {
+        if (PixelWorldBatch.SupportedShader() == null) return null;
+        var session = new SpellRehearsal(ArtifactDuel.Follow(owner, frequency));
+        try
+        {
+            session.Artifact = new ArtifactDuel(session.viewport.transform, appearance, instance);
+            if (session.Artifact.Ready && session.Restart(false))
+            {
+                session.Snapshot(owner);
+                return session;
+            }
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+        session.Dispose();
+        return null;
+    }
+
     private readonly PixelPreviewViewport viewport;
     private WorldSpellCast primary, counter, terrain;
     private SubWorldCombat.Fighter counterpart;
@@ -77,6 +103,7 @@ internal sealed class SpellRehearsal : IDisposable
             fighter.MasteryMultiplier = element => CombatDamageEffects.ResolveMasteryMultiplier(null, mastery, element);
         };
         configure(Scene.Fighters[0]);
+        if (Artifact?.Protects == true) Scene.Fighters[1].Power = Scene.Fighters[0].Power;
     }
     private static bool UsesArtifact(SpellRecipe current)
     {
@@ -99,7 +126,7 @@ internal sealed class SpellRehearsal : IDisposable
     internal bool Painted => viewport.Painted;
     internal RenderTexture Ground => viewport.Ground;
     internal RenderTexture Image => viewport.Image;
-    internal bool CanBlock => Weapon == null && (recipe.Contact.Stop & (SpellEventKind.Obstacle | SpellEventKind.Blocked)) != 0;
+    internal bool CanBlock => Artifact?.CanBlock ?? Weapon == null && (recipe.Contact.Stop & (SpellEventKind.Obstacle | SpellEventKind.Blocked)) != 0;
     internal bool Blocked { get; private set; }
     internal bool Finished => finishedAt >= 0 && Scene.Time >= finishedAt + .65;
     internal bool PersonalShield { get; private set; }
@@ -138,6 +165,25 @@ internal sealed class SpellRehearsal : IDisposable
         Blocked = blocked && CanBlock;
         PersonalShield = shield;
         Scene = new SubWorldCombat(64, 10000f);
+        if (Artifact != null)
+        {
+            sceneView = Artifact.Start(Scene, shield);
+            var holder = Scene.Fighters[0];
+            configure?.Invoke(holder);
+            var foe = Scene.Fighters[1];
+            if (Artifact.Protects) foe.Power = holder.Power;
+            FaceEachOther(foe);
+            if (recipe != null) primary = WorldSpellCast.ExternalLocal(Scene, viewport.transform, recipe, models);
+            if (Blocked || Artifact.Protects)
+            {
+                var point = Blocked ? foe.Foot - Vector3.right * 2 : holder.Foot;
+                counter = WorldSpellCast.StartLocal(Scene, foe, viewport.transform,
+                    Blocked ? IceScreenV4.Recipe : SpellV4Content.Fireball,
+                    new CastAim(foe.Foot, point, Vector2.left, Blocked ? 0 : holder.Id), "counter", new SpellFieldIndex());
+                if (counter == null) return false;
+            }
+            return true;
+        }
         if (Weapon != null)
         {
             sceneView = Weapon.Start(Scene, shield);
@@ -312,7 +358,7 @@ internal sealed class SpellRehearsal : IDisposable
 
     internal void Advance(float delta)
     {
-        if (Scene == null || Scene.Closed || primary == null && Weapon == null) return;
+        if (Scene == null || Scene.Closed || primary == null && Weapon == null && Artifact == null) return;
         var clock = Scene.Clock;
         clock.Accumulate(delta, true);
         int budget = clock.Profile.max_ticks_per_frame;
@@ -322,6 +368,7 @@ internal sealed class SpellRehearsal : IDisposable
             Scene.Flush();
             terrain?.StepLocal();
             if (Scene.Time >= Scene.FrozenUntil) counter?.StepLocal();
+            Artifact?.Step(Scene, counter, Report);
             Weapon?.Step(Scene, Report);
             primary?.StepLocal();
             bool ticking = false;
@@ -337,7 +384,7 @@ internal sealed class SpellRehearsal : IDisposable
                 ticking |= Pulse(actor, "poison", ElementComposition.Static.Poison);
             }
             UpdateFacing();
-            if (finishedAt < 0 && !ticking && !Scene.Pending && (Weapon == null || Weapon.Finished) && (primary == null || primary.Settled) && (counter == null || counter.Settled) && (terrain == null || terrain.Settled))
+            if (finishedAt < 0 && !ticking && !Scene.Pending && (Artifact == null || Artifact.Finished) && (Weapon == null || Weapon.Finished) && (primary == null || primary.Settled) && (counter == null || counter.Settled) && (terrain == null || terrain.Settled))
                 finishedAt = Scene.Time;
         }
         foreground.Clear();
@@ -352,6 +399,11 @@ internal sealed class SpellRehearsal : IDisposable
         if (terrain != null) foreground.AddRange(terrain.Models.Draws);
         if (counter != null) foreground.AddRange(counter.Models.Draws);
         if (primary != null) foreground.AddRange(primary.Models.Draws);
+        if (Artifact != null)
+        {
+            Artifact.Draw(Scene);
+            foreground.AddRange(Artifact.Model.Draws);
+        }
         viewport.Draw(View, foreground);
     }
 
@@ -396,6 +448,7 @@ internal sealed class SpellRehearsal : IDisposable
 
     private void End()
     {
+        Artifact?.ResetShots();
         Weapon?.Dispose();
         Scene?.Close();
         counterpart = null;
@@ -408,6 +461,7 @@ internal sealed class SpellRehearsal : IDisposable
     public void Dispose()
     {
         End();
+        Artifact?.Dispose();
         viewport.Release();
     }
 }

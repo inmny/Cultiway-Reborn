@@ -61,6 +61,9 @@ internal sealed class ControlledTaskParameterPicker
 
         frame = UiWindowFrame.CreateContentSize(parent, "TaskParameterPicker",
             PanelWidth, PanelHeight, UiTheme.Current.Metrics.SpacingMd);
+        frame.Root.gameObject.AddComponent<UiJournalScope>();
+        frame.Root.gameObject.AddComponent<UiJournalEditScope>();
+        UiJournal.Slice(frame.Background, UiResources.Key);
         frame.Root.anchorMin = frame.Root.anchorMax = new Vector2(0.5f, 0.5f);
         frame.Root.pivot = new Vector2(0.5f, 0.5f);
         frame.Root.anchoredPosition = Vector2.zero;
@@ -75,6 +78,8 @@ internal sealed class ControlledTaskParameterPicker
             TextAnchor.MiddleLeft, FontStyle.Bold);
         Button close = UiElements.CreateIconButton(header.transform, "Close", UiIcons.Cancel, 24f, 22f,
             Cancel);
+        title.color = UiJournal.Style.Gold;
+        UiJournal.Slice((Image)close.targetGraphic, UiResources.Key);
         UiTooltip.Set(close.gameObject, "Cultiway.ControlledTask.UI.Cancel".Localize(),
             "Cultiway.ControlledTask.UI.ParameterCancelDescription".Localize());
 
@@ -82,6 +87,7 @@ internal sealed class ControlledTaskParameterPicker
             PanelWidth, 20f, 7, TextAnchor.MiddleLeft, FontStyle.Bold);
         search = UiSearchField.Create(layoutObject.transform, "Search", string.Empty,
             "Cultiway.ControlledTask.UI.SearchOptions".Localize(), PanelWidth, 22f).Input;
+        UiJournal.StyleSearch(search);
         search.onValueChanged.AddListener(_ => RefreshOptions(false));
 
         listOptionsPane = UiScrollPane.CreateVertical(layoutObject.transform, "ListOptions", PanelWidth, BodyHeight);
@@ -348,14 +354,13 @@ internal sealed class ControlledTaskParameterPicker
     private void UpdateFooter()
     {
         previousButton.interactable = parameterIndex > 0;
-        UiStateStyle.ApplyVisual(previousButton,
-            parameterIndex > 0 ? UiControlState.Normal : UiControlState.Disabled);
+        UiJournal.SetKeySurface((Image)previousButton.targetGraphic, false);
         bool last = parameterIndex + 1 >= parameters.Count;
         nextButtonLabel.text = last
             ? "Cultiway.ControlledTask.UI.ConfirmExecute".Localize()
             : "Cultiway.ControlledTask.UI.NextParameter".Localize();
         nextButton.interactable = true;
-        UiStateStyle.ApplyVisual(nextButton, UiControlState.Normal);
+        UiJournal.SetKeySurface((Image)nextButton.targetGraphic, true);
     }
 
     private void UpdateSummary()

@@ -242,7 +242,7 @@ public partial class ArtifactAbilities
     }
 
     /// <summary>旧钟以基础节拍运行，波数由窗口和间隔实时计算。</summary>
-    private static ArtifactWaveCadence ChimeCadence(ArtifactAbilityInstance ability)
+    internal static ArtifactWaveCadence ChimeCadence(ArtifactAbilityInstance ability)
     {
         float interval = ability.parameters.FirstOrDefault(value => value.key == ReleaseInterval).number;
         float window = ability.parameters.FirstOrDefault(value => value.key == ReleaseWindow).number;

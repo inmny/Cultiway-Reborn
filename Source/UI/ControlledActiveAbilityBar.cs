@@ -40,6 +40,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
     private readonly HashSet<ActiveAbilityHandle> links = new();
     private Image progress;
     private Text phase;
+    internal static System.Func<Actor, float> ReadEffect;
     private ActorActionPhase? displayedPhase;
     private string language;
     internal static int Count => _instance != null && _instance._visible ? _instance._abilities.Count : 0;
@@ -147,13 +148,18 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
             current = action.Phase;
             progress.fillAmount = action.Progress;
         }
+        else if (ReadEffect?.Invoke(actor) is float remaining && remaining > 0)
+        {
+            current = ActorActionPhase.Recover;
+            progress.fillAmount = remaining;
+        }
         if (displayedPhase == current) return;
         displayedPhase = current;
         phase.gameObject.SetActive(current.HasValue);
         if (!current.HasValue) return;
         bool preparing = current == ActorActionPhase.Prepare;
         progress.color = preparing ? UiJournal.Style.Gold : UiJournal.Style.Jade;
-        phase.text = (preparing ? "Cultiway.Hud.Prepare" : "Cultiway.Hud.Act").Localize();
+        phase.text = (current == ActorActionPhase.Recover ? "Cultiway.Hud.Lasting" : preparing ? "Cultiway.Hud.Prepare" : "Cultiway.Hud.Act").Localize();
     }
 
     /// <summary>上下页直接选中对应页首项，轮选和数字键继续使用原始全表顺序。</summary>

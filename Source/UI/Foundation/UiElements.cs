@@ -232,6 +232,16 @@ internal static class UiElements
         slider.maxValue = maxValue;
         slider.wholeNumbers = false;
         slider.navigation = new Navigation { mode = Navigation.Mode.None };
+        if (parent.GetComponentInParent<UiJournalEditScope>(true) != null)
+        {
+            if (slider.fillRect?.GetComponent<Image>() is { } fill) fill.color = UiJournal.Style.Jade;
+            if (slider.handleRect?.GetComponent<Image>() is { } handle)
+            {
+                UiJournal.Slice(handle, UiResources.Clasp);
+                handle.preserveAspect = true;
+                slider.transition = Selectable.Transition.None;
+            }
+        }
         slider.SetValueWithoutNotify(Mathf.Clamp(value, minValue, maxValue));
         return slider;
     }

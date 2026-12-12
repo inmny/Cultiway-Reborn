@@ -148,10 +148,7 @@ internal sealed class ControlledTaskOptionListRow : MonoBehaviour
         ControlledTaskOptionView.SetTooltip(icon, option);
         selectedMarker.gameObject.SetActive(isSelected);
         button.interactable = option?.Enabled == true;
-        UiStateStyle.ApplyVisual(button,
-            isSelected
-                ? UiControlState.Selected
-                : option?.Enabled == true ? UiControlState.Normal : UiControlState.Disabled);
+        UiJournal.SetRowSurface(button.GetComponent<Image>(), isSelected);
     }
 
     internal void Clear()
@@ -242,10 +239,7 @@ internal sealed class ControlledTaskOptionGridCell : MonoBehaviour
         ControlledTaskOptionView.SetTooltip(icon, option);
         selectedMarker.gameObject.SetActive(isSelected);
         button.interactable = option?.Enabled == true;
-        UiStateStyle.ApplyVisual(button,
-            isSelected
-                ? UiControlState.Selected
-                : option?.Enabled == true ? UiControlState.Normal : UiControlState.Disabled);
+        UiJournal.Slice(button.GetComponent<Image>(), isSelected ? UiResources.Chosen : UiResources.Socket);
     }
 
     internal void Clear()

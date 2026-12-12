@@ -8,9 +8,9 @@ namespace Cultiway.UI.ModInfoPages;
 
 public abstract class ModInfoPage : IUiTabbedPage
 {
-    protected static Color PrimaryTextColor => UiTheme.Current.Palette.PrimaryText;
-    protected static Color MutedTextColor => UiTheme.Current.Palette.MutedText;
-    protected static Color AccentTextColor => UiTheme.Current.Palette.AccentText;
+    protected static Color PrimaryTextColor => UiJournal.Style.Ivory;
+    protected static Color MutedTextColor => UiJournal.Style.Muted;
+    protected static Color AccentTextColor => UiJournal.Style.Gold;
     protected static Color GoodColor => UiTheme.Current.Palette.Success;
     protected static Color WarnColor => UiTheme.Current.Palette.Warning;
     protected static readonly Color CoolColor = new(0.33f, 0.73f, 0.9f, 1f);
@@ -58,9 +58,7 @@ public abstract class ModInfoPage : IUiTabbedPage
         SetLayoutWidth(card.transform, width);
 
         Image background = card.GetComponent<Image>();
-        background.sprite = UiResources.GetSprite(UiResources.WindowInner);
-        background.type = Image.Type.Sliced;
-        background.color = Color.white;
+        UiJournal.SetRowSurface(background, false);
 
         VerticalLayoutGroup layout = card.GetComponent<VerticalLayoutGroup>();
         layout.padding = new RectOffset(left, right, top, bottom);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using Cultiway.Utils.Extension;
 using Cultiway.Core.ActorFiltering;
 using NeoModLoader.api;
 using UnityEngine;
@@ -27,6 +28,11 @@ internal sealed class ActorFilterEditor : IDisposable
     private readonly Button[] _symbolButtons = new Button[6];
     private readonly List<Button> _predicateButtons = new();
     private Text _expressionText;
+    private Button inspect;
+    private GameObject browser;
+    private RectTransform results;
+    private Content.UI.Atlas.CivicMap map;
+    private Text summary;
     private Text _semanticsText;
     private TipButton _expressionTip;
     private Button _undoExpressionButton;
@@ -90,13 +96,15 @@ internal sealed class ActorFilterEditor : IDisposable
         var bar = UiLayout.Create(root, "ExpressionBar", true, width, height, 4f,
             TextAnchor.MiddleLeft);
         Image barBackground = bar.AddComponent<Image>();
-        UiResources.ApplySurface(barBackground, UiSurface.WindowInner);
+        UiJournal.SetRowSurface(barBackground, false);
         _expressionText = UiElements.CreateText(bar.transform, "Expression", string.Empty,
-            width - 68f, height, 7, TextAnchor.MiddleLeft);
+            width - 140f, height, 8, TextAnchor.MiddleLeft);
         UiTooltip.Set(_expressionText.gameObject,
             "Cultiway.ActorFilter.UI.Section.Expression", _emptyExpressionKey);
         _expressionTip = _expressionText.GetComponent<TipButton>();
 
+        inspect = UiElements.CreateButton(bar.transform, "Preview", "Cultiway.Power.Preview".Localize(), 66, 26, ToggleMap);
+        UiJournal.SetKeySurface((Image)inspect.targetGraphic, false);
         _undoExpressionButton = UiElements.CreateIconButton(bar.transform, "Undo", UiIcons.Undo,
             30f, 30f, _settings.RemoveLastToken, 5f);
         UiTooltip.Set(_undoExpressionButton.gameObject,
@@ -112,8 +120,21 @@ internal sealed class ActorFilterEditor : IDisposable
 
     private void CreateFilterBrowser(Transform root, float width, float height, Transform scrollbarMaskTemplate)
     {
-        var browser = UiLayout.Create(root, "FilterBrowser", true, width, height, 4f,
+        browser = UiLayout.Create(root, "FilterBrowser", true, width, height, 4f,
             TextAnchor.UpperLeft);
+        results = UiJournal.Block(root, "Matches", 0, 0, width, height, Color.clear).rectTransform;
+        UiLayout.SetSize(results, width, height);
+        map = Content.UI.Atlas.CivicMap.Create(results, 0, 0, 316, (int)height);
+        UiJournal.Art(results, "Heading", 321, 12, 192, 28, UiResources.Inscription);
+        UiJournal.Label(results, "Legend", 329, 12, 176, 28, 10, UiJournal.Style.Gold, TextAnchor.MiddleCenter).text = "Cultiway.Power.Matches".Localize();
+        summary = UiJournal.Label(results, "Count", 330, 47, 174, 56, 10, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
+        var confirm = new UiJournal.Tab(results, "Confirm", 352, height - 49, 126, 30, null, () =>
+        {
+            if (_settings.TrySnapshot(out _)) results.GetComponentInParent<ScrollWindow>().clickHide();
+        });
+        confirm.Select(true);
+        confirm.Text.text = "Cultiway.Power.Done".Localize();
+        results.gameObject.SetActive(false);
         var optionWidth = width - CategoryWidth - SymbolWidth - 8f;
 
         UiScrollPane categories = UiScrollPane.CreateVertical(browser.transform, "Categories",
@@ -163,10 +184,47 @@ internal sealed class ActorFilterEditor : IDisposable
         return button;
     }
 
+    private void CloseMap()
+    {
+        results.gameObject.SetActive(false);
+        browser.SetActive(true);
+        UiElements.SetButtonLabel(inspect, "Cultiway.Power.Preview".Localize());
+    }
+
+    /// <summary>按需查看当前地图中符合表达式的人物。升级雨按每个已有体系分别判定。</summary>
+    private void ToggleMap()
+    {
+        if (results.gameObject.activeSelf) { CloseMap(); return; }
+        if (!_settings.TrySnapshot(out var filter)) return;
+        var matches = new List<Actor>();
+        bool upgrade = _settings == Core.WorldTools.UpgradeRainService.Settings.Filter;
+        foreach (var actor in World.world.units.getSimpleList())
+        {
+            if (!actor.isAlive() || actor.current_tile == null) continue;
+            if (upgrade ? Core.WorldTools.UpgradeRainService.ResolveCultisysIds(actor.GetExtend(), filter).Length > 0 :
+                ActorFilterExpression.EvaluateActor(filter, actor)) matches.Add(actor);
+        }
+        var focus = matches.Count > 0 ? matches[0].current_tile : World.world.GetTile(MapBox.width / 2, MapBox.height / 2);
+        browser.SetActive(false);
+        results.gameObject.SetActive(true);
+        map.Bind(null, focus, 36, subjects: matches);
+        var outer = results.parent.GetComponentInParent<ScrollRect>();
+        if (outer != null && outer.content == results.parent)
+        {
+            Canvas.ForceUpdateCanvases();
+            outer.verticalNormalizedPosition = 0;
+        }
+        summary.text = string.Format("Cultiway.Power.MatchCount".Localize(), matches.Count,
+            matches.Count > 0 ? matches[0].getName() : "");
+        UiElements.SetButtonLabel(inspect, "Cultiway.Power.Change".Localize());
+    }
+
     private void Refresh()
     {
         if (_expressionText == null) return;
         var state = _settings.ExpressionState;
+        inspect.interactable = state.IsComplete;
+        if (results.gameObject.activeSelf) CloseMap();
         if (state.IsEmpty)
         {
             _expressionText.text = _emptyExpressionKey.Localize();
@@ -284,7 +342,7 @@ internal sealed class ActorFilterEditor : IDisposable
         for (var i = 0; i < _categoryButtons.Length; i++)
         {
             if (_categoryButtons[i] == null) continue;
-            UiStateStyle.SetSelected(_categoryButtons[i], i == _filterTypeIndex);
+            UiJournal.SetTabSurface((Image)_categoryButtons[i].targetGraphic, i == _filterTypeIndex);
         }
     }
 
@@ -315,7 +373,7 @@ internal sealed class ActorFilterEditor : IDisposable
         card.transform.SetParent(_optionContent, false);
         UiLayout.SetSize(card.transform, OptionCardWidth, OptionCardHeight);
         var cardImage = card.GetComponent<Image>();
-        UiResources.ApplySurface(cardImage, UiSurface.Button);
+        UiJournal.SetKeySurface(cardImage, false);
 
         UnityAction append = () => AppendPredicate(descriptor, option);
         var cardButton = card.GetComponent<Button>();
