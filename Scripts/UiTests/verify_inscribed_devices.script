@@ -1,3 +1,4 @@
+using Cultiway.Content.Sects;
 using Cultiway.Core.Libraries;
 using System.IO;
 using Cultiway.Content.Crafting;
@@ -32,8 +33,8 @@ async Task Frames(int n = 6)
 
 ScrollWindow.hideAllEvent(false);
 await Frames(16);
-var starting = World.world.GetTileSimple(68, 78);
-for (int y = 70; y <= 86; y++)
+var starting = World.world.GetTileSimple(68, 159);
+for (int y = 151; y <= 167; y++)
     for (int x = 58; x <= 88; x++)
     {
         var tile = World.world.GetTileSimple(x, y);
@@ -103,6 +104,7 @@ object Field(Entity e, string name)
     {
         null
     };
+    Check(!e.IsNull, "设备已销毁 " + name + " " + actor.isAlive());
     Check((bool)read.Invoke(e, args), "缺少设备");
     return dataType.GetField(name, bf).GetValue(args[0]);
 }
@@ -134,6 +136,7 @@ Move(0);
 var array = Seal();
 Check(Run("Spell", array) != null, "封存术无法投送");
 Check((bool)Run("Place", owner, array, Stock(), false), "阵眼建立失败");
+Check((float)Field(array, "Charge") == 0, "空阵未经供给就有灵力");
 var spare = Stock();
 Check(!(bool)Run("Place", owner, array, spare, false) && spare.IsAvailable(), "重复阵位被扣料");
 Move(5);
@@ -163,8 +166,12 @@ actor.addAggro(enemy);
 enemy.addAggro(actor);
 actor.attack_timer = 999;
 enemy.attack_timer = 999;
-for (int x = 0; x < 9; x++)
-    WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x + x, starting.y), 80);
+for (int x = -5; x <= 15; x++)
+    for (int y = -5; y <= 5; y++)
+        WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x + x, starting.y + y), 80);
+WorldWakanService.SetClean(WorldWakanService.GetTileId(starting.x, starting.y), 0);
+Run("Tick", array, (double)Field(array, "NextAt"));
+Check((float)Field(array, "Dissipated") > 0, "支路未供能");
 await Frames(12);
 var start = World.world.getCurWorldTime();
 float before = enemy.data.health;
@@ -188,6 +195,44 @@ var farA = (int)Field(array, "Released");
 var farB = (int)Field(puppet, "Released");
 var after = enemy.data.health;
 Check(farA > a && farB > b, $"远景未发 {a}/{b} -> {farA}/{farB} {Field(array, "Charge")} {Field(puppet, "Charge")} {enemy.isAlive()}");
+// 结束敌对接触再验证运输。否则未授权领料的空档中，傀儡仍可正常起手攻击。
+if (enemy.isAlive()) enemy.dieAndDestroy(AttackType.None);
+Run("Recall", puppet);
+Move(0);
+Check((bool)Run("Place", owner, puppet, default(Entity), true), "维护傀儡重派失败");
+carrier = (long)Field(puppet, "Carrier");
+carrierActor = World.world.units.get(carrier);
+World.world.units.checkContainer();
+var wear = (int[])Field(array, "Wear");
+Check(wear.Sum() == farA && ((int[])Field(puppet, "Wear")).Sum() == farB, "出手和部件磨损不符");
+
+// 将已检验过的实物调到寿命末端，后续领用、加工、行走、替换和召回均走玩法入口。
+wear[1] = (int)devices.GetField("Endurance", bf).GetRawConstantValue();
+var original = ((MaterialLot[])Field(array, "Parts"))[1].Batch;
+var sect = Cultiway.WorldboxGame.I.Sects.newObject();
+sect.Setup(actor);
+var supply = Give(ItemShapes.Crystal, "宗库导灵晶");
+Check(SectTreasureService.TryContribute(actor, supply), "原矿入库失败");
+sect.AddContribution(actor, 1000);
+var price = SectTreasurePolicy.GetClaimCost(actor, supply);
+var balance = actor.GetAvailableSectContribution();
+Check((bool)Run("Assign", owner, puppet, true, false), "维护派工失败");
+Move(0);
+void Park()
+{
+    carrierActor.current_position = actor.current_position;
+    carrierActor.setCurrentTile(actor.current_tile);
+    carrierActor.updatePos();
+}
+Park();
+Run("Tick", puppet, (double)Field(puppet, "NextAt"));
+Check(sect.Treasures.IsStored(supply) && Field(puppet, "Cargo") == null, "未授权就领取宗库矿料");
+Check((bool)Run("Assign", owner, puppet, true, true), "领料授权失败");
+Run("Tick", puppet, (double)Field(puppet, "NextAt"));
+string shipment = (string)Field(puppet, "Cargo");
+Check(shipment != null && supply.IsNull && actor.GetAvailableSectContribution() == balance - price,
+    $"领料或加工失败 {shipment} {supply.IsNull} {balance} {price} {actor.GetAvailableSectContribution()}");
+Check(carrierActor.GetExtend().GetItems().Any(x => x.TryGetComponent(out MaterialLot lot) && lot.Batch == shipment && lot.Form == "Tempered"), "在途实物缺失");
 var ownerId = actor.id;
 var directory = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "device-save");
 Directory.CreateDirectory(directory);
@@ -202,14 +247,34 @@ Check(all.Length == 2, "设备读回失败 " + string.Join(",", Cultiway.ModClas
 array = all.Single(e => !(bool)Field(e, "Mobile"));
 puppet = all.Single(e => (bool)Field(e, "Mobile"));
 Check((long)Field(puppet, "Carrier") == carrier && (int)Field(array, "Released") == farA && (int)Field(puppet, "Released") == farB, "部署读回失败");
+carrierActor = World.world.units.get(carrier);
+Check((string)Field(puppet, "Cargo") == shipment && carrierActor.GetExtend().GetItems().Any(x => x.TryGetComponent(out MaterialLot lot) && lot.Batch == shipment), "读回丢失在途物料");
+Check(((MaterialLot[])Field(array, "Parts"))[1].Batch == original, "运达前已替换");
+Config.paused = false;
+await Game.WaitUntil(() => (int)Field(array, "Repairs") > 0 || World.world.getCurWorldTime() > start + 23, 2000);
+Config.paused = true;
+Check((int)Field(array, "Repairs") == 1 && (string)Field(puppet, "Cargo") == null &&
+    ((MaterialLot[])Field(array, "Parts"))[1].Batch == shipment && (int)Field(array, "Connected") == 3,
+    "运抵复通失败 " + carrierActor.current_position + " " + Field(puppet, "Cargo"));
 Run("Recall", puppet);
 Run("Recall", array);
 Check((long)Field(puppet, "Owner") == 0 && (long)Field(array, "Owner") == 0 && (float)Field(puppet, "Health") > 0, "召回未归还");
 // 读档后到确定有效的陆地重新布阵，避免人物在战斗后停留在海面。
-starting = World.world.GetTileSimple(68,78);
+starting = World.world.GetTileSimple(68, 159);
 Move(0);
 Check((bool)Run("Place", owner, array, default(Entity), false), "重新布阵失败");
 Run("Recall", array);
+float charge = (float)Field(array, "Charge");
+int repairs = (int)Field(array, "Repairs");
+var material = (MaterialLot[])Field(array, "Parts");
+Check((bool)Run("Dismantle", owner, array) && !(bool)Run("Dismantle", owner, array), "重复拆阵");
+Check(array.HasComponent<Talisman>() && Run("Spell", array) != null, "拆阵未保留封存术");
+foreach (var part in material)
+{
+    var scrap = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Parent == part.Batch).GetComponent<MaterialLot>();
+    Check(scrap.Form == "Scrap" && scrap.Units + scrap.Loss == part.Units && scrap.Batch != part.Batch,
+        "拆阵余料不守恒");
+}
 Config.ui_main_hidden = false;
 return new
 {
@@ -220,7 +285,10 @@ return new
     before,
     after,
     carrier,
-    charge = Field(array, "Charge"),
+    shipment,
+    price,
+    repairs,
+    charge,
     puppetCharge = Field(puppet, "Charge"),
     skipped = Cultiway.ModClass.I.WorldSaves.LastReport.Skipped.ToArray()
 };

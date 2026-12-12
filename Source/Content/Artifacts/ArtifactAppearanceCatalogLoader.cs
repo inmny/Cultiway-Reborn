@@ -171,11 +171,23 @@ public static class ArtifactAppearanceCatalogLoader
             ModClass.LogWarning($"法器外观模块没有 variant: {module.Key}");
             return false;
         }
+        if (!module.Variants.Any(v => v != null && v.MaterialStructure == Components.MaterialStructure.None))
+        {
+            ModClass.LogWarning($"法器模块 {module.Key} 缺少无用料要求的基础款");
+            return false;
+        }
         HashSet<string> anchorKeys = null;
         HashSet<string> variantKeys = new(StringComparer.Ordinal);
         foreach (var variant in module.Variants)
         {
             if (variant == null || string.IsNullOrEmpty(variant.Key) || !variantKeys.Add(variant.Key)) return false;
+            if (!string.IsNullOrEmpty(variant.Conducts) && (variant.MaterialStructure == Components.MaterialStructure.None ||
+                !module.Variants.Any(other => other != null && other.Key == variant.BrokenVariant &&
+                    other.MaterialStructure == Components.MaterialStructure.None)))
+            {
+                ModClass.LogWarning($"法器通路 {module.Key}.{variant.Key} 缺少用料或断路外观");
+                return false;
+            }
             variant.Anchors ??= [];
             variant.Parts ??= [];
             variant.MaterialSurfaces ??= new Dictionary<string, string>();

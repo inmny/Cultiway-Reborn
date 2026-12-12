@@ -7,6 +7,9 @@
       "variants": [
         {
           "key": "moonwater_pearl",
+          "material_structure": "CrystalLattice",
+          "conducts": "water",
+          "broken_variant": "five_element_prism_pearl",
           "anchors": [{ "key": "center", "position": [0, 0, 0] }, { "key": "focus", "position": [0, 0, 0.34] }],
           "parts": [
             { "primitive": "ellipsoid", "material": "water", "surface": "crystal", "radius": [0.42, 0.42, 0.42], "segments": 16, "rings": 8 },

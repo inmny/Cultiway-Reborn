@@ -98,6 +98,7 @@ internal class Manager
             if (item.TryGetComponent(out Crafting.InscribedDevice device) && device.Owner != 0 &&
                 (inventory is not ActorExtend owner || owner.Base.id != device.Owner)) Crafting.InscribedDevices.Recall(item);
         });
+        ModClass.I.GeneralLogicSystems.Add(new Crafting.ElixirCourseSystem());
         ModClass.I.GeneralLogicSystems.Add(new InscribedDeviceSystem());
         ModClass.I.GeneralLogicSystems.Add(new DeviceCarrierSystem());
         ModClass.I.GeneralLogicSystems.Add(new CraftInterruptionSystem(ModClass.I.W));

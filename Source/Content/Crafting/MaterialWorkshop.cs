@@ -49,17 +49,17 @@ internal static class MaterialWorkshop
             return new MaterialCut(form, output, keep, lot.Units - loss - scrap, scrap, loss, activity);
         }
         if (lot.Form == "Whole" && (lot.Structure & (Grain | Mineral)) != 0)
-            yield return Step("Cut", shape, lot.Structure & ~ThunderVein, 5, remainder: 27);
+            yield return Step("Cut", shape, lot.Structure & ~(ThunderVein | CrystalLattice), 5, remainder: 27);
         if (lot.Form is "Whole" or "Cut" or "Scrap" && (lot.Structure & (Grain | Mineral)) != 0)
             yield return Step("Powder", ItemShapes.Stone, None, 10, .7f);
         if ((lot.Structure & Fibre) != 0 && lot.Form == "Whole")
         {
-            yield return Step("Thread", ItemShapes.Silk, Thread, 13, .8f);
+            yield return Step("Thread", ItemShapes.Silk, Thread | (lot.Structure & MoonSilk), 13, .8f);
             yield return Step("Paper", ItemShapes.Silk, Writable, 18, .6f);
         }
         if ((lot.Structure & Thread) != 0)
             yield return Step("Paper", ItemShapes.Silk, Writable, 6, .75f);
-        if ((lot.Structure & Living) != 0 && lot.Form == "Whole")
+        if ((lot.Structure & Living) != 0 && lot.Form == "Whole" && (shape == ItemShapes.Lotus || shape == ItemShapes.Flower))
             yield return Step("Petals", ItemShapes.Flower, Living, 12, .95f);
         if ((lot.Structure & Living) != 0 || lot.Form == "Powder")
             yield return Step("Extract", ItemShapes.Liquid, None, 20, .92f);
@@ -92,13 +92,13 @@ internal static class MaterialWorkshop
     /// <summary>优先使用已经制成的纸和墨。原材料不会被自动研磨，缺项沿用基础载体。</summary>
     internal static void Inscribe(ActorExtend owner, Entity product)
     {
+        if (product.HasComponent<CraftIngredients>()) return;
         Entity paper = default, ink = default;
         foreach (var item in owner.GetItems())
         {
             if (!item.TryGetComponent(out MaterialLot lot) || !Available(item)) continue;
-            if (paper.IsNull && lot.Form == "Paper") paper = item;
-            if (ink.IsNull && (lot.Form == "Powder" && lot.Conduction >= .5f ||
-                lot.Form is "Extract" or "Refined" && lot.Activity >= .5f)) ink = item;
+            if (paper.IsNull && lot.Form == "Paper" && lot.Supports(Writable)) paper = item;
+            if (ink.IsNull && lot.IsInk) ink = item;
             if (!paper.IsNull && !ink.IsNull) break;
         }
         if (paper.IsNull && ink.IsNull) return;
@@ -159,6 +159,14 @@ internal static class MaterialWorkshop
             lot.Form = kind;
             lot.Structure = structure;
             lot.Activity *= activity;
+            lot.Impurity = kind switch
+            {
+                "Refined" => parent.Impurity * .18f,
+                "Extract" => parent.Impurity * .64f,
+                "Powder" => Mathf.Clamp01(parent.Impurity + .26f),
+                "Tempered" => parent.Impurity * .25f,
+                _ => parent.Impurity
+            };
             string title = ("Cultiway.Inspect.Material." + kind).Localize();
             var child = SpecialItemUtils.StartBuild(shape, facts.Creation.created_time, facts.Creation.creator,
                 1e6f, facts.Creation.creator_asset_id).AddTag<TagIngredient>().AddComponent(lot)

@@ -65,6 +65,9 @@
         },
         {
           "key": "feather_mantle",
+          "material_structure": "Plume",
+          "conducts": "fire",
+          "broken_variant": "crossed_jade",
           "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "throat", "position": [0, -0.371, 0.223]}],
           "parts": [
             { "primitive": "radial_repeat", "count": 9, "radius": 0.28, "rotation": [90, 0, 0], "offset": [0, 0.06, 0], "part": { "primitive": "ellipsoid", "material": "trim", "surface": "silk", "radius": [0.075, 0.20, 0.035], "segments": 8, "rings": 4, "rotation": [0, 0, 18] } },
@@ -123,6 +126,9 @@
         },
         {
           "key": "ring_belt",
+          "material_structure": "CrystalLattice",
+          "conducts": "water",
+          "broken_variant": "jade_sash",
           "anchors": [{ "key": "center", "position": [0, 0, 0] }],
           "parts": [
             { "primitive": "tube", "material": "trim", "surface": "silk", "radius": 0.045, "segments": 7, "points": [[-0.52, 0, 0], [-0.26, -0.04, 0.03], [0, 0, 0.05], [0.26, -0.04, 0.03], [0.52, 0, 0]] },

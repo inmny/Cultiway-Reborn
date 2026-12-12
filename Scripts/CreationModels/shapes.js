@@ -725,3 +725,90 @@ function sentinel(g, time, state, style, split) {
   );
   g.ball([0, y - 0.19, front + 0.31], [0.14, 0.14, 0.08], light, 12);
 }
+
+// 分层图示将容器、内料和封口沿实际装配轴拉开。
+function workshopVessel(g, t, powder, style, split) {
+  const shade = style ? jade : ice;
+  const glaze = powder ? bronze : white;
+  const profile = powder
+    ? [[0.46,-1.09],[0.75,-1],[1.35,-0.44],[1.56,0.14],[1.55,0.25],[1.35,0.25],[1.14,-0.18],[0.3,-0.62]]
+    : [[0.48,-1.57],[0.82,-1.42],[1.05,-0.67],[1.01,0.09],[0.82,0.48],[0.36,0.76],[0.34,1.02],[0.44,1.08],[0.44,1.21],[0.3,1.21]];
+  for (let j = 1; j < profile.length; j++) {
+    const [a,y] = profile[j-1], [b,z] = profile[j];
+    g.surface(36, 4, (u,v) => polar(tau*u, mix(a,b,v), mix(y,z,v) - split*0.43),
+      j === 1 || j === profile.length - 2 || (powder && j === 4) ? gold : j === 3 ? shade : glaze,
+      (u,v) => (cos(u*tau*14) > 0.5 + abs(v-.5) ? .1 : -.05));
+  }
+  if (powder) {
+    g.ball([0,split*.57,0],[1.34,.78,1.34],shade,28,(u,v)=>.11*sin(347*u+123*v));
+    for (let i = 0; i < 102; i++) {
+      let r = 1.18 * Math.sqrt((i+.2)/102);
+      const pos = polar(i*2.4,r,split*.57 + .75*Math.sqrt(1-r*r/1.8));
+      g.ball(pos, .055 + .036*sin(i*4), i%8 ? shade : gold, 5);
+    }
+  } else {
+    g.ball([0,1.32+split*.61,0],[.35,.26,.35],bronze);
+    g.ball([0,1.53+split*.61,0],[.27,.12,.27],gold);
+    g.tube(u=>polar(u*tau,.38,.93-split*.43),.07,red,26);
+    for (const sign of [-1,1]) {
+      g.tube(v=>[sign*(.2+sin(v*pi)*.35),.91-v*.85-split*.43,.27+v*.59],.04,gold);
+    }
+    const y = -.35 + split*1.41;
+    g.ball([0,y,1.03],[.32,.43,.14],gold,14);
+    g.ball([0,y,1.13],[.24,.34,.11],shade,14);
+    for (let j = 0; j < 3; j++) {
+      const step = (j/3 + t/tau)%1;
+      g.ball([.09*sin(j+t),y+step*.4-.21,1.24],.038,light,6);
+    }
+  }
+}
+
+function ore(g, t, cut, style, split) {
+  const stone = style ? jade : moon;
+  if (cut) {
+    // 方坯由倒角的八边截面叠合，淬火后显出两道束箍和中部导纹。
+    for (let j = 0; j < 3; j++) {
+      const y = (j - 1) * (.56 + .34*split);
+      const skin = (u,v) => {
+        const a = u*tau + pi/8, r = 1 - .12*pow(abs(v*2-1), 4);
+        return [1.66*r*sin(a), y+(v-.5)*.56, .93*r*cos(a)];
+      };
+      g.surface(8, 8, skin, style ? silver : bronze);
+      for (const side of [0,1]) g.surface(8,2,(u,v)=>along([0,y+(side-.5)*.56,0],skin(u,side),v),style ? white : bronze);
+      if (style) for (const x of [-.96,.96]) {
+        g.tube(v=>[x,y+.31*cos(v*tau),.75*sin(v*tau)],.086,gold,18,7,undefined,[1,0,0]);
+      }
+      g.line([[-.55,y,.87],[-.12,y+.12,.87],[.11,y-.12,.87],[.52,y,.87]],.05,style ? light : gold);
+    }
+    return;
+  }
+  for (let i = 0; i < 8; i++) {
+    const angle = i*2.4, r = i === 0 ? 0 : .75 + split*.35;
+    const point = (u,v) => {
+      const length = (i === 0 ? 2.95 : 1.87+.47*sin(i*5)) * v;
+      const width = (i === 0 ? .69 : .45) * min(1,(1-v)*4.5);
+      return add(polar(angle,r*(.76+.69*v),-1.23+length),polar(tau*u,width,0));
+    };
+    g.surface(6,9,point, i%3 ? stone : ice, (u,v)=>.25*v-.11);
+    for (let j=0;j<6;j++) g.line([point(j/6,.76),point(j/6,1)],.018, i===0 ? gold : light);
+  }
+}
+
+function silk(g, t, sheet, style, split) {
+  const textile = style ? moon : ivory;
+  if (sheet) {
+    for (let i = 0; i < 5; i++) {
+      const page = (u,v) => [2.3*(u-.5)+.07*i, 3*(v-.5)+.08*i-.18,
+        (i-2)*(.08+.26*split) + .14*sin(v*6.3+.5*t+u) + .22*pow(u,6)];
+      g.surface(16,28,page,textile,(u,v)=>sin(240*u+v*30)*.034+sin(320*v)*.03);
+      for (const x of [.07,.93]) g.tube(v=>page(x,v),.025,gold,24);
+    }
+  } else {
+    for (let j=0;j<25;j++) {
+      const strand = v => [1.51*sin(v*tau),.9*cos(v*tau)+.075*sin(j*5)+split*(j-12)*.05,
+        .35*sin(v*tau*2+j*1.23)+.15*cos(j*3)];
+      g.tube(strand,.072,j%5 ? textile : white,36,6);
+    }
+    for (let i=0;i<6;i++) g.tube(u=>[(i-2.5)*.105,1.18*sin(u*tau),.61*cos(u*tau)],.062,i%5 ? red : gold,28,6,undefined,[1,0,0]);
+  }
+}

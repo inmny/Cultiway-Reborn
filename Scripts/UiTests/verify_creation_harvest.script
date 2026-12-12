@@ -70,6 +70,22 @@ Check(Math.Abs(before - after - 1) < .001f, "成熟耗灵");
 bool Pick() => (bool)plants.GetMethod("Pick", bf).Invoke(null, new object[] { actor, plant });
 Check(Pick() && !Pick() && plant.isAlive(), "采收互斥");
 var harvested = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "lotus.bloom");
+var mother = harvested.GetComponent<MaterialLot>();
+var bed = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block && t.building == null &&
+    (t.pos - actor.current_tile.pos).sqrMagnitude > 100 && t.neighbours.All(n => n.main_type.ground));
+actor.current_position = new Vector2(bed.x + .5f, bed.y + .5f);
+actor.setCurrentTile(bed);
+actor.updatePos();
+var sow = plants.GetMethod("Sow", bf);
+Check((bool)sow.Invoke(null, new object[] { actor, harvested }) && harvested.IsNull, "留种扣料失败");
+World.world.units.checkContainer();
+var seedling = World.world.units.getSimpleList().First(a => a.asset == Actors.Plant && a.current_tile == bed);
+Check(!Pick() && !(bool)plants.GetMethod("Ready", bf).Invoke(null, new object[] { seedling }), "母株或新株重复产花");
+WorldWakanService.SetClean(WorldWakanService.GetTileId(bed.x, bed.y), 5);
+for (int i = 0; i < 4; i++) plants.GetMethod("Grow", bf).Invoke(null, new object[] { seedling });
+Check((bool)plants.GetMethod("Pick", bf).Invoke(null, new object[] { actor, seedling }), "子株未成熟");
+var offspring = owner.GetItems().Single(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "lotus.bloom").GetComponent<MaterialLot>();
+Check(offspring.Parent == mother.Batch && offspring.Batch != mother.Batch, "留种批号错误");
 var creature = World.world.units.createNewUnit("snake", actor.current_tile, pAdultAge: true);
 World.world.units.checkContainer();
 var beast = creature.GetExtend();
@@ -86,7 +102,7 @@ Check(creature.id == originalId && creature.getActorComponent<Dragon>() != null,
 creature.attackedBy = actor;
 creature.die();
 var drops = owner.GetItems().Where(x => x.TryGetComponent(out MaterialLot lot) && lot.Part == "yao.horn.thunder").ToArray();
-Check(drops.Length == 1, "未掉落实物雷角");
+Check(drops.Length == 1 && drops[0].GetComponent<MaterialLot>().Rank == 2, "未掉落实物雷角");
 var started = World.world.getCurWorldTime();
 Config.paused = false;
 await Game.WaitUntil(() => World.world.getCurWorldTime() >= started + 3.5, 1500);
@@ -99,6 +115,7 @@ return new
     after,
     formed,
     count = drops.Length,
-    plant = harvested.GetComponent<MaterialLot>().Origin,
+    plant = mother.Origin,
+    nextPlant = offspring.Origin,
     horn = drops[0].GetComponent<MaterialLot>().Origin
 };

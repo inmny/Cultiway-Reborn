@@ -44,6 +44,8 @@ public struct ArtifactMaterialRecord
             builder.Append('|').Append(lot.Form).Append('|').Append(lot.Units).Append('|').Append((int)lot.Structure);
             Append(builder, lot.Conduction);
             Append(builder, lot.Activity);
+            builder.Append('|').Append(lot.Part).Append('|').Append(lot.Rank);
+            Append(builder, lot.Impurity);
         }
         Append(builder, iron);
         Append(builder, wood);

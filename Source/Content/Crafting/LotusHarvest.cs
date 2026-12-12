@@ -1,3 +1,4 @@
+using System.Linq;
 using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Content.Semantics;
@@ -17,7 +18,31 @@ internal static class LotusHarvest
     private const string Season = "cultiway.lotus.regrow";
 
     /// <summary>用永久编号确定品种。生长情况跟随原版植物资料保存。</summary>
-    internal static bool IsLotus(Actor plant) => plant.asset == Actors.Plant && plant.id % 9 == 0;
+    internal static bool IsLotus(Actor plant)
+    {
+        if (plant == null || plant.isRekt() || plant.asset != Actors.Plant) return false;
+        plant.data.get("cultiway.lotus.sown", out bool sown, false);
+        return sown || plant.id % 9 == 0;
+    }
+
+    /// <summary>留种消耗整朵花，种在当前人物脚下。新株必须自己吸灵，不能复制母株的成熟度。</summary>
+    internal static bool Sow(Actor actor, Friflo.Engine.ECS.Entity flower)
+    {
+        if (actor == null || actor.isRekt() || !actor.isAlive() || !MaterialWorkshop.Available(flower) ||
+            !flower.TryGetComponent(out MaterialLot lot) || lot.Part != "lotus.bloom" || lot.Form != "Whole" ||
+            !actor.GetExtend().GetItems().Contains(flower) || actor.current_tile == null ||
+            !actor.current_tile.main_type.ground || actor.current_tile.Type.block || actor.current_tile.building != null ||
+            ModClass.I.SubWorldManager?.TryGetVisitor(actor.id, out _, out _) == true) return false;
+        foreach (var nearby in Finder.getUnitsFromChunk(actor.current_tile, 1, 2))
+            if (nearby.isAlive() && nearby.asset == Actors.Plant) return false;
+        var seedling = World.world.units.createNewUnit(Actors.Plant.id, actor.current_tile, pAdultAge: true);
+        if (seedling == null) return false;
+        seedling.data.set("cultiway.lotus.sown", true);
+        seedling.data.set("cultiway.lotus.parent", lot.Batch);
+        seedling.data.set(Bloom, 0f);
+        flower.DeleteEntity();
+        return true;
+    }
 
     /// <summary>花期由实收灵气推动，受季节和灵气余量约束。</summary>
     internal static void Grow(Actor plant)
@@ -53,6 +78,8 @@ internal static class LotusHarvest
             !collector.isInAttackRange(plant)) return false;
         var source = plant.GetExtend();
         var lot = MaterialFacts.Harvest(ItemShapes.Lotus, $"{MapBox.current_world_seed_id}/{plant.id}", "lotus.bloom");
+        plant.data.get("cultiway.lotus.parent", out string parent, "");
+        lot.Parent = parent;
         var flower = SpecialItemUtils.StartBuild(ItemShapes.Lotus, SimulationTime.Now, plant.getName(), 100, plant.asset.id)
             .AddComponent(lot).AddComponent(ItemLevel.FromValue(Mathf.Max(1, Mathf.FloorToInt(source.GetPowerLevel() * 3))))
             .AddComponent(new Friflo.Engine.ECS.EntityName("Cultiway.Material.IceLotus".Localize()))

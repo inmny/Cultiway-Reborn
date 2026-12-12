@@ -56,6 +56,9 @@
         },
         {
           "key": "spirit_script_streamer",
+          "material_structure": "MoonSilk, Thread",
+          "conducts": "yin",
+          "broken_variant": "cloud_war_banner",
           "anchors": [{"key": "attach", "position": [0, 0.56, 0]}, {"key": "focus", "position": [0.785704, -0.134704, 0.000618]}, {"key": "tail", "position": [1.409852, -1.23836, 0.054939]}],
           "parts": [
             { "primitive": "cloth_panel", "material": "cloth", "surface": "silk", "width": 1.10, "height": 1.28, "depth": 0.045, "flare": 0.34, "curve": 0.13, "wave": 0.12, "segments_x": 8, "segments_y": 8, "offset": [0.55, -0.02, 0] },
@@ -110,6 +113,9 @@
         },
         {
           "key": "spirit_bells",
+          "material_structure": "ThunderVein",
+          "conducts": "lightning",
+          "broken_variant": "twin_silk",
           "anchors": [{ "key": "knot", "position": [0, 0.18, 0] }, { "key": "focus", "position": [0, -0.30, 0] }],
           "parts": [
             { "primitive": "tube", "material": "charm", "surface": "silk", "radius": 0.025, "segments": 6, "points": [[0, 0.16, 0], [-0.10, -0.08, 0], [-0.14, -0.30, 0]] },

@@ -90,6 +90,20 @@ internal static class ArtifactBlueprintData
         return new ArtifactAtomData { entries = source.entries?.ToArray() ?? [] };
     }
 
+    /// <summary>图纸只保存等价用料。实物批号和采收来源不能随图纸复制。</summary>
+    internal static ArtifactMaterialData Describe(ArtifactMaterialData source)
+    {
+        var data = Clone(source);
+        data.materials = data.materials.GroupBy(value => value.GetIdentityKey()).Select(group =>
+        {
+            var row = group.First();
+            row.count = group.Sum(record => record.count);
+            row.lot.Batch = row.lot.Parent = row.lot.Origin = null;
+            return row;
+        }).ToArray();
+        return data;
+    }
+
     internal static ArtifactMaterialData Clone(ArtifactMaterialData source)
     {
         return new ArtifactMaterialData

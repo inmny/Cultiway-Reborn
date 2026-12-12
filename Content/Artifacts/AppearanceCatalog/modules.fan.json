@@ -20,6 +20,9 @@
         },
         {
           "key": "jade_seven_ribs",
+          "material_structure": "CrystalLattice",
+          "conducts": "wind",
+          "broken_variant": "cloud_bone_ribs",
           "anchors": [{ "key": "hinge", "position": [0, -0.36, 0] }, { "key": "outer", "position": [0, 0.68, 0] }, { "key": "focus", "position": [0, 0.18, 0.13] }],
           "parts": [
             { "primitive": "tube", "material": "handle", "surface": "jade", "radius": 0.032, "segments": 7, "points": [[0, -0.36, 0.04], [-0.80, 0.34, 0.04]] },
@@ -61,6 +64,9 @@
         },
         {
           "key": "crane_feather_leaf",
+          "material_structure": "Plume",
+          "conducts": "fire",
+          "broken_variant": "cloud_silk_leaf",
           "anchors": [{ "key": "hinge", "position": [0, -0.36, 0] }, { "key": "edge", "position": [0, 0.74, 0] }, { "key": "focus", "position": [0, 0.22, 0.15] }],
           "parts": [
             { "primitive": "poly_prism", "material": "fold", "surface": "silk", "depth": 0.05, "points": [[0, -0.36], [0.74, 0.02], [0.90, 0.38], [0.54, 0.68], [0, 0.76], [-0.54, 0.68], [-0.90, 0.38], [-0.74, 0.02]] },

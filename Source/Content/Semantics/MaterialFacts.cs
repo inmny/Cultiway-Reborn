@@ -62,18 +62,23 @@ internal readonly struct MaterialFacts
             lot.Activity = .8f;
             if (shape == ItemShapes.Lotus) lot.Structure |= MaterialStructure.Fibre;
         }
-        if (shape == ItemShapes.Silk || shape == ItemShapes.Fur || shape == ItemShapes.Vine)
+        if (shape == ItemShapes.Feather || shape == ItemShapes.Silk || shape == ItemShapes.Fur || shape == ItemShapes.Vine)
             lot.Structure = MaterialStructure.Fibre;
         if (shape == ItemShapes.Crystal || shape == ItemShapes.Stone)
         {
             lot.Structure = MaterialStructure.Mineral;
             lot.Conduction = shape == ItemShapes.Crystal ? .85f : .35f;
         }
-        if (part == "yao.horn.thunder")
+        if (OrganMaterial.For(part) is { Priority: > 0 } organ)
         {
-            lot.Structure |= MaterialStructure.ThunderVein;
-            lot.Conduction = 1;
+            lot.Structure |= organ.Structure;
+            lot.Conduction = organ.Conduction;
+            lot.Activity = organ.Activity;
+            lot.Impurity = .18f;
         }
+        if (shape == ItemShapes.Crystal) lot.Structure |= MaterialStructure.CrystalLattice;
+        if (shape == ItemShapes.Lotus || part is "yao.crown.tails" or "yao.fur.moonlight")
+            lot.Structure |= MaterialStructure.MoonSilk;
         return lot;
     }
 

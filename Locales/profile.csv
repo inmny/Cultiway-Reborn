@@ -251,3 +251,24 @@ Cultiway.Inspect.NeedIngot,需导灵淬坯,Conductive billet needed
 Cultiway.Inspect.PayIngot,消耗一块淬坯,Use one billet
 Cultiway.Inspect.Engrave,消耗淬坯并永久刻入,Bind permanently using billet
 Cultiway.Inspect.BuildFailed,请检查地面和连接距离,Check ground and link distance
+Cultiway.Inspect.Material.Sow,留种栽培,Plant bloom
+Cultiway.Inspect.Material.Impurity,杂质,Impurities
+Cultiway.Inspect.Material.Origin,产地与来源,Origin
+Cultiway.Inspect.Dose,药力释放,Dosing
+Cultiway.Inspect.ThreeDoses,分三次回灵,Three portions
+Cultiway.Inspect.PurgeDose,第二次解一层毒,Second dose removes poison
+Cultiway.Inspect.ToxicDose, · 末次积毒, · Toxic final dose
+Cultiway.Inspect.CoreLife,核心余寿,Core uses
+Cultiway.Inspect.Broken,断纹 · 需淬坯,Broken · billet needed
+Cultiway.Inspect.Supply,阵材补给,Resupply
+Cultiway.Inspect.Delivering,运料途中,In transit
+Cultiway.Inspect.Replaced,已更换部件,Replacements
+Cultiway.Inspect.TransitLoss,传灵损耗,Transfer loss
+Cultiway.Inspect.Maintain,维护阵旗,Maintain array
+Cultiway.Inspect.StopWork,停工并归还余料,Stop and return cargo
+Cultiway.Inspect.LocalStock,自动取用随身矿料,Use carried ore
+Cultiway.Inspect.StopClaim,停止自动领料,Stop treasury claims
+Cultiway.Inspect.AutoClaim,允许自动花贡献领料,Spend contribution on supplies
+Cultiway.Inspect.ReplacePart,耗料换件,Replace part
+Cultiway.Inspect.Dismantle,拆卸阵材,Dismantle
+Cultiway.Inspect.Salvage,保留原符卷 · 返边料,Keep inscription and salvage scrap

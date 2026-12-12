@@ -7,7 +7,8 @@ namespace Cultiway.Content.Components;
 [Flags]
 public enum MaterialStructure
 {
-    None = 0, Grain = 1, ThunderVein = 2, Fibre = 4, Living = 8, Writable = 16, Mineral = 32, Thread = 64
+    None = 0, Grain = 1, ThunderVein = 2, Fibre = 4, Living = 8, Writable = 16, Mineral = 32, Thread = 64, Plume = 128,
+    CrystalLattice = 256, MoonSilk = 512
 }
 
 /// <summary>同一来源的份量按百分份结算。每份加工产物拥有独立身份。</summary>
@@ -23,6 +24,16 @@ public struct MaterialLot : IComponent
     public string Form;
     /// <summary>剩余份量和本次工序损耗。</summary>
     public int Units, Loss;
+    /// <summary>实际表达的生长等级。精炼和粉碎分别减少或增加杂质。</summary>
+    public int Rank;
+    public float Impurity;
+
+    public readonly bool Supports(MaterialStructure required, int units = 1) =>
+        Units >= units && (Structure & required) == required;
+
+    public readonly bool Conductive => Conduction >= .5f && Units >= 20;
+    public readonly bool IsInk => Units > 0 && (Form == "Powder" && Conduction >= .5f ||
+        Form is "Extract" or "Refined" && Activity >= .5f);
     /// <summary>可保留的物理结构。</summary>
     public MaterialStructure Structure;
     /// <summary>导灵与活性均为单位材料的相对值。</summary>

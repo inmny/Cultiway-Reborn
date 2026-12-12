@@ -92,13 +92,29 @@ public static class YaoDigestionService
     {
         if (initialized) return;
         initialized = true;
-        ActorExtend.RegisterActionOnDeath(self => CreateDeposit(self));
+        ActorExtend.RegisterActionOnDeath(self =>
+        {
+            if (self.Base == null || self.Base.isRekt() || !self.Base.isAlive()) return;
+            if (YaoNirvanaService.CapturePhase(self).HasValue) return;
+            CreateDeposit(self);
+            Patch.PatchActor.HarvestDeath(self);
+        });
+    }
+
+    /// <summary>击杀者已吞下的器官不可再出材。其余器官在实物交付后才从精华中移除。</summary>
+    internal static string Swallowed(long source) => deposits.TryGetValue(source, out var deposit) && deposit.Claimed &&
+        TryGetFragmentOrgan(deposit.FragmentId, out var id, out _) ? id : null;
+
+    internal static void Harvested(long source, string organ)
+    {
+        if (deposits.TryGetValue(source, out var deposit) && !deposit.Claimed &&
+            TryGetFragmentOrgan(deposit.FragmentId, out var id, out _) && id == organ) deposits.Remove(source);
     }
 
     /// <summary>吞天胃直接吞噬：击杀当场领取，不依赖尸体位置。</summary>
     public static void TryClaimKillDirectly(ActorExtend predator, Actor victim)
     {
-        if (victim == null || victim.isRekt() || victim.hasHealth()) return;
+        if (victim == null || victim.isRekt() || victim.hasHealth() || YaoNirvanaService.CapturePhase(victim.GetExtend()).HasValue) return;
         long actorId = victim.id;
         if (victim.isAlive() && deathsOpenedByKill.Add(actorId)) RecordDeath(victim.GetExtend());
         if (deathSequences.TryGetValue(actorId, out int sequence)) TryClaim(predator, actorId, sequence);

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Content.Artifacts.ActiveAbilities;
+using Cultiway.Content.Combat;
 using Cultiway.Content.Combat.BasicSpells;
+using Cultiway.Content.Const;
 using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Content.Components;
 using Cultiway.Content.Visuals;
@@ -47,19 +49,31 @@ internal struct InscribedDevice : IComponent
     /// <summary>预付与实际吸收的余额，只在确认出手时扣除。</summary>
     public float Charge, Cost;
     public string Material;
+    [Newtonsoft.Json.JsonIgnore] public bool[,] Inscription;
     /// <summary>供绘制查询的最近一次通路。重新进入世界时重新求值。</summary>
     [Newtonsoft.Json.JsonIgnore] public int Connected;
     [Newtonsoft.Json.JsonIgnore] public int[] Parents;
     public double NextAt;
     public int Released;
+    /// <summary>按节点记录实际出手数。零表示新装配，旧存档首次工作时补齐。</summary>
+    public int[] Wear;
+    public int Repairs;
+    public bool Maintain, UseTreasury;
+    /// <summary>只凭目标部件和货物批号恢复在途订单。实物由载体库存持有。</summary>
+    public string Destination, Cargo;
+    public double LastSupply;
+    public float Dissipated;
+    public readonly bool Broken(int index) => Wear != null && Wear[index] >= InscribedDevices.Endurance;
+    public readonly int DamageIndex => Wear == null ? -1 : Array.FindIndex(Wear, count => count >= InscribedDevices.Endurance);
     /// <summary>原形实际受损后，下一次展开恢复原先的生命比例。</summary>
     public float Health;
 }
 
 /// <summary>阵法和随行傀儡共享刻印、供能、索敌与投送。原术负责轨迹、碰撞和接续。</summary>
-internal static class InscribedDevices
+internal static partial class InscribedDevices
 {
     internal const int MaxNodes = 8;
+    internal const int Endurance = 12;
     private const int Reach = 9;
     private static readonly Dictionary<Entity, WorldSpellCast> pending = new();
     internal static readonly List<Entity> Active = new();
@@ -73,9 +87,12 @@ internal static class InscribedDevices
         else if (item.TryGetComponent(out MagicScroll scroll)) spell = ConsumableSpellSnapshot.Recipe(scroll.SkillContainer, true);
         else return null;
         if (spell == null || spell.Cost <= 0 || spell.Range <= 0 || spell.PayOnEffect ||
-            spell.TargetMode == ActiveAbilityTargetMode.Self || spell.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control)) return null;
+            spell.TargetMode == ActiveAbilityTargetMode.Self || spell.Role is not (BasicSpellRole.Attack or BasicSpellRole.Control or BasicSpellRole.Support)) return null;
         var recipe = SpellV4Catalog.RecipeFor(spell.Id);
-        return recipe != null && (recipe.Source != null || SpellV4Catalog.DeliveryFor(spell, recipe) != SpellDelivery.None)
+        if (recipe == null) return null;
+        if (spell.Role == BasicSpellRole.Support && (RecipeComposer.AvailableEvents(recipe) &
+            (SpellEventKind.Healed | SpellEventKind.StatusCleared)) == 0) return null;
+        return (recipe.Source != null || SpellV4Catalog.DeliveryFor(spell, recipe) != SpellDelivery.None)
             ? spell : null;
     }
 
@@ -98,11 +115,11 @@ internal static class InscribedDevices
         bool consume = !exists || extending;
         if (consume && (stock.IsNull || Stock(owner) != stock)) return false;
         if (!exists)
-            device = new InscribedDevice { Parts = [], Nodes = [], Mobile = mobile, Health = 1, Charge = spell.Cost };
+            device = new InscribedDevice { Parts = [], Nodes = [], Mobile = mobile, Health = 1 };
         if (consume) device.Parts = device.Parts.Append(stock.GetComponent<MaterialLot>()).ToArray();
         if (mobile)
         {
-            if (device.Health <= 0) return false;
+            if (device.Health <= 0 || device.Broken(0)) return false;
             Actor servant = World.world.units.spawnNewUnit(Actors.GhostFire.id, actor.current_tile, pSpawnHeight: 0);
             if (servant == null) return false;
             servant.GetExtend().AddComponent(new DeviceCarrier { Source = item });
@@ -119,10 +136,12 @@ internal static class InscribedDevices
             if (!mobile && device.Nodes.Any(p => !GroundCoverageV4.OpenGround(GroundCoverageV4.At(Center(p))))) return false;
         }
         else device.Nodes = [pos];
+        Array.Resize(ref device.Wear, device.Nodes.Length);
         device.Cost = spell.Cost;
         device.Material = SpellV4Catalog.RecipeFor(spell.Id).Material;
+        if (!mobile) device.Inscription = TalismanVfxManager.Strokes(TalismanVfxManager.Signature(spell.Id));
         device.Parents = new int[device.Nodes.Length];
-        device.Connected = Connected(device.Nodes, device.Parents);
+        device.Connected = Network(device);
         if (!extending) device.Deployment++;
         device.Owner = actor.id;
         device.NextAt = Math.Max(device.NextAt, SimulationTime.Now + .5);
@@ -149,6 +168,8 @@ internal static class InscribedDevices
         if (item.IsNull || !item.TryGetComponent(out InscribedDevice device) || device.Owner == 0) return;
         var body = Carrier(item, device.Carrier);
         if (device.Mobile) device.Health = body != null && body.isAlive() ? body.getHealthRatio() : 0;
+        if (device.Mobile) ReturnCargo(ref device, World.world.units.get(device.Owner), body);
+        device.Maintain = device.UseTreasury = false;
         device.Carrier = device.Owner = 0;
         pending.Remove(item);
         item.Set(device);
@@ -158,12 +179,11 @@ internal static class InscribedDevices
     /// <summary>回收件使用新的淬坯修换破损核心。</summary>
     internal static bool Repair(ActorExtend owner, Entity item, Entity stock)
     {
-        if (!Usable(owner, item) || !item.TryGetComponent(out InscribedDevice device) || !device.Mobile ||
-            device.Owner != 0 || device.Health >= 1 || stock.IsNull || Stock(owner) != stock) return false;
-        device.Health = 1;
-        device.Parts = [stock.GetComponent<MaterialLot>()];
-        item.Set(device);
-        stock.DeleteEntity();
+        if (!Usable(owner, item) || !item.TryGetComponent(out InscribedDevice device) || device.Owner != 0 ||
+            stock.IsNull || Stock(owner) != stock) return false;
+        int node = device.Mobile && device.Health < 1 ? 0 : device.DamageIndex;
+        if (node < 0) return false;
+        Replace(item, ref device, node, stock);
         return true;
     }
 
@@ -174,27 +194,52 @@ internal static class InscribedDevices
         GroundCoverageV4.Clear(null, Center(a), Center(b));
 
     /// <summary>从阵眼扩展可达集合，同一旗经多路接通也只取一次能量。</summary>
-    internal static int Connected(InscribedNode[] nodes, int[] parents = null)
+    internal static int Connected(InscribedNode[] nodes, int[] parents = null) =>
+        Network(new InscribedDevice { Nodes = nodes, Parents = parents });
+
+    private static int Network(in InscribedDevice device)
     {
-        if (nodes.Length == 0 || !GroundCoverageV4.OpenGround(GroundCoverageV4.At(Center(nodes[0])))) return 0;
-        int active = 1, visited = 0;
-        while (visited != active)
+        var nodes = device.Nodes;
+        if (nodes.Length == 0 || device.Broken(0) || !GroundCoverageV4.OpenGround(GroundCoverageV4.At(Center(nodes[0])))) return 0;
+        int active = 1, frontier = 1;
+        while (frontier != 0)
         {
+            int next = 0;
             for (int i = 0; i < nodes.Length; i++)
             {
-                int flag = 1 << i;
-                if ((active & flag) == 0 || (visited & flag) != 0) continue;
-                visited |= flag;
+                if ((frontier & (1 << i)) == 0) continue;
                 for (int j = 1; j < nodes.Length; j++)
                 {
-                    if ((active & (1 << j)) != 0 || !Linked(nodes[i], nodes[j])) continue;
+                    if ((active & (1 << j)) != 0 || device.Broken(j) || !Linked(nodes[i], nodes[j])) continue;
+                    next |= 1 << j;
                     active |= 1 << j;
-                    if (parents != null) parents[j] = i;
+                    if (device.Parents != null) device.Parents[j] = i;
                 }
             }
+            frontier = next;
         }
         return active;
     }
+
+    // 每经一段线路损耗一成。只从连通节点取用，按缺额限制本次抽取量。
+    private static void Supply(ref InscribedDevice device, int index, double now)
+    {
+        float efficiency = 1f;
+        for (int j = index; j > 0; j = device.Parents[j]) efficiency *= .9f;
+        var node = device.Nodes[index];
+        var part = device.Parts[index];
+        float demand = Mathf.Min((device.Cost - device.Charge) / efficiency, part.Conduction * part.Units * .1f);
+        float taken = WorldWakanService.WithdrawClean(WorldWakanService.GetTileId(node.x, node.y), demand);
+        if (taken <= 0) return;
+        device.Charge = Mathf.Min(device.Cost, device.Charge + taken * efficiency);
+        device.Dissipated += taken * (1f - efficiency);
+        device.LastSupply = now;
+    }
+
+    private static bool NeedsAid(Actor owner, Actor candidate, SpellEventKind events) =>
+        (candidate == owner || SkillTargetRelationResolver.IsFriendly(owner, candidate)) &&
+        ((events & SpellEventKind.Healed) != 0 && candidate.getHealthRatio() < 1 ||
+         (events & SpellEventKind.StatusCleared) != 0 && CombatStatusEffects.HasStatus(candidate, StatusEffects.Poison));
 
     /// <summary>在查询迭代之外处理实体变化，按世界时间低频检查当前部署。</summary>
     internal static void Tick(Entity item, double now)
@@ -208,16 +253,27 @@ internal static class InscribedDevices
             Recall(item);
             return;
         }
-        if (pending.ContainsKey(item)) return;
+        device.NextAt = now + .75;
+        if (pending.ContainsKey(item))
+        {
+            item.Set(device);
+            return;
+        }
+        device.Wear ??= new int[device.Nodes.Length];
         if (device.Mobile)
         {
             if (body.kingdom != actor.kingdom) body.joinKingdom(actor.kingdom);
-            if ((body.current_position - actor.current_position).sqrMagnitude > 64) body.goTo(actor.current_tile);
+            bool working = device.Maintain && Service(ref device, actor, body);
+            if (!working && (body.current_position - actor.current_position).sqrMagnitude > 64) body.goTo(actor.current_tile);
             device.Nodes[0] = new InscribedNode(body.current_tile.x, body.current_tile.y);
         }
         device.Parents ??= new int[device.Nodes.Length];
-        int mask = device.Connected = Connected(device.Nodes, device.Parents);
-        device.NextAt = now + .75;
+        if (!device.Mobile && device.Inscription == null)
+            device.Inscription = TalismanVfxManager.Strokes(TalismanVfxManager.Signature(spell.Id));
+        int mask = device.Connected = Network(device);
+        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
+        bool support = spell.Role == BasicSpellRole.Support;
+        var events = support ? RecipeComposer.AvailableEvents(recipe) : default;
         Vector2 source = default;
         int outletIndex = -1;
         Actor target = null;
@@ -226,19 +282,21 @@ internal static class InscribedDevices
         for (int i = 0; i < device.Nodes.Length; i++)
         {
             if ((mask & (1 << i)) == 0) continue;
-            var p = device.Nodes[i];
-            Vector2 point = device.Mobile ? body.current_position : Center(p);
-            if (device.Charge < spell.Cost)
-            {
-                var demand = Mathf.Min(spell.Cost - device.Charge, device.Parts[i].Conduction * device.Parts[i].Units * .05f);
-                device.Charge += WorldWakanService.WithdrawClean(WorldWakanService.GetTileId(p.x, p.y), demand);
-            }
+            if (device.Charge < spell.Cost) Supply(ref device, i, now);
+        }
+        item.Set(device);
+        if (device.Charge < spell.Cost || !Cultiway.Const.GeneralSettings.EnableSkillSystems ||
+            device.Cargo != null || spell.Ready?.Invoke(actor) == false) return;
+        for (int i = 0; i < device.Nodes.Length; i++)
+        {
+            if ((mask & (1 << i)) == 0) continue;
+            Vector2 point = device.Mobile ? body.current_position : Center(device.Nodes[i]);
             foreach (var candidate in Finder.getUnitsFromChunk(GroundCoverageV4.At(point), 1, Mathf.Sqrt(best)))
             {
-                if (candidate == actor || candidate == body || !candidate.isAlive() ||
+                if (!support && (candidate == actor || candidate == body) || !candidate.isAlive() ||
                     ModClass.I.SubWorldManager?.TryGetVisitor(candidate.id, out _, out _) == true) continue;
                 float distance = (candidate.current_position - point).sqrMagnitude;
-                if (distance >= best || !SkillTargetRelationResolver.IsHostile(actor, candidate) ||
+                if (distance >= best || (support ? !NeedsAid(actor, candidate, events) : !SkillTargetRelationResolver.IsHostile(actor, candidate)) ||
                     spell.TargetMode != ActiveAbilityTargetMode.Point && !spell.CanPrepareTarget(actor, candidate)) continue;
                 if (spell.AimRule?.Invoke(actor, Order(candidate)) == false) continue;
                 outletIndex = i;
@@ -247,24 +305,24 @@ internal static class InscribedDevices
                 target = candidate;
             }
         }
-        item.Set(device);
-        if (target == null || device.Charge < spell.Cost || !Cultiway.Const.GeneralSettings.EnableSkillSystems) return;
-        if (spell.Ready?.Invoke(actor) == false) return;
+        if (target == null) return;
         ActiveAbilityTarget Order(Actor victim) => new(spell.TargetMode == ActiveAbilityTargetMode.Point ? null : victim,
             victim.current_position, runtimeData: new SkillCastRuntimeData { EffectScale = MaterialWorkshop.InscriptionScale(item) });
         var order = Order(target);
-        var recipe = SpellV4Catalog.RecipeFor(spell.Id);
         bool CanRelease() => !item.IsNull && item.TryGetComponent(out InscribedDevice current) && current.Owner == actor.id &&
             current.Deployment == device.Deployment && current.Carrier == device.Carrier && current.Charge >= spell.Cost &&
             Usable(actor.GetExtend(), item) && !body.isRekt() && body.isAlive() &&
-            (device.Mobile || (Connected(current.Nodes) & (1 << outletIndex)) != 0);
+            (Network(current) & (1 << outletIndex)) != 0;
         var shot = WorldSpellCast.Project(spell.Id, recipe, actor, source, order, spell.Id, CanRelease,
             () => device.Mobile ? body.current_position : source, range: spell.Range, allowDistant: true);
         if (shot == null) return;
         pending[item] = shot;
         shot.OnReleased = () =>
         {
-            if (item.IsNull || !item.TryGetComponent(out InscribedDevice current)) return;
+            if (item.IsNull || !item.TryGetComponent(out InscribedDevice current) || current.Deployment != device.Deployment ||
+                current.Owner != actor.id || current.Carrier != device.Carrier) return;
+            current.Wear[outletIndex]++;
+            if (current.Broken(outletIndex)) current.Connected = Network(current);
             current.Charge = Mathf.Max(0, current.Charge - spell.Cost);
             current.Released++;
             current.NextAt = SimulationTime.Now + 1.5;

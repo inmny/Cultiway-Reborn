@@ -13,7 +13,7 @@ internal static partial class TalismanVfxManager
     private static readonly PixelImage ReleaseFlash = Gleam(true);
 
     /// <summary>逐格裁去燃尽的纸面，给剩下的折角保留炭边和火头。</summary>
-    private static PixelImage[] BuildSeal()
+    private static PixelImage[] BuildSeal(bool[,] strokes = null)
     {
         string[] glyph = [
             "..##.###..", "...#.#....", "####.#.##.", "...###.#..", "..##.#.##.",
@@ -38,7 +38,8 @@ internal static partial class TalismanVfxManager
                 float flame = frame / 10f - fuel;
                 if (frame > 0 && flame > .045f) continue;
                 int u = x - 6, v = (34 - y) / 2;
-                bool ink = x >= 6 && u < glyph[0].Length && y <= 34 && v < glyph.Length && glyph[v][u] == '#';
+                bool ink = x >= 6 && u < glyph[0].Length && y <= 34 && v < glyph.Length &&
+                    (strokes == null ? glyph[v][u] == '#' : strokes[u, v]);
                 bool rim = x == left || x == right || y == top || y == bottom;
                 Rgba32 color = rim ? new(64, 32, 38) : ink ? new(135, 40, 42) :
                     grain > .69f ? new(255, 221, 132) : new(239, 181, 86);
@@ -54,7 +55,7 @@ internal static partial class TalismanVfxManager
     }
 
     /// <summary>卷轴两根轴杆保持厚度，横向的纸幅和字行逐格展出。</summary>
-    private static PixelImage[] BuildScroll()
+    private static PixelImage[] BuildScroll(bool[,] strokes = null)
     {
         var frames = new PixelImage[15];
         for (int frame = 0; frame < frames.Length; frame++)
@@ -78,7 +79,17 @@ internal static partial class TalismanVfxManager
             }
             DrawRoller(paper, 0);
             DrawRoller(paper, width - 7);
-            if (width > 27)
+            if (strokes != null && width > 26)
+            {
+                for (int x = 0; x < 14; x++)
+                for (int y = 0; y < 10; y++)
+                {
+                    int u = width / 2 + x - 7;
+                    if (u < 7 || u >= width - 7) continue;
+                    paper.Set(u, 7 + y, strokes[y, x] ? new Rgba32(123, 37, 42) : new Rgba32(243, 214, 155));
+                }
+            }
+            else if (width > 27)
             {
                 int center = width / 2;
                 paper.Polygon(new Rgba32(77, 55, 77), new Point(center - 5, 12), new Point(center, 17),

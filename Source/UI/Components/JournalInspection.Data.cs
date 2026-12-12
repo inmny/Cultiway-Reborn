@@ -209,11 +209,27 @@ internal sealed partial class JournalInspection
         if (item.HasComponent<Artifact>())
         {
             artifact = ArtifactInspection.TryCreate(item);
-            if (item.TryGetComponent(out ArtifactInlay inlay))
+            if (item.TryGetComponent(out ArtifactInlay inlay) && item.TryGetComponent(out ArtifactAppearance fitted))
             {
-                Add(T("Material.Route"), $"{inlay.Remaining} / {ArtifactInlay.Capacity}");
-                Add(T("Conductions"), inlay.Releases.ToString());
-                if (inlay.Remaining < ArtifactInlay.Capacity && ControllableUnit.getControllableUnit() == owner &&
+                foreach (var path in inlay.Paths())
+                {
+                    var part = fitted.parts.FirstOrDefault(p => p.slot == path.Slot);
+                    if (part.module == null) continue;
+                    Add(BaibaoPresentation.GetVariantName(part.module, path.Variant), $"{path.Remaining} / {path.Limit}");
+                    Add(T("Conductions"), path.Releases.ToString());
+                    if (path.Repairs > 0) Add(T("Repair"), path.Repairs.ToString());
+                    if (path.Replacement.Units > 0) Add(T("Replaced"), Describe(path.Replacement));
+                    if (path.Remaining != 0 || ControllableUnit.getControllableUnit() != owner || owner.GetExtend().IsArtifactEquipped(item)) continue;
+                    var spare = owner.GetExtend().GetItems().FirstOrDefault(candidate => MaterialWorkshop.Available(candidate) &&
+                        candidate.TryGetComponent(out MaterialLot batch) && ArtifactInlay.Fits(item, path, batch));
+                    if (!spare.IsNull) Add(T("ReplacePart"), spare.HasName ? spare.Name.value : T("Material.Input"), () =>
+                    {
+                        if (owner.isRekt() || ControllableUnit.getControllableUnit() != owner) return;
+                        ArtifactInlay.Replace(owner.GetExtend(), item, path.Source, spare);
+                        if (item.IsAvailable()) ShowItem(item, owner, action, apply);
+                    });
+                }
+                if (inlay.Worn && ControllableUnit.getControllableUnit() == owner &&
                     !owner.GetExtend().IsArtifactEquipped(item))
                 {
                     var filler = owner.GetExtend().GetItems().FirstOrDefault(ArtifactInlay.CanRepair);
@@ -258,12 +274,29 @@ internal sealed partial class JournalInspection
         {
             Add(T("Formula"), elixir.Type.GetName());
             Add(T("Potency"), elixir.value.ToString("0.##"));
+            var dose = new ElixirProfile(item);
+            if (elixir.Type.effect_type == Cultiway.Content.Const.ElixirEffectType.Restore && dose.Sustained)
+            {
+                Add(T("Dose"), T("ThreeDoses"));
+                if (dose.Purifying) Add(T("Effect"), T("PurgeDose"));
+                if (dose.Impurity > 0) Add(T("Material.Impurity"), dose.Impurity.ToString("P0") +
+                    (dose.Impurity >= .25f ? T("ToxicDose") : ""));
+            }
             Add(T("Effect"), LMTools.GetOrKey(elixir.Type.description_key));
         }
         else if (item.Tags.Has<TagIngredient>())
         {
             var lot = new MaterialFacts(item).Lot;
             Add(T("Material.Form"), T("Material." + lot.Form) + " · " + lot.Units);
+            if (lot.Form == "Whole" && lot.Part == "lotus.bloom" && ControllableUnit.getControllableUnit() == owner)
+                Add(T("Material.Sow"), T("Here"), () =>
+                {
+                    if (ControllableUnit.getControllableUnit() == owner && LotusHarvest.Sow(owner, item)) Close();
+                    else WorldTip.showNow(T("BuildFailed"), false, "top", 2.5f);
+                });
+            if (lot.Rank > 0) Add(T("Organ"), ("Cultiway.CreatureOrgan." + lot.Part).Localize() + " · " + lot.Rank);
+            if (lot.Impurity > 0) Add(T("Material.Impurity"), lot.Impurity.ToString("P0"));
+            if (!string.IsNullOrEmpty(lot.Origin)) Add(T("Material.Origin"), lot.Origin);
             if (lot.Loss > 0) Add(T("Material.Loss"), lot.Loss.ToString());
             Add(T("Material.Route"), (lot.Structure & MaterialStructure.ThunderVein) != 0
                 ? T("Material.Vein") : lot.Conduction.ToString("0%"));
@@ -298,10 +331,20 @@ internal sealed partial class JournalInspection
             Add(T("Conductions"), device.Released.ToString());
             if (device.Mobile) Add(T("Assembly"), T("Sentinel"));
             else Add(T("Assembly"), $"{T("Array")} · {device.Nodes.Length}");
+            for (int i = 0; i < device.Nodes.Length; i++)
+            {
+                var node = device.Nodes[i];
+                string label = device.Mobile ? T("CoreLife") : $"{node.x}, {node.y}";
+                int left = InscribedDevices.Endurance - (device.Wear?[i] ?? 0);
+                Add(label, left == 0 ? T("Broken") : $"{left} / {InscribedDevices.Endurance}");
+            }
+            if (device.Cargo != null) Add(T("Supply"), T("Delivering"));
+            if (device.Repairs > 0) Add(T("Replaced"), device.Repairs.ToString());
+            if (device.Dissipated > 0) Add(T("TransitLoss"), device.Dissipated.ToString("0.##"));
         }
         bool Controlled() => !owner.isRekt() && ControllableUnit.count() == 1 &&
             ControllableUnit.getControllableUnit() == owner && owner.GetExtend().GetItems().Contains(item);
-        if (!Controlled() || InscribedDevices.Spell(item) == null) return;
+        if (!Controlled() || !built && InscribedDevices.Spell(item) == null) return;
         var stock = InscribedDevices.Stock(owner.GetExtend());
         void Run(Func<bool> change)
         {
@@ -314,13 +357,30 @@ internal sealed partial class JournalInspection
         if (built && device.Owner > 0)
         {
             Option("Withdraw", "CloseDevice", () => { InscribedDevices.Recall(item); return true; });
-            if (device.Mobile || device.Nodes.Length >= InscribedDevices.MaxNodes) return;
+            if (device.Mobile)
+            {
+                Option("Maintain", device.Maintain ? "StopWork" : "LocalStock", () =>
+                    InscribedDevices.Assign(owner.GetExtend(), item, !device.Maintain, false));
+                if (device.Maintain) Option("Supply", device.UseTreasury ? "StopClaim" : "AutoClaim", () =>
+                    InscribedDevices.Assign(owner.GetExtend(), item, true, !device.UseTreasury));
+                return;
+            }
+            if (device.Nodes.Length >= InscribedDevices.MaxNodes) return;
         }
         if (built && device.Owner == 0)
         {
-            if (device.Mobile && device.Health < 1f)
+            lines.Insert(0, (T("Dismantle"), T("Salvage"), () =>
+            {
+                if (Controlled()) ShowItem(item, owner, T("Dismantle"), () =>
+                {
+                    if (!Controlled()) return;
+                    if (!InscribedDevices.Dismantle(owner.GetExtend(), item)) WorldTip.showNow(T("BuildFailed"), false, "top", 2.5f);
+                    ShowItem(item, owner);
+                });
+            }));
+            if (device.DamageIndex >= 0 || device.Mobile && device.Health < 1f)
                 Option("Repair", stock.IsNull ? "NeedIngot" : "PayIngot", stock.IsNull ? null : () => InscribedDevices.Repair(owner.GetExtend(), item, stock));
-            if (!device.Mobile || device.Health > 0)
+            if (!device.Mobile || device.Health > 0 && !device.Broken(0))
                 Option("Deploy", "Here", () => InscribedDevices.Place(owner.GetExtend(), item, default, device.Mobile));
             return;
         }

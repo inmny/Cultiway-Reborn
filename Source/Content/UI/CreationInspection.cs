@@ -16,7 +16,7 @@ namespace Cultiway.Content.UI;
 internal sealed class CreationInspection : IDisposable
 {
     /// <summary>行号与灵物模型导出表对应。</summary>
-    internal enum Shape { Lotus, Horn, Slices, Pill, Seal, Dragon, Sentinel, Drake }
+    internal enum Shape { Lotus, Horn, Slices, Pill, Seal, Dragon, Sentinel, Drake, Crystal, Billet, Thread, Paper, Essence, Powder }
 
     /// <summary>静态小图按形态和材质共享，不保留物品、宿主或世界引用。</summary>
     private static readonly Dictionary<(Shape Shape, int Style), Sprite> icons = new();
@@ -58,6 +58,17 @@ internal sealed class CreationInspection : IDisposable
             return (Shape.Seal, paper);
         }
         if (!item.Tags.Has<TagIngredient>()) return null;
+        switch (lot.Form)
+        {
+            case "Ingot": return (Shape.Billet, 0);
+            case "Tempered": return (Shape.Billet, 1);
+            case "Thread": return (Shape.Thread, lot.Supports(MaterialStructure.MoonSilk) ? 1 : 0);
+            case "Paper": return (Shape.Paper, lot.Activity > .3f ? 1 : 0);
+            case "Extract": return (Shape.Essence, 0);
+            case "Refined": return (Shape.Essence, 1);
+            case "Powder": return (Shape.Powder, lot.Conductive ? 1 : 0);
+        }
+        if (shape.Type == ItemShapes.Crystal) return (Shape.Crystal, lot.Activity > .3f ? 1 : 0);
         if (shape.Type == ItemShapes.Horn)
             return (lot.Form is "Cut" or "Scrap" ? Shape.Slices : Shape.Horn, lot.Conduction >= .9f ? 0 : 1);
         if (shape.Type != ItemShapes.Lotus) return null;

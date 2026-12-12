@@ -218,14 +218,18 @@ internal static class PatchActor
     private static void killHimself_prefix(Actor __instance)
     {
         if (!__instance.isAlive()) return;
-        ActorExtend dead_ae = __instance.GetExtend();
         var tile_pos = __instance.current_tile.pos;
         WorldWakanService.AddDirty(
             WorldWakanService.GetTileId(tile_pos.x, tile_pos.y),
             CultivationResources.DeathDirtyWakanYield);
-        
-        int hornRank = MaterialFacts.Rank(dead_ae, "yao.horn.thunder");
-        if (hornRank == 0 && (!dead_ae.HasCultisys<Xian>() || !dead_ae.HasComponent<XianBase>())) return;
+    }
+
+    internal static void HarvestDeath(ActorExtend dead_ae)
+    {
+        var __instance = dead_ae.Base;
+        var swallowed = YaoBeasts.YaoDigestionService.Swallowed(__instance.id);
+        var organ = OrganMaterial.Select(dead_ae, out int rank, swallowed);
+        if (rank == 0 && (!dead_ae.HasCultisys<Xian>() || !dead_ae.HasComponent<XianBase>())) return;
 
         IHasInventory receiver = null;
         if (__instance.attackedBy != null)
@@ -270,7 +274,7 @@ internal static class PatchActor
             jindan_component = jindan;
             param.Add(jindan.GetName());
         }
-        var shape_asset = hornRank > 0 ? ItemShapes.Horn : IngredientShapeGenerator.ResolveShapeAsset(__instance, dead_ae, param.ToArray()) ?? ItemShapes.ElementRoot;
+        var shape_asset = rank > 0 ? organ.Shape : IngredientShapeGenerator.ResolveShapeAsset(__instance, dead_ae, param.ToArray()) ?? ItemShapes.ElementRoot;
         // 留根采收后的莲株只能留下根部，死亡不会再生成已经摘走的花。
         if (Crafting.LotusHarvest.IsLotus(__instance))
             shape_asset = Crafting.LotusHarvest.Ready(__instance) ? ItemShapes.Lotus : ItemShapes.Root;
@@ -289,8 +293,8 @@ internal static class PatchActor
                 Mathf.Pow(10, Mathf.Min(power_level, 6)), __instance.asset?.id ?? string.Empty);
 
         item_builder.AddTag<TagIngredient>();
-        item_builder.AddComponent(MaterialFacts.Harvest(shape_asset, $"{MapBox.current_world_seed_id}/{__instance.id}",
-            hornRank > 0 ? "yao.horn.thunder" : null));
+        string origin = $"{MapBox.current_world_seed_id}/{__instance.id}";
+        item_builder.AddComponent(rank > 0 ? organ.Harvest(origin, rank) : MaterialFacts.Harvest(shape_asset, origin));
         item_builder.AddComponent(item_level);
         if (element_root_component.HasValue)
         {
@@ -309,6 +313,7 @@ internal static class PatchActor
         IngredientColorService.Apply(ingredient);
         ingredient.AddComponent(new EntityName(IngredientNameGenerator.GenerateDefaultName(ingredient)));
         receiver.AddSpecialItem(ingredient);
+        if (rank > 0) YaoBeasts.YaoDigestionService.Harvested(__instance.id, organ.Id);
     }
 
 }

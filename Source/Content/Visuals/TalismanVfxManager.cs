@@ -26,7 +26,7 @@ internal static partial class TalismanVfxManager
     {
         SkillContainer skill = skillContainer.GetComponent<SkillContainer>();
         Color accent = skill.ColorPalette.GetColor(0, SkillVfxColor.GetElementColor(skill.Asset.Element));
-        return new Activation(skill.Asset.id, item.Id, scroll, accent,
+        return new Activation(skill.SkillEntityAssetID, item.Id, scroll, accent,
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1f, 11f, powerLevel)));
     }
 
@@ -50,11 +50,16 @@ internal static partial class TalismanVfxManager
     }
 
     /// <summary>切换世界时回收所有尚未结束的纸面。</summary>
-    internal static void ClearWorldState() => activations.Clear();
+    internal static void ClearWorldState()
+    {
+        activations.Clear();
+        papers.Clear();
+    }
 
     /// <summary>一次纸张启用的姿势和阶段，实发以后只持有已冻结的世界坐标。</summary>
     internal sealed class Activation(string skill, int seed, bool scroll, Color accent, float power)
     {
+        private readonly PixelImage[] frames = Paper(skill, scroll);
         internal bool Listed;
         internal Vector3 Position { get; private set; }
         internal float Scale => 1f + 2f * power;
@@ -173,14 +178,14 @@ internal static partial class TalismanVfxManager
             if (scroll)
             {
                 int frame = Mathf.RoundToInt(Mathf.Clamp01(opening) * (ScrollFrames.Length - 1));
-                var paper = ScrollFrames[frame];
+                var paper = frames[frame];
                 AddImage(paper, point, size * scale * paper.Width / ScrollFrames[ScrollFrames.Length - 1].Width,
                     size * scale * .45f, Color.white, alpha);
             }
             else
             {
                 int frame = Mathf.RoundToInt(Mathf.Clamp01(burn) * (SealFrames.Length - 1));
-                AddImage(SealFrames[frame], point, size * scale * .53f, size * scale, Color.white, alpha);
+                AddImage(frames[frame], point, size * scale * .53f, size * scale, Color.white, alpha);
                 float rise = Mathf.Clamp01(opening);
                 if (burn == 0f && rise > .08f)
                     AddImage(SealLight, point + Vector3.forward * size * scale * (.44f * rise - .31f),

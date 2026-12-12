@@ -33,6 +33,16 @@ internal static class WorldSaveContent
         actors.Register(new SaveSection<ActorExtend, JObject>("yao", "妖兽成长", 1,
             actor => YaoPersistence.Capture(actor) is string json ? JObject.Parse(json) : null,
             (actor, data) => YaoPersistence.Restore(actor, data.ToString(Formatting.None))));
+        actors.Register(new SaveSection<ActorExtend, ComponentSaveValue<Crafting.ElixirCourse>>("medicine", "丹药缓释", 1,
+            actor => actor.E.TryGetComponent(out Crafting.ElixirCourse dose)
+                ? new ComponentSaveValue<Crafting.ElixirCourse> { Value = dose } : null,
+            (actor, state) =>
+            {
+                var dose = state.Value;
+                if (dose.Portions is 1 or 2 && dose.Remaining >= 0 && !float.IsInfinity(dose.Remaining) &&
+                    dose.Impurity is >= 0 and <= 1 && !double.IsInfinity(dose.NextAt) && !double.IsNaN(dose.NextAt))
+                    actor.E.AddComponent(dose);
+            }));
         ActorPositionSaveService.Initialize();
     }
 }

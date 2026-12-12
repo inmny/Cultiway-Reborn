@@ -16,6 +16,9 @@
         },
         {
           "key": "jade_temple_bell",
+          "material_structure": "CrystalLattice",
+          "conducts": "water",
+          "broken_variant": "ancient_bronze",
           "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "mouth", "position": [0, -0.56, 0]}, {"key": "suspension", "position": [0, 0.13, 0]}, {"key": "cap", "position": [0, 0.55, 0]}],
           "parts": [
             { "primitive": "lathe", "material": "metal", "surface": "jade", "segments": 16, "profile": [[0.54, -0.58], [0.47, -0.42], [0.43, 0.08], [0.28, 0.43], [0.12, 0.56]] },
@@ -87,6 +90,9 @@
         },
         {
           "key": "thunder_seed",
+          "material_structure": "ThunderVein",
+          "conducts": "lightning",
+          "broken_variant": "iron_heart",
           "anchors": [{ "key": "top", "position": [0, 0.34, 0] }, { "key": "focus", "position": [0, -0.30, 0] }],
           "parts": [
             { "primitive": "capsule", "material": "ridge", "surface": "crystal", "radius": 0.04, "height": 0.58, "segments": 8, "rings": 3 },

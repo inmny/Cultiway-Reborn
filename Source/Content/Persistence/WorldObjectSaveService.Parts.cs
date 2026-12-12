@@ -34,7 +34,7 @@ internal static partial class WorldObjectSaveService
         Component<ItemLevel>("item.level");
         Component<ItemCreation>("item.creation");
         Component<MaterialLot>("item.material", lot => Require(lot.Units is > 0 and <= 100 && lot.Loss >= 0 &&
-            lot.Activity is >= 0 and <= 1 && lot.Conduction is >= 0 and <= 1, "材料份量或物性无效"));
+            lot.Impurity is >= 0 and <= 1 && lot.Activity is >= 0 and <= 1 && lot.Conduction is >= 0 and <= 1, "材料份量或物性无效"));
         Component<CraftIngredients>("item.ingredients", batch => Require(batch.Inputs != null, "缺少实际用料"));
         Component<ElementRoot>("item.root");
         Component<Jindan>("item.core");
@@ -47,9 +47,11 @@ internal static partial class WorldObjectSaveService
         Component<MagicScroll>("scroll");
         Component<Crafting.DeviceCarrier>("actor.deviceCarrier");
         Component<Crafting.InscribedDevice>("item.device", device => Require(device.Nodes is { Length: > 0 and <= Crafting.InscribedDevices.MaxNodes } &&
-            device.Parts?.Length == device.Nodes.Length && device.Charge >= 0 && !float.IsInfinity(device.Charge), "阵基或傀儡资料无效"));
+            device.Parts?.Length == device.Nodes.Length &&
+            (device.Wear == null || device.Wear.Length == device.Nodes.Length && device.Wear.All(n => n is >= 0 and <= Crafting.InscribedDevices.Endurance)) &&
+            (device.Cargo == null) == (device.Destination == null) && device.Charge >= 0 && !float.IsInfinity(device.Charge), "阵基或傀儡资料无效"));
         Component<Artifact>("artifact");
-        Component<ArtifactInlay>("artifact.inlay", value => Require(value.Remaining is >= 0 and <= ArtifactInlay.Capacity,
+        Component<ArtifactInlay>("artifact.inlay", value => Require(value.Paths().All(path => path.Releases >= 0 && path.Remaining >= 0 && path.Remaining <= path.Limit),
             "导灵部件剩余次数无效"));
         Component<ArtifactAtomData>("artifact.atoms");
         Component<ArtifactMaterialData>("artifact.materials");

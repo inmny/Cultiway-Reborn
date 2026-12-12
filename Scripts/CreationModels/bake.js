@@ -9,6 +9,12 @@ const specs = [
   ["dragon", dragon, 1, [-0.21, 0.08, -0.08, 0.95], 0.14],
   ["sentinel", sentinel, 0, [-0.16, 0.12, 0.02, 0.96], 0.19],
   ["drake", dragon, 0, [-0.21, 0.08, -0.08, 0.95], 0.14],
+  ["crystal", ore, 0, [0.23, 0.34, -0.06, 1.05], 0.23],
+  ["billet", ore, 1, [-0.48, 0.46, 0.04, 1.03], 0.17],
+  ["thread", silk, 0, [-0.28, 0.32, -0.32, 1.08], 0.22],
+  ["paper", silk, 1, [-0.44, 0.26, -0.13, 1.04], 0.17],
+  ["essence", workshopVessel, 0, [-0.17, 0.16, 0.03, 1.04], 0.32],
+  ["powder", workshopVessel, 1, [-0.27, 0.48, 0.06, 1.14], 0.17],
 ];
 function renderFrame(spec, style, frame, buf) {
   const [, draw, phase, [yaw, pitch, roll, zoom], margin] = spec;

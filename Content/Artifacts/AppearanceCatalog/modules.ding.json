@@ -157,6 +157,9 @@
       "variants": [
         {
           "key": "azure_flame",
+          "material_structure": "Plume",
+          "conducts": "fire",
+          "broken_variant": "golden_elixir",
           "anchors": [
             { "key": "center", "position": [0, 0, 0] },
             { "key": "focus", "position": [0, 0.28, 0] }

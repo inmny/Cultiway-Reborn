@@ -60,6 +60,9 @@
         },
         {
           "key": "crystal_prison_level",
+          "material_structure": "CrystalLattice",
+          "conducts": "ice",
+          "broken_variant": "golden_scripture_chamber",
           "anchors": [{"key": "base", "position": [0, -0.3025, 0]}, {"key": "top", "position": [0, 0.28, 0]}, {"key": "focus", "position": [0, 0, 0.45]}],
           "parts": [
             { "primitive": "frustum", "material": "glass", "surface": "crystal", "height": 0.58, "top_radius": [0.38, 0.38], "bottom_radius": [0.42, 0.42], "segments": 8 },
@@ -117,6 +120,9 @@
         },
         {
           "key": "heaven_sword_spire",
+          "material_structure": "ThunderVein",
+          "conducts": "lightning",
+          "broken_variant": "lotus_spire",
           "anchors": [{ "key": "base", "position": [0, -0.18, 0] }, { "key": "focus", "position": [0, 0.42, 0.10] }],
           "parts": [
             { "primitive": "torus", "material": "rim", "surface": "aged_metal", "major_radius": 0.18, "minor_radius": 0.045, "segments": 12, "tube_segments": 5, "offset": [0, -0.10, 0] },

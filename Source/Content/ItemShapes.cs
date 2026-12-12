@@ -99,7 +99,7 @@ public partial class ItemShapes : ExtendLibrary<ItemShapeAsset, ItemShapes>
         SetFolder(Vine, "vine");
         SetFolder(Wing, "wing");
         SetFolder(Wood, "wood");
-        foreach (var shape in new[] { Lotus, Horn, Ball, Talisman })
+        foreach (var shape in new[] { Lotus, Horn, Ball, Talisman, MagicScroll, Crystal, Silk, Stone, Liquid })
             shape.GetIcon = UI.CreationInspection.Icon;
         SetupArtifactShapes();
         ElementRoot.GetIcon = (e) => 

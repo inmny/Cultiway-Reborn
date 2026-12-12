@@ -286,6 +286,7 @@ public static class ArtifactComposer
     {
         var catalog = ArtifactAppearanceCatalogLoader.Current;
         var parts = new List<ArtifactAppearancePart>();
+        var used = new HashSet<string>();
         ArtifactAppearanceColorRole[] colorRoles = PickColorRoles(atoms, compositionKey, template.Key);
         string baseScheme = colorRoles.First(role => role.role == catalog.BaseColorRole.Key).color_scheme;
         var placements = template.Placements
@@ -294,7 +295,7 @@ public static class ArtifactComposer
         foreach (var placement in placements)
         {
             ArtifactAppearanceModuleDef module = catalog.Modules[placement.Module];
-            var variant = PickVariant(module, placement, atoms, compositionKey, template.Key, stock);
+            var variant = PickVariant(module, placement, atoms, compositionKey, template.Key, stock, used);
             parts.Add(new ArtifactAppearancePart
             {
                 slot = placement.Slot,
@@ -318,14 +319,16 @@ public static class ArtifactComposer
         ArtifactAppearancePlacementDef placement,
         IReadOnlyList<ArtifactAtomSelection> atoms,
         string compositionKey,
-        string templateKey, ArtifactMaterialRecord[] stock)
+        string templateKey, ArtifactMaterialRecord[] stock, HashSet<string> used)
     {
         var compatible = module.Variants.Where(variant => variant.GetAnchor(placement.Anchor) != null).ToArray();
         foreach (var variant in compatible)
         {
             var required = variant.MaterialStructure;
-            if (required != MaterialStructure.None && stock != null && stock.Any(row =>
-                    (row.lot.Structure & required) == required)) return variant;
+            if (required == MaterialStructure.None || stock == null) continue;
+            foreach (var input in stock)
+                if (input.lot.Supports(required, 20) && !string.IsNullOrEmpty(input.lot.Batch) && used.Add(input.lot.Batch))
+                    return variant;
         }
         var candidates = compatible
             .Where(variant => variant.MaterialStructure == MaterialStructure.None)

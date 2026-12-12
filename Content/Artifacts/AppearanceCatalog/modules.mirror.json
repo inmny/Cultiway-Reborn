@@ -45,6 +45,9 @@
       "variants": [
         {
           "key": "sun_ring",
+          "material_structure": "Plume",
+          "conducts": "fire",
+          "broken_variant": "cloud_frame",
           "anchors": [{ "key": "center", "position": [0, 0, 0] }],
           "parts": [
             { "primitive": "torus", "material": "metal", "surface": "polished_metal", "major_radius": 0.62, "minor_radius": 0.075, "segments": 18, "tube_segments": 6, "rotation": [90, 0, 0] },
