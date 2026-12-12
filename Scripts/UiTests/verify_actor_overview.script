@@ -1,0 +1,134 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using Cultiway;
+using Cultiway.UI;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+using Cultiway.Content.Extensions;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Artifacts.Baibao;
+using Cultiway.Content.Libraries;
+using Cultiway.Core.Components;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+if(!Application.persistentDataPath.Contains("cultiway-dev"))throw new Exception("只能使用独立调试环境");
+Config.paused=true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int n=6){for(int i=0;i<n;i++)await Game.NextFrame();}
+ScrollWindow.hideAllEvent(false); await Frames(16);
+var actor=World.world.units.createNewUnit("human",World.world.tiles_list.First(t=>t.main_type.ground&&!t.Type.block&&t.neighbours.All(n=>n.main_type.ground)),pAdultAge:true);
+actor.setName("沈青玄");
+World.world.units.checkContainer();
+var owner=actor.GetExtend();
+if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level=4;
+owner.SetPowerLevel(4f);
+owner.MarkCultiwayStatsDirty();
+owner.GetCultisys<Xian>().wakan=1000;
+actor.equipment.setItem(World.world.items.generateItem(AssetManager.items.get("spear_iron"),pActor:actor),actor);
+if(!owner.HasElementRoot())owner.AddComponent(new ElementRoot(new float[]{0,0,1,0,0,0,0,0}));
+var book=new CultibookAsset{id="test.overview."+actor.id,Name="太虚剑典",FinalStats=new BaseStats()};
+Cultiway.Content.Libraries.Manager.CultibookLibrary.add(book);
+owner.Master(book,90);
+owner.SetMainCultibook(book);
+var design=ArtifactComposer.ComposeDesign(new ArtifactDesignRequest{Shape=ItemShapes.Sword,Atoms=new[]{ArtifactAtoms.SwordEdge,ArtifactAtoms.Iron},Level=ItemLevel.FromValue(20),Name="青冥"});
+var sword=ArtifactBlueprintCodec.Materialize(ArtifactBlueprintCodec.FromComposeResult(design),actor.getName());
+owner.AddSpecialItem(sword);
+if(!owner.EquipArtifact(sword,locked:true,mode:ArtifactEquipMode.Standby,priority:100)) throw new Exception("法宝装备失败");
+actor.updateStats();
+var flags=BindingFlags.Static|BindingFlags.NonPublic|BindingFlags.Public;
+var learn=typeof(ActorExtend).Assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod("TryLearn",flags,null,new[]{typeof(ActorExtend),typeof(string)},null);
+foreach(var id in new[]{"v4.fireball","v4.hanging_blade","v4.frost_bank","v4.lightning","v4.fire_pillar"})learn.Invoke(null,new object[]{owner,id});
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+for(int i=0;i<31;i++)await Game.NextFrame();
+var info=(WindowNewCreatureInfo)typeof(WindowNewCreatureInfo).GetField("_instance",flags).GetValue(null);
+var bg=info.transform.Find("Background") as RectTransform;
+Button Btn(string id)=>info.GetComponentsInChildren<Button>(false).First(b=>b.name==id);
+var visited=new List<string>();
+async Task Capture(string name)
+{
+    await Frames();
+    Screen.Capture(name+".png");await Frames(3);
+}
+void Check(bool ok,string why){if(!ok) throw new Exception(why);}
+var actorField=typeof(WindowNewCreatureInfo).GetField("actor",BindingFlags.Instance|BindingFlags.NonPublic);
+var details=bg.Find("Journal/Details");
+var stage=bg.Find("Journal/Stage");
+string Current()=>string.Join(",",info.GetComponentsInChildren<Cultiway.UI.Prefab.CreatureInfoPage>(false).Select(p=>p.name));
+int Equipment()=>stage.GetComponentsInChildren<Image>().Count(i=>i.name=="Equipped"&&i.enabled&&i.sprite!=null);
+int Spells()=>details.Find("Overview").GetComponentsInChildren<Image>().Count(i=>i.name=="Icon"&&i.sprite!=null);
+Check(Current()==""&&Equipment()==1&&Spells()==5,"首屏没有正确展示五项已学法术和一件法宝");
+Check(!details.Find("Overview/Origin").GetComponent<Text>().text.Contains("nomads_"),"出现内部阵营名");
+Check(info.GetComponentsInChildren<Text>().Any(t=>t.text=="太虚剑典"),"功法未显示");
+Check(details.GetComponentsInChildren<Text>().Any(t=>t.text=="灵气"),"修士资源不匹配");
+await Capture("hero");
+Btn("OpenSpells").onClick.Invoke();await Frames();
+Check(Current()=="SkillPage","查看全部未打开法术页 "+Current());
+Check(info.GetComponentsInChildren<Cultiway.UI.Prefab.ActorSkillRow>().All(row=>row.transform.Find("Icon").GetComponent<Image>().sprite!=null),"法术行图标缺失");
+foreach(string id in new[]{"Practice","SkillPage","Items","Combat","Relations","Overview"})
+{
+    var btn=Btn(id);
+    Check(btn.interactable,"意外禁用 "+id);
+    btn.onClick.Invoke();
+    await Capture(id);
+    visited.Add(id+"="+Current());
+    Check(id=="Overview" ? Current()=="" : Current()!=""&&!Current().Contains(","),"页面重叠或未打开 "+id);
+    if(id=="Combat")Check(Current()=="Attributes"&&info.GetComponentsInChildren<Cultiway.UI.Prefab.PolygonGraph>().Length==2,"战力图缺失");
+    if(id!="Practice")continue;
+    var first=Current();
+    Check(Btn("Next").interactable&&!Btn("Previous").interactable,"第一页的翻页状态错误");
+    Btn("Next").onClick.Invoke();await Frames();
+    Check(Current()!=first&&!Btn("Next").interactable&&Btn("Previous").interactable,"翻页失败");
+    visited.Add("Next="+Current());
+    Btn("Previous").onClick.Invoke();await Frames();
+    Check(Current()==first,"未回到修炼首页");
+}
+ScrollWindow.hideAllEvent(false);await Frames(25);
+Check(actorField.GetValue(info)==null&&Equipment()==0,"关窗仍持有原人物或装备");
+void ResetPaths(Actor unit)
+{
+    var e=unit.GetExtend();
+    if(e.HasCultisys<Xian>())e.E.RemoveComponent<Xian>();
+    if(e.HasCultisys<Magic>())e.E.RemoveComponent<Magic>();
+    if(e.HasCultisys<Knight>())e.E.RemoveComponent<Knight>();
+    if(e.HasCultisys<Yao>())e.E.RemoveComponent<Yao>();
+}
+var wolf=World.world.units.createNewUnit("wolf",actor.current_tile,pAdultAge:true);
+World.world.units.checkContainer();
+ResetPaths(wolf);
+SelectedUnit.select(wolf);WindowNewCreatureInfo.Show();await Frames(26);
+await Capture("wolf");
+Check(details.GetComponentsInChildren<Text>().Any(t=>t.text=="体力"),"普通生物没有显示体力");
+Check(actorField.GetValue(info)==wolf&&Equipment()==0,"换人后显示上一人的装备");
+Check(Spells()==0&&!details.Find("Overview/OpenSpells").gameObject.activeSelf,"空法术列表仍有图标或快捷入口");
+Check(!info.GetComponentsInChildren<Text>().Any(t=>t.text=="太虚剑典"||t.text=="沈青玄"),"换人后仍有上一人的文字");
+ScrollWindow.hideAllEvent(false);await Frames(25);
+Check(actorField.GetValue(info)==null,"第二次关窗未释放");
+foreach(string path in new[]{"Knight","Magic"})
+{
+    var unit=World.world.units.createNewUnit("human",actor.current_tile,pAdultAge:true);
+    World.world.units.checkContainer();
+    ResetPaths(unit);
+    var e=unit.GetExtend();
+    if(path=="Knight")e.NewCultisys(Cultisyses.Knight);
+    else e.NewCultisys(Cultisyses.Magic);
+    e.MarkCultiwayStatsDirty();
+    unit.updateStats();
+    SelectedUnit.select(unit);WindowNewCreatureInfo.Show();await Frames(25);
+    string label=path=="Knight"?"斗气":"法力";
+    Check(details.GetComponentsInChildren<Text>().Any(t=>t.text==label),"资源不匹配 "+path);
+    string detail=path=="Knight"?"自然突破率":"最高法术环";
+    Check(details.GetComponentsInChildren<Text>().Any(t=>t.text==detail),"体系详情不匹配 "+path);
+    await Capture(path);
+    visited.Add(path+"="+label);
+    ScrollWindow.hideAllEvent(false);await Frames(25);
+    Check(actorField.GetValue(info)==null,"关窗未释放 "+path);
+}
+return new{visited=visited.ToArray(), actor=actor.id, wolf=wolf.id};

@@ -19,6 +19,7 @@ public sealed class CultisysOverviewRow : APrefabPreview<CultisysOverviewRow>
 
     protected override void OnInit()
     {
+        UiListRowChrome.From(gameObject);
         _icon = transform.Find("Icon").GetComponent<Image>();
         _name = transform.Find("Labels/Name").GetComponent<Text>();
         _realm = transform.Find("Labels/Detail/Realm").GetComponent<Text>();
@@ -43,6 +44,8 @@ public sealed class CultisysOverviewRow : APrefabPreview<CultisysOverviewRow>
         UiTooltip.Set(_icon.gameObject, () => CultisysTooltip.Show(_icon.gameObject, asset, actor));
     }
 
+    internal void ClearWorldBinding() => UiTooltip.Clear(_icon.gameObject);
+
     private static void _init()
     {
         GameObject obj = UiLayout.Create(ModClass.I.PrefabLibrary, nameof(CultisysOverviewRow), true,
@@ -62,9 +65,9 @@ public sealed class CultisysOverviewRow : APrefabPreview<CultisysOverviewRow>
             TextAnchor.MiddleLeft);
         Text progression = UiElements.CreateText(detail.transform, "Progression", string.Empty, 124f, 16f, 6,
             TextAnchor.MiddleRight);
-        ConfigureBestFit(name, 5, 7);
-        ConfigureBestFit(realm, 5, 6);
-        ConfigureBestFit(progression, 5, 6);
+        ConfigureBestFit(name, 7, UiJournalStyle.Body);
+        ConfigureBestFit(realm, 6, UiJournalStyle.Caption);
+        ConfigureBestFit(progression, 6, UiJournalStyle.Caption);
 
         Prefab = obj.AddComponent<CultisysOverviewRow>();
     }

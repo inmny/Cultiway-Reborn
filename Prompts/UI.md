@@ -203,3 +203,14 @@ BuildInspector(frame.Content); // 业务元素只进入 Content，不进入带�
 - 禁止给列表 Row 的根节点或背景添加 Tooltip；公共 `UiListRowChrome` 会标记根节点并由 `UiTooltip` 拒绝此类绑定。
 - 禁止在公共类型尚未实现时，根据本文创建局部同名替代品。
 - 禁止直接加载 `ui/special/windowEmptyFrame`、直接给 `Image` 赋该 Sprite，或把业务子元素挂在 `UiWindowFrame.Root`；这些路径都会绕过可见边框的内容安全区。
+
+## 十、卷册主题与详情窗口
+
+人物志是首个使用卷册布局的窗口。后续有展示主体和多个详情分组的宽窗口按以下规则复用。
+
+- 从 `UiTheme.Current.Journal` 取墨底、玉色、铜边、资源条和文字的语义色。字号、分栏宽度、主导航行距和每排页签数在 `UiJournalStyle` 统一调整。原版字体跟随当前语言。
+- 通过 `UiWindowContext.Bind` 取得原版窗口节点，调用 `ApplyJournalTitle` 和 `UiWideWindowFit.Attach`。保留原版返回、关闭、窗口动画和滚动条模板。
+- `UiJournal` 负责左侧导航、中间展示、右侧详情三栏。坐标按各栏左上角计算。只需局部样式时可单用 `Tab`、`Label`、`Rule` 和 `UiResourceMeter`。列表在预制体创建时调用 `UiListRowChrome.Attach`，实例初始化时调用 `From`，由所在卷册决定行底色。
+- 右侧多页内容用 `UiJournalChapters`。按当前实体筛选可用页，将切页回调与标题解析器交给控件。内容插入 `Content`，只为访问过的页实例化一次。页面保存世界引用或悬停回调时实现 `IWorldBoundCreatureInfoPage`，归还池化条目时清理回调。
+- 人物扩展页面在玩法登记处用 `RegisterPage(CreatureInfoSection, ...)` 声明所属分组。首屏数据通过 `ActorProfileReader` 读取。新玩法不应在导航层增加按页面名称判断的分支。
+- 列表筛选、编辑器、地图浮层可以沿用卷册的字体、语义色和按钮状态，布局按主要操作选择。窗口底画由各自的展示组件管理，避免把人物图像资源加载到每个窗口。

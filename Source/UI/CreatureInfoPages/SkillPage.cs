@@ -12,14 +12,15 @@ namespace Cultiway.UI.CreatureInfoPages;
 public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 {
     private Actor _actor;
+    private UiScrollPane _list;
     private MonoObjPool<ActorSkillRow> _rowPool;
 
     public static void Setup(CreatureInfoPage page)
     {
         var component = page.gameObject.AddComponent<SkillPage>();
         var root = UiLayout.Create(page.transform, "SkillPageRoot", false, 246f, 208f, 4f);
-        UiScrollPane skills = UiScrollPane.CreateVertical(root.transform, "Skills", 246f, 208f);
-        component._rowPool = new MonoObjPool<ActorSkillRow>(ActorSkillRow.Prefab, skills.Content,
+        component._list = UiScrollPane.CreateVertical(root.transform, "Skills", 246f, 208f);
+        component._rowPool = new MonoObjPool<ActorSkillRow>(ActorSkillRow.Prefab, component._list.Content,
             deactive_action: row => row.ClearWorldBinding());
     }
 
@@ -53,6 +54,7 @@ public sealed class SkillPage : MonoBehaviour, IWorldBoundCreatureInfoPage
                 : granted.DetailLocaleKey.Localize();
             _rowPool.GetNext().SetupReadOnly(granted.SkillContainer, detail);
         }
+        _list.ResetToTop();
     }
 
     public void ClearWorldBinding()

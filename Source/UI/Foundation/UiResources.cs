@@ -31,6 +31,7 @@ internal readonly struct UiFrameInsets
 /// <summary>原版公共 UI 资源的唯一声明和加载入口。</summary>
 internal static class UiResources
 {
+    public const string UnitAvatar = "ui/AvatarLoader";
     public const string Button = "ui/special/button";
     public const string WindowInner = "ui/special/windowInnerSliced";
     public const string WindowEmpty = "ui/special/windowEmptyFrame";
@@ -108,6 +109,7 @@ internal static class UiResources
 /// <summary>跨功能复用的动作图标；领域图标继续由所属功能声明。</summary>
 internal static class UiIcons
 {
+    public const string Spell = "cultiway/icons/iconMagic";
     public const string Search = "ui/icons/iconBrowse";
     public const string Favorite = "ui/icons/iconFavoriteStar";
     public const string Equipped = "ui/icons/iconFavoriteWeapon";

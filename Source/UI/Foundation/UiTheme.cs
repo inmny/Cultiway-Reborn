@@ -7,6 +7,9 @@ internal sealed class UiTheme
 {
     public static UiTheme Current { get; } = new();
 
+    /// <summary>卷册式窗口共用的玉色、金边、字体与布局尺寸。</summary>
+    public UiJournalStyle Journal { get; } = new();
+
     public UiMetrics Metrics { get; } = new();
     public UiPalette Palette { get; } = new();
 

@@ -64,39 +64,40 @@ public class Manager : ICanInit
         PatchMapBox.RegisterActionOnClearWorld(TerritoryNameLayer.ClearWorldState);
         PatchMapBox.RegisterActionOnClearWorld(WindowRailwayInfo.ClearWorldState);
         WindowRailwayInfo.CreateAndInit(WindowRailwayInfo.Id, WindowRailwayInfo.WindowSize);
-        WindowNewCreatureInfo.RegisterPage(nameof(RailwayPage), a => a.asset == Actors.Train,
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(RailwayPage), a => a.asset == Actors.Train,
             RailwayPage.Setup, RailwayPage.Show, _ => LocalizedTextManager.getText("Cultiway.Railways.Title"));
         WindowVillageDuties.CreateAndInit(WindowVillageDuties.Id, WindowVillageDuties.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowVillageDuties.ClearWorldState);
         WindowKingdomPolicies.CreateAndInit(WindowKingdomPolicies.Id, WindowKingdomPolicies.WindowSize);
         PatchMapBox.RegisterActionOnClearWorld(WindowKingdomPolicies.ClearWorldState);
-        WindowNewCreatureInfo.RegisterPage(nameof(VillageMilitaryPage), VillageDutyService.IsResident,
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(VillageMilitaryPage), VillageDutyService.IsResident,
             VillageMilitaryPage.Setup, VillageMilitaryPage.Show, _ => WindowVillageDuties.T("Personnel"));
+        WindowNewCreatureInfo.ReadProfile = ActorProfileReader.Read;
         PatchMapBox.RegisterActionOnClearWorld(WindowNewCreatureInfo.ClearWorldState);
-        WindowNewCreatureInfo.RegisterPage(nameof(CultisysOverviewPage),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(CultisysOverviewPage),
             a => Cultisyses.HasAnyCultisys(ResolveDisplayActor(a).GetExtend()),
             CultisysOverviewPage.Setup, CultisysOverviewPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(QiRefinementPage),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(QiRefinementPage),
             a => a.GetExtend().HasComponent<QiRefinementState>(),
             QiRefinementPage.Setup, QiRefinementPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(XianBasePage), a => a.GetExtend().HasComponent<XianBase>(),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(XianBasePage), a => a.GetExtend().HasComponent<XianBase>(),
             XianBasePage.Setup, XianBasePage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(JindanPage), a => a.GetExtend().HasComponent<Jindan>(),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(JindanPage), a => a.GetExtend().HasComponent<Jindan>(),
             JindanPage.Setup, JindanPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(YuanyingPage),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(YuanyingPage),
             a => a.GetExtend().HasComponent<Yuanying>() || a.GetExtend().HasComponent<YuanyingSeed>(),
             YuanyingPage.Setup, YuanyingPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(YuanshenPage),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(YuanshenPage),
             a => ResolveDisplayActor(a).GetExtend().HasComponent<Yuanshen>(),
             YuanshenPage.Setup, YuanshenPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(YaoPage), a => a.GetExtend().HasCultisys<Yao>(),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(YaoPage), a => a.GetExtend().HasCultisys<Yao>(),
             YaoPage.Setup, YaoPage.Show, _ => "Cultiway.YaoPage.Title".Localize());
         PatchMapBox.RegisterActionOnClearWorld(WindowYaoOrganEditor.ClearWorldState);
         WindowYaoOrganEditor.CreateAndInit(WindowYaoOrganEditor.Id, WindowYaoOrganEditor.WindowSize);
-        WindowNewCreatureInfo.RegisterPage(nameof(CultibookPage), a => a.GetExtend().HasCultibook(), CultibookPage.Setup, CultibookPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(ElixirPage), a => a.GetExtend().HasMaster<ElixirAsset>(), ElixirPage.Setup, ElixirPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(SectPage), a => a.GetExtend().sect != null, SectPage.Setup, SectPage.Show);
-        WindowNewCreatureInfo.RegisterPage(nameof(ArtifactPage),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(CultibookPage), a => a.GetExtend().HasCultibook(), CultibookPage.Setup, CultibookPage.Show);
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Items, nameof(ElixirPage), a => a.GetExtend().HasMaster<ElixirAsset>(), ElixirPage.Setup, ElixirPage.Show);
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(SectPage), a => a.GetExtend().sect != null, SectPage.Setup, SectPage.Show);
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Items, nameof(ArtifactPage),
             a => a.GetExtend().HasEquippedArtifacts(),
             ArtifactPage.Setup, ArtifactPage.Show, ArtifactPage.GetTitle);
         CharacterPanelExtensions.RegisterProgressBar("cultiway_stamina",
@@ -211,7 +212,7 @@ public class Manager : ICanInit
     public void InitWanfa()
     {
         WindowActorTargetFilter.CreateAndInit(WindowActorTargetFilter.Id, WindowActorTargetFilter.WindowSize);
-        WindowNewCreatureInfo.RegisterPage(nameof(Cultiway.UI.CreatureInfoPages.SkillPage),
+        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Spells, nameof(Cultiway.UI.CreatureInfoPages.SkillPage),
             actor => actor.GetExtend().GetLearnedSkillsInOrder().Count > 0 ||
                      SourceGrantedSkillService.HasAny(actor.GetExtend()) ||
                      Core.Skills.ConstructionEditing.Access.List(actor.GetExtend()).Count > 0,

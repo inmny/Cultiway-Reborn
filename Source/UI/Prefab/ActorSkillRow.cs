@@ -29,6 +29,10 @@ public sealed class ActorSkillRow : APrefabPreview<ActorSkillRow>
         _edit = transform.Find("Edit").GetComponent<Button>();
     }
 
+    /// <summary>人物总览与列表共用图标缺失时的占位图，避免绘制空白方块。</summary>
+    internal static Sprite DisplayIcon(SkillContainer skill) =>
+        skill.Asset?.ResolveIcon(skill.AnimationIndex) ?? UiResources.GetSprite(UiIcons.Spell);
+
     /// <summary>把来源授予技能显示为不可导入、不可编辑的只读条目。</summary>
     public void SetupReadOnly(Entity container, string detail)
     {
@@ -37,7 +41,7 @@ public sealed class ActorSkillRow : APrefabPreview<ActorSkillRow>
         _name.text = container.HasName ? container.Name.value : skill.SkillEntityAssetID.Localize();
         _detail.text = detail ?? SkillCastResourceFormatter.FormatItemLevel(skill.CastResourceRequirement,
             container.GetComponent<ItemLevel>());
-        _icon.sprite = skill.Asset.ResolveIcon(skill.AnimationIndex);
+        _icon.sprite = DisplayIcon(skill);
         UiTooltip.Set(_icon.gameObject, () => SkillTooltip.Show(_icon.gameObject, container));
         _labelsLayout.preferredWidth = 196f;
         _edit.gameObject.SetActive(false);
@@ -77,9 +81,13 @@ public sealed class ActorSkillRow : APrefabPreview<ActorSkillRow>
         UiLayout.SetSize(icon.transform, 34f, 34f);
         icon.GetComponent<Image>().preserveAspect = true;
         var labels = UiLayout.Create(obj.transform, "Labels", false, 132f, 34f, 0f);
-        UiElements.CreateText(labels.transform, "Name", string.Empty, 132f, 18f, 7, TextAnchor.MiddleLeft,
-            FontStyle.Bold);
-        UiElements.CreateText(labels.transform, "Detail", string.Empty, 132f, 16f, 6);
+        var name = UiElements.CreateText(labels.transform, "Name", string.Empty, 132f, 18f, UiJournalStyle.Body,
+            TextAnchor.MiddleLeft, FontStyle.Bold);
+        var detail = UiElements.CreateText(labels.transform, "Detail", string.Empty, 132f, 16f, UiJournalStyle.Caption);
+        name.color = UiJournal.Style.Ivory;
+        detail.color = UiJournal.Style.Muted;
+        UiJournal.Fit(name, 6);
+        UiJournal.Fit(detail, 6);
         UiElements.CreateIconButton(obj.transform, "Edit", UiIcons.Edit, 28f, 24f, () => { });
         Prefab = obj.AddComponent<ActorSkillRow>();
     }

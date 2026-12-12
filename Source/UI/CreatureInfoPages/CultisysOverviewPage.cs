@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace Cultiway.UI.CreatureInfoPages;
 
 /// <summary>只读展示人物当前拥有的全部修炼体系及其进阶状态。</summary>
-public sealed class CultisysOverviewPage : MonoBehaviour
+public sealed class CultisysOverviewPage : MonoBehaviour, IWorldBoundCreatureInfoPage
 {
     private Text _summary;
     private UiScrollPane _list;
@@ -29,8 +29,10 @@ public sealed class CultisysOverviewPage : MonoBehaviour
         component._emptyState = new UiEmptyState(component._list.Content,
             "Cultiway.CultisysOverview.UI.Empty".Localize(), 230f, 48f);
         component._rowPool = new MonoObjPool<CultisysOverviewRow>(CultisysOverviewRow.Prefab,
-            component._list.Content);
+            component._list.Content, deactive_action: row => row.ClearWorldBinding());
     }
+
+    public void ClearWorldBinding() => _rowPool.Clear();
 
     [Hotfixable]
     public static void Show(CreatureInfoPage page, Actor actor)
