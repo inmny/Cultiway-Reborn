@@ -1,6 +1,7 @@
 #if S3COND2_WORLDFALL
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using FirstPerson.Core;
 using Tessellation = LibTessDotNet;
 
@@ -26,8 +27,16 @@ internal static partial class WorldfallBuildingFoundations
         internal Vec3 Min;
         /// <summary>实际底座范围的最大坐标。</summary>
         internal Vec3 Max;
+        /// <summary>模型中与地面基准对齐的高度。</summary>
+        internal float GroundZ;
+        /// <summary>原模型前阶的宽度。未填写时按建筑占地计算。</summary>
+        internal float StairWidth;
         /// <summary>每个独立门面对应的底座外沿、落脚高度和朝向。</summary>
         internal readonly List<Entrance> Entrances = new();
+        /// <summary>政厅底座朝上的表面，用来查地面会不会穿过庭院。</summary>
+        internal List<(Vec3 A, Vec3 B, Vec3 C)> GroundSurface;
+        /// <summary>政厅底座上表面与地面对照的位置和高度。</summary>
+        internal Vec3[] GroundProbes;
     }
 
     /// <summary>一个真实入口；Side为负一时朝正面，为正一时朝背面。</summary>
@@ -45,7 +54,13 @@ internal static partial class WorldfallBuildingFoundations
     private static FootingShape ShapeOf(MeshModel model)
     {
         if (FootingShapes.TryGetValue(model, out FootingShape shape)) return shape;
-        shape = new FootingShape { Source = model, Min = model.Min, Max = model.Max };
+        shape = new FootingShape
+        {
+            Source = model,
+            Min = model.Min,
+            Max = model.Max,
+            GroundZ = model.Info("cultiway_foundation_at_origin") == "1" ? 0f : model.Min.Z
+        };
         FootingShapes.Add(model, shape);
         List<MeshPart> grounded = new();
         foreach (MeshPart part in model.Parts)
@@ -142,8 +157,70 @@ internal static partial class WorldfallBuildingFoundations
         }
         shape.Top = top.ToArray();
         shape.Loops = loops.ToArray();
-        FindEntrance(shape, upper.Count > 0 ? upper : lower);
+        if (float.TryParse(model.Info("cultiway_stair_width"), NumberStyles.Float, CultureInfo.InvariantCulture,
+                out float stairWidth) && stairWidth > 0f && stairWidth <= model.Max.X - model.Min.X)
+            shape.StairWidth = stairWidth;
+        var surface = upper.Count > 0 ? upper : lower;
+        if (WorldfallSectHallInterior.IsEasternHallAsset(model.Info("cultiway_asset"))) shape.GroundSurface = surface;
+        FindEntrance(shape, surface);
         return shape;
+    }
+
+    /// <summary>从正门地面定高，再检查庭院和围墙脚下的实地形，允许斜坡在底座厚度内接地。</summary>
+    /// <param name="terrain">本帧显示的地面。</param>
+    /// <param name="shape">同一外观共用的完工底座。</param>
+    /// <param name="x">建筑中心横坐标。</param>
+    /// <param name="y">建筑中心纵坐标。</param>
+    /// <param name="width">模型换算到地图格的比例。</param>
+    /// <param name="angle">建筑朝向。</param>
+    /// <param name="low">底座下最低的地面。</param>
+    /// <returns>原生建筑使用的水平放置高度。</returns>
+    private static float TownHallGround(TerrainCache terrain, FootingShape shape, float x, float y,
+        float width, float angle, out float low)
+    {
+        float cos = (float)Math.Cos(angle) * width, sin = (float)Math.Sin(angle) * width;
+        Vec3 entry = shape.Entrances.Count > 0 ? shape.Entrances[0].Position : default;
+        low = terrain.SampleHeight(x + entry.X * cos - entry.Y * sin, y + entry.X * sin + entry.Y * cos);
+        float ground = low - shape.GroundZ * width;
+        foreach (Vec3 point in shape.GroundProbes ??= TownHallGroundProbes(shape, width))
+        {
+            float z = terrain.SampleHeight(x + point.X * cos - point.Y * sin, y + point.X * sin + point.Y * cos);
+            low = Math.Min(low, z);
+            ground = Math.Max(ground, z - point.Z * width);
+        }
+        return ground + GroundClearance + NativeGroundInset;
+    }
+
+    /// <summary>只在底座内部和真实边缘取样，边缘加密以捕捉两块土地之间的高差。</summary>
+    /// <param name="shape">完工底座的真实轮廓和踏面。</param>
+    /// <param name="width">模型换算到地图格的比例。</param>
+    /// <returns>各采样点在模型中的平面位置和踏面高度。</returns>
+    private static Vec3[] TownHallGroundProbes(FootingShape shape, float width)
+    {
+        List<Vec3> probes = new();
+        float spanX = shape.Max.X - shape.Min.X, spanY = shape.Max.Y - shape.Min.Y;
+        int columns = Math.Max(1, (int)Math.Ceiling(spanX * width * 2f));
+        int rows = Math.Max(1, (int)Math.Ceiling(spanY * width * 2f));
+        for (int row = 0; row < rows; row++)
+        for (int column = 0; column < columns; column++)
+        {
+            float x = shape.Min.X + spanX * (column + 0.5f) / columns;
+            float y = shape.Min.Y + spanY * (row + 0.5f) / rows;
+            if (WithinFooting(shape.Loops, x, y))
+                probes.Add(new Vec3(x, y, SurfaceHeight(shape.GroundSurface, x, y)));
+        }
+        foreach (Vec3[] outline in shape.Loops)
+        for (int i = 0; i < outline.Length; i++)
+        {
+            Vec3 a = outline[i], edge = outline[(i + 1) % outline.Length] - a;
+            int intervals = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(edge.X * edge.X + edge.Y * edge.Y) * width * 4f));
+            for (int j = 0; j < intervals; j++)
+            {
+                Vec3 p = a + edge * (j / (float)intervals);
+                probes.Add(new Vec3(p.X, p.Y, SurfaceHeight(shape.GroundSurface, p.X, p.Y)));
+            }
+        }
+        return probes.ToArray();
     }
 
     /// <summary>合并万分之一模型单位内的碎边；孔洞和分离支座不合并成包围框。</summary>
@@ -241,6 +318,8 @@ internal static partial class WorldfallBuildingFoundations
     /// <returns>本座建筑当前需要的地基网格。</returns>
     private static MeshModel CreateFoundation(FootingShape shape, float bottom)
     {
+        // 模型的石脚已经低于地面时，补齐面仍从石脚下沿向下接。
+        bottom = Math.Min(bottom, shape.Min.Z - 0.001f);
         MeshBuilder builder = new("cultiway_footing_" + shape.Source.Name);
         int slot = builder.Slot("foundation", shape.Source.SlotKind[shape.Slot], shape.Source.SlotColor[shape.Slot]);
         builder.Part("foundation", -1, new Vec3(0, 0, 0));
@@ -262,6 +341,9 @@ internal static partial class WorldfallBuildingFoundations
             float length = (float)Math.Sqrt(x * x + y * y + z * z);
             part.Nrm[i] /= length; part.Nrm[i + 1] /= length; part.Nrm[i + 2] /= length;
         }
+        if (IsHallModel(shape.Source))
+            WorldfallHallSurfaces.BindHallStone(result, shape.Source, default, new Vec3(1f, 1f, 1f));
+        else WorldfallHallSurfaces.BindStone(result, shape.Source, shape.Slot, default, new Vec3(1f, 1f, 1f));
         return result;
     }
 
@@ -271,6 +353,15 @@ internal static partial class WorldfallBuildingFoundations
     {
         MeshModel model = shape.Source;
         if (model.Name.StartsWith("site_", StringComparison.Ordinal)) return;
+        if (model.Info("cultiway_stair_join") is string stairJoin)
+        {
+            // 固定石阶伸出方台时，从最低的踏面接地形补阶。
+            string[] coordinates = stairJoin.Split(',');
+            Vec3 tread = new(float.Parse(coordinates[0], CultureInfo.InvariantCulture),
+                float.Parse(coordinates[1], CultureInfo.InvariantCulture), float.Parse(coordinates[2], CultureInfo.InvariantCulture));
+            shape.Entrances.Add(new Entrance { Side = tread.Y * 2f > model.Min.Y + model.Max.Y ? 1f : -1f, Position = tread });
+            return;
+        }
         int doorPart = model.PartIndex("door"), doorSlot = model.SlotIndex("door");
         MeshPart doorMesh = doorPart >= 0 && model.Parts[doorPart].TriangleCount > 0 ? model.Parts[doorPart] : null;
         List<(float Left, float Right, float Front, float Back, float Bottom, float Top)> doors = new();

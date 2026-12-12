@@ -54,12 +54,14 @@ internal static class WorldfallModelFiles
             using BinaryReader header = new(file, Encoding.UTF8, true);
             if (header.ReadUInt32() != 0x4D465743 || header.ReadInt32() != 1)
                 throw new InvalidDataException("三维模型包格式不符：" + paths[i]);
-            ReadBytes(header, 32); // 原编辑文件的摘要只供发布检查使用，游戏直接读取已生成的数据。
+            byte[] meshHash = ReadBytes(header, 32);
             using DeflateStream compressed = new(file, CompressionMode.Decompress);
             using BinaryReader reader = new(compressed, Encoding.UTF8);
             ModelAsset asset = new() { Id = reader.ReadString(), Category = reader.ReadString() };
             asset.Models = new MeshModel[reader.ReadInt32()];
             for (int model = 0; model < asset.Models.Length; model++) asset.Models[model] = ReadModel(reader);
+            if (asset.Category is "building" or "interior")
+                WorldfallHallSurfaces.ReadModelSurfaces(paths[i], meshHash, asset.Models);
             assets[i] = asset;
         }
         ReadMilliseconds = watch.Elapsed.TotalMilliseconds;

@@ -20,6 +20,7 @@
     <PropertyGroup>
         <WorldfallAssemblyPath Condition="Exists('..\Worldfall\Assemblies\Worldfall.dll')">..\Worldfall\Assemblies\Worldfall.dll</WorldfallAssemblyPath>
         <WorldfallAssemblyPath Condition="'$(WorldfallAssemblyPath)' == '' And Exists('..\Worldfall\Assemblies\FirstPerson.dll')">..\Worldfall\Assemblies\FirstPerson.dll</WorldfallAssemblyPath>
+        <WorldfallAssemblyPath Condition="'$(WorldfallAssemblyPath)' == '' And Exists('..\Worldfall\Worldfall.dll')">..\Worldfall\Worldfall.dll</WorldfallAssemblyPath>
     </PropertyGroup>
     <PropertyGroup Condition="'$(WorldfallAssemblyPath)' != ''">
         <DefineConstants>$(DefineConstants);S3COND2_WORLDFALL</DefineConstants>

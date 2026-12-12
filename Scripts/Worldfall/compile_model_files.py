@@ -56,13 +56,27 @@ def compile_file(source, check=False):
     text = source.read_text(encoding='utf-8-sig')
     digest = hashlib.sha256(text.encode('utf-8')).digest()
     target = source.with_suffix('.bin')
+    matches_source = False
     if target.is_file():
         with target.open('rb') as stream:
-            if stream.read(40) == HEADER + digest:
-                return False
-    if check:
+            matches_source = stream.read(40) == HEADER + digest
+    if matches_source and not check:
+        return False
+    if check and not matches_source:
         raise ValueError(f'模型包需要更新：{source}；请运行 Scripts/Worldfall/compile_model_files.py')
     document = json.loads(text)
+    # 游戏绘制时按面读取材质槽和投影方向，每个三角面都要有一项。
+    for model in document['Models']:
+        for part in model['Parts']:
+            for key in ('Slot', 'Axis'):
+                values = part[key]
+                if isinstance(values, str):
+                    values = base64.b64decode(values)
+                if 3 * len(values) != len(part['Tri']):
+                    raise ValueError(f'{source} 中 {model["Name"]}/{part["Name"]} 的 {key} 有 {len(values)} 项，'
+                                     f'与 {len(part["Tri"]) // 3} 个三角面不对应')
+    if matches_source:
+        return False
     output = io.BytesIO()
     write_string(output, document['Id'])
     write_string(output, document['Category'])
@@ -94,7 +108,7 @@ def compile_file(source, check=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check', action='store_true', help='只检查模型包是否与编辑文件一致')
+    parser.add_argument('--check', action='store_true', help='检查模型包是否与编辑文件一致，以及逐面数据是否完整')
     parser.add_argument('--asset', nargs='*', help='只处理指定资产，默认处理全部正式模型')
     args = parser.parse_args()
     directory = ROOT / 'Content/Worldfall/Models'
