@@ -1,4 +1,4 @@
-using Cultiway.Const;
+using Cultiway.Content.YaoBeasts;
 using Cultiway.Core;
 using Cultiway.Core.Skills;
 using Cultiway.Core.Skills.ActiveAbilities;
@@ -11,11 +11,11 @@ internal static class YaoTribulationConstruction
     /// <summary>天劫环境落雷的稳定编号。</summary>
     internal const string StrikeId = "Cultiway.Tribulation.Yao.Strike";
 
-    /// <summary>劫程以原世界年的六十分之一计算，不延长原三秒落雷间隔。</summary>
-    private const float StrikeAt = 1f / TimeScales.SecPerYear;
+    /// <summary>与渡劫调度共用固定的时间换算，第一拍落雷，第三拍开始下一击。</summary>
+    private const float StrikeAt = 1f / YaoTime.UnitsPerSecond;
 
     /// <summary>雷光在下一记落雷可以开始前退尽。</summary>
-    private const float EndAt = 2.7f / TimeScales.SecPerYear;
+    private const float EndAt = 2.7f / YaoTime.UnitsPerSecond;
 
     /// <summary>只在落雷的一刻接触，之后留出时间让闪光收束。</summary>
     /// <param name="element">该渡劫者本次真正承受的弱点元素。</param>

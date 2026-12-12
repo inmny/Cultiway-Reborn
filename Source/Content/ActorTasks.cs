@@ -86,6 +86,8 @@ public partial class ActorTasks : ExtendLibrary<BehaviourTaskActor, ActorTasks>
         repair.list.RemoveAt(repair.list.Count - 1);
         repair.list.Insert(0, spellRepair);
 
+        InitVillageOccupationTasks();
+        InitFamilyFarmTasks();
         YuanyingPossession.addBeh(new BehYuanyingPossession());
         YuanyingPossession.setIcon("cultiway/icons/achievements/nascent_soul_formed");
 

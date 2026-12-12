@@ -30,8 +30,8 @@ dotnet run --project Scripts/WorldSaveTests/WorldSaveTests.csproj
 
 - `runtime/verify_full_world_save.script`：动态功法、丹方与原版书册、血脉、师徒、法宝与克隆、背包和宗门所有权、持续状态、半成品与材料、元神及其器灵、实际改变的小世界地图和局部时钟；比较完整部分及受伤生命、魔力、体力与饱食。
 - `runtime/verify_full_world_restart.script`：退出游戏并重启后读取完整样板，比较全部世界部分与人物生命、魔力、体力、饱食。
-- `runtime/verify_transport_world_save.script`：使用原版建造检查可接受的车站位置，比较铁路、列车位置、行程与乘客关系。
-- `runtime/verify_transport_world_restart.script`：重启后读取上一进程的铁路样本，核对行程、行驶距离和车上乘客。
+- `runtime/verify_transport_world_save.script`：将 `__FIXTURE__` 换为 `Fixtures/train-format-1` 的绝对路径，验证旧铁路备份、原车行驶距离、承载、停站与新版转存。样本中已移除的测试功法等另计。
+- `runtime/verify_transport_world_restart.script`：重启后读取转存的新档，核对乘客与车站、行驶距离、无重复迁移和无主车站的安全下车。
 - `runtime/verify_world_save_scale.script`：增加 512 名人物、256 件物品和两个 48×48 小世界，记录真实保存耗时、压缩文件大小，并核对恢复数量。
 - `runtime/verify_full_world_recovery.script`：让单件法宝来自较新版本并加入已删除世界部分，检查局部丢弃、原档字节保留、另一件法宝正常，以及再次保存后能够干净读取。
 

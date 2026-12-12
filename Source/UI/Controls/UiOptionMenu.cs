@@ -60,6 +60,8 @@ internal sealed class UiOptionMenu
     private readonly UiEmptyState _empty;
     /// <summary>按每次打开的用途指定空目录文字，语言切换仍使用原版组件。</summary>
     private readonly LocalizedText _emptyLocale;
+    /// <summary>切换语言后重新显示当前关闭文字。</summary>
+    private readonly Button _close;
     private readonly UiModal _modal;
     /// <summary>复用长目录的按钮，关闭菜单时清除旧点击与提示。</summary>
     private readonly MonoObjPool<Button> _buttonPool;
@@ -117,17 +119,29 @@ internal sealed class UiOptionMenu
         GameObject footer = UiLayout.Create(_frame.Content, "Footer", true, _innerWidth, FooterHeight, 0f,
             TextAnchor.MiddleCenter);
         footer.GetComponent<HorizontalLayoutGroup>().padding = new RectOffset(6, 6, 4, 4);
-        Button close = UiElements.CreateIconTextButton(footer.transform, "Close", UiIcons.Cancel,
+        _close = UiElements.CreateIconTextButton(footer.transform, "Close", UiIcons.Cancel,
             config.CloseText, _innerWidth - 12f, CloseHeight, config.CloseWindow ?? Hide);
-        UiTooltip.Set(close.gameObject, config.CloseTooltipTitle, config.CloseTooltipDescription);
+        UiTooltip.Set(_close.gameObject, config.CloseTooltipTitle, config.CloseTooltipDescription);
         if (config.LocalizeLabels)
         {
             ((Text)_search.placeholder).gameObject.AddComponent<LocalizedText>().setKeyAndUpdate(config.SearchPlaceholder);
             _emptyLocale = _empty.Text.gameObject.AddComponent<LocalizedText>();
             _emptyLocale.setKeyAndUpdate(config.EmptyText);
-            close.GetComponentInChildren<Text>().gameObject.AddComponent<LocalizedText>().setKeyAndUpdate(config.CloseText);
+            _close.GetComponentInChildren<Text>().gameObject.AddComponent<LocalizedText>().setKeyAndUpdate(config.CloseText);
         }
         _modal = new UiModal(_frame.Root.gameObject, owner);
+    }
+
+    /// <summary>打开菜单前同步当前语言，继续复用同一组控件。</summary>
+    /// <param name="search">搜索框提示。</param>
+    /// <param name="empty">没有选项时的文字。</param>
+    /// <param name="close">关闭按钮文字。</param>
+    public void SetLabels(string search, string empty, string close)
+    {
+        ((Text)_search.placeholder).text = search;
+        _config.EmptyText = empty;
+        _empty.Text.text = empty;
+        _close.GetComponentInChildren<Text>().text = close;
     }
 
     /// <summary>使用同一搜索和滚动展示选项。</summary>

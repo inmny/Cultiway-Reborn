@@ -1,16 +1,18 @@
 using System;
-using Cultiway.Const;
 using Cultiway.Content.Components;
 using Cultiway.Core;
 using UnityEngine;
 
 namespace Cultiway.Content.YaoBeasts;
 
-/// <summary>世界秒时钟：把原版以年为单位的世界时间换算成稳定可比较的秒。</summary>
+/// <summary>妖兽计时沿用存档中的固定倍率，调整世界日历不会改变正在进行的渡劫或消化进度。</summary>
 public static class YaoTime
 {
-    /// <summary>当前世界时间对应的世界秒。</summary>
-    public static float Now => (float)(World.world.getCurWorldTime() * TimeScales.SecPerYear);
+    /// <summary>每个模拟秒对应的妖兽计时单位。</summary>
+    internal const float UnitsPerSecond = 60f;
+
+    /// <summary>当前世界时间对应的妖兽计时。</summary>
+    public static float Now => (float)(World.world.getCurWorldTime() * UnitsPerSecond);
 }
 
 /// <summary>妖力资源变化的类型。</summary>

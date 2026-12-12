@@ -51,12 +51,7 @@ internal static class WorldEnvironmentSaveService
         world.Register(new SaveSection<MapBox, Core.SubWorlds.SubWorldSaveData>("subworlds", "小世界", 1,
             _ => ModClass.I.SubWorldManager.CaptureWorldSave(),
             (_, data) => ModClass.I.SubWorldManager.RestoreWorldSave(data, ModClass.I.WorldSaves.LastReport)));
-        world.Register(new SaveSection<MapBox, TrainNetworkSaveData>("railways", "铁路与修复进度", 1,
-            _ => TrainTrackRepairSystem.CaptureWorldSave(),
-            (_, data) => TrainTrackRepairSystem.RestoreWorldSave(data, ModClass.I.WorldSaves.LastReport)));
-        world.Register(new SaveSection<MapBox, TrainTransportSaveData>("train-rides", "列车行程与旅客", 1,
-            _ => TrainTransportSystem.CaptureWorldSave(),
-            (_, data) => TrainTransportSystem.RestoreWorldSave(data, ModClass.I.WorldSaves.LastReport)));
+        Railways.LegacyRailwayImport.Register(ModClass.I.WorldSaves);
         CollectiveProjectSaveContent.Initialize();
     }
 

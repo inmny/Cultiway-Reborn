@@ -1,28 +1,34 @@
+// 在独立游戏中重启后，读入上一步转存的新档。
 using System;
-using System.Linq;
 using System.IO;
-using Newtonsoft.Json.Linq;
-using Cultiway.Core.Persistence;
+using Cultiway.Core.Pathfinding;
+using Cultiway.Utils.Extension;
 Config.paused = true;
 Game.Resume();
-string directory = Path.Combine(Cultiway.ModClass.I.GetDeclaration().FolderPath,"artifacts/full_world_save");
-string path = Path.Combine(directory,"transport");
-JObject Read(SavedMap map)
+string path = Path.Combine(Cultiway.ModClass.I.GetDeclaration().FolderPath,"artifacts/full_world_save/transport");
+// 在读档回执处暂停，防止无主测试车站先进入新调度器的疏散流程。
+void PauseRestored() => Config.paused = true;
+Cultiway.ModClass.I.WorldSaves.WorldRestored += PauseRestored;
+try
 {
-    map.mapStats.custom_data.get(WorldSaveCoordinator.WorldDataKey,out string json,""); return JObject.Parse(json);
+    World.world.save_manager.loadWorld(path);
+    await Game.WaitUntil(() => !SmoothLoader.isLoading(), 3600);
 }
-JObject before = JObject.Parse(File.ReadAllText(Path.Combine(directory,"transport-before.json")));
-long passengerId = (long)before["sections"]["train-rides"]["data"]["Rides"][0]["Carrying"][0];
-World.world.save_manager.loadWorld(path);
-await Game.WaitUntil(()=>!SmoothLoader.isLoading(),3600);
+finally { Cultiway.ModClass.I.WorldSaves.WorldRestored -= PauseRestored; }
 Config.paused = true;
 var report = Cultiway.ModClass.I.WorldSaves.LastReport;
-if (report.Skipped.Count != 0) throw new Exception(string.Join(";",report.Skipped));
-JObject after = Read(SaveManager.saveWorldToDirectory(Path.Combine(directory,"transport-resaved")));
-foreach (string section in new[]{"railways","train-rides"})
-    if (!JToken.DeepEquals(before["sections"][section],after["sections"][section])) throw new Exception("行程资料不一致："+section);
-Actor loadedPassenger = World.world.units.get(passengerId);
-if (!loadedPassenger.is_inside_boat || loadedPassenger.data.transportID != (long)before["sections"]["train-rides"]["data"]["Rides"][0]["Train"])
-    throw new Exception("乘客与列车归属丢失");
-File.WriteAllText(Path.Combine(directory,"transport-before.json"),before.ToString());
-return new { passed=true, passenger=passengerId, path };
+if (report.RequiresBackup) throw new Exception("新版读档重复迁移 " + report.Upgraded + " " + string.Join(";", report.Skipped));
+Actor train = World.world.units.get(56);
+Actor passenger = World.world.units.get(57);
+var body = train.getActorComponent<Cultiway.Content.ActorComponents.Train>();
+var request = PortalManager.GetRequest(passenger);
+if (request?.Driver != train || request.Portals.Count != 1 || request.Portals[0].PortalBuilding.id != 197 ||
+    !passenger.is_inside_boat || passenger.data.transportID != train.id || !body.Carrier.hasPassenger(passenger) ||
+    body.Carrier.countPassengers() != 1 || Math.Abs(body.Distance - 5.5f) > .001f)
+    throw new Exception("重启后站序、进度或乘客归属异常");
+Config.paused = false;
+await Game.WaitUntil(() => !passenger.is_inside_boat, 1800);
+Config.paused = true;
+if (body.Carrier.hasPassenger(passenger) || passenger.data.transportID == train.id || !passenger.isAlive())
+    throw new Exception("下车未解除真实乘坐关系");
+return new { passed = true, passenger = passenger.id, body.Distance, request.CompletionReason };
