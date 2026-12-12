@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """旗、钟、扇、葫芦四类法器的模块模型。"""
 
 from __future__ import annotations
@@ -8,7 +6,16 @@ import math
 
 from . import relief
 from .builder import ModelBuilder, crescent_outline
-from .motifs import bead_chain, cloud_pair, diamond_rune, flame, jewel, lotus, small_bell, star_rune, tassel
+from .motifs import (
+    bead_chain,
+    cloud_pair,
+    diamond_rune,
+    jewel,
+    lotus,
+    star_rune,
+    tassel,
+)
+from .recipes_banner import banner_cloth, banner_tassel
 
 
 def build_relic(module: str, variant: str) -> ModelBuilder | None:
@@ -18,6 +25,8 @@ def build_relic(module: str, variant: str) -> ModelBuilder | None:
 
 def banner_pole(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
+    mesh.lathe("ferrule", "ridge", "polished_metal", ((.035,-1.235),(.117,-1.103),(.125,-.99)), 10)
+    mesh.lathe("capital", "ridge", "polished_metal", ((.103,.805),(.157,.87),(.091,1.022),(.153,1.12)), 10)
     if variant == "black_iron_spine":
         mesh.lathe("iron_spine", "metal", "aged_metal", ((0.10, -1.12), (0.13, -0.96), (0.11, 0.96), (0.08, 1.12)), 8)
         for y in (-0.78, -0.26, 0.26, 0.78):
@@ -34,52 +43,6 @@ def banner_pole(variant: str) -> ModelBuilder:
     return mesh
 
 
-def banner_cloth(variant: str) -> ModelBuilder:
-    if variant == "river_banner":
-        return relief.river_banner()
-    mesh = ModelBuilder()
-    if variant == "cloud_war_banner":
-        mesh.cloth_panel(
-            "war_banner", "cloth", "silk", 1.14, 1.02, 0.10,
-            flare=0.02, curve=0.07, wave=0.055, folds=4, segments_x=9, segments_y=7,
-            offset=(0.58, 0, 0.01),
-        )
-        mesh.ribbon("banner_top_trim", "trim", "polished_metal", ((0.03, 0.50), (0.58, 0.54), (1.13, 0.49)), 0.045, 0.035, (0, 0, 0.14))
-        mesh.ribbon("banner_fold_upper", "fold", "silk", ((0.08, 0.34), (0.56, 0.26), (1.06, 0.34)), 0.045, 0.03, (0, 0, 0.13))
-        mesh.ribbon("banner_fold_lower", "fold", "silk", ((0.08, -0.22), (0.62, -0.13), (1.07, -0.27)), 0.040, 0.03, (0, 0, 0.13))
-        cloud_pair(mesh, "banner_cloud", (0.66, 0.02, 0.15), 0.38, material="trim", surface="polished_metal", depth=0.045)
-    elif variant == "swallow_tail_pennon":
-        mesh.cloth_panel(
-            "swallow_root", "cloth", "silk", 0.54, 1.00, 0.09,
-            flare=0.02, curve=0.045, wave=0.035, folds=3, segments_x=5, segments_y=7,
-            offset=(0.28, 0, 0.01),
-        )
-        for sign in (-1, 1):
-            tail = ModelBuilder()
-            tail.cloth_panel(
-                "swallow_tail", "cloth", "silk", 0.64, 0.42, 0.09,
-                flare=0.10, curve=0.055, wave=0.050, folds=3, segments_x=6, segments_y=4,
-            )
-            mesh.extend(tail, rotation=(0, sign * 3, sign * 5), offset=(0.80, sign * 0.28, 0.01), prefix=f"swallow_{sign}_")
-            mesh.ribbon(
-                f"pennon_fold_{sign}", "fold", "silk",
-                ((0.12, sign * 0.30), (0.62, sign * 0.24), (1.06, sign * 0.34)), 0.040, 0.03, (0, 0, 0.13),
-            )
-        mesh.ribbon("swallow_mount", "trim", "polished_metal", ((0.02, -0.50), (0.02, 0.50)), 0.045, 0.04, (0, 0, 0.12))
-        jewel(mesh, "pennon_gem", (0.20, 0, 0.16), 0.085, material="gem", surface="jade")
-    else:
-        mesh.cloth_panel(
-            "spirit_streamer", "cloth", "silk", 0.92, 1.04, 0.085,
-            flare=0.08, curve=0.075, wave=0.060, folds=4, segments_x=8, segments_y=7,
-            offset=(0.48, 0, 0.01),
-        )
-        mesh.ribbon("streamer_border", "trim", "polished_metal", ((0.04, 0.49), (0.48, 0.53), (0.91, 0.43)), 0.045, 0.035, (0, 0, 0.13))
-        for index, y in enumerate((0.25, 0.0, -0.25)):
-            diamond_rune(mesh, f"script_{index}", (0.42 + index * 0.09, y, 0.15), 0.075, material="main", surface="emissive")
-        mesh.ribbon("streamer_tail", "cloth", "silk", ((0.82, -0.42), (1.02, -0.68)), 0.14, 0.06, (0, 0, 0.06))
-    return mesh
-
-
 def banner_finial(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
     if variant == "spearhead":
@@ -90,28 +53,12 @@ def banner_finial(variant: str) -> ModelBuilder:
         mesh.extrude("moon_finial", "edge", "polished_metal", crescent_outline(0.26, 0.18, samples=8), 0.15, (0, 0.28, 0))
         jewel(mesh, "moon_gem", (0.02, 0.30, 0.10), 0.09, material="gem", surface="emissive")
     else:
-        mesh.box("beast_socket", "metal", "aged_metal", (0.16, 0.22, 0.16), (0, -0.04, 0))
-        mesh.extrude("beast_brow", "edge", "polished_metal", ((-0.17, 0.17), (-0.08, 0.40), (0, 0.30), (0.08, 0.40), (0.17, 0.17), (0, 0.05)), 0.18, (0, 0.08, 0))
-        for x in (-0.10, 0.10):
-            jewel(mesh, f"beast_eye_{x}", (x, 0.28, 0.12), 0.035, material="edge", surface="emissive")
-    return mesh
-
-
-def banner_tassel(variant: str) -> ModelBuilder:
-    mesh = ModelBuilder()
-    if variant == "twin_silk":
-        jewel(mesh, "twin_knot", (0, 0.18, 0), 0.12, material="gem", surface="jade")
-        for x in (-0.09, 0.09):
-            mesh.ribbon(f"silk_{x}", "charm", "silk", ((0, 0), (x * 0.5, -0.26), (x, -0.62)), 0.07, 0.06, (0, 0.10, 0.03))
-    elif variant == "spirit_bells":
-        mesh.ring("bell_knot", "charm", "silk", (0.12, 0.12), (0.07, 0.07), 0.08, 8, (0, 0.10, 0))
-        for x in (-0.12, 0.12):
-            mesh.ribbon(f"bell_cord_{x}", "charm", "silk", ((0, 0), (x * 0.45, -0.16), (x, -0.30)), 0.035, 0.04, (0, 0.08, 0))
-            small_bell(mesh, f"spirit_bell_{x}", (x, -0.26, 0), 0.28, material="rim")
-    else:
-        mesh.ribbon("tablet_cord", "wrap", "silk", ((0, 0), (0.03, -0.18)), 0.05, 0.04, (0, 0.18, 0))
-        mesh.beveled_box("jade_tablet", "gem", "jade", (0.30, 0.45, 0.10), 0.06, (0, -0.22, 0))
-        diamond_rune(mesh, "tablet_glint", (0, -0.20, 0.08), 0.08, material="glint", surface="emissive")
+        mesh.lathe('beast_socket','ridge','aged_metal',((.079,-.16),(.135,-.015),(.103,.112)),8)
+        mesh.ellipsoid('beast_brow','right','stone',(.188,.172,.135),10,4,(0,.164,0))
+        for side in (-1,1):
+            mesh.ribbon('horn','edge','bone',[(side*x,y) for x,y in ((.066,.201),(.197,.29),(.241,.429))],.053,.085)
+            mesh.ribbon('brow','trim','polished_metal',[(side*x,y) for x,y in ((.017,.146),(.164,.237))],.042,.043,(0,0,.116))
+            jewel(mesh,'eye',(side*.082,.134,.124),.043,material='gem',surface='emissive')
     return mesh
 
 

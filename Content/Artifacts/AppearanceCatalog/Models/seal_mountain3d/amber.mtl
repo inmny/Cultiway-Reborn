@@ -16,6 +16,38 @@ Ns 32.0000
 d 1.0000
 illum 2
 
+newmtl glint__surface__crystal
+Ka 0.0627 0.1362 0.1541
+Kd 0.3920 0.8512 0.9632
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl handle__surface__wood
+Ka 0.0576 0.0352 0.0224
+Kd 0.3600 0.2200 0.1400
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl left__surface__jade
+Ka 0.0300 0.0887 0.0677
+Kd 0.1872 0.5544 0.4232
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl left__surface__stone
+Ka 0.0537 0.0618 0.0736
+Kd 0.3354 0.3864 0.4600
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
 newmtl main__surface__jade
 Ka 0.0384 0.1056 0.0736
 Kd 0.2400 0.6600 0.4600
@@ -32,9 +64,25 @@ Ns 32.0000
 d 1.0000
 illum 2
 
+newmtl metal__surface__stone
+Ka 0.0688 0.0736 0.0800
+Kd 0.4300 0.4600 0.5000
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
 newmtl ridge__surface__polished_metal
 Ka 0.1014 0.0849 0.0499
 Kd 0.6336 0.5304 0.3120
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl ridge__surface__stone
+Ka 0.0605 0.0574 0.0480
+Kd 0.3784 0.3588 0.3000
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000
@@ -56,14 +104,6 @@ Ns 32.0000
 d 1.0000
 illum 2
 
-newmtl top__surface__emissive
-Ka 0.0768 0.1536 0.1088
-Kd 0.4800 0.9600 0.6800
-Ks 0.2200 0.2200 0.2200
-Ns 32.0000
-d 1.0000
-illum 2
-
 newmtl top__surface__jade
 Ka 0.0384 0.1056 0.0736
 Kd 0.2400 0.6600 0.4600
@@ -72,9 +112,17 @@ Ns 32.0000
 d 1.0000
 illum 2
 
-newmtl water__surface__emissive
-Ka 0.0476 0.1413 0.1251
-Kd 0.2976 0.8832 0.7820
+newmtl top__surface__stone
+Ka 0.0688 0.0736 0.0800
+Kd 0.4300 0.4600 0.5000
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl water__surface__crystal
+Ka 0.0347 0.1119 0.1582
+Kd 0.2170 0.6992 0.9890
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000

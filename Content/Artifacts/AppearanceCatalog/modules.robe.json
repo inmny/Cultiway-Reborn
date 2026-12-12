@@ -48,10 +48,7 @@
       "variants": [
         {
           "key": "crossed_jade",
-          "anchors": [
-            { "key": "center", "position": [0, 0, 0] },
-            { "key": "throat", "position": [0, 0.06, 0.12] }
-          ],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "throat", "position": [0, -0.371, 0.223]}],
           "parts": [
             { "primitive": "poly_prism", "material": "trim", "surface": "silk", "depth": 0.07, "points": [[-0.40, 0.10], [-0.12, 0.22], [0.06, -0.22], [-0.08, -0.27]] },
             { "primitive": "poly_prism", "material": "trim", "surface": "silk", "depth": 0.07, "points": [[0.40, 0.10], [0.12, 0.22], [-0.06, -0.22], [0.08, -0.27]] },
@@ -60,10 +57,7 @@
         },
         {
           "key": "high_cloud",
-          "anchors": [
-            { "key": "center", "position": [0, 0, 0] },
-            { "key": "throat", "position": [0, 0.08, 0.13] }
-          ],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "throat", "position": [0, -0.371, 0.223]}],
           "parts": [
             { "primitive": "cloth_panel", "material": "trim", "surface": "silk", "width": 0.70, "height": 0.32, "depth": 0.07, "flare": -0.32, "curve": 0.08, "wave": 0.015, "segments_x": 5, "segments_y": 3, "offset": [0, 0.08, 0] },
             { "primitive": "torus", "material": "edge", "surface": "polished_metal", "major_radius": 0.12, "minor_radius": 0.022, "segments": 10, "tube_segments": 4, "rotation": [90, 0, 0], "offset": [0, -0.08, 0.11] }
@@ -71,16 +65,13 @@
         },
         {
           "key": "feather_mantle",
-          "anchors": [
-            { "key": "center", "position": [0, 0, 0] },
-            { "key": "throat", "position": [0, 0.06, 0.14] }
-          ],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "throat", "position": [0, -0.371, 0.223]}],
           "parts": [
             { "primitive": "radial_repeat", "count": 9, "radius": 0.28, "rotation": [90, 0, 0], "offset": [0, 0.06, 0], "part": { "primitive": "ellipsoid", "material": "trim", "surface": "silk", "radius": [0.075, 0.20, 0.035], "segments": 8, "rings": 4, "rotation": [0, 0, 18] } },
             { "primitive": "ellipsoid", "material": "gem", "surface": "crystal", "radius": [0.075, 0.09, 0.035], "segments": 8, "rings": 4, "offset": [0, -0.12, 0.12] }
           ]
         },
-        {"key": "crane_stole", "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "throat", "position": [0, 0.06, 0.12]}]}
+        {"key": "crane_stole", "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "throat", "position": [0, -0.371, 0.223]}]}
       ]
     },
     {
@@ -88,11 +79,7 @@
       "variants": [
         {
           "key": "flowing_pair",
-          "anchors": [
-            { "key": "center", "position": [0, 0, 0] },
-            { "key": "left_cuff", "position": [-1.02, -0.24, 0] },
-            { "key": "right_cuff", "position": [1.02, -0.24, 0] }
-          ],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "left_cuff", "position": [-1.046, -0.604, 0.216]}, {"key": "right_cuff", "position": [1.046, -0.604, 0.216]}],
           "parts": [
             { "primitive": "cloth_panel", "material": "cloth", "surface": "silk", "width": 0.42, "height": 1.18, "depth": 0.07, "flare": 0.48, "curve": 0.06, "wave": 0.04, "segments_x": 4, "segments_y": 7, "offset": [-0.66, -0.02, -0.02], "rotation": [0, -5, -67] },
             { "primitive": "cloth_panel", "material": "cloth", "surface": "silk", "width": 0.42, "height": 1.18, "depth": 0.07, "flare": 0.48, "curve": 0.06, "wave": 0.04, "segments_x": 4, "segments_y": 7, "offset": [0.66, -0.02, -0.02], "rotation": [0, 5, 67] },
@@ -102,11 +89,7 @@
         },
         {
           "key": "narrow_pair",
-          "anchors": [
-            { "key": "center", "position": [0, 0, 0] },
-            { "key": "left_cuff", "position": [-0.90, -0.18, 0] },
-            { "key": "right_cuff", "position": [0.90, -0.18, 0] }
-          ],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "left_cuff", "position": [-0.959, -0.388, 0.216]}, {"key": "right_cuff", "position": [0.959, -0.388, 0.216]}],
           "parts": [
             { "primitive": "capsule", "material": "cloth", "surface": "silk", "radius": 0.16, "height": 0.92, "segments": 10, "rings": 4, "offset": [-0.56, 0.00, 0], "rotation": [0, 0, -68] },
             { "primitive": "capsule", "material": "cloth", "surface": "silk", "radius": 0.16, "height": 0.92, "segments": 10, "rings": 4, "offset": [0.56, 0.00, 0], "rotation": [0, 0, 68] },
@@ -116,11 +99,7 @@
         },
         {
           "key": "feather_pair",
-          "anchors": [
-            { "key": "center", "position": [0, 0, 0] },
-            { "key": "left_cuff", "position": [-1.08, -0.10, 0] },
-            { "key": "right_cuff", "position": [1.08, -0.10, 0] }
-          ],
+          "anchors": [{"key": "center", "position": [0, 0, 0]}, {"key": "left_cuff", "position": [-1.005, -0.535, 0.216]}, {"key": "right_cuff", "position": [1.005, -0.535, 0.216]}],
           "parts": [
             { "primitive": "radial_repeat", "count": 4, "radius": 0.16, "offset": [-0.62, 0, 0], "rotation": [0, 0, -68], "part": { "primitive": "ellipsoid", "material": "cloth", "surface": "silk", "radius": [0.10, 0.48, 0.045], "segments": 8, "rings": 4, "rotation": [0, 0, -8] } },
             { "primitive": "radial_repeat", "count": 4, "radius": 0.16, "offset": [0.62, 0, 0], "rotation": [0, 0, 68], "part": { "primitive": "ellipsoid", "material": "cloth", "surface": "silk", "radius": [0.10, 0.48, 0.045], "segments": 8, "rings": 4, "rotation": [0, 0, 8] } },

@@ -1,12 +1,13 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""法袍模块模型。"""
+"""交领法衣。躯干、空袖、披帛和裙摆共同使用肩、腰与衣缘截面。"""
 
 from __future__ import annotations
 
-from . import relief
+from itertools import pairwise
+from math import cos, pi, sin, tau
+
 from .builder import ModelBuilder
-from .motifs import cloud_pair, diamond_rune, jewel, star_rune, tassel
+from .drapery import braid, brocade, sash
+from .motifs import diamond_rune, jewel, star_rune
 
 
 def build_robe(module: str, variant: str) -> ModelBuilder | None:
@@ -14,173 +15,401 @@ def build_robe(module: str, variant: str) -> ModelBuilder | None:
     return factory(variant) if factory else None
 
 
+def _gown_point(variant, index, section):
+    y, w, d, fold = section
+    a = tau * index / 24
+    wave = cos(8 * a + 0.7 * y)
+    flare = max(0, -y)
+    r = 1 + fold * wave
+    side = sin(a)
+    train = 0.11 * flare * flare * cos(a)
+    if variant == "crane_split":
+        train += 0.17 * flare * max(0, cos(a)) ** 12
+    elif variant == "star_veil":
+        train -= 0.072 * flare * cos(6 * a)
+    return (w * r * side + 0.04 * flare**2, y + train + flare * 0.036 * wave, d * r * cos(a) - 0.084 * flare)
+
+
+def _crest(mesh, variant):
+    # 后肩的弧形云肩。底端贴到后腰，背纹沿衣脊延伸。
+    for side in (-1, 1):
+        sash(
+            mesh,
+            "cape",
+            [
+                (side * x, y, z, w, side * t)
+                for x, y, z, w, t in (
+                    (0.136, 0.856, -0.128, 0.116, 0.078),
+                    (0.195, 0.698, -0.224, 0.204, 0.096),
+                    (0.204, 0.466, -0.221, 0.158, 0.084),
+                    (0.163, 0.272, -0.218, 0.122, 0.069),
+                    (0.092, 0.087, -0.20, 0.088, 0.048),
+                    (0, -0.077, -0.195, 0.007, 0),
+                )
+            ],
+        )
+        brocade(
+            mesh,
+            "pinion",
+            [
+                (side * x, y, z)
+                for x, y, z in ((0.041, 0.33, -0.263), (0.248, 0.449, -0.273), (0.312, 0.636, -0.23))
+            ],
+        )
+    mesh.ring("roundel", "ridge", "polished_metal", (0.178, 0.178), (0.15, 0.15), 0.045, 16, (0, 0.548, -0.271))
+    mesh.disc("roundel_ground", "right", "silk", 0.153, 0.153, 0.032, 16, (0, 0.548, -0.262))
+    if variant == "star_veil":
+        star_rune(mesh, "north_star", (0, 0.548, -0.306), 0.133, points=6)
+    else:
+        mesh.ribbon(
+            "crane_wings",
+            "edge",
+            "silk",
+            ((-0.124, 0.569), (-0.088, 0.597), (0, 0.526), (0.088, 0.597), (0.124, 0.569)),
+            0.034,
+            0.025,
+            (0, 0, -0.304),
+        )
+        mesh.ribbon(
+            "crane_neck",
+            "gem",
+            "jade",
+            ((-0.046, 0.444), (0.03, 0.577), (0.016, 0.632), (-0.037, 0.608)),
+            0.026,
+            0.028,
+            (0, 0, -0.317),
+        )
+
+
 def robe_body(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
-    relief.robe_train(mesh)
-    if variant == "cloud_fall":
-        mesh.cloth_panel(
-            "cloud_fall_body", "cloth", "silk", 0.70, 1.88, 0.12,
-            flare=0.72, curve=0.11, wave=0.035, folds=4, segments_x=8, segments_y=10,
-            offset=(0, 0, 0.01),
-        )
-        for x, sign in ((-0.17, -1), (0.17, 1)):
-            panel = ModelBuilder()
-            panel.cloth_panel(
-                "front_skirt", "cloth", "silk", 0.31, 1.22, 0.045,
-                flare=0.34, curve=0.025, wave=0.018, folds=2, segments_x=4, segments_y=7,
+    # 中空领口接圆肩，腰下放量并分出有明暗面的纵褶。
+    sections = [
+        (0.86, 0.154, 0.137, 0),
+        (0.82, 0.246, 0.178, 0),
+        (0.698, 0.409, 0.193, 0.025),
+        (0.514, 0.368, 0.225, 0.038),
+        (0.186, 0.264, 0.181, 0.044),
+        (0.019, 0.226, 0.151, 0.04),
+        (-0.16, 0.265, 0.188, 0.068),
+        (-0.48, 0.384, 0.254, 0.085),
+        (-0.804, 0.532, 0.314, 0.103),
+        (-0.975, 0.585, 0.362, 0.11),
+        (-1.034, 0.6, 0.362, 0.11),
+    ]
+    for j, (a, b) in enumerate(pairwise(sections)):
+        for i in range(24):
+            channel = "trim" if j == 9 else "cloth"
+            if j >= 5 and i % 3 == 1:
+                channel = "left" if variant != "crane_split" else "fold"
+            mesh.face(
+                "skirt" if j > 4 else "bodice",
+                channel,
+                "silk",
+                [_gown_point(variant, k, s) for k, s in ((i, a), (i + 1, a), (i + 1, b), (i, b))],
             )
-            mesh.extend(panel, rotation=(0, sign * 4, sign * 1.5), offset=(x, -0.28, 0.13), prefix=f"cloud_front_{sign}_")
-        mesh.ribbon("cloud_fall_overlap", "fold", "silk", ((-0.09, 0.70), (0.08, 0.28), (-0.04, -0.80)), 0.035, 0.025, (0, 0, 0.20))
-        cloud_pair(mesh, "body_cloud", (0, -0.63, 0.20), 0.38, material="fold", surface="polished_metal", depth=0.035)
-    elif variant == "crane_split":
-        for sign in (-1, 1):
-            panel = ModelBuilder()
-            panel.cloth_panel(
-                "crane_panel", "cloth", "silk", 0.43, 1.86, 0.10,
-                flare=0.68, curve=0.07, wave=0.030, folds=3, segments_x=6, segments_y=10,
+    mesh.lathe("neck_lining", "right", "silk", ((0.151, 0.857), (0.12, 0.67), (0.064, 0.46)), 12, cap_bottom=False)
+    for side in (-1, 1):
+        # 前裾错叠，边线向两侧展开，露出里层裙褶。
+        sweep = 0.09 if variant == "crane_split" else 0.025
+        sections = [
+            (side * x + shift, y, z, w, side * t)
+            for x, shift, y, z, w, t in (
+                (0.113, 0, 0.035, 0.173, 0.113, -0.045),
+                (0.146, 0.018, -0.18, 0.198, 0.135, -0.054),
+                (0.238, 0.023, -0.52, 0.245, 0.161, -0.095),
+                (0.348 + sweep, 0.05, -0.784, 0.24, 0.151, -0.113),
+                (0.493 + sweep, 0.061, -0.94, 0.182, 0.106, -0.124),
+                (0.543 + sweep, 0.069, -1.065, 0.108, 0.013, -0.02),
             )
-            mesh.extend(panel, rotation=(0, sign * 5, sign * 2), offset=(sign * 0.19, 0, 0.02), prefix=f"crane_{sign}_")
-            mesh.ribbon(
-                f"crane_fold_{sign}", "fold", "silk",
-                ((sign * 0.10, 0.72), (sign * 0.25, -0.72)), 0.035, 0.025, (0, 0, 0.17),
+        ]
+        sash(mesh, "overlap", sections, "fold" if variant == "star_veil" else "cloth", "left")
+        brocade(mesh, "skirt_piping", [(x - side * w * 0.68, y, z + 0.061) for x, y, z, w, t in sections])
+    if variant == "star_veil":
+        for j in range(6):
+            star_rune(
+                mesh, "dipper", (0.084 * sin(j * 1.2), -0.178 - 0.127 * j, 0.218 + 0.022 * j), 0.042, points=4
             )
-        mesh.ribbon("crane_split_line", "trim", "polished_metal", ((0, 0.72), (0, -0.56)), 0.028, 0.025, (0, 0, 0.19))
-        for sign in (-1, 1):
-            mesh.ribbon(f"crane_feather_{sign}", "fold", "polished_metal", ((sign * 0.18, 0.16), (sign * 0.40, -0.44)), 0.035, 0.025, (0, 0, 0.18))
-    else:
-        mesh.cloth_panel(
-            "star_veil_body", "cloth", "silk", 0.74, 1.88, 0.10,
-            flare=0.62, curve=0.12, wave=0.04, folds=5, segments_x=9, segments_y=11,
-            offset=(0, 0, 0.01),
-        )
-        veil = ModelBuilder()
-        veil.cloth_panel(
-            "star_veil_layer", "cloth", "crystal", 0.58, 1.72, 0.03,
-            flare=0.56, curve=0.05, wave=0.025, folds=4, segments_x=7, segments_y=10,
-        )
-        mesh.extend(veil, offset=(0, -0.06, 0.15))
-        for index, (x, y) in enumerate(((-0.30, 0.30), (0.22, 0.46), (-0.10, -0.10), (0.34, -0.34), (-0.30, -0.58))):
-            star_rune(mesh, f"veil_star_{index}", (x, y, 0.205), 0.045, points=4, material="fold", surface="emissive")
+    if variant == "crane_split":
+        for side in (-1, 1):
+            sash(
+                mesh,
+                "long_tail",
+                [
+                    (side * x, y, z, w, t)
+                    for x, y, z, w, t in (
+                        (0.228, 0.094, 0.112, 0.048, 0),
+                        (0.277, -0.147, 0.144, 0.052, 0.038),
+                        (0.435, -0.526, 0.168, 0.076, 0.018),
+                        (0.623, -0.823, 0.147, 0.068, -0.033),
+                        (0.72, -0.912, 0.211, 0.043, 0.032),
+                        (0.817, -0.884, 0.262, 0.002, 0),
+                    )
+                ],
+                "trim",
+                "fold",
+            )
+    _crest(mesh, variant)
     return mesh
 
 
 def robe_collar(variant: str) -> ModelBuilder:
-    if variant == "crane_stole":
-        return relief.crane_stole()
     mesh = ModelBuilder()
-    if variant == "crossed_jade":
-        mesh.extrude("collar_left", "trim", "polished_metal", ((-0.40, 0.18), (-0.18, 0.22), (0.10, -0.20), (-0.04, -0.27)), 0.11, (0, 0, 0.03))
-        mesh.extrude("collar_right", "trim", "polished_metal", ((0.40, 0.18), (0.18, 0.22), (-0.10, -0.20), (0.04, -0.27)), 0.11, (0, 0, 0.05))
-        jewel(mesh, "collar_jade", (0, -0.12, 0.14), 0.09, material="gem", surface="jade")
-    elif variant == "high_cloud":
-        mesh.extrude("high_collar", "trim", "silk", ((-0.34, -0.18), (-0.30, 0.18), (-0.12, 0.24), (0, 0.08), (0.12, 0.24), (0.30, 0.18), (0.34, -0.18), (0, -0.02)), 0.14)
-        cloud_pair(mesh, "collar_cloud", (0, 0.08, 0.11), 0.34, material="edge", surface="polished_metal", depth=0.05)
-    else:
-        for index, x in enumerate((-0.26, -0.13, 0.13, 0.26)):
-            mesh.extrude(f"feather_collar_{index}", "main", "silk", ((-0.10, -0.16), (-0.07, 0.10), (0, 0.22), (0.07, 0.10), (0.10, -0.16)), 0.10, (x, 0, 0.02 + index * 0.01))
-        jewel(mesh, "feather_collar_gem", (0, -0.02, 0.14), 0.075, material="gem", surface="emissive")
+    high = variant == "high_cloud"
+    mesh.lathe(
+        "standing_collar",
+        "right",
+        "silk",
+        ((0.195, 0.039), (0.172, 0.211 if high else 0.156), (0.139, 0.192 if high else 0.144), (0.126, 0.042)),
+        16,
+        cap_top=False,
+        cap_bottom=False,
+        offset=(0, 0, -0.088),
+    )
+    mesh.torus("collar_braid", "trim", "silk", 0.16, 0.017, 16, 4, (0, 0.21 if high else 0.153, -0.088))
+    for side in (1, -1):
+        # 交叠的两片领子延伸至腰带下，交点留出真实前后层次。
+        offset = 0.032 if side == -1 else 0
+        sections = [
+            (side * x, y, z + offset, w, side * twist)
+            for x, y, z, w, twist in (
+                (0.152, 0.126, -0.076, 0.051, -0.08),
+                (0.19, 0.018, 0.061, 0.079, -0.058),
+                (0.156, -0.103, 0.126, 0.081, -0.028),
+                (0.041, -0.307, 0.166, 0.069, -0.006),
+                (-0.122, -0.543, 0.129, 0.054, 0.019),
+                (-0.193, -0.837, 0.064, 0.019, 0.001),
+            )
+        ]
+        sash(mesh, "crossed_lapel", sections, "trim" if high else "right", "fold")
+        braid(
+            mesh,
+            "inner_piping",
+            [(x - side * w * 0.73, y, z + 0.042) for x, y, z, w, _ in sections],
+            0.022,
+            "edge",
+        )
+        if variant in ("crane_stole", "feather_mantle"):
+            for i in range(4):
+                x = 0.24 + 0.057 * i
+                sash(
+                    mesh,
+                    "shoulder_feather",
+                    [
+                        (side * x, 0.063 - i * 0.018, 0.043, 0.037, 0),
+                        (side * (x + 0.036), -0.056 - i * 0.024, 0.118, 0.077, 0.021),
+                        (side * (x + 0.106), -0.165 - i * 0.067, 0.143, 0.049, 0.032),
+                        (side * (x + 0.165), -0.288 - i * 0.082, 0.128, 0.006, 0),
+                    ],
+                    "trim" if i % 2 else "fold",
+                    "cloth",
+                )
+        if variant == "crane_stole":
+            sash(
+                mesh,
+                "silk_scarf",
+                [
+                    (side * x, y, z, w, t)
+                    for x, y, z, w, t in (
+                        (0.226, 0.056, 0.004, 0.075, 0.007),
+                        (0.355, -0.22, 0.158, 0.09, 0.036),
+                        (0.38, -0.48, 0.171, 0.055, -0.033),
+                        (0.33, -0.713, 0.173, 0.04, -0.024),
+                        (0.461, -0.91, 0.214, 0.047, 0.036),
+                        (0.702, -1.035, 0.197, 0.007, 0),
+                    )
+                ],
+                "fold",
+                "trim",
+            )
+    jewel(mesh, "clasp", (0.018, -0.371, 0.223), 0.06, material="gem")
     return mesh
 
 
 def robe_sleeves(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
-    if variant == "flowing_pair":
-        for sign in (-1, 1):
-            sleeve = ModelBuilder()
-            sleeve.cloth_panel(
-                "flowing_sleeve", "cloth", "silk", 0.34, 1.18, 0.10,
-                flare=0.82, curve=0.055, wave=0.032, folds=3, segments_x=5, segments_y=8,
-            )
-            mesh.extend(sleeve, rotation=(0, sign * 4, sign * 74), offset=(sign * 0.66, 0.10, 0.01), prefix=f"flowing_{sign}_")
-            mesh.ribbon(
-                f"flowing_trim_{sign}", "trim", "polished_metal",
-                ((sign * 0.98, -0.02), (sign * 1.18, -0.18)), 0.055, 0.035, (0, 0, 0.14),
-            )
-    elif variant == "narrow_pair":
-        for sign in (-1, 1):
-            sleeve = ModelBuilder()
-            sleeve.cloth_panel(
-                "narrow_sleeve", "cloth", "silk", 0.25, 1.05, 0.09,
-                flare=0.30, curve=0.045, wave=0.018, folds=2, segments_x=4, segments_y=7,
-            )
-            mesh.extend(sleeve, rotation=(0, sign * 3, sign * 72), offset=(sign * 0.59, 0.10, 0.01), prefix=f"narrow_{sign}_")
-            mesh.beveled_box(f"narrow_cuff_{sign}", "trim", "polished_metal", (0.16, 0.27, 0.10), 0.035, (sign * 1.08, -0.08, 0.10))
-    else:
-        for side in (-1, 1):
-            for index in range(3):
-                feather = ModelBuilder()
-                feather.cloth_panel(
-                    "feather", "main", "silk", 0.20, 0.68 - index * 0.06, 0.065,
-                    flare=0.62, curve=0.025, wave=0.018, folds=2, segments_x=3, segments_y=5,
+    width, run = {"flowing_pair": (0.448, 1.046), "feather_pair": (0.368, 1.005), "narrow_pair": (0.197, 0.959)}[
+        variant
+    ]
+    # 沿斜垂的上臂到外翻袖口放样，袖口转向前方。袖筒内壁与滚边闭合。
+    for side in (-1, 1):
+
+        def ring(t, scale=1, hand=side):
+            size = (0.169 + (width - 0.169) * t**1.53) * scale
+            deep = (0.157 + 0.049 * t) * scale
+            points = []
+            for i in range(16):
+                a = tau * i / 16
+                vertical = cos(a) * size
+                forward = deep * sin(a) * (1 + 0.08 * cos(4 * a))
+                x = 0.251 + (run - 0.251) * t + 0.172 * vertical - 0.55 * t * forward
+                y = 0.186 - 0.55 * t - 0.86 * (size / scale - 0.169) + vertical + 0.036 * sin(t * pi)
+                z = 0.022 + 0.194 * t * t + forward
+                points.append((hand * x, y, z))
+            return points + [points[0]]
+
+        rows = [ring(t) for t in (0, 0.198, 0.456, 0.68, 0.806, 0.847, 0.928, 0.954, 1)] + [
+            ring(1, 0.842),
+            ring(0.74, 0.72),
+            ring(0.412, 0.684),
+        ]
+        for j, (a, b) in enumerate(pairwise(rows)):
+            for i in range(16):
+                channel = "left" if i in (1, 6, 9, 14) else "cloth"
+                if j in (4, 7):
+                    channel = "trim"
+                if j == 5:
+                    channel = "right"
+                if j == 8:
+                    channel = "edge"
+                if j > 8:
+                    channel = "right"
+                mesh.face("cuff" if j > 3 else "sleeve", channel, "silk", (a[i], a[i + 1], b[i + 1], b[i]))
+        mesh.face("lining", "right", "silk", rows[-1][:-1])
+        for index in (2, 5):
+            path = [ring(t)[index] for t in (0.145, 0.35, 0.55, 0.68, 0.795)]
+            braid(mesh, "embroidered_fold", [(x, y, z + 0.024) for x, y, z in path], 0.019, "fold", "silk")
+        if variant == "feather_pair":
+            for i in range(4):
+                x, y, z = ring(0.32 + i * 0.12)[3]
+                sash(
+                    mesh,
+                    "plume",
+                    [
+                        (x, y + 0.12, z + 0.047, 0.024, 0),
+                        (x - side * 0.037, y - 0.01, z + 0.094, 0.077, 0.015),
+                        (x + side * 0.036, y - 0.154, z + 0.082, 0.051, 0.021),
+                        (x + side * 0.141, y - 0.207, z + 0.076, 0.004, 0.012),
+                    ],
+                    "trim",
+                    "fold",
                 )
-                mesh.extend(
-                    feather,
-                    rotation=(0, side * (2 + index * 2), side * (64 + index * 7)),
-                    offset=(side * (0.43 + index * 0.25), 0.08 - index * 0.05, 0.02 + index * 0.015),
-                    prefix=f"feather_sleeve_{side}_{index}_",
+        if variant == "flowing_pair":
+            x, y, z = ring(0.565)[4]
+            brocade(
+                mesh,
+                "cuff_cloud",
+                [
+                    (x + side * u, y + v, z + 0.05)
+                    for u, v in (
+                        (-0.146, -0.132),
+                        (-0.057, -0.121),
+                        (0.034, -0.055),
+                        (0.078, 0.041),
+                        (0.013, 0.091),
+                        (-0.051, 0.044),
+                        (-0.008, -0.008),
+                    )
+                ],
+                width=0.027,
+            )
+        if variant != "narrow_pair":
+            x, y, z = ring(0.7)[4]
+            diamond_rune(mesh, "cuff_inlay", (x, y, z + 0.021), 0.074, material="ridge", surface="jade")
+            for i in range(3 if variant == "feather_pair" else 1):
+                x, y, z = ring(0.92 - i * 0.107)[7]
+                sash(
+                    mesh,
+                    "cuff_streamer",
+                    [
+                        (x, y, z, 0.036, 0),
+                        (x + side * 0.083, y - 0.134, z + 0.034, 0.053, 0.038),
+                        (x + side * (0.171 - i * 0.059), y - 0.237 - i * 0.062, z + 0.094, 0.004, 0.012),
+                    ],
+                    "trim",
+                    "fold",
                 )
-            jewel(mesh, f"feather_cuff_{side}", (side * 1.02, -0.12, 0.13), 0.06, material="gem", surface="emissive")
     return mesh
 
 
 def robe_belt(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
-    if variant == "jade_sash":
-        mesh.ribbon("jade_sash", "trim", "silk", ((-0.50, 0.015), (-0.25, -0.01), (0, -0.025), (0.25, -0.01), (0.50, 0.015)), 0.14, 0.08, (0, 0, 0.06))
-        mesh.ribbon("sash_edge", "edge", "polished_metal", ((-0.48, 0.065), (0, 0.025), (0.48, 0.065)), 0.025, 0.025, (0, 0, 0.12))
-        jewel(mesh, "sash_jade", (0, -0.02, 0.15), 0.075, material="gem", surface="jade")
-        tassel(mesh, "sash_charm", (0.23, -0.07, 0.12), 0.40, strands=2, material="charm")
-    elif variant == "ring_belt":
-        mesh.ribbon("ring_belt", "trim", "aged_metal", ((-0.51, 0.02), (-0.26, -0.01), (0, -0.025), (0.26, -0.01), (0.51, 0.02)), 0.12, 0.08, (0, 0, 0.06))
-        for x in (-0.34, -0.17, 0, 0.17, 0.34):
-            mesh.ring(f"belt_ring_{x}", "edge", "polished_metal", (0.07, 0.07), (0.04, 0.04), 0.05, 10, (x, -0.02, 0.13))
-        jewel(mesh, "ring_belt_gem", (0, -0.02, 0.16), 0.05, material="gem", surface="emissive")
+    for y, h, material in ((0, 0.132, "right"), (0.064, 0.025, "ridge"), (-0.064, 0.025, "trim")):
+        mesh.frustum("waistband", material, "silk", (0.29, 0.233), (0.285, 0.231), h, 16, (0, y, -0.142))
+    for side in (-1, 1):
+        mesh.beveled_box(
+            "clasp", "ridge", "polished_metal", (0.133, 0.102, 0.055), 0.012, (side * 0.139, 0, 0.079)
+        )
+    if variant == "ring_belt":
+        mesh.ring("jade_ring", "edge", "jade", (0.106, 0.106), (0.057, 0.057), 0.059, 12, (0, 0, 0.14))
     else:
-        mesh.ribbon("cloud_belt", "trim", "silk", ((-0.48, 0.02), (-0.24, -0.01), (0, -0.02), (0.24, -0.01), (0.48, 0.02)), 0.13, 0.08, (0, 0, 0.06))
-        cloud_pair(mesh, "belt_cloud", (0, 0, 0.14), 0.36, material="trim", surface="polished_metal", depth=0.04)
-        tassel(mesh, "cloud_knot", (0, -0.06, 0.15), 0.44, strands=3, material="charm")
+        mesh.extrude(
+            "buckle",
+            "edge",
+            "polished_metal",
+            ((0, 0.117), (0.133, 0), (0, -0.109), (-0.133, 0)),
+            0.067,
+            (0, 0, 0.115),
+        )
+        jewel(mesh, "belt_stone", (0, 0, 0.157), 0.067)
+    for side in (-1, 1):
+        end = 0.74 if variant == "cloud_knot" else 0.505
+        sash(
+            mesh,
+            "ribbon",
+            [
+                (side * 0.09, -0.025, 0.108, 0.041, 0.01),
+                (side * 0.138, -0.179, 0.129, 0.053, -0.01),
+                (side * 0.102, -0.322, 0.154, 0.048, 0.027),
+                (side * 0.199, -end, 0.179, 0.021, 0.01),
+            ],
+            "charm",
+            "trim",
+        )
     return mesh
 
 
 def robe_hem(variant: str) -> ModelBuilder:
     mesh = ModelBuilder()
     if variant == "wave_border":
-        mesh.ribbon("wave_border", "trim", "polished_metal", ((-0.62, 0.18), (-0.34, 0.04), (0, 0.16), (0.34, 0.04), (0.62, 0.18)), 0.10, 0.08, (0, 0, 0.03))
-        mesh.ribbon("wave_inner", "main", "emissive", ((-0.56, 0.04), (-0.28, -0.10), (0, 0.02), (0.28, -0.10), (0.56, 0.04)), 0.05, 0.05, (0, 0, 0.10))
-    elif variant == "split_ribbons":
-        for x in (-0.30, 0.30):
-            mesh.ribbon(f"hem_ribbon_{x}", "trim", "silk", ((x, 0.28), (x * 1.18, -0.30)), 0.18, 0.10, (0, 0, 0.02))
-            jewel(mesh, f"hem_gem_{x}", (x, 0.20, 0.12), 0.065, material="gem", surface="emissive")
+        for side in (-1, 1):
+            brocade(
+                mesh,
+                "tide",
+                [
+                    (side * x, y, z)
+                    for x, y, z in (
+                        (0.03, 0.156, 0.291),
+                        (0.137, 0.073, 0.273),
+                        (0.219, 0.158, 0.251),
+                        (0.382, 0.064, 0.216),
+                        (0.504, 0.127, 0.128),
+                    )
+                ],
+                width=0.027,
+            )
     else:
-        mesh.beveled_box("talisman_hem", "trim", "polished_metal", (1.14, 0.16, 0.09), 0.04, (0, 0.22, 0.02))
-        for index, x in enumerate((-0.45, -0.22, 0, 0.22, 0.45)):
-            mesh.beveled_box(f"hem_talisman_{index}", "main", "silk", (0.16, 0.42, 0.07), 0.04, (x, -0.06, 0.06))
-            diamond_rune(mesh, f"hem_script_{index}", (x, -0.06, 0.12), 0.045, material="main", surface="emissive")
+        count = 3 if variant == "talisman_fringe" else 2
+        for i in range(count):
+            x = (i - (count - 1) / 2) * 0.265
+            sash(
+                mesh,
+                "hem_drop",
+                [
+                    (x, 0.275, 0.195, 0.072, 0),
+                    (x, 0.14, 0.237, 0.073, 0.031),
+                    (x * 1.22, -0.123, 0.23, 0.062, -0.021),
+                    (x * 1.26, -0.205, 0.196, 0.004, 0),
+                ],
+                "fold",
+                "cloth",
+            )
+            diamond_rune(mesh, "pendant", (x * 1.15, 0.022, 0.276), 0.049)
     return mesh
 
 
 def robe_panel(variant: str) -> ModelBuilder:
+    # 一体款也由同一版型缝制，保持原领口在局部 y=.78。
+    wide = variant == "wide_blue"
     mesh = ModelBuilder()
-    if variant == "wide_blue":
-        width, flare, wave = 0.92, 0.70, 0.035
-    else:
-        width, flare, wave = 0.82, 0.62, 0.028
-    mesh.cloth_panel(
-        "legacy_robe", "cloth", "silk", width, 1.94, 0.12,
-        flare=flare, curve=0.11, wave=wave, folds=4, segments_x=9, segments_y=11,
-        offset=(0, -0.20, 0.02),
-    )
-    for sign in (-1, 1):
-        sleeve = ModelBuilder()
-        sleeve.cloth_panel(
-            "legacy_sleeve", "cloth", "silk", 0.33, 1.00, 0.09,
-            flare=0.58, curve=0.045, wave=0.025, folds=3, segments_x=5, segments_y=7,
-        )
-        mesh.extend(sleeve, rotation=(0, sign * 4, sign * 70), offset=(sign * 0.60, 0.22, 0.01), prefix=f"legacy_sleeve_{sign}_")
-    mesh.extrude("legacy_collar", "trim", "polished_metal", ((-0.30, 0.60), (-0.12, 0.76), (0, 0.46), (0.12, 0.76), (0.30, 0.60), (0, 0.35)), 0.065, (0, 0, 0.17))
-    mesh.ribbon("legacy_belt", "trim", "silk", ((-0.50, -0.16), (0, -0.20), (0.50, -0.16)), 0.13, 0.07, (0, 0, 0.17))
-    mesh.ribbon("legacy_overlap", "fold", "silk", ((-0.10, 0.52), (0.08, 0.12), (-0.04, -0.92)), 0.035, 0.025, (0, 0, 0.20))
-    tassel(mesh, "legacy_charm", (0.24, -0.24, 0.18), 0.54, strands=2, material="charm")
+    for name, part, height, depth in (
+        ("body", robe_body("cloud_fall" if wide else "crane_split"), -0.14, 0),
+        ("sleeve", robe_sleeves("flowing_pair" if wide else "narrow_pair"), 0.36, -0.02),
+        ("neck", robe_collar("high_cloud" if wide else "crossed_jade"), 0.7, 0.088),
+        ("belt", robe_belt("cloud_knot" if wide else "ring_belt"), -0.16, 0.142),
+        ("hem", robe_hem("wave_border" if wide else "split_ribbons"), -1.05, 0.04),
+    ):
+        mesh.extend(part, offset=(0, height, depth), prefix=name + "_")
     return mesh
 
 

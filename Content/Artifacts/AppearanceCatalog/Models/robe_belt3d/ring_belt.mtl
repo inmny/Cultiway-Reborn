@@ -1,24 +1,48 @@
 # Preview colors only; ArtifactAppearance supplies final Instance colors
 
-newmtl edge__surface__polished_metal
-Ka 0.1290 0.1142 0.0682
-Kd 0.8064 0.7140 0.4264
+newmtl charm__surface__silk
+Ka 0.1008 0.0384 0.0608
+Kd 0.6300 0.2400 0.3800
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000
 illum 2
 
-newmtl gem__surface__emissive
-Ka 0.0422 0.1600 0.1001
-Kd 0.2640 1.0000 0.6256
+newmtl edge__surface__jade
+Ka 0.0430 0.1109 0.0604
+Kd 0.2688 0.6930 0.3772
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000
 illum 2
 
-newmtl trim__surface__aged_metal
-Ka 0.0672 0.0544 0.0384
-Kd 0.4200 0.3400 0.2400
+newmtl ridge__surface__polished_metal
+Ka 0.1014 0.0849 0.0499
+Kd 0.6336 0.5304 0.3120
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl ridge__surface__silk
+Ka 0.0887 0.0300 0.0365
+Kd 0.5544 0.1872 0.2280
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl right__surface__silk
+Ka 0.0625 0.0269 0.0499
+Kd 0.3906 0.1680 0.3116
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl trim__surface__silk
+Ka 0.1008 0.0384 0.0608
+Kd 0.6300 0.2400 0.3800
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000

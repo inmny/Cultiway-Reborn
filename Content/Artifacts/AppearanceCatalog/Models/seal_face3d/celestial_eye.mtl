@@ -1,16 +1,8 @@
 # Preview colors only; ArtifactAppearance supplies final Instance colors
 
-newmtl core__surface__emissive
-Ka 0.0599 0.1600 0.0979
-Kd 0.3744 1.0000 0.6120
-Ks 0.2200 0.2200 0.2200
-Ns 32.0000
-d 1.0000
-illum 2
-
-newmtl gem__surface__crystal
-Ka 0.0308 0.1362 0.1266
-Kd 0.1925 0.8512 0.7912
+newmtl gem__surface__jade
+Ka 0.0211 0.1183 0.0677
+Kd 0.1320 0.7392 0.4232
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000

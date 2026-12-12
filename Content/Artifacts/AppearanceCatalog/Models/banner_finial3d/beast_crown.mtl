@@ -1,24 +1,40 @@
 # Preview colors only; ArtifactAppearance supplies final Instance colors
 
-newmtl edge__surface__emissive
-Ka 0.0860 0.1600 0.0892
-Kd 0.5376 1.0000 0.5576
+newmtl edge__surface__bone
+Ka 0.1362 0.1210 0.0761
+Kd 0.8512 0.7560 0.4756
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000
 illum 2
 
-newmtl edge__surface__polished_metal
-Ka 0.1290 0.1142 0.0682
-Kd 0.8064 0.7140 0.4264
+newmtl gem__surface__emissive
+Ka 0.0422 0.1600 0.1001
+Kd 0.2640 1.0000 0.6256
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000
 illum 2
 
-newmtl metal__surface__aged_metal
-Ka 0.0672 0.0544 0.0384
-Kd 0.4200 0.3400 0.2400
+newmtl ridge__surface__aged_metal
+Ka 0.0591 0.0424 0.0230
+Kd 0.3696 0.2652 0.1440
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl right__surface__stone
+Ka 0.0427 0.0515 0.0656
+Kd 0.2666 0.3220 0.4100
+Ks 0.2200 0.2200 0.2200
+Ns 32.0000
+d 1.0000
+illum 2
+
+newmtl trim__surface__polished_metal
+Ka 0.1152 0.1088 0.0832
+Kd 0.7200 0.6800 0.5200
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000

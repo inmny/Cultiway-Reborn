@@ -4,7 +4,7 @@ import itertools
 import math
 
 from .builder import ModelBuilder
-from .motifs import diamond_rune, jewel, small_bell, star_rune
+from .motifs import diamond_rune, jewel, small_bell
 
 
 def folded_leaf(mesh, name, sections, left, right, surface, thickness=0.025):
@@ -79,46 +79,6 @@ def star_blade():
         )
         jewel(mesh, "star", (0, y, 0.02), 0.084, material="gem", surface="emissive")
     mesh.box("tang", "metal", "aged_metal", (0.185, 0.15, 0.1), (0, -0.046, 0))
-    return mesh
-
-
-def mountain_range():
-    mesh = ModelBuilder()
-    mesh.beveled_box("plinth", "ridge", "polished_metal", (0.73, 0.13, 0.58), 0.05, (0, 0.05, 0))
-    for i, (x, z, h, r) in enumerate(
-        (
-            (-0.26, -0.04, 0.58, 0.21),
-            (0.26, -0.09, 0.46, 0.21),
-            (0.04, -0.08, 0.89, 0.28),
-            (-0.12, 0.16, 0.4, 0.19),
-            (0.17, 0.16, 0.32, 0.16),
-        )
-    ):
-        peak = ModelBuilder()
-        for j in range(6):
-
-            def slope(k, t, r=r, h=h):
-                angle = k * math.tau / 6
-                radius = r * (1 - t) * (1 if k % 2 else 0.8)
-                return (radius * math.cos(angle) - t * t * 0.09, 0.09 + t * h, radius * math.sin(angle))
-
-            for base, top, color in ((0, 0.68, "top" if j % 2 else "right"), (0.68, 0.98, "edge")):
-                peak.face(
-                    "ridge",
-                    color,
-                    "jade" if not base else "crystal",
-                    (slope(j, base), slope(j + 1, base), slope(j + 1, top), slope(j, top)),
-                )
-        mesh.extend(peak, rotation=(0, i * 43, 0), offset=(x, 0, z), prefix=f"peak_{i}_")
-    mesh.ribbon(
-        "cloud_path",
-        "edge",
-        "polished_metal",
-        ((-0.38, 0.18), (-0.14, 0.16), (0.08, 0.27), (0.31, 0.24)),
-        0.04,
-        0.05,
-        (0, 0, 0.31),
-    )
     return mesh
 
 
@@ -332,78 +292,6 @@ def star_orbit():
     return mesh
 
 
-def crane_stole():
-    mesh = ModelBuilder()
-    for side in (-1, 1):
-        sections = []
-        for x, y, z, w in (
-            (0.13, 0.202, 0, 0.092),
-            (0.275, 0.122, 0.11, 0.108),
-            (0.43, 0.01, 0.158, 0.136),
-            (0.56, -0.285, 0.207, 0.117),
-            (0.51, -0.59, 0.236, 0.09),
-            (0.348, -0.82, 0.248, 0.059),
-            (0.42, -0.96, 0.2, 0.003),
-        ):
-            sections.append(((side * (x - w), y, z), (side * x, y, z + 0.052), (side * (x + w), y, z)))
-        folded_leaf(mesh, "stole", sections, "cloth", "fold", "silk")
-        for j in range(3):
-            feather = ModelBuilder()
-            feather.extrude(
-                "pinion",
-                "trim" if j % 2 else "main",
-                "silk",
-                ((-0.068, 0.034), (0, 0.115), (0.075, 0.024), (0.014, -0.29)),
-                0.046,
-            )
-            mesh.extend(
-                feather,
-                rotation=(0, 0, side * (24 + j * 16)),
-                offset=(side * (0.274 + j * 0.097), 0.079 - j * 0.053, 0.211),
-                prefix=f"wing_{side}_{j}_",
-            )
-        mesh.ribbon(
-            "lapel",
-            "trim",
-            "polished_metal",
-            ((side * 0.158, 0.17), (side * 0.115, -0.045), (-side * 0.217, -0.498)),
-            0.06,
-            0.034,
-            (0, 0, 0.191 + 0.022 * side),
-        )
-    jewel(mesh, "brooch", (0, -0.208, 0.239), 0.08)
-    return mesh
-
-
-def river_banner():
-    mesh = ModelBuilder()
-    # 旗幅与金边在同一张曲面采样，三道流苏随布面拧转。
-    for i in range(14):
-
-        def vertex(k, v):
-            t = k / 14
-            x = t * (1.39 - (0.29 if 0.18 < abs(v) < 0.38 else 0.05) * t**6)
-            y = v * (1 - 0.13 * t) + 0.105 * math.sin(t * 7) - 0.096 * t
-            return x, y, 0.165 * math.sin(t * 8 + v * 1.8) * t + 0.014
-
-        rows = (0.54, 0.485, 0.3, 0.1, 0, -0.1, -0.3, -0.485, -0.54)
-        for j, (a, b) in enumerate(itertools.pairwise(rows)):
-            edge = j in (0, 7)
-            mesh.face(
-                "trim" if edge else "silk",
-                "trim" if edge else ("fold" if j in (3, 4) else "cloth"),
-                "polished_metal" if edge else "silk",
-                (vertex(i, a), vertex(i, b), vertex(i + 1, b), vertex(i + 1, a)),
-            )
-    mesh.ring(
-        "solar_disc", "ridge", "polished_metal", (0.215, 0.215), (0.156, 0.156), 0.055, 16, (0.41, 0.017, 0.093)
-    )
-    star_rune(mesh, "sun", (0.41, 0.017, 0.12), 0.133, points=8)
-    for y in (-0.412, 0.39):
-        mesh.box("hoist", "rim", "polished_metal", (0.205, 0.095, 0.19), (0.018, y, 0))
-    return mesh
-
-
 def pagoda_roof():
     mesh = ModelBuilder()
     # 八个屋面各有下弯的檐口，出角向上挑起。
@@ -465,33 +353,6 @@ def mirror_studs(mesh, depth):
         for x in (-0.096, 0.096):
             vane.ellipsoid("stud", "edge", "jade", (0.03, 0.03, 0.032), 6, 3, (x, 0.41, depth - 0.019))
         mesh.extend(vane, rotation=(0, 0, 45 * i), prefix=f"arc_{i}_")
-
-
-def robe_train(mesh):
-    """背部两片叠褶从肩胛延伸到下摆，沿褶线收金边。"""
-    for side in (-1, 1):
-        strips = []
-        for y, x, w, z in (
-            (0.855, 0.135, 0.14, -0.038),
-            (0.58, 0.18, 0.16, -0.097),
-            (0.12, 0.127, 0.123, -0.125),
-            (-0.32, 0.176, 0.18, -0.158),
-            (-0.68, 0.23, 0.232, -0.184),
-            (-0.928, 0.296, 0.194, -0.158),
-        ):
-            strips.append(((side * (x - w), y, z), (side * x, y - 0.028, z - 0.071), (side * (x + w), y, z)))
-        folded_leaf(mesh, "train", strips, "cloth", "fold", "silk")
-        mesh.ribbon(
-            "yoke",
-            "trim",
-            "polished_metal",
-            ((side * 0.306, 0.682), (side * 0.245, 0.462), (0, 0.292)),
-            0.042,
-            0.037,
-            (0, 0, -0.185),
-        )
-    mesh.ring("crest", "trim", "polished_metal", (0.158, 0.158), (0.125, 0.125), 0.037, 14, (0, 0.55, -0.184))
-    star_rune(mesh, "crest_light", (0, 0.55, -0.216), 0.089, points=5, material="gem", surface="jade")
 
 
 def grip_socket(mesh):

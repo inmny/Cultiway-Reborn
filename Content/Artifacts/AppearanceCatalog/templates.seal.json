@@ -50,7 +50,7 @@
           "module": "seal_crown3d",
           "anchor": "base",
           "position": [0, 0, 0],
-          "scale": [0.84, 0.84, 0.84],
+          "scale": [1.12, 1.0, 1.12],
           "z": 30,
           "attach_to": {"slot": "body", "anchor": "crest"}
         },
@@ -60,7 +60,7 @@
           "anchor": "center",
           "position": [0, 0, 0],
           "z": 40,
-          "attach_to": {"slot": "body", "anchor": "center"}
+          "attach_to": {"slot": "body", "anchor": "panel"}
         }
       ]
     },
@@ -121,7 +121,7 @@
           "anchor": "base",
           "position": [0, 0, 0],
           "rotation": [0, 8, 0],
-          "scale": [0.84, 0.84, 0.84],
+          "scale": [1.12, 1.0, 1.12],
           "z": 30,
           "attach_to": {"slot": "body", "anchor": "crest"}
         },
@@ -132,7 +132,7 @@
           "position": [0, 0, 0],
           "rotation": [0, 8, 0],
           "z": 40,
-          "attach_to": {"slot": "body", "anchor": "center"}
+          "attach_to": {"slot": "body", "anchor": "panel"}
         }
       ]
     }

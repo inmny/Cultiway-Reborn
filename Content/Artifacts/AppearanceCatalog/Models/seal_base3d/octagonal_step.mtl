@@ -32,9 +32,9 @@ Ns 32.0000
 d 1.0000
 illum 2
 
-newmtl right__surface__stone
-Ka 0.0427 0.0515 0.0656
-Kd 0.2666 0.3220 0.4100
+newmtl right__surface__jade
+Ka 0.0238 0.0739 0.0604
+Kd 0.1488 0.4620 0.3772
 Ks 0.2200 0.2200 0.2200
 Ns 32.0000
 d 1.0000
