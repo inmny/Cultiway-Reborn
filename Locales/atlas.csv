@@ -132,7 +132,13 @@ Cultiway.Power.DebugHint,开发工具,Development tools
 Cultiway.Power.Preview,查看范围,Preview
 Cultiway.Power.Change,改条件,Edit
 Cultiway.Power.Matches,符合条件的人物,Matching people
-Cultiway.Power.MatchCount,全图 {0} 人 · {1},Matches {0} · {1}
+Cultiway.Power.MatchCount,全图 {0} 人,World · {0}
+Cultiway.Power.Observation,中心观察区,Center view
+Cultiway.Power.NearMatches,区域内 {0} 人,In view · {0}
+Cultiway.Power.FitMap,全图,Fit
+Cultiway.Power.MapGestures,拖动平移 · 滚轮缩放 · 点击居中,Drag to pan · Scroll to zoom · Click to center
+Cultiway.Power.FindMatch,定位人物,Locate match
+Cultiway.Power.None,没有匹配人物,No matches
 Cultiway.Power.Done,完成设置,Done
 Cultiway.UI.WindowModInfo Title,模组介绍,Cultiway
 Cultiway.UI.WindowSourcelessDamageLevelConfig Title,无来源伤害等级配置,Ambient damage

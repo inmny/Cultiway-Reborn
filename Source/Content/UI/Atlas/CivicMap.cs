@@ -18,6 +18,8 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
     private readonly List<Image> figures = new();
     private readonly List<RectTransform> corners = new();
     private int used, marks, left, bottom, columns, rows;
+    private readonly HashSet<int> occupied = new();
+    private Image focus;
     private float scale, nextTerrain;
     private Vector2 size;
     private Action<WorldTile> select;
@@ -45,21 +47,15 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
     }
 
     /// <summary>显示当前地物或所选田块。地形低频更新，缩放只影响本窗口。</summary>
-    internal void Bind(City city, WorldTile focus, int span, long? household = null, IEnumerable<Actor> subjects = null)
+    internal void Bind(City city, WorldTile focus, int span, long? household = null)
     {
         if (focus == null) return;
         int width = Mathf.Clamp(span, 16, 88);
         int height = Mathf.RoundToInt(width * size.y / size.x);
         int x0 = Mathf.Clamp(focus.x - width / 2, 0, Mathf.Max(0, MapBox.width - width));
         int y0 = Mathf.Clamp(focus.y - height / 2, 0, Mathf.Max(0, MapBox.height - height));
-        bool moved = left != x0 || bottom != y0 || columns != width || rows != height;
-        (left, bottom, columns, rows) = (x0, y0, width, height);
-        scale = size.x / width;
-        used = marks = 0;
-        ink.Begin();
-        ink.ProjectLocal(new Vector2(left, bottom), scale);
         var farms = city == null ? null : FamilyFarmService.Get(city);
-        if (moved || Time.unscaledTime >= nextTerrain || texture == null) Terrain(farms);
+        Frame(new RectInt(x0, y0, width, height), farms, false);
         if (farms != null)
         {
             foreach (var plot in farms.Plots)
@@ -92,20 +88,76 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
             float h = w * sprite.rect.height / sprite.rect.width;
             Stamp(sprite, x + .5f, y + .5f, w, h, sprite.pivot.y / sprite.rect.height);
         }
-        if (city != null || subjects != null)
+        if (city != null)
         {
             int people = 0;
-            foreach (var actor in subjects ?? city.units)
+            foreach (var actor in city.units)
+                if (ShowActor(actor) && ++people == 48) break;
+        }
+        HideSpare();
+    }
+
+    /// <summary>观察区与大图光框共用边界，靠近地图边缘时留空，中心仍然对准同一格。</summary>
+    internal void Observe(RectInt area, List<Actor> subjects, Actor selected)
+    {
+        Frame(area, null, true);
+        occupied.Clear();
+        if (focus != null) focus.gameObject.SetActive(false);
+        if (selected != null)
+        {
+            var tile = Vector2Int.FloorToInt(selected.current_position);
+            if (area.Contains(tile))
             {
-                var pos = actor.current_position;
-                if (!actor.isAlive() || pos.x < left || pos.x >= left + columns || pos.y < bottom || pos.y >= bottom + rows) continue;
-                var frame = ActorPortraitStage.Frame(actor);
-                if (frame == null) continue;
-                float h = Mathf.Clamp(scale * 1.75f, 6, 24);
-                Stamp(frame, pos.x, pos.y, h * frame.rect.width / frame.rect.height, h, .12f);
-                if (++people == 48) break;
+                // 同格重叠时优先显示选中者，实际人数由调用方按人物统计。
+                occupied.Add(tile.y * MapBox.width + tile.x);
+                var point = selected.current_position;
+                if (focus == null) focus = Art(transform, "Selected", 0, 0, 12, 12, UiIcons.TargetFilter);
+                focus.gameObject.SetActive(true);
+                focus.transform.SetAsLastSibling();
+                Place(focus.rectTransform, (point.x - left) * scale - 5, size.y - (point.y - bottom) * scale - 25, 10, 10);
             }
         }
+        foreach (var actor in subjects)
+        {
+            var point = Vector2Int.FloorToInt(actor.current_position);
+            if (area.Contains(point) && occupied.Add(point.y * MapBox.width + point.x)) ShowActor(actor, true);
+        }
+        if (selected != null) ShowActor(selected, true);
+        HideSpare();
+    }
+
+    private void Frame(RectInt area, FamilyFarmData farms, bool terrainOnly)
+    {
+        bool moved = left != area.x || bottom != area.y || columns != area.width || rows != area.height;
+        (left, bottom, columns, rows) = (area.x, area.y, area.width, area.height);
+        scale = size.x / columns;
+        used = marks = 0;
+        ink.Begin();
+        ink.ProjectLocal(new Vector2(left, bottom), scale);
+        if (moved || Time.unscaledTime >= nextTerrain || texture == null) Terrain(farms, terrainOnly);
+    }
+
+    private bool ShowActor(Actor actor, bool mark = false)
+    {
+        var pos = actor.current_position;
+        if (!actor.isAlive() || pos.x < left || pos.x >= left + columns || pos.y < bottom || pos.y >= bottom + rows) return false;
+        var frame = ActorPortraitStage.Frame(actor);
+        if (frame == null && mark) frame = actor.getLastColoredSprite() ?? UiResources.GetSprite(UiIcons.TargetFilter);
+        if (frame == null) return false;
+        float h = Mathf.Clamp(scale * (mark ? 2f : 1.75f), 6, 24);
+        bool newFigure = used == figures.Count;
+        Stamp(frame, pos.x, pos.y, h * frame.rect.width / frame.rect.height, h, .12f);
+        if (mark && newFigure)
+        {
+            var outline = figures[used - 1].gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color32(3, 14, 22, 210);
+            outline.effectDistance = new Vector2(.8f, -.8f);
+        }
+        return true;
+    }
+
+    private void HideSpare()
+    {
         for (int i = used; i < figures.Count; i++) figures[i].gameObject.SetActive(false);
         for (int i = marks; i < corners.Count; i++) corners[i].gameObject.SetActive(false);
     }
@@ -113,7 +165,7 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
     /// <summary>铁路中心和轨道使用同一投影。</summary>
     internal void Route(IEnumerable<int> path, Color tint) => ink.Path(path, tint);
 
-    private void Terrain(FamilyFarmData farms)
+    private void Terrain(FamilyFarmData farms, bool terrainOnly)
     {
         nextTerrain = Time.unscaledTime + 1;
         const int resolution = 4;
@@ -131,9 +183,10 @@ internal sealed class CivicMap : MonoBehaviour, IPointerClickHandler
         {
             var tile = World.world.GetTile(x + left, y + bottom);
             Color color = tile == null ? Style.Dusk : (Color)tile.getColor();
+            if (terrainOnly) color *= .84f;
             bool retired = tile != null && farms?.Retiring.ContainsKey(tile.tile_id) == true;
             bool field = tile?.Type.farm_field == true;
-            bool crop = tile?.building?.asset.wheat == true;
+            bool crop = !terrainOnly && tile?.building?.asset.wheat == true;
             bool ready = crop && FamilyCropCalendar.Ready(tile.building);
             if (retired) color = Style.Health;
             else if (field) color = new Color32(147, 93, 51, 255);

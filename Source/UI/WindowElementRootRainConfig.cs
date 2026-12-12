@@ -50,7 +50,7 @@ public sealed class WindowElementRootRainConfig : AbstractWideWindow<WindowEleme
         _filterEditor = new ActorFilterEditor(pane.Content, RootWidth, ExpressionHeight, BrowserHeight,
             context.ScrollbarTemplate, ElementRootRainService.Settings.Filter,
             "Cultiway.ElementRootRain.UI.Expression.Empty",
-            "Cultiway.ElementRootRain.UI.Filter.Semantics");
+            "Cultiway.ElementRootRain.UI.Filter.Semantics", pane.Root);
 
         ElementRootRainService.Settings.Changed += Refresh;
         Refresh();

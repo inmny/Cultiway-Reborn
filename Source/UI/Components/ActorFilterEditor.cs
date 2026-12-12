@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Cultiway.Utils.Extension;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Core.ActorFiltering;
 using NeoModLoader.api;
 using UnityEngine;
@@ -29,10 +30,8 @@ internal sealed class ActorFilterEditor : IDisposable
     private readonly List<Button> _predicateButtons = new();
     private Text _expressionText;
     private Button inspect;
-    private GameObject browser;
-    private RectTransform results;
-    private Content.UI.Atlas.CivicMap map;
-    private Text summary;
+    private readonly Transform settingsPage;
+    private ActorMatchMap map;
     private Text _semanticsText;
     private TipButton _expressionTip;
     private Button _undoExpressionButton;
@@ -45,8 +44,9 @@ internal sealed class ActorFilterEditor : IDisposable
 
     public ActorFilterEditor(Transform root, float width, float expressionHeight, float browserHeight,
         Transform scrollbarMaskTemplate, ActorFilterSettings settings, string emptyExpressionKey,
-        string semanticsKey)
+        string semanticsKey, Transform settingsPage = null)
     {
+        this.settingsPage = settingsPage ?? root;
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _emptyExpressionKey = emptyExpressionKey;
         _semanticsKey = semanticsKey;
@@ -103,16 +103,16 @@ internal sealed class ActorFilterEditor : IDisposable
             "Cultiway.ActorFilter.UI.Section.Expression", _emptyExpressionKey);
         _expressionTip = _expressionText.GetComponent<TipButton>();
 
-        inspect = UiElements.CreateButton(bar.transform, "Preview", "Cultiway.Power.Preview".Localize(), 66, 26, ToggleMap);
+        inspect = UiElements.CreateButton(bar.transform, "Preview", "Cultiway.Power.Preview".Localize(), 66, 26, ShowMap);
         UiJournal.SetKeySurface((Image)inspect.targetGraphic, false);
         _undoExpressionButton = UiElements.CreateIconButton(bar.transform, "Undo", UiIcons.Undo,
-            30f, 30f, _settings.RemoveLastToken, 5f);
+            30f, 30f, () => _settings.RemoveLastToken(), 5f);
         UiTooltip.Set(_undoExpressionButton.gameObject,
             "Cultiway.ActorFilter.UI.Action.UndoExpression",
             "Cultiway.ActorFilter.UI.Action.UndoExpression.Description");
 
         _clearExpressionButton = UiElements.CreateIconButton(bar.transform, "Clear", UiIcons.Reset,
-            30f, 30f, _settings.ClearExpression, 5f);
+            30f, 30f, () => _settings.ClearExpression(), 5f);
         UiTooltip.Set(_clearExpressionButton.gameObject,
             "Cultiway.ActorFilter.UI.Action.ClearExpression",
             "Cultiway.ActorFilter.UI.Action.ClearExpression.Description");
@@ -120,21 +120,8 @@ internal sealed class ActorFilterEditor : IDisposable
 
     private void CreateFilterBrowser(Transform root, float width, float height, Transform scrollbarMaskTemplate)
     {
-        browser = UiLayout.Create(root, "FilterBrowser", true, width, height, 4f,
+        var browser = UiLayout.Create(root, "FilterBrowser", true, width, height, 4f,
             TextAnchor.UpperLeft);
-        results = UiJournal.Block(root, "Matches", 0, 0, width, height, Color.clear).rectTransform;
-        UiLayout.SetSize(results, width, height);
-        map = Content.UI.Atlas.CivicMap.Create(results, 0, 0, 316, (int)height);
-        UiJournal.Art(results, "Heading", 321, 12, 192, 28, UiResources.Inscription);
-        UiJournal.Label(results, "Legend", 329, 12, 176, 28, 10, UiJournal.Style.Gold, TextAnchor.MiddleCenter).text = "Cultiway.Power.Matches".Localize();
-        summary = UiJournal.Label(results, "Count", 330, 47, 174, 56, 10, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
-        var confirm = new UiJournal.Tab(results, "Confirm", 352, height - 49, 126, 30, null, () =>
-        {
-            if (_settings.TrySnapshot(out _)) results.GetComponentInParent<ScrollWindow>().clickHide();
-        });
-        confirm.Select(true);
-        confirm.Text.text = "Cultiway.Power.Done".Localize();
-        results.gameObject.SetActive(false);
         var optionWidth = width - CategoryWidth - SymbolWidth - 8f;
 
         UiScrollPane categories = UiScrollPane.CreateVertical(browser.transform, "Categories",
@@ -184,39 +171,11 @@ internal sealed class ActorFilterEditor : IDisposable
         return button;
     }
 
-    private void CloseMap()
+    private void ShowMap()
     {
-        results.gameObject.SetActive(false);
-        browser.SetActive(true);
-        UiElements.SetButtonLabel(inspect, "Cultiway.Power.Preview".Localize());
-    }
-
-    /// <summary>按需查看当前地图中符合表达式的人物。升级雨按每个已有体系分别判定。</summary>
-    private void ToggleMap()
-    {
-        if (results.gameObject.activeSelf) { CloseMap(); return; }
         if (!_settings.TrySnapshot(out var filter)) return;
-        var matches = new List<Actor>();
-        bool upgrade = _settings == Core.WorldTools.UpgradeRainService.Settings.Filter;
-        foreach (var actor in World.world.units.getSimpleList())
-        {
-            if (!actor.isAlive() || actor.current_tile == null) continue;
-            if (upgrade ? Core.WorldTools.UpgradeRainService.ResolveCultisysIds(actor.GetExtend(), filter).Length > 0 :
-                ActorFilterExpression.EvaluateActor(filter, actor)) matches.Add(actor);
-        }
-        var focus = matches.Count > 0 ? matches[0].current_tile : World.world.GetTile(MapBox.width / 2, MapBox.height / 2);
-        browser.SetActive(false);
-        results.gameObject.SetActive(true);
-        map.Bind(null, focus, 36, subjects: matches);
-        var outer = results.parent.GetComponentInParent<ScrollRect>();
-        if (outer != null && outer.content == results.parent)
-        {
-            Canvas.ForceUpdateCanvases();
-            outer.verticalNormalizedPosition = 0;
-        }
-        summary.text = string.Format("Cultiway.Power.MatchCount".Localize(), matches.Count,
-            matches.Count > 0 ? matches[0].getName() : "");
-        UiElements.SetButtonLabel(inspect, "Cultiway.Power.Change".Localize());
+        if (map == null) map = ActorMatchMap.Create(settingsPage);
+        map.Show(filter, _settings == Core.WorldTools.UpgradeRainService.Settings.Filter);
     }
 
     private void Refresh()
@@ -224,7 +183,7 @@ internal sealed class ActorFilterEditor : IDisposable
         if (_expressionText == null) return;
         var state = _settings.ExpressionState;
         inspect.interactable = state.IsComplete;
-        if (results.gameObject.activeSelf) CloseMap();
+        map?.Close();
         if (state.IsEmpty)
         {
             _expressionText.text = _emptyExpressionKey.Localize();
