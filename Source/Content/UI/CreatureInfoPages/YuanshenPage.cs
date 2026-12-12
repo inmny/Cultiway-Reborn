@@ -44,8 +44,6 @@ public sealed class YuanshenPage : MonoBehaviour
         DivineSenseBudget budget = DivineSenseBudgetService.Resolve(actorExtend);
         string runtimeSummary = string.Format(
             "Cultiway.Yuanshen.Page.RuntimeSummary".Localize(),
-            yuanshen.stage,
-            XianRealmPagePresentation.FormatNumber(yuanshen.strength),
             Mathf.RoundToInt(availableShare),
             Mathf.RoundToInt(injuryShare),
             DivineSenseBudgetService.ResolveUsedThreads(actorExtend, in budget),

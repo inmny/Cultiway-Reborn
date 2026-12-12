@@ -638,7 +638,7 @@ Cultiway.Yuanshen.Advanced.offer_incense.Description,在场消耗灵气为授权
 Cultiway.Yuanshen.Advanced.dismantle_anchor.Description,在本人设施没有节点负载时解除寄托，不摧毁原建筑。
 Cultiway.Yuanshen.Advanced.transit.Description,令聚焦节点或无身命魂本体沿本人根连接或已经明确建立的连接引导迁往授权锚点；距离决定引导与消耗。
 Cultiway.Yuanshen.Advanced.engage.Description,令聚焦的法相或稳定化身追击并攻击明确敌方人物。
-Cultiway.Yuanshen.Page.RuntimeSummary,{0}层 · 强度 {1} · 心神 {2}% · 创伤 {3}% · 分念 {4}/{5} · 节点 {6} · 锚点 {7}
+Cultiway.Yuanshen.Page.RuntimeSummary,心神 {0}% · 创伤 {1}% · 分念 {2}/{3} · 节点 {4} · 锚点 {5}
 CultibookPage,功法情况
 ElixirPage,丹方情况
 SkillPage,法术

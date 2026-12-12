@@ -22,7 +22,7 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
     private Text contextRight;
     private UiWeightedSegmentBar evolutionBar;
     private UiWeightedSegmentBar compositionBar;
-    private ElementLegendEntry[] elementLegends;
+    private RealmMetric[] elementLegends;
     private GameObject inheritedLegend;
     private GameObject manifestedLegend;
     private CoreFormationAtomEntry[] atomEntries;
@@ -51,9 +51,7 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
             "Cultiway.RealmPage.CoreFormation.Quality".Localize(),
             model.Formation.IsFinalized ? model.Formation.quality.GetName() : "--");
         string strength = XianRealmPagePresentation.FormatNumber(model.Strength);
-        string summary = !string.IsNullOrEmpty(model.SummaryOverride)
-            ? model.SummaryOverride
-            : model.Realm switch
+        string summary = model.Realm switch
         {
             CoreFormationRealm.QiRefinement => string.Format(
                 "Cultiway.RealmPage.QiRefinement.Summary".Localize(), model.Stage, strength),
@@ -63,6 +61,11 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
                 "Cultiway.RealmPage.Yuanshen.Summary".Localize(), model.Stage, strength),
             _ => string.Format("Cultiway.RealmPage.Yuanying.Summary".Localize(), strength)
         };
+        if (!string.IsNullOrEmpty(model.SummaryOverride))
+        {
+            quality += "  ·  " + summary;
+            summary = model.SummaryOverride;
+        }
         if (!model.IsCurrent)
             summary = string.Format("Cultiway.RealmPage.Archived".Localize(), summary);
         header.Set(model.Emblem, model.Name, quality, summary);
@@ -94,22 +97,26 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
         GameObject section = UiLayout.Create(parent, "Element Composition", false,
             XianRealmPagePresentation.PageWidth, 68f, 2f);
         Text heading = UiElements.CreateText(section.transform, "Title",
-            "Cultiway.RealmPage.Elements".Localize(), 246f, 11f, 7,
+            "Cultiway.RealmPage.Elements".Localize(), 246f, 11f, 8,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         heading.color = UiTheme.Current.Palette.AccentText;
         compositionBar = UiWeightedSegmentBar.Create(section.transform, "Segments", 246f, 7f);
 
         GameObject fivePhaseRow = UiLayout.Create(section.transform, "Five Phase Legend", true,
             246f, XianRealmPagePresentation.MetricCellHeight, 5f, TextAnchor.MiddleCenter);
-        elementLegends = new ElementLegendEntry[8];
+        elementLegends = new RealmMetric[ElementIndex.Count];
         for (var i = ElementIndex.Iron; i <= ElementIndex.Earth; i++)
-            elementLegends[i] = ElementLegendEntry.Create(fivePhaseRow.transform, i);
+            elementLegends[i] = CreateElement(fivePhaseRow.transform, i);
 
         GameObject extendedElementRow = UiLayout.Create(section.transform, "Yin Yang Chaos Legend", true,
             246f, XianRealmPagePresentation.MetricCellHeight, 5f, TextAnchor.MiddleCenter);
         for (var i = ElementIndex.Neg; i <= ElementIndex.Entropy; i++)
-            elementLegends[i] = ElementLegendEntry.Create(extendedElementRow.transform, i);
+            elementLegends[i] = CreateElement(extendedElementRow.transform, i);
     }
+
+    private static RealmMetric CreateElement(Transform parent, int index) => new(parent, $"Element {index}",
+        XianRealmPagePresentation.ElementIconPaths[index], ElementIndex.ElementNames[index].Localize(),
+        XianRealmPagePresentation.GetElementColor(index));
 
     private void CreateAtoms(Transform parent)
     {
@@ -118,7 +125,7 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
         GameObject titleRow = UiLayout.Create(section.transform, "Title Row", true, 246f, 12f, 3f,
             TextAnchor.MiddleLeft);
         Text heading = UiElements.CreateText(titleRow.transform, "Title",
-            "Cultiway.RealmPage.Atoms".Localize(), 66f, 12f, 7,
+            "Cultiway.RealmPage.Atoms".Localize(), 66f, 12f, 8,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         heading.color = UiTheme.Current.Palette.AccentText;
         inheritedLegend = CreateOriginLegend(titleRow.transform, "Inherited",
@@ -202,7 +209,7 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
         for (var i = 0; i < colors.Length; i++)
         {
             colors[i] = XianRealmPagePresentation.GetElementColor(i);
-            elementLegends[i].SetValue(values[i]);
+            elementLegends[i].SetRatio(values[i]);
         }
         compositionBar.SetSegments(values, colors);
     }
@@ -252,7 +259,7 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
         marker.transform.SetParent(root.transform, false);
         UiLayout.SetSize(marker.transform, 5f, 5f);
         marker.GetComponent<Image>().color = color;
-        Text text = UiElements.CreateText(root.transform, "Label", label, width - 7f, 12f, 5,
+        Text text = UiElements.CreateText(root.transform, "Label", label, width - 7f, 12f, 7,
             TextAnchor.MiddleLeft);
         text.color = UiTheme.Current.Palette.MutedText;
         return root;
@@ -280,7 +287,7 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
     {
         text.resizeTextForBestFit = true;
         text.resizeTextMinSize = 4;
-        text.resizeTextMaxSize = 6;
+        text.resizeTextMaxSize = 8;
         text.horizontalOverflow = HorizontalWrapMode.Wrap;
         text.verticalOverflow = VerticalWrapMode.Truncate;
     }

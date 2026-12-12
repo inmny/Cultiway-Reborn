@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
+using Cultiway.Content.Combat.SkillV4;
 using Cultiway.Core;
 using Cultiway.Core.Libraries;
+using Cultiway.Core.Progression;
+using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,80 +12,240 @@ using static Cultiway.UI.UiJournal;
 
 namespace Cultiway.UI.Components;
 
+/// <summary>详情页把主体图像放到卷心。切换到进阶条件时仍可看到本人修炼成果。</summary>
+internal sealed class RealmRecord : MonoBehaviour
+{
+    internal RectTransform Figure;
+    internal Text Name;
+}
+
 internal sealed partial class JournalInspection
 {
-    private readonly List<Tab> steps = new();
+    private sealed class RealmPage
+    {
+        internal string Id, Icon;
+        internal Func<ActorExtend, bool> Available;
+        internal Action<CreatureInfoPage> Setup;
+        internal Action<CreatureInfoPage, Actor> Show;
+    }
+
+    private static readonly Dictionary<(string Path, int Level), RealmPage> realmPages = new();
+    private readonly Dictionary<RealmPage, CreatureInfoPage> records = new();
+    private readonly List<BaseCultisysAsset> paths = new();
+    private readonly List<(Button Button, Text Name, Image Node, Image Icon)> steps = new();
+    private RectTransform route, recordHost;
+    private Button previousPath, nextPath;
+    private Text rank, recordName;
+    private CreatureInfoPage record;
     private BaseCultisysAsset path;
     private ActorExtend practitioner;
-    private int currentLevel;
-    private int firstLevel;
+    private int currentLevel, selectedLevel, firstLevel;
 
-    /// <summary>境界顺序、开放上限和进阶条件均由所选体系提供。</summary>
+    /// <summary>内容侧声明某体系某阶段的本人记录。未登记或无记录时仍可读境界定义。</summary>
+    internal static void RegisterRealm(string system, int level, string id, string icon,
+        Func<ActorExtend, bool> available,
+        Action<CreatureInfoPage> setup, Action<CreatureInfoPage, Actor> show)
+    {
+        realmPages.Add((system, level), new RealmPage { Id = id, Icon = icon, Available = available, Setup = setup, Show = show });
+    }
+
+    private void BuildRoute()
+    {
+        float width = stage.rect.width;
+        route = Block(stage, "Route", 0, 0, width, 216, Color.clear).rectTransform;
+        previousPath = Command(route, "PreviousPath", 0, 2, 39, () => ChangePath(-1));
+        nextPath = Command(route, "NextPath", width - 39, 2, 39, () => ChangePath(1));
+        rank = Label(route, "RealmName", 6, 131, width - 12, 22, UiJournalStyle.Title, Style.Gold, TextAnchor.MiddleCenter);
+        recordName = Label(route, "RecordName", 5, 153, width - 10, 17, UiJournalStyle.Body, Style.Jade, TextAnchor.MiddleCenter);
+        Rule(route, 16, 182, width - 32);
+        recordHost = Block(details, "Record", 1, 1, details.rect.width - 2, 214, Color.clear).rectTransform;
+        recordHost.gameObject.AddComponent<HorizontalLayoutGroup>().padding = new RectOffset(6, 6, 3, 3);
+    }
+
     internal void ShowRoute(BaseCultisysAsset asset, ActorExtend owner)
     {
-        if (!asset.IsOwnedBy(owner)) return;
+        if (owner == null || owner.Base.isRekt() || !asset.IsOwnedBy(owner)) return;
         int level = asset.GetCurrentLevel(owner);
         if (level < 0 || level >= asset.LevelNumber) return;
         Close();
-        path = asset;
+        if (route == null) BuildRoute();
         practitioner = owner;
-        currentLevel = level;
+        foreach (var candidate in ProgressionService.RegisteredCultisyses)
+        {
+            if (!candidate.IsOwnedBy(owner)) continue;
+            int index = candidate.GetCurrentLevel(owner);
+            if (index >= 0 && index < candidate.LevelNumber) paths.Add(candidate);
+        }
+        path = asset;
         Present(asset.GetLevelName(level), asset.GetName(), UiResources.GetSprite(asset.IconPath));
-        still.enabled = false;
+        route.gameObject.SetActive(true);
+        Caption(previousPath, paths.Count > 1 ? "<" : null);
+        Caption(nextPath, paths.Count > 1 ? ">" : null);
         SelectLevel(level);
     }
 
-    private void SelectLevel(int selected)
+    private void ChangePath(int direction)
     {
-        int max = Mathf.Max(currentLevel, Mathf.Min(path.LevelNumber - 1, path.MaxUnlockedLevel));
-        const int capacity = 5;
-        firstLevel = Mathf.Clamp(selected - capacity / 2, 0, Mathf.Max(0, max - capacity + 1));
-        int count = Mathf.Min(capacity, max + 1);
-        for (int i = 0; i < count; i++)
+        if (paths.Count < 2) return;
+        path = paths[(paths.IndexOf(path) + direction + paths.Count) % paths.Count];
+        SelectLevel(null);
+    }
+
+    private void SelectLevel(int? requested)
+    {
+        if (practitioner == null || practitioner.Base.isRekt() || !path.IsOwnedBy(practitioner))
         {
-            int index = i;
-            if (i == steps.Count)
-                steps.Add(new Tab(stage, "RealmStep", 35, 36 + 35 * i, 136, 30, null, () => SelectLevel(firstLevel + index)));
-            int level = firstLevel + i;
-            var step = steps[i];
-            step.Button.gameObject.SetActive(true);
-            step.Select(level == selected);
-            step.Text.text = path.GetLevelName(level);
-            if (level == currentLevel) step.Text.text = "·  " + step.Text.text + "  ·";
-            if (level > currentLevel && level != selected) step.Text.color = Style.Muted;
+            Close();
+            return;
         }
+        currentLevel = path.GetCurrentLevel(practitioner);
+        if (currentLevel < 0 || currentLevel >= path.LevelNumber)
+        {
+            Close();
+            return;
+        }
+        int max = Mathf.Max(currentLevel, Mathf.Min(path.LevelNumber - 1, path.MaxUnlockedLevel));
+        selectedLevel = Mathf.Clamp(requested ?? currentLevel, 0, max);
+        DrawSteps(max);
         note.text = path.GetName();
-        title.text = path.GetLevelName(selected);
-        subtitle.text = T(selected == currentLevel ? "Current" : selected < currentLevel ? "Lower" : "Higher");
+        title.text = path.GetLevelName(selectedLevel);
+        rank.text = title.text;
+        emblem.sprite = still.sprite = UiResources.GetSprite(path.IconPath) ?? UiResources.GetSprite("cultiway/icons/iconCultivation");
+        subtitle.text = T(selectedLevel == currentLevel ? "Current" : selectedLevel < currentLevel ? "Lower" : "Higher");
         lines.Clear();
-        if (selected == currentLevel)
+        if (selectedLevel == currentLevel)
         {
             var progress = path.QueryProgression(practitioner);
             Add(T("Progress"), CultisysPresentation.FormatProgression(progress));
             if (progress.Available) Add(T("Gate"), CultisysPresentation.ResolveProgressionReason(progress));
-            var details = new List<CultisysDisplayLine>();
-            path.AppendDisplayDetails(practitioner, details);
-            foreach (var detail in details)
+            var facts = new List<CultisysDisplayLine>();
+            path.AppendDisplayDetails(practitioner, facts);
+            foreach (var detail in facts)
                 Add(detail.LabelKey.Localize(), detail.HasProgress
                     ? $"{detail.ProgressValue:0.##} / {detail.ProgressMax:0.##}" : detail.Value);
         }
-        if (path.TryGetLevelDescription(selected, out string description)) Add(T("Realm"), description);
-        Add(T("PowerLevel"), path.GetLevelPower(selected).ToString("0.##"));
-        foreach (var bonus in CultisysPresentation.BuildStatBonuses(path.GetProvidedStats(selected)))
+        if (path.TryGetLevelDescription(selectedLevel, out string description)) Add(T("Realm"), description);
+        Add(T("PowerLevel"), path.GetLevelPower(selectedLevel).ToString("0.##"));
+        foreach (var bonus in CultisysPresentation.BuildStatBonuses(path.GetProvidedStats(selectedLevel)))
             Add(bonus.Name, bonus.Value);
-        ShowPage(0);
-        Caption(left, selected > 0 ? "<" : null);
+        BindRecord();
+        ShowRecord(record != null && selectedLevel != currentLevel);
+        Caption(left, selectedLevel > 0 ? "<" : null);
         Caption(middle, T("Current"));
-        Caption(right, selected < max ? ">" : null);
-        selectedLevel = selected;
+        Caption(right, selectedLevel < max ? ">" : null);
     }
 
-    private int selectedLevel;
+    private void DrawSteps(int max)
+    {
+        const int capacity = 5;
+        firstLevel = Mathf.Clamp(selectedLevel - capacity / 2, 0, Mathf.Max(0, max - capacity + 1));
+        int count = Mathf.Min(capacity, max + 1);
+        float width = route.rect.width / count;
+        for (int i = 0; i < count; i++)
+        {
+            if (i == steps.Count)
+            {
+                int slot = i;
+                var area = Block(route, "RealmStep", 0, 0, 0, 0, Color.clear);
+                var node = Art(area.transform, "Node", 0, 0, 0, 0, UiResources.Socket);
+                var icon = Block(node.transform, "Icon", 0, 0, 0, 0, Color.white);
+                icon.preserveAspect = true;
+                var label = Label(area.transform, "Label", 0, 0, 0, 0, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleCenter);
+                steps.Add((Action(area, () => SelectLevel(firstLevel + slot)), label, node, icon));
+            }
+            int level = firstLevel + i;
+            var step = steps[i];
+            step.Button.gameObject.SetActive(true);
+            Place((RectTransform)step.Button.transform, i * width, 170, width, 46);
+            Place(step.Name.rectTransform, 1, 23, width - 2, 22);
+            step.Name.text = path.GetLevelName(level);
+            step.Name.color = level == selectedLevel ? Style.Gold : level <= currentLevel ? Style.Ivory : Style.Muted;
+            float size = level == selectedLevel ? 24 : 20;
+            Place(step.Node.rectTransform, (width - size) / 2, 12 - size / 2, size, size);
+            step.Node.color = level == currentLevel ? Style.Jade : level < currentLevel ? Style.Gold : Style.Muted;
+            Place(step.Icon.rectTransform, 2, 2, size - 4, size - 4);
+            step.Icon.sprite = realmPages.TryGetValue((path.id, level), out var page)
+                ? UiResources.GetSprite(page.Icon) : UiResources.GetSprite(path.IconPath);
+            step.Icon.color = level <= currentLevel ? Color.white : new Color(.7f, .8f, .85f, .5f);
+        }
+        for (int i = count; i < steps.Count; i++) steps[i].Button.gameObject.SetActive(false);
+    }
+
+    private void BindRecord()
+    {
+        ReleaseRecord();
+        recordName.text = T(selectedLevel == currentLevel ? "Current" : selectedLevel < currentLevel ? "NoArchive" : "Future");
+        still.enabled = true;
+        Place(still.rectTransform, (stage.rect.width - 76) / 2, 43, 76, 76);
+        if (!realmPages.TryGetValue((path.id, selectedLevel), out var page) || !page.Available(practitioner)) return;
+        if (!records.TryGetValue(page, out record))
+        {
+            record = CreatureInfoPage.Instantiate(recordHost, pName: page.Id);
+            var slot = record.gameObject.AddComponent<RealmRecord>();
+            slot.Figure = Block(route, page.Id, (route.rect.width - 100) / 2, 31, 100, 100, Color.clear).rectTransform;
+            slot.Name = recordName;
+            page.Setup(record);
+            records.Add(page, record);
+        }
+        still.enabled = false;
+        record.GetComponent<RealmRecord>().Figure.gameObject.SetActive(true);
+        page.Show(record, practitioner.Base);
+    }
+
+    private void ShowRecord(bool visible)
+    {
+        Tooltip.hideTooltipNow();
+        factsPane.gameObject.SetActive(!visible);
+        recordHost.gameObject.SetActive(visible);
+        if (record != null) record.gameObject.SetActive(visible);
+        ShowPage(0);
+        if (visible)
+        {
+            Caption(prior, null);
+            Caption(next, null);
+            pageNumber.text = "";
+            LayoutRebuilder.ForceRebuildLayoutImmediate(recordHost);
+        }
+        string summary = selectedLevel == currentLevel ? "Progress" : "Realm";
+        Caption(execute, record == null ? null : T(visible ? summary : "Outcome"));
+    }
+
+    /// <summary>代表术来自选中境界的定型记录。收起演武时恢复该记录，离开人物窗口则丢弃返回点。</summary>
+    internal void ShowRealmSpell(string id, string name)
+    {
+        if (record == null || practitioner.Base.isRekt() || !SpellV4Catalog.TryGet(id, out var definition)) return;
+        var routePath = path;
+        var owner = practitioner;
+        int level = selectedLevel;
+        ShowSpell(definition, name, origin: recordName.text, performer: owner.Base);
+        returnToRecord = () =>
+        {
+            ShowRoute(routePath, owner);
+            if (path == null) return;
+            if (selectedLevel != level) SelectLevel(level);
+            if (record != null && !recordHost.gameObject.activeSelf) ShowRecord(true);
+        };
+    }
+
+    private void ReleaseRecord()
+    {
+        if (record == null) return;
+        record.GetComponent<RealmRecord>().Figure.gameObject.SetActive(false);
+        record.gameObject.SetActive(false);
+        record.GetComponent<IWorldBoundCreatureInfoPage>()?.ClearWorldBinding();
+        record = null;
+    }
 
     private void ClearRoute()
     {
+        if (path == null) return;
+        ReleaseRecord();
+        paths.Clear();
         practitioner = null;
         path = null;
-        foreach (var step in steps) step.Button.gameObject.SetActive(false);
+        route.gameObject.SetActive(false);
+        recordHost.gameObject.SetActive(false);
+        factsPane.gameObject.SetActive(true);
+        Place(still.rectTransform, (stage.rect.width - 110) / 2, 70, 110, 110);
     }
 }

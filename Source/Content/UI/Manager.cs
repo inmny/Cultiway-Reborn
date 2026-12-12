@@ -23,6 +23,8 @@ using Cultiway.Core.WorldTools;
 using Cultiway.Patch;
 using Cultiway.UI;
 using Cultiway.UI.CreatureInfoPages;
+using Cultiway.UI.Components;
+using Cultiway.Content.Const;
 using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -77,19 +79,16 @@ public class Manager : ICanInit
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(CultisysOverviewPage),
             a => Cultisyses.HasAnyCultisys(ResolveDisplayActor(a).GetExtend()),
             CultisysOverviewPage.Setup, CultisysOverviewPage.Show);
-        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(QiRefinementPage),
-            a => a.GetExtend().HasComponent<QiRefinementState>(),
-            QiRefinementPage.Setup, QiRefinementPage.Show);
-        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(XianBasePage), a => a.GetExtend().HasComponent<XianBase>(),
-            XianBasePage.Setup, XianBasePage.Show);
-        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(JindanPage), a => a.GetExtend().HasComponent<Jindan>(),
-            JindanPage.Setup, JindanPage.Show);
-        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(YuanyingPage),
-            a => a.GetExtend().HasComponent<Yuanying>() || a.GetExtend().HasComponent<YuanyingSeed>(),
-            YuanyingPage.Setup, YuanyingPage.Show);
-        WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(YuanshenPage),
-            a => ResolveDisplayActor(a).GetExtend().HasComponent<Yuanshen>(),
-            YuanshenPage.Setup, YuanshenPage.Show);
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.QiRefinement, nameof(QiRefinementPage),
+            "cultiway/ui/realm_pages/qi_refinement_base", a => a.HasComponent<QiRefinementState>(), QiRefinementPage.Setup, QiRefinementPage.Show);
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.XianBase, nameof(XianBasePage),
+            "cultiway/ui/realm_pages/foundation_base", a => a.HasComponent<XianBase>(), XianBasePage.Setup, XianBasePage.Show);
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.Jindan, nameof(JindanPage),
+            "cultiway/ui/realm_pages/jindan_base", a => a.HasComponent<Jindan>(), JindanPage.Setup, JindanPage.Show);
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.Yuanying, nameof(YuanyingPage),
+            "cultiway/ui/realm_pages/yuanying_base", a => a.HasComponent<Yuanying>() || a.HasComponent<YuanyingSeed>(), YuanyingPage.Setup, YuanyingPage.Show);
+        JournalInspection.RegisterRealm(nameof(Xian), XianLevels.Huashen, nameof(YuanshenPage),
+            "cultiway/ui/realm_pages/yuanying_base", a => a.HasComponent<Yuanshen>(), YuanshenPage.Setup, YuanshenPage.Show);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(YaoPage), a => a.GetExtend().HasCultisys<Yao>(),
             YaoPage.Setup, YaoPage.Show, _ => "Cultiway.YaoPage.Title".Localize());
         PatchMapBox.RegisterActionOnClearWorld(WindowYaoOrganEditor.ClearWorldState);

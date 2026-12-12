@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Cultiway.Core.Libraries;
 using Cultiway.Content.Components;
+using Cultiway.Content.UI.CreatureInfoPages;
 using Cultiway.Content.Extensions;
 using Cultiway.Core.Components;
 using Cultiway.Core.Progression;
@@ -35,6 +36,7 @@ internal static class ActorProfileReader
                 if (candidate.IsOwnedBy(owner)) { path = candidate; break; }
         if (path == null) return profile;
         int level = path.GetCurrentLevel(owner);
+        profile.PrimaryPath = path;
         profile.Path = path.GetName();
         profile.Realm = level >= 0 && level < path.LevelNumber ? path.GetLevelName(level) : profile.Path;
         profile.Emblem = path.IconPath;
@@ -53,9 +55,14 @@ internal static class ActorProfileReader
         {
             profile.Resource = CultisysDisplayLine.CreateProgress("Cultiway.CultisysTooltip.Resource.Wakan",
                 owner.GetCultisys<Xian>().wakan, owner.Base.stats[BaseStatses.MaxWakan.id]);
-            profile.Facts.Add(new CultisysDisplayLine("Cultiway.Profile.Root",
-                owner.HasElementRoot() ? owner.GetElementRoot().Type.GetName(path) : null));
-            profile.Facts.Add(new CultisysDisplayLine("Cultiway.Profile.Manual", owner.GetMainCultibook()?.Name));
+            // 详情页按实际选中的身体读取。附体时避免跳到另一个人的灵根或功法。
+            bool sameActor = owner.Base == actor;
+            string root = owner.HasElementRoot() ? owner.GetElementRoot().Type.GetName(path) : null;
+            string manual = owner.GetMainCultibook()?.Name;
+            profile.Facts.Add((new CultisysDisplayLine("Cultiway.Profile.Root", root),
+                sameActor && root != null ? nameof(ElementRootPage) : null));
+            profile.Facts.Add((new CultisysDisplayLine("Cultiway.Profile.Manual", manual),
+                sameActor && manual != null ? nameof(CultibookPage) : null));
             return profile;
         }
 
@@ -68,7 +75,7 @@ internal static class ActorProfileReader
         for (int i = 0; i < details.Count && profile.Facts.Count < 2; i++)
         {
             if (i == primary || details[i].LabelKey == path.DisplayStyle?.category_label_key) continue;
-            profile.Facts.Add(details[i]);
+            profile.Facts.Add((details[i], null));
         }
         return profile;
     }

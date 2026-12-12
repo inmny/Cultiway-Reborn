@@ -15,11 +15,11 @@ internal sealed partial class JournalInspection : MonoBehaviour
     private Text title, subtitle, note, pageNumber;
     private Image emblem, still;
     private RawImage picture;
-    private RectTransform stage;
+    private RectTransform stage, details, factsPane;
     private readonly List<(string Key, string Value)> lines = new();
     private readonly Text[] keys = new Text[4], values = new Text[4];
     private Button prior, next, execute, dismiss, left, middle, right, fourth;
-    private Action use;
+    private Action use, returnToRecord;
     private ArtifactInspection artifact;
     private SpellRehearsal spell;
     private int start;
@@ -50,7 +50,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
             return pane;
         }
         stage = Pane(journal.Stage);
-        var details = Pane(journal.Details);
+        details = Pane(journal.Details);
         float width = stage.rect.width;
         var dusk = Art(stage, "Dusk", -100, -3, width + 162, 262, UiResources.Shade);
         dusk.color = Style.Dusk;
@@ -64,25 +64,26 @@ internal sealed partial class JournalInspection : MonoBehaviour
         middle = Command(stage, "Middle", 52, 218, 50, () => Control(1));
         right = Command(stage, "Right", 104, 218, 50, () => Control(2));
         fourth = Command(stage, "Fourth", 156, 218, 50, () => Control(3));
-        Art(details, "Socket", 9, 8, 44, 44, UiResources.Socket);
-        emblem = Block(details, "Icon", 16, 15, 30, 30, Color.white);
+        factsPane = Block(details, "Facts", 0, 0, details.rect.width, 214, Color.clear).rectTransform;
+        Art(factsPane, "Socket", 9, 8, 44, 44, UiResources.Socket);
+        emblem = Block(factsPane, "Icon", 16, 15, 30, 30, Color.white);
         emblem.preserveAspect = true;
-        title = Label(details, "Title", 62, 6, 184, 26, UiJournalStyle.Title, Style.Gold);
-        subtitle = Label(details, "Subtitle", 62, 32, 184, 19, UiJournalStyle.Caption, Style.Jade);
-        Rule(details, 15, 59, 230);
+        title = Label(factsPane, "Title", 62, 6, 184, 26, UiJournalStyle.Title, Style.Gold);
+        subtitle = Label(factsPane, "Subtitle", 62, 32, 184, 19, UiJournalStyle.Caption, Style.Jade);
+        Rule(factsPane, 15, 59, 230);
         for (int i = 0; i < keys.Length; i++)
         {
             int y = 64 + 36 * i;
-            keys[i] = Label(details, "Key", 16, y, 63, 34, UiJournalStyle.Caption, Style.Muted);
-            values[i] = Label(details, "Value", 82, y, 162, 34, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
+            keys[i] = Label(factsPane, "Key", 16, y, 63, 34, UiJournalStyle.Caption, Style.Muted);
+            values[i] = Label(factsPane, "Value", 82, y, 162, 34, UiJournalStyle.Body, Style.Ivory, TextAnchor.MiddleRight);
             values[i].horizontalOverflow = HorizontalWrapMode.Wrap;
         }
-        Rule(details, 15, 210, 230);
+        Rule(factsPane, 15, 210, 230);
         prior = Command(details, "PreviousDetail", 10, 218, 36, () => ShowPage(start - keys.Length));
         pageNumber = Label(details, "Page", 46, 218, 34, 30, UiJournalStyle.Caption, Style.Ivory, TextAnchor.MiddleCenter);
         next = Command(details, "NextDetail", 80, 218, 36, () => ShowPage(start + keys.Length));
         execute = Command(details, "Use", 120, 218, 63, Execute);
-        dismiss = Command(details, "DismissDetail", 185, 218, 65, Close);
+        dismiss = Command(details, "DismissDetail", 185, 218, 65, Dismiss);
     }
 
     private static Button Command(RectTransform host, string id, float x, float y, float w, Action action)
@@ -175,7 +176,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
     {
         if (path != null)
         {
-            SelectLevel(index == 1 ? currentLevel : selectedLevel + index - 1);
+            SelectLevel(index == 1 ? null : selectedLevel + index - 1);
             return;
         }
         if (artifact != null)
@@ -220,9 +221,22 @@ internal sealed partial class JournalInspection : MonoBehaviour
 
     private void Execute()
     {
+        if (path != null && record != null)
+        {
+            if (practitioner.Base.isRekt() || !path.IsOwnedBy(practitioner)) Close();
+            else ShowRecord(!recordHost.gameObject.activeSelf);
+            return;
+        }
         var action = use;
         Close();
         action?.Invoke();
+    }
+
+    private void Dismiss()
+    {
+        var restore = returnToRecord;
+        Close();
+        restore?.Invoke();
     }
 
     internal void Close()
@@ -245,7 +259,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
         spell?.Dispose();
         spell = null;
         clock = 0;
-        use = null;
+        use = returnToRecord = null;
         lines.Clear();
         foreach (var value in values) UiTooltip.Clear(value.gameObject);
     }

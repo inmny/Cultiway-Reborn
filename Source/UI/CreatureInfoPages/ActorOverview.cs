@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cultiway.Core.Libraries;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
 using UnityEngine;
@@ -16,10 +17,11 @@ internal sealed class ActorProfile
 {
     internal const int MaxArtifacts = 3;
     internal readonly List<(Entity Item, Sprite Icon)> Artifacts = new(MaxArtifacts);
+    internal BaseCultisysAsset PrimaryPath;
     internal string Realm, Path, Emblem, Progress, Requirement;
     internal readonly List<string> AdditionalRealms = new();
     internal CultisysDisplayLine? Resource;
-    internal readonly List<CultisysDisplayLine> Facts = new(2);
+    internal readonly List<(CultisysDisplayLine Fact, string Chapter)> Facts = new(2);
 }
 
 /// <summary>人物首屏从当前单位、修炼主体和真实所学中读取摘要，不生成新技能。</summary>
@@ -31,15 +33,18 @@ internal sealed class ActorOverview
     private readonly UiResourceMeter health, reserve;
     private readonly Text[] keys = new Text[4], values = new Text[4];
     private readonly Image[] slots = new Image[6];
-    private readonly Button more;
+    private readonly Button more, openPath, openProgress, openRealm;
+    private readonly Button[] chapters = new Button[2];
+    private readonly Action<string> openPractice;
     private readonly Text moreLabel;
 
     /// <summary>人物卷册独有的本地化键。</summary>
     internal static string T(string key) => ("Cultiway.Profile." + key).Localize();
 
     /// <summary>复用卷册字号、分隔线与资源条，创建一次后反复绑定。</summary>
-    internal ActorOverview(Transform host, Action openSpells)
+    internal ActorOverview(Transform host, Action openSpells, Action<string> openPractice)
     {
+        this.openPractice = openPractice;
         Root = Block(host, "Overview", 0, 0, UiJournalStyle.DetailWidth, host.GetComponent<RectTransform>().rect.height,
             Color.clear).rectTransform;
         Art(Root, "PathSetting", 9, 8, 44, 44, UiResources.Socket);
@@ -60,6 +65,16 @@ internal sealed class ActorOverview
             values[i] = Label(Root, "Value", 82, y, 162, 18, UiJournalStyle.Body, i == 0 ? Style.Jade : Style.Ivory,
                 TextAnchor.MiddleRight);
         }
+        for (int i = 0; i < chapters.Length; i++)
+        {
+            chapters[i] = values[i + 2].gameObject.AddComponent<Button>();
+            chapters[i].targetGraphic = values[i + 2];
+        }
+        openPath = Action(emblem, null);
+        openRealm = realm.gameObject.AddComponent<Button>();
+        openRealm.targetGraphic = realm;
+        openProgress = values[1].gameObject.AddComponent<Button>();
+        openProgress.targetGraphic = values[1];
         Rule(Root, 15, 193, 230);
         caption = Label(Root, "Learned", 16, 197, 143, 17, UiJournalStyle.Body, Style.Gold);
         var button = Art(Root, "OpenSpells", 175, 196, 70, 18, UiResources.Rest);
@@ -105,11 +120,21 @@ internal sealed class ActorOverview
         Line(0, "Activity", actor.hasTask() ? actor.ai.task.getLocalizedText() : T("Idle"));
         if (profile.Path != null)
         {
+            var primaryPath = profile.PrimaryPath;
+            void ShowRoute()
+            {
+                if (actor.isRekt()) return;
+                var context = SkillCasterContextService.Resolve(ae);
+                WindowNewCreatureInfo.Inspection.ShowRoute(primaryPath, context.IsValid ? context.Owner : ae);
+            }
+            emblem.raycastTarget = realm.raycastTarget = values[1].raycastTarget = true;
+            openPath.onClick.AddListener(ShowRoute);
+            openRealm.onClick.AddListener(ShowRoute);
+            openProgress.onClick.AddListener(ShowRoute);
             Line(1, "Progress", profile.Requirement ?? profile.Progress);
             if (profile.Requirement != null)
             {
                 values[1].color = Style.Gold;
-                values[1].raycastTarget = true;
                 UiTooltip.Set(values[1].gameObject, profile.Progress, profile.Requirement);
             }
             for (int i = 0; i < 2; i++)
@@ -119,7 +144,13 @@ internal sealed class ActorOverview
                     Line(i + 2, i == 0 ? "Damage" : "Armor", actor.stats[i == 0 ? "damage" : "armor"].ToString("0.#"));
                     continue;
                 }
-                var fact = profile.Facts[i];
+                var (fact, chapter) = profile.Facts[i];
+                if (chapter != null)
+                {
+                    values[i + 2].color = Style.Jade;
+                    values[i + 2].raycastTarget = true;
+                    chapters[i].onClick.AddListener(() => openPractice(chapter));
+                }
                 keys[i + 2].text = fact.LabelKey.Localize();
                 values[i + 2].text = fact.HasProgress
                     ? $"{fact.ProgressValue:0.#} / {fact.ProgressMax:0.#}"
@@ -163,7 +194,16 @@ internal sealed class ActorOverview
     internal void Clear()
     {
         UiTooltip.Clear(values[1].gameObject);
-        values[1].raycastTarget = false;
+        for (int i = 0; i < chapters.Length; i++)
+        {
+            chapters[i].onClick.RemoveAllListeners();
+            values[i + 2].color = Style.Ivory;
+            values[i + 2].raycastTarget = false;
+        }
+        openPath.onClick.RemoveAllListeners();
+        openRealm.onClick.RemoveAllListeners();
+        openProgress.onClick.RemoveAllListeners();
+        emblem.raycastTarget = realm.raycastTarget = values[1].raycastTarget = false;
         values[1].color = Style.Ivory;
         foreach (var icon in slots)
         {

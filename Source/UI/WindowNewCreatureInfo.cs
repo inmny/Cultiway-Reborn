@@ -67,7 +67,8 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
         var layout = new UiJournal(context, UiResources.MoonValley);
         portrait = layout.Stage.gameObject.AddComponent<ActorPortraitStage>();
         portrait.Setup();
-        overview = new ActorOverview(layout.Details, () => SelectSection(CreatureInfoSection.Spells));
+        overview = new ActorOverview(layout.Details, () => SelectSection(CreatureInfoSection.Spells),
+            page => SelectSection(CreatureInfoSection.Practice, page));
         var nav = layout.Navigation;
         float step = UiJournalStyle.NavigationStep;
         float y = (nav.rect.height - groups.Length * step) / 2;

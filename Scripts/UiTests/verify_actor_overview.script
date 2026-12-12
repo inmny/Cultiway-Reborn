@@ -70,9 +70,20 @@ Check(!details.Find("Overview/Origin").GetComponent<Text>().text.Contains("nomad
 Check(info.GetComponentsInChildren<Text>().Any(t=>t.text=="太虚剑典"),"功法未显示");
 Check(details.GetComponentsInChildren<Text>().Any(t=>t.text=="灵气"),"修士资源不匹配");
 await Capture("hero");
+foreach (var link in new[] { (row: 2, page: "ElementRootPage"), (row: 3, page: "CultibookPage") })
+{
+    var value = details.Find("Overview").GetComponentsInChildren<Text>().Where(t => t.name == "Value" && t.transform.parent == details.Find("Overview")).ElementAt(link.row);
+    Check(value.raycastTarget, "总览详情入口不可用 " + link.page);
+    value.GetComponent<Button>().onClick.Invoke();
+    await Frames();
+    Check(Current() == link.page, "总览跳转错误 " + Current());
+    visited.Add("Overview=" + Current());
+    Btn("Overview").onClick.Invoke();
+    await Frames();
+}
 var inspection = bg.Find("Journal/Inspection");
 var picture = inspection.Find("Stage/Picture").GetComponent<RawImage>();
-string InspectTitle()=>inspection.Find("Details/Title").GetComponent<Text>().text;
+string InspectTitle()=>inspection.Find("Details/Facts/Title").GetComponent<Text>().text;
 var priorHealth = actor.getHealth();
 var priorSpirit = owner.GetCultisys<Xian>().wakan;
 var priorItems = owner.GetItems().Count();
@@ -166,11 +177,12 @@ foreach(string id in new[]{"Practice","SkillPage","Items","Combat","Relations","
     Check(InspectTitle()==realm,"无法回到本人境界");
     Btn("DismissDetail").onClick.Invoke();
     var first=Current();
-    Check(Btn("Next").interactable&&!Btn("Previous").interactable,"第一页的翻页状态错误");
-    Btn("Next").onClick.Invoke();await Frames();
-    Check(Current()!=first&&!Btn("Next").interactable&&Btn("Previous").interactable,"翻页失败");
-    visited.Add("Next="+Current());
-    Btn("Previous").onClick.Invoke();await Frames();
+    var practiceTabs=details.Find("Chapters").GetComponentsInChildren<Button>().Where(b=>b.name=="Chapter").ToArray();
+    Check(practiceTabs.Length>=2,"修炼子页未显示");
+    practiceTabs.Last().onClick.Invoke();await Frames();
+    Check(Current()!=first,"无法切换修炼子页");
+    visited.Add("PracticeTab="+Current());
+    practiceTabs.First().onClick.Invoke();await Frames();
     Check(Current()==first,"未回到修炼首页");
 }
 Check(chapterWidths.Distinct().Count()==3,"未覆盖三种页签宽度");
@@ -277,7 +289,7 @@ catalog.Find("Details/Spell0").GetComponent<Button>().onClick.Invoke();
 await Frames(12);
 var playback=catalog.Find("Inspection/Stage/Picture").GetComponent<RawImage>();
 Check(playback.texture is RenderTexture,"万法阁没有演示法体");
-Check(catalog.Find("Inspection/Details/Title").GetComponent<Text>().text==firstSpell,"万法阁与人物的同一基础术不一致");
+Check(catalog.Find("Inspection/Details/Facts/Title").GetComponent<Text>().text==firstSpell,"万法阁与人物的同一基础术不一致");
 await Capture("catalog-fire");
 ScrollWindow.hideAllEvent(false);await Frames(28);
 Check(playback.texture==null,"万法阁关窗仍在演示");

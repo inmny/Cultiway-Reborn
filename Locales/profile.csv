@@ -97,6 +97,10 @@ Cultiway.Inspect.NoMatch,暂无相符的术式,No matching spells
 Cultiway.Inspect.Search,查找术名、元素或词条,Spell name / element / trait
 Cultiway.Inspect.Author,创法者,Author
 Cultiway.Inspect.Current,当前,Now
+Cultiway.Inspect.NoArchive,未留有当时的记录,No surviving record
+Cultiway.Inspect.Future,尚未修至此境,Not yet reached
+Cultiway.Inspect.Outcome,成果,Record
+Cultiway.Inspect.Rehearse,演武,Play
 Cultiway.Inspect.Lower,较低境界 · 境界加成,Earlier rank · Bonuses
 Cultiway.Inspect.Higher,更高境界 · 境界加成,Higher rank · Bonuses
 Cultiway.Inspect.Realm,境界,Realm
