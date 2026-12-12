@@ -15,7 +15,7 @@ internal sealed partial class JournalInspection
     private Image held;
     private Sprite actorSprite;
     private RectTransform arena;
-    private readonly List<(Image Body, Image Life, Image Shield)> figures = new();
+    private readonly List<(Image Body, Image Life, Image Shield, Image Shadow)> figures = new();
     private readonly List<string> receipts = new();
     private (int Lost, int Added, int Blocked, int Follow, int Shield, int Status, int Cleared, int Tiles, int Gained, int Spent, int Moved, int Objects, int MissingTarget, int UnavailableSlot) displayed;
     private SubWorldCombat shownScene;
@@ -45,6 +45,8 @@ internal sealed partial class JournalInspection
         for (int i = figures.Count; i < spell.Scene.Fighters.Count; i++)
         {
             var actor = spell.Scene.Fighters[i];
+            var shadow = Art(arena, "Foot", 0, 0, 1, 1, UiResources.Shadow);
+            shadow.transform.SetSiblingIndex(i + 1);
             var body = Block(arena, "Fighter", 0, 0, 20, 20, Color.white);
             body.preserveAspect = true;
             body.rectTransform.pivot = new Vector2(.5f, 0f);
@@ -72,7 +74,7 @@ internal sealed partial class JournalInspection
             life.rectTransform.pivot = shield.rectTransform.pivot = new Vector2(0f, .5f);
             life.rectTransform.anchoredPosition = new Vector2(1f, -1.5f);
             shield.rectTransform.anchoredPosition = new Vector2(1f, .5f);
-            figures.Add((body, life, shield));
+            figures.Add((body, life, shield, shadow));
         }
         if (held == null && spell.Weapon is { } weapon)
         {
@@ -97,17 +99,21 @@ internal sealed partial class JournalInspection
         float pixels = arena.rect.width / spell.View.width;
         for (int i = 0; i < figures.Count; i++)
         {
-            var (body, life, shield) = figures[i];
+            var (body, life, shield, shadow) = figures[i];
             bool present = i < scene.Fighters.Count;
             if (body.gameObject.activeSelf != present)
             {
+                shadow.gameObject.SetActive(present);
                 body.gameObject.SetActive(present);
                 life.transform.parent.gameObject.SetActive(present);
             }
             if (!present) continue;
             var actor = scene.Fighters[i];
             var point = ((Vector2)actor.Foot - spell.View.min) * pixels;
-            point.y += actor.Foot.z * pixels * .83f - arena.rect.height;
+            point.y -= arena.rect.height;
+            shadow.rectTransform.anchoredPosition = point;
+            shadow.rectTransform.sizeDelta = new Vector2(1.65f, .44f) * pixels;
+            point.y += actor.Foot.z * pixels * .83f;
             float age = (float)scene.Time;
             var pose = Pose(actor, age);
             float size = pixels * (scene.Structure == actor ? 2.1f : 1.64f);

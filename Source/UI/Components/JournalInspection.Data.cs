@@ -91,6 +91,7 @@ internal sealed partial class JournalInspection
         {
             spell.ComparisonView = framing;
             if (barrier || shield) spell.Restart(barrier, shield);
+            if (framing.HasValue || barrier || shield) spell.Advance(0);
             Controls();
         }
         Browse();

@@ -119,7 +119,19 @@ internal sealed class SubWorldCombat
     {
         initialResource = resource;
         var tiles = new SubWorldTile[size * size];
-        for (int i = 0; i < tiles.Length; i++) tiles[i] = new SubWorldTile("soil_high");
+        // 演武道两侧铺原版草皮。地基一律是高土，水道和施法所需地块随后按实际布景覆盖。
+        var road = new SubWorldTile(TileLibrary.soil_high.id);
+        var grass = new SubWorldTile(TileLibrary.soil_high.id, TopTileLibrary.grass_high.id);
+        for (int x = 0; x < size; x++)
+        {
+            float centre = size * .5f + .61f * Mathf.Sin(x * .58f);
+            for (int y = 0; y < size; y++)
+            {
+                float distance = Mathf.Abs(y - centre);
+                bool bare = distance < 1.22f || distance < 1.95f && (x * 31 + y * 13) % 7 < 3;
+                tiles[y * size + x] = bare ? road : grass;
+            }
+        }
         Grid = new SubWorldGrid(new SubWorldMapData { Width = size, Height = size, Tiles = tiles });
     }
 
@@ -127,9 +139,17 @@ internal sealed class SubWorldCombat
     {
         int first = Mathf.FloorToInt(Mathf.Min(start.x, end.x)) - 1;
         int last = Mathf.FloorToInt(Mathf.Max(start.x, end.x)) + (dryBank ? -1 : 3);
-        for (int x = first; x <= last; x++)
-        for (int y = (int)start.y - 3; y <= (int)start.y + 3; y++)
-            if (Grid.Contains(x,y)) Grid.SetTile(Grid.GetIndex(x,y), new SubWorldTile(TileLibrary.shallow_waters.id));
+        // 中段保留施法水路与指定的干岸，向上下游延伸时才改变河岸位置。
+        var water = new SubWorldTile(TileLibrary.shallow_waters.id);
+        for (int y = 0; y < Grid.Height; y++)
+        {
+            int distance = y - Mathf.FloorToInt(start.y);
+            int bend = Mathf.RoundToInt(2.2f * Mathf.Sin(distance * .5f));
+            int left = Mathf.Abs(distance) <= 1 ? first : first + bend - 1;
+            int right = Mathf.Abs(distance) <= 1 ? last : last + bend + (distance % 3 == 0 ? 1 : 0);
+            for (int x = Mathf.Max(0, left); x <= Mathf.Min(Grid.Width - 1, right); x++)
+                Grid.SetTile(Grid.GetIndex(x, y), water);
+        }
     }
 
     internal Fighter Add(Vector3 foot, bool friendly, string asset = "human", int maximum = 120)

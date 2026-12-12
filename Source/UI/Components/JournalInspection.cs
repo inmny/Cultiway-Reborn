@@ -245,6 +245,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
                 bool screen = change ? spell.CanBlock && !spell.Blocked && !spell.PersonalShield : spell.Blocked;
                 bool shield = change ? !screen && !spell.PersonalShield : spell.PersonalShield;
                 spell.Restart(screen, shield);
+                spell.Advance(0);
                 paused = false;
                 break;
         }

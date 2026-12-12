@@ -317,7 +317,7 @@ internal sealed class SpellRehearsal : IDisposable
         float width = Mathf.Max(14f, (reach + 5f) * 2f, height * 1.5f + 5f);
         if (recipe.Count > 1) width = Mathf.Max(width, 18f);
         Vector2 span = new(width, width / 1.2f);
-        sceneView = new Rect((Vector2)centre + Vector2.up * Mathf.Max(height * .29f, width * .273f) - span * .5f, span);
+        sceneView = new Rect((Vector2)centre + Vector2.up * Mathf.Max(height * .29f, width * .20f) - span * .5f, span);
         return true;
     }
 
@@ -404,7 +404,7 @@ internal sealed class SpellRehearsal : IDisposable
             Artifact.Draw(Scene);
             foreground.AddRange(Artifact.Model.Draws);
         }
-        viewport.Draw(View, foreground);
+        viewport.Draw(View, foreground, Scene);
     }
 
     private void FaceEachOther(SubWorldCombat.Fighter target)

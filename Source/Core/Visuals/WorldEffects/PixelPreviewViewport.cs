@@ -1,4 +1,5 @@
 using PixelFx;
+using Cultiway.Core.SubWorlds.Runtime;
 using Cultiway.Const;
 using System.Collections.Generic;
 using UnityEngine;
@@ -10,6 +11,7 @@ namespace Cultiway.Core.Visuals.WorldEffects;
 internal sealed class PixelPreviewViewport : MonoBehaviour
 {
     private readonly List<(PixelWorldCanvas Canvas, int Layer, int Order)> layers = new();
+    private readonly PixelPreviewTerrain terrain = new();
     private PixelWorldBatch batch;
     private CommandBuffer commands;
     private int objects;
@@ -41,7 +43,7 @@ internal sealed class PixelPreviewViewport : MonoBehaviour
 
     internal void Detach(PixelWorldCanvas canvas) => layers.RemoveAll(entry => entry.Canvas == canvas);
 
-    internal void Draw(Rect view, IReadOnlyList<PixelDraw> foreground = null)
+    internal void Draw(Rect view, IReadOnlyList<PixelDraw> foreground = null, SubWorldCombat scene = null)
     {
         // 分开提交，人物由界面绘在地表和空中效果之间。
         batch.Begin();
@@ -53,7 +55,7 @@ internal sealed class PixelPreviewViewport : MonoBehaviour
             layer.Canvas.Submit(batch, view);
             split++;
         }
-        Publish(Ground, view);
+        Publish(Ground, view, scene);
         batch.Begin();
         for (int index = split; index < layers.Count; index++) layers[index].Canvas.Submit(batch, view);
         if (foreground != null)
@@ -70,11 +72,12 @@ internal sealed class PixelPreviewViewport : MonoBehaviour
         Publish(Image, view);
     }
 
-    private void Publish(RenderTexture target, Rect view)
+    private void Publish(RenderTexture target, Rect view, SubWorldCombat scene = null)
     {
         commands.Clear();
         commands.SetRenderTarget(target);
         commands.ClearRenderTarget(false, true, Color.clear);
+        if (scene != null) terrain.Draw(commands, target, scene, view);
         var projection = Matrix4x4.Ortho(view.xMin, view.xMax, view.yMin, view.yMax, -1, 1);
         commands.SetViewProjectionMatrices(Matrix4x4.identity, GL.GetGPUProjectionMatrix(projection, true));
         if (batch.Publish() > 0)
@@ -87,6 +90,7 @@ internal sealed class PixelPreviewViewport : MonoBehaviour
 
     internal void Release()
     {
+        terrain.Release();
         batch.Dispose();
         commands.Release();
         Ground.Release();
