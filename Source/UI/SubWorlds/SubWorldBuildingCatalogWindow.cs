@@ -61,10 +61,15 @@ public sealed class SubWorldBuildingCatalogWindow : AbstractWindow<SubWorldBuild
     {
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
-        var owner = ContentTransform.gameObject.GetComponent<CanvasGroup>() ??
-                    ContentTransform.gameObject.AddComponent<CanvasGroup>();
+        UiMapSheet.Management(context);
+        var details = new GameObject("CatalogBody", typeof(RectTransform), typeof(CanvasGroup));
+        details.transform.SetParent(BackgroundTransform, false);
+        UiLayout.Stretch((RectTransform)details.transform);
+        var owner = details.GetComponent<CanvasGroup>();
         menu = new UiOptionMenu(BackgroundTransform, owner, context.ScrollbarTemplate, new UiOptionMenuConfig
         {
+            JournalDetails = (RectTransform)details.transform,
+            PanelWidth = ((RectTransform)BackgroundTransform).rect.width - 16,
             SearchPlaceholder = "Cultiway.UI.OptionMenu.Placeholder.Search",
             EmptyText = "Cultiway.UI.OptionMenu.State.Empty",
             CloseText = "Cultiway.UI.OptionMenu.Action.Close",

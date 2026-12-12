@@ -6,6 +6,7 @@ using Cultiway.Content.VillageDuties;
 using Cultiway.Content.VillageMilitary;
 using Cultiway.Content.UI.KingdomPolicies;
 using Cultiway.UI;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api;
 using UnityEngine;
@@ -116,6 +117,12 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     /// <param name="selectedPage">首次展示的页面序号。</param>
     public static void Open(City city, int selectedPage = 0)
     {
+        if (city != null && WorldAtlas.ReturnToEditor(WorldAtlas.Layer.Village, city.id) &&
+            cityId == city.id && instance?.draft != null)
+        {
+            ScrollWindow.showWindow(Id);
+            return;
+        }
         cityId = city?.id ?? 0; bindRequested = true;
         if (instance != null) { instance.page = selectedPage; instance.farmFamily = long.MinValue; }
         ScrollWindow.showWindow(Id); instance?.Refresh();
@@ -143,11 +150,15 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
     {
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
+        UiMapSheet.Management(context);
         var m = UiTheme.Current.Metrics;
         var root = UiLayout.Create(BackgroundTransform, "VillageDuties", false, 560, 330, m.SpacingSm);
         root.transform.localPosition = new Vector3(0, -8); owner = root.AddComponent<CanvasGroup>();
         var top = UiLayout.Create(root.transform, "Heading", true, 560, m.ControlSmall, m.SpacingSm);
-        heading = UiElements.CreateText(top.transform, "Title", "", 440, m.ControlSmall, 9, TextAnchor.MiddleLeft, FontStyle.Bold);
+        heading = UiElements.CreateText(top.transform, "Title", "", 356, m.ControlSmall, 10, TextAnchor.MiddleLeft, FontStyle.Bold);
+        heading.color = UiJournal.Style.Gold;
+        UiElements.CreateButton(top.transform, "Map", LocalizedTextManager.getText("Cultiway.Atlas.Title"), 80,
+            m.ControlSmall, () => WorldAtlas.FromEditor(WorldAtlas.Layer.Village, cityId));
         policies = UiElements.CreateButton(top.transform, "Policies", "", 116, m.ControlSmall,
             () => { var city = City; if (city != null) WindowKingdomPolicies.Open(city.kingdom, city); });
         var bar = UiLayout.Create(root.transform, "Tabs", true, 560, m.ControlSmall, m.SpacingSm);
@@ -161,7 +172,7 @@ public sealed partial class WindowVillageDuties : AbstractWideWindow<WindowVilla
             translated.Add((button.GetComponentInChildren<Text>(), keys[i])); tabs.Add(button);
         }
         var pane = UiScrollPane.CreateVertical(root.transform, "Content", 560, 214);
-        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetWindowFrame(m.SpacingMd);
+        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetSurface(UiSurface.WindowInner, m.SpacingMd);
         scroll = pane.ScrollRect;
         for (int i = 0; i < pages.Length; i++) pages[i] = UiLayout.Create(pane.Content, "Page" + i, false, 500, 200, m.SpacingSm);
         BuildOverview(); BuildCalendar(); BuildOrganization(); BuildPeople(); BuildOccupations(); BuildFarms();

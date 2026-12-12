@@ -39,7 +39,9 @@ internal sealed class UiWindowContext
         var frame = (RectTransform)Background;
         float center = frame.rect.width / 2;
         frame.GetComponent<Image>().color = Color.clear;
-        Image plate = Find<Image>(frame, "TitleBackground");
+        // 原版窄窗只有标题文字，宽窗另有可直接复用的题签底板。
+        Image plate = frame.Find("TitleBackground")?.GetComponent<Image>() ??
+                      UiJournal.Art(frame, "TitleBackground", 0, 0, 248, 42, UiResources.Plaque);
         Text title = Find<Text>(frame, "Title");
         Replace(plate, UiResources.Plaque);
         UiJournal.Place(plate.rectTransform, center - 124, -28, 248, 42);

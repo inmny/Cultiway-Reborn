@@ -162,7 +162,7 @@ internal sealed class UiScrollPane
     }
 
     /// <summary>滚动比例和拖动仍由 Scrollbar 驱动。令握扣有固定尺寸，长短列表都能抓住。</summary>
-    private static void StyleJournalScrollbar(Scrollbar scrollbar, RectTransform background)
+    internal static void StyleJournalScrollbar(Scrollbar scrollbar, RectTransform background)
     {
         if (background != null && background.TryGetComponent<Image>(out var rail))
         {
@@ -224,7 +224,9 @@ internal sealed class UiScrollPane
             return;
         }
 
-        UiResources.ApplySurface(surfaceBackground, surface);
+        if (surface == UiSurface.WindowInner && Root.GetComponentInParent<UiJournalScope>(true) != null)
+            UiJournal.Slice(surfaceBackground, UiResources.Wash);
+        else UiResources.ApplySurface(surfaceBackground, surface);
         Viewport.offsetMin = new Vector2(minimumContentInset, minimumContentInset);
         Viewport.offsetMax = new Vector2(-(reserved + minimumContentInset), -minimumContentInset);
     }

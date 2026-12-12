@@ -6,6 +6,7 @@ using Cultiway.Content.MapModeVisuals;
 using Cultiway.Content.Railways;
 using Cultiway.Core.Pathfinding;
 using Cultiway.UI;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Utils.Extension;
 using NeoModLoader.api;
 using UnityEngine;
@@ -84,12 +85,17 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     {
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
+        UiMapSheet.Management(context);
         var m = UiTheme.Current.Metrics;
         var root = UiLayout.Create(BackgroundTransform, "RailwayRoot", false, 520, 318, m.SpacingSm);
         root.transform.localPosition = new Vector3(0, -8);
         var toolbar = UiLayout.Create(root.transform, "Toolbar", true, 520, m.ControlMedium, m.SpacingSm);
-        heading = UiElements.CreateText(toolbar.transform, "Heading", "", 250, m.ControlMedium, 8,
+        heading = UiElements.CreateText(toolbar.transform, "Heading", "", 166, m.ControlMedium, 8,
             TextAnchor.MiddleLeft, FontStyle.Bold);
+        heading.color = UiJournal.Style.Gold;
+        UiElements.CreateButton(toolbar.transform, "Atlas", LocalizedTextManager.getText("Cultiway.Atlas.Title"),
+            80, m.ControlSmall, () => WorldAtlas.Open(WorldAtlas.Layer.Railway,
+                stationId > 0 ? stationId : RailwayFleetService.Get(World.world.units.get(actorId))?.Home ?? 0));
         paint = UiElements.CreateButton(toolbar.transform, "Paint", T("Draw"), 56, m.ControlSmall, () => SelectTool(false));
         erase = UiElements.CreateButton(toolbar.transform, "Erase", T("Erase"), 56, m.ControlSmall, () => SelectTool(true));
         UiTooltip.Set(paint.gameObject, "cultiway_draw_rails", "cultiway_draw_rails_description");
@@ -107,7 +113,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         }
         tabs.SetSelected(page);
         var pane = UiScrollPane.CreateVertical(root.transform, "RailwayList", 520, 258);
-        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetWindowFrame(m.SpacingMd);
+        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetSurface(UiSurface.WindowInner, m.SpacingMd);
         scroll = pane.Content.GetComponentInParent<ScrollRect>();
         routePreview = RailwayRoutePreview.Create(pane.Content);
         rows = new MonoObjPool<RailwayInfoRow>(RailwayInfoRow.Prefab, pane.Content, deactive_action: r => r.Unbind());
@@ -338,7 +344,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
 
     /// <summary>材料名称沿用原版当前语言。</summary>
     /// <param name="resource">原版资源编号。</param>
-    private static string ResourceName(string resource)
+    internal static string ResourceName(string resource)
         => LocalizedTextManager.getText(AssetManager.resources.get(resource).getLocaleID());
 
     /// <summary>当前状态同时说明区间等待和受损停驶。</summary>
@@ -402,6 +408,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     private void SelectTool(bool remove)
     {
         GetComponent<ScrollWindow>().clickHide();
+        WorldAtlas.YieldToMap();
         GodPowers.SelectRailwayTool(remove);
     }
 
@@ -411,6 +418,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
         long selected = stationId;
         if (selected == 0) selected = RailwayFleetService.Get(World.world.units.get(actorId))?.Home ?? 0;
         if (selected <= 0) return;
+        WorldAtlas.YieldToMap();
         RailwayMapOverlay.Select(selected);
         GetComponent<ScrollWindow>().clickHide();
     }
@@ -421,6 +429,7 @@ public sealed class WindowRailwayInfo : AbstractWideWindow<WindowRailwayInfo>
     {
         if (tile == null) return;
         instance.GetComponent<ScrollWindow>().clickHide();
+        WorldAtlas.YieldToMap();
         MoveCamera.instance.focusOn(tile.posV3);
     }
 

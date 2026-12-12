@@ -309,6 +309,9 @@ internal sealed partial class SubWorldManager
         navigationSection.Refresh();
     }
 
+    /// <summary>地图标记与场景渲染共用实例的实际占地，局部坐标以该区域左下角为原点。</summary>
+    internal Rect WorldBounds(long instanceId) => spatialLayout.Get(instanceId).WorldBounds;
+
     /// <summary>聚焦指定小世界的地图中心。</summary>
     internal void Focus(long instanceId)
     {

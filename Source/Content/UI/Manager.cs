@@ -10,6 +10,7 @@ using Cultiway.Content.YaoBeasts;
 using Cultiway.Content.Sects;
 using Cultiway.Content.UI.CreatureInfoPages;
 using Cultiway.Content.UI.Railways;
+using Cultiway.Content.UI.Atlas;
 using Cultiway.Content.UI.Territories;
 using Cultiway.Content.UI.VillageDuties;
 using Cultiway.Content.UI.KingdomPolicies;
@@ -62,6 +63,12 @@ public class Manager : ICanInit
         Instance = this;
         WindowRegionName.CreateAndInit(WindowRegionName.Id, WindowRegionName.WindowSize);
         TerritoryNameLayer.Initialize();
+        PatchMapBox.RegisterActionOnClearWorld(WorldAtlas.ClearWorldState);
+        var atlas = PowerButtonCreator.CreateSimpleButton("Cultiway.Atlas.Title", WorldAtlas.Toggle,
+            SpriteTextureLoader.getSprite("ui/icons/iconZones"));
+        UiTooltip.Set(atlas.gameObject, LocalizedTextManager.getText("Cultiway.Atlas.Title"),
+            LocalizedTextManager.getText("Cultiway.Atlas.Help"));
+        Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldTools, 150, "world.tools.atlas", atlas);
         PatchMapBox.RegisterActionOnClearWorld(WindowRegionName.ClearWorldState);
         PatchMapBox.RegisterActionOnClearWorld(TerritoryNameLayer.ClearWorldState);
         PatchMapBox.RegisterActionOnClearWorld(WindowRailwayInfo.ClearWorldState);

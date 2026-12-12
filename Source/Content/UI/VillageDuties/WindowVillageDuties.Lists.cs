@@ -8,6 +8,7 @@ using Cultiway.Content.KingdomPolicies;
 using Cultiway.Content.UI.KingdomPolicies;
 using Cultiway.UI;
 using UnityEngine;
+using Cultiway.Content.UI.Atlas;
 using UnityEngine.UI;
 
 namespace Cultiway.Content.UI.VillageDuties;
@@ -207,5 +208,5 @@ public sealed partial class WindowVillageDuties
     /// <summary>关闭弹窗并使用原版镜头定位。</summary>
     /// <param name="actor">需要定位的真实人物。</param>
     private void Locate(Actor actor)
-    { if (actor.isAlive()) { GetComponent<ScrollWindow>().clickHide(); MoveCamera.instance.focusOn(actor.current_tile.posV3); } }
+    { if (actor.isAlive()) { GetComponent<ScrollWindow>().clickHide(); WorldAtlas.YieldToMap(); MoveCamera.instance.focusOn(actor.current_tile.posV3); } }
 }

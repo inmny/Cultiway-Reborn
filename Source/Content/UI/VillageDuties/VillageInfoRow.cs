@@ -21,10 +21,14 @@ public sealed class VillageInfoRow : APrefabPreview<VillageInfoRow>
     /// <summary>解析自己创建的固定节点。</summary>
     protected override void OnInit()
     {
+        UiListRowChrome.From(gameObject);
         title = transform.Find("Labels/Title").GetComponent<Text>();
         detail = transform.Find("Labels/Detail").GetComponent<Text>();
         first = transform.Find("First").GetComponent<Button>();
         second = transform.Find("Second").GetComponent<Button>();
+        title.color = UiJournal.Style.Gold;
+        UiJournal.SetKeySurface(first.GetComponent<Image>(), false);
+        UiJournal.SetKeySurface(second.GetComponent<Image>(), false);
     }
 
     /// <summary>每次复用替换正文和回调，不给整行设置悬浮提示。</summary>

@@ -28,6 +28,9 @@ public sealed class RailwayInfoRow : APrefabPreview<RailwayInfoRow>
         locate = transform.Find("Locate").GetComponent<Button>();
         open = transform.Find("Open").GetComponent<Button>();
         chrome = UiListRowChrome.From(gameObject);
+        title.color = UiJournal.Style.Gold;
+        UiJournal.SetKeySurface(locate.GetComponent<Image>(), false);
+        UiJournal.SetKeySurface(open.GetComponent<Image>(), false);
     }
 
     /// <summary>一次性绑定正文、动作和状态，复用时替换旧回调。</summary>

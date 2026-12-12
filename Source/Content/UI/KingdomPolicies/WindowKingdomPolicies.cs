@@ -7,6 +7,7 @@ using Cultiway.Content.KingdomPolicies;
 using Cultiway.Content.UI.VillageDuties;
 using Cultiway.Core;
 using Cultiway.UI;
+using Cultiway.Content.UI.Atlas;
 using NeoModLoader.api;
 using UnityEngine;
 using UnityEngine.UI;
@@ -91,6 +92,12 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     /// <param name="city">可选的村庄参数入口。</param>
     public static void Open(Kingdom kingdom, City city = null)
     {
+        if (kingdom != null && WorldAtlas.ReturnToEditor(WorldAtlas.Layer.Kingdom, kingdom.id) &&
+            kingdomId == kingdom.id && instance?.draft != null && city == null)
+        {
+            ScrollWindow.showWindow(Id);
+            return;
+        }
         kingdomId = kingdom?.id ?? 0; cityId = city?.id ?? 0; bindRequested = true;
         ScrollWindow.showWindow(Id); instance?.ReloadDraft();
     }
@@ -106,15 +113,19 @@ public sealed class WindowKingdomPolicies : AbstractWideWindow<WindowKingdomPoli
     {
         instance = this;
         var context = UiWindowContext.Bind(BackgroundTransform);
+        UiMapSheet.Management(context);
         var m = UiTheme.Current.Metrics;
         var root = UiLayout.Create(BackgroundTransform, "KingdomPolicies", false, 560, 330, m.SpacingSm);
         root.transform.localPosition = new Vector3(0, -8);
         var owner = root.AddComponent<CanvasGroup>();
         var top = UiLayout.Create(root.transform, "Heading", true, 560, m.ControlSmall, m.SpacingSm);
-        heading = UiElements.CreateText(top.transform, "Title", "", 356, m.ControlSmall, 9, TextAnchor.MiddleLeft, FontStyle.Bold);
+        heading = UiElements.CreateText(top.transform, "Title", "", 272, m.ControlSmall, 10, TextAnchor.MiddleLeft, FontStyle.Bold);
+        heading.color = UiJournal.Style.Gold;
+        UiElements.CreateButton(top.transform, "Map", LocalizedTextManager.getText("Cultiway.Atlas.Title"), 80,
+            m.ControlSmall, () => WorldAtlas.FromEditor(WorldAtlas.Layer.Kingdom, kingdomId));
         cityChoice = UiElements.CreateButton(top.transform, "City", "", 200, m.ControlSmall, ShowCities);
         var pane = UiScrollPane.CreateVertical(root.transform, "Cards", 560, 248);
-        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetWindowFrame(m.SpacingMd); scroll = pane.ScrollRect;
+        pane.AttachOriginalScrollbar(context.ScrollbarTemplate); pane.SetSurface(UiSurface.WindowInner, m.SpacingMd); scroll = pane.ScrollRect;
         var content = UiLayout.Create(pane.Content, "PolicyContents", false, 500, 568, m.SpacingSm);
         scope = UiElements.CreateText(content.transform, "Scope", "", 500, 32, 7, TextAnchor.UpperLeft);
         loyaltySummary = UiElements.CreateText(content.transform, "LoyaltySummary", "", 500, m.ControlSmall, 7, TextAnchor.MiddleLeft);

@@ -1,4 +1,5 @@
 using System;
+using Cultiway.Content.UI.Atlas;
 using System.Collections.Generic;
 using System.Linq;
 using Cultiway.Const;
@@ -74,6 +75,8 @@ public class SectWindow : WindowMetaGeneric<Sect, SectData>, ITraitWindow<SectTr
         Sect sect = meta_object;
         if (sect == null || sect.isRekt()) return;
 
+        var atlas = showStatRow("Cultiway.Atlas.Title", LocalizedTextManager.getText("Cultiway.Atlas.Locate"), MetaType.None, -1L, "iconZones");
+        atlas.on_click_value = () => WorldAtlas.Open(WorldAtlas.Layer.Sect, sect.getID());
         tryShowPastNames();
         showStatRow("Cultiway.Sect.Founded", sect.getFoundedDate(), MetaType.None, -1L, "iconAge");
         showStatRow("Cultiway.Sect.Level", sect.data.Level, MetaType.None, -1L, "iconWorldInfo");
@@ -717,10 +720,10 @@ public class SectWindow : WindowMetaGeneric<Sect, SectData>, ITraitWindow<SectTr
         if (worlds?.GetSectDomain(id) == null) return;
         var domain = showStatRow("Cultiway.SubWorld.Observe.SectDomain",
             "Cultiway.SubWorld.Template.CloudTerrace".Localize(), MetaType.None, -1L, "iconWorldInfo");
-        domain.on_click_value = () => worlds.FocusSectDomain(id, outside: false);
+        domain.on_click_value = () => { WorldAtlas.YieldToMap(); worlds.FocusSectDomain(id, outside: false); };
         var gate = showStatRow("Cultiway.SubWorld.Observe.SectEntrance",
             "Cultiway.SubWorld.Observe.Locate".Localize(), MetaType.None, -1L, "iconWorldInfo");
-        gate.on_click_value = () => worlds.FocusSectDomain(id, outside: true);
+        gate.on_click_value = () => { WorldAtlas.YieldToMap(); worlds.FocusSectDomain(id, outside: true); };
     }
 
     private void ShowDoctrineInfo(Sect sect)

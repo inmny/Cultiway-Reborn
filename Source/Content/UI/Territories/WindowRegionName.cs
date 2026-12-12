@@ -50,7 +50,7 @@ public sealed class WindowRegionName : AbstractWideWindow<WindowRegionName>
     protected override void Init()
     {
         instance = this;
-        UiWindowContext.Bind(BackgroundTransform);
+        UiMapSheet.Management(UiWindowContext.Bind(BackgroundTransform));
         var m = UiTheme.Current.Metrics;
         var root = UiLayout.Create(BackgroundTransform, "RegionNameEditor", false, 240, 142, m.SpacingLg);
         root.transform.localPosition = new Vector3(0, -8);

@@ -5,6 +5,7 @@ using Cultiway.Content.FamilyFarming;
 using Cultiway.Content.VillageDuties;
 using Cultiway.UI;
 using UnityEngine;
+using Cultiway.Content.UI.Atlas;
 using UnityEngine.UI;
 
 namespace Cultiway.Content.UI.VillageDuties;
@@ -128,7 +129,7 @@ public sealed partial class WindowVillageDuties
     private void LocateFarm(FamilyFarmPlot plot)
     {
         var tile = World.world.GetTile(plot.X + plot.Width / 2, plot.Y + plot.Height / 2);
-        GetComponent<ScrollWindow>().clickHide(); MoveCamera.instance.focusOn(tile.posV3);
+        GetComponent<ScrollWindow>().clickHide(); WorldAtlas.YieldToMap(); MoveCamera.instance.focusOn(tile.posV3);
     }
 
     /// <summary>沿用原版家庭详情和返回历史。</summary>
