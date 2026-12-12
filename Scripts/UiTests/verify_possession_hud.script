@@ -1,0 +1,84 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Extensions;
+using Cultiway.Core;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+
+// 独立副本中使用真实附体，再让中毒目标在切换世界时结束状态。
+var output = Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT");
+if (string.IsNullOrEmpty(output)) throw new Exception("请用独立副本运行");
+async Task Frames(int count)
+{
+    for (int i = 0; i < count; i++) await Game.NextFrame();
+}
+void Check(bool passed, string reason)
+{
+    if (!passed) throw new Exception(reason);
+}
+Config.paused = true;
+Game.Resume();
+ScrollWindow.hideAllEvent(false);
+await Frames(20);
+var tile = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block &&
+    t.neighbours.All(n => n.main_type.ground && !n.Type.block));
+var actor = World.world.units.createNewUnit("human", tile, pAdultAge: true);
+var target = World.world.units.createNewUnit("human", tile.neighbours.First(), pAdultAge: true);
+World.world.units.checkContainer();
+actor.setName("沈青玄");
+target.setName("玄衣客");
+var owner = actor.GetExtend();
+if (!owner.HasCultisys<Xian>()) owner.NewCultisys(Cultisyses.Xian);
+owner.GetCultisys<Xian>().level = 4;
+owner.GetCultisys<Xian>().wakan = 1000;
+owner.MarkCultiwayStatsDirty();
+actor.updateStats();
+var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+var assembly = typeof(ActorExtend).Assembly;
+var learn = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities").GetMethod(
+    "TryLearn", flags, null, new[] { typeof(ActorExtend), typeof(string) }, null);
+foreach (var id in new[] { "fireball", "hanging_blade", "fire_pillar", "earth_spike", "hail_fall", "water_surge",
+             "falling_bough", "wind_cut", "spirit_guard", "frost_awl", "spring_well", "poison_pool", "spark_mine" })
+    learn.Invoke(null, new object[] { owner, "v4." + id });
+ControllableUnit.setControllableCreature(actor);
+Config.paused = true;
+actor.setAttackTarget(target);
+target.addStatusEffect("poisoned", 20f);
+await Frames(35);
+var inner = PossessionUI.instance.transform.FindRecursive("Inner");
+var hud = inner.Find("BattleHud");
+var bar = inner.Find("CultiwayControlledActiveAbilityBar");
+var self = hud.Find("Possessed");
+Check(self.position.y > UnityEngine.Screen.height * .75f, "人物没有显示在画面上沿");
+Check(hud.Find("Opponent").gameObject.activeInHierarchy, "没有显示交战对象");
+var current = bar.FindRecursive("CurrentAbility").GetComponent<Text>();
+string before = current.text;
+var next = bar.Find("Next").GetComponent<Button>();
+Check(next.gameObject.activeInHierarchy, "长技能列表没有分页");
+next.onClick.Invoke();
+await Frames(5);
+Check(before != current.text, "翻页后选择未更新");
+actor.clearAttackTarget();
+await Frames(3);
+Check(!hud.Find("Opponent").gameObject.activeSelf, "解除目标后仍在显示");
+ControllableUnit.clear(false);
+await Frames(28);
+Check(!hud.gameObject.activeSelf && inner.Find("Character Panel").gameObject.activeSelf, "解除后未恢复原面板");
+var folder = Path.Combine(output, "possession-roundtrip");
+SaveManager.saveWorldToDirectory(folder);
+ControllableUnit.setControllableCreature(target);
+Config.paused = true;
+await Frames(23);
+Check(self.Find("Name").GetComponent<Text>().text == target.getName(), "换人后仍在显示上一个人物");
+World.world.save_manager.loadWorld(folder);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+Config.paused = true;
+await Frames(35);
+Check(!hud.gameObject.activeSelf && bar.GetComponent<CanvasGroup>().alpha == 0f, "换世界后仍有旧人物或能力");
+return "附体、分页、解除目标、换人、中毒状态随世界回收通过";

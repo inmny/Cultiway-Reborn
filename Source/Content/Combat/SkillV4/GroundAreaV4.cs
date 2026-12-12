@@ -175,13 +175,16 @@ internal static class GroundAreaV4
         internal void Prepare(WorldSpellCast world, SpellInstance part)
             => world.PrepareGround(part, Footprint(part));
 
-        internal SpellGroundFootprint Footprint(SpellInstance part)
+        internal SpellGroundFootprint Footprint(SpellInstance part) => Footprint(part.Recipe, part.Frame);
+
+        /// <summary>预览按成熟尺寸展示可覆盖地块，空心和继承范围沿用结算计算。</summary>
+        internal SpellGroundFootprint Footprint(SpellRecipe recipe, in SpellFrame frame)
         {
-            SpellVolume volume = Measure(part.Frame, Vector3.Scale(part.Recipe.Size, part.Recipe.Growth));
+            SpellVolume volume = Measure(frame, Vector3.Scale(recipe.Size, recipe.Growth));
             float inner = inherited?.Inner ?? 0f;
             if (ring) inner = Mathf.Max(inner, Mathf.Min(volume.Half.x, volume.Half.y) * .52f);
             return inherited is { Pieces: not null } multi
-                ? ScalePieces(multi, Vector3.Scale(part.Recipe.Size, part.Recipe.Growth))
+                ? ScalePieces(multi, Vector3.Scale(recipe.Size, recipe.Growth))
                 : inherited is { } source ? source.WithVolume(volume, inner) :
                 new SpellGroundFootprint(volume, volume.Centre, inner);
         }

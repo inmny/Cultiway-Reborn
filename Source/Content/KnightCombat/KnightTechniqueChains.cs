@@ -99,6 +99,7 @@ internal static class KnightTechniqueChains
         ConstructedAbilityService.QueuedDamageConfirmed += Damage;
         ConstructedAbilityService.CastEnded += Ended;
         CombatWorldService.TryLinkedTechnique += TryContinue;
+        ControlledCultivatorSkillControls.ReadLinks = PreviewLinks;
     }
 
     /// <summary>换世界时一并丢弃旧的施放和选招资料。</summary>
@@ -350,20 +351,36 @@ internal static class KnightTechniqueChains
          state.Technique?.ActiveUse.Maneuver.Motion is KnightManeuver.Cover or KnightManeuver.Withdraw &&
          (state.Results & Result.Arrived) != 0);
 
+    /// <summary>只读取已经发生的战果。预览不消费机会、不改下次决策时间，也不替玩家发招。</summary>
+    private static void PreviewLinks(ActorExtend caster, HashSet<ActiveAbilityHandle> choices)
+    {
+        Actor actor = caster.Base;
+        if (!HighKnight(caster) || !opportunities.TryGetValue(actor.data, out var state) ||
+            !CanContinue(actor, state, World.world.getCurWorldTime())) return;
+        Evaluate(caster, state, choices);
+    }
+
     /// <summary>较高阶骑士在正常战斗时从同一份已学清单寻找开局或兑现刚取得的接续。</summary>
     private static bool TryContinue(ActorExtend caster)
     {
         if (!HighKnight(caster)) return false;
+        Actor actor = caster.Base;
+        var state = opportunities.GetValue(actor.data, static _ => new Opportunity());
+        return Evaluate(caster, state, null);
+    }
+
+    /// <summary>自动战斗和附体提示共用站位、受力与可达性判断。</summary>
+    private static bool Evaluate(ActorExtend caster, Opportunity state, HashSet<ActiveAbilityHandle> preview)
+    {
         Actor actor = caster.Base;
         string group = actor.getWeaponAsset()?.group_id;
         if (group is not ("spear" or "sword" or "shield" or "axe" or "hammer" or "bow") ||
             !KnightTechniqueRuntimeService.CanAct(caster) || actor.under_forces || actor.position_height > .045f || actor.isInAir())
             return false;
         double now = World.world.getCurWorldTime();
-        var state = opportunities.GetValue(actor.data, static _ => new Opportunity());
-        if (now < state.NextProbe) return false;
+        if (preview == null && now < state.NextProbe) return false;
         bool linked = CanContinue(actor, state, now);
-        state.NextProbe = now + (linked ? .095 : .20);
+        if (preview == null) state.NextProbe = now + (linked ? .095 : .20);
         if (!linked && (actor.attack_target.isRekt() || !actor.canAttackTarget(actor.attack_target))) return false;
         RefreshLearned(caster, state, group);
         if (state.Learned.Count == 0) return false;
@@ -413,7 +430,7 @@ internal static class KnightTechniqueChains
             targets.Add(new Target(enemy, heading, distance, enemy.attack_target == actor,
                 readsWindup && CombatWorldService.SeesIncomingStrike(actor, enemy, now), cluster, lane, right, left, clear));
         }
-        return Choose(caster, state, targets, near, linked);
+        return Choose(caster, state, targets, near, linked, preview);
     }
 
     /// <summary>人物换装、领悟、遗忘或替换时重读；平时只检查已学且当前武器可用的招式。</summary>
@@ -441,7 +458,8 @@ internal static class KnightTechniqueChains
     }
 
     /// <summary>依真实距离、来向、前招结果选出少量可尝试的动作，再用正式入口受理。</summary>
-    private static bool Choose(ActorExtend caster, Opportunity state, ListPool<Target> targets, int near, bool linked)
+    private static bool Choose(ActorExtend caster, Opportunity state, ListPool<Target> targets, int near, bool linked,
+        HashSet<ActiveAbilityHandle> preview)
     {
         Actor actor = caster.Base;
         using var options = new ListPool<Option>();
@@ -498,6 +516,11 @@ internal static class KnightTechniqueChains
                 bestScore = score;
             }
             if (bestScore > 0f) options.Add(best);
+        }
+        if (preview != null)
+        {
+            foreach (var option in options) preview.Add(option.Choice.Handle);
+            return options.Count > 0;
         }
         if (options.Count == 0) return false;
         options.Sort((left, right) => right.Score.CompareTo(left.Score));

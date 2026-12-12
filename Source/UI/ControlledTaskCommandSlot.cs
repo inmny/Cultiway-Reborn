@@ -21,7 +21,7 @@ internal sealed class ControlledTaskCommandSlot : MonoBehaviour
             typeof(LayoutElement), typeof(UiListRowRootMarker), typeof(ControlledTaskCommandSlot));
         root.transform.SetParent(parent, false);
         UiLayout.SetSize(root.transform, 145f, 28f);
-        UiResources.ApplySurface(root.GetComponent<Image>(), UiSurface.Button);
+        UiJournal.SetRowSurface(root.GetComponent<Image>(), false);
 
         var iconObject = new GameObject("Icon", typeof(RectTransform), typeof(Image));
         iconObject.transform.SetParent(root.transform, false);
@@ -32,7 +32,7 @@ internal sealed class ControlledTaskCommandSlot : MonoBehaviour
         iconRect.sizeDelta = new Vector2(18f, 18f);
         iconObject.GetComponent<Image>().raycastTarget = false;
 
-        Text label = UiElements.CreateText(root.transform, "Label", string.Empty, 104f, 26f, 7,
+        Text label = UiElements.CreateText(root.transform, "Label", string.Empty, 104f, 26f, 9,
             TextAnchor.MiddleLeft, FontStyle.Bold);
         RectTransform labelRect = label.rectTransform;
         labelRect.anchorMin = new Vector2(0f, 0f);
@@ -76,12 +76,13 @@ internal sealed class ControlledTaskCommandSlot : MonoBehaviour
     {
         commandId = command.id;
         label.text = command.NameLocaleKey.Localize();
-        label.color = availability.Enabled ? UiTheme.Current.Palette.PrimaryText : UiTheme.Current.Palette.MutedText;
         UiResources.SetImage(icon, command.IconPath);
         UiStateStyle.ApplyVisual(button, selected
             ? UiControlState.Selected
             : availability.Enabled ? UiControlState.Normal : UiControlState.Disabled);
 
+        UiJournal.SetRowSurface((Image)button.targetGraphic, selected);
+        label.color = selected ? UiJournal.Style.Gold : availability.Enabled ? UiJournal.Style.Ivory : UiJournal.Style.Muted;
         statusIcon.SetActive(!availability.Enabled);
         if (!availability.Enabled)
         {

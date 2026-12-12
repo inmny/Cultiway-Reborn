@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using Cultiway.Content.Artifacts;
+using Cultiway.Content.Combat.BasicSpells;
 using Cultiway.Core.Libraries;
 using Cultiway.Content.Components;
 using Cultiway.Content.UI.CreatureInfoPages;
@@ -15,6 +17,48 @@ namespace Cultiway.Content.UI;
 /// <summary>从玩法侧提供人物志摘要。附体时读取命魂的修为，装备取当前身体实际穿戴。</summary>
 internal static class ActorProfileReader
 {
+    /// <summary>附体只读取境界，不生成整本人物志的物品和突破说明。</summary>
+    internal static string Realm(Actor actor)
+    {
+        var body = actor.GetExtend();
+        var context = SkillCasterContextService.Resolve(body);
+        var owner = context.IsValid ? context.Owner : body;
+        var path = DisplayPath(owner);
+        if (path == null) return actor.asset.getLocalizedName();
+        int level = path.GetCurrentLevel(owner);
+        return level >= 0 && level < path.LevelNumber ? path.GetLevelName(level) : path.GetName();
+    }
+
+    /// <summary>与受击顺序一致，个人护盾取当前生效的一种，器物取已挂接的实际余量。</summary>
+    internal static float Shield(Actor actor)
+    {
+        float amount = 0;
+        if (SpiritGuardDamageHook.SpiritGuards.TryGetValue(actor.id, out var guard) ||
+            SpiritGuardDamageHook.ClayGuards.TryGetValue(actor.id, out guard)) amount = guard.Available;
+        var owner = actor.GetExtend();
+        if (!owner.HasEquippedArtifacts()) return amount;
+        foreach (var item in owner.GetEquippedArtifacts())
+        {
+            if (!item.TryGetComponent(out ArtifactAbilityRuntime runtime) || !runtime.attached ||
+                runtime.abilities == null) continue;
+            foreach (var entry in runtime.abilities)
+                if (entry.values != null)
+                    foreach (var value in entry.values)
+                        if (value.key == ArtifactAbilities.ShieldCurrent) amount += value.number;
+        }
+        return amount;
+    }
+
+    /// <summary>附体和人物志采用同一主修顺序。</summary>
+    private static BaseCultisysAsset DisplayPath(Cultiway.Core.ActorExtend owner)
+    {
+        var path = Cultisyses.GetDisplayCultisys(owner);
+        if (path != null) return path;
+        foreach (var candidate in ProgressionService.RegisteredCultisyses)
+            if (candidate.IsOwnedBy(owner)) return candidate;
+        return null;
+    }
+
     internal static ActorProfile Read(Actor actor)
     {
         var profile = new ActorProfile();
@@ -30,10 +74,7 @@ internal static class ActorProfileReader
 
         var context = SkillCasterContextService.Resolve(ae);
         var owner = context.IsValid ? context.Owner : ae;
-        var path = Cultisyses.GetDisplayCultisys(owner);
-        if (path == null)
-            foreach (var candidate in ProgressionService.RegisteredCultisyses)
-                if (candidate.IsOwnedBy(owner)) { path = candidate; break; }
+        var path = DisplayPath(owner);
         if (path == null) return profile;
         int level = path.GetCurrentLevel(owner);
         profile.PrimaryPath = path;

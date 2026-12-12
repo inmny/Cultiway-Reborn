@@ -461,9 +461,7 @@ public sealed class SpellRunner(ISpellWorld world)
         for (int index = 0; index < count; index++)
         {
             SpellSlot part = arrangement?.Slots[index] ?? default;
-            CastAim lane = arrangement != null ? arrangement.Aim(aim, part) :
-                recipe.Layout == SpellLayout.Fan ? FanAim(recipe, aim, index) : aim;
-            Vector3 slot = arrangement == null ? lane.Target + (Vector3)Offset(recipe, lane, index) : lane.Target;
+            CastAim lane = ResolveLane(recipe, aim, index, out Vector3 slot);
             Vector3 origin = recipe.Origin(lane.InWorld(World), slot);
             float delay = arrangement == null ? index * recipe.Interval : part.Delay * .001f;
             bool leadsWave = index == 0 || arrangement != null && arrangement.Slots[index - 1].Delay != part.Delay;
@@ -519,6 +517,16 @@ public sealed class SpellRunner(ISpellWorld world)
 
     internal void Delay(SpellEffectContext context, float seconds, Action<SpellEffectContext> apply) =>
         delayed.Add((current + seconds, context, apply));
+
+    /// <summary>演示、长按瞄准和正式发射共用同一个阵位与方向。</summary>
+    internal static CastAim ResolveLane(SpellRecipe recipe, in CastAim aim, int index, out Vector3 slot)
+    {
+        var arrangement = recipe.Arrangement;
+        var lane = arrangement != null ? arrangement.Aim(aim, arrangement.Slots[index]) :
+            recipe.Layout == SpellLayout.Fan ? FanAim(recipe, aim, index) : aim;
+        slot = arrangement == null ? lane.Target + (Vector3)Offset(recipe, lane, index) : lane.Target;
+        return lane;
+    }
 
     private static CastAim FanAim(SpellRecipe recipe, in CastAim aim, int index)
     {

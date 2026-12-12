@@ -74,8 +74,7 @@ internal sealed class ControlledTaskOrderTracker : MonoBehaviour
         panelRect.pivot = new Vector2(0.5f, 1f);
         panelRect.anchoredPosition = new Vector2(0f, -8f);
         panelRect.sizeDelta = new Vector2(344f, 34f);
-        UiResources.ApplySurface(panel.GetComponent<Image>(), UiSurface.WindowInner,
-            UiTheme.Current.Palette.InnerPanelTint);
+        UiJournal.Slice(panel.GetComponent<Image>(), UiResources.Key);
         panel.GetComponent<Image>().raycastTarget = false;
 
         var icon = new GameObject("CommandIcon", typeof(RectTransform), typeof(Image));
@@ -152,6 +151,7 @@ internal sealed class ControlledTaskOrderTracker : MonoBehaviour
         }
         ControlledTaskOrderView order = orders[index];
         panelRect.gameObject.SetActive(true);
+        panelRect.anchoredPosition = new Vector2(0, CharacterPanelExtensionHost.HasOpponent ? -95 : -10);
         UiResources.SetImage(commandIcon, order.IconPath);
         string commandName = order.CommandNameLocaleKey.Localize();
         string state = GetStateLocaleKey(order.State).Localize();

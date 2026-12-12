@@ -32,7 +32,7 @@ namespace Cultiway.Content.Combat.SkillV4;
 
 /// <summary>用人物已经领悟的法术记录受理四代施放。</summary>
 [Dependency(typeof(SkillCastResources), typeof(SkillTrajectories))]
-internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider, ICombatStepRoute, ICombatCounterTiming
+internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider, IAbilityAimPreview, ICombatStepRoute, ICombatCounterTiming
 {
     /// <summary>已学四代法术在主动能力系统中的来源。</summary>
     internal const string Provider = "content.learned_spell_v4";
@@ -358,6 +358,10 @@ internal sealed class LearnedSpellV4Abilities : ICanInit, IActiveAbilityProvider
         }
         return Mathf.Max(0f, range);
     }
+
+    /// <summary>使用已学原术的编排和真实地面。</summary>
+    public void Preview(ActorExtend caster, ActiveAbilityHandle handle, in ActiveAbilityTarget target, AbilityAimPreview result) =>
+        SpellAimPreview.Read(caster, handle.EntryId, target, result);
 
     /// <summary>仅以圆形落点作用的法术提供圆形范围预览。</summary>
     public float ResolveEffectRadius(ActorExtend caster, ActiveAbilityHandle handle) => Resolve(caster, handle)?.Radius ?? 0f;

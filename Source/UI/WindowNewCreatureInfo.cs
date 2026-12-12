@@ -60,6 +60,17 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
 
     public static void Show() => ScrollWindow.showWindow(WindowId);
 
+    /// <summary>随身物品复用背包的装备、服药和归属复核。只为本次打开指定起始页。</summary>
+    private static Actor inventoryOwner;
+    internal static void ShowControlledInventory(Actor unit)
+    {
+        if (unit == null || unit.isRekt() || !ControllableUnit.isControllingUnit(unit) || ControllableUnit.count() != 1) return;
+        SelectedUnit.clear();
+        SelectedUnit.select(unit);
+        inventoryOwner = unit;
+        Show();
+    }
+
     protected override void Init()
     {
         _instance = this;
@@ -144,7 +155,11 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     }
 
     public override void OnNormalDisable() => ClearWorldBinding();
-    internal static void ClearWorldState() => _instance?.ClearWorldBinding();
+    internal static void ClearWorldState()
+    {
+        inventoryOwner = null;
+        _instance?.ClearWorldBinding();
+    }
 
     /// <summary>释放页面、物品、法术和原版肖像持有的对象。</summary>
     private void ClearWorldBinding()
@@ -174,7 +189,10 @@ public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatur
     {
         trail.Clear();
         BindActor(SelectedUnit.unit);
-        SelectSection(CreatureInfoSection.Overview);
+        bool bag = actor == inventoryOwner && ControllableUnit.isControllingUnit(actor) && HasChapter(nameof(InventoryPage));
+        inventoryOwner = null;
+        if (bag) SelectSection(CreatureInfoSection.Items, nameof(InventoryPage));
+        else SelectSection(CreatureInfoSection.Overview);
     }
 
     private void BindActor(Actor unit)

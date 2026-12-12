@@ -75,6 +75,7 @@ public class PossessionStatusEffectIcon : APrefabPreview<PossessionStatusEffectI
     public void Clear()
     {
         Init();
+        _tip.setHoverAction(null);
         gameObject.SetActive(false);
     }
 

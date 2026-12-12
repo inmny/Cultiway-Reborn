@@ -1815,3 +1815,12 @@ Cultiway.SubWorld.Tool.Gathered,材料已放入人物背包
 Cultiway.SubWorld.Tool.GatherFailed,人物未能完成采集
 Cultiway.UI.SubWorldBuildingCatalog Title,小世界建筑
 Cultiway.SubWorld.Tool.SelectBuilding,选择建筑
+Cultiway.Hud.Identity,{0} 岁 · 等级 {1} · 击败 {2}
+Cultiway.Hud.Prepare,蓄势
+Cultiway.Hud.Act,施展
+Cultiway.Hud.Bag,随身物品
+Cultiway.Hud.BagHint,查看背包、穿卸法宝或服用丹药
+Cultiway.Hud.Artifact,法宝
+Cultiway.Hud.Weapon,持械招式
+Cultiway.Hud.Paper,符箓与卷轴
+Cultiway.Hud.Cycle,点击选中下一项 · {0} 项可选

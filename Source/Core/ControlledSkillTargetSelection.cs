@@ -25,7 +25,7 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
     private const int CircleSegments = 96;
     private const string SelectionEffectPath = "effects/PrefabUnitSelectionEffect";
     private const string SelectionEffectFallbackPath = "effects/unit_selected_effect";
-    private static readonly Color CastRangeColor = new(0.2f, 0.62f, 1f, 0.28f);
+    private static readonly Color CastRangeColor = new(0.2f, 0.62f, 1f, 0.10f);
     private static readonly Color FriendlyTargetColor = new(0.2f, 1f, 0.48f, 0.85f);
     private static readonly Color ValidTileColor = new(0.2f, 0.95f, 0.42f, 0.82f);
     private static readonly Color SkippedTileColor = new(1f, 0.28f, 0.18f, 0.68f);
@@ -197,6 +197,7 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
 
     private void Cancel()
     {
+        Focus = null;
         _pressActive = false;
         _selecting = false;
         _preparingActor = null;
@@ -207,11 +208,19 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
 
     private bool IsCastKeyHeld() => _castHotkey?.isHolding() == true;
 
+    /// <summary>只有瞄准确实锁定了人物时才临时替换交战对象。</summary>
+    internal static Actor Focus { get; private set; }
+    private readonly AbilityAimPreview preview = new();
+    private ControlledSkillAimDrawing footprint;
+    private float nextPreview;
+    private Vector3 lastAim;
+
     private void CreateCircle()
     {
         _lineMaterial = CreateRenderMaterial(Color.white);
         _castRangeMaterial = CreateRenderMaterial(CastRangeColor);
         _castRangeFill = CreateCircleFill("CastRangeFill", 49);
+        footprint = new ControlledSkillAimDrawing(transform, _lineMaterial);
         _circle = CreateCircleRenderer("TargetSelectionCircle", CircleWidth, 50);
         _circle.enabled = false;
     }
@@ -419,8 +428,18 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
         _center = ControlledCultivatorSkillControls.ClampTargetPos(caster, _preparingAbility, point);
         _displayRadius = effectRadius > 0f ? effectRadius : _radius;
         var area = new SkillTargetSelectionArea(true, _center, _displayRadius);
-        var targets = ControlledCultivatorSkillControls.CollectManualTargets(actor, area,
-            World.world.kingdoms_wild.get("possessed"));
+        var order = ControlledCultivatorSkillControls.ReadTarget(actor, _preparingAbility, descriptor, area);
+        var targets = order.ExplicitTargets;
+        Focus = order.Object as Actor;
+        if (Time.unscaledTime >= nextPreview || (lastAim - order.Position).sqrMagnitude > .04f)
+        {
+            lastAim = order.Position;
+            nextPreview = Time.unscaledTime + .075f;
+            preview.Clear();
+            if (ActiveAbilityService.TryResolveProvider(_preparingAbility, out var provider) && provider is IAbilityAimPreview source)
+                source.Preview(caster, _preparingAbility, order, preview);
+            footprint.Draw(preview);
+        }
         bool worldTarget = descriptor.TargetRelation == SkillUseTargetRelation.WorldTile;
         if (worldTarget)
         {
@@ -445,7 +464,7 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
 
         _circle.startColor = color;
         _circle.endColor = color;
-        _circle.enabled = true;
+        _circle.enabled = !preview.ExactArea;
 
         for (var i = 0; i < CircleSegments; i++)
         {
@@ -458,7 +477,8 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
 
         _circle.SetPositions(_circlePoints);
         UpdateCastRangeFill(actor, caster);
-        UpdateSelectionMarkers(actor, targets, worldTarget);
+        if (preview.ExactArea) _selectionMarkerPool?.Clear();
+        else UpdateSelectionMarkers(actor, targets, worldTarget);
     }
 
     private void UpdateCastRangeFill(Actor actor, ActorExtend caster)
@@ -546,10 +566,15 @@ internal sealed class ControlledSkillTargetSelection : MonoBehaviour
         }
 
         _selectionMarkerPool?.Clear();
+        _tilePreview.Clear();
+        preview.Clear();
+        footprint?.Hide();
+        nextPreview = 0;
     }
 
     private void OnDestroy()
     {
+        footprint?.Dispose();
         if (_lineMaterial != null)
         {
             Destroy(_lineMaterial);

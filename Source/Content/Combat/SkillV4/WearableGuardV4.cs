@@ -111,6 +111,7 @@ internal static class WearableGuardV4
         protected bool InScope => Live && cast.Order.WorldScope?.IsValid() != false && cast.Allows(Wearer.current_position);
         protected SpellEffectContext Activation;
         protected float Remaining;
+        public float Available => InScope ? Remaining : 0f;
         internal float Strength { get; private set; }
         internal bool Delivered, Incoming;
         public bool IsPresent => Wearer != null;

@@ -124,7 +124,23 @@ public class Manager : ICanInit
         CharacterPanelExtensions.RegisterProgressBar("cultiway_vigor",
             a => a.GetExtend().HasCultisys<Knight>(),
             ReadVigorPanelValue);
-        PossessionStatusEffectsUi.Ensure();
+        ControlledQuickChoice.Classify = handle => handle.ProviderId switch
+        {
+            ArtifactActiveAbilityProvider.ProviderId => ControlledQuickChoice.Group.Artifact,
+            KnightCombat.KnightTechniqueAbilityProvider.ProviderId => ControlledQuickChoice.Group.Weapon,
+            TalismanActiveAbilityProvider.ProviderId or MagicScrollActiveAbilityProvider.ProviderId => ControlledQuickChoice.Group.Paper,
+            _ => ControlledQuickChoice.Group.None,
+        };
+        ControlledQuickChoice.SourceImage = (actor, handle) =>
+            handle.ProviderId == KnightCombat.KnightTechniqueAbilityProvider.ProviderId && actor.getWeaponAsset() is { } weapon
+                ? Combat.EquippedWeaponVisualService.ResolveSprite(actor, weapon)
+                : handle.Source.TryGetComponent(out SpecialItem item) ? item.GetSprite() : null;
+        CharacterPanelExtensions.Realm = ActorProfileReader.Realm;
+        CharacterPanelExtensions.Shield = ActorProfileReader.Shield;
+        CharacterPanelExtensions.RegisterProgressBar("cultiway_mana",
+            a => a.GetExtend().HasCultisys<Magic>(),
+            a => new CharacterPanelProgressBarState(a.getMana(), a.getMaxMana(), "ui/icons/iconMana",
+                "Cultiway.CultisysTooltip.Resource.Mana", fillColor: UiTheme.Current.Journal.Mana));
 
         WindowWorldWakan.CreateAndInit($"Cultiway.UI.{nameof(WindowWorldWakan)}");
         Cultiway.UI.Manager.AddButton(TabButtonType.WORLD, PowerTabSections.WorldWakan, 100,
