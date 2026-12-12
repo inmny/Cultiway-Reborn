@@ -113,3 +113,63 @@ Cultiway.Inspect.Status,状态,Status
 Cultiway.Inspect.Duration,持续时间,Duration
 Cultiway.Inspect.AppliedBy,施加者,Applied by
 Cultiway.Inspect.Pulse,生效间隔,Interval
+Cultiway.Profile.Life,生平,Life
+Cultiway.Profile.Chronicle,生平纪事,Milestones
+Cultiway.Profile.Kin,亲缘师承,Kin & lineage
+Cultiway.Profile.Abilities,所掌能力,Abilities
+Cultiway.Profile.Back,返回,Back
+Cultiway.Profile.Dated,第{0}年  ·  {1},Year {0}  ·  {1}
+Cultiway.Profile.Born,诞生,Birth
+Cultiway.Profile.Advance,突破至{0},Reached {0}
+Cultiway.Profile.Granted,获授{0},Granted {0}
+Cultiway.Profile.Failed,尝试突破{0}未成,Failed to reach {0}
+Cultiway.Profile.Create,创法  ·  {0},Created  ·  {0}
+Cultiway.Profile.Created,自行创法,Original spell
+Cultiway.Profile.JoinMaster,拜{0}为师,Studied under {0}
+Cultiway.Profile.Graduate,出师  ·  {0},Graduated under {0}
+Cultiway.Profile.Study,受传  ·  {0},Inherited  ·  {0}
+Cultiway.Profile.NoKin,暂无可追溯的亲缘或师承,No recorded family or teacher
+Cultiway.Profile.Teacher,师父,Teacher
+Cultiway.Profile.Student,弟子,Student
+Cultiway.Profile.Successor,衣钵传人,Successor
+Cultiway.Profile.Transmission,传授功法 {0}  ·  传授法术 {1},Manuals {0}  ·  Spells {1}
+Cultiway.Profile.SectHead,掌门,Sect head
+Cultiway.Profile.Parent,双亲,Parent
+Cultiway.Profile.Child,子女,Child
+Cultiway.Profile.Partner,伴侣,Partner
+Cultiway.Profile.FromItem,来自器物,Item
+Cultiway.Profile.Innate,自身能力,Innate
+Cultiway.Profile.Martial,战技,Technique
+Cultiway.Profile.LearnedSource,已学法术,Learned spell
+Cultiway.Inspect.Checks,条件,Checks
+Cultiway.Inspect.Pending,前置尚未完成,Pending earlier steps
+Cultiway.Inspect.Satisfied,已满足,Met
+Cultiway.Inspect.InProgress,进行中,In progress
+Cultiway.Inspect.NeedsStart,待开始,Not started
+Cultiway.Inspect.Missing,未满足,Unmet
+Cultiway.Inspect.Related,相关资料,Related
+Cultiway.Inspect.Removal,解除方式,Removal
+Cultiway.Inspect.Both,可净化或驱散,Cleanse or dispel
+Cultiway.Inspect.Cleanse,可净化,Cleanse
+Cultiway.Inspect.Dispel,可驱散,Dispel
+Cultiway.Inspect.Special,由状态自身规则结束,Specific end conditions
+Cultiway.Profile.Pills,丹药,Elixirs
+Cultiway.Check.Preparation,突破准备,Preparation
+Cultiway.Check.Challenge,渡劫,Trial
+Cultiway.Check.FullWakan,灵气充盈,Full energy
+Cultiway.Check.ElementRoot,灵根,Affinity
+Cultiway.Check.QiFoundationReady,真气凝练,Qi refinement
+Cultiway.Check.Jindan,金丹,Golden core
+Cultiway.Check.SeedAwakeningReady,种子唤醒,Seed awakening
+Cultiway.Check.Yuanying,元婴,Nascent soul
+Cultiway.Check.NinefoldYuanying,元婴九转,Ninth cycle
+Cultiway.Check.Yuanshen,元神,Spirit
+Cultiway.Check.FullVigor,斗气充盈,Full vigor
+Cultiway.Check.FullSpirit,精神充盈,Full spirit
+Cultiway.Check.YaoPowerNearlyFull,妖力充盈,Full beast energy
+Cultiway.Check.BodyStabilityAbove,妖躯稳定,Stability
+Cultiway.Check.NoPendingDigestion,精华消化,Digestion
+Cultiway.Check.CoreForTransformation,妖丹完好,Intact beast core
+Cultiway.Profile.JoinSect,拜入{0},Joined {0}
+Cultiway.Inspect.Target,作用目标,Target
+Cultiway.Inspect.Activation,使用方式,Mode

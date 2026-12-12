@@ -226,6 +226,7 @@ BuildInspector(frame.Content); // 业务元素只进入 Content，不进入带�
 - `UiJournal` 负责左侧导航、中间展示、右侧详情三栏。坐标按各栏左上角计算。只需局部样式时可单用 `Tab`、`Label`、`Rule` 和 `UiResourceMeter`。列表在预制体创建时调用 `UiListRowChrome.Attach`，实例初始化时调用 `From`，由所在卷册决定行底色。
 - 右侧多页内容用 `UiJournalChapters`。按当前实体筛选可用页，将切页回调与标题解析器交给控件。内容插入 `Content`，只为访问过的页实例化一次。页面保存世界引用或悬停回调时实现 `IWorldBoundCreatureInfoPage`，归还池化条目时清理回调。
 - 人物扩展页面在玩法登记处用 `RegisterPage(CreatureInfoSection, ...)` 声明所属分组。首屏数据通过 `ActorProfileReader` 读取。新玩法不应在导航层增加按页面名称判断的分支。
+- 人物志跨页查看使用 `WindowNewCreatureInfo.VisitChapter`，跨人物用 `Visit`，显示人物从 `ViewedActor` 读取。`ActorJournalPage` 分页绑定四行，生平使用 `SetupTimeline`。展示能力时使用 `ActiveAbilityService.Inspect`，会写入角色状态的提供方另行实现 `IAbilityInspection`。
 - 卷册内的图标与摘要行可用 `UiJournal.Entry`。使用 `JournalInspection.Build` 为每本卷册创建一份查看页，保留原列表的选择和滚动位置。预览只绑定当前对象，关闭窗口和换世界时调用 `Close`。查看与使用物品分开，操作前重新核实所属关系和可用条件。
 - 需要临时选择菜单时，可将 `UiOptionMenuConfig.JournalDetails` 指向右栏。原版控件保留滚动、搜索和输入行为。法体演示范围、器身投影和仅展示资料的情况见[共用详情](../Doc/界面全面重构/第2阶段-法术法宝与物品详情.md#已接入的查看页)。
 - 列表筛选、编辑器、地图浮层可以沿用卷册的字体、语义色和按钮状态，布局按主要操作选择。窗口底画由各自的展示组件管理，避免把人物图像资源加载到每个窗口。

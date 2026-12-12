@@ -128,10 +128,21 @@ internal sealed class UiJournal
         private readonly Text title, state;
         private readonly Button button;
 
-        internal Entry(Transform host, string id)
+        internal Entry(Transform host, string id, float height = 46, bool timeline = false)
         {
-            var row = Block(host, id, 0, 0, 236, 46, Style.Row);
+            var row = Block(host, id, 0, 0, 236, height, timeline ? Color.clear : Style.Row);
             button = Action(row, null);
+            if (timeline)
+            {
+                var pin = Block(row.transform, "YearMark", 9, 19, 7, 7, Style.Gold);
+                pin.rectTransform.localRotation = Quaternion.Euler(0, 0, 45);
+                Block(pin.transform, "Jade", 1, 1, 5, 5, Style.Selected);
+                icon = Block(row.transform, "Item", 28, 8, 28, 28, Color.white);
+                icon.preserveAspect = true;
+                title = Label(row.transform, "Name", 64, 2, 170, 21, Body, Style.Ivory);
+                state = Label(row.transform, "State", 64, 23, 170, 17, Caption, Style.Gold);
+                return;
+            }
             Art(row.transform, "Socket", 2, 2, 42, 42, UiResources.Socket);
             icon = Block(row.transform, "Item", 7, 7, 32, 32, Color.white);
             icon.preserveAspect = true;
@@ -146,7 +157,8 @@ internal sealed class UiJournal
             title.text = name;
             state.text = summary;
             button.onClick.RemoveAllListeners();
-            button.onClick.AddListener(select);
+            button.interactable = select != null;
+            if (select != null) button.onClick.AddListener(select);
         }
 
         internal void Clear()

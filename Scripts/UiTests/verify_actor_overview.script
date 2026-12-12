@@ -148,7 +148,17 @@ foreach(string id in new[]{"Practice","SkillPage","Items","Combat","Relations","
             id+" 玉饰实际边界异常 "+string.Join(",",edges));
         chapterWidths.Add(selected.rectTransform.rect.width);
     }
-    if(id=="Combat")Check(Current()=="Attributes"&&info.GetComponentsInChildren<Cultiway.UI.Prefab.PolygonGraph>().Length==2,"战力图缺失");
+    if(id=="Combat")
+    {
+        Check(Current()=="Abilities" && info.GetComponentsInChildren<Button>().Any(b=>b.name=="JournalEntry"),"战力目录缺失");
+        Btn("JournalEntry").onClick.Invoke(); await Frames();
+        Check(inspection.gameObject.activeInHierarchy,"能力条目未打开详情");
+        Btn("DismissDetail").onClick.Invoke();
+        details.Find("Chapters").GetComponentsInChildren<Button>().First(b=>b.name=="Chapter" &&
+            b.GetComponentInChildren<Text>().text=="Cultiway.Profile.Attributes".Localize()).onClick.Invoke();
+        await Frames();
+        Check(Current()=="Attributes"&&info.GetComponentsInChildren<Cultiway.UI.Prefab.PolygonGraph>().Length==2,"战力图缺失");
+    }
     if(id=="Items")
     {
         Btn("EquippedArtifact").onClick.Invoke();
@@ -225,7 +235,7 @@ Cultiway.Content.Combat.CombatStatusEffects.ApplyStatus(actor,Cultiway.Content.S
 SelectedUnit.select(actor);
 WindowNewCreatureInfo.Show();await Frames(30);
 Btn("Combat").onClick.Invoke();await Frames();
-var statuses=details.Find("Chapters").GetComponentsInChildren<Button>().First(button=>button.name=="Chapter");
+var statuses=details.Find("Chapters").GetComponentsInChildren<Button>().First(button=>button.name=="Chapter" && button.GetComponentInChildren<Text>().text=="StatusEffectPage".Localize());
 statuses.onClick.Invoke();await Frames();
 Btn("Status").onClick.Invoke();await Capture("status");
 Check(inspection.GetComponentsInChildren<Text>().Any(text=>text.text==actor.getName()),"状态来源缺失");

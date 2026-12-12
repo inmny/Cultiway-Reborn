@@ -72,7 +72,7 @@ public static class ProgressionService
     /// <summary>
     ///     无副作用地查询指定体系当前的候选过渡、接近度和首个未满足关卡。
     /// </summary>
-    internal static ProgressionQuery Query<T>(CultisysAsset<T> cultisys, ActorExtend actor)
+    internal static ProgressionQuery Query<T>(CultisysAsset<T> cultisys, ActorExtend actor, List<ProgressionCheck> checks = null)
         where T : struct, ICultisysComponent
     {
         if (!actor.HasCultisys<T>()) return ProgressionQuery.None();
@@ -86,9 +86,12 @@ public static class ProgressionService
         if (transition.TargetLevel > cultisys.MaxUnlockedLevel) return ProgressionQuery.None(component.CurrLevel);
 
         var approaching = transition.IsApproaching?.Invoke(actor, cultisys, ref component) ?? true;
-        var gate = approaching
-            ? EvaluateNaturalGates(transition, actor, cultisys, ref component, false, out _)
-            : ProgressionGateResult.NotReady("progression.not_approaching");
+        var gate = ProgressionGateResult.NotReady("progression.not_approaching");
+        if (approaching || checks != null)
+        {
+            var result = EvaluateNaturalGates(transition, actor, cultisys, ref component, false, out _, checks, approaching);
+            if (approaching) gate = result;
+        }
         return new ProgressionQuery(true, transition.Id, transition.Kind, component.CurrLevel,
             transition.TargetLevel, approaching, gate);
     }
@@ -410,6 +413,8 @@ public static class ProgressionService
             case ProgressionResolutionState.Failure:
                 if (mode == ProgressionMode.Natural)
                     Apply(transition.FailureEffects, actor, cultisys, resolution.Payload);
+                if (mode == ProgressionMode.Natural && transition.Kind == ProgressionKind.Major)
+                    ActorChronicle.Add(actor.Base, "Failed", cultisys.id, rank: transition.TargetLevel);
                 actor.MarkCultiwayStatsDirty();
                 return new ProgressionResult(ProgressionResultCode.Failed, transition.Id, fromLevel,
                     actor.GetCultisys<T>().CurrLevel, resolution.Reason);
@@ -482,25 +487,46 @@ public static class ProgressionService
                                                                   CultisysAsset<T> cultisys,
                                                                   ref T component,
                                                                   bool startStages,
-                                                                  out bool challengeGate)
+                                                                  out bool challengeGate,
+                                                                  List<ProgressionCheck> checks = null,
+                                                                  bool approaching = true)
         where T : struct, ICultisysComponent
     {
         challengeGate = false;
-        for (var i = 0; i < transition.Requirements.Count; i++)
+        var first = ProgressionGateResult.Satisfied;
+        foreach (var requirement in transition.Requirements)
         {
-            var result = transition.Requirements[i](actor, cultisys, ref component);
-            if (result.State != ProgressionGateState.Satisfied) return result;
+            string label = checks == null ? null : transition.LabelOf(requirement);
+            if (label == null && (!approaching || first.State != ProgressionGateState.Satisfied))
+            {
+                checks?.Add(new ProgressionCheck(null, null));
+                continue;
+            }
+            var result = requirement(actor, cultisys, ref component);
+            checks?.Add(new ProgressionCheck(label, result));
+            if (result.State == ProgressionGateState.Satisfied) continue;
+            if (checks == null) return result;
+            if (first.State == ProgressionGateState.Satisfied) first = result;
         }
 
-        var context = CreateStageContext(actor, cultisys, transition, ProgressionMode.Natural,
-            component.CurrLevel);
-        var preparation = EvaluateStage(transition.Preparation, context, startStages);
-        if (preparation.State != ProgressionGateState.Satisfied) return preparation;
-        challengeGate = transition.Challenge != null;
-        return EvaluateStage(transition.Challenge, context, startStages);
+        // 后续阶段依赖上一步完成。只读查询从不开始工作单或渡劫。
+        var context = CreateStageContext(actor, cultisys, transition, ProgressionMode.Natural, component.CurrLevel);
+        if (transition.Preparation != null)
+        {
+            bool ready = approaching && first.State == ProgressionGateState.Satisfied;
+            if (ready) first = EvaluateStage(transition.Preparation, context, startStages);
+            checks?.Add(new ProgressionCheck("Cultiway.Check.Preparation", ready ? first : null));
+        }
+        if (transition.Challenge != null)
+        {
+            challengeGate = approaching && first.State == ProgressionGateState.Satisfied;
+            if (challengeGate) first = EvaluateStage(transition.Challenge, context, startStages);
+            checks?.Add(new ProgressionCheck("Cultiway.Check.Challenge", challengeGate ? first : null));
+        }
+        return first;
     }
 
-    /// <summary>读取一个可选长期阶段，并在允许启动且返回 NeedsStart 时调用其 Start。</summary>
+    /// <summary>读取一个可选长期阶段，只在实际启动时调用其 Start。</summary>
     private static ProgressionGateResult EvaluateStage(IProgressionStage stage, ProgressionStageContext context,
                                                         bool start)
     {

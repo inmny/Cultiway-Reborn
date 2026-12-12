@@ -1,0 +1,135 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using Cultiway.Content;
+using Cultiway.Content.Components;
+using Cultiway.Content.Const;
+using Cultiway.Core;
+using Cultiway.Core.Components;
+using Cultiway.UI;
+using Friflo.Engine.ECS;
+using Cultiway.Utils.Extension;
+using UnityEngine;
+using UnityEngine.UI;
+
+if (!Application.persistentDataPath.Contains("cultiway-dev")) throw new Exception("只能使用独立调试环境");
+Config.paused = true;
+Game.Resume();
+LocalizedTextManager.instance.setLanguage("cz");
+async Task Frames(int count = 5)
+{
+    for (int i = 0; i < count; i++) await Game.NextFrame();
+}
+ScrollWindow.hideAllEvent(false);
+await Frames(16);
+var tile = World.world.tiles_list.First(t => t.main_type.ground && !t.Type.block);
+var actor = World.world.units.createNewUnit("human", tile, pAdultAge: true);
+actor.setName("沈青玄");
+World.world.units.checkContainer();
+var owner = actor.GetExtend();
+owner.GetOrAddComponent<ElementRoot>() = new ElementRoot(new[] { 0f, 1.5f, 2.5f, 0f, 0f, 0f, 0f, 1f });
+Cultisyses.Xian.GrantToRealm(owner, XianLevels.Jindan);
+for (int i = 0; i < 4; i++) Cultisyses.Xian.GrantNextMinor(owner);
+var other = World.world.units.createNewUnit("human", tile, pAdultAge: true);
+other.setName("顾长风");
+World.world.units.checkContainer();
+var mentor = other.GetExtend();
+mentor.GetOrAddComponent<ElementRoot>() = new ElementRoot(new[] { 2f, 0f, 0f, 1f, 0f, 0f, 0f, 0f });
+Cultisyses.Xian.GrantToRealm(mentor, XianLevels.Huashen);
+actor.setStatsDirty();
+actor.updateStats();
+other.setStatsDirty();
+other.updateStats();
+// 师徒采用已有关系格式，专门覆盖没有个人纪事的存档。
+owner.E.AddRelation(new MasterApprenticeRelation
+{
+    Master = mentor.E,
+    ApprenticeTime = (float)World.world.getCurWorldTime(),
+    TransferredCultibookCount = 2
+});
+var flags = BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
+var assembly = typeof(ActorExtend).Assembly;
+var system = assembly.GetType("Cultiway.Content.Combat.SkillV4.SpellV4Creations");
+var learned = assembly.GetType("Cultiway.Content.Combat.SkillV4.LearnedSpellV4Abilities");
+learned.GetMethod("TryLearn", flags).Invoke(null, new object[]{owner, "v4.fireball"});
+var request = system.GetMethod("Capture", flags).Invoke(null, new object[] {owner, 2, false});
+string created = null;
+for (int i = 1; i <= 16 && created == null; i++)
+    created = (string)system.GetMethod("Create", flags).Invoke(null, new object[] { owner, request, i });
+SelectedUnit.select(actor);
+WindowNewCreatureInfo.Show();
+await Frames(35);
+var info = (WindowNewCreatureInfo)typeof(WindowNewCreatureInfo).GetField("_instance", flags).GetValue(null);
+var journal = info.transform.Find("Background/Journal");
+var log = new List<string>();
+async Task Press(string key, string shot = "", string text = null)
+{
+    var item = info.GetComponentsInChildren<Button>().FirstOrDefault(b => b.name == key &&
+        (text == null || b.GetComponentsInChildren<Text>().Any(t => t.text.Contains(text))));
+    if (item == null || !item.interactable) throw new Exception("入口不可用 " + key + " " + text);
+    item.onClick.Invoke();
+    await Frames(8);
+    if (shot.Length == 0) return;
+    log.Add(shot);
+    Screen.Capture("journal-" + shot + ".png");
+    await Frames(3);
+}
+void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+bool Shows(string text) => info.GetComponentsInChildren<Text>().Any(t => t.text.Contains(text));
+var before = actor.getHealth();
+var wakan = owner.GetCultisys<Xian>().wakan;
+Check(created != null, "未实际创法");
+await Press("Recent", "life");
+Check(Shows("创法") && Shows("金丹"), "缺少实授境界或创法记录");
+await Press("Later");
+Check(Shows("诞生"), "出生记录未能回看");
+await Press("Earlier");
+await Press("JournalEntry", "creation", "创法");
+Check(journal.Find("Inspection/Stage/Picture").GetComponent<RawImage>().texture is RenderTexture, "生平演武未启动");
+await Press("DismissDetail");
+await Press("Relations", "kin");
+await Press("JournalEntry", "teacher", "顾长风");
+Check(SelectedUnit.unit == actor, "查看师父改变了世界选中对象");
+await Press("Relations", "disciples");
+Check(Shows("弟子") && Shows("沈青玄"), "未反查到弟子");
+await Press("JournalBack", "back");
+Check(Shows("师父") && Shows("顾长风"), "未回到原关系页");
+await Press("Overview");
+await Press("Path");
+await Press("Fourth", "checks");
+await Press("Value", "affinity", "灵根");
+await Press("JournalBack", "restored");
+Check(Shows("灵气充盈") && Shows("已满足"), "缺少前置未达时的独立判定");
+await Press("DismissDetail");
+await Press("Combat", "abilities");
+Check(actor.getHealth() == before && owner.GetCultisys<Xian>().wakan == wakan, "查看条件或演武扣除了真实资源");
+ScrollWindow.hideAllEvent(false);
+await Frames(25);
+// 同一游戏进程经正式存档切换世界。只读查看不应写入新的经历。
+long id = actor.id;
+actor.data.get("cw.biography.v1", out string history);
+var folder = Path.Combine(Environment.GetEnvironmentVariable("CULTIWAY_DEV_OUTPUT"), "journal-roundtrip");
+SaveManager.saveWorldToDirectory(folder);
+World.world.save_manager.loadWorld(folder);
+await Game.WaitUntil(() => !SmoothLoader.isLoading(), 1800);
+Config.paused = true;
+await Frames(45);
+var loaded = World.world.units.get(id);
+Check(loaded != null, "读档后未找到原人物");
+loaded.data.get("cw.biography.v1", out string loadedHistory);
+Check(!string.IsNullOrEmpty(history) && loadedHistory == history, "跨世界读回的经历有变化");
+SelectedUnit.select(loaded);
+WindowNewCreatureInfo.Show();
+await Frames(35);
+await Press("Life", "restored-life");
+await Press("JournalEntry", "restored-spell", "创法");
+Check(journal.Find("Inspection/Stage/Picture").GetComponent<RawImage>().texture is RenderTexture, "存档恢复后未能演武");
+ScrollWindow.hideAllEvent(false);
+await Frames(25);
+return new { log, saved = true, person = id };

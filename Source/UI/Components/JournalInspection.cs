@@ -16,7 +16,7 @@ internal sealed partial class JournalInspection : MonoBehaviour
     private Image emblem, still;
     private RawImage picture;
     private RectTransform stage, details, factsPane;
-    private readonly List<(string Key, string Value)> lines = new();
+    private readonly List<(string Key, string Value, Action Link)> lines = new();
     private readonly Text[] keys = new Text[4], values = new Text[4];
     private Button prior, next, execute, dismiss, left, middle, right, fourth;
     private Action use, returnToRecord;
@@ -107,9 +107,16 @@ internal sealed partial class JournalInspection : MonoBehaviour
             var line = i + start < lines.Count ? lines[i + start] : default;
             keys[i].text = line.Key;
             values[i].text = line.Value;
+            values[i].color = line.Link == null ? Style.Ivory : Style.Jade;
+            var button = values[i].GetComponent<Button>();
+            button?.onClick.RemoveAllListeners();
             UiTooltip.Clear(values[i].gameObject);
             values[i].raycastTarget = !string.IsNullOrEmpty(line.Value);
-            if (values[i].raycastTarget) UiTooltip.Set(values[i].gameObject, line.Key, line.Value);
+            if (!values[i].raycastTarget) continue;
+            UiTooltip.Set(values[i].gameObject, line.Key, line.Value);
+            values[i].GetComponent<TipButton>().showOnClick = line.Link == null;
+            if (line.Link == null) continue;
+            values[i].GetComponent<Button>().onClick.AddListener(line.Link.Invoke);
         }
         bool paged = lines.Count > keys.Length;
         Caption(prior, paged ? "<" : null);
@@ -176,7 +183,8 @@ internal sealed partial class JournalInspection : MonoBehaviour
     {
         if (path != null)
         {
-            SelectLevel(index == 1 ? null : selectedLevel + index - 1);
+            if (index == 3) ToggleChecks();
+            else SelectLevel(index == 1 ? null : selectedLevel + index - 1);
             return;
         }
         if (artifact != null)
@@ -224,7 +232,11 @@ internal sealed partial class JournalInspection : MonoBehaviour
         if (path != null && record != null)
         {
             if (practitioner.Base.isRekt() || !path.IsOwnedBy(practitioner)) Close();
-            else ShowRecord(!recordHost.gameObject.activeSelf);
+            else
+            {
+                if (viewingChecks) SelectLevel(null);
+                if (record != null) ShowRecord(!recordHost.gameObject.activeSelf);
+            }
             return;
         }
         var action = use;
@@ -261,6 +273,10 @@ internal sealed partial class JournalInspection : MonoBehaviour
         clock = 0;
         use = returnToRecord = null;
         lines.Clear();
-        foreach (var value in values) UiTooltip.Clear(value.gameObject);
+        foreach (var value in values)
+        {
+            UiTooltip.Clear(value.gameObject);
+            value.GetComponent<Button>()?.onClick.RemoveAllListeners();
+        }
     }
 }

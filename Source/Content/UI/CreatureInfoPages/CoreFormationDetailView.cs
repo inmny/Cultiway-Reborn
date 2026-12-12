@@ -5,6 +5,7 @@ using Cultiway.Content.Libraries;
 using Cultiway.Core;
 using Cultiway.UI;
 using Cultiway.UI.Prefab;
+using Cultiway.UI.Components;
 using Cultiway.Utils.Extension;
 using UnityEngine;
 using UnityEngine.UI;
@@ -70,6 +71,7 @@ internal sealed class CoreFormationDetailView : MonoBehaviour
             summary = string.Format("Cultiway.RealmPage.Archived".Localize(), summary);
         header.Set(model.Emblem, model.Name, quality, summary);
 
+        if (TryGetComponent(out RealmRecord slot) && slot.Figure.gameObject.activeInHierarchy) RealmSoul.Bind(slot, model);
         RefreshContext(model);
         RefreshComposition(model.Formation.composition);
         RefreshAtoms(model);

@@ -75,6 +75,7 @@ public class Manager : ICanInit
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Relations, nameof(VillageMilitaryPage), VillageDutyService.IsResident,
             VillageMilitaryPage.Setup, VillageMilitaryPage.Show, _ => WindowVillageDuties.T("Personnel"));
         WindowNewCreatureInfo.ReadProfile = ActorProfileReader.Read;
+        ActorJournal.Register();
         PatchMapBox.RegisterActionOnClearWorld(WindowNewCreatureInfo.ClearWorldState);
         WindowNewCreatureInfo.RegisterPage(CreatureInfoSection.Practice, nameof(CultisysOverviewPage),
             a => Cultisyses.HasAnyCultisys(ResolveDisplayActor(a).GetExtend()),

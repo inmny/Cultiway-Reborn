@@ -21,9 +21,9 @@ public interface IWorldBoundCreatureInfoPage
 }
 
 /// <summary>人物志的详情分组。新页面在登记处选择归属，首屏独立于扩展页。</summary>
-public enum CreatureInfoSection { Overview, Practice, Spells, Items, Combat, Relations }
+public enum CreatureInfoSection { Overview, Practice, Spells, Items, Combat, Relations, Life }
 
-public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
+public partial class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
 {
     private static readonly List<PageRegistration> _page_registrations = new();
     private static WindowNewCreatureInfo _instance;
@@ -36,6 +36,7 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
     private UiJournalChapters chapters;
     private readonly List<PageRegistration> choices = new();
     internal static Func<Actor, ActorProfile> ReadProfile;
+    internal static Func<Actor, string> RecentEvent;
     private Actor actor;
     private ActorOverview overview;
     private ActorPortraitStage portrait;
@@ -53,7 +54,8 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
         (CreatureInfoSection.Spells, "SkillPage", "world_tools/iconWanfaPavilion"),
         (CreatureInfoSection.Items, "Items", "world_tools/iconBaibaoPavilion"),
         (CreatureInfoSection.Combat, "Combat", "iconKnight"),
-        (CreatureInfoSection.Relations, "Relations", "iconMasterApprentice")
+        (CreatureInfoSection.Relations, "Relations", "iconMasterApprentice"),
+        (CreatureInfoSection.Life, "Life", "cultilog/log_cat_book")
     };
 
     public static void Show() => ScrollWindow.showWindow(WindowId);
@@ -67,15 +69,16 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
         var layout = new UiJournal(context, UiResources.MoonValley);
         portrait = layout.Stage.gameObject.AddComponent<ActorPortraitStage>();
         portrait.Setup();
+        BuildLinks(layout);
         overview = new ActorOverview(layout.Details, () => SelectSection(CreatureInfoSection.Spells),
-            page => SelectSection(CreatureInfoSection.Practice, page));
+            page => VisitChapter(page));
         var nav = layout.Navigation;
         float step = UiJournalStyle.NavigationStep;
         float y = (nav.rect.height - groups.Length * step) / 2;
         foreach (var group in groups)
         {
             sections.Add(new UiJournal.Tab(nav, group.Id, 5, y + 2, nav.rect.width - 10, step - 4,
-                "cultiway/icons/" + group.Icon, () => SelectSection(group.Key)));
+                "cultiway/icons/" + group.Icon, () => SelectNavigation(group.Key)));
             y += step;
         }
         chapters = new UiJournalChapters(layout.Details, SelectPage);
@@ -146,6 +149,12 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
     /// <summary>释放页面、物品、法术和原版肖像持有的对象。</summary>
     private void ClearWorldBinding()
     {
+        trail.Clear();
+        UnbindActor();
+    }
+
+    private void UnbindActor()
+    {
         inspection?.Close();
         actor = null;
         available.Clear();
@@ -163,14 +172,20 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
     [Hotfixable]
     public override void OnNormalEnable()
     {
-        ClearWorldBinding();
-        actor = SelectedUnit.unit;
+        trail.Clear();
+        BindActor(SelectedUnit.unit);
+        SelectSection(CreatureInfoSection.Overview);
+    }
+
+    private void BindActor(Actor unit)
+    {
+        UnbindActor();
+        actor = unit;
         if (actor == null || actor.isRekt()) return;
         foreach (var entry in _page_registrations)
             if (entry.condition(actor)) available.Add(entry);
         for (int i = 0; i < groups.Length; i++) sections[i].Text.text = ActorOverview.T(groups[i].Id);
         portrait.Bind(actor);
-        SelectSection(CreatureInfoSection.Overview);
     }
 
     /// <summary>切换分组时直接打开第一个有效详情。</summary>
@@ -179,6 +194,7 @@ public class WindowNewCreatureInfo : AbstractWideWindow<WindowNewCreatureInfo>
         if (actor == null || actor.isRekt()) return;
         inspection.Close();
         section = key;
+        RefreshLinks();
         choices.Clear();
         foreach (var entry in available)
             if (entry.section == key) choices.Add(entry);

@@ -375,7 +375,11 @@ internal static class SpellV4Creations
             Entity skill = knight ? KnightTechniqueSkills.CreateVariant(spell, actor.Base)
                 : LearnedSpellV4Abilities.CreateLearnable(spell.Id, actor.Base, false);
             skill.AddComponent(new SpellV4Author { ActorId = actor.Base.id, Source = source });
-            if (SkillOwnershipService.Learn(actor, skill) == SkillOwnershipResult.Added) return spell.Id;
+            if (SkillOwnershipService.Learn(actor, skill) == SkillOwnershipResult.Added)
+            {
+                ActorChronicle.Add(actor.Base, "Create", spell.Id, skill.HasName ? skill.Name.value : null);
+                return spell.Id;
+            }
             Discard(skill, spell.Id, added);
         }
         return null;

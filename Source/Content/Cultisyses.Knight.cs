@@ -97,7 +97,7 @@ public partial class Cultisyses
                 ResolveNatural = ResolveKnightBreakthrough,
                 ResolveGrant = ResolveKnightBreakthroughGrant,
             };
-            transition.Requirements.Add(RequireFullVigor);
+            transition.Require("Cultiway.Check.FullVigor", RequireFullVigor);
             // 成功与失败都清空斗气：成功后进入下一级重新积累，失败则重攒。
             transition.SuccessCosts.Add(ConsumeVigorAfterBreakthrough);
             transition.FailureEffects.Add(ConsumeVigorAfterBreakthrough);

@@ -48,8 +48,7 @@ internal sealed partial class JournalInspection
             var body = Block(arena, "Fighter", 0, 0, 20, 20, Color.white);
             body.preserveAspect = true;
             body.rectTransform.pivot = new Vector2(.5f, 0f);
-            body.sprite = actor.Id == 1 && arenaActor?.animation_container?.walking?.frames is { Length: > 0 } frames && arenaActor.kingdom != null
-                ? DynamicActorSpriteCreatorUI.getUnitSpriteForUI(arenaActor, frames[0]) : actorSprite;
+            body.sprite = actor.Id == 1 && arenaActor != null ? ActorPortraitStage.Frame(arenaActor) ?? actorSprite : actorSprite;
             if (actor == spell.Scene.Structure)
             {
                 bool plant = (Core.Skills.Spells.RecipeComposer.AvailableEvents(spell.Recipe) & Core.Skills.Spells.SpellEventKind.Grown) != 0;

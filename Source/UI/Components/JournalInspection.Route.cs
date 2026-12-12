@@ -37,6 +37,7 @@ internal sealed partial class JournalInspection
     private Button previousPath, nextPath;
     private Text rank, recordName;
     private CreatureInfoPage record;
+    private bool viewingChecks;
     private BaseCultisysAsset path;
     private ActorExtend practitioner;
     private int currentLevel, selectedLevel, firstLevel;
@@ -62,7 +63,7 @@ internal sealed partial class JournalInspection
         recordHost.gameObject.AddComponent<HorizontalLayoutGroup>().padding = new RectOffset(6, 6, 3, 3);
     }
 
-    internal void ShowRoute(BaseCultisysAsset asset, ActorExtend owner)
+    internal void ShowRoute(BaseCultisysAsset asset, ActorExtend owner, int? requested = null)
     {
         if (owner == null || owner.Base.isRekt() || !asset.IsOwnedBy(owner)) return;
         int level = asset.GetCurrentLevel(owner);
@@ -81,7 +82,7 @@ internal sealed partial class JournalInspection
         route.gameObject.SetActive(true);
         Caption(previousPath, paths.Count > 1 ? "<" : null);
         Caption(nextPath, paths.Count > 1 ? ">" : null);
-        SelectLevel(level);
+        SelectLevel(requested ?? level);
     }
 
     private void ChangePath(int direction)
@@ -106,6 +107,7 @@ internal sealed partial class JournalInspection
         }
         int max = Mathf.Max(currentLevel, Mathf.Min(path.LevelNumber - 1, path.MaxUnlockedLevel));
         selectedLevel = Mathf.Clamp(requested ?? currentLevel, 0, max);
+        viewingChecks = false;
         DrawSteps(max);
         note.text = path.GetName();
         title.text = path.GetLevelName(selectedLevel);
@@ -130,10 +132,71 @@ internal sealed partial class JournalInspection
             Add(bonus.Name, bonus.Value);
         BindRecord();
         ShowRecord(record != null && selectedLevel != currentLevel);
+        Caption(fourth, selectedLevel == currentLevel ? T("Checks") : null);
         Caption(left, selectedLevel > 0 ? "<" : null);
         Caption(middle, T("Current"));
         Caption(right, selectedLevel < max ? ">" : null);
     }
+
+    /// <summary>逐项查询已登记门槛。资源、功法等资料单列，避免把相关资料误当成额外门槛。</summary>
+    private void ToggleChecks()
+    {
+        if (viewingChecks) { SelectLevel(null); return; }
+        if (practitioner.Base.isRekt() || !path.IsOwnedBy(practitioner)) { Close(); return; }
+        var checks = new List<ProgressionCheck>();
+        var progress = path.InspectProgression(practitioner, checks);
+        viewingChecks = true;
+        lines.Clear();
+        subtitle.text = CultisysPresentation.FormatProgression(progress);
+        foreach (var check in checks)
+        {
+            string label = check.Label?.Localize() ?? T("Gate");
+            string reason = check.Result?.Reason;
+            string value = check.Result?.State switch
+            {
+                null => T("Pending"),
+                ProgressionGateState.Satisfied => T("Satisfied"),
+                ProgressionGateState.InProgress => T("InProgress"),
+                ProgressionGateState.NeedsStart => T("NeedsStart"),
+                _ => T("Missing")
+            };
+            if (!string.IsNullOrEmpty(reason) && LMTools.Has(reason)) value = reason.Localize();
+            Add(label, value, ChapterLink(check.Label));
+        }
+        if (checks.Count == 0) Add(T("Progress"), subtitle.text);
+        foreach (var source in WindowNewCreatureInfo.PracticeSources)
+        {
+            if (checks.Exists(c => c.Label == source.Key)) continue;
+            var jump = ChapterLink(source.Key);
+            if (jump != null) Add(T("Related"), source.Value.Title.Localize() + "  >", jump);
+        }
+        ShowRecord(false);
+        Caption(fourth, T("Realm"));
+    }
+
+    private Action ChapterLink(string key)
+    {
+        if (key == null || !WindowNewCreatureInfo.PracticeSources.TryGetValue(key, out var target) ||
+            practitioner.Base != WindowNewCreatureInfo.ViewedActor || !WindowNewCreatureInfo.HasChapter(target.Id)) return null;
+        var selectedPath = path;
+        var owner = practitioner;
+        return () =>
+        {
+            int offset = start;
+            WindowNewCreatureInfo.VisitChapter(target.Id, () =>
+            {
+                ShowRoute(selectedPath, owner);
+                if (path == null) return;
+                ToggleChecks();
+                if (offset > 0 && offset < lines.Count) ShowPage(offset);
+            });
+        };
+    }
+
+    /// <summary>生平事件和路线节点共用登记的境界图样。</summary>
+    internal static Sprite RankIcon(BaseCultisysAsset system, int level) =>
+        realmPages.TryGetValue((system.id, level), out var page)
+            ? UiResources.GetSprite(page.Icon) : UiResources.GetSprite(system.IconPath);
 
     private void DrawSteps(int max)
     {
@@ -164,8 +227,7 @@ internal sealed partial class JournalInspection
             Place(step.Node.rectTransform, (width - size) / 2, 12 - size / 2, size, size);
             step.Node.color = level == currentLevel ? Style.Jade : level < currentLevel ? Style.Gold : Style.Muted;
             Place(step.Icon.rectTransform, 2, 2, size - 4, size - 4);
-            step.Icon.sprite = realmPages.TryGetValue((path.id, level), out var page)
-                ? UiResources.GetSprite(page.Icon) : UiResources.GetSprite(path.IconPath);
+            step.Icon.sprite = RankIcon(path, level);
             step.Icon.color = level <= currentLevel ? Color.white : new Color(.7f, .8f, .85f, .5f);
         }
         for (int i = count; i < steps.Count; i++) steps[i].Button.gameObject.SetActive(false);

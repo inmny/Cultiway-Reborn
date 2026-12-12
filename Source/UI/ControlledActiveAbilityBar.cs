@@ -275,7 +275,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
         PositionAboveCharacterPanel();
     }
 
-    private static string BuildTooltipSummary(
+    internal static string BuildTooltipSummary(
         ActorExtend caster,
         ActiveAbilityHandle handle,
         ActiveAbilityDescriptor descriptor)
@@ -322,7 +322,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
         };
     }
 
-    private static string ResolveControlState(ActiveAbilityControlState state)
+    internal static string ResolveControlState(ActiveAbilityControlState state)
     {
         if (state.IsActive) return "cultiway_control_ability_state_active".Localize();
         return state.BlockReason switch
@@ -367,7 +367,7 @@ internal sealed class ControlledActiveAbilityBar : MonoBehaviour
         };
     }
 
-    private static string ResolveActivationMode(ActiveAbilityActivationMode mode)
+    internal static string ResolveActivationMode(ActiveAbilityActivationMode mode)
     {
         return mode switch
         {

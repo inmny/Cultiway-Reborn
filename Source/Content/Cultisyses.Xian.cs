@@ -270,8 +270,8 @@ public partial class Cultisyses
             ResolveNatural = ResolveQiCirculation,
             ResolveGrant = ResolveQiCirculation
         };
-        circulateQi.Requirements.Add(RequireFullWakan);
-        circulateQi.Requirements.Add(RequireElementRoot);
+        circulateQi.Require("Cultiway.Check.FullWakan", RequireFullWakan);
+        circulateQi.Require("Cultiway.Check.ElementRoot", RequireElementRoot);
         circulateQi.SuccessCosts.Add(ApplyQiLayerCost);
         circulateQi.Transformations.Add(ApplyQiCirculation);
 
@@ -282,9 +282,9 @@ public partial class Cultisyses
             ResolveNatural = ResolveSuccess,
             ResolveGrant = ResolveSuccess
         };
-        enterFoundation.Requirements.Add(RequireFullWakan);
-        enterFoundation.Requirements.Add(RequireElementRoot);
-        enterFoundation.Requirements.Add(RequireQiFoundationReady);
+        enterFoundation.Require("Cultiway.Check.FullWakan", RequireFullWakan);
+        enterFoundation.Require("Cultiway.Check.ElementRoot", RequireElementRoot);
+        enterFoundation.Require("Cultiway.Check.QiFoundationReady", RequireQiFoundationReady);
         enterFoundation.SuccessCosts.Add(ApplyQiFoundationCost);
         enterFoundation.Transformations.Add(CreateFoundationEmbryo);
 
@@ -304,8 +304,8 @@ public partial class Cultisyses
             ResolveNatural = ResolveFoundationStep,
             ResolveGrant = ResolveFoundationStep
         };
-        buildFoundation.Requirements.Add(RequireFullWakan);
-        buildFoundation.Requirements.Add(RequireElementRoot);
+        buildFoundation.Require("Cultiway.Check.FullWakan", RequireFullWakan);
+        buildFoundation.Require("Cultiway.Check.ElementRoot", RequireElementRoot);
         buildFoundation.SuccessCosts.Add(ApplyFoundationStepCost);
         buildFoundation.Transformations.Add(ApplyFoundationStep);
 
@@ -316,8 +316,8 @@ public partial class Cultisyses
             ResolveNatural = ResolveJindan,
             ResolveGrant = ResolveGrantedJindan
         };
-        formJindan.Requirements.Add(RequireFullWakan);
-        formJindan.Requirements.Add(RequireElementRoot);
+        formJindan.Require("Cultiway.Check.FullWakan", RequireFullWakan);
+        formJindan.Require("Cultiway.Check.ElementRoot", RequireElementRoot);
         formJindan.Transformations.Add(ApplyJindanTransformation);
         formJindan.Rewards.Add(ApplyJindanReward);
         formJindan.FailureEffects.Add(ClearWakanAfterBreakthroughFailure);
@@ -338,8 +338,8 @@ public partial class Cultisyses
             ResolveNatural = ResolveJindanRefinement,
             ResolveGrant = ResolveGrantedJindanRefinement
         };
-        refineJindan.Requirements.Add(RequireFullWakan);
-        refineJindan.Requirements.Add(RequireJindan);
+        refineJindan.Require("Cultiway.Check.FullWakan", RequireFullWakan);
+        refineJindan.Require("Cultiway.Check.Jindan", RequireJindan);
         refineJindan.SuccessCosts.Add(ApplyJindanRefinementCost);
         refineJindan.Transformations.Add(ApplyJindanRefinement);
         refineJindan.Rewards.Add(ApplyJindanRefinementReward);
@@ -353,9 +353,9 @@ public partial class Cultisyses
             ResolveNatural = ResolveYuanying,
             ResolveGrant = ResolveGrantedYuanying
         };
-        formYuanying.Requirements.Add(RequireFullWakan);
-        formYuanying.Requirements.Add(RequireJindan);
-        formYuanying.Requirements.Add(RequireSeedAwakeningReady);
+        formYuanying.Require("Cultiway.Check.FullWakan", RequireFullWakan);
+        formYuanying.Require("Cultiway.Check.Jindan", RequireJindan);
+        formYuanying.Require("Cultiway.Check.SeedAwakeningReady", RequireSeedAwakeningReady);
         formYuanying.Transformations.Add(ApplyYuanyingTransformation);
         formYuanying.Rewards.Add(ApplyYuanyingReward);
 
@@ -375,8 +375,8 @@ public partial class Cultisyses
             ResolveNatural = ResolveYuanyingRefinement,
             ResolveGrant = ResolveGrantedYuanyingRefinement
         };
-        refineYuanying.Requirements.Add(RequireFullWakan);
-        refineYuanying.Requirements.Add(RequireYuanying);
+        refineYuanying.Require("Cultiway.Check.FullWakan", RequireFullWakan);
+        refineYuanying.Require("Cultiway.Check.Yuanying", RequireYuanying);
         refineYuanying.SuccessCosts.Add(ApplyYuanyingRefinementCost);
         refineYuanying.Transformations.Add(ApplyYuanyingRefinement);
         refineYuanying.Rewards.Add(ApplyYuanyingRefinementReward);
@@ -391,9 +391,9 @@ public partial class Cultisyses
             ResolveGrant = ResolveSuccess,
             Challenge = new BalefulWindTribulationStage()
         };
-        ascendHuashen.Requirements.Add(RequireFullWakan);
-        ascendHuashen.Requirements.Add(RequireYuanying);
-        ascendHuashen.Requirements.Add(RequireNinefoldYuanying);
+        ascendHuashen.Require("Cultiway.Check.FullWakan", RequireFullWakan);
+        ascendHuashen.Require("Cultiway.Check.Yuanying", RequireYuanying);
+        ascendHuashen.Require("Cultiway.Check.NinefoldYuanying", RequireNinefoldYuanying);
         ascendHuashen.SuccessCosts.Add(ApplyHuashenCost);
         ascendHuashen.Transformations.Add(ApplyHuashenTransformation);
 
@@ -413,8 +413,8 @@ public partial class Cultisyses
             ResolveNatural = ResolveYuanshenRefinement,
             ResolveGrant = ResolveGrantedYuanshenRefinement
         };
-        refineYuanshen.Requirements.Add(RequireFullWakan);
-        refineYuanshen.Requirements.Add(RequireYuanshen);
+        refineYuanshen.Require("Cultiway.Check.FullWakan", RequireFullWakan);
+        refineYuanshen.Require("Cultiway.Check.Yuanshen", RequireYuanshen);
         refineYuanshen.SuccessCosts.Add(ApplyYuanshenRefinementCost);
         refineYuanshen.Transformations.Add(ApplyYuanshenRefinement);
         refineYuanshen.FailureEffects.Add(ApplyYuanshenRefinementFailure);

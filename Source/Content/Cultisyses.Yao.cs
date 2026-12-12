@@ -146,8 +146,8 @@ public partial class Cultisyses
             ResolveNatural = ResolveYaoSuccess,
             ResolveGrant = ResolveYaoSuccess,
         };
-        enterBlood.Requirements.Add(RequireYaoPowerNearlyFull);
-        enterBlood.Requirements.Add(RequireBodyStabilityAbove(40f));
+        enterBlood.Require("Cultiway.Check.YaoPowerNearlyFull", RequireYaoPowerNearlyFull);
+        enterBlood.Require("Cultiway.Check.BodyStabilityAbove", RequireBodyStabilityAbove(40f));
         enterBlood.SuccessCosts.Add(ConsumeYaoPowerSixty);
         var awakeningRealm = new RealmProgressionAsset<Yao>(0);
         awakeningRealm.Transitions.Add(enterBlood);
@@ -164,9 +164,9 @@ public partial class Cultisyses
             ResolveNatural = ResolveQuenchBlood,
             ResolveGrant = ResolveQuenchBlood,
         };
-        quenchBlood.Requirements.Add(RequireYaoPowerNearlyFull);
-        quenchBlood.Requirements.Add(RequireBodyStabilityAbove(YaoSetting.BodyStabilityLowThreshold));
-        quenchBlood.Requirements.Add(RequireNoPendingDigestion);
+        quenchBlood.Require("Cultiway.Check.YaoPowerNearlyFull", RequireYaoPowerNearlyFull);
+        quenchBlood.Require("Cultiway.Check.BodyStabilityAbove", RequireBodyStabilityAbove(YaoSetting.BodyStabilityLowThreshold));
+        quenchBlood.Require("Cultiway.Check.NoPendingDigestion", RequireNoPendingDigestion);
         quenchBlood.SuccessCosts.Add(ConsumeYaoPowerHalf);
         quenchBlood.Transformations.Add(ApplyQuenchBlood);
         quenchBlood.FailureEffects.Add(ApplyYaoBreakthroughFailure);
@@ -178,8 +178,8 @@ public partial class Cultisyses
             ResolveNatural = RequireQuenchComplete,
             ResolveGrant = RequireQuenchComplete,
         };
-        enterBody.Requirements.Add(RequireYaoPowerNearlyFull);
-        enterBody.Requirements.Add(RequireBodyStabilityAbove(50f));
+        enterBody.Require("Cultiway.Check.YaoPowerNearlyFull", RequireYaoPowerNearlyFull);
+        enterBody.Require("Cultiway.Check.BodyStabilityAbove", RequireBodyStabilityAbove(50f));
         enterBody.SuccessCosts.Add(ConsumeYaoPowerSixty);
         var bloodRealm = new RealmProgressionAsset<Yao>(1);
         bloodRealm.Transitions.Add(quenchBlood);
@@ -197,8 +197,8 @@ public partial class Cultisyses
             ResolveNatural = ResolveYaoSuccess,
             ResolveGrant = ResolveYaoSuccess,
         };
-        temperBody.Requirements.Add(RequireYaoPowerNearlyFull);
-        temperBody.Requirements.Add(RequireBodyStabilityAbove(YaoSetting.BodyStabilityLowThreshold));
+        temperBody.Require("Cultiway.Check.YaoPowerNearlyFull", RequireYaoPowerNearlyFull);
+        temperBody.Require("Cultiway.Check.BodyStabilityAbove", RequireBodyStabilityAbove(YaoSetting.BodyStabilityLowThreshold));
         temperBody.SuccessCosts.Add(ConsumeYaoPowerHalf);
         temperBody.Transformations.Add(ApplyTemperBody);
 
@@ -211,8 +211,8 @@ public partial class Cultisyses
             Preparation = new YaoCorePreparationStage(),
             Challenge = new YaoTribulationStage(),
         };
-        condenseCore.Requirements.Add(RequireYaoPowerNearlyFull);
-        condenseCore.Requirements.Add(RequireBodyStabilityAbove(60f));
+        condenseCore.Require("Cultiway.Check.YaoPowerNearlyFull", RequireYaoPowerNearlyFull);
+        condenseCore.Require("Cultiway.Check.BodyStabilityAbove", RequireBodyStabilityAbove(60f));
         condenseCore.Transformations.Add(ApplyCoreCondensation);
         var bodyRealm = new RealmProgressionAsset<Yao>(2);
         bodyRealm.Transitions.Add(temperBody);
@@ -230,8 +230,8 @@ public partial class Cultisyses
             ResolveNatural = ResolveYaoSuccess,
             ResolveGrant = ResolveYaoSuccess,
         };
-        refineCore.Requirements.Add(RequireYaoPowerNearlyFull);
-        refineCore.Requirements.Add(RequireBodyStabilityAbove(YaoSetting.BodyStabilityLowThreshold));
+        refineCore.Require("Cultiway.Check.YaoPowerNearlyFull", RequireYaoPowerNearlyFull);
+        refineCore.Require("Cultiway.Check.BodyStabilityAbove", RequireBodyStabilityAbove(YaoSetting.BodyStabilityLowThreshold));
         refineCore.SuccessCosts.Add(ConsumeYaoPowerHalf);
         refineCore.Transformations.Add(ApplyCoreRefinement);
 
@@ -243,8 +243,8 @@ public partial class Cultisyses
             ResolveGrant = ResolveYaoSuccess,
             Challenge = new YaoHumanTransformationStage(),
         };
-        transformHuman.Requirements.Add(RequireCoreForTransformation);
-        transformHuman.Requirements.Add(RequireBodyStabilityAbove(70f));
+        transformHuman.Require("Cultiway.Check.CoreForTransformation", RequireCoreForTransformation);
+        transformHuman.Require("Cultiway.Check.BodyStabilityAbove", RequireBodyStabilityAbove(70f));
         transformHuman.SuccessCosts.Add(ConsumeYaoPowerEighty);
         transformHuman.Transformations.Add(ApplyHumanFormGranted);
         var coreRealm = new RealmProgressionAsset<Yao>(3);

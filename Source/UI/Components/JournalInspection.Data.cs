@@ -12,8 +12,10 @@ using Cultiway.Content.Extensions;
 using Cultiway.Content.UI;
 using Cultiway.Content.Utils;
 using Cultiway.Core.Components;
+using Cultiway.Core;
 using Cultiway.Core.Combat;
 using Cultiway.Core.Skills.Components;
+using Cultiway.Core.Skills.ActiveAbilities;
 using Cultiway.UI.Prefab;
 using Cultiway.Utils.Extension;
 using Friflo.Engine.ECS;
@@ -25,9 +27,9 @@ internal sealed partial class JournalInspection
 {
     internal static string T(string key) => ("Cultiway.Inspect." + key).Localize();
 
-    private void Add(string key, string value)
+    private void Add(string key, string value, Action link = null)
     {
-        if (!string.IsNullOrWhiteSpace(value)) lines.Add((key, value));
+        if (!string.IsNullOrWhiteSpace(value)) lines.Add((key, value, link));
     }
 
     internal void ShowStatus(Entity status)
@@ -38,11 +40,26 @@ internal sealed partial class JournalInspection
         var asset = data.Type;
         Add(T("Duration"), PossessionStatusEffectIcon.GetTimeText(status));
         if (data.Source is Actor source && !source.isRekt() && StatusService.MatchesSource(data, source))
-            Add(T("AppliedBy"), source.getName());
+            Add(T("AppliedBy"), source.getName(), source == WindowNewCreatureInfo.ViewedActor ? null : () => WindowNewCreatureInfo.Visit(source));
+        var rule = asset.GetExtend<StatusAssetExtend>();
+        string removal = rule.negative && rule.DispelPriority > 0 ? "Both" :
+            rule.negative ? "Cleanse" : rule.DispelPriority > 0 ? "Dispel" : "Special";
+        Add(T("Removal"), T(removal));
         Add(T("Effect"), asset.GetDescription());
         if (asset.TickSettings.enabled && asset.TickSettings.interval > 0)
             Add(T("Pulse"), string.Format(T("Seconds"), asset.TickSettings.interval));
         Present(asset.GetName(), T("Status"), asset.GetSpriteIcon());
+    }
+
+    /// <summary>自身能力沿用附体控制栏的目标、射程、动作方式和当前可用性。</summary>
+    internal void ShowAbility(ActorExtend owner, ActiveAbilityHandle handle, ActiveAbilityDescriptor descriptor)
+    {
+        if (owner.Base.isRekt() || handle.Source.IsNull) return;
+        Close();
+        Add(T("Target"), ControlledActiveAbilityBar.BuildTooltipSummary(owner, handle, descriptor));
+        Add(T("Activation"), ControlledActiveAbilityBar.ResolveActivationMode(descriptor.ActivationMode));
+        Add(T("Current"), ControlledActiveAbilityBar.ResolveControlState(ActiveAbilityService.ResolveControlState(owner, handle)));
+        Present(descriptor.Name, "Cultiway.Profile.Innate".Localize(), descriptor.Icon ?? UiResources.GetSprite(UiIcons.Spell));
     }
 
     internal void ShowSkill(Entity entity, string origin = null)
@@ -57,7 +74,7 @@ internal sealed partial class JournalInspection
             var technique = version?.Knight?.Technique;
             if (technique != null || KnightTechniqueCatalog.TryGet(special.EntryId, out technique))
             {
-                ShowTechnique(technique, version, SelectedUnit.unit, name);
+                ShowTechnique(technique, version, WindowNewCreatureInfo.ViewedActor ?? SelectedUnit.unit, name);
                 return;
             }
         }
@@ -70,7 +87,7 @@ internal sealed partial class JournalInspection
             if (skill.CastResourceRequirement is { IsConfigured: true } requirement)
                 resource = requirement.ResourceAssetIds.Count == 1 ? requirement.ResourceAssetIds[0].Localize() :
                     SkillCastResourceFormatter.Format(requirement);
-            ShowSpell(definition, name, resource, origin, creator, SelectedUnit.unit);
+            ShowSpell(definition, name, resource, origin, creator, WindowNewCreatureInfo.ViewedActor ?? SelectedUnit.unit);
             return;
         }
         Add(T("Source"), origin);

@@ -43,6 +43,17 @@ internal sealed class ActorPortraitStage : MonoBehaviour
             UiJournalStyle.Title, UiJournal.Style.Ivory, TextAnchor.MiddleCenter);
     }
 
+    /// <summary>用原版肖像的着色与动画容器读取本人整身帧，暂停世界时同样有效。</summary>
+    internal static Sprite Frame(Actor actor)
+    {
+        if (actor.kingdom == null || actor.asset.has_override_sprite || actor.asset.is_boat) return null;
+        var data = new ActorAvatarData();
+        data.setData(actor);
+        var animation = DynamicActorSpriteCreatorUI.getContainerForUI(data.asset, data.is_adult,
+            data.getTextureAsset(), data.mutation_skin_asset, data.is_egg, data.egg_asset);
+        return animation?.walking?.frames is { Length: > 0 } frames ? data.getColoredSprite(frames[0], animation) : null;
+    }
+
     /// <summary>原版肖像组件负责肤色、武器、逐帧挂点和状态图层。</summary>
     internal void Bind(Actor actor)
     {

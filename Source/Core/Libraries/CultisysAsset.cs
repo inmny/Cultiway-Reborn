@@ -207,6 +207,9 @@ public abstract class BaseCultisysAsset : Asset
     /// <summary>无副作用查询角色当前最可能执行的进阶过渡。</summary>
     public abstract ProgressionQuery QueryProgression(ActorExtend actor);
 
+    /// <summary>供人物窗口在打开条件页时读取明细。</summary>
+    public virtual ProgressionQuery InspectProgression(ActorExtend actor, List<ProgressionCheck> checks) => QueryProgression(actor);
+
     /// <summary>当前是否应为角色调度进阶工作。</summary>
     public abstract bool CanScheduleProgression(ActorExtend actor);
 
@@ -322,6 +325,9 @@ public class CultisysAsset<T> : BaseCultisysAsset where T : struct, ICultisysCom
     {
         return PowerLevels[level];
     }
+
+    public override ProgressionQuery InspectProgression(ActorExtend actor, List<ProgressionCheck> checks) =>
+        ProgressionService.Query(this, actor, checks);
 
     public override ProgressionQuery QueryProgression(ActorExtend actor)
     {
