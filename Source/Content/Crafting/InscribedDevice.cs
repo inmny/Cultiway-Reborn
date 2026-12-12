@@ -61,12 +61,26 @@ internal struct InscribedDevice : IComponent
     public bool Maintain, UseTreasury;
     /// <summary>只凭目标部件和货物批号恢复在途订单。实物由载体库存持有。</summary>
     public string Destination, Cargo;
-    public double LastSupply;
+    /// <summary>只保留收付时真正通过的边。重选父节点后，旧的光流不会跳到新路上。</summary>
+    [Newtonsoft.Json.JsonIgnore] public double LastSupply, LastRelease;
+    [Newtonsoft.Json.JsonIgnore] public ulong SupplyPath, ReleasePath;
+    [Newtonsoft.Json.JsonIgnore] public int Outlet;
+
     public float Dissipated;
     public readonly bool Broken(int index) => Wear != null && Wear[index] >= InscribedDevices.Endurance;
     public readonly int DamageIndex => Wear == null ? -1 : Array.FindIndex(Wear, count => count >= InscribedDevices.Endurance);
     /// <summary>原形实际受损后，下一次展开恢复原先的生命比例。</summary>
     public float Health;
+
+    // 八节点的每一对有向连接占一位，最低位留给阵眼自身出手。
+    internal readonly ulong Edge(int node) => 1UL << (node * InscribedDevices.MaxNodes + Parents[node]);
+
+    internal readonly ulong Route(int node)
+    {
+        ulong path = 1;
+        for (; node > 0; node = Parents[node]) path |= Edge(node);
+        return path;
+    }
 }
 
 /// <summary>阵法和随行傀儡共享刻印、供能、索敌与投送。原术负责轨迹、碰撞和接续。</summary>
@@ -142,7 +156,11 @@ internal static partial class InscribedDevices
         if (!mobile) device.Inscription = TalismanVfxManager.Strokes(TalismanVfxManager.Signature(spell.Id));
         device.Parents = new int[device.Nodes.Length];
         device.Connected = Network(device);
-        if (!extending) device.Deployment++;
+        if (!extending)
+        {
+            device.Deployment++;
+            device.ReleasePath = device.SupplyPath = 0;
+        }
         device.Owner = actor.id;
         device.NextAt = Math.Max(device.NextAt, SimulationTime.Now + .5);
         item.AddComponent(device);
@@ -233,7 +251,9 @@ internal static partial class InscribedDevices
         if (taken <= 0) return;
         device.Charge = Mathf.Min(device.Cost, device.Charge + taken * efficiency);
         device.Dissipated += taken * (1f - efficiency);
+        if (device.LastSupply != now) device.SupplyPath = 0;
         device.LastSupply = now;
+        device.SupplyPath |= device.Route(index);
     }
 
     private static bool NeedsAid(Actor owner, Actor candidate, SpellEventKind events) =>
@@ -321,6 +341,9 @@ internal static partial class InscribedDevices
         {
             if (item.IsNull || !item.TryGetComponent(out InscribedDevice current) || current.Deployment != device.Deployment ||
                 current.Owner != actor.id || current.Carrier != device.Carrier) return;
+            current.LastRelease = SimulationTime.Now;
+            current.Outlet = outletIndex;
+            current.ReleasePath = current.Route(outletIndex);
             current.Wear[outletIndex]++;
             if (current.Broken(outletIndex)) current.Connected = Network(current);
             current.Charge = Mathf.Max(0, current.Charge - spell.Cost);

@@ -162,6 +162,8 @@ var enemy = World.world.units.createNewUnit("wolf", World.world.GetTile(starting
 World.world.units.checkContainer();
 enemy.addTrait("super_health");
 enemy.updateStats();
+// 加耐久特质后补到新上限，让远景检查仍有同一只活靶。
+enemy.data.health = enemy.getMaxHealth();
 actor.addAggro(enemy);
 enemy.addAggro(actor);
 actor.attack_timer = 999;
@@ -193,6 +195,7 @@ await Game.WaitUntil(() => World.world.getCurWorldTime() > start + 8, 1500);
 Config.paused = true;
 var farA = (int)Field(array, "Released");
 var farB = (int)Field(puppet, "Released");
+Check(!enemy.isRekt() && enemy.isAlive(), "远景检查前靶子已经死亡");
 var after = enemy.data.health;
 Check(farA > a && farB > b, $"远景未发 {a}/{b} -> {farA}/{farB} {Field(array, "Charge")} {Field(puppet, "Charge")} {enemy.isAlive()}");
 // 结束敌对接触再验证运输。否则未授权领料的空档中，傀儡仍可正常起手攻击。

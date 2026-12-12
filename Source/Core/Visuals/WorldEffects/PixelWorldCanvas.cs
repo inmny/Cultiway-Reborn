@@ -482,8 +482,14 @@ internal sealed class PixelWorldCanvas : IDisposable, IPixelWorldMarks
 
     public void Bar(Vector2 start, Vector2 end, float half, string color, float alpha = 1f)
     {
+        if (alpha <= 0f) return;
         Vector2 side = new Vector2(start.y - end.y, end.x - start.x).normalized * half;
-        Poly(color, alpha, start + side, end + side, end - side, start - side);
+        // 高频线段直接写入多边形缓冲，避免每一笔都分配四点数组。
+        strokes.Add(new Stroke(Mark.Polygon, new Vector4(points.Count, 4), color, alpha));
+        points.Add(start + side);
+        points.Add(end + side);
+        points.Add(end - side);
+        points.Add(start - side);
     }
 
     private void Draw(Stroke stroke)
